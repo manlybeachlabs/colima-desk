@@ -1,6 +1,5 @@
 # The New Machine sheet: open it from the Machines page and press through the main actions.
 name: machines-sheet
-pending: the Machines page must present MachineSheetView from a button with id machines-new (job for the machines list); delete this line then
 scenario: busy-20
 steps:
   - press: sidebar-machines

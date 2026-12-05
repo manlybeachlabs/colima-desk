@@ -1,0 +1,213 @@
+import ComposableArchitecture
+import ConcurrencyExtras
+import DeskFakes
+import DeskKit
+import Foundation
+import Testing
+@testable import FeatureMachines
+
+@MainActor
+struct MachinesListTests {
+    @Test func CASE_MCH_01_S01_loadingState() async {
+        let initial = MachinesFeature.State()
+        #expect(initial.load == .loading)
+        #expect(initial.machines.isEmpty)
+        #expect(initial.subtitle == "Loading")
+        let store = pageStore()
+        await store.send(.onAppear)
+        await store.receive(\.listLoaded)
+        #expect(store.state.load == .loaded)
+        await store.finish()
+    }
+
+    @Test func CASE_MCH_02_S02_rowsShowFacts() async {
+        let state = MachinesFeature.State(load: .loaded, machines: MachinesSamples.mixed, dockerContextMachine: "default", selected: "default")
+        let running = state.rowFacts(MachinesSamples.defaultMachine)
+        #expect(running.word == "Running" && running.shape == .dot)
+        #expect(running.dockerContext && !running.kubernetes)
+        #expect(running.line == "Docker · aarch64 · 4 CPU · 8 GB · 100 GB")
+        let cluster = state.rowFacts(MachinesSamples.cluster)
+        #expect(cluster.kubernetes && !cluster.dockerContext)
+        let stopped = state.rowFacts(MachinesSamples.work)
+        #expect(stopped.word == "Stopped" && stopped.shape == .ring)
+        #expect(stopped.line.hasPrefix("Containerd"))
+        #expect(state.rowFacts(MachinesSamples.starting).word == "Starting…")
+        #expect(state.rowFacts(MachinesSamples.broken).word == "Error" && state.rowFacts(MachinesSamples.broken).warns)
+        #expect(state.subtitle == "5 machines · 2 running")
+        #expect(MachinesFeature.machineName(forContext: "colima", in: MachinesSamples.mixed) == "default")
+        #expect(MachinesFeature.machineName(forContext: "colima-work", in: MachinesSamples.mixed) == "work")
+        #expect(MachinesFeature.machineName(forContext: "desktop-linux", in: MachinesSamples.mixed) == nil)
+    }
+
+    @Test func CASE_MCH_03_S03_emptyList() async {
+        let store = pageStore(.empty)
+        await store.send(.onAppear)
+        await store.receive(\.listLoaded)
+        #expect(store.state.load == .loaded)
+        #expect(store.state.machines.isEmpty)
+        #expect(store.state.detail == nil)
+        #expect(store.state.subtitle == "No machines")
+        await store.finish()
+    }
+
+    @Test func CASE_MCH_04_S04_notInstalled() async {
+        let store = pageStore(.noColima)
+        await store.send(.onAppear)
+        await store.receive(\.listFailed)
+        #expect(store.state.load == .notInstalled)
+        await store.finish()
+    }
+
+    @Test func CASE_MCH_05_S05_errorAndRetry() async {
+        let store = pageStore(.error)
+        await store.send(.onAppear)
+        await store.receive(\.listFailed)
+        guard case .failed = store.state.load else { Issue.record("expected failed, got \(store.state.load)"); return }
+        await store.send(.retry) { $0.load = .loading }
+        await store.receive(\.listFailed)
+        guard case .failed = store.state.load else { Issue.record("expected failed again"); return }
+        await store.finish()
+    }
+
+    @Test func CASE_MCH_06_S06_selectShowsDetail() async {
+        let store = pageStore()
+        await store.send(.onAppear)
+        await store.receive(\.listLoaded)
+        #expect(store.state.selectedMachine == "default")
+        await store.send(.select("work"))
+        #expect(store.state.selectedMachine == "work")
+        #expect(store.state.detail?.machine.name == "work")
+        #expect(store.state.detail?.tab == .info)
+        await store.send(.select(nil))
+        #expect(store.state.detail == nil)
+        await store.finish()
+    }
+
+    @Test func CASE_MCH_07_S07_startShowsProgress() async {
+        let store = pageStore()
+        await store.send(.onAppear)
+        await store.receive(\.listLoaded)
+        await store.send(.lifecycle(.start, "work"))
+        #expect(store.state.busy == ["work"])
+        await store.receive(\.lifecycleFinished)
+        await store.skipReceivedActions()
+        #expect(store.state.busy.isEmpty)
+        let op = DeskOperation(kind: .start, machine: "work", progress: ["INFO[0001] provisioning ..."], fraction: 0.4, state: .running)
+        var machine = MachinesSamples.work
+        machine.status = .starting
+        let state = MachinesFeature.State(load: .loaded, machines: [machine], operations: ["work": op])
+        let facts = state.rowFacts(machine)
+        #expect(facts.word == "Starting…" && facts.isBusy && facts.line == "provisioning ..." && facts.fraction == 0.4)
+        await store.finish()
+    }
+
+    @Test func CASE_MCH_08_S08_stop() async {
+        let store = pageStore()
+        await store.send(.onAppear)
+        await store.receive(\.listLoaded)
+        await store.send(.lifecycle(.stop, "default"))
+        await store.receive(\.lifecycleFinished)
+        await store.skipReceivedActions()
+        #expect(store.state.machine("default")?.status == .stopped)
+        await store.finish()
+    }
+
+    @Test func CASE_MCH_09_S09_restart() async {
+        let store = pageStore()
+        await store.send(.onAppear)
+        await store.receive(\.listLoaded)
+        await store.send(.lifecycle(.restart, "default"))
+        await store.receive(\.lifecycleFinished)
+        await store.skipReceivedActions()
+        #expect(store.state.machine("default")?.status == .running)
+        await store.finish()
+    }
+
+    @Test func CASE_MCH_10_S10_deleteKeepsData() async {
+        let deleted = LockIsolated<[String]>([])
+        let store = pageStore { $0.machinesClient.delete = { name, withData in deleted.withValue { $0.append("\(name):\(withData)") } } }
+        await store.send(.onAppear)
+        await store.receive(\.listLoaded)
+        await store.send(.deleteTapped("work")) { $0.deleting = .init(name: "work", withData: false) }
+        await store.send(.deleteConfirmed)
+        await store.receive(\.deleteFinished)
+        #expect(deleted.value == ["work:false"])
+        #expect(store.state.toast == "Deleted work")
+        await store.skipReceivedActions()
+        await store.finish()
+    }
+
+    @Test func CASE_MCH_11_S11_deleteWithData() async {
+        let deleted = LockIsolated<[String]>([])
+        let store = pageStore { $0.machinesClient.delete = { name, withData in deleted.withValue { $0.append("\(name):\(withData)") } } }
+        await store.send(.onAppear)
+        await store.receive(\.listLoaded)
+        await store.send(.deleteTapped("work"))
+        await store.send(.setDeleteWithData(true)) { $0.deleting?.withData = true }
+        await store.send(.deleteConfirmed)
+        await store.receive(\.deleteFinished)
+        #expect(deleted.value == ["work:true"])
+        await store.skipReceivedActions()
+        await store.finish()
+    }
+
+    @Test func CASE_MCH_12_S12_cancelDelete() async {
+        let store = pageStore()
+        await store.send(.onAppear)
+        await store.receive(\.listLoaded)
+        await store.send(.deleteTapped("work"))
+        await store.send(.deleteCancelled) { $0.deleting = nil }
+        #expect(store.state.machine("work") != nil)
+        await store.finish()
+    }
+
+    @Test func CASE_MCH_13_S13_failedAction() async {
+        let store = pageStore { $0.machinesClient.stop = { _ in throw DeskError(.commandFailed, "the VM did not answer") } }
+        await store.send(.onAppear)
+        await store.receive(\.listLoaded)
+        await store.send(.lifecycle(.stop, "default"))
+        await store.receive(\.lifecycleFinished)
+        #expect(store.state.rowErrors["default"] == "the VM did not answer")
+        #expect(store.state.toast == "Stop of default failed: the VM did not answer")
+        let facts = store.state.rowFacts(store.state.machine("default")!)
+        #expect(facts.warns && facts.line == "the VM did not answer")
+        await store.send(.dismissToast) { $0.toast = nil }
+        await store.finish()
+    }
+
+    @Test func CASE_MCH_18_S18_sheetRequests() async {
+        let store = pageStore()
+        await store.send(.newMachineTapped)
+        #expect(store.state.sheet?.mode == .create)
+        await store.send(.sheet(.presented(.delegate(.cancelled))))
+        #expect(store.state.sheet == nil)
+        await store.send(.editTapped("work"))
+        #expect(store.state.sheet?.mode == .edit("work"))
+        await store.send(.sheet(.presented(.delegate(.saved(name: "work")))))
+        #expect(store.state.sheet == nil && store.state.selectedMachine == "work")
+        await store.skipReceivedActions()
+        await store.finish()
+    }
+
+    @Test func CASE_MCH_19_S19_manyRowsAndJump() async {
+        let opened = LockIsolated<[NavigationRequest]>([])
+        let many = MachinesSamples.many(40)
+        #expect(many.count == 40 && many.contains { $0.name.count > 60 })
+        let store = pageStore(state: MachinesFeature.State(load: .loaded, machines: many, selected: "default")) { $0.navigator.open = { request in opened.withValue { $0.append(request) } } }
+        await store.send(.showContainers("default"))
+        await store.finish()
+        #expect(opened.value == [NavigationRequest(page: .containers, machine: "default")])
+    }
+
+    @Test func CASE_MCH_20_S20_operationsOnFakeWorld() async {
+        let store = pageStore(state: MachinesFeature.State(load: .loaded, machines: MachinesSamples.mixed, selected: "default"))
+        let op = DeskOperation(kind: .start, machine: "staging", progress: ["INFO[0000] starting colima [profile=staging]"], fraction: 0.2, state: .running)
+        await store.send(.operationsUpdated([op]))
+        #expect(store.state.operations["staging"] == op)
+        let facts = store.state.rowFacts(MachinesSamples.starting)
+        #expect(facts.line == "starting colima [profile=staging]")
+        #expect(MachineRowFacts.cleanProgress("INFO[0004] done") == "done")
+        await store.skipReceivedActions()
+        await store.finish()
+    }
+}

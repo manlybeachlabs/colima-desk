@@ -1,0 +1,66 @@
+import CastleDesign
+import ComposableArchitecture
+import DeskKit
+import SwiftUI
+
+/// The right column: the machine's head, its actions, and the Info and Terminal tabs.
+struct MachineDetailView: View {
+    @Bindable var store: StoreOf<MachineDetailFeature>
+    let page: StoreOf<MachinesFeature>
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        let machine = store.machine
+        let facts = page.state.rowFacts(machine)
+        let busy = page.busy.contains(machine.name) || machine.status.isBusy
+        let running = machine.status == .running
+        CastleScroll {
+            VStack(alignment: .leading, spacing: CastleSpace.l) {
+                HStack(alignment: .center, spacing: CastleSpace.m) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(machine.name).font(.castle(.title, .semibold)).foregroundStyle(p.text).lineLimit(1).truncationMode(.middle)
+                            .accessibilityIdentifier("machines-detail-name")
+                        Text(MachineRowFacts.facts(machine)).font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1)
+                    }
+                    Spacer(minLength: CastleSpace.s)
+                    StatusView(facts.shape, word: facts.word, size: .head).accessibilityIdentifier("machines-detail-state")
+                }
+                if facts.isBusy || facts.warns {
+                    Text(facts.line).font(.castle(.body)).foregroundStyle(facts.warns ? p.orangeInk : p.text2).accessibilityIdentifier("machines-detail-progress")
+                }
+                actions(machine: machine, running: running, busy: busy)
+                CastleTabBar(MachineDetailFeature.Tab.allCases.map { .init($0.title, symbol: $0 == .info ? "info.circle" : "terminal") }, selection: store.tab.rawValue) {
+                    store.send(.selectTab(MachineDetailFeature.Tab(rawValue: $0) ?? .info))
+                }
+                .accessibilityIdentifier("machines-tabs")
+                switch store.tab {
+                case .info: MachineInfoView(state: store.state)
+                case .terminal: MachineTerminalView(store: store)
+                }
+            }
+            .padding(.horizontal, CastleSpace.l).padding(.bottom, CastleSpace.xl)
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("machines-detail")
+    }
+
+    private func actions(machine: Machine, running: Bool, busy: Bool) -> some View {
+        HStack(spacing: CastleSpace.s) {
+            if running {
+                Button { page.send(.lifecycle(.stop, machine.name)) } label: { IconLabel("Stop", symbol: "stop.fill") }
+                    .buttonStyle(.castle(.secondary)).disabled(busy).accessibilityIdentifier("machines-stop")
+                Button { page.send(.lifecycle(.restart, machine.name)) } label: { IconLabel("Restart", symbol: "arrow.clockwise") }
+                    .buttonStyle(.castle(.secondary)).disabled(busy).accessibilityIdentifier("machines-restart")
+            } else {
+                Button { page.send(.lifecycle(.start, machine.name)) } label: { IconLabel("Start", symbol: "play.fill") }
+                    .buttonStyle(.castle(.primary)).disabled(busy).accessibilityIdentifier("machines-start")
+            }
+            Button { page.send(.editTapped(machine.name)) } label: { IconLabel("Edit", symbol: "slider.horizontal.3") }
+                .buttonStyle(.castle(.secondary)).disabled(busy).accessibilityIdentifier("machines-edit")
+            Button { page.send(.showContainers(machine.name)) } label: { IconLabel("Containers", symbol: "shippingbox") }
+                .buttonStyle(.castle(.secondary)).disabled(!running).accessibilityIdentifier("machines-show-containers")
+            Spacer(minLength: 0)
+            Button { page.send(.deleteTapped(machine.name)) } label: { IconLabel("Delete", symbol: "trash") }
+                .buttonStyle(.castle(.destructive)).disabled(busy).accessibilityIdentifier("machines-delete")
+        }
+    }
+}

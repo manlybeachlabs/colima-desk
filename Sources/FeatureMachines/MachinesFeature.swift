@@ -1,26 +1,252 @@
 import ComposableArchitecture
 import DeskKit
+import Foundation
 
-/// The Machines page. Placeholder state; the page's job fills it (see docs/tca-conventions.md).
+/// The Machines page: the list of Colima machines, lifecycle actions with progress, and the detail of the selected one.
 @Reducer
 public struct MachinesFeature: Sendable {
+    public enum Load: Equatable, Sendable {
+        case loading
+        case loaded
+        case notInstalled
+        case failed(DeskError)
+    }
+
+    public enum LifecycleAction: String, Equatable, Sendable {
+        case start, stop, restart
+
+        var title: String {
+            switch self {
+            case .start: "Start"
+            case .stop: "Stop"
+            case .restart: "Restart"
+            }
+        }
+    }
+
+    /// The delete dialog.
+    public struct DeleteRequest: Equatable, Sendable {
+        public var name: String
+        public var withData = false
+        public init(name: String, withData: Bool = false) {
+            self.name = name
+            self.withData = withData
+        }
+    }
+
     @ObservableState
     public struct State: Equatable, Sendable {
-        public init() {}
+        public var load: Load = .loading
+        public var machines: [Machine] = []
+        /// The newest operation of each machine, by machine name.
+        public var operations: [String: DeskOperation] = [:]
+        /// Machines with a command in flight (their buttons are off).
+        public var busy: Set<String> = []
+        /// The name of the machine whose Docker context is the current one.
+        public var dockerContextMachine: String?
+        public var deleting: DeleteRequest?
+        public var toast: String?
+        /// The New / Edit machine sheet (owned by MachineSheetFeature).
+        @Presents public var sheet: MachineSheetFeature.State?
+        public var detail: MachineDetailFeature.State?
+        /// A machine errors keep their text here until the next action on that machine.
+        public var rowErrors: [String: String] = [:]
+        @Shared(.selectedMachine) public var selectedMachine: String?
+
+        public init(load: Load = .loading, machines: [Machine] = [], operations: [String: DeskOperation] = [:], dockerContextMachine: String? = nil,
+                    selected: String? = nil, detail: MachineDetailFeature.State? = nil) {
+            self.load = load
+            self.machines = machines
+            self.operations = operations
+            self.dockerContextMachine = dockerContextMachine
+            self.detail = detail
+            self.$selectedMachine.withLock { $0 = selected }
+        }
+
+        public var runningCount: Int { machines.filter { $0.status == .running }.count }
+        public func machine(_ name: String) -> Machine? { machines.first { $0.name == name } }
     }
 
     public enum Action: Equatable, Sendable {
         case onAppear
+        case listLoaded(machines: [Machine], dockerContextMachine: String?)
+        case listFailed(DeskError)
+        case retry
+        case select(String?)
+        case lifecycle(LifecycleAction, String)
+        case lifecycleFinished(LifecycleAction, String, DeskError?)
+        case deleteTapped(String)
+        case setDeleteWithData(Bool)
+        case deleteConfirmed
+        case deleteCancelled
+        case deleteFinished(String, DeskError?)
+        case operationsUpdated([DeskOperation])
+        case newMachineTapped
+        case editTapped(String)
+        case sheet(PresentationAction<MachineSheetFeature.Action>)
+        case showContainers(String)
+        case dismissToast
+        case detail(MachineDetailFeature.Action)
     }
+
+    enum CancelID { case operations }
+
+    @Dependency(\.machinesClient) var machines
+    @Dependency(\.operationsClient) var operations
+    @Dependency(\.contextClient) var contexts
+    @Dependency(\.navigator) var navigator
 
     public init() {}
 
     public var body: some ReducerOf<Self> {
-        Reduce { _, action in
+        Reduce { state, action in
             switch action {
             case .onAppear:
+                return .merge(reload(), .run { [operations] send in
+                    for await list in operations.updates() { await send(.operationsUpdated(list)) }
+                }.cancellable(id: CancelID.operations, cancelInFlight: true))
+            case let .listLoaded(list, contextMachine):
+                state.load = .loaded
+                state.machines = list
+                state.dockerContextMachine = contextMachine
+                state.busy = state.busy.filter { name in list.contains { $0.name == name } }
+                if state.selectedMachine == nil || !(list.contains { $0.name == state.selectedMachine }) {
+                    let pick = list.first { $0.name == "default" }?.name ?? list.first?.name
+                    state.$selectedMachine.withLock { $0 = pick }
+                }
+                return syncDetail(&state)
+            case let .listFailed(error):
+                state.load = error.code == .colimaNotInstalled ? .notInstalled : .failed(error)
+                state.machines = []
+                state.detail = nil
+                return .none
+            case .retry:
+                state.load = .loading
+                return reload()
+            case let .select(name):
+                state.$selectedMachine.withLock { $0 = name }
+                return syncDetail(&state)
+            case let .lifecycle(kind, name):
+                guard !state.busy.contains(name), state.machine(name) != nil else { return .none }
+                state.busy.insert(name)
+                state.rowErrors[name] = nil
+                return .run { [machines] send in
+                    do {
+                        switch kind {
+                        case .start: try await machines.start(name)
+                        case .stop: try await machines.stop(name)
+                        case .restart: try await machines.restart(name)
+                        }
+                        await send(.lifecycleFinished(kind, name, nil))
+                    } catch {
+                        await send(.lifecycleFinished(kind, name, DeskError.wrap(error)))
+                    }
+                }
+            case let .lifecycleFinished(kind, name, error):
+                state.busy.remove(name)
+                if let error {
+                    state.rowErrors[name] = error.message
+                    state.toast = "\(kind.title) of \(name) failed: \(error.message)"
+                }
+                return reload()
+            case let .deleteTapped(name):
+                guard !state.busy.contains(name), state.machine(name) != nil else { return .none }
+                state.deleting = DeleteRequest(name: name)
+                return .none
+            case let .setDeleteWithData(on):
+                state.deleting?.withData = on
+                return .none
+            case .deleteConfirmed:
+                guard let request = state.deleting else { return .none }
+                state.deleting = nil
+                state.busy.insert(request.name)
+                state.rowErrors[request.name] = nil
+                return .run { [machines] send in
+                    do {
+                        try await machines.delete(request.name, request.withData)
+                        await send(.deleteFinished(request.name, nil))
+                    } catch {
+                        await send(.deleteFinished(request.name, DeskError.wrap(error)))
+                    }
+                }
+            case .deleteCancelled:
+                state.deleting = nil
+                return .none
+            case let .deleteFinished(name, error):
+                state.busy.remove(name)
+                if let error {
+                    state.rowErrors[name] = error.message
+                    state.toast = "Delete of \(name) failed: \(error.message)"
+                } else {
+                    state.toast = "Deleted \(name)"
+                    state.operations[name] = nil
+                }
+                return reload()
+            case let .operationsUpdated(list):
+                var latest: [String: DeskOperation] = [:]
+                for op in list.sorted(by: { $0.started < $1.started }) { latest[op.machine] = op }
+                let changed = latest != state.operations
+                state.operations = latest
+                return changed ? reload() : .none
+            case .newMachineTapped:
+                state.sheet = MachineSheetFeature.State(mode: .create)
+                return .none
+            case let .editTapped(name):
+                state.sheet = MachineSheetFeature.State(mode: .edit(name))
+                return .none
+            case let .sheet(.presented(.delegate(.saved(name)))):
+                state.sheet = nil
+                state.toast = "Saved \(name)"
+                state.$selectedMachine.withLock { $0 = name }
+                return .merge(reload(), .send(.select(name)))
+            case .sheet(.presented(.delegate(.cancelled))):
+                state.sheet = nil
+                return .none
+            case .sheet:
+                return .none
+            case let .showContainers(name):
+                return .run { [navigator] _ in navigator.open(NavigationRequest(page: .containers, machine: name)) }
+            case .dismissToast:
+                state.toast = nil
+                return .none
+            case .detail:
                 return .none
             }
         }
+        .ifLet(\.detail, action: \.detail) { MachineDetailFeature() }
+        .ifLet(\.$sheet, action: \.sheet) { MachineSheetFeature() }
+    }
+
+    private func reload() -> Effect<Action> {
+        .run { [machines, contexts] send in
+            do {
+                let list = try await machines.list()
+                let current = try? await contexts.dockerContexts().first { $0.isCurrent }?.name
+                await send(.listLoaded(machines: list, dockerContextMachine: current.flatMap { Self.machineName(forContext: $0, in: list) }))
+            } catch {
+                await send(.listFailed(DeskError.wrap(error)))
+            }
+        }
+    }
+
+    /// Colima names its Docker context `colima` for the default machine and `colima-<name>` for the others.
+    static func machineName(forContext context: String, in list: [Machine]) -> String? {
+        if context == "colima" { return list.contains { $0.name == "default" } ? "default" : nil }
+        guard context.hasPrefix("colima-") else { return nil }
+        let name = String(context.dropFirst("colima-".count))
+        return list.contains { $0.name == name } ? name : nil
+    }
+
+    /// Keeps the detail on the selected machine: created on a new selection, told about the new facts of the same one, dropped when nothing is selected.
+    private func syncDetail(_ state: inout State) -> Effect<Action> {
+        guard let name = state.selectedMachine, let machine = state.machine(name) else {
+            state.detail = nil
+            return .none
+        }
+        if state.detail?.machine.name == name {
+            return .send(.detail(.machineUpdated(machine)))
+        }
+        state.detail = MachineDetailFeature.State(machine: machine)
+        return .send(.detail(.onAppear))
     }
 }

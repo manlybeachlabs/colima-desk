@@ -1,0 +1,30 @@
+# The Machines page on busy-20: select, start and stop, terminal, delete dialog, new machine sheet.
+name: machines
+scenario: busy-20
+steps:
+  - press: sidebar-machines
+  - expect: page-machines
+  - expect: machines-row-default
+  - expect: machines-row-work
+  - press: machines-row-work
+  - expect: machines-detail
+  - expect: machines-info
+  - press: machines-start
+  - expect: machines-stop
+  - press: machines-stop
+  - expect: machines-start
+  - press: machines-row-default
+  - expect: machines-detail-name
+  - expect: machines-info-state
+  - expect: machines-copy-socket
+  - press: machines-tabs
+  - press: machines-delete
+  - expect: machines-delete-dialog
+  - press: machines-delete-dialog-cancel
+  - expect_absent: machines-delete-dialog
+  - press: machines-new
+  - expect: machines-sheet
+  - press: machines-sheet-cancel
+  - expect_absent: machines-sheet
+  - press: machines-refresh
+  - expect: machines-list
