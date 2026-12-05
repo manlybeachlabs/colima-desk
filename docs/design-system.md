@@ -29,6 +29,13 @@ The accent is one token, `Brand` in `Theme.swift` (`#1FA88A` light, `#3CC4A4` da
 | `CopyButton`, `CopyConfirmation` | `CopyButton.swift` | Button that copies and says "Copied" for three seconds |
 | `CastleScroll` | `Theme.swift` | Scroll view that is a plain stack in an offscreen render |
 | `PlainSize`, `Sentences` | `Figures/` | One formatter for sizes, speeds and counts (dot decimals on every Mac); sentence joining |
+| `LabelledField`, `ValidationMessage` | `Forms/FormRows.swift` | Field with label, help line and validation message; one-sentence problem (orange) or hint (grey) |
+| `FormControlRow`, `StepperRow`, `SliderRow`, `ToggleRow`, `CastleSwitch`, `ChoiceRow`, `PathPickerRow` | `Forms/FormRows.swift` | Term + help at the left, control at the right; every row takes `id` (`<page>-<control>`) |
+| `FormMath` | `Forms/FormMath.swift` | Step, snap and path-shortening rules as pure functions |
+| `ConfirmDialog`, `ConfirmCheckbox`, `.confirmOverlay(isPresented:)` | `Feedback/ConfirmDialog.swift` | Confirm dialog; `isDestructive` makes the button red; optional checkbox |
+| `ErrorScreen`, `NotInstalledScreen` | `Feedback/ErrorScreens.swift` | Full-page error with Details and Copy; Colima-not-installed with the install command |
+| `AboutView`, `AboutModel`, `AboutActions` | `Windows/AboutViews.swift` | The About window (420 pt) |
+| `LicensesSheetView`, `LicensesSheetModel`, `SheetSurface` | `Windows/` | Licences sheet with Show text per row; the sheet frame |
 | `DesignGallery` | `Gallery/DesignGallery.swift` | Every component in every state, for review and snapshots |
 
 Environment keys: `palette`, `isStaticRender` (true in an offscreen render, where AppKit-backed controls draw plain equivalents), `accessibilityForce`, `popoverHosted`.

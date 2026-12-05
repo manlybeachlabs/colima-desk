@@ -22,6 +22,10 @@ public struct DesignGallery: View {
         GallerySurface(id: "tabs", title: "Tabs") { AnyView(GalleryTabs()) },
         GallerySurface(id: "status", title: "Status and badges") { AnyView(GalleryStatus()) },
         GallerySurface(id: "forms", title: "Forms and groups") { AnyView(GalleryForms()) },
+        GallerySurface(id: "form-rows", title: "Form rows") { AnyView(GalleryFormRows()) },
+        GallerySurface(id: "dialogs", title: "Confirm dialogs") { AnyView(GalleryDialogs()) },
+        GallerySurface(id: "screens", title: "Error and not-installed screens") { AnyView(GalleryScreens()) },
+        GallerySurface(id: "windows", title: "About window and Licences sheet") { AnyView(GalleryWindows()) },
         GallerySurface(id: "page", title: "Page frame, empty state and toast") { AnyView(GalleryPage()) },
         GallerySurface(id: "tokens", title: "Type, space, radius and colour") { AnyView(GalleryTokens()) }
     ]
