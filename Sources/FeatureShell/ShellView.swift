@@ -12,9 +12,10 @@ public enum ShellWindow {
     /// The title band of the window (where the toolbar sits); an offscreen render draws it itself.
     public static let titleBand: CGFloat = 52
     /// The sidebar's width: 168, fixed (the reference app's sidebar does not resize).
-    public static let sidebarMin: CGFloat = 168
-    public static let sidebarIdeal: CGFloat = 168
-    public static let sidebarMax: CGFloat = 168
+    public static let sidebarWidth: CGFloat = 168
+    /// The split view's column width for it: the live sidebar floats 12 pt in from both edges (macOS 26), so the column is 24 wider than what
+    /// is seen (a live capture of a 168 column shows 144).
+    public static let sidebarColumn: CGFloat = sidebarWidth + 24
     /// The width of the machine picker's list.
     public static let pickerWidth: CGFloat = 300
     public static let pickerMaxListHeight: CGFloat = 360
@@ -48,23 +49,34 @@ public struct ShellView<Detail: View>: View {
         .task { await store.send(.onAppear).finish() }
     }
 
-    private var split: some View {
-        NavigationSplitView(columnVisibility: Binding(get: { store.sidebarVisible ? .all : .detailOnly },
-                                                      set: { store.send(.sidebarVisibilityChanged($0 != .detailOnly)) })) {
-            ShellSidebar(store: store)
-                .navigationSplitViewColumnWidth(min: ShellWindow.sidebarMin, ideal: ShellWindow.sidebarIdeal, max: ShellWindow.sidebarMax)
-                .toolbar(removing: .sidebarToggle)
-        } detail: {
+    private var split: some View { LiveShell(store: store, detail: detail) }
+}
+
+/// The live window: a fixed 168 sidebar (the split view of the system ignored its column widths: a live capture showed 144) and the page,
+/// under one toolbar of 52 that holds the sidebar toggle at the traffic lights and the machine picker; no window title.
+private struct LiveShell<Detail: View>: View {
+    let store: StoreOf<ShellFeature>
+    let detail: (SidebarItem) -> Detail
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if store.sidebarVisible {
+                ShellSidebar(store: store)
+                    .frame(width: ShellWindow.sidebarWidth)
+                    .frame(maxHeight: .infinity)
+                    .background(p.sidebar.ignoresSafeArea(.container, edges: .top))
+                Rectangle().fill(p.sep).frame(width: 1).ignoresSafeArea(.container, edges: .top)
+            }
             detail(store.selection)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .toolbar {
-                    if !store.sidebarVisible {
-                        ToolbarItem(placement: .navigation) { ShowSidebarButton(store: store) }
-                    }
-                    ToolbarItem(placement: .navigation) { MachinePicker(store: store) }
-                }
         }
-        .navigationSplitViewStyle(.balanced)
+        .toolbar {
+            ToolbarItem(placement: .navigation) { SidebarToggleButton(store: store) }
+            ToolbarSpacer(.fixed, placement: .navigation)
+            ToolbarItem(placement: .navigation) { MachinePicker(store: store) }
+        }
+        .toolbar(removing: .title)
     }
 }
 
@@ -74,37 +86,43 @@ private struct StaticShell<Detail: View>: View {
     let detail: (SidebarItem) -> Detail
     @Environment(\.palette) private var p
 
+    /// Room for the traffic lights the offscreen render does not draw: the toggle sits at x = 92 as in the live toolbar.
+    private let trafficLights: CGFloat = 80
+
     var body: some View {
-        HStack(spacing: 0) {
-            if store.sidebarVisible {
-                ShellSidebar(store: store)
-                    .padding(.top, ShellWindow.titleBand)
-                    .frame(width: ShellWindow.sidebarIdeal)
-                    .frame(maxHeight: .infinity)
-                    .background(p.sidebar)
-                Rectangle().fill(p.sep).frame(width: 1)
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 0) {
+                if store.sidebarVisible {
+                    p.sidebar.frame(width: ShellWindow.sidebarWidth)
+                    Rectangle().fill(p.sep).frame(width: 1)
+                }
+                p.page
             }
             VStack(spacing: 0) {
                 HStack(spacing: CastleSpace.s) {
-                    if !store.sidebarVisible { ShowSidebarButton(store: store) }
+                    SidebarToggleButton(store: store)
                     MachinePicker(store: store)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, CastleSpace.l)
+                .padding(.leading, trafficLights + CastleSpace.m)
+                .padding(.trailing, CastleSpace.l)
                 .frame(height: ShellWindow.titleBand)
-                .background(p.page)
-                detail(store.selection)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-            .overlay(alignment: .topLeading) {
-                if store.pickerPresented {
-                    MachinePickerList(store: store)
-                        .background(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous).fill(p.card))
-                        .overlay(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous).strokeBorder(p.sep))
-                        .shadow(color: p.scrim, radius: CastleSpace.m, y: CastleSpace.xs)
-                        .padding(.top, ShellWindow.titleBand - CastleSpace.xs)
-                        .padding(.leading, CastleSpace.l)
+                HStack(spacing: 0) {
+                    if store.sidebarVisible {
+                        ShellSidebar(store: store).frame(width: ShellWindow.sidebarWidth).frame(maxHeight: .infinity)
+                        Rectangle().fill(p.sep).frame(width: 1)
+                    }
+                    detail(store.selection)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
+            }
+            if store.pickerPresented {
+                MachinePickerList(store: store)
+                    .background(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous).fill(p.card))
+                    .overlay(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous).strokeBorder(p.sep))
+                    .shadow(color: p.scrim, radius: CastleSpace.m, y: CastleSpace.xs)
+                    .padding(.top, ShellWindow.titleBand - CastleSpace.xs)
+                    .padding(.leading, trafficLights + CastleSpace.m + 36)
             }
         }
         .background(p.page)
@@ -120,12 +138,6 @@ struct ShellSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Spacer(minLength: 0)
-                HideSidebarButton { store.send(.hideSidebarTapped) }
-                    .accessibilityIdentifier("shell-hide-sidebar")
-            }
-            .padding(.horizontal, CastleSpace.s)
             CastleScroll {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(SidebarGroup.allCases, id: \.self) { group in
@@ -151,15 +163,16 @@ struct ShellSidebar: View {
     }
 }
 
-/// The button that brings the folded sidebar back (in the title row while the sidebar is folded).
-private struct ShowSidebarButton: View {
+/// The sidebar toggle in the toolbar next to the traffic lights: hides the sidebar, or brings the folded one back.
+private struct SidebarToggleButton: View {
     let store: StoreOf<ShellFeature>
     var body: some View {
-        Button { store.send(.showSidebarTapped) } label: { Image(systemName: "sidebar.leading") }
+        let visible = store.sidebarVisible
+        Button { store.send(visible ? .hideSidebarTapped : .showSidebarTapped) } label: { Image(systemName: "sidebar.leading") }
             .buttonStyle(.castle(.plain, size: .controlIcon))
-            .help("Show Sidebar")
-            .accessibilityLabel("Show Sidebar")
-            .accessibilityIdentifier("shell-show-sidebar")
+            .help(visible ? "Hide Sidebar" : "Show Sidebar")
+            .accessibilityLabel(visible ? "Hide Sidebar" : "Show Sidebar")
+            .accessibilityIdentifier(visible ? "shell-hide-sidebar" : "shell-show-sidebar")
     }
 }
 

@@ -39,6 +39,7 @@ public struct SidebarRow: View {
                 Image(systemName: symbol).font(.system(size: CastleScale.callout, weight: .regular)).frame(width: 20)
                     .foregroundStyle(selected ? Color.white : p.accent)
                 Text(title).font(.castle(.body, .medium)).foregroundStyle(selected ? Color.white : p.text).lineLimit(1)
+                    .minimumScaleFactor(0.9).allowsTightening(true)      // "Activity Monitor" fits the 168 sidebar
                 Spacer(minLength: CastleSpace.xs)
                 if badge > 0 { SidebarBadge(count: badge) }
             }
