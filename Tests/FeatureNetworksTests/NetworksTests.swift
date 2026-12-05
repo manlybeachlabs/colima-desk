@@ -332,7 +332,7 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
 
     @Test func networks_S20_menuCommandsAndDeleteKeyReachThePage() async {
         // Each Networks menu item sends its page action; ⌘⌫ deletes the selected network and a built-in one stays.
-        let store = loadedStore(selection: "id-scratch_net")
+        let store = loadedStore(selection: "id-scratch_net", configure: { $0.networksClient.list = { _ in all } })
         store.exhaustivity = .off
         await store.send(.menuCommand(NetworksCommands.new))
         await store.receive(\.newTapped)
@@ -352,6 +352,7 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
         #expect(store.state.confirmingDelete == nil)
         await store.send(.menuCommand(NetworksCommands.refresh))
         await store.receive(\.refreshTapped)
+        await store.finish()
         #expect(Set(NetworksCommands.commands.map(\.id)) == [NetworksCommands.new, NetworksCommands.prune, NetworksCommands.refresh])
     }
 }
