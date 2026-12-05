@@ -25,7 +25,6 @@ steps:
   - press: containers-tab-info
   - press: containers-tab-logs
   - expect: logs-list
-  - press: logs-save
   - press: containers-tab-terminal
   - expect: terminal-root
   - expect: terminal-font-bigger
@@ -40,3 +39,6 @@ steps:
   - press: containers-tab-terminal
   - expect: terminal-not-running
   - expect: terminal-try-again
+  # Save last: the save panel stays open.
+  - press: containers-tab-logs
+  - press: logs-save
