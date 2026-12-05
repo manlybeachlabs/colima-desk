@@ -22,6 +22,15 @@ public struct MonitorView: View {
         .background(p.page)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-monitor")
+        .background {
+            // The page's shortcuts (the same as its menu commands in Commands.swift).
+            Group {
+                Button("Pause") { store.send(.pauseToggled) }.keyboardShortcut("p", modifiers: [.command, .option])
+                Button("Refresh") { store.send(.refreshTapped) }.keyboardShortcut("r", modifiers: [.command, .option])
+                Button("Open") { store.send(.openTapped) }.keyboardShortcut("o", modifiers: [.command, .option])
+            }
+            .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+        }
         .task { store.send(.onAppear) }
         .onDisappear { store.send(.onDisappear) }
         .onKeyPress(.return) {
