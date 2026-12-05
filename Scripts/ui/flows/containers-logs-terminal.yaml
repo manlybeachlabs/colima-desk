@@ -19,6 +19,11 @@ steps:
   - press: logs-timestamps
   - press: logs-colours
   - press: logs-copy
+  # Clear on the running container: the old lines go for good (row ids never come back; new lines get new ids),
+  # a durable check, unlike the empty state that the next fake line ends (L-40).
+  - expect: logs-row-0
+  - press: logs-clear
+  - expect_absent: logs-row-0
   - set: {logs-search: ""}
   # Leave the tab and come back: new lines flow again (a-rev-2-02).
   - press: containers-tab-info
