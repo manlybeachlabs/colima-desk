@@ -188,16 +188,17 @@ import Testing
         var e = ProcessInfo.processInfo.environment
         for (k, v) in env.env { e[k] = v }
         p.environment = e
-        let out = Pipe()
-        p.standardOutput = out
+        let outPath = env.dir + "/pf.out"
+        FileManager.default.createFile(atPath: outPath, contents: nil)
+        p.standardOutput = FileHandle(forWritingAtPath: outPath)
+        p.standardInput = FileHandle.nullDevice
         try p.run()
         defer { p.terminate() }
         var text = ""
         let deadline = Date().addingTimeInterval(5)
         while !text.contains("Forwarding from 127.0.0.1:\(port) -> 80") && Date() < deadline {
-            let d = out.fileHandleForReading.availableData
-            if d.isEmpty { break }
-            text += String(decoding: d, as: UTF8.self)
+            usleep(50_000)
+            text = String(decoding: FileManager.default.contents(atPath: outPath) ?? Data(), as: UTF8.self)
         }
         #expect(text.contains("Forwarding from 127.0.0.1:\(port) -> 80"))
         let (data, _) = try Foundation.URLSession.shared.syncData(URL(string: "http://127.0.0.1:\(port)/")!)

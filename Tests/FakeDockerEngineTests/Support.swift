@@ -148,20 +148,29 @@ func runProcess(_ exe: String, _ args: [String], env: [String: String], stdin: S
     for k in ["COLIMA_HOME", "DOCKER_CONFIG", "KUBECONFIG", "FAKE_COLIMA_FAIL", "FAKE_COLIMA_SPEED", "FAKE_DOCKER_SCENARIO", "FAKE_KUBE_SCENARIO", "FAKE_COLIMA_SCENARIO"] { e.removeValue(forKey: k) }
     for (k, v) in env { e[k] = v }
     p.environment = e
-    let o = Pipe(), er = Pipe(), i = Pipe()
-    p.standardOutput = o; p.standardError = er; p.standardInput = i
-    try? p.run()
-    if let stdin { i.fileHandleForWriting.write(Data(stdin.utf8)) }
-    try? i.fileHandleForWriting.close()
-    var outData = Data(), errData = Data()
-    let group = DispatchGroup()
-    group.enter(); DispatchQueue.global().async { outData = o.fileHandleForReading.readDataToEndOfFile(); group.leave() }
-    group.enter(); DispatchQueue.global().async { errData = er.fileHandleForReading.readDataToEndOfFile(); group.leave() }
+    // Files, not pipes: a pipe write end leaked into a sibling process would hold back the EOF forever.
+    let tmp = "/tmp/dkt-run-\(shortID())"
+    try? FileManager.default.createDirectory(atPath: tmp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(atPath: tmp) }
+    FileManager.default.createFile(atPath: tmp + "/in", contents: Data((stdin ?? "").utf8))
+    FileManager.default.createFile(atPath: tmp + "/out", contents: nil)
+    FileManager.default.createFile(atPath: tmp + "/err", contents: nil)
+    p.standardInput = FileHandle(forReadingAtPath: tmp + "/in")
+    p.standardOutput = FileHandle(forWritingAtPath: tmp + "/out")
+    p.standardError = FileHandle(forWritingAtPath: tmp + "/err")
+    do { try p.run() } catch {
+        Issue.record("cannot start \(exe): \(error)")
+        return ProcessResult(code: -1, out: "", err: "")
+    }
     let deadline = Date().addingTimeInterval(timeout)
     while p.isRunning && Date() < deadline { usleep(20_000) }
-    if p.isRunning { p.terminate() }
+    if p.isRunning {
+        Issue.record("\(exe) \(args.joined(separator: " ")) did not finish within \(Int(timeout)) s")
+        p.terminate()
+    }
     p.waitUntilExit()
-    group.wait()
+    let outData = FileManager.default.contents(atPath: tmp + "/out") ?? Data()
+    let errData = FileManager.default.contents(atPath: tmp + "/err") ?? Data()
     return ProcessResult(code: p.terminationStatus, out: String(decoding: outData, as: UTF8.self), err: String(decoding: errData, as: UTF8.self))
 }
 
@@ -170,6 +179,8 @@ final class FakeEnv {
     let id: String
     let dir: String
     var env: [String: String]
+
+    deinit { cleanup() }
 
     init(scenario: String, extra: [String: String] = [:]) {
         let id = shortID()
