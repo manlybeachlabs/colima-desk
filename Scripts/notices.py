@@ -35,7 +35,7 @@ LICENSES = {
 # Code copied or adapted from other projects (not SwiftPM dependencies).
 COPIED = [
     ("colima-desktop", "https://github.com/mx0r/colima-desktop", "MIT", "the colima-desktop authors",
-     "Colima CLI client and parser, process runner, unix-socket HTTP, Docker client, log decoding, status icon renderer (adapted)."),
+     "Colima CLI client and parser, process runner, unix-socket HTTP, Docker client, log decoding, log colour parsing and Containers list helpers, status icon renderer (adapted)."),
 ]
 
 
