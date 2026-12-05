@@ -96,3 +96,24 @@ public enum ImagesFormat {
 
     public static func count(_ n: Int, _ noun: String) -> String { n == 1 ? "1 \(noun)" : "\(n) \(noun)s" }
 }
+
+/// Byte and number formatting for the page (decimal units, like Docker).
+public enum PlainSize {
+    public static let outputLocale = Locale(identifier: "en_US")
+
+    public static func disk(_ bytes: Int64) -> String {
+        let f = ByteCountFormatter()
+        f.countStyle = .file
+        f.allowedUnits = [.useKB, .useMB, .useGB, .useTB]
+        return f.string(fromByteCount: bytes)
+    }
+
+    public static func megabytes(_ bytes: Int64) -> String {
+        let mb = Double(bytes) / 1_000_000
+        return mb >= 10 ? "\(Int(mb.rounded())) MB" : "\(number(mb, fractionDigits: 1)) MB"
+    }
+
+    public static func number(_ value: Double, fractionDigits: Int) -> String {
+        value.formatted(.number.precision(.fractionLength(fractionDigits)).locale(outputLocale))
+    }
+}
