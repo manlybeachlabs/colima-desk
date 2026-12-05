@@ -329,4 +329,29 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
             #expect(!E.sentence(resource, reason: .empty).hasSuffix("  "))
         }
     }
+
+    @Test func networks_S20_menuCommandsAndDeleteKeyReachThePage() async {
+        // Each Networks menu item sends its page action; ⌘⌫ deletes the selected network and a built-in one stays.
+        let store = loadedStore(selection: "id-scratch_net")
+        store.exhaustivity = .off
+        await store.send(.menuCommand(NetworksCommands.new))
+        await store.receive(\.newTapped)
+        #expect(store.state.create != nil)
+        await store.send(.create(.dismiss))
+        await store.send(.menuCommand(NetworksCommands.prune))
+        await store.receive(\.pruneTapped)
+        #expect(store.state.confirmingPrune)
+        await store.send(.pruneCancelled)
+        await store.send(.deleteSelectedTapped)
+        await store.receive(\.deleteTapped)
+        #expect(store.state.confirmingDelete == "id-scratch_net")
+        await store.send(.deleteCancelled)
+        await store.send(.select("id-bridge"))
+        await store.send(.deleteSelectedTapped)
+        await store.receive(\.deleteTapped)
+        #expect(store.state.confirmingDelete == nil)
+        await store.send(.menuCommand(NetworksCommands.refresh))
+        await store.receive(\.refreshTapped)
+        #expect(Set(NetworksCommands.commands.map(\.id)) == [NetworksCommands.new, NetworksCommands.prune, NetworksCommands.refresh])
+    }
 }

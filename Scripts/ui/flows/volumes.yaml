@@ -28,3 +28,7 @@ steps:
   - expect: volumes-prune-dialog
   - press: volumes-prune-dialog-confirm
   - expect_absent: volumes-row-scratch
+  - menu: "File>New Volume"
+  - expect: volumes-new-sheet
+  - press: volumes-new-cancel
+  - expect_absent: volumes-new-sheet
