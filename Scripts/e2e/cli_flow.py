@@ -14,6 +14,7 @@ Step file (same small YAML subset as Scripts/ui/axlib.py, or JSON):
         expect_exit: 0                          # default 0
         expect_stdout_contains: default
         expect_stderr_contains: text
+        expect_stdout_count: {"text": 1}        # the text shows exactly this many times
         expect_file_lacks: {"$DOCKER_CONFIG/config.json": colima-x}   # files; also expect_file_contains
         expect_json: {"[0].name": default, "[0].status": running}   # paths: a.b[0].c ; "" is the whole document
 
@@ -56,6 +57,9 @@ def check_step(step, code, out, err):
         for needle in ([step[key]] if isinstance(step.get(key), str) else step.get(key, [])):
             if str(needle) not in text:
                 problems.append(f"{key.split('_')[1]} lacks {needle!r}")
+    for needle, count in (step.get("expect_stdout_count") or {}).items():
+        if out.count(str(needle)) != count:
+            problems.append(f"stdout has {out.count(str(needle))} of {needle!r}, expected {count}")
     if "expect_json" in step:
         try:
             document = json.loads(out)

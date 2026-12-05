@@ -85,7 +85,7 @@ struct ContainerInfo: View {
             InfoRow(label: "Name", value: c.name, field: "name", send: send)
             InfoRow(label: "ID", value: c.shortID, field: "id", send: send)
             InfoRow(label: "Image", value: c.image, field: "image", send: send)
-            InfoRow(label: "Status", value: c.status, field: "status", copy: false, send: send)
+            InfoRow(label: "Status", value: c.status.prefix(1).uppercased() + c.status.dropFirst(), field: "status", copy: false, send: send)
             InfoRow(label: "Health", value: c.health == .none ? "No health check" : c.health.rawValue.capitalized, field: "health", copy: false, send: send)
             InfoRow(label: "Restarts", value: "\(c.restarts)", field: "restarts", copy: false, send: send)
             InfoRow(label: "Created", value: c.created.formatted(date: .abbreviated, time: .shortened), field: "created", copy: false,
@@ -104,8 +104,10 @@ struct ContainerInfo: View {
         }
         if !c.mounts.isEmpty {
             FormGroup("Mounts") {
+                // Source above Destination, each on its own row so a long path truncates in the middle, not under its label.
                 ForEach(Array(c.mounts.enumerated()), id: \.offset) { index, mount in
-                    InfoRow(label: mount.destination, value: "\(mount.source)\(mount.readOnly ? " (read only)" : "")", field: "mount-\(index)",
+                    InfoRow(label: "Source", value: mount.source, field: "mount-\(index)-source", send: send)
+                    InfoRow(label: "Destination", value: "\(mount.destination)\(mount.readOnly ? " (read only)" : "")", field: "mount-\(index)",
                             divider: index < c.mounts.count - 1, send: send)
                 }
             }

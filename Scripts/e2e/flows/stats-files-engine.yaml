@@ -16,6 +16,8 @@ steps:
     expect_json: {"ok": false, "error.code": container-not-found}
   - run: [files, ls, shop-web-1, /, --json]
     expect_json: {"ok": true}
+  - run: [files, ls, shop-web-1, /]
+    expect_stdout_count: {"bin ": 1}
   - run: [files, ls, shop-web-1, /etc]
     expect_stdout_contains: [hostname, os-release]
   - run: [files, cat, shop-web-1, /etc/os-release, --json]

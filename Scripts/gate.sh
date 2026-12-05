@@ -58,7 +58,7 @@ grep -E "error:|✘|failed|Test run with|Executed [0-9]+ tests?, with" .build/ga
 echo "[${SECONDS}s] == env-gated tests inside a private fake env (they read as skipped without one)"
 gate_env="gate-int-$$"
 set +e
-( eval "$(bash Scripts/fake/env.sh "$gate_env" busy-20)" && colima list >/dev/null && nice -n 10 swift test --scratch-path .build -j 4 --filter "CASE_BKD_22|S03_integration" 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g' > .build/gate-int.log; exit "${PIPESTATUS[0]}" )
+( eval "$(bash Scripts/fake/env.sh "$gate_env" busy-20)" && colima list >/dev/null && nice -n 10 swift test --scratch-path .build -j 4 --filter "CASE_BKD_22|S03_integration|DockerIntegrationTests|StatsIntegrationTests" 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g' > .build/gate-int.log; exit "${PIPESTATUS[0]}" )
 status=$?
 set -e
 bash Scripts/fake/down.sh "$gate_env" > /dev/null

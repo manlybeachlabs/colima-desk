@@ -159,11 +159,29 @@ public final class FakeWorld: @unchecked Sendable {
         }
     }
 
+    /// `SIGHUP`, `hup`, `1` -> `HUP`.
+    static func signalName(_ raw: String) -> String {
+        let upper = raw.uppercased().hasPrefix("SIG") ? String(raw.uppercased().dropFirst(3)) : raw.uppercased()
+        let numbers = ["1": "HUP", "2": "INT", "3": "QUIT", "9": "KILL", "15": "TERM"]
+        return numbers[upper] ?? upper
+    }
+
     public func kill(_ ref: String, signal sig: String) -> FakeResult<Bool> {
         locked {
             guard let i = containerIndex(ref) else { return .fail(404, "No such container: \(ref)") }
             guard containers[i].state == "running" else { return .fail(409, "Container \(containers[i].id) is not running") }
-            finish(i, exitCode: 137, signalName: sig)
+            // As a real engine: the signal is delivered, and only the ones that end a process end the container (nginx keeps running on HUP).
+            let name = FakeWorld.signalName(sig)
+            switch name {
+            case "KILL": finish(i, exitCode: 137, signalName: "9")
+            case "TERM": finish(i, exitCode: 143, signalName: "15")
+            case "INT": finish(i, exitCode: 130, signalName: "2")
+            case "QUIT": finish(i, exitCode: 131, signalName: "3")
+            default:
+                var attrs = containerAttributes(containers[i])
+                attrs["signal"] = name
+                emit("container", "kill", id: containers[i].id, from: containers[i].image, attributes: attrs)
+            }
             return .ok(true)
         }
     }

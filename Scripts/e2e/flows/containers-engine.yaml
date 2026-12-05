@@ -39,6 +39,10 @@ steps:
     expect_json: {"ok": true}
   - run: [--json, containers, kill, --signal, SIGTERM, shop-web-1]
     expect_json: {"ok": true, "data[0].action": kill}
+  - run: [containers, kill, --signal, HUP, shop-web-1]
+    expect_stdout_contains: ["sent SIGHUP to shop-web-1"]
+  - run: [containers, ls]
+    expect_stdout_contains: [shop-web-1]
   - run: [--json, containers, kill, --signal, "no way", shop-web-1]
     expect_exit: 1
     expect_json: {"ok": false, "error.code": invalid-input}

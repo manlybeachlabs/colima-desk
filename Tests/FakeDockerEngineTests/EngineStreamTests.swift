@@ -93,6 +93,15 @@ import Testing
         #expect(RawClient.request(e.socket, "HEAD", "/v1.47/containers/\(id)/archive?path=/app").status == 200)
     }
 
+    /// m3-rev-2-09: a folder's archive has each symbolic link once.
+    @Test func archiveOfTheRootListsEachLinkOnce() throws {
+        let e = try TestEngine(.compose3)
+        let id = e.world.containers[0].id
+        let names = tarNames(e.get("/v1.47/containers/\(id)/archive?path=/").body)
+        #expect(names.filter { $0 == "bin" }.count == 1, "\(names)")
+        #expect(Set(names).count == names.count, "\(names)")
+    }
+
     /// b-rev-2-09: a link is archived as the link, and followed only when the path ends in `/.` (as dockerd does).
     @Test func archiveOfASymlinkIsTheLinkUnlessThePathEndsInADot() throws {
         let e = try TestEngine(.compose3)
