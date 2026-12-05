@@ -10,7 +10,7 @@ struct MachinesListView: View {
 
     var body: some View {
         CastleScroll {
-            LazyVStack(spacing: CastleSpace.xs) {
+            VStack(spacing: CastleSpace.xs) {
                 ForEach(store.machines) { machine in
                     row(machine)
                 }
@@ -25,8 +25,12 @@ struct MachinesListView: View {
     private func row(_ machine: Machine) -> some View {
         let facts = store.state.rowFacts(machine)
         VStack(spacing: 0) {
-            ListRow(machine.name, subtitle: facts.line, symbol: "server.rack", selected: store.selectedMachine == machine.name, warns: facts.warns,
+            let selected = store.selectedMachine == machine.name
+            ListRow(machine.name, subtitle: facts.line, symbol: "server.rack", selected: false, warns: facts.warns,
                     trailing: { trailing(facts) }, action: { store.send(.select(machine.name)) })
+                .background(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).fill(selected ? p.accentSoft : .clear))
+                .overlay { if selected { RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).strokeBorder(p.accent, lineWidth: 1.5) } }
+                .accessibilityAddTraits(selected ? .isSelected : [])
             if facts.isBusy {
                 Group {
                     if let fraction = facts.fraction { Meter(fraction) } else { IndeterminateMeter() }

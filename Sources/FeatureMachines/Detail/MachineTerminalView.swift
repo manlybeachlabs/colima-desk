@@ -38,14 +38,14 @@ struct MachineTerminalView: View {
 
     private var screen: some View {
         VStack(alignment: .leading, spacing: CastleSpace.s) {
-            ScrollView {
+            CastleScroll {
                 Text(store.transcript.isEmpty ? " " : store.transcript)
                     .font(.system(size: CastleScale.body, design: .monospaced)).foregroundStyle(p.text)
                     .frame(maxWidth: .infinity, alignment: .topLeading).textSelection(.enabled)
                     .padding(CastleSpace.m)
                     .accessibilityIdentifier("machines-terminal-screen")
             }
-            .frame(minHeight: 220, maxHeight: 340)
+            .frame(height: 300)
             .background { CardBackground() }
             if case let .ended(code) = store.phase {
                 HStack(spacing: CastleSpace.s) {

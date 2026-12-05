@@ -57,7 +57,7 @@ public struct MachinesView: View {
                 .accessibilityIdentifier("machines-empty")
         case .loaded:
             HStack(alignment: .top, spacing: 0) {
-                MachinesListView(store: store).frame(width: 380)
+                MachinesListView(store: store).frame(width: 470)
                 Rectangle().fill(p.sep).frame(width: 0.5)
                 if let detail = store.scope(state: \.detail, action: \.detail) {
                     MachineDetailView(store: detail, page: store)

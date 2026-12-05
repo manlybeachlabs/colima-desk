@@ -56,7 +56,7 @@ struct MachineDetailView: View {
             }
             Button { page.send(.editTapped(machine.name)) } label: { IconLabel("Edit", symbol: "slider.horizontal.3") }
                 .buttonStyle(.castle(.secondary)).disabled(busy).accessibilityIdentifier("machines-edit")
-            Button { page.send(.showContainers(machine.name)) } label: { IconLabel("Show Containers", symbol: "shippingbox") }
+            Button { page.send(.showContainers(machine.name)) } label: { IconLabel("Containers", symbol: "shippingbox") }
                 .buttonStyle(.castle(.secondary)).disabled(!running).accessibilityIdentifier("machines-show-containers")
             Spacer(minLength: 0)
             Button { page.send(.deleteTapped(machine.name)) } label: { IconLabel("Delete", symbol: "trash") }

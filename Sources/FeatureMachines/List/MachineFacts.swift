@@ -48,7 +48,7 @@ public struct MachineRowFacts: Equatable, Sendable {
 
     /// "Docker · aarch64 · 2 CPU · 4 GB · 100 GB"
     public static func facts(_ machine: Machine) -> String {
-        [machine.runtime.rawValue.capitalized, machine.arch, "\(machine.cpus) CPU", PlainSize.memory(machine.memoryBytes), PlainSize.disk(machine.diskBytes)].joined(separator: " · ")
+        [machine.runtime.rawValue.capitalized, machine.arch, "\(machine.cpus) CPU", PlainSize.memory(machine.memoryBytes), PlainSize.wholeDisk(Int(machine.diskBytes >> 30))].joined(separator: " · ")
     }
 
     /// Drops Colima's `INFO[0000] ` prefix from a progress line.

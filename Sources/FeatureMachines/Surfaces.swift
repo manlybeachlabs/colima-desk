@@ -71,7 +71,7 @@ public enum MachinesSurfaces {
     @MainActor
     private static func surface(_ id: String, scenario: Scenario = .busy20, width: Double = 1040, height: Double = 680, store: @escaping @MainActor @Sendable () -> StoreOf<MachinesFeature>) -> SnapshotSurface {
         SnapshotSurface(id: "machines.\(id)", scenario: scenario, width: width, height: height) {
-            AnyView(PaletteRoot { MachinesView(store: store()) })
+            AnyView(PaletteRoot { MachinesView(store: store()) }.environment(\.isStaticRender, true))
         }
     }
 

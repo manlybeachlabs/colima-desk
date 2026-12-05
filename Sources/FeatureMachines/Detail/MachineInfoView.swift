@@ -23,7 +23,7 @@ public enum MachineInfoRows {
         public init(_ id: String, _ label: String, _ value: String, copyable: Bool = false) { self.id = id; self.label = label; self.value = value; self.copyable = copyable }
     }
 
-    public static func general(_ machine: Machine, config: MachineConfig?, address: String?) -> [Row] {
+    public static func general(_ machine: Machine, config: MachineConfig?) -> [Row] {
         var rows = [
             Row("state", "State", machine.status.rawValue.capitalized),
             Row("runtime", "Runtime", machine.runtime.rawValue.capitalized),
@@ -31,14 +31,15 @@ public enum MachineInfoRows {
             Row("vm", "VM type", machine.vmType.rawValue),
             Row("cpus", "CPUs", "\(machine.cpus)"),
             Row("memory", "Memory", PlainSize.memory(machine.memoryBytes)),
-            Row("disk", "Disk", PlainSize.disk(machine.diskBytes)),
+            Row("disk", "Disk", PlainSize.wholeDisk(Int(machine.diskBytes >> 30))),
         ]
         if let config {
             rows.append(Row("root-disk", "Root disk", PlainSize.wholeDisk(config.rootDiskGiB)))
         }
         rows.append(Row("kubernetes", "Kubernetes", machine.kubernetes ? "On" + (config?.kubernetesVersion.map { " · \($0)" } ?? "") : "Off"))
         rows.append(Row("socket", "Docker socket", machine.dockerSocket ?? "Not available", copyable: machine.dockerSocket != nil))
-        rows.append(Row("address", "Address", address ?? "None", copyable: address != nil))
+        let waiting = machine.address == nil && config?.networkAddress == true
+        rows.append(Row("address", "Address", machine.address ?? (waiting ? "Assigned when it runs" : "None"), copyable: machine.address != nil))
         return rows
     }
 
@@ -82,7 +83,7 @@ struct MachineInfoView: View {
             if let error = state.infoError {
                 NoticeBox(tint: .orange) { Text(error.message).font(.castle(.body)).accessibilityIdentifier("machines-info-error") }
             }
-            group("General", MachineInfoRows.general(state.machine, config: state.config, address: state.machine.address ?? (state.config?.networkAddress == true ? "Assigned at start" : nil)))
+            group("General", MachineInfoRows.general(state.machine, config: state.config))
             if let usage = state.usage { group("In use now", MachineInfoRows.live(usage)) }
             if let config = state.config { group("Configuration", MachineInfoRows.configuration(config)) }
             if let engine = state.engine {
