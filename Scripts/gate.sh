@@ -6,6 +6,7 @@
 #   Scripts/gate.sh --ui       # also: the runner proofs, the accessibility smoke on the debug app (skeleton flow) and the cdesk flows (Scripts/ui, Scripts/e2e)
 #   Scripts/gate.sh --cli      # also: every cdesk flow on the fakes (Scripts/e2e/flows, no window needed); fails when a fake daemon of a flow is left
 #   Scripts/gate.sh --live    # also: every UI flow on the live backend over the fake binaries, each over its scenario (Scripts/ui/live-all.sh)
+#   Scripts/gate.sh --real    # phase M4r ONLY, off by default, never part of --checks: Scripts/ui/live-all.sh --real, the REAL colima/docker/kubectl in a private home (docs/m4r-runbook.md)
 #   Scripts/gate.sh --sheet    # also: render every surface (light and dark) and build the review sheet in tmp/sheet (DESK_REFS=<ops>/refs/orbstack adds the OrbStack pictures)
 set -euo pipefail
 SECONDS=0
@@ -17,6 +18,7 @@ run_ui=0
 run_sheet=0
 run_cli=0
 run_live=0
+run_real=0
 for argument in "$@"; do
   case "$argument" in
     --checks) checks_only=1 ;;
@@ -24,7 +26,8 @@ for argument in "$@"; do
     --sheet) run_sheet=1 ;;
     --cli) run_cli=1 ;;
     --live) run_live=1 ;;
-    *) echo "usage: Scripts/gate.sh [--checks] [--ui] [--cli] [--live] [--sheet]" >&2; exit 2 ;;
+    --real) run_real=1 ;;
+    *) echo "usage: Scripts/gate.sh [--checks] [--ui] [--cli] [--live] [--real] [--sheet]" >&2; exit 2 ;;
   esac
 done
 echo "[${SECONDS}s] == layering (Scripts/check-layering.py)"; python3 Scripts/check-layering.py
@@ -36,7 +39,7 @@ echo "[${SECONDS}s] == third-party notices up to date (Scripts/notices.py --chec
 echo "[${SECONDS}s] == script tests (Scripts/tests)"; python3 -m unittest discover -s Scripts/tests -p "test_*.py" 2>&1 | tail -1
 mkdir -p .build
 echo "[${SECONDS}s] == runner tests without a window (cdesk flows, sheet)"
-for runner_test in Scripts/e2e/tests/test_cli_flow.py Scripts/sheet/tests/test_sheet.py; do
+for runner_test in Scripts/e2e/tests/test_cli_flow.py Scripts/sheet/tests/test_sheet.py Scripts/real/tests/test_real.py; do
   python3 -I "$runner_test" > .build/runner-test.log 2>&1 || { tail -20 .build/runner-test.log; echo "GATE FAILED: $runner_test"; exit 1; }
 done
 if [[ $checks_only -eq 1 ]]; then echo "[${SECONDS}s] CHECKS OK"; exit 0; fi
@@ -94,6 +97,13 @@ if [[ $run_live -eq 1 ]]; then
   live_tag="${LIVE_ENV_TAG:-$(printf '%s' "$PWD" | cksum | cut -d' ' -f1 | cut -c1-6)}"   # same tag as live-all.sh: only this checkout's envs
   if pgrep -fl fake-dockerd | grep -E "/tmp/dk-live-$live_tag-" ; then echo "GATE FAILED: a fake daemon of a live env is still running"; exit 1; fi
   stages="$stages, live"
+fi
+if [[ $run_real -eq 1 ]]; then
+  echo "[${SECONDS}s] == real: every UI flow on the REAL colima, docker and kubectl (Scripts/ui/live-all.sh --real; the owner's own default profile is never touched)"
+  [[ $run_ui -eq 1 ]] || Scripts/build-app.sh --debug
+  Scripts/ui/live-all.sh --real || { echo "GATE FAILED: real flows (tmp/ui/live-all-<flow>.log)"; exit 1; }
+  if pgrep -fl "/tmp/dk-real-" ; then echo "GATE FAILED: a process of a private real env is still running"; exit 1; fi
+  stages="$stages, real"
 fi
 if [[ $run_sheet -eq 1 ]]; then
   echo "[${SECONDS}s] == sheet: render every surface, light and dark, then build tmp/sheet/index.html"
