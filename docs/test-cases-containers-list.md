@@ -35,3 +35,4 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-27 | containers-list-S01 | Logs surfaces are registered | P2 | `FixRoundTests.CASE_CTRLIST_27_logsSurfacesRegistered` |
 | CASE-CTRLIST-28 | containers-list-S26 | Back on the page the list reloads; a machine that stopped meanwhile shows the stopped notice | P0 | `FixRoundTests.CASE_CTRLIST_28_returningToThePageReloads` |
 | CASE-CTRLIST-29 | containers-list-S27 | A machine chosen while the page was hidden shows its own list | P0 | `FixRoundTests.CASE_CTRLIST_29_machineChangedWhileHidden` |
+| CASE-CTRLIST-30 | containers-list-S28 | The events stream ending (machine stopped from outside) reloads the list at once and again before each reconnect | P0 | `FixRoundTests.CASE_CTRLIST_30_streamEndReloads` |

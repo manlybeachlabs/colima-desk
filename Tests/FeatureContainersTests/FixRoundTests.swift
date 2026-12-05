@@ -201,5 +201,37 @@ extension ContainersListTests {
             #expect(store.state.containers.isEmpty)
             #expect(store.state.loadedMachine == "work")
         }
+
+        /// M2: the events stream ends because the machine stopped: the list reloads at once and shows the stopped notice; the page
+        /// reloads again before it reconnects, so the list is back when the machine runs again.
+        @Test
+        func CASE_CTRLIST_30_streamEndReloads() async {
+            let clock = TestClock()
+            let running = LockIsolated(true)
+            var client = ContainersClient.quiet
+            client.list = { _ in
+                if !running.value { throw DeskError(.machineNotRunning, "Machine default is not running.") }
+                return ContainersSamples.busy
+            }
+            client.events = { _ in
+                AsyncThrowingStream { continuation in continuation.finish(throwing: DeskError(.commandFailed, "stream closed")) }
+            }
+            let store = makeListStore(containers: client, clock: clock)
+            await store.send(.onAppear)
+            await clock.advance(by: .milliseconds(1))
+            await store.receive(\.listLoaded)
+            running.setValue(false)
+            await store.send(.eventsStarted)
+            await store.receive(\.eventsReloadDue)
+            await store.receive(\.listLoaded)
+            #expect(store.state.machineStopped)
+            running.setValue(true)
+            await clock.advance(by: .seconds(5))
+            await store.receive(\.eventsReloadDue)
+            await store.receive(\.listLoaded)
+            #expect(!store.state.machineStopped)
+            #expect(!store.state.containers.isEmpty)
+            await store.send(.eventsStopped)
+        }
     }
 }

@@ -199,6 +199,11 @@ class Driver:
             width, wanted, tolerance = node.get("w"), float(arg["value"]), float(arg.get("tolerance", 2))
             if width is None or abs(width - wanted) > tolerance:
                 raise StepFailure(f"{arg['id']!r}: width {width}, expected {wanted:g} (±{tolerance:g})")
+        elif verb == "host":             # a command on this Mac, in the fake env of the shell (live flows: `colima stop` from outside the app)
+            import shlex
+            done = subprocess.run(shlex.split(arg), capture_output=True, text=True, timeout=120)
+            if done.returncode != 0:
+                raise StepFailure(f"host command {arg!r} failed: {done.stderr.strip()[:200]}")
         elif verb == "wait":
             time.sleep(float(arg))
         else:
