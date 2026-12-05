@@ -22,6 +22,8 @@ steps:
   - press: machines-sheet-save
   - expect_absent: machines-sheet
   - expect: machines-row-work-2
+  # the toast says what cdesk says: Created (m3-rev-1-05)
+  - expect_value: {id: toast, contains: "Created work-2"}
   # Edit round trip: the name is fixed, a change shows in the command, Save closes the sheet.
   - press: machines-row-work-2
   - press: machines-edit
@@ -32,3 +34,11 @@ steps:
   - press: machines-sheet-save
   - expect_absent: machines-sheet
   - expect: machines-row-work-2
+  - expect_value: {id: toast, contains: "Edited work-2"}
+  # Editing a stopped machine says before saving that it starts the machine; the button says so too (b-rev-1-14, S44)
+  - press: machines-row-work
+  - press: machines-edit
+  - expect: machines-sheet
+  - expect_value: {id: machines-sheet-restart-note, contains: "work is stopped. Saving starts it"}
+  - press: machines-sheet-cancel
+  - expect_absent: machines-sheet
