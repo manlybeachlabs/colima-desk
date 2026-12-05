@@ -43,7 +43,12 @@ extension MachinesClient {
                 try await backend.machineOperation(.restart, name) { colima, report in try await colima.restart(name, progress: report.progressLine) }
             },
             create: { config in
-                try validate(config)
+                try validate(config, isNew: true)
+                // The file system ignores case: `Default` would write into the config of `default`.
+                let listed = try await backend.refreshMachines()
+                if listed.contains(where: { $0.name.lowercased() == config.name.lowercased() }) {
+                    throw DeskError(.machineExists, "A machine named \(config.name) already exists", recovery: "Choose another name")
+                }
                 try await backend.machineOperation(.create, config.name) { colima, report in
                     try await colima.start(config: config, progress: report.progressLine)
                 }
@@ -92,10 +97,14 @@ extension MachinesClient {
     static func isAlias(_ name: String) -> Bool { canonical(name) != name }
 
     /// The rules of a machine name and sizes, in plain words, before Colima sees them.
-    static func validate(_ config: MachineConfig) throws(DeskError) {
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
+    static func validate(_ config: MachineConfig, isNew: Bool = false) throws(DeskError) {
+        // A new machine follows the sheet's rule (lower case letters, digits, dashes); an existing machine keeps whatever name it has.
+        let allowed = isNew ? CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-")
+            : CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
         guard !config.name.isEmpty, config.name.unicodeScalars.allSatisfy(allowed.contains), config.name.first != "-" else {
-            throw DeskError(.invalidInput, "A machine name has letters, digits, dashes, dots and underscores", recovery: "Choose another name")
+            throw DeskError(.invalidInput, isNew ? "A machine name has lower case letters, digits and dashes"
+                                                 : "A machine name has letters, digits, dashes, dots and underscores",
+                            recovery: "Choose another name")
         }
         guard !isAlias(config.name) else {
             throw DeskError(.invalidInput, "\"colima\" and names starting with \"colima-\" mean other machines to Colima",

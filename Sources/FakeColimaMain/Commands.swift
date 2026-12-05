@@ -115,7 +115,7 @@ func apply(_ f: Flags, to m: inout Machine, creating: Bool) {
         guard ["ssh", "grpc", "none"].contains(v) else { die("invalid port forwarder: \(v)") }
         m.portForwarder = v
     }
-    if let v = f.bool("model-runner") { m.modelRunner = v }
+    if let v = f.string("model-runner") { m.modelRunner = v != "false" }
 }
 
 func cmdStart(_ f: Flags, restarting: Bool) {
@@ -156,7 +156,8 @@ func cmdStart(_ f: Flags, restarting: Bool) {
         if let i = s.machines.firstIndex(where: { $0.name == p }) { s.machines[i] = m } else { s.machines.append(m) }
         s.retained.removeAll { $0 == p }
     }
-    writeColimaYAML(m)
+    // Colima 0.10.3 `--save-config` (default true) persists the flags, `--activate` included, into the profile's colima.yaml.
+    if f.bool("save-config") ?? true { writeColimaYAML(m, autoActivate: f.bool("activate") ?? true) }
     startDaemon(m)
     writeContext(p, activate: f.bool("activate") ?? true)
     if m.kubernetes { writeKubeconfig(current: (f.bool("activate") ?? true) ? p : nil) }

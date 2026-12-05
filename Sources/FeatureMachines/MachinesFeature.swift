@@ -250,8 +250,9 @@ public struct MachinesFeature: Sendable {
                 state.sheet = MachineSheetFeature.State(mode: .edit(name))
                 return .none
             case let .sheet(.presented(.delegate(.saved(name)))):
+                // The same words as `cdesk machines create` and `edit` (m3-rev-1-05).
+                state.toast = (state.sheet?.mode == .create ? "Created " : "Edited ") + name
                 state.sheet = nil
-                state.toast = "Saved \(name)"
                 state.$selectedMachine.withLock { $0 = name }
                 return .merge(reload(), .send(.select(name)))
             case .sheet(.presented(.delegate(.cancelled))):

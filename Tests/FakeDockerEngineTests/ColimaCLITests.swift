@@ -55,6 +55,23 @@ import Testing
         #expect(!yaml.contains("qemu") && !yaml.contains("containerd") && !yaml.contains("x86_64"))
     }
 
+    /// The fake takes the flags of Colima 0.10.3 only (`--layer` and `--kubernetes-listen-port` are not Colima's), and `--save-config=false`
+    /// keeps the profile's colima.yaml as it was, while the default start writes `autoActivate: false` into it (m3-rev-1-02).
+    @Test func rejectsFlagsTheRealToolLacksAndHonoursSaveConfig() {
+        let env = FakeEnv(scenario: "all-stopped"); defer { env.cleanup() }
+        for flag in ["--layer", "--kubernetes-listen-port=1", "--no-such-flag"] {
+            let r = env.colima("start", "-p", "work", flag)
+            #expect(r.code == 1 && r.err.contains("unknown flag"))
+        }
+        let path = env.dir + "/colima/work/colima.yaml"
+        let before = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+        #expect(env.colima("start", "-p", "work", "--activate=false", "--save-config=false").code == 0)
+        #expect((try? String(contentsOfFile: path, encoding: .utf8)) ?? "" == before)
+        #expect(env.colima("stop", "-p", "work").code == 0)
+        #expect(env.colima("start", "-p", "work", "--activate=false").code == 0)
+        #expect(((try? String(contentsOfFile: path, encoding: .utf8)) ?? "").contains("autoActivate: false"))
+    }
+
     /// `--mount none`, `--dns=` and `--env=` clear a list; the real ssh error says `not running`, status says `is not running`;
     /// the usage probe finds the data disk on /var/lib/docker; list --json carries the address (b-rev-1-04, 06, 07, 17).
     @Test func clearedListsSshTextDataDiskAndAddress() {

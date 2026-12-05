@@ -32,6 +32,10 @@ struct MachinesDetailTests {
         let config = MachineInfoRows.configuration(MachinesSamples.config)
         #expect(Set(config.map(\.id)).isSuperset(of: ["mount-type", "mounts", "rosetta", "network-address", "dns", "env", "hostname", "ssh-agent", "forwarder"]))
         #expect(MachineInfoRows.live(MachinesSamples.usage).count == 4)
+        // the disk in use is said in the unit of the Disk setting (m3-rev-1-05)
+        let gib: Int64 = 1 << 30
+        let usage = VMUsage(cpuPercent: 1, memoryUsedBytes: 2 * gib, memoryTotalBytes: 4 * gib, diskUsedBytes: 20 * gib, diskTotalBytes: 100 * gib, uptimeSeconds: 1)
+        #expect(MachineInfoRows.live(usage).first { $0.id == "use-disk" }?.value == "20 GB of 100 GB")
         #expect(MachineInfoRows.uptime(7_380) == "2 h 3 min")
         let missing = detailStore(Machine(name: "nope", status: .running))
         await missing.send(.onAppear)

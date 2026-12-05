@@ -41,6 +41,12 @@ enum MachinesFormat {
         return gib == gib.rounded() ? "\(Int(gib)) GiB" : String(format: "%.1f GiB", gib)
     }
 
+    /// What saving a change does to the machine. The same words as the machine sheet.
+    static func editNote(name: String, running: Bool) -> String {
+        running ? "\(name) is running. Saving restarts it, because Colima applies changes only by starting the machine."
+                : "\(name) is stopped. Saving starts it, because Colima applies changes only by starting the machine."
+    }
+
     static func status(_ status: MachineStatus) -> String { status.rawValue.capitalized }
 
     static func table(_ machines: [Machine]) -> String {
@@ -263,7 +269,7 @@ struct MachinesCreate: AsyncParsableCommand {
 
 @available(macOS 26, *)
 struct MachinesEdit: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "edit", abstract: "Change a machine's configuration (it restarts with the new settings; a stopped machine is started). Colima cannot change the architecture, VM type, runtime, mount type or disk size downwards of an existing machine.")
+    static let configuration = CommandConfiguration(commandName: "edit", abstract: "Change a machine's configuration. Colima applies a change only by starting the machine: a running machine restarts and a stopped machine is started. Colima cannot change the architecture, VM type, runtime, mount type or disk size downwards of an existing machine.")
     @OptionGroup var global: GlobalOptions
     @OptionGroup var target: MachineName
     @OptionGroup var options: ConfigOptions
@@ -272,6 +278,10 @@ struct MachinesEdit: AsyncParsableCommand {
         try await Output.run(global) {
             let clients = CLIRuntime.make()
             let config = try options.apply(to: try await clients.machines.config(target.name))
+            // Colima applies a change only by starting the machine: say so before it happens (b-rev-1-14), the same words as the sheet.
+            if !global.json, let machine = try? await clients.machines.details(target.name) {
+                FileHandle.standardError.write(Data((MachinesFormat.editNote(name: target.name, running: machine.status == .running) + "\n").utf8))
+            }
             try await MachinesProgress.follow(global, clients: clients) { try await $0.machines.edit(config) }
             Output.print(MachineAction(name: target.name, action: "edited"), global) { "Edited \(target.name)" }
         }

@@ -28,7 +28,8 @@ public struct MachineSheetFeature: Sendable {
         public var load: Load = .loading
         public var isSaving = false
         public var saveError: String?
-        /// Edit only: the machine runs now, so a saved change applies after its next start.
+        /// Edit only: whether the machine runs now. Colima applies a change only by starting the machine, so a save of a running machine
+        /// restarts it and a save of a stopped machine starts it (Colima 0.10.3 has no way to save the settings without starting).
         public var machineRunning = false
         public var newMountPath = ""
 
@@ -40,13 +41,24 @@ public struct MachineSheetFeature: Sendable {
         public var isNew: Bool { mode == .create }
         /// virtiofs needs the vz VM type; qemu machines offer sshfs and 9p only.
         public var mountTypes: [MountType] { config.vmType == .vz ? MountType.allCases : MountType.allCases.filter { $0 != .virtiofs } }
-        public var needsRestartNote: Bool { !isNew && machineRunning }
+        /// Edit only: what saving does to the machine, in plain words, shown before the person saves.
+        public var startNote: String? {
+            guard !isNew else { return nil }
+            return machineRunning
+                ? "\(config.name) is running. Saving restarts it, because Colima applies changes only by starting the machine."
+                : "\(config.name) is stopped. Saving starts it, because Colima applies changes only by starting the machine."
+        }
         public var title: String { isNew ? "New Machine" : "Edit Machine" }
-        public var saveTitle: String { isNew ? "Create" : "Save" }
+        public var saveTitle: String { isNew ? "Create" : (machineRunning ? "Save and Restart" : "Save and Start") }
         public var nameProblem: String? { MachineFlags.nameProblem(config.name, existing: existingNames, isNew: isNew) }
         public var cpuRange: ClosedRange<Int> { MachineFlags.cpuRange(host ?? HostResources(cpuCount: 1, memoryBytes: 1 << 30, diskFreeBytes: 0)) }
         public var memoryRange: ClosedRange<Int> { MachineFlags.memoryRange(host ?? HostResources(cpuCount: 1, memoryBytes: 1 << 30, diskFreeBytes: 0)) }
         public var diskRange: ClosedRange<Int> { MachineFlags.diskRange(host ?? HostResources(cpuCount: 1, memoryBytes: 1 << 30, diskFreeBytes: 0), current: original?.diskGiB) }
+        /// A warning (not a limit) when the disk is larger than the free space of this Mac: Colima disks are sparse (m3-rev-1-04).
+        public var diskWarning: String? {
+            guard let host else { return nil }
+            return MachineFlags.diskWarning(host, size: config.diskGiB, current: original?.diskGiB)
+        }
         public var rosettaAllowed: Bool { MachineFlags.rosettaAllowed(vmType: config.vmType, arch: config.arch) }
         public var summary: String { MachineFlags.summary(config, original: original) }
         public var hasChanges: Bool { original.map { MachineFlags.summary(config, original: $0) != "colima start --profile \($0.name)" } ?? true }
@@ -77,7 +89,6 @@ public struct MachineSheetFeature: Sendable {
         case mountTypeChanged(MountType)
         case activateToggled(Bool)
         case saveTapped
-        case saveAndRestartTapped
         case saved
         case saveFailed(String)
         case cancelTapped
@@ -199,17 +210,15 @@ public struct MachineSheetFeature: Sendable {
             case let .activateToggled(on):
                 state.config.activate = on
                 return .none
-            case .saveTapped, .saveAndRestartTapped:
+            case .saveTapped:
                 guard state.canSave else { return .none }
                 state.isSaving = true
                 state.saveError = nil
                 let config = state.config
                 let isNew = state.isNew
-                let restart = action == .saveAndRestartTapped && state.needsRestartNote
                 return .run { send in
                     do {
                         if isNew { try await machines.create(config) } else { try await machines.edit(config) }
-                        if restart { try await machines.restart(config.name) }
                         await send(.saved)
                     } catch {
                         await send(.saveFailed(Self.words(error)))

@@ -30,3 +30,5 @@ Test names start with the case id.
 | machines-sheet-S42 | Mount type menu by VM type, fixed on edit | P1 | `MachineSheetTests.S42_mountTypeRules` |
 | machines-sheet-S43 | Editing a running machine: Save and Restart | P1 | `MachineSheetTests.S43_runningMachineSaveAndRestart` |
 | machines-sheet-S40 | Cancel while saving keeps the client call | P0 | `MachineSheetTests.S40_cancelWhileSavingKeepsTheCall` |
+| machines-sheet-S44 | Editing a stopped machine says that saving starts it (Save and Start) | P0 | `MachineSheetTests.S44_stoppedMachineSaveStartsIt` |
+| machines-sheet-S45 | The free space of the Mac does not cap the disk; a hint warns | P1 | `MachineSheetTests.S45_diskIsNotCappedByFreeSpace` |

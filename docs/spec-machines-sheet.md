@@ -131,12 +131,26 @@ Feature: New and Edit Machine sheet
     Then the defaults are 1 CPU and 1 GB
 
   @machines-sheet-S43
-  Scenario: Editing a running machine says changes apply after a restart
+  Scenario: Editing a running machine says that saving restarts it
     Given the machine runs
     When I change CPUs
-    Then the foot says "<name> is running. Changes apply after a restart." and offers Save and Save and Restart
+    Then the foot says "<name> is running. Saving restarts it, because Colima applies changes only by starting the machine." and the button reads Save and Restart
     When I press Save and Restart
     Then the change is saved and the machine is restarted
+
+  @machines-sheet-S44
+  Scenario: Editing a stopped machine says that saving starts it
+    Given the machine is stopped
+    When I change CPUs
+    Then the foot says "<name> is stopped. Saving starts it, because Colima applies changes only by starting the machine." and the button reads Save and Start
+    And there is no Save without a start: Colima 0.10.3 writes the settings only as part of `colima start`, and Desk never writes colima.yaml itself
+
+  @machines-sheet-S45
+  Scenario: The free space of the Mac does not cap the disk
+    Given the Mac has 35 GB free
+    When I open New Machine
+    Then the disk is 100 GB, the same as `cdesk machines create` without flags, and the slider goes up to 2000 GB
+    And a hint says the Mac has 35 GB free and the disk may run out of space
 
   @machines-sheet-S40
   Scenario: Cancel does not interrupt a running Create or Save

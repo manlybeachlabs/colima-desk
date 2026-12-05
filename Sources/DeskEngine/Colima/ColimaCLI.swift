@@ -40,7 +40,7 @@ public struct ColimaCLI: ColimaPort {
 
     public func list() async throws -> [Machine] {
         let result = try await run(["list", "--json"], timeout: timeouts.query)
-        try check(result, "list")
+        try check(result, "list", arguments: ["list", "--json"])
         let home = (await childEnvironment())
         return try ColimaOutputParser.parseList(result.stdoutText).map { enrich($0, environment: home) }
     }
@@ -88,7 +88,8 @@ public struct ColimaCLI: ColimaPort {
 
     public func start(_ name: String, progress: @escaping ProgressLine) async throws {
         // --activate=false: starting a machine never switches the person's Docker or kube context (D-018).
-        try await control(["start", "--profile", name, "--activate=false"], verb: "start", progress: progress)
+        // --save-config=false: it also must not write `autoActivate: false` into the person's colima.yaml (`--save-config` defaults to true).
+        try await control(["start", "--profile", name, "--activate=false", "--save-config=false"], verb: "start", progress: progress)
     }
 
     /// Create, or edit: a running machine is stopped first, then started with every field as a flag.
@@ -109,7 +110,7 @@ public struct ColimaCLI: ColimaPort {
     public func restart(_ name: String, progress: @escaping ProgressLine) async throws {
         // Not `colima restart`: it has no --activate flag and would switch the context (D-018). Stop, then start from the saved config.
         try await control(["stop", "--profile", name], verb: "restart", progress: progress)
-        try await control(["start", "--profile", name, "--activate=false"], verb: "restart", progress: progress)
+        try await control(["start", "--profile", name, "--activate=false", "--save-config=false"], verb: "restart", progress: progress)
     }
 
     public func delete(_ name: String, withData: Bool, progress: @escaping ProgressLine) async throws {
@@ -130,9 +131,9 @@ public struct ColimaCLI: ColimaPort {
 
     private func control(_ arguments: [String], verb: String, progress: @escaping ProgressLine) async throws {
         let result = try await run(arguments, timeout: timeouts.operation) { line in
-            if let message = ColimaOutputParser.logMessage(line) { progress(message) }
+            if !ColimaOutputParser.isFailureLine(line), let message = ColimaOutputParser.logMessage(line) { progress(message) }
         }
-        try check(result, verb)
+        try check(result, verb, arguments: arguments)
     }
 
     private func childEnvironment() async -> [String: String] {
@@ -151,11 +152,21 @@ public struct ColimaCLI: ColimaPort {
         }
     }
 
-    private func check(_ result: ProcessResult, _ verb: String) throws {
+    private func check(_ result: ProcessResult, _ verb: String, arguments: [String] = []) throws {
         guard result.exitCode != 0 else { return }
         let message = ColimaOutputParser.errorMessage(fromStderr: result.stderrText)
         throw DeskError(.commandFailed, message.isEmpty ? "colima \(verb) failed (exit \(result.exitCode))" : message,
-                        recovery: "Run colima \(verb) in a terminal for the full output")
+                        recovery: "Run \(Self.hintCommand(arguments, verb: verb)) in a terminal for the full output")
+    }
+
+    /// The command to run by hand, with the machine's `--profile` (a bare `colima start` would act on `default` and switch the Docker context).
+    /// Of a start only the profile and `--activate=false` are named: the flags of a create are too long for a sentence.
+    static func hintCommand(_ arguments: [String], verb: String) -> String {
+        guard let command = arguments.first else { return "colima \(verb)" }
+        var parts = ["colima", command]
+        if let flag = arguments.firstIndex(of: "--profile"), arguments.indices.contains(flag + 1) { parts += ["--profile", arguments[flag + 1]] }
+        if command == "start" { parts.append("--activate=false") }
+        return parts.joined(separator: " ")
     }
 
     /// Fills VM type, mount type and Kubernetes from the profile's colima.yaml when the list does not carry them.

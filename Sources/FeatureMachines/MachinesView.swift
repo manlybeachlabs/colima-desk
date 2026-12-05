@@ -30,7 +30,8 @@ public struct MachinesView: View {
         .toast(store.toast)
         .task(id: store.toast) {
             guard store.toast != nil else { return }
-            try? await Task.sleep(for: .seconds(4))
+            // A cancelled sleep (a newer toast replaced this one) must not dismiss the newer toast.
+            guard (try? await Task.sleep(for: .seconds(4))) != nil else { return }
             store.send(.dismissToast)
         }
         .accessibilityElement(children: .contain)
