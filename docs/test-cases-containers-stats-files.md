@@ -1,0 +1,26 @@
+# Test cases: container Stats and Files tabs
+
+Test names start with the case id. Reducer tests use `TestStore`; surfaces are snapshots (`swift run CastleUIRender --surface <id>`).
+
+| Id | Title | Priority | Test name |
+|---|---|---|---|
+| containers-stats-files-S40 | Loading until the first sample | P0 | `StatsFeatureTests.S40_loadingUntilFirstSample` |
+| containers-stats-files-S41 | Current values of the four cards | P0 | `StatsFeatureTests.S41_currentValues` |
+| containers-stats-files-S42 | Window keeps two minutes | P0 | `StatsFeatureTests.S42_windowKeepsTwoMinutes` |
+| containers-stats-files-S43 | Speeds from totals, never negative | P0 | `StatsFeatureTests.S43_ratesFromTotals` |
+| containers-stats-files-S44 | Group sums its members | P0 | `StatsFeatureTests.S44_groupSumsMembers` |
+| containers-stats-files-S45 | Stopped container has no stream | P1 | `StatsFeatureTests.S45_notRunning` |
+| containers-stats-files-S46 | Error and Try Again | P1 | `StatsFeatureTests.S46_errorAndRetry` |
+| containers-stats-files-S47 | Pause and resume | P1 | `StatsFeatureTests.S47_pauseResume` |
+| containers-stats-files-S48 | Leaving stops the stream | P1 | `StatsFeatureTests.S48_leavingStops` |
+| containers-stats-files-S49 | Long names and big groups | P2 | `StatsFeatureTests.S49_longNamesAndBigGroups` |
+| containers-stats-files-S50 | Top folder, folders first | P0 | `FilesFeatureTests.S50_topFolderFoldersFirst` |
+| containers-stats-files-S51 | Open folder, path bar, Up | P0 | `FilesFeatureTests.S51_openFolderPathBarUp` |
+| containers-stats-files-S52 | Sort by name, size, modified | P1 | `FilesFeatureTests.S52_sorting` |
+| containers-stats-files-S53 | Empty folder | P1 | `FilesFeatureTests.S53_emptyFolder` |
+| containers-stats-files-S54 | Text preview | P0 | `FilesFeatureTests.S54_textPreview` |
+| containers-stats-files-S55 | No preview for binary or big | P1 | `FilesFeatureTests.S55_noPreview` |
+| containers-stats-files-S56 | Download to Downloads | P0 | `FilesFeatureTests.S56_download` |
+| containers-stats-files-S57 | Copy path | P0 | `FilesFeatureTests.S57_copyPath` |
+| containers-stats-files-S58 | Listing error and Try Again | P1 | `FilesFeatureTests.S58_listingError` |
+| containers-stats-files-S59 | Long names, many rows, links, commands | P2 | `FilesFeatureTests.S59_longNamesManyRowsCommands` |
