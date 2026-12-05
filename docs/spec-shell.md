@@ -118,4 +118,4 @@ Feature: Moving between pages and keeping up to date
 
 - Smallest window 1040 x 680 (the content minimum is 1040 x 628: the title row takes the rest).
 - The page column scrolls on its own; the sidebar scrolls when the window is short.
-- Ids: sidebar rows `sidebar-<item>` (`containers`, `volumes`, `images`, `networks`, `pods`, `services`, `machines`, `monitor`, `commands`, `settings`); `shell-hide-sidebar`, `shell-show-sidebar`, `shell-machine-picker`, `shell-machine-<name>`, `shell-manage-machines`, `shell-new-machine`, `shell-retry`, `shell-toast`; the shell root `page-shell`.
+- Ids: sidebar rows `sidebar-<item>` (`containers`, `volumes`, `images`, `networks`, `pods`, `services`, `machines`, `monitor`, `commands`, `settings`); `shell-hide-sidebar`, `shell-show-sidebar`, `shell-machine-picker`, `shell-machine-<name>`, `shell-manage-machines`, `shell-new-machine`, `shell-retry`, `shell-machine-list` (the open picker); the shell root `page-shell`. The toast is the CastleDesign `.toast` (no id).
