@@ -12,6 +12,8 @@ public struct ContainersFeature: Sendable {
         public var containers: [Container] = []
         public var isLoading = false
         public var hasLoaded = false
+        /// The machine the list was last asked for: the page can be hidden while the selected machine changes or stops.
+        public var loadedMachine: String?
         public var error: DeskError?
         public var search = ""
         public var isSearchFocused = false
@@ -94,19 +96,35 @@ public struct ContainersFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
-                guard !state.hasLoaded, !state.isLoading else { return .none }
+                if state.hasLoaded, state.loadedMachine == state.machine {
+                    // Back on the page: the machine may have stopped or changed its containers while it was hidden. Reload, the list stays.
+                    return load(&state)
+                }
+                if state.hasLoaded {
+                    // The selected machine changed while the page was hidden (no onChange ran).
+                    state.containers = []
+                    state.hasLoaded = false
+                    state.error = nil
+                    state.selection = nil
+                    state.detail = nil
+                    state.busy = [:]
+                }
+                guard !state.isLoading else { return .none }
                 return load(&state)
 
             case .eventsStarted:
                 guard let machine = state.machine else { return .none }
                 return .run { [containersClient] send in
-                    // Reconnect after the stream ends or fails, until the page is hidden. A stream that ended means the engine went away (the machine
-                    // stopped under the app) or came back: the list is read again on each reconnect, so the page says "machine stopped" and recovers.
+                    // Reconnect after the stream ends or fails, until the page is hidden.
+                    // The stream ending means the engine went away (the machine stopped, Docker restarted): reload at once, so the page shows
+                    // the stopped notice, and again before each reconnect, so it shows the list when the machine is back.
                     var reconnecting = false
                     while !Task.isCancelled {
-                        if reconnecting { await send(.eventReceived) }
-                        do { for try await _ in containersClient.events(machine) { await send(.eventReceived) } } catch {}
+                        if reconnecting { await send(.eventsReloadDue) }
                         reconnecting = true
+                        do { for try await _ in containersClient.events(machine) { await send(.eventReceived) } } catch {}
+                        if Task.isCancelled { break }
+                        await send(.eventsReloadDue)
                         try await clock.sleep(for: .seconds(5))
                     }
                 }
@@ -348,6 +366,7 @@ public struct ContainersFeature: Sendable {
             return .none
         }
         state.isLoading = true
+        state.loadedMachine = machine
         return .run { [containersClient] send in
             do { await send(.listLoaded(.success(try await containersClient.list(machine)))) }
             catch { await send(.listLoaded(.failure(.wrap(error)))) }

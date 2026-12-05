@@ -33,4 +33,7 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-25 | containers-list-S04 | Row 48 high, tile 28; group rows show the service | P1 | `FixRoundTests.CASE_CTRLIST_25_rowMetricsAndGroupNames` |
 | CASE-CTRLIST-26 | containers-list-S25 | No Containers shortcut is a macOS default chord or a duplicate | P2 | `FixRoundTests.CASE_CTRLIST_26_noReservedChords` |
 | CASE-CTRLIST-27 | containers-list-S01 | Logs surfaces are registered | P2 | `FixRoundTests.CASE_CTRLIST_27_logsSurfacesRegistered` |
-| CASE-CTRLIST-28 | containers-list-S22 | A Docker event stream that ends (the machine stopped under the app) reads the list again after the reconnect wait | P1 | `FixRoundTests.CASE_CTRLIST_28_streamEndReloadsTheList` |
+| CASE-CTRLIST-28 | containers-list-S26 | Back on the page the list reloads; a machine that stopped meanwhile shows the stopped notice | P0 | `FixRoundTests.CASE_CTRLIST_28_returningToThePageReloads` |
+| CASE-CTRLIST-29 | containers-list-S27 | A machine chosen while the page was hidden shows its own list | P0 | `FixRoundTests.CASE_CTRLIST_29_machineChangedWhileHidden` |
+| CASE-CTRLIST-30 | containers-list-S28 | The events stream ending (machine stopped from outside) reloads the list at once and again before each reconnect | P0 | `FixRoundTests.CASE_CTRLIST_30_streamEndReloads` |
+| CASE-CTRLIST-31 | containers-list-S22 | A Docker event stream that ends (the machine stopped under the app) reads the list again after the reconnect wait | P1 | `FixRoundTests.CASE_CTRLIST_31_streamEndReloadsTheList` |

@@ -79,10 +79,11 @@ extension ContainersListTests {
             await store.send(.eventsStopped)
         }
 
-        /// m2-launch: the machine stops under the app, so the event stream ends; the list is read again after the reconnect wait and
-        /// shows what the backend now knows (here the machine is not running), instead of staying on the old rows.
+        /// m2-launch: the machine stops under the app, so the event stream ends; the list is read again (one implementation with
+        /// CASE-CTRLIST-30: at once when the stream ends) and shows what the backend now knows (here the machine is not running),
+        /// instead of staying on the old rows.
         @Test
-        func CASE_CTRLIST_28_streamEndReloadsTheList() async {
+        func CASE_CTRLIST_31_streamEndReloadsTheList() async {
             let clock = TestClock()
             let lists = LockIsolated(0)
             var client = ContainersClient.quiet
@@ -97,9 +98,6 @@ extension ContainersListTests {
             await clock.advance(by: .milliseconds(1))
             await store.receive(\.listLoaded)
             await store.send(.eventsStarted)
-            await clock.advance(by: .seconds(5))
-            await store.receive(\.eventReceived)
-            await clock.advance(by: ContainersFeature.eventsCoalesce)
             await store.receive(\.eventsReloadDue)
             await store.receive(\.listLoaded)
             #expect(store.state.machineStopped && store.state.containers.isEmpty)
@@ -183,6 +181,82 @@ extension ContainersListTests {
             let ids = Set(ContainersSurfaces.surfaces.map(\.id))
             for surface in LogsSurfaces.surfaces { #expect(ids.contains(surface.id), "\(surface.id) is not registered") }
             #expect(!LogsSurfaces.surfaces.isEmpty)
+        }
+
+        /// M2: back on the page, the list reloads (the machine can stop while the page is hidden); the list shows meanwhile.
+        @Test
+        func CASE_CTRLIST_28_returningToThePageReloads() async {
+            let lists = LockIsolated(0)
+            let stopped = LockIsolated(false)
+            var client = ContainersClient.quiet
+            client.list = { _ in
+                lists.withValue { $0 += 1 }
+                if stopped.value { throw DeskError(.machineNotRunning, "Machine default is not running.") }
+                return ContainersSamples.busy
+            }
+            let store = makeListStore(containers: client)
+            await load(store)
+            #expect(store.state.containers.count == ContainersSamples.busy.count)
+            stopped.setValue(true)
+            await store.send(.eventsStopped)
+            await store.send(.onAppear)
+            #expect(!store.state.containers.isEmpty)
+            await store.receive(\.listLoaded)
+            #expect(lists.value == 2)
+            #expect(store.state.machineStopped)
+            #expect(store.state.containers.isEmpty)
+        }
+
+        /// M2: the selected machine changed while the page was hidden (no view to notice): the page shows the new machine's list.
+        @Test
+        func CASE_CTRLIST_29_machineChangedWhileHidden() async {
+            let asked = LockIsolated<[String]>([])
+            var client = ContainersClient.quiet
+            client.list = { machine in
+                asked.withValue { $0.append(machine) }
+                return machine == "default" ? ContainersSamples.busy : []
+            }
+            let store = makeListStore(containers: client)
+            await load(store)
+            #expect(!store.state.containers.isEmpty)
+            store.state.$machine.withLock { $0 = "work" }
+            await store.send(.onAppear)
+            await store.receive(\.listLoaded)
+            #expect(asked.value == ["default", "work"])
+            #expect(store.state.containers.isEmpty)
+            #expect(store.state.loadedMachine == "work")
+        }
+
+        /// M2: the events stream ends because the machine stopped: the list reloads at once and shows the stopped notice; the page
+        /// reloads again before it reconnects, so the list is back when the machine runs again.
+        @Test
+        func CASE_CTRLIST_30_streamEndReloads() async {
+            let clock = TestClock()
+            let running = LockIsolated(true)
+            var client = ContainersClient.quiet
+            client.list = { _ in
+                if !running.value { throw DeskError(.machineNotRunning, "Machine default is not running.") }
+                return ContainersSamples.busy
+            }
+            client.events = { _ in
+                AsyncThrowingStream { continuation in continuation.finish(throwing: DeskError(.commandFailed, "stream closed")) }
+            }
+            let store = makeListStore(containers: client, clock: clock)
+            await store.send(.onAppear)
+            await clock.advance(by: .milliseconds(1))
+            await store.receive(\.listLoaded)
+            running.setValue(false)
+            await store.send(.eventsStarted)
+            await store.receive(\.eventsReloadDue)
+            await store.receive(\.listLoaded)
+            #expect(store.state.machineStopped)
+            running.setValue(true)
+            await clock.advance(by: .seconds(5))
+            await store.receive(\.eventsReloadDue)
+            await store.receive(\.listLoaded)
+            #expect(!store.state.machineStopped)
+            #expect(!store.state.containers.isEmpty)
+            await store.send(.eventsStopped)
         }
     }
 }

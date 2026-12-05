@@ -1,0 +1,8 @@
+# Containers when Colima is not installed: the no-machine notice.
+name: containers-no-colima
+scenario: no-colima
+steps:
+  - press: sidebar-containers
+  - expect: page-containers
+  - expect: containers-no-machine
+  - expect_absent: containers-list

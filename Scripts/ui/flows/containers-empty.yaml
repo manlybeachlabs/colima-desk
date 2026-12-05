@@ -1,0 +1,8 @@
+# Containers with no machine at all (empty), then on a machine whose engine has no containers (work, started from the Machines page).
+name: containers-empty
+scenario: empty
+steps:
+  - press: sidebar-containers
+  - expect: page-containers
+  - expect: containers-no-machine
+  - expect_absent: containers-tabs

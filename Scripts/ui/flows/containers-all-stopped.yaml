@@ -1,0 +1,8 @@
+# Containers when the selected machine is stopped: the notice, no list.
+name: containers-all-stopped
+scenario: all-stopped
+steps:
+  - press: sidebar-containers
+  - expect: page-containers
+  - expect: containers-machine-stopped
+  - expect_absent: containers-list
