@@ -134,6 +134,74 @@ struct MachinesListTests {
         await store.finish()
     }
 
+    /// The kubernetes-machine-stops flake: the stop has ended in the page, but a late list read (taken while the stop ran) still says
+    /// Stopping. Start pressed then must not be dropped (the button was disabled and the reducer had nothing to queue it behind): it is
+    /// queued, and runs once, as soon as the list reads the machine stopped.
+    @Test func CASE_MCH_08_S08_startWhileListedStoppingRunsOnce() async {
+        let starts = LockIsolated(0)
+        let stale = LockIsolated(false)
+        let store = pageStore {
+            let world = $0.machinesClient
+            $0.machinesClient.start = { name in starts.withValue { $0 += 1 }; try await world.start(name) }
+            // While `stale` is on, every read still says Stopping (the late read of the flake).
+            $0.machinesClient.list = {
+                var list = try await world.list()
+                if stale.value, let i = list.firstIndex(where: { $0.name == "default" }) { list[i].status = .stopping }
+                return list
+            }
+        }
+        await store.send(.onAppear)
+        await store.receive(\.listLoaded)
+        await store.send(.lifecycle(.stop, "default"))
+        await store.receive(\.lifecycleFinished)
+        await store.skipReceivedActions()
+        stale.setValue(true)
+        await store.send(.watchTick)
+        await store.receive(\.listLoaded)
+        #expect(store.state.machine("default")?.status == .stopping)
+        #expect(store.state.inFlight.isEmpty && store.state.canQueueStart("default"))
+        await store.send(.lifecycle(.start, "default")) { $0.queued["default"] = .start }
+        await store.receive(\.listLoaded)          // the re-read the press asks for: still Stopping, the Start stays queued
+        #expect(store.state.queued["default"] == .start && starts.value == 0)
+        // A second press while queued changes nothing (Start reaches the backend once).
+        await store.send(.lifecycle(.start, "default"))
+        stale.setValue(false)
+        await store.send(.watchTick)
+        await store.receive(\.listLoaded) { $0.queued = [:] }
+        await store.receive(\.lifecycle)
+        await store.receive(\.lifecycleFinished)
+        await store.skipReceivedActions()
+        #expect(starts.value == 1)
+        #expect(store.state.machine("default")?.status == .running)
+        #expect(store.state.busy.isEmpty && store.state.inFlight.isEmpty && store.state.queued.isEmpty)
+        await store.finish()
+    }
+
+    /// Start pressed while a stop of the page runs AND the list already says Stopping: queued once, run once when the stop ends.
+    @Test func CASE_MCH_08_S08_startDuringOwnStopListedStoppingRunsOnce() async {
+        let starts = LockIsolated(0)
+        let store = pageStore {
+            let world = $0.machinesClient
+            $0.machinesClient.stop = { name in try await Task.sleep(for: .milliseconds(300)); try await world.stop(name) }
+            $0.machinesClient.start = { name in starts.withValue { $0 += 1 }; try await world.start(name) }
+        }
+        await store.send(.onAppear)
+        await store.receive(\.listLoaded)
+        await store.send(.lifecycle(.stop, "default"))
+        var stopping = store.state.machines
+        if let i = stopping.firstIndex(where: { $0.name == "default" }) { stopping[i].status = .stopping }
+        await store.send(.listLoaded(machines: stopping, dockerContextMachine: nil))
+        await store.send(.lifecycle(.start, "default")) { $0.queued["default"] = .start }
+        await store.send(.lifecycle(.start, "default"))
+        await store.receive(\.lifecycleFinished)
+        await store.receive(\.lifecycle)
+        await store.receive(\.lifecycleFinished)
+        await store.skipReceivedActions()
+        #expect(starts.value == 1)
+        #expect(store.state.machine("default")?.status == .running && store.state.queued.isEmpty)
+        await store.finish()
+    }
+
     @Test func CASE_MCH_09_S09_restart() async {
         let store = pageStore()
         await store.send(.onAppear)
