@@ -1,0 +1,26 @@
+# Operations that take seconds (fake colima at real speed): progress shows while the machine starts and stops, the page stays usable, the result lands.
+name: machines-slow
+scenario: all-stopped
+live_only: the in-memory world has no slow operations
+live_scenario: all-stopped
+live_env: {FAKE_COLIMA_SPEED: real}
+timeout: 45
+steps:
+  - press: sidebar-machines
+  - press: machines-row-default
+  - expect: machines-start
+  - press: machines-start
+  - expect: machines-detail-progress
+  - expect_absent: machines-stop
+  # Selecting another machine while default starts keeps the page working.
+  - press: machines-row-work
+  - expect_value: {id: machines-detail-name, value: work}
+  - press: machines-row-default
+  - expect: machines-stop
+  - expect_absent: machines-detail-progress
+  - expect_value: {id: machines-info-state, value: Running}
+  - press: machines-stop
+  - expect: machines-detail-progress
+  - expect: machines-start
+  - expect_absent: machines-detail-progress
+  - expect_value: {id: machines-info-state, value: Stopped}

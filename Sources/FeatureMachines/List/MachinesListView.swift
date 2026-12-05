@@ -36,6 +36,7 @@ struct MachinesListView: View {
             let selected = store.selectedMachine == machine.name
             ListRow(machine.name, subtitle: facts.line, symbol: "server.rack", selected: selected, warns: facts.warns,
                     trailing: { trailing(facts, selected: selected) }, action: { store.send(.select(machine.name)) })
+                .accessibilityIdentifier("machines-row-\(machine.name)")
             if facts.isBusy {
                 Group {
                     if let fraction = facts.fraction { Meter(fraction) } else { IndeterminateMeter() }
@@ -44,7 +45,6 @@ struct MachinesListView: View {
                 .accessibilityIdentifier("machines-progress-\(machine.name)")
             }
         }
-        .accessibilityIdentifier("machines-row-\(machine.name)")
         .contextMenu {
             let running = machine.status == .running
             Button(running ? "Stop" : "Start") { store.send(.lifecycle(running ? .stop : .start, machine.name)) }.disabled(store.busy.contains(machine.name) || machine.status.isBusy)

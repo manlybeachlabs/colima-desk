@@ -1,0 +1,18 @@
+# A machine stops under the app (colima stopped outside it): the page follows without a manual refresh, and the machine can be started again.
+name: machines-stopped-under
+scenario: busy-20
+live_only: the in-memory world has no outside colima
+live_scenario: busy-20
+timeout: 30
+steps:
+  - press: sidebar-machines
+  - press: machines-row-default
+  - expect: machines-stop
+  - expect_value: {id: machines-info-state, value: Running}
+  - colima: stop default
+  - expect: machines-start
+  - expect_value: {id: machines-info-state, value: Stopped}
+  - expect_absent: machines-copy-socket
+  - press: machines-start
+  - expect: machines-stop
+  - expect_value: {id: machines-info-state, value: Running}

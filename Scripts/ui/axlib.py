@@ -21,6 +21,7 @@ Step file (JSON, or the small YAML subset parse_flow understands), one flow per 
       - wait: 0.5
 """
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -199,6 +200,13 @@ class Driver:
             width, wanted, tolerance = node.get("w"), float(arg["value"]), float(arg.get("tolerance", 2))
             if width is None or abs(width - wanted) > tolerance:
                 raise StepFailure(f"{arg['id']!r}: width {width}, expected {wanted:g} (±{tolerance:g})")
+        elif verb == "colima":           # the fake colima of this shell, run beside the app (a machine stopping under it): `colima: stop default`
+            colima = os.environ.get("COLIMA_PATH", "")
+            if not colima.startswith("/tmp/dk-"):
+                raise StepFailure("colima: only runs against the private fake env (COLIMA_PATH under /tmp/dk-)")
+            done = subprocess.run([colima, *str(arg).split()], capture_output=True, text=True, timeout=60)
+            if done.returncode != 0:
+                raise StepFailure(f"colima {arg}: exit {done.returncode}: {done.stderr.strip()[:200]}")
         elif verb == "wait":
             time.sleep(float(arg))
         else:

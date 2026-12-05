@@ -35,7 +35,7 @@ public struct MachinesView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-machines")
-        .onAppear { store.send(.onAppear) }
+        .onAppear { store.send(.onAppear); store.send(.startWatching) }
         .onDisappear { store.send(.onDisappear) }
     }
 
