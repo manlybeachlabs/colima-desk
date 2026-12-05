@@ -2,7 +2,7 @@
 name: kubernetes
 scenario: k8s-on
 steps:
-  - press: sidebar-kubernetes
+  - press: sidebar-pods
   - expect: page-kubernetes
   - expect: kubernetes-pods
   - expect: kubernetes-row-default/redis-0
@@ -22,8 +22,14 @@ steps:
   - expect_absent: kubernetes-row-default/redis-0
   - press: kubernetes-tab-services
   - expect: kubernetes-services
-  - press: kubernetes-open-default/web
+  - press: kubernetes-row-default/web
+  - press: kubernetes-open-default/web-80
   - press: kubernetes-refresh
   - expect: kubernetes-services
   - press: kubernetes-tab-pods
+  - expect: kubernetes-pods
+  # The two sidebar rows open the page on their own section.
+  - press: sidebar-services
+  - expect: kubernetes-services
+  - press: sidebar-pods
   - expect: kubernetes-pods

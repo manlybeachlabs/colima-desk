@@ -2,7 +2,7 @@
 name: kubernetes-off
 scenario: busy-20
 steps:
-  - press: sidebar-kubernetes
+  - press: sidebar-pods
   - expect: page-kubernetes
   - expect: kubernetes-off
   - press: kubernetes-enable

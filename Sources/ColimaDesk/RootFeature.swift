@@ -127,6 +127,12 @@ struct RootFeature {
                 state.appSettings?.firstRunDone = true
                 return .none
 
+            case let .shell(.sidebarSelected(item)) where item == .pods || item == .services:
+                // Both sidebar rows open the one Kubernetes page, on their own section.
+                let section: KubernetesFeature.Section = item == .pods ? .pods : .services
+                guard state.kubernetes.section != section else { return .none }
+                return .send(.kubernetes(.selectSection(section)))
+
             case let .shell(.navigated(request)):
                 return navigated(request, &state)
 
