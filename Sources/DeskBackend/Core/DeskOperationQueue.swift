@@ -119,10 +119,7 @@ public actor DeskOperationQueue {
         release(machine)
         switch outcome {
         case .success(let value):
-            if Task.isCancelled {
-                finish(id, .cancelled, error: .cancelled)
-                throw DeskError.cancelled
-            }
+            // The work finished: a cancel that came too late does not undo it, so the operation reads succeeded.
             finish(id, .succeeded, error: nil)
             return value
         case .failure(let error):
