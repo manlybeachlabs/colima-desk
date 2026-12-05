@@ -197,8 +197,8 @@ public struct MachinesFeature: Sendable {
                 state.inFlight[name] = nil
                 let next = state.queued.removeValue(forKey: name)
                 if let error {
-                    state.rowErrors[name] = error.message
-                    state.toast = "\(kind.title) of \(name) failed: \(error.message)"
+                    state.rowErrors[name] = MachineFailureText.sentence(error)
+                    state.toast = "\(kind.title) of \(name) failed: \(MachineFailureText.sentence(error))"
                     if kind == .stop { state.forceStopOffered.insert(name) }
                     return reload()
                 }
@@ -230,8 +230,8 @@ public struct MachinesFeature: Sendable {
             case let .deleteFinished(name, error):
                 state.busy.remove(name)
                 if let error {
-                    state.rowErrors[name] = error.message
-                    state.toast = "Delete of \(name) failed: \(error.message)"
+                    state.rowErrors[name] = MachineFailureText.sentence(error)
+                    state.toast = "Delete of \(name) failed: \(MachineFailureText.sentence(error))"
                 } else {
                     state.toast = "Deleted \(name)"
                     state.operations[name] = nil

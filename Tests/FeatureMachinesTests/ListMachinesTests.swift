@@ -189,10 +189,26 @@ struct MachinesListTests {
         await store.receive(\.listLoaded)
         await store.send(.lifecycle(.stop, "default"))
         await store.receive(\.lifecycleFinished)
-        #expect(store.state.rowErrors["default"] == "the VM did not answer")
-        #expect(store.state.toast == "Stop of default failed: the VM did not answer")
+        #expect(store.state.rowErrors["default"] == "the VM did not answer. Check the machine’s Logs tab, then try again.")
+        #expect(store.state.toast == "Stop of default failed: the VM did not answer. Check the machine’s Logs tab, then try again.")
         let facts = store.state.rowFacts(store.state.machine("default")!)
-        #expect(facts.warns && facts.line == "the VM did not answer")
+        #expect(facts.warns && facts.line == "the VM did not answer. Check the machine’s Logs tab, then try again.")
+        await store.send(.dismissToast) { $0.toast = nil }
+        await store.finish()
+    }
+
+    /// L-30: a failed start shows colima's message and a next step, not its raw logfmt line.
+    @Test func CASE_MCH_25_S13_failedStartShowsMessageNotLogfmt() async {
+        let raw = "time=\"2026-12-05T10:00:00+07:00\" level=fatal msg=\"error starting vm: error at 'starting': exit status 1\""
+        let store = pageStore { $0.machinesClient.start = { _ in throw DeskError(.commandFailed, raw) } }
+        await store.send(.onAppear)
+        await store.receive(\.listLoaded)
+        await store.send(.lifecycle(.start, "work"))
+        await store.receive(\.lifecycleFinished)
+        let expected = "error starting vm: error at 'starting': exit status 1. Check the machine’s Logs tab, then try again."
+        #expect(store.state.rowErrors["work"] == expected)
+        #expect(store.state.toast == "Start of work failed: \(expected)")
+        #expect(!(store.state.toast ?? "").contains("level="))
         await store.send(.dismissToast) { $0.toast = nil }
         await store.finish()
     }
