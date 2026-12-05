@@ -4,9 +4,9 @@ import Foundation
 /// `KubePort` over `kubectl` on the machine's context (`colima` or `colima-<profile>`) and KUBECONFIG.
 /// Without kubectl on the Mac, reads and deletes go through `colima ssh -- sudo k3s kubectl`; port-forward needs kubectl on the Mac.
 public actor KubectlAdapter: KubePort {
-    public let kubectlPath: String?
-    public let colimaPath: String?
-    public let kubeconfig: String?
+    nonisolated public let kubectlPath: String?
+    nonisolated public let colimaPath: String?
+    nonisolated public let kubeconfig: String?
     private let environment: [String: String]
     private let runner: any KubeCommandRunner
     private let readyTimeout: Duration
