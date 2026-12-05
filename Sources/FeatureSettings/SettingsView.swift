@@ -88,7 +88,7 @@ struct SettingsGeneralPane: View {
         VStack(alignment: .leading, spacing: CastleSpace.l) {
             FormGroup("Startup") {
                 ToggleRow("Launch Colima Desk at login", isOn: Binding(get: { store.settings.launchAtLogin }, set: { store.send(.setLaunchAtLogin($0)) }),
-                          help: "Opens the app in the menu bar when you log in", divider: false, id: "settings-launch-at-login")
+                          help: "Starts Colima Desk when you log in", divider: false, id: "settings-launch-at-login")
             }
             FormGroup("Look") {
                 ChoiceRow("Appearance", options: ["System", "Light", "Dark"],

@@ -18,7 +18,7 @@ public enum ShellCommands {
 
     public static let commands: [DeskMenuCommand] =
         SidebarItem.allCases.map { DeskMenuCommand(id: goCommand($0), title: $0.title, menu: .view, key: $0.shortcutKey) }
-        + [DeskMenuCommand(id: toggleSidebar, title: "Toggle Sidebar", menu: .view, key: "s", modifiers: ["command", "control"])]
+        + [DeskMenuCommand(id: toggleSidebar, title: "Toggle Sidebar", menu: .view, key: "s", modifiers: ["command", "option"])]
 }
 
 /// The window's menu items over the shell's store: the page items (Command 1 to 9) in the View menu, Settings on Command comma

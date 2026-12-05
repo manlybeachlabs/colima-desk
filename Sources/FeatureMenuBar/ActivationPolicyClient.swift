@@ -2,7 +2,7 @@ import AppKit
 import Dependencies
 import DependenciesMacros
 
-/// Sets the app's Dock presence. The app root calls `MenuBarActivation.update(windowCount:)` whenever a window opens or closes.
+/// Sets the app's Dock presence. The app root applies it (through `MenuBarFeature.windowCountChanged`) whenever a window opens or closes.
 @DependencyClient
 public struct ActivationPolicyClient: Sendable {
     public var apply: @Sendable (_ policy: DockPolicy) async -> Void
@@ -23,13 +23,5 @@ extension DependencyValues {
     public var activationPolicy: ActivationPolicyClient {
         get { self[ActivationPolicyClient.self] }
         set { self[ActivationPolicyClient.self] = newValue }
-    }
-}
-
-/// The helper the app root calls (a window appeared or went away).
-public enum MenuBarActivation {
-    @MainActor
-    public static func update(windowCount: Int) {
-        NSApp.setActivationPolicy(DockPolicy.forWindowCount(windowCount) == .regular ? .regular : .accessory)
     }
 }

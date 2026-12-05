@@ -16,6 +16,8 @@ Step file (JSON, or the small YAML subset parse_flow understands), one flow per 
       - expect_absent: some-id
       - select: row-1
       - menu: "File>New Machine"
+      - status_menu: "Settings…"          # an item of the status item's menu (the menu bar extra)
+      - expect_width: {id: sidebar, value: 168}
       - wait: 0.5
 """
 import json
@@ -180,7 +182,7 @@ class Driver:
             deadline = time.time() + self.timeout
             while True:
                 node = self.wait_for(arg["id"])
-                actual = str(node.get("value", node.get("title", "")))
+                actual = str(node.get("value", node.get("title", node.get("desc", ""))))
                 if "value" in arg and actual == str(arg["value"]):
                     return
                 if "contains" in arg and str(arg["contains"]) in actual:
@@ -190,6 +192,13 @@ class Driver:
                 time.sleep(0.25)
         elif verb == "menu":
             call("menu", self.pid, arg)
+        elif verb == "status_menu":      # an item of the status item's menu: "Settings…"
+            call("menu", self.pid, arg, "--extras")
+        elif verb == "expect_width":     # {id: sidebar, value: 168, tolerance: 2}
+            node = self.wait_for(arg["id"])
+            width, wanted, tolerance = node.get("w"), float(arg["value"]), float(arg.get("tolerance", 2))
+            if width is None or abs(width - wanted) > tolerance:
+                raise StepFailure(f"{arg['id']!r}: width {width}, expected {wanted:g} (±{tolerance:g})")
         elif verb == "wait":
             time.sleep(float(arg))
         else:

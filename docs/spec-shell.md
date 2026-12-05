@@ -1,6 +1,6 @@
 # Spec: the main window (SHL-T1)
 
-The window around every page: the sidebar with its groups, the hide-sidebar toggle, the machine picker in the title row, the keyboard shortcuts to every page, the window minimum and the toast. Feature `FeatureShell` (`ShellFeature`, `ShellView`). Ids `shell-S01` to `shell-S19`.
+The window around every page: the sidebar with its groups, the hide-sidebar toggle, the machine picker in the title row, the keyboard shortcuts to every page, the window minimum and the toast. Feature `FeatureShell` (`ShellFeature`, `ShellView`). Ids `shell-S01` to `shell-S22`.
 
 ```gherkin
 Feature: Sidebar
@@ -26,10 +26,11 @@ Feature: Sidebar
 
   Scenario: shell-S04 The hide-sidebar toggle folds and brings back the sidebar
     Given the sidebar is open
-    When the person presses the round glass toggle
+    When the person presses the sidebar toggle in the toolbar next to the traffic lights (or View > Hide Sidebar, ⌘⌥S)
     Then the sidebar folds and the page takes the whole window
-    When the person presses Show Sidebar in the title row
+    When the person presses the same toggle again
     Then the sidebar is back
+    And the open sidebar is 168 wide and shows "Activity Monitor" in full, and the window has no title text
 
 Feature: Machine picker
 
@@ -112,6 +113,20 @@ Feature: Moving between pages and keeping up to date
     Given a toast shows
     Then it is gone after 3 seconds
     And a new toast replaces the one on show
+
+  Scenario: shell-S20 A request from another page works while first run shows
+    Given the first-run screen is showing
+    When first run asks for the new-machine sheet, or the menu bar asks for Settings
+    Then first run steps aside for the session and the shell shows that page
+
+  Scenario: shell-S21 The saved default machine
+    Given Settings chose "work" as the default machine
+    When the picker has no machine chosen yet
+    Then it picks "work" while it exists, then the rule of shell-S05
+
+  Scenario: shell-S22 The machines are read again on the saved interval
+    Given Settings chose a refresh interval
+    Then the picker and the badges read the machines again that often
 ```
 
 ## Window rules

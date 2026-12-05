@@ -37,6 +37,10 @@ func describe(_ element: AXUIElement) -> [String: Any] {
     let keys: [(String, String)] = [("role", kAXRoleAttribute), ("title", kAXTitleAttribute), ("desc", kAXDescriptionAttribute),
                                     ("value", kAXValueAttribute), ("id", kAXIdentifierAttribute)]
     for (key, name) in keys { if let s = text(attribute(element, name)), !s.isEmpty { node[key] = String(s.prefix(400)) } }
+    if let raw = attribute(element, kAXSizeAttribute), CFGetTypeID(raw) == AXValueGetTypeID() {
+        var size = CGSize.zero
+        if AXValueGetValue(raw as! AXValue, .cgSize, &size) { node["w"] = Int(size.width.rounded()); node["h"] = Int(size.height.rounded()) }
+    }
     for (key, name) in [("enabled", kAXEnabledAttribute), ("selected", kAXSelectedAttribute), ("focused", kAXFocusedAttribute)] {
         if let b = attribute(element, name) as? Bool { node[key] = b }
     }
@@ -152,8 +156,16 @@ case "select":
     emit(["ok": true])
 case "menu":
     let app = appElement()
-    guard args.count > 2, let bar = attribute(app, kAXMenuBarAttribute) else { fail("menu PID Menu>Item", code: 3) }
+    // `--extras`: the menu of the app's status item (the menu bar extra) instead of the app menu: its one item is pressed to open the menu.
+    let extras = args.contains("--extras")
+    guard args.count > 2, let bar = attribute(app, extras ? "AXExtrasMenuBar" : kAXMenuBarAttribute) else { fail("menu PID Menu>Item [--extras]", code: 3) }
     var current = bar as! AXUIElement
+    if extras {
+        guard let item = children(current).first else { fail("the app has no status item", code: 3) }
+        _ = AXUIElementPerformAction(item, kAXPressAction as CFString)
+        usleep(400_000)
+        current = item
+    }
     for title in args[2].split(separator: ">").map({ String($0).trimmingCharacters(in: .whitespaces) }) {
         var next: AXUIElement?
         var stack = children(current)

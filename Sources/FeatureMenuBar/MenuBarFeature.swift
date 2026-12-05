@@ -1,5 +1,6 @@
 import ComposableArchitecture
 import DeskKit
+import Foundation
 
 /// The menu bar launcher: status icon, one row per machine with Start or Stop, Open Colima Desk, Settings…, Quit.
 @Reducer
@@ -20,6 +21,8 @@ public struct MenuBarFeature: Sendable {
         public var quitQuestion = false
         public var stopOnQuit = false
         public var windowCount = 0
+        /// The last state seen of each backend operation (a change reloads the machines).
+        var operationStates: [UUID: DeskOperation.State] = [:]
 
         public init(phase: Phase = .idle, machines: [Machine] = [], busy: Set<String> = [], problems: [String: String] = [:], quitQuestion: Bool = false, windowCount: Int = 0) {
             self.phase = phase; self.machines = machines; self.busy = busy; self.problems = problems; self.quitQuestion = quitQuestion; self.windowCount = windowCount
@@ -43,7 +46,11 @@ public struct MenuBarFeature: Sendable {
     }
 
     public enum Action: Equatable, Sendable {
+        /// The menu opened: read the machines again (the rows stay while it loads).
         case onAppear
+        /// The app root starts this once: every change of a backend operation (a start or stop in the window) reloads the machines.
+        case startListening
+        case operationsChanged([DeskOperation])
         case refreshTapped
         case loaded(TaskResult<[Machine]>)
         case itemTapped(String)
@@ -70,13 +77,25 @@ public struct MenuBarFeature: Sendable {
 
     @Dependency(\.machinesClient) var machines
     @Dependency(\.navigator) var navigator
+    @Dependency(\.operationsClient) var operationsClient
     @Dependency(\.activationPolicy) var activation
 
     public var body: some ReducerOf<Self> {
         Reduce { state, action in
             switch action {
             case .onAppear:
-                guard state.phase == .idle else { return .none }
+                return load(&state)
+            case .startListening:
+                return .run { [operationsClient] send in
+                    for await operations in operationsClient.updates() { await send(.operationsChanged(operations)) }
+                }
+                .cancellable(id: CancelID.listener, cancelInFlight: true)
+            case let .operationsChanged(operations):
+                let states = Dictionary(operations.map { ($0.id, $0.state) }, uniquingKeysWith: { _, last in last })
+                guard states != state.operationStates else { return .none }
+                state.operationStates = states
+                // A start or stop from this menu reloads when it finishes: skip while one is in flight.
+                guard state.busy.isEmpty else { return .none }
                 return load(&state)
             case .refreshTapped:
                 return load(&state)
@@ -144,8 +163,12 @@ public struct MenuBarFeature: Sendable {
         }
     }
 
+    private enum CancelID { case listener, load }
+
+    /// Reads the machines; the rows already on show stay until the answer comes.
     private func load(_ state: inout State) -> Effect<Action> {
-        state.phase = .loading
+        if state.phase != .loaded { state.phase = .loading }
         return .run { [machines] send in await send(.loaded(TaskResult { try await machines.list() })) }
+            .cancellable(id: CancelID.load, cancelInFlight: true)
     }
 }

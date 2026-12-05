@@ -1,0 +1,134 @@
+import ComposableArchitecture
+import DeskFakes
+import DeskKit
+import FeatureFirstRun
+import FeatureMachines
+import FeatureMenuBar
+import FeatureSettings
+import FeatureShell
+import Foundation
+import Testing
+@testable import ColimaDesk
+
+// Case ids: docs/test-cases-root.md.
+
+private func machine(_ name: String, _ status: MachineStatus) -> Machine { Machine(name: name, status: status) }
+
+@MainActor
+private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup: (inout DependencyValues) -> Void = { _ in }) -> TestStoreOf<RootFeature> {
+    let store = TestStore(initialState: state) { RootFeature() } withDependencies: {
+        $0.navigator = Navigator().client
+        $0.activationPolicy = ActivationPolicyClient(apply: { _ in })
+        $0.operationsClient.updates = { .finished }
+        setup(&$0)
+    }
+    store.exhaustivity = .off
+    return store
+}
+
+@MainActor
+@Suite struct RootFeatureTests {
+    /// a-rev-4-01: first run's Create sends a navigation request; the root listens from launch, so the Machines page opens with its sheet.
+    @Test func CASE_ROOT_01_firstRunCreateOpensSheet() async {
+        let store = makeStore(RootFeature.State(firstRunMode: .show))
+        #expect(store.state.showsFirstRun)
+        let listening = await store.send(.shell(.startListening))
+        try? await Task.sleep(for: .milliseconds(50))
+        await store.send(.firstRun(.createDefaultMachine))
+        await store.receive(\.shell.navigated, timeout: .seconds(5))
+        await store.receive(\.machines.newMachineTapped, timeout: .seconds(5))
+        #expect(!store.state.showsFirstRun)
+        #expect(store.state.shell.selection == .machines)
+        #expect(store.state.machines.sheet != nil)
+        await listening.cancel()
+    }
+
+    /// a-rev-4-01: the menu bar's Settings… while first run shows.
+    @Test func CASE_ROOT_02_settingsRequestDuringFirstRun() async {
+        let store = makeStore(RootFeature.State(firstRunMode: .show))
+        await store.send(.shell(.navigated(NavigationRequest(page: .settings))))
+        #expect(!store.state.showsFirstRun)
+        #expect(store.state.shell.selection == .settings)
+    }
+
+    /// a-rev-4-02: the quit question is drawn by the root over the window, so the window is brought forward.
+    @Test func CASE_ROOT_03_quitAsksInTheWindow() async {
+        var state = RootFeature.State()
+        state.menuBar = MenuBarFeature.State(phase: .loaded, machines: [machine("default", .running)])
+        let store = makeStore(state)
+        await store.send(.menuBar(.quitTapped))
+        #expect(store.state.menuBar.quitQuestion)
+        #expect(store.state.openWindowRequests == 1)
+        #expect(!store.state.terminateRequested)
+        await store.send(.menuBar(.quitCancelled))
+        #expect(!store.state.menuBar.quitQuestion && !store.state.terminateRequested)
+        // nothing running: no question, the app ends
+        var idle = RootFeature.State()
+        idle.menuBar = MenuBarFeature.State(phase: .loaded, machines: [machine("default", .stopped)])
+        let quiet = makeStore(idle)
+        await quiet.send(.menuBar(.quitTapped))
+        await quiet.receive(\.readyToTerminate)
+        #expect(quiet.state.terminateRequested && quiet.state.openWindowRequests == 0)
+    }
+
+    @Test func CASE_ROOT_04_quitStopsMachinesFirst() async {
+        let stopped = LockIsolated<[String]>([])
+        var state = RootFeature.State()
+        state.menuBar = MenuBarFeature.State(phase: .loaded, machines: [machine("default", .running), machine("work", .stopped)])
+        let store = makeStore(state) {
+            var client = MachinesClient()
+            client.list = { [machine("default", .running), machine("work", .stopped)] }
+            client.stop = { name in stopped.withValue { $0.append(name) } }
+            $0.machinesClient = client
+        }
+        await store.send(.menuBar(.quitTapped))
+        await store.send(.menuBar(.quitStopToggled(true)))
+        await store.send(.menuBar(.quitConfirmed))
+        await store.receive(\.readyToTerminate, timeout: .seconds(5))
+        #expect(stopped.value == ["default"])
+        #expect(store.state.terminateRequested)
+    }
+
+    @Test func CASE_ROOT_05_windowCountDockPolicy() async {
+        let applied = LockIsolated<[DockPolicy]>([])
+        let store = makeStore { $0.activationPolicy = ActivationPolicyClient(apply: { policy in applied.withValue { $0.append(policy) } }) }
+        await store.send(.windowAppeared)
+        await store.receive(\.menuBar.windowCountChanged)
+        await store.send(.windowDisappeared)
+        await store.receive(\.menuBar.windowCountChanged)
+        await store.send(.windowDisappeared)      // never below zero
+        #expect(store.state.windowCount == 0)
+        await store.finish()
+        #expect(applied.value.first == .regular && applied.value.last == .accessory)
+    }
+
+    /// a-rev-4-04 and 05: the saved choices reach the shell.
+    @Test func CASE_ROOT_06_settingsReachShell() async {
+        let saved = DeskSettings(defaultMachine: "work", refreshSeconds: 10)
+        let world = World(scenario: .busy20, delay: .zero)
+        let store = makeStore {
+            world.clients.install(into: &$0)
+            $0.settingsClient.load = { saved }
+            $0.continuousClock = TestClock()
+        }
+        await store.send(.onAppear)
+        await store.receive(\.settingsLoaded, timeout: .seconds(5))
+        await store.receive(\.shell.settingsApplied, timeout: .seconds(5))
+        #expect(store.state.shell.defaultMachine == "work" && store.state.shell.refreshSeconds == 10)
+        await store.send(.shell(.settingsApplied(defaultMachine: nil, refreshSeconds: 0)))      // stops the timer before the test ends
+        await store.finish()
+    }
+
+    /// a-rev-4-08: Command-Option-1 to 4 reach the Settings page, and only while it shows.
+    @Test func CASE_SET_16_rootDispatchesPaneShortcuts() {
+        let state = RootFeature.State()
+        guard case .settings(.selectPane(.docker))? = RootCommands.dispatch("settings.pane.docker", state: state) else {
+            Issue.record("settings.pane.docker did not dispatch selectPane(.docker)"); return
+        }
+        #expect(RootCommands.isActive("settings.pane.docker", on: .settings))
+        #expect(!RootCommands.isActive("settings.pane.docker", on: .containers))
+        let keyed = RootCommands.keyed(on: .settings)
+        #expect(SettingsCommands.commands.allSatisfy { keyed.contains($0.id) })
+        #expect(RootCommands.keyed(on: .containers).isDisjoint(with: SettingsCommands.commands.map(\.id)))
+    }
+}

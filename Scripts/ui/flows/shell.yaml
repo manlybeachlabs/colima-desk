@@ -6,6 +6,7 @@ app_args: ["--fake-delay", "0"]
 steps:
   - expect: page-shell
   - expect: sidebar-containers
+  - expect_width: {id: sidebar, value: 168}          # a-rev-4-09: the live sidebar is 168 wide, not 144
   - expect_value: {id: shell-machine-picker, value: default}
   - press: sidebar-volumes
   - expect: page-volumes
