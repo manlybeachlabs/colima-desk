@@ -126,7 +126,9 @@ spec:
   template:
     metadata: {labels: {app: web}}
     spec:
-      containers: [{name: web, image: "nginx:1.27", imagePullPolicy: Never, command: ["sh", "-c", "trap \"exit 0\" TERM; while true; do echo tick; sleep 1; done"]}]
+      # It answers HTTP on its targetPort 8080, as the fake's forward does: the app opens the forward in the browser, and a real kubectl
+      # port-forward to a port nobody listens on ends at the first connection (M5).
+      containers: [{name: web, image: "nginx:1.27", imagePullPolicy: Never, command: ["sh", "-c", "trap \"exit 0\" TERM; (while true; do printf 'HTTP/1.0 200 OK\\r\\nContent-Length: 4\\r\\n\\r\\nweb\\n' | nc -l -p 8080 > /dev/null 2>&1; done) & while true; do echo tick; sleep 1; done"]}]
 ---
 apiVersion: apps/v1
 kind: Deployment
