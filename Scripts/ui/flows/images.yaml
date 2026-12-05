@@ -1,7 +1,5 @@
 # Images page: search, sort, the menu items (images-S20), pull from the sheet, delete an unused image, the blocked delete, prune.
 name: images
-live: false
-live_note: "row ids carry the image id, and the in-memory world and fake-dockerd hash ids differently"
 scenario: busy-20
 steps:
   - press: sidebar-images
@@ -26,21 +24,21 @@ steps:
   - expect: images-pull-done
   - press: images-pull-close
   - expect_absent: images-pull-sheet
-  - expect: images-row-549a964bb9f0-1.36
+  - expect: images-row-*-1.36
   # the details name the containers that use an image
-  - press: images-row-590a407b6dfd-1.27
+  - press: images-row-*-1.27
   - expect: images-details
-  - press: images-row-590a407b6dfd-1.27
+  - press: images-row-*-1.27
   # delete an unused image (the pulled one), and the dangling one
-  - press: images-delete-549a964bb9f0-1.36
+  - press: images-delete-*-1.36
   - expect: images-delete-confirm
   - press: images-delete-confirm-confirm
-  - expect_absent: images-row-549a964bb9f0-1.36
-  - press: images-delete-71aefe72e972-none
+  - expect_absent: images-row-*-1.36
+  - press: images-delete-*-none
   - press: images-delete-confirm-confirm
-  - expect_absent: images-row-71aefe72e972-none
+  - expect_absent: images-row-*-none
   # an image in use: the blocked dialog leads to the Containers page
-  - press: images-delete-590a407b6dfd-1.27
+  - press: images-delete-*-1.27
   - expect: images-blocked
   - press: images-blocked-confirm
   - expect: page-containers
