@@ -64,3 +64,10 @@ func relay<Element: Sendable>(_ make: @escaping @Sendable () async throws -> Asy
         for try await element in try await make() { continuation.yield(element) }
     }
 }
+
+extension Result where Failure == any Error {
+    /// The outcome of an async throwing call.
+    init(_ body: () async throws -> Success) async {
+        do { self = .success(try await body()) } catch { self = .failure(error) }
+    }
+}

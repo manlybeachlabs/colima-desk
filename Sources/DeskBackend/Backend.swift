@@ -50,6 +50,8 @@ public actor Backend {
 
     private let flight = SingleFlight()
     private var dockerPorts: [String: any DockerPort] = [:]
+    /// Docker sockets of running machines read from `colima status`.
+    private var sockets: [String: String] = [:]
     private var viewers: Set<String> = []
     private var pollTask: Task<Void, Never>?
     private var sleepTask: Task<Void, any Error>?
@@ -113,11 +115,24 @@ public actor Backend {
         let machine = try await machine(name)
         guard machine.status == .running else { throw .machineNotRunning(name) }
         guard machine.runtime == .docker else { throw .notDocker(name, runtime: machine.runtime) }
-        guard let socket = machine.dockerSocket, let docker else { throw .dockerUnreachable(name) }
+        guard let docker else { throw .dockerUnreachable(name) }
+        guard let socket = try await dockerSocket(of: machine) else { throw .dockerUnreachable(name) }
         if let port = dockerPorts[socket] { return port }
         let port = docker(socket)
         dockerPorts[socket] = port
         return port
+    }
+
+    /// The socket of a running machine: from the list when it has one, else from `colima status` (`colima list` has no socket),
+    /// remembered while the machine runs.
+    private func dockerSocket(of machine: Machine) async throws(DeskError) -> String? {
+        if let socket = machine.dockerSocket { return socket }
+        if let socket = sockets[machine.name] { return socket }
+        let colima = try colimaPort()
+        let status = try await deskErrors { try await colima.status(machine.name) }
+        guard status.status == .running, let socket = status.dockerSocket else { return nil }
+        sockets[machine.name] = socket
+        return socket
     }
 
     /// kubectl's context of a machine: `colima` for the default machine, `colima-<name>` for the others.
@@ -147,6 +162,8 @@ public actor Backend {
                       let index = machines.firstIndex(where: { $0.name == operation.machine }) else { continue }
                 machines[index].status = busy
             }
+            for machine in machines where machine.status != .running && !machine.status.isBusy { sockets[machine.name] = nil }
+            for name in sockets.keys where !machines.contains(where: { $0.name == name }) { sockets[name] = nil }
             await store.setMachines(machines)
             return machines
         } catch {
@@ -164,19 +181,25 @@ public actor Backend {
             await store.setProblem(.machineNotRunning(name), of: name)
             return
         }
+        let port: any DockerPort
         do {
-            let port = try await dockerPort(name)
-            async let containers = port.containers()
-            async let images = port.images()
-            async let volumes = port.volumes()
-            async let networks = port.networks()
-            let (c, i, v, n) = try await (containers, images, volumes, networks)
-            await store.setContainers(c, of: name)
-            await store.setImages(i, of: name)
-            await store.setVolumes(v, of: name)
-            await store.setNetworks(n, of: name)
+            port = try await dockerPort(name)
         } catch {
-            await store.setProblem(DeskError.backend(error), of: name)
+            await store.setProblem(error, of: name)
+            return
+        }
+        // Each list on its own: one that fails (an area not reachable) does not hide the others. The containers decide the problem.
+        async let containers = Result<[Container], any Error> { try await port.containers() }
+        async let images = Result<[ContainerImage], any Error> { try await port.images() }
+        async let volumes = Result<[Volume], any Error> { try await port.volumes() }
+        async let networks = Result<[Network], any Error> { try await port.networks() }
+        let (c, i, v, n) = await (containers, images, volumes, networks)
+        if case .success(let list) = i { await store.setImages(list, of: name) }
+        if case .success(let list) = v { await store.setVolumes(list, of: name) }
+        if case .success(let list) = n { await store.setNetworks(list, of: name) }
+        switch c {
+        case .success(let list): await store.setContainers(list, of: name)
+        case .failure(let error): await store.setProblem(DeskError.backend(error), of: name)
         }
         if machine.kubernetes, let kube {
             if let pods = try? await kube.pods(context: Self.kubeContext(of: name), namespace: nil) {
@@ -263,7 +286,7 @@ public actor Backend {
     public func pollOnce() async {
         pollCount += 1
         guard let machines = try? await refreshMachines() else { return }
-        let running = Set(machines.filter { $0.status == .running && $0.runtime == .docker && $0.dockerSocket != nil }.map(\.name))
+        let running = Set(machines.filter { $0.status == .running && $0.runtime == .docker }.map(\.name))
         for (name, task) in eventTasks where !running.contains(name) {
             task.cancel()
             eventTasks[name] = nil

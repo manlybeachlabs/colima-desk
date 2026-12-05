@@ -60,3 +60,15 @@ import Testing
         #expect(second?.machines.count == 2)
     }
 }
+
+@Suite struct StorePartialTests {
+    @Test
+    func CASE_BKD_02_oneFailingListDoesNotHideTheOthers() async throws {
+        let rig = Rig()
+        await rig.docker.fail("volumes", with: DeskError.notBuiltYet)
+        try await rig.backend.refresh(machine: "default")
+        let entry = try #require(await rig.backend.store.state[machine: "default"])
+        #expect(entry.containers.count == 3 && entry.images.count == 1 && entry.networks.count == 2)
+        #expect(entry.volumes.isEmpty && entry.problem == nil)
+    }
+}

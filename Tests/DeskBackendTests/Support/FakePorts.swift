@@ -44,7 +44,12 @@ actor FakeColima: ColimaPort {
     func list() async throws -> [Machine] {
         calls.append("list")
         if let failure = failures["list"] { throw failure }
-        return machines
+        // Like `colima list --json`: no Docker socket; `status` has it.
+        return machines.map { machine in
+            var listed = machine
+            listed.dockerSocket = nil
+            return listed
+        }
     }
 
     func status(_ name: String) async throws -> Machine {
