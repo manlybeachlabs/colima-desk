@@ -1,6 +1,7 @@
 # The Containers page on the fake world: fold a group, search, select, tabs, stop and start, delete with confirm, group Info.
 name: containers-list
 scenario: busy-20
+live_isolated: "it stops, starts and deletes containers"
 steps:
   - press: sidebar-containers
   - expect: page-containers
