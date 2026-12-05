@@ -1,0 +1,125 @@
+# Spec: New and Edit Machine sheet
+
+The sheet creates a Colima machine or changes an existing one. It runs on the fake world through `MachinesClient` and `SystemClient`. Ids: `machines-sheet-S20` to `S39`. Control ids: `machines-sheet-<control>`.
+
+```gherkin
+Feature: New and Edit Machine sheet
+
+  @machines-sheet-S20
+  Scenario: A new machine starts with safe defaults
+    When I open New Machine
+    Then the name is empty and Create is dimmed
+    And the runtime is Docker, the VM type is vz, CPUs are 2, memory is 2 GB and disk is 100 GB
+    And Kubernetes is off, Rosetta is off and "Make this the active Docker context" is off
+
+  @machines-sheet-S21
+  Scenario: A name has lower case letters, digits and dashes
+    When I type "Work_Machine"
+    Then I see "Use lower case letters, digits and dashes only." and Create stays dimmed
+    When I type "work-2"
+    Then the message goes away and Create is available
+
+  @machines-sheet-S22
+  Scenario: A name is unique
+    Given a machine called "default" exists
+    When I type "default"
+    Then I see "A machine with this name exists." and Create stays dimmed
+
+  @machines-sheet-S23
+  Scenario: CPUs and memory stay within the Mac
+    Given the Mac has 10 CPUs and 32 GB of memory
+    Then the CPU slider goes from 1 to 10 and the memory slider from 1 to 32 GB
+    And a value above the limit is brought back to the limit
+
+  @machines-sheet-S24
+  Scenario: Disk only grows on edit
+    Given the machine has a 100 GB disk
+    When I edit it
+    Then the disk slider starts at 100 GB and cannot go lower
+    And a hint says a disk can grow but not shrink
+
+  @machines-sheet-S25
+  Scenario: I choose the runtime, VM type and architecture
+    When I pick containerd, qemu and x86_64
+    Then the sheet shows those choices and the summary uses them
+
+  @machines-sheet-S26
+  Scenario: Rosetta needs vz and an Apple silicon guest
+    When the VM type is vz and the architecture is the Mac's own
+    Then the Rosetta switch is available
+    When I pick qemu or x86_64
+    Then Rosetta is switched off and dimmed with a hint
+
+  @machines-sheet-S27
+  Scenario: Kubernetes has an optional version
+    When I switch Kubernetes on
+    Then a version field appears
+    When I switch it off
+    Then the field goes away and the version is forgotten
+
+  @machines-sheet-S28
+  Scenario: Mounts are a list of folders
+    When I add "/Users/me/src"
+    Then the folder shows read-only
+    When I switch Writable on and then remove it
+    Then the list is empty again
+    And adding the same folder twice or an empty path does nothing
+
+  @machines-sheet-S29
+  Scenario: The mount type follows the VM type
+    When I pick qemu while the mount type is virtiofs
+    Then the mount type becomes sshfs
+
+  @machines-sheet-S30
+  Scenario: The active Docker context is opt in
+    When I switch "Make this the active Docker context" on
+    Then the summary has --activate and otherwise --activate=false
+
+  @machines-sheet-S31
+  Scenario: Fields that cannot change are read-only on edit
+    When I edit a machine
+    Then the name, runtime, VM type and architecture are shown as text with the hint "Fixed when the machine was created."
+
+  @machines-sheet-S32
+  Scenario: The summary shows the colima start command for a new machine
+    Then the summary lists every flag, can be copied and updates as I change fields
+
+  @machines-sheet-S33
+  Scenario: The summary of an edit lists only what changed
+    When I change CPUs from 2 to 4 on "default"
+    Then the summary is "colima start --profile default --cpus 4"
+    And with nothing changed it says "No changes yet." and Save is dimmed
+
+  @machines-sheet-S34
+  Scenario: Create makes the machine
+    When I fill in "work-2" and press Create
+    Then the machine is created through the client and the sheet closes with its name
+
+  @machines-sheet-S35
+  Scenario: Save applies the edit
+    When I change memory and press Save
+    Then the changed configuration goes to the client and the sheet closes
+
+  @machines-sheet-S36
+  Scenario: A failed save keeps the sheet open
+    Given the client fails
+    When I press Create
+    Then I see the error with its recovery words and my entries stay
+
+  @machines-sheet-S37
+  Scenario: Cancel closes without changes
+    When I press Cancel
+    Then the sheet closes and no machine changes
+
+  @machines-sheet-S38
+  Scenario: The host cannot be read
+    Given the Mac's resources cannot be read
+    Then I see "Could not read this Mac" with Try again and Cancel
+    When it works on retry
+    Then the form shows
+
+  @machines-sheet-S39
+  Scenario: A small Mac brings the defaults down
+    Given the Mac has 1 CPU and 1 GB of memory
+    Then the defaults are 1 CPU and 1 GB
+```
