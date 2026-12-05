@@ -2,8 +2,6 @@
 
 Test names start with the case id. Reducer tests use `TestStore`; the empty-state words are value tests; every state also has a snapshot surface (`networks.*`).
 
-Folders: FeatureNetworksTests
-
 | Id | Title | Priority | Test name |
 |---|---|---|---|
 | networks-S01 | List shows name, driver, subnet, attached count | P0 | `NetworksTests.S01_listRows` |

@@ -1,0 +1,68 @@
+import CastleDesign
+import DeskKit
+import SwiftUI
+
+/// The inspect panel of one network. Sends page actions through `send`.
+struct NetworkDetailView: View {
+    @Environment(\.palette) private var p
+    let network: Network
+    let isWorking: Bool
+    let send: (NetworksFeature.Action) -> Void
+
+    var body: some View {
+        CastleScroll {
+            VStack(alignment: .leading, spacing: CastleSpace.l) {
+                HStack(alignment: .firstTextBaseline, spacing: CastleSpace.s) {
+                    Text(network.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(2).truncationMode(.middle).accessibilityAddTraits(.isHeader)
+                    if network.isBuiltIn { Badge("Built-in") }
+                    if network.internal { Badge("Internal", tone: .orange) }
+                    Spacer(minLength: 0)
+                    Button { send(.closeDetail) } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.castle(.secondary, size: .controlIcon)).help("Close").accessibilityLabel("Close").accessibilityIdentifier("networks-detail-close")
+                }
+                FormGroup("Details") {
+                    row("ID", network.id, mono: true)
+                    row("Driver", network.driver)
+                    row("Scope", network.scope)
+                    row("Subnet", network.subnet ?? "None")
+                    row("Gateway", network.gateway ?? "None")
+                    row("Internal", network.internal ? "Yes" : "No")
+                    row("Created", network.created.formatted(date: .abbreviated, time: .omitted), divider: network.labels.isEmpty ? false : true)
+                    if !network.labels.isEmpty {
+                        row("Labels", network.labels.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "\n"), divider: false)
+                    }
+                }
+                FormGroup("Containers") {
+                    if network.containers.isEmpty {
+                        FormRow("No containers attached", divider: false) { EmptyView() }.accessibilityIdentifier("networks-no-containers")
+                    }
+                    ForEach(Array(network.containers.enumerated()), id: \.offset) { index, name in
+                        FormRow(name, divider: index < network.containers.count - 1) {
+                            Image(systemName: "chevron.right").font(.castle(.caption)).foregroundStyle(p.text3)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture { send(.openContainerTapped(name)) }
+                        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+                        .accessibilityIdentifier("networks-container-\(name)")
+                    }
+                }
+                HStack(spacing: CastleSpace.s) {
+                    CopyButton("Copy ID", symbol: "doc.on.doc", id: "networks-copy-id") { send(.copyIDTapped); return true }
+                    Button("Delete") { send(.deleteTapped(network.id)) }.buttonStyle(.castle(.destructive)).disabled(network.isBuiltIn || isWorking)
+                        .accessibilityIdentifier("networks-delete")
+                }
+                if network.isBuiltIn {
+                    QuietNote("Built-in networks come with Docker and cannot be deleted.").accessibilityIdentifier("networks-builtin-note")
+                }
+            }
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("networks-detail")
+    }
+
+    private func row(_ label: String, _ value: String, mono: Bool = false, divider: Bool = true) -> some View {
+        FormRow(label, divider: divider, labelWidth: 80) {
+            Text(value).font(mono ? .system(size: CastleScale.caption, design: .monospaced) : .castle(.body)).foregroundStyle(p.text2)
+                .lineLimit(mono ? 1 : nil).truncationMode(.middle).multilineTextAlignment(.trailing).textSelection(.enabled)
+        }
+    }
+}
