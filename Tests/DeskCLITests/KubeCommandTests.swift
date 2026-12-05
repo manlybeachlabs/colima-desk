@@ -1,5 +1,6 @@
 import ArgumentParser
 import DeskCLI
+import DeskKit
 import Foundation
 import Testing
 
@@ -31,5 +32,13 @@ import Testing
         #expect(KubeCommand.age(now.addingTimeInterval(-600), now: now) == "10m")
         #expect(KubeCommand.age(now.addingTimeInterval(-7200), now: now) == "2h")
         #expect(KubeCommand.age(now.addingTimeInterval(-172_800), now: now) == "2d")
+    }
+
+    @Test func S19_forwardJsonCarriesTheURL() throws {
+        let forward = PortForward(id: "pf-1", machine: "default", namespace: "default", service: "web", localPort: 18081, remotePort: 80)
+        let data = try JSONEncoder().encode(ForwardResult(forward))
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(object["url"] as? String == "http://localhost:18081")
+        #expect(object["service"] as? String == "web" && object["localPort"] as? Int == 18081 && object["remotePort"] as? Int == 80)
     }
 }

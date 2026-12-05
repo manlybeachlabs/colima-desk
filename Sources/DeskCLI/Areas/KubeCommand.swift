@@ -177,7 +177,7 @@ public struct KubeCommand: AsyncParsableCommand {
             try await Output.run(global) {
                 let kube = CLIRuntime.make().kube
                 let forward = try await kube.portForward(machine, namespace, service, remotePort, localPort)
-                Output.print(forward, global) { "Forwarding \(forward.url) -> \(namespace)/\(service):\(remotePort)" }
+                Output.print(ForwardResult(forward), global) { "Forwarding \(forward.url) -> \(namespace)/\(service):\(remotePort)" }
                 fflush(stdout)
                 if noWait {
                     try await kube.stopPortForward(forward.id)
@@ -196,6 +196,20 @@ public struct KubeCommand: AsyncParsableCommand {
 extension KubeObjectKind: ExpressibleByArgument {}
 
 struct DeleteResult: Codable { var kind: String; var namespace: String; var name: String }
+
+/// A port forward as `--json` prints it: every field of `PortForward` plus its `url` (a computed property the synthesized coding leaves out).
+public struct ForwardResult: Encodable {
+    public var forward: PortForward
+    public init(_ forward: PortForward) { self.forward = forward }
+
+    private enum Keys: String, CodingKey { case url }
+
+    public func encode(to encoder: any Encoder) throws {
+        try forward.encode(to: encoder)
+        var container = encoder.container(keyedBy: Keys.self)
+        try container.encode(forward.url, forKey: .url)
+    }
+}
 
 private actor LineBox {
     var lines: [LogLine] = []
