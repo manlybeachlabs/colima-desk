@@ -1,0 +1,97 @@
+# Spec: menu bar launcher (MBR-T1)
+
+A small menu in the menu bar that opens the app. A status icon with four states, one row per machine with a Start or Stop item, Open Colima Desk, Settings… and Quit. The Dock icon shows only while a window is open. Ids `menubar-S01` to `S19`.
+
+```gherkin
+Feature: The status icon
+
+  Scenario: menubar-S01 The icon shows running when a machine runs
+    Given a machine is running
+    Then the menu bar icon is the filled container and VoiceOver reads "Colima running"
+
+  Scenario: menubar-S02 The icon shows changing while a machine starts or stops
+    Given a machine is starting or stopping
+    Then the icon shows the ribs filling up and VoiceOver reads "Colima changing state"
+
+  Scenario: menubar-S03 The icon shows stopped when no machine runs
+    Given every machine is stopped, or there are none
+    Then the icon is the outline container and VoiceOver reads "Colima stopped"
+
+  Scenario: menubar-S04 The icon shows an error when something went wrong
+    Given a machine is in error, or the list of machines could not be read, or a start or stop failed
+    Then the icon carries a badge and VoiceOver reads "Colima error"
+
+Feature: Machines in the menu
+
+  Scenario: menubar-S05 One row per machine with its state
+    Given the machines "default" (running) and "work" (stopped)
+    Then the menu shows a row for each with the name and the state word
+
+  Scenario: menubar-S06 A stopped machine offers Start
+    Given a stopped machine
+    When the person presses Start on its row
+    Then the row shows "Starting…" and then "Running"
+
+  Scenario: menubar-S07 A running machine offers Stop
+    Given a running machine
+    When the person presses Stop on its row
+    Then the row shows "Stopping…" and then "Stopped"
+
+  Scenario: menubar-S08 A row that is busy cannot be pressed again
+    Given a machine is starting
+    Then its row shows "Starting…" and has no Start or Stop item
+
+  Scenario: menubar-S09 A failed start or stop says so
+    Given Start fails
+    Then the row shows the problem in one sentence, the machine keeps its state and the icon shows an error
+    And pressing Start again tries again
+
+  Scenario: menubar-S10 The menu loads the machines when it opens
+    When the menu opens
+    Then it shows "Looking for machines…" until the list arrives
+
+  Scenario: menubar-S11 No machines yet
+    Given Colima has no machines
+    Then the menu says "No machines yet" and Open Colima Desk is the way to make one
+
+  Scenario: menubar-S12 Colima is not installed
+    Given Colima is not installed
+    Then the menu says "Colima is not installed" and the icon is stopped
+
+  Scenario: menubar-S13 The list could not be read
+    Given reading the machines fails
+    Then the menu shows the sentence and Try Again, and the icon shows an error
+
+  Scenario: menubar-S14 Long names and many machines
+    Given a machine with a very long name and more than eight machines
+    Then names are shortened in the middle, the first eight rows show and "N more in Colima Desk…" opens the Machines page
+
+Feature: Opening and leaving
+
+  Scenario: menubar-S15 Open Colima Desk
+    When the person chooses Open Colima Desk or presses ⌘O in the menu
+    Then the app window opens and comes to the front
+
+  Scenario: menubar-S16 Settings
+    When the person chooses Settings… (⌘,)
+    Then the app opens on the Settings page
+
+  Scenario: menubar-S17 Quit asks once when machines run
+    Given a machine is running
+    When the person chooses Quit Colima Desk (⌘Q)
+    Then one question asks whether to stop the machines too, with a checkbox "Also stop the machines", Quit and Cancel
+    And Quit with the box ticked stops the machines first, with it clear leaves them running, and Cancel closes the question and the app stays
+
+  Scenario: menubar-S18 Quit with nothing running does not ask
+    Given no machine runs
+    When the person chooses Quit
+    Then the app quits at once
+
+Feature: The Dock icon
+
+  Scenario: menubar-S19 The Dock icon shows only while a window is open
+    Given the app has no window open
+    Then the app lives in the menu bar only
+    When a window opens
+    Then the Dock icon shows, and it goes away when the last window closes
+```
