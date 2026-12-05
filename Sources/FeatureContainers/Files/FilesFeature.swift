@@ -1,41 +1,221 @@
-// STUB: owned by a-ctr-logs / a-ctr-stats, replace freely
-import CastleDesign
 import ComposableArchitecture
-import SwiftUI
+import DeskKit
+import Foundation
 
-/// The Files tab of a container's detail (stub until a-ctr-stats fills it). Keep the names, `init(machine:containerID:)` and `.onAppear`.
+/// The Files tab of a container: browse the filesystem, preview small text files, download to Downloads, copy a path.
 @Reducer
 public struct FilesFeature: Sendable {
     @ObservableState
     public struct State: Equatable, Sendable {
+        public enum Listing: Equatable, Sendable {
+            case idle
+            case loading
+            case loaded([FileEntry])
+            case failed(message: String, recovery: String?)
+        }
+
+        public enum Preview: Equatable, Sendable {
+            case none
+            case loading
+            case text(String, truncated: Bool)
+            case unavailable(String)
+        }
+
         public var machine: String
         public var containerID: String
-        public init(machine: String, containerID: String) {
+        public var containerName: String
+        public var path: String
+        public var listing: Listing = .idle
+        public var sortColumn: FilesMath.Column = .name
+        public var sortAscending = true
+        public var selection: String?
+        public var preview: Preview = .none
+        public var toast: String?
+
+        public init(machine: String, containerID: String, name: String? = nil, path: String = "/") {
             self.machine = machine
             self.containerID = containerID
+            self.containerName = name ?? String(containerID.prefix(12))
+            self.path = path
         }
+
+        public var entries: [FileEntry] {
+            if case .loaded(let entries) = listing { return FilesMath.sorted(entries, by: sortColumn, ascending: sortAscending) }
+            return []
+        }
+        public var selectedEntry: FileEntry? { selection.flatMap { path in entries.first { $0.path == path } } }
+        public var crumbs: [FilesMath.Crumb] { FilesMath.crumbs(path) }
+        public var canGoUp: Bool { path != "/" }
     }
 
     public enum Action: Equatable, Sendable {
         case onAppear
+        case onDisappear
+        case navigate(String)
+        case up
+        case refresh
+        case listed(path: String, [FileEntry])
+        case listFailed(path: String, DeskError)
+        case select(String?)
+        case open(String)
+        case previewLoaded(path: String, Data)
+        case previewFailed(path: String, DeskError)
+        case sort(FilesMath.Column)
+        case download
+        case downloaded(String)
+        case downloadFailed(String)
+        case copyPath
+        case dismissToast
     }
+
+    enum CancelID { case list, preview, toast }
+
+    @Dependency(\.archiveClient) var archiveClient
+    @Dependency(\.hostClient) var hostClient
+    @Dependency(\.filesSaveClient) var saveClient
+    @Dependency(\.continuousClock) var clock
 
     public init() {}
 
     public var body: some ReducerOf<Self> {
-        Reduce { _, _ in .none }
-    }
-}
+        Reduce { state, action in
+            switch action {
+            case .onAppear:
+                guard state.listing == .idle else { return .none }
+                return load(&state)
 
-/// The Files tab view (stub).
-public struct FilesView: View {
-    let store: StoreOf<FilesFeature>
-    public init(store: StoreOf<FilesFeature>) { self.store = store }
-    public var body: some View {
-        QuietNote("Files comes soon.")
-            .padding(CastleSpace.l)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .accessibilityIdentifier("containers-files")
-            .onAppear { store.send(.onAppear) }
+            case .onDisappear:
+                if state.listing == .loading { state.listing = .idle }
+                return .merge(.cancel(id: CancelID.list), .cancel(id: CancelID.preview), .cancel(id: CancelID.toast))
+
+            case .navigate(let path):
+                state.path = path.isEmpty ? "/" : path
+                state.selection = nil
+                state.preview = .none
+                return load(&state)
+
+            case .up:
+                guard state.canGoUp else { return .none }
+                return .send(.navigate(FilesMath.parent(of: state.path)))
+
+            case .refresh:
+                return load(&state)
+
+            case .listed(let path, let entries):
+                guard path == state.path else { return .none }
+                state.listing = .loaded(entries)
+                if let selection = state.selection, !entries.contains(where: { $0.path == selection }) {
+                    state.selection = nil
+                    state.preview = .none
+                }
+                return .none
+
+            case .listFailed(let path, let error):
+                guard path == state.path else { return .none }
+                state.listing = .failed(message: error.message, recovery: error.recovery)
+                return .none
+
+            case .select(let path):
+                state.selection = path
+                guard let entry = state.selectedEntry else {
+                    state.preview = .none
+                    return .cancel(id: CancelID.preview)
+                }
+                switch FilesMath.previewDecision(for: entry) {
+                case .noPreview(let why):
+                    state.preview = .unavailable(why)
+                    return .cancel(id: CancelID.preview)
+                case .read:
+                    state.preview = .loading
+                    let (machine, id, file) = (state.machine, state.containerID, entry.path)
+                    return .run { send in
+                        do { await send(.previewLoaded(path: file, try await archiveClient.read(machine, id, file, FilesMath.previewLimit))) }
+                        catch is CancellationError {}
+                        catch { await send(.previewFailed(path: file, DeskError.wrap(error))) }
+                    }
+                    .cancellable(id: CancelID.preview, cancelInFlight: true)
+                }
+
+            case .open(let path):
+                guard let entry = state.entries.first(where: { $0.path == path }) else { return .none }
+                switch entry.kind {
+                case .directory: return .send(.navigate(entry.path))
+                case .symlink:
+                    if let target = FilesMath.resolve(link: entry) { return .send(.navigate(target)) }
+                    return .send(.select(path))
+                default: return .send(.select(path))
+                }
+
+            case .previewLoaded(let path, let data):
+                guard path == state.selection else { return .none }
+                if let text = FilesMath.text(of: data) {
+                    let size = state.selectedEntry?.size ?? Int64(data.count)
+                    state.preview = .text(text, truncated: size > Int64(data.count))
+                } else {
+                    state.preview = .unavailable(FilesText.noPreviewBinary)
+                }
+                return .none
+
+            case .previewFailed(let path, let error):
+                guard path == state.selection else { return .none }
+                state.preview = .unavailable(error.message)
+                return .none
+
+            case .sort(let column):
+                if state.sortColumn == column { state.sortAscending.toggle() } else { state.sortColumn = column; state.sortAscending = true }
+                return .none
+
+            case .download:
+                guard let entry = state.selectedEntry, entry.kind == .file else { return .none }
+                guard entry.size <= Int64(FilesMath.downloadLimit) else {
+                    return toast(&state, "\(entry.name) is too big to download here (\(FilesText.size(entry.size)))")
+                }
+                let (machine, id) = (state.machine, state.containerID)
+                return .run { send in
+                    do {
+                        let data = try await archiveClient.read(machine, id, entry.path, FilesMath.downloadLimit)
+                        _ = try await saveClient.saveToDownloads(entry.name, data)
+                        await send(.downloaded(entry.name))
+                    } catch is CancellationError {
+                    } catch {
+                        await send(.downloadFailed("Could not save \(entry.name): \(DeskError.wrap(error).message)"))
+                    }
+                }
+
+            case .downloaded(let name):
+                return toast(&state, FilesText.saved(name))
+
+            case .downloadFailed(let message):
+                return toast(&state, message)
+
+            case .copyPath:
+                let text = state.selection ?? state.path
+                return .merge(.run { _ in await hostClient.copy(text) }, toast(&state, FilesText.copied))
+
+            case .dismissToast:
+                state.toast = nil
+                return .none
+            }
+        }
+    }
+
+    private func load(_ state: inout State) -> Effect<Action> {
+        state.listing = .loading
+        let (machine, id, path) = (state.machine, state.containerID, state.path)
+        return .run { send in
+            do { await send(.listed(path: path, try await archiveClient.list(machine, id, path))) }
+            catch is CancellationError {}
+            catch { await send(.listFailed(path: path, DeskError.wrap(error))) }
+        }
+        .cancellable(id: CancelID.list, cancelInFlight: true)
+    }
+
+    private func toast(_ state: inout State, _ text: String) -> Effect<Action> {
+        state.toast = text
+        return .run { send in
+            try await clock.sleep(for: .seconds(3))
+            await send(.dismissToast)
+        }
+        .cancellable(id: CancelID.toast, cancelInFlight: true)
     }
 }

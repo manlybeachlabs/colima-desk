@@ -31,6 +31,11 @@ public struct StatsFeature: Sendable {
             self.machine = machine
         }
 
+        /// The tab of one container (what the container detail page composes).
+        public init(machine: String, containerID: String, name: String? = nil) {
+            self.init(target: .container(id: containerID, name: name ?? String(containerID.prefix(12))), machine: machine)
+        }
+
         public var resolvedMachine: String? { machine ?? selectedMachine }
         public var latest: StatsPoint? { points.last }
         public var isStreaming: Bool { phase == .loading || phase == .live }
@@ -71,7 +76,11 @@ public struct StatsFeature: Sendable {
                     state.memberCount = 0
                     return .none
                 }
-                StatsMath.append(mine, to: &state.points, previous: &state.totals)
+                var points = state.points
+                var totals = state.totals
+                StatsMath.append(mine, to: &points, previous: &totals)
+                state.points = points
+                state.totals = totals
                 state.memberCount = mine.count
                 state.phase = .live
                 return .none
