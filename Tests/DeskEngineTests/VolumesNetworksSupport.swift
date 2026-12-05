@@ -40,7 +40,7 @@ final class VolNetScriptedEngine: ByteStreamTransport, Sendable {
 }
 
 /// Recorded Engine output (Docker 27): the goldens of the volume and network calls.
-enum Golden {
+enum VolNetGolden {
     static let volumes = #"""
     {"Volumes":[
      {"CreatedAt":"2026-11-02T08:15:30Z","Driver":"local","Labels":{"com.docker.compose.project":"shop"},"Mountpoint":"/var/lib/docker/volumes/shop_db/_data","Name":"shop_db","Scope":"local"},

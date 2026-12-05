@@ -1,0 +1,45 @@
+import DeskKit
+import Foundation
+import Testing
+@testable import DeskEngine
+
+/// The adapters against the running fake Docker engine (`source Scripts/fake/env.sh <id> busy-20` sets DESK_FAKE_DOCKER_SOCKET).
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["DESK_FAKE_DOCKER_SOCKET"] != nil)) struct VolumesNetworksIntegrationTests {
+    var engine: DockerEngine { DockerEngine(socketPath: ProcessInfo.processInfo.environment["DESK_FAKE_DOCKER_SOCKET"] ?? "") }
+
+    @Test func volumesRoundTrip() async throws {
+        let volumes = DockerVolumes(engine: engine)
+        let before = try await volumes.volumes()
+        #expect(before.count >= 6)
+        #expect(before.contains { $0.sizeBytes != nil })
+        let name = "volnet-it-\(UInt32.random(in: 0..<1_000_000))"
+        let created = try await volumes.createVolume(name)
+        #expect(created.name == name)
+        #expect(try await volumes.volumes().contains { $0.name == name })
+        try await volumes.removeVolume(name, force: false)
+        #expect(!(try await volumes.volumes().contains { $0.name == name }))
+        let error = await #expect(throws: DeskError.self) { try await volumes.removeVolume(name, force: false) }
+        #expect(error?.code == .volumeNotFound)
+    }
+
+    @Test func networksRoundTrip() async throws {
+        let networks = DockerNetworks(engine: engine)
+        let before = try await networks.networks()
+        #expect(before.count >= 4)
+        #expect(before.contains { $0.name == "bridge" })
+        let name = "volnet-it-\(UInt32.random(in: 0..<1_000_000))"
+        let created = try await networks.createNetwork(name, driver: "bridge")
+        #expect(created.name == name)
+        #expect(try await networks.inspect(name).id == created.id)
+        try await networks.removeNetwork(name)
+        let missing = await #expect(throws: DeskError.self) { try await networks.inspect(name) }
+        #expect(missing?.code == .networkNotFound)
+        let builtIn = await #expect(throws: DeskError.self) { try await networks.removeNetwork("bridge") }
+        #expect(builtIn?.code == .invalidInput)
+    }
+
+    @Test func prunesRun() async throws {
+        _ = try await DockerVolumes(engine: engine).pruneVolumes()
+        _ = try await DockerNetworks(engine: engine).pruneNetworks()
+    }
+}

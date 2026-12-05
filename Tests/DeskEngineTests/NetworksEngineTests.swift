@@ -5,11 +5,11 @@ import Testing
 
 @Suite struct NetworksEngineTests {
     func script(extra: [String: VolNetScriptedEngine.Answer] = [:]) -> VolNetScriptedEngine {
-        VolNetScriptedEngine(["GET /networks": .init(status: 200, body: Golden.networkList),
-                        "GET /networks/b1b1b1b1b1b1": .init(status: 200, body: Golden.bridge),
-                        "GET /networks/c2c2c2c2c2c2": .init(status: 200, body: Golden.shop),
-                        "GET /networks/bridge": .init(status: 200, body: Golden.bridge),
-                        "GET /networks/shop_default": .init(status: 200, body: Golden.shop),
+        VolNetScriptedEngine(["GET /networks": .init(status: 200, body: VolNetGolden.networkList),
+                        "GET /networks/b1b1b1b1b1b1": .init(status: 200, body: VolNetGolden.bridge),
+                        "GET /networks/c2c2c2c2c2c2": .init(status: 200, body: VolNetGolden.shop),
+                        "GET /networks/bridge": .init(status: 200, body: VolNetGolden.bridge),
+                        "GET /networks/shop_default": .init(status: 200, body: VolNetGolden.shop),
                         "GET /networks/nope": .init(status: 404, body: #"{"message":"network nope not found"}"#)]
             .merging(extra) { $1 })
     }

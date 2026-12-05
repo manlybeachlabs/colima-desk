@@ -5,9 +5,9 @@ import Testing
 
 @Suite struct VolumesEngineTests {
     func listScript() -> VolNetScriptedEngine {
-        VolNetScriptedEngine(["GET /volumes": .init(status: 200, body: Golden.volumes),
-                        "GET /system/df?type=volume": .init(status: 200, body: Golden.df),
-                        "GET /containers/json?all=true": .init(status: 200, body: Golden.containers)])
+        VolNetScriptedEngine(["GET /volumes": .init(status: 200, body: VolNetGolden.volumes),
+                        "GET /system/df?type=volume": .init(status: 200, body: VolNetGolden.df),
+                        "GET /containers/json?all=true": .init(status: 200, body: VolNetGolden.containers)])
     }
 
     @Test func S01_listWithSizesAndUsers() async throws {
