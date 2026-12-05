@@ -24,7 +24,8 @@ struct RootMenuCommands: Commands {
 
     @ViewBuilder
     private func items(_ menu: DeskMenuCommand.Menu) -> some View {
-        let page = store.shell.page
+        // While the Settings window is key the menus act for it: its pane commands are on (it is its own window, D-033).
+        let page = store.settingsWindowIsKey ? Page.settings : store.shell.page
         let keyed = RootCommands.keyed(on: page)
         let tab = store.containers.detail?.tab
         ForEach(RootCommands.menuItems.filter { $0.menu == menu }) { command in

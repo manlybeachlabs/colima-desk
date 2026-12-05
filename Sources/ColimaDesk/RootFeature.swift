@@ -43,6 +43,8 @@ struct RootFeature {
         var editSheetKubernetesOn = false
         /// Bumped when Settings was asked for (sidebar row, Command comma, the menu bar's Settings…): the views open the Settings window.
         var settingsWindowRequests = 0
+        /// The Settings window is the key window: its pane commands (Command-Option-1 to 4) are on, the page commands off (D-033).
+        var settingsWindowIsKey = false
         /// The page the main window showed before Settings was asked for: Settings is its own window (D-033), the page stays.
         var pageBeforeSettings: SidebarItem = .containers
         /// Open windows of the app (the Dock icon shows only while one is open).
@@ -74,6 +76,8 @@ struct RootFeature {
         case settingsLoaded(DeskSettings)
         /// A menu item of a page's `Commands.swift` by id.
         case menuCommand(String)
+        /// The Settings window became or stopped being the key window.
+        case settingsWindowKeyChanged(Bool)
         case windowAppeared
         case windowDisappeared
         /// The app was hidden or shown again, or the main window went to the Dock or came back.
@@ -173,6 +177,10 @@ struct RootFeature {
             case let .menuCommand(id):
                 guard let next = RootCommands.dispatch(id, state: state) else { return .none }
                 return .send(next)
+
+            case let .settingsWindowKeyChanged(isKey):
+                state.settingsWindowIsKey = isKey
+                return .none
 
             case .windowAppeared:
                 let was = state.isViewing
