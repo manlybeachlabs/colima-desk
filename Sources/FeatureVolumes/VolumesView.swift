@@ -134,7 +134,7 @@ public struct VolumesView: View {
                     FormRow("Driver", labelWidth: 90) { value(volume.driver) }
                     FormRow("Size", labelWidth: 90) { value(volume.sizeBytes.map { PlainSize.disk($0) } ?? "Unknown") }
                     FormRow("Created", labelWidth: 90) { value(volume.created.formatted(date: .abbreviated, time: .omitted)) }
-                    FormRow("Mountpoint", labelWidth: 90, divider: false) {
+                    FormRow("Mountpoint", divider: false, labelWidth: 90) {
                         HStack(spacing: CastleSpace.xs) {
                             Text(volume.mountpoint).font(.castle(.caption)).foregroundStyle(p.text2).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                                 .help(volume.mountpoint).accessibilityIdentifier("volumes-mountpoint")
