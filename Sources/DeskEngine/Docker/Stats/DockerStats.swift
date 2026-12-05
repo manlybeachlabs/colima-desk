@@ -116,13 +116,10 @@ public enum DockerStats {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let response = try await transport.request(method: "GET", path: "/containers/\(id)/stats", query: ["stream": "true"])
-                    guard response.status == 200 else {
-                        throw await DockerErrors.error(status: response.status, body: response.body, subject: .container(id))
-                    }
+                    let body = try await DockerErrors.map(.container(id)) { try await transport.get("/containers/\(id)/stats", query: ["stream": "true"]) }
                     var baseline = Baseline()
                     var pending = Data()
-                    for try await piece in response.body {
+                    for try await piece in body {
                         pending.append(piece)
                         while let newline = pending.firstIndex(of: 0x0A) {
                             let line = Data(pending[pending.startIndex..<newline])
@@ -198,31 +195,39 @@ actor TickBoard {
     }
 }
 
-/// Docker error bodies (`{"message": "..."}`) as DeskErrors.
+/// Docker errors in the words of this feature.
 enum DockerErrors {
     enum Subject { case container(String), path(String, in: String) }
 
-    static func error(status: Int, body: AsyncThrowingStream<Data, any Error>, subject: Subject) async -> DeskError {
-        var data = Data()
-        do { for try await piece in body { data.append(piece); if data.count > 16_384 { break } } } catch {}
-        let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
-            ?? String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return error(status: status, message: message, subject: subject)
+    static func map<T>(_ subject: Subject, _ body: () async throws -> T) async throws -> T {
+        do { return try await body() } catch let error as DeskError { throw translate(error, subject) }
     }
 
-    static func error(status: Int, message: String, subject: Subject) -> DeskError {
-        switch (status, subject) {
-        case (404, .container(let id)) where message.lowercased().contains("no such container") || message.isEmpty:
+    static func translate(_ error: DeskError, _ subject: Subject) -> DeskError {
+        let lower = error.message.lowercased()
+        switch (error.code, subject) {
+        case (.containerNotFound, .container(let id)):
             return DeskError(.containerNotFound, "No container named or numbered \(id)", recovery: "List the containers to see their names")
-        case (404, .path(let path, let id)):
-            if message.lowercased().contains("no such container") {
+        case (.containerNotFound, .path(let path, let id)):
+            if lower.contains("no such container") {
                 return DeskError(.containerNotFound, "No container named or numbered \(id)", recovery: "List the containers to see their names")
             }
             return DeskError(.invalidInput, "\(path) was not found in the container", recovery: "Check the path")
-        case (409, .container(let id)), (409, .path(_, let id)):
+        case (.inUse, .container(let id)), (.inUse, .path(_, let id)):
             return DeskError(.commandFailed, "The container \(id) is not running", recovery: "Start the container first")
         default:
-            return DeskError(.commandFailed, message.isEmpty ? "The Docker Engine answered with status \(status)" : message)
+            return error
         }
     }
+}
+
+/// The stats part of the Docker port, on the engine transport.
+public struct DockerStatsAdapter: Sendable {
+    let transport: any DockerRequesting
+
+    public init(engine: DockerEngine) { transport = EngineRequester(engine: engine) }
+    public init(transport: any DockerRequesting) { self.transport = transport }
+
+    public func stats(_ id: String) -> AsyncThrowingStream<ContainerStats, any Error> { DockerStats.stream(id, over: transport) }
+    public func all(_ ids: [String]) -> AsyncThrowingStream<[ContainerStats], any Error> { DockerStats.all(ids, over: transport) }
 }

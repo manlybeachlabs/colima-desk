@@ -6,7 +6,7 @@ Resource samples of containers and machines, and the files inside a container, f
 Feature: Resource samples
 
   Scenario: stats-files-engine-S01 CPU is a percentage worked out from two readings
-    Given a sample whose CPU counter rose by 50 ms while the machine's counter rose by 1 s on 4 CPUs
+    Given a sample whose CPU counter rose by 200 ms while the machine's counter rose by 4 s (1 s on each of 4 CPUs)
     Then the container shows 20 percent of one CPU
 
   Scenario: stats-files-engine-S02 The first sample has no earlier reading

@@ -20,6 +20,6 @@ Test names start with the case id. Unit tests run on recorded fake output (golde
 | stats-files-engine-S14 | Reading a folder refused | P1 | `ArchiveReadTests.S14_folderRefused` |
 | stats-files-engine-S15 | Missing path reported | P0 | `ArchiveReadTests.S15_notFound` |
 | stats-files-engine-S16 | Link shows target | P2 | `ArchiveListTests.S16_linkTarget` |
-| stats-files-engine-S17 | Long names, padding, small pieces | P0 | `TarReaderTests.S17_longNamesAndPieces` |
+| stats-files-engine-S17 | Long names, padding, small pieces | P0 | `ArchiveTarReaderTests.S17_longNamesAndPieces` |
 | stats-files-engine-S18 | cdesk stats table and JSON | P0 | `StatsCommandTests.S18_statsOutput` |
 | stats-files-engine-S19 | cdesk files ls and cat | P0 | `FilesCommandTests.S19_filesOutput` |

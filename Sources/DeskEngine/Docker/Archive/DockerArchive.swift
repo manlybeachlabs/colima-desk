@@ -16,8 +16,7 @@ public enum DockerArchive {
 
     public static func list(_ id: String, path rawPath: String, over transport: any DockerRequesting) async throws -> [FileEntry] {
         let path = normalize(rawPath)
-        let response = try await transport.request(method: "GET", path: "/containers/\(id)/archive", query: ["path": path])
-        guard response.status == 200 else { throw await DockerErrors.error(status: response.status, body: response.body, subject: .path(path, in: id)) }
+        let body = try await get(id, path, transport)
 
         var reader = TarReader()
         var root: String?
@@ -25,7 +24,7 @@ public enum DockerArchive {
         var result: [FileEntry] = []
         var current: TarEntry?
         var scanned = 0
-        outer: for try await piece in response.body {
+        outer: for try await piece in body {
             for event in reader.feed(piece) {
                 switch event {
                 case .entry(let entry):
@@ -85,11 +84,10 @@ public enum DockerArchive {
             let task = Task {
                 do {
                     let path = normalize(rawPath)
-                    let response = try await transport.request(method: "GET", path: "/containers/\(id)/archive", query: ["path": path])
-                    guard response.status == 200 else { throw await DockerErrors.error(status: response.status, body: response.body, subject: .path(path, in: id)) }
+                    let body = try await get(id, path, transport)
                     var reader = TarReader()
                     var seenFirst = false
-                    for try await piece in response.body {
+                    for try await piece in body {
                         for event in reader.feed(piece) {
                             switch event {
                             case .entry(let entry):
@@ -115,12 +113,11 @@ public enum DockerArchive {
     enum ReadResult { case data(Data), link(String) }
 
     static func readOnce(_ id: String, path: String, maxBytes: Int, over transport: any DockerRequesting) async throws -> ReadResult {
-        let response = try await transport.request(method: "GET", path: "/containers/\(id)/archive", query: ["path": path])
-        guard response.status == 200 else { throw await DockerErrors.error(status: response.status, body: response.body, subject: .path(path, in: id)) }
+        let body = try await get(id, path, transport)
         var reader = TarReader()
         var data = Data()
         var first: TarEntry?
-        outer: for try await piece in response.body {
+        outer: for try await piece in body {
             for event in reader.feed(piece) {
                 switch event {
                 case .entry(let entry):
@@ -146,6 +143,10 @@ public enum DockerArchive {
         }
         guard first != nil else { throw DeskError(.invalidInput, "\(path) was not found in the container", recovery: "Check the path") }
         return .data(data)
+    }
+
+    static func get(_ id: String, _ path: String, _ transport: any DockerRequesting) async throws -> AsyncThrowingStream<Data, any Error> {
+        try await DockerErrors.map(.path(path, in: id)) { try await transport.get("/containers/\(id)/archive", query: ["path": path]) }
     }
 
     // MARK: Names
@@ -199,4 +200,16 @@ public enum DockerArchive {
         for index in 0..<9 { text.append(mode & (1 << (8 - index)) != 0 ? bits[index] : "-") }
         return text
     }
+}
+
+/// The archive part of the Docker port, on the engine transport.
+public struct DockerArchiveAdapter: Sendable {
+    let transport: any DockerRequesting
+
+    public init(engine: DockerEngine) { transport = EngineRequester(engine: engine) }
+    public init(transport: any DockerRequesting) { self.transport = transport }
+
+    public func listDirectory(_ id: String, path: String) async throws -> [FileEntry] { try await DockerArchive.list(id, path: path, over: transport) }
+    public func readFile(_ id: String, path: String, maxBytes: Int) async throws -> Data { try await DockerArchive.read(id, path: path, maxBytes: maxBytes, over: transport) }
+    public func streamFile(_ id: String, path: String) -> AsyncThrowingStream<Data, any Error> { DockerArchive.stream(id, path: path, over: transport) }
 }
