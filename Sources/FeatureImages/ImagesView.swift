@@ -14,9 +14,15 @@ public struct ImagesView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PageTitleRow("Images", subtitle: store.subtitle) { toolbar }
-            content
+        Group {
+            if listing {
+                listAndDetail
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    PageTitleRow("Images", subtitle: store.subtitle) { toolbar }
+                    content
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.page)
@@ -27,6 +33,7 @@ public struct ImagesView: View {
             PullSheetView(store: pullStore)
         }
         .background { shortcuts }
+        .bind($store.searchFocused.sending(\.setSearchFocused), to: $searchFocused)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-images")
         .onAppear { store.send(.onAppear) }
@@ -34,31 +41,37 @@ public struct ImagesView: View {
 
     // MARK: Toolbar
 
+    private var listing: Bool { store.phase == .loaded && !store.images.isEmpty }
+
+    /// Refresh, Prune and Pull as icons in the list column's title row (the column is 352 wide).
     private var toolbar: some View {
         HStack(spacing: CastleSpace.s) {
             Button { store.send(.refreshTapped) } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(.castle(.secondary, size: .icon))
+                .buttonStyle(.castle(.secondary, size: .controlIcon))
                 .accessibilityLabel("Refresh").accessibilityIdentifier("images-refresh")
                 .help("Refresh (⌘R)")
-            Button("Prune Unused") { store.send(.pruneTapped) }
-                .buttonStyle(.castle(.secondary))
-                .disabled(store.phase != .loaded || store.isWorking)
+            Button { store.send(.pruneTapped) } label: { Image(systemName: "trash.slash") }
+                .buttonStyle(.castle(.secondary, size: .controlIcon))
+                .disabled(store.phase != .loaded || store.isWorking || store.state.prunable(all: true).isEmpty)
+                .help(store.phase == .loaded && store.state.prunable(all: true).isEmpty ? "No image is unused" : "Prune Unused… (⇧⌘K)")
+                .accessibilityLabel("Prune Unused…")
                 .accessibilityIdentifier("images-prune")
-            Button { store.send(.pullTapped) } label: { IconLabel("Pull Image", symbol: "arrow.down.circle") }
-                .buttonStyle(.castle(.primary))
+            Button { store.send(.pullTapped) } label: { Image(systemName: "arrow.down.circle") }
+                .buttonStyle(.castle(.primary, size: .controlIcon))
                 .disabled(store.phase != .loaded)
+                .help("Pull Image (⌘N)")
+                .accessibilityLabel("Pull Image")
                 .accessibilityIdentifier("images-pull")
         }
     }
 
-    /// Keys that work with the page in front: search, refresh, pull, prune, delete, Escape.
+    /// Keys that only the page can carry: Delete selected (off while the Search field has the keyboard, so ⌘⌫ there still deletes text) and Escape.
+    /// Pull, Prune, Refresh and Search are menu commands (`ImagesCommands`), forwarded by the app root.
     private var shortcuts: some View {
         Group {
-            Button("Search") { searchFocused = true }.keyboardShortcut("f", modifiers: .command).accessibilityIdentifier("images-search-shortcut")
-            Button("Refresh") { store.send(.refreshTapped) }.keyboardShortcut("r", modifiers: .command).accessibilityIdentifier("images-refresh-shortcut")
-            Button("Pull") { store.send(.pullTapped) }.keyboardShortcut("p", modifiers: [.command, .shift]).accessibilityIdentifier("images-pull-shortcut")
-            Button("Prune") { store.send(.pruneTapped) }.keyboardShortcut("k", modifiers: [.command, .shift]).accessibilityIdentifier("images-prune-shortcut")
-            Button("Delete") { store.send(.deleteSelectedTapped) }.keyboardShortcut(.delete, modifiers: [.command, .option]).accessibilityIdentifier("images-delete-shortcut")
+            if !searchFocused {
+                Button("Delete") { store.send(.deleteSelectedTapped) }.keyboardShortcut(.delete, modifiers: .command).accessibilityIdentifier("images-delete-shortcut")
+            }
             if store.dialog == nil, store.pull == nil {
                 Button("Clear selection") { store.send(.escapePressed) }.keyboardShortcut(.cancelAction).accessibilityIdentifier("images-escape")
             }
@@ -77,166 +90,142 @@ public struct ImagesView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .combine).accessibilityIdentifier("images-loading")
+        case .noMachine:
+            ResourceEmptyState(.images, reason: .noMachine) { store.send(.openMachinesTapped) }
         case let .failed(error):
             ErrorScreen(title: "Images are not available", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: ". "),
                         actionTitle: "Try Again", details: "\(error.code.rawValue): \(error.message)", id: "images-error") { store.send(.refreshTapped) }
         case .loaded:
-            if store.images.isEmpty {
-                EmptyListView(title: "No images yet", sentence: "Pull an image and it shows up here with its size and the containers that use it.", button: "Pull Image") { store.send(.pullTapped) }
-                    .accessibilityIdentifier("images-empty")
-            } else {
-                list
-            }
+            ResourceEmptyState(.images) { store.send(.pullTapped) }
         }
     }
 
-    private var list: some View {
-        VStack(alignment: .leading, spacing: CastleSpace.s) {
-            searchField.padding(.horizontal, CastleSpace.pageMargin)
+    private var listAndDetail: some View {
+        let inUse = store.rows.filter { $0.image.containers > 0 }
+        let unused = store.rows.filter { $0.image.containers == 0 }
+        return ListDetailPage("Images", subtitle: store.subtitle, resource: "images", hasDetail: store.selectedRow != nil, controls: { toolbar }, toolbar: { searchRow }, list: {
             if store.rows.isEmpty {
                 noMatches
             } else {
-                VStack(spacing: 0) {
-                    header
-                    CastleScroll {
-                        LazyVStack(spacing: 0) {
-                            ForEach(store.rows) { row in rowView(row) }
+                CastleScroll {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if !inUse.isEmpty {
+                            SectionHeader("In Use", count: inUse.count)
+                            ForEach(inUse) { row in rowView(row) }
+                        }
+                        if !unused.isEmpty {
+                            SectionHeader("Unused", count: unused.count)
+                            ForEach(unused) { row in rowView(row) }
                         }
                     }
+                    .padding(.horizontal, CastleSpace.s).padding(.bottom, CastleSpace.xl)
                 }
-                .background { CardBackground() }
-                .clipShape(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous))
-                .padding(.horizontal, CastleSpace.pageMargin)
-                if let row = store.selectedRow { details(row).padding(.horizontal, CastleSpace.pageMargin) }
+                .accessibilityElement(children: .contain).accessibilityIdentifier("images-list")
             }
-            Spacer(minLength: 0).frame(height: CastleSpace.l)
+        }, detail: {
+            if let row = store.selectedRow { details(row).padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.l) }
+        })
+    }
+
+    private var searchRow: some View {
+        HStack(spacing: CastleSpace.s) {
+            HStack(spacing: CastleSpace.xs) {
+                Image(systemName: "magnifyingglass").font(.castle(.body)).foregroundStyle(p.text3).accessibilityHidden(true)
+                CastleField("Search", label: "Search images", text: $store.search.sending(\.searchChanged))
+                    .focused($searchFocused)
+                    .accessibilityIdentifier("images-search")
+                if store.isFiltering {
+                    Button { store.send(.clearSearchTapped) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(p.text3) }
+                        .buttonStyle(.plain).accessibilityLabel("Clear search").accessibilityIdentifier("images-search-clear")
+                }
+            }
+            sortMenu
         }
     }
 
-    private var searchField: some View {
-        HStack(spacing: CastleSpace.s) {
-            Image(systemName: "magnifyingglass").foregroundStyle(p.text3).accessibilityHidden(true)
-            CastleField("Search by name, tag or id", label: "Search images", text: $store.search.sending(\.searchChanged))
-                .focused($searchFocused)
-                .accessibilityIdentifier("images-search")
-            if store.isFiltering {
-                Button { store.send(.clearSearchTapped) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(p.text3) }
-                    .buttonStyle(.plain).accessibilityLabel("Clear search").accessibilityIdentifier("images-search-clear")
+    @ViewBuilder private var sortMenu: some View {
+        let label = IconLabel(store.sort.title, symbol: "arrow.up.arrow.down")
+        Menu {
+            ForEach(SortField.allCases, id: \.self) { field in
+                Button { store.send(.sortTapped(field)) } label: {
+                    if field == store.sort { Label("\(field.title) \(store.ascending ? "↑" : "↓")", systemImage: "checkmark") } else { Text(field.title) }
+                }
             }
-        }
-        .padding(.horizontal, CastleSpace.m).frame(height: CastleSpace.controlHeight)
-        .background(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).fill(p.fill))
+        } label: { label }
+            .menuStyle(.button).buttonStyle(.castle(.secondary, size: .small)).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Sort by \(store.sort.title)")
+            .accessibilityIdentifier("images-sort")
     }
 
     private var noMatches: some View {
         VStack(spacing: CastleSpace.m) {
             Text("No images match").font(.castle(.title, .semibold)).foregroundStyle(p.text).accessibilityAddTraits(.isHeader)
-            Text("Nothing has “\(store.search)” in its name, tag or id.").font(.castle(.body)).foregroundStyle(p.text2).lineLimit(2).multilineTextAlignment(.center)
+            Text("Nothing has “\(store.search)” in its name, tag or id.").font(.castle(.body)).foregroundStyle(p.text2).lineLimit(3).multilineTextAlignment(.center)
             Button("Clear Search") { store.send(.clearSearchTapped) }.buttonStyle(.castle(.secondary, size: .big)).accessibilityIdentifier("images-clear-search")
         }
+        .padding(CastleSpace.pageMargin)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain).accessibilityIdentifier("images-no-match")
     }
 
-    // MARK: Table
-
-    private enum Column {
-        static let tag: CGFloat = 130
-        static let size: CGFloat = 84
-        static let created: CGFloat = 112
-        static let inUse: CGFloat = 104
-        static let action: CGFloat = 34
-    }
-
-    private var header: some View {
-        HStack(spacing: CastleSpace.m) {
-            headerButton(.repository).frame(maxWidth: .infinity, alignment: .leading)
-            Text("Tag").frame(width: Column.tag, alignment: .leading)
-            headerButton(.size).frame(width: Column.size, alignment: .trailing)
-            headerButton(.created).frame(width: Column.created, alignment: .leading)
-            headerButton(.inUse).frame(width: Column.inUse, alignment: .leading)
-            Color.clear.frame(width: Column.action, height: 1)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .font(.castle(.caption, .semibold)).foregroundStyle(p.text2)
-        .padding(.horizontal, CastleSpace.m).padding(.vertical, CastleSpace.s)
-        .overlay(alignment: .bottom) { Rectangle().fill(p.sep).frame(height: 1) }
-        .accessibilityElement(children: .contain)
-    }
-
-    private func headerButton(_ field: SortField) -> some View {
-        let active = store.sort == field
-        return Button { store.send(.sortTapped(field)) } label: {
-            HStack(spacing: CastleSpace.xs) {
-                Text(field.title)
-                if active { Image(systemName: store.ascending ? "chevron.up" : "chevron.down").font(.castle(.caption)).accessibilityHidden(true) }
-            }
-            .foregroundStyle(active ? p.text : p.text2)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Sort by \(field.title)")
-        .accessibilityValue(active ? (store.ascending ? "ascending" : "descending") : "")
-        .accessibilityAddTraits(active ? .isSelected : [])
-        .accessibilityIdentifier("images-sort-\(field.rawValue)")
-    }
-
     private func rowView(_ row: ImageRow) -> some View {
         let selected = store.selection == row.id
-        return HStack(spacing: CastleSpace.m) {
-            Button { store.send(.rowTapped(row.id)) } label: {
-                HStack(spacing: CastleSpace.m) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(row.repository).font(.castle(.body, .medium)).foregroundStyle(row.reference == nil ? p.text2 : p.text).lineLimit(1).truncationMode(.middle)
-                        if row.reference == nil { Text(row.image.shortID).font(.castle(.caption)).foregroundStyle(p.text3).lineLimit(1) }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(row.tag).font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1).truncationMode(.tail).frame(width: Column.tag, alignment: .leading)
-                    Text(PlainSize.disk(row.image.sizeBytes)).font(.castle(.body)).foregroundStyle(p.text2).frame(width: Column.size, alignment: .trailing)
-                    Text(ImagesFormat.created(row.image.created, now: store.now)).font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1).frame(width: Column.created, alignment: .leading)
-                    Group {
-                        if row.image.containers > 0 { Badge(ImagesFormat.inUse(row.image.containers), tone: .accent) } else { Text("Unused").foregroundStyle(p.text3) }
-                    }
-                    .font(.castle(.body)).frame(width: Column.inUse, alignment: .leading)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+        let inUse = row.image.containers > 0
+        let subtitle = [row.reference == nil ? row.image.shortID : row.tag, ImagesFormat.created(row.image.created, now: store.now)].joined(separator: " · ")
+        return HStack(spacing: CastleSpace.xs) {
+            ListRow(row.repository, subtitle: subtitle, symbol: "shippingbox", selected: selected, middleTruncation: true, trailing: {
+                Text(PlainSize.disk(row.image.sizeBytes)).font(.castle(.body)).foregroundStyle(selected ? Color.white : p.text2).lineLimit(1)
+            }, action: { store.send(.rowTapped(row.id)) })
+            .help(row.displayName)
             .accessibilityIdentifier("images-row-\(row.idSuffix)")
-
-            Button { store.send(.deleteTapped(row.id)) } label: { Image(systemName: "trash").foregroundStyle(row.image.containers > 0 ? p.text3 : p.redInk) }
-                .buttonStyle(.plain).frame(width: Column.action, height: Column.action)
+            Button { store.send(.deleteTapped(row.id)) } label: { Image(systemName: "trash").font(.castle(.body)).foregroundStyle(inUse ? p.text3.opacity(0.5) : p.text2) }
+                .buttonStyle(.castle(.plain, size: .icon))
                 .accessibilityLabel("Delete \(row.displayName)")
                 .accessibilityIdentifier("images-delete-\(row.idSuffix)")
-                .help(row.image.containers > 0 ? "In use: remove the containers first" : "Delete image")
+                .help(inUse ? "In use: remove the containers first" : "Delete image")
         }
-        .padding(.horizontal, CastleSpace.m).frame(minHeight: CastleSpace.rowMinHeight)
-        .background(selected ? p.rowSelected : Color.clear)
-        .overlay { if selected { Rectangle().strokeBorder(p.rowSelectedOutline, lineWidth: 2) } }
-        .overlay(alignment: .bottom) { Rectangle().fill(p.sep).frame(height: 1) }
     }
 
     private func details(_ row: ImageRow) -> some View {
         let image = row.image
-        return VStack(alignment: .leading, spacing: CastleSpace.xs) {
-            Text(row.displayName).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(1).truncationMode(.middle)
-            detail("Image ID", image.id)
-            detail("Tags", image.tags.isEmpty ? "None" : image.tags.joined(separator: ", "))
-            detail("Architecture", image.architecture)
-            detail("Size", PlainSize.disk(image.sizeBytes))
-            detail("Created", image.created.formatted(.dateTime.year().month().day().hour().minute().locale(PlainSize.outputLocale)))
-            detail("Used by", image.containers == 0 ? "No containers" : ImagesFormat.count(image.containers, "container"))
+        return CastleScroll {
+            VStack(alignment: .leading, spacing: CastleSpace.xs) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(row.displayName).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
+                    Spacer(minLength: CastleSpace.s)
+                    Button { store.send(.escapePressed) } label: { Image(systemName: "xmark").font(.castle(.body)) }
+                        .buttonStyle(.castle(.plain, size: .icon)).accessibilityLabel("Close details").accessibilityIdentifier("images-detail-close")
+                }
+                detail("Image ID", image.id)
+                detail("Tags", image.tags.isEmpty ? "None" : image.tags.joined(separator: ", "))
+                if !image.architecture.isEmpty { detail("Architecture", image.architecture) }
+                detail("Size", PlainSize.disk(image.sizeBytes))
+                detail("Created", image.created.formatted(date: .abbreviated, time: .omitted))
+                if image.containers == 0 {
+                    detail("Used by", "No containers")
+                } else if store.users.isEmpty {
+                    detail("Used by", ImagesFormat.count(image.containers, "container"))
+                } else {
+                    ForEach(Array(store.users.enumerated()), id: \.element.id) { index, user in
+                        HStack(alignment: .firstTextBaseline, spacing: CastleSpace.m) {
+                            Text(index == 0 ? "Used by" : "").font(.castle(.caption)).foregroundStyle(p.text2).frame(width: 90, alignment: .leading)
+                            Button { store.send(.showUserTapped(user.id)) } label: {
+                                Text(user.name).font(.castle(.body)).foregroundStyle(p.accentInk).lineLimit(1).truncationMode(.middle)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Show container \(user.name)").accessibilityIdentifier("images-container-\(user.name)")
+                        }
+                    }
+                }
+            }
+            .padding(.bottom, CastleSpace.xl)
         }
-        .padding(CastleSpace.m).frame(maxWidth: .infinity, alignment: .leading)
-        .background { CardBackground() }
-        .clipShape(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous))
         .accessibilityElement(children: .contain).accessibilityIdentifier("images-details")
     }
 
     private func detail(_ term: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: CastleSpace.m) {
-            Text(term).font(.castle(.caption)).foregroundStyle(p.text2).frame(width: 100, alignment: .leading)
+            Text(term).font(.castle(.caption)).foregroundStyle(p.text2).frame(width: 90, alignment: .leading)
             Text(value).font(.castle(.body)).foregroundStyle(p.text).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
         }
     }
@@ -261,7 +250,9 @@ public struct ImagesView: View {
         switch store.dialog {
         case let .delete(row):
             ConfirmDialog("Delete \(row.displayName)?",
-                          message: "This frees \(PlainSize.disk(row.image.sizeBytes)).\(row.image.tags.count > 1 ? " Its other tags go with it." : "") You can pull it again later.",
+                          message: row.reference != nil && row.image.tags.count > 1
+                              ? "Only this tag is removed; the image stays under its other tags. You can pull it again later."
+                              : "This frees \(PlainSize.disk(row.image.sizeBytes)). You can pull it again later.",
                           confirmTitle: "Delete", isDestructive: true, id: "images-delete-confirm",
                           confirm: { store.send(.deleteConfirmed) }, cancel: { store.send(.dialogDismissed) })
         case let .blocked(row):

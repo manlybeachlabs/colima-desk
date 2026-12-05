@@ -8,6 +8,8 @@ import Foundation
 public struct VolumesFeature: Sendable {
     public enum Status: Equatable, Sendable {
         case idle, loading, loaded
+        /// No machine is selected, or the selected one is not running (volumes-S19 shares the empty state with Images and Networks).
+        case noMachine
         case failed(DeskError)
     }
 
@@ -23,7 +25,7 @@ public struct VolumesFeature: Sendable {
     public struct State: Equatable, Sendable {
         @Shared(.selectedMachine) public var selectedMachine: String?
         /// The machine whose volumes are shown.
-        public var machine: String
+        public var machine: String?
         public var status: Status
         public var volumes: IdentifiedArrayOf<Volume>
         public var selection: Volume.ID?
@@ -31,8 +33,10 @@ public struct VolumesFeature: Sendable {
         @Presents public var create: NewVolumeFeature.State?
         public var dialog: Dialog?
         public var toast: String?
+        /// The Search field has the keyboard (the page's view binds its focus to this).
+        public var searchFocused = false
 
-        public init(machine: String = "default", status: Status = .idle, volumes: [Volume] = [], selection: Volume.ID? = nil, query: String = "",
+        public init(machine: String? = nil, status: Status = .idle, volumes: [Volume] = [], selection: Volume.ID? = nil, query: String = "",
                     create: NewVolumeFeature.State? = nil, dialog: Dialog? = nil, toast: String? = nil) {
             self.machine = machine
             self.status = status
@@ -61,6 +65,7 @@ public struct VolumesFeature: Sendable {
             switch status {
             case .idle, .loading: return "Loading"
             case .failed: return "Unavailable"
+            case .noMachine: return "No machine"
             case .loaded:
                 if volumes.isEmpty { return "No volumes" }
                 return "\(volumes.count) \(volumes.count == 1 ? "volume" : "volumes") · \(PlainSize.disk(totalBytes))"
@@ -90,6 +95,10 @@ public struct VolumesFeature: Sendable {
         case pruneFailed(DeskError)
         case dialogDismissed
         case copyMountpointTapped
+        case openMachinesTapped
+        case setSearchFocused(Bool)
+        /// A menu command of `VolumesCommands` (by id), forwarded by the app root.
+        case menuCommand(String)
         case showContainerTapped(String)
         case toastCleared
     }
@@ -98,6 +107,7 @@ public struct VolumesFeature: Sendable {
 
     @Dependency(\.volumesClient) var volumes
     @Dependency(\.containersClient) var containers
+    @Dependency(\.hostClient) var hostClient
     @Dependency(\.navigator) var navigator
     @Dependency(\.continuousClock) var clock
 
@@ -124,18 +134,33 @@ public struct VolumesFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
-                state.machine = state.selectedMachine ?? state.machine
-                state.status = .loading
-                let watch: Effect<Action> = .publisher { state.$selectedMachine.publisher.dropFirst().map(Action.machineChanged) }
+                // Coming back to the page keeps the list on screen and refreshes it quietly.
+                let watch: Effect<Action> = .publisher { state.$selectedMachine.publisher.dropFirst().removeDuplicates().map(Action.machineChanged) }
                     .cancellable(id: CancelID.observe, cancelInFlight: true)
-                return .merge(load(state.machine), watch)
+                guard let name = state.selectedMachine else {
+                    state.machine = nil
+                    state.volumes = []
+                    state.selection = nil
+                    state.status = .noMachine
+                    return .merge(.cancel(id: CancelID.load), watch)
+                }
+                if state.machine != name || state.status != .loaded {
+                    state.machine = name
+                    state.status = .loading
+                }
+                return .merge(load(name), watch)
 
             case let .machineChanged(name):
-                guard let name, name != state.machine else { return .none }
+                guard name != state.machine else { return .none }
                 state.machine = name
                 state.selection = nil
                 state.create = nil
                 state.dialog = nil
+                state.volumes = []
+                guard let name else {
+                    state.status = .noMachine
+                    return .cancel(id: CancelID.load)
+                }
                 state.status = .loading
                 return load(name)
 
@@ -146,12 +171,19 @@ public struct VolumesFeature: Sendable {
                 return .none
 
             case let .loadFailed(error):
-                state.status = .failed(error)
+                if [.machineNotRunning, .machineNotFound].contains(error.code) {
+                    state.volumes = []
+                    state.selection = nil
+                    state.status = .noMachine
+                } else {
+                    state.status = .failed(error)
+                }
                 return .none
 
             case .retryTapped:
+                guard let machine = state.machine else { return .none }
                 state.status = .loading
-                return load(state.machine)
+                return load(machine)
 
             case let .queryChanged(text):
                 state.query = text
@@ -170,8 +202,8 @@ public struct VolumesFeature: Sendable {
                 return .none
 
             case .newVolumeTapped:
-                guard state.status == .loaded else { return .none }
-                state.create = NewVolumeFeature.State(machine: state.machine, existing: Set(state.volumes.map(\.name)))
+                guard state.status == .loaded, let machine = state.machine else { return .none }
+                state.create = NewVolumeFeature.State(machine: machine, existing: Set(state.volumes.map(\.name)))
                 return .none
 
             case let .create(.presented(.delegate(.created(volume)))):
@@ -195,9 +227,8 @@ public struct VolumesFeature: Sendable {
                 return .none
 
             case .confirmDeleteTapped:
-                guard case let .confirmDelete(name) = state.dialog else { return .none }
+                guard case let .confirmDelete(name) = state.dialog, let machine = state.machine else { return .none }
                 state.dialog = nil
-                let machine = state.machine
                 return .run { send in
                     do {
                         try await volumes.remove(machine, name, false)
@@ -220,9 +251,8 @@ public struct VolumesFeature: Sendable {
                 return .none
 
             case .confirmPruneTapped:
-                guard case .confirmPrune = state.dialog else { return .none }
+                guard case .confirmPrune = state.dialog, let machine = state.machine else { return .none }
                 state.dialog = nil
-                let machine = state.machine
                 return .run { send in
                     do { await send(.pruned(try await volumes.prune(machine))) }
                     catch { await send(.pruneFailed(.wrap(error))) }
@@ -244,11 +274,28 @@ public struct VolumesFeature: Sendable {
                 return .none
 
             case .copyMountpointTapped:
-                return show("Mountpoint copied", &state)
+                guard let mountpoint = state.selected?.mountpoint else { return .none }
+                return .merge(.run { [hostClient] _ in await hostClient.copy(mountpoint) }, show("Mountpoint copied", &state))
+
+            case .openMachinesTapped:
+                return .run { _ in navigator.open(NavigationRequest(page: .machines)) }
+
+            case let .setSearchFocused(on):
+                state.searchFocused = on
+                return .none
+
+            case let .menuCommand(id):
+                switch id {
+                case VolumesCommands.new: return .send(.newVolumeTapped)
+                case VolumesCommands.prune: return .send(.pruneTapped)
+                case VolumesCommands.copyMountpoint: return state.selection == nil ? .none : .send(.copyMountpointTapped)
+                case VolumesCommands.delete: return state.selection.map { .send(.deleteTapped($0)) } ?? .none
+                default: return .none
+                }
 
             case let .showContainerTapped(name):
                 state.dialog = nil
-                let machine = state.machine
+                guard let machine = state.machine else { return .none }
                 return .run { _ in
                     // The Containers page selects by id; the volume lists names.
                     let id = (try? await containers.list(machine))?.first { $0.name == name }?.id ?? name

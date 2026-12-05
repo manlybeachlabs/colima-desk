@@ -7,6 +7,7 @@ import SwiftUI
 public struct NetworksView: View {
     @Bindable var store: StoreOf<NetworksFeature>
     @Environment(\.palette) private var p
+    @FocusState private var filterFocused: Bool
 
     public init(store: StoreOf<NetworksFeature>) {
         self.store = store
@@ -28,10 +29,24 @@ public struct NetworksView: View {
                           confirm: { store.send(.pruneConfirmed) }, cancel: { store.send(.pruneCancelled) })
         }
         .sheet(item: $store.scope(state: \.create, action: \.create)) { CreateNetworkSheet(store: $0) }
+        .background { shortcuts }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-networks")
         .onAppear { store.send(.onAppear) }
         .onChange(of: store.machine) { store.send(.machineChanged) }
+    }
+
+    /// Keys only the page can carry: Delete selected (off while Search has the keyboard, so ⌘⌫ there still deletes text) and Escape closes the panel.
+    private var shortcuts: some View {
+        Group {
+            if !filterFocused, store.selection != nil {
+                Button("Delete") { store.send(.deleteSelectedTapped) }.keyboardShortcut(.delete, modifiers: .command).accessibilityIdentifier("networks-delete-shortcut")
+            }
+            if store.selection != nil, store.deleting == nil, !store.confirmingPrune, store.create == nil {
+                Button("Close panel") { store.send(.closeDetail) }.keyboardShortcut(.cancelAction).accessibilityIdentifier("networks-escape")
+            }
+        }
+        .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
     }
 
     static func pruneSentence(count: Int) -> String {
@@ -58,7 +73,7 @@ public struct NetworksView: View {
             ResourceEmptyState(.networks, reason: .noMachine) { store.send(.openMachinesTapped) }
         case let .failed(error):
             PageTitleRow("Networks") { refreshButton }
-            ErrorScreen(title: "Can't load networks", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: ". "), id: "networks-error") { store.send(.refreshTapped) }
+            ErrorScreen(title: "Networks are not available", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: ". "), id: "networks-error") { store.send(.refreshTapped) }
         case .loaded:
             if store.networks.isEmpty {
                 PageTitleRow("Networks", subtitle: "0 networks") { newButton }
@@ -75,46 +90,61 @@ public struct NetworksView: View {
     }
 
     private var newButton: some View {
-        Button("New Network") { store.send(.newTapped) }.buttonStyle(.castle(.primary)).accessibilityIdentifier("networks-new")
+        Button { store.send(.newTapped) } label: { Image(systemName: "plus") }
+            .buttonStyle(.castle(.primary, size: .controlIcon)).help("New Network (⌘N)").accessibilityLabel("New Network").accessibilityIdentifier("networks-new")
+    }
+
+    private var pruneButton: some View {
+        Button { store.send(.pruneTapped) } label: { Image(systemName: "trash.slash") }
+            .buttonStyle(.castle(.secondary, size: .controlIcon)).disabled(store.isWorking || store.unused.isEmpty)
+            .help(store.unused.isEmpty ? "No network is unused" : "Prune Unused… (⇧⌘K)").accessibilityLabel("Prune Unused…").accessibilityIdentifier("networks-prune")
     }
 
     private var loaded: some View {
         let shown = store.visibleNetworks
         let filtering = !store.filter.trimmingCharacters(in: .whitespaces).isEmpty
-        return VStack(spacing: 0) {
-            PageTitleRow("Networks", subtitle: Self.subtitle(total: store.networks.count, shown: shown.count, filtering: filtering)) {
-                CastleField("Filter", label: "Filter networks", text: Binding(get: { store.filter }, set: { store.send(.filterChanged($0)) }), width: 180)
+        return ListDetailPage("Networks", subtitle: Self.subtitle(total: store.networks.count, shown: shown.count, filtering: filtering), resource: "networks", hasDetail: store.selected != nil,
+                              controls: { refreshButton; pruneButton; newButton }, toolbar: {
+            HStack(spacing: CastleSpace.xs) {
+                Image(systemName: "magnifyingglass").font(.castle(.body)).foregroundStyle(p.text3).accessibilityHidden(true)
+                CastleField("Search", label: "Search networks", text: Binding(get: { store.filter }, set: { store.send(.filterChanged($0)) }))
+                    .focused($filterFocused)
                     .accessibilityIdentifier("networks-filter")
-                refreshButton
-                Button("Prune") { store.send(.pruneTapped) }.buttonStyle(.castle(.secondary)).disabled(store.isWorking).accessibilityIdentifier("networks-prune")
-                newButton
             }
-            HStack(alignment: .top, spacing: CastleSpace.l) {
-                CastleScroll {
-                    VStack(alignment: .leading, spacing: CastleSpace.s) {
-                        if let notice = store.notice { noticeBox(notice) }
-                        if shown.isEmpty {
-                            QuietNote("No networks match \u{201C}\(store.filter)\u{201D}").accessibilityIdentifier("networks-no-match")
-                        } else {
-                            VStack(spacing: CastleSpace.xs) {
-                                ForEach(shown) { network in
-                                    ListRow(network.name, subtitle: Self.rowLine(network), symbol: "point.3.connected.trianglepath.dotted", selected: store.selection == network.id,
-                                            trailing: { if network.isBuiltIn { Badge("Built-in") } }) { store.send(.select(network.id)) }
-                                        .accessibilityIdentifier("networks-row-\(network.name)")
-                                }
-                            }
-                            .accessibilityElement(children: .contain).accessibilityIdentifier("networks-list")
+        }, list: {
+            CastleScroll {
+                VStack(alignment: .leading, spacing: CastleSpace.s) {
+                    if let notice = store.notice { noticeBox(notice).padding(.horizontal, CastleSpace.s) }
+                    if shown.isEmpty {
+                        QuietNote("No networks match \u{201C}\(store.filter)\u{201D}").padding(.horizontal, CastleSpace.pageMargin).accessibilityIdentifier("networks-no-match")
+                    } else {
+                        VStack(spacing: 2) {
+                            ForEach(shown) { network in networkRow(network) }
                         }
+                        .padding(.horizontal, CastleSpace.s)
+                        .accessibilityElement(children: .contain).accessibilityIdentifier("networks-list")
                     }
-                    .padding(.bottom, CastleSpace.xl)
                 }
-                if let network = store.selected {
-                    NetworkDetailView(network: network, isWorking: store.isWorking, send: { store.send($0) })
-                        .frame(width: 320)
-                        .padding(.bottom, CastleSpace.xl)
-                }
+                .padding(.bottom, CastleSpace.xl)
             }
-            .padding(.horizontal, CastleSpace.pageMargin)
+        }, detail: {
+            if let network = store.selected {
+                NetworkDetailView(network: network, isWorking: store.isWorking, send: { store.send($0) })
+                    .padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.l)
+            }
+        })
+    }
+
+    private func networkRow(_ network: Network) -> some View {
+        let inUse = !network.containers.isEmpty
+        return HStack(spacing: CastleSpace.xs) {
+            ListRow(network.name, subtitle: Self.rowLine(network), symbol: "point.3.connected.trianglepath.dotted", selected: store.selection == network.id, middleTruncation: true,
+                    trailing: { if network.isBuiltIn { Badge("Built-in") } }) { store.send(.select(network.id)) }
+                .accessibilityIdentifier("networks-row-\(network.name)")
+            Button { store.send(.deleteTapped(network.id)) } label: { Image(systemName: "trash").font(.castle(.body)).foregroundStyle(inUse || network.isBuiltIn ? p.text3.opacity(0.5) : p.text2) }
+                .buttonStyle(.castle(.plain, size: .icon)).disabled(network.isBuiltIn || store.isWorking)
+                .help(network.isBuiltIn ? "Built-in networks cannot be deleted" : inUse ? "\(network.name) is in use" : "Delete \(network.name)")
+                .accessibilityLabel("Delete \(network.name)").accessibilityIdentifier("networks-delete-\(network.name)")
         }
     }
 

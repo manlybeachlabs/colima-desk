@@ -115,13 +115,14 @@ public struct ListRow<Trailing: View>: View {
     let selected: Bool
     let warns: Bool
     let forceHover: Bool
+    let middleTruncation: Bool
     let trailing: Trailing
     let action: () -> Void
     @State private var hover = false
 
-    public init(_ title: String, subtitle: String? = nil, symbol: String, selected: Bool = false, warns: Bool = false, hovered: Bool = false,
+    public init(_ title: String, subtitle: String? = nil, symbol: String, selected: Bool = false, warns: Bool = false, hovered: Bool = false, middleTruncation: Bool = false,
                 @ViewBuilder trailing: () -> Trailing = { EmptyView() }, action: @escaping () -> Void = {}) {
-        self.title = title; self.subtitle = subtitle; self.symbol = symbol; self.selected = selected; self.warns = warns; self.forceHover = hovered; self.action = action; self.trailing = trailing()
+        self.title = title; self.subtitle = subtitle; self.symbol = symbol; self.selected = selected; self.warns = warns; self.forceHover = hovered; self.middleTruncation = middleTruncation; self.action = action; self.trailing = trailing()
     }
 
     public var body: some View {
@@ -131,7 +132,7 @@ public struct ListRow<Trailing: View>: View {
                 Image(systemName: symbol).font(.system(size: CastleScale.callout)).foregroundStyle(on ? Color.white : p.text2)
                     .frame(width: 34, height: 34).background(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).fill(on ? Color.white.opacity(0.18) : p.fill))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.castle(.body, .medium)).foregroundStyle(on ? Color.white : p.text).lineLimit(1).truncationMode(.tail)
+                    Text(title).font(.castle(.body, .medium)).foregroundStyle(on ? Color.white : p.text).lineLimit(1).truncationMode(middleTruncation ? .middle : .tail)
                     if let subtitle {
                         Text(subtitle).font(.castle(.caption)).foregroundStyle(on ? Color.white.opacity(0.92) : warns ? p.orangeInk : p.text2).lineLimit(1).truncationMode(.tail)
                     }

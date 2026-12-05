@@ -1,4 +1,3 @@
-import AppKit
 import CastleDesign
 import ComposableArchitecture
 import DeskKit
@@ -9,6 +8,7 @@ public struct VolumesView: View {
     @Bindable var store: StoreOf<VolumesFeature>
     let autoload: Bool
     @Environment(\.palette) private var p
+    @FocusState private var searchFocused: Bool
 
     public init(store: StoreOf<VolumesFeature>, autoload: Bool = true) {
         self.store = store
@@ -16,9 +16,15 @@ public struct VolumesView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PageTitleRow("Volumes", subtitle: store.subtitle) { toolbar }
-            content
+        Group {
+            if listing {
+                listAndDetail
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    PageTitleRow("Volumes", subtitle: store.subtitle) { toolbar }
+                    content
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.page)
@@ -27,6 +33,8 @@ public struct VolumesView: View {
         .sheet(item: $store.scope(state: \.create, action: \.create)) { sheetStore in
             NewVolumeSheet(store: sheetStore)
         }
+        .background { shortcuts }
+        .bind($store.searchFocused.sending(\.setSearchFocused), to: $searchFocused)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-volumes")
         .onAppear { if autoload { store.send(.onAppear) } }
@@ -34,24 +42,33 @@ public struct VolumesView: View {
 
     // MARK: Toolbar
 
+    private var listing: Bool { store.status == .loaded && !store.volumes.isEmpty }
+
+    /// Prune and New, as icons in the list column's title row (the column is 352 wide).
     private var toolbar: some View {
         let loaded = store.status == .loaded
         return HStack(spacing: CastleSpace.s) {
-            if loaded && !store.volumes.isEmpty {
-                CastleField("Search", label: "Search volumes", text: $store.query.sending(\.queryChanged), width: 180)
-                    .accessibilityIdentifier("volumes-search")
-            }
-            Button { store.send(.pruneTapped) } label: { IconLabel("Remove Unused", symbol: "trash.slash") }
-                .buttonStyle(.castle(.secondary))
-                .keyboardShortcut("k", modifiers: [.command, .shift])
+            Button { store.send(.pruneTapped) } label: { Image(systemName: "trash.slash") }
+                .buttonStyle(.castle(.secondary, size: .controlIcon))
                 .disabled(!loaded || store.unused.isEmpty)
-                .help(loaded && store.unused.isEmpty ? "No volume is unused" : "Remove every volume that no container uses")
+                .help(loaded && store.unused.isEmpty ? "No volume is unused" : "Prune Unused… (⇧⌘K)")
+                .accessibilityLabel("Prune Unused…")
                 .accessibilityIdentifier("volumes-prune")
-            Button { store.send(.newVolumeTapped) } label: { IconLabel("New Volume", symbol: "plus") }
-                .buttonStyle(.castle(.primary))
-                .keyboardShortcut("n", modifiers: [.command, .option])
+            Button { store.send(.newVolumeTapped) } label: { Image(systemName: "plus") }
+                .buttonStyle(.castle(.primary, size: .controlIcon))
                 .disabled(!loaded)
+                .help("New Volume (⌘N)")
+                .accessibilityLabel("New Volume")
                 .accessibilityIdentifier("volumes-new")
+        }
+    }
+
+    private var searchRow: some View {
+        HStack(spacing: CastleSpace.xs) {
+            Image(systemName: "magnifyingglass").font(.castle(.body)).foregroundStyle(p.text3).accessibilityHidden(true)
+            CastleField("Search", label: "Search volumes", text: $store.query.sending(\.queryChanged))
+                .focused($searchFocused)
+                .accessibilityIdentifier("volumes-search")
         }
     }
 
@@ -67,36 +84,45 @@ public struct VolumesView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("volumes-loading")
+        case .noMachine:
+            ResourceEmptyState(.volumes, reason: .noMachine) { store.send(.openMachinesTapped) }
         case let .failed(error):
-            ErrorScreen(title: "Volumes cannot be shown", sentence: error.message + (error.recovery.map { ". \($0)" } ?? ""), details: "\(error.code.rawValue): \(error.message)",
+            ErrorScreen(title: "Volumes are not available", sentence: error.message + (error.recovery.map { ". \($0)" } ?? ""), details: "\(error.code.rawValue): \(error.message)",
                         id: "volumes-error") { store.send(.retryTapped) }
         case .loaded:
             if store.volumes.isEmpty {
-                EmptyListView(title: "No volumes yet", sentence: "A volume keeps a container's data when the container is removed.", button: "Create Volume") { store.send(.newVolumeTapped) }
-                    .accessibilityIdentifier("volumes-empty")
-            } else if store.visible.isEmpty {
-                EmptyListView(title: "No volume matches", sentence: "Nothing is named “\(store.query)”.", button: "Clear Search") { store.send(.clearQueryTapped) }
-                    .accessibilityIdentifier("volumes-no-match")
-            } else {
-                listAndDetail
+                ResourceEmptyState(.volumes) { store.send(.newVolumeTapped) }
             }
         }
     }
 
     private var listAndDetail: some View {
-        HStack(alignment: .top, spacing: CastleSpace.l) {
-            CastleScroll {
-                RowsCard {
-                    ForEach(store.visible) { volume in row(volume) }
+        let inUse = store.visible.filter { !$0.usedBy.isEmpty }
+        let unused = store.visible.filter { $0.usedBy.isEmpty }
+        return ListDetailPage("Volumes", subtitle: store.subtitle, resource: "volumes", hasDetail: store.selected != nil, controls: { toolbar }, toolbar: { searchRow }, list: {
+            if store.visible.isEmpty {
+                EmptyListView(title: "No volume matches", sentence: "Nothing is named “\(store.query)”.", button: "Clear Search") { store.send(.clearQueryTapped) }
+                    .accessibilityIdentifier("volumes-no-match")
+            } else {
+                CastleScroll {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if !inUse.isEmpty {
+                            SectionHeader("In Use", count: inUse.count)
+                            ForEach(inUse) { volume in row(volume) }
+                        }
+                        if !unused.isEmpty {
+                            SectionHeader("Unused", count: unused.count)
+                            ForEach(unused) { volume in row(volume) }
+                        }
+                    }
+                    .padding(.horizontal, CastleSpace.s).padding(.bottom, CastleSpace.xl)
                 }
-                .padding(.bottom, CastleSpace.xl)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("volumes-list")
             }
-            .accessibilityIdentifier("volumes-list")
-            if let volume = store.selected {
-                detail(volume).frame(width: 320)
-            }
-        }
-        .padding(.horizontal, CastleSpace.pageMargin)
+        }, detail: {
+            if let volume = store.selected { detail(volume).padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.l) }
+        })
     }
 
     private func row(_ volume: Volume) -> some View {
@@ -104,18 +130,17 @@ public struct VolumesView: View {
         let usage = users.isEmpty ? "Not in use" : "In use by \(users.joined(separator: ", "))"
         let isSelected = store.selection == volume.id
         return HStack(spacing: CastleSpace.xs) {
-            ListRow(volume.name, subtitle: "\(volume.driver) · \(usage)", symbol: "externaldrive", selected: isSelected, trailing: {
+            ListRow(volume.name, subtitle: "\(volume.driver) · \(usage)", symbol: "externaldrive", selected: isSelected, middleTruncation: true, trailing: {
                 Text(volume.sizeBytes.map { PlainSize.disk($0) } ?? "–").font(.castle(.body)).foregroundStyle(isSelected ? Color.white : p.text2).lineLimit(1)
             }, action: { store.send(.rowTapped(volume.id)) })
             .help(volume.name)
             .accessibilityIdentifier("volumes-row-\(volume.name)")
-            Button { store.send(.deleteTapped(volume.id)) } label: { Image(systemName: "trash").font(.castle(.body)) }
+            Button { store.send(.deleteTapped(volume.id)) } label: { Image(systemName: "trash").font(.castle(.body)).foregroundStyle(users.isEmpty ? p.text2 : p.text3.opacity(0.5)) }
                 .buttonStyle(.castle(.plain, size: .icon))
                 .help(users.isEmpty ? "Delete \(volume.name)" : "\(volume.name) is in use")
                 .accessibilityLabel("Delete \(volume.name)")
                 .accessibilityIdentifier("volumes-delete-\(volume.name)")
         }
-        .padding(.trailing, CastleSpace.xs)
     }
 
     // MARK: Detail panel
@@ -139,11 +164,9 @@ public struct VolumesView: View {
                             Text(volume.mountpoint).font(.castle(.caption)).foregroundStyle(p.text2).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                                 .help(volume.mountpoint).accessibilityIdentifier("volumes-mountpoint")
                             CopyButton("Copy Mountpoint", symbol: "doc.on.doc", iconOnly: true, id: "volumes-copy-mountpoint", kind: .plain, size: .icon) {
-                                let copied = Self.copy(volume.mountpoint)
-                                if copied { store.send(.copyMountpointTapped) }
-                                return copied
+                                store.send(.copyMountpointTapped)
+                                return true
                             }
-                            .keyboardShortcut("c", modifiers: [.command, .shift])
                         }
                     }
                 }
@@ -167,7 +190,6 @@ public struct VolumesView: View {
                 }
                 Button { store.send(.deleteTapped(volume.id)) } label: { IconLabel("Delete Volume", symbol: "trash") }
                     .buttonStyle(.castle(.destructive))
-                    .keyboardShortcut(.delete, modifiers: .command)
                     .help(volume.usedBy.isEmpty ? "Delete this volume" : "A volume in use cannot be deleted")
                     .accessibilityIdentifier("volumes-delete")
             }
@@ -181,10 +203,15 @@ public struct VolumesView: View {
         Text(text).font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1).truncationMode(.middle)
     }
 
-    @MainActor private static func copy(_ text: String) -> Bool {
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        return pb.setString(text, forType: .string)
+    /// Keys only the page can carry: Refresh, and Delete selected (off while Search has the keyboard, so ⌘⌫ there still deletes text). Escape closes the panel.
+    private var shortcuts: some View {
+        Group {
+            Button("Refresh") { store.send(.retryTapped) }.keyboardShortcut("r", modifiers: .command).accessibilityIdentifier("volumes-refresh-shortcut")
+            if !searchFocused, store.selection != nil {
+                Button("Delete") { store.send(.menuCommand(VolumesCommands.delete)) }.keyboardShortcut(.delete, modifiers: .command).accessibilityIdentifier("volumes-delete-shortcut")
+            }
+        }
+        .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
     }
 
     // MARK: Dialogs

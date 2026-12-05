@@ -11,9 +11,12 @@ private let cache = Volume(name: "cache", created: epoch, sizeBytes: 1_000_000)
 private let boom = DeskError(.dockerUnreachable, "Docker does not answer")
 
 @MainActor
-private func store(_ state: VolumesFeature.State = VolumesFeature.State(), _ volumes: VolumesClient = VolumesClient(), containers: ContainersClient = ContainersClient(),
+private func store(_ state: VolumesFeature.State = VolumesFeature.State(machine: "default"), _ volumes: VolumesClient = VolumesClient(), containers: ContainersClient = ContainersClient(),
                    navigator: NavigatorClient = NavigatorClient()) -> TestStoreOf<VolumesFeature> {
+    var state = state
+    if state.machine != nil { state.$selectedMachine.withLock { $0 = state.machine } }
     let store = TestStore(initialState: state) { VolumesFeature() } withDependencies: {
+        $0.hostClient = HostClient(openURL: { _ in }, revealInFinder: { _ in }, copy: { _ in })
         $0.volumesClient = volumes
         $0.containersClient = containers
         $0.navigator = navigator
@@ -30,11 +33,11 @@ private func listing(_ list: [Volume]) -> VolumesClient {
 }
 
 private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesFeature.Dialog? = nil) -> VolumesFeature.State {
-    VolumesFeature.State(status: .loaded, volumes: list, selection: selection, dialog: dialog)
+    VolumesFeature.State(machine: "default", status: .loaded, volumes: list, selection: selection, dialog: dialog)
 }
 
 @MainActor @Test func volumes_S01_loadsList() async {
-    let s = store(VolumesFeature.State(), listing([scratch, db]))
+    let s = store(VolumesFeature.State(machine: "default"), listing([scratch, db]))
     await s.send(.onAppear) { $0.status = .loading }
     await s.receive(\.loaded) { $0.status = .loaded; $0.volumes = [db, scratch].sorted(by: VolumesFeature.State.byName).reduce(into: []) { $0.append($1) } }
     #expect(s.state.subtitle == "2 volumes · 416.0 MB" || s.state.subtitle.hasPrefix("2 volumes"))
@@ -42,20 +45,20 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
 }
 
 @Test func volumes_S02_sizeWords() {
-    #expect(VolumesFeature.State(status: .loaded, volumes: [scratch]).subtitle == "1 volume · 4 MB")
-    #expect(VolumesFeature.State(status: .loading).subtitle == "Loading")
-    #expect(VolumesFeature.State(status: .loaded).subtitle == "No volumes")
+    #expect(VolumesFeature.State(machine: "default", status: .loaded, volumes: [scratch]).subtitle == "1 volume · 4 MB")
+    #expect(VolumesFeature.State(machine: "default", status: .loading).subtitle == "Loading")
+    #expect(VolumesFeature.State(machine: "default", status: .loaded).subtitle == "No volumes")
 }
 
 @Test func volumes_S02_rowsSortedWithUsage() {
-    let state = VolumesFeature.State(status: .loaded, volumes: [scratch, db, cache])
+    let state = VolumesFeature.State(machine: "default", status: .loaded, volumes: [scratch, db, cache])
     #expect(state.volumes.map(\.name) == ["cache", "scratch", "shop_db-data"])
     #expect(state.unused.map(\.name) == ["cache", "scratch"])
     #expect(state.unusedBytes == 5_000_000)
 }
 
 @Test func volumes_S03_searchFilters() {
-    var state = VolumesFeature.State(status: .loaded, volumes: [scratch, db, cache])
+    var state = VolumesFeature.State(machine: "default", status: .loaded, volumes: [scratch, db, cache])
     _ = VolumesFeature().reduce(into: &state, action: .queryChanged("SHOP"))
     #expect(state.visible.map(\.name) == ["shop_db-data"])
     _ = VolumesFeature().reduce(into: &state, action: .queryChanged("zzz"))
@@ -65,7 +68,7 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
 }
 
 @MainActor @Test func volumes_S04_emptyState() async {
-    let s = store(VolumesFeature.State(), listing([]))
+    let s = store(VolumesFeature.State(machine: "default"), listing([]))
     await s.send(.onAppear)
     await s.receive(\.loaded) { $0.status = .loaded }
     #expect(s.state.volumes.isEmpty)
@@ -76,7 +79,7 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
 @MainActor @Test func volumes_S05_errorAndRetry() async {
     var client = VolumesClient()
     client.list = { _ in throw boom }
-    let s = store(VolumesFeature.State(), client)
+    let s = store(VolumesFeature.State(machine: "default"), client)
     await s.send(.onAppear)
     await s.receive(\.loadFailed) { $0.status = .failed(boom) }
     s.dependencies.volumesClient = listing([scratch])
@@ -138,7 +141,7 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
 }
 
 @MainActor @Test func volumes_S10_toastClears() async {
-    let s = store(loaded([db]))
+    let s = store(loaded([db], selection: "shop_db-data"))
     await s.send(.copyMountpointTapped) { $0.toast = "Mountpoint copied" }
     await s.receive(\.toastCleared) { $0.toast = nil }
 }
@@ -221,20 +224,28 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
 }
 
 @MainActor @Test func volumes_S17_copyMountpoint() async {
+    // The copy goes through hostClient (a reducer never touches the pasteboard); the menu command sends the same action.
+    let copied = LockIsolated<[String]>([])
     let s = store(loaded([db], selection: "shop_db-data"))
-    await s.send(.copyMountpointTapped) { $0.toast = "Mountpoint copied" }
-    #expect(s.state.selected?.mountpoint == "/var/lib/docker/volumes/shop_db-data/_data")
+    s.dependencies.hostClient = HostClient(openURL: { _ in }, revealInFinder: { _ in }, copy: { text in copied.withValue { $0.append(text) } })
+    await s.send(.menuCommand(VolumesCommands.copyMountpoint)) { _ in }
+    await s.receive(\.copyMountpointTapped) { $0.toast = "Mountpoint copied" }
+    #expect(copied.value == ["/var/lib/docker/volumes/shop_db-data/_data"])
     await s.receive(\.toastCleared)
+    await s.finish()
 }
 
 @MainActor @Test func volumes_S18_showContainer() async {
+    // The name is looked up in the machine's containers and the page opens on that container's id.
     let opened = LockIsolated<[NavigationRequest]>([])
     var containers = ContainersClient()
-    containers.list = { _ in [] }
+    containers.list = { _ in
+        [Container(id: "c0ffee", name: "shop-db-1", image: "postgres:16", state: .running, status: "Up", created: epoch)]
+    }
     let s = store(loaded([db], selection: "shop_db-data"), containers: containers, navigator: NavigatorClient(open: { r in opened.withValue { $0.append(r) } }, requests: { .finished }))
     await s.send(.showContainerTapped("shop-db-1"))
     await s.finish()
-    #expect(opened.value == [NavigationRequest(page: .containers, selection: "shop-db-1")])
+    #expect(opened.value == [NavigationRequest(page: .containers, selection: "c0ffee")])
 }
 
 @MainActor @Test func volumes_S19_machineSwitchReloads() async {
@@ -248,4 +259,21 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     #expect(s.state.volumes.map(\.name) == ["cache"])
     await s.send(.machineChanged(nil))
     await s.finish()
+}
+
+@MainActor @Test func volumes_S19_noMachineShowsTheSharedEmptyState() async {
+    // A cleared machine empties the page (it keeps nothing of the old machine); a stopped one says the same.
+    var stopped = VolumesClient()
+    stopped.list = { _ in throw DeskError(.machineNotRunning, "Machine work is not running") }
+    let s = store(loaded([db], selection: "shop_db-data"), stopped)
+    await s.send(.machineChanged(nil)) { $0.machine = nil; $0.volumes = []; $0.selection = nil; $0.status = .noMachine }
+    #expect(s.state.subtitle == "No machine")
+    await s.send(.machineChanged("work")) { $0.machine = "work"; $0.status = .loading }
+    await s.receive(\.loadFailed) { $0.status = .noMachine }
+    // With no machine selected at all, appearing does not invent one named "default".
+    var state = VolumesFeature.State()
+    state.$selectedMachine.withLock { $0 = nil }
+    let fresh = store(state)
+    await fresh.send(.onAppear) { $0.status = .noMachine }
+    await fresh.finish()
 }

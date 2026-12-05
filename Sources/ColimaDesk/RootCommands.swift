@@ -77,6 +77,8 @@ enum RootCommands {
             case "machines-delete": return selected.map { .machines(.deleteTapped($0)) }
             default: return nil
             }
+        case .images?:
+            return .images(.menuCommand(id))
         case .networks?:
             switch id {
             case "networks.new": return .networks(.newTapped)
