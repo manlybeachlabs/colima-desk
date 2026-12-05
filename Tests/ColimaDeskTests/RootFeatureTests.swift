@@ -127,7 +127,7 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
     }
 
     /// The Settings window is its own window (D-033): its key state, not the shell's page, turns the pane commands on.
-    @Test @MainActor func CASE_SET_17_settingsWindowKeyStateIsKept() async {
+    @Test @MainActor func CASE_SET_21_settingsWindowKeyStateIsKept() async {
         let store = TestStore(initialState: RootFeature.State()) { RootFeature() }
         await store.send(.settingsWindowKeyChanged(true)) { $0.settingsWindowIsKey = true }
         await store.send(.settingsWindowKeyChanged(false)) { $0.settingsWindowIsKey = false }

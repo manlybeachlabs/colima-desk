@@ -33,3 +33,4 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-25 | containers-list-S04 | Row 48 high, tile 28; group rows show the service | P1 | `FixRoundTests.CASE_CTRLIST_25_rowMetricsAndGroupNames` |
 | CASE-CTRLIST-26 | containers-list-S25 | No Containers shortcut is a macOS default chord or a duplicate | P2 | `FixRoundTests.CASE_CTRLIST_26_noReservedChords` |
 | CASE-CTRLIST-27 | containers-list-S01 | Logs surfaces are registered | P2 | `FixRoundTests.CASE_CTRLIST_27_logsSurfacesRegistered` |
+| CASE-CTRLIST-28 | containers-list-S22 | A Docker event stream that ends (the machine stopped under the app) reads the list again after the reconnect wait | P1 | `FixRoundTests.CASE_CTRLIST_28_streamEndReloadsTheList` |

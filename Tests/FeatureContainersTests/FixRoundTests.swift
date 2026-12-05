@@ -82,7 +82,7 @@ extension ContainersListTests {
         /// m2-launch: the machine stops under the app, so the event stream ends; the list is read again after the reconnect wait and
         /// shows what the backend now knows (here the machine is not running), instead of staying on the old rows.
         @Test
-        func CASE_CTRLIST_29_streamEndReloadsTheList() async {
+        func CASE_CTRLIST_28_streamEndReloadsTheList() async {
             let clock = TestClock()
             let lists = LockIsolated(0)
             var client = ContainersClient.quiet
