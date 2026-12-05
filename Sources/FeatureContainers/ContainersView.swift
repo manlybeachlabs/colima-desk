@@ -13,7 +13,7 @@ public struct ContainersView: View {
     @FocusState private var searchFocused: Bool
 
     /// The width of the list column.
-    static let listWidth: CGFloat = 400
+    static let listWidth: CGFloat = 352
 
     public init(store: StoreOf<ContainersFeature>, hovered: String? = nil) {
         self.store = store

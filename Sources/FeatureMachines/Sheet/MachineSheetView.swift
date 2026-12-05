@@ -19,7 +19,7 @@ public struct MachineSheetView: View {
     static let fixedHint = "Fixed when the machine was created."
 
     public var body: some View {
-        SheetSurface(title: store.title, width: 600) {
+        SheetSurface(title: store.title, width: 470) {
             switch store.load {
             case .loading:
                 HStack(spacing: CastleSpace.s) {
