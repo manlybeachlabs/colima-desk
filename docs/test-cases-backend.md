@@ -25,7 +25,7 @@ Folders: DeskBackendTests
 | CASE-BKD-16 | backend-S16 | Pull streams progress into the operation | P0 | `OperationTests.CASE_BKD_16_pullStreamsProgress` |
 | CASE-BKD-17 | backend-S17 | Plain words and hints for common problems | P0 | `ErrorTests.CASE_BKD_17_commonProblems` |
 | CASE-BKD-18 | backend-S18 | Adapter errors come out as DeskError | P0 | `ErrorTests.CASE_BKD_18_adapterErrorsAreWrapped` |
-| CASE-BKD-19 | backend-S19 | Every live client answers over the ports | P0 | `LiveClientTests.CASE_BKD_19_*` (one test per client) |
+| CASE-BKD-19 | backend-S19 | Every live client answers over the ports | P0 | `LiveClientTests.CASE_BKD_19_*` (one test per client), `EngineFactsTests.CASE_BKD_19_*` |
 | CASE-BKD-20 | backend-S10, S11 | Machine lifecycle allows only sensible operations | P1 | `LifecycleTests.CASE_BKD_20_*` |
 | CASE-BKD-21 | backend-S08 | Single flight runs a refresh once per burst | P1 | `LifecycleTests.CASE_BKD_21_singleFlightCoalesces` |
-| CASE-BKD-22 | backend-S01..S19 | Backend against the running fake Colima | P0 | `IntegrationTests.CASE_BKD_22_fakeColimaFlow` (pending: needs the engine adapters and FND-T3 fakes) |
+| CASE-BKD-22 | backend-S01..S19 | Backend against the running fake Colima | P0 | `IntegrationTests.CASE_BKD_22_fakeColimaFlow` (skips unless the FND-T3 fakes are sourced) |
