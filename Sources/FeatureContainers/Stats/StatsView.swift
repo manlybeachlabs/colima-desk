@@ -132,7 +132,7 @@ struct StatsCard: View {
             }
             Text(value).font(.castle(.callout, .medium)).monospacedDigit().foregroundStyle(p.text).lineLimit(1).minimumScaleFactor(0.8)
                 .accessibilityIdentifier("containers-stats-\(id)-value")
-            chart.frame(height: 110).padding(.top, CastleSpace.xs)
+            chart.frame(height: 110).clipped().padding(.top, CastleSpace.xs)
         }
         .padding(CastleSpace.m)
         .frame(maxWidth: .infinity, alignment: .topLeading)
