@@ -1,6 +1,6 @@
 # Test cases: volumes and networks engine
 
-Folders: Sources/DeskEngine/Docker/Volumes, Sources/DeskEngine/Docker/Networks, Tests/DeskEngineTests
+Folders: DeskEngineTests
 
 | Id | Title | Priority | Test name |
 |---|---|---|---|
