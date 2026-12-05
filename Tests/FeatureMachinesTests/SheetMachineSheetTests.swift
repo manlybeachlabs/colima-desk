@@ -242,7 +242,7 @@ private func ready(_ mode: MachineSheetFeature.Mode = .create, config: MachineCo
         }
     }
 
-    @Test func S21b_colimaNamesReserved() async {
+    @Test func S41_colimaNamesReserved() async {
         #expect(MachineFlags.nameProblem("colima", existing: ["default", "work"], isNew: true) == MachineFlags.nameReservedWords)
         #expect(MachineFlags.nameProblem("colima-work", existing: ["default", "work"], isNew: true) == MachineFlags.nameReservedWords)
         #expect(MachineFlags.nameProblem("colimary", existing: ["default"], isNew: true) == nil)
@@ -272,7 +272,7 @@ private func ready(_ mode: MachineSheetFeature.Mode = .create, config: MachineCo
     }
 
     /// virtiofs needs vz: a qemu machine does not offer it and ignores it; on edit the mount type is fixed.
-    @Test func S29b_mountTypeRules() async {
+    @Test func S42_mountTypeRules() async {
         let store = ready()
         await store.send(.vmTypeChanged(.qemu)) { $0.config.vmType = .qemu; $0.config.mountType = .sshfs }
         #expect(!store.state.mountTypes.contains(.virtiofs))
@@ -285,7 +285,7 @@ private func ready(_ mode: MachineSheetFeature.Mode = .create, config: MachineCo
     }
 
     /// Editing a running machine: the sheet says changes apply after a restart and offers Save and Restart, which edits and then restarts.
-    @Test func S35b_runningMachineSaveAndRestart() async {
+    @Test func S43_runningMachineSaveAndRestart() async {
         let log = LockIsolated<[String]>([])
         let store = ready(.edit("default"), config: existing, original: existing) {
             $0.machinesClient.edit = { c in log.withValue { $0.append("edit \(c.name)") } }

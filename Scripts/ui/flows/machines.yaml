@@ -22,10 +22,22 @@ steps:
   - expect: terminal-font-bigger
   - press: machines-tab-info
   - expect: machines-info-state
+  # A stopped machine shows the notice with Start instead of a terminal.
+  - press: machines-row-work
+  - press: machines-tab-terminal
+  - expect: machines-terminal-notrunning
+  - expect: machines-terminal-start
+  - press: machines-tab-info
   - press: machines-delete
   - expect: machines-delete-dialog
   - press: machines-delete-dialog-cancel
   - expect_absent: machines-delete-dialog
+  - expect: machines-row-work
+  # Delete is confirmed: the row goes.
+  - press: machines-delete
+  - expect: machines-delete-dialog
+  - press: machines-delete-dialog-confirm
+  - expect_absent: machines-row-work
   - press: machines-new
   - expect: machines-sheet
   - press: machines-sheet-cancel

@@ -37,22 +37,22 @@ Feature: Terminal view
 
   Scenario: terminal-S07 Reconnect opens a fresh session
     Given an ended terminal
-    When the person presses Reconnect (Command-R)
+    When the person presses the Reconnect button (no key: Command-R refreshes the page, Command-Shift-R restarts)
     Then a new session opens at the last size and the screen starts clean
 
   Scenario: terminal-S08 Larger text
     Given the font size is 13
-    When the person presses "Bigger text" (Command-plus)
+    When the person presses "Bigger text" (Command-Option-plus)
     Then the font size is 14 and the grid is recalculated
 
   Scenario: terminal-S09 Smaller text stops at the limit
     Given the font size is 9
-    When the person presses "Smaller text" (Command-minus)
+    When the person presses "Smaller text" (Command-Option-minus)
     Then the font size stays 9 and the button is dimmed
 
   Scenario: terminal-S10 Actual size
     Given the font size is 18
-    When the person presses "Actual size" (Command-0)
+    When the person presses "Actual size" (Command-Option-0)
     Then the font size is 13
 
   Scenario: terminal-S11 Light theme
@@ -79,7 +79,7 @@ Feature: Terminal view
 
   Scenario: terminal-S16 Clear
     Given a screen full of output
-    When the person presses Clear (Command-K)
+    When the person presses Clear (Command-Option-K)
     Then the screen and scrollback are empty and the prompt is requested again
 
   Scenario: terminal-S17 Leaving closes the session

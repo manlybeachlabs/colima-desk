@@ -20,9 +20,12 @@ Folders: Sources/FeatureMachines/List Sources/FeatureMachines/Detail Tests/Featu
 | CASE-MCH-12 | Cancel delete | P1 | `MachinesListTests.CASE_MCH_12_S12_cancelDelete` |
 | CASE-MCH-13 | Failed action shows error | P0 | `MachinesListTests.CASE_MCH_13_S13_failedAction` |
 | CASE-MCH-14 | Info loads config, usage and sockets | P0 | `MachinesDetailTests.CASE_MCH_14_S14_infoLoads` |
-| CASE-MCH-15 | Terminal opens a session | P0 | `MachinesDetailTests.CASE_MCH_15_S15_terminalOpens` |
+| CASE-MCH-15 | Terminal opens a session (the opener the reducer keeps feeds a TerminalModel) | P0 | `MachinesDetailTests.CASE_MCH_15_S15_terminalOpens` |
 | CASE-MCH-16 | Terminal input, output and end | P1 | `MachinesDetailTests.CASE_MCH_16_S16_terminalInputAndEnd` |
 | CASE-MCH-17 | Terminal of a stopped machine | P1 | `MachinesDetailTests.CASE_MCH_17_S17_terminalStopped` |
 | CASE-MCH-18 | New Machine and Edit ask for the sheet | P0 | `MachinesListTests.CASE_MCH_18_S18_sheetRequests` |
 | CASE-MCH-19 | Many rows, long names and Show Containers | P2 | `MachinesListTests.CASE_MCH_19_S19_manyRowsAndJump` |
 | CASE-MCH-20 | Operation updates change rows (fake world, end to end) | P1 | `MachinesListTests.CASE_MCH_20_S20_operationsOnFakeWorld` |
+| CASE-MCH-21 | The terminal's opener comes from the ExecClient dependency | P1 | `MachinesDetailTests.CASE_MCH_21_S15_openerIsDependency` |
+| CASE-MCH-22 | Leaving the page ends the operations stream | P1 | `MachinesListTests.CASE_MCH_22_S20_leavingStopsUpdates` |
+| CASE-MCH-23 | Arrow keys move the selection | P1 | `MachinesListTests.CASE_MCH_23_S06_keyboardSelection` |

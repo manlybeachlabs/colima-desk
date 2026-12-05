@@ -19,6 +19,12 @@ Feature: New and Edit Machine sheet
     When I type "work-2"
     Then the message goes away and Create is available
 
+  @machines-sheet-S41
+  Scenario: Names Colima reserves are refused
+    When I type "colima" or "colima-work"
+    Then the name shows "This name is reserved by Colima." and Create is dimmed
+    And a name is also taken when Colima's short name matches an existing machine ("colima-work" and "work")
+
   @machines-sheet-S22
   Scenario: A name is unique
     Given a machine called "default" exists
@@ -69,6 +75,7 @@ Feature: New and Edit Machine sheet
   Scenario: The mount type follows the VM type
     When I pick qemu while the mount type is virtiofs
     Then the mount type becomes sshfs
+    And the mount type menu of a qemu machine offers sshfs and 9p only (virtiofs needs vz)
 
   @machines-sheet-S30
   Scenario: The active Docker context is opt in
@@ -78,7 +85,7 @@ Feature: New and Edit Machine sheet
   @machines-sheet-S31
   Scenario: Fields that cannot change are read-only on edit
     When I edit a machine
-    Then the name, runtime, VM type and architecture are shown as text with the hint "Fixed when the machine was created."
+    Then the name, runtime, VM type, architecture and mount type are shown as text with the hint "Fixed when the machine was created."
 
   @machines-sheet-S32
   Scenario: The summary shows the colima start command for a new machine
@@ -122,4 +129,18 @@ Feature: New and Edit Machine sheet
   Scenario: A small Mac brings the defaults down
     Given the Mac has 1 CPU and 1 GB of memory
     Then the defaults are 1 CPU and 1 GB
+
+  @machines-sheet-S43
+  Scenario: Editing a running machine says changes apply after a restart
+    Given the machine runs
+    When I change CPUs
+    Then the foot says "<name> is running. Changes apply after a restart." and offers Save and Save and Restart
+    When I press Save and Restart
+    Then the change is saved and the machine is restarted
+
+  @machines-sheet-S40
+  Scenario: Cancel does not interrupt a running Create or Save
+    Given Create is running
+    Then Cancel and Escape are off and the sheet cannot be dismissed
+    And the client call is never cancelled (a cancelled `colima start` leaves a half-made machine)
 ```

@@ -16,5 +16,18 @@ steps:
   - expect_absent: machines-sheet-kubernetes-version
   - press: machines-sheet-activate
   - expect: machines-sheet-summary
+  - expect_value: {id: machines-sheet-summary, contains: "--cpus 3"}
+  - expect_value: {id: machines-sheet-summary, contains: "--activate"}
   - press: machines-sheet-save
   - expect_absent: machines-sheet
+  - expect: machines-row-work-2
+  # Edit round trip: the name is fixed, a change shows in the command, Save closes the sheet.
+  - press: machines-row-work-2
+  - press: machines-edit
+  - expect: machines-sheet
+  - expect_value: {id: machines-sheet-summary, value: "No changes yet."}
+  - set: {id: machines-sheet-cpus-slider, value: 2}
+  - expect_value: {id: machines-sheet-summary, contains: "--cpus 2"}
+  - press: machines-sheet-save
+  - expect_absent: machines-sheet
+  - expect: machines-row-work-2
