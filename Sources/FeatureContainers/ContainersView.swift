@@ -145,7 +145,7 @@ public struct ContainersView: View {
                 }
                 ForEach(content.projects) { project in
                     let open = !store.collapsed.contains(project.name)
-                    GroupRowView(project: project, open: open, selected: store.selection == .group(project.name), forceHover: hovered == project.name) { store.send($0) }
+                    GroupRowView(project: store.state.project(project.name) ?? project, open: open, selected: store.selection == .group(project.name), forceHover: hovered == project.name) { store.send($0) }
                     if open {
                         ForEach(project.containers) { container in
                             row(container).padding(.leading, CastleSpace.l)

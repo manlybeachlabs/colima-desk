@@ -58,6 +58,7 @@ struct RowActionButton: View {
 /// One container row: image tile, name, image:tag (or what it is doing), state dot; on hover or when selected: open port, start or stop, delete.
 struct ContainerRowView: View {
     @Environment(\.palette) private var p
+    @Environment(\.isStaticRender) private var isStatic
     let container: Container
     let selected: Bool
     let busy: ContainerAction?
@@ -100,7 +101,12 @@ struct ContainerRowView: View {
                 RowActionButton(title: "Delete", symbol: "trash", id: "\(slug)-delete", selected: selected, destructive: true) { send(.deleteTapped(.container(container.id))) }
             }
             if busy != nil {
-                ProgressView().controlSize(.small).accessibilityLabel("Busy")
+                Group {
+                    // ProgressView does not draw in an offscreen render.
+                    if isStatic { Image(systemName: "ellipsis").font(.castle(.body, .semibold)).foregroundStyle(selected ? Color.white : p.text2) }
+                    else { ProgressView().controlSize(.small) }
+                }
+                .accessibilityLabel("Busy")
             }
             Group {
                 if selected { Circle().fill(Color.white).frame(width: 8, height: 8) } else { StatusDot(ContainersListModel.tone(container)) }

@@ -12,7 +12,7 @@ public enum ContainersSurfaces {
         surface("list") { _ in },
         surface("hover", hovered: ContainersSamples.busy[6].id) { _ in },
         surface("group-hover", hovered: "blog") { _ in },
-        surface("selected") { state in select(ContainersSamples.busy[2], &state) },
+        surface("selected") { state in select(ContainersSamples.busy[7], &state) },
         surface("group-selected") { state in
             state.selection = .group("shop")
             if let project = state.project("shop") { state.detail = DetailFeature.State(machine: "default", target: .group(project)) }
@@ -22,8 +22,8 @@ public enum ContainersSurfaces {
         surface("search-none") { state in state.search = "zzz" },
         surface("running") { state in state.filter = .running },
         surface("busy-row") { state in
-            select(ContainersSamples.busy[0], &state)
-            state.busy[ContainersSamples.busy[0].id] = .stop
+            select(ContainersSamples.busy[6], &state)
+            state.busy[ContainersSamples.busy[6].id] = .stop
         },
         surface("delete-confirm") { state in
             select(ContainersSamples.busy[0], &state)
