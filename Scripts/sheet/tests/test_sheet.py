@@ -48,6 +48,14 @@ class Sheet(unittest.TestCase):
         png(self.snaps / "volumes" / "empty-light-64x40.png", 64, 40, lambda x, y: (255, 255, 255, 255))
         self.assertEqual(build.build(self.snaps, self.out), 1)
 
+    def test_loading_only_surface_fails(self):
+        """m3-rev-2-01: a surface whose picture equals the page's loading picture shows nothing of its page."""
+        png(self.snaps / "containers.loading" / "busy-20-dark-64x40.png", 64, 40, busy)
+        png(self.snaps / "containers.list" / "busy-20-dark-64x40.png", 64, 40, busy)
+        self.assertEqual(build.build(self.snaps, self.out), 1)
+        png(self.snaps / "containers.list" / "busy-20-dark-64x40.png", 64, 40, lambda x, y: ((x * 3) % 256, (y * 5) % 256, (x * y) % 256, 255))
+        self.assertEqual(build.build(self.snaps, self.out), 0)
+
     def test_no_snapshots_fails(self):
         self.assertEqual(build.build(self.snaps, self.out), 1)
 

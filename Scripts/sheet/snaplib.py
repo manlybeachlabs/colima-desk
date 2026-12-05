@@ -1,4 +1,5 @@
 """Shared by build.py and the tests: the snapshot folder layout and the blank-picture check (Scripts/sheet/pngstat.swift)."""
+import hashlib
 import json
 import pathlib
 import re
@@ -44,3 +45,22 @@ def blanks(entries):
     """The entries whose picture is blank or unreadable."""
     result = stats([e["path"] for e in entries])
     return [e for e, s in zip(entries, result) if s.get("blank")]
+
+
+def loading_only(entries):
+    """The entries whose picture is byte-identical to the `<page>.loading` surface of the same scenario, appearance and size
+    (a surface that never left the loading state shows nothing of its page). Only pages that have a `.loading` surface are checked."""
+    def digest(path):
+        return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+    loading = {}
+    for e in entries:
+        page, _, name = e["surface"].rpartition(".")
+        if name == "loading" and page:
+            loading[(page, e["scenario"], e["appearance"], e["width"], e["height"])] = digest(e["path"])
+    result = []
+    for e in entries:
+        page, _, name = e["surface"].rpartition(".")
+        key = (page, e["scenario"], e["appearance"], e["width"], e["height"])
+        if name != "loading" and key in loading and digest(e["path"]) == loading[key]:
+            result.append(e)
+    return result

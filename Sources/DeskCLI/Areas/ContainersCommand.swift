@@ -272,7 +272,7 @@ enum ContainerOps {
             if let signal, action == .kill {
                 let members = try await client.list(machine).filter { $0.composeProject == project && $0.state.isRunning }
                 for member in members {
-                    do { try await client.killSignal(machine, member.id, signal); results.append(ProjectMemberResult(id: member.id, name: member.name, action: "kill", outcome: .done)) }
+                    do { try await client.killSignal(machine, member.id, signal); results.append(ProjectMemberResult(id: member.id, name: member.name, action: "kill", outcome: .done, performed: sentPerformed(signal))) }
                     catch { results.append(ProjectMemberResult(id: member.id, name: member.name, action: "kill", outcome: .failed, error: DeskError.wrap(error))) }
                 }
             } else if let action {
@@ -283,17 +283,18 @@ enum ContainerOps {
         }
         for id in ids {
             let name = action?.rawValue ?? "remove"
+            var performed: String?
             do {
                 switch action {
                 case .start: try await client.start(machine, id)
                 case .stop: try await client.stop(machine, id)
                 case .restart: try await client.restart(machine, id)
-                case .kill: if let signal { try await client.killSignal(machine, id, signal) } else { try await client.kill(machine, id) }
+                case .kill: if let signal { try await client.killSignal(machine, id, signal); performed = sentPerformed(signal) } else { try await client.kill(machine, id) }
                 case .pause: try await client.pause(machine, id)
                 case .unpause: try await client.unpause(machine, id)
                 case nil: try await client.remove(machine, id, force)
                 }
-                results.append(ProjectMemberResult(id: id, name: id, action: name, outcome: .done))
+                results.append(ProjectMemberResult(id: id, name: id, action: name, outcome: .done, performed: performed))
             } catch {
                 results.append(ProjectMemberResult(id: id, name: id, action: name, outcome: .failed, error: DeskError.wrap(error)))
             }
@@ -303,10 +304,16 @@ enum ContainerOps {
         return results
     }
 
+    /// What a signal other than KILL did: it was sent (the container may keep running), not "killed". nil for KILL.
+    static func sentPerformed(_ signal: String) -> String? {
+        signal == "SIGKILL" || signal == "9" ? nil : "sent \(signal.allSatisfy(\.isNumber) ? "signal " : "")\(signal)"
+    }
+
     static func text(_ results: [ProjectMemberResult]) -> String {
         results.map { result in
             switch result.outcome {
             case .done:
+                if let performed = result.performed, performed.hasPrefix("sent ") { return "\(performed) to \(result.name)" }
                 return "\(past(result.performed ?? result.action)) \(result.name)"
             case .skipped:
                 return "skipped \(result.name) (already \(state(result.action)))"

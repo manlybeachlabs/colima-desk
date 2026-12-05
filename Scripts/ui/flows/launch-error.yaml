@@ -2,7 +2,7 @@
 name: launch-error
 scenario: error
 steps:
-  - expect: containers-no-machine
+  - expect: containers-machines-error
   - press: sidebar-machines
   - expect: machines-error
   - expect: machines-error-details

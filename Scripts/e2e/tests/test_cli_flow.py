@@ -33,6 +33,10 @@ class CliFlow(unittest.TestCase):
         self.assertIn("not JSON", cli_flow.check_step({"expect_json": {"": 1}}, 0, "oops", "")[0])
         self.assertIn("exit 1", cli_flow.check_step({}, 1, out, "")[0])
 
+    def test_stdout_count(self):
+        self.assertEqual(cli_flow.check_step({"expect_stdout_count": {"bin": 1}}, 0, "bin\nsh\n", ""), [])
+        self.assertIn("expected 1", cli_flow.check_step({"expect_stdout_count": {"bin\n": 1}}, 0, "bin\nbin\n", "")[0])
+
     def test_missing_binary_is_not_a_pass(self):
         with tempfile.TemporaryDirectory() as logs:
             self.assertEqual(cli_flow.main(["good", "--cdesk", "/nonexistent", "--flows", str(HERE / "flows"), "--log-dir", logs]), 3)

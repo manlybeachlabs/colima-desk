@@ -11,7 +11,7 @@ Folders: none (FeatureContainersTests is already covered by docs/test-cases-cont
 | containers-stats-files-S42 | Window keeps two minutes | P0 | `StatsFeatureTests.S42_windowKeepsTwoMinutes` |
 | containers-stats-files-S43 | Speeds from totals, never negative | P0 | `StatsFeatureTests.S43_ratesFromTotals` |
 | containers-stats-files-S44 | Group sums its members | P0 | `StatsFeatureTests.S44_groupSumsMembers` |
-| containers-stats-files-S45 | Stopped container has no stream | P1 | `StatsFeatureTests.S45_notRunning` |
+| containers-stats-files-S45 | Stopped container has no stream | P1 | `StatsFeatureTests.S45_notRunning`, `DetailThroughListTests.S45_notRunningThroughTheList` (from the list, a stopped container) |
 | containers-stats-files-S46 | Error and Try Again | P1 | `StatsFeatureTests.S46_errorAndRetry` |
 | containers-stats-files-S47 | Pause and resume | P1 | `StatsFeatureTests.S47_pauseResume` |
 | containers-stats-files-S48 | Leaving stops the stream | P1 | `StatsFeatureTests.S48_leavingStops` |

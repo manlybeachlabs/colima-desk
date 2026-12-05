@@ -42,6 +42,21 @@ import Testing
         #expect(e.post("/v1.47/containers/\(stopped)/pause").status == 409)
     }
 
+    /// m3-rev-2-10: a signal that does not end a process (HUP) leaves the container running; KILL, TERM, INT and QUIT end it.
+    @Test func killSignalsOnlyEndTheContainerWhenTheyEndAProcess() throws {
+        let e = try TestEngine(.busy20)
+        let id = (e.world.containers.first { $0.name == "shop-web-1" })!.id
+        #expect(e.post("/v1.47/containers/\(id)/kill?signal=SIGHUP").status == 204)
+        #expect(e.world.container(id)?.state == "running")
+        #expect(e.post("/v1.47/containers/\(id)/kill?signal=1").status == 204)
+        #expect(e.world.container(id)?.state == "running")
+        #expect(e.post("/v1.47/containers/\(id)/kill?signal=SIGTERM").status == 204)
+        #expect(e.world.container(id)?.state == "exited")
+        #expect(e.post("/v1.47/containers/\(id)/start").status == 204)
+        #expect(e.post("/v1.47/containers/\(id)/kill?signal=INT").status == 204)
+        #expect(e.world.container(id)?.state == "exited")
+    }
+
     /// b-rev-2-07: the engine lists newest first and Compose creates dependencies first, so the list shows web before db.
     @Test func listIsNewestFirstAndShopMembersDifferInCreationTime() throws {
         let e = try TestEngine(.busy20)

@@ -28,15 +28,21 @@ public struct DetailFeature: Sendable {
         public var logs: LogsFeature.State?
         public var files: FilesFeature.State?
 
-        public init(machine: String, target: InfoFeature.Target, tab: Tab = .info) {
+        /// `container` is the list row of the target: its name titles the tabs (Stats title, saved log name) and its state decides
+        /// whether Stats asks for readings.
+        public init(machine: String, target: InfoFeature.Target, tab: Tab = .info, container: Container? = nil) {
             self.info = InfoFeature.State(machine: machine, target: target)
             if case .container(let id) = target {
-                stats = StatsFeature.State(machine: machine, containerID: id)
-                logs = LogsFeature.State(machine: machine, containerID: id)
-                files = FilesFeature.State(machine: machine, containerID: id)
+                stats = StatsFeature.State(machine: machine, containerID: id, name: container?.name)
+                logs = LogsFeature.State(machine: machine, containerID: id, containerName: container?.name)
+                files = FilesFeature.State(machine: machine, containerID: id, name: container?.name)
+                if let container { stats?.isRunning = Self.streamsReadings(container) }
                 self.tab = tab
             }
         }
+
+        /// A running or paused container answers readings; a stopped one does not.
+        static func streamsReadings(_ container: Container) -> Bool { container.state.isRunning || container.state == .paused }
 
         /// The tabs the bar shows.
         public var tabs: [Tab] {
@@ -54,6 +60,8 @@ public struct DetailFeature: Sendable {
         case terminalRetryTapped
         case delegate(Delegate)
         case files(FilesFeature.Action)
+        /// The list reload brought the container's current row: Stats follows its state.
+        case containerReloaded(Container)
     }
 
     public enum Delegate: Equatable, Sendable { case refreshList }
@@ -69,6 +77,12 @@ public struct DetailFeature: Sendable {
                 return .none
             case .terminalRetryTapped:
                 return .send(.delegate(.refreshList))
+            case .containerReloaded(let container):
+                let running = State.streamsReadings(container)
+                let was = state.stats?.isRunning ?? running
+                guard state.stats != nil else { return .none }
+                if running, !was, state.tab == .stats { return .merge(.send(.stats(.runningChanged(true))), .send(.stats(.onAppear))) }
+                return .send(.stats(.runningChanged(running)))
             case .info, .stats, .logs, .files, .delegate:
                 return .none
             }

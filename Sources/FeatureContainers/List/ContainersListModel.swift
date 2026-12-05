@@ -166,6 +166,26 @@ public enum ContainersListModel {
         }
     }
 
+    /// A button on a container row.
+    public struct RowAction: Hashable, Sendable {
+        public var action: ContainerAction
+        public var title: String
+        public var symbol: String
+        /// The end of its accessibility id: `containers-row-<name>-<suffix>`.
+        public var suffix: String
+    }
+
+    /// The state buttons of a row: Stop on a running container, Start on a stopped one, and on a paused one Resume (the engine refuses Start
+    /// on it) with Stop. Pause is in the context menu and the Container menu.
+    public static func rowActions(_ container: Container) -> [RowAction] {
+        let stop = RowAction(action: .stop, title: "Stop", symbol: "stop.fill", suffix: "stop")
+        switch container.state {
+        case .paused: return [RowAction(action: .unpause, title: "Resume", symbol: "play.fill", suffix: "resume"), stop]
+        case .running, .restarting: return [stop]
+        default: return [RowAction(action: .start, title: "Start", symbol: "play.fill", suffix: "start")]
+        }
+    }
+
     /// Progress words for a busy row ("Stopping").
     public static func progressText(_ action: ContainerAction) -> String {
         switch action {

@@ -15,6 +15,8 @@ public struct ContainersFeature: Sendable {
         /// The machine the list was last asked for: the page can be hidden while the selected machine changes or stops.
         public var loadedMachine: String?
         public var error: DeskError?
+        /// With no machine chosen: why there is none (Colima is not installed, or `colima list` fails). nil when the list answered.
+        public var machinesError: DeskError?
         public var search = ""
         public var isSearchFocused = false
         public var filter: ContainersFilter = .all
@@ -78,16 +80,19 @@ public struct ContainersFeature: Sendable {
         case eventsStopped
         case eventReceived
         case eventsReloadDue
+        /// With no machine chosen the page asks Colima why: nil when the machine list answered, else the reason.
+        case machinesChecked(DeskError?)
     }
 
     @Dependency(\.containersClient) var containersClient
+    @Dependency(\.machinesClient) var machinesClient
     @Dependency(\.hostClient) var host
     @Dependency(\.continuousClock) var clock
     @Dependency(\.navigator) var navigator
 
     public init() {}
 
-    private enum CancelID: Hashable { case load, toast, events, eventsReload }
+    private enum CancelID: Hashable { case load, toast, events, eventsReload, machinesCheck }
 
     /// Quiet time after the last event before the list reloads.
     static let eventsCoalesce = Duration.milliseconds(400)
@@ -140,6 +145,10 @@ public struct ContainersFeature: Sendable {
                     await send(.eventsReloadDue)
                 }
                 .cancellable(id: CancelID.eventsReload, cancelInFlight: true)
+
+            case .machinesChecked(let error):
+                state.machinesError = state.machine == nil ? error : nil
+                return .none
 
             case .eventsReloadDue:
                 guard state.hasLoaded, state.machine != nil else { return .none }
@@ -203,7 +212,7 @@ public struct ContainersFeature: Sendable {
 
             case .groupAction(let name, let action):
                 guard let project = state.project(name), let machine = state.machine else { return .none }
-                let ids = project.containers.filter { action == .start ? !$0.state.isRunning : action == .stop ? $0.state.isRunning : true }.map(\.id)
+                let ids = project.containers.filter { action == .start ? !$0.state.isRunning : action == .stop ? ($0.state.isRunning || $0.state == .paused) : true }.map(\.id)
                 guard !ids.isEmpty else { return .none }
                 for id in ids { state.busy[id] = action }
                 // One call for the whole group: the backend orders the members (dependencies first) and answers per member.
@@ -227,7 +236,7 @@ public struct ContainersFeature: Sendable {
 
             case .actionFailed(let ids, let error):
                 for id in ids { state.busy[id] = nil }
-                return .merge(showToast(error.message, &state), load(&state))
+                return .merge(showToast([error.message, error.recovery].compactMap { $0 }.joined(separator: ". "), &state), load(&state))
 
             case .deleteTapped(let selection):
                 state.deleteTarget = deleteTarget(selection, state)
@@ -311,6 +320,12 @@ public struct ContainersFeature: Sendable {
                     case .group(let name): return .send(.groupAction(name, action))
                     case nil: return .none
                     }
+                case ContainersCommands.pause, ContainersCommands.unpause:
+                    // Pause acts on a running container, Resume on a paused one; anything else (a group, another state) does nothing.
+                    guard case .container(let cid) = state.selection, let container = state.container(cid) else { return .none }
+                    if id == ContainersCommands.pause, container.state == .running { return .send(.containerAction(id: cid, .pause)) }
+                    if id == ContainersCommands.unpause, container.state == .paused { return .send(.containerAction(id: cid, .unpause)) }
+                    return .none
                 default:
                     // The Logs tab's menu items (LogsCommands) act on the open Logs tab.
                     guard state.detail?.tab == .logs, state.detail?.logs != nil else { return .none }
@@ -336,7 +351,7 @@ public struct ContainersFeature: Sendable {
                 switch selection {
                 case .container(let id):
                     guard state.container(id) != nil else { return .none }
-                    state.detail = DetailFeature.State(machine: machine, target: .container(id), tab: tab)
+                    state.detail = DetailFeature.State(machine: machine, target: .container(id), tab: tab, container: state.container(id))
                     // The tab view stays on screen when only the container changes, so it does not appear again: start the kept tab here.
                     let kept: Effect<Action> = switch tab {
                     case .stats: .send(.detail(.stats(.onAppear)))
@@ -363,8 +378,14 @@ public struct ContainersFeature: Sendable {
     private func load(_ state: inout State) -> Effect<Action> {
         guard let machine = state.machine else {
             state.isLoading = false
-            return .none
+            // No machine: ask Colima why, so the page says what `cdesk` says (Colima missing, Colima failing) and Try Again re-asks.
+            return .run { [machinesClient] send in
+                do { _ = try await machinesClient.list(); await send(.machinesChecked(nil)) }
+                catch { await send(.machinesChecked(.wrap(error))) }
+            }
+            .cancellable(id: CancelID.machinesCheck, cancelInFlight: true)
         }
+        state.machinesError = nil
         state.isLoading = true
         state.loadedMachine = machine
         return .run { [containersClient] send in
@@ -403,7 +424,8 @@ public struct ContainersFeature: Sendable {
                 state.detail = nil
                 return .none
             }
-            return state.detail == nil ? .none : .send(.detail(.info(.reload)))
+            guard state.detail != nil, let container = state.container(id) else { return .none }
+            return .merge(.send(.detail(.info(.reload))), .send(.detail(.containerReloaded(container))))
         case .group(let name):
             guard let project = state.project(name) else {
                 state.selection = nil

@@ -25,3 +25,5 @@ Test names start with the case id (`S01_...`). Golden files: `Tests/DeskEngineTe
 | containers-engine-S19 | CLI logs and exec | P1 | `DockerCLITests.S19_*`, flow |
 | containers-engine-S20 | containers, stats and files default `--machine` to the first running machine | P1 | `ContainersCommandTests.S20_*`, flow `containers-engine` |
 | containers-engine-S21 | `containers kill --signal` | P1 | `ContainersCommandTests.S21_*`, flow `containers-engine` |
+| containers-engine-S22 | A signal that is not KILL is sent, not "killed"; HUP leaves the container running | P1 | `EngineGoldenTests.killSignalsOnlyEndTheContainerWhenTheyEndAProcess`, flow `containers-engine` |
+| containers-engine-S23 | A folder listing shows each entry once | P2 | `EngineStreamTests.archiveOfTheRootListsEachLinkOnce`, flow `stats-files-engine` |

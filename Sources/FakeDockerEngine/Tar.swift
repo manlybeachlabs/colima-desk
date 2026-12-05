@@ -132,9 +132,6 @@ enum FakeTree {
         for (l, target) in links.sorted(by: { $0.key < $1.key }) where l.hasPrefix(prefix) {
             out.append(FakeTar.Entry(path: (base.isEmpty ? "" : base + "/") + l.dropFirst(prefix.count), isDirectory: false, content: [], mode: 0o777, mtime: mtime, linkName: target))
         }
-        for (l, target) in links.sorted(by: { $0.key < $1.key }) where l.hasPrefix(prefix) {
-            out.append(FakeTar.Entry(path: (base.isEmpty ? "" : base + "/") + l.dropFirst(prefix.count), isDirectory: false, content: [], mode: 0o777, mtime: mtime, linkName: target))
-        }
         return out
     }
 }

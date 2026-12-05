@@ -82,4 +82,11 @@ Feature: cdesk containers
 
   Scenario: containers-engine-S19 logs and exec
     Then logs prints lines (--follow, --tail, --timestamps), and exec runs a command and exits with its code
+
+  Scenario: containers-engine-S22 A signal that is not KILL
+    When `cdesk containers kill --signal HUP shop-web-1` runs
+    Then it prints `sent SIGHUP to shop-web-1` (not "killed"), and the container keeps running unless the signal ends it (KILL, TERM, INT, QUIT)
+
+  Scenario: containers-engine-S23 A folder listing shows each entry once
+    Then `cdesk files ls <container> /` lists a symbolic link such as `bin` once, in the table and in the JSON
 ```

@@ -43,6 +43,13 @@ steps:
   - expect: containers-row-shop-web-1-start
   - press: containers-row-shop-web-1-start
   - expect: containers-row-shop-web-1-stop
+  # A paused container offers Resume and Stop, never Start (m3-rev-2-02); Resume brings it back.
+  - expect: containers-row-metrics-proxy-1-resume
+  - expect: containers-row-metrics-proxy-1-stop
+  - expect_absent: containers-row-metrics-proxy-1-start
+  - press: containers-row-metrics-proxy-1-resume
+  - expect: containers-row-metrics-proxy-1-stop
+  - expect_absent: containers-row-metrics-proxy-1-resume
   # Delete asks first; Cancel keeps the container.
   - press: containers-row-shop-web-1-delete
   - expect: containers-delete-confirm

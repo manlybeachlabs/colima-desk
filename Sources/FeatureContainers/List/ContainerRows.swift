@@ -102,10 +102,10 @@ struct ContainerRowView: View {
                 if url != nil {
                     RowActionButton(title: "Open Port", symbol: "link", id: "\(slug)-open", selected: selected) { send(.openPortTapped(container.id)) }
                 }
-                if container.state.isRunning {
-                    RowActionButton(title: "Stop", symbol: "stop.fill", id: "\(slug)-stop", selected: selected) { send(.containerAction(id: container.id, .stop)) }
-                } else {
-                    RowActionButton(title: "Start", symbol: "play.fill", id: "\(slug)-start", selected: selected) { send(.containerAction(id: container.id, .start)) }
+                ForEach(ContainersListModel.rowActions(container), id: \.self) { action in
+                    RowActionButton(title: action.title, symbol: action.symbol, id: "\(slug)-\(action.suffix)", selected: selected) {
+                        send(.containerAction(id: container.id, action.action))
+                    }
                 }
                 RowActionButton(title: "Delete", symbol: "trash", id: "\(slug)-delete", selected: selected, destructive: true) { send(.deleteTapped(.container(container.id))) }
             }
@@ -133,8 +133,13 @@ struct ContainerMenu: View {
     let container: Container
     let send: (ContainersFeature.Action) -> Void
     var body: some View {
-        Button("Start") { send(.containerAction(id: container.id, .start)) }.disabled(container.state.isRunning)
-        Button("Stop") { send(.containerAction(id: container.id, .stop)) }.disabled(!container.state.isRunning)
+        Button("Start") { send(.containerAction(id: container.id, .start)) }.disabled(container.state.isRunning || container.state == .paused)
+        Button("Stop") { send(.containerAction(id: container.id, .stop)) }.disabled(!container.state.isRunning && container.state != .paused)
+        if container.state == .paused {
+            Button("Resume") { send(.containerAction(id: container.id, .unpause)) }
+        } else {
+            Button("Pause") { send(.containerAction(id: container.id, .pause)) }.disabled(container.state != .running)
+        }
         Button("Restart") { send(.containerAction(id: container.id, .restart)) }
         Divider()
         Button("Open Port") { send(.openPortTapped(container.id)) }.disabled(ContainersListModel.portURL(container) == nil)

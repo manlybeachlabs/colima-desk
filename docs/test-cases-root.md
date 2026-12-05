@@ -17,3 +17,5 @@ Test names start with the case id (`CASE_ROOT_<nn>_`). The root composes the she
 | CASE-ROOT-09 | containers-list-S23 | The Logs, Files and Stats menu items are on only while their tab shows (Containers 12) | P2 | `CASE_ROOT_09_containersTabItemsFollowTheTab` |
 | CASE-ROOT-20 | m3-rev-4-01 | A fake or private run (DESK_NO_DEFAULT_COLIMA, COLIMA_HOME under /tmp/dk-, DESK_SETTINGS_SUITE) does not save window restoration to the account | P0 | `CASE_ROOT_20_privateRunsKeepWindowsOffTheAccount` |
 | CASE-ROOT-21 | menubar-S17 | A stop that fails keeps the question open with the sentence; Quit Anyway ends the app | P0 | `CASE_ROOT_21_quitStaysWhenAStopFails` |
+| CASE-ROOT-10 | containers-list-S25 | Every keyed command has its key on its page (no two share a chord) | P1 | `CASE_ROOT_10_everyKeyedCommandHasItsKeyOnItsPage` |
+| CASE-ROOT-11 | containers-list-S25 | The shell's chords are unique; Toggle Sidebar stays on Option-Command-S | P2 | `CASE_ROOT_11_shellChordsAreUnique` |
