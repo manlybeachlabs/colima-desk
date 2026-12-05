@@ -54,6 +54,20 @@ public final class FakeWorld: @unchecked Sendable {
 
     func signal() { cond.broadcast() }
 
+    /// A big engine for the smoke of long lists (FAKE_DOCKER_BULK): `volumes` extra named volumes (bulk-vol-1…) and `networks` extra networks (bulk-net-1…).
+    public func addBulk(volumes count: Int, networks networkCount: Int) {
+        locked {
+            let made = now()
+            for i in 1...max(count, 1) where count > 0 {
+                volumes.append(FakeVolume(name: "bulk-vol-\(i)", created: made, labels: [:], size: Int64(i) * 4096))
+            }
+            for i in 1...max(networkCount, 1) where networkCount > 0 {
+                networks.append(FakeNetwork(id: String(format: "%064x", 0xB01C000 + i), name: "bulk-net-\(i)", driver: "bridge", created: made,
+                                            subnet: "10.\(100 + i / 250).\(i % 250).0/24", gateway: "10.\(100 + i / 250).\(i % 250).1"))
+            }
+        }
+    }
+
     public func stopStreams() {
         cond.lock(); shutdown = true; cond.broadcast(); cond.unlock()
     }

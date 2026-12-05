@@ -4,6 +4,11 @@ scenario: busy-20
 steps:
   - run: [--json, images, ls]
     expect_json: {"ok": true, "data[0].tags[0]": "alpine:3.20", "data[11].tags": []}
+  # D-029: Docker Hub search and tags come from the env's canned catalogue (DESK_FAKE_HUB), never the real Hub
+  - run: [images, search, postgr]
+    expect_stdout_contains: [postgres, bitnami/postgresql]
+  - run: [images, tags, postgres]
+    expect_stdout_contains: [latest, "linux/amd64"]
   - run: [--json, images, pull, "alpine:3.19"]
     expect_json: {"ok": true, "data[-1].status": "Status: Downloaded newer image for alpine:3.19"}
   - run: [--json, images, pull, "owner/doesnotexist:1"]

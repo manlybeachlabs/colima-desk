@@ -8,6 +8,10 @@ steps:
   - expect: page-images
   - menu: "File>Pull Image…"
   - expect: images-pull-sheet
+  # D-029: the sheet's Docker Hub search is the env's canned catalogue (DESK_FAKE_HUB=canned), never the real Hub
+  - set: {id: images-pull-reference-field, value: "postgr"}
+  - expect: images-pull-result-0
+  - expect_value: {id: images-pull-result-0, contains: "postgres"}
   - set: {id: images-pull-reference-field, value: "doesnotexist:1"}
   - press: images-pull-start
   - expect: images-pull-error

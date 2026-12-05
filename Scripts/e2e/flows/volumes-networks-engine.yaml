@@ -41,6 +41,7 @@ steps:
   - run: [--json, networks, rm, shop_default]
     expect_exit: 1
     expect_json: {"ok": false, "error.code": in-use}
+    expect_stdout_contains: ["Network shop_default is in use by shop-api-1, shop-db-1, shop-redis-1 and 2 more"]
   - run: [--json, networks, rm, bridge]
     expect_exit: 1
     expect_json: {"ok": false, "error.code": invalid-input}
