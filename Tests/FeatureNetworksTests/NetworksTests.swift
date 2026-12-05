@@ -73,9 +73,12 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
                 if running.value { return all }
                 throw DeskError.machineNotRunning("default")
             }
+            $0.continuousClock = TestClock()
         }
         await stopped.send(.onAppear)
         await stopped.receive(\.listResponse) { $0.phase = .noMachine; $0.networks = [] }
+        stopped.exhaustivity = .off
+        await stopped.skipInFlightEffects()
         running.setValue(true)
         await stopped.send(.onAppear) { $0.phase = .loading }
         await stopped.receive(\.listResponse) { $0.phase = .loaded; $0.networks = all }
@@ -102,9 +105,12 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
         stopped.$machine.withLock { $0 = "work" }
         let second = TestStore(initialState: stopped) { NetworksFeature() } withDependencies: {
             $0.networksClient.list = { _ in throw DeskError.machineNotRunning("work") }
+            $0.continuousClock = TestClock()
         }
         await second.send(.onAppear) { $0.phase = .loading }
         await second.receive(\.listResponse) { $0.phase = .noMachine; $0.loadedMachine = "work" }
+        second.exhaustivity = .off
+        await second.skipInFlightEffects()
     }
 
     @Test func S04_emptyList() async {
@@ -371,4 +377,32 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
         await store.finish()
         #expect(Set(NetworksCommands.commands.map(\.id)) == [NetworksCommands.new, NetworksCommands.prune, NetworksCommands.refresh])
     }
+}
+
+@MainActor @Test func networks_noMachineLooksAgainUntilTheMachineRuns() async {
+    // A machine that starts while the page says "No machine" shows its list without a tap: the page looks again every 3 seconds.
+    let running = LockIsolated(false)
+    let clock = TestClock()
+    var state = NetworksFeature.State()
+    state.$machine.withLock { $0 = "default" }
+    let store = TestStore(initialState: state) { NetworksFeature() } withDependencies: {
+        $0.networksClient.list = { _ in
+            if running.value { return [] }
+            throw DeskError.machineNotRunning("default")
+        }
+        $0.continuousClock = clock
+    }
+    store.exhaustivity = .off
+    await store.send(.onAppear)
+    await store.receive(\.listResponse)
+    #expect(store.state.phase == .noMachine)
+    await clock.advance(by: .seconds(3))
+    await store.receive(\.recheckMachine)
+    await store.receive(\.listResponse)
+    #expect(store.state.phase == .noMachine)
+    running.setValue(true)
+    await clock.advance(by: .seconds(3))
+    await store.receive(\.recheckMachine)
+    await store.receive(\.listResponse)
+    #expect(store.state.phase == .loaded)
 }

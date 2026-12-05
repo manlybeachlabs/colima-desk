@@ -121,6 +121,8 @@ public struct ImagesFeature: Sendable {
         case onAppear
         case machineChanged(String?)
         case refreshTapped
+        /// The page shows No machine: look again (the machine may have started meanwhile).
+        case recheckMachine
         case loaded(machine: String, TaskResult<[ContainerImage]>)
         case searchChanged(String)
         case clearSearchTapped
@@ -149,7 +151,7 @@ public struct ImagesFeature: Sendable {
         case menuCommand(String)
     }
 
-    enum CancelID { case machine, toast }
+    enum CancelID { case machine, toast, recheck }
 
     @Dependency(\.imagesClient) var images
     @Dependency(\.containersClient) var containers
@@ -198,8 +200,13 @@ public struct ImagesFeature: Sendable {
                     let wrapped = DeskError.wrap(error)
                     state.images = []
                     state.phase = [.machineNotRunning, .machineNotFound].contains(wrapped.code) ? .noMachine : .failed(wrapped)
+                    if state.phase == .noMachine { return Self.scheduleRecheck(clock) }
                 }
                 return .none
+
+            case .recheckMachine:
+                guard state.phase == .noMachine, let machine = state.machine else { return .none }
+                return Self.fetch(machine)
 
             case let .searchChanged(text):
                 state.search = text
@@ -383,6 +390,15 @@ public struct ImagesFeature: Sendable {
             let list = (try? await containers.list(machine)) ?? []
             await send(.usersLoaded(rowID, list.filter { tags.contains($0.image) }.map { State.User(id: $0.id, name: $0.name) }))
         }
+    }
+
+    /// A page that says No machine looks again every few seconds, so a machine that starts under it shows its list.
+    static func scheduleRecheck(_ clock: any Clock<Duration>) -> Effect<Action> {
+        .run { send in
+            try await clock.sleep(for: .seconds(3))
+            await send(.recheckMachine)
+        }
+        .cancellable(id: CancelID.recheck, cancelInFlight: true)
     }
 
     static func fetch(_ machine: String) -> Effect<Action> {
