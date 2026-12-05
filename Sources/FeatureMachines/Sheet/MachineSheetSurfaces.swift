@@ -26,7 +26,7 @@ public enum MachineSheetSurfaces {
     public static let surfaces: [SnapshotSurface] = {
         let edited = MachineConfig(name: "default", cpus: 2, memoryGiB: 4, diskGiB: 100, mounts: [MachineMount(location: "/Users/me", writable: true)])
         var longNames = MachineConfig(name: "an-extremely-long-machine-name-that-keeps-going-and-going", kubernetes: true, kubernetesVersion: "v1.33.4+k3s1")
-        longNames.mounts = (1...8).map { MachineMount(location: "/Users/someone/projects/very/deeply/nested/folder/number-\($0)/with/a/long/path", writable: $0 % 2 == 0) }
+        longNames.mounts = (1...8).map { MachineMount(location: "~/projects/very/deeply/nested/folder/number-\($0)/with/a/long/path", writable: $0 % 2 == 0) }
         var changed = edited
         changed.cpus = 4
         return MainActor.assumeIsolated { [
