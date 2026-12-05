@@ -58,5 +58,60 @@ class Runners(unittest.TestCase):
             axlib.fake_colima("list", {})
 
 
+class LiveKeys(unittest.TestCase):
+    """The one design of the live flow keys (no window needed)."""
+
+    def flow(self, text):
+        return axlib.parse_flow("name: x\n" + text + "steps:\n  - expect: a\n")
+
+    def test_live_scenario_defaults_to_the_flow_scenario(self):
+        self.assertEqual(smoke.live_scenarios(self.flow("")), ["busy-20"])
+        self.assertEqual(smoke.live_scenarios(self.flow("scenario: empty\n")), ["empty"])
+        self.assertEqual(smoke.live_scenarios(self.flow("scenario: busy-20\nlive_scenario: \"busy-20, k8s-on\"\n")), ["busy-20", "k8s-on"])
+
+    def test_live_run_over_another_scenario_skips(self):
+        flow = self.flow("scenario: error\n")
+        self.assertIsNone(smoke.skip_reason(flow, True, "error"))
+        self.assertIn("error", smoke.skip_reason(flow, True, "busy-20"))
+        self.assertIsNone(smoke.skip_reason(flow, True, "busy-20", forced=True))
+        self.assertIsNone(smoke.skip_reason(flow, False, ""))   # the in-memory world: the flow's own scenario
+
+    def test_live_false_needs_its_reason_and_live_only_skips_on_fake(self):
+        self.assertIn("ids differ", smoke.skip_reason(self.flow("live: false\nlive_note: ids differ\n"), True, ""))
+        self.assertIn("no reason", smoke.skip_reason(self.flow("live: false\n"), True, ""))
+        self.assertIn("no slow ops", smoke.skip_reason(self.flow("live_only: no slow ops\n"), False, ""))
+        self.assertIn("live backend only", smoke.skip_reason(self.flow("live_only: true\n"), False, ""))
+        self.assertIsNone(smoke.skip_reason(self.flow("live_only: true\n"), True, "busy-20"))
+
+    def test_flows_that_change_the_world_get_their_own_env(self):
+        self.assertFalse(smoke.changes_world(self.flow("")))
+        self.assertTrue(smoke.changes_world(axlib.parse_flow("name: x\nsteps:\n  - fake_colima: stop default\n")))
+        self.assertTrue(smoke.changes_world(self.flow("live_env: {FAKE_COLIMA_SPEED: real}\n")))
+        self.assertTrue(smoke.changes_world(self.flow("live_isolated: it stops the machine\n")))
+
+    def test_timeout_is_the_longer_one(self):
+        self.assertEqual(smoke.flow_timeout(self.flow("timeout: 30\n"), 8), 30)
+        self.assertEqual(smoke.flow_timeout(self.flow(""), 8), 8)
+        self.assertEqual(smoke.flow_timeout(self.flow("timeout: 1\n"), 2), 2)
+
+    def test_every_real_flow_is_planned(self):
+        files = smoke.flow_files(axlib.REPO / "Scripts/ui/flows", ())
+        plan = smoke.live_plan(files)
+        self.assertEqual(len(plan), len(files))
+        for line in plan:
+            kind = line.split()[0]
+            if kind != "skip":
+                self.assertIn(line.split()[1], ("shared", "own"), line)
+        for file in files:   # one design: the keys of the merged branches that it replaced are gone
+            flow = axlib.load_flow(file)
+            self.assertNotIn("colima", [verb for step in flow["steps"] if isinstance(step, dict) for verb in step], file.name)
+            if flow.get("live") is False:
+                self.assertTrue(flow.get("live_note"), f"{file.name}: live: false needs live_note")
+
+    def test_fake_colima_step_refuses_outside_the_private_env(self):
+        with self.assertRaises(axlib.StepFailure):
+            axlib.fake_colima("stop default", {"COLIMA_PATH": "/opt/homebrew/bin/colima"})
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

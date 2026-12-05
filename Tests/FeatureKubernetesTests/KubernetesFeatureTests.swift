@@ -432,4 +432,29 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         #expect(store.state.load == .loaded)
         await store.send(.onDisappear)
     }
+
+    @Test func CASE_K8S_28_backOnTheLoadedPageReadsAgainAndShowsAStoppedMachine() async {
+        let calls = LockIsolated(0)
+        let store = makeStore { client in
+            let ok = client.pods
+            client.pods = { machine, namespace in
+                let n = calls.withValue { $0 += 1; return $0 }
+                if n == 2 { throw DeskError.machineNotRunning(machine) }
+                return try await ok(machine, namespace)
+            }
+        }
+        await loaded(store)
+        await store.send(.onDisappear)
+        await store.send(.onAppear)
+        #expect(store.state.load == .loaded)   // the old list stays up while it is read again
+        await store.receive(\.loaded)
+        if case .failed = store.state.load {} else { Issue.record("a stopped machine shows its error, not the old pods") }
+        #expect(store.state.pods.isEmpty)
+        // The machine is back: the error page reads again on return, without a press on Try Again.
+        await store.send(.onDisappear)
+        await store.send(.onAppear)
+        await store.receive(\.loaded)
+        #expect(store.state.load == .loaded && store.state.pods.count == 8)
+        await store.send(.onDisappear)
+    }
 }

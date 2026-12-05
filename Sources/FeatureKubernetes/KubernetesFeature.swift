@@ -127,6 +127,9 @@ public struct KubernetesFeature: Sendable {
                 let watch = Effect<Action>.run { [machine = state.$machine] send in
                     for await value in machine.publisher.values { await send(.machineChanged(value)) }
                 }.cancellable(id: CancelID.watch, cancelInFlight: true)
+                // Back on a page that was read before: show what it had (or its error) and read again without the loading screen, so a machine that
+                // stopped or came back meanwhile shows its new state instead of the old one.
+                if state.loadedMachine == state.machine, state.load != .idle, state.load != .loading { return .merge(watch, startLoad(&state, state.machine, quiet: true)) }
                 if state.loadedMachine == state.machine, state.load != .idle { return watch }
                 return .merge(watch, startLoad(&state, state.machine))
 
@@ -341,13 +344,13 @@ public struct KubernetesFeature: Sendable {
 
     static func url(_ port: Int) -> URL { URL(string: "http://localhost:\(port)")! }
 
-    private func startLoad(_ state: inout State, _ machine: String?) -> Effect<Action> {
+    private func startLoad(_ state: inout State, _ machine: String?, quiet: Bool = false) -> Effect<Action> {
         state.loadedMachine = machine
         guard let machine else {
             state.load = .failed(DeskError(.machineNotFound, "No machine is selected", recovery: "Choose a machine in the title row"))
             return .cancel(id: CancelID.load)
         }
-        state.load = .loading
+        if !quiet { state.load = .loading }
         let kube = kube
         return .run { send in
             do {

@@ -4,6 +4,19 @@
   Scripts/build-app.sh --debug
   Scripts/ui/smoke.py --scenario busy-20 [--only skeleton] [--flows Scripts/ui/flows] [--app ".build/app/Colima Desk.app"]
   source Scripts/fake/env.sh m1 busy-20; Scripts/ui/smoke.py --backend live --only machines; Scripts/fake/down.sh m1   (live backend over the fakes)
+  Scripts/ui/live-all.sh   (every flow on live, each over its own scenario: Scripts/ui/smoke.py --live-plan says which)
+
+Flow keys for the live backend (one design for every flow):
+  live_scenario: a, b   the fake scenarios the flow runs on live (default: its `scenario`, else busy-20); a live run over another
+                        scenario skips it (`--scenario` forces every selected flow)
+  live_only: <reason>   runs only on the live backend over the fakes (it needs the fake binaries: real-speed, scripted failures,
+                        a fake_colima step); skipped on the in-memory world with the reason
+  live: false           never on live; `live_note: <reason>` says why (required)
+  live_env: {K: V}      set on the app's process on live (FAKE_COLIMA_SPEED: real, FAKE_COLIMA_FAIL: start:<message>)
+  timeout: <seconds>    the element wait of this flow when longer than --timeout
+  Step `fake_colima: <args>` runs the private env's fake colima (refuses any COLIMA_PATH outside /tmp/dk-, D-029).
+  live_isolated: <why>  live-all.sh gives the flow its own fake env (it leaves the world changed for the flows after it); a flow
+                        with a fake_colima step or a live_env gets one too. `--live-plan` says `own`.
 
 UI automation only: Accessibility calls by the app's pid (Scripts/ui/axdriver.swift). No CGEvent, no pointer, no key events.
 Exit 0 when every flow passed, 1 when a step failed, 3 when the app could not be driven (no Accessibility permission, no app).
@@ -64,9 +77,58 @@ def stop(process):
         process.wait()
 
 
-def flow_files(folder, only):
+def flow_files(folder, only, exact=None):
     files = sorted(p for p in pathlib.Path(folder).iterdir() if p.suffix in (".yaml", ".yml", ".json"))
+    if exact:
+        return [p for p in files if p.stem == exact]
     return [p for p in files if not only or any(p.stem.startswith(prefix) for prefix in only)]
+
+
+def scenarios(value):
+    """`a, b` or [a, b] -> [a, b]."""
+    items = value if isinstance(value, list) else str(value).split(",")
+    return [str(item).strip() for item in items if str(item).strip()]
+
+
+def live_scenarios(flow):
+    """The fake scenarios a flow runs on over the live backend (never empty)."""
+    return scenarios(flow.get("live_scenario") or flow.get("scenario", "busy-20"))
+
+
+def skip_reason(flow, live_run, env_scenario, forced=False):
+    """Why this run skips the flow, or None. The only place the live keys are read."""
+    if live_run:
+        if flow.get("live", True) is False or str(flow.get("live")).lower() == "false":
+            return f"not on live: {flow.get('live_note') or 'live: false (no reason given)'}"
+        wanted = live_scenarios(flow)
+        if not forced and env_scenario and env_scenario not in wanted:
+            return f"live over {', '.join(wanted)} (this env is {env_scenario})"
+    elif flow.get("live_only"):
+        note = flow["live_only"] if isinstance(flow["live_only"], str) and flow["live_only"].lower() != "true" else "it needs the fake binaries"
+        return f"live backend only: {note}"
+    return None
+
+
+def changes_world(flow):
+    """A flow that changes the fake world for the flows after it (a fake_colima step, a live_env): live-all.sh gives it its own env."""
+    return bool(flow.get("live_isolated") or flow.get("live_env")) or any("fake_colima" in step for step in flow.get("steps", []) if isinstance(step, dict))
+
+
+def flow_timeout(flow, default):
+    return max(float(default), float(flow.get("timeout", 0) or 0))
+
+
+def live_plan(files):
+    """Lines `<scenario> <shared|own> <flow file stem>` (each flow on its first live scenario), then `skip <stem> <reason>`."""
+    lines = []
+    for file in files:
+        flow = axlib.load_flow(file)
+        reason = skip_reason(flow, True, "")
+        if reason:
+            lines.append(f"skip {file.stem} {reason}")
+        else:
+            lines.append(f"{live_scenarios(flow)[0]} {'own' if changes_world(flow) else 'shared'} {file.stem}")
+    return lines
 
 
 def run(args, mode="fake"):
@@ -85,7 +147,7 @@ def run(args, mode="fake"):
 
     if not axlib.trusted():
         return finish(3, "Accessibility is not granted to this process")
-    files = flow_files(args.flows, only)
+    files = flow_files(args.flows, only, getattr(args, "flow", None))
     if not files:
         return finish(1, f"no flow in {args.flows} starts with {only}")
     app = pathlib.Path(args.app)
@@ -94,29 +156,20 @@ def run(args, mode="fake"):
     failed = False
     for file in files:
         flow = axlib.load_flow(file)
-        if (mode == "live" or getattr(args, "backend", "fake") == "live") and not flow.get("live", True):
-            print(f"SKIP {flow['name']} on the live backend: {flow.get('live_note', 'live: false')}")
-            log.setdefault("skipped", []).append(flow["name"])
-            continue
-        if flow.get("live_only") and getattr(args, "backend", "fake") != "live" and mode != "live":
-            print(f"SKIP {flow['name']}: live backend only (it acts on the fake colima behind the app)")
-            log.setdefault("skipped", []).append(flow["name"])
+        live_run = mode == "live" or getattr(args, "backend", "fake") == "live"
+        reason = skip_reason(flow, live_run, os.environ.get("FAKE_COLIMA_SCENARIO", ""), forced=bool(args.scenario))
+        if reason:
+            print(f"SKIP {flow['name']}: {reason}")
+            log.setdefault("skipped", []).append({"flow": flow["name"], "reason": reason})
             continue
         scenario = args.scenario or flow.get("scenario", "busy-20")
-        # On the live backend the scenario is the one of the fake env sourced in this shell: a flow written for another world waits for its own run
-        # (`--scenario <name>` forces every selected flow regardless).
-        env_scenario = os.environ.get("FAKE_COLIMA_SCENARIO", "")
-        if getattr(args, "backend", "fake") == "live" and mode == "fake" and not args.scenario and env_scenario and flow.get("scenario", "busy-20") != env_scenario:
-            print(f"SKIP {flow['name']}: written for the {flow.get('scenario', 'busy-20')} world, this env is {env_scenario}")
-            log.setdefault("skipped", []).append(flow["name"])
-            continue
         log["flows"].append(flow["name"])
         home = tempfile.mkdtemp(prefix="dk-", dir="/tmp")
         env = dict(os.environ, HOME=home, COLIMA_HOME=f"{home}/c", DOCKER_CONFIG=f"{home}/d", KUBECONFIG=f"{home}/k")
         arguments = list(flow.get("app_args", []))
         if mode == "fake" and getattr(args, "backend", "fake") == "live":
             # The live backend over the fake env of this shell (Scripts/fake/env.sh): its colima, dockerd and kubectl, a private HOME.
-            env = dict(os.environ, HOME=home)
+            env = dict(os.environ, HOME=home, **{key: str(value) for key, value in (flow.get("live_env") or {}).items()})
             # First run follows the saved settings on live (a fresh HOME: not done); flows skip it unless they ask for it.
             first_run = [] if "--first-run" in arguments else ["--first-run", "skip"]
             arguments = ["--backend", "live", *first_run, *arguments]
@@ -137,7 +190,7 @@ def run(args, mode="fake"):
             failed = True
             continue
         try:
-            results = axlib.run_flow(flow, axlib.Driver(process.pid, timeout=max(args.timeout, float(flow.get("timeout", 0)))))
+            results = axlib.run_flow(flow, axlib.Driver(process.pid, timeout=flow_timeout(flow, args.timeout)))
         finally:
             stop(process)
         log["results"].extend(results)
@@ -161,7 +214,13 @@ def main(argv=None):
     parser.add_argument("--colima-path", help=argparse.SUPPRESS)
     parser.add_argument("--backend", choices=["fake", "live"], default="fake",
                         help="live: the app's live backend over the fake env sourced in this shell (source Scripts/fake/env.sh <id> <scenario>)")
+    parser.add_argument("--flow", help="run only the flow with this exact file name (without .yaml)")
+    parser.add_argument("--live-plan", action="store_true", help="print which scenario (and shared or own env) each flow runs on live, then exit")
     args = parser.parse_args(argv)
+    if args.live_plan:
+        only = tuple(prefix for prefix in (args.only or "").split(",") if prefix)
+        print("\n".join(live_plan(flow_files(args.flows, only))))
+        return 0
     if args.backend == "live":
         colima = os.environ.get("COLIMA_PATH", "")
         # Never the person's colima, docker or kubectl: only the private fake env (D-029).

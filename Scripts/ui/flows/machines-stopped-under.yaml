@@ -9,7 +9,7 @@ steps:
   - press: machines-row-default
   - expect: machines-stop
   - expect_value: {id: machines-info-state, value: Running}
-  - colima: stop default
+  - fake_colima: "stop default"
   - expect: machines-start
   - expect_value: {id: machines-info-state, value: Stopped}
   - expect_absent: machines-copy-socket

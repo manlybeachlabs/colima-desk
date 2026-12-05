@@ -1,0 +1,20 @@
+# A machine that stops under the Kubernetes page: the page says the machine is not running (no pods from a dead cluster), and reads again once the machine is back.
+name: kubernetes-machine-stops
+scenario: k8s-on
+live_isolated: "a stop and start leaves the containers of the fake machine exited (as docker does), which the flows after it need running"
+steps:
+  - press: sidebar-pods
+  - expect: kubernetes-pods
+  - expect: kubernetes-row-default/redis-0
+  - press: sidebar-machines
+  - press: machines-row-default
+  - press: machines-stop
+  - expect: machines-start
+  - press: sidebar-pods
+  - expect: kubernetes-error
+  - expect_absent: kubernetes-row-default/redis-0
+  - press: sidebar-machines
+  - press: machines-start
+  - expect: machines-stop
+  - press: sidebar-pods
+  - expect: kubernetes-row-default/redis-0
