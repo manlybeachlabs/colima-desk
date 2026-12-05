@@ -95,6 +95,7 @@ public struct KubernetesFeature: Sendable {
         case forwardsChecked([PortForward])
         /// The machine's Docker event stream ended (the engine went away) or came back: read the cluster again.
         case eventsReloadDue
+        case reloadQuietly
         case openMachinesTapped
         case stopForward(String)
         case forwardStopped(String, Result<String, DeskError>)
@@ -134,6 +135,7 @@ public struct KubernetesFeature: Sendable {
     @Dependency(\.continuousClock) var clock
     @Dependency(\.date) var date
     @Dependency(\.containersClient) var containersClient
+    @Dependency(\.machinesClient) var machines
 
     public init() {}
 
@@ -202,6 +204,14 @@ public struct KubernetesFeature: Sendable {
                 }
 
             case .eventsReloadDue:
+                guard state.load != .loading, state.load != .idle else { return .none }
+                // Read the machine list first: that is what tells the backend the machine stopped (it keeps the last answer for a few seconds).
+                return .run { [machines] send in
+                    _ = try? await machines.list()
+                    await send(.reloadQuietly)
+                }
+
+            case .reloadQuietly:
                 guard state.load != .loading, state.load != .idle else { return .none }
                 return startLoad(&state, state.machine, quiet: true)
 

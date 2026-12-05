@@ -27,6 +27,7 @@ private func makeStore(_ scenario: Scenario = .k8sOn, machine: String? = "defaul
         var containersClient = world.clients.containers
         containers?(&containersClient)
         $0.containersClient = containersClient
+        $0.machinesClient = world.clients.machines
         $0.hostClient = HostClient(openURL: { url in openedURLs.append(url) }, revealInFinder: { _ in }, copy: { _ in })
         $0.navigator = NavigatorClient(open: { opened.append($0) }, requests: { .finished })
         $0.continuousClock = TestClock()
