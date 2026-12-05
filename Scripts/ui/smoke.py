@@ -99,6 +99,15 @@ def run(args, mode="fake"):
             log.setdefault("skipped", []).append(flow["name"])
             continue
         live_run = mode == "live" or getattr(args, "backend", "fake") == "live"
+        if flow.get("live_only") and not live_run:
+            print(f"SKIP {flow['name']}: {flow['live_only']} (live backend over the fakes only)")
+            log.setdefault("skipped", []).append(flow["name"])
+            continue
+        wanted_env = flow.get("live_env") or {}
+        if live_run and any(os.environ.get(k) != str(v) for k, v in wanted_env.items()):
+            print(f"SKIP {flow['name']} on the live backend: needs the environment {wanted_env} in this shell")
+            log.setdefault("skipped", []).append(flow["name"])
+            continue
         if live_run and flow.get("live_scenario") and flow["live_scenario"] != os.environ.get("FAKE_COLIMA_SCENARIO"):
             print(f"SKIP {flow['name']} on the live backend: needs the fake scenario {flow['live_scenario']} (source Scripts/fake/env.sh <id> {flow['live_scenario']})")
             log.setdefault("skipped", []).append(flow["name"])
@@ -131,7 +140,7 @@ def run(args, mode="fake"):
             failed = True
             continue
         try:
-            results = axlib.run_flow(flow, axlib.Driver(process.pid, timeout=args.timeout))
+            results = axlib.run_flow(flow, axlib.Driver(process.pid, timeout=float(flow.get("timeout", args.timeout))))
         finally:
             stop(process)
         log["results"].extend(results)
