@@ -3,6 +3,11 @@ import DeskKit
 import Foundation
 
 extension Backend {
+    /// True for a run that is not the person's real use (settings suite, login item and window restoration stay private).
+    public static func isPrivateRun(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        PrivateRun.isPrivate(environment)
+    }
+
     /// The backend of the app and `cdesk`, on the DeskEngine adapters. The environment chooses the executables and homes (COLIMA_PATH,
     /// COLIMA_HOME, KUBECONFIG), so the same code runs on the fake Colima of the tests. Volumes and networks answer `notBuiltYet` until
     /// their adapter merges (LiveDockerPort).

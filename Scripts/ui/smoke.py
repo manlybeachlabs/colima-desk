@@ -55,6 +55,8 @@ def app_executable(app):
 
 
 def launch(app, arguments, env, wait_window=20):
+    # Never save window restoration to the person's account (and never reopen what an earlier run left open).
+    arguments = ["-ApplePersistenceIgnoreState", "YES", *arguments]
     process = subprocess.Popen([str(app_executable(app)), *arguments], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     deadline = time.time() + wait_window
     while time.time() < deadline:
@@ -66,6 +68,13 @@ def launch(app, arguments, env, wait_window=20):
         time.sleep(0.5)
     process.terminate()
     raise RuntimeError(f"the app showed no window within {wait_window}s")
+
+
+def erase_suite(env):
+    """Removes the private settings suite of one flow (a test domain, never cx.castle.colima-desk itself)."""
+    suite = env.get("DESK_SETTINGS_SUITE", "")
+    if suite.startswith("cx.castle.colima-desk.test-"):
+        subprocess.run(["defaults", "delete", suite], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 
 def stop(process):
@@ -170,8 +179,10 @@ def run(args, mode="fake"):
         if mode == "fake" and getattr(args, "backend", "fake") == "live":
             # The live backend over the fake env of this shell (Scripts/fake/env.sh): its colima, dockerd and kubectl, a private HOME.
             env = dict(os.environ, HOME=home, **{key: str(value) for key, value in (flow.get("live_env") or {}).items()})
-            # First run follows the saved settings on live (a fresh HOME: not done); flows skip it unless they ask for it.
+            # First run follows the saved settings of the private settings suite (DESK_SETTINGS_SUITE: not done); flows skip it unless they ask for it.
             first_run = [] if "--first-run" in arguments else ["--first-run", "skip"]
+            # One settings suite per flow, private to its HOME: the real cx.castle.colima-desk domain is never read or written.
+            env["DESK_SETTINGS_SUITE"] = f"{os.environ['DESK_SETTINGS_SUITE']}.{os.path.basename(home)}"
             arguments = ["--backend", "live", *first_run, *arguments]
         elif mode == "fake":
             arguments = ["--backend", "fake", "--scenario", scenario, *arguments]
@@ -181,6 +192,7 @@ def run(args, mode="fake"):
         try:
             process = launch(app, arguments, env)
         except (RuntimeError, FileNotFoundError) as error:
+            erase_suite(env)
             log["results"].append({"flow": flow["name"], "ok": False, "error": str(error)})
             if flow.get("pending"):
                 log.setdefault("pending", []).append({"flow": flow["name"], "reason": flow["pending"]})
@@ -193,6 +205,7 @@ def run(args, mode="fake"):
             results = axlib.run_flow(flow, axlib.Driver(process.pid, timeout=flow_timeout(flow, args.timeout)))
         finally:
             stop(process)
+            erase_suite(env)
         log["results"].extend(results)
         flow_failed = any(not r["ok"] for r in results)
         if flow_failed and flow.get("pending"):   # a flow waiting for work of another job: reported, never a pass, never a failure
@@ -224,7 +237,8 @@ def main(argv=None):
     if args.backend == "live":
         colima = os.environ.get("COLIMA_PATH", "")
         # Never the person's colima, docker or kubectl: only the private fake env (D-029).
-        if not colima.startswith("/tmp/dk-") or not os.environ.get("DESK_FAKE_DOCKER_SOCKET") or not os.environ.get("KUBECONFIG", "").startswith("/tmp/dk-"):
+        if not colima.startswith("/tmp/dk-") or not os.environ.get("DESK_FAKE_DOCKER_SOCKET") or not os.environ.get("KUBECONFIG", "").startswith("/tmp/dk-") \
+                or not os.environ.get("DESK_SETTINGS_SUITE", "").startswith("cx.castle.colima-desk.test-"):
             print("FAIL: --backend live needs the fake env in this shell (source Scripts/fake/env.sh <id> <scenario>)")
             return 3
     return run(args)

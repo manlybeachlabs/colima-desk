@@ -25,3 +25,11 @@ Test names start with the case id (`context_settings_engine_S01_...`). Golden fi
 | context-settings-engine-S19 | cdesk context use (CLI flow step) | P0 | `ContextCommandTests.context_settings_engine_S19_useChecksMachine`, `context-settings-engine.yaml` |
 
 The CLI flow `Scripts/e2e/flows/context-settings-engine.yaml` walks S18 and S19 through `cdesk --json`.
+
+Private runs (m3-rev-4-01): a run that is not the person's real use keeps its settings in a private suite (`DESK_SETTINGS_SUITE`, else derived from its private home) and records login item calls in a file of its home instead of calling SMAppService; the real `cx.castle.colima-desk` domain is never touched.
+
+| Case | Behaviour | Guard |
+|---|---|---|
+| CASE_SYSTEM_01 | which runs are private | `PrivateRunTests.CASE_SYSTEM_01_privateRunsAreRecognised` |
+| CASE_SYSTEM_02 | private runs get a test suite and the recording login item | `CASE_SYSTEM_02_…` |
+| CASE_SYSTEM_03 | saving settings (launch at login, first run) leaves the real domain unchanged and records the login item call | `CASE_SYSTEM_03_…` |

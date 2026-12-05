@@ -13,9 +13,13 @@ public struct SystemAdapter: SystemPort {
     private let locator: ColimaPathLocator
     private let probe: HostProbe
 
-    public init(environment: HostEnvironment = .current, settingsSuite: String = SettingsStore.suiteName,
-                loginItem: any LoginItemControlling = SMAppServiceLoginItem(), locator: ColimaPathLocator? = nil,
+    /// The settings suite and the login item default to what the run allows (`PrivateRun`): a private run never reaches the person's
+    /// real settings domain or the system's login items.
+    public init(environment: HostEnvironment = .current, settingsSuite: String? = nil,
+                loginItem: (any LoginItemControlling)? = nil, locator: ColimaPathLocator? = nil,
                 probe: @escaping HostProbe = SystemAdapter.liveProbe) {
+        let settingsSuite = settingsSuite ?? PrivateRun.settingsSuite(environment.variables)
+        let loginItem = loginItem ?? PrivateRun.loginItem(environment.variables, home: environment.home)
         self.environment = environment
         self.settings = SettingsStore(suiteName: settingsSuite)
         self.loginItem = loginItem

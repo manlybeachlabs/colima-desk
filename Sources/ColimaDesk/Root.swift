@@ -94,6 +94,7 @@ struct LaunchOptions: Equatable, Sendable {
 enum RootClients {
     /// Every client for the chosen backend, and the live viewer the main window reports to.
     static func make(_ options: LaunchOptions) -> (clients: DeskClients, liveViewer: LiveViewerClient) {
+        keepPrivateRunsOffTheAccount(options)
         switch options.backend {
         case .fake:
             let world = World(scenario: options.scenario, delay: .milliseconds(options.fakeDelayMilliseconds), currentDockerContext: options.dockerContext)
@@ -104,6 +105,18 @@ enum RootClients {
             startLive(backend)
             return (backend.clients, LiveViewerClient(begin: { await backend.beginLive("window") }, end: { await backend.endLive("window") }))
         }
+    }
+
+    /// A fake backend or a private run (dev, test, smoke on the fakes) does not save window restoration to the person's account: the
+    /// registration domain is never written to disk, and it switches the app's own restoration off.
+    static func keepPrivateRunsOffTheAccount(_ options: LaunchOptions, environment: [String: String] = ProcessInfo.processInfo.environment) {
+        guard windowRestorationOff(options, environment: environment) else { return }
+        UserDefaults.standard.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
+        NSWindow.allowsAutomaticWindowTabbing = false
+    }
+
+    static func windowRestorationOff(_ options: LaunchOptions, environment: [String: String]) -> Bool {
+        options.backend == .fake || Backend.isPrivateRun(environment: environment)
     }
 
     /// The live backend polls and follows Docker events while the app runs (fast while the main window shows: `LiveViewerClient`), and
