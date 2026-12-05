@@ -2,6 +2,8 @@
 name: kube-engine-no-kubectl
 scenario: k8s-on
 without: [kubectl]
+real: false
+real_note: "cdesk finds kubectl in Homebrew's fixed folder (S17); hiding it on the real tools would mean changing the Mac's own install"
 steps:
   - run: [kube, pods, -n, default, --json]
     expect_json: {"ok": true}

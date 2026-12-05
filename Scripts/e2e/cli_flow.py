@@ -259,6 +259,9 @@ def main(argv=None):
     flow = axlib.load_flow(path)
     scenario = str(flow.get("scenario") or "none")
     fake_id = f"{re.sub(r'[^A-Za-z0-9._-]', '-', str(flow['name']))[:24]}-{secrets.token_hex(3)}"
+    if args.real and str(flow.get("real", "")).lower() == "false":
+        print(f"SKIP e2e {flow['name']} (real): {flow.get('real_note') or 'real: false'}")
+        return 0
     if args.real and scenario != "none":
         real_id = args.real_id or "c" + secrets.token_hex(3)
         if args.real_id and not re.fullmatch(r"[a-z0-9]{1,10}", args.real_id):

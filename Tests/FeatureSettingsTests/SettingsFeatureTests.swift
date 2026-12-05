@@ -168,13 +168,12 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
     }
 
     @Test func CASE_SET_12_dockerContextsListed() async throws {
-        let (store, world) = store(state: SettingsFeature.State(pane: .docker))
-        // Colima keeps a Docker context only for a running machine (M4r): start `work` so it has one.
-        try await world.clients.machines.start("work")
+        let (store, _) = store(state: SettingsFeature.State(pane: .docker))
         store.exhaustivity = .off
         await store.send(.onAppear)
         await store.receive(\.loaded)
-        #expect(store.state.contexts.map(\.name) == ["colima", "colima-work", "default"])
+        // busy-20: work is stopped, so it has no context (Colima removes it on stop; seen on the real tools, M4r)
+        #expect(store.state.contexts.map(\.name) == ["colima", "default"])
         #expect(store.state.contexts.filter(\.isCurrent).map(\.name) == ["colima"])
         #expect(DockerContextNaming.machine(of: "colima") == "default")
         #expect(DockerContextNaming.machine(of: "colima-work") == "work")
@@ -184,15 +183,15 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
 
     @Test func CASE_SET_13_dockerSwitch() async throws {
         let (store, world) = store(state: SettingsSurfaces.state(.docker))
-        try await world.clients.machines.start("work")   // its Docker context exists while it runs (M4r)
         store.exhaustivity = .off
-        await store.send(.useDockerContext("colima-work"))
+        // Docker's own `default` (busy-20's stopped work has no context: Colima removes it on stop, seen on the real tools, M4r)
+        await store.send(.useDockerContext("default"))
         await store.receive(\.dockerContextsLoaded)
-        #expect(store.state.contexts.first(where: \.isCurrent)?.name == "colima-work")
-        #expect(store.state.toast == nil || store.state.toast == "Docker now uses colima-work")
-        #expect(try await world.clients.context.dockerContexts().first(where: \.isCurrent)?.name == "colima-work")
+        #expect(store.state.contexts.first(where: \.isCurrent)?.name == "default")
+        #expect(store.state.toast == nil || store.state.toast == "Docker now uses default")
+        #expect(try await world.clients.context.dockerContexts().first(where: \.isCurrent)?.name == "default")
         // the current context needs no switch
-        await store.send(.useDockerContext("colima-work"))
+        await store.send(.useDockerContext("default"))
     }
 
     @Test func CASE_SET_14_dockerSwitchFails() async throws {
