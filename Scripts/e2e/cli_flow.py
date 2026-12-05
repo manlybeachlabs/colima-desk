@@ -13,7 +13,6 @@ Step file (same small YAML subset as Scripts/ui/axlib.py, or JSON):
         expect_exit: 0                          # default 0
         expect_stdout_contains: default
         expect_stderr_contains: text
-        env: {FAKE_COLIMA_FAIL: "start:boom"}      # extra environment for this step
         expect_file_lacks: {"$DOCKER_CONFIG/config.json": colima-x}   # files; also expect_file_contains
         expect_json: {"[0].name": default, "[0].status": running}   # paths: a.b[0].c ; "" is the whole document
 
