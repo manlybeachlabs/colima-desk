@@ -74,8 +74,13 @@ public struct MachinesFeature: Sendable {
 
         public var runningCount: Int { machines.filter { $0.status == .running }.count }
         public func machine(_ name: String) -> Machine? { machines.first { $0.name == name } }
-        /// Start can be pressed while a stop runs: it is queued behind it.
-        public func canQueueStart(_ name: String) -> Bool { inFlight[name] == .stop && queued[name] == nil }
+        /// Start can be pressed while a stop runs: it is queued behind it. A stop the list still shows (Stopping) with nothing of the page in
+        /// flight counts too: a late read of the page's own finished stop, or a stop from outside; the Start then waits for the list to read
+        /// the machine stopped (never a disabled button that swallows the press).
+        public func canQueueStart(_ name: String) -> Bool {
+            guard queued[name] == nil else { return false }
+            return inFlight[name] == .stop || (inFlight[name] == nil && !busy.contains(name) && machine(name)?.status == .stopping)
+        }
     }
 
     public enum Action: Equatable, Sendable {
@@ -152,11 +157,22 @@ public struct MachinesFeature: Sendable {
                 state.machines = list
                 state.dockerContextMachine = contextMachine
                 state.busy = state.busy.filter { name in list.contains { $0.name == name } }
+                // A Start queued behind a listed stop (nothing of the page in flight) runs once the list reads the machine stopped.
+                var due: [String] = []
+                for name in state.queued.keys.sorted() where state.inFlight[name] == nil && !state.busy.contains(name) {
+                    let status = list.first { $0.name == name }?.status
+                    if status == .stopping { continue }
+                    state.queued[name] = nil
+                    // Running again, starting, or gone: nothing left to start.
+                    if status == .stopped || status == .error { due.append(name) }
+                }
                 if state.selectedMachine == nil || !(list.contains { $0.name == state.selectedMachine }) {
                     let pick = list.first { $0.name == "default" }?.name ?? list.first?.name
                     state.$selectedMachine.withLock { $0 = pick }
                 }
-                return syncDetail(&state)
+                let sync = syncDetail(&state)
+                guard !due.isEmpty else { return sync }
+                return .merge([sync] + due.map { .send(.lifecycle(.start, $0)) })
             case let .listFailed(error):
                 state.load = error.code == .colimaNotInstalled ? .notInstalled : .failed(error)
                 state.machines = []
@@ -169,7 +185,14 @@ public struct MachinesFeature: Sendable {
                 state.$selectedMachine.withLock { $0 = name }
                 return syncDetail(&state)
             case let .lifecycle(kind, name):
-                guard state.machine(name) != nil else { return .none }
+                guard let machine = state.machine(name) else { return .none }
+                if kind == .start, !state.busy.contains(name), machine.status == .stopping {
+                    // The list still reads Stopping (a late read, or a stop from outside): queue the Start and read the list again now;
+                    // it runs as soon as a read shows the machine stopped.
+                    guard state.canQueueStart(name) else { return .none }
+                    state.queued[name] = .start
+                    return reload()
+                }
                 if state.busy.contains(name) {
                     // Start right after Stop: wait for the stop instead of dropping the press.
                     if kind == .start, state.canQueueStart(name) { state.queued[name] = .start }

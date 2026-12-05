@@ -152,6 +152,7 @@ func cmdStart(_ f: Flags, restarting: Bool) {
         pause(2)
     }
     m.status = "Running"
+    m.stopping = nil
     mutate { s in
         if let i = s.machines.firstIndex(where: { $0.name == p }) { s.machines[i] = m } else { s.machines.append(m) }
         s.retained.removeAll { $0 == p }
@@ -172,6 +173,8 @@ func cmdStop(_ f: Flags, quiet: Bool) {
         return
     }
     if !quiet { info("stopping \(displayName(p))") }
+    // Marked stopping before the daemon goes, under the lock `list` reconciles under: a concurrent `list` never restarts it (m5-flake).
+    mutate { s in if let i = s.machines.firstIndex(where: { $0.name == p }) { s.machines[i].stopping = true } }
     info("stopping ...", context: m.runtime)
     pause(1)
     stopDaemon(p)
@@ -180,7 +183,12 @@ func cmdStop(_ f: Flags, quiet: Bool) {
     removeContext(p)
     info("stopping ...", context: "vm")
     pause(3)
-    mutate { s in if let i = s.machines.firstIndex(where: { $0.name == p }) { s.machines[i].status = "Stopped" } }
+    withStateLock {
+        var s = loadState()
+        if let i = s.machines.firstIndex(where: { $0.name == p }) { s.machines[i].status = "Stopped"; s.machines[i].stopping = nil }
+        saveState(s)
+        stopDaemon(p)   // belt and braces: a machine that reads Stopped never keeps a daemon, a pid file or a socket
+    }
     info("done")
 }
 
