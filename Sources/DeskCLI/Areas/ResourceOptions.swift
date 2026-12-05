@@ -4,7 +4,7 @@ import Foundation
 
 /// The `--machine` option of images, volumes and networks: without it, the first running machine (spec S16).
 @available(macOS 26, *)
-public struct ResourceMachineOption: ParsableArguments {
+public struct ResourceMachineOption: ParsableArguments, @unchecked Sendable {
     @Option(name: [.short, .customLong("machine")], help: "Machine name (default: the first running machine).")
     public var machine: String?
     public init() {}

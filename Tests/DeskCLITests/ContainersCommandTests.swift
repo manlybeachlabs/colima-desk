@@ -27,23 +27,20 @@ import Testing
 
     // L-21: containers, stats and files default to the first running machine, like images, volumes and networks.
     @Test func S20_machineDefaultsToFirstRunningMachine() async throws {
-        let old = CLIRuntime.make
-        defer { CLIRuntime.make = old }
         var machinesClient = MachinesClient()
         machinesClient.list = { [Machine(name: "default", status: .stopped), Machine(name: "work", status: .running)] }
         let clients = DeskClients(machines: machinesClient, containers: ContainersClient(), exec: ExecClient(), stats: StatsClient(),
                                   archive: ArchiveClient(), images: ImagesClient(), volumes: VolumesClient(), networks: NetworksClient(), kube: KubeClient(),
                                   context: ContextClient(), settings: SettingsClient(), system: SystemClient(), operations: OperationsClient())
-        CLIRuntime.make = { clients }
-        let list = try #require(try CDesk.parseAsRoot(["containers", "ls"]) as? ContainersCommand.List)
-        #expect(list.machine.machine == nil)
-        #expect(try await list.machine.resolve() == "work")
-        let stats = try #require(try CDesk.parseAsRoot(["stats"]) as? StatsCommand)
-        #expect(try await stats.target.resolve() == "work")
-        let files = try #require(try CDesk.parseAsRoot(["files", "ls", "web"]) as? FilesCommand.List)
-        #expect(try await files.target.resolve() == "work")
-        let named = try #require(try CDesk.parseAsRoot(["containers", "stop", "-m", "default", "web"]) as? ContainersCommand.Stop)
-        #expect(try await named.machine.resolve() == "default")
+        let list = try #require(try CDesk.parseAsRoot(["containers", "ls"]) as? ContainersCommand.List).machine
+        let stats = try #require(try CDesk.parseAsRoot(["stats"]) as? StatsCommand).target
+        let files = try #require(try CDesk.parseAsRoot(["files", "ls", "web"]) as? FilesCommand.List).target
+        let named = try #require(try CDesk.parseAsRoot(["containers", "stop", "-m", "default", "web"]) as? ContainersCommand.Stop).machine
+        #expect(list.machine == nil)
+        let resolved = try await RuntimeLock.shared.with(clients) {
+            [try await list.resolve(), try await stats.resolve(), try await files.resolve(), try await named.resolve()]
+        }
+        #expect(resolved == ["work", "work", "work", "default"])
     }
 
     // L-22: `kill --signal`.
