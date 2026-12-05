@@ -27,3 +27,4 @@ Test names start with the case id. Reducer tests use `TestStore`; the empty-stat
 | networks-S21 | A machine that starts under the No machine page fills it | P1 | `NetworksTests.networks_S21_noMachineLooksAgainUntilTheMachineRuns` |
 | networks-S22 | Deleting a network with containers is blocked first; Show Container opens it (m3-rev-3-05) | P0 | `NetworksTests.networks_S22_blockedShowContainerOpensTheContainersPage` |
 | networks-S23 | The machine stops under the open page: No machine at once (m3-rev-3-01) | P0 | `NetworksTests.networks_S23_machineStopsUnderTheOpenPage` |
+| networks-S05 | Back on the page, an error of the same machine stays shown while it reads again | P2 | `NetworksTests.networks_S05_errorStaysShownWhileItReadsAgainOnShow` |

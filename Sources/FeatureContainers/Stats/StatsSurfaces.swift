@@ -50,7 +50,7 @@ public enum StatsSurfaces {
             surface("group") { live(.group(name: "shop", ids: (0..<6).map { "c\($0)" }), members: 6) },
             surface("group-many") { live(.group(name: "metrics", ids: (0..<20).map { "c\($0)" }), members: 20) },
             surface("long-name") { live(.container(id: "c0", name: "an-extremely-long-container-name-that-keeps-going-and-going-and-going-and-going-forever-1")) },
-            surface("not-running") { var s = StatsFeature.State(target: web, machine: "default"); s.phase = .notRunning; return s },
+            surface("not-running") { var s = StatsFeature.State(target: web, machine: "default"); s.isRunning = false; s.phase = .notRunning; return s },   // a stopped container: showing it asks for no readings (S45)
             surface("error", scenario: .error) {
                 var s = StatsFeature.State(target: web, machine: "default")
                 s.phase = .failed(message: "Docker is not answering", recovery: "Start the machine and try again")

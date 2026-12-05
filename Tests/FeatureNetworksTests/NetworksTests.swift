@@ -252,6 +252,23 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
         await store.send(.eventsStopped)
     }
 
+    /// The sheet's networks.error surface drew "Loading networks…": back on the page, an error of the same machine stays on screen while
+    /// it reads again; Try Again shows the loading line.
+    @Test func networks_S05_errorStaysShownWhileItReadsAgainOnShow() async {
+        let error = DeskError(.dockerUnreachable, "Docker is not answering on this machine")
+        var state = NetworksFeature.State(phase: .failed(error), networks: [], loadedMachine: "default")
+        state.$machine.withLock { $0 = "default" }
+        let store = TestStore(initialState: state) { NetworksFeature() } withDependencies: {
+            $0.continuousClock = ImmediateClock()
+            $0.networksClient.list = { _ in all }
+        }
+        store.exhaustivity = .off
+        await store.send(.onAppear)
+        #expect(store.state.phase == .failed(error))
+        await store.receive(\.listResponse)
+        #expect(store.state.phase == .loaded)
+    }
+
     @Test func S12_createValidation() {
         var state = CreateNetworkFeature.State(machine: "default", takenNames: ["bridge"])
         #expect(!state.canSubmit && state.problem == nil)

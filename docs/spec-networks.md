@@ -29,7 +29,7 @@ Feature: Networks list
   Scenario: networks-S05 A failed load says why and can be retried
     Given the engine is not reachable
     Then the page shows the problem in one sentence, with the recovery hint
-    And "Try Again" loads the list again
+    And "Try Again" loads the list again; coming back to the page keeps the problem on screen while it reads again
 
 Feature: Inspect
 

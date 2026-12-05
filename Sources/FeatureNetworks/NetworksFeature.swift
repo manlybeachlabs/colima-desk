@@ -111,8 +111,9 @@ public struct NetworksFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
-                // Coming back keeps the list on screen and refreshes it quietly (the machine may have stopped, or started, meanwhile).
-                return load(&state)
+                // Coming back keeps the list (or the error of the same machine) on screen and refreshes it quietly (the machine may have stopped,
+                // or started, meanwhile).
+                return load(&state, keepShown: true)
             case .machineChanged:
                 guard state.loadedMachine != state.machine else { return .none }
                 state.selection = nil
@@ -292,14 +293,15 @@ public struct NetworksFeature: Sendable {
         .ifLet(\.$create, action: \.create) { CreateNetworkFeature() }
     }
 
-    private func load(_ state: inout State) -> Effect<Action> {
+    private func load(_ state: inout State, keepShown: Bool = false) -> Effect<Action> {
         guard let machine = state.machine else {
             state.phase = .noMachine
             state.networks = []
             state.loadedMachine = nil
             return .cancel(id: CancelID.load)
         }
-        if state.loadedMachine != machine || state.phase != .loaded { state.phase = .loading }
+        let failed = { if case .failed = state.phase { return true }; return false }()
+        if state.loadedMachine != machine || (state.phase != .loaded && !(keepShown && failed)) { state.phase = .loading }
         return .run { [networksClient] send in
             await send(.listResponse(machine: machine, Result { try await networksClient.list(machine) }.mapError(DeskError.wrap)))
         }
