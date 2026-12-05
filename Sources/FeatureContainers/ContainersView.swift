@@ -130,7 +130,7 @@ public struct ContainersView: View {
     private var rows: some View {
         let content = store.content
         return CastleScroll {
-            LazyVStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 2) {
                 if content.isEmpty {
                     QuietNote(store.search.isEmpty ? "No container is running." : "No container matches “\(store.search)”.")
                         .padding(.horizontal, CastleSpace.s).padding(.top, CastleSpace.m)

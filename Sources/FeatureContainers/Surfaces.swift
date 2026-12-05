@@ -1,6 +1,83 @@
+import CastleDesign
+import ComposableArchitecture
 import DeskKit
+import SwiftUI
 
-/// The snapshot surfaces of the Containers page (rendered by CastleUIRender). The page's job adds one per state.
+/// The snapshot surfaces of the Containers page (rendered by CastleUIRender), one per state. The renderer draws in one pass, so each surface
+/// starts from a filled state (`ContainersSamples`) with quiet clients instead of loading from the fake world.
 public enum ContainersSurfaces {
-    public static let surfaces: [SnapshotSurface] = []
+    public static let surfaces: [SnapshotSurface] = [
+        surface("loading") { state in state.hasLoaded = false; state.containers = [] },
+        surface("empty") { state in state.containers = [] },
+        surface("list") { _ in },
+        surface("hover", hovered: ContainersSamples.busy[0].id) { _ in },
+        surface("group-hover", hovered: "blog") { _ in },
+        surface("selected") { state in select(ContainersSamples.busy[2], &state) },
+        surface("group-selected") { state in
+            state.selection = .group("shop")
+            if let project = state.project("shop") { state.detail = DetailFeature.State(machine: "default", target: .group(project)) }
+        },
+        surface("collapsed") { state in state.collapsed = ["shop", "blog"] },
+        surface("search") { state in state.search = "nginx" },
+        surface("search-none") { state in state.search = "zzz" },
+        surface("running") { state in state.filter = .running },
+        surface("busy-row") { state in
+            select(ContainersSamples.busy[0], &state)
+            state.busy[ContainersSamples.busy[0].id] = .stop
+        },
+        surface("delete-confirm") { state in
+            select(ContainersSamples.busy[0], &state)
+            state.deleteTarget = .container(id: ContainersSamples.busy[0].id, name: ContainersSamples.busy[0].name, running: true)
+        },
+        surface("toast") { state in state.toast = "Copied" },
+        surface("long-names") { state in
+            state.containers = ContainersSamples.longNames
+            select(ContainersSamples.longNames[0], &state)
+        },
+        surface("many") { state in state.containers = ContainersSamples.many },
+        surface("error") { state in
+            state.containers = []
+            state.error = DeskError(.dockerUnreachable, "Docker on default does not answer", recovery: "Restart the machine")
+        },
+        surface("machine-stopped") { state in
+            state.containers = []
+            state.error = .machineNotRunning("default")
+        },
+        surface("no-machine", machine: nil) { state in state.containers = [] },
+        surface("tab-logs") { state in
+            select(ContainersSamples.busy[0], &state)
+            state.detail?.tab = .logs
+        },
+    ]
+
+    static func select(_ container: Container, _ state: inout ContainersFeature.State) {
+        state.selection = .container(container.id)
+        var detail = DetailFeature.State(machine: "default", target: .container(container.id))
+        detail.info.details = ContainersSamples.details(container)
+        state.detail = detail
+    }
+
+    static func surface(_ name: String, machine: String? = "default", hovered: String? = nil,
+                        _ edit: @escaping @Sendable (inout ContainersFeature.State) -> Void) -> SnapshotSurface {
+        SnapshotSurface(id: "containers.\(name)") {
+            var state = ContainersFeature.State(containers: ContainersSamples.busy, hasLoaded: true)
+            state.$machine.withLock { $0 = machine }
+            edit(&state)
+            let store = Store(initialState: state) { ContainersFeature() } withDependencies: {
+                $0.containersClient = .quiet
+                $0.hostClient = HostClient(openURL: { _ in }, revealInFinder: { _ in }, copy: { _ in })
+            }
+            return AnyView(PaletteRoot { ContainersView(store: store, hovered: hovered) }.environment(\.isStaticRender, true))
+        }
+    }
+}
+
+extension ContainersClient {
+    /// A client that answers nothing (lists never return, actions do nothing): the snapshot surfaces draw their given state.
+    static let quiet = ContainersClient(
+        list: { _ in try await Task.sleep(for: .seconds(31_536_000)); throw CancellationError() },
+        inspect: { _, _ in try await Task.sleep(for: .seconds(31_536_000)); throw CancellationError() },
+        start: { _, _ in }, stop: { _, _ in }, restart: { _, _ in }, kill: { _, _ in }, remove: { _, _, _ in },
+        logs: { _, _, _ in .finished() }, events: { _ in .finished() }
+    )
 }
