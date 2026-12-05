@@ -1,0 +1,18 @@
+# The machine is stopped from outside the app (a terminal's `colima stop`) while a pod's Logs tab is open on the Kubernetes page: the page
+# notices on its own (no Refresh) and says the machine is stopped, with a way to Machines (m3-rev-5-02, -06). Live only: it runs the fake colima.
+name: kubernetes-stopped-outside
+scenario: k8s-on
+live_only: it runs the fake colima of the env behind the app
+steps:
+  - press: sidebar-pods
+  - expect: kubernetes-pods
+  - press: kubernetes-row-default/web-7d4b9c8f6d-2xkqj
+  - press: kubernetes-logs
+  - expect: kubernetes-pod-logs
+  - fake_colima: "stop"
+  - expect: kubernetes-machine-stopped
+  - expect_absent: kubernetes-pod-logs
+  - fake_colima: "start"
+  - press: sidebar-machines
+  - press: sidebar-pods
+  - expect: kubernetes-row-default/web-7d4b9c8f6d-2xkqj

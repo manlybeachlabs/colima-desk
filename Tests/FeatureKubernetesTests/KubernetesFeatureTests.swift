@@ -16,7 +16,7 @@ final class Box<Value: Sendable>: @unchecked Sendable {
 /// Opens a fake world, selects the machine and builds the store on the fake kube client.
 @MainActor
 private func makeStore(_ scenario: Scenario = .k8sOn, machine: String? = "default", openedURLs: Box<[URL]> = .init([]), opened: Box<[NavigationRequest]> = .init([]),
-                       kube: ((inout KubeClient) -> Void)? = nil) -> TestStoreOf<KubernetesFeature> {
+                       kube: ((inout KubeClient) -> Void)? = nil, containers: ((inout ContainersClient) -> Void)? = nil) -> TestStoreOf<KubernetesFeature> {
     let world = World(scenario: scenario, delay: .zero, tick: .milliseconds(1))
     @Shared(.selectedMachine) var selected: String?
     $selected.withLock { $0 = machine }
@@ -24,9 +24,14 @@ private func makeStore(_ scenario: Scenario = .k8sOn, machine: String? = "defaul
         var client = world.clients.kube
         kube?(&client)
         $0.kubeClient = client
+        var containersClient = world.clients.containers
+        containers?(&containersClient)
+        $0.containersClient = containersClient
+        $0.machinesClient = world.clients.machines
         $0.hostClient = HostClient(openURL: { url in openedURLs.append(url) }, revealInFinder: { _ in }, copy: { _ in })
         $0.navigator = NavigatorClient(open: { opened.append($0) }, requests: { .finished })
         $0.continuousClock = TestClock()
+        $0.date = .constant(Date(timeIntervalSince1970: 1_800_000_000))
     }
     store.exhaustivity = .off(showSkippedAssertions: false)
     return store
@@ -456,5 +461,110 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.receive(\.loaded)
         #expect(store.state.load == .loaded && store.state.pods.count == 8)
         await store.send(.onDisappear)
+    }
+
+    // m3-rev-5-01: a forward whose kubectl died is dropped at the next tick, and Open starts a new one instead of reusing the dead port.
+    @Test func CASE_K8S_29_deadForwardIsNotReused() async {
+        let urls = Box<[URL]>([])
+        let dead = Box<[Bool]>([])
+        let store = makeStore(openedURLs: urls, kube: { client in
+            let forwards = client.portForwards
+            client.portForwards = { !dead.value.isEmpty ? [] : try await forwards() }
+            client.portForwardFailure = { _ in !dead.value.isEmpty ? "kubectl port-forward ended (status 9)" : nil }
+        })
+        await loaded(store)
+        await store.send(.openService("default/web", port: nil))
+        await store.skipReceivedActions()
+        let first = store.state.forwards[0]
+        dead.append(true)
+        // The tick finds it gone and says why, without a Refresh.
+        await store.send(.tick)
+        await store.receive(\.forwardsChecked)
+        #expect(store.state.forwards.isEmpty)
+        await store.receive(\.forwardEnded)
+        #expect(store.state.toast?.hasSuffix("ended: kubectl port-forward ended (status 9)") == true)
+        await store.send(.onDisappear)
+        _ = first
+    }
+
+    @Test func CASE_K8S_29_openChecksTheForwardIsAlive() async {
+        let urls = Box<[URL]>([])
+        let dead = Box<[Bool]>([])
+        let store = makeStore(openedURLs: urls, kube: { client in
+            let forwards = client.portForwards
+            client.portForwards = { !dead.value.isEmpty ? [] : try await forwards() }
+        })
+        await loaded(store)
+        await store.send(.openService("default/web", port: nil))
+        await store.skipReceivedActions()
+        dead.append(true)
+        await store.send(.openService("default/web", port: 80))
+        await store.skipReceivedActions()
+        // A new forward was started (the old one is not reused) and opened.
+        #expect(store.state.forwards.count == 1)
+        #expect(urls.value.count == 2)
+        await store.send(.onDisappear)
+    }
+
+    // m3-rev-5-02: the page notices the machine stopping while it is on screen (its event stream ends, as on the Containers page).
+    @Test func CASE_K8S_30_machineStoppingOnScreenShowsStopped() async {
+        let stopped = Box<[Bool]>([])
+        let store = makeStore(kube: { client in
+            let ok = client.pods
+            client.pods = { machine, namespace in
+                if !stopped.value.isEmpty { throw DeskError.machineNotRunning(machine) }
+                return try await ok(machine, namespace)
+            }
+        }, containers: { client in
+            // The machine's Docker event stream ends when it stops (as on the Containers page).
+            client.events = { _ in AsyncThrowingStream { c in Task { try? await Task.sleep(for: .milliseconds(150)); c.finish() } } }
+        })
+        await loaded(store)
+        await store.send(.selectPod(store.state.pods[0].id))
+        await store.send(.setPodTab(.logs))
+        stopped.append(true)
+        // No onAppear, no Refresh: the end of the event stream alone makes the page read again.
+        await store.receive(\.eventsReloadDue, timeout: .seconds(2))
+        await store.receive(\.reloadQuietly, timeout: .seconds(2))
+        await store.receive(\.loaded, timeout: .seconds(2))
+        if case let .failed(error) = store.state.load { #expect(error.code == .machineNotRunning) } else { Issue.record("expected the stopped machine, got \(store.state.load)") }
+        #expect(store.state.pods.isEmpty)
+        await store.send(.onDisappear)
+    }
+
+    // m3-rev-5-03: the age clock moves with the date dependency, not a static.
+    @Test func CASE_K8S_31_ageClockFollowsTheDate() async {
+        let now = LockIsolated(Date(timeIntervalSince1970: 1_800_000_000))
+        let store = makeStore()
+        store.dependencies.date = .init { now.value }
+        await store.send(.onAppear)
+        await store.receive(\.loaded)
+        #expect(store.state.now == Date(timeIntervalSince1970: 1_800_000_000))
+        now.setValue(Date(timeIntervalSince1970: 1_800_086_400))
+        await store.send(.tick)
+        #expect(store.state.now == Date(timeIntervalSince1970: 1_800_086_400))
+        await store.send(.onDisappear)
+    }
+
+    // m3-rev-5-10: previous logs of a restarted pod.
+    @Test func CASE_K8S_32_previousLogsAreAsked() async {
+        let asked = Box<[Bool]>([])
+        let store = makeStore { client in
+            let tail = client.logsTail
+            client.logsTail = { m, ns, pod, c, n, previous in asked.append(previous); return tail(m, ns, pod, c, n, previous) }
+        }
+        await loaded(store)
+        let api = store.state.pods.first { $0.restarts > 0 }!
+        await store.send(.selectPod(api.id))
+        await store.send(.setPodTab(.logs))
+        await store.send(.setPreviousLogs(true))
+        #expect(asked.value == [false, true] && store.state.previousLogs)
+        await store.send(.onDisappear)
+    }
+
+    // m3-rev-5-08: Open on a TLS port uses https.
+    @Test func CASE_K8S_33_openOnTlsPortUsesHttps() {
+        #expect(KubernetesFeature.url(5000, remotePort: 443).scheme == "https")
+        #expect(KubernetesFeature.url(5000, remotePort: 80).scheme == "http")
     }
 }

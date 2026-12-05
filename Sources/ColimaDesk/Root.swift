@@ -121,9 +121,27 @@ enum RootClients {
 
     /// The live backend polls and follows Docker events while the app runs (fast while the main window shows: `LiveViewerClient`), and
     /// stops every port forward when the app quits (kubectl would outlive it).
+    nonisolated(unsafe) private static var signalSources: [DispatchSourceSignal] = []
+
     private static func startLive(_ backend: Backend) {
         Task {
             await backend.startPolling()
+        }
+        // SIGTERM and SIGINT end the forwards too (kubectl would outlive the app, holding its port), then the app exits.
+        for number in [SIGTERM, SIGINT] {
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
+            source.setEventHandler {
+                let done = DispatchSemaphore(value: 0)
+                Task.detached {
+                    await backend.stopAllPortForwards()
+                    done.signal()
+                }
+                _ = done.wait(timeout: .now() + .seconds(3))
+                exit(0)
+            }
+            source.resume()
+            signalSources.append(source)
         }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
             let done = DispatchSemaphore(value: 0)

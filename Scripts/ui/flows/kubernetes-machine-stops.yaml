@@ -11,7 +11,7 @@ steps:
   - press: machines-stop
   - expect: machines-start
   - press: sidebar-pods
-  - expect: kubernetes-error
+  - expect: kubernetes-machine-stopped
   - expect_absent: kubernetes-row-default/redis-0
   - press: sidebar-machines
   - press: machines-start

@@ -5,4 +5,4 @@ live_scenario: all-stopped
 steps:
   - press: sidebar-pods
   - expect: page-kubernetes
-  - expect: kubernetes-error
+  - expect: kubernetes-machine-stopped

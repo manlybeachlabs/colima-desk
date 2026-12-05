@@ -34,4 +34,10 @@ Folders: FeatureKubernetesTests
 | kubernetes-S26 | CASE-K8S-26 | Namespace change hides both selections | P2 | `CASE_K8S_26_namespaceChangeHidesBothSelections` |
 | kubernetes-S18 | CASE-K8S-27 | Leaving during a load loads again on return | P1 | `CASE_K8S_27_leavingDuringLoadLoadsAgain` |
 | kubernetes-S27 | CASE-K8S-28 | Back on the page it reads again: a machine stopped meanwhile shows its error, a machine back clears it | P1 | `CASE_K8S_28_backOnTheLoadedPageReadsAgainAndShowsAStoppedMachine` |
+| kubernetes-S28 | CASE-K8S-29 | A forward whose kubectl died leaves the list at the next check with kubectl's reason, and Open starts a new forward instead of reusing the dead port | P1 | `CASE_K8S_29_deadForwardIsNotReused`, `CASE_K8S_29_openChecksTheForwardIsAlive` |
+| kubernetes-S29 | CASE-K8S-30 | The page notices the machine stopping while on screen (the event stream ends, as on Containers) and shows "Machine is stopped" with Open Machines | P1 | `CASE_K8S_30_machineStoppingOnScreenShowsStopped`, smoke `kubernetes-stopped-outside` |
+| kubernetes-S30 | CASE-K8S-31 | Pod Age counts to the date dependency, refreshed on every load and tick | P1 | `CASE_K8S_31_ageClockFollowsTheDate` |
+| kubernetes-S31 | CASE-K8S-32 | A restarted pod's Logs tab has a Previous container toggle | P2 | `CASE_K8S_32_previousLogsAreAsked` |
+| kubernetes-S32 | CASE-K8S-33 | Open on 443/8443 uses https | P2 | `CASE_K8S_33_openOnTlsPortUsesHttps` |
+| kubernetes-S33 | CASE-K8S-34 | The forward Stop button is reachable by id `kubernetes-stop-forward-<service>-<port>` | P2 | smoke `kubernetes` |
 | kubernetes-S24 | smoke | List and detail layout, No Selection, menu steps | P1 | flow `kubernetes` (`Scripts/ui/flows/kubernetes.yaml`) |

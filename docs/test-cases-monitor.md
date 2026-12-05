@@ -30,3 +30,4 @@ Folders: FeatureMonitorTests, FeatureCommandsTests
 | monitor-S22 CASE-MONITOR-22 | Rows move with arrows, Open | P1 | `FeatureMonitorTests.CASE_MONITOR_22_rowsMoveWithArrowsAndOpenWithReturn` and flow `monitor` (press a row, Open, menu) |
 | monitor-S23 CASE-MONITOR-23 | Copy Docker Context follows the selected machine | P1 | `FeatureCommandsTests.CASE_MONITOR_23_copyDockerContextFollowsTheSelectedMachine` |
 | monitor-S13 CASE-MONITOR-24 | Copy Docker Context key is clear of the system shortcut | P2 | `FeatureCommandsTests.CASE_MONITOR_24_copyDockerContextKeepsClearOfTheSystemShortcut` |
+| monitor-S24 CASE-MONITOR-25 | Monitor and `cdesk stats` say memory the same way (MB below a gigabyte); the stats total limit is the machine's memory | P2 | `DeskCLITests.CASE_MONITOR_25_memoryFigureIsTheSameInGuiAndCli` |

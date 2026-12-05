@@ -63,6 +63,14 @@ public struct KubernetesView: View {
             Rectangle().fill(p.sep).frame(width: 0.5)
             Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+        case let .failed(error) where error.code == .machineNotRunning:
+            VStack(alignment: .leading, spacing: 0) {
+                PageTitleRow(title, subtitle: store.machine)
+                EmptyListView(title: "Machine is stopped", sentence: "Start \(store.machine ?? "the machine") to see its pods and services.", button: "Open Machines") {
+                    store.send(.openMachinesTapped)
+                }
+                .accessibilityIdentifier("kubernetes-machine-stopped")
+            }
         case let .failed(error):
             VStack(alignment: .leading, spacing: 0) {
                 PageTitleRow(title, subtitle: store.machine)
@@ -197,7 +205,7 @@ private struct PodsList: View {
                                 .font(.castle(.caption)).foregroundStyle(pod.restarts > 0 && store.namespace != nil ? p.orangeInk : p.text2).lineLimit(1)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                         StatusView(status.shape, word: status.word, size: .row).lineLimit(1).frame(width: Column.status, alignment: .leading)
-                        Text(KubernetesPresentation.age(of: pod.created, now: KubernetesPresentation.now)).font(.castle(.caption)).foregroundStyle(p.text2)
+                        Text(KubernetesPresentation.age(of: pod.created, now: store.now)).font(.castle(.caption)).foregroundStyle(p.text2)
                             .frame(width: Column.age, alignment: .trailing)
                     }
                 }
@@ -269,7 +277,7 @@ private struct PodDetail: View {
                         FormRow("IP") { Text(pod.ip ?? "-").foregroundStyle(p.text2) }
                         FormRow("Node") { Text(pod.node ?? "-").foregroundStyle(p.text2).lineLimit(1).truncationMode(.middle).help(pod.node ?? "") }
                         FormRow("Containers") { Text(pod.containers.joined(separator: ", ")).foregroundStyle(p.text2).lineLimit(2) }
-                        FormRow("Age", divider: false) { Text(KubernetesPresentation.age(of: pod.created, now: KubernetesPresentation.now)).foregroundStyle(p.text2) }
+                        FormRow("Age", divider: false) { Text(KubernetesPresentation.age(of: pod.created, now: store.now)).foregroundStyle(p.text2) }
                     }
                 }
                 .accessibilityIdentifier("kubernetes-pod-info")
@@ -285,6 +293,10 @@ private struct PodDetail: View {
     private var logLines: some View {
         VStack(alignment: .leading, spacing: 2) {
             let lines = store.logs?.lines ?? []
+            if pod.restarts > 0 {
+                Toggle("Previous container", isOn: Binding(get: { store.previousLogs }, set: { store.send(.setPreviousLogs($0)) }))
+                    .toggleStyle(.checkbox).font(.castle(.caption)).accessibilityIdentifier("kubernetes-logs-previous")
+            }
             if let error = store.logs?.error {
                 Text("Logs could not be read: \(error)").font(.castle(.caption)).foregroundStyle(p.orangeInk).accessibilityIdentifier("kubernetes-logs-error")
                 Button("Try Again") { store.send(.retryLogs) }.buttonStyle(.castle(.secondary, size: .small)).accessibilityIdentifier("kubernetes-logs-retry")
@@ -342,11 +354,11 @@ private struct ServiceDetail: View {
                             ForEach(Array(forwards.enumerated()), id: \.element.id) { index, forward in
                                 FormRow("localhost:\(forward.localPort)", detail: "to port \(forward.remotePort)", divider: index < forwards.count - 1) {
                                     Button("Stop") { store.send(.stopForward(forward.id)) }
-                                        .buttonStyle(.castle(.secondary, size: .small)).accessibilityIdentifier("kubernetes-stop-forward-\(forward.id)")
+                                        .buttonStyle(.castle(.secondary, size: .small)).accessibilityIdentifier("kubernetes-stop-forward-\(forward.service)-\(forward.remotePort)")
                                 }
                             }
                         }
-                        .accessibilityIdentifier("kubernetes-forwards")
+                        .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-forwards")
                     }
                     FormGroup("Ports") {
                         ForEach(Array(service.ports.enumerated()), id: \.offset) { index, port in

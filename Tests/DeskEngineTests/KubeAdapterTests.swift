@@ -275,6 +275,15 @@ private func ok(_ stdout: String) -> @Sendable (KubeScriptedRunner.Call) -> (std
         }
     }
 
+    // m3-rev-5-09: kubectl's own "error: " is not repeated, and a wrong port says where to look.
+    @Test func S18_wrongPortReadsWell() async {
+        let runner = KubeScriptedRunner { _ in ("", "error: Service web does not have a service port 9999", 1) }
+        await #expect { try await adapter(runner: runner).pods(context: "colima", namespace: nil) } throws: {
+            let error = $0 as? DeskError
+            return error?.message == "Service web does not have a service port 9999" && error?.recovery == "See the service's ports: cdesk kube services"
+        }
+    }
+
     @Test func S18_unreachable() async {
         let runner = KubeScriptedRunner { _ in ("", "The connection to the server 127.0.0.1:6443 was refused - did you specify the right host or port?", 1) }
         await #expect { try await adapter(runner: runner).pods(context: "colima", namespace: nil) } throws: {

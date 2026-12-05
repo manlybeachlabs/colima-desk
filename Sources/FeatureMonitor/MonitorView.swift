@@ -151,7 +151,7 @@ enum MonitorLayout {
 
 enum MonitorFormat {
     static func cpu(_ value: Double) -> String { PlainSize.number(value, fractionDigits: 1) + "%" }
-    static func memory(_ bytes: Int64) -> String { PlainSize.memory(bytes) }
+    static func memory(_ bytes: Int64) -> String { MemoryText.figure(bytes) }
     static func speed(_ value: Double) -> String { value < 1 ? "0 KB/s" : PlainSize.speed(value) }
 }
 

@@ -14,5 +14,15 @@ for pidfile in "$dir"/colima/*/dockerd.pid; do
   fi
 done
 defaults delete "cx.castle.colima-desk.test-$id" >/dev/null 2>&1 || true
+# Any other process of this private home (a fake kubectl port-forward left by an app that was killed) ends by PID.
+for pid in $(pgrep -f "$dir/" 2>/dev/null || true); do
+  [[ "$pid" == "$$" ]] && continue
+  kill "$pid" 2>/dev/null || true
+done
+for pid in $(pgrep -f "$dir/" 2>/dev/null || true); do
+  [[ "$pid" == "$$" ]] && continue
+  for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+  kill -9 "$pid" 2>/dev/null || true
+done
 rm -rf "$dir"
 echo "removed $dir"

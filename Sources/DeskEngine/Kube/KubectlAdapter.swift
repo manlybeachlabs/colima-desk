@@ -118,7 +118,9 @@ public actor KubectlAdapter: KubePort {
     }
 
     static func error(_ stderr: String, context: String) -> DeskError {
-        let text = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        // kubectl says "error: ..."; the app adds its own "error:" in front.
+        if text.lowercased().hasPrefix("error: ") { text = String(text.dropFirst(7)) }
         let lower = text.lowercased()
         let machine = machine(ofContext: context)
         if (lower.contains("context") && (lower.contains("does not exist") || lower.contains("not found"))) || lower.contains("no context exists") {
@@ -126,6 +128,9 @@ public actor KubectlAdapter: KubePort {
         }
         if lower.contains("is not running") {
             return .machineNotRunning(machine)
+        }
+        if lower.contains("does not have a service port") {
+            return DeskError(.commandFailed, text, recovery: "See the service's ports: cdesk kube services")
         }
         return DeskError(.commandFailed, text.isEmpty ? "kubectl failed" : text, recovery: lower.contains("connect") ? "Check that the machine is running and Kubernetes is on" : nil)
     }
