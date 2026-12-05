@@ -202,6 +202,18 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
         #expect(store.state.contexts.first(where: \.isCurrent)?.name == "colima")
     }
 
+    @Test func CASE_SET_15_aboutListsEveryPackage() throws {
+        // Every SwiftPM package the app is built with has its row in About > Licences.
+        let resolved = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Package.resolved")
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: resolved)) as? [String: Any]
+        let pins = (json?["pins"] as? [[String: Any]] ?? []).compactMap { $0["identity"] as? String }
+        let names = Set(SettingsLicences.rows.map { $0.name.lowercased() })
+        let aliases = ["swift-composable-architecture": "the composable architecture"]
+        #expect(!pins.isEmpty)
+        for pin in pins { #expect(names.contains(aliases[pin] ?? pin), "missing \(pin)") }
+    }
+
     @Test func CASE_SET_15_aboutAndLicences() async throws {
         let (store, _) = store(state: SettingsSurfaces.state(.about))
         #expect(store.state.release == "0.1.0")

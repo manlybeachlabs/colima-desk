@@ -270,5 +270,9 @@ public enum SettingsLicences {
     public static let rows: [LicensesRow] = [
         ("Colima", "MIT"), ("Lima", "Apache-2.0"), ("The Composable Architecture", "MIT"), ("SwiftTerm", "MIT"),
         ("swift-argument-parser", "Apache-2.0"), ("colima-desktop", "MIT"),
+        // The rest of Package.resolved (THIRD-PARTY-NOTICES lists the same packages with their copyright).
+        ("combine-schedulers", "MIT"), ("swift-case-paths", "MIT"), ("swift-clocks", "MIT"), ("swift-collections", "Apache-2.0"),
+        ("swift-concurrency-extras", "MIT"), ("swift-custom-dump", "MIT"), ("swift-dependencies", "MIT"), ("swift-identified-collections", "MIT"),
+        ("swift-issue-reporting", "MIT"), ("swift-navigation", "MIT"), ("swift-perception", "MIT"), ("swift-sharing", "MIT"), ("swift-syntax", "Apache-2.0"),
     ].map { LicensesRow(name: $0.0, licence: $0.1, text: "Licensed under the \($0.1) licence. The full text is in the THIRD-PARTY-NOTICES file shipped with the app.") }
 }
