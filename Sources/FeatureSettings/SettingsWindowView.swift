@@ -11,6 +11,8 @@ public struct SettingsWindowView: View {
 
     public static let size = CGSize(width: 650, height: 640)
     public static let sidebarWidth: CGFloat = 150
+    /// The band at the top of the window where the traffic lights sit (the title bar is hidden: the window is 640 high in all, as in the reference).
+    public static let titleBand: CGFloat = 52
 
     public init(store: StoreOf<SettingsFeature>) {
         self.store = store
@@ -25,12 +27,18 @@ public struct SettingsWindowView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, CastleSpace.s).padding(.top, CastleSpace.xl)
+            .padding(.horizontal, CastleSpace.s).padding(.top, Self.titleBand)
             .frame(width: Self.sidebarWidth).frame(maxHeight: .infinity)
             .background(p.sidebar.ignoresSafeArea())
             .accessibilityElement(children: .contain).accessibilityIdentifier("settings-tabs")
             Rectangle().fill(p.sep).frame(width: 1).ignoresSafeArea()
-            content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            VStack(alignment: .leading, spacing: 0) {
+                // The pane's name sits over the content column, level with the traffic lights, not over the sidebar.
+                Text(store.pane.title).font(.castle(.title, .semibold)).foregroundStyle(p.text).lineLimit(1)
+                    .accessibilityAddTraits(.isHeader).accessibilityIdentifier("settings-title")
+                    .padding(.horizontal, 20).frame(height: Self.titleBand, alignment: .leading)
+                content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .background(p.page)
@@ -77,7 +85,8 @@ public struct SettingsWindowView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
-                .padding(20)
+                
+                .padding(.horizontal, 20).padding(.bottom, 20)
                 .accessibilityElement(children: .contain).accessibilityIdentifier("settings-pane-\(store.pane.rawValue)")
             }
         }

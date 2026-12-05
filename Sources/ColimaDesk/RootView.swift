@@ -168,6 +168,7 @@ struct ColimaDeskApp: App {
                     if RootWindows.isMain(note.object) { store.send(.settingsWindowKeyChanged(false)) }
                 }
         }
+        .windowStyle(.hiddenTitleBar)       // 650 x 640 for the whole window; the pane name is drawn over the content column
         .windowResizability(.contentSize)
         .defaultPosition(.center)
         MenuBarExtra(isInserted: Binding(get: { store.appSettings?.showMenuBarIcon ?? true }, set: { _ in })) {
