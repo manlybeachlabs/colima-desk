@@ -43,7 +43,7 @@ public enum StatsSurfaces {
 
     public static let surfaces: [SnapshotSurface] = {
         let web = StatsTarget.container(id: "c0", name: "shop-web-1")
-        return [
+        return MainActor.assumeIsolated { [
             surface("loading") { var s = StatsFeature.State(target: web, machine: "default"); s.phase = .loading; return s },
             surface("live") { live(web) },
             surface("paused") { live(web, paused: true) },
@@ -56,6 +56,6 @@ public enum StatsSurfaces {
                 s.phase = .failed(message: "Docker is not answering", recovery: "Start the machine and try again")
                 return s
             },
-        ]
+        ] }
     }()
 }

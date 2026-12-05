@@ -38,7 +38,7 @@ public enum FilesSurfaces {
             FileEntry(path: "/x/a-file-with-an-extremely-long-name-that-goes-on-and-on-and-on-and-on-and-on.tar.gz", name: "a-file-with-an-extremely-long-name-that-goes-on-and-on-and-on-and-on-and-on.tar.gz", kind: .file, size: 123_456_789, modified: ago(200_000), mode: "-rw-r--r--"),
             FileEntry(path: "/x/lib64", name: "lib64", kind: .symlink, modified: ago(5_000_000), mode: "lrwxrwxrwx", linkTarget: "/usr/lib/x86_64-linux-gnu/some/very/deep/folder/that/is/long"),
         ]
-        return [
+        return MainActor.assumeIsolated { [
             surface("loading") { var s = FilesFeature.State(machine: "default", containerID: "web", name: "web"); s.listing = .loading; return s },
             surface("list") { loaded() },
             surface("folder") { loaded(path: "/etc", [FileEntry(path: "/etc/hostname", name: "hostname", kind: .file, size: 13, modified: ago(7_200), mode: "-rw-r--r--"), FileEntry(path: "/etc/os-release", name: "os-release", kind: .file, size: 94, modified: ago(604_800), mode: "-rw-r--r--")]) },
@@ -62,6 +62,6 @@ public enum FilesSurfaces {
             surface("many-rows", height: 700) { var s = loaded(path: "/data", page); s.sortColumn = .size; s.sortAscending = false; return s },
             surface("toast") { var s = loaded(); s.selection = "/hostname"; s.preview = .text("fake-container\n", truncated: false); s.toast = "Saved hostname to Downloads"; return s },
             surface("deep-path") { loaded(path: "/usr/local/lib/python3.12/site-packages/some_package/data", page) },
-        ]
+        ] }
     }()
 }
