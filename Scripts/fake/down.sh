@@ -13,7 +13,7 @@ for pidfile in "$dir"/colima/*/dockerd.pid; do
     for _ in $(seq 1 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
   fi
 done
-defaults delete "cx.castle.colima-desk.test-$id" >/dev/null 2>&1 || true
+# the settings plist lives in $dir/settings (a plist path, never a named suite): removed with the folder below.
 # Any other process of this private home (a fake kubectl port-forward left by an app that was killed) ends by PID.
 for pid in $(pgrep -f "$dir/" 2>/dev/null || true); do
   [[ "$pid" == "$$" ]] && continue

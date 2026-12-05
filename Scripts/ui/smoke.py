@@ -92,10 +92,8 @@ def real_env_problem(env):
 def erase_suite(env):
     """Removes the private settings suite of one flow (a test domain, never cx.castle.colima-desk itself)."""
     suite = env.get("DESK_SETTINGS_SUITE", "")
-    if suite.startswith("/tmp/dk-real-") and "/settings/" in suite and ".." not in suite:   # a real env's plist path (Scripts/real/env.sh)
+    if suite.startswith("/tmp/dk-") and "/settings/" in suite and ".." not in suite:   # a plist path in a private folder
         pathlib.Path(suite + ".plist").unlink(missing_ok=True)
-    elif suite.startswith("cx.castle.colima-desk.test-"):
-        subprocess.run(["defaults", "delete", suite], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 
 def stop(process):
@@ -215,8 +213,9 @@ def run(args, mode="fake"):
                 env["HOME"] = os.environ["HOME"]
             # First run follows the saved settings of the private settings suite (DESK_SETTINGS_SUITE: not done); flows skip it unless they ask for it.
             first_run = [] if "--first-run" in arguments else ["--first-run", "skip"]
-            # One settings suite per flow, private to its HOME: the real cx.castle.colima-desk domain is never read or written.
-            env["DESK_SETTINGS_SUITE"] = f"{os.environ['DESK_SETTINGS_SUITE']}.{os.path.basename(home)}"
+            # One settings plist per flow, a PATH inside the flow's private folder: nothing reaches ~/Library/Preferences (L-36).
+            os.makedirs(f"{home}/settings", exist_ok=True)
+            env["DESK_SETTINGS_SUITE"] = f"{home}/settings/desk"
             arguments = ["--backend", "live", *first_run, *arguments]
         elif mode == "fake":
             arguments = ["--backend", "fake", "--scenario", scenario, *arguments]
@@ -278,7 +277,7 @@ def main(argv=None):
                 print(f"FAIL: --backend live over the real tools refuses: {problem}")
                 return 3
         elif not colima.startswith("/tmp/dk-") or not os.environ.get("DESK_FAKE_DOCKER_SOCKET") or not os.environ.get("KUBECONFIG", "").startswith("/tmp/dk-") \
-                or not os.environ.get("DESK_SETTINGS_SUITE", "").startswith("cx.castle.colima-desk.test-"):
+                or not os.environ.get("DESK_SETTINGS_SUITE", "").startswith("/tmp/dk-"):
             print("FAIL: --backend live needs the fake env in this shell (source Scripts/fake/env.sh <id> <scenario>)")
             return 3
     return run(args)

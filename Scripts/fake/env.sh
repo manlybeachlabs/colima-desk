@@ -7,7 +7,7 @@
 # Env: FAKE_COLIMA_ENGINE_SCENARIO=<scenario> (the engines of the machines run another scenario than Colima: busy-20 with `error` gives machines that list and an engine that answers 500), FAKE_COLIMA_SPEED=fast|real (default fast), FAKE_COLIMA_FAIL=<command>:<message>, FAKE_DOCKER_TICK=<seconds>, FAKE_DOCKER_BULK=<n> (n extra volumes and 3n/8 extra networks, for the long-list smoke).
 # DESK_FAKE_HUB=canned|offline (default canned): the pull sheet's and `cdesk images search|tags` Docker Hub answers come from a small built-in catalogue (offline: the network is down), never the real Hub.
 # DESK_FAKE_DOCKER_SOCKET is the default machine's docker.sock (it exists once that machine runs: `colima list` or `colima start` brings it up).
-# DESK_SETTINGS_SUITE is the private settings suite of the run (the app never touches cx.castle.colima-desk then; down.sh erases it).
+# DESK_SETTINGS_SUITE is a plist PATH inside the private folder (<folder>/settings/desk.plist): UserDefaults writes there, never to ~/Library/Preferences (a named suite leaks an empty plist that cfprefsd rewrites after `defaults delete`). down.sh removes it with the folder.
 # Stop the fake daemons and remove the folder with Scripts/fake/down.sh <id>.
 _fake_src="${BASH_SOURCE[0]:-$0}"
 _fake_root="$(cd "$(dirname "$_fake_src")/../.." && pwd)"
@@ -22,7 +22,7 @@ for _p in fake-colima fake-dockerd fake-kubectl; do
     (cd "$_fake_root" && nice -n 10 swift build --scratch-path .build -j 4 --product "$_p" >&2) || { echo "build failed" >&2; return 1 2>/dev/null || exit 1; }
   fi
 done
-mkdir -p "$_fake_dir/colima" "$_fake_dir/docker" "$_fake_dir/kube" "$_fake_dir/bin"
+mkdir -p "$_fake_dir/settings" "$_fake_dir/colima" "$_fake_dir/docker" "$_fake_dir/kube" "$_fake_dir/bin"
 # no-colima: no colima on PATH and COLIMA_PATH names a missing file, so the app and cdesk find Colima not installed.
 if [[ "$_fake_scenario" == "no-colima" ]]; then rm -f "$_fake_dir/bin/colima"; else ln -sf "$_fake_bin_src/fake-colima" "$_fake_dir/bin/colima"; fi
 ln -sf "$_fake_bin_src/fake-kubectl" "$_fake_dir/bin/kubectl"
@@ -32,7 +32,7 @@ export DOCKER_CONFIG='$_fake_dir/docker'
 export KUBECONFIG='$_fake_dir/kube/config'
 export COLIMA_PATH='$_fake_dir/bin/colima'
 export DESK_NO_DEFAULT_COLIMA=1
-export DESK_SETTINGS_SUITE='cx.castle.colima-desk.test-$_fake_id'
+export DESK_SETTINGS_SUITE='$_fake_dir/settings/desk'
 export DESK_FAKE_DOCKER_SOCKET='$_fake_dir/colima/default/docker.sock'
 export FAKE_DOCKERD_PATH='$_fake_dir/bin/fake-dockerd'
 export FAKE_DOCKER_SCENARIO='$_fake_scenario'
