@@ -17,7 +17,7 @@ import Testing
 
 /// L-42: a private run's windows keep no autosave name, so the app's real domain gets no `NSWindow Frame …` or `NSStatusItem …` key.
 @Suite @MainActor struct AppPrivateAutosaveTests {
-    @Test func CASE_ROOT_21_privateRunDropsWindowAndStatusItemAutosave() {
+    @Test func CASE_ROOT_32_privateRunDropsWindowAndStatusItemAutosave() {
         #expect(PrivateAutosave.mustDrop("main-AppWindow-1"))
         #expect(!PrivateAutosave.mustDrop(""))
         #expect(PrivateAutosave.isAutosaveKey("NSWindow Frame main"))
