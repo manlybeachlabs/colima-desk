@@ -3,6 +3,7 @@
 
   Scripts/build-app.sh --debug
   Scripts/ui/smoke.py --scenario busy-20 [--only skeleton] [--flows Scripts/ui/flows] [--app ".build/app/Colima Desk.app"]
+  source Scripts/fake/env.sh m1 busy-20; Scripts/ui/smoke.py --backend live --only machines; Scripts/fake/down.sh m1   (live backend over the fakes)
 
 UI automation only: Accessibility calls by the app's pid (Scripts/ui/axdriver.swift). No CGEvent, no pointer, no key events.
 Exit 0 when every flow passed, 1 when a step failed, 3 when the app could not be driven (no Accessibility permission, no app).
@@ -93,14 +94,22 @@ def run(args, mode="fake"):
     failed = False
     for file in files:
         flow = axlib.load_flow(file)
-        if mode == "live" and not flow.get("live", True):
+        if (mode == "live" or getattr(args, "backend", "fake") == "live") and not flow.get("live", True):
+            print(f"SKIP {flow['name']} on the live backend: {flow.get('live_note', 'live: false')}")
+            log.setdefault("skipped", []).append(flow["name"])
             continue
         scenario = args.scenario or flow.get("scenario", "busy-20")
         log["flows"].append(flow["name"])
         home = tempfile.mkdtemp(prefix="dk-", dir="/tmp")
         env = dict(os.environ, HOME=home, COLIMA_HOME=f"{home}/c", DOCKER_CONFIG=f"{home}/d", KUBECONFIG=f"{home}/k")
         arguments = list(flow.get("app_args", []))
-        if mode == "fake":
+        if mode == "fake" and getattr(args, "backend", "fake") == "live":
+            # The live backend over the fake env of this shell (Scripts/fake/env.sh): its colima, dockerd and kubectl, a private HOME.
+            env = dict(os.environ, HOME=home)
+            # First run follows the saved settings on live (a fresh HOME: not done); flows skip it unless they ask for it.
+            first_run = [] if "--first-run" in arguments else ["--first-run", "skip"]
+            arguments = ["--backend", "live", *first_run, *arguments]
+        elif mode == "fake":
             arguments = ["--backend", "fake", "--scenario", scenario, *arguments]
         else:
             env["COLIMA_PATH"] = args.colima_path or ""
@@ -139,7 +148,16 @@ def main(argv=None):
     parser.add_argument("--timeout", type=float, default=8.0, help="seconds an element is waited for")
     parser.add_argument("--log-dir", help=argparse.SUPPRESS)
     parser.add_argument("--colima-path", help=argparse.SUPPRESS)
-    return run(parser.parse_args(argv))
+    parser.add_argument("--backend", choices=["fake", "live"], default="fake",
+                        help="live: the app's live backend over the fake env sourced in this shell (source Scripts/fake/env.sh <id> <scenario>)")
+    args = parser.parse_args(argv)
+    if args.backend == "live":
+        colima = os.environ.get("COLIMA_PATH", "")
+        # Never the person's colima, docker or kubectl: only the private fake env (D-029).
+        if not colima.startswith("/tmp/dk-") or not os.environ.get("DESK_FAKE_DOCKER_SOCKET") or not os.environ.get("KUBECONFIG", "").startswith("/tmp/dk-"):
+            print("FAIL: --backend live needs the fake env in this shell (source Scripts/fake/env.sh <id> <scenario>)")
+            return 3
+    return run(args)
 
 
 if __name__ == "__main__":

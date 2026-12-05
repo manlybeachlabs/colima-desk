@@ -1,5 +1,7 @@
 # Settings window (D-033: its own 650x640 window with the pane sidebar) and First run: open it on the busy-20 fake world and press through the main actions.
 name: settings
+live: false
+live_note: "the Docker pane switches to the colima-work context, which only the in-memory world has (fake-colima makes a context when a machine starts)"
 scenario: busy-20
 steps:
   - expect: sidebar-settings

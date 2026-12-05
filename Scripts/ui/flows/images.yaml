@@ -1,5 +1,7 @@
 # Images page: search, sort, the menu items (images-S20), pull from the sheet, delete an unused image, the blocked delete, prune.
 name: images
+live: false
+live_note: "row ids carry the image id, and the in-memory world and fake-dockerd hash ids differently"
 scenario: busy-20
 steps:
   - press: sidebar-images
