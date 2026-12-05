@@ -40,7 +40,8 @@ public actor World {
         self.colimaInstalled = seed.colimaInstalled
         self.failing = seed.failing
         self.machines = seed.machines
-        self.dockerContexts = seed.machines.map { DeskContext(name: $0.machine.name == "default" ? "colima" : "colima-\($0.machine.name)", endpoint: "unix://\(World.socketPath($0.machine.name))") }
+        // Colima writes a machine's Docker context when it starts and removes it when it stops (seen on the real tools, M4r): running machines only.
+        self.dockerContexts = seed.machines.filter { $0.machine.status == .running }.map { World.dockerContext(of: $0.machine.name) }
             + [DeskContext(name: "default", endpoint: "unix:///var/run/docker.sock")]
         if let name = currentDockerContext, let index = dockerContexts.firstIndex(where: { $0.name == name }) { dockerContexts[index].isCurrent = true }
         else if let first = dockerContexts.indices.first { dockerContexts[first].isCurrent = true }
@@ -89,6 +90,10 @@ public actor World {
     }
 
     nonisolated static func socketPath(_ machine: String) -> String { "/tmp/colima-desk-fake/\(machine)/docker.sock" }
+    nonisolated static func dockerContext(of machine: String) -> DeskContext {
+        DeskContext(name: machine == "default" ? "colima" : "colima-\(machine)", endpoint: "unix://\(World.socketPath(machine))")
+    }
+
     nonisolated static func kubeContext(_ machine: String) -> String { machine == "default" ? "colima" : "colima-\(machine)" }
 
     /// A stream that runs `body` in a task and ends it when the consumer stops.

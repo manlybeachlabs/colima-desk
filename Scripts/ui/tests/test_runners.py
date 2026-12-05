@@ -141,7 +141,7 @@ class RealEnv(unittest.TestCase):
 
     def test_every_other_real_env_is_refused(self):
         bad = {
-            "home outside dk-real": {"DESK_REAL_HOME": "/Users/someone", "COLIMA_HOME": "/Users/someone/colima"},
+            "home outside dk-real": {"DESK_REAL_HOME": "/var/empty/x", "COLIMA_HOME": "/var/empty/x/colima"},
             "the owner's colima home": {"COLIMA_HOME": os.path.expanduser("~/.colima")},
             "the owner's HOME": {"HOME": os.path.expanduser("~")},
             "the owner's docker config": {"DOCKER_CONFIG": os.path.expanduser("~/.docker")},

@@ -56,10 +56,11 @@ private func store(_ scenario: Scenario, world: World? = nil, _ extra: (inout De
     }
 
     @Test func CASE_SET_19_firstRunSwitchAndFinish() async throws {
-        // two machines exist but the Docker context is the system's
-        let world = World(scenario: .allStopped, delay: .zero)
+        // two machines exist (default running, work stopped) but the Docker context is the system's. A running one: Colima removes a
+        // stopped machine's Docker context (seen on the real tools, M4r), so there is nothing to switch to on all-stopped.
+        let world = World(scenario: .busy20, delay: .zero)
         try? await world.clients.context.useDocker("default")
-        let (store, _) = store(.allStopped, world: world)
+        let (store, _) = store(.busy20, world: world)
         await store.send(.onAppear)
         await store.receive(\.loaded)
         #expect(store.state.currentStep == .docker)
