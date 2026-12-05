@@ -41,7 +41,7 @@ import Testing
 
 @Suite struct MemoryTextTests {
     // m3-rev-5-07: the GUI and cdesk say the same figure, MB below a gigabyte.
-    @Test func CASE_STATS_07_memoryFigure() {
+    @Test func CASE_MONITOR_25_memoryFigureIsTheSameInGuiAndCli() {
         #expect(MemoryText.figure(39 << 20) == "39 MB")
         #expect(MemoryText.figure(104_332_000) == "99.5 MB")
         #expect(MemoryText.figure(Int64(2.4 * Double(1 << 30))) == "2.4 GB")
