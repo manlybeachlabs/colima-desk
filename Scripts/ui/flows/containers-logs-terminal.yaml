@@ -1,0 +1,32 @@
+# Opens a running container's Logs and Terminal tabs on the fake world and presses the main actions.
+name: containers-logs-terminal
+pending: needs the container detail tab bar of job a-ctr-list (ids containers-row-<name>, containers-tab-logs, containers-tab-terminal); delete this line when it is merged and the ids are checked
+scenario: busy-20
+steps:
+  - press: sidebar-containers
+  - expect: page-containers
+  - press: containers-row-shop-web-1
+  - press: containers-tab-logs
+  - expect: logs-root
+  - expect: logs-list
+  - press: logs-follow
+  - expect: logs-new-lines
+  - press: logs-follow
+  - set: {logs-search: "slow query"}
+  - expect: logs-search-summary
+  - press: logs-next
+  - press: logs-previous
+  - press: logs-timestamps
+  - press: logs-colours
+  - press: logs-copy
+  - press: logs-save
+  - press: logs-clear
+  - expect: logs-empty
+  - press: containers-tab-terminal
+  - expect: terminal-root
+  - expect: terminal-status
+  - set: {terminal-input: "ls"}
+  - press: terminal-interrupt
+  - press: terminal-copy
+  - press: bash
+  - expect: terminal-screen

@@ -1,0 +1,115 @@
+# Spec: container Logs and Terminal tabs (CTR-T2)
+
+The Logs tab and the Terminal tab of a container's detail page. Both work on the machine in `SelectedMachine` and one container. Ids `containers-logs-terminal-S20` to `S39`; control ids `logs-<control>` and `terminal-<control>`.
+
+```gherkin
+Feature: Logs tab
+
+  Scenario: containers-logs-terminal-S20 Opening Logs shows the last lines and follows
+    Given the container "shop-web-1" is running
+    When the person opens the Logs tab
+    Then the last 500 lines show, oldest first, and the view sits on the newest line
+    And the Follow button is on
+
+  Scenario: containers-logs-terminal-S21 New lines arrive while following
+    Given the Logs tab is following
+    When the container writes a new line
+    Then the line appears at the foot and the view stays on it
+
+  Scenario: containers-logs-terminal-S22 Pausing freezes the view
+    Given the Logs tab is following
+    When the person presses Pause, or scrolls up by hand
+    Then Follow turns off and the view stays where it is
+    And a note says how many new lines came in ("12 new lines")
+    When the person presses Follow
+    Then the note goes away and the view jumps to the newest line
+
+  Scenario: containers-logs-terminal-S23 Search highlights every match
+    Given the log has 12 lines with "slow query"
+    When the person types "slow query" in the search field
+    Then every match is highlighted and the field says "1 of 12"
+
+  Scenario: containers-logs-terminal-S24 Next and previous move between matches
+    Given a search with several matches
+    When the person presses Next (or Return, or Command-G)
+    Then the next match is marked and scrolled into view; after the last one it goes back to the first
+    When the person presses Previous (Shift-Command-G)
+    Then it goes to the match before, and before the first it goes to the last
+
+  Scenario: containers-logs-terminal-S25 A search with no match says so
+    When the person searches for text no line has
+    Then the field says "No matches" and Next and Previous are dimmed
+
+  Scenario: containers-logs-terminal-S26 Timestamps can be hidden
+    Given lines show their time
+    When the person turns Timestamps off
+    Then the lines show only their text, and copy and save leave the time out as well
+
+  Scenario: containers-logs-terminal-S27 Lines from stderr are red
+    Given a line was written to stderr
+    Then it shows in the red of the design, and a copy of it starts with "[stderr]"
+
+  Scenario: containers-logs-terminal-S28 Colour codes are removed or shown
+    Given a line holds colour codes (for example a green "OK")
+    When Colours is off, the line shows "OK" in the normal colour with no codes
+    When Colours is on, "OK" shows green
+    And copy and save never contain colour codes
+
+  Scenario: containers-logs-terminal-S29 Copy the selection
+    Given the person selected three lines
+    When the person presses Copy (Command-C)
+    Then the three lines are on the pasteboard and the button says "Copied"
+    And with nothing selected, Copy takes every line in view
+
+  Scenario: containers-logs-terminal-S30 Save the log to a file
+    When the person presses Save and chooses a place
+    Then a text file with every line in view is written there, named after the container
+    And a toast says "Saved shop-web-1.log"
+    And when the file cannot be written a toast says why
+
+  Scenario: containers-logs-terminal-S31 Clear empties the view
+    When the person presses Clear
+    Then the list is empty, the match count and the pause note go away, and new lines still arrive
+
+  Scenario: containers-logs-terminal-S32 A very long log stays fast
+    Given the container wrote 50 000 lines
+    Then the list draws only the rows in view, keeps the newest 10 000 lines
+    And a note says that older lines were left out
+
+  Scenario: containers-logs-terminal-S33 The stream ends or breaks
+    Given the container stops
+    Then a note says "The container stopped" and Reconnect appears
+    When the stream fails
+    Then an error screen shows the problem in plain words with Try Again
+    And Reconnect and Try Again start the stream again after the last line
+
+  Scenario: containers-logs-terminal-S34 A container with no output yet
+    Given the container has written nothing
+    Then the tab says "No log output yet" while it waits for lines
+
+  Scenario: containers-logs-terminal-S35 Keyboard
+    Then Command-F focuses the search, Command-G and Shift-Command-G step through matches, Command-K clears the view, Command-S saves
+
+Feature: Terminal tab
+
+  Scenario: containers-logs-terminal-S36 Opening Terminal starts a shell in the container
+    Given the container is running
+    When the person opens the Terminal tab
+    Then a session starts with "sh" and the prompt shows
+    And the shell picker says "sh"
+
+  Scenario: containers-logs-terminal-S37 Typing goes to the container
+    When the person types "ls" and presses Return
+    Then the container gets the keys and its answer shows in the terminal
+
+  Scenario: containers-logs-terminal-S38 The shell can be changed to bash
+    When the person picks "bash"
+    Then the old session closes and a new one starts with bash
+
+  Scenario: containers-logs-terminal-S39 Leaving the shell and coming back
+    When the person types "exit"
+    Then the terminal says "Session ended" with the exit code and shows Reconnect
+    And when the container restarts (the session was cut off) the terminal waits for it and reconnects by itself
+    And a container that is not running shows "Start the container first" with Try Again
+    And Copy copies the terminal text, and Paste sends the pasteboard text to the container
+```
