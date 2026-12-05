@@ -159,6 +159,7 @@ struct ColimaDeskApp: App {
         // Settings is its own fixed-size window (D-033, contract `settings`), opened by the sidebar row, Command comma and the menu bar's Settings….
         Window("Settings", id: "settings") {
             PaletteRoot { SettingsWindowView(store: store.scope(state: \.settings, action: \.settings)) }
+                .ignoresSafeArea()      // the hidden title bar's 32 pt inset must not grow the window past 650 x 640
                 .preferredColorScheme(RootAppearance.colorScheme(store.appSettings?.appearance))
                 // Opened or fronted, the Settings window is the one the menus act for until the main window becomes key again (or it closes).
                 .onAppear { store.send(.settingsWindowKeyChanged(true)) }
