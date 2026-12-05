@@ -1,0 +1,36 @@
+# The machines flow through `cdesk --json` against fake-colima (scenario busy-20: default running, work stopped).
+name: machines-engine
+pending: needs fake-colima (FND-T3, p0-fakes) and the live MachinesClient of DeskBackend (b-backend); delete this line then
+steps:
+  - run: [--json, machines, list]
+    expect_json: {"data[0].name": default, "data[0].status": running, "data[1].name": work, "data[1].status": stopped}
+  - run: [machines, list]
+    expect_stdout_contains: [NAME, default, work, Running, Stopped]
+  - run: [--json, machines, status, default]
+    expect_json: {"data.status": running}
+  - run: [--json, machines, status, work]
+    expect_json: {"data.status": stopped}
+  - run: [--json, machines, start, work]
+    expect_json: {"ok": true, "data.action": started}
+  - run: [--json, machines, status, work]
+    expect_json: {"data.status": running}
+  - run: [--json, machines, restart, work]
+    expect_json: {"data.action": restarted}
+  - run: [--json, machines, stop, work]
+    expect_json: {"data.action": stopped}
+  - run: [--json, machines, create, scratch, --cpus, "2", --memory, "2", --disk, "20"]
+    expect_json: {"data.action": created}
+  - run: [--json, machines, status, scratch, --config]
+    expect_json: {"data.machine.name": scratch, "data.config.cpus": 2}
+  - run: [--json, machines, edit, scratch, --cpus, "3"]
+    expect_json: {"data.action": edited}
+  - run: [--json, machines, status, scratch, --config]
+    expect_json: {"data.config.cpus": 3}
+  - run: [--json, machines, delete, scratch]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": invalid-input}
+  - run: [--json, machines, delete, scratch, --force, --data]
+    expect_json: {"data.action": deleted}
+  - run: [--json, machines, status, scratch]
+    expect_exit: 1
+    expect_json: {"error.code": machine-not-found}

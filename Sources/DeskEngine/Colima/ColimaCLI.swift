@@ -29,11 +29,11 @@ public struct ColimaCLI: ColimaPort {
         self.timeouts = timeouts
     }
 
-    /// Finds colima by `override` (settings), then PATH, then the Homebrew folders.
+    /// Finds colima by `override` (the settings path), then `COLIMA_PATH` of the environment (dev and test runs), then PATH, then the Homebrew folders.
     public init(override: String? = nil, environment: [String: String] = ProcessInfo.processInfo.environment,
                 runner: any ProcessRunning = FoundationProcessRunner(), timeouts: Timeouts = Timeouts()) {
         let locator = ExecutableLocator(pathVariable: environment["PATH"] ?? "")
-        self.init(locate: { locator.locateColima(override: override) }, environment: environment, runner: runner, timeouts: timeouts)
+        self.init(locate: { locator.locateColima(override: override ?? environment["COLIMA_PATH"]) }, environment: environment, runner: runner, timeouts: timeouts)
     }
 
     // MARK: Reading
