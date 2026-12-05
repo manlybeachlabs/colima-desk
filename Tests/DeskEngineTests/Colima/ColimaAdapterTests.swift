@@ -99,7 +99,7 @@ import Testing
         let runner = ScriptedRunner { args in args.first == "list" ? (0, "", "") : nil }
         var config = MachineConfig(name: "dev", cpus: 4, memoryGiB: 8, diskGiB: 120, rootDiskGiB: 30, vmType: .vz, runtime: .docker, arch: .aarch64,
                                    kubernetes: true, kubernetesVersion: "v1.33.4+k3s1", vzRosetta: true,
-                                   mounts: [MachineMount(location: "/Users/x/code", writable: true), MachineMount(location: "/tmp/y")],
+                                   mounts: [MachineMount(location: "/work/code", writable: true), MachineMount(location: "/tmp/y")],
                                    mountType: .virtiofs, networkAddress: true, dns: ["1.1.1.1"], env: ["B": "2", "A": "1"], hostname: "dev",
                                    sshAgent: true, portForwarder: .ssh)
         try await ColimaCLI.scripted(runner).start(config: config) { _ in }
@@ -107,7 +107,7 @@ import Testing
         #expect(args == ["start", "--profile", "dev", "--cpus", "4", "--memory", "8", "--disk", "120", "--root-disk", "30", "--vm-type", "vz",
                          "--runtime", "docker", "--arch", "aarch64", "--kubernetes=true", "--kubernetes-version", "v1.33.4+k3s1", "--vz-rosetta=true",
                          "--mount-type", "virtiofs", "--network-address=true", "--ssh-agent=true", "--port-forwarder", "ssh",
-                         "--mount", "/Users/x/code:w", "--mount", "/tmp/y", "--dns", "1.1.1.1", "--env", "A=1", "--env", "B=2",
+                         "--mount", "/work/code:w", "--mount", "/tmp/y", "--dns", "1.1.1.1", "--env", "A=1", "--env", "B=2",
                          "--hostname", "dev", "--activate=false"])
         config.activate = true
         config.memoryGiB = 1.5
