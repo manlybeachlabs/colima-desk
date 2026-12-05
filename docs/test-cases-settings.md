@@ -1,0 +1,27 @@
+# Test cases: Settings and First run
+
+Folders: FeatureSettingsTests, FeatureFirstRunTests
+
+Test names start with the case id (`CASE_SET_<n>` is the lint form of `settings-S<n>`).
+
+| Id | Title | Priority | Test name |
+|---|---|---|---|
+| settings-S01 (CASE-SET-01) | Opens on General with saved values | P0 | `CASE_SET_01_opensWithSavedValues` |
+| settings-S02 (CASE-SET-02) | Load failure shows error and Try Again reloads | P0 | `CASE_SET_02_loadFailureThenRetry` |
+| settings-S03 (CASE-SET-03) | Launch at login on | P0 | `CASE_SET_03_launchAtLoginOn` |
+| settings-S04 (CASE-SET-04) | Launch at login failure reverts | P0 | `CASE_SET_04_launchAtLoginFailsReverts` |
+| settings-S05 (CASE-SET-05) | Appearance saved | P1 | `CASE_SET_05_appearanceSaved` |
+| settings-S06 (CASE-SET-06) | Menu bar icon off saved | P1 | `CASE_SET_06_menuBarIconOff` |
+| settings-S07 (CASE-SET-07) | Colima pane shows detected path | P1 | `CASE_SET_07_detectedPath` |
+| settings-S08 (CASE-SET-08) | Colima not found notice | P0 | `CASE_SET_08_colimaNotFound` |
+| settings-S09 (CASE-SET-09) | Path override and reset | P0 | `CASE_SET_09_pathOverrideAndReset` |
+| settings-S10 (CASE-SET-10) | Default machine chosen and cleared | P1 | `CASE_SET_10_defaultMachine` |
+| settings-S11 (CASE-SET-11) | Refresh interval clamps | P1 | `CASE_SET_11_refreshClamps` |
+| settings-S12 (CASE-SET-12) | Docker pane lists contexts | P0 | `CASE_SET_12_dockerContextsListed` |
+| settings-S13 (CASE-SET-13) | Docker context switched | P0 | `CASE_SET_13_dockerSwitch` |
+| settings-S14 (CASE-SET-14) | Docker switch failure | P1 | `CASE_SET_14_dockerSwitchFails` |
+| settings-S15 (CASE-SET-15) | About and licences sheet | P1 | `CASE_SET_15_aboutAndLicences` |
+| settings-S16 (CASE-SET-16) | Pane shortcuts | P2 | `CASE_SET_16_paneShortcuts` |
+| settings-S17 (CASE-SET-17) | First run: Colima missing, Check Again | P0 | `CASE_SET_17_firstRunColimaMissing` |
+| settings-S18 (CASE-SET-18) | First run: create default opens sheet | P0 | `CASE_SET_18_firstRunCreateDefault` |
+| settings-S19 (CASE-SET-19) | First run: switch context and finish | P0 | `CASE_SET_19_firstRunSwitchAndFinish` |
