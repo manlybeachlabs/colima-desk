@@ -30,7 +30,7 @@ public struct KubeCommand: AsyncParsableCommand {
         public init() {}
     }
 
-    static func age(_ date: Date, now: Date = Date()) -> String {
+    public static func age(_ date: Date, now: Date = Date()) -> String {
         let seconds = max(0, Int(now.timeIntervalSince(date)))
         switch seconds {
         case ..<60: return "\(seconds)s"
@@ -42,8 +42,8 @@ public struct KubeCommand: AsyncParsableCommand {
 
     public struct Pods: AsyncParsableCommand {
         public static let configuration = CommandConfiguration(commandName: "pods", abstract: "List the pods.")
-        @OptionGroup var global: GlobalOptions
-        @OptionGroup var target: Target
+        @OptionGroup public var global: GlobalOptions
+        @OptionGroup public var target: Target
         public init() {}
 
         public func run() async throws {
@@ -60,8 +60,8 @@ public struct KubeCommand: AsyncParsableCommand {
 
     public struct Services: AsyncParsableCommand {
         public static let configuration = CommandConfiguration(commandName: "services", abstract: "List the services.")
-        @OptionGroup var global: GlobalOptions
-        @OptionGroup var target: Target
+        @OptionGroup public var global: GlobalOptions
+        @OptionGroup public var target: Target
         public init() {}
 
         public func run() async throws {
@@ -81,7 +81,7 @@ public struct KubeCommand: AsyncParsableCommand {
 
     public struct Namespaces: AsyncParsableCommand {
         public static let configuration = CommandConfiguration(commandName: "namespaces", abstract: "List the namespaces.")
-        @OptionGroup var global: GlobalOptions
+        @OptionGroup public var global: GlobalOptions
         @Option(name: [.customShort("m"), .long], help: "The machine (default: default).") var machine = "default"
         public init() {}
 
@@ -95,13 +95,13 @@ public struct KubeCommand: AsyncParsableCommand {
 
     public struct Logs: AsyncParsableCommand {
         public static let configuration = CommandConfiguration(commandName: "logs", abstract: "Print the log of a pod (stops after --limit lines or when the log goes quiet; --follow keeps going).")
-        @OptionGroup var global: GlobalOptions
-        @Argument(help: "The pod.") var pod: String
+        @OptionGroup public var global: GlobalOptions
+        @Argument(help: "The pod.") public var pod: String
         @Option(name: [.customShort("m"), .long], help: "The machine (default: default).") var machine = "default"
-        @Option(name: [.customShort("n"), .long], help: "The namespace (default: default).") var namespace = "default"
+        @Option(name: [.customShort("n"), .long], help: "The namespace (default: default).") public var namespace = "default"
         @Option(name: [.customShort("c"), .long], help: "The container (default: the first).") var container: String?
-        @Option(name: .long, help: "Stop after this many lines.") var limit = 200
-        @Flag(name: [.customShort("f"), .long], help: "Keep following until interrupted.") var follow = false
+        @Option(name: .long, help: "Stop after this many lines.") public var limit = 200
+        @Flag(name: [.customShort("f"), .long], help: "Keep following until interrupted.") public var follow = false
         public init() {}
 
         public func run() async throws {
@@ -146,11 +146,11 @@ public struct KubeCommand: AsyncParsableCommand {
 
     public struct Delete: AsyncParsableCommand {
         public static let configuration = CommandConfiguration(commandName: "delete", abstract: "Delete a pod or a service.")
-        @OptionGroup var global: GlobalOptions
+        @OptionGroup public var global: GlobalOptions
         @Argument(help: "pod or service.") var kind: KubeObjectKind
-        @Argument(help: "The name.") var name: String
+        @Argument(help: "The name.") public var name: String
         @Option(name: [.customShort("m"), .long], help: "The machine (default: default).") var machine = "default"
-        @Option(name: [.customShort("n"), .long], help: "The namespace (default: default).") var namespace = "default"
+        @Option(name: [.customShort("n"), .long], help: "The namespace (default: default).") public var namespace = "default"
         public init() {}
 
         public func run() async throws {
@@ -164,13 +164,13 @@ public struct KubeCommand: AsyncParsableCommand {
 
     public struct Forward: AsyncParsableCommand {
         public static let configuration = CommandConfiguration(commandName: "forward", abstract: "Forward a local port to a service; prints the local address and keeps forwarding until interrupted.")
-        @OptionGroup var global: GlobalOptions
-        @Argument(help: "The service.") var service: String
+        @OptionGroup public var global: GlobalOptions
+        @Argument(help: "The service.") public var service: String
         @Argument(help: "The service port.") var remotePort: Int
         @Option(name: [.customShort("m"), .long], help: "The machine (default: default).") var machine = "default"
-        @Option(name: [.customShort("n"), .long], help: "The namespace (default: default).") var namespace = "default"
-        @Option(name: .long, help: "The local port (default: a free one).") var localPort: Int?
-        @Flag(name: .long, help: "Print the address and stop the forward again at once.") var noWait = false
+        @Option(name: [.customShort("n"), .long], help: "The namespace (default: default).") public var namespace = "default"
+        @Option(name: .long, help: "The local port (default: a free one).") public var localPort: Int?
+        @Flag(name: .long, help: "Print the address and stop the forward again at once.") public var noWait = false
         public init() {}
 
         public func run() async throws {
