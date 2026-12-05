@@ -1,0 +1,18 @@
+{
+  "Volumes" : [
+    {
+      "CreatedAt" : "2026-12-01T08:40:00Z",
+      "Driver" : "local",
+      "Labels" : {
+        "com.docker.compose.project" : "demo",
+        "com.docker.compose.version" : "2.29.7",
+        "com.docker.compose.volume" : "pgdata"
+      },
+      "Mountpoint" : "/var/lib/docker/volumes/demo_pgdata/_data",
+      "Name" : "demo_pgdata",
+      "Options" : null,
+      "Scope" : "local"
+    }
+  ],
+  "Warnings" : null
+}

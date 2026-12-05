@@ -1,0 +1,155 @@
+[
+  {
+    "Attachable" : false,
+    "ConfigFrom" : {
+      "Network" : ""
+    },
+    "ConfigOnly" : false,
+    "Containers" : {
+
+    },
+    "Created" : "2026-11-05T08:40:00.000000000Z",
+    "Driver" : "bridge",
+    "EnableIPv6" : false,
+    "Id" : "2abbb94dae4414e409d2c160168e78145e2c24dfda824d43a98b4b22cfbadd7d",
+    "Ingress" : false,
+    "Internal" : false,
+    "IPAM" : {
+      "Config" : [
+        {
+          "Gateway" : "172.17.0.1",
+          "Subnet" : "172.17.0.0/16"
+        }
+      ],
+      "Driver" : "default",
+      "Options" : null
+    },
+    "Labels" : {
+
+    },
+    "Name" : "bridge",
+    "Options" : {
+      "com.docker.network.bridge.default_bridge" : "true",
+      "com.docker.network.bridge.name" : "docker0"
+    },
+    "Scope" : "local"
+  },
+  {
+    "Attachable" : false,
+    "ConfigFrom" : {
+      "Network" : ""
+    },
+    "ConfigOnly" : false,
+    "Containers" : {
+
+    },
+    "Created" : "2026-11-05T08:40:00.000000000Z",
+    "Driver" : "host",
+    "EnableIPv6" : false,
+    "Id" : "06960b01089df9d37ac792d6920b2d20da23a728b87147742ec7913d49ad6b61",
+    "Ingress" : false,
+    "Internal" : false,
+    "IPAM" : {
+      "Config" : [
+
+      ],
+      "Driver" : "default",
+      "Options" : null
+    },
+    "Labels" : {
+
+    },
+    "Name" : "host",
+    "Options" : {
+
+    },
+    "Scope" : "local"
+  },
+  {
+    "Attachable" : false,
+    "ConfigFrom" : {
+      "Network" : ""
+    },
+    "ConfigOnly" : false,
+    "Containers" : {
+
+    },
+    "Created" : "2026-11-05T08:40:00.000000000Z",
+    "Driver" : "null",
+    "EnableIPv6" : false,
+    "Id" : "65f8b31dcd1f1ac3d046e652d82fbb625a13d2bf3f84426583ce622932b2b745",
+    "Ingress" : false,
+    "Internal" : false,
+    "IPAM" : {
+      "Config" : [
+
+      ],
+      "Driver" : "default",
+      "Options" : null
+    },
+    "Labels" : {
+
+    },
+    "Name" : "none",
+    "Options" : {
+
+    },
+    "Scope" : "local"
+  },
+  {
+    "Attachable" : false,
+    "ConfigFrom" : {
+      "Network" : ""
+    },
+    "ConfigOnly" : false,
+    "Containers" : {
+      "ad30d96bb627dd2162620f1248edbb24bd27ec28c15b2b6a4dabc67cf7c5e5d6" : {
+        "EndpointID" : "dac8a81ef9c231b82505b7eab1ff063cf8a4ecde2bc48694e908a1b27c9074ea",
+        "IPv4Address" : "172.17.0.3/16",
+        "IPv6Address" : "",
+        "MacAddress" : "02:42:ac:11:00:02",
+        "Name" : "demo-api-1"
+      },
+      "ebbfe5bce55411f8001c3e182b4f4b0fa234aec2612d5ab340e6325090592feb" : {
+        "EndpointID" : "f58444f3bdce6f183778ef333916c601923b690efe4e4d36a69e2561b723bef8",
+        "IPv4Address" : "172.17.0.4/16",
+        "IPv6Address" : "",
+        "MacAddress" : "02:42:ac:11:00:02",
+        "Name" : "demo-db-1"
+      },
+      "ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e" : {
+        "EndpointID" : "522e2ac12c2fa4364a3ade5f52b858c16da422773e53f0b0907a69d11c8ba636",
+        "IPv4Address" : "172.17.0.2/16",
+        "IPv6Address" : "",
+        "MacAddress" : "02:42:ac:11:00:02",
+        "Name" : "demo-web-1"
+      }
+    },
+    "Created" : "2026-12-02T08:40:00.000000000Z",
+    "Driver" : "bridge",
+    "EnableIPv6" : false,
+    "Id" : "ba91941d78a89a0135831b9644c7d6c062b390d9810c44a07245f20bd6b14804",
+    "Ingress" : false,
+    "Internal" : false,
+    "IPAM" : {
+      "Config" : [
+        {
+          "Gateway" : "172.18.0.1",
+          "Subnet" : "172.18.0.0/16"
+        }
+      ],
+      "Driver" : "default",
+      "Options" : null
+    },
+    "Labels" : {
+      "com.docker.compose.network" : "default",
+      "com.docker.compose.project" : "demo",
+      "com.docker.compose.version" : "2.29.7"
+    },
+    "Name" : "demo_default",
+    "Options" : {
+
+    },
+    "Scope" : "local"
+  }
+]

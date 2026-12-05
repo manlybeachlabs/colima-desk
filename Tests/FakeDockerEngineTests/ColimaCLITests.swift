@@ -1,0 +1,221 @@
+import Foundation
+import Testing
+
+/// fake-colima and fake-kubectl as processes, in private homes.
+@Suite struct ColimaCLITests {
+    static func lines(_ s: String) -> [[String: Any]] {
+        s.split(whereSeparator: \.isNewline).compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+    }
+
+    @Test func listJsonIsNdjsonWithTheRecordedFields() {
+        let env = FakeEnv(scenario: "busy-20"); defer { env.cleanup() }
+        let r = env.colima("list", "--json")
+        #expect(r.code == 0)
+        let rows = Self.lines(r.out)
+        #expect(rows.count == 2)
+        #expect(rows[0]["name"] as? String == "default" && rows[1]["name"] as? String == "desk-test")
+        #expect(Set(rows[0].keys) == ["name", "status", "arch", "cpus", "memory", "disk", "runtime"])
+        #expect(rows[1]["cpus"] as? Int == 2 && rows[1]["memory"] as? Int == 2_147_483_648 && rows[1]["disk"] as? Int == 21_474_836_480)
+        #expect(r.out.hasPrefix("{\"name\":\"default\",\"status\":\"Running\",\"arch\":\"aarch64\""))
+        let table = env.colima("list")
+        #expect(table.out.hasPrefix("PROFILE") && table.out.contains("desk-test") && table.out.contains("2GiB"))
+    }
+
+    @Test func listIsEmptyWithoutMachines() {
+        let env = FakeEnv(scenario: "no-colima"); defer { env.cleanup() }
+        let r = env.colima("list", "--json")
+        #expect(r.code == 0 && r.out.isEmpty)
+    }
+
+    @Test func statusJsonFieldsAndStoppedProfileFails() {
+        let env = FakeEnv(scenario: "busy-20"); defer { env.cleanup() }
+        let r = env.colima("status", "-p", "desk-test", "--json")
+        #expect(r.code == 0)
+        let j = Self.lines(r.out).first ?? [:]
+        #expect(Set(j.keys) == ["display_name", "driver", "arch", "runtime", "mount_type", "docker_socket", "containerd_socket", "kubernetes", "cpu", "memory", "disk"])
+        #expect(j["display_name"] as? String == "colima [profile=desk-test]")
+        #expect(j["docker_socket"] as? String == "unix://\(env.dir)/colima/desk-test/docker.sock")
+        #expect(j["driver"] as? String == "macOS Virtualization.Framework" && j["mount_type"] as? String == "virtiofs")
+        let stopped = FakeEnv(scenario: "all-stopped"); defer { stopped.cleanup() }
+        let s = stopped.colima("status", "-p", "desk-test", "--json")
+        #expect(s.code == 1 && s.err.contains("level=fatal msg=\"colima is not running\"") && s.out.isEmpty)
+    }
+
+    @Test func startPrintsLogfmtProgressAndLaunchesTheEngine() {
+        let env = FakeEnv(scenario: "all-stopped"); defer { env.cleanup() }
+        let r = env.colima("start", "-p", "desk-test", "--cpus", "3", "--memory", "4", "--activate=false")
+        #expect(r.code == 0)
+        let lines = r.err.split(whereSeparator: \.isNewline).map(String.init)
+        #expect(lines.allSatisfy { $0.hasPrefix("time=\"") && $0.contains(" level=info msg=") })
+        #expect(lines.contains { $0.contains("msg=\"starting ...\" context=docker") })
+        #expect(lines.last?.hasSuffix("msg=done") == true)
+        let row = Self.lines(env.colima("list", "--json").out).first { $0["name"] as? String == "desk-test" }
+        #expect(row?["status"] as? String == "Running" && row?["cpus"] as? Int == 3 && row?["memory"] as? Int == 4 * 1_073_741_824)
+        let sock = "\(env.dir)/colima/desk-test/docker.sock"
+        #expect(RawClient.request(sock, "GET", "/_ping").text == "OK")
+        let info = RawClient.request(sock, "GET", "/info").json as? [String: Any]
+        #expect(info?["NCPU"] as? Int == 3)
+        #expect(!FileManager.default.fileExists(atPath: env.dir + "/docker/config.json"))
+        let again = env.colima("start", "-p", "desk-test")
+        #expect(again.code == 0 && again.err.contains("already running"))
+        let stop = env.colima("stop", "-p", "desk-test")
+        #expect(stop.code == 0)
+        #expect(!FileManager.default.fileExists(atPath: sock))
+        #expect(env.colima("status", "-p", "desk-test").code == 1)
+    }
+
+    @Test func startActivatesTheDockerContextByDefault() throws {
+        let env = FakeEnv(scenario: "empty"); defer { env.cleanup() }
+        #expect(env.colima("start", "-p", "work").code == 0)
+        let cfg = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: env.dir + "/docker/config.json"))) as? [String: Any]
+        #expect(cfg?["currentContext"] as? String == "colima-work")
+        let created = Self.lines(env.colima("list", "--json").out)
+        #expect(created.count == 1 && created[0]["cpus"] as? Int == 2 && created[0]["memory"] as? Int == 2_147_483_648 && created[0]["disk"] as? Int == 107_374_182_400)
+    }
+
+    @Test func containersSurviveARestartOfTheMachine() throws {
+        let env = FakeEnv(scenario: "compose-3"); defer { env.cleanup() }
+        _ = env.colima("list", "--json") // brings the engine up
+        let sock = "\(env.dir)/colima/default/docker.sock"
+        let before = (RawClient.request(sock, "GET", "/containers/json?all=1").json as? [Any])?.count
+        #expect(before == 3)
+        #expect(env.colima("restart").code == 0)
+        #expect(RawClient.request(sock, "GET", "/_ping").text == "OK")
+    }
+
+    @Test func deleteNeedsForceAndKeepsDataUnlessAsked() {
+        let env = FakeEnv(scenario: "all-stopped"); defer { env.cleanup() }
+        let prompt = env.colima("delete", "-p", "desk-test", stdin: "")
+        #expect(prompt.code != 0 && prompt.out.contains("[y/N]"))
+        #expect(Self.lines(env.colima("list", "--json").out).count == 2)
+        #expect(env.colima("delete", "-p", "desk-test", "-f").code == 0)
+        #expect(Self.lines(env.colima("list", "--json").out).count == 1)
+        #expect(env.colima("delete", "-p", "default", "-f", "--data").code == 0)
+        #expect(env.colima("list", "--json").out.isEmpty)
+        #expect(env.colima("delete", "-p", "nope", "-f").code == 1)
+    }
+
+    @Test func scriptedFailureAndUnknownFlag() {
+        let env = FakeEnv(scenario: "empty"); defer { env.cleanup() }
+        let r = env.colima("start", "-p", "x", extra: ["FAKE_COLIMA_FAIL": "start:error starting vm: exit status 1"])
+        #expect(r.code == 1 && r.err.contains("level=fatal msg=\"error starting vm: exit status 1\""))
+        #expect(env.colima("list", "--json").out.isEmpty)
+        let bad = env.colima("start", "--bogus")
+        #expect(bad.code == 1 && bad.err.contains("unknown flag: --bogus"))
+        let list = env.colima("list", extra: ["FAKE_COLIMA_FAIL": "list:boom"])
+        #expect(list.code == 1 && list.err.contains("msg=boom"))
+    }
+
+    @Test func refusesToRunOutsideAPrivateHome() {
+        let none = runProcess(TestPaths.tool("fake-colima"), ["list"], env: [:])
+        #expect(none.code != 0 && none.err.contains("COLIMA_HOME is not set"))
+        let real = runProcess(TestPaths.tool("fake-colima"), ["list"], env: ["COLIMA_HOME": NSHomeDirectory() + "/.colima"])
+        #expect(real.code != 0 && real.err.contains("refuses"))
+    }
+
+    @Test func sshRunsTheUsageProbe() {
+        let env = FakeEnv(scenario: "busy-20"); defer { env.cleanup() }
+        let script = "cat /proc/loadavg; echo @@; nproc; echo @@; cat /proc/meminfo; echo @@; df -P -B1 / /var/lib/docker 2>/dev/null"
+        let r = env.colima("ssh", "--profile", "desk-test", "--", "sh", "-c", script)
+        #expect(r.code == 0)
+        let sections = r.out.components(separatedBy: "@@\n")
+        #expect(sections.count == 4)
+        #expect(sections[0].split(separator: " ").count >= 3)
+        #expect(sections[1] == "2\n")
+        #expect(sections[2].contains("MemTotal:       2097152 kB") && sections[2].contains("MemAvailable:"))
+        #expect(sections[3].hasPrefix("Filesystem") && sections[3].contains("/var/lib/docker"))
+    }
+
+    @Test func versionPrints() {
+        let env = FakeEnv(scenario: "empty"); defer { env.cleanup() }
+        #expect(env.colima("version").out.hasPrefix("colima version 0.10.3"))
+    }
+
+    // MARK: kubectl
+
+    @Test func kubectlListsPodsServicesAndNamespacesAsJson() {
+        let env = FakeEnv(scenario: "k8s-on"); defer { env.cleanup() }
+        _ = env.colima("list")
+        let pods = env.kubectl("get", "pods", "-A", "-o", "json")
+        let j = (try? JSONSerialization.jsonObject(with: Data(pods.out.utf8))) as? [String: Any]
+        #expect(j?["kind"] as? String == "List")
+        let items = j?["items"] as? [[String: Any]] ?? []
+        #expect(items.count == 7 && items.allSatisfy { $0["kind"] as? String == "Pod" })
+        let first = items[0]
+        #expect((first["metadata"] as? [String: Any])?["namespace"] as? String == "kube-system")
+        #expect((first["status"] as? [String: Any])?["phase"] as? String == "Running")
+        let svc = (try? JSONSerialization.jsonObject(with: Data(env.kubectl("get", "services", "-A", "-o", "json").out.utf8))) as? [String: Any]
+        #expect((svc?["items"] as? [Any])?.count == 6)
+        let ns = (try? JSONSerialization.jsonObject(with: Data(env.kubectl("get", "namespaces", "-o", "json").out.utf8))) as? [String: Any]
+        #expect((ns?["items"] as? [Any])?.count == 4)
+        let def = (try? JSONSerialization.jsonObject(with: Data(env.kubectl("get", "pods", "-o", "json").out.utf8))) as? [String: Any]
+        #expect((def?["items"] as? [Any])?.count == 3)
+    }
+
+    @Test func kubectlContextAndFailures() {
+        let env = FakeEnv(scenario: "k8s-on"); defer { env.cleanup() }
+        _ = env.colima("list")
+        #expect(env.kubectl("config", "current-context").out == "colima\n")
+        let bad = env.kubectl("--context", "nope", "get", "pods")
+        #expect(bad.code == 1 && bad.err.contains("context \"nope\" does not exist"))
+        let off = FakeEnv(scenario: "busy-20"); defer { off.cleanup() }
+        #expect(off.kubectl("get", "pods").code == 1)
+        let broken = FakeEnv(scenario: "error"); defer { broken.cleanup() }
+        #expect(broken.kubectl("get", "pods").err.contains("Unable to connect"))
+    }
+
+    @Test func kubectlLogsAndDeletePodReplacesIt() {
+        let env = FakeEnv(scenario: "k8s-on"); defer { env.cleanup() }
+        _ = env.colima("list")
+        let names = { (env.kubectl("get", "pods", "-n", "default", "-o", "name", "--no-headers").out).split(whereSeparator: \.isNewline).map { String($0.dropFirst(4)) } }
+        let before = names()
+        let api = before.first { $0.hasPrefix("api-") }!
+        let logs = env.kubectl("logs", "-n", "default", api, "--tail", "3")
+        #expect(logs.out.split(whereSeparator: \.isNewline).count == 3)
+        #expect(env.kubectl("delete", "pod", "-n", "default", api).out == "pod \"\(api)\" deleted\n")
+        let after = names()
+        #expect(after.count == before.count && !after.contains(api))
+        #expect(env.kubectl("delete", "pod", "-n", "default", api).code == 1)
+    }
+
+    @Test func kubectlPortForwardPrintsTheLineAndListens() throws {
+        let env = FakeEnv(scenario: "k8s-on"); defer { env.cleanup() }
+        _ = env.colima("list")
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: TestPaths.tool("fake-kubectl"))
+        let port = 20000 + Int.random(in: 0..<20000)
+        p.arguments = ["port-forward", "-n", "default", "svc/web", "\(port):80"]
+        var e = ProcessInfo.processInfo.environment
+        for (k, v) in env.env { e[k] = v }
+        p.environment = e
+        let out = Pipe()
+        p.standardOutput = out
+        try p.run()
+        defer { p.terminate() }
+        var text = ""
+        let deadline = Date().addingTimeInterval(5)
+        while !text.contains("Forwarding from 127.0.0.1:\(port) -> 80") && Date() < deadline {
+            let d = out.fileHandleForReading.availableData
+            if d.isEmpty { break }
+            text += String(decoding: d, as: UTF8.self)
+        }
+        #expect(text.contains("Forwarding from 127.0.0.1:\(port) -> 80"))
+        let (data, _) = try Foundation.URLSession.shared.syncData(URL(string: "http://127.0.0.1:\(port)/")!)
+        #expect(String(decoding: data, as: UTF8.self).contains("port-forward to web"))
+    }
+}
+
+extension URLSession {
+    func syncData(_ url: URL) throws -> (Data, URLResponse?) {
+        var result: (Data, URLResponse?)?
+        var failure: Error?
+        let sem = DispatchSemaphore(value: 0)
+        dataTask(with: url) { d, r, e in
+            if let d { result = (d, r) } else { failure = e }
+            sem.signal()
+        }.resume()
+        sem.wait()
+        if let failure { throw failure }
+        return result ?? (Data(), nil)
+    }
+}

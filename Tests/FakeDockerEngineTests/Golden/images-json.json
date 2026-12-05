@@ -1,0 +1,50 @@
+[
+  {
+    "Containers" : 1,
+    "Created" : 1795596000,
+    "Id" : "sha256:7f12bf729abc0e51e04373e60aa7bf7d8b21347b42590e76affaa2566a97a6d2",
+    "Labels" : null,
+    "ParentId" : "",
+    "RepoDigests" : [
+      "nginx@sha256:cccd00860c1bb23b7a1698cd436f2ff8cc047928e242409d68266f74a78ded1e"
+    ],
+    "RepoTags" : [
+      "nginx:latest"
+    ],
+    "SharedSize" : -1,
+    "Size" : 8000000,
+    "VirtualSize" : 8000000
+  },
+  {
+    "Containers" : 1,
+    "Created" : 1794818400,
+    "Id" : "sha256:3554a8ea1d34436dea1a6d0f8e1a7ea2f359a12ab1a91df2f73d37a059f09f38",
+    "Labels" : null,
+    "ParentId" : "",
+    "RepoDigests" : [
+      "node@sha256:6cdf4cb7964ca2bc592a1d8f8f1a47b7e38702ffeb88df5712c4831a7b550ecc"
+    ],
+    "RepoTags" : [
+      "node:22-alpine"
+    ],
+    "SharedSize" : -1,
+    "Size" : 92000000,
+    "VirtualSize" : 92000000
+  },
+  {
+    "Containers" : 1,
+    "Created" : 1794040800,
+    "Id" : "sha256:858ff967e45935c00f28f5d4d59a690961d1b2d50b1ed9e7205c249536c76aca",
+    "Labels" : null,
+    "ParentId" : "",
+    "RepoDigests" : [
+      "postgres@sha256:92e226310011fad221e695343bfda84c2fa9d38cd3a60cd87d917fd6bd22249e"
+    ],
+    "RepoTags" : [
+      "postgres:16"
+    ],
+    "SharedSize" : -1,
+    "Size" : 176000000,
+    "VirtualSize" : 176000000
+  }
+]
