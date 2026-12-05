@@ -29,6 +29,9 @@ steps:
   - press: kubernetes-row-default/web
   - press: kubernetes-open-default/web-80
   - expect: kubernetes-forwards
+  # m3-rev-5-05: the Stop button of a forward is reachable by its own id; after it the group is gone (no kubectl left behind).
+  - press: kubernetes-stop-forward-web-80
+  - expect_absent: kubernetes-forwards
   - press: kubernetes-refresh
   - expect: kubernetes-services
   - menu: "View>Show Pods"
