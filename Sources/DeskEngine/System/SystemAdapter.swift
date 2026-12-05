@@ -1,4 +1,74 @@
 import DeskKit
+import Foundation
 
-/// Placeholder: host adapter (SystemPort): colima path, host resources, contexts, settings, launch at login (job ENG-T6).
-public enum SystemAdapter {}
+/// The host adapter (SystemPort): colima path, host resources, Docker and Kubernetes contexts, settings, launch at login.
+/// Plain async Swift; every error thrown is a DeskError. Everything it reads or writes comes from its `HostEnvironment`
+/// (private homes in tests and in `cdesk` flows), its settings suite and its login item port.
+public struct SystemAdapter: SystemPort {
+    public typealias HostProbe = @Sendable (_ home: String) throws -> HostResources
+
+    private let environment: HostEnvironment
+    private let settings: SettingsStore
+    private let loginItem: any LoginItemControlling
+    private let locator: ExecutableLocator
+    private let probe: HostProbe
+
+    public init(environment: HostEnvironment = .current, settingsSuite: String = SettingsStore.suiteName,
+                loginItem: any LoginItemControlling = SMAppServiceLoginItem(), locator: ExecutableLocator? = nil,
+                probe: @escaping HostProbe = SystemAdapter.liveProbe) {
+        self.environment = environment
+        self.settings = SettingsStore(suiteName: settingsSuite)
+        self.loginItem = loginItem
+        self.locator = locator ?? ExecutableLocator(environment: environment)
+        self.probe = probe
+    }
+
+    // MARK: colima and host
+
+    public func colimaPath() async -> String? {
+        locator.findColima(chosen: settings.load().colimaPath)
+    }
+
+    public func hostResources() async throws -> HostResources {
+        try probe(environment.home)
+    }
+
+    /// CPU count, physical memory and the free space of the volume of the home folder.
+    public static let liveProbe: HostProbe = { home in
+        let info = ProcessInfo.processInfo
+        let values = try? URL(fileURLWithPath: home).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        let free = values?.volumeAvailableCapacityForImportantUsage ?? 0
+        return HostResources(cpuCount: info.activeProcessorCount, memoryBytes: Int64(info.physicalMemory), diskFreeBytes: free)
+    }
+
+    // MARK: contexts
+
+    public func dockerContexts() async throws -> [DeskContext] { try DockerContexts(environment: environment).list() }
+    public func useDockerContext(_ name: String) async throws { try DockerContexts(environment: environment).use(name) }
+    public func kubeContexts() async throws -> [DeskContext] { KubeConfigFiles(environment: environment).list() }
+    public func useKubeContext(_ name: String) async throws { try KubeConfigFiles(environment: environment).use(name) }
+
+    // MARK: settings and launch at login
+
+    public func loadSettings() async throws -> DeskSettings {
+        var loaded = settings.load()
+        loaded.launchAtLogin = await loginItem.status() == .enabled
+        return loaded
+    }
+
+    public func saveSettings(_ new: DeskSettings) async throws {
+        try settings.save(new)
+        // Launch at login lives in the system, not in the stored value.
+        let enabled = await loginItem.status() == .enabled
+        if enabled != new.launchAtLogin { try await setLaunchAtLogin(new.launchAtLogin) }
+    }
+
+    public func launchAtLogin() async throws -> Bool { await loginItem.status() == .enabled }
+
+    public func setLaunchAtLogin(_ on: Bool) async throws {
+        do { try await loginItem.setEnabled(on) }
+        catch {
+            throw DeskError(.permissionDenied, "Cannot change launch at login", recovery: "Allow Colima Desk in System Settings, General, Login Items")
+        }
+    }
+}
