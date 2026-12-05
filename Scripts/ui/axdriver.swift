@@ -107,13 +107,14 @@ case "set":
     let names = (actions as? [String]) ?? []
     // An adjustable control (a slider or stepper drawn by SwiftUI): step with AXIncrement / AXDecrement until its value reads the number.
     if let goal = Double(value), names.contains(kAXIncrementAction as String), role != "AXTextField", role != "AXTextArea" {
+        // The value may be a number or a text such as "3 CPUs" (AXValue, else AXValueDescription): the first number in it counts.
+        func raw() -> String? { text(attribute(el, kAXValueAttribute)) ?? text(attribute(el, "AXValueDescription")) }
         func current() -> Double? {
-            guard let raw = text(attribute(el, kAXValueAttribute)) else { return nil }
-            let number = raw.prefix { $0.isNumber || $0 == "." || $0 == "-" }
-            return Double(number)
+            guard let raw = raw(), let start = raw.firstIndex(where: \.isNumber) else { return nil }
+            return Double(raw[start...].prefix { $0.isNumber || $0 == "." })
         }
         for _ in 0..<200 {
-            guard let now = current() else { fail("set \(args[2]): its value is not a number", code: 4) }
+            guard let now = current() else { fail("set \(args[2]): its value is not a number (\(raw() ?? "no value"), role \(role))", code: 4) }
             if abs(now - goal) < 0.0001 { emit(["ok": true]) }
             let action = now < goal ? kAXIncrementAction : kAXDecrementAction
             if AXUIElementPerformAction(el, action as CFString) != .success { fail("set \(args[2]): \(action) failed", code: 4) }
