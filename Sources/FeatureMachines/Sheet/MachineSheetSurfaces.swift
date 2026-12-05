@@ -1,0 +1,47 @@
+import CastleDesign
+import ComposableArchitecture
+import DeskKit
+import SwiftUI
+
+/// Snapshot surfaces of the machine sheet: every state. The Machines page list adds `MachineSheetSurfaces.surfaces` to its own.
+public enum MachineSheetSurfaces {
+    @MainActor
+    static func sheet(_ id: String, scenario: Scenario = .busy20, height: Double = 900, _ initial: @escaping @MainActor @Sendable () -> MachineSheetFeature.State) -> SnapshotSurface {
+        SnapshotSurface(id: "machines-sheet.\(id)", scenario: scenario, width: 640, height: height) {
+            AnyView(MachineSheetView(store: Store(initialState: initial()) { MachineSheetFeature() }))
+        }
+    }
+
+    static let host = HostResources(cpuCount: 10, memoryBytes: 32 << 30, diskFreeBytes: 400 << 30)
+
+    static func ready(_ mode: MachineSheetFeature.Mode, _ config: MachineConfig, original: MachineConfig? = nil, names: [String] = ["default", "work"]) -> MachineSheetFeature.State {
+        var s = MachineSheetFeature.State(mode: mode, config: config)
+        s.host = host
+        s.existingNames = names
+        s.original = original
+        s.load = .ready
+        return s
+    }
+
+    public static let surfaces: [SnapshotSurface] = {
+        let edited = MachineConfig(name: "default", cpus: 2, memoryGiB: 4, diskGiB: 100, mounts: [MachineMount(location: "/Users/me", writable: true)])
+        var longNames = MachineConfig(name: "an-extremely-long-machine-name-that-keeps-going-and-going", kubernetes: true, kubernetesVersion: "v1.33.4+k3s1")
+        longNames.mounts = (1...8).map { MachineMount(location: "/Users/someone/projects/very/deeply/nested/folder/number-\($0)/with/a/long/path", writable: $0 % 2 == 0) }
+        var changed = edited
+        changed.cpus = 4
+        return MainActor.assumeIsolated { [
+            sheet("new-empty") { ready(.create, MachineConfig(name: "")) },
+            sheet("new-filled") { ready(.create, MachineConfig(name: "work-2", cpus: 4, memoryGiB: 8, runtime: .containerd, kubernetes: true, kubernetesVersion: "v1.33.4+k3s1", mounts: [MachineMount(location: "/Users/me/src")])) },
+            sheet("new-name-bad") { ready(.create, MachineConfig(name: "Work_Machine")) },
+            sheet("new-name-taken") { ready(.create, MachineConfig(name: "default")) },
+            sheet("new-rosetta") { ready(.create, MachineConfig(name: "fast", vzRosetta: true, activate: true)) },
+            sheet("new-qemu") { ready(.create, MachineConfig(name: "intel", vmType: .qemu, arch: .x86_64, mountType: .sshfs)) },
+            sheet("new-long-names") { ready(.create, longNames) },
+            sheet("new-loading") { MachineSheetFeature.State() },
+            sheet("new-host-error", scenario: .error, height: 420) { var s = MachineSheetFeature.State(); s.load = .failed("Colima is not installed. Install it with Homebrew: brew install colima."); return s },
+            sheet("new-save-error") { var s = ready(.create, MachineConfig(name: "work-2")); s.saveError = "A machine named work-2 exists. Choose another name."; return s },
+            sheet("edit-unchanged") { ready(.edit("default"), edited, original: edited) },
+            sheet("edit-changed") { ready(.edit("default"), changed, original: edited) },
+        ] }
+    }()
+}

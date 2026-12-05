@@ -1,0 +1,180 @@
+import CastleDesign
+import ComposableArchitecture
+import DeskKit
+import SwiftUI
+
+#if canImport(AppKit)
+import AppKit
+#endif
+
+/// The New Machine and Edit Machine sheet. Layout follows Castle's `NewDeviceSheet`: a title, grouped form rows, a foot with Cancel and the primary button.
+public struct MachineSheetView: View {
+    @Bindable var store: StoreOf<MachineSheetFeature>
+    @Environment(\.palette) private var p
+
+    public init(store: StoreOf<MachineSheetFeature>) { self.store = store }
+
+    static let fixedHint = "Fixed when the machine was created."
+
+    public var body: some View {
+        SheetSurface(title: store.title, width: 600) {
+            switch store.load {
+            case .loading:
+                HStack(spacing: CastleSpace.s) {
+                    IndeterminateMeter().frame(width: 120)
+                    Text("Reading this Mac…").font(.castle(.body)).foregroundStyle(p.text2)
+                }
+                .frame(maxWidth: .infinity, minHeight: 160).accessibilityIdentifier("machines-sheet-loading")
+            case let .failed(words):
+                VStack(alignment: .leading, spacing: CastleSpace.s) {
+                    Text("Could not read this Mac").font(.castle(.callout, .semibold)).foregroundStyle(p.text)
+                    Text(words).font(.castle(.body)).foregroundStyle(p.text2).accessibilityIdentifier("machines-sheet-load-error")
+                    Button("Try again") { store.send(.retryTapped) }.buttonStyle(.castle(.secondary)).accessibilityIdentifier("machines-sheet-retry")
+                }
+                .frame(maxWidth: .infinity, minHeight: 160, alignment: .leading)
+            case .ready:
+                ScrollView { form.padding(.bottom, CastleSpace.s) }.frame(maxHeight: 520)
+            }
+        } footer: {
+            footer
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("machines-sheet")
+        .task { store.send(.onAppear) }
+    }
+
+    // MARK: Form
+
+    private var form: some View {
+        VStack(alignment: .leading, spacing: CastleSpace.l) {
+            FormGroup {
+                if store.isNew {
+                    LabelledField("Name", text: Binding(get: { store.config.name }, set: { store.send(.nameChanged($0)) }), placeholder: "work",
+                                  help: "Lower case letters, digits and dashes.", problem: store.nameProblem, id: "machines-sheet-name")
+                        .padding(CastleSpace.groupPadding)
+                } else {
+                    readOnly("Name", store.config.name, id: "machines-sheet-name", divider: false)
+                }
+                if store.isNew {
+                    ChoiceRow("Runtime", options: ContainerRuntime.allCases.map(\.rawValue), selection: index(store.config.runtime, ContainerRuntime.allCases) { .runtimeChanged($0) }, id: "machines-sheet-runtime")
+                    ChoiceRow("VM type", options: VMType.allCases.map(\.rawValue), selection: index(store.config.vmType, VMType.allCases) { .vmTypeChanged($0) }, id: "machines-sheet-vmtype")
+                    ChoiceRow("Architecture", options: MachineArch.allCases.map(Self.archWord), selection: index(store.config.arch, MachineArch.allCases) { .archChanged($0) }, id: "machines-sheet-arch")
+                } else {
+                    readOnly("Runtime", store.config.runtime.rawValue, id: "machines-sheet-runtime")
+                    readOnly("VM type", store.config.vmType.rawValue, id: "machines-sheet-vmtype")
+                    readOnly("Architecture", Self.archWord(store.config.arch), id: "machines-sheet-arch")
+                }
+            }
+            FormGroup("Resources") {
+                SliderRow("CPUs", value: Binding(get: { Double(store.config.cpus) }, set: { store.send(.cpusChanged(Int($0))) }),
+                          in: range(store.cpuRange), help: "This Mac has \(store.host?.cpuCount ?? 0).", divider: false, id: "machines-sheet-cpus") { "\(Int($0))" }
+                SliderRow("Memory", value: Binding(get: { store.config.memoryGiB }, set: { store.send(.memoryChanged(Int($0))) }),
+                          in: range(store.memoryRange), help: "This Mac has \(store.memoryRange.upperBound) GB.", id: "machines-sheet-memory") { "\(Int($0)) GB" }
+                SliderRow("Disk", value: Binding(get: { Double(store.config.diskGiB) }, set: { store.send(.diskChanged(Int($0))) }),
+                          in: range(store.diskRange), step: 5,
+                          help: store.isNew ? "Space for images and volumes." : "A disk can grow but not shrink.", id: "machines-sheet-disk") { "\(Int($0)) GB" }
+            }
+            FormGroup("Kubernetes and Rosetta") {
+                ToggleRow("Kubernetes", isOn: Binding(get: { store.config.kubernetes }, set: { store.send(.kubernetesToggled($0)) }), divider: false, id: "machines-sheet-kubernetes")
+                if store.config.kubernetes {
+                    LabelledField("Kubernetes version", text: Binding(get: { store.config.kubernetesVersion ?? "" }, set: { store.send(.kubernetesVersionChanged($0)) }),
+                                  placeholder: "Colima's default", id: "machines-sheet-kubernetes-version").padding(CastleSpace.groupPadding)
+                }
+                ToggleRow("Rosetta", isOn: Binding(get: { store.config.vzRosetta }, set: { store.send(.rosettaToggled($0)) }),
+                          help: store.rosettaAllowed ? "Run Intel programs faster." : "Needs the vz VM type and an Apple silicon guest.", id: "machines-sheet-rosetta")
+                    .opacity(store.rosettaAllowed ? 1 : 0.5).disabled(!store.rosettaAllowed)
+            }
+            mounts
+            FormGroup {
+                ToggleRow("Make this the active Docker context", isOn: Binding(get: { store.config.activate }, set: { store.send(.activateToggled($0)) }),
+                          help: "Off keeps your current Docker context.", divider: false, id: "machines-sheet-activate")
+            }
+            summary
+        }
+    }
+
+    private var mounts: some View {
+        FormGroup("Mounts") {
+            ChoiceRow("Mount type", options: MountType.allCases.map(\.rawValue), selection: index(store.config.mountType, MountType.allCases) { .mountTypeChanged($0) },
+                      divider: false, id: "machines-sheet-mounttype")
+            ForEach(Array(store.config.mounts.enumerated()), id: \.offset) { i, mount in
+                FormControlRow(mount.location) {
+                    HStack(spacing: CastleSpace.s) {
+                        Text("Writable").font(.castle(.caption)).foregroundStyle(p.text2)
+                        CastleSwitch(isOn: mount.writable, label: "Writable, \(mount.location)") { store.send(.mountWritableToggled(i)) }
+                            .accessibilityIdentifier("machines-sheet-mount-\(i)-writable")
+                        Button { store.send(.removeMountTapped(i)) } label: { Image(systemName: "minus.circle") }
+                            .buttonStyle(.plain).foregroundStyle(p.text2).accessibilityLabel("Remove \(mount.location)").accessibilityIdentifier("machines-sheet-mount-\(i)-remove")
+                    }
+                }
+                .accessibilityIdentifier("machines-sheet-mount-\(i)")
+            }
+            FormControlRow("Add a folder") {
+                HStack(spacing: CastleSpace.s) {
+                    CastleField("/Users/you/code", label: "Folder to share", text: Binding(get: { store.newMountPath }, set: { store.send(.newMountPathChanged($0)) }), width: 240)
+                        .accessibilityIdentifier("machines-sheet-mount-new-field")
+                    Button("Add") { store.send(.addMountTapped) }.buttonStyle(.castle(.secondary, size: .small)).fixedSize()
+                        .disabled(store.newMountPath.trimmingCharacters(in: .whitespaces).isEmpty).accessibilityIdentifier("machines-sheet-mount-add")
+                }
+            }
+        }
+    }
+
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: CastleSpace.xs) {
+            Text("Command").font(.castle(.caption, .semibold)).foregroundStyle(p.text2).padding(.leading, CastleSpace.xs)
+            Text(store.hasChanges ? store.summary : "No changes yet.")
+                .font(.castle(.caption).monospaced()).foregroundStyle(p.text).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(CastleSpace.s)
+                .background(RoundedRectangle(cornerRadius: CastleRadius.snap(CastleRadius.card)).fill(p.fill))
+                .accessibilityIdentifier("machines-sheet-summary")
+            if store.hasChanges {
+                CopyButton("Copy command", symbol: "doc.on.doc", id: "machines-sheet-summary-copy", size: .small, action: { copy(store.summary) })
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: CastleSpace.s) {
+            if let error = store.saveError {
+                Text(error).font(.castle(.caption)).foregroundStyle(p.orangeInk).lineLimit(3).accessibilityIdentifier("machines-sheet-error")
+            }
+            Spacer()
+            Button("Cancel") { store.send(.cancelTapped) }.buttonStyle(.castle(.secondary)).keyboardShortcut(.cancelAction).accessibilityIdentifier("machines-sheet-cancel")
+            Button(store.isSaving ? "Working…" : store.saveTitle) { store.send(.saveTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction)
+                .disabled(!store.canSave).accessibilityIdentifier("machines-sheet-save")
+        }
+    }
+
+    // MARK: Helpers
+
+    private func readOnly(_ term: String, _ value: String, id: String, divider: Bool = true) -> some View {
+        FormControlRow(term, help: Self.fixedHint, divider: divider) {
+            Text(value).font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1).truncationMode(.middle).frame(maxWidth: 300, alignment: .trailing)
+        }
+        .accessibilityElement(children: .combine).accessibilityIdentifier(id)
+    }
+
+    private func range(_ r: ClosedRange<Int>) -> ClosedRange<Double> { Double(r.lowerBound)...Double(max(r.upperBound, r.lowerBound + 1)) }
+
+    private func index<T: Equatable>(_ value: T, _ all: [T], _ action: @escaping (T) -> MachineSheetFeature.Action) -> Binding<Int> {
+        Binding(get: { all.firstIndex(of: value) ?? 0 }, set: { store.send(action(all[$0])) })
+    }
+
+    static func archWord(_ arch: MachineArch) -> String {
+        switch arch {
+        case .host: "This Mac"
+        case .aarch64: "arm64"
+        case .x86_64: "x86_64"
+        }
+    }
+
+    private func copy(_ text: String) -> Bool {
+        #if canImport(AppKit)
+        NSPasteboard.general.clearContents()
+        return NSPasteboard.general.setString(text, forType: .string)
+        #else
+        return false
+        #endif
+    }
+}
