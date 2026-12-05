@@ -1,0 +1,68 @@
+{
+  "Architecture" : "aarch64",
+  "CgroupDriver" : "systemd",
+  "CgroupVersion" : "2",
+  "Containers" : 3,
+  "ContainersPaused" : 0,
+  "ContainersRunning" : 3,
+  "ContainersStopped" : 0,
+  "CpuCfsPeriod" : true,
+  "CpuCfsQuota" : true,
+  "DefaultRuntime" : "runc",
+  "DockerRootDir" : "/var/lib/docker",
+  "Driver" : "overlay2",
+  "DriverStatus" : [
+    [
+      "Backing Filesystem",
+      "extfs"
+    ]
+  ],
+  "ID" : "d584452ff663b3872c81577bf86f2fc073c8",
+  "Images" : 3,
+  "InitBinary" : "docker-init",
+  "IPv4Forwarding" : true,
+  "Isolation" : "",
+  "KernelMemoryTCP" : false,
+  "KernelVersion" : "6.8.0-51-generic",
+  "LiveRestoreEnabled" : false,
+  "LoggingDriver" : "json-file",
+  "MemoryLimit" : true,
+  "MemTotal" : 6442450944,
+  "Name" : "colima",
+  "NCPU" : 4,
+  "NEventsListener" : 0,
+  "NFd" : 43,
+  "NGoroutines" : 72,
+  "OomKillDisable" : true,
+  "OperatingSystem" : "Ubuntu 24.04.1 LTS",
+  "OSType" : "linux",
+  "OSVersion" : "24.04",
+  "Plugins" : {
+    "Log" : [
+      "json-file",
+      "local"
+    ],
+    "Network" : [
+      "bridge",
+      "host",
+      "null"
+    ],
+    "Volume" : [
+      "local"
+    ]
+  },
+  "Runtimes" : {
+    "runc" : {
+      "path" : "runc"
+    }
+  },
+  "SecurityOptions" : [
+    "name=apparmor",
+    "name=seccomp,profile=builtin",
+    "name=cgroupns"
+  ],
+  "ServerVersion" : "27.3.1",
+  "SwapLimit" : false,
+  "SystemTime" : "2026-12-05T08:40:00.000000000Z",
+  "Warnings" : null
+}

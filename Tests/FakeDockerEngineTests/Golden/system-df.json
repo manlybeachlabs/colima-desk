@@ -1,0 +1,250 @@
+{
+  "BuildCache" : [
+
+  ],
+  "BuilderSize" : 0,
+  "Containers" : [
+    {
+      "Command" : "nginx -g daemon off;",
+      "Created" : 1796440200,
+      "HostConfig" : {
+        "NetworkMode" : "demo_default"
+      },
+      "Id" : "ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e",
+      "Image" : "nginx:latest",
+      "ImageID" : "sha256:7f12bf729abc0e51e04373e60aa7bf7d8b21347b42590e76affaa2566a97a6d2",
+      "Labels" : {
+        "com.docker.compose.config-hash" : "4456137d16fdc79924f2bc22e891a25cba06d1149ebfe47d451ed7e21cce2594",
+        "com.docker.compose.container-number" : "1",
+        "com.docker.compose.oneoff" : "False",
+        "com.docker.compose.project" : "demo",
+        "com.docker.compose.project.config_files" : "/srv/demo/compose.yaml",
+        "com.docker.compose.project.working_dir" : "/srv/demo",
+        "com.docker.compose.service" : "web",
+        "com.docker.compose.version" : "2.29.7"
+      },
+      "Mounts" : [
+
+      ],
+      "Names" : [
+        "/demo-web-1"
+      ],
+      "NetworkSettings" : {
+        "Networks" : {
+          "demo_default" : {
+            "Aliases" : null,
+            "DriverOpts" : null,
+            "EndpointID" : "522e2ac12c2fa4364a3ade5f52b858c16da422773e53f0b0907a69d11c8ba636",
+            "Gateway" : "172.18.0.1",
+            "GlobalIPv6Address" : "",
+            "GlobalIPv6PrefixLen" : 0,
+            "IPAddress" : "172.17.0.2",
+            "IPPrefixLen" : 16,
+            "IPv6Gateway" : "",
+            "MacAddress" : "02:42:ac:11:00:02",
+            "NetworkID" : "ba91941d78a89a0135831b9644c7d6c062b390d9810c44a07245f20bd6b14804"
+          }
+        }
+      },
+      "Ports" : [
+        {
+          "IP" : "0.0.0.0",
+          "PrivatePort" : 80,
+          "PublicPort" : 8080,
+          "Type" : "tcp"
+        }
+      ],
+      "SizeRootFs" : 8000000,
+      "SizeRw" : 8192,
+      "State" : "running",
+      "Status" : "Up 5 hours"
+    },
+    {
+      "Command" : "/bin/sh",
+      "Created" : 1796440200,
+      "HostConfig" : {
+        "NetworkMode" : "demo_default"
+      },
+      "Id" : "ad30d96bb627dd2162620f1248edbb24bd27ec28c15b2b6a4dabc67cf7c5e5d6",
+      "Image" : "node:22-alpine",
+      "ImageID" : "sha256:3554a8ea1d34436dea1a6d0f8e1a7ea2f359a12ab1a91df2f73d37a059f09f38",
+      "Labels" : {
+        "com.docker.compose.config-hash" : "a87b585f4d99b63d0961ac1f323831252e3dcfd2336152bbaeb8fe90eb615fc5",
+        "com.docker.compose.container-number" : "1",
+        "com.docker.compose.oneoff" : "False",
+        "com.docker.compose.project" : "demo",
+        "com.docker.compose.project.config_files" : "/srv/demo/compose.yaml",
+        "com.docker.compose.project.working_dir" : "/srv/demo",
+        "com.docker.compose.service" : "api",
+        "com.docker.compose.version" : "2.29.7"
+      },
+      "Mounts" : [
+
+      ],
+      "Names" : [
+        "/demo-api-1"
+      ],
+      "NetworkSettings" : {
+        "Networks" : {
+          "demo_default" : {
+            "Aliases" : null,
+            "DriverOpts" : null,
+            "EndpointID" : "dac8a81ef9c231b82505b7eab1ff063cf8a4ecde2bc48694e908a1b27c9074ea",
+            "Gateway" : "172.18.0.1",
+            "GlobalIPv6Address" : "",
+            "GlobalIPv6PrefixLen" : 0,
+            "IPAddress" : "172.17.0.3",
+            "IPPrefixLen" : 16,
+            "IPv6Gateway" : "",
+            "MacAddress" : "02:42:ac:11:00:02",
+            "NetworkID" : "ba91941d78a89a0135831b9644c7d6c062b390d9810c44a07245f20bd6b14804"
+          }
+        }
+      },
+      "Ports" : [
+        {
+          "IP" : "0.0.0.0",
+          "PrivatePort" : 3000,
+          "PublicPort" : 3000,
+          "Type" : "tcp"
+        }
+      ],
+      "SizeRootFs" : 92000000,
+      "SizeRw" : 8192,
+      "State" : "running",
+      "Status" : "Up 5 hours"
+    },
+    {
+      "Command" : "/bin/sh",
+      "Created" : 1796440200,
+      "HostConfig" : {
+        "NetworkMode" : "demo_default"
+      },
+      "Id" : "ebbfe5bce55411f8001c3e182b4f4b0fa234aec2612d5ab340e6325090592feb",
+      "Image" : "postgres:16",
+      "ImageID" : "sha256:858ff967e45935c00f28f5d4d59a690961d1b2d50b1ed9e7205c249536c76aca",
+      "Labels" : {
+        "com.docker.compose.config-hash" : "0f5a113183d1c4605520de68cb2d3cd2fb33679f90a005c7fb3fa73954d9d6b7",
+        "com.docker.compose.container-number" : "1",
+        "com.docker.compose.oneoff" : "False",
+        "com.docker.compose.project" : "demo",
+        "com.docker.compose.project.config_files" : "/srv/demo/compose.yaml",
+        "com.docker.compose.project.working_dir" : "/srv/demo",
+        "com.docker.compose.service" : "db",
+        "com.docker.compose.version" : "2.29.7"
+      },
+      "Mounts" : [
+        {
+          "Destination" : "/data",
+          "Driver" : "local",
+          "Mode" : "z",
+          "Name" : "demo_pgdata",
+          "Propagation" : "rprivate",
+          "RW" : true,
+          "Source" : "/var/lib/docker/volumes/demo_pgdata/_data",
+          "Type" : "volume"
+        }
+      ],
+      "Names" : [
+        "/demo-db-1"
+      ],
+      "NetworkSettings" : {
+        "Networks" : {
+          "demo_default" : {
+            "Aliases" : null,
+            "DriverOpts" : null,
+            "EndpointID" : "f58444f3bdce6f183778ef333916c601923b690efe4e4d36a69e2561b723bef8",
+            "Gateway" : "172.18.0.1",
+            "GlobalIPv6Address" : "",
+            "GlobalIPv6PrefixLen" : 0,
+            "IPAddress" : "172.17.0.4",
+            "IPPrefixLen" : 16,
+            "IPv6Gateway" : "",
+            "MacAddress" : "02:42:ac:11:00:02",
+            "NetworkID" : "ba91941d78a89a0135831b9644c7d6c062b390d9810c44a07245f20bd6b14804"
+          }
+        }
+      },
+      "Ports" : [
+        {
+          "PrivatePort" : 5432,
+          "Type" : "tcp"
+        }
+      ],
+      "SizeRootFs" : 176000000,
+      "SizeRw" : 24576,
+      "State" : "running",
+      "Status" : "Up 5 hours"
+    }
+  ],
+  "Images" : [
+    {
+      "Containers" : 1,
+      "Created" : 1795596000,
+      "Id" : "sha256:7f12bf729abc0e51e04373e60aa7bf7d8b21347b42590e76affaa2566a97a6d2",
+      "Labels" : null,
+      "ParentId" : "",
+      "RepoDigests" : [
+        "nginx@sha256:cccd00860c1bb23b7a1698cd436f2ff8cc047928e242409d68266f74a78ded1e"
+      ],
+      "RepoTags" : [
+        "nginx:latest"
+      ],
+      "SharedSize" : -1,
+      "Size" : 8000000,
+      "VirtualSize" : 8000000
+    },
+    {
+      "Containers" : 1,
+      "Created" : 1794818400,
+      "Id" : "sha256:3554a8ea1d34436dea1a6d0f8e1a7ea2f359a12ab1a91df2f73d37a059f09f38",
+      "Labels" : null,
+      "ParentId" : "",
+      "RepoDigests" : [
+        "node@sha256:6cdf4cb7964ca2bc592a1d8f8f1a47b7e38702ffeb88df5712c4831a7b550ecc"
+      ],
+      "RepoTags" : [
+        "node:22-alpine"
+      ],
+      "SharedSize" : -1,
+      "Size" : 92000000,
+      "VirtualSize" : 92000000
+    },
+    {
+      "Containers" : 1,
+      "Created" : 1794040800,
+      "Id" : "sha256:858ff967e45935c00f28f5d4d59a690961d1b2d50b1ed9e7205c249536c76aca",
+      "Labels" : null,
+      "ParentId" : "",
+      "RepoDigests" : [
+        "postgres@sha256:92e226310011fad221e695343bfda84c2fa9d38cd3a60cd87d917fd6bd22249e"
+      ],
+      "RepoTags" : [
+        "postgres:16"
+      ],
+      "SharedSize" : -1,
+      "Size" : 176000000,
+      "VirtualSize" : 176000000
+    }
+  ],
+  "LayersSize" : 276000000,
+  "Volumes" : [
+    {
+      "CreatedAt" : "2026-12-01T08:40:00Z",
+      "Driver" : "local",
+      "Labels" : {
+        "com.docker.compose.project" : "demo",
+        "com.docker.compose.version" : "2.29.7",
+        "com.docker.compose.volume" : "pgdata"
+      },
+      "Mountpoint" : "/var/lib/docker/volumes/demo_pgdata/_data",
+      "Name" : "demo_pgdata",
+      "Options" : null,
+      "Scope" : "local",
+      "UsageData" : {
+        "RefCount" : 1,
+        "Size" : 48000000
+      }
+    }
+  ]
+}

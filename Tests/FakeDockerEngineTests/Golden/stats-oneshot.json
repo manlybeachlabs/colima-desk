@@ -1,0 +1,75 @@
+{
+  "blkio_stats" : {
+    "io_service_bytes_recursive" : [
+      {
+        "major" : 254,
+        "minor" : 0,
+        "op" : "read",
+        "value" : 0
+      },
+      {
+        "major" : 254,
+        "minor" : 0,
+        "op" : "write",
+        "value" : 0
+      }
+    ]
+  },
+  "cpu_stats" : {
+    "cpu_usage" : {
+      "total_usage" : 1000000000,
+      "usage_in_kernelmode" : 250000000,
+      "usage_in_usermode" : 750000000
+    },
+    "online_cpus" : 4,
+    "system_cpu_usage" : 40000000000000,
+    "throttling_data" : {
+      "periods" : 0,
+      "throttled_periods" : 0,
+      "throttled_time" : 0
+    }
+  },
+  "id" : "ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e",
+  "memory_stats" : {
+    "limit" : 2147483648,
+    "stats" : {
+      "active_anon" : 40000000,
+      "cache" : 1000000,
+      "inactive_file" : 1000000
+    },
+    "usage" : 40000000
+  },
+  "name" : "/demo-web-1",
+  "networks" : {
+    "eth0" : {
+      "rx_bytes" : 0,
+      "rx_dropped" : 0,
+      "rx_errors" : 0,
+      "rx_packets" : 0,
+      "tx_bytes" : 0,
+      "tx_dropped" : 0,
+      "tx_errors" : 0,
+      "tx_packets" : 0
+    }
+  },
+  "num_procs" : 0,
+  "pids_stats" : {
+    "current" : 4
+  },
+  "precpu_stats" : {
+    "cpu_usage" : {
+      "total_usage" : 995000000,
+      "usage_in_kernelmode" : 248750000,
+      "usage_in_usermode" : 746250000
+    },
+    "online_cpus" : 4,
+    "system_cpu_usage" : 39996000000000,
+    "throttling_data" : {
+      "periods" : 0,
+      "throttled_periods" : 0,
+      "throttled_time" : 0
+    }
+  },
+  "preread" : "2026-12-05T08:39:59.000000000Z",
+  "read" : "2026-12-05T08:40:00.000000000Z"
+}

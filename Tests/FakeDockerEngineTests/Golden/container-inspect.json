@@ -1,0 +1,133 @@
+{
+  "AppArmorProfile" : "",
+  "Args" : [
+    "-g",
+    "daemon off;"
+  ],
+  "Config" : {
+    "AttachStderr" : true,
+    "AttachStdin" : false,
+    "AttachStdout" : true,
+    "Cmd" : [
+      "nginx",
+      "-g",
+      "daemon off;"
+    ],
+    "Domainname" : "",
+    "Entrypoint" : null,
+    "Env" : [
+      "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+      "APP_NAME=demo-web-1"
+    ],
+    "ExposedPorts" : {
+      "80/tcp" : {
+
+      }
+    },
+    "Hostname" : "ff62beba69d9",
+    "Image" : "nginx:latest",
+    "Labels" : {
+      "com.docker.compose.config-hash" : "4456137d16fdc79924f2bc22e891a25cba06d1149ebfe47d451ed7e21cce2594",
+      "com.docker.compose.container-number" : "1",
+      "com.docker.compose.oneoff" : "False",
+      "com.docker.compose.project" : "demo",
+      "com.docker.compose.project.config_files" : "/srv/demo/compose.yaml",
+      "com.docker.compose.project.working_dir" : "/srv/demo",
+      "com.docker.compose.service" : "web",
+      "com.docker.compose.version" : "2.29.7"
+    },
+    "OpenStdin" : false,
+    "StdinOnce" : false,
+    "Tty" : false,
+    "User" : "",
+    "Volumes" : null,
+    "WorkingDir" : "/"
+  },
+  "Created" : "2026-12-05T03:10:00.000000000Z",
+  "Driver" : "overlay2",
+  "GraphDriver" : {
+    "Data" : {
+
+    },
+    "Name" : "overlay2"
+  },
+  "HostConfig" : {
+    "AutoRemove" : false,
+    "Memory" : 0,
+    "NanoCpus" : 0,
+    "NetworkMode" : "demo_default",
+    "PortBindings" : {
+      "80/tcp" : [
+        {
+          "HostIp" : "",
+          "HostPort" : "8080"
+        }
+      ]
+    },
+    "Privileged" : false,
+    "RestartPolicy" : {
+      "MaximumRetryCount" : 0,
+      "Name" : "no"
+    }
+  },
+  "HostnamePath" : "/var/lib/docker/containers/ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e/hostname",
+  "HostsPath" : "/var/lib/docker/containers/ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e/hosts",
+  "Id" : "ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e",
+  "Image" : "sha256:7f12bf729abc0e51e04373e60aa7bf7d8b21347b42590e76affaa2566a97a6d2",
+  "LogPath" : "/var/lib/docker/containers/ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e/ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e-json.log",
+  "MountLabel" : "",
+  "Mounts" : [
+
+  ],
+  "Name" : "/demo-web-1",
+  "NetworkSettings" : {
+    "Bridge" : "",
+    "Gateway" : "172.17.0.1",
+    "IPAddress" : "172.17.0.2",
+    "IPPrefixLen" : 16,
+    "MacAddress" : "02:42:ac:11:00:02",
+    "Networks" : {
+      "demo_default" : {
+        "Aliases" : null,
+        "DriverOpts" : null,
+        "EndpointID" : "522e2ac12c2fa4364a3ade5f52b858c16da422773e53f0b0907a69d11c8ba636",
+        "Gateway" : "172.18.0.1",
+        "GlobalIPv6Address" : "",
+        "GlobalIPv6PrefixLen" : 0,
+        "IPAddress" : "172.17.0.2",
+        "IPPrefixLen" : 16,
+        "IPv6Gateway" : "",
+        "MacAddress" : "02:42:ac:11:00:02",
+        "NetworkID" : "ba91941d78a89a0135831b9644c7d6c062b390d9810c44a07245f20bd6b14804"
+      }
+    },
+    "Ports" : {
+      "80/tcp" : [
+        {
+          "HostIp" : "0.0.0.0",
+          "HostPort" : "8080"
+        }
+      ]
+    },
+    "SandboxID" : "94cc03fc2e50c5dc08a99259a4a67f6814e1790f4972a0cd88568360dbef49cb",
+    "SandboxKey" : "/var/run/docker/netns/ff62beba69d9"
+  },
+  "Path" : "nginx",
+  "Platform" : "linux",
+  "ProcessLabel" : "",
+  "ResolvConfPath" : "/var/lib/docker/containers/ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e/resolv.conf",
+  "RestartCount" : 0,
+  "State" : {
+    "Dead" : false,
+    "Error" : "",
+    "ExitCode" : 0,
+    "FinishedAt" : "0001-01-01T00:00:00Z",
+    "OOMKilled" : false,
+    "Paused" : false,
+    "Pid" : 4201,
+    "Restarting" : false,
+    "Running" : true,
+    "StartedAt" : "2026-12-05T03:40:00.000000000Z",
+    "Status" : "running"
+  }
+}

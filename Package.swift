@@ -72,7 +72,11 @@ let package = Package(
         .testTarget(name: "DeskBackendTests", dependencies: ["DeskBackend", "DeskKit"]),
         .testTarget(name: "DeskCLITests", dependencies: ["DeskCLI", "DeskKit"]),
         .testTarget(name: "DeskTerminalTests", dependencies: ["DeskTerminal", "DeskKit"]),
-        .testTarget(name: "FakeDockerEngineTests", dependencies: ["FakeDockerEngine"]),
+        .testTarget(
+            name: "FakeDockerEngineTests",
+            dependencies: ["FakeDockerEngine"],
+            exclude: ["Golden", "ColimaDesktopCopy/LICENSE-colima-desktop", "ColimaDesktopCopy/README.md"]
+        ),
     ]
     + featureTests
 )
