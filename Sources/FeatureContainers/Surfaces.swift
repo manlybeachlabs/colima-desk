@@ -57,11 +57,18 @@ public enum ContainersSurfaces {
         state.detail = detail
     }
 
+    /// A loaded page of `machine`. `loadedMachine` is set, or the page's reload on show would clear the state to "Loading containers…".
+    static func baseState(machine: String?) -> ContainersFeature.State {
+        var state = ContainersFeature.State(containers: ContainersSamples.busy, hasLoaded: true)
+        state.$machine.withLock { $0 = machine }
+        state.loadedMachine = machine
+        return state
+    }
+
     static func surface(_ name: String, machine: String? = "default", hovered: String? = nil,
                         _ edit: @escaping @Sendable (inout ContainersFeature.State) -> Void) -> SnapshotSurface {
         SnapshotSurface(id: "containers.\(name)") {
-            var state = ContainersFeature.State(containers: ContainersSamples.busy, hasLoaded: true)
-            state.$machine.withLock { $0 = machine }
+            var state = baseState(machine: machine)
             edit(&state)
             let store = Store(initialState: state) { ContainersFeature() } withDependencies: {
                 $0.containersClient = .quiet

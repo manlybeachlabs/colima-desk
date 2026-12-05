@@ -15,3 +15,18 @@ extension ContainersListTests {
         }
     }
 }
+
+extension ContainersListTests {
+    @Suite struct SurfaceLoadedTests {
+        /// m3-rev-2-01: showing a filled surface must not clear it (onAppear reloads only a page that has loaded a machine).
+        @Test
+        func CASE_CTRLIST_29_filledSurfaceStaysFilledOnShow() async {
+            let store = makeListStore(containers: .quiet) { $0 = ContainersSurfaces.baseState(machine: "default") }
+            await store.send(.onAppear)
+            #expect(store.state.hasLoaded)
+            #expect(!store.state.containers.isEmpty)
+            #expect(store.state.loadedMachine == "default")
+            await store.skipInFlightEffects()
+        }
+    }
+}
