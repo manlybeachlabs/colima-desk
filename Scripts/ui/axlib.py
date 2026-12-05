@@ -18,6 +18,7 @@ Step file (JSON, or the small YAML subset parse_flow understands), one flow per 
       - menu: "File>New Machine"
       - status_menu: "Settings…"          # an item of the status item's menu (the menu bar extra)
       - expect_width: {id: sidebar, value: 168}
+      - fake_colima: "stop -p default"    # live backend only: the fake colima of the private env acts behind the app's back (a machine stops under it)
       - wait: 0.5
 """
 import json
@@ -200,17 +201,24 @@ class Driver:
             width, wanted, tolerance = node.get("w"), float(arg["value"]), float(arg.get("tolerance", 2))
             if width is None or abs(width - wanted) > tolerance:
                 raise StepFailure(f"{arg['id']!r}: width {width}, expected {wanted:g} (±{tolerance:g})")
-        elif verb == "colima":           # the fake colima of this shell, run beside the app (a machine stopping under it): `colima: stop default`
-            colima = os.environ.get("COLIMA_PATH", "")
-            if not colima.startswith("/tmp/dk-"):
-                raise StepFailure("colima: only runs against the private fake env (COLIMA_PATH under /tmp/dk-)")
-            done = subprocess.run([colima, *str(arg).split()], capture_output=True, text=True, timeout=60)
-            if done.returncode != 0:
-                raise StepFailure(f"colima {arg}: exit {done.returncode}: {done.stderr.strip()[:200]}")
+        elif verb == "fake_colima":
+            fake_colima(arg)
         elif verb == "wait":
             time.sleep(float(arg))
         else:
             raise StepFailure(f"unknown step {verb!r}")
+
+
+def fake_colima(arguments, environ=None):
+    """Runs the fake colima of the private env (COLIMA_PATH under /tmp/dk-) with these arguments; never any other colima (D-029)."""
+    import shlex
+    environ = os.environ if environ is None else environ
+    path = environ.get("COLIMA_PATH", "")
+    if not path.startswith("/tmp/dk-"):
+        raise StepFailure("fake_colima needs the fake env of this shell (COLIMA_PATH under /tmp/dk-): never the real colima")
+    done = subprocess.run([path, *shlex.split(arguments)], capture_output=True, text=True, timeout=120, env=dict(environ))
+    if done.returncode != 0:
+        raise StepFailure(f"fake colima {arguments}: exit {done.returncode}: {done.stderr.strip()[-200:]}")
 
 
 def run_flow(flow, driver, log=print):

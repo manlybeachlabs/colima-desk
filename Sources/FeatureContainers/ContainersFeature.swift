@@ -100,9 +100,13 @@ public struct ContainersFeature: Sendable {
             case .eventsStarted:
                 guard let machine = state.machine else { return .none }
                 return .run { [containersClient] send in
-                    // Reconnect after the stream ends or fails, until the page is hidden.
+                    // Reconnect after the stream ends or fails, until the page is hidden. A stream that ended means the engine went away (the machine
+                    // stopped under the app) or came back: the list is read again on each reconnect, so the page says "machine stopped" and recovers.
+                    var reconnecting = false
                     while !Task.isCancelled {
+                        if reconnecting { await send(.eventReceived) }
                         do { for try await _ in containersClient.events(machine) { await send(.eventReceived) } } catch {}
+                        reconnecting = true
                         try await clock.sleep(for: .seconds(5))
                     }
                 }

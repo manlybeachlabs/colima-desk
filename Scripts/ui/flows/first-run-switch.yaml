@@ -1,7 +1,5 @@
 # First run with machines but Docker not on Colima (settings-S19, a-rev-4-11): Switch to Colima, then Get Started opens the app.
 name: first-run-switch
-live: false
-live_note: "needs --docker-context default, an option of the in-memory world"
 scenario: all-stopped
 app_args: ["--fake-delay", "0", "--first-run", "show", "--docker-context", "default"]
 steps:

@@ -126,6 +126,13 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
         await store.finish()
     }
 
+    /// The Settings window is its own window (D-033): its key state, not the shell's page, turns the pane commands on.
+    @Test @MainActor func CASE_SET_21_settingsWindowKeyStateIsKept() async {
+        let store = TestStore(initialState: RootFeature.State()) { RootFeature() }
+        await store.send(.settingsWindowKeyChanged(true)) { $0.settingsWindowIsKey = true }
+        await store.send(.settingsWindowKeyChanged(false)) { $0.settingsWindowIsKey = false }
+    }
+
     /// a-rev-4-08: Command-Option-1 to 4 reach the Settings page, and only while it shows.
     @Test func CASE_SET_16_rootDispatchesPaneShortcuts() {
         let state = RootFeature.State()

@@ -79,6 +79,33 @@ extension ContainersListTests {
             await store.send(.eventsStopped)
         }
 
+        /// m2-launch: the machine stops under the app, so the event stream ends; the list is read again after the reconnect wait and
+        /// shows what the backend now knows (here the machine is not running), instead of staying on the old rows.
+        @Test
+        func CASE_CTRLIST_28_streamEndReloadsTheList() async {
+            let clock = TestClock()
+            let lists = LockIsolated(0)
+            var client = ContainersClient.quiet
+            client.list = { _ in
+                lists.withValue { $0 += 1 }
+                if lists.value > 1 { throw DeskError.machineNotRunning("default") }
+                return ContainersSamples.busy
+            }
+            client.events = { _ in AsyncThrowingStream { $0.finish() } }
+            let store = makeListStore(containers: client, clock: clock)
+            await store.send(.onAppear)
+            await clock.advance(by: .milliseconds(1))
+            await store.receive(\.listLoaded)
+            await store.send(.eventsStarted)
+            await clock.advance(by: .seconds(5))
+            await store.receive(\.eventReceived)
+            await clock.advance(by: ContainersFeature.eventsCoalesce)
+            await store.receive(\.eventsReloadDue)
+            await store.receive(\.listLoaded)
+            #expect(store.state.machineStopped && store.state.containers.isEmpty)
+            await store.send(.eventsStopped)
+        }
+
         /// a-rev-2-10: the Logs menu items reach the Logs tab only while it is open.
         @Test
         func CASE_CTRLIST_23_logsMenuRouting() async {

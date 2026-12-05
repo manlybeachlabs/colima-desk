@@ -98,21 +98,18 @@ def run(args, mode="fake"):
             print(f"SKIP {flow['name']} on the live backend: {flow.get('live_note', 'live: false')}")
             log.setdefault("skipped", []).append(flow["name"])
             continue
-        live_run = mode == "live" or getattr(args, "backend", "fake") == "live"
-        if flow.get("live_only") and not live_run:
-            print(f"SKIP {flow['name']}: {flow['live_only']} (live backend over the fakes only)")
-            log.setdefault("skipped", []).append(flow["name"])
-            continue
-        wanted_env = flow.get("live_env") or {}
-        if live_run and any(os.environ.get(k) != str(v) for k, v in wanted_env.items()):
-            print(f"SKIP {flow['name']} on the live backend: needs the environment {wanted_env} in this shell")
-            log.setdefault("skipped", []).append(flow["name"])
-            continue
-        if live_run and flow.get("live_scenario") and flow["live_scenario"] != os.environ.get("FAKE_COLIMA_SCENARIO"):
-            print(f"SKIP {flow['name']} on the live backend: needs the fake scenario {flow['live_scenario']} (source Scripts/fake/env.sh <id> {flow['live_scenario']})")
+        if flow.get("live_only") and getattr(args, "backend", "fake") != "live" and mode != "live":
+            print(f"SKIP {flow['name']}: live backend only (it acts on the fake colima behind the app)")
             log.setdefault("skipped", []).append(flow["name"])
             continue
         scenario = args.scenario or flow.get("scenario", "busy-20")
+        # On the live backend the scenario is the one of the fake env sourced in this shell: a flow written for another world waits for its own run
+        # (`--scenario <name>` forces every selected flow regardless).
+        env_scenario = os.environ.get("FAKE_COLIMA_SCENARIO", "")
+        if getattr(args, "backend", "fake") == "live" and mode == "fake" and not args.scenario and env_scenario and flow.get("scenario", "busy-20") != env_scenario:
+            print(f"SKIP {flow['name']}: written for the {flow.get('scenario', 'busy-20')} world, this env is {env_scenario}")
+            log.setdefault("skipped", []).append(flow["name"])
+            continue
         log["flows"].append(flow["name"])
         home = tempfile.mkdtemp(prefix="dk-", dir="/tmp")
         env = dict(os.environ, HOME=home, COLIMA_HOME=f"{home}/c", DOCKER_CONFIG=f"{home}/d", KUBECONFIG=f"{home}/k")
@@ -140,7 +137,7 @@ def run(args, mode="fake"):
             failed = True
             continue
         try:
-            results = axlib.run_flow(flow, axlib.Driver(process.pid, timeout=float(flow.get("timeout", args.timeout))))
+            results = axlib.run_flow(flow, axlib.Driver(process.pid, timeout=max(args.timeout, float(flow.get("timeout", 0)))))
         finally:
             stop(process)
         log["results"].extend(results)

@@ -106,6 +106,11 @@ enum RootWindows {
         NSApplication.shared.activate()
     }
 
+    /// The object of a window notification is the Settings window.
+    static func isSettings(_ object: Any?) -> Bool {
+        (object as? NSWindow)?.identifier?.rawValue.hasPrefix("settings") == true
+    }
+
     /// The object of a window notification is the main window.
     static func isMain(_ object: Any?) -> Bool {
         (object as? NSWindow)?.identifier?.rawValue.hasPrefix("main") == true
@@ -151,6 +156,13 @@ struct ColimaDeskApp: App {
         // Settings is its own fixed-size window (D-033, contract `settings`), opened by the sidebar row, Command comma and the menu bar's Settings….
         Window("Settings", id: "settings") {
             SettingsWindowView(store: store.scope(state: \.settings, action: \.settings))
+                // Opened or fronted, the Settings window is the one the menus act for until the main window becomes key again (or it closes).
+                .onAppear { store.send(.settingsWindowKeyChanged(true)) }
+                .onDisappear { store.send(.settingsWindowKeyChanged(false)) }
+                .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+                    if RootWindows.isSettings(note.object) { store.send(.settingsWindowKeyChanged(true)) }
+                    if RootWindows.isMain(note.object) { store.send(.settingsWindowKeyChanged(false)) }
+                }
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)

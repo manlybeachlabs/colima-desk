@@ -1,0 +1,17 @@
+# Launch on a machine with no Colima machine at all (live: `colima list` prints nothing): every page shows its empty state, never an error.
+name: launch-empty
+scenario: empty
+steps:
+  - expect: containers-no-machine
+  - press: sidebar-machines
+  - expect: machines-empty
+  - expect_absent: machines-error
+  - press: sidebar-images
+  - expect: images-empty
+  - press: sidebar-volumes
+  - expect: volumes-empty
+  - press: sidebar-networks
+  - expect: networks-empty
+  - press: sidebar-monitor
+  - expect: monitor-empty
+  - expect_absent: monitor-error

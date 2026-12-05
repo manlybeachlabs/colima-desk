@@ -258,9 +258,10 @@ func stopDaemon(_ profile: String) {
 func reconcile() {
     let s = withStateLock { loadState() }
     for m in s.machines where m.status == "Running" && !daemonAlive(m.name) { startDaemon(m) }
-    // Real Colima writes the machine's Docker context when it starts; a seeded running machine gets it too (never made current).
+    // Real Colima writes the machine's Docker context when it first starts and keeps it while the machine exists, stopped or not;
+    // a seeded machine has its context too (never made current: Docker stays on `default` until a start or a switch).
     if let cfg = dockerConfigDir() {
-        for m in s.machines where m.status == "Running" && !FileManager.default.fileExists(atPath: contextDir(cfg, contextName(m.name)) + "/meta.json") {
+        for m in s.machines where !FileManager.default.fileExists(atPath: contextDir(cfg, contextName(m.name)) + "/meta.json") {
             writeContext(m.name, activate: false)
         }
     }

@@ -26,3 +26,4 @@ Test names start with the case id (`CASE_SET_<n>` is the lint form of `settings-
 | settings-S18 (CASE-SET-18) | First run: create default opens sheet | P0 | `CASE_SET_18_firstRunCreateDefault` |
 | settings-S19 (CASE-SET-19) | First run: switch context and finish | P0 | `CASE_SET_19_firstRunSwitchAndFinish` |
 | settings-S20 (CASE-SET-20) | Settings reads again every time it shows | P1 | `CASE_SET_20_reloadsOnEveryAppearance` |
+| settings-S21 (CASE-SET-21) | The Settings window in front turns the pane shortcuts on (it is its own window) | P1 | `CASE_SET_21_settingsWindowKeyStateIsKept`, root dispatch `CASE_SET_16_rootDispatchesPaneShortcuts` |
