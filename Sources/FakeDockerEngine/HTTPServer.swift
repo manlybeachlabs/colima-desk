@@ -19,7 +19,7 @@ public struct FakeHTTPRequest {
 }
 
 /// One accepted connection with helpers to answer and stream.
-public final class FakeConnection {
+public final class FakeConnection: @unchecked Sendable {
     public let fd: Int32
     var buffer: [UInt8] = []
     var closed = false
@@ -195,8 +195,8 @@ public enum FakeJSON {
 }
 
 /// HTTP/1.1 server on a unix socket. One thread per connection.
-public final class FakeUnixHTTPServer {
-    public typealias Handler = (FakeHTTPRequest, FakeConnection) -> Bool
+public final class FakeUnixHTTPServer: @unchecked Sendable {
+    public typealias Handler = @Sendable (FakeHTTPRequest, FakeConnection) -> Bool
 
     public let socketPath: String
     private var listenFD: Int32 = -1

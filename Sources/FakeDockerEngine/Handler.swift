@@ -1,7 +1,7 @@
 import Foundation
 
 /// Routes Engine API requests to the fake world.
-public final class FakeDockerHandler {
+public final class FakeDockerHandler: @unchecked Sendable {
     let world: FakeWorld
     /// Seconds between log, stats and ticker updates.
     public var tickInterval: TimeInterval = 1.0
@@ -467,7 +467,7 @@ public final class FakeDockerHandler {
 }
 
 /// A running fake engine: world, handler and socket server.
-public final class FakeDockerServer {
+public final class FakeDockerServer: @unchecked Sendable {
     public let world: FakeWorld
     public let handler: FakeDockerHandler
     private let server: FakeUnixHTTPServer

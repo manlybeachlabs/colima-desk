@@ -4,6 +4,7 @@
 #   eval "$(Scripts/fake/env.sh <id> [scenario])"   # same, from a script
 # Scenarios: empty no-colima all-stopped busy-20 compose-3 k8s-on error (default busy-20).
 # Env: FAKE_COLIMA_SPEED=fast|real (default fast), FAKE_COLIMA_FAIL=<command>:<message>, FAKE_DOCKER_TICK=<seconds>.
+# DESK_FAKE_DOCKER_SOCKET is the default machine's docker.sock (it exists once that machine runs: `colima list` or `colima start` brings it up).
 # Stop the fake daemons and remove the folder with Scripts/fake/down.sh <id>.
 _fake_src="${BASH_SOURCE[0]:-$0}"
 _fake_root="$(cd "$(dirname "$_fake_src")/../.." && pwd)"
@@ -26,6 +27,7 @@ _fake_exports="export COLIMA_HOME='$_fake_dir/colima'
 export DOCKER_CONFIG='$_fake_dir/docker'
 export KUBECONFIG='$_fake_dir/kube/config'
 export COLIMA_PATH='$_fake_dir/bin/colima'
+export DESK_FAKE_DOCKER_SOCKET='$_fake_dir/colima/default/docker.sock'
 export FAKE_DOCKERD_PATH='$_fake_dir/bin/fake-dockerd'
 export FAKE_DOCKER_SCENARIO='$_fake_scenario'
 export FAKE_COLIMA_SPEED=\"\${FAKE_COLIMA_SPEED:-fast}\"
