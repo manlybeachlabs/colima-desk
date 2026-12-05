@@ -1,6 +1,7 @@
 # Opens a running container's Logs and Terminal tabs on the fake world and presses the main actions.
 name: containers-logs-terminal
 scenario: busy-20
+live_isolated: "it stops shop-web-1, which networks needs attached"
 steps:
   - press: sidebar-containers
   - expect: page-containers
