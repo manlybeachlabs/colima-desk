@@ -61,8 +61,9 @@ public struct ColimaCLI: ColimaPort {
     public func config(_ name: String) async throws -> MachineConfig {
         let url = ColimaConfigFile.url(profile: name, environment: await childEnvironment())
         guard let text = try? String(contentsOf: url, encoding: .utf8) else {
-            if try await list().contains(where: { $0.name == name }) { return MachineConfig(name: name) }
-            throw DeskError.machineNotFound(name)
+            guard try await list().contains(where: { $0.name == name }) else { throw DeskError.machineNotFound(name) }
+            throw DeskError(.commandFailed, "The configuration of machine \(name) was not found",
+                            recovery: "Start the machine once from a terminal, then try again")
         }
         return ColimaConfigFile.parse(text, name: name)
     }
@@ -92,10 +93,13 @@ public struct ColimaCLI: ColimaPort {
 
     /// Create, or edit: a running machine is stopped first, then started with every field as a flag.
     public func start(config: MachineConfig, progress: @escaping ProgressLine) async throws {
-        if try await list().first(where: { $0.name == config.name })?.status == .running {
-            try await stop(config.name, force: false, progress: progress)
+        var current: MachineConfig?
+        if let existing = try await list().first(where: { $0.name == config.name }) {
+            current = try await self.config(config.name)
+            if let current, let refusal = ColimaStartFlags.fixedFieldChange(from: current, to: config) { throw refusal }
+            if existing.status == .running { try await stop(config.name, force: false, progress: progress) }
         }
-        try await control(ColimaStartFlags.arguments(for: config), verb: "start", progress: progress)
+        try await control(ColimaStartFlags.arguments(for: config, replacing: current), verb: "start", progress: progress)
     }
 
     public func stop(_ name: String, force: Bool, progress: @escaping ProgressLine) async throws {

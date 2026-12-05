@@ -15,6 +15,8 @@ public struct MachinesClient: Sendable {
     /// Starts a stopped machine; returns when it runs. Progress goes to OperationsClient.
     public var start: @Sendable (_ name: String) async throws -> Void
     public var stop: @Sendable (_ name: String) async throws -> Void
+    /// Stops a machine that does not stop (`colima stop --force`).
+    public var forceStop: @Sendable (_ name: String) async throws -> Void
     public var restart: @Sendable (_ name: String) async throws -> Void
     /// Creates and starts a machine with every field of the config as a flag.
     public var create: @Sendable (_ config: MachineConfig) async throws -> Void

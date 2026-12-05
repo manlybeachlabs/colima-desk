@@ -19,10 +19,21 @@ public enum ColimaConfigFile {
         var items: [Node] { if case .list(let l) = self { l } else { [] } }
     }
 
-    /// `$COLIMA_HOME/<name>/colima.yaml` (default `~/.colima`).
+    /// `<state folder>/<name>/colima.yaml`. The folder is the one Colima uses: `$COLIMA_HOME`, else `~/.colima` when it exists,
+    /// else `$XDG_CONFIG_HOME/colima` (default `~/.config/colima`) when that exists, else `~/.colima`.
     public static func url(profile: String, environment: [String: String]) -> URL {
-        let home = environment["COLIMA_HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? (NSHomeDirectory() + "/.colima")
-        return URL(filePath: home).appending(path: profile).appending(path: "colima.yaml")
+        URL(filePath: stateFolder(environment: environment)).appending(path: profile).appending(path: "colima.yaml")
+    }
+
+    static func stateFolder(environment: [String: String]) -> String {
+        if let home = environment["COLIMA_HOME"], !home.isEmpty { return home }
+        let user = environment["HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory()
+        let dotColima = user + "/.colima"
+        var isDirectory: ObjCBool = false
+        if FileManager.default.fileExists(atPath: dotColima, isDirectory: &isDirectory), isDirectory.boolValue { return dotColima }
+        let xdg = environment["XDG_CONFIG_HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? (user + "/.config")
+        if FileManager.default.fileExists(atPath: xdg + "/colima", isDirectory: &isDirectory), isDirectory.boolValue { return xdg + "/colima" }
+        return dotColima
     }
 
     public static func parse(_ yaml: String, name: String) -> MachineConfig {

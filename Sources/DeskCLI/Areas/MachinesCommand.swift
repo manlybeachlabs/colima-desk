@@ -2,15 +2,15 @@ import ArgumentParser
 import DeskKit
 import Foundation
 
-/// `cdesk machines`: Colima machines: list, status, start, stop, restart, create, edit, delete, ssh.
+/// `cdesk machines`: Colima machines: list, status, start, stop, restart, create, edit, delete, usage, ssh.
 @available(macOS 26, *)
 public struct MachinesCommand: AsyncParsableCommand {
     public static let configuration = CommandConfiguration(
         commandName: "machines",
-        abstract: "Colima machines: list, status, start, stop, restart, create, edit, delete, ssh.",
+        abstract: "Colima machines: list, status, start, stop, restart, create, edit, delete, usage, ssh.",
         subcommands: [
             MachinesList.self, MachinesStatus.self, MachinesStart.self, MachinesStop.self, MachinesRestart.self,
-            MachinesCreate.self, MachinesEdit.self, MachinesDelete.self, MachinesSSH.self,
+            MachinesCreate.self, MachinesEdit.self, MachinesDelete.self, MachinesUsage.self, MachinesSSH.self,
         ]
     )
 
@@ -119,10 +119,12 @@ struct MachinesStop: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "stop", abstract: "Stop a running machine.")
     @OptionGroup var global: GlobalOptions
     @OptionGroup var target: MachineName
+    @Flag(name: .long, help: "Force the machine to stop (colima stop --force), for a machine that hangs.") var force = false
 
     func run() async throws {
         try await Output.run(global) {
-            try await CLIRuntime.make().machines.stop(target.name)
+            let client = CLIRuntime.make().machines
+            if force { try await client.forceStop(target.name) } else { try await client.stop(target.name) }
             Output.print(MachineAction(name: target.name, action: "stopped"), global) { "Stopped \(target.name)" }
         }
     }
@@ -232,7 +234,7 @@ struct MachinesCreate: AsyncParsableCommand {
 
 @available(macOS 26, *)
 struct MachinesEdit: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "edit", abstract: "Change a machine's configuration (it restarts with the new settings).")
+    static let configuration = CommandConfiguration(commandName: "edit", abstract: "Change a machine's configuration (it restarts with the new settings; a stopped machine is started). Colima cannot change the architecture, VM type, runtime, mount type or disk size downwards of an existing machine.")
     @OptionGroup var global: GlobalOptions
     @OptionGroup var target: MachineName
     @OptionGroup var options: ConfigOptions
@@ -267,6 +269,27 @@ struct MachinesDelete: AsyncParsableCommand {
             }
             try await CLIRuntime.make().machines.delete(target.name, data)
             Output.print(MachineAction(name: target.name, action: "deleted"), global) { "Deleted \(target.name)" }
+        }
+    }
+}
+
+@available(macOS 26, *)
+struct MachinesUsage: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "usage", abstract: "Show CPU, memory and disk use inside a running machine.")
+    @OptionGroup var global: GlobalOptions
+    @OptionGroup var target: MachineName
+
+    func run() async throws {
+        try await Output.run(global) {
+            let usage = try await CLIRuntime.make().machines.usage(target.name)
+            Output.print(usage, global) {
+                [
+                    "CPU:     \(String(format: "%.0f", usage.cpuPercent)) %",
+                    "Memory:  \(MachinesFormat.size(usage.memoryUsedBytes)) of \(MachinesFormat.size(usage.memoryTotalBytes))",
+                    "Disk:    \(MachinesFormat.size(usage.diskUsedBytes)) of \(MachinesFormat.size(usage.diskTotalBytes))",
+                    "Uptime:  \(usage.uptimeSeconds) s",
+                ].joined(separator: "\n")
+            }
         }
     }
 }

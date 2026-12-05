@@ -8,6 +8,7 @@ extension MachinesClient {
         MachinesClient(
             list: { try await backend.refreshMachines() },
             details: { name in
+                let name = canonical(name)
                 let colima = try await backend.colimaPort()
                 let machines = try await backend.refreshMachines()
                 guard machines.contains(where: { $0.name == name }) else { throw DeskError.machineNotFound(name) }
@@ -16,19 +17,29 @@ extension MachinesClient {
                 return machine
             },
             config: { name in
+                let name = canonical(name)
                 let colima = try await backend.colimaPort()
                 _ = try await backend.machine(name)
                 return try await deskErrors { try await colima.config(name) }
             },
             start: { name in
+                let name = canonical(name)
                 try await backend.machineOperation(.start, name) { colima, report in try await colima.start(name, progress: report.progressLine) }
             },
             stop: { name in
+                let name = canonical(name)
                 try await backend.machineOperation(.stop, name) { colima, report in
                     try await colima.stop(name, force: false, progress: report.progressLine)
                 }
             },
+            forceStop: { name in
+                let name = canonical(name)
+                try await backend.machineOperation(.stop, name) { colima, report in
+                    try await colima.stop(name, force: true, progress: report.progressLine)
+                }
+            },
             restart: { name in
+                let name = canonical(name)
                 try await backend.machineOperation(.restart, name) { colima, report in try await colima.restart(name, progress: report.progressLine) }
             },
             create: { config in
@@ -44,11 +55,13 @@ extension MachinesClient {
                 }
             },
             delete: { name, withData in
+                let name = canonical(name)
                 try await backend.machineOperation(.delete, name) { colima, report in
                     try await colima.delete(name, withData: withData, progress: report.progressLine)
                 }
             },
             usage: { name in
+                let name = canonical(name)
                 let colima = try await backend.colimaPort()
                 let machine = try await backend.machine(name)
                 guard machine.status == .running else { throw DeskError.machineNotRunning(name) }
@@ -69,11 +82,24 @@ extension MachinesClient {
         )
     }
 
+    /// Colima reads `colima` as the `default` machine and `colima-<x>` as `<x>`.
+    static func canonical(_ name: String) -> String {
+        if name == "colima" { return "default" }
+        if name.hasPrefix("colima-"), name.count > "colima-".count { return String(name.dropFirst("colima-".count)) }
+        return name
+    }
+
+    static func isAlias(_ name: String) -> Bool { canonical(name) != name }
+
     /// The rules of a machine name and sizes, in plain words, before Colima sees them.
     static func validate(_ config: MachineConfig) throws(DeskError) {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
         guard !config.name.isEmpty, config.name.unicodeScalars.allSatisfy(allowed.contains), config.name.first != "-" else {
             throw DeskError(.invalidInput, "A machine name has letters, digits, dashes, dots and underscores", recovery: "Choose another name")
+        }
+        guard !isAlias(config.name) else {
+            throw DeskError(.invalidInput, "\"colima\" and names starting with \"colima-\" mean other machines to Colima",
+                            recovery: "Choose another name")
         }
         guard config.cpus >= 1, config.memoryGiB > 0, config.diskGiB >= 1 else {
             throw DeskError(.invalidInput, "CPUs, memory and disk must be at least 1")

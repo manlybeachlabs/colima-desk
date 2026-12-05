@@ -11,7 +11,8 @@ func cmdList(_ f: Flags) {
     if f.bool("json") == true {
         for m in sorted {
             out(jsonString([("name", m.name), ("status", m.status), ("arch", m.arch), ("cpus", m.cpus),
-                            ("memory", m.memory), ("disk", m.disk), ("runtime", m.runtime)]) + "\n")
+                            ("memory", m.memory), ("disk", m.disk), ("runtime", m.runtime)]
+                            + (m.status == "Running" && m.networkAddress ? [("address", "192.168.106.2")] : [])) + "\n")
         }
         return
     }
@@ -35,7 +36,7 @@ func cmdStatus(_ f: Flags) {
     failIfScripted("status")
     reconcile()
     let p = profileOf(f)
-    guard let m = findMachine(p), m.status == "Running" else { die("colima is not running") }
+    guard let m = findMachine(p), m.status == "Running" else { die("\(displayName(p)) is not running") }
     let sock = "unix://" + Paths.socket(p)
     if f.bool("json") == true {
         var pairs: [(String, Any)] = [
@@ -68,36 +69,46 @@ func normalizeArch(_ a: String) -> String {
     switch a { case "host": return hostArch(); case "arm64", "aarch64": return "aarch64"; case "amd64", "x86_64": return "x86_64"; default: die("unsupported arch: \(a)") }
 }
 
+/// Colima 0.10.3 `prepareConfig`: on an existing machine these fields keep their value (a warning, exit 0), and a disk cannot shrink.
 func apply(_ f: Flags, to m: inout Machine, creating: Bool) {
+    func fixed(_ flag: String) -> Bool {
+        if creating || !f.has(flag) { return false }
+        logLine("warning", "'\(flag)' cannot be updated after initial setup, discarded")
+        return true
+    }
     if let v = f.string("cpus") { guard let n = Int(v), n > 0 else { die("invalid value for --cpus: \(v)") }; m.cpus = n }
     if let v = f.string("memory") { m.memory = parseGiB(v, flag: "memory") }
     if let v = f.string("disk") {
         let d = parseGiB(v, flag: "disk")
-        if !creating && d < m.disk { die("disk size cannot be reduced, current size is \(gib(m.disk))") }
-        m.disk = d
+        if !creating && d < m.disk { logLine("warning", "disk size cannot be reduced, ignoring...") } else { m.disk = d }
     }
     if let v = f.string("root-disk") { m.rootDisk = parseGiB(v, flag: "root-disk") }
     if let v = f.string("vm-type") {
         guard ["qemu", "vz", "krunkit"].contains(v) else { die("invalid vm-type \(v): must be qemu, vz or krunkit") }
-        m.vmType = v
-        if !f.has("mount-type") { m.mountType = v == "vz" ? "virtiofs" : "sshfs" }
+        if !fixed("vm-type") {
+            m.vmType = v
+            if !f.has("mount-type") { m.mountType = v == "vz" ? "virtiofs" : "sshfs" }
+        }
     }
     if let v = f.string("runtime") {
         guard ["docker", "containerd", "incus"].contains(v) else { die("invalid runtime: \(v)") }
-        m.runtime = v
+        if !fixed("runtime") { m.runtime = v }
     }
     if let v = f.bool("kubernetes") { m.kubernetes = v }
     if let v = f.string("kubernetes-version") { m.kubernetesVersion = v }
     if let v = f.bool("vz-rosetta") { m.vzRosetta = v }
-    if f.has("mount") { m.mounts = f.list("mount") }
+    if f.has("mount") { m.mounts = f.list("mount").filter { $0 != "none" && !$0.isEmpty } }
     if let v = f.string("mount-type") {
         guard ["sshfs", "9p", "virtiofs"].contains(v) else { die("invalid mount type: \(v)") }
-        m.mountType = v
+        if !fixed("mount-type") { m.mountType = v }
     }
-    if let v = f.bool("network-address") { m.networkAddress = v }
-    if let v = f.string("arch") { m.arch = normalizeArch(v) }
-    if f.has("dns") { m.dns = f.list("dns") }
-    if f.has("env") { m.env = f.list("env") }
+    if let v = f.bool("network-address") {
+        if creating || v || !m.networkAddress { m.networkAddress = v }
+        else { logLine("warning", "'network-address' cannot be updated after initial setup, discarded") }
+    }
+    if let v = f.string("arch") { let a = normalizeArch(v); if !fixed("arch") { m.arch = a } }
+    if f.has("dns") { m.dns = f.list("dns").filter { !$0.isEmpty } }
+    if f.has("env") { m.env = f.list("env").filter { !$0.isEmpty } }
     if let v = f.string("hostname") { m.hostname = v }
     if let v = f.bool("ssh-agent") { m.sshAgent = v }
     if let v = f.string("port-forwarder") {
@@ -219,7 +230,7 @@ func cmdSSH(_ f: Flags) {
     failIfScripted("ssh")
     reconcile()
     let p = profileOf(f)
-    guard let m = findMachine(p), m.status == "Running" else { die("colima is not running") }
+    guard let m = findMachine(p), m.status == "Running" else { die("\(displayName(p)) not running") }
     var cmd = f.afterDashes
     if cmd.isEmpty { cmd = f.positional }
     var shell = VMShell(machine: m)
@@ -258,7 +269,10 @@ struct VMShell {
 
     /// Returns an exit code when the shell should stop.
     mutating func run(_ script: String) -> Int32? {
-        for part in script.split(separator: ";") {
+        for chain in script.components(separatedBy: ";") {
+          // `a || b`: b runs only when a failed.
+          for part in chain.components(separatedBy: "||") {
+            if part != chain.components(separatedBy: "||").first, lastExit == 0 { break }
             var line = part.trimmingCharacters(in: .whitespaces)
             line = line.replacingOccurrences(of: "2>/dev/null", with: "").trimmingCharacters(in: .whitespaces)
             let t = tokens(line)
@@ -287,13 +301,18 @@ struct VMShell {
                 """)
             case "df":
                 let total = machine.disk
+                let path = args.last { !$0.hasPrefix("-") } ?? "/"
                 out("Filesystem     1-blocks      Used Available Capacity Mounted on\n")
-                out("/dev/vda1   \(machine.rootDisk)  \(machine.rootDisk * 3 / 10)  \(machine.rootDisk * 7 / 10)      30% /\n")
-                out("/dev/vdb1   \(total)  \(total / 5)  \(total * 4 / 5)      20% /var/lib/docker\n")
+                if path.hasPrefix("/var/lib/docker") {
+                    out("/dev/vdb1   \(total)  \(total / 5)  \(total * 4 / 5)      20% /var/lib/docker\n")
+                } else {
+                    out("/dev/vda1   \(machine.rootDisk)  \(machine.rootDisk * 3 / 10)  \(machine.rootDisk * 7 / 10)      30% /\n")
+                }
             default:
                 FileHandle.standardError.write(Data("sh: \(cmd): not found\n".utf8))
                 lastExit = 127
             }
+          }
         }
         return nil
     }
