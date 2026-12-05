@@ -13,7 +13,7 @@ final class ScriptedHTTP: ImagesHTTP, @unchecked Sendable {
 
     var requests: [String] { lock.withLock { _requests } }
     func on(_ key: String, _ status: Int = 200, golden: String? = nil, body: String = "", chunks: [Data]? = nil) {
-        let data = golden.map { Golden.data($0) } ?? Data(body.utf8)
+        let data = golden.map { ImagesGolden.data($0) } ?? Data(body.utf8)
         lock.withLock { answers.append((key, Answer(status: status, body: data, chunks: chunks))) }
     }
     private func answer(_ method: String, _ target: String) throws -> Answer {
@@ -38,7 +38,7 @@ final class ScriptedHTTP: ImagesHTTP, @unchecked Sendable {
     }
 }
 
-enum Golden {
+enum ImagesGolden {
     static func data(_ name: String) -> Data {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("ImagesGolden/\(name)")
         return (try? Data(contentsOf: url)) ?? Data()
@@ -109,7 +109,7 @@ func collect(_ stream: AsyncThrowingStream<PullProgress, any Error>) async throw
     @Test func images_engine_S05_pullLayers() async throws {
         let http = ScriptedHTTP()
         // Chunks split lines anywhere and end in CRLF, like the engine's.
-        let text = String(decoding: Golden.data("pull-stream.ndjson"), as: UTF8.self).replacingOccurrences(of: "\n", with: "\r\n")
+        let text = String(decoding: ImagesGolden.data("pull-stream.ndjson"), as: UTF8.self).replacingOccurrences(of: "\n", with: "\r\n")
         let bytes = Array(text.utf8)
         let chunks = stride(from: 0, to: bytes.count, by: 37).map { Data(bytes[$0..<min($0 + 37, bytes.count)]) }
         http.on("POST /images/create", chunks: chunks)
@@ -241,7 +241,7 @@ func collect(_ stream: AsyncThrowingStream<PullProgress, any Error>) async throw
     }
 
     @Test func images_engine_S17_tags() async throws {
-        let fetcher = ScriptedFetcher(body: Golden.data("hub-tags.json"))
+        let fetcher = ScriptedFetcher(body: ImagesGolden.data("hub-tags.json"))
         let catalog = DockerHubCatalog(fetcher: fetcher)
         let redis = try #require(ImageReference("redis"))
         let tags = try #require(try await catalog.tags(of: redis))

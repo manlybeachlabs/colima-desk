@@ -5,17 +5,17 @@ import Testing
 
 /// Unit tests of every adapter call on recorded colima output (Golden/).
 @Suite struct ColimaAdapterTests {
-    static let runningList: ScriptedRunner.Reply = { args in
+    static let runningList: ColimaScriptedRunner.Reply = { args in
         switch args.first {
-        case "list": (0, golden("list.ndjson"), "")
-        case "status": (0, golden("status-running.json"), "")
-        case "version": (0, golden("version.txt"), "")
+        case "list": (0, colimaGolden("list.ndjson"), "")
+        case "status": (0, colimaGolden("status-running.json"), "")
+        case "version": (0, colimaGolden("version.txt"), "")
         default: nil
         }
     }
 
     @Test func CASE_COLIMA_01_listParsesEveryMachine() async throws {
-        let runner = ScriptedRunner(reply: Self.runningList)
+        let runner = ColimaScriptedRunner(reply: Self.runningList)
         let machines = try await ColimaCLI.scripted(runner).list()
         #expect(runner.recorded == [["list", "--json"]])
         #expect(machines.map(\.name) == ["default", "work"])
@@ -25,12 +25,12 @@ import Testing
     }
 
     @Test func CASE_COLIMA_02_listEmpty() async throws {
-        let runner = ScriptedRunner { _ in (0, "", "") }
+        let runner = ColimaScriptedRunner { _ in (0, "", "") }
         #expect(try await ColimaCLI.scripted(runner).list().isEmpty)
     }
 
     @Test func CASE_COLIMA_03_notInstalled() async throws {
-        let cli = ColimaCLI.scripted(ScriptedRunner { _ in nil }, installed: false)
+        let cli = ColimaCLI.scripted(ColimaScriptedRunner { _ in nil }, installed: false)
         for call in [{ _ = try await cli.list() }, { _ = try await cli.version() }, { try await cli.start("x") { _ in } }] as [@Sendable () async throws -> Void] {
             await #expect(throws: DeskError.colimaNotInstalled) { try await call() }
         }
@@ -50,7 +50,7 @@ import Testing
     }
 
     @Test func CASE_COLIMA_05_statusRunning() async throws {
-        let runner = ScriptedRunner(reply: Self.runningList)
+        let runner = ColimaScriptedRunner(reply: Self.runningList)
         let machine = try await ColimaCLI.scripted(runner).status("default")
         #expect(runner.recorded.last == ["status", "--profile", "default", "--json"])
         #expect(machine.status == .running && machine.vmType == .vz && machine.mountType == .virtiofs && machine.kubernetes)
@@ -58,8 +58,8 @@ import Testing
     }
 
     @Test func CASE_COLIMA_06_statusNotRunning() async throws {
-        let runner = ScriptedRunner { args in
-            args.first == "status" ? (1, "", golden("status-notrunning.stderr")) : Self.runningList(args)
+        let runner = ColimaScriptedRunner { args in
+            args.first == "status" ? (1, "", colimaGolden("status-notrunning.stderr")) : Self.runningList(args)
         }
         let cli = ColimaCLI.scripted(runner)
         let work = try await cli.status("work")
@@ -68,13 +68,13 @@ import Testing
     }
 
     @Test func CASE_COLIMA_07_version() async throws {
-        #expect(try await ColimaCLI.scripted(ScriptedRunner(reply: Self.runningList)).version() == "0.10.3")
-        let odd = ScriptedRunner { _ in (0, "hello", "") }
+        #expect(try await ColimaCLI.scripted(ColimaScriptedRunner(reply: Self.runningList)).version() == "0.10.3")
+        let odd = ColimaScriptedRunner { _ in (0, "hello", "") }
         await #expect(throws: DeskError.self) { try await ColimaCLI.scripted(odd).version() }
     }
 
     @Test func CASE_COLIMA_08_startProgress() async throws {
-        let runner = ScriptedRunner { _ in (0, "", golden("start.stderr")) }
+        let runner = ColimaScriptedRunner { _ in (0, "", colimaGolden("start.stderr")) }
         let lines = Lines()
         try await ColimaCLI.scripted(runner).start("work") { lines.add($0) }
         #expect(runner.recorded == [["start", "--profile", "work"]])
@@ -82,7 +82,7 @@ import Testing
     }
 
     @Test func CASE_COLIMA_09_stopForce() async throws {
-        let runner = ScriptedRunner { _ in nil }
+        let runner = ColimaScriptedRunner { _ in nil }
         let cli = ColimaCLI.scripted(runner)
         try await cli.stop("work", force: false) { _ in }
         try await cli.stop("work", force: true) { _ in }
@@ -90,13 +90,13 @@ import Testing
     }
 
     @Test func CASE_COLIMA_10_restart() async throws {
-        let runner = ScriptedRunner { _ in nil }
+        let runner = ColimaScriptedRunner { _ in nil }
         try await ColimaCLI.scripted(runner).restart("default") { _ in }
         #expect(runner.recorded == [["restart", "--profile", "default"]])
     }
 
     @Test func CASE_COLIMA_11_createFlags() async throws {
-        let runner = ScriptedRunner { args in args.first == "list" ? (0, "", "") : nil }
+        let runner = ColimaScriptedRunner { args in args.first == "list" ? (0, "", "") : nil }
         var config = MachineConfig(name: "dev", cpus: 4, memoryGiB: 8, diskGiB: 120, rootDiskGiB: 30, vmType: .vz, runtime: .docker, arch: .aarch64,
                                    kubernetes: true, kubernetesVersion: "v1.33.4+k3s1", vzRosetta: true,
                                    mounts: [MachineMount(location: "/work/code", writable: true), MachineMount(location: "/tmp/y")],
@@ -117,18 +117,18 @@ import Testing
     }
 
     @Test func CASE_COLIMA_12_editStopsThenStarts() async throws {
-        let runner = ScriptedRunner(reply: Self.runningList)
+        let runner = ColimaScriptedRunner(reply: Self.runningList)
         let cli = ColimaCLI.scripted(runner)
         try await cli.start(config: MachineConfig(name: "default", cpus: 6)) { _ in }
         #expect(runner.recorded.map { $0.first } == ["list", "stop", "start"])
         #expect(runner.recorded[1] == ["stop", "--profile", "default"])
-        let stopped = ScriptedRunner(reply: Self.runningList)
+        let stopped = ColimaScriptedRunner(reply: Self.runningList)
         try await ColimaCLI.scripted(stopped).start(config: MachineConfig(name: "work")) { _ in }
         #expect(stopped.recorded.map { $0.first } == ["list", "start"])
     }
 
     @Test func CASE_COLIMA_13_deleteFlags() async throws {
-        let runner = ScriptedRunner { _ in nil }
+        let runner = ColimaScriptedRunner { _ in nil }
         let cli = ColimaCLI.scripted(runner)
         try await cli.delete("work", withData: false) { _ in }
         try await cli.delete("work", withData: true) { _ in }
@@ -136,7 +136,7 @@ import Testing
     }
 
     @Test func CASE_COLIMA_14_failureMessage() async throws {
-        let runner = ScriptedRunner { _ in (1, "", golden("start-fail.stderr")) }
+        let runner = ColimaScriptedRunner { _ in (1, "", colimaGolden("start-fail.stderr")) }
         do {
             try await ColimaCLI.scripted(runner).start("work") { _ in }
             Issue.record("expected a failure")
@@ -144,14 +144,14 @@ import Testing
             #expect(error.code == .commandFailed)
             #expect(error.message == "error starting vm: exit status 1")
         }
-        let silent = ScriptedRunner { _ in (3, "", "") }
+        let silent = ColimaScriptedRunner { _ in (3, "", "") }
         await #expect(throws: DeskError.self) { try await ColimaCLI.scripted(silent).restart("x") { _ in } }
     }
 
     @Test func CASE_COLIMA_15_timeout() async throws {
         var timeouts = ColimaCLI.Timeouts()
         timeouts.query = .seconds(1)
-        let runner = ScriptedRunner(delay: .seconds(5)) { _ in nil }
+        let runner = ColimaScriptedRunner(delay: .seconds(5)) { _ in nil }
         let cli = ColimaCLI(locate: { URL(filePath: "/x/colima") }, environment: [:], runner: runner, timeouts: timeouts)
         do {
             _ = try await cli.version()
@@ -162,7 +162,7 @@ import Testing
     }
 
     @Test func CASE_COLIMA_16_usageParse() async throws {
-        let runner = ScriptedRunner { _ in (0, golden("usage.txt"), "") }
+        let runner = ColimaScriptedRunner { _ in (0, colimaGolden("usage.txt"), "") }
         let usage = try await ColimaCLI.scripted(runner).usage("default")
         #expect(runner.recorded[0].prefix(4) == ["ssh", "--profile", "default", "--"])
         #expect(usage.cpuPercent == 25)
@@ -172,12 +172,12 @@ import Testing
     }
 
     @Test func CASE_COLIMA_17_usageStopped() async throws {
-        let runner = ScriptedRunner { _ in (1, "", golden("status-notrunning.stderr")) }
+        let runner = ColimaScriptedRunner { _ in (1, "", colimaGolden("status-notrunning.stderr")) }
         await #expect(throws: DeskError.machineNotRunning("work")) { try await ColimaCLI.scripted(runner).usage("work") }
     }
 
     @Test func CASE_COLIMA_18_configRead() async throws {
-        let config = ColimaConfigFile.parse(golden("colima.yaml"), name: "default")
+        let config = ColimaConfigFile.parse(colimaGolden("colima.yaml"), name: "default")
         #expect(config.cpus == 4 && config.memoryGiB == 6 && config.diskGiB == 100 && config.rootDiskGiB == 20)
         #expect(config.vmType == .vz && config.runtime == .docker && config.arch == .host && config.mountType == .virtiofs)
         #expect(config.kubernetes && config.kubernetesVersion == "v1.33.4+k3s1")
@@ -190,8 +190,8 @@ import Testing
         let home = FileManager.default.temporaryDirectory.appending(path: "dk-colima-yaml-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: home.appending(path: "default"), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: home) }
-        try golden("colima.yaml").write(to: home.appending(path: "default/colima.yaml"), atomically: true, encoding: .utf8)
-        let cli = ColimaCLI.scripted(ScriptedRunner(reply: Self.runningList), environment: ["COLIMA_HOME": home.path(percentEncoded: false)])
+        try colimaGolden("colima.yaml").write(to: home.appending(path: "default/colima.yaml"), atomically: true, encoding: .utf8)
+        let cli = ColimaCLI.scripted(ColimaScriptedRunner(reply: Self.runningList), environment: ["COLIMA_HOME": home.path(percentEncoded: false)])
         #expect(try await cli.config("default").cpus == 4)
         #expect(try await cli.list().first?.kubernetes == true)
         #expect(try await cli.config("work") == MachineConfig(name: "work"))

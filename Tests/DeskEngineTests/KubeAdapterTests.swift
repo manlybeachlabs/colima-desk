@@ -5,7 +5,7 @@ import Testing
 @testable import DeskEngine
 
 /// Scripted runner: records every call and answers from a closure.
-final class ScriptedRunner: KubeCommandRunner, @unchecked Sendable {
+final class KubeScriptedRunner: KubeCommandRunner, @unchecked Sendable {
     struct Call: Equatable {
         var executable: String
         var arguments: [String]
@@ -64,7 +64,7 @@ final class ScriptedRunner: KubeCommandRunner, @unchecked Sendable {
     }
 }
 
-func golden(_ name: String) -> String {
+func kubeGolden(_ name: String) -> String {
     let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("KubeGolden/\(name)")
     return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
 }
@@ -72,18 +72,18 @@ func golden(_ name: String) -> String {
 private let kubectl = "/opt/homebrew/bin/kubectl"
 private let colima = "/opt/homebrew/bin/colima"
 
-private func adapter(kubectl path: String? = kubectl, colima colimaPath: String? = colima, kubeconfig: String? = "/tmp/kc", runner: ScriptedRunner,
+private func adapter(kubectl path: String? = kubectl, colima colimaPath: String? = colima, kubeconfig: String? = "/tmp/kc", runner: KubeScriptedRunner,
                      timeout: Duration = .seconds(2)) -> KubectlAdapter {
     KubectlAdapter(kubectlPath: path, colimaPath: colimaPath, kubeconfig: kubeconfig, environment: ["PATH": "/usr/bin"], runner: runner, readyTimeout: timeout)
 }
 
-private func ok(_ stdout: String) -> @Sendable (ScriptedRunner.Call) -> (stdout: String, stderr: String, status: Int32) {
+private func ok(_ stdout: String) -> @Sendable (KubeScriptedRunner.Call) -> (stdout: String, stderr: String, status: Int32) {
     { _ in (stdout, "", 0) }
 }
 
 @Suite struct KubeAdapterTests {
     @Test func S01_podsAllNamespaces() async throws {
-        let runner = ScriptedRunner(ok(golden("pods.json")))
+        let runner = KubeScriptedRunner(ok(kubeGolden("pods.json")))
         let pods = try await adapter(runner: runner).pods(context: "colima", namespace: nil)
         #expect(runner.calls.first?.arguments == ["--context", "colima", "get", "pods", "--all-namespaces", "-o", "json"])
         #expect(pods.count == 4)
@@ -95,20 +95,20 @@ private func ok(_ stdout: String) -> @Sendable (ScriptedRunner.Call) -> (stdout:
     }
 
     @Test func S02_podsOneNamespace() async throws {
-        let runner = ScriptedRunner(ok(golden("pods.json")))
+        let runner = KubeScriptedRunner(ok(kubeGolden("pods.json")))
         _ = try await adapter(runner: runner).pods(context: "colima", namespace: "default")
         #expect(runner.calls.first?.arguments == ["--context", "colima", "get", "pods", "-n", "default", "-o", "json"])
     }
 
     @Test func S03_podStates() async throws {
-        let pods = try await adapter(runner: ScriptedRunner(ok(golden("pods.json")))).pods(context: "colima", namespace: nil)
+        let pods = try await adapter(runner: KubeScriptedRunner(ok(kubeGolden("pods.json")))).pods(context: "colima", namespace: nil)
         #expect(pods.first { $0.name == "crash-1" }?.phase == "CrashLoopBackOff")
         #expect(pods.first { $0.name == "crash-1" }?.restarts == 7)
         #expect(pods.first { $0.name == "old-1" }?.phase == "Terminating")
     }
 
     @Test func S04_services() async throws {
-        let runner = ScriptedRunner(ok(golden("services.json")))
+        let runner = KubeScriptedRunner(ok(kubeGolden("services.json")))
         let services = try await adapter(runner: runner).services(context: "colima", namespace: nil)
         #expect(runner.calls.first?.arguments.prefix(4) == ["--context", "colima", "get", "services"])
         let web = try #require(services.first { $0.name == "web" })
@@ -120,12 +120,12 @@ private func ok(_ stdout: String) -> @Sendable (ScriptedRunner.Call) -> (stdout:
     }
 
     @Test func S05_namespaces() async throws {
-        let names = try await adapter(runner: ScriptedRunner(ok(golden("namespaces.json")))).namespaces(context: "colima")
+        let names = try await adapter(runner: KubeScriptedRunner(ok(kubeGolden("namespaces.json")))).namespaces(context: "colima")
         #expect(names == ["default", "kube-system", "shop"])
     }
 
     @Test func S06_logsFollow() async throws {
-        let runner = ScriptedRunner(ok(golden("logs.txt")))
+        let runner = KubeScriptedRunner(ok(kubeGolden("logs.txt")))
         var lines: [LogLine] = []
         for try await line in adapter(runner: runner).logs(context: "colima", namespace: "default", pod: "web-1", container: "nginx") { lines.append(line) }
         #expect(runner.calls.first?.arguments == ["--context", "colima", "logs", "-f", "--timestamps", "-n", "default", "web-1", "-c", "nginx"])
@@ -134,19 +134,19 @@ private func ok(_ stdout: String) -> @Sendable (ScriptedRunner.Call) -> (stdout:
     }
 
     @Test func S07_deletePod() async throws {
-        let runner = ScriptedRunner(ok("pod \"web-1\" deleted"))
+        let runner = KubeScriptedRunner(ok("pod \"web-1\" deleted"))
         try await adapter(runner: runner).delete(context: "colima", kind: .pod, namespace: "default", name: "web-1")
         #expect(runner.calls.map(\.arguments) == [["--context", "colima", "delete", "pod", "web-1", "-n", "default"]])
     }
 
     @Test func S08_deleteService() async throws {
-        let runner = ScriptedRunner(ok("service \"web\" deleted"))
+        let runner = KubeScriptedRunner(ok("service \"web\" deleted"))
         try await adapter(runner: runner).delete(context: "colima", kind: .service, namespace: "default", name: "web")
         #expect(runner.calls.map(\.arguments) == [["--context", "colima", "delete", "service", "web", "-n", "default"]])
     }
 
     @Test func S09_contextAndKubeconfig() async throws {
-        let runner = ScriptedRunner(ok(golden("namespaces.json")))
+        let runner = KubeScriptedRunner(ok(kubeGolden("namespaces.json")))
         _ = try await adapter(kubeconfig: "/tmp/dk/kubeconfig", runner: runner).namespaces(context: "colima-work")
         #expect(runner.calls.first?.executable == kubectl)
         #expect(runner.calls.first?.arguments.prefix(2) == ["--context", "colima-work"])
@@ -161,7 +161,7 @@ private func ok(_ stdout: String) -> @Sendable (ScriptedRunner.Call) -> (stdout:
     }
 
     @Test func S11_portForwardUrl() async throws {
-        let runner = ScriptedRunner(ok("Forwarding from 127.0.0.1:8080 -> 80\nForwarding from [::1]:8080 -> 80"))
+        let runner = KubeScriptedRunner(ok("Forwarding from 127.0.0.1:8080 -> 80\nForwarding from [::1]:8080 -> 80"))
         let kube = adapter(runner: runner)
         let forward = try await kube.portForward(context: "colima-work", namespace: "default", service: "web", remotePort: 80, localPort: 8080)
         #expect(runner.calls.first?.arguments == ["--context", "colima-work", "port-forward", "-n", "default", "service/web", "8080:80"])
@@ -170,14 +170,14 @@ private func ok(_ stdout: String) -> @Sendable (ScriptedRunner.Call) -> (stdout:
     }
 
     @Test func S12_freePort() async throws {
-        let runner = ScriptedRunner(ok("Forwarding from 127.0.0.1:1 -> 80"))
+        let runner = KubeScriptedRunner(ok("Forwarding from 127.0.0.1:1 -> 80"))
         let forward = try await adapter(runner: runner).portForward(context: "colima", namespace: "default", service: "web", remotePort: 80, localPort: nil)
         #expect(forward.localPort > 1023)
         #expect(runner.calls.first?.arguments.last == "\(forward.localPort):80")
     }
 
     @Test func S13_stopForward() async throws {
-        let runner = ScriptedRunner(ok("Forwarding from 127.0.0.1:8081 -> 80"))
+        let runner = KubeScriptedRunner(ok("Forwarding from 127.0.0.1:8081 -> 80"))
         let kube = adapter(runner: runner)
         let forward = try await kube.portForward(context: "colima", namespace: "default", service: "web", remotePort: 80, localPort: 8081)
         try await kube.stopPortForward(forward.id)
@@ -187,7 +187,7 @@ private func ok(_ stdout: String) -> @Sendable (ScriptedRunner.Call) -> (stdout:
     }
 
     @Test func S14_sshFallback() async throws {
-        let runner = ScriptedRunner(ok(golden("pods.json")))
+        let runner = KubeScriptedRunner(ok(kubeGolden("pods.json")))
         let kube = adapter(kubectl: nil, runner: runner)
         _ = try await kube.pods(context: "colima-work", namespace: "default")
         #expect(runner.calls.first?.executable == colima)
@@ -199,14 +199,14 @@ private func ok(_ stdout: String) -> @Sendable (ScriptedRunner.Call) -> (stdout:
     }
 
     @Test func S15_forwardNeedsKubectl() async {
-        let kube = adapter(kubectl: nil, runner: ScriptedRunner(ok("")))
+        let kube = adapter(kubectl: nil, runner: KubeScriptedRunner(ok("")))
         await #expect { try await kube.portForward(context: "colima", namespace: "default", service: "web", remotePort: 80, localPort: nil) } throws: {
             ($0 as? DeskError)?.code == .kubectlMissing
         }
     }
 
     @Test func S16_nothingInstalled() async {
-        let kube = adapter(kubectl: nil, colima: nil, runner: ScriptedRunner(ok("")))
+        let kube = adapter(kubectl: nil, colima: nil, runner: KubeScriptedRunner(ok("")))
         await #expect { try await kube.pods(context: "colima", namespace: nil) } throws: {
             let error = $0 as? DeskError
             return error?.code == .kubectlMissing && error?.recovery?.contains("brew install kubectl") == true
@@ -214,7 +214,7 @@ private func ok(_ stdout: String) -> @Sendable (ScriptedRunner.Call) -> (stdout:
     }
 
     @Test func S17_contextMissing() async {
-        let runner = ScriptedRunner { _ in ("", "error: context \"colima-work\" does not exist", 1) }
+        let runner = KubeScriptedRunner { _ in ("", "error: context \"colima-work\" does not exist", 1) }
         await #expect { try await adapter(runner: runner).pods(context: "colima-work", namespace: nil) } throws: {
             let error = $0 as? DeskError
             return error?.code == .kubernetesOff && error?.message == "Kubernetes is off on work"
@@ -222,7 +222,7 @@ private func ok(_ stdout: String) -> @Sendable (ScriptedRunner.Call) -> (stdout:
     }
 
     @Test func S18_unreachable() async {
-        let runner = ScriptedRunner { _ in ("", "The connection to the server 127.0.0.1:6443 was refused - did you specify the right host or port?", 1) }
+        let runner = KubeScriptedRunner { _ in ("", "The connection to the server 127.0.0.1:6443 was refused - did you specify the right host or port?", 1) }
         await #expect { try await adapter(runner: runner).pods(context: "colima", namespace: nil) } throws: {
             let error = $0 as? DeskError
             return error?.code == .commandFailed && error?.message.contains("was refused") == true

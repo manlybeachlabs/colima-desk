@@ -4,7 +4,7 @@ import Synchronization
 @testable import DeskEngine
 
 /// A recorded colima: answers by the first argument and records every call.
-final class ScriptedRunner: ProcessRunning, Sendable {
+final class ColimaScriptedRunner: ProcessRunning, Sendable {
     struct Call: Equatable, Sendable { var arguments: [String]; var environment: [String: String] }
     typealias Reply = @Sendable ([String]) -> (code: Int32, out: String, err: String)?
 
@@ -27,13 +27,13 @@ final class ScriptedRunner: ProcessRunning, Sendable {
     }
 }
 
-func golden(_ name: String) -> String {
+func colimaGolden(_ name: String) -> String {
     let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Golden").appending(path: name)
     return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
 }
 
 extension ColimaCLI {
-    static func scripted(_ runner: ScriptedRunner, installed: Bool = true, environment: [String: String] = ["PATH": "/usr/bin"]) -> ColimaCLI {
+    static func scripted(_ runner: ColimaScriptedRunner, installed: Bool = true, environment: [String: String] = ["PATH": "/usr/bin"]) -> ColimaCLI {
         ColimaCLI(locate: { installed ? URL(filePath: "/opt/homebrew/bin/colima") : nil }, environment: environment, runner: runner)
     }
 }
