@@ -266,6 +266,36 @@ struct MachinesListTests {
         await store.finish(timeout: .milliseconds(300))
     }
 
+    /// A machine stopped outside the app: the open page re-reads the list on its own, keeps the list when a read fails, and stops when left.
+    @Test func CASE_MCH_24_S03_watchFollowsOutsideChanges() async {
+        let clock = TestClock()
+        let current = LockIsolated<[Machine]>(MachinesSamples.mixed)
+        let failing = LockIsolated(false)
+        let store = pageStore(state: MachinesFeature.State(load: .loaded, machines: MachinesSamples.mixed, selected: "default")) {
+            $0.continuousClock = clock
+            $0.machinesClient.list = { if failing.value { throw DeskError(.commandFailed, "colima list failed") }; return current.value }
+        }
+        await store.send(.startWatching)
+        current.setValue(MachinesSamples.mixed.map { machine in
+            var copy = machine
+            if copy.name == "default" { copy.status = .stopped }
+            return copy
+        })
+        await clock.advance(by: MachinesFeature.watchInterval)
+        await store.receive(\.watchTick)
+        await store.receive(\.listLoaded)
+        #expect(store.state.machines.first { $0.name == "default" }?.status == .stopped)
+        failing.setValue(true)
+        await clock.advance(by: MachinesFeature.watchInterval)
+        await store.receive(\.watchTick)
+        #expect(store.state.load == .loaded && !store.state.machines.isEmpty)
+        await store.send(.onDisappear)
+        await store.skipReceivedActions()
+        store.exhaustivity = .on
+        await clock.advance(by: MachinesFeature.watchInterval * 2)
+        await store.finish(timeout: .milliseconds(300))
+    }
+
     /// Up and Down move the selection (a person without a mouse reaches every machine); the ends stop.
     @Test func CASE_MCH_23_S06_keyboardSelection() async {
         let store = pageStore(state: MachinesFeature.State(load: .loaded, machines: MachinesSamples.mixed, selected: "default"))

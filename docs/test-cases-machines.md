@@ -29,3 +29,4 @@ Folders: Sources/FeatureMachines/List Sources/FeatureMachines/Detail Tests/Featu
 | CASE-MCH-21 | The terminal's opener comes from the ExecClient dependency | P1 | `MachinesDetailTests.CASE_MCH_21_S15_openerIsDependency` |
 | CASE-MCH-22 | Leaving the page ends the operations stream | P1 | `MachinesListTests.CASE_MCH_22_S20_leavingStopsUpdates` |
 | CASE-MCH-23 | Arrow keys move the selection | P1 | `MachinesListTests.CASE_MCH_23_S06_keyboardSelection` |
+| CASE-MCH-24 | The open page re-reads the list: an outside stop shows, a failed read keeps the list, leaving stops it | P1 | `MachinesListTests.CASE_MCH_24_S03_watchFollowsOutsideChanges` |

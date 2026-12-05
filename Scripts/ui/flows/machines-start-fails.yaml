@@ -1,0 +1,19 @@
+# Colima fails to start a machine (fake colima scripted to fail): the failure shows on the machine with its own words, the page stays usable, and Start can be tried again.
+name: machines-start-fails
+scenario: all-stopped
+live_only: the in-memory world has no scripted colima failures
+live_scenario: all-stopped
+live_env: {FAKE_COLIMA_FAIL: "start:error starting vm: error at 'starting': exit status 1"}
+steps:
+  - press: sidebar-machines
+  - press: machines-row-default
+  - press: machines-start
+  - expect: toast
+  - expect_value: {id: machines-detail-progress, contains: "error starting vm"}
+  - expect: machines-start
+  - expect_value: {id: machines-info-state, value: Stopped}
+  - press: machines-row-work
+  - expect_value: {id: machines-detail-name, value: work}
+  - press: machines-row-default
+  - press: machines-start
+  - expect_value: {id: machines-detail-progress, contains: "error starting vm"}

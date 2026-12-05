@@ -81,6 +81,8 @@ public struct MachinesFeature: Sendable {
     public enum Action: Equatable, Sendable {
         case onAppear
         case onDisappear
+        case startWatching
+        case watchTick
         case moveSelection(Int)
         case listLoaded(machines: [Machine], dockerContextMachine: String?)
         case listFailed(DeskError)
@@ -102,12 +104,16 @@ public struct MachinesFeature: Sendable {
         case detail(MachineDetailFeature.Action)
     }
 
-    enum CancelID { case operations }
+    enum CancelID { case operations, watch }
+
+    /// How often the open page re-reads `colima list`, so a machine stopped or started outside the app shows without a manual refresh.
+    static let watchInterval: Duration = .seconds(3)
 
     @Dependency(\.machinesClient) var machines
     @Dependency(\.operationsClient) var operations
     @Dependency(\.contextClient) var contexts
     @Dependency(\.navigator) var navigator
+    @Dependency(\.continuousClock) var clock
 
     public init() {}
 
@@ -118,9 +124,21 @@ public struct MachinesFeature: Sendable {
                 return .merge(reload(), .run { [operations] send in
                     for await list in operations.updates() { await send(.operationsUpdated(list)) }
                 }.cancellable(id: CancelID.operations, cancelInFlight: true))
+            case .startWatching:
+                return .run { send in
+                    for await _ in clock.timer(interval: Self.watchInterval) { await send(.watchTick) }
+                }.cancellable(id: CancelID.watch, cancelInFlight: true)
+            case .watchTick:
+                // A quiet re-read: a failure keeps the list on screen (the Refresh button and Retry show errors).
+                guard case .loaded = state.load else { return .none }
+                return .run { [machines, contexts] send in
+                    guard let list = try? await machines.list() else { return }
+                    let current = try? await contexts.dockerContexts().first { $0.isCurrent }?.name
+                    await send(.listLoaded(machines: list, dockerContextMachine: current.flatMap { Self.machineName(forContext: $0, in: list) }))
+                }
             case .onDisappear:
-                // Leaving the page ends the update stream and the detail's reads; nothing keeps reloading the list.
-                return .merge(.cancel(id: CancelID.operations), .send(.detail(.onDisappear)))
+                // Leaving the page ends the update stream, the watch and the detail's reads.
+                return .merge(.cancel(id: CancelID.operations), .cancel(id: CancelID.watch), .send(.detail(.onDisappear)))
             case let .moveSelection(offset):
                 guard !state.machines.isEmpty else { return .none }
                 let current = state.machines.firstIndex { $0.name == state.selectedMachine }
