@@ -1,6 +1,7 @@
 # The New Machine sheet: open it from the Machines page and press through the main actions.
 name: machines-sheet
 scenario: busy-20
+live_isolated: "it saves machines from the sheet"
 steps:
   - press: sidebar-machines
   - expect: page-machines

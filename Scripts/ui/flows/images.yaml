@@ -1,6 +1,7 @@
 # Images page: search, sort, the menu items (images-S20), pull from the sheet, delete an unused image, the blocked delete, prune.
 name: images
 scenario: busy-20
+live_isolated: "it pulls, deletes and prunes images"
 steps:
   - press: sidebar-images
   - expect: page-images

@@ -16,7 +16,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 mkdir -p tmp/ui
-plan="$(python3 -I Scripts/ui/smoke.py --live-plan "${only[@]}")" || { echo "FAIL: smoke.py --live-plan"; exit 1; }
+plan="$(python3 -I Scripts/ui/smoke.py --live-plan ${only[@]+"${only[@]}"})" || { echo "FAIL: smoke.py --live-plan"; exit 1; }
 [[ -n "$plan" ]] || { echo "FAIL: no flow selected"; exit 1; }
 summary=()
 failed=0

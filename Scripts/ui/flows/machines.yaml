@@ -1,6 +1,7 @@
 # The Machines page on busy-20: select, stopped-terminal notice, delete (cancel and confirm), stop and start, terminal, new machine sheet.
 name: machines
 scenario: busy-20
+live_isolated: "it deletes work and stops and starts default (its containers end exited)"
 steps:
   - press: sidebar-machines
   - expect: page-machines

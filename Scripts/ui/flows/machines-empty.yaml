@@ -1,6 +1,7 @@
 # Machines with no machine at all (empty): the empty state, then create the first machine from the sheet.
 name: machines-empty
 scenario: empty
+live_isolated: "it creates the first machine"
 live_scenario: empty
 steps:
   - press: sidebar-machines

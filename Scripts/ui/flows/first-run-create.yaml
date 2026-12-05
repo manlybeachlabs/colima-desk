@@ -1,6 +1,7 @@
 # First run with no machine (settings-S18, a-rev-4-01): Create “default” steps first run aside and opens the Machines page with the New Machine sheet.
 name: first-run-create
 scenario: empty
+live_isolated: "it creates a machine in the empty world"
 app_args: ["--fake-delay", "0", "--first-run", "show"]
 steps:
   - expect: page-first-run

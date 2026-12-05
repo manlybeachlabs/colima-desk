@@ -3,6 +3,7 @@
 # "N more in Colima Desk…" shows only past the row limit; busy-20 has fewer machines, so the flow does not press it.
 name: menubar
 scenario: busy-20
+live_isolated: "it starts work and stops default from the menu"
 app_args: ["--menu-bar-panel"]
 steps:
   - expect: menubar-icon
