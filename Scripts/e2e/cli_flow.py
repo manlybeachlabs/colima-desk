@@ -13,6 +13,8 @@ Step file (same small YAML subset as Scripts/ui/axlib.py, or JSON):
         expect_exit: 0                          # default 0
         expect_stdout_contains: default
         expect_stderr_contains: text
+        env: {FAKE_COLIMA_FAIL: "start:boom"}      # extra environment for this step
+        expect_file_lacks: {"$DOCKER_CONFIG/config.json": colima-x}   # files; also expect_file_contains
         expect_json: {"[0].name": default, "[0].status": running}   # paths: a.b[0].c ; "" is the whole document
 
 With a scenario the runner starts the fakes itself through `Scripts/fake/env.sh <flow>-<hex> <scenario>` (private COLIMA_HOME, DOCKER_CONFIG,
@@ -72,6 +74,21 @@ def check_step(step, code, out, err):
     return problems
 
 
+def check_files(step, env):
+    """`expect_file_contains` / `expect_file_lacks`: {"$DOCKER_CONFIG/config.json": text}; $NAME is read from the step's environment."""
+    problems = []
+    for key, want in (("expect_file_contains", True), ("expect_file_lacks", False)):
+        for raw, needle in step.get(key, {}).items():
+            path = re.sub(r"\$(\w+)", lambda m: env.get(m.group(1), ""), raw)
+            try:
+                text = pathlib.Path(path).read_text()
+            except OSError:
+                text = ""
+            if (str(needle) in text) != want:
+                problems.append(f"file {raw} {'lacks' if want else 'has'} {needle!r}")
+    return problems
+
+
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 
 
@@ -111,7 +128,7 @@ def run(flow, cdesk, env, root, log=print):
             code, out, err = done.returncode, done.stdout, done.stderr
         except subprocess.TimeoutExpired:
             code, out, err = -1, "", "timeout"
-        problems = check_step(step, code, out, err)
+        problems = check_step(step, code, out, err) + check_files(step, env)
         results.append({"flow": flow["name"], "index": index, "run": arguments, "exit": code, "ok": not problems, "problems": problems, "stdout": out[-2000:]})
         log(f"{'ok  ' if not problems else 'FAIL'} {flow['name']} #{index} cdesk {' '.join(arguments)}" + ("" if not problems else "  -> " + "; ".join(problems)))
         if problems:
