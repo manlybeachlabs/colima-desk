@@ -436,15 +436,8 @@ public struct KubernetesFeature: Sendable {
     private func events(_ machine: String?) -> Effect<Action> {
         guard let machine else { return .cancel(id: CancelID.events) }
         return .run { [containersClient, clock] send in
-            var reconnecting = false
-            while !Task.isCancelled {
-                if reconnecting { await send(.eventsReloadDue) }
-                reconnecting = true
-                do { for try await _ in containersClient.events(machine) {} } catch {}
-                if Task.isCancelled { break }
-                await send(.eventsReloadDue)
-                try await clock.sleep(for: Self.reconnectAfter)
-            }
+            try await EngineEventsWatch.follow(machine, containers: containersClient, clock: clock, reconnectAfter: Self.reconnectAfter,
+                                               event: {}, reload: { await send(.eventsReloadDue) })
         }
         .cancellable(id: CancelID.events, cancelInFlight: true)
     }

@@ -206,15 +206,8 @@ public struct VolumesFeature: Sendable {
                 return .run { [containers, clock] send in
                     // Reconnect after the stream ends or fails, until the page is hidden. The stream ending means the engine went away
                     // (the machine stopped, Docker restarted): reload at once, and again before each reconnect.
-                    var reconnecting = false
-                    while !Task.isCancelled {
-                        if reconnecting { await send(.eventsReloadDue) }
-                        reconnecting = true
-                        do { for try await _ in containers.events(machine) { await send(.eventReceived) } } catch {}
-                        if Task.isCancelled { break }
-                        await send(.eventsReloadDue)
-                        try await clock.sleep(for: .seconds(5))
-                    }
+                    try await EngineEventsWatch.follow(machine, containers: containers, clock: clock,
+                                                       event: { await send(.eventReceived) }, reload: { await send(.eventsReloadDue) })
                 }
                 .cancellable(id: CancelID.events, cancelInFlight: true)
 

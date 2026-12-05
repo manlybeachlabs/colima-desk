@@ -435,15 +435,8 @@ public struct ImagesFeature: Sendable {
     /// when the machine is back.
     static func watchEvents(_ machine: String, containers: ContainersClient, clock: any Clock<Duration>) -> Effect<Action> {
         .run { send in
-            var reconnecting = false
-            while !Task.isCancelled {
-                if reconnecting { await send(.eventsReloadDue) }
-                reconnecting = true
-                do { for try await _ in containers.events(machine) { await send(.eventReceived) } } catch {}
-                if Task.isCancelled { break }
-                await send(.eventsReloadDue)
-                try await clock.sleep(for: .seconds(5))
-            }
+            try await EngineEventsWatch.follow(machine, containers: containers, clock: clock,
+                                               event: { await send(.eventReceived) }, reload: { await send(.eventsReloadDue) })
         }
         .cancellable(id: CancelID.events, cancelInFlight: true)
     }
