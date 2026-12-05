@@ -51,7 +51,8 @@ public enum MachineInfoRows {
         [
             Row("use-cpu", "CPU in use", "\(Int(usage.cpuPercent.rounded())) %"),
             Row("use-memory", "Memory in use", "\(PlainSize.memory(usage.memoryUsedBytes)) of \(PlainSize.memory(usage.memoryTotalBytes))"),
-            Row("use-disk", "Disk in use", "\(PlainSize.disk(usage.diskUsedBytes)) of \(PlainSize.disk(usage.diskTotalBytes))"),
+            // GiB like the Disk setting above ("100 GB"), not decimal bytes ("107.4 GB"): one size, one number (m3-rev-1-05).
+            Row("use-disk", "Disk in use", "\(PlainSize.memory(usage.diskUsedBytes)) of \(PlainSize.memory(usage.diskTotalBytes))"),
             Row("use-uptime", "Up for", uptime(usage.uptimeSeconds)),
         ]
     }

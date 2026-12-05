@@ -110,6 +110,16 @@ import Testing
         #expect(runner.recorded == [["stop", "--profile", "default"], ["start", "--profile", "default", "--activate=false", "--save-config=false"]])
     }
 
+    /// The error of a failed command is the error only: it is not also a progress line, so cdesk does not print it twice (m3-rev-1-06).
+    @Test func CASE_COLIMA_10c_failureLineIsNotProgress() async throws {
+        let runner = ColimaScriptedRunner { _ in
+            (1, "", "time=\"t\" level=info msg=\"stopping colima\"\ntime=\"t\" level=fatal msg=\"error stopping vm: exit status 1\"")
+        }
+        let lines = Lines()
+        await #expect(throws: DeskError.self) { try await ColimaCLI.scripted(runner).stop("work", force: false) { lines.add($0) } }
+        #expect(lines.all == ["stopping colima"])
+    }
+
     /// The hint names the real command with the machine's profile, never a bare `colima start` (m3-rev-1-03).
     @Test func CASE_COLIMA_10b_failureHintNamesTheProfile() async throws {
         let failing = ColimaScriptedRunner { _ in (1, "", "time=\"x\" level=fatal msg=\"boom\"") }

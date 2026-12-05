@@ -226,7 +226,10 @@ struct MachinesListTests {
         await store.send(.editTapped("work"))
         #expect(store.state.sheet?.mode == .edit("work"))
         await store.send(.sheet(.presented(.delegate(.saved(name: "work")))))
-        #expect(store.state.sheet == nil && store.state.selectedMachine == "work")
+        #expect(store.state.sheet == nil && store.state.selectedMachine == "work" && store.state.toast == "Edited work")
+        await store.send(.newMachineTapped)
+        await store.send(.sheet(.presented(.delegate(.saved(name: "fresh")))))
+        #expect(store.state.toast == "Created fresh")
         await store.skipReceivedActions()
         await store.finish()
     }

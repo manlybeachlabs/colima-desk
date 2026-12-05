@@ -16,6 +16,8 @@ steps:
     expect_json: {"data.status": running}
   - run: [--json, machines, restart, work]
     expect_json: {"data.action": restarted}
+    # a start or restart from Desk never writes `autoActivate: false` into the person's colima.yaml (m3-rev-1-02)
+    expect_file_lacks: {"$COLIMA_HOME/work/colima.yaml": "autoActivate: false"}
   - run: [--json, machines, stop, work]
     expect_json: {"data.action": stopped}
   - run: [--json, machines, create, scratch, --cpus, "2", --memory, "2", --disk, "20"]
@@ -42,6 +44,17 @@ steps:
   - run: [--json, machines, start, work]
     expect_json: {"data.action": started}
   - run: [--json, machines, stop, work, --force]
+    expect_json: {"data.action": stopped}
+  # editing a stopped machine starts it: cdesk says so before it saves (b-rev-1-14), and Created/Edited are the sheet's words (m3-rev-1-05)
+  - run: [machines, edit, work, --cpus, "3"]
+    expect_stderr_contains: ["work is stopped. Saving starts it, because Colima applies changes only by starting the machine."]
+    expect_stdout_contains: [Edited work]
+  # a failing command names the machine in its hint (m3-rev-1-03)
+  - run: [machines, stop, work]
+    env: {FAKE_COLIMA_FAIL: "stop:boom"}
+    expect_exit: 1
+    expect_stderr_contains: ["Run colima stop --profile work in a terminal for the full output"]
+  - run: [--json, machines, stop, work]
     expect_json: {"data.action": stopped}
   # Colima's alias names are refused (b-rev-1-02)
   - run: [--json, machines, create, colima, --cpus, "1", --memory, "1", --disk, "10"]

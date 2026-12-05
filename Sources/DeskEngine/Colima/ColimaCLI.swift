@@ -131,7 +131,7 @@ public struct ColimaCLI: ColimaPort {
 
     private func control(_ arguments: [String], verb: String, progress: @escaping ProgressLine) async throws {
         let result = try await run(arguments, timeout: timeouts.operation) { line in
-            if let message = ColimaOutputParser.logMessage(line) { progress(message) }
+            if !ColimaOutputParser.isFailureLine(line), let message = ColimaOutputParser.logMessage(line) { progress(message) }
         }
         try check(result, verb, arguments: arguments)
     }

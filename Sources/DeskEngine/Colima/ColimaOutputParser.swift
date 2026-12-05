@@ -142,10 +142,15 @@ public enum ColimaOutputParser {
     /// The most useful error message of stderr: the last fatal or error message, else the last line.
     public static func errorMessage(fromStderr stderr: String) -> String {
         let lines = stderr.split(whereSeparator: \.isNewline).map(String.init)
-        if let fatal = lines.last(where: { $0.contains("level=fatal") || $0.contains("level=error") || $0.hasPrefix("FATA") || $0.hasPrefix("ERRO") }) {
+        if let fatal = lines.last(where: isFailureLine) {
             return logMessage(fatal) ?? fatal
         }
         return lines.last.flatMap(logMessage) ?? ""
+    }
+
+    /// A fatal or error line: it ends the command and comes back as the error, so it is not also a progress line (m3-rev-1-06).
+    static func isFailureLine(_ line: String) -> Bool {
+        line.contains("level=fatal") || line.contains("level=error") || line.hasPrefix("FATA") || line.hasPrefix("ERRO")
     }
 
     static func socketPath(_ value: String?) -> String? {
