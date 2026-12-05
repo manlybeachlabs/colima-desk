@@ -167,15 +167,7 @@ public enum DockerStats {
     }
 
     /// The sum of the samples: one row for the whole machine (`containerID` is `total`).
-    public static func totals(_ samples: [ContainerStats]) -> ContainerStats {
-        ContainerStats(
-            containerID: "total", time: samples.map(\.time).max() ?? Date(), cpuPercent: (samples.reduce(0) { $0 + $1.cpuPercent } * 100).rounded() / 100,
-            memoryBytes: samples.reduce(0) { $0 + $1.memoryBytes }, memoryLimitBytes: samples.reduce(0) { $0 + $1.memoryLimitBytes },
-            networkRxBytes: samples.reduce(0) { $0 + $1.networkRxBytes }, networkTxBytes: samples.reduce(0) { $0 + $1.networkTxBytes },
-            blockReadBytes: samples.reduce(0) { $0 + $1.blockReadBytes }, blockWriteBytes: samples.reduce(0) { $0 + $1.blockWriteBytes },
-            pids: samples.reduce(0) { $0 + $1.pids }
-        )
-    }
+    public static func totals(_ samples: [ContainerStats]) -> ContainerStats { ContainerStats.total(of: samples) }
 }
 
 /// Collects the latest sample of each container and emits an array once every container has a newer one.

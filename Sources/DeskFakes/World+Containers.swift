@@ -119,6 +119,7 @@ extension ContainersClient {
             stop: { try await world.act($0, $1, .stop) },
             restart: { try await world.act($0, $1, .restart) },
             kill: { try await world.act($0, $1, .kill) },
+            killSignal: { m, id, _ in try await world.act(m, id, .kill) },
             pause: { try await world.act($0, $1, .pause) },
             unpause: { try await world.act($0, $1, .unpause) },
             projectAction: { machine, project, action in

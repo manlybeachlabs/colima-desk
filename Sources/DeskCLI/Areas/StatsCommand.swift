@@ -17,14 +17,14 @@ public struct StatsCommand: AsyncParsableCommand {
     @Argument(help: "Container name or id. Leave out for every running container.")
     public var container: String?
 
-    @Option(name: [.short, .long], help: "The machine.")
-    public var machine = "default"
+    @OptionGroup var target: ResourceMachineOption
 
     public init() {}
 
     public func run() async throws {
         try await Output.run(global) {
             let clients = CLIRuntime.make()
+            let machine = try await target.resolve()
             var report = StatsReport(samples: [], total: nil)
             if let container {
                 var seen = 0
@@ -36,7 +36,7 @@ public struct StatsCommand: AsyncParsableCommand {
                 var seen = 0
                 for try await tick in clients.stats.all(machine) {
                     seen += 1
-                    if seen == 2 { report.samples = tick; report.total = StatsFormat.total(tick); break }
+                    if seen == 2 { report.samples = tick; report.total = ContainerStats.total(of: tick); break }
                 }
             }
             guard !report.samples.isEmpty || container == nil else {
@@ -54,16 +54,6 @@ struct StatsReport: Codable, Equatable {
 }
 
 enum StatsFormat {
-    static func total(_ samples: [ContainerStats]) -> ContainerStats {
-        ContainerStats(
-            containerID: "total", time: samples.map(\.time).max() ?? Date(), cpuPercent: samples.reduce(0) { $0 + $1.cpuPercent },
-            memoryBytes: samples.reduce(0) { $0 + $1.memoryBytes }, memoryLimitBytes: samples.reduce(0) { $0 + $1.memoryLimitBytes },
-            networkRxBytes: samples.reduce(0) { $0 + $1.networkRxBytes }, networkTxBytes: samples.reduce(0) { $0 + $1.networkTxBytes },
-            blockReadBytes: samples.reduce(0) { $0 + $1.blockReadBytes }, blockWriteBytes: samples.reduce(0) { $0 + $1.blockWriteBytes },
-            pids: samples.reduce(0) { $0 + $1.pids }
-        )
-    }
-
     static func bytes(_ value: Int64) -> String {
         let units = ["B", "KB", "MB", "GB", "TB"]
         var number = Double(value)

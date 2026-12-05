@@ -36,6 +36,12 @@ public struct DockerContainers: Sendable {
         _ = try await DockerErrors.map(.containerAction(id)) { try await engine.send("POST", "/containers/\(DockerEngine.escape(id))/\(action.rawValue)", allowed: [200, 204, 304], timeout: slow ? Self.slowActionTimeout : nil) }
     }
 
+    public func kill(_ id: String, signal: String?) async throws {
+        var path = "/containers/\(DockerEngine.escape(id))/kill"
+        if let signal { path += "?signal=" + (signal.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? signal) }
+        _ = try await DockerErrors.map(.containerAction(id)) { try await engine.send("POST", path, allowed: [200, 204]) }
+    }
+
     /// Without `force` the engine refuses (409) to remove a running container.
     public func remove(_ id: String, force: Bool) async throws {
         _ = try await DockerErrors.map(.containerAction(id)) {

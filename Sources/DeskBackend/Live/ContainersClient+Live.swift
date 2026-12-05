@@ -30,6 +30,7 @@ extension ContainersClient {
             stop: { machine, id in try await act(machine) { try await $0.perform(.stop, on: id) } },
             restart: { machine, id in try await act(machine) { try await $0.perform(.restart, on: id) } },
             kill: { machine, id in try await act(machine) { try await $0.perform(.kill, on: id) } },
+            killSignal: { machine, id, signal in try await act(machine) { try await $0.kill(id, signal: signal) } },
             pause: { machine, id in try await act(machine) { try await $0.perform(.pause, on: id) } },
             unpause: { machine, id in try await act(machine) { try await $0.perform(.unpause, on: id) } },
             projectAction: { machine, project, action in try await actProject(machine) { try await $0.perform(action, project: project) } },

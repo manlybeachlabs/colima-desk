@@ -15,7 +15,15 @@ public final class DockerEngine: Sendable {
     public static let oldestVersion = DockerAPIVersion(1, 41)
 
     public let http: UnixHTTPClient
-    private let negotiated = Mutex<DockerAPIVersion?>(nil)
+    /// The settled version, or the one `/version` request in flight (single-flight: callers that arrive together share it).
+    private struct Negotiation {
+        var version: DockerAPIVersion?
+        var inFlight: Task<DockerAPIVersion, any Error>?
+    }
+    private let negotiation = Mutex(Negotiation())
+    /// How many `/version` requests were sent (for tests).
+    private let requests = Mutex(0)
+    var versionRequests: Int { requests.withLock { $0 } }
 
     public convenience init(socketPath: String) {
         self.init(transport: NWUnixTransport(socketPath: socketPath))
@@ -31,7 +39,26 @@ public final class DockerEngine: Sendable {
     /// Asks `/version` once and settles on `min(pinned, server's API version)`, never below the server's minimum.
     @discardableResult
     public func negotiate() async throws -> DockerAPIVersion {
-        if let known = negotiated.withLock({ $0 }) { return known }
+        let task: Task<DockerAPIVersion, any Error> = negotiation.withLock { state in
+            if let known = state.version { return Task { known } }
+            if let flying = state.inFlight { return flying }
+            let created = Task { try await self.fetchVersion() }
+            state.inFlight = created
+            return created
+        }
+        do {
+            let chosen = try await task.value
+            negotiation.withLock { $0.version = chosen; $0.inFlight = nil }
+            return chosen
+        } catch {
+            // A failure is not remembered: the next call asks again.
+            negotiation.withLock { $0.inFlight = nil }
+            throw error
+        }
+    }
+
+    private func fetchVersion() async throws -> DockerAPIVersion {
+        requests.withLock { $0 += 1 }
         let response = try await http.send(HTTPRequest(method: "GET", target: "/version"))
         try check(response, allowed: [200])
         let version = try DockerJSON.decode(DockerAPI.Version.self, from: response.body, endpoint: "/version")
@@ -41,9 +68,7 @@ public final class DockerEngine: Sendable {
             throw DeskError.unsupportedEngine("API \(maximum) is older than \(Self.oldestVersion)")
         }
         // Older engine: speak its newest version. Newer engine that dropped ours: speak its minimum.
-        let chosen = max(min(Self.pinnedVersion, maximum), minimum)
-        negotiated.withLock { $0 = chosen }
-        return chosen
+        return max(min(Self.pinnedVersion, maximum), minimum)
     }
 
     /// A versioned path, e.g. `/v1.44/containers/json`.

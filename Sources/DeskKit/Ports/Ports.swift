@@ -39,6 +39,8 @@ public protocol DockerPort: Sendable {
     func containers() async throws -> [Container]
     func inspect(_ id: String) async throws -> ContainerDetails
     func perform(_ action: ContainerAction, on id: String) async throws
+    /// Sends `signal` (a name like SIGTERM or a number; nil means SIGKILL) to the container.
+    func kill(_ id: String, signal: String?) async throws
     func remove(_ id: String, force: Bool) async throws
     func logs(_ id: String, options: LogOptions) -> AsyncThrowingStream<LogLine, any Error>
     func events() -> AsyncThrowingStream<ContainerEvent, any Error>

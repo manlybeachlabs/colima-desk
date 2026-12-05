@@ -158,6 +158,19 @@ public enum ContainerAction: String, Codable, Sendable, CaseIterable {
 }
 
 /// One sample of a container's resource use.
+extension ContainerStats {
+    /// The sum of the samples: one row for a whole machine (`containerID` is `total`). The one copy of the totals code (CLI and engine).
+    public static func total(of samples: [ContainerStats]) -> ContainerStats {
+        ContainerStats(
+            containerID: "total", time: samples.map(\.time).max() ?? Date(), cpuPercent: (samples.reduce(0) { $0 + $1.cpuPercent } * 100).rounded() / 100,
+            memoryBytes: samples.reduce(0) { $0 + $1.memoryBytes }, memoryLimitBytes: samples.reduce(0) { $0 + $1.memoryLimitBytes },
+            networkRxBytes: samples.reduce(0) { $0 + $1.networkRxBytes }, networkTxBytes: samples.reduce(0) { $0 + $1.networkTxBytes },
+            blockReadBytes: samples.reduce(0) { $0 + $1.blockReadBytes }, blockWriteBytes: samples.reduce(0) { $0 + $1.blockWriteBytes },
+            pids: samples.reduce(0) { $0 + $1.pids }
+        )
+    }
+}
+
 public struct ContainerStats: Equatable, Hashable, Codable, Sendable {
     public var containerID: String
     public var time: Date

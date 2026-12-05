@@ -13,6 +13,8 @@ public struct ContainersClient: Sendable {
     public var stop: @Sendable (_ machine: String, _ id: String) async throws -> Void
     public var restart: @Sendable (_ machine: String, _ id: String) async throws -> Void
     public var kill: @Sendable (_ machine: String, _ id: String) async throws -> Void
+    /// Sends a signal (SIGTERM, SIGHUP, 9, ...) to a running container; `kill` is this with SIGKILL.
+    public var killSignal: @Sendable (_ machine: String, _ id: String, _ signal: String) async throws -> Void
     public var pause: @Sendable (_ machine: String, _ id: String) async throws -> Void
     public var unpause: @Sendable (_ machine: String, _ id: String) async throws -> Void
     /// An action on every member of a Compose project: dependencies first (stop-like actions: dependents first), members already in the
