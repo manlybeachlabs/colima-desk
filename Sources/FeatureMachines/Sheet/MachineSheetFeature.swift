@@ -77,6 +77,7 @@ public struct MachineSheetFeature: Sendable {
         case cancelTapped
         case delegate(Delegate)
 
+        @CasePathable
         public enum Delegate: Equatable, Sendable {
             /// The machine was created or changed; the page closes the sheet and reloads.
             case saved(name: String)
