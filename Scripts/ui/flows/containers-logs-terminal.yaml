@@ -19,8 +19,6 @@ steps:
   - press: logs-timestamps
   - press: logs-colours
   - press: logs-copy
-  - press: logs-clear
-  - expect: logs-empty
   - set: {logs-search: ""}
   # Leave the tab and come back: new lines flow again (a-rev-2-02).
   - press: containers-tab-info
@@ -40,6 +38,13 @@ steps:
   - press: containers-tab-terminal
   - expect: terminal-not-running
   - expect: terminal-try-again
-  # Save last: the save panel stays open.
+  # Clear on the stopped container: its stream has ended, so no new line can end the empty state before it is seen
+  # (on a running container the fakes write a line every second and the empty state can be gone before the first poll: L-40).
   - press: containers-tab-logs
+  - expect: logs-ended-note
+  - press: logs-clear
+  - expect: logs-empty
+  - press: logs-reconnect
+  - expect: logs-list
+  # Save last: the save panel stays open.
   - press: logs-save
