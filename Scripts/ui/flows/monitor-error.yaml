@@ -1,0 +1,10 @@
+# Activity Monitor when Colima fails to list the machines (the error scenario): the error screen with Try Again, which asks again.
+name: monitor-error
+scenario: error
+live_scenario: error
+steps:
+  - press: sidebar-monitor
+  - expect: page-monitor
+  - expect: monitor-error
+  - press: monitor-error-action
+  - expect: monitor-error

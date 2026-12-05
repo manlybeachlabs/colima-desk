@@ -1,0 +1,10 @@
+# Kubernetes page when the machines cannot be listed (the error scenario): the error screen, and Try Again asks again.
+name: kubernetes-error
+scenario: error
+live_scenario: error
+steps:
+  - press: sidebar-pods
+  - expect: page-kubernetes
+  - expect: kubernetes-error
+  - press: kubernetes-error-action
+  - expect: kubernetes-error
