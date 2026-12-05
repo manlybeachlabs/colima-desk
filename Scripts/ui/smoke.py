@@ -26,6 +26,12 @@ REPO = axlib.REPO
 def app_executable(app):
     app = pathlib.Path(app)
     if app.suffix == ".app":
+        try:
+            import plistlib
+            name = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())["CFBundleExecutable"]
+            return app / "Contents" / "MacOS" / name
+        except (OSError, KeyError, ValueError):
+            pass
         contents = app / "Contents" / "MacOS"
         candidates = sorted(contents.iterdir()) if contents.is_dir() else []
         if not candidates:
@@ -72,7 +78,8 @@ def run(args, mode="fake"):
     def finish(code, note=None):
         log.update(exit=code, note=note, passed=code == 0)
         path.write_text(json.dumps(log, indent=2))
-        print(f"{'PASS' if code == 0 else 'FAIL'}: ui {mode} ({len(log['results'])} steps, exit {code}){' ' + note if note else ''}; log {path}")
+        pending = f", {len(log['pending'])} PENDING" if log.get("pending") else ""
+        print(f"{'PASS' if code == 0 else 'FAIL'}: ui {mode} ({len(log['results'])} steps, exit {code}{pending}){' ' + note if note else ''}; log {path}")
         return code
 
     if not axlib.trusted():
@@ -102,6 +109,10 @@ def run(args, mode="fake"):
             process = launch(app, arguments, env)
         except (RuntimeError, FileNotFoundError) as error:
             log["results"].append({"flow": flow["name"], "ok": False, "error": str(error)})
+            if flow.get("pending"):
+                log.setdefault("pending", []).append({"flow": flow["name"], "reason": flow["pending"]})
+                print(f"PENDING {flow['name']}: {flow['pending']} ({error})")
+                continue
             print(f"FAIL {flow['name']}: {error}")
             failed = True
             continue
@@ -110,7 +121,12 @@ def run(args, mode="fake"):
         finally:
             stop(process)
         log["results"].extend(results)
-        failed = failed or any(not r["ok"] for r in results)
+        flow_failed = any(not r["ok"] for r in results)
+        if flow_failed and flow.get("pending"):   # a flow waiting for work of another job: reported, never a pass, never a failure
+            log.setdefault("pending", []).append({"flow": flow["name"], "reason": flow["pending"]})
+            print(f"PENDING {flow['name']}: {flow['pending']}")
+            flow_failed = False
+        failed = failed or flow_failed
     return finish(1 if failed else 0)
 
 

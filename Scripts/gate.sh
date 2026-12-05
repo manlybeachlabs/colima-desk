@@ -3,16 +3,22 @@
 #   checks (layering, TCA targets, case ids in test names, doc links, brand and privacy, notices), build, every test. Ends with GATE OK.
 #   Scripts/gate.sh            # everything
 #   Scripts/gate.sh --checks   # the Python checks only (seconds)
+#   Scripts/gate.sh --ui       # also: the runner proofs, the accessibility smoke on the debug app (skeleton flow) and the cdesk flows (Scripts/ui, Scripts/e2e)
+#   Scripts/gate.sh --sheet    # also: render every surface (light and dark) and build the review sheet in tmp/sheet (DESK_REFS=<ops>/refs/orbstack adds the OrbStack pictures)
 set -euo pipefail
 SECONDS=0
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 export PYTHONDONTWRITEBYTECODE=1
 checks_only=0
+run_ui=0
+run_sheet=0
 for argument in "$@"; do
   case "$argument" in
     --checks) checks_only=1 ;;
-    *) echo "usage: Scripts/gate.sh [--checks]" >&2; exit 2 ;;
+    --ui) run_ui=1 ;;
+    --sheet) run_sheet=1 ;;
+    *) echo "usage: Scripts/gate.sh [--checks] [--ui] [--sheet]" >&2; exit 2 ;;
   esac
 done
 echo "[${SECONDS}s] == layering (Scripts/check-layering.py)"; python3 Scripts/check-layering.py
@@ -22,6 +28,11 @@ echo "[${SECONDS}s] == doc links (Scripts/check-doc-links.py)"; python3 Scripts/
 echo "[${SECONDS}s] == brand and privacy (Scripts/check-brand.py)"; python3 Scripts/check-brand.py
 echo "[${SECONDS}s] == third-party notices up to date (Scripts/notices.py --check)"; python3 Scripts/notices.py --check
 echo "[${SECONDS}s] == script tests (Scripts/tests)"; python3 -m unittest discover -s Scripts/tests -p "test_*.py" 2>&1 | tail -1
+mkdir -p .build
+echo "[${SECONDS}s] == runner tests without a window (cdesk flows, sheet)"
+for runner_test in Scripts/e2e/tests/test_cli_flow.py Scripts/sheet/tests/test_sheet.py; do
+  python3 -I "$runner_test" > .build/runner-test.log 2>&1 || { tail -20 .build/runner-test.log; echo "GATE FAILED: $runner_test"; exit 1; }
+done
 if [[ $checks_only -eq 1 ]]; then echo "[${SECONDS}s] CHECKS OK"; exit 0; fi
 echo "[${SECONDS}s] == build"
 mkdir -p .build
@@ -38,4 +49,28 @@ status=$?
 set -e
 grep -E "error:|✘|failed|Test run with|Executed [0-9]+ tests?, with" .build/gate-test.log | tail -30 || true
 [[ $status -eq 0 ]] || { echo "GATE FAILED: swift test exited $status (log: .build/gate-test.log)"; exit 1; }
-echo "[${SECONDS}s] GATE OK"
+echo "[${SECONDS}s] == renderer planted-defect proof (Scripts/render/tests)"
+python3 -I Scripts/render/tests/test_render.py > .build/runner-test.log 2>&1 || { tail -20 .build/runner-test.log; echo "GATE FAILED: renderer proof"; exit 1; }
+stages="build, tests"
+if [[ $run_ui -eq 1 ]]; then
+  echo "[${SECONDS}s] == ui: accessibility runner proof, then the skeleton flow on the debug app, then the cdesk flows"
+  python3 -I Scripts/ui/tests/test_runners.py > .build/ui-proof.log 2>&1 || { tail -20 .build/ui-proof.log; echo "GATE FAILED: ui runner proof"; exit 1; }
+  grep -q "skipped" .build/ui-proof.log && { echo "GATE FAILED: Accessibility is not granted, so the ui proof did not run"; exit 1; }
+  Scripts/build-app.sh --debug
+  python3 -I Scripts/ui/smoke.py --only skeleton || { echo "GATE FAILED: ui smoke (tmp/ui has the log)"; exit 1; }
+  for flow in Scripts/e2e/flows/*.yaml; do Scripts/e2e/cli-flow.sh "$(basename "$flow" .yaml)" || { echo "GATE FAILED: cdesk flow $flow"; exit 1; }; done
+  stages="$stages, ui"
+fi
+if [[ $run_sheet -eq 1 ]]; then
+  echo "[${SECONDS}s] == sheet: render every surface, light and dark, then build tmp/sheet/index.html"
+  if [[ -z "$(.build/debug/CastleUIRender --list)" ]]; then
+    echo "SHEET PENDING: no surface is registered yet (the features' Surfaces.swift lists are empty); nothing rendered"
+    stages="$stages, sheet (pending: no surfaces)"
+  else
+  python3 Scripts/clean.py rm tmp/snaps > /dev/null
+  .build/debug/CastleUIRender --surface all --scenario all --appearance both --out tmp/snaps || { echo "GATE FAILED: CastleUIRender"; exit 1; }
+  python3 -I Scripts/sheet/build.py --snaps tmp/snaps --out tmp/sheet ${DESK_REFS:+--refs "$DESK_REFS"} || { echo "GATE FAILED: sheet"; exit 1; }
+  stages="$stages, sheet"
+  fi
+fi
+echo "[${SECONDS}s] GATE OK ($stages)"

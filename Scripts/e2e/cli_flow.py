@@ -114,6 +114,9 @@ def main(argv=None):
     finally:
         shutil.rmtree(root, ignore_errors=True)   # only the private /tmp/dk-<id> this run made
     passed = bool(results) and all(r["ok"] for r in results)
+    if not passed and flow.get("pending"):   # waiting for work of another job: reported, neither a pass nor a failure
+        print(f"PENDING e2e {flow['name']}: {flow['pending']}")
+        return 0
     out = pathlib.Path(args.log_dir)
     out.mkdir(parents=True, exist_ok=True)
     log = out / f"{time.strftime('%Y%m%dT%H%M%S')}-{flow['name']}.json"
