@@ -45,10 +45,10 @@ private func store(selected: String?, configure: (inout DependencyValues) -> Voi
     #expect(CommandBuilder.start(MachineConfig()) == "colima start --cpus 2 --memory 2 --disk 100 --vm-type vz --runtime docker --mount-type virtiofs")
     let full = MachineConfig(
         name: "work", cpus: 8, memoryGiB: 12.5, diskGiB: 200, rootDiskGiB: 40, vmType: .qemu, runtime: .containerd, arch: .x86_64, kubernetes: true, kubernetesVersion: "v1.33.4+k3s1",
-        vzRosetta: true, mounts: [MachineMount(location: "/Users/dev/code", writable: true), MachineMount(location: "/Volumes/Shared Data")], mountType: .sshfs, networkAddress: true,
+        vzRosetta: true, mounts: [MachineMount(location: "~/code", writable: true), MachineMount(location: "/Volumes/Shared Data")], mountType: .sshfs, networkAddress: true,
         dns: ["1.1.1.1"], env: ["B": "2", "A": "x y"], hostname: "builder", sshAgent: true, portForwarder: .grpc, activate: true)
     #expect(CommandBuilder.start(full) == "colima start --profile work --cpus 8 --memory 12.5 --disk 200 --root-disk 40 --vm-type qemu --runtime containerd --arch x86_64 --mount-type sshfs "
-        + "--kubernetes --kubernetes-version v1.33.4+k3s1 --vz-rosetta --mount /Users/dev/code:w --mount '/Volumes/Shared Data' --network-address --dns 1.1.1.1 --env 'A=x y' --env B=2 "
+        + "--kubernetes --kubernetes-version v1.33.4+k3s1 --vz-rosetta --mount '~/code:w' --mount '/Volumes/Shared Data' --network-address --dns 1.1.1.1 --env 'A=x y' --env B=2 "
         + "--hostname builder --ssh-agent --port-forwarder grpc --activate")
     #expect(CommandBuilder.quote("it's") == "'it'\\''s'")
 }
