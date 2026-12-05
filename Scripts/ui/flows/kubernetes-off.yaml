@@ -5,4 +5,4 @@ steps:
   - press: sidebar-kubernetes
   - expect: page-kubernetes
   - expect: kubernetes-off
-  - press: kubernetes-off-action
+  - press: kubernetes-enable

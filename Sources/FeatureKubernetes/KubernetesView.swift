@@ -42,10 +42,16 @@ public struct KubernetesView: View {
         case .off:
             VStack(alignment: .leading, spacing: 0) {
                 PageTitleRow("Kubernetes", subtitle: store.machine)
-                EmptyListView(title: "Kubernetes is off for this machine",
-                              sentence: "Turn it on in the machine's settings and the machine restarts with a small cluster.",
-                              button: "Enable Kubernetes") { store.send(.enableTapped) }
-                    .accessibilityIdentifier("kubernetes-off")
+                // DS-REQUEST: EmptyListView's button carries no accessibility id; same look here, with the id.
+                VStack(spacing: CastleSpace.m) {
+                    Text("Kubernetes is off for this machine").font(.castle(.title, .semibold)).foregroundStyle(p.text).accessibilityAddTraits(.isHeader)
+                    Text("Turn it on in the machine's settings and the machine restarts with a small cluster.")
+                        .font(.castle(.body)).foregroundStyle(p.text2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    Button("Enable Kubernetes") { store.send(.enableTapped) }
+                        .buttonStyle(.castle(.primary, size: .big)).fixedSize().padding(.top, CastleSpace.xs).accessibilityIdentifier("kubernetes-enable")
+                }
+                .padding(CastleSpace.pageMargin).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-off")
             }
         case let .failed(error):
             VStack(alignment: .leading, spacing: 0) {
