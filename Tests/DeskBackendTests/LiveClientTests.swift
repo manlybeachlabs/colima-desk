@@ -144,9 +144,17 @@ import Testing
     }
 
     @Test
-    func CASE_BKD_19_liveDockerPortAnswersNotBuiltYetForPendingAreas() async throws {
+    func CASE_BKD_19_liveDockerPortForwardsEveryAreaToItsAdapter() async throws {
+        // Volumes and networks reach their adapters (DockerVolumes, DockerNetworks): a missing socket is Docker unreachable, not "not built yet".
         let port = LiveDockerPort(socketPath: "/tmp/dk-test/none.sock")
-        await #expect(throws: DeskError.notBuiltYet) { try await port.volumes() }
+        for call in [{ _ = try await port.volumes() }, { _ = try await port.networks() }] as [@Sendable () async throws -> Void] {
+            do {
+                try await call()
+                Issue.record("expected an error")
+            } catch let error as DeskError {
+                #expect(error.code == .dockerUnreachable)
+            }
+        }
     }
 }
 
