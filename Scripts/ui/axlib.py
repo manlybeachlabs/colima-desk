@@ -19,7 +19,7 @@ Step file (JSON, or the small YAML subset parse_flow understands), one flow per 
       - status_menu: "Settings…"          # an item of the status item's menu (the menu bar extra)
       - expect_width: {id: sidebar, value: 168}
       - expect_label_fits: {id: sidebar-monitor}       # the row's text is whole (needs its width less 48 for icon and padding)
-      - expect_window: {id: page-settings, w: 650}   # the window holding the element is this wide (its AX frame adds the 32 title bar to the height)
+      - expect_window: {id: page-settings, w: 650}   # the window holding the element is this wide
       - expect_height: {id: page-settings, value: 640}
       - expect_right_of: {id: settings-title, of: settings-tabs}   # no overlap
       - fake_colima: "stop -p default"    # live backend only: the fake colima of the private env acts behind the app's back (a machine stops under it)

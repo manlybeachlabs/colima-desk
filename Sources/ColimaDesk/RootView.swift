@@ -103,6 +103,8 @@ enum RootAppearance {
 
 @MainActor
 enum RootWindows {
+    /// The height the hidden title bar adds to a window under its content.
+    static let titleBarInset: CGFloat = 32
     /// Opens (or fronts) the Settings window and brings the app forward.
     static func settings(_ openWindow: OpenWindowAction) {
         openWindow(id: "settings")
@@ -159,7 +161,11 @@ struct ColimaDeskApp: App {
         // Settings is its own fixed-size window (D-033, contract `settings`), opened by the sidebar row, Command comma and the menu bar's Settings….
         Window("Settings", id: "settings") {
             PaletteRoot { SettingsWindowView(store: store.scope(state: \.settings, action: \.settings)) }
-                .ignoresSafeArea()      // the hidden title bar's 32 pt inset must not grow the window past 650 x 640
+                // The hidden title bar still adds its 32 pt to the window under the content (a 672 tall window with an empty strip at the foot):
+                // the window's layout is 608 and the 640 page overflows down into the 32 the title bar adds, so the whole window is 650 x 640.
+                .frame(width: 650, height: 640)
+                .frame(width: 650, height: 640 - RootWindows.titleBarInset, alignment: .top)
+                .ignoresSafeArea(.container, edges: .top)
                 .preferredColorScheme(RootAppearance.colorScheme(store.appSettings?.appearance))
                 // Opened or fronted, the Settings window is the one the menus act for until the main window becomes key again (or it closes).
                 .onAppear { store.send(.settingsWindowKeyChanged(true)) }
@@ -180,3 +186,4 @@ struct ColimaDeskApp: App {
         }
     }
 }
+
