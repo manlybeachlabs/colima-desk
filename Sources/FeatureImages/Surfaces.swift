@@ -9,20 +9,31 @@ import SwiftUI
 public enum ImagesSurfaces {
     static let now = Date(timeIntervalSince1970: 1_764_579_600)
 
-    static func image(_ tag: String?, _ mb: Int64, days: Double, containers: Int = 0) -> ContainerImage {
-        ContainerImage(id: "sha256:" + String(repeating: String(abs((tag ?? "dangling").hashValue % 9000 + 1000)), count: 16).prefix(64), tags: tag.map { [$0] } ?? [],
-                       sizeBytes: mb << 20, created: now.addingTimeInterval(-days * 86_400), containers: containers)
+    typealias Seed = (tag: String, mb: Int64, days: Double, containers: Int)
+
+    static let seeds: [Seed] = [
+        ("nginx:1.27", 192, 3, 2), ("node:22-alpine", 160, 6, 3), ("postgres:16", 438, 9, 2), ("redis:7", 117, 12, 0),
+        ("python:3.12-slim", 155, 15, 1), ("wordpress:6", 702, 18, 1), ("mysql:8.4", 603, 21, 1), ("alpine:3.20", 8, 24, 0),
+        ("prom/prometheus:v3.0.0", 300, 27, 1), ("grafana/grafana:11.3.0", 473, 30, 1), ("ubuntu:24.04", 101, 33, 0),
+    ]
+
+    static func make(_ index: Int, _ seed: Seed) -> ContainerImage {
+        let id: String = "sha256:" + String(format: "%064x", 0xA11CE + index * 7919)
+        let created: Date = now.addingTimeInterval(-seed.days * 86_400)
+        return ContainerImage(id: id, tags: [seed.tag], sizeBytes: seed.mb << 20, created: created, containers: seed.containers)
     }
 
-    static let busy: [ContainerImage] = [
-        ("nginx:1.27", 192, 3, 2), ("node:22-alpine", 160, 6, 3), ("postgres:16", 438, 9, 2), ("redis:7", 117, 12, 0), ("python:3.12-slim", 155, 15, 1),
-        ("wordpress:6", 702, 18, 1), ("mysql:8.4", 603, 21, 1), ("alpine:3.20", 8, 24, 0), ("prom/prometheus:v3.0.0", 300, 27, 1),
-        ("grafana/grafana:11.3.0", 473, 30, 1), ("ubuntu:24.04", 101, 33, 0),
-    ].enumerated().map { i, t in
-        ContainerImage(id: "sha256:" + String(format: "%064x", 0xA11CE + i * 7919), tags: [t.0], sizeBytes: Int64(t.1) << 20, created: now.addingTimeInterval(-Double(t.2) * 86_400), containers: t.3)
-    } + [ContainerImage(id: "sha256:" + String(format: "%064x", 0xDEAD), tags: [], sizeBytes: 88 << 20, created: now.addingTimeInterval(-40 * 86_400))]
+    static let dangling = ContainerImage(id: "sha256:" + String(format: "%064x", 0xDEAD), tags: [], sizeBytes: 88 << 20,
+                                         created: now.addingTimeInterval(-40 * 86_400))
 
-    static let longNames: [ContainerImage] = busy.prefix(3) + [
+    static let busy: [ContainerImage] = {
+        var list: [ContainerImage] = []
+        for (i, seed) in seeds.enumerated() { list.append(make(i, seed)) }
+        list.append(dangling)
+        return list
+    }()
+
+    static let longNames: [ContainerImage] = Array(busy.prefix(3)) + [
         ContainerImage(id: "sha256:" + String(format: "%064x", 0xBEEF), tags: ["registry.internal.example.com:5000/organisation/team/a-very-long-repository-name-that-keeps-going:2024.12.05-build.4711-release-candidate"],
                        sizeBytes: 2_345 << 20, created: now.addingTimeInterval(-400 * 86_400), containers: 12),
     ]
