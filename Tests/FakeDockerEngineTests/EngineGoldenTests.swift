@@ -3,7 +3,7 @@ import Testing
 @testable import FakeDockerEngine
 
 /// Every JSON endpoint answers in the Engine API 1.47 shape; golden files live in Golden/.
-@Suite struct EngineGoldenTests {
+@Suite(.timeLimit(.minutes(1))) struct EngineGoldenTests {
     let engine: TestEngine
     init() throws { engine = try TestEngine(.compose3, machine: MachineInfo(profile: "default", cpus: 4, memory: 6_442_450_944)) }
 

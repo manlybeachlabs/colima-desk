@@ -4,7 +4,7 @@ import Testing
 @testable import FakeDockerEngine
 
 /// Streams: logs (multiplexed, follow), events, stats, exec (hijacked), archive.
-@Suite struct EngineStreamTests {
+@Suite(.timeLimit(.minutes(1))) struct EngineStreamTests {
     struct Frame { var stream: UInt8; var text: String }
 
     static func frames(_ data: Data) -> [Frame] {

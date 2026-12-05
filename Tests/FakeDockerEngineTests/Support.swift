@@ -47,12 +47,16 @@ enum RawClient {
         _ = data.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
     }
 
+    /// Reads until the peer closes or `timeout` ms have passed in total (streams that never end must not hang a test).
     static func readAll(_ fd: Int32, timeout: Int32 = 5000) -> Data {
         var out = Data()
         var buf = [UInt8](repeating: 0, count: 65536)
+        let deadline = Date().addingTimeInterval(Double(timeout) / 1000)
         while true {
+            let left = Int32(max(0, deadline.timeIntervalSinceNow * 1000))
+            if left == 0 { break }
             var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-            if poll(&p, 1, timeout) <= 0 { break }
+            if poll(&p, 1, left) <= 0 { break }
             let n = read(fd, &buf, buf.count)
             if n <= 0 { break }
             out.append(contentsOf: buf[0..<n])

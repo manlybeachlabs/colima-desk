@@ -3,7 +3,7 @@ import Testing
 @testable import FakeDockerEngine
 
 /// colima-desktop's real client (copied into this test target, MIT) against fake-dockerd.
-@Suite struct RealClientTests {
+@Suite(.timeLimit(.minutes(1))) struct RealClientTests {
     func engine() throws -> (TestEngine, DockerEngineClient) {
         let e = try TestEngine(.busy20, fixedClock: false, tick: 0.05)
         return (e, DockerEngineClient(socketPath: e.socket))

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 
 /// fake-colima and fake-kubectl as processes, in private homes.
-@Suite struct ColimaCLITests {
+@Suite(.timeLimit(.minutes(1))) struct ColimaCLITests {
     static func lines(_ s: String) -> [[String: Any]] {
         s.split(whereSeparator: \.isNewline).compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
     }
