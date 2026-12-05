@@ -157,7 +157,9 @@ func iso(_ d: Date) -> String {
 }
 
 func podJSON(_ p: Pod) -> [String: Any] {
-    let created = now.addingTimeInterval(-3600 * p.spec.ageHours + Double(p.generation) * 3600 * p.spec.ageHours)
+    // A replaced pod was created when its predecessor was deleted (kept in the state file), so its age grows like a real one.
+    let replacedAt = loadGenerations()["created:" + p.key].map { Date(timeIntervalSince1970: Double($0)) }
+    let created = p.generation > 0 ? (replacedAt ?? now) : now.addingTimeInterval(-3600 * p.spec.ageHours)
     let ip = "10.42.0.\(10 + (podSpecs.firstIndex { $0.ns + "/" + $0.name == p.key } ?? 0) + p.generation)"
     let cname = p.spec.app
     let ready = !p.spec.crashLoop
@@ -398,6 +400,7 @@ case "delete":
     for name in words.dropFirst(2) {
         if let p = pods().first(where: { $0.name == name && $0.spec.ns == ns }) {
             gens[p.key] = p.generation + 1
+            gens["created:" + p.key] = Int(Date().timeIntervalSince1970)
             saveGenerations(gens)
             kout("pod \"\(name)\" deleted\n")
         } else {
