@@ -1,0 +1,77 @@
+import ComposableArchitecture
+import DeskKit
+import Foundation
+
+/// The detail column: the tab bar (Info, Stats, Logs, Terminal, Files) and the chosen tab. A group has the Info tab only.
+/// Info is this job's; Logs and Terminal belong to CTR-T2, Stats and Files to CTR-T3 (their features, scoped here by name).
+@Reducer
+public struct DetailFeature: Sendable {
+    public enum Tab: String, CaseIterable, Equatable, Sendable {
+        case info, stats, logs, terminal, files
+
+        public var title: String {
+            switch self {
+            case .info: "Info"
+            case .stats: "Stats"
+            case .logs: "Logs"
+            case .terminal: "Terminal"
+            case .files: "Files"
+            }
+        }
+    }
+
+    @ObservableState
+    public struct State: Equatable, Sendable {
+        public var tab: Tab = .info
+        public var info: InfoFeature.State
+        public var stats: StatsFeature.State?
+        public var logs: LogsFeature.State?
+        public var terminal: TerminalFeature.State?
+        public var files: FilesFeature.State?
+
+        public init(machine: String, target: InfoFeature.Target, tab: Tab = .info) {
+            self.info = InfoFeature.State(machine: machine, target: target)
+            if case .container(let id) = target {
+                stats = StatsFeature.State(machine: machine, containerID: id)
+                logs = LogsFeature.State(machine: machine, containerID: id)
+                terminal = TerminalFeature.State(machine: machine, containerID: id)
+                files = FilesFeature.State(machine: machine, containerID: id)
+                self.tab = tab
+            }
+        }
+
+        /// The tabs the bar shows.
+        public var tabs: [Tab] {
+            if case .group = info.target { return [.info] }
+            return Tab.allCases
+        }
+    }
+
+    public enum Action: Equatable, Sendable {
+        case tabSelected(Tab)
+        case info(InfoFeature.Action)
+        case stats(StatsFeature.Action)
+        case logs(LogsFeature.Action)
+        case terminal(TerminalFeature.Action)
+        case files(FilesFeature.Action)
+    }
+
+    public init() {}
+
+    public var body: some ReducerOf<Self> {
+        Scope(state: \.info, action: \.info) { InfoFeature() }
+        Reduce { state, action in
+            switch action {
+            case .tabSelected(let tab):
+                if state.tabs.contains(tab) { state.tab = tab }
+                return .none
+            case .info, .stats, .logs, .terminal, .files:
+                return .none
+            }
+        }
+        .ifLet(\.stats, action: \.stats) { StatsFeature() }
+        .ifLet(\.logs, action: \.logs) { LogsFeature() }
+        .ifLet(\.terminal, action: \.terminal) { TerminalFeature() }
+        .ifLet(\.files, action: \.files) { FilesFeature() }
+    }
+}
