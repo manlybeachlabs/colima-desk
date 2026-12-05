@@ -1,4 +1,3 @@
-import CryptoKit
 import DeskKit
 import Foundation
 
@@ -17,7 +16,7 @@ struct DockerContexts: Sendable {
     private var configURL: URL { URL(fileURLWithPath: directory + "/config.json") }
 
     static func metaFolder(for name: String) -> String {
-        SHA256.hash(data: Data(name.utf8)).map { String(format: "%02x", $0) }.joined()
+        SHA256Hex.hex(name)
     }
 
     func current() throws -> String {

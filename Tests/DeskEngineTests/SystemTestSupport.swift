@@ -1,5 +1,4 @@
-import CryptoKit
-import DeskEngine
+@testable import DeskEngine
 import DeskKit
 import Foundation
 
@@ -25,7 +24,7 @@ struct PrivateHome {
     }
 
     func addDockerContext(_ name: String, host: String) {
-        let hash = SHA256.hash(data: Data(name.utf8)).map { String(format: "%02x", $0) }.joined()
+        let hash = SHA256Hex.hex(name)
         write(#"{"Name":"\#(name)","Metadata":{},"Endpoints":{"docker":{"Host":"\#(host)","SkipTLSVerify":false}}}"#, to: "\(docker)/contexts/meta/\(hash)/meta.json")
     }
 

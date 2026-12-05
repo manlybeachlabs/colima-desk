@@ -1,4 +1,4 @@
-import DeskEngine
+@testable import DeskEngine
 import DeskKit
 import Foundation
 import Testing
@@ -113,5 +113,13 @@ import Testing
     @Test func context_settings_engine_S11_noFile() async throws {
         let home = PrivateHome(); defer { home.remove() }
         #expect(try await home.adapter().kubeContexts().isEmpty)
+    }
+}
+
+@Suite struct SystemHashTests {
+    /// Docker's store names the folder of a context after the SHA-256 of its name (known vectors).
+    @Test func context_settings_engine_S01_folderHash() {
+        #expect(SHA256Hex.hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+        #expect(SHA256Hex.hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
     }
 }
