@@ -1,6 +1,8 @@
-# Kubernetes page when the machine is stopped: the page says so instead of reading pods.
+# Kubernetes page when the machine is stopped: it says the machine is not running (an error screen with Try Again), no pods.
 name: kubernetes-all-stopped
 scenario: all-stopped
+live_scenario: all-stopped
 steps:
   - press: sidebar-pods
   - expect: page-kubernetes
+  - expect: kubernetes-error

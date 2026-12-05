@@ -4,6 +4,8 @@
   Scripts/build-app.sh --debug
   Scripts/ui/smoke.py --scenario busy-20 [--only skeleton] [--flows Scripts/ui/flows] [--app ".build/app/Colima Desk.app"]
   source Scripts/fake/env.sh m1 busy-20; Scripts/ui/smoke.py --backend live --only machines; Scripts/fake/down.sh m1   (live backend over the fakes)
+  A flow with `live_scenario: <name>[, <name>]` runs on live only when the shell's fake env has one of those scenarios (else it is skipped).
+  A flow with `live_scenario: <name>[, <name>]` runs on live only when the fake env of the shell has that scenario (else it is skipped).
 
 UI automation only: Accessibility calls by the app's pid (Scripts/ui/axdriver.swift). No CGEvent, no pointer, no key events.
 Exit 0 when every flow passed, 1 when a step failed, 3 when the app could not be driven (no Accessibility permission, no app).
@@ -96,6 +98,11 @@ def run(args, mode="fake"):
         flow = axlib.load_flow(file)
         if (mode == "live" or getattr(args, "backend", "fake") == "live") and not flow.get("live", True):
             print(f"SKIP {flow['name']} on the live backend: {flow.get('live_note', 'live: false')}")
+            log.setdefault("skipped", []).append(flow["name"])
+            continue
+        if getattr(args, "backend", "fake") == "live" and flow.get("live_scenario") and os.environ.get("FAKE_DOCKER_SCENARIO") not in str(flow["live_scenario"]).replace(" ", "").split(","):
+            # A flow of one scenario (empty, all-stopped, error) on the fake env of another: skipped, not failed.
+            print(f"SKIP {flow['name']} on the live backend: it needs the fake scenario {flow['live_scenario']} (the shell has {os.environ.get('FAKE_DOCKER_SCENARIO')})")
             log.setdefault("skipped", []).append(flow["name"])
             continue
         scenario = args.scenario or flow.get("scenario", "busy-20")

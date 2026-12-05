@@ -1,6 +1,7 @@
 # Activity Monitor and Commands (MON-T1): open the page on the busy fake world and press through the main actions.
 name: monitor
 scenario: busy-20
+live_scenario: "busy-20, k8s-on"
 steps:
   - press: sidebar-monitor
   - expect: page-monitor

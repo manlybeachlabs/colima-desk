@@ -1,6 +1,7 @@
 # Activity Monitor when every machine is stopped (live: the real list over the fake Colima): the machines show, with the quiet note, and no stats are asked.
 name: monitor-all-stopped
 scenario: all-stopped
+live_scenario: all-stopped
 steps:
   - press: sidebar-monitor
   - expect: page-monitor

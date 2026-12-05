@@ -1,6 +1,7 @@
 # Kubernetes is off on the default machine of busy-20: the page offers Enable, and Enable opens the machine's edit sheet with Kubernetes on.
 name: kubernetes-off
 scenario: busy-20
+live_scenario: busy-20
 steps:
   - press: sidebar-pods
   - expect: page-kubernetes

@@ -2,6 +2,7 @@
 # The namespace menu is a pop-up that Accessibility cannot open here; the namespace filter is covered by CASE_K8S_03/04/26 (TestStore).
 name: kubernetes
 scenario: k8s-on
+live_scenario: k8s-on
 steps:
   - press: sidebar-pods
   - expect: page-kubernetes
