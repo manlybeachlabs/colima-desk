@@ -269,7 +269,7 @@ public struct ImagesView: View {
                           confirmTitle: "Show Containers", cancelTitle: "OK", id: "images-blocked",
                           confirm: { store.send(.blockedShowContainersTapped) }, cancel: { store.send(.dialogDismissed) })
         case .prune:
-            let list = store.prunable(all: store.pruneAlsoTagged)
+            let list = store.state.prunable(all: store.pruneAlsoTagged)
             ConfirmDialog("Prune unused images?",
                           message: list.isEmpty ? "No images match. Nothing would be removed."
                               : "\(ImagesFormat.count(list.count, "image")) would be removed and \(PlainSize.disk(list.reduce(0) { $0 + $1.sizeBytes })) freed.",
