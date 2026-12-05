@@ -8,7 +8,7 @@ extension FakeWorld {
     func statusText(_ c: FakeContainer) -> String {
         let t = now()
         switch c.state {
-        case "running": return "Up " + FakeUtil.humanAge(t.timeIntervalSince(c.startedAt ?? t))
+        case "running": return "Up " + FakeUtil.humanAge(t.timeIntervalSince(c.startedAt ?? t)) + (c.health.map { " (\($0))" } ?? "")
         case "paused": return "Up " + FakeUtil.humanAge(t.timeIntervalSince(c.startedAt ?? t)) + " (Paused)"
         case "created": return "Created"
         default: return "Exited (\(c.exitCode)) " + FakeUtil.humanAge(t.timeIntervalSince(c.finishedAt ?? t)) + " ago"
@@ -19,7 +19,7 @@ extension FakeWorld {
         guard c.state == "running" else { return c.ports.map { ["PrivatePort": $0.privatePort, "Type": $0.type] } }
         return c.ports.map { p in
             var d: [String: Any] = ["PrivatePort": p.privatePort, "Type": p.type]
-            if let pub = p.publicPort { d["IP"] = "0.0.0.0"; d["PublicPort"] = pub }
+            if let pub = p.publicPort { d["IP"] = p.hostIP; d["PublicPort"] = pub }
             return d
         }
     }
@@ -66,8 +66,8 @@ extension FakeWorld {
             let key = "\(p.privatePort)/\(p.type)"
             exposed[key] = [String: Any]()
             if let pub = p.publicPort {
-                bindings[key] = [["HostIp": "", "HostPort": String(pub)]]
-                portMap[key] = running ? [["HostIp": "0.0.0.0", "HostPort": String(pub)]] : NSNull()
+                bindings[key] = [["HostIp": p.hostIP == "0.0.0.0" ? "" : p.hostIP, "HostPort": String(pub)]]
+                portMap[key] = running ? [["HostIp": p.hostIP, "HostPort": String(pub)]] : NSNull()
             } else {
                 portMap[key] = NSNull()
             }
@@ -87,7 +87,7 @@ extension FakeWorld {
                 "Dead": false, "Pid": running ? 4200 + c.cpuSeed : 0, "ExitCode": running ? 0 : c.exitCode, "Error": "",
                 "StartedAt": c.startedAt.map(FakeUtil.iso) ?? "0001-01-01T00:00:00Z",
                 "FinishedAt": running ? "0001-01-01T00:00:00Z" : (c.finishedAt.map(FakeUtil.iso) ?? "0001-01-01T00:00:00Z"),
-            ] as [String: Any],
+            ].merging(c.health.map { ["Health": ["Status": $0, "FailingStreak": $0 == "unhealthy" ? 3 : 0, "Log": [Any]()] as [String: Any]] } ?? [:]) { a, _ in a } as [String: Any],
             "Image": c.imageID,
             "ResolvConfPath": "/var/lib/docker/containers/\(c.id)/resolv.conf",
             "HostnamePath": "/var/lib/docker/containers/\(c.id)/hostname",

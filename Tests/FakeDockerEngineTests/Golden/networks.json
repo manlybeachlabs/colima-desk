@@ -8,7 +8,7 @@
     "Containers" : {
 
     },
-    "Created" : "2026-11-05T08:40:00.000000000Z",
+    "Created" : "2026-10-06T08:40:00.000000000Z",
     "Driver" : "bridge",
     "EnableIPv6" : false,
     "Id" : "2abbb94dae4414e409d2c160168e78145e2c24dfda824d43a98b4b22cfbadd7d",
@@ -43,7 +43,7 @@
     "Containers" : {
 
     },
-    "Created" : "2026-11-05T08:40:00.000000000Z",
+    "Created" : "2026-10-06T08:40:00.000000000Z",
     "Driver" : "host",
     "EnableIPv6" : false,
     "Id" : "06960b01089df9d37ac792d6920b2d20da23a728b87147742ec7913d49ad6b61",
@@ -74,7 +74,7 @@
     "Containers" : {
 
     },
-    "Created" : "2026-11-05T08:40:00.000000000Z",
+    "Created" : "2026-10-06T08:40:00.000000000Z",
     "Driver" : "null",
     "EnableIPv6" : false,
     "Id" : "65f8b31dcd1f1ac3d046e652d82fbb625a13d2bf3f84426583ce622932b2b745",
@@ -103,32 +103,32 @@
     },
     "ConfigOnly" : false,
     "Containers" : {
-      "ad30d96bb627dd2162620f1248edbb24bd27ec28c15b2b6a4dabc67cf7c5e5d6" : {
-        "EndpointID" : "dac8a81ef9c231b82505b7eab1ff063cf8a4ecde2bc48694e908a1b27c9074ea",
-        "IPv4Address" : "172.17.0.3/16",
+      "9efd78d0ad7c00284be5513d020face111f07bf9e1a930518c49f5f3f0675a51" : {
+        "EndpointID" : "7ee177886fc418795428c32e60dc160f2cd5cf31635d21f3e53dead62c7cb26d",
+        "IPv4Address" : "172.17.0.9/16",
         "IPv6Address" : "",
         "MacAddress" : "02:42:ac:11:00:02",
-        "Name" : "demo-api-1"
+        "Name" : "blog-mysql-1"
       },
-      "ebbfe5bce55411f8001c3e182b4f4b0fa234aec2612d5ab340e6325090592feb" : {
-        "EndpointID" : "f58444f3bdce6f183778ef333916c601923b690efe4e4d36a69e2561b723bef8",
-        "IPv4Address" : "172.17.0.4/16",
+      "748d25cc12c429379e23a5f775154982b94cd24172caeeea8839ba5550292794" : {
+        "EndpointID" : "e820896124ba94934dd20ca8a0e7aa745bf5ba3e06a37361bf3994bba167ef89",
+        "IPv4Address" : "172.17.0.8/16",
         "IPv6Address" : "",
         "MacAddress" : "02:42:ac:11:00:02",
-        "Name" : "demo-db-1"
+        "Name" : "blog-wordpress-1"
       },
-      "ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e" : {
-        "EndpointID" : "522e2ac12c2fa4364a3ade5f52b858c16da422773e53f0b0907a69d11c8ba636",
-        "IPv4Address" : "172.17.0.2/16",
+      "855af24daf695e18a4d467b4dfbcf4f8125d3559a1348d5518e07bd9111da359" : {
+        "EndpointID" : "fc0a99971c9d56f465db63aeaac099f843bbd23f94f2705745c0b7c95b418dbc",
+        "IPv4Address" : "172.17.0.10/16",
         "IPv6Address" : "",
         "MacAddress" : "02:42:ac:11:00:02",
-        "Name" : "demo-web-1"
+        "Name" : "blog-proxy-1"
       }
     },
     "Created" : "2026-12-02T08:40:00.000000000Z",
     "Driver" : "bridge",
     "EnableIPv6" : false,
-    "Id" : "ba91941d78a89a0135831b9644c7d6c062b390d9810c44a07245f20bd6b14804",
+    "Id" : "4d4598c0c76a0cb9285769d7117ed07744e4186bd2a131cd088e610be8cba66b",
     "Ingress" : false,
     "Internal" : false,
     "IPAM" : {
@@ -143,10 +143,136 @@
     },
     "Labels" : {
       "com.docker.compose.network" : "default",
-      "com.docker.compose.project" : "demo",
+      "com.docker.compose.project" : "blog",
       "com.docker.compose.version" : "2.29.7"
     },
-    "Name" : "demo_default",
+    "Name" : "blog_default",
+    "Options" : {
+
+    },
+    "Scope" : "local"
+  },
+  {
+    "Attachable" : false,
+    "ConfigFrom" : {
+      "Network" : ""
+    },
+    "ConfigOnly" : false,
+    "Containers" : {
+      "4fb1f7e6d71bb42f32e1940a4f3a4ffdd1779191327bc7f21f459b7f0e7cf11f" : {
+        "EndpointID" : "19a6f53ea36c88cb0efd98e9685bdfb3feac724d48cf4df93fe04508ae630a8f",
+        "IPv4Address" : "172.17.0.13/16",
+        "IPv6Address" : "",
+        "MacAddress" : "02:42:ac:11:00:02",
+        "Name" : "metrics-grafana-1"
+      },
+      "88dc91e7da1127d32b7d97d059e7018a999b6a41174fa0b9a6c89cd1e117287b" : {
+        "EndpointID" : "9b4aa38aa1e3f38478d66f5df891f26a93fea26fe7a7af38bb4798d5055e5a84",
+        "IPv4Address" : "172.17.0.12/16",
+        "IPv6Address" : "",
+        "MacAddress" : "02:42:ac:11:00:02",
+        "Name" : "metrics-prometheus-1"
+      },
+      "edeceaa8b2d47fcf6dccf92634b2269921893cb2be085c0809e1ceaf29d3180a" : {
+        "EndpointID" : "35468da5efd6635fb3c99e103c80f201d33e476b9df1aef02b1abf213bc78de4",
+        "IPv4Address" : "172.17.0.14/16",
+        "IPv6Address" : "",
+        "MacAddress" : "02:42:ac:11:00:02",
+        "Name" : "metrics-exporter-1"
+      }
+    },
+    "Created" : "2026-12-02T08:40:00.000000000Z",
+    "Driver" : "bridge",
+    "EnableIPv6" : false,
+    "Id" : "3b3385c585e6d3f9eca19b472765260ee90c504fbfa3ef75740c4324a161b91c",
+    "Ingress" : false,
+    "Internal" : false,
+    "IPAM" : {
+      "Config" : [
+        {
+          "Gateway" : "172.19.0.1",
+          "Subnet" : "172.19.0.0/16"
+        }
+      ],
+      "Driver" : "default",
+      "Options" : null
+    },
+    "Labels" : {
+      "com.docker.compose.network" : "default",
+      "com.docker.compose.project" : "metrics",
+      "com.docker.compose.version" : "2.29.7"
+    },
+    "Name" : "metrics_default",
+    "Options" : {
+
+    },
+    "Scope" : "local"
+  },
+  {
+    "Attachable" : false,
+    "ConfigFrom" : {
+      "Network" : ""
+    },
+    "ConfigOnly" : false,
+    "Containers" : {
+      "0c1bb6cd3ffe7357b98257c03a8b881f3932dbab73c41c7c1a188f3c82453cfc" : {
+        "EndpointID" : "d601288c08b3ae634941aeee9e7922c90374964c4beece0e8c0af46ac58d1165",
+        "IPv4Address" : "172.17.0.6/16",
+        "IPv6Address" : "",
+        "MacAddress" : "02:42:ac:11:00:02",
+        "Name" : "shop-worker-1"
+      },
+      "0ea020b3028bc02ecb9c7fed73d4c55c78ce5f14cbb7a6673c4f4c7d63a0614d" : {
+        "EndpointID" : "0c6c8145d8601b6ef483eb5a8b8638a594d86f26cbdf5dccaf569a2f6c46e0f8",
+        "IPv4Address" : "172.17.0.4/16",
+        "IPv6Address" : "",
+        "MacAddress" : "02:42:ac:11:00:02",
+        "Name" : "shop-db-1"
+      },
+      "adf2f49e79601a20ce6d06e48c39968fe37b3c5b75a18b5cfff2dd98c53c2571" : {
+        "EndpointID" : "4b7029d9d241b75bd5346485d01db27007c00c924fe0bd4cc5fad608cc8a03a3",
+        "IPv4Address" : "172.17.0.5/16",
+        "IPv6Address" : "",
+        "MacAddress" : "02:42:ac:11:00:02",
+        "Name" : "shop-redis-1"
+      },
+      "e6f7ac431fe3a5b14a22df2a446b2c4efb2e8a967305b08790c7d640d4151269" : {
+        "EndpointID" : "a03ae18446c8ef85b76c255ed0349f9768db5743501f082a8a95dc17c37fd178",
+        "IPv4Address" : "172.17.0.3/16",
+        "IPv6Address" : "",
+        "MacAddress" : "02:42:ac:11:00:02",
+        "Name" : "shop-api-1"
+      },
+      "f6d697aed5ab06face9090e222bdd27d4bcb70b65f1f6e95fbef2b0214a2b915" : {
+        "EndpointID" : "339084055936abdbe78cfaebc0b85e5ee63f7b43b258e54354c076671d324666",
+        "IPv4Address" : "172.17.0.2/16",
+        "IPv6Address" : "",
+        "MacAddress" : "02:42:ac:11:00:02",
+        "Name" : "shop-web-1"
+      }
+    },
+    "Created" : "2026-12-02T08:40:00.000000000Z",
+    "Driver" : "bridge",
+    "EnableIPv6" : false,
+    "Id" : "22663151aeb3dc4d38e735d9de34a6e3a0c34309c934d63875ae389b5d62064e",
+    "Ingress" : false,
+    "Internal" : false,
+    "IPAM" : {
+      "Config" : [
+        {
+          "Gateway" : "172.20.0.1",
+          "Subnet" : "172.20.0.0/16"
+        }
+      ],
+      "Driver" : "default",
+      "Options" : null
+    },
+    "Labels" : {
+      "com.docker.compose.network" : "default",
+      "com.docker.compose.project" : "shop",
+      "com.docker.compose.version" : "2.29.7"
+    },
+    "Name" : "shop_default",
     "Options" : {
 
     },

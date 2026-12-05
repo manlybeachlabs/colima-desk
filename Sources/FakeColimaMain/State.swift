@@ -145,20 +145,26 @@ func seedState() -> FakeState {
         m.kubernetes = k8s
         return m
     }
+    // The machines of DeskFakes (`World.seed`): busy-20 is `default` (running, 4 CPUs, 8 GiB, 100 GiB, an address) and `work` (stopped, 2, 4, 60);
+    // all-stopped and error have both, compose-3 and k8s-on only `default`. `work` keeps an empty engine.
+    func busy(_ status: String, scenario: String) -> [Machine] {
+        var main = machine("default", cpus: 4, mem: 8, disk: 100, status: status, scenario: scenario)
+        main.networkAddress = true
+        return [main, machine("work", cpus: 2, mem: 4, disk: 60, status: "Stopped", scenario: "empty")]
+    }
     switch scenario {
-    case "busy-20":
-        s.machines = [machine("default", cpus: 4, mem: 6, disk: 60, status: "Running", scenario: scenario),
-                      machine("desk-test", cpus: 2, mem: 2, disk: 20, status: "Running", scenario: "empty")]
+    case "busy-20", "error":
+        s.machines = busy("Running", scenario: scenario)
     case "all-stopped":
-        s.machines = [machine("default", cpus: 4, mem: 6, disk: 60, status: "Stopped", scenario: scenario),
-                      machine("desk-test", cpus: 2, mem: 2, disk: 20, status: "Stopped", scenario: "empty")]
-    case "compose-3", "error":
-        s.machines = [machine("default", cpus: 4, mem: 6, disk: 60, status: "Running", scenario: scenario)]
+        s.machines = busy("Stopped", scenario: scenario)
+    case "compose-3":
+        s.machines = [machine("default", cpus: 4, mem: 8, disk: 100, status: "Running", scenario: scenario)]
     case "k8s-on":
-        s.machines = [machine("default", cpus: 4, mem: 6, disk: 60, status: "Running", scenario: scenario, k8s: true)]
+        s.machines = [machine("default", cpus: 4, mem: 8, disk: 100, status: "Running", scenario: scenario, k8s: true)]
     default: // empty, no-colima
         break
     }
+    for m in s.machines { writeColimaYAML(m) }
     return s
 }
 
@@ -365,4 +371,58 @@ func spawnDetached(_ args: [String], log: String) -> pid_t? {
 /// Closes every inherited descriptor above stderr (a test harness may leak its pipes into us).
 func closeInheritedDescriptors() {
     for fd in 3..<1024 { close(Int32(fd)) }
+}
+
+/// The scenario this COLIMA_HOME was seeded with.
+func loadScenario() -> String { withStateLock { loadState().scenario } }
+
+// MARK: colima.yaml (what the real Colima writes on every start)
+
+/// Writes `$COLIMA_HOME/<profile>/colima.yaml` with the subset of Colima 0.10's template the app reads (DeskEngine `ColimaConfigFile`).
+func writeColimaYAML(_ m: Machine) {
+    func num(_ bytes: Int64) -> String {
+        let v = Double(bytes) / Double(GiB)
+        return v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v)
+    }
+    func list(_ items: [String], indent: String) -> String { items.isEmpty ? " []" : "\n" + items.map { "\(indent)- \($0)" }.joined(separator: "\n") }
+    var envBlock = " {}"
+    if !m.env.isEmpty {
+        envBlock = "\n" + m.env.map { pair -> String in
+            let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+            return "  \(parts[0]): \"\(parts.count > 1 ? parts[1] : "")\""
+        }.joined(separator: "\n")
+    }
+    let mounts = m.mounts.isEmpty ? " []" : "\n" + m.mounts.map { spec -> String in
+        let writable = spec.hasSuffix(":w")
+        let location = writable ? String(spec.dropLast(2)) : spec
+        return "  - location: \(location)\n    writable: \(writable)"
+    }.joined(separator: "\n")
+    let yaml = """
+    # Written by fake-colima (the subset of Colima's colima.yaml the app reads).
+    cpu: \(m.cpus)
+    disk: \(num(m.disk))
+    memory: \(num(m.memory))
+    arch: \(m.arch)
+    runtime: \(m.runtime)
+    hostname: "\(m.hostname)"
+    kubernetes:
+      enabled: \(m.kubernetes)
+      version: \(m.kubernetesVersion)
+    autoActivate: true
+    network:
+      address: \(m.networkAddress)
+      dns:\(list(m.dns, indent: "    "))
+    forwardAgent: \(m.sshAgent)
+    vmType: \(m.vmType)
+    portForwarder: \(m.portForwarder)
+    rosetta: \(m.vzRosetta)
+    mountType: \(m.mountType)
+    mounts:\(mounts)
+    env:\(envBlock)
+    rootDisk: \(num(m.rootDisk))
+
+    """
+    let dir = Paths.profileDir(m.name)
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    FileManager.default.createFile(atPath: dir + "/colima.yaml", contents: Data(yaml.utf8))
 }

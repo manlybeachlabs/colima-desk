@@ -2,7 +2,8 @@
 # Private fake environment: fake `colima`, `kubectl` and Docker Engine, all under /tmp/dk-<id>.
 #   source Scripts/fake/env.sh <id> [scenario]      # sets PATH and the variables in this shell
 #   eval "$(Scripts/fake/env.sh <id> [scenario])"   # same, from a script
-# Scenarios: empty no-colima all-stopped busy-20 compose-3 k8s-on error (default busy-20).
+# Scenarios: empty no-colima all-stopped busy-20 compose-3 k8s-on error (default busy-20): the names and counts of DeskFakes' worlds
+# (busy-20: `default` running with 20 containers, 12 images, 6 volumes, 4 networks; `work` stopped).
 # Env: FAKE_COLIMA_SPEED=fast|real (default fast), FAKE_COLIMA_FAIL=<command>:<message>, FAKE_DOCKER_TICK=<seconds>.
 # DESK_FAKE_DOCKER_SOCKET is the default machine's docker.sock (it exists once that machine runs: `colima list` or `colima start` brings it up).
 # Stop the fake daemons and remove the folder with Scripts/fake/down.sh <id>.
@@ -20,7 +21,8 @@ for _p in fake-colima fake-dockerd fake-kubectl; do
   fi
 done
 mkdir -p "$_fake_dir/colima" "$_fake_dir/docker" "$_fake_dir/kube" "$_fake_dir/bin"
-ln -sf "$_fake_bin_src/fake-colima" "$_fake_dir/bin/colima"
+# no-colima: no colima on PATH and COLIMA_PATH names a missing file, so the app and cdesk find Colima not installed.
+if [[ "$_fake_scenario" == "no-colima" ]]; then rm -f "$_fake_dir/bin/colima"; else ln -sf "$_fake_bin_src/fake-colima" "$_fake_dir/bin/colima"; fi
 ln -sf "$_fake_bin_src/fake-kubectl" "$_fake_dir/bin/kubectl"
 ln -sf "$_fake_bin_src/fake-dockerd" "$_fake_dir/bin/fake-dockerd"
 _fake_exports="export COLIMA_HOME='$_fake_dir/colima'
@@ -30,6 +32,8 @@ export COLIMA_PATH='$_fake_dir/bin/colima'
 export DESK_FAKE_DOCKER_SOCKET='$_fake_dir/colima/default/docker.sock'
 export FAKE_DOCKERD_PATH='$_fake_dir/bin/fake-dockerd'
 export FAKE_DOCKER_SCENARIO='$_fake_scenario'
+export FAKE_COLIMA_SCENARIO='$_fake_scenario'
+export FAKE_KUBE_SCENARIO='$_fake_scenario'
 export FAKE_COLIMA_SPEED=\"\${FAKE_COLIMA_SPEED:-fast}\"
 export PATH='$_fake_dir/bin':\"\$PATH\""
 if (return 0 2>/dev/null); then eval "$_fake_exports"; else echo "$_fake_exports"; fi

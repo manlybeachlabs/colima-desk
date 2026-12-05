@@ -15,15 +15,15 @@ import Testing
         try await client.verifyCompatibility()
         let list = try await client.containers()
         #expect(list.count == 20)
-        #expect(list.filter { $0.state == .running }.count == 12)
+        #expect(list.filter { $0.state == .running }.count == 14)
         let shop = list.filter { $0.labels[Container.composeProjectLabel] == "shop" }
-        #expect(shop.count == 5 && Set(shop.compactMap { $0.labels[Container.composeServiceLabel] }) == ["web", "api", "db", "cache", "worker"])
+        #expect(shop.count == 6 && Set(shop.compactMap { $0.labels[Container.composeServiceLabel] }) == ["web", "api", "db", "redis", "worker", "migrate"])
         let web = try #require(list.first { $0.name == "shop-web-1" })
         #expect(web.ports.contains { $0.publicPort == 8080 && $0.privatePort == 80 })
         let details = try await client.inspect(containerID: web.id)
         #expect(details.id == web.id)
         let summary = try await client.summary()
-        #expect(summary.containersTotal == 20 && summary.containersRunning == 12 && summary.cpuCount == 4)
+        #expect(summary.containersTotal == 20 && summary.containersRunning == 14 && summary.cpuCount == 4)
         let df = try await client.diskUsage()
         #expect(df.images.count == 12 && df.volumes.count == 6 && df.containers.count == 20)
     }

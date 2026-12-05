@@ -68,6 +68,11 @@ func failIfScripted(_ cmd: String) {
     if let m = scriptedFailure(cmd) { die(m) }
 }
 
+// Scenario error: every command but version and help fails, as every call fails in DeskFakes' error world.
+if loadScenario() == "error", !["version", "help", "--help"].contains(command) {
+    die("fake colima fails every command (scenario error)")
+}
+
 switch command {
 case "version":
     out("colima version \(fakeVersion)\ngit commit: fake0000\n\nruntime: docker\narch: \(hostArch())\nclient: v27.3.1\nserver: v27.3.1\n")

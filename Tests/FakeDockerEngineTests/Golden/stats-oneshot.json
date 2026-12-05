@@ -29,7 +29,7 @@
       "throttled_time" : 0
     }
   },
-  "id" : "ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e",
+  "id" : "f6d697aed5ab06face9090e222bdd27d4bcb70b65f1f6e95fbef2b0214a2b915",
   "memory_stats" : {
     "limit" : 2147483648,
     "stats" : {
@@ -39,7 +39,7 @@
     },
     "usage" : 40000000
   },
-  "name" : "/demo-web-1",
+  "name" : "/shop-web-1",
   "networks" : {
     "eth0" : {
       "rx_bytes" : 0,

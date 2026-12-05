@@ -13,12 +13,12 @@ import Testing
         #expect(r.code == 0)
         let rows = Self.lines(r.out)
         #expect(rows.count == 2)
-        #expect(rows[0]["name"] as? String == "default" && rows[1]["name"] as? String == "desk-test")
+        #expect(rows[0]["name"] as? String == "default" && rows[1]["name"] as? String == "work")
         #expect(Set(rows[0].keys) == ["name", "status", "arch", "cpus", "memory", "disk", "runtime"])
-        #expect(rows[1]["cpus"] as? Int == 2 && rows[1]["memory"] as? Int == 2_147_483_648 && rows[1]["disk"] as? Int == 21_474_836_480)
+        #expect(rows[1]["status"] as? String == "Stopped" && rows[1]["cpus"] as? Int == 2 && rows[1]["memory"] as? Int == 4_294_967_296 && rows[1]["disk"] as? Int == 64_424_509_440)
         #expect(r.out.hasPrefix("{\"name\":\"default\",\"status\":\"Running\",\"arch\":\"aarch64\""))
         let table = env.colima("list")
-        #expect(table.out.hasPrefix("PROFILE") && table.out.contains("desk-test") && table.out.contains("2GiB"))
+        #expect(table.out.hasPrefix("PROFILE") && table.out.contains("work") && table.out.contains("4GiB") && table.out.contains("192.168.106.2"))
     }
 
     @Test func listIsEmptyWithoutMachines() {
@@ -29,39 +29,40 @@ import Testing
 
     @Test func statusJsonFieldsAndStoppedProfileFails() {
         let env = FakeEnv(scenario: "busy-20"); defer { env.cleanup() }
-        let r = env.colima("status", "-p", "desk-test", "--json")
+        let r = env.colima("status", "-p", "default", "--json")
         #expect(r.code == 0)
         let j = Self.lines(r.out).first ?? [:]
-        #expect(Set(j.keys) == ["display_name", "driver", "arch", "runtime", "mount_type", "docker_socket", "containerd_socket", "kubernetes", "cpu", "memory", "disk"])
-        #expect(j["display_name"] as? String == "colima [profile=desk-test]")
-        #expect(j["docker_socket"] as? String == "unix://\(env.dir)/colima/desk-test/docker.sock")
+        #expect(Set(j.keys) == ["display_name", "driver", "arch", "runtime", "mount_type", "docker_socket", "containerd_socket", "kubernetes", "cpu", "memory", "disk", "ip_address"])
+        #expect(j["display_name"] as? String == "colima")
+        #expect(j["docker_socket"] as? String == "unix://\(env.dir)/colima/default/docker.sock")
+        #expect(env.colima("status", "-p", "work", "--json").code == 1)   // busy-20: work is stopped
         #expect(j["driver"] as? String == "macOS Virtualization.Framework" && j["mount_type"] as? String == "virtiofs")
         let stopped = FakeEnv(scenario: "all-stopped"); defer { stopped.cleanup() }
-        let s = stopped.colima("status", "-p", "desk-test", "--json")
+        let s = stopped.colima("status", "-p", "work", "--json")
         #expect(s.code == 1 && s.err.contains("level=fatal msg=\"colima is not running\"") && s.out.isEmpty)
     }
 
     @Test func startPrintsLogfmtProgressAndLaunchesTheEngine() {
         let env = FakeEnv(scenario: "all-stopped"); defer { env.cleanup() }
-        let r = env.colima("start", "-p", "desk-test", "--cpus", "3", "--memory", "4", "--activate=false")
+        let r = env.colima("start", "-p", "work", "--cpus", "3", "--memory", "4", "--activate=false")
         #expect(r.code == 0)
         let lines = r.err.split(whereSeparator: \.isNewline).map(String.init)
         #expect(lines.allSatisfy { $0.hasPrefix("time=\"") && $0.contains(" level=info msg=") })
         #expect(lines.contains { $0.contains("msg=\"starting ...\" context=docker") })
         #expect(lines.last?.hasSuffix("msg=done") == true)
-        let row = Self.lines(env.colima("list", "--json").out).first { $0["name"] as? String == "desk-test" }
+        let row = Self.lines(env.colima("list", "--json").out).first { $0["name"] as? String == "work" }
         #expect(row?["status"] as? String == "Running" && row?["cpus"] as? Int == 3 && row?["memory"] as? Int == 4 * 1_073_741_824)
-        let sock = "\(env.dir)/colima/desk-test/docker.sock"
+        let sock = "\(env.dir)/colima/work/docker.sock"
         #expect(RawClient.request(sock, "GET", "/_ping").text == "OK")
         let info = RawClient.request(sock, "GET", "/info").json as? [String: Any]
         #expect(info?["NCPU"] as? Int == 3)
         #expect(!FileManager.default.fileExists(atPath: env.dir + "/docker/config.json"))
-        let again = env.colima("start", "-p", "desk-test")
+        let again = env.colima("start", "-p", "work")
         #expect(again.code == 0 && again.err.contains("already running"))
-        let stop = env.colima("stop", "-p", "desk-test")
+        let stop = env.colima("stop", "-p", "work")
         #expect(stop.code == 0)
         #expect(!FileManager.default.fileExists(atPath: sock))
-        #expect(env.colima("status", "-p", "desk-test").code == 1)
+        #expect(env.colima("status", "-p", "work").code == 1)
     }
 
     @Test func startActivatesTheDockerContextByDefault() throws {
@@ -78,17 +79,17 @@ import Testing
         _ = env.colima("list", "--json") // brings the engine up
         let sock = "\(env.dir)/colima/default/docker.sock"
         let before = (RawClient.request(sock, "GET", "/containers/json?all=1").json as? [Any])?.count
-        #expect(before == 3)
+        #expect(before == 14)
         #expect(env.colima("restart").code == 0)
         #expect(RawClient.request(sock, "GET", "/_ping").text == "OK")
     }
 
     @Test func deleteNeedsForceAndKeepsDataUnlessAsked() {
         let env = FakeEnv(scenario: "all-stopped"); defer { env.cleanup() }
-        let prompt = env.colima("delete", "-p", "desk-test", stdin: "")
+        let prompt = env.colima("delete", "-p", "work", stdin: "")
         #expect(prompt.code != 0 && prompt.out.contains("[y/N]"))
         #expect(Self.lines(env.colima("list", "--json").out).count == 2)
-        #expect(env.colima("delete", "-p", "desk-test", "-f").code == 0)
+        #expect(env.colima("delete", "-p", "work", "-f").code == 0)
         #expect(Self.lines(env.colima("list", "--json").out).count == 1)
         #expect(env.colima("delete", "-p", "default", "-f", "--data").code == 0)
         #expect(env.colima("list", "--json").out.isEmpty)
@@ -116,13 +117,13 @@ import Testing
     @Test func sshRunsTheUsageProbe() {
         let env = FakeEnv(scenario: "busy-20"); defer { env.cleanup() }
         let script = "cat /proc/loadavg; echo @@; nproc; echo @@; cat /proc/meminfo; echo @@; df -P -B1 / /var/lib/docker 2>/dev/null"
-        let r = env.colima("ssh", "--profile", "desk-test", "--", "sh", "-c", script)
+        let r = env.colima("ssh", "--profile", "default", "--", "sh", "-c", script)
         #expect(r.code == 0)
         let sections = r.out.components(separatedBy: "@@\n")
         #expect(sections.count == 4)
         #expect(sections[0].split(separator: " ").count >= 3)
-        #expect(sections[1] == "2\n")
-        #expect(sections[2].contains("MemTotal:       2097152 kB") && sections[2].contains("MemAvailable:"))
+        #expect(sections[1] == "4\n")
+        #expect(sections[2].contains("MemTotal:       8388608 kB") && sections[2].contains("MemAvailable:"))
         #expect(sections[3].hasPrefix("Filesystem") && sections[3].contains("/var/lib/docker"))
     }
 
@@ -140,16 +141,16 @@ import Testing
         let j = (try? JSONSerialization.jsonObject(with: Data(pods.out.utf8))) as? [String: Any]
         #expect(j?["kind"] as? String == "List")
         let items = j?["items"] as? [[String: Any]] ?? []
-        #expect(items.count == 7 && items.allSatisfy { $0["kind"] as? String == "Pod" })
+        #expect(items.count == 8 && items.allSatisfy { $0["kind"] as? String == "Pod" })
         let first = items[0]
         #expect((first["metadata"] as? [String: Any])?["namespace"] as? String == "kube-system")
         #expect((first["status"] as? [String: Any])?["phase"] as? String == "Running")
         let svc = (try? JSONSerialization.jsonObject(with: Data(env.kubectl("get", "services", "-A", "-o", "json").out.utf8))) as? [String: Any]
         #expect((svc?["items"] as? [Any])?.count == 6)
         let ns = (try? JSONSerialization.jsonObject(with: Data(env.kubectl("get", "namespaces", "-o", "json").out.utf8))) as? [String: Any]
-        #expect((ns?["items"] as? [Any])?.count == 4)
+        #expect((ns?["items"] as? [Any])?.count == 2)
         let def = (try? JSONSerialization.jsonObject(with: Data(env.kubectl("get", "pods", "-o", "json").out.utf8))) as? [String: Any]
-        #expect((def?["items"] as? [Any])?.count == 3)
+        #expect((def?["items"] as? [Any])?.count == 4)
     }
 
     @Test func kubectlContextAndFailures() {

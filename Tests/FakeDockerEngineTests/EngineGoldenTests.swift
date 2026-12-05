@@ -7,7 +7,7 @@ import Testing
     let engine: TestEngine
     init() throws { engine = try TestEngine(.compose3, machine: MachineInfo(profile: "default", cpus: 4, memory: 6_442_450_944)) }
 
-    var webID: String { (engine.world.containers.first { $0.name == "demo-web-1" })!.id }
+    var webID: String { (engine.world.containers.first { $0.name == "shop-web-1" })!.id }
 
     @Test func ping() {
         let r = engine.get("/_ping")
@@ -44,12 +44,12 @@ import Testing
     }
 
     @Test func containerCreate() {
-        let r = engine.post("/v1.47/containers/create?name=made", ["Image": "nginx:latest", "Cmd": ["nginx"], "Labels": ["a": "b"],
+        let r = engine.post("/v1.47/containers/create?name=made", ["Image": "nginx:1.27", "Cmd": ["nginx"], "Labels": ["a": "b"],
                                                                     "HostConfig": ["PortBindings": ["80/tcp": [["HostPort": "9000"]]]]])
         expectGolden("container-create", r, status: 201)
         let list = engine.get("/v1.47/containers/json?all=1&filters=" + #"{"name":["made"]}"#.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)
         #expect((list.json as? [[String: Any]])?.count == 1)
-        #expect(engine.post("/v1.47/containers/create?name=made", ["Image": "nginx:latest"]).status == 409)
+        #expect(engine.post("/v1.47/containers/create?name=made", ["Image": "nginx:1.27"]).status == 409)
         #expect(engine.post("/v1.47/containers/create", ["Image": "missing:1"]).status == 404)
     }
 
@@ -64,7 +64,7 @@ import Testing
         expectGolden("pull-missing", engine.post("/v1.47/images/create?fromImage=doesnotexist/x&tag=1"), status: 404)
         let flaky = engine.post("/v1.47/images/create?fromImage=flaky&tag=1")
         #expect(flaky.text.contains("\"error\":\"unexpected EOF\""))
-        expectGolden("image-in-use", engine.delete("/v1.47/images/nginx:latest"), status: 409)
+        expectGolden("image-in-use", engine.delete("/v1.47/images/nginx:1.27"), status: 409)
         expectGolden("image-delete", engine.delete("/v1.47/images/redis:7-alpine"))
         #expect(engine.delete("/v1.47/images/redis:7-alpine").status == 404)
         expectGolden("images-prune", engine.post("/v1.47/images/prune"))
@@ -73,7 +73,7 @@ import Testing
     @Test func volumeEndpoints() {
         expectGolden("volume-create", engine.post("/v1.47/volumes/create", ["Name": "scratch", "Labels": ["k": "v"]]), status: 201)
         #expect(engine.get("/v1.47/volumes").json is [String: Any])
-        expectGolden("volume-in-use", engine.delete("/v1.47/volumes/demo_pgdata"), status: 409)
+        expectGolden("volume-in-use", engine.delete("/v1.47/volumes/shop_db-data"), status: 409)
         #expect(engine.delete("/v1.47/volumes/scratch").status == 204)
         #expect(engine.delete("/v1.47/volumes/scratch").status == 404)
         _ = engine.post("/v1.47/volumes/create", ["Name": "again"])
@@ -107,7 +107,7 @@ import Testing
         #expect(busy.world.networks.count == 4)
         let projects = Set(busy.world.containers.compactMap { $0.labels["com.docker.compose.project"] })
         #expect(projects == ["shop", "blog", "metrics"])
-        #expect(busy.world.containers.filter { $0.labels.isEmpty }.count == 8)
+        #expect(busy.world.containers.filter { $0.labels.isEmpty }.count == 6)
     }
 
     @Test func errorScenarioFailsEveryCallButPing() throws {

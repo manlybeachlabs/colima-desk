@@ -116,16 +116,23 @@ func hex(_ seed: String, _ n: Int) -> String {
     return out
 }
 
-struct PodSpec { var ns: String; var base: String; var image: String; var ports: [Int]; var replicaSet: Bool; var ageHours: Double; var app: String }
+/// The pods of DeskFakes' k8s-on world (`World+Kube.swift`): k3s system pods and a small app (two web replicas, a crash-looping api, redis-0).
+/// `name` is the pod's name until it is deleted; a replaced pod of a ReplicaSet gets `<base>-<hash>`, a StatefulSet's keeps its name.
+struct PodSpec {
+    var ns: String; var base: String; var name: String; var image: String; var ports: [Int]; var replicaSet: Bool; var ageHours: Double; var app: String
+    var crashLoop = false
+    var restarts: Int { crashLoop ? 4 : 0 }
+}
 
 let podSpecs: [PodSpec] = [
-    PodSpec(ns: "kube-system", base: "coredns-697968c856", image: "rancher/mirrored-coredns-coredns:1.12.3", ports: [53], replicaSet: true, ageHours: 96, app: "coredns"),
-    PodSpec(ns: "kube-system", base: "local-path-provisioner-774c6665dc", image: "rancher/local-path-provisioner:v0.0.31", ports: [], replicaSet: true, ageHours: 96, app: "local-path-provisioner"),
-    PodSpec(ns: "kube-system", base: "metrics-server-6f4c6675d5", image: "rancher/mirrored-metrics-server:v0.8.0", ports: [10250], replicaSet: true, ageHours: 96, app: "metrics-server"),
-    PodSpec(ns: "kube-system", base: "traefik-c98fdf6fb", image: "rancher/mirrored-library-traefik:3.3.6", ports: [80, 443], replicaSet: true, ageHours: 96, app: "traefik"),
-    PodSpec(ns: "default", base: "web-7d9f5c8b6d", image: "nginx:latest", ports: [80], replicaSet: true, ageHours: 30, app: "web"),
-    PodSpec(ns: "default", base: "web-7d9f5c8b6d#2", image: "nginx:latest", ports: [80], replicaSet: true, ageHours: 30, app: "web"),
-    PodSpec(ns: "default", base: "api-5b7c9d4f8", image: "node:22-alpine", ports: [3000], replicaSet: true, ageHours: 5, app: "api"),
+    PodSpec(ns: "kube-system", base: "coredns-ccb96694c", name: "coredns-ccb96694c-7xk2p", image: "rancher/mirrored-coredns-coredns:1.12.3", ports: [53], replicaSet: true, ageHours: 24, app: "coredns"),
+    PodSpec(ns: "kube-system", base: "local-path-provisioner-5cf85fd84d", name: "local-path-provisioner-5cf85fd84d-9wq4z", image: "rancher/local-path-provisioner:v0.0.31", ports: [], replicaSet: true, ageHours: 24, app: "local-path-provisioner"),
+    PodSpec(ns: "kube-system", base: "metrics-server-5985cbc9d7", name: "metrics-server-5985cbc9d7-k8m2d", image: "rancher/mirrored-metrics-server:v0.8.0", ports: [10250], replicaSet: true, ageHours: 24, app: "metrics-server"),
+    PodSpec(ns: "kube-system", base: "traefik-57b79cf995", name: "traefik-57b79cf995-hq9vl", image: "rancher/mirrored-library-traefik:3.3.6", ports: [80, 443], replicaSet: true, ageHours: 24, app: "traefik"),
+    PodSpec(ns: "default", base: "web-7d4b9c8f6d", name: "web-7d4b9c8f6d-2xkqj", image: "nginx:1.27", ports: [8080], replicaSet: true, ageHours: 24, app: "web"),
+    PodSpec(ns: "default", base: "web-7d4b9c8f6d", name: "web-7d4b9c8f6d-q8w7n", image: "nginx:1.27", ports: [8080], replicaSet: true, ageHours: 24, app: "web"),
+    PodSpec(ns: "default", base: "api-5f6c7b8d9", name: "api-5f6c7b8d9-lm3np", image: "node:22-alpine", ports: [3000], replicaSet: true, ageHours: 24, app: "api", crashLoop: true),
+    PodSpec(ns: "default", base: "redis", name: "redis-0", image: "redis:7", ports: [6379], replicaSet: false, ageHours: 24, app: "redis"),
 ]
 
 struct Pod { var spec: PodSpec; var name: String; var key: String; var generation: Int }
@@ -134,10 +141,10 @@ func pods() -> [Pod] {
     guard !["empty", "no-colima", "all-stopped", "error"].contains(scenario) else { return [] }
     let gens = loadGenerations()
     return podSpecs.map { s in
-        let key = s.ns + "/" + s.base
+        let key = s.ns + "/" + s.name
         let g = gens[key] ?? 0
-        let baseName = s.base.components(separatedBy: "#")[0]
-        return Pod(spec: s, name: "\(baseName)-\(hex(key + "-\(g)", 5))", key: key, generation: g)
+        let name = g == 0 || !s.replicaSet ? s.name : "\(s.base)-\(hex(key + "-\(g)", 5))"
+        return Pod(spec: s, name: name, key: key, generation: g)
     }
 }
 
@@ -148,15 +155,16 @@ func iso(_ d: Date) -> String {
 
 func podJSON(_ p: Pod) -> [String: Any] {
     let created = now.addingTimeInterval(-3600 * p.spec.ageHours + Double(p.generation) * 3600 * p.spec.ageHours)
-    let ip = "10.42.0.\(10 + (podSpecs.firstIndex { $0.ns + "/" + $0.base == p.key } ?? 0) + p.generation)"
+    let ip = "10.42.0.\(10 + (podSpecs.firstIndex { $0.ns + "/" + $0.name == p.key } ?? 0) + p.generation)"
     let cname = p.spec.app
+    let ready = !p.spec.crashLoop
     return [
         "apiVersion": "v1", "kind": "Pod",
         "metadata": [
             "name": p.name, "namespace": p.spec.ns, "uid": hex(p.name + "uid", 8) + "-0000-4000-8000-000000000001",
             "creationTimestamp": iso(created), "resourceVersion": "\(1000 + p.generation)",
-            "labels": ["app": p.spec.app, "pod-template-hash": String(p.spec.base.split(separator: "-").last ?? "")],
-            "ownerReferences": [["apiVersion": "apps/v1", "kind": "ReplicaSet", "name": p.spec.base.components(separatedBy: "#")[0], "controller": true]],
+            "labels": p.spec.replicaSet ? ["app": p.spec.app, "pod-template-hash": String(p.spec.base.split(separator: "-").last ?? "")] : ["app": p.spec.app],
+            "ownerReferences": [["apiVersion": "apps/v1", "kind": p.spec.replicaSet ? "ReplicaSet" : "StatefulSet", "name": p.spec.base, "controller": true]],
         ] as [String: Any],
         "spec": [
             "containers": [["name": cname, "image": p.spec.image, "imagePullPolicy": "IfNotPresent", "ports": p.spec.ports.map { ["containerPort": $0, "protocol": "TCP"] }]],
@@ -165,36 +173,46 @@ func podJSON(_ p: Pod) -> [String: Any] {
         "status": [
             "phase": "Running", "podIP": ip, "hostIP": "192.168.5.2", "startTime": iso(created),
             "podIPs": [["ip": ip]],
-            "conditions": [["type": "Ready", "status": "True"], ["type": "ContainersReady", "status": "True"], ["type": "PodScheduled", "status": "True"]],
-            "containerStatuses": [["name": cname, "ready": true, "restartCount": 0, "image": p.spec.image, "started": true,
-                                   "state": ["running": ["startedAt": iso(created.addingTimeInterval(5))]]]],
+            "conditions": [["type": "Ready", "status": ready ? "True" : "False"], ["type": "ContainersReady", "status": ready ? "True" : "False"], ["type": "PodScheduled", "status": "True"]],
+            "containerStatuses": [["name": cname, "ready": ready, "restartCount": p.spec.restarts, "image": p.spec.image, "started": ready,
+                                   "state": ready ? ["running": ["startedAt": iso(created.addingTimeInterval(5))]] as [String: Any]
+                                       : ["waiting": ["reason": "CrashLoopBackOff", "message": "back-off 5m0s restarting failed container"]] as [String: Any]]],
         ] as [String: Any],
     ]
 }
 
-struct SvcSpec { var ns: String; var name: String; var type: String; var ip: String; var ports: [(String, Int, Int)]; var app: String }
+/// The services of DeskFakes' k8s-on world. Ports: (name, port, targetPort, nodePort, protocol).
+struct SvcSpec {
+    var ns: String; var name: String; var type: String; var ip: String; var ports: [(String, Int, String, Int?, String)]; var selector: [String: String]
+    var externalIP: String?
+}
 let svcSpecs: [SvcSpec] = [
-    SvcSpec(ns: "default", name: "kubernetes", type: "ClusterIP", ip: "10.43.0.1", ports: [("https", 443, 6443)], app: ""),
-    SvcSpec(ns: "kube-system", name: "kube-dns", type: "ClusterIP", ip: "10.43.0.10", ports: [("dns", 53, 53), ("metrics", 9153, 9153)], app: "coredns"),
-    SvcSpec(ns: "kube-system", name: "metrics-server", type: "ClusterIP", ip: "10.43.118.4", ports: [("https", 443, 10250)], app: "metrics-server"),
-    SvcSpec(ns: "kube-system", name: "traefik", type: "LoadBalancer", ip: "10.43.201.77", ports: [("web", 80, 80), ("websecure", 443, 443)], app: "traefik"),
-    SvcSpec(ns: "default", name: "web", type: "ClusterIP", ip: "10.43.55.20", ports: [("http", 80, 80)], app: "web"),
-    SvcSpec(ns: "default", name: "api", type: "ClusterIP", ip: "10.43.70.9", ports: [("http", 3000, 3000)], app: "api"),
+    SvcSpec(ns: "default", name: "kubernetes", type: "ClusterIP", ip: "10.43.0.1", ports: [("https", 443, "6443", nil, "TCP")], selector: [:]),
+    SvcSpec(ns: "default", name: "web", type: "NodePort", ip: "10.43.12.7", ports: [("", 80, "8080", 30080, "TCP")], selector: ["app": "web"]),
+    SvcSpec(ns: "default", name: "api", type: "ClusterIP", ip: "10.43.40.2", ports: [("", 3000, "3000", nil, "TCP")], selector: ["app": "api"]),
+    SvcSpec(ns: "default", name: "redis", type: "ClusterIP", ip: "None", ports: [("", 6379, "6379", nil, "TCP")], selector: ["app": "redis"]),
+    SvcSpec(ns: "kube-system", name: "kube-dns", type: "ClusterIP", ip: "10.43.0.10", ports: [("dns", 53, "53", nil, "UDP"), ("dns-tcp", 53, "53", nil, "TCP")], selector: ["k8s-app": "kube-dns"]),
+    SvcSpec(ns: "kube-system", name: "traefik", type: "LoadBalancer", ip: "10.43.88.1", ports: [("web", 80, "web", 31080, "TCP")], selector: ["app": "traefik"], externalIP: "192.168.5.15"),
 ]
 
 func services() -> [SvcSpec] { pods().isEmpty ? [] : svcSpecs }
 
 func svcJSON(_ s: SvcSpec) -> [String: Any] {
     var status: [String: Any] = ["loadBalancer": [String: Any]()]
-    if s.type == "LoadBalancer" { status = ["loadBalancer": ["ingress": [["ip": "192.168.5.2"]]]] }
+    if let ip = s.externalIP { status = ["loadBalancer": ["ingress": [["ip": ip]]]] }
     var spec: [String: Any] = [
         "type": s.type, "clusterIP": s.ip, "clusterIPs": [s.ip], "sessionAffinity": "None",
-        "ports": s.ports.map { ["name": $0.0, "port": $0.1, "protocol": "TCP", "targetPort": $0.2] as [String: Any] },
+        "ports": s.ports.map { port -> [String: Any] in
+            var d: [String: Any] = ["port": port.1, "protocol": port.4, "targetPort": Int(port.2).map { $0 as Any } ?? port.2]
+            if !port.0.isEmpty { d["name"] = port.0 }
+            if let node = port.3 { d["nodePort"] = node }
+            return d
+        },
     ]
-    if !s.app.isEmpty { spec["selector"] = ["app": s.app] }
+    if !s.selector.isEmpty { spec["selector"] = s.selector }
     return ["apiVersion": "v1", "kind": "Service",
             "metadata": ["name": s.name, "namespace": s.ns, "uid": hex(s.name + "svc", 8) + "-0000-4000-8000-000000000002",
-                         "creationTimestamp": iso(now.addingTimeInterval(-3600 * 96)), "resourceVersion": "200"] as [String: Any],
+                         "creationTimestamp": iso(now.addingTimeInterval(-3600 * 24)), "resourceVersion": "200"] as [String: Any],
             "spec": spec, "status": status]
 }
 
@@ -206,7 +224,7 @@ func nsJSON(_ n: String) -> [String: Any] {
 }
 
 func namespaces() -> [String] {
-    pods().isEmpty ? [] : ["default", "kube-node-lease", "kube-public", "kube-system"]
+    pods().isEmpty ? [] : ["default", "kube-system"]
 }
 
 func age(_ seconds: TimeInterval) -> String {
@@ -287,15 +305,15 @@ case "get":
             if let name, p.name != name { continue }
             items.append(podJSON(p))
             let a = age(now.timeIntervalSince(now.addingTimeInterval(-3600 * p.spec.ageHours + Double(p.generation) * 3600 * p.spec.ageHours)))
-            rows.append((ns == nil ? [p.spec.ns] : []) + [p.name, "1/1", "Running", "0", a])
+            rows.append((ns == nil ? [p.spec.ns] : []) + [p.name, p.spec.crashLoop ? "0/1" : "1/1", p.spec.crashLoop ? "CrashLoopBackOff" : "Running", "\(p.spec.restarts)", a])
         }
         if !opts.noHeaders && opts.output.isEmpty { rows.insert((ns == nil ? ["NAMESPACE"] : []) + ["NAME", "READY", "STATUS", "RESTARTS", "AGE"], at: 0) }
     case "services":
         for s in services() where ns == nil || s.ns == ns {
             if let name, s.name != name { continue }
             items.append(svcJSON(s))
-            let ports = s.ports.map { "\($0.1)/TCP" }.joined(separator: ",")
-            rows.append((ns == nil ? [s.ns] : []) + [s.name, s.type, s.ip, s.type == "LoadBalancer" ? "192.168.5.2" : "<none>", ports, "4d"])
+            let ports = s.ports.map { "\($0.1)\($0.3.map { ":\($0)" } ?? "")/\($0.4)" }.joined(separator: ",")
+            rows.append((ns == nil ? [s.ns] : []) + [s.name, s.type, s.ip, s.externalIP ?? "<none>", ports, "24h"])
         }
         if !opts.noHeaders && opts.output.isEmpty { rows.insert((ns == nil ? ["NAMESPACE"] : []) + ["NAME", "TYPE", "CLUSTER-IP", "EXTERNAL-IP", "PORT(S)", "AGE"], at: 0) }
     default:

@@ -10,6 +10,7 @@ public struct FakePort {
     public var privatePort: Int
     public var publicPort: Int?
     public var type = "tcp"
+    public var hostIP = "0.0.0.0"
 }
 
 public struct FakeMount {
@@ -38,6 +39,8 @@ public struct FakeContainer {
     public var mounts: [FakeMount] = []
     public var logs: [FakeLogLine] = []
     public var restartCount = 0
+    /// healthy | unhealthy | starting; nil when the image has no health check.
+    public var health: String?
     public var ip = "172.17.0.2"
     public var cpuSeed = 1
     public var memLimit: Int64 = 2_147_483_648

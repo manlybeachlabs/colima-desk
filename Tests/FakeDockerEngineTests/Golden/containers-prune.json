@@ -1,6 +1,8 @@
 {
   "ContainersDeleted" : [
-    "ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e"
+    "f6d697aed5ab06face9090e222bdd27d4bcb70b65f1f6e95fbef2b0214a2b915",
+    "9178b699e7913129d618ccbf73d97f5f15796efdc20334cea09e6be7cfe5dd91",
+    "9c7798d734f3257ff294d30a352175bd662e9019ce05f8787aba89a3f551cc81"
   ],
-  "SpaceReclaimed" : 8192
+  "SpaceReclaimed" : 53248
 }

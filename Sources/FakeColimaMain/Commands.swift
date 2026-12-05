@@ -20,7 +20,7 @@ func cmdList(_ f: Flags) {
     var rows = [header]
     for m in sorted {
         rows.append([m.name, m.status, m.arch, String(m.cpus), gib(m.memory), gib(m.disk),
-                     m.kubernetes ? m.runtime + "+k3s" : m.runtime, m.status == "Running" && m.networkAddress ? "192.168.64.2" : ""])
+                     m.kubernetes ? m.runtime + "+k3s" : m.runtime, m.status == "Running" && m.networkAddress ? "192.168.106.2" : ""])
     }
     var widths = [Int](repeating: 0, count: header.count)
     for r in rows { for (i, c) in r.enumerated() { widths[i] = max(widths[i], c.count) } }
@@ -43,7 +43,7 @@ func cmdStatus(_ f: Flags) {
             ("mount_type", m.mountType), ("docker_socket", sock),
             ("containerd_socket", "unix://" + Paths.profileDir(p) + "/containerd.sock"),
         ]
-        if m.networkAddress { pairs.append(("ip_address", "192.168.64.2")) }
+        if m.networkAddress { pairs.append(("ip_address", "192.168.106.2")) }
         pairs += [("kubernetes", m.kubernetes), ("cpu", m.cpus), ("memory", m.memory), ("disk", m.disk)]
         out(jsonString(pairs) + "\n")
         return
@@ -52,7 +52,7 @@ func cmdStatus(_ f: Flags) {
     info("arch: \(m.arch)")
     info("runtime: \(m.runtime)")
     info("mountType: \(m.mountType)")
-    if m.networkAddress { info("address: 192.168.64.2") }
+    if m.networkAddress { info("address: 192.168.106.2") }
     info("socket: \(sock)")
     if m.kubernetes { info("kubernetes: enabled") }
 }
@@ -65,7 +65,7 @@ func parseGiB(_ s: String, flag: String) -> Int64 {
 }
 
 func normalizeArch(_ a: String) -> String {
-    switch a { case "arm64", "aarch64": return "aarch64"; case "amd64", "x86_64": return "x86_64"; default: die("unsupported arch: \(a)") }
+    switch a { case "host": return hostArch(); case "arm64", "aarch64": return "aarch64"; case "amd64", "x86_64": return "x86_64"; default: die("unsupported arch: \(a)") }
 }
 
 func apply(_ f: Flags, to m: inout Machine, creating: Bool) {
@@ -145,6 +145,7 @@ func cmdStart(_ f: Flags, restarting: Bool) {
         if let i = s.machines.firstIndex(where: { $0.name == p }) { s.machines[i] = m } else { s.machines.append(m) }
         s.retained.removeAll { $0 == p }
     }
+    writeColimaYAML(m)
     startDaemon(m)
     writeContext(p, activate: f.bool("activate") ?? true)
     if m.kubernetes { writeKubeconfig(current: (f.bool("activate") ?? true) ? p : nil) }

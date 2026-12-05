@@ -310,7 +310,14 @@ public final class FakeWorld: @unchecked Sendable {
         locked {
             guard let i = imageIndex(ref) else { return .fail(404, "No such image: \(ref)") }
             let img = images[i]
+            let tag = ref.contains(":") ? ref : ref + ":latest"
             if let user = containers.first(where: { $0.imageID == img.id }), !force || user.state == "running" {
+                // Like dockerd: a forced remove by tag of an image a running container uses only untags it.
+                if force, !ref.hasPrefix("sha256:"), img.tags.contains(tag) {
+                    images[i].tags.removeAll { $0 == tag }
+                    emit("image", "untag", id: img.id, attributes: ["name": tag])
+                    return .ok([["Untagged": tag]])
+                }
                 return .fail(409, "conflict: unable to delete \(img.id.dropFirst(7).prefix(12)) (cannot be forced) - image is being used by \(user.state == "running" ? "running" : "stopped") container \(user.id.prefix(12))")
             }
             var out: [[String: String]] = []

@@ -17,22 +17,22 @@
     "Entrypoint" : null,
     "Env" : [
       "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-      "APP_NAME=demo-web-1"
+      "APP_NAME=shop-web-1"
     ],
     "ExposedPorts" : {
       "80/tcp" : {
 
       }
     },
-    "Hostname" : "ff62beba69d9",
-    "Image" : "nginx:latest",
+    "Hostname" : "f6d697aed5ab",
+    "Image" : "nginx:1.27",
     "Labels" : {
-      "com.docker.compose.config-hash" : "4456137d16fdc79924f2bc22e891a25cba06d1149ebfe47d451ed7e21cce2594",
+      "com.docker.compose.config-hash" : "681708fdef4cc282477541899cc13198bae7d3b188f716b87c650c9851242128",
       "com.docker.compose.container-number" : "1",
       "com.docker.compose.oneoff" : "False",
-      "com.docker.compose.project" : "demo",
-      "com.docker.compose.project.config_files" : "/srv/demo/compose.yaml",
-      "com.docker.compose.project.working_dir" : "/srv/demo",
+      "com.docker.compose.project" : "shop",
+      "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
+      "com.docker.compose.project.working_dir" : "/srv/shop",
       "com.docker.compose.service" : "web",
       "com.docker.compose.version" : "2.29.7"
     },
@@ -43,7 +43,7 @@
     "Volumes" : null,
     "WorkingDir" : "/"
   },
-  "Created" : "2026-12-05T03:10:00.000000000Z",
+  "Created" : "2026-12-04T08:40:00.000000000Z",
   "Driver" : "overlay2",
   "GraphDriver" : {
     "Data" : {
@@ -55,7 +55,7 @@
     "AutoRemove" : false,
     "Memory" : 0,
     "NanoCpus" : 0,
-    "NetworkMode" : "demo_default",
+    "NetworkMode" : "shop_default",
     "PortBindings" : {
       "80/tcp" : [
         {
@@ -70,16 +70,16 @@
       "Name" : "no"
     }
   },
-  "HostnamePath" : "/var/lib/docker/containers/ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e/hostname",
-  "HostsPath" : "/var/lib/docker/containers/ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e/hosts",
-  "Id" : "ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e",
-  "Image" : "sha256:7f12bf729abc0e51e04373e60aa7bf7d8b21347b42590e76affaa2566a97a6d2",
-  "LogPath" : "/var/lib/docker/containers/ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e/ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e-json.log",
+  "HostnamePath" : "/var/lib/docker/containers/f6d697aed5ab06face9090e222bdd27d4bcb70b65f1f6e95fbef2b0214a2b915/hostname",
+  "HostsPath" : "/var/lib/docker/containers/f6d697aed5ab06face9090e222bdd27d4bcb70b65f1f6e95fbef2b0214a2b915/hosts",
+  "Id" : "f6d697aed5ab06face9090e222bdd27d4bcb70b65f1f6e95fbef2b0214a2b915",
+  "Image" : "sha256:778fe52cd1b461aa0b48c02d71ef164390680c5a088e0835d7023868c8f8d8ac",
+  "LogPath" : "/var/lib/docker/containers/f6d697aed5ab06face9090e222bdd27d4bcb70b65f1f6e95fbef2b0214a2b915/f6d697aed5ab06face9090e222bdd27d4bcb70b65f1f6e95fbef2b0214a2b915-json.log",
   "MountLabel" : "",
   "Mounts" : [
 
   ],
-  "Name" : "/demo-web-1",
+  "Name" : "/shop-web-1",
   "NetworkSettings" : {
     "Bridge" : "",
     "Gateway" : "172.17.0.1",
@@ -87,18 +87,18 @@
     "IPPrefixLen" : 16,
     "MacAddress" : "02:42:ac:11:00:02",
     "Networks" : {
-      "demo_default" : {
+      "shop_default" : {
         "Aliases" : null,
         "DriverOpts" : null,
-        "EndpointID" : "522e2ac12c2fa4364a3ade5f52b858c16da422773e53f0b0907a69d11c8ba636",
-        "Gateway" : "172.18.0.1",
+        "EndpointID" : "339084055936abdbe78cfaebc0b85e5ee63f7b43b258e54354c076671d324666",
+        "Gateway" : "172.20.0.1",
         "GlobalIPv6Address" : "",
         "GlobalIPv6PrefixLen" : 0,
         "IPAddress" : "172.17.0.2",
         "IPPrefixLen" : 16,
         "IPv6Gateway" : "",
         "MacAddress" : "02:42:ac:11:00:02",
-        "NetworkID" : "ba91941d78a89a0135831b9644c7d6c062b390d9810c44a07245f20bd6b14804"
+        "NetworkID" : "22663151aeb3dc4d38e735d9de34a6e3a0c34309c934d63875ae389b5d62064e"
       }
     },
     "Ports" : {
@@ -109,13 +109,13 @@
         }
       ]
     },
-    "SandboxID" : "94cc03fc2e50c5dc08a99259a4a67f6814e1790f4972a0cd88568360dbef49cb",
-    "SandboxKey" : "/var/run/docker/netns/ff62beba69d9"
+    "SandboxID" : "fd3f18248cffe73b6bc39f72de482575b5faca55758cfb0e808c932c0de2ad73",
+    "SandboxKey" : "/var/run/docker/netns/f6d697aed5ab"
   },
   "Path" : "nginx",
   "Platform" : "linux",
   "ProcessLabel" : "",
-  "ResolvConfPath" : "/var/lib/docker/containers/ff62beba69d986248e739853e9c49161d1a1c1de6ce5b47245f1313fe14d670e/resolv.conf",
+  "ResolvConfPath" : "/var/lib/docker/containers/f6d697aed5ab06face9090e222bdd27d4bcb70b65f1f6e95fbef2b0214a2b915/resolv.conf",
   "RestartCount" : 0,
   "State" : {
     "Dead" : false,
@@ -127,7 +127,7 @@
     "Pid" : 4201,
     "Restarting" : false,
     "Running" : true,
-    "StartedAt" : "2026-12-05T03:40:00.000000000Z",
+    "StartedAt" : "2026-12-05T06:40:00.000000000Z",
     "Status" : "running"
   }
 }
