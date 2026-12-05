@@ -155,8 +155,9 @@ public struct ImagesView: View {
             headerButton(.size).frame(width: Column.size, alignment: .trailing)
             headerButton(.created).frame(width: Column.created, alignment: .leading)
             headerButton(.inUse).frame(width: Column.inUse, alignment: .leading)
-            Color.clear.frame(width: Column.action)
+            Color.clear.frame(width: Column.action, height: 1)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .font(.castle(.caption, .semibold)).foregroundStyle(p.text2)
         .padding(.horizontal, CastleSpace.m).padding(.vertical, CastleSpace.s)
         .overlay(alignment: .bottom) { Rectangle().fill(p.sep).frame(height: 1) }
