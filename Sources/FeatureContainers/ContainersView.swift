@@ -120,6 +120,11 @@ public struct ContainersView: View {
         } else if store.machine == nil {
             EmptyListView(title: "No machine", sentence: "Choose a machine in the title row to see its containers.")
                 .accessibilityIdentifier("containers-no-machine")
+        } else if store.machineStopped && store.machineStopping {
+            EmptyListView(title: "Stopping…", sentence: "\(store.machine ?? "The machine") is shutting down. Its containers show again when it is started.", button: "Open Machines") {
+                store.send(.openMachinesTapped)
+            }
+            .accessibilityIdentifier("containers-machine-stopping")
         } else if store.machineStopped {
             EmptyListView(title: "Machine is stopped", sentence: "Start \(store.machine ?? "the machine") to see its containers.", button: "Open Machines") {
                 store.send(.openMachinesTapped)

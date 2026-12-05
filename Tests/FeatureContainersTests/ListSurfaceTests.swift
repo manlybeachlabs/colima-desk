@@ -14,7 +14,7 @@ extension ContainersListTests {
             #expect(Set(ids).count == ids.count)
             #expect(ids.allSatisfy { $0.hasPrefix("containers.") || $0.hasPrefix("containers-logs.") })
             for state in ["loading", "empty", "list", "hover", "selected", "group-selected", "collapsed", "search-none", "running", "long-names", "many",
-                          "error", "machine-stopped", "no-machine", "delete-confirm"] {
+                          "error", "machine-stopped", "machine-stopping", "no-machine", "delete-confirm"] {
                 #expect(ids.contains("containers.\(state)"), "missing surface \(state)")
             }
         }
@@ -159,6 +159,18 @@ extension ContainersListTests {
             let store = makeListStore(machine: nil) { _ in }
             store.dependencies.machinesClient.list = { if let error { throw error }; return [] }
             return store
+        }
+
+        /// m3-rev-2-08: a machine on its way down says "Stopping…", not "stopped".
+        @Test
+        func CASE_CTRLIST_46_stoppingMachineSaysStopping() async {
+            for (status, stopping) in [(MachineStatus.stopping, true), (.stopped, false)] {
+                let store = makeListStore(machine: "work")
+                store.dependencies.machinesClient.list = { [Machine(name: "work", status: status, cpus: 2, memoryBytes: 4 << 30, diskBytes: 60 << 30)] }
+                await load(store)
+                await store.receive(\.machineStatusChecked)
+                #expect(store.state.machineStopped && store.state.machineStopping == stopping)
+            }
         }
 
         /// m3-rev-2-07: with no machine the page asks Colima why and keeps the answer (Colima missing, Colima failing), Try Again re-asks.

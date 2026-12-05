@@ -43,6 +43,11 @@ public enum ContainersSurfaces {
             state.containers = []
             state.error = .machineNotRunning("default")
         },
+        surface("machine-stopping") { state in
+            state.containers = []
+            state.error = .machineNotRunning("default")
+            state.machineStopping = true
+        },
         surface("no-machine", machine: nil) { state in state.containers = [] },
         surface("no-colima", machine: nil) { state in
             state.containers = []

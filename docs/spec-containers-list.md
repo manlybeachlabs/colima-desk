@@ -148,6 +148,9 @@ Feature: Detail column and Info tab
   Scenario: containers-list-S30 A failed action
     When an action fails
     Then the toast says what failed and what to do next, the words `cdesk` prints
+  Scenario: containers-list-S32 A machine that is still stopping says Stopping
+    Given the list fails because the machine is not running, and Colima says the machine is stopping
+    Then the page says "Stopping…" with Open Machines, not "Machine is stopped", and says "Machine is stopped" once Colima says stopped
 ```
 
 ## Accessibility ids
