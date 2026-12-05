@@ -33,4 +33,5 @@ Folders: FeatureKubernetesTests
 | kubernetes-S25 | CASE-K8S-25 | Toast clears when leaving | P2 | `CASE_K8S_25_toastClearsWhenLeaving` |
 | kubernetes-S26 | CASE-K8S-26 | Namespace change hides both selections | P2 | `CASE_K8S_26_namespaceChangeHidesBothSelections` |
 | kubernetes-S18 | CASE-K8S-27 | Leaving during a load loads again on return | P1 | `CASE_K8S_27_leavingDuringLoadLoadsAgain` |
+| kubernetes-S27 | CASE-K8S-28 | Back on the page it reads again: a machine stopped meanwhile shows its error, a machine back clears it | P1 | `CASE_K8S_28_backOnTheLoadedPageReadsAgainAndShowsAStoppedMachine` |
 | kubernetes-S24 | smoke | List and detail layout, No Selection, menu steps | P1 | flow `kubernetes` (`Scripts/ui/flows/kubernetes.yaml`) |
