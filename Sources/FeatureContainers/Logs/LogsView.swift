@@ -1,0 +1,223 @@
+import CastleDesign
+import ComposableArchitecture
+import DeskKit
+import SwiftUI
+
+/// The Logs tab. Rows are drawn lazily (only the rows in view exist); search is a bar over the list.
+public struct LogsView: View {
+    @Bindable var store: StoreOf<LogsFeature>
+    @Environment(\.palette) private var p
+    @Environment(\.isStaticRender) private var isStatic
+    @FocusState private var searchFocused: Bool
+    @State private var atBottom = true
+
+    public init(store: StoreOf<LogsFeature>) { self.store = store }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            toolbar
+            Divider().overlay(p.sep)
+            content
+            footer
+        }
+        .background(p.page)
+        .toast(store.toast)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("logs-root")
+        .onAppear { store.send(.onAppear) }
+        .onDisappear { store.send(.onDisappear) }
+        .onChange(of: store.focusSearchTick) { searchFocused = true }
+        .task(id: store.toast) {
+            guard store.toast != nil else { return }
+            try? await Task.sleep(for: .seconds(3))
+            store.send(.toastDismissed)
+        }
+    }
+
+    // MARK: Toolbar
+
+    private var toolbar: some View {
+        HStack(spacing: CastleSpace.s) {
+            CastleField("Search", label: "Search logs", text: $store.search.sending(\.searchChanged))
+                .frame(maxWidth: 240)
+                .focused($searchFocused)
+                .onSubmit { store.send(.nextMatch) }
+                .accessibilityIdentifier("logs-search")
+            if let summary = store.matchSummary {
+                Text(summary).font(.castle(.caption)).foregroundStyle(store.matchIDs.isEmpty ? p.orangeInk : p.text2)
+                    .accessibilityIdentifier("logs-search-summary")
+            }
+            Button { store.send(.previousMatch) } label: { Image(systemName: "chevron.up") }
+                .buttonStyle(.castle(.secondary, size: .controlIcon)).disabled(store.matchIDs.isEmpty)
+                .keyboardShortcut("g", modifiers: [.command, .shift]).help("Previous match")
+                .accessibilityLabel("Previous match").accessibilityIdentifier("logs-previous")
+            Button { store.send(.nextMatch) } label: { Image(systemName: "chevron.down") }
+                .buttonStyle(.castle(.secondary, size: .controlIcon)).disabled(store.matchIDs.isEmpty)
+                .keyboardShortcut("g", modifiers: .command).help("Next match")
+                .accessibilityLabel("Next match").accessibilityIdentifier("logs-next")
+            Spacer(minLength: CastleSpace.s)
+            switchButton("Time", on: store.showsTimestamps, id: "logs-timestamps") { store.send(.timestampsChanged(!store.showsTimestamps)) }
+            switchButton("Colours", on: store.rendersColours, id: "logs-colours") { store.send(.coloursChanged(!store.rendersColours)) }
+            Button { store.send(store.isFollowing ? .pausePressed : .followPressed) } label: {
+                Label(store.isFollowing ? "Pause" : "Follow", systemImage: store.isFollowing ? "pause.fill" : "arrow.down.to.line")
+            }
+            .buttonStyle(.castle(store.isFollowing ? .secondary : .primary)).accessibilityIdentifier("logs-follow")
+            Button { store.send(.copyPressed) } label: { Label(store.copied ? "Copied" : "Copy", systemImage: store.copied ? "checkmark" : "doc.on.doc") }
+                .buttonStyle(.castle(.secondary)).keyboardShortcut("c", modifiers: [.command, .shift])
+                .disabled(store.lines.isEmpty).accessibilityIdentifier("logs-copy")
+            Button { store.send(.savePressed) } label: { Label("Save", systemImage: "square.and.arrow.down") }
+                .buttonStyle(.castle(.secondary)).keyboardShortcut("s", modifiers: .command)
+                .disabled(store.lines.isEmpty).accessibilityIdentifier("logs-save")
+            Button { store.send(.clearPressed) } label: { Label("Clear", systemImage: "trash") }
+                .buttonStyle(.castle(.secondary)).keyboardShortcut("k", modifiers: .command)
+                .disabled(store.lines.isEmpty).accessibilityIdentifier("logs-clear")
+        }
+        .padding(.horizontal, CastleSpace.l).padding(.vertical, CastleSpace.s)
+    }
+
+    private func switchButton(_ title: String, on: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(title, systemImage: on ? "checkmark.circle.fill" : "circle") }
+            .buttonStyle(.castle(on ? .primary : .secondary))
+            .accessibilityValue(on ? "On" : "Off").accessibilityIdentifier(id)
+    }
+
+    // MARK: Body
+
+    @ViewBuilder private var content: some View {
+        if case let .failed(error) = store.stream, store.lines.isEmpty {
+            ErrorScreen(title: "Can't read the logs", sentence: error.message, details: error.recovery, id: "logs-error") { store.send(.reconnect) }
+        } else if store.lines.isEmpty {
+            VStack(spacing: CastleSpace.s) {
+                if store.stream == .connecting { ProgressView().controlSize(.small) }
+                Text(store.stream == .ended ? "No log output" : "No log output yet").font(.castle(.callout, .medium))
+                Text(store.stream == .ended ? "The container wrote nothing." : "Lines show here as the container writes them.").font(.castle(.body)).foregroundStyle(p.text2)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityElement(children: .combine).accessibilityIdentifier("logs-empty")
+        } else {
+            list
+        }
+    }
+
+    private var list: some View {
+        ScrollViewReader { proxy in
+            Group {
+                if isStatic {
+                    VStack(alignment: .leading, spacing: 0) { ForEach(store.lines.suffix(30)) { row($0) } }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).clipped()
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) { ForEach(store.lines) { row($0) } }
+                            .padding(.vertical, CastleSpace.xs)
+                    }
+                    .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height >= $0.contentSize.height - 24 } action: { _, now in atBottom = now }
+                    .onScrollPhaseChange { _, phase in
+                        if phase == .interacting, store.isFollowing, !atBottom { store.send(.userScrolledUp) }
+                    }
+                }
+            }
+            .onChange(of: store.lines.last?.id) { _, last in
+                if store.isFollowing, let last { proxy.scrollTo(last, anchor: .bottom) }
+            }
+            .onChange(of: store.currentMatchID) { _, id in
+                if let id { proxy.scrollTo(id, anchor: .center) }
+            }
+            .onChange(of: store.isFollowing) { _, on in
+                if on, let last = store.lines.last?.id { proxy.scrollTo(last, anchor: .bottom) }
+            }
+        }
+        .accessibilityIdentifier("logs-list")
+    }
+
+    private func row(_ entry: LogEntry) -> some View {
+        let selected = store.selection.contains(entry.id)
+        let current = store.currentMatchID == entry.id
+        return Text(LogRowText.attributed(entry, timestamps: store.showsTimestamps, colours: store.rendersColours, search: store.search, current: current, palette: p))
+            .font(.system(size: CastleScale.caption + 1, design: .monospaced)).lineSpacing(2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, CastleSpace.l).padding(.vertical, 1)
+            .background(selected ? p.rowSelected : (current ? p.accentSoft : .clear))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                var ids = store.selection
+                if ids.contains(entry.id) { ids.remove(entry.id) } else { ids.insert(entry.id) }
+                store.send(.selectionChanged(ids))
+            }
+            .id(entry.id)
+            .accessibilityIdentifier("logs-row-\(entry.id)")
+    }
+
+    // MARK: Footer
+
+    @ViewBuilder private var footer: some View {
+        let notes = footerNotes
+        if !notes.isEmpty {
+            HStack(spacing: CastleSpace.m) {
+                ForEach(notes, id: \.id) { note in
+                    Text(note.text).font(.castle(.caption)).foregroundStyle(p.text2).accessibilityIdentifier(note.id)
+                }
+                Spacer()
+                if store.stream == .ended || store.stream.isFailed {
+                    Button("Reconnect") { store.send(.reconnect) }.buttonStyle(.castle(.primary, size: .small)).accessibilityIdentifier("logs-reconnect")
+                }
+            }
+            .padding(.horizontal, CastleSpace.l).padding(.vertical, CastleSpace.s)
+            .background(p.card)
+        }
+    }
+
+    private var footerNotes: [(id: String, text: String)] {
+        var notes: [(String, String)] = []
+        if store.stream == .ended { notes.append(("logs-ended-note", "The container stopped")) }
+        if case let .failed(error) = store.stream, !store.lines.isEmpty { notes.append(("logs-failed-note", error.message)) }
+        if !store.isFollowing, store.newLinesWhilePaused > 0 {
+            notes.append(("logs-new-lines", "\(store.newLinesWhilePaused) new line\(store.newLinesWhilePaused == 1 ? "" : "s")"))
+        }
+        if store.droppedLines > 0 { notes.append(("logs-dropped-note", "Older lines were left out (showing the newest \(PlainSize.count(LogsFeature.capacity)))")) }
+        return notes
+    }
+}
+
+extension LogsFeature.State.StreamState {
+    var isFailed: Bool { if case .failed = self { true } else { false } }
+}
+
+/// Builds the styled text of one row.
+enum LogRowText {
+    static func attributed(_ entry: LogEntry, timestamps: Bool, colours: Bool, search: String, current: Bool, palette p: Palette) -> AttributedString {
+        var result = AttributedString()
+        if timestamps, let time = entry.line.time {
+            var stamp = AttributedString(LogFormat.timestamp(time) + "  ")
+            stamp.foregroundColor = p.text3
+            result += stamp
+        }
+        let runs = colours ? AnsiText.runs(entry.line.text) : [AnsiText.Run(AnsiText.strip(entry.line.text))]
+        var body = AttributedString()
+        for run in runs {
+            var part = AttributedString(run.text)
+            if entry.line.stream == .stderr { part.foregroundColor = p.redInk }
+            else if let colour = run.colour { part.foregroundColor = ink(colour, p) }
+            if run.bold { part.inlinePresentationIntent = .stronglyEmphasized }
+            body += part
+        }
+        let plain = String(body.characters)
+        for range in LogFormat.ranges(of: search, in: plain) {
+            let start = plain.distance(from: plain.startIndex, to: range.lowerBound)
+            let length = plain.distance(from: range.lowerBound, to: range.upperBound)
+            let a = body.index(body.startIndex, offsetByCharacters: start)
+            let b = body.index(a, offsetByCharacters: length)
+            body[a..<b].backgroundColor = current ? p.orange.opacity(0.55) : p.orangeBg
+        }
+        return result + body
+    }
+
+    static func ink(_ c: AnsiText.Colour, _ p: Palette) -> Color {
+        switch c {
+        case .red: p.redInk
+        case .green: p.greenInk
+        case .yellow: p.orangeInk
+        case .blue, .cyan: p.link
+        case .magenta: p.accent
+        case .grey: p.text3
+        }
+    }
+}
