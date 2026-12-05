@@ -85,7 +85,6 @@ public struct FoundationProcessRunner: ProcessRunning {
 
         let collector = OutputCollector(onStderrLine: onStderrLine)
         let grace = killGracePeriod
-        let timer = TimerBox()
 
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<ProcessResult, Error>) in
@@ -110,7 +109,6 @@ public struct FoundationProcessRunner: ProcessRunning {
                     }
                 }
                 process.terminationHandler = { process in
-                    timer.cancel()
                     collector.processExited(code: process.terminationStatus)
                     // Stop waiting for EOF after a grace period.
                     let grace = eofGracePeriod
@@ -135,28 +133,25 @@ public struct FoundationProcessRunner: ProcessRunning {
                 try? stderrPipe.fileHandleForWriting.close()
 
                 if let timeout {
-                    timer.set(Task.detached {
-                        try? await Task.sleep(for: timeout)
-                        guard !Task.isCancelled, process.isRunning else { return }
+                    // Wakes once a second until the process exits or the limit passes (a cancelled Task here upset Foundation's process monitor).
+                    Task.detached {
+                        let clock = ContinuousClock()
+                        let deadline = clock.now + timeout
+                        while process.isRunning, clock.now < deadline {
+                            try? await Task.sleep(for: min(.seconds(1), deadline - clock.now))
+                        }
+                        guard process.isRunning else { return }
                         collector.markTimedOut()
                         Self.terminate(process, grace: grace)
-                    })
+                    }
                 }
                 if collector.isCancelled { Self.terminate(process, grace: grace) }
             }
         } onCancel: {
             collector.markCancelled()
-            timer.cancel()
             Self.terminate(process, grace: grace)
         }
     }
-}
-
-/// Holds the timeout task so process exit can cancel it.
-private final class TimerBox: Sendable {
-    private let task = Mutex<Task<Void, Never>?>(nil)
-    func set(_ new: Task<Void, Never>) { task.withLock { $0 = new } }
-    func cancel() { task.withLock { $0?.cancel(); $0 = nil } }
 }
 
 /// Collects pipe output and resumes the continuation once the process exited and both pipes ended.
