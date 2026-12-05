@@ -1,0 +1,6 @@
+{"Id":"aaaaaaaaaaaa1111111111111111111111111111111111111111111111111111","Name":"/shop-web-1","Created":"2026-12-05T01:00:00.123456789Z","RestartCount":2,
+ "State":{"Status":"running","Running":true,"ExitCode":0,"StartedAt":"2026-12-05T01:00:01.5Z","FinishedAt":"0001-01-01T00:00:00Z","Health":{"Status":"healthy"}},
+ "Config":{"Image":"nginx:1.27","Tty":false,"Cmd":["nginx","-g","daemon off;"],"Entrypoint":["/docker-entrypoint.sh"],"Env":["A=1","B=2"],"WorkingDir":"","Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"web"}},
+ "HostConfig":{"RestartPolicy":{"Name":"unless-stopped"}},
+ "NetworkSettings":{"IPAddress":"","Ports":{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"8080"},{"HostIp":"::","HostPort":"8080"}],"443/tcp":null},"Networks":{"shop_default":{"IPAddress":"172.18.0.2"}}},
+ "Mounts":[{"Type":"volume","Name":"shop_data","Source":"/v","Destination":"/data","RW":true}]}
