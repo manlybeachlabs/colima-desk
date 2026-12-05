@@ -211,3 +211,8 @@ public final class TerminalModel {
     public func smallerText() { settings.smaller() }
     public func actualSize() { settings.resetFont() }
 }
+
+extension TerminalModel {
+    /// Puts the model in a given state for pictures (the snapshot renderer cannot wait for a session).
+    func showForPicture(_ state: TerminalState) { self.state = state }
+}
