@@ -28,6 +28,44 @@ import Testing
     @Test func systemDF() { expectGolden("system-df", engine.get("/v1.47/system/df")) }
     @Test func statsOneShot() { expectGolden("stats-oneshot", engine.get("/v1.47/containers/\(webID)/stats?stream=false")) }
 
+    /// b-rev-2-02: start of a paused container is a 409, unpause brings it back; pause needs a running one.
+    @Test func pausedContainerNeedsUnpause() throws {
+        let e = try TestEngine(.busy20)
+        let paused = (e.world.containers.first { $0.state == "paused" })!.id
+        let refused = e.post("/v1.47/containers/\(paused)/start")
+        #expect(refused.status == 409 && refused.text.contains("cannot start a paused container, try unpause instead"))
+        #expect(e.post("/v1.47/containers/\(paused)/unpause").status == 204)
+        #expect(e.world.container(paused)?.state == "running")
+        #expect(e.post("/v1.47/containers/\(paused)/unpause").status == 409)
+        #expect(e.post("/v1.47/containers/\(paused)/pause").status == 204)
+        let stopped = (e.world.containers.first { $0.state == "exited" })!.id
+        #expect(e.post("/v1.47/containers/\(stopped)/pause").status == 409)
+    }
+
+    /// b-rev-2-07: the engine lists newest first and Compose creates dependencies first, so the list shows web before db.
+    @Test func listIsNewestFirstAndShopMembersDifferInCreationTime() throws {
+        let e = try TestEngine(.busy20)
+        let list = (e.get("/v1.47/containers/json?all=1").json as? [[String: Any]]) ?? []
+        let shop = list.filter { (($0["Labels"] as? [String: String]) ?? [:])["com.docker.compose.project"] == "shop" }
+        let services = shop.map { (($0["Labels"] as? [String: String]) ?? [:])["com.docker.compose.service"] ?? "" }
+        #expect(services == ["web", "api", "worker", "migrate", "redis", "db"])
+        let created = shop.compactMap { $0["Created"] as? Int }
+        #expect(created == created.sorted(by: >) && Set(created).count == created.count)
+        let web = shop[0]["Labels"] as? [String: String]
+        #expect(web?["com.docker.compose.depends_on"] == "api:service_started:false")
+    }
+
+    /// b-rev-2-11: the stats of a container that is not running carry no counters, as the engine answers.
+    @Test func statsOfAStoppedContainerAreEmpty() throws {
+        let e = try TestEngine(.busy20)
+        let stopped = (e.world.containers.first { $0.state == "exited" })!.id
+        let sample = e.get("/v1.47/containers/\(stopped)/stats?stream=false").json as? [String: Any]
+        #expect((sample?["memory_stats"] as? [String: Any])?.isEmpty == true)
+        #expect(sample?["networks"] == nil)
+        #expect(sample?["blkio_stats"] is [String: Any])
+        #expect(((sample?["blkio_stats"] as? [String: Any])?["io_service_bytes_recursive"]) is NSNull)
+    }
+
     @Test func containerLifecycleAnswers() {
         let webID = self.webID
         #expect(engine.post("/v1.47/containers/\(webID)/stop").status == 204)

@@ -17,7 +17,7 @@ public struct StatsCommand: AsyncParsableCommand {
     @Argument(help: "Container name or id. Leave out for every running container.")
     public var container: String?
 
-    @Option(name: .long, help: "The machine.")
+    @Option(name: [.short, .long], help: "The machine.")
     public var machine = "default"
 
     public init() {}

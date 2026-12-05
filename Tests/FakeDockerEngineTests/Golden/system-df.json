@@ -6,7 +6,7 @@
   "Containers" : [
     {
       "Command" : "nginx -g daemon off;",
-      "Created" : 1796373600,
+      "Created" : 1796373605,
       "HostConfig" : {
         "NetworkMode" : "shop_default"
       },
@@ -16,6 +16,7 @@
       "Labels" : {
         "com.docker.compose.config-hash" : "681708fdef4cc282477541899cc13198bae7d3b188f716b87c650c9851242128",
         "com.docker.compose.container-number" : "1",
+        "com.docker.compose.depends_on" : "api:service_started:false",
         "com.docker.compose.oneoff" : "False",
         "com.docker.compose.project" : "shop",
         "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
@@ -61,7 +62,7 @@
     },
     {
       "Command" : "/bin/sh",
-      "Created" : 1796373600,
+      "Created" : 1796373604,
       "HostConfig" : {
         "NetworkMode" : "shop_default"
       },
@@ -71,6 +72,7 @@
       "Labels" : {
         "com.docker.compose.config-hash" : "cdb02bdd3b0e49f81bbc7ce7c432980ab873cac45b4f0242a76c025680d3a6e3",
         "com.docker.compose.container-number" : "1",
+        "com.docker.compose.depends_on" : "db:service_started:false,redis:service_started:false",
         "com.docker.compose.oneoff" : "False",
         "com.docker.compose.project" : "shop",
         "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
@@ -126,6 +128,7 @@
       "Labels" : {
         "com.docker.compose.config-hash" : "9bb9c0cc890aebcf84f992c2408474d2d1557f6c34b3ff7170285ec690377604",
         "com.docker.compose.container-number" : "1",
+        "com.docker.compose.depends_on" : "",
         "com.docker.compose.oneoff" : "False",
         "com.docker.compose.project" : "shop",
         "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
@@ -175,7 +178,7 @@
     },
     {
       "Command" : "/bin/sh",
-      "Created" : 1796373600,
+      "Created" : 1796373601,
       "HostConfig" : {
         "NetworkMode" : "shop_default"
       },
@@ -185,6 +188,7 @@
       "Labels" : {
         "com.docker.compose.config-hash" : "2584bcff0726799e936fc8565a345ddce04b2bdf2073493bb60c237777c81b4a",
         "com.docker.compose.container-number" : "1",
+        "com.docker.compose.depends_on" : "",
         "com.docker.compose.oneoff" : "False",
         "com.docker.compose.project" : "shop",
         "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
@@ -234,7 +238,7 @@
     },
     {
       "Command" : "/bin/sh",
-      "Created" : 1796373600,
+      "Created" : 1796373603,
       "HostConfig" : {
         "NetworkMode" : "shop_default"
       },
@@ -244,6 +248,7 @@
       "Labels" : {
         "com.docker.compose.config-hash" : "38eea09d9697a3f732ca0da4e3b353f352f409fd56572a44bfabc6611c9867fd",
         "com.docker.compose.container-number" : "1",
+        "com.docker.compose.depends_on" : "redis:service_started:false",
         "com.docker.compose.oneoff" : "False",
         "com.docker.compose.project" : "shop",
         "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
@@ -284,7 +289,7 @@
     },
     {
       "Command" : "/bin/sh",
-      "Created" : 1796373600,
+      "Created" : 1796373602,
       "HostConfig" : {
         "NetworkMode" : "shop_default"
       },
@@ -294,6 +299,7 @@
       "Labels" : {
         "com.docker.compose.config-hash" : "39173ff89234e03d8f8df52f321b47ae74c3587f4a94ddfc8e46b4781a4717fc",
         "com.docker.compose.container-number" : "1",
+        "com.docker.compose.depends_on" : "db:service_started:false",
         "com.docker.compose.oneoff" : "False",
         "com.docker.compose.project" : "shop",
         "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
@@ -344,6 +350,7 @@
       "Labels" : {
         "com.docker.compose.config-hash" : "0079cbb228d9f10eb87a542cd1d06568f6358cb03c6457dd3e25a26b7db4f088",
         "com.docker.compose.container-number" : "1",
+        "com.docker.compose.depends_on" : "",
         "com.docker.compose.oneoff" : "False",
         "com.docker.compose.project" : "blog",
         "com.docker.compose.project.config_files" : "/srv/blog/compose.yaml",
@@ -408,6 +415,7 @@
       "Labels" : {
         "com.docker.compose.config-hash" : "72a47e3fa2e3f0443bbcd68ca7f35f95dad107f91260476a7d05921516aeb616",
         "com.docker.compose.container-number" : "1",
+        "com.docker.compose.depends_on" : "",
         "com.docker.compose.oneoff" : "False",
         "com.docker.compose.project" : "blog",
         "com.docker.compose.project.config_files" : "/srv/blog/compose.yaml",
@@ -467,6 +475,7 @@
       "Labels" : {
         "com.docker.compose.config-hash" : "9d3809081f1a448a710f99a61dccf9fd3335f09886c7beb4ca71763add7aced5",
         "com.docker.compose.container-number" : "1",
+        "com.docker.compose.depends_on" : "",
         "com.docker.compose.oneoff" : "False",
         "com.docker.compose.project" : "blog",
         "com.docker.compose.project.config_files" : "/srv/blog/compose.yaml",
@@ -522,6 +531,7 @@
       "Labels" : {
         "com.docker.compose.config-hash" : "a205942943ca95f58c16486aa533dc310b7df0e285acee110f3171e233fc9eac",
         "com.docker.compose.container-number" : "1",
+        "com.docker.compose.depends_on" : "",
         "com.docker.compose.oneoff" : "False",
         "com.docker.compose.project" : "blog",
         "com.docker.compose.project.config_files" : "/srv/blog/compose.yaml",
@@ -572,6 +582,7 @@
       "Labels" : {
         "com.docker.compose.config-hash" : "dad26815d248fe56f8a9e96d850b433daee8b3be8150e86e1117cde6204f4b40",
         "com.docker.compose.container-number" : "1",
+        "com.docker.compose.depends_on" : "",
         "com.docker.compose.oneoff" : "False",
         "com.docker.compose.project" : "metrics",
         "com.docker.compose.project.config_files" : "/srv/metrics/compose.yaml",
@@ -636,6 +647,7 @@
       "Labels" : {
         "com.docker.compose.config-hash" : "bb816354f030a6dffdae81dc8457dba2080f63ad76a73c4bd10d79341a9e3307",
         "com.docker.compose.container-number" : "1",
+        "com.docker.compose.depends_on" : "",
         "com.docker.compose.oneoff" : "False",
         "com.docker.compose.project" : "metrics",
         "com.docker.compose.project.config_files" : "/srv/metrics/compose.yaml",
@@ -691,6 +703,7 @@
       "Labels" : {
         "com.docker.compose.config-hash" : "47c0938853a5d352ac193e8627f653a745338a5c32ac8b890afe7fa4f5237a93",
         "com.docker.compose.container-number" : "1",
+        "com.docker.compose.depends_on" : "",
         "com.docker.compose.oneoff" : "False",
         "com.docker.compose.project" : "metrics",
         "com.docker.compose.project.config_files" : "/srv/metrics/compose.yaml",
@@ -741,6 +754,7 @@
       "Labels" : {
         "com.docker.compose.config-hash" : "78126965df682119a341f62ab801ae08298d5fe1e38c679d72b831667d247a42",
         "com.docker.compose.container-number" : "1",
+        "com.docker.compose.depends_on" : "",
         "com.docker.compose.oneoff" : "False",
         "com.docker.compose.project" : "metrics",
         "com.docker.compose.project.config_files" : "/srv/metrics/compose.yaml",

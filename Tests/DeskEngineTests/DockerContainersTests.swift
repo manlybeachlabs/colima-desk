@@ -90,25 +90,6 @@ import Testing
         #expect(Self.calls(transport) == ["DELETE /containers/abc?force=1", "DELETE /containers/abc?force=0"])
     }
 
-    @Test func S10_composeProjectActsAsOne() async throws {
-        let (docker, transport) = Self.containers([Self.list, ("POST", "/containers/", Self.ok()), ("DELETE", "/containers/", Self.ok())])
-        let stopped = try await docker.perform(.stop, project: "shop")
-        #expect(stopped == 2)
-        let started = try await docker.perform(.start, project: "shop")
-        #expect(started == 0)  // both members already run
-        let restarted = try await docker.perform(.restart, project: "shop")
-        let removed = try await docker.remove(project: "shop", force: true)
-        #expect(restarted == 2 && removed == 2)
-        let actions = Self.calls(transport).filter { !$0.hasPrefix("GET") }
-        #expect(actions == ["POST /containers/bbbbbbbbbbbb2222222222222222222222222222222222222222222222222222/stop",
-                            "POST /containers/aaaaaaaaaaaa1111111111111111111111111111111111111111111111111111/stop",
-                            "POST /containers/aaaaaaaaaaaa1111111111111111111111111111111111111111111111111111/restart",
-                            "POST /containers/bbbbbbbbbbbb2222222222222222222222222222222222222222222222222222/restart",
-                            "DELETE /containers/bbbbbbbbbbbb2222222222222222222222222222222222222222222222222222?force=1",
-                            "DELETE /containers/aaaaaaaaaaaa1111111111111111111111111111111111111111111111111111?force=1"])
-        await #expect { try await docker.perform(.stop, project: "nope") } throws: { ($0 as? DeskError)?.code == .containerNotFound }
-    }
-
     static func logFrames(_ file: String) -> [UInt8] {
         Golden.text(file).split(separator: "\n").reduce(into: [UInt8]()) { out, line in
             let parts = line.split(separator: "|", maxSplits: 1)

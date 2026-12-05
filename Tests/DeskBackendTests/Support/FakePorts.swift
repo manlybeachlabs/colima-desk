@@ -175,8 +175,18 @@ actor FakeDocker: DockerPort {
     func perform(_ action: ContainerAction, on id: String) async throws {
         try call("\(action.rawValue):\(id)")
         guard let index = containerList.firstIndex(where: { $0.id == id }) else { throw DeskError(.containerNotFound, "No container \(id)") }
-        containerList[index].state = action == .stop || action == .kill ? .exited : .running
+        // As the engine: a paused container is unpaused, not started.
+        if action == .start, containerList[index].state == .paused { throw DeskError(.inUse, "cannot start a paused container, try unpause instead") }
+        containerList[index].state = switch action {
+        case .stop, .kill: .exited
+        case .pause: .paused
+        default: .running
+        }
     }
+
+    func setContainers(_ containers: [Container]) { containerList = containers }
+    func states() -> [String: ContainerState] { Dictionary(uniqueKeysWithValues: containerList.map { ($0.name, $0.state) }) }
+    func performed() -> [String] { calls.filter { !["containers", "inspect"].contains($0) } }
 
     func remove(_ id: String, force: Bool) async throws {
         try call("remove:\(id)")

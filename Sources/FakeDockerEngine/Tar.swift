@@ -70,7 +70,7 @@ enum FakeTree {
     }
 
     /// Symbolic links of the tree, as in Debian and Alpine images (`/bin` is `usr/bin`) plus a link to a file.
-    static let links: [String: String] = ["/bin": "usr/bin", "/app/current.json": "config.json"]
+    static let links: [String: String] = ["/bin": "usr/bin", "/etc/localtime": "../usr/share/doc/README"]
 
     /// Where a link points, as an absolute path.
     static func resolve(link path: String) -> String? {

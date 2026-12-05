@@ -29,6 +29,7 @@
     "Labels" : {
       "com.docker.compose.config-hash" : "681708fdef4cc282477541899cc13198bae7d3b188f716b87c650c9851242128",
       "com.docker.compose.container-number" : "1",
+      "com.docker.compose.depends_on" : "api:service_started:false",
       "com.docker.compose.oneoff" : "False",
       "com.docker.compose.project" : "shop",
       "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
@@ -43,7 +44,7 @@
     "Volumes" : null,
     "WorkingDir" : "/"
   },
-  "Created" : "2026-12-04T08:40:00.000000000Z",
+  "Created" : "2026-12-04T08:40:05.000000000Z",
   "Driver" : "overlay2",
   "GraphDriver" : {
     "Data" : {

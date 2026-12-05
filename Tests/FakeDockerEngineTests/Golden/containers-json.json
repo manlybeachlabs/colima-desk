@@ -1,7 +1,61 @@
 [
   {
+    "Command" : "nginx -g daemon off;",
+    "Created" : 1796373605,
+    "HostConfig" : {
+      "NetworkMode" : "shop_default"
+    },
+    "Id" : "f6d697aed5ab06face9090e222bdd27d4bcb70b65f1f6e95fbef2b0214a2b915",
+    "Image" : "nginx:1.27",
+    "ImageID" : "sha256:778fe52cd1b461aa0b48c02d71ef164390680c5a088e0835d7023868c8f8d8ac",
+    "Labels" : {
+      "com.docker.compose.config-hash" : "681708fdef4cc282477541899cc13198bae7d3b188f716b87c650c9851242128",
+      "com.docker.compose.container-number" : "1",
+      "com.docker.compose.depends_on" : "api:service_started:false",
+      "com.docker.compose.oneoff" : "False",
+      "com.docker.compose.project" : "shop",
+      "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
+      "com.docker.compose.project.working_dir" : "/srv/shop",
+      "com.docker.compose.service" : "web",
+      "com.docker.compose.version" : "2.29.7"
+    },
+    "Mounts" : [
+
+    ],
+    "Names" : [
+      "/shop-web-1"
+    ],
+    "NetworkSettings" : {
+      "Networks" : {
+        "shop_default" : {
+          "Aliases" : null,
+          "DriverOpts" : null,
+          "EndpointID" : "339084055936abdbe78cfaebc0b85e5ee63f7b43b258e54354c076671d324666",
+          "Gateway" : "172.20.0.1",
+          "GlobalIPv6Address" : "",
+          "GlobalIPv6PrefixLen" : 0,
+          "IPAddress" : "172.17.0.2",
+          "IPPrefixLen" : 16,
+          "IPv6Gateway" : "",
+          "MacAddress" : "02:42:ac:11:00:02",
+          "NetworkID" : "22663151aeb3dc4d38e735d9de34a6e3a0c34309c934d63875ae389b5d62064e"
+        }
+      }
+    },
+    "Ports" : [
+      {
+        "IP" : "0.0.0.0",
+        "PrivatePort" : 80,
+        "PublicPort" : 8080,
+        "Type" : "tcp"
+      }
+    ],
+    "State" : "running",
+    "Status" : "Up 2 hours"
+  },
+  {
     "Command" : "/bin/sh",
-    "Created" : 1796373600,
+    "Created" : 1796373604,
     "HostConfig" : {
       "NetworkMode" : "shop_default"
     },
@@ -11,6 +65,7 @@
     "Labels" : {
       "com.docker.compose.config-hash" : "cdb02bdd3b0e49f81bbc7ce7c432980ab873cac45b4f0242a76c025680d3a6e3",
       "com.docker.compose.container-number" : "1",
+      "com.docker.compose.depends_on" : "db:service_started:false,redis:service_started:false",
       "com.docker.compose.oneoff" : "False",
       "com.docker.compose.project" : "shop",
       "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
@@ -54,6 +109,162 @@
   },
   {
     "Command" : "/bin/sh",
+    "Created" : 1796373603,
+    "HostConfig" : {
+      "NetworkMode" : "shop_default"
+    },
+    "Id" : "0c1bb6cd3ffe7357b98257c03a8b881f3932dbab73c41c7c1a188f3c82453cfc",
+    "Image" : "python:3.12-slim",
+    "ImageID" : "sha256:d365fece67279ee69eec10fd84bca19f1afb88ff6074d9640c07cf3e6c4a67f5",
+    "Labels" : {
+      "com.docker.compose.config-hash" : "38eea09d9697a3f732ca0da4e3b353f352f409fd56572a44bfabc6611c9867fd",
+      "com.docker.compose.container-number" : "1",
+      "com.docker.compose.depends_on" : "redis:service_started:false",
+      "com.docker.compose.oneoff" : "False",
+      "com.docker.compose.project" : "shop",
+      "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
+      "com.docker.compose.project.working_dir" : "/srv/shop",
+      "com.docker.compose.service" : "worker",
+      "com.docker.compose.version" : "2.29.7"
+    },
+    "Mounts" : [
+
+    ],
+    "Names" : [
+      "/shop-worker-1"
+    ],
+    "NetworkSettings" : {
+      "Networks" : {
+        "shop_default" : {
+          "Aliases" : null,
+          "DriverOpts" : null,
+          "EndpointID" : "d601288c08b3ae634941aeee9e7922c90374964c4beece0e8c0af46ac58d1165",
+          "Gateway" : "172.20.0.1",
+          "GlobalIPv6Address" : "",
+          "GlobalIPv6PrefixLen" : 0,
+          "IPAddress" : "172.17.0.6",
+          "IPPrefixLen" : 16,
+          "IPv6Gateway" : "",
+          "MacAddress" : "02:42:ac:11:00:02",
+          "NetworkID" : "22663151aeb3dc4d38e735d9de34a6e3a0c34309c934d63875ae389b5d62064e"
+        }
+      }
+    },
+    "Ports" : [
+
+    ],
+    "State" : "running",
+    "Status" : "Up 2 hours"
+  },
+  {
+    "Command" : "/bin/sh",
+    "Created" : 1796373602,
+    "HostConfig" : {
+      "NetworkMode" : "shop_default"
+    },
+    "Id" : "9178b699e7913129d618ccbf73d97f5f15796efdc20334cea09e6be7cfe5dd91",
+    "Image" : "node:22-alpine",
+    "ImageID" : "sha256:3554a8ea1d34436dea1a6d0f8e1a7ea2f359a12ab1a91df2f73d37a059f09f38",
+    "Labels" : {
+      "com.docker.compose.config-hash" : "39173ff89234e03d8f8df52f321b47ae74c3587f4a94ddfc8e46b4781a4717fc",
+      "com.docker.compose.container-number" : "1",
+      "com.docker.compose.depends_on" : "db:service_started:false",
+      "com.docker.compose.oneoff" : "False",
+      "com.docker.compose.project" : "shop",
+      "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
+      "com.docker.compose.project.working_dir" : "/srv/shop",
+      "com.docker.compose.service" : "migrate",
+      "com.docker.compose.version" : "2.29.7"
+    },
+    "Mounts" : [
+
+    ],
+    "Names" : [
+      "/shop-migrate-1"
+    ],
+    "NetworkSettings" : {
+      "Networks" : {
+        "shop_default" : {
+          "Aliases" : null,
+          "DriverOpts" : null,
+          "EndpointID" : "",
+          "Gateway" : "",
+          "GlobalIPv6Address" : "",
+          "GlobalIPv6PrefixLen" : 0,
+          "IPAddress" : "",
+          "IPPrefixLen" : 0,
+          "IPv6Gateway" : "",
+          "MacAddress" : "",
+          "NetworkID" : "22663151aeb3dc4d38e735d9de34a6e3a0c34309c934d63875ae389b5d62064e"
+        }
+      }
+    },
+    "Ports" : [
+
+    ],
+    "State" : "exited",
+    "Status" : "Exited (0) 2 hours ago"
+  },
+  {
+    "Command" : "/bin/sh",
+    "Created" : 1796373601,
+    "HostConfig" : {
+      "NetworkMode" : "shop_default"
+    },
+    "Id" : "adf2f49e79601a20ce6d06e48c39968fe37b3c5b75a18b5cfff2dd98c53c2571",
+    "Image" : "redis:7",
+    "ImageID" : "sha256:2d0755461df0de7ebd16bf7b175d6f630b2b74d4c8b336a1b88fa8d177bea79a",
+    "Labels" : {
+      "com.docker.compose.config-hash" : "2584bcff0726799e936fc8565a345ddce04b2bdf2073493bb60c237777c81b4a",
+      "com.docker.compose.container-number" : "1",
+      "com.docker.compose.depends_on" : "",
+      "com.docker.compose.oneoff" : "False",
+      "com.docker.compose.project" : "shop",
+      "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
+      "com.docker.compose.project.working_dir" : "/srv/shop",
+      "com.docker.compose.service" : "redis",
+      "com.docker.compose.version" : "2.29.7"
+    },
+    "Mounts" : [
+      {
+        "Destination" : "/data",
+        "Driver" : "local",
+        "Mode" : "z",
+        "Name" : "shop_redis-data",
+        "Propagation" : "rprivate",
+        "RW" : true,
+        "Source" : "/var/lib/docker/volumes/shop_redis-data/_data",
+        "Type" : "volume"
+      }
+    ],
+    "Names" : [
+      "/shop-redis-1"
+    ],
+    "NetworkSettings" : {
+      "Networks" : {
+        "shop_default" : {
+          "Aliases" : null,
+          "DriverOpts" : null,
+          "EndpointID" : "4b7029d9d241b75bd5346485d01db27007c00c924fe0bd4cc5fad608cc8a03a3",
+          "Gateway" : "172.20.0.1",
+          "GlobalIPv6Address" : "",
+          "GlobalIPv6PrefixLen" : 0,
+          "IPAddress" : "172.17.0.5",
+          "IPPrefixLen" : 16,
+          "IPv6Gateway" : "",
+          "MacAddress" : "02:42:ac:11:00:02",
+          "NetworkID" : "22663151aeb3dc4d38e735d9de34a6e3a0c34309c934d63875ae389b5d62064e"
+        }
+      }
+    },
+    "Ports" : [
+
+    ],
+    "State" : "running",
+    "Status" : "Up 2 hours"
+  },
+  {
+    "Command" : "/bin/sh",
     "Created" : 1796373600,
     "HostConfig" : {
       "NetworkMode" : "shop_default"
@@ -64,6 +275,7 @@
     "Labels" : {
       "com.docker.compose.config-hash" : "9bb9c0cc890aebcf84f992c2408474d2d1557f6c34b3ff7170285ec690377604",
       "com.docker.compose.container-number" : "1",
+      "com.docker.compose.depends_on" : "",
       "com.docker.compose.oneoff" : "False",
       "com.docker.compose.project" : "shop",
       "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
@@ -111,212 +323,6 @@
   },
   {
     "Command" : "/bin/sh",
-    "Created" : 1796373600,
-    "HostConfig" : {
-      "NetworkMode" : "shop_default"
-    },
-    "Id" : "9178b699e7913129d618ccbf73d97f5f15796efdc20334cea09e6be7cfe5dd91",
-    "Image" : "node:22-alpine",
-    "ImageID" : "sha256:3554a8ea1d34436dea1a6d0f8e1a7ea2f359a12ab1a91df2f73d37a059f09f38",
-    "Labels" : {
-      "com.docker.compose.config-hash" : "39173ff89234e03d8f8df52f321b47ae74c3587f4a94ddfc8e46b4781a4717fc",
-      "com.docker.compose.container-number" : "1",
-      "com.docker.compose.oneoff" : "False",
-      "com.docker.compose.project" : "shop",
-      "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
-      "com.docker.compose.project.working_dir" : "/srv/shop",
-      "com.docker.compose.service" : "migrate",
-      "com.docker.compose.version" : "2.29.7"
-    },
-    "Mounts" : [
-
-    ],
-    "Names" : [
-      "/shop-migrate-1"
-    ],
-    "NetworkSettings" : {
-      "Networks" : {
-        "shop_default" : {
-          "Aliases" : null,
-          "DriverOpts" : null,
-          "EndpointID" : "",
-          "Gateway" : "",
-          "GlobalIPv6Address" : "",
-          "GlobalIPv6PrefixLen" : 0,
-          "IPAddress" : "",
-          "IPPrefixLen" : 0,
-          "IPv6Gateway" : "",
-          "MacAddress" : "",
-          "NetworkID" : "22663151aeb3dc4d38e735d9de34a6e3a0c34309c934d63875ae389b5d62064e"
-        }
-      }
-    },
-    "Ports" : [
-
-    ],
-    "State" : "exited",
-    "Status" : "Exited (0) 2 hours ago"
-  },
-  {
-    "Command" : "/bin/sh",
-    "Created" : 1796373600,
-    "HostConfig" : {
-      "NetworkMode" : "shop_default"
-    },
-    "Id" : "adf2f49e79601a20ce6d06e48c39968fe37b3c5b75a18b5cfff2dd98c53c2571",
-    "Image" : "redis:7",
-    "ImageID" : "sha256:2d0755461df0de7ebd16bf7b175d6f630b2b74d4c8b336a1b88fa8d177bea79a",
-    "Labels" : {
-      "com.docker.compose.config-hash" : "2584bcff0726799e936fc8565a345ddce04b2bdf2073493bb60c237777c81b4a",
-      "com.docker.compose.container-number" : "1",
-      "com.docker.compose.oneoff" : "False",
-      "com.docker.compose.project" : "shop",
-      "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
-      "com.docker.compose.project.working_dir" : "/srv/shop",
-      "com.docker.compose.service" : "redis",
-      "com.docker.compose.version" : "2.29.7"
-    },
-    "Mounts" : [
-      {
-        "Destination" : "/data",
-        "Driver" : "local",
-        "Mode" : "z",
-        "Name" : "shop_redis-data",
-        "Propagation" : "rprivate",
-        "RW" : true,
-        "Source" : "/var/lib/docker/volumes/shop_redis-data/_data",
-        "Type" : "volume"
-      }
-    ],
-    "Names" : [
-      "/shop-redis-1"
-    ],
-    "NetworkSettings" : {
-      "Networks" : {
-        "shop_default" : {
-          "Aliases" : null,
-          "DriverOpts" : null,
-          "EndpointID" : "4b7029d9d241b75bd5346485d01db27007c00c924fe0bd4cc5fad608cc8a03a3",
-          "Gateway" : "172.20.0.1",
-          "GlobalIPv6Address" : "",
-          "GlobalIPv6PrefixLen" : 0,
-          "IPAddress" : "172.17.0.5",
-          "IPPrefixLen" : 16,
-          "IPv6Gateway" : "",
-          "MacAddress" : "02:42:ac:11:00:02",
-          "NetworkID" : "22663151aeb3dc4d38e735d9de34a6e3a0c34309c934d63875ae389b5d62064e"
-        }
-      }
-    },
-    "Ports" : [
-
-    ],
-    "State" : "running",
-    "Status" : "Up 2 hours"
-  },
-  {
-    "Command" : "nginx -g daemon off;",
-    "Created" : 1796373600,
-    "HostConfig" : {
-      "NetworkMode" : "shop_default"
-    },
-    "Id" : "f6d697aed5ab06face9090e222bdd27d4bcb70b65f1f6e95fbef2b0214a2b915",
-    "Image" : "nginx:1.27",
-    "ImageID" : "sha256:778fe52cd1b461aa0b48c02d71ef164390680c5a088e0835d7023868c8f8d8ac",
-    "Labels" : {
-      "com.docker.compose.config-hash" : "681708fdef4cc282477541899cc13198bae7d3b188f716b87c650c9851242128",
-      "com.docker.compose.container-number" : "1",
-      "com.docker.compose.oneoff" : "False",
-      "com.docker.compose.project" : "shop",
-      "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
-      "com.docker.compose.project.working_dir" : "/srv/shop",
-      "com.docker.compose.service" : "web",
-      "com.docker.compose.version" : "2.29.7"
-    },
-    "Mounts" : [
-
-    ],
-    "Names" : [
-      "/shop-web-1"
-    ],
-    "NetworkSettings" : {
-      "Networks" : {
-        "shop_default" : {
-          "Aliases" : null,
-          "DriverOpts" : null,
-          "EndpointID" : "339084055936abdbe78cfaebc0b85e5ee63f7b43b258e54354c076671d324666",
-          "Gateway" : "172.20.0.1",
-          "GlobalIPv6Address" : "",
-          "GlobalIPv6PrefixLen" : 0,
-          "IPAddress" : "172.17.0.2",
-          "IPPrefixLen" : 16,
-          "IPv6Gateway" : "",
-          "MacAddress" : "02:42:ac:11:00:02",
-          "NetworkID" : "22663151aeb3dc4d38e735d9de34a6e3a0c34309c934d63875ae389b5d62064e"
-        }
-      }
-    },
-    "Ports" : [
-      {
-        "IP" : "0.0.0.0",
-        "PrivatePort" : 80,
-        "PublicPort" : 8080,
-        "Type" : "tcp"
-      }
-    ],
-    "State" : "running",
-    "Status" : "Up 2 hours"
-  },
-  {
-    "Command" : "/bin/sh",
-    "Created" : 1796373600,
-    "HostConfig" : {
-      "NetworkMode" : "shop_default"
-    },
-    "Id" : "0c1bb6cd3ffe7357b98257c03a8b881f3932dbab73c41c7c1a188f3c82453cfc",
-    "Image" : "python:3.12-slim",
-    "ImageID" : "sha256:d365fece67279ee69eec10fd84bca19f1afb88ff6074d9640c07cf3e6c4a67f5",
-    "Labels" : {
-      "com.docker.compose.config-hash" : "38eea09d9697a3f732ca0da4e3b353f352f409fd56572a44bfabc6611c9867fd",
-      "com.docker.compose.container-number" : "1",
-      "com.docker.compose.oneoff" : "False",
-      "com.docker.compose.project" : "shop",
-      "com.docker.compose.project.config_files" : "/srv/shop/compose.yaml",
-      "com.docker.compose.project.working_dir" : "/srv/shop",
-      "com.docker.compose.service" : "worker",
-      "com.docker.compose.version" : "2.29.7"
-    },
-    "Mounts" : [
-
-    ],
-    "Names" : [
-      "/shop-worker-1"
-    ],
-    "NetworkSettings" : {
-      "Networks" : {
-        "shop_default" : {
-          "Aliases" : null,
-          "DriverOpts" : null,
-          "EndpointID" : "d601288c08b3ae634941aeee9e7922c90374964c4beece0e8c0af46ac58d1165",
-          "Gateway" : "172.20.0.1",
-          "GlobalIPv6Address" : "",
-          "GlobalIPv6PrefixLen" : 0,
-          "IPAddress" : "172.17.0.6",
-          "IPPrefixLen" : 16,
-          "IPv6Gateway" : "",
-          "MacAddress" : "02:42:ac:11:00:02",
-          "NetworkID" : "22663151aeb3dc4d38e735d9de34a6e3a0c34309c934d63875ae389b5d62064e"
-        }
-      }
-    },
-    "Ports" : [
-
-    ],
-    "State" : "running",
-    "Status" : "Up 2 hours"
-  },
-  {
-    "Command" : "/bin/sh",
     "Created" : 1796287200,
     "HostConfig" : {
       "NetworkMode" : "blog_default"
@@ -327,6 +333,7 @@
     "Labels" : {
       "com.docker.compose.config-hash" : "a205942943ca95f58c16486aa533dc310b7df0e285acee110f3171e233fc9eac",
       "com.docker.compose.container-number" : "1",
+      "com.docker.compose.depends_on" : "",
       "com.docker.compose.oneoff" : "False",
       "com.docker.compose.project" : "blog",
       "com.docker.compose.project.config_files" : "/srv/blog/compose.yaml",
@@ -375,6 +382,7 @@
     "Labels" : {
       "com.docker.compose.config-hash" : "72a47e3fa2e3f0443bbcd68ca7f35f95dad107f91260476a7d05921516aeb616",
       "com.docker.compose.container-number" : "1",
+      "com.docker.compose.depends_on" : "",
       "com.docker.compose.oneoff" : "False",
       "com.docker.compose.project" : "blog",
       "com.docker.compose.project.config_files" : "/srv/blog/compose.yaml",
@@ -432,6 +440,7 @@
     "Labels" : {
       "com.docker.compose.config-hash" : "9d3809081f1a448a710f99a61dccf9fd3335f09886c7beb4ca71763add7aced5",
       "com.docker.compose.container-number" : "1",
+      "com.docker.compose.depends_on" : "",
       "com.docker.compose.oneoff" : "False",
       "com.docker.compose.project" : "blog",
       "com.docker.compose.project.config_files" : "/srv/blog/compose.yaml",
@@ -485,6 +494,7 @@
     "Labels" : {
       "com.docker.compose.config-hash" : "0079cbb228d9f10eb87a542cd1d06568f6358cb03c6457dd3e25a26b7db4f088",
       "com.docker.compose.container-number" : "1",
+      "com.docker.compose.depends_on" : "",
       "com.docker.compose.oneoff" : "False",
       "com.docker.compose.project" : "blog",
       "com.docker.compose.project.config_files" : "/srv/blog/compose.yaml",
@@ -547,6 +557,7 @@
     "Labels" : {
       "com.docker.compose.config-hash" : "47c0938853a5d352ac193e8627f653a745338a5c32ac8b890afe7fa4f5237a93",
       "com.docker.compose.container-number" : "1",
+      "com.docker.compose.depends_on" : "",
       "com.docker.compose.oneoff" : "False",
       "com.docker.compose.project" : "metrics",
       "com.docker.compose.project.config_files" : "/srv/metrics/compose.yaml",
@@ -595,6 +606,7 @@
     "Labels" : {
       "com.docker.compose.config-hash" : "bb816354f030a6dffdae81dc8457dba2080f63ad76a73c4bd10d79341a9e3307",
       "com.docker.compose.container-number" : "1",
+      "com.docker.compose.depends_on" : "",
       "com.docker.compose.oneoff" : "False",
       "com.docker.compose.project" : "metrics",
       "com.docker.compose.project.config_files" : "/srv/metrics/compose.yaml",
@@ -648,6 +660,7 @@
     "Labels" : {
       "com.docker.compose.config-hash" : "dad26815d248fe56f8a9e96d850b433daee8b3be8150e86e1117cde6204f4b40",
       "com.docker.compose.container-number" : "1",
+      "com.docker.compose.depends_on" : "",
       "com.docker.compose.oneoff" : "False",
       "com.docker.compose.project" : "metrics",
       "com.docker.compose.project.config_files" : "/srv/metrics/compose.yaml",
@@ -710,6 +723,7 @@
     "Labels" : {
       "com.docker.compose.config-hash" : "78126965df682119a341f62ab801ae08298d5fe1e38c679d72b831667d247a42",
       "com.docker.compose.container-number" : "1",
+      "com.docker.compose.depends_on" : "",
       "com.docker.compose.oneoff" : "False",
       "com.docker.compose.project" : "metrics",
       "com.docker.compose.project.config_files" : "/srv/metrics/compose.yaml",

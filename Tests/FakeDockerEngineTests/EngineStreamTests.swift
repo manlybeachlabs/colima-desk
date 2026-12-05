@@ -93,6 +93,19 @@ import Testing
         #expect(RawClient.request(e.socket, "HEAD", "/v1.47/containers/\(id)/archive?path=/app").status == 200)
     }
 
+    /// b-rev-2-09: a link is archived as the link, and followed only when the path ends in `/.` (as dockerd does).
+    @Test func archiveOfASymlinkIsTheLinkUnlessThePathEndsInADot() throws {
+        let e = try TestEngine(.compose3)
+        let id = e.world.containers[0].id
+        let link = e.get("/v1.47/containers/\(id)/archive?path=/bin")
+        let stat = Data(base64Encoded: link.headers["x-docker-container-path-stat"] ?? "").flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        #expect(stat?["linkTarget"] as? String == "usr/bin")
+        #expect(tarNames(link.body) == ["bin"])
+        #expect(link.body.count > 512 && link.body[156] == UInt8(ascii: "2"))
+        let followed = e.get("/v1.47/containers/\(id)/archive?path=/bin/.")
+        #expect(tarNames(followed.body).contains("bin/env"))
+    }
+
     func tarNames(_ data: Data) -> [String] {
         var names: [String] = []
         var i = data.startIndex
