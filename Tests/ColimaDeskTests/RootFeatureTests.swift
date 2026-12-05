@@ -131,4 +131,22 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
         #expect(SettingsCommands.commands.allSatisfy { keyed.contains($0.id) })
         #expect(RootCommands.keyed(on: .containers).isDisjoint(with: SettingsCommands.commands.map(\.id)))
     }
+
+    /// L-25: the live backend is told when the main window starts or stops being seen (shown, closed, hidden, in the Dock).
+    @Test func CASE_ROOT_08_windowVisibilityDrivesLiveViewer() async {
+        let calls = LockIsolated<[String]>([])
+        let store = makeStore { $0.liveViewer = LiveViewerClient(begin: { calls.withValue { $0.append("begin") } }, end: { calls.withValue { $0.append("end") } }) }
+        await store.send(.windowAppeared)
+        await store.send(.windowVisibilityChanged(false)) { $0.windowHidden = true }
+        await store.send(.windowVisibilityChanged(false))
+        await store.send(.windowVisibilityChanged(true)) { $0.windowHidden = false }
+        await store.send(.windowDisappeared)
+        // Hidden while no window is open: nothing to tell; showing the app again without a window: still nobody looks.
+        await store.send(.windowVisibilityChanged(false))
+        await store.send(.windowVisibilityChanged(true))
+        await store.send(.windowAppeared)
+        await store.skipReceivedActions(strict: false)
+        await store.finish()
+        #expect(calls.value == ["begin", "end", "begin", "end", "begin"])
+    }
 }

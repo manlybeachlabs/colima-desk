@@ -44,6 +44,15 @@ struct RootView: View {
             store.send(.windowAppeared)
         }
         .onDisappear { store.send(.windowDisappeared) }
+        // Hidden or in the Dock, the window shows nothing: the backend polls slowly until it shows again.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didHideNotification)) { _ in store.send(.windowVisibilityChanged(false)) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didUnhideNotification)) { _ in store.send(.windowVisibilityChanged(true)) }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { note in
+            if RootWindows.isMain(note.object) { store.send(.windowVisibilityChanged(false)) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { note in
+            if RootWindows.isMain(note.object) { store.send(.windowVisibilityChanged(true)) }
+        }
         .onChange(of: store.openWindowRequests) { RootWindows.front(openWindow) }
         .onChange(of: store.terminateRequested) { _, quit in if quit { NSApplication.shared.terminate(nil) } }
     }
@@ -89,6 +98,11 @@ enum RootAppearance {
 
 @MainActor
 enum RootWindows {
+    /// The object of a window notification is the main window.
+    static func isMain(_ object: Any?) -> Bool {
+        (object as? NSWindow)?.identifier?.rawValue.hasPrefix("main") == true
+    }
+
     /// Fronts the main window when it exists, else opens it; then brings the app forward.
     static func front(_ openWindow: OpenWindowAction) {
         if let window = NSApplication.shared.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }), window.isVisible {
@@ -105,12 +119,14 @@ enum RootWindows {
 @main
 struct ColimaDeskApp: App {
     static let options = LaunchOptions.parse(Array(CommandLine.arguments.dropFirst()))
-    static let clients = RootClients.make(options)
+    static let made = RootClients.make(options)
+    static var clients: DeskClients { made.clients }
 
     @State private var store = Store(initialState: RootFeature.State(firstRunMode: ColimaDeskApp.options.firstRunMode)) {
         RootFeature()
     } withDependencies: {
         ColimaDeskApp.clients.install(into: &$0)
+        $0.liveViewer = ColimaDeskApp.made.liveViewer
     }
 
     var body: some Scene {

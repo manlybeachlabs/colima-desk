@@ -13,3 +13,4 @@ Test names start with the case id (`CASE_ROOT_<nn>_`). The root composes the she
 | CASE-ROOT-05 | menubar-S19 | The window count drives the Dock policy | P1 | `CASE_ROOT_05_windowCountDockPolicy` |
 | CASE-ROOT-06 | settings-S10 | A saved Settings change reaches the shell (default machine, refresh) | P1 | `CASE_ROOT_06_settingsReachShell` |
 | CASE-ROOT-07 | settings-S16 | Pane shortcuts dispatch to the Settings page | P2 | `CASE_SET_16_rootDispatchesPaneShortcuts` |
+| CASE-ROOT-08 | menubar-S19 | The live backend polls fast only while the main window is seen (shown, closed, hidden, in the Dock) | P1 | `CASE_ROOT_08_windowVisibilityDrivesLiveViewer` |

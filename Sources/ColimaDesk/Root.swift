@@ -92,26 +92,25 @@ struct LaunchOptions: Equatable, Sendable {
 // MARK: - Clients
 
 enum RootClients {
-    /// Every client for the chosen backend.
-    static func make(_ options: LaunchOptions) -> DeskClients {
+    /// Every client for the chosen backend, and the live viewer the main window reports to.
+    static func make(_ options: LaunchOptions) -> (clients: DeskClients, liveViewer: LiveViewerClient) {
         switch options.backend {
         case .fake:
             let world = World(scenario: options.scenario, delay: .milliseconds(options.fakeDelayMilliseconds), currentDockerContext: options.dockerContext)
             world.installAsPreview()
-            return world.clients
+            return (world.clients, .none)
         case .live:
             let backend = Backend.live()
             startLive(backend)
-            return backend.clients
+            return (backend.clients, LiveViewerClient(begin: { await backend.beginLive("window") }, end: { await backend.endLive("window") }))
         }
     }
 
-    /// The live backend polls and follows Docker events while the app runs (the window counts as a viewer), and stops every
-    /// port forward when the app quits (kubectl would outlive it).
+    /// The live backend polls and follows Docker events while the app runs (fast while the main window shows: `LiveViewerClient`), and
+    /// stops every port forward when the app quits (kubectl would outlive it).
     private static func startLive(_ backend: Backend) {
         Task {
             await backend.startPolling()
-            await backend.beginLive("window")
         }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
             let done = DispatchSemaphore(value: 0)

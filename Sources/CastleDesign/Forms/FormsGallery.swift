@@ -2,12 +2,6 @@ import SwiftUI
 
 // Gallery pictures for the form rows, dialogs, screens and windows. Registered in `DesignGallery.surfaces`.
 
-private struct FormsPanel<Content: View>: View {
-    let content: Content
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
-    var body: some View { content.padding(CastleSpace.l).frame(maxWidth: .infinity, alignment: .leading).background { CardBackground() } }
-}
-
 struct GalleryFormRows: View {
     @State private var name = "dev"
     @State private var empty = ""

@@ -43,6 +43,10 @@ struct RootFeature {
         var editSheetKubernetesOn = false
         /// Open windows of the app (the Dock icon shows only while one is open).
         var windowCount = 0
+        /// The main window is hidden (the app hidden, or the window in the Dock).
+        var windowHidden = false
+        /// Someone can see the window: the live backend polls fast and follows events only then (`LiveViewerClient`).
+        var isViewing: Bool { windowCount > 0 && !windowHidden }
         /// Bumped when the menu bar asks for the main window; the views open or front it.
         var openWindowRequests = 0
         /// Set when the app should end now (after the machines were stopped, when that was asked).
@@ -68,6 +72,8 @@ struct RootFeature {
         case menuCommand(String)
         case windowAppeared
         case windowDisappeared
+        /// The app was hidden or shown again, or the main window went to the Dock or came back.
+        case windowVisibilityChanged(Bool)
         case readyToTerminate
         case shell(ShellFeature.Action)
         case containers(ContainersFeature.Action)
@@ -85,6 +91,7 @@ struct RootFeature {
 
     @Dependency(\.settingsClient) var settingsClient
     @Dependency(\.machinesClient) var machinesClient
+    @Dependency(\.liveViewer) var liveViewer
 
     var body: some ReducerOf<Self> {
         Scope(state: \.shell, action: \.shell) { ShellFeature() }
@@ -157,12 +164,20 @@ struct RootFeature {
                 return .send(next)
 
             case .windowAppeared:
+                let was = state.isViewing
                 state.windowCount += 1
-                return .send(.menuBar(.windowCountChanged(state.windowCount)))
+                return .merge(.send(.menuBar(.windowCountChanged(state.windowCount))), viewing(was, state))
 
             case .windowDisappeared:
+                let was = state.isViewing
                 state.windowCount = max(0, state.windowCount - 1)
-                return .send(.menuBar(.windowCountChanged(state.windowCount)))
+                if state.windowCount == 0 { state.windowHidden = false }
+                return .merge(.send(.menuBar(.windowCountChanged(state.windowCount))), viewing(was, state))
+
+            case let .windowVisibilityChanged(visible):
+                let was = state.isViewing
+                state.windowHidden = !visible
+                return viewing(was, state)
 
             case .menuBar(.quitTapped):
                 // The quit question shows in the main window: bring it forward (the menu bar item may be all the person sees).
@@ -192,6 +207,13 @@ struct RootFeature {
                 return .none
             }
         }
+    }
+
+    /// Tells the live backend when the window starts or stops being seen.
+    private func viewing(_ was: Bool, _ state: State) -> Effect<Action> {
+        guard was != state.isViewing else { return .none }
+        let liveViewer = liveViewer, now = state.isViewing
+        return .run { _ in if now { await liveViewer.begin() } else { await liveViewer.end() } }
     }
 
     /// The page part of a request is the shell's; the root hands the selection part to the page.
