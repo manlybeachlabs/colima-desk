@@ -140,6 +140,7 @@ extension MachinesClient {
             config: { try await world.machineConfig($0) },
             start: { try await world.startMachine($0) },
             stop: { try await world.stopMachine($0) },
+            forceStop: { try await world.stopMachine($0) },
             restart: { try await world.restartMachine($0) },
             create: { try await world.createMachine($0) },
             edit: { try await world.editMachine($0) },

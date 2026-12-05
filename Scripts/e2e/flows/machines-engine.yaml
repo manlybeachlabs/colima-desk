@@ -20,17 +20,54 @@ steps:
     expect_json: {"data.action": stopped}
   - run: [--json, machines, create, scratch, --cpus, "2", --memory, "2", --disk, "20"]
     expect_json: {"data.action": created}
+    expect_file_lacks: {"$DOCKER_CONFIG/config.json": colima-scratch}
   - run: [--json, machines, status, scratch, --config]
     expect_json: {"data.machine.name": scratch, "data.config.cpus": 2}
   - run: [--json, machines, edit, scratch, --cpus, "3"]
     expect_json: {"data.action": edited}
+    expect_file_lacks: {"$DOCKER_CONFIG/config.json": colima-scratch}
   - run: [--json, machines, status, scratch, --config]
-    expect_json: {"data.config.cpus": 3}
+    expect_json: {"data.config.cpus": 3, "data.machine.status": running}
+  # Colima cannot change these on an existing machine: refused, not "Edited" (b-rev-1-03)
+  - run: [--json, machines, edit, scratch, --runtime, containerd]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": invalid-input}
+  # usage reads the data disk (S16) and a stopped machine says so (S17)
+  - run: [--json, machines, usage, default]
+    expect_json: {"ok": true}
+  - run: [--json, machines, usage, work]
+    expect_exit: 1
+    expect_json: {"error.code": machine-not-running}
+  # force stop (S09)
+  - run: [--json, machines, start, work]
+    expect_json: {"data.action": started}
+  - run: [--json, machines, stop, work, --force]
+    expect_json: {"data.action": stopped}
+  # Colima's alias names are refused (b-rev-1-02)
+  - run: [--json, machines, create, colima, --cpus, "1", --memory, "1", --disk, "10"]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": invalid-input}
+  # a failing colima command explains itself
+  - run: [--json, machines, create, broken, --cpus, "1", --memory, "1", --disk, "10"]
+    env: {FAKE_COLIMA_FAIL: "start:boom"}
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": command-failed}
+    expect_stdout_contains: boom
   - run: [--json, machines, delete, scratch]
     expect_exit: 1
     expect_json: {"ok": false, "error.code": invalid-input}
+  # delete keeping the data, then create the same name again
+  - run: [--json, machines, delete, scratch, --force]
+    expect_json: {"data.action": deleted}
+  - run: [--json, machines, create, scratch, --cpus, "2", --memory, "2", --disk, "20"]
+    expect_json: {"data.action": created}
   - run: [--json, machines, delete, scratch, --force, --data]
     expect_json: {"data.action": deleted}
+  # text mode shows Colima's progress lines on stderr (S08)
+  - run: [machines, create, viewer, --cpus, "1", --memory, "1", --disk, "10"]
+    expect_stderr_contains: [starting]
+    expect_stdout_contains: [Created viewer]
+  - run: [machines, delete, viewer, --force, --data]
   - run: [--json, machines, status, scratch]
     expect_exit: 1
     expect_json: {"error.code": machine-not-found}

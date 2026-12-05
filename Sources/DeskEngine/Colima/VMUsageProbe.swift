@@ -6,12 +6,12 @@ import Foundation
 public enum VMUsageProbe {
     static let separator = "@@"
 
-    /// The shell script run in the VM (`/proc` and POSIX `df` print stable formats).
+    /// The shell script run in the VM (`/proc` and POSIX `df` print stable formats). Disk: the data disk under `/var/lib/docker` (the machine's disk setting); the root disk is the fallback.
     public static let script = [
         "cat /proc/loadavg", "echo \(separator)",
         "nproc", "echo \(separator)",
         "cat /proc/meminfo", "echo \(separator)",
-        "df -P -B1 /", "echo \(separator)",
+        "df -P -B1 /var/lib/docker 2>/dev/null || df -P -B1 /", "echo \(separator)",
         "cat /proc/uptime",
     ].joined(separator: "; ")
 

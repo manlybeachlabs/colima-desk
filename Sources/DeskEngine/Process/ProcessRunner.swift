@@ -46,10 +46,24 @@ public enum ProcessRunnerError: Error, Hashable, Sendable {
 public struct FoundationProcessRunner: ProcessRunning {
     /// How long to wait for pipe EOF after exit. Daemonized grandchildren may keep the pipe open.
     let eofGracePeriod: Duration
+    /// How long a process may take to obey SIGTERM (timeout or cancel) before it gets SIGKILL.
+    let killGracePeriod: Duration
 
     /// Creates a runner.
-    public init(eofGracePeriod: Duration = .seconds(2)) {
+    public init(eofGracePeriod: Duration = .seconds(2), killGracePeriod: Duration = .seconds(3)) {
         self.eofGracePeriod = eofGracePeriod
+        self.killGracePeriod = killGracePeriod
+    }
+
+    /// SIGTERM now, SIGKILL after the grace period when the process is still alive (it may trap TERM).
+    private static func terminate(_ process: Process, grace: Duration) {
+        guard process.isRunning else { return }
+        process.terminate()
+        let pid = process.processIdentifier
+        Task.detached {
+            try? await Task.sleep(for: grace)
+            if process.isRunning { kill(pid, SIGKILL) }
+        }
     }
 
     public func run(
@@ -70,6 +84,7 @@ public struct FoundationProcessRunner: ProcessRunning {
         process.standardError = stderrPipe
 
         let collector = OutputCollector(onStderrLine: onStderrLine)
+        let grace = killGracePeriod
 
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<ProcessResult, Error>) in
@@ -118,21 +133,23 @@ public struct FoundationProcessRunner: ProcessRunning {
                 try? stderrPipe.fileHandleForWriting.close()
 
                 if let timeout {
+                    // Wakes once a second until the process exits or the limit passes (a cancelled Task here upset Foundation's process monitor).
                     Task.detached {
-                        try? await Task.sleep(for: timeout)
-                        if process.isRunning {
-                            collector.markTimedOut()
-                            process.terminate()
+                        let clock = ContinuousClock()
+                        let deadline = clock.now + timeout
+                        while process.isRunning, clock.now < deadline {
+                            try? await Task.sleep(for: min(.seconds(1), deadline - clock.now))
                         }
+                        guard process.isRunning else { return }
+                        collector.markTimedOut()
+                        Self.terminate(process, grace: grace)
                     }
                 }
-                if collector.isCancelled, process.isRunning {
-                    process.terminate()
-                }
+                if collector.isCancelled { Self.terminate(process, grace: grace) }
             }
         } onCancel: {
             collector.markCancelled()
-            if process.isRunning { process.terminate() }
+            Self.terminate(process, grace: grace)
         }
     }
 }

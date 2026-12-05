@@ -14,7 +14,7 @@ import Testing
         let rows = Self.lines(r.out)
         #expect(rows.count == 2)
         #expect(rows[0]["name"] as? String == "default" && rows[1]["name"] as? String == "work")
-        #expect(Set(rows[0].keys) == ["name", "status", "arch", "cpus", "memory", "disk", "runtime"])
+        #expect(Set(rows[0].keys) == ["name", "status", "arch", "cpus", "memory", "disk", "runtime", "address"])
         #expect(rows[1]["status"] as? String == "Stopped" && rows[1]["cpus"] as? Int == 2 && rows[1]["memory"] as? Int == 4_294_967_296 && rows[1]["disk"] as? Int == 64_424_509_440)
         #expect(r.out.hasPrefix("{\"name\":\"default\",\"status\":\"Running\",\"arch\":\"aarch64\""))
         let table = env.colima("list")
@@ -39,7 +39,36 @@ import Testing
         #expect(j["driver"] as? String == "macOS Virtualization.Framework" && j["mount_type"] as? String == "virtiofs")
         let stopped = FakeEnv(scenario: "all-stopped"); defer { stopped.cleanup() }
         let s = stopped.colima("status", "-p", "work", "--json")
-        #expect(s.code == 1 && s.err.contains("level=fatal msg=\"colima is not running\"") && s.out.isEmpty)
+        #expect(s.code == 1 && s.err.contains("level=fatal msg=\"colima [profile=work] is not running\"") && s.out.isEmpty)
+    }
+
+    /// Colima 0.10.3 keeps these fields of an existing machine, warns, and exits 0; a disk cannot shrink (b-rev-1-03).
+    @Test func editKeepsFieldsColimaCannotChange() {
+        let env = FakeEnv(scenario: "all-stopped"); defer { env.cleanup() }
+        let r = env.colima("start", "-p", "work", "--vm-type", "qemu", "--runtime", "containerd", "--arch", "x86_64", "--mount-type", "9p",
+                           "--disk", "10", "--activate=false")
+        #expect(r.code == 0)
+        for flag in ["vm-type", "runtime", "arch", "mount-type"] { #expect(r.err.contains("'\(flag)' cannot be updated after initial setup, discarded")) }
+        #expect(r.err.contains("disk size cannot be reduced, ignoring..."))
+        let yaml = (try? String(contentsOfFile: env.dir + "/colima/work/colima.yaml", encoding: .utf8)) ?? ""
+        #expect(!yaml.contains("qemu") && !yaml.contains("containerd") && !yaml.contains("x86_64"))
+    }
+
+    /// `--mount none`, `--dns=` and `--env=` clear a list; the real ssh error says `not running`, status says `is not running`;
+    /// the usage probe finds the data disk on /var/lib/docker; list --json carries the address (b-rev-1-04, 06, 07, 17).
+    @Test func clearedListsSshTextDataDiskAndAddress() {
+        let env = FakeEnv(scenario: "busy-20"); defer { env.cleanup() }
+        let ssh = env.colima("ssh", "-p", "work", "--", "true")
+        #expect(ssh.code == 1 && ssh.err.contains("colima [profile=work] not running") && !ssh.err.contains("is not running"))
+        let probe = env.colima("ssh", "-p", "default", "--", "sh", "-c", "df -P -B1 /var/lib/docker 2>/dev/null || df -P -B1 /")
+        #expect(probe.code == 0 && probe.out.contains("/var/lib/docker") && !probe.out.contains(" /\n"))
+        let rows = Self.lines(env.colima("list", "--json").out)
+        #expect(rows[0]["address"] as? String != nil)
+        #expect(env.colima("start", "-p", "work", "--mount", "/tmp/a", "--dns", "1.1.1.1", "--activate=false").code == 0)
+        #expect(env.colima("stop", "-p", "work").code == 0)
+        #expect(env.colima("start", "-p", "work", "--mount", "none", "--dns=", "--env=", "--activate=false").code == 0)
+        let yaml = (try? String(contentsOfFile: env.dir + "/colima/work/colima.yaml", encoding: .utf8)) ?? ""
+        #expect(!yaml.contains("/tmp/a") && !yaml.contains("1.1.1.1"))
     }
 
     @Test func startPrintsLogfmtProgressAndLaunchesTheEngine() {

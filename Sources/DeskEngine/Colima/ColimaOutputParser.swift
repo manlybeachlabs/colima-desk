@@ -103,9 +103,10 @@ public enum ColimaOutputParser {
         return nil
     }
 
-    /// Whether `colima status` stderr says the profile is not running (a state, not an error).
+    /// Whether `colima status` or `colima ssh` stderr says the profile is not running (a state, not an error).
+    /// Status prints `colima [profile=x] is not running`, ssh prints `colima [profile=x] not running`.
     public static func isNotRunning(stderr: String) -> Bool {
-        stderr.contains("is not running")
+        stderr.contains("not running")
     }
 
     /// `colima version 0.10.3` → `0.10.3`.

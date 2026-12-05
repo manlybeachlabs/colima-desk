@@ -7,6 +7,6 @@ MemFree:         1000000 kB
 MemAvailable:    6000000 kB
 @@
 Filesystem      1-blocks       Used  Available Capacity Mounted on
-/dev/vda1    100000000000 25000000000 70000000000      27% /
+/dev/vdb1    100000000000 25000000000 70000000000      27% /var/lib/docker
 @@
 3600.55 7000.10
