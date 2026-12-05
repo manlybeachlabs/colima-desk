@@ -13,7 +13,7 @@ import Testing
         #expect(PrivateRun.isPrivate(["COLIMA_HOME": "/tmp/dk-x/colima"]))
         #expect(PrivateRun.isPrivate(["HOME": "/tmp/dk-abc"]))
         #expect(PrivateRun.isPrivate(["DESK_SETTINGS_SUITE": "cx.castle.colima-desk.test-x"]))
-        #expect(!PrivateRun.isPrivate(["HOME": "/Users/someone", "COLIMA_HOME": "/Users/someone/.colima"]))
+        #expect(!PrivateRun.isPrivate(["HOME": "/Users/<name>", "COLIMA_HOME": "/Users/<name>/.colima"]))
     }
 
     @Test func CASE_SYSTEM_02_privateRunNeverUsesTheRealSuiteOrSystemLoginItem() async {
@@ -21,8 +21,8 @@ import Testing
             #expect(PrivateRun.settingsSuite(variables) != SettingsStore.suiteName)
             #expect(PrivateRun.loginItem(variables, home: "/tmp/dk-x") is RecordingLoginItem)
         }
-        #expect(PrivateRun.settingsSuite(["HOME": "/Users/someone"]) == SettingsStore.suiteName)
-        #expect(PrivateRun.loginItem(["HOME": "/Users/someone"], home: "/Users/someone") is SMAppServiceLoginItem)
+        #expect(PrivateRun.settingsSuite(["HOME": "/Users/<name>"]) == SettingsStore.suiteName)
+        #expect(PrivateRun.loginItem(["HOME": "/Users/<name>"], home: "/Users/<name>") is SMAppServiceLoginItem)
         #expect(PrivateRun.settingsSuite(["DESK_SETTINGS_SUITE": "cx.castle.colima-desk.test-q"]) == "cx.castle.colima-desk.test-q")
     }
 
