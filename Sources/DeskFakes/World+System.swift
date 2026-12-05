@@ -53,7 +53,8 @@ extension ContextClient {
 }
 
 extension World {
-    func setLoginItem(_ on: Bool) { loginItem = on }
+    func loginItemState() throws -> Bool { try check(); return loginItem }
+    func setLoginItem(_ on: Bool) throws { try check(); loginItem = on }
 }
 
 extension SettingsClient {
@@ -61,8 +62,8 @@ extension SettingsClient {
         SettingsClient(
             load: { try await world.loadSettings() },
             save: { try await world.saveSettings($0) },
-            launchAtLogin: { await world.loginItem },
-            setLaunchAtLogin: { on in await world.setLoginItem(on) }
+            launchAtLogin: { try await world.loginItemState() },
+            setLaunchAtLogin: { on in try await world.setLoginItem(on) }
         )
     }
 }
