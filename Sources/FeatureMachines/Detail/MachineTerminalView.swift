@@ -17,6 +17,7 @@ struct MachineTerminalView: View {
                 NoticeBox(tint: .orange) {
                     HStack {
                         Text("\(store.machine.name) is not running. Start it to open a terminal.").font(.castle(.body))
+                            .accessibilityIdentifier("machines-terminal-notrunning")
                         Spacer()
                         Button { page.send(.lifecycle(.start, store.machine.name)) } label: { IconLabel("Start", symbol: "play.fill") }
                             .buttonStyle(.castle(.secondary, size: .small))
@@ -24,7 +25,6 @@ struct MachineTerminalView: View {
                             .accessibilityIdentifier("machines-terminal-start")
                     }
                 }
-                .accessibilityIdentifier("machines-terminal-notrunning")
             } else if let picture = store.picture {
                 let model = pictureModel(picture, title: store.machine.name)
                 TerminalPaneView(model: model, staticLines: picture.lines)

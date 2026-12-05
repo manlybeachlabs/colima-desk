@@ -1,4 +1,4 @@
-# The Machines page on busy-20: select, start and stop, terminal, delete dialog, new machine sheet.
+# The Machines page on busy-20: select, stopped-terminal notice, delete (cancel and confirm), stop and start, terminal, new machine sheet.
 name: machines
 scenario: busy-20
 steps:
@@ -9,35 +9,37 @@ steps:
   - press: machines-row-work
   - expect: machines-detail
   - expect: machines-info
-  - press: machines-start
-  - expect: machines-stop
-  - press: machines-stop
-  - expect: machines-start
-  - press: machines-row-default
-  - expect: machines-detail-name
-  - expect: machines-info-state
-  - expect: machines-copy-socket
-  - press: machines-tab-terminal
-  - expect: machines-terminal
-  - expect: terminal-font-bigger
-  - press: machines-tab-info
-  - expect: machines-info-state
   # A stopped machine shows the notice with Start instead of a terminal.
-  - press: machines-row-work
+  - expect: machines-start
   - press: machines-tab-terminal
   - expect: machines-terminal-notrunning
   - expect: machines-terminal-start
   - press: machines-tab-info
+  # Delete asks first: Cancel keeps the row, Delete removes it.
   - press: machines-delete
   - expect: machines-delete-dialog
   - press: machines-delete-dialog-cancel
   - expect_absent: machines-delete-dialog
   - expect: machines-row-work
-  # Delete is confirmed: the row goes.
   - press: machines-delete
   - expect: machines-delete-dialog
   - press: machines-delete-dialog-confirm
   - expect_absent: machines-row-work
+  - press: machines-row-default
+  - expect: machines-detail-name
+  - expect: machines-info-state
+  - expect: machines-copy-socket
+  - press: machines-stop
+  - expect: machines-start
+  - wait: 4
+  - press: machines-start
+  - wait: 4
+  - expect: machines-stop
+  - press: machines-tab-terminal
+  - expect: machines-terminal
+  - expect: terminal-font-bigger
+  - press: machines-tab-info
+  - expect: machines-info-state
   - press: machines-new
   - expect: machines-sheet
   - press: machines-sheet-cancel
