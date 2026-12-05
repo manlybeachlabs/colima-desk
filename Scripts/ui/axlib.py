@@ -62,7 +62,7 @@ def _scalar(text):
         out = {}
         for part in _split_top(text[1:-1]):
             key, _, value = part.partition(":")
-            out[key.strip()] = _scalar(value)
+            out[str(_scalar(key))] = _scalar(value)
         return out
     if text.startswith("[") and text.endswith("]"):
         return [_scalar(part) for part in _split_top(text[1:-1])]
@@ -113,6 +113,9 @@ def parse_flow(text):
         if in_steps and line.lstrip().startswith("- "):
             verb, _, value = line.lstrip()[2:].partition(":")
             steps.append({verb.strip(): _scalar(value) if value.strip() else True})
+        elif in_steps and steps and line.startswith("    "):   # more keys of the same step (the cdesk flows)
+            key, _, value = line.strip().partition(":")
+            steps[-1][key.strip()] = _scalar(value)
         elif not line.startswith(" "):
             key, _, value = line.partition(":")
             flow[key.strip()] = _scalar(value)

@@ -1,0 +1,4 @@
+name: bad-path
+steps:
+  - run: [list, --json]
+    expect_json: {"[5].name": default}

@@ -1,0 +1,4 @@
+name: bad-json
+steps:
+  - run: [list, --json]
+    expect_json: {"[0].name": wrong}
