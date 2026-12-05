@@ -1,4 +1,6 @@
 # The menu bar launcher page (a drawn copy of the menu) on the fake world: press through the main actions.
+# Quit is asked first, while a machine runs (with none running Quit ends the app at once, without the question).
+# "N more in Colima Desk…" shows only past the row limit; busy-20 has fewer machines, so the flow does not press it.
 name: menubar
 scenario: busy-20
 app_args: ["--menu-bar-panel"]
@@ -6,13 +8,12 @@ steps:
   - expect: menubar-icon
   - expect: menubar-machine-default
   - expect: menubar-machine-work
-  - press: menubar-machine-work
-  - wait: 1
-  - press: menubar-machine-default
-  - press: menubar-more
-  - press: menubar-settings
-  - press: menubar-open
   - press: menubar-quit
   - expect: menubar-quit-question
   - press: menubar-quit-question-cancel
   - expect_absent: menubar-quit-question
+  - press: menubar-machine-work
+  - wait: 1
+  - press: menubar-machine-default
+  - press: menubar-settings
+  - press: menubar-open

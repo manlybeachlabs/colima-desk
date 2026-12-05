@@ -17,7 +17,7 @@ steps:
   - press: volumes-detail-close
   - press: volumes-new
   - expect: volumes-new-sheet
-  - set: {id: volumes-new-name, value: cache-data}
+  - set: {id: volumes-new-name-field, value: cache-data}
   - press: volumes-new-create
   - expect: volumes-row-cache-data
   - press: volumes-delete-cache-data
