@@ -13,7 +13,7 @@ extension SettingsClient {
                 let system = try await backend.systemPort()
                 guard settings.refreshSeconds >= 1 else { throw DeskError(.invalidInput, "Refresh every 1 second or more") }
                 try await deskErrors { try await system.saveSettings(settings) }
-                await backend.wake()
+                await backend.setRefresh(seconds: settings.refreshSeconds)
             },
             launchAtLogin: {
                 let system = try await backend.systemPort()

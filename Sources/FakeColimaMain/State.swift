@@ -258,6 +258,12 @@ func stopDaemon(_ profile: String) {
 func reconcile() {
     let s = withStateLock { loadState() }
     for m in s.machines where m.status == "Running" && !daemonAlive(m.name) { startDaemon(m) }
+    // Real Colima writes the machine's Docker context when it starts; a seeded running machine gets it too (never made current).
+    if let cfg = dockerConfigDir() {
+        for m in s.machines where m.status == "Running" && !FileManager.default.fileExists(atPath: contextDir(cfg, contextName(m.name)) + "/meta.json") {
+            writeContext(m.name, activate: false)
+        }
+    }
     if s.machines.contains(where: \.kubernetes), let k = kubeconfigPath(), !FileManager.default.fileExists(atPath: k) { writeKubeconfig(current: nil) }
 }
 

@@ -19,9 +19,9 @@ Test names start with the case id (`context_settings_engine_S01_...`). Golden fi
 | context-settings-engine-S13 | Settings round trip, separate suites | P0 | `SystemSettingsTests.context_settings_engine_S13_roundTrip` |
 | context-settings-engine-S14 | Launch at login state | P0 | `SystemSettingsTests.context_settings_engine_S14_loginState` |
 | context-settings-engine-S15 | Launch at login switch | P0 | `SystemSettingsTests.context_settings_engine_S15_loginSwitch` |
-| context-settings-engine-S16 | Host resources | P1 | `SystemHostTests.context_settings_engine_S16_hostResources` |
-| context-settings-engine-S17 | Colima path order | P0 | `SystemHostTests.context_settings_engine_S17_colimaPathOrder` |
-| context-settings-engine-S18 | cdesk context show (names: `SystemHostTests.context_settings_engine_S18_machineContextNames`; the output in the CLI flow) | P0 | `SystemHostTests.context_settings_engine_S18_machineContextNames` |
-| context-settings-engine-S19 | cdesk context use (CLI flow step) | P0 | `context-settings-engine.yaml` |
+| context-settings-engine-S16 | Host resources | P1 | `SystemSettingsTests.context_settings_engine_S16_hostResources` |
+| context-settings-engine-S17 | Colima path order | P0 | `SystemSettingsTests.context_settings_engine_S17_colimaPathOrder` |
+| context-settings-engine-S18 | cdesk context show (names: `SystemSettingsTests.context_settings_engine_S18_machineContextNames`; the output in the CLI flow) | P0 | `SystemSettingsTests.context_settings_engine_S18_machineContextNames` |
+| context-settings-engine-S19 | cdesk context use (CLI flow step) | P0 | `ContextCommandTests.context_settings_engine_S19_useChecksMachine`, `context-settings-engine.yaml` |
 
 The CLI flow `Scripts/e2e/flows/context-settings-engine.yaml` walks S18 and S19 through `cdesk --json`.

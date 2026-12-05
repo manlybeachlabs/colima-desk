@@ -49,6 +49,19 @@ import Testing
         #expect(none.locateColima(override: nil) == nil)
     }
 
+    @Test func CASE_COLIMA_04_pinnedEnvironmentNeverTriesDefaultFolders() {
+        let present: Set<String> = ["/opt/homebrew/bin/colima", "/usr/local/bin/colima"]
+        // COLIMA_PATH set (even to a missing file) or DESK_NO_DEFAULT_COLIMA=1: only the pinned path and PATH are tried.
+        let pinned = ExecutableLocator(pathVariable: "/usr/bin", homeDirectory: "/home/me", useDefaultFolders: false, isExecutable: { present.contains($0) })
+        #expect(pinned.locateColima(override: nil) == nil)
+        #expect(pinned.locateColima(override: "/missing/colima") == nil)
+        #expect(ColimaPathLocator.noDefaultColima(["COLIMA_PATH": "/missing/colima"]))
+        #expect(ColimaPathLocator.noDefaultColima(["DESK_NO_DEFAULT_COLIMA": "1"]))
+        #expect(!ColimaPathLocator.noDefaultColima(["PATH": "/usr/bin"]))
+        let system = ColimaPathLocator(environment: HostEnvironment(variables: ["PATH": "/usr/bin", "COLIMA_PATH": "/missing/colima"], home: "/home/me"), isExecutable: { present.contains($0) })
+        #expect(system.findColima(chosen: nil) == nil)
+    }
+
     @Test func CASE_COLIMA_05_statusRunning() async throws {
         let runner = ColimaScriptedRunner(reply: Self.runningList)
         let machine = try await ColimaCLI.scripted(runner).status("default")
@@ -77,7 +90,7 @@ import Testing
         let runner = ColimaScriptedRunner { _ in (0, "", colimaGolden("start.stderr")) }
         let lines = Lines()
         try await ColimaCLI.scripted(runner).start("work") { lines.add($0) }
-        #expect(runner.recorded == [["start", "--profile", "work"]])
+        #expect(runner.recorded == [["start", "--profile", "work", "--activate=false"]])
         #expect(lines.all == ["starting colima [profile=work]", "starting ...", "done"])
     }
 
@@ -92,7 +105,8 @@ import Testing
     @Test func CASE_COLIMA_10_restart() async throws {
         let runner = ColimaScriptedRunner { _ in nil }
         try await ColimaCLI.scripted(runner).restart("default") { _ in }
-        #expect(runner.recorded == [["restart", "--profile", "default"]])
+        // Never `colima restart` (it would switch the context, D-018): stop, then start without activating.
+        #expect(runner.recorded == [["stop", "--profile", "default"], ["start", "--profile", "default", "--activate=false"]])
     }
 
     @Test func CASE_COLIMA_11_createFlags() async throws {

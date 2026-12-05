@@ -52,6 +52,16 @@ status=$?
 set -e
 grep -E "error:|✘|failed|Test run with|Executed [0-9]+ tests?, with" .build/gate-test.log | tail -30 || true
 [[ $status -eq 0 ]] || { echo "GATE FAILED: swift test exited $status (log: .build/gate-test.log)"; exit 1; }
+echo "[${SECONDS}s] == env-gated tests inside a private fake env (they read as skipped without one)"
+gate_env="gate-int-$$"
+set +e
+( eval "$(bash Scripts/fake/env.sh "$gate_env" busy-20)" && nice -n 10 swift test --scratch-path .build -j 4 --filter "CASE_BKD_22|S03_integration" 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g' > .build/gate-int.log; exit "${PIPESTATUS[0]}" )
+status=$?
+set -e
+bash Scripts/fake/down.sh "$gate_env" > /dev/null
+grep -E "error:|✘|skipped|Test run with" .build/gate-int.log | tail -8 || true
+[[ $status -eq 0 ]] || { echo "GATE FAILED: env-gated tests (log: .build/gate-int.log)"; exit 1; }
+grep -q "skipped" .build/gate-int.log && { echo "GATE FAILED: an env-gated test was skipped inside the fake env"; exit 1; }
 echo "[${SECONDS}s] == renderer planted-defect proof (Scripts/render/tests)"
 python3 -I Scripts/render/tests/test_render.py > .build/runner-test.log 2>&1 || { tail -20 .build/runner-test.log; echo "GATE FAILED: renderer proof"; exit 1; }
 stages="build, tests"

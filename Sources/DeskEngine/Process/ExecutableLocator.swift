@@ -18,6 +18,8 @@ public struct ExecutableLocator: Sendable {
     private let pathVariable: String
     private let homeDirectory: String
     private let isExecutable: @Sendable (String) -> Bool
+    /// false: only PATH is searched (no Homebrew/system fallbacks), so a test run never reaches a real tool.
+    private let useDefaultFolders: Bool
 
     /// Creates a locator.
     ///
@@ -28,8 +30,10 @@ public struct ExecutableLocator: Sendable {
     public init(
         pathVariable: String,
         homeDirectory: String = NSHomeDirectory(),
+        useDefaultFolders: Bool = true,
         isExecutable: @escaping @Sendable (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
     ) {
+        self.useDefaultFolders = useDefaultFolders
         self.pathVariable = pathVariable
         self.homeDirectory = homeDirectory
         self.isExecutable = isExecutable
@@ -56,8 +60,7 @@ public struct ExecutableLocator: Sendable {
     var searchDirectories: [String] {
         var seen = Set<String>()
         let all = pathVariable.split(separator: ":").map(String.init)
-            + Self.fallbackDirectories
-            + [(homeDirectory as NSString).appendingPathComponent(".nix-profile/bin")]
+            + (useDefaultFolders ? Self.fallbackDirectories + [(homeDirectory as NSString).appendingPathComponent(".nix-profile/bin")] : [])
         return all.filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 

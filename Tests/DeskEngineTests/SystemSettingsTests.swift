@@ -59,12 +59,17 @@ import Testing
             ColimaPathLocator(environment: HostEnvironment(variables: ["PATH": "/a:/b"].merging(extra) { $1 }, home: home.root), isExecutable: { existing.contains($0) })
         }
         let all: Set<String> = ["/chosen/colima", "/env/colima", "/a/colima", "/b/colima", "/opt/homebrew/bin/colima", "/usr/local/bin/colima"]
-        #expect(locator(existing: all, extra: ["COLIMA_PATH": "/env/colima"]).findColima(chosen: "/chosen/colima") == "/chosen/colima")
+        #expect(locator(existing: all, extra: ["COLIMA_PATH": "/env/colima"]).findColima(chosen: "/chosen/colima") == "/env/colima")
+        #expect(locator(existing: all).findColima(chosen: "/chosen/colima") == "/chosen/colima")
         #expect(locator(existing: all, extra: ["COLIMA_PATH": "/env/colima"]).findColima(chosen: nil) == "/env/colima")
         #expect(locator(existing: all).findColima(chosen: "/missing/colima") == "/a/colima")
         #expect(locator(existing: ["/b/colima", "/opt/homebrew/bin/colima"]).findColima(chosen: nil) == "/b/colima")
         #expect(locator(existing: ["/usr/local/bin/colima", "/opt/homebrew/bin/colima"]).findColima(chosen: nil) == "/opt/homebrew/bin/colima")
         #expect(locator(existing: []).findColima(chosen: nil) == nil)
+        // Pinned (COLIMA_PATH set, even to a missing file, or DESK_NO_DEFAULT_COLIMA=1): Homebrew's folders are never tried.
+        #expect(locator(existing: ["/opt/homebrew/bin/colima"], extra: ["COLIMA_PATH": "/missing/colima"]).findColima(chosen: nil) == nil)
+        #expect(locator(existing: ["/opt/homebrew/bin/colima"], extra: ["DESK_NO_DEFAULT_COLIMA": "1"]).findColima(chosen: nil) == nil)
+        #expect(locator(existing: ["/b/colima", "/opt/homebrew/bin/colima"], extra: ["DESK_NO_DEFAULT_COLIMA": "1"]).findColima(chosen: nil) == "/b/colima")
         // The adapter takes the path of the saved setting first.
         let adapter = SystemAdapter(environment: home.environment, settingsSuite: "cx.castle.colima-desk.test-" + UUID().uuidString, loginItem: FakeLoginItem(), locator: locator(existing: ["/a/colima"]))
         #expect(await adapter.colimaPath() == "/a/colima")

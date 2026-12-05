@@ -1,4 +1,5 @@
 import ArgumentParser
+import DeskBackend
 import DeskKit
 import Foundation
 
@@ -14,8 +15,8 @@ public struct ContextCommand: AsyncParsableCommand {
     /// The client of the backend (`CLIRuntime.make`; tests replace it).
     static func client() -> ContextClient { CLIRuntime.make().context }
 
-    /// Colima's context of a machine: `colima` for `default`, else `colima-<name>` (same rule as DeskEngine's ContextNames).
-    static func contextName(forMachine machine: String) -> String { machine == "default" ? "colima" : "colima-\(machine)" }
+    /// Colima's context of a machine: DeskEngine's ContextNames rule, through the backend.
+    static func contextName(forMachine machine: String) -> String { Backend.kubeContext(of: machine) }
 
     @OptionGroup public var global: GlobalOptions
 
@@ -69,15 +70,23 @@ public struct ContextCommand: AsyncParsableCommand {
 
         public func run() async throws {
             try await Output.run(global) {
-                let client = ContextCommand.client()
+                let clients = CLIRuntime.make()
+                let client = clients.context
                 let name = ContextCommand.contextName(forMachine: machine)
-                guard try await client.dockerContexts().contains(where: { $0.name == name }) else {
+                guard try await clients.machines.list().contains(where: { $0.name == machine }) else {
                     throw DeskError.machineNotFound(machine)
+                }
+                guard try await client.dockerContexts().contains(where: { $0.name == name }) else {
+                    throw DeskError(.commandFailed, "Machine \(machine) has no Docker context yet", recovery: "Start it once, then try again")
                 }
                 try await client.useDocker(name)
                 var kubeName: String?
                 if try await client.kubeContexts().contains(where: { $0.name == name }) {
-                    try await client.useKube(name)
+                    do { try await client.useKube(name) } catch {
+                        // Half done is worse than not done: put Docker back where it was.
+                        if let previous = try? await client.dockerContexts().first(where: \.isCurrent)?.name { try? await client.useDocker(previous) }
+                        throw error
+                    }
                     kubeName = name
                 }
                 let switched = Switched(machine: machine, docker: name, kube: kubeName)

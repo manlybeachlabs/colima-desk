@@ -32,7 +32,7 @@ public struct ColimaCLI: ColimaPort {
     /// Finds colima by `override` (the settings path), then `COLIMA_PATH` of the environment (dev and test runs), then PATH, then the Homebrew folders.
     public init(override: String? = nil, environment: [String: String] = ProcessInfo.processInfo.environment,
                 runner: any ProcessRunning = FoundationProcessRunner(), timeouts: Timeouts = Timeouts()) {
-        let locator = ExecutableLocator(pathVariable: environment["PATH"] ?? "")
+        let locator = ExecutableLocator(pathVariable: environment["PATH"] ?? "", useDefaultFolders: !ColimaPathLocator.noDefaultColima(environment))
         self.init(locate: { locator.locateColima(override: override ?? environment["COLIMA_PATH"]) }, environment: environment, runner: runner, timeouts: timeouts)
     }
 
@@ -86,7 +86,8 @@ public struct ColimaCLI: ColimaPort {
     // MARK: Control
 
     public func start(_ name: String, progress: @escaping ProgressLine) async throws {
-        try await control(["start", "--profile", name], verb: "start", progress: progress)
+        // --activate=false: starting a machine never switches the person's Docker or kube context (D-018).
+        try await control(["start", "--profile", name, "--activate=false"], verb: "start", progress: progress)
     }
 
     /// Create, or edit: a running machine is stopped first, then started with every field as a flag.
@@ -102,7 +103,9 @@ public struct ColimaCLI: ColimaPort {
     }
 
     public func restart(_ name: String, progress: @escaping ProgressLine) async throws {
-        try await control(["restart", "--profile", name], verb: "restart", progress: progress)
+        // Not `colima restart`: it has no --activate flag and would switch the context (D-018). Stop, then start from the saved config.
+        try await control(["stop", "--profile", name], verb: "restart", progress: progress)
+        try await control(["start", "--profile", name, "--activate=false"], verb: "restart", progress: progress)
     }
 
     public func delete(_ name: String, withData: Bool, progress: @escaping ProgressLine) async throws {

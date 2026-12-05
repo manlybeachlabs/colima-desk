@@ -60,7 +60,16 @@ let rest: [String] = {
     return r
 }()
 
-func profileOf(_ f: Flags) -> String { f.string("profile").map { $0 == "colima" ? "default" : $0 } ?? "default" }
+/// The profile: `-p`/`--profile`, or the first positional (`colima stop work`), as real Colima; both given and different is an error.
+func profileOf(_ f: Flags) -> String {
+    func norm(_ n: String) -> String { n == "colima" ? "default" : n }
+    let flag = f.string("profile").map(norm)
+    let positional = f.positional.first.map(norm)
+    if let flag, let positional, flag != positional {
+        die("profile given twice: --profile \(flag) and \(positional)")
+    }
+    return flag ?? positional ?? "default"
+}
 
 func findMachine(_ name: String) -> Machine? { withStateLock { loadState().machines.first { $0.name == name } } }
 

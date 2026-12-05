@@ -77,7 +77,8 @@ Feature: Host
     Then the CPU count and memory are positive
 
   Scenario: context-settings-engine-S17 The colima executable is found in a fixed order
-    Then the path from Settings wins, then COLIMA_PATH, then PATH, then Homebrew's folders
+    Then COLIMA_PATH wins when set (so a test run never reaches a real colima), then the path from Settings, then PATH, then Homebrew's folders
+    And when COLIMA_PATH is set (even to a missing file) or DESK_NO_DEFAULT_COLIMA=1, Homebrew's folders are never tried
     And when none exists it is absent
 
 Feature: cdesk context
@@ -89,4 +90,6 @@ Feature: cdesk context
     When the person runs it for the machine "work"
     Then Docker (and Kubernetes, when it has the context) switch to "colima-work"; for "default" to "colima"
     And an unknown machine fails with exit status 1 and changes nothing
+    And a machine without a Docker context yet fails with "has no Docker context yet" and changes nothing
+    And when the Kubernetes switch fails, Docker is put back
 ```

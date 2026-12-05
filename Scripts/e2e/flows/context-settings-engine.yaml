@@ -11,3 +11,24 @@ steps:
     expect_json: {"ok": false, "error.code": machine-not-found}
   - run: [--json, context, show]
     expect_json: {"data.dockerCurrent": default}
+  # S19: a plain start never switches the context (D-018); `context use` does, Docker (and kube when there).
+  - run: [--json, machines, start, work]
+    expect_json: {"ok": true}
+  - run: [--json, context, show]
+    expect_json: {"data.dockerCurrent": default}
+  - run: [--json, machines, restart, work]
+    expect_json: {"ok": true}
+  - run: [--json, context, show]
+    expect_json: {"data.dockerCurrent": default}
+  - run: [--json, context, use, work]
+    expect_json: {"ok": true, "data.docker": colima-work}
+  - run: [--json, context, show]
+    expect_json: {"data.dockerCurrent": colima-work}
+  - run: [--json, context, use, default]
+    expect_json: {"ok": true, "data.docker": colima}
+  - run: [--json, context, show]
+    expect_json: {"data.dockerCurrent": colima}
+  - run: [--json, machines, stop, work]
+    expect_json: {"ok": true}
+  - run: [--json, context, use, work]
+    expect_json: {"ok": true}

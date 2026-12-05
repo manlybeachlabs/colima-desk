@@ -6,13 +6,17 @@ import Testing
 /// Runs the adapter on the private homes of the running fakes (`source Scripts/fake/env.sh b-system busy-20`): DOCKER_CONFIG and
 /// KUBECONFIG must point into /tmp/dk-*. Without them (or on the person's real folders) the test does nothing.
 @Suite struct SystemIntegrationTests {
-    @Test func context_settings_engine_S03_integration_switchOnFakeHomes() async throws {
+    static var inFakeEnv: Bool { HostEnvironment.current.dockerConfigDirectory.hasPrefix("/tmp/dk-") }
+
+    /// Reads as skipped (not passed) outside a fake env; the gate runs it inside one.
+    @Test(.enabled(if: SystemIntegrationTests.inFakeEnv, "needs the fakes: source Scripts/fake/env.sh <id> busy-20"))
+    func context_settings_engine_S03_integration_switchOnFakeHomes() async throws {
         let environment = HostEnvironment.current
-        guard environment.dockerConfigDirectory.hasPrefix("/tmp/dk-") else { return }   // not inside a fake env
         let adapter = SystemAdapter(environment: environment, settingsSuite: "cx.castle.colima-desk.test-" + UUID().uuidString, loginItem: NoLoginItem())
         let contexts = try await adapter.dockerContexts()
         #expect(contexts.contains { $0.name == "default" })
         let original = contexts.first(where: \.isCurrent)?.name ?? "default"
+        #expect(contexts.count >= 2, "a running machine has its Colima context")   // switching default to default would prove nothing
         for context in contexts {
             try await adapter.useDockerContext(context.name)
             #expect(try await adapter.dockerContexts().first(where: \.isCurrent)?.name == context.name)

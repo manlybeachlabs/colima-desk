@@ -6,7 +6,7 @@ import Foundation
 /// Shape after colima-desktop's AppStore tiers and colima-ui's poller: fast while someone looks, slow otherwise, every second during
 /// an operation.
 public struct PollPolicy: Equatable, Sendable {
-    /// While a window (or the menu) is open.
+    /// While a window (or the menu) is open. Same default as Settings' refresh interval (DeskSettings.refreshSeconds).
     public var active: Duration
     /// With no window open.
     public var idle: Duration
@@ -19,7 +19,7 @@ public struct PollPolicy: Equatable, Sendable {
     /// How long a machine read from the store counts as fresh for resolving its socket.
     public var fresh: Duration
 
-    public init(active: Duration = .seconds(3), idle: Duration = .seconds(30), operating: Duration = .seconds(1),
+    public init(active: Duration = .seconds(5), idle: Duration = .seconds(30), operating: Duration = .seconds(1),
                 eventDebounce: Duration = .milliseconds(200), usage: Duration = .seconds(3), fresh: Duration = .seconds(2)) {
         self.active = active
         self.idle = idle
@@ -54,8 +54,12 @@ public actor Backend {
     private var details: [String: Machine] = [:]
     private var viewers: Set<String> = []
     private var pollTask: Task<Void, Never>?
+    /// The refresh interval chosen in Settings; nil → `policy.active`.
+    private var refreshOverride: Duration?
     private var sleepTask: Task<Void, any Error>?
     private var eventTasks: [String: Task<Void, Never>] = [:]
+    /// Which follow of a machine is current: a cancelled old task finishing late must not drop its successor.
+    private var eventTokens: [String: UUID] = [:]
     private var debounceTasks: [String: Task<Void, Never>] = [:]
     private var portForwards: [String: PortForward] = [:]
     /// Polls done so far (tests read it).
@@ -145,7 +149,7 @@ public actor Backend {
 
     /// kubectl's context of a machine: `colima` for the default machine, `colima-<name>` for the others.
     public nonisolated static func kubeContext(of machine: String) -> String {
-        machine == "default" ? "colima" : "colima-\(machine)"
+        ContextNames.context(forMachine: machine)
     }
 
     /// The kubectl port and context of a running machine with Kubernetes on.
@@ -256,13 +260,24 @@ public actor Backend {
     /// The wait before the next poll: every second during an operation, every few seconds while someone looks, slowly otherwise.
     public func pollInterval() async -> Duration {
         if await queue.isActive() { return policy.operating }
-        return viewers.isEmpty ? policy.idle : policy.active
+        let active = refreshOverride ?? policy.active
+        return viewers.isEmpty ? max(policy.idle, active) : active
+    }
+
+    /// Applies the Settings refresh interval (seconds between polls while someone looks) and wakes the poller.
+    public func setRefresh(seconds: Double) {
+        refreshOverride = seconds >= 1 ? .milliseconds(Int((seconds * 1000).rounded())) : nil
+        wake()
     }
 
     /// Starts polling (and following the Docker events of running machines) until `stopPolling`.
     public func startPolling() {
         guard pollTask == nil else { return }
-        pollTask = Task { await self.pollLoop() }
+        pollTask = Task {
+            // The standard policy follows Settings' refresh interval; a policy chosen by the caller (tests) is kept.
+            if self.policy == .standard, let seconds = try? await self.system?.loadSettings().refreshSeconds { await self.setRefresh(seconds: seconds) }
+            await self.pollLoop()
+        }
     }
 
     public func stopPolling() {
@@ -309,6 +324,8 @@ public actor Backend {
     public func isFollowingEvents(_ name: String) -> Bool { eventTasks[name] != nil }
 
     private func followEvents(_ name: String) {
+        let token = UUID()
+        eventTokens[name] = token
         eventTasks[name] = Task {
             do {
                 let port = try await self.dockerPort(name)
@@ -317,11 +334,13 @@ public actor Backend {
                 }
             } catch {}
             // The stream ended or broke: forget it, the next poll follows it again.
-            await self.eventsEnded(name)
+            await self.eventsEnded(name, token: token)
         }
     }
 
-    private func eventsEnded(_ name: String) {
+    private func eventsEnded(_ name: String, token: UUID) {
+        guard eventTokens[name] == token else { return }
+        eventTokens[name] = nil
         eventTasks[name] = nil
     }
 

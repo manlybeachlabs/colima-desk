@@ -15,7 +15,7 @@ public struct GlobalOptions: ParsableArguments {
 ///
 /// Text goes to stdout; errors go to stderr as `cdesk: <message>` and a `hint:` line. With `--json` a result is printed as
 /// `{"ok":true,"data":...}` and an error as `{"ok":false,"error":{"code":...,"message":...,"recovery":...}}` on stdout.
-/// Exit status: 0 ok, 1 a DeskError, 2 a usage error (ArgumentParser), 69 not built yet.
+/// Exit status: 0 ok, 1 a DeskError, 64 a usage error (ArgumentParser; printed as plain text, also with `--json`), 69 not built yet.
 public enum Output {
     static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()

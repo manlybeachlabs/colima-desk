@@ -13,9 +13,9 @@ import Testing
         return environment
     }
 
-    @Test
+    @Test(.enabled(if: IntegrationTests.fakeEnvironment() != nil, "needs the fakes: source Scripts/fake/env.sh <id> busy-20"))
     func CASE_BKD_22_fakeColimaFlow() async throws {
-        guard let environment = Self.fakeEnvironment() else { return }
+        let environment = try #require(Self.fakeEnvironment())
         let backend = Backend.live(environment: environment)
         let clients = backend.clients
         // S01: every machine in Colima's order, default first.

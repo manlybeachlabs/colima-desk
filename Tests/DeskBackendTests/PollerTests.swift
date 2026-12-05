@@ -8,7 +8,21 @@ import Testing
     func CASE_BKD_05_openWindowPollsFast() async {
         let backend = Backend(colima: FakeColima())
         await backend.beginLive()
-        #expect(await backend.pollInterval() == .seconds(3))
+        #expect(await backend.pollInterval() == .seconds(5))
+    }
+
+    @Test
+    func CASE_BKD_05_savedRefreshIntervalApplies() async throws {
+        let rig = Rig()
+        await rig.backend.beginLive()
+        #expect(await rig.backend.pollInterval() == .milliseconds(40))
+        var settings = DeskSettings()
+        settings.refreshSeconds = 10
+        try await rig.clients.settings.save(settings)
+        #expect(await rig.backend.pollInterval() == .seconds(10))
+        // With no window the idle wait is never shorter than the chosen interval.
+        await rig.backend.endLive()
+        #expect(await rig.backend.pollInterval() == .seconds(10))
     }
 
     @Test
@@ -41,7 +55,7 @@ import Testing
         #expect(await backend.pollInterval() == .seconds(1))
         await colima.release("start:work")
         try await start.value
-        #expect(await backend.pollInterval() == .seconds(3))
+        #expect(await backend.pollInterval() == .seconds(5))
     }
 
     @Test
@@ -87,5 +101,22 @@ import Testing
         await rig.backend.pollOnce()
         #expect(await rig.backend.pollCount == 2)
         #expect(await rig.backend.store.state.problem?.message == "colima hung")
+    }
+}
+
+extension PollerTests {
+    /// A cancelled old event task finishing late must not drop the task that replaced it (stopPolling, then startPolling).
+    @Test
+    func CASE_BKD_09_restartedFollowKeepsItsTask() async throws {
+        let rig = Rig()
+        await rig.backend.pollOnce()
+        #expect(await eventually { await rig.docker.openEventStreams == 1 })
+        await rig.backend.stopPolling()
+        await rig.backend.pollOnce()
+        #expect(await eventually { await rig.docker.eventStreamsOpened == 2 })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(await rig.backend.isFollowingEvents("default"))
+        await rig.backend.pollOnce()
+        #expect(await rig.docker.eventStreamsOpened == 2)
     }
 }

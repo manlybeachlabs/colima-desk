@@ -9,6 +9,7 @@ Step file (same small YAML subset as Scripts/ui/axlib.py, or JSON):
     scenario: busy-20                           # fake world: Scripts/fake/env.sh <flow>-<hex> <scenario>; none (or absent): no fakes
     steps:
       - run: [machines, list, --json]
+        env: {FAKE_COLIMA_FAIL: "start:disk is full"}   # optional: extra environment for this step only
         expect_exit: 0                          # default 0
         expect_stdout_contains: default
         expect_stderr_contains: text
@@ -76,7 +77,7 @@ SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 
 def bare_env(root, colima):
     env = {"PATH": SYSTEM_PATH, "HOME": str(root), "COLIMA_HOME": str(root / "c"), "DOCKER_CONFIG": str(root / "d"),
-           "KUBECONFIG": str(root / "k"), "TMPDIR": str(root)}
+           "KUBECONFIG": str(root / "k"), "TMPDIR": str(root), "DESK_NO_DEFAULT_COLIMA": "1"}
     if colima:
         env["COLIMA_PATH"] = str(colima)
     return env
@@ -106,7 +107,7 @@ def run(flow, cdesk, env, root, log=print):
     for index, step in enumerate(flow["steps"]):
         arguments = [str(a) for a in step["run"]] if isinstance(step["run"], list) else str(step["run"]).split()
         try:
-            done = subprocess.run([str(cdesk), *arguments], env=env, capture_output=True, text=True, timeout=step.get("timeout", 60), cwd=root)
+            done = subprocess.run([str(cdesk), *arguments], env={**env, **{str(k): str(v) for k, v in (step.get('env') or {}).items()}}, capture_output=True, text=True, timeout=step.get("timeout", 60), cwd=root)
             code, out, err = done.returncode, done.stdout, done.stderr
         except subprocess.TimeoutExpired:
             code, out, err = -1, "", "timeout"

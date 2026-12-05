@@ -29,6 +29,7 @@ _fake_exports="export COLIMA_HOME='$_fake_dir/colima'
 export DOCKER_CONFIG='$_fake_dir/docker'
 export KUBECONFIG='$_fake_dir/kube/config'
 export COLIMA_PATH='$_fake_dir/bin/colima'
+export DESK_NO_DEFAULT_COLIMA=1
 export DESK_FAKE_DOCKER_SOCKET='$_fake_dir/colima/default/docker.sock'
 export FAKE_DOCKERD_PATH='$_fake_dir/bin/fake-dockerd'
 export FAKE_DOCKER_SCENARIO='$_fake_scenario'
