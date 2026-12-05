@@ -1,6 +1,6 @@
 # Spec: Images page (RES-T1a, RES-001 to RES-002)
 
-The Images page lists the images of the selected machine and lets the person search, sort, delete, prune and pull. It runs on the fake world through `ImagesClient`. Scenario ids `images-S01` to `images-S19`; the cases are in `docs/test-cases-images.md`.
+The Images page lists the images of the selected machine and lets the person search, sort, delete, prune and pull. It runs on the fake world through `ImagesClient`. Scenario ids `images-S01` to `images-S20`; the cases are in `docs/test-cases-images.md`.
 
 ```gherkin
 Feature: Images list
@@ -45,7 +45,7 @@ Feature: Images list
 
   Scenario: images-S09 Selecting a row shows its details
     When the person selects a row
-    Then a details strip shows the full id, tag list, architecture, size, created date and the containers using it
+    Then a details strip shows the full id, tag list, architecture (only when it is known), size, created date and the names of the containers using it, each a button that opens that container
     And pressing Escape or the row again clears the selection
 
 Feature: Delete and prune
@@ -56,6 +56,7 @@ Feature: Delete and prune
     Then a dialog asks "Delete redis:7?" and says how much space it frees
     And on Delete the image leaves the list and a toast says "Deleted redis:7"
     And on Cancel nothing changes
+    And deleting one tag of an image that has other tags removes that tag only (like `docker rmi redis:7`); the image goes with its last tag, and a dangling image goes by id
 
   Scenario: images-S11 Delete is blocked while containers use the image
     Given "nginx:1.27" is used by 2 containers
@@ -106,9 +107,16 @@ Feature: Pull image
     When the person presses Cancel while pulling
     Then the pull stops and the sheet returns to the form
     And when the selected machine changes, the page fetches that machine's images
+
+  Scenario: images-S20 Every menu item of the page does something
+    When the person chooses Pull Image, Prune Unused Images, Delete Image, Refresh Images or Search Images
+    Then the page pulls, prunes, deletes the selected image, refreshes, or puts the cursor in Search
 ```
 
 ## Keyboard
+
+One key map on Images, Volumes and Networks: Command-N New (Pull Image here), Command-R Refresh, Command-Delete the selected one (off while Search has the keyboard), Shift-Command-K Prune, Escape closes the panel or clears the selection.
+
 
 | Keys | Action |
 |---|---|
