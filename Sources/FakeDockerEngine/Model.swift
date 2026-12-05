@@ -1,26 +1,26 @@
 import Foundation
 
-public struct FakeLogLine {
+public struct FakeLogLine: Codable {
     public var date: Date
     public var stream: UInt8 // 1 stdout, 2 stderr
     public var text: String
 }
 
-public struct FakePort {
+public struct FakePort: Codable {
     public var privatePort: Int
     public var publicPort: Int?
     public var type = "tcp"
     public var hostIP = "0.0.0.0"
 }
 
-public struct FakeMount {
+public struct FakeMount: Codable {
     public var type: String // volume | bind
     public var name: String?
     public var source: String
     public var destination: String
 }
 
-public struct FakeContainer {
+public struct FakeContainer: Codable {
     public var id: String
     public var name: String
     public var image: String
@@ -47,7 +47,7 @@ public struct FakeContainer {
     public var sizeRw: Int64 = 0
 }
 
-public struct FakeImage {
+public struct FakeImage: Codable {
     public var id: String
     public var tags: [String]
     public var digests: [String]
@@ -56,14 +56,14 @@ public struct FakeImage {
     public var labels: [String: String] = [:]
 }
 
-public struct FakeVolume {
+public struct FakeVolume: Codable {
     public var name: String
     public var created: Date
     public var labels: [String: String] = [:]
     public var size: Int64
 }
 
-public struct FakeNetwork {
+public struct FakeNetwork: Codable {
     public var id: String
     public var name: String
     public var driver: String

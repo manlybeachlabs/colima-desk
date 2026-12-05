@@ -80,8 +80,13 @@ import Testing
         let sock = "\(env.dir)/colima/default/docker.sock"
         let before = (RawClient.request(sock, "GET", "/containers/json?all=1").json as? [Any])?.count
         #expect(before == 14)
+        _ = RawClient.request(sock, "DELETE", "/containers/shop-migrate-1")
         #expect(env.colima("restart").code == 0)
         #expect(RawClient.request(sock, "GET", "/_ping").text == "OK")
+        // The engine's objects survive the restart; the machine's stop stopped every container.
+        let after = RawClient.request(sock, "GET", "/containers/json?all=1").json as? [[String: Any]] ?? []
+        #expect(after.count == 13 && !after.contains { ($0["Names"] as? [String])?.first == "/shop-migrate-1" })
+        #expect(after.allSatisfy { $0["State"] as? String == "exited" })
     }
 
     @Test func deleteNeedsForceAndKeepsDataUnlessAsked() {

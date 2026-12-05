@@ -1,7 +1,9 @@
 import FakeDockerEngine
 import Foundation
 
-// fake-dockerd --socket <path> [--scenario <name>] [--profile <name>] [--cpus N] [--memory BYTES]
+// fake-dockerd --socket <path> [--scenario <name>] [--profile <name>] [--cpus N] [--memory BYTES] [--state <file>]
+// --state: the engine's objects are read from the file when it exists (instead of the scenario's seed) and written to it when the daemon
+// stops, with every container stopped, as a machine's containers survive a stop of the machine.
 let args = Array(CommandLine.arguments.dropFirst())
 func value(_ name: String) -> String? {
     guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
@@ -23,8 +25,16 @@ let machine = MachineInfo(
     memory: value("--memory").flatMap(Int64.init) ?? 6_442_450_944
 )
 let world = FakeWorld(scenario: scenario, machine: machine)
+let statePath = value("--state")
+if let statePath { world.restore(from: statePath) }
 let tick = env["FAKE_DOCKER_TICK"].flatMap(Double.init) ?? 1.0
 let server = FakeDockerServer(socketPath: socket, world: world, tickInterval: tick)
+/// Stops the server, keeps the engine's objects for the next start and leaves.
+func shutdown() -> Never {
+    server.stop()
+    if let statePath { world.save(to: statePath) }
+    exit(0)
+}
 do { try server.start() } catch {
     FileHandle.standardError.write(Data("fake-dockerd: \(error.localizedDescription)\n".utf8))
     exit(1)
@@ -35,18 +45,18 @@ let idleSeconds = (env["FAKE_DOCKER_IDLE_MINUTES"].flatMap(Double.init) ?? 30) *
 let guardThread = Thread {
     while true {
         Thread.sleep(forTimeInterval: 1)
-        if !FileManager.default.fileExists(atPath: socket) { server.stop(); exit(0) }
-        if !server.isActive(within: idleSeconds) { server.stop(); exit(0) }
+        if !FileManager.default.fileExists(atPath: socket) { shutdown() }
+        if !server.isActive(within: idleSeconds) { shutdown() }
     }
 }
 guardThread.start()
 FileHandle.standardOutput.write(Data("fake-dockerd ready on \(socket) scenario=\(scenario.rawValue)\n".utf8))
 signal(SIGTERM, SIG_IGN)
 let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-term.setEventHandler { server.stop(); exit(0) }
+term.setEventHandler { shutdown() }
 term.resume()
 signal(SIGINT, SIG_IGN)
 let intr = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
-intr.setEventHandler { server.stop(); exit(0) }
+intr.setEventHandler { shutdown() }
 intr.resume()
 dispatchMain()

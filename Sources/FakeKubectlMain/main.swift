@@ -195,7 +195,12 @@ let svcSpecs: [SvcSpec] = [
     SvcSpec(ns: "kube-system", name: "traefik", type: "LoadBalancer", ip: "10.43.88.1", ports: [("web", 80, "web", 31080, "TCP")], selector: ["app": "traefik"], externalIP: "192.168.5.15"),
 ]
 
-func services() -> [SvcSpec] { pods().isEmpty ? [] : svcSpecs }
+/// Services not deleted (a deleted one is kept in the state file as `svc:<ns>/<name>`).
+func services() -> [SvcSpec] {
+    guard !pods().isEmpty else { return [] }
+    let gens = loadGenerations()
+    return svcSpecs.filter { gens["svc:\($0.ns)/\($0.name)"] == nil }
+}
 
 func svcJSON(_ s: SvcSpec) -> [String: Any] {
     var status: [String: Any] = ["loadBalancer": [String: Any]()]
@@ -366,10 +371,23 @@ case "logs":
     }
 case "delete":
     connectOrFail()
-    guard words.count >= 3, resourceKind(words[1]) == "pods" else { kfail("error: only `delete pod NAME...` is supported by the fake") }
+    guard words.count >= 3, let kind = resourceKind(words[1]), kind != "namespaces" else { kfail("error: only `delete pod|service NAME...` is supported by the fake") }
     let ns = opts.namespace ?? "default"
     var gens = loadGenerations()
     var failed = false
+    if kind == "services" {
+        for name in words.dropFirst(2) {
+            if services().contains(where: { $0.name == name && $0.ns == ns }) {
+                gens["svc:\(ns)/\(name)"] = 1
+                saveGenerations(gens)
+                kout("service \"\(name)\" deleted\n")
+            } else {
+                FileHandle.standardError.write(Data("Error from server (NotFound): services \"\(name)\" not found\n".utf8))
+                failed = true
+            }
+        }
+        exit(failed ? 1 : 0)
+    }
     for name in words.dropFirst(2) {
         if let p = pods().first(where: { $0.name == name && $0.spec.ns == ns }) {
             gens[p.key] = p.generation + 1

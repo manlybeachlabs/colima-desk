@@ -235,7 +235,7 @@ func startDaemon(_ m: Machine) {
     unlink(Paths.socket(m.name))
     let logPath = dir + "/dockerd.log"
     let args = [bin, "--socket", Paths.socket(m.name), "--scenario", m.engineScenario, "--profile", m.name,
-                "--cpus", String(m.cpus), "--memory", String(m.memory)]
+                "--cpus", String(m.cpus), "--memory", String(m.memory), "--state", dir + "/engine-state.json"]
     guard let pid = spawnDetached(args, log: logPath) else { die("could not start fake-dockerd") }
     FileManager.default.createFile(atPath: Paths.pidFile(m.name), contents: Data("\(pid)\n".utf8))
     for _ in 0..<100 {

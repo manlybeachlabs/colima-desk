@@ -27,3 +27,12 @@ steps:
   - run: [--json, containers, inspect, hello-alpine]
     expect_exit: 1
     expect_json: {"ok": false, "error.code": "container-not-found"}
+  - run: [--json, machines, stop, default]
+    expect_json: {"ok": true, "data.action": stopped}
+  - run: [--json, machines, start, default]
+    expect_json: {"ok": true, "data.action": started}
+  - run: [--json, containers, inspect, shop-web-1]
+    expect_json: {"ok": true, "data.container.state": exited}
+  - run: [--json, containers, inspect, hello-alpine]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": "container-not-found"}
