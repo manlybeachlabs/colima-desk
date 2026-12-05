@@ -1,0 +1,15 @@
+# The machine runs but its engine answers every call with an error (live only: FAKE_COLIMA_ENGINE_SCENARIO=error over busy-20):
+# "Could not load containers" with Try Again, which keeps failing; no list, no tabs.
+name: containers-engine-error
+scenario: busy-20
+live_env: {FAKE_COLIMA_ENGINE_SCENARIO: error}
+fake: false
+fake_note: the fake world has no engine that fails while its machine runs
+steps:
+  - press: sidebar-containers
+  - expect: page-containers
+  - expect: containers-error
+  - expect_absent: containers-list
+  - press: containers-error-action
+  - expect: containers-error
+  - expect_absent: containers-tabs

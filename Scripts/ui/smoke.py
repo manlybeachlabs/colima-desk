@@ -98,6 +98,10 @@ def run(args, mode="fake"):
             print(f"SKIP {flow['name']} on the live backend: {flow.get('live_note', 'live: false')}")
             log.setdefault("skipped", []).append(flow["name"])
             continue
+        if mode == "fake" and getattr(args, "backend", "fake") == "fake" and not flow.get("fake", True):
+            print(f"SKIP {flow['name']} on the fake backend: {flow.get('fake_note', 'fake: false')}")
+            log.setdefault("skipped", []).append(flow["name"])
+            continue
         scenario = args.scenario or flow.get("scenario", "busy-20")
         log["flows"].append(flow["name"])
         home = tempfile.mkdtemp(prefix="dk-", dir="/tmp")
@@ -105,7 +109,7 @@ def run(args, mode="fake"):
         arguments = list(flow.get("app_args", []))
         if mode == "fake" and getattr(args, "backend", "fake") == "live":
             # The live backend over the fake env of this shell (Scripts/fake/env.sh): its colima, dockerd and kubectl, a private HOME.
-            env = dict(os.environ, HOME=home)
+            env = dict(os.environ, HOME=home, **{k: str(v) for k, v in flow.get("live_env", {}).items()})
             # First run follows the saved settings on live (a fresh HOME: not done); flows skip it unless they ask for it.
             first_run = [] if "--first-run" in arguments else ["--first-run", "skip"]
             arguments = ["--backend", "live", *first_run, *arguments]

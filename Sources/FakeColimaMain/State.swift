@@ -141,7 +141,8 @@ func seedState() -> FakeState {
     var s = FakeState(scenario: scenario)
     func machine(_ name: String, cpus: Int, mem: Int64, disk: Int64, status: String, scenario: String, k8s: Bool = false) -> Machine {
         var m = Machine(name: name, status: status, arch: hostArch(), cpus: cpus, memory: mem * GiB, disk: disk * GiB)
-        m.engineScenario = scenario
+        // FAKE_COLIMA_ENGINE_SCENARIO: the engine of the machines that run on another scenario than Colima itself (busy-20 machines over an `error` engine).
+        m.engineScenario = scenario == "empty" ? scenario : (Paths.env["FAKE_COLIMA_ENGINE_SCENARIO"] ?? scenario)
         m.kubernetes = k8s
         return m
     }

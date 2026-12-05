@@ -4,7 +4,7 @@
 #   eval "$(Scripts/fake/env.sh <id> [scenario])"   # same, from a script
 # Scenarios: empty no-colima all-stopped busy-20 compose-3 k8s-on error (default busy-20): the names and counts of DeskFakes' worlds
 # (busy-20: `default` running with 20 containers, 12 images, 6 volumes, 4 networks; `work` stopped).
-# Env: FAKE_COLIMA_SPEED=fast|real (default fast), FAKE_COLIMA_FAIL=<command>:<message>, FAKE_DOCKER_TICK=<seconds>.
+# Env: FAKE_COLIMA_ENGINE_SCENARIO=<scenario> (the engines of the machines run another scenario than Colima: busy-20 with `error` gives machines that list and an engine that answers 500), FAKE_COLIMA_SPEED=fast|real (default fast), FAKE_COLIMA_FAIL=<command>:<message>, FAKE_DOCKER_TICK=<seconds>.
 # DESK_FAKE_DOCKER_SOCKET is the default machine's docker.sock (it exists once that machine runs: `colima list` or `colima start` brings it up).
 # Stop the fake daemons and remove the folder with Scripts/fake/down.sh <id>.
 _fake_src="${BASH_SOURCE[0]:-$0}"
