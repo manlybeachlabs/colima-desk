@@ -123,15 +123,8 @@ public struct ContainersFeature: Sendable {
                     // Reconnect after the stream ends or fails, until the page is hidden.
                     // The stream ending means the engine went away (the machine stopped, Docker restarted): reload at once, so the page shows
                     // the stopped notice, and again before each reconnect, so it shows the list when the machine is back.
-                    var reconnecting = false
-                    while !Task.isCancelled {
-                        if reconnecting { await send(.eventsReloadDue) }
-                        reconnecting = true
-                        do { for try await _ in containersClient.events(machine) { await send(.eventReceived) } } catch {}
-                        if Task.isCancelled { break }
-                        await send(.eventsReloadDue)
-                        try await clock.sleep(for: .seconds(5))
-                    }
+                    try await EngineEventsWatch.follow(machine, containers: containersClient, clock: clock,
+                                                       event: { await send(.eventReceived) }, reload: { await send(.eventsReloadDue) })
                 }
                 .cancellable(id: CancelID.events, cancelInFlight: true)
 
