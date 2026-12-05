@@ -10,7 +10,7 @@ public struct DockerNetworks: Sendable {
     }
 
     public func networks() async throws -> [Network] {
-        let list = try await engine.getJSON([Item].self, "/networks")
+        let list = try await fetch([Item].self, "/networks")
         var result: [Network] = []
         for item in list {
             // The list leaves out the attached containers on some engines; the inspect answer always has them.
@@ -21,7 +21,7 @@ public struct DockerNetworks: Sendable {
 
     /// One network by id, name or id prefix.
     public func inspect(_ idOrName: String) async throws -> Network {
-        let item = try await engine.getJSON(Item.self, "/networks/\(DockerEngine.escape(idOrName))")
+        let item = try await fetch(Item.self, "/networks/\(DockerEngine.escape(idOrName))")
         return item.network
     }
 
@@ -43,6 +43,16 @@ public struct DockerNetworks: Sendable {
         let response = try await engine.send("POST", "/networks/prune", allowed: [200])
         let result = try JSONDecoder().decode(PruneBody.self, from: Data(response.body))
         return PruneResult(deleted: result.networksDeleted ?? [], reclaimedBytes: 0)
+    }
+
+    /// GET and decode with the explicit keys of the payload structs (the engine's shared decoder renames keys).
+    private func fetch<T: Decodable>(_ type: T.Type, _ suffix: String) async throws -> T {
+        let response = try await engine.send("GET", suffix, allowed: [200])
+        do {
+            return try JSONDecoder().decode(type, from: Data(response.body))
+        } catch {
+            throw DeskError.invalidResponse("\(suffix): \(error)")
+        }
     }
 
     // MARK: Payloads

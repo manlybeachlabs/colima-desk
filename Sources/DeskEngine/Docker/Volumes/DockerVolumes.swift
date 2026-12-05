@@ -10,9 +10,9 @@ public struct DockerVolumes: Sendable {
     }
 
     public func volumes() async throws -> [Volume] {
-        async let listing = engine.getJSON(VolumeList.self, "/volumes")
-        async let usage = engine.getJSON(DiskUsagePayload.self, "/system/df?type=volume")
-        async let containers = engine.getJSON([ContainerMounts].self, "/containers/json?all=true")
+        async let listing = fetch(VolumeList.self, "/volumes")
+        async let usage = fetch(DiskUsagePayload.self, "/system/df?type=volume")
+        async let containers = fetch([ContainerMounts].self, "/containers/json?all=true")
         let (list, df, all) = try await (listing, usage, containers)
         var sizes: [String: Int64] = [:]
         for item in df.volumes ?? [] {
@@ -47,6 +47,16 @@ public struct DockerVolumes: Sendable {
         let response = try await engine.send("POST", "/volumes/prune", allowed: [200])
         let result = try JSONDecoder().decode(PruneBody.self, from: Data(response.body))
         return PruneResult(deleted: result.volumesDeleted ?? [], reclaimedBytes: result.spaceReclaimed ?? 0)
+    }
+
+    /// GET and decode with the explicit keys of the payload structs (the engine's shared decoder renames keys).
+    private func fetch<T: Decodable>(_ type: T.Type, _ suffix: String) async throws -> T {
+        let response = try await engine.send("GET", suffix, allowed: [200])
+        do {
+            return try JSONDecoder().decode(type, from: Data(response.body))
+        } catch {
+            throw DeskError.invalidResponse("\(suffix): \(error)")
+        }
     }
 
     // MARK: Payloads
