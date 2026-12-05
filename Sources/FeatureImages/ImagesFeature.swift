@@ -1,26 +1,322 @@
 import ComposableArchitecture
 import DeskKit
+import Foundation
 
-/// The Images page. Placeholder state; the page's job fills it (see docs/tca-conventions.md).
+/// The Images page: the images of the selected machine; search, sort, delete, prune and pull.
 @Reducer
 public struct ImagesFeature: Sendable {
     @ObservableState
     public struct State: Equatable, Sendable {
+        public enum Phase: Equatable, Sendable {
+            case idle
+            case loading
+            case loaded
+            case failed(DeskError)
+        }
+
+        /// A dialog over the page.
+        public enum Dialog: Equatable, Sendable {
+            case delete(ImageRow)
+            case blocked(ImageRow)
+            case prune
+        }
+
+        public struct PruneNote: Equatable, Sendable {
+            public var reclaimedBytes: Int64
+            public var removed: Int
+
+            public init(reclaimedBytes: Int64, removed: Int) {
+                self.reclaimedBytes = reclaimedBytes
+                self.removed = removed
+            }
+        }
+
+        @Shared(.selectedMachine) public var machine: String?
+        public var phase: Phase = .idle
+        public var images: [ContainerImage] = []
+        public var loadedMachine: String?
+        public var search = ""
+        public var sort: SortField = .repository
+        public var ascending = true
+        public var selection: String?
+        public var now = Date(timeIntervalSince1970: 0)
+        public var dialog: Dialog?
+        public var pruneAlsoTagged = false
+        public var isWorking = false
+        public var toast: String?
+        public var pruneNote: PruneNote?
+        @Presents public var pull: PullFeature.State?
+
         public init() {}
+
+        public var isFiltering: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
+
+        /// Rows after the search and the sort.
+        public var rows: [ImageRow] {
+            let all = ImageRow.rows(for: images)
+            let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+            let filtered = q.isEmpty ? all : all.filter { row in
+                row.repository.lowercased().contains(q) || row.tag.lowercased().contains(q) || row.image.id.lowercased().contains(q)
+            }
+            return Self.sorted(filtered, by: sort, ascending: ascending)
+        }
+
+        public var selectedRow: ImageRow? { rows.first { $0.id == selection } }
+        public var totalBytes: Int64 { images.reduce(0) { $0 + $1.sizeBytes } }
+
+        public var subtitle: String {
+            switch phase {
+            case .idle, .loading: return "Loading"
+            case .failed: return "Not available"
+            case .loaded:
+                if isFiltering { return "\(rows.count) of \(ImagesFormat.count(images.count, "image"))" }
+                return images.isEmpty ? "No images" : "\(ImagesFormat.count(images.count, "image")) · \(PlainSize.disk(totalBytes))"
+            }
+        }
+
+        /// Images prune would remove: dangling ones, or every unused one when `all`.
+        public func prunable(all: Bool) -> [ContainerImage] {
+            images.filter { all ? $0.containers == 0 : $0.isDangling }
+        }
+
+        static func sorted(_ rows: [ImageRow], by field: SortField, ascending: Bool) -> [ImageRow] {
+            func compare<T: Comparable>(_ a: T, _ b: T) -> Int { a == b ? 0 : (a < b ? -1 : 1) }
+            let ordered = rows.sorted { a, b in
+                var result: Int
+                switch field {
+                case .repository:
+                    let c = a.repository.localizedCaseInsensitiveCompare(b.repository)
+                    result = c == .orderedSame ? compare(a.tag.lowercased(), b.tag.lowercased()) : (c == .orderedAscending ? -1 : 1)
+                case .size: result = compare(a.image.sizeBytes, b.image.sizeBytes)
+                case .created: result = compare(a.image.created, b.image.created)
+                case .inUse: result = compare(a.image.containers, b.image.containers)
+                }
+                if result == 0 { result = compare(a.id, b.id) }
+                return result < 0
+            }
+            return ascending ? ordered : Array(ordered.reversed())
+        }
     }
 
     public enum Action: Equatable, Sendable {
         case onAppear
+        case machineChanged(String?)
+        case refreshTapped
+        case loaded(machine: String, TaskResult<[ContainerImage]>)
+        case searchChanged(String)
+        case clearSearchTapped
+        case sortTapped(SortField)
+        case rowTapped(String)
+        case escapePressed
+        case deleteTapped(String)
+        case deleteSelectedTapped
+        case deleteConfirmed
+        case deleteResponse(ImageRow, DeskError?)
+        case blockedShowContainersTapped
+        case dialogDismissed
+        case pruneTapped
+        case pruneAlsoTaggedChanged(Bool)
+        case pruneConfirmed
+        case pruneResponse(TaskResult<PruneResult>)
+        case dismissPruneNote
+        case toastCleared
+        case pullTapped
+        case pull(PresentationAction<PullFeature.Action>)
     }
+
+    enum CancelID { case machine, toast }
+
+    @Dependency(\.imagesClient) var images
+    @Dependency(\.navigator) var navigator
+    @Dependency(\.date.now) var now
+    @Dependency(\.continuousClock) var clock
 
     public init() {}
 
     public var body: some ReducerOf<Self> {
-        Reduce { _, action in
+        Reduce { state, action in
             switch action {
             case .onAppear:
+                // Coming back to the page keeps what it shows; Refresh (⌘R) fetches again.
+                let load: Effect<Action> = state.loadedMachine != nil && state.loadedMachine == state.machine && state.phase != .idle ? .none : Self.load(&state)
+                let watch: Effect<Action> = .publisher {
+                    state.$machine.publisher.dropFirst().removeDuplicates().map(Action.machineChanged)
+                }
+                .cancellable(id: CancelID.machine, cancelInFlight: true)
+                return .merge(load, watch)
+
+            case let .machineChanged(name):
+                guard name != state.loadedMachine else { return .none }
+                state.selection = nil
+                state.dialog = nil
+                state.pruneNote = nil
+                state.pull = nil
+                return Self.load(&state)
+
+            case .refreshTapped:
+                return Self.load(&state)
+
+            case let .loaded(machine, result):
+                guard machine == state.machine else { return .none }
+                state.now = now
+                switch result {
+                case let .success(list):
+                    state.images = list
+                    state.phase = .loaded
+                    if let s = state.selection, !state.rows.contains(where: { $0.id == s }) { state.selection = nil }
+                case let .failure(error):
+                    state.phase = .failed(DeskError.wrap(error))
+                }
+                return .none
+
+            case let .searchChanged(text):
+                state.search = text
+                return .none
+
+            case .clearSearchTapped:
+                state.search = ""
+                return .none
+
+            case let .sortTapped(field):
+                if state.sort == field { state.ascending.toggle() } else { state.sort = field; state.ascending = field.startsAscending }
+                return .none
+
+            case let .rowTapped(id):
+                state.selection = state.selection == id ? nil : id
+                return .none
+
+            case .escapePressed:
+                if state.dialog != nil { state.dialog = nil } else if state.pull != nil, state.pull?.isPulling == false { state.pull = nil } else { state.selection = nil }
+                return .none
+
+            case let .deleteTapped(id):
+                guard let row = state.rows.first(where: { $0.id == id }) else { return .none }
+                state.dialog = row.image.containers > 0 ? .blocked(row) : .delete(row)
+                return .none
+
+            case .deleteSelectedTapped:
+                guard let id = state.selection else { return .none }
+                return .send(.deleteTapped(id))
+
+            case .deleteConfirmed:
+                guard case let .delete(row) = state.dialog, let machine = state.machine else { return .none }
+                state.dialog = nil
+                state.isWorking = true
+                return .run { send in
+                    do {
+                        try await images.remove(machine, row.image.id, false)
+                        await send(.deleteResponse(row, nil))
+                    } catch {
+                        await send(.deleteResponse(row, DeskError.wrap(error)))
+                    }
+                }
+
+            case let .deleteResponse(row, error):
+                state.isWorking = false
+                if let error {
+                    return Self.toast(&state, "Could not delete \(row.displayName): \(error.message)", clock: clock)
+                }
+                state.images.removeAll { $0.id == row.image.id }
+                if let s = state.selection, !state.rows.contains(where: { $0.id == s }) { state.selection = nil }
+                return Self.toast(&state, "Deleted \(row.displayName)", clock: clock)
+
+            case .blockedShowContainersTapped:
+                guard case .blocked = state.dialog else { return .none }
+                state.dialog = nil
+                return .run { _ in navigator.open(NavigationRequest(page: .containers)) }
+
+            case .dialogDismissed:
+                state.dialog = nil
+                return .none
+
+            case .pruneTapped:
+                guard state.phase == .loaded, !state.prunable(all: true).isEmpty else {
+                    return Self.toast(&state, "No unused images to prune", clock: clock)
+                }
+                state.pruneAlsoTagged = false
+                state.dialog = .prune
+                return .none
+
+            case let .pruneAlsoTaggedChanged(on):
+                state.pruneAlsoTagged = on
+                return .none
+
+            case .pruneConfirmed:
+                guard state.dialog == .prune, let machine = state.machine else { return .none }
+                let all = state.pruneAlsoTagged
+                state.dialog = nil
+                state.isWorking = true
+                return .run { send in
+                    await send(.pruneResponse(TaskResult { try await images.prune(machine, all) }))
+                }
+
+            case let .pruneResponse(result):
+                state.isWorking = false
+                switch result {
+                case let .success(prune):
+                    let gone = Set(prune.deleted)
+                    state.images.removeAll { gone.contains($0.id) }
+                    state.pruneNote = State.PruneNote(reclaimedBytes: prune.reclaimedBytes, removed: prune.deleted.count)
+                    if let s = state.selection, !state.rows.contains(where: { $0.id == s }) { state.selection = nil }
+                    return .none
+                case let .failure(error):
+                    return Self.toast(&state, "Could not prune: \(DeskError.wrap(error).message)", clock: clock)
+                }
+
+            case .dismissPruneNote:
+                state.pruneNote = nil
+                return .none
+
+            case .toastCleared:
+                state.toast = nil
+                return .none
+
+            case .pullTapped:
+                guard let machine = state.machine, state.phase == .loaded else { return .none }
+                state.pull = PullFeature.State(machine: machine)
+                return .none
+
+            case .pull(.presented(.delegate(.pulled))):
+                // Reload quietly: the list stays on screen while the new image is fetched.
+                guard let machine = state.machine else { return .none }
+                return Self.fetch(machine)
+
+            case .pull(.presented(.delegate(.close))):
+                state.pull = nil
+                return .none
+
+            case .pull:
                 return .none
             }
         }
+        .ifLet(\.$pull, action: \.pull) { PullFeature() }
+    }
+
+    static func load(_ state: inout State) -> Effect<Action> {
+        guard let machine = state.machine else {
+            state.phase = .failed(DeskError(.machineNotFound, "No machine is selected", recovery: "Choose a machine in the title bar"))
+            state.loadedMachine = nil
+            state.images = []
+            return .none
+        }
+        state.phase = .loading
+        state.loadedMachine = machine
+        return fetch(machine)
+    }
+
+    static func fetch(_ machine: String) -> Effect<Action> {
+        @Dependency(\.imagesClient) var images
+        return .run { send in
+            await send(.loaded(machine: machine, TaskResult { try await images.list(machine) }))
+        }
+    }
+
+    static func toast(_ state: inout State, _ text: String, clock: any Clock<Duration>) -> Effect<Action> {
+        state.toast = text
+        return .run { send in
+            try await clock.sleep(for: .seconds(3))
+            await send(.toastCleared)
+        }
+        .cancellable(id: CancelID.toast, cancelInFlight: true)
     }
 }

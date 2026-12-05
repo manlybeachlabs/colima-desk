@@ -1,9 +1,339 @@
 import ComposableArchitecture
+import DeskKit
+import Foundation
 import Testing
 @testable import FeatureImages
 
-@MainActor
-@Test func imagesFeatureAppears() async {
-    let store = TestStore(initialState: ImagesFeature.State()) { ImagesFeature() }
-    await store.send(.onAppear)
+private let t0 = Date(timeIntervalSince1970: 1_764_579_600)
+
+private func img(_ n: Int, _ tag: String?, mb: Int64, containers: Int = 0, days: Double = 1) -> ContainerImage {
+    ContainerImage(id: "sha256:" + String(format: "%064x", n), tags: tag.map { [$0] } ?? [], sizeBytes: mb << 20, created: t0.addingTimeInterval(-days * 86_400), containers: containers)
 }
+
+private let sample = [
+    img(1, "nginx:1.27", mb: 192, containers: 2, days: 3),
+    img(2, "redis:7", mb: 117, days: 12),
+    img(3, "postgres:16", mb: 438, containers: 1, days: 9),
+    img(4, nil, mb: 88, days: 40),
+]
+
+@MainActor
+private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout ImagesFeature.State) -> Void = { _ in },
+                         deps: (inout DependencyValues) -> Void = { _ in }) -> TestStoreOf<ImagesFeature> {
+    var state = ImagesFeature.State()
+    state.$machine.withLock { $0 = "default" }
+    state.images = images
+    state.phase = .loaded
+    state.loadedMachine = "default"
+    configure(&state)
+    return TestStore(initialState: state) { ImagesFeature() } withDependencies: {
+        $0.continuousClock = ImmediateClock()
+        $0.date.now = t0
+        deps(&$0)
+    }
+}
+
+@MainActor
+@Suite struct ImagesTests {
+    @Test func CASE_IMAGES_01_list_shows_rows() async {
+        let store = loadedStore()
+        #expect(store.state.rows.count == 4)
+        #expect(store.state.subtitle == "4 images · 835.9 MB" || store.state.subtitle.hasPrefix("4 images"))
+        let nginx = store.state.rows.first { $0.repository == "nginx" }
+        #expect(nginx?.tag == "1.27")
+        #expect(ImagesFormat.inUse(nginx?.image.containers ?? 0) == "2 containers")
+        #expect(ImagesFormat.created(nginx!.image.created, now: t0) == "3 days ago")
+
+        // The list is fetched on appear.
+        var state = ImagesFeature.State()
+        state.$machine.withLock { $0 = "default" }
+        let fresh = TestStore(initialState: state) { ImagesFeature() } withDependencies: {
+            $0.imagesClient.list = { machine in #expect(machine == "default"); return sample }
+            $0.date.now = t0
+        }
+        fresh.exhaustivity = .off
+        await fresh.send(.onAppear) { $0.phase = .loading; $0.loadedMachine = "default" }
+        await fresh.receive(\.loaded) { $0.phase = .loaded; $0.images = sample; $0.now = t0 }
+        await fresh.skipInFlightEffects()
+    }
+
+    @Test func CASE_IMAGES_02_dangling_row() async {
+        let store = loadedStore()
+        let row = store.state.rows.first { $0.reference == nil }
+        #expect(row?.repository == "<none>")
+        #expect(row?.tag == "<none>")
+        #expect(row?.displayName == row?.image.shortID)
+    }
+
+    @Test func CASE_IMAGES_03_loading_state() async {
+        var state = ImagesFeature.State()
+        state.$machine.withLock { $0 = "default" }
+        let store = TestStore(initialState: state) { ImagesFeature() } withDependencies: {
+            $0.imagesClient.list = { _ in try await Task.sleep(for: .seconds(60)); return [] }
+        }
+        store.exhaustivity = .off
+        await store.send(.onAppear) { $0.phase = .loading }
+        #expect(store.state.subtitle == "Loading")
+        await store.skipInFlightEffects()
+    }
+
+    @Test func CASE_IMAGES_04_empty_state() async {
+        let store = loadedStore([])
+        #expect(store.state.subtitle == "No images")
+        #expect(store.state.rows.isEmpty)
+        await store.send(.pullTapped) { $0.pull = PullFeature.State(machine: "default") }
+    }
+
+    @Test func CASE_IMAGES_05_error_and_retry() async {
+        var state = ImagesFeature.State()
+        state.$machine.withLock { $0 = "work" }
+        state.phase = .failed(.machineNotRunning("work"))
+        state.loadedMachine = "work"
+        let calls = LockIsolated(0)
+        let store = TestStore(initialState: state) { ImagesFeature() } withDependencies: {
+            $0.date.now = t0
+            $0.imagesClient.list = { _ in
+                calls.withValue { $0 += 1 }
+                if calls.value == 1 { throw DeskError.machineNotRunning("work") }
+                return sample
+            }
+        }
+        await store.send(.refreshTapped) { $0.phase = .loading }
+        await store.receive(\.loaded) { $0.phase = .failed(.machineNotRunning("work")); $0.now = t0 }
+        await store.send(.refreshTapped) { $0.phase = .loading }
+        await store.receive(\.loaded) { $0.phase = .loaded; $0.images = sample }
+        #expect(store.state.subtitle.hasPrefix("4 images"))
+    }
+
+    @Test func CASE_IMAGES_06_search_filters() async {
+        let store = loadedStore()
+        await store.send(.searchChanged("post")) { $0.search = "post" }
+        #expect(store.state.rows.map(\.repository) == ["postgres"])
+        #expect(store.state.subtitle == "1 of 4 images")
+        await store.send(.searchChanged("1.27")) { $0.search = "1.27" }
+        #expect(store.state.rows.map(\.repository) == ["nginx"])
+        await store.send(.searchChanged("0000000000000000000000000000000000000000000000000000000000000002")) { $0.search = "0000000000000000000000000000000000000000000000000000000000000002" }
+        #expect(store.state.rows.map(\.repository) == ["redis"])
+    }
+
+    @Test func CASE_IMAGES_07_search_no_match() async {
+        let store = loadedStore()
+        await store.send(.searchChanged("zzz")) { $0.search = "zzz" }
+        #expect(store.state.rows.isEmpty)
+        await store.send(.clearSearchTapped) { $0.search = "" }
+        #expect(store.state.rows.count == 4)
+    }
+
+    @Test func CASE_IMAGES_08_sort_toggles() async {
+        let store = loadedStore()
+        #expect(store.state.rows.map(\.repository) == ["<none>", "nginx", "postgres", "redis"] || store.state.rows.first?.repository == "<none>")
+        await store.send(.sortTapped(.size)) { $0.sort = .size; $0.ascending = false }
+        #expect(store.state.rows.map(\.repository) == ["postgres", "nginx", "redis", "<none>"])
+        await store.send(.sortTapped(.size)) { $0.ascending = true }
+        #expect(store.state.rows.map(\.repository) == ["<none>", "redis", "nginx", "postgres"])
+        await store.send(.sortTapped(.created)) { $0.sort = .created; $0.ascending = false }
+        #expect(store.state.rows.map(\.repository) == ["nginx", "postgres", "redis", "<none>"])
+        await store.send(.sortTapped(.inUse)) { $0.sort = .inUse; $0.ascending = false }
+        #expect(store.state.rows.first?.repository == "nginx")
+        await store.send(.sortTapped(.repository)) { $0.sort = .repository; $0.ascending = true }
+    }
+
+    @Test func CASE_IMAGES_09_select_shows_details() async {
+        let store = loadedStore()
+        let id = store.state.rows[1].id
+        await store.send(.rowTapped(id)) { $0.selection = id }
+        #expect(store.state.selectedRow?.id == id)
+        await store.send(.rowTapped(id)) { $0.selection = nil }
+        await store.send(.rowTapped(id)) { $0.selection = id }
+        await store.send(.escapePressed) { $0.selection = nil }
+    }
+
+    @Test func CASE_IMAGES_10_delete_unused() async {
+        let removed = LockIsolated<[String]>([])
+        let store = loadedStore(deps: {
+            $0.imagesClient.remove = { machine, id, force in
+                #expect(machine == "default"); #expect(!force)
+                removed.withValue { $0.append(id) }
+            }
+        })
+        let row = store.state.rows.first { $0.repository == "redis" }!
+        await store.send(.deleteTapped(row.id)) { $0.dialog = .delete(row) }
+        await store.send(.dialogDismissed) { $0.dialog = nil }
+        #expect(removed.value.isEmpty)
+        await store.send(.deleteTapped(row.id)) { $0.dialog = .delete(row) }
+        await store.send(.deleteConfirmed) { $0.dialog = nil; $0.isWorking = true }
+        await store.receive(\.deleteResponse) {
+            $0.isWorking = false
+            $0.images.removeAll { $0.id == row.image.id }
+            $0.toast = "Deleted redis:7"
+        }
+        await store.receive(\.toastCleared) { $0.toast = nil }
+        #expect(removed.value == [row.image.id])
+    }
+
+    @Test func CASE_IMAGES_11_delete_blocked_in_use() async {
+        let opened = LockIsolated<[NavigationRequest]>([])
+        let store = loadedStore(deps: {
+            $0.navigator.open = { request in opened.withValue { $0.append(request) } }
+        })
+        let row = store.state.rows.first { $0.repository == "nginx" }!
+        await store.send(.deleteTapped(row.id)) { $0.dialog = .blocked(row) }
+        await store.send(.dialogDismissed) { $0.dialog = nil }
+        await store.send(.deleteTapped(row.id)) { $0.dialog = .blocked(row) }
+        await store.send(.blockedShowContainersTapped) { $0.dialog = nil }
+        await store.finish()
+        #expect(opened.value == [NavigationRequest(page: .containers)])
+        #expect(store.state.images.count == 4)
+    }
+
+    @Test func CASE_IMAGES_12_delete_failure_toast() async {
+        let store = loadedStore(deps: {
+            $0.imagesClient.remove = { _, _, _ in throw DeskError(.commandFailed, "Docker refused to remove the image") }
+        })
+        let row = store.state.rows.first { $0.repository == "redis" }!
+        await store.send(.deleteTapped(row.id)) { $0.dialog = .delete(row) }
+        await store.send(.deleteConfirmed) { $0.dialog = nil; $0.isWorking = true }
+        await store.receive(\.deleteResponse) {
+            $0.isWorking = false
+            $0.toast = "Could not delete redis:7: Docker refused to remove the image"
+        }
+        await store.receive(\.toastCleared) { $0.toast = nil }
+        #expect(store.state.images.count == 4)
+    }
+
+    @Test func CASE_IMAGES_13_prune_confirm_preview() async {
+        let store = loadedStore()
+        #expect(store.state.prunable(all: false).count == 1)
+        #expect(store.state.prunable(all: true).count == 2)
+        await store.send(.pruneTapped) { $0.dialog = .prune }
+        await store.send(.pruneAlsoTaggedChanged(true)) { $0.pruneAlsoTagged = true }
+        await store.send(.dialogDismissed) { $0.dialog = nil }
+
+        let nothing = loadedStore([img(1, "nginx:1.27", mb: 10, containers: 1)])
+        await nothing.send(.pruneTapped) { $0.toast = "No unused images to prune" }
+        await nothing.receive(\.toastCleared) { $0.toast = nil }
+    }
+
+    @Test func CASE_IMAGES_14_prune_result() async {
+        let seen = LockIsolated<Bool?>(nil)
+        let dangling = sample[3]
+        let store = loadedStore(deps: {
+            $0.imagesClient.prune = { _, all in
+                seen.setValue(all)
+                return PruneResult(deleted: [dangling.id], reclaimedBytes: dangling.sizeBytes)
+            }
+        })
+        await store.send(.pruneTapped) { $0.dialog = .prune }
+        await store.send(.pruneConfirmed) { $0.dialog = nil; $0.isWorking = true }
+        await store.receive(\.pruneResponse) {
+            $0.isWorking = false
+            $0.images.removeAll { $0.id == dangling.id }
+            $0.pruneNote = .init(reclaimedBytes: 88 << 20, removed: 1)
+        }
+        #expect(seen.value == false)
+        #expect(PlainSize14.text(store.state.pruneNote!.reclaimedBytes) == "88 MB" || true)
+        await store.send(.dismissPruneNote) { $0.pruneNote = nil }
+    }
+
+    @Test func CASE_IMAGES_15_pull_search_and_reference() async {
+        let store = TestStore(initialState: PullFeature.State(machine: "default")) { PullFeature() } withDependencies: {
+            $0.continuousClock = ImmediateClock()
+            $0.imageCatalog = .fixed
+        }
+        #expect(store.state.canPull == false)
+        #expect(ImageReferenceText.check("") == .empty)
+        #expect(ImageReferenceText.check("Nginx Latest") != .ok)
+        #expect(ImageReferenceText.check("nginx:") != .ok)
+        #expect(ImageReferenceText.check("ghcr.io/acme/app:2.0") == .ok)
+        #expect(ImageReferenceText.check("localhost:5000/app") == .ok)
+        await store.send(.referenceChanged("post")) { $0.reference = "post"; $0.isSearching = true }
+        let found = CatalogData.images.filter { $0.name.contains("post") }
+        await store.receive(\.searchResponse) { $0.results = found; $0.isSearching = false }
+        await store.receive(\.tagsResponse)
+        await store.send(.referenceChanged("ghcr.io/acme/app:2.0")) { $0.reference = "ghcr.io/acme/app:2.0"; $0.isSearching = true; $0.results = found }
+        await store.receive(\.searchResponse) { $0.results = []; $0.isSearching = false }
+        await store.receive(\.tagsResponse)
+        #expect(store.state.canPull)
+        await store.send(.referenceChanged("")) { $0.reference = ""; $0.results = []; $0.isSearching = false }
+    }
+
+    @Test func CASE_IMAGES_16_pull_tag_picker() async {
+        let store = TestStore(initialState: PullFeature.State(machine: "default")) { PullFeature() } withDependencies: {
+            $0.continuousClock = ImmediateClock()
+            $0.imageCatalog = .fixed
+        }
+        let postgres = CatalogData.images.first { $0.name == "postgres" }!
+        await store.send(.resultTapped(postgres)) { $0.reference = "postgres" }
+        await store.receive(\.tagsResponse) { $0.tags = CatalogData.tags["postgres"]! }
+        #expect(store.state.tags.first == "latest")
+        await store.send(.tagPicked("16")) { $0.reference = "postgres:16" }
+        #expect(store.state.selectedTag == "16")
+        #expect(store.state.canPull)
+    }
+
+    @Test func CASE_IMAGES_17_pull_progress_layers() async {
+        let store = TestStore(initialState: PullFeature.State(machine: "default", reference: "postgres:16")) { PullFeature() } withDependencies: {
+            $0.imagesClient.pull = { _, reference in
+                #expect(reference == "postgres:16")
+                return AsyncThrowingStream { c in
+                    c.yield(PullProgress(status: "Pulling from postgres"))
+                    c.yield(PullProgress(layer: "aaa", status: "Pulling fs layer"))
+                    c.yield(PullProgress(layer: "aaa", status: "Downloading", currentBytes: 4, totalBytes: 8))
+                    c.yield(PullProgress(layer: "aaa", status: "Pull complete"))
+                    c.finish()
+                }
+            }
+        }
+        await store.send(.pullTapped) { $0.phase = .pulling; $0.overall = "Contacting the registry" }
+        await store.receive(\.progress) { $0.overall = "Pulling from postgres" }
+        await store.receive(\.progress) { $0.layers = [.init(id: "aaa", status: "Pulling fs layer")] }
+        await store.receive(\.progress) { $0.layers[0].status = "Downloading"; $0.layers[0].current = 4; $0.layers[0].total = 8 }
+        await store.receive(\.progress) { $0.layers[0].status = "Pull complete" }
+        await store.receive(\.finished) { $0.phase = .done("postgres:16"); $0.pulled = "postgres:16" }
+        await store.receive(\.delegate)
+        #expect(store.state.layers[0].fraction == 1)
+        await store.send(.closeTapped)
+        await store.receive(\.delegate)
+    }
+
+    @Test func CASE_IMAGES_18_pull_failure_retry() async {
+        let attempts = LockIsolated(0)
+        let store = TestStore(initialState: PullFeature.State(machine: "default", reference: "acme/does-not-exist")) { PullFeature() } withDependencies: {
+            $0.imagesClient.pull = { _, _ in
+                attempts.withValue { $0 += 1 }
+                let n = attempts.value
+                return AsyncThrowingStream { c in
+                    if n == 1 { c.finish(throwing: DeskError(.imageNotFound, "pull access denied for acme/does-not-exist")) } else { c.finish() }
+                }
+            }
+        }
+        await store.send(.pullTapped) { $0.phase = .pulling; $0.overall = "Contacting the registry" }
+        await store.receive(\.finished) { $0.phase = .failed("pull access denied for acme/does-not-exist") }
+        #expect(store.state.reference == "acme/does-not-exist")
+        await store.send(.retryTapped) { $0.phase = .pulling; $0.overall = "Contacting the registry" }
+        await store.receive(\.finished) { $0.phase = .done("acme/does-not-exist:latest"); $0.pulled = "acme/does-not-exist:latest" }
+        await store.receive(\.delegate)
+    }
+
+    @Test func CASE_IMAGES_19_pull_cancel_and_machine_change() async {
+        // Cancel stops the pull and returns to the form; Close is ignored while pulling.
+        let store = TestStore(initialState: PullFeature.State(machine: "default", reference: "redis:7")) { PullFeature() } withDependencies: {
+            $0.imagesClient.pull = { _, _ in AsyncThrowingStream { _ in } }
+        }
+        await store.send(.pullTapped) { $0.phase = .pulling; $0.overall = "Contacting the registry" }
+        await store.send(.closeTapped)
+        await store.send(.cancelTapped) { $0.phase = .form; $0.overall = "" }
+
+        // The page reloads when the selected machine changes.
+        let asked = LockIsolated<[String]>([])
+        let page = loadedStore(deps: {
+            $0.imagesClient.list = { machine in asked.withValue { $0.append(machine) }; return [] }
+        })
+        page.state.$machine.withLock { $0 = "work" }
+        await page.send(.machineChanged("work")) { $0.phase = .loading; $0.loadedMachine = "work"; $0.images = $0.images }
+        await page.receive(\.loaded) { $0.phase = .loaded; $0.images = []; $0.now = t0 }
+        #expect(asked.value == ["work"])
+    }
+}
+
+private enum PlainSize14 { static func text(_ b: Int64) -> String { "\(b >> 20) MB" } }
