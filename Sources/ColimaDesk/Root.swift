@@ -4,6 +4,7 @@
 //   ColimaDesk --backend fake --scenario busy-20     (development: the in-memory fake world)
 //   ColimaDesk --backend live                        (the backend on the real or fake `colima`)
 //   ColimaDesk ... --first-run show|skip|auto            (auto: until the saved settings say first run is done; the fake backend skips by default)
+//   ColimaDesk ... --docker-context default              (development: the fake world starts with that Docker context current)
 //   ColimaDesk ... --menu-bar-panel                      (development: the window shows the drawn copy of the menu bar menu, for the smoke flow)
 import CastleDesign
 import ComposableArchitecture
@@ -38,6 +39,8 @@ struct LaunchOptions: Equatable, Sendable {
     /// When the first-run screen shows: `auto` follows the saved settings; nil picks `skip` on the fake backend (its world starts with
     /// first run not done, which would cover every page in the smoke flows) and `auto` on the live one.
     var firstRun: FirstRunMode?
+    /// The Docker context that starts as the current one on the fake backend (`--docker-context default`: Docker not on Colima).
+    var dockerContext: String?
     /// The window shows `MenuBarPanel` (the menu bar menu is the system's and has no accessibility tree in the window).
     var menuBarPanel = false
 
@@ -65,6 +68,9 @@ struct LaunchOptions: Equatable, Sendable {
             case "--first-run":
                 if let value = next.flatMap(FirstRunMode.init(rawValue:)) { options.firstRun = value } else { warn("--first-run takes show, skip or auto") }
                 index += 1
+            case "--docker-context":
+                options.dockerContext = next
+                index += 1
             case "--menu-bar-panel":
                 options.menuBarPanel = true
             case "--fake-delay":
@@ -90,7 +96,7 @@ enum RootClients {
     static func make(_ options: LaunchOptions) -> DeskClients {
         switch options.backend {
         case .fake:
-            let world = World(scenario: options.scenario, delay: .milliseconds(options.fakeDelayMilliseconds))
+            let world = World(scenario: options.scenario, delay: .milliseconds(options.fakeDelayMilliseconds), currentDockerContext: options.dockerContext)
             world.installAsPreview()
             return world.clients
         case .live:

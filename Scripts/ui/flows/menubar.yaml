@@ -12,8 +12,13 @@ steps:
   - expect: menubar-quit-question
   - press: menubar-quit-question-cancel
   - expect_absent: menubar-quit-question
+  # a-rev-4-12: every press is followed by what it must do (the row's item turns from Start to Stop and back)
+  - expect_value: {id: menubar-machine-work, value: Start}
   - press: menubar-machine-work
-  - wait: 1
+  - expect_value: {id: menubar-machine-work, value: Stop}
+  - expect_value: {id: menubar-machine-default, value: Stop}
   - press: menubar-machine-default
+  - expect_value: {id: menubar-machine-default, value: Start}
   - press: menubar-settings
   - press: menubar-open
+  - expect: menubar-icon

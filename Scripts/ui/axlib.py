@@ -182,7 +182,7 @@ class Driver:
             deadline = time.time() + self.timeout
             while True:
                 node = self.wait_for(arg["id"])
-                actual = str(node.get("value", node.get("title", "")))
+                actual = str(node.get("value", node.get("title", node.get("desc", ""))))
                 if "value" in arg and actual == str(arg["value"]):
                     return
                 if "contains" in arg and str(arg["contains"]) in actual:
