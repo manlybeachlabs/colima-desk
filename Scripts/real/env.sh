@@ -5,7 +5,7 @@
 # <id>: 1 to 10 characters [a-z0-9] (unix socket paths under /tmp must stay short). Scenario only decides the runtime: k8s-on adds kubectl and --kubernetes.
 # Home /tmp/dk-real-<id>: COLIMA_HOME=<home>/colima, LIMA_HOME=<home>/colima/_lima (Colima's own lima dir), DOCKER_CONFIG=<home>/docker (config.json without
 # a credential helper), KUBECONFIG=<home>/kube/config, HOME=<home>/home (Colima writes ~/.kube and Docker contexts under HOME whatever --activate says; the owner's
-# real folders stay out of reach, down.sh still compares them), profile cdesk-m4r-<id>, DESK_NO_DEFAULT_COLIMA=1, DESK_SETTINGS_SUITE=<home>/settings/desk (a plist PATH inside the private home: UserDefaults writes <path>.plist there, never ~/Library/Preferences; smoke.py refuses a real run without it), DOCKER_HOST=unix://<COLIMA_HOME>/<profile>/docker.sock.
+# real folders stay out of reach, down.sh still compares them), profile cdesk-m4r-<id>, DESK_NO_DEFAULT_COLIMA=1, DESK_SETTINGS_SUITE=<home>/settings/desk (a plist PATH inside the private home: UserDefaults writes <path>.plist there, never ~/Library/Preferences; smoke.py refuses a real run without it), DESK_REAL_DOCKER_HOST=unix://<COLIMA_HOME>/<profile>/docker.sock (seed.sh's docker calls use it as DOCKER_HOST; the app and cdesk do NOT get a DOCKER_HOST: a person normally has none, and it would override every Docker context).
 # Start arguments: DESK_REAL_START_ARGS (always --activate=false and 2 CPU, 2 GiB, 10 GiB disk; Scripts/real/start.sh adds --profile).
 # Refuses (a "REFUSED: ..." line, non-zero): home not under /tmp/dk-real-, profile `default`, profile that already exists in the owner's ~/.colima,
 # DOCKER_CONFIG that is the owner's ~/.docker, a missing binary (colima, limactl, docker; kubectl for k8s-on). It never runs any binary: it only looks them up.
@@ -66,7 +66,8 @@ export COLIMA_HOME='$home/colima'
 export LIMA_HOME='$home/colima/_lima'
 export DOCKER_CONFIG='$home/docker'
 export KUBECONFIG='$home/kube/config'
-export DOCKER_HOST='unix://$home/colima/$profile/docker.sock'
+export DESK_REAL_DOCKER_HOST='unix://$home/colima/$profile/docker.sock'
+unset DOCKER_HOST
 export COLIMA_PATH='${found[0]}'
 export DESK_NO_DEFAULT_COLIMA=1
 export DESK_SETTINGS_SUITE='$home/settings/desk'

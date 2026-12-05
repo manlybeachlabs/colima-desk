@@ -45,7 +45,7 @@ run_group() {
   if [[ $real -eq 1 ]]; then   # failures, slow starts and stops under a flow are injected into the fake; the real tools cannot do that on demand (Scripts/real/seed.sh)
     local kept=()
     for flow in "$@"; do
-      case "$flow" in *-start-fails|*-slow|*-stops-under|*-stopped-under|*-machine-stops|*-engine-error|*-stopped-outside|*-pull-errors|*-pull-offline|*-quit-stop-fails) summary+=("SKIP $flow (real): needs an injected failure or timing, the fake owns it") ;; *) kept+=("$flow") ;; esac
+      case "$flow" in *-start-fails|*-slow|*-stops-under|*-stopped-under|*-machine-stops|*-engine-error|*-stopped-outside|*-pull-offline|*-quit-stop-fails) summary+=("SKIP $flow (real): needs an injected failure or timing, the fake owns it") ;; *) kept+=("$flow") ;; esac
     done
     [[ ${#kept[@]} -eq 0 ]] && return
     set -- "${kept[@]}"

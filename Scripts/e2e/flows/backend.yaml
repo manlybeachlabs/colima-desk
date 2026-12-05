@@ -6,6 +6,7 @@ scenario: busy-20
 steps:
   - run: [--json, machines, list]
     expect_json: {"ok": true, "data[0].name": default, "data[0].status": running, "data[1].name": work, "data[1].status": stopped}
+    real_expect_json: {"ok": true, "data[0].name": default, "data[0].status": running}   # one VM on the real tools: no second machine work
   - run: [--json, containers, ls, -m, default]
     expect_json: {"ok": true}
     expect_stdout_contains: [dev-ubuntu, shop-web-1]

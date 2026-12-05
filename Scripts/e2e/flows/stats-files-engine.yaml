@@ -6,6 +6,8 @@ steps:
   - run: [stats, shop-web-1, --json]
     timeout: 30
     expect_json: {"ok": true, "data.samples[0].pids": 4}
+    real_expect_json: {"ok": true}   # the real pid count is the container's own (1 or 2 for the seed's loop)
+    real_expect_stdout_contains: ['"pids"']
   - run: [stats, --json]
     timeout: 60
     expect_json: {"ok": true}
@@ -18,6 +20,7 @@ steps:
     expect_json: {"ok": true}
   - run: [files, ls, shop-web-1, /]
     expect_stdout_count: {"bin ": 1}
+    real_expect_stdout_count: {" bin/": 1}   # the fake's / has the link bin -> usr/bin; Alpine's /bin is a folder
   - run: [files, ls, shop-web-1, /etc]
     expect_stdout_contains: [hostname, os-release]
   - run: [files, cat, shop-web-1, /etc/os-release, --json]
@@ -32,5 +35,6 @@ steps:
     expect_json: {"ok": false, "error.code": invalid-input}
   - run: [files, ls, shop-web-1, /bin]
     expect_stdout_contains: [env]
+    real_expect_stdout_contains: [busybox, sh]   # Alpine keeps env in /usr/bin
   - run: [--json, files, ls, shop-web-1, /etc]
     expect_json: {"ok": true, "data.truncated": false}

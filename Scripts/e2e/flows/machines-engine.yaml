@@ -4,8 +4,10 @@ scenario: busy-20
 steps:
   - run: [--json, machines, list]
     expect_json: {"data[0].name": default, "data[0].status": running, "data[1].name": work, "data[1].status": stopped}
+    real_expect_json: {"data[0].name": default, "data[0].status": running}   # one VM on the real tools: no second machine work
   - run: [machines, list]
     expect_stdout_contains: [NAME, default, work, Running, Stopped]
+    real_expect_stdout_contains: [NAME, default, Running]
   - run: [--json, machines, status, default]
     expect_json: {"data.status": running}
   - run: [--json, machines, status, work]
@@ -65,6 +67,7 @@ steps:
     expect_exit: 1
     expect_json: {"ok": false, "error.code": invalid-input}
   - run: [--json, machines, create, WORK, --cpus, "1", --memory, "1", --disk, "10"]
+    real: skip   # WORK clashes with the fake's machine work; on the real tools there is no work, so it would create a VM
     expect_exit: 1
     expect_json: {"ok": false, "error.code": invalid-input}
   # a failing colima command explains itself

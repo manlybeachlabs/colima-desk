@@ -5,8 +5,9 @@
 #            own network and image, then build the world again. live-all.sh --real uses it between the flows of one scenario (one VM per scenario).
 # Every docker call goes to the private machine through DOCKER_HOST (never a context, the machine is not activated); every colima call carries
 # --profile cdesk-m4r-<id> and the private COLIMA_HOME (Scripts/real/env.sh); every kubectl call carries the private KUBECONFIG and --context colima-<profile>.
-# Downloads: busybox:1.36 and alpine:3.20 only. The fake's image names (nginx:1.27, postgres:16, ...) are made locally with `docker commit` of a busybox
-# container, one distinct image per name (a LABEL desk.image=<name>), so the names, ids and counts match the fake without pulling 3 GB.
+# Downloads: alpine:3.20 only. The fake's image names (nginx:1.27, postgres:16, ...) are made locally with `docker commit` of an alpine
+# container, one distinct image per name (a LABEL desk.image=<name>), so the names, ids and counts match the fake without pulling 3 GB
+# (and /etc/os-release says Alpine, as the fake's files do; the fake's / has `bin -> usr/bin`, Alpine's /bin is a folder).
 # Env: DESK_REAL_WAIT=<seconds> to wait for the engine (default 120; tests use 0).
 #
 # What the fake scenarios have and the real machine cannot (the flows must treat these as the fake's own facts, not as differences):
@@ -27,6 +28,7 @@ case "$scenario" in
   *) echo "usage: seed.sh <id> <busy-20|compose-3|k8s-on|empty|all-stopped> [--reset]" >&2; exit 2 ;;
 esac
 eval "$(bash "$here/env.sh" "$id" "$scenario")"
+export DOCKER_HOST="$DESK_REAL_DOCKER_HOST"   # seed.sh only: the machine is not activated, so no context points at it
 wait_s="${DESK_REAL_WAIT:-120}"
 d() { docker "$@"; }
 c() { "$COLIMA_PATH" "$@" --profile "$DESK_REAL_PROFILE"; }
@@ -41,12 +43,12 @@ ticker=(sh -c 'trap "exit 0" TERM; while true; do echo tick; sleep 1; done')
 
 # --- images: the fake's eleven names + one dangling image (World+Images.swift)
 images=(nginx:1.27 node:22-alpine postgres:16 redis:7 python:3.12-slim wordpress:6 mysql:8.4 prom/prometheus:v3.0.0 grafana/grafana:11.3.0 ubuntu:24.04)
-make_images() {   # make_images <name>...: alpine:3.20 is pulled, the others are commits of busybox
+make_images() {   # make_images <name>...: alpine:3.20 is pulled, the others are commits of it
   local image
-  d pull --quiet busybox:1.36 > /dev/null
-  d create --name desk-image-base busybox:1.36 > /dev/null
+  d pull --quiet alpine:3.20 > /dev/null
+  d create --name desk-image-base alpine:3.20 > /dev/null
   for image in "$@"; do
-    if [[ "$image" == alpine:3.20 ]]; then d pull --quiet alpine:3.20 > /dev/null; continue; fi
+    [[ "$image" == alpine:3.20 ]] && continue
     d commit --change "LABEL desk.image=$image" desk-image-base "$image" > /dev/null
   done
 }
@@ -55,7 +57,7 @@ make_dangling() {   # a second commit to the same name leaves the first one with
   d commit --change "LABEL desk.image=new" desk-image-base desk-dangling:old > /dev/null
   d rmi desk-dangling:old > /dev/null
 }
-drop_base() { d rm desk-image-base > /dev/null; d rmi busybox:1.36 > /dev/null 2>&1 || true; }
+drop_base() { d rm desk-image-base > /dev/null; }
 
 # --- containers (World+Containers.swift): run <name> <image> <state: running|exited|paused|created> [docker run options...]
 run() {
@@ -185,6 +187,9 @@ if [[ "$reset" == --reset ]]; then   # a machine a flow made through the app (ma
   # shellcheck disable=SC1091
   . "$here/lib.sh"
   real_remove_profiles "$DESK_REAL_HOME" "$DESK_REAL_PROFILE" "$COLIMA_PATH" --others-only
+  # A flow may have activated a machine (the sheet's Activate): Colima then sets currentContext and credsStore in the PRIVATE DOCKER_CONFIG.
+  # Back to the clean file of env.sh, so the next flow starts on Docker's own `default` context as on the fake.
+  case "$DOCKER_CONFIG" in /tmp/dk-real-?*/docker) printf '{\n  "auths": {}\n}\n' > "$DOCKER_CONFIG/config.json" ;; esac
 fi
 [[ "$scenario" != empty ]] && start
 [[ "$reset" == --reset && "$scenario" != empty ]] && wipe

@@ -119,10 +119,11 @@ def fake_env(fake_id, scenario):
     return root, env
 
 
-def real_env(real_id, scenario):
-    """Phase M4r: seeds the private REAL machine (`Scripts/real/seed.sh`) and returns its environment; raises RuntimeError when it fails."""
+def real_env(real_id, scenario, reset=False):
+    """Phase M4r: seeds the private REAL machine (`Scripts/real/seed.sh`, `--reset` to reuse a machine that runs) and returns its environment;
+    raises RuntimeError when it fails."""
     root = pathlib.Path(f"/tmp/dk-real-{real_id}")
-    seed = subprocess.run(["bash", str(REPO / "Scripts/real/seed.sh"), real_id, scenario], capture_output=True, text=True,
+    seed = subprocess.run(["bash", str(REPO / "Scripts/real/seed.sh"), real_id, scenario, *(["--reset"] if reset else [])], capture_output=True, text=True,
                           cwd=REPO, timeout=1800)
     if seed.returncode == 3:
         raise LookupError(seed.stdout.strip())
@@ -150,9 +151,78 @@ def fake_down(fake_id):
     subprocess.run(["bash", str(REPO / "Scripts/fake/down.sh"), fake_id], capture_output=True, text=True, timeout=60)
 
 
+def real_steps(flow, profile):
+    """A cdesk flow of the fake's world on the real tools (phase M4r, one VM: the private profile):
+    - left out: steps marked `real: skip`, steps naming the second machine `work` (one VM at a time), steps with a FAKE_* env (an injected failure);
+    - `real_<key>` replaces `<key>` (a check only the fake's exact world can meet);
+    - the machine `default` in a machine position (`machines <verb> default`, `-m default`, `context use default`) is the profile, also in the
+      expected machine names (`data[0].name`) and the expected `colima` context of `default` (`colima-<profile>`); Docker's own context `default` stays;
+    - a machine the flow creates (`machines create <name>` that is expected to succeed) is `<profile>-<n>`: inside the private home, so
+      Scripts/real/down.sh and seed.sh --reset remove it."""
+    import re as _re
+    created = {}
+    for step in flow["steps"]:
+        args = [str(a) for a in step["run"]] if isinstance(step["run"], list) else str(step["run"]).split()
+        if args[:1] == ["--json"]:
+            args = args[1:]
+        if args[:2] == ["machines", "create"] and len(args) > 2 and int(step.get("expect_exit", 0) or 0) == 0 and not step.get("env"):
+            created.setdefault(args[2], f"{profile}-{len(created) + 2}")
+
+    def rename(text):
+        for name, real in created.items():
+            text = _re.sub(rf"(?<![A-Za-z0-9-]){_re.escape(name)}(?![A-Za-z0-9-])", real, text)
+        return text
+
+    out = []
+    for step in flow["steps"]:
+        if str(step.get("real", "")).lower() == "skip":
+            continue
+        if any(str(k).startswith("FAKE_") for k in (step.get("env") or {})):
+            continue
+        step = {k: v for k, v in step.items() if k != "real"}
+        for key in [k for k in step if k.startswith("real_")]:
+            step[key[len("real_"):]] = step.pop(key)
+        arguments = [str(a) for a in step["run"]] if isinstance(step["run"], list) else str(step["run"]).split()
+        if "work" in arguments:
+            continue
+        mapped = list(arguments)
+        context_default = False
+        for i, arg in enumerate(arguments):
+            if arg != "default" or i == 0:
+                continue
+            if arguments[i - 1] in ("-m", "--machine") or (i >= 2 and arguments[i - 2] == "machines"):
+                mapped[i] = profile
+            elif i >= 2 and arguments[i - 2:i] == ["context", "use"]:
+                mapped[i] = profile
+                context_default = True
+        step["run"] = [rename(a) for a in mapped]
+        if isinstance(step.get("expect_json"), dict):
+            expected = {}
+            for key, value in step["expect_json"].items():
+                if value == "default" and _re.fullmatch(r"data(\[\d+\])?\.name|data\.machine\.name", str(key)):
+                    value = profile
+                if context_default and value == "colima":
+                    value = f"colima-{profile}"
+                if isinstance(value, str):
+                    value = rename(value.replace("$DESK_REAL_PROFILE", profile))
+                expected[key] = value
+            step["expect_json"] = expected
+        if step.get("expect_stdout_contains") is not None:
+            items = step["expect_stdout_contains"] if isinstance(step["expect_stdout_contains"], list) else [step["expect_stdout_contains"]]
+            if arguments[:1] == ["machines"] or arguments[1:2] == ["machines"]:
+                items = [profile if item == "default" else item for item in items]
+            step["expect_stdout_contains"] = [rename(str(item)) for item in items]
+        for key in ("expect_file_lacks", "expect_file_contains"):
+            if isinstance(step.get(key), dict):
+                step[key] = {rename(k): v for k, v in step[key].items()}
+        out.append(step)
+    return out
+
+
 def run(flow, cdesk, env, root, log=print):
     results = []
-    for index, step in enumerate(flow["steps"]):
+    steps = real_steps(flow, env["DESK_REAL_PROFILE"]) if env.get("DESK_REAL_HOME", "").startswith("/tmp/dk-real-") else flow["steps"]
+    for index, step in enumerate(steps):
         arguments = [str(a) for a in step["run"]] if isinstance(step["run"], list) else str(step["run"]).split()
         try:
             done = subprocess.run([str(cdesk), *arguments], env={**env, **{str(k): str(v) for k, v in (step.get('env') or {}).items()}}, capture_output=True, text=True, timeout=step.get("timeout", 60), cwd=root)
@@ -174,6 +244,8 @@ def main(argv=None):
     parser.add_argument("--fake-colima", default=str(REPO / ".build/debug/fake-colima"))
     parser.add_argument("--flows", default=str(REPO / "Scripts/e2e/flows"))
     parser.add_argument("--real", action="store_true", help="phase M4r: the real colima, docker and kubectl in a private home (Scripts/real); default: the fakes")
+    parser.add_argument("--real-id", help="with --real: reuse the private machine /tmp/dk-real-<id> of the flow's scenario (live-all.sh --real keeps "
+                        "m4rbusy, m4rk8s with LIVE_REAL_KEEP=1): its world is reset first and it stays up after (one VM at a time)")
     parser.add_argument("--log-dir", default=str(REPO / "tmp/e2e"))
     args = parser.parse_args(argv)
     candidates = [pathlib.Path(args.flows) / f"{args.flow}{suffix}" for suffix in (".yaml", ".yml", ".json")]
@@ -188,9 +260,12 @@ def main(argv=None):
     scenario = str(flow.get("scenario") or "none")
     fake_id = f"{re.sub(r'[^A-Za-z0-9._-]', '-', str(flow['name']))[:24]}-{secrets.token_hex(3)}"
     if args.real and scenario != "none":
-        real_id = "c" + secrets.token_hex(3)
+        real_id = args.real_id or "c" + secrets.token_hex(3)
+        if args.real_id and not re.fullmatch(r"[a-z0-9]{1,10}", args.real_id):
+            print("FAIL: --real-id is 1 to 10 of a-z0-9")
+            return 2
         try:
-            root, env = real_env(real_id, scenario)
+            root, env = real_env(real_id, scenario, reset=bool(args.real_id) and pathlib.Path(f"/tmp/dk-real-{real_id}").is_dir())
             print(f"real: scenario {scenario} in {root}")
             results = run(flow, args.cdesk, env, root)
         except LookupError as error:
@@ -200,7 +275,8 @@ def main(argv=None):
             print(f"FAIL: e2e {flow['name']}: {error}")
             results = []
         finally:
-            real_down(real_id)
+            if not args.real_id:
+                real_down(real_id)
     elif scenario == "none":
         root = pathlib.Path(f"/tmp/dk-{fake_id}")
         root.mkdir(mode=0o700)

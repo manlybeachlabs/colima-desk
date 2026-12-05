@@ -190,14 +190,14 @@ class Calls(Base):
         projects = [c for c in self.calls() if c["tool"] == "docker" and c["argv"][:1] in (["run"], ["create"]) and any(a.startswith("com.docker.compose.project=") for a in c["argv"])]
         self.assertEqual(len(projects), 14)   # shop, blog, metrics as in the fake's compose-3
 
-    def test_busy_20_uses_the_fake_names_and_pulls_two_small_images(self):
+    def test_busy_20_uses_the_fake_names_and_pulls_one_small_image(self):
         self.script("seed.sh", self.id, "busy-20")
         docker = [c for c in self.calls() if c["tool"] == "docker"]
         names = {c["argv"][c["argv"].index("--name") + 1] for c in docker if "--name" in c["argv"]}
         for name in ("shop-web-1", "shop-db-1", "blog-mysql-1", "metrics-proxy-1", "dev-ubuntu", "cache", "temp-alpine"):
             self.assertIn(name, names)
         pulls = sorted(c["argv"][-1] for c in docker if c["argv"][:1] == ["pull"])
-        self.assertEqual(pulls, ["alpine:3.20", "busybox:1.36"])
+        self.assertEqual(sorted(set(pulls)), ["alpine:3.20"])
         commits = [c["argv"][-1] for c in docker if c["argv"][:1] == ["commit"]]
         self.assertIn("postgres:16", commits)
 
@@ -217,6 +217,13 @@ class Calls(Base):
         self.assertEqual(self.script("seed.sh", self.id, "busy-20", "--reset").returncode, 0)
         deleted = [c["argv"][c["argv"].index("--profile") + 1] for c in self.calls() if c["tool"] == "colima" and c["argv"][0] == "delete"]
         self.assertEqual(deleted, [f"{PROFILE_PREFIX}{self.id}-2"])
+
+    def test_reset_puts_back_the_clean_private_docker_config(self):
+        self.script("seed.sh", self.id, "busy-20")
+        (self.home / "docker/config.json").write_text('{"auths": {}, "credsStore": "osxkeychain", "currentContext": "colima-x-2"}')
+        self.assertEqual(self.script("seed.sh", self.id, "busy-20", "--reset").returncode, 0)
+        self.assertNotIn("currentContext", (self.home / "docker/config.json").read_text())
+        self.assertEqual((self.owner / ".docker/config.json").read_text(), '{"currentContext": "owner-ctx"}\n')
 
     def test_unreproducible_scenarios_exit_3_and_run_nothing(self):
         for scenario in ("no-colima", "error"):

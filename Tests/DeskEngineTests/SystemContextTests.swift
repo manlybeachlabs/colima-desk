@@ -27,6 +27,21 @@ import Testing
         #expect(list[0].isCurrent)
     }
 
+    @Test func context_settings_engine_S20_environmentOverridesTheConfig() async throws {
+        let home = seeded(); defer { home.remove() }
+        // A stale currentContext (a machine deleted after it was activated) under DOCKER_HOST: real docker marks `default *` (phase M4r).
+        home.write(#"{"currentContext":"colima-gone"}"#, to: home.docker + "/config.json")
+        var variables = home.environment.variables
+        variables["DOCKER_HOST"] = "unix:///tmp/c/default/docker.sock"
+        let withHost = SystemAdapter(environment: HostEnvironment(variables: variables, home: home.root), settingsSuite: home.suite, loginItem: FakeLoginItem())
+        #expect(try await withHost.dockerContexts().filter(\.isCurrent).map(\.name) == ["default"])
+        variables["DOCKER_CONTEXT"] = "colima-work"
+        let withContext = SystemAdapter(environment: HostEnvironment(variables: variables, home: home.root), settingsSuite: home.suite, loginItem: FakeLoginItem())
+        #expect(try await withContext.dockerContexts().filter(\.isCurrent).map(\.name) == ["colima-work"])
+        // Without either variable the config file decides, as before (a stale name: none of the list is current).
+        #expect(try await home.adapter().dockerContexts().filter(\.isCurrent).isEmpty)
+    }
+
     @Test func context_settings_engine_S03_useKeepsConfig() async throws {
         let home = seeded(); defer { home.remove() }
         home.write(#"{"auths":{"x":{}},"currentContext":"colima"}"#, to: home.docker + "/config.json")
