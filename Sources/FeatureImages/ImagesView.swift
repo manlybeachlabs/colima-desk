@@ -43,8 +43,8 @@ public struct ImagesView: View {
                 .help("Refresh (⌘R)")
             Button("Prune Unused…") { store.send(.pruneTapped) }
                 .buttonStyle(.castle(.secondary))
-                .disabled(store.phase != .loaded || store.isWorking || store.prunable(all: true).isEmpty)
-                .help(store.phase == .loaded && store.prunable(all: true).isEmpty ? "No image is unused" : "Remove the images no container uses")
+                .disabled(store.phase != .loaded || store.isWorking || store.state.prunable(all: true).isEmpty)
+                .help(store.phase == .loaded && store.state.prunable(all: true).isEmpty ? "No image is unused" : "Remove the images no container uses")
                 .accessibilityIdentifier("images-prune")
             Button { store.send(.pullTapped) } label: { IconLabel("Pull Image", symbol: "arrow.down.circle") }
                 .buttonStyle(.castle(.primary))
