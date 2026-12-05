@@ -1,0 +1,20 @@
+# The New Machine sheet: open it from the Machines page and press through the main actions.
+name: machines-sheet
+pending: the Machines page must present MachineSheetView from a button with id machines-new (job for the machines list); delete this line then
+scenario: busy-20
+steps:
+  - press: sidebar-machines
+  - expect: page-machines
+  - press: machines-new
+  - expect: machines-sheet
+  - expect: machines-sheet-name
+  - set: {id: machines-sheet-name-field, value: work-2}
+  - press: machines-sheet-cpus-plus
+  - press: machines-sheet-kubernetes
+  - expect: machines-sheet-kubernetes-version
+  - press: machines-sheet-kubernetes
+  - expect_absent: machines-sheet-kubernetes-version
+  - press: machines-sheet-activate
+  - expect: machines-sheet-summary
+  - press: machines-sheet-save
+  - expect_absent: machines-sheet

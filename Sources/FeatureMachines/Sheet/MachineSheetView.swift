@@ -11,8 +11,10 @@ import AppKit
 public struct MachineSheetView: View {
     @Bindable var store: StoreOf<MachineSheetFeature>
     @Environment(\.palette) private var p
+    /// False in snapshots: an offscreen render does not draw a ScrollView.
+    let scrolls: Bool
 
-    public init(store: StoreOf<MachineSheetFeature>) { self.store = store }
+    public init(store: StoreOf<MachineSheetFeature>, scrolls: Bool = true) { self.store = store; self.scrolls = scrolls }
 
     static let fixedHint = "Fixed when the machine was created."
 
@@ -33,7 +35,7 @@ public struct MachineSheetView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 160, alignment: .leading)
             case .ready:
-                ScrollView { form.padding(.bottom, CastleSpace.s) }.frame(maxHeight: 520)
+                if scrolls { ScrollView { form.padding(.bottom, CastleSpace.s) }.frame(maxHeight: 520) } else { form }
             }
         } footer: {
             footer
