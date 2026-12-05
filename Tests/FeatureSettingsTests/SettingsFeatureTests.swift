@@ -168,7 +168,9 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
     }
 
     @Test func CASE_SET_12_dockerContextsListed() async throws {
-        let (store, _) = store(state: SettingsFeature.State(pane: .docker))
+        let (store, world) = store(state: SettingsFeature.State(pane: .docker))
+        // Colima keeps a Docker context only for a running machine (M4r): start `work` so it has one.
+        try await world.clients.machines.start("work")
         store.exhaustivity = .off
         await store.send(.onAppear)
         await store.receive(\.loaded)
@@ -182,6 +184,7 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
 
     @Test func CASE_SET_13_dockerSwitch() async throws {
         let (store, world) = store(state: SettingsSurfaces.state(.docker))
+        try await world.clients.machines.start("work")   // its Docker context exists while it runs (M4r)
         store.exhaustivity = .off
         await store.send(.useDockerContext("colima-work"))
         await store.receive(\.dockerContextsLoaded)

@@ -39,7 +39,10 @@ extension World {
         }
         setStatus(name, .running)
         let context = World.dockerContext(of: name)
-        if !dockerContexts.contains(where: { $0.name == context.name }) { dockerContexts.append(context) }
+        if !dockerContexts.contains(where: { $0.name == context.name }) {
+            dockerContexts.append(context)
+            dockerContexts.sort { $0.name < $1.name }   // `docker context ls` lists by name
+        }
         finishOperation(op)
     }
 
