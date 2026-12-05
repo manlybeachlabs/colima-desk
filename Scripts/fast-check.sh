@@ -14,7 +14,7 @@ echo "== build $target"
 nice -n 10 swift build --scratch-path .build -j 4 --target "$target" 2>&1 | grep -E "error:|Compiling|Build complete" | grep -v Compiling | tail -20
 echo "== test $target"
 set +e
-nice -n 10 swift test --scratch-path .build -j 4 --skip-build --filter "^${target}\." "$@" 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g' | grep -E "error:|failed|✘|Test run with|Executed [0-9]+ tests?" | head -40
+nice -n 10 swift test --scratch-path .build -j 4 --filter "^${target}\." "$@" 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g' | grep -E "error:|failed|✘|Test run with|Executed [0-9]+ tests?" | head -40
 status=${PIPESTATUS[0]}
 set -e
 [[ $status -eq 0 ]] || { echo "FAIL: swift test exited $status"; exit $status; }
