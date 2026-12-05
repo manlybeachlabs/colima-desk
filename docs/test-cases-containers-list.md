@@ -18,7 +18,7 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-10 | containers-list-S10 | Open port opens localhost URL; none without port | P1 | `ListActionTests.CASE_CTRLIST_10_openPort` |
 | CASE-CTRLIST-11 | containers-list-S11 | Delete asks, removes, moves selection; cancel keeps | P0 | `ListActionTests.CASE_CTRLIST_11_deleteConfirm` |
 | CASE-CTRLIST-12 | containers-list-S12 | Copy ID copies the full id and shows a toast; menu dims | P1 | `ListActionTests.CASE_CTRLIST_12_copyID` |
-| CASE-CTRLIST-13 | containers-list-S13 | Group stop and delete act on every member | P0 | `ListActionTests.CASE_CTRLIST_13_groupActions` |
+| CASE-CTRLIST-13 | containers-list-S13 | Group start, stop and delete go through projectAction / removeProject (one call per group) and toast the result; a member that fails is counted in the toast | P0 | `ListActionTests.CASE_CTRLIST_13_groupActions`, `ListActionTests.CASE_CTRLIST_13_groupActionMemberFails` |
 | CASE-CTRLIST-14 | containers-list-S14 | Command-F focuses search; menu commands route | P2 | `ListTests.CASE_CTRLIST_14_findFocus` |
 | CASE-CTRLIST-15 | containers-list-S15 | Empty, no machine and error states; Try Again | P0 | `ListLoadTests.CASE_CTRLIST_15_states` |
 | CASE-CTRLIST-16 | containers-list-S16 | Failed action clears busy and shows the error | P1 | `ListActionTests.CASE_CTRLIST_16_actionFails` |

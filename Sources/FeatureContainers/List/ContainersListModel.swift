@@ -100,6 +100,18 @@ public enum ContainersListModel {
     }
 
     /// "4 of 6 running" (a group row).
+    /// The toast after a group action: "blog: 3 stopped", "blog: 1 of 4 failed: <first error>", "blog: nothing to start".
+    public static func groupResultText(_ name: String, action: String, _ results: [ProjectMemberResult]) -> String {
+        let failed = results.filter { $0.outcome == .failed }
+        if let first = failed.first {
+            return "\(name): \(failed.count) of \(results.count) failed: \(first.error?.message ?? "\(first.name) did not \(action)")"
+        }
+        let done = results.filter { $0.outcome == .done }.count
+        guard done > 0 else { return "\(name): nothing to \(action)" }
+        let past = ["start": "started", "stop": "stopped", "restart": "restarted", "kill": "killed", "pause": "paused", "unpause": "resumed", "remove": "deleted"][action] ?? action
+        return "\(name): \(done) \(past)"
+    }
+
     public static func groupSubtitle(_ project: ComposeProject) -> String {
         "\(project.runningCount) of \(project.containers.count) running"
     }

@@ -54,6 +54,8 @@ public struct ContainersFeature: Sendable {
         case containerAction(id: String, ContainerAction)
         case groupAction(String, ContainerAction)
         case actionSucceeded(ids: [String])
+        /// A Compose group's action or removal ended: a result per member (`ContainersClient.projectAction` / `removeProject`).
+        case groupFinished(name: String, ids: [String], action: String, [ProjectMemberResult])
         case actionFailed(ids: [String], DeskError)
         case deleteTapped(ContainersSelection)
         case deleteSelectedTapped
@@ -178,9 +180,24 @@ public struct ContainersFeature: Sendable {
                 return run(action, ids: [id], &state)
 
             case .groupAction(let name, let action):
-                guard let project = state.project(name) else { return .none }
+                guard let project = state.project(name), let machine = state.machine else { return .none }
                 let ids = project.containers.filter { action == .start ? !$0.state.isRunning : action == .stop ? $0.state.isRunning : true }.map(\.id)
-                return run(action, ids: ids, &state)
+                guard !ids.isEmpty else { return .none }
+                for id in ids { state.busy[id] = action }
+                // One call for the whole group: the backend orders the members (dependencies first) and answers per member.
+                return .run { [containersClient] send in
+                    do {
+                        let results = try await containersClient.projectAction(machine, name, action)
+                        await send(.groupFinished(name: name, ids: ids, action: action.rawValue, results))
+                    } catch {
+                        await send(.actionFailed(ids: ids, .wrap(error)))
+                    }
+                }
+
+            case .groupFinished(let name, let ids, let action, let results):
+                for id in ids { state.busy[id] = nil }
+                for result in results { state.busy[result.id] = nil }
+                return .merge(showToast(ContainersListModel.groupResultText(name, action: action, results), &state), load(&state))
 
             case .actionSucceeded(let ids):
                 for id in ids { state.busy[id] = nil }
@@ -223,6 +240,16 @@ public struct ContainersFeature: Sendable {
                     state.selection = next
                 }
                 for id in ids { state.busy[id] = .stop }
+                if case .group(let name, _, _) = target {
+                    return .run { [containersClient] send in
+                        do {
+                            let results = try await containersClient.removeProject(machine, name, true)
+                            await send(.groupFinished(name: name, ids: ids, action: "remove", results))
+                        } catch {
+                            await send(.actionFailed(ids: ids, .wrap(error)))
+                        }
+                    }
+                }
                 return .run { [containersClient] send in
                     do {
                         for id in ids { try await containersClient.remove(machine, id, true) }

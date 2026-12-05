@@ -79,8 +79,10 @@ public struct PullFeature: Sendable {
 
     enum CancelID { case lookup, pull }
 
+    /// How many Docker Hub results the sheet lists.
+    public static let searchLimit = 8
+
     @Dependency(\.imagesClient) var images
-    @Dependency(\.imageCatalog) var catalog
     @Dependency(\.continuousClock) var clock
 
     public init() {}
@@ -98,9 +100,9 @@ public struct PullFeature: Sendable {
                 state.isSearching = true
                 return .run { send in
                     try await clock.sleep(for: .milliseconds(300))
-                    let found = (try? await catalog.search(repository)) ?? []
+                    let found = ((try? await images.search(repository, PullFeature.searchLimit)) ?? []).map(CatalogImage.init)
                     await send(.searchResponse(repository, found))
-                    let tags = (try? await catalog.tags(repository)) ?? []
+                    let tags = ((try? await images.tags(repository)) ?? []).map(\.name)
                     await send(.tagsResponse(repository, tags))
                 }
                 .cancellable(id: CancelID.lookup, cancelInFlight: true)
@@ -121,7 +123,7 @@ public struct PullFeature: Sendable {
                 state.results = []
                 state.isSearching = false
                 return .run { send in
-                    let tags = (try? await catalog.tags(result.name)) ?? []
+                    let tags = ((try? await images.tags(result.name)) ?? []).map(\.name)
                     await send(.tagsResponse(result.name, tags))
                 }
                 .cancellable(id: CancelID.lookup, cancelInFlight: true)

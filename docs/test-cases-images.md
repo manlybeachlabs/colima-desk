@@ -20,8 +20,8 @@ Case ids are `CASE-IMAGES-nn`; each belongs to the scenario `images-Snn` of `doc
 | CASE-IMAGES-12 | images-S12 | Failed delete says why | P1 | `ImagesTests.CASE_IMAGES_12_delete_failure_toast` |
 | CASE-IMAGES-13 | images-S13 | Prune asks first and says what it frees | P0 | `ImagesTests.CASE_IMAGES_13_prune_confirm_preview` |
 | CASE-IMAGES-14 | images-S14 | Prune shows space freed | P0 | `ImagesTests.CASE_IMAGES_14_prune_result` |
-| CASE-IMAGES-15 | images-S15 | Pull sheet searches and takes any reference | P0 | `ImagesTests.CASE_IMAGES_15_pull_search_and_reference` |
-| CASE-IMAGES-16 | images-S16 | Tag picker | P1 | `ImagesTests.CASE_IMAGES_16_pull_tag_picker` |
+| CASE-IMAGES-15 | images-S15 | Pull sheet searches Docker Hub through ImagesClient.search and takes any reference | P0 | `ImagesTests.CASE_IMAGES_15_pull_search_and_reference` |
+| CASE-IMAGES-16 | images-S16 | Tag picker (ImagesClient.tags) | P1 | `ImagesTests.CASE_IMAGES_16_pull_tag_picker` |
 | CASE-IMAGES-17 | images-S17 | Pull progress per layer, list reloads | P0 | `ImagesTests.CASE_IMAGES_17_pull_progress_layers` |
 | CASE-IMAGES-18 | images-S18 | Failed pull and retry | P1 | `ImagesTests.CASE_IMAGES_18_pull_failure_retry` |
 | CASE-IMAGES-19 | images-S19 | Cancel a pull; machine change reloads | P1 | `ImagesTests.CASE_IMAGES_19_pull_cancel_and_machine_change` |

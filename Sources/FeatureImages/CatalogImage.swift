@@ -1,5 +1,4 @@
-import Dependencies
-import DependenciesMacros
+import DeskKit
 import Foundation
 
 /// An image the registry search found.
@@ -15,38 +14,14 @@ public struct CatalogImage: Identifiable, Equatable, Hashable, Sendable {
     }
 }
 
-/// Searches Docker Hub for images and lists the tags of one.
-/// CONTRACT-REQUEST: the shared DeskKit has no registry client; this one lives in FeatureImages with a fixed catalogue until the coordinator adds one
-/// (`search(query)`, `tags(repository)`; live: Docker Hub's public search and tags API, as colima-desktop's NewContainer does).
-@DependencyClient
-public struct ImageCatalogClient: Sendable {
-    public var search: @Sendable (_ query: String) async throws -> [CatalogImage]
-    public var tags: @Sendable (_ repository: String) async throws -> [String]
-}
-
-extension ImageCatalogClient: DependencyKey {
-    public static let liveValue = ImageCatalogClient.fixed
-    public static let previewValue = ImageCatalogClient.fixed
-    public static let testValue = ImageCatalogClient()
-
-    /// A fixed catalogue: what the fake world offers to pull.
-    public static let fixed = ImageCatalogClient(
-        search: { query in
-            let q = query.lowercased()
-            guard q.count >= 2 else { return [] }
-            return CatalogData.images.filter { $0.name.contains(q) || $0.summary.lowercased().contains(q) }.prefix(8).map { $0 }
-        },
-        tags: { repository in CatalogData.tags[repository.replacingOccurrences(of: "library/", with: "")] ?? [] }
-    )
-}
-
-extension DependencyValues {
-    public var imageCatalog: ImageCatalogClient {
-        get { self[ImageCatalogClient.self] }
-        set { self[ImageCatalogClient.self] = newValue }
+extension CatalogImage {
+    /// A Docker Hub search result as the sheet lists it.
+    public init(_ hub: HubImage) {
+        self.init(name: hub.name, summary: hub.description, stars: hub.stars, isOfficial: hub.official)
     }
 }
 
+/// Sample results and tags the snapshot surfaces draw (the sheet itself asks `ImagesClient.search` and `tags`).
 enum CatalogData {
     static let images: [CatalogImage] = [
         CatalogImage(name: "nginx", summary: "Official build of Nginx", stars: 21_000, isOfficial: true),

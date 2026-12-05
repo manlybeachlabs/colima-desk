@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import DeskFakes
 import DeskKit
 import Foundation
 import Testing
@@ -307,7 +308,7 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
     @Test func CASE_IMAGES_15_pull_search_and_reference() async {
         let store = TestStore(initialState: PullFeature.State(machine: "default")) { PullFeature() } withDependencies: {
             $0.continuousClock = ImmediateClock()
-            $0.imageCatalog = .fixed
+            $0.imagesClient = .fake(World(scenario: .busy20, delay: .zero))
         }
         #expect(store.state.canPull == false)
         #expect(ImageReferenceText.check("") == .empty)
@@ -316,9 +317,10 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         #expect(ImageReferenceText.check("ghcr.io/acme/app:2.0") == .ok)
         #expect(ImageReferenceText.check("localhost:5000/app") == .ok)
         await store.send(.referenceChanged("post")) { $0.reference = "post"; $0.isSearching = true }
-        let found = CatalogData.images.filter { $0.name.contains("post") }
+        // The fake world's Docker Hub (ImagesClient.search and tags, as the live backend answers them).
+        let found = [CatalogImage(name: "postgres", summary: "The PostgreSQL object-relational database system.", stars: 14_200, isOfficial: true)]
         await store.receive(\.searchResponse) { $0.results = found; $0.isSearching = false }
-        await store.receive(\.tagsResponse)
+        await store.receive(\.tagsResponse)    // "post" is no repository: no tags
         await store.send(.referenceChanged("ghcr.io/acme/app:2.0")) { $0.reference = "ghcr.io/acme/app:2.0"; $0.isSearching = true; $0.results = found }
         await store.receive(\.searchResponse) { $0.results = []; $0.isSearching = false }
         await store.receive(\.tagsResponse)
@@ -329,14 +331,14 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
     @Test func CASE_IMAGES_16_pull_tag_picker() async {
         let store = TestStore(initialState: PullFeature.State(machine: "default")) { PullFeature() } withDependencies: {
             $0.continuousClock = ImmediateClock()
-            $0.imageCatalog = .fixed
+            $0.imagesClient = .fake(World(scenario: .busy20, delay: .zero))
         }
-        let postgres = CatalogData.images.first { $0.name == "postgres" }!
+        let postgres = CatalogImage(name: "postgres", summary: "The PostgreSQL object-relational database system.", stars: 14_200, isOfficial: true)
         await store.send(.resultTapped(postgres)) { $0.reference = "postgres" }
-        await store.receive(\.tagsResponse) { $0.tags = CatalogData.tags["postgres"]! }
+        await store.receive(\.tagsResponse) { $0.tags = ["latest", "1.27", "1.27-alpine", "1.26"] }
         #expect(store.state.tags.first == "latest")
-        await store.send(.tagPicked("16")) { $0.reference = "postgres:16" }
-        #expect(store.state.selectedTag == "16")
+        await store.send(.tagPicked("1.27")) { $0.reference = "postgres:1.27" }
+        #expect(store.state.selectedTag == "1.27")
         #expect(store.state.canPull)
     }
 
