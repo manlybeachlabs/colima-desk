@@ -173,8 +173,7 @@ public struct VolumesFeature: Sendable {
                     return .cancel(id: CancelID.load)
                 }
                 state.status = .loading
-                // The events follow the machine the page shows.
-                return .merge(load(name), .send(.eventsStarted))
+                return load(name)
 
             case let .loaded(list):
                 state.volumes = IdentifiedArray(uniqueElements: list.sorted(by: State.byName))
@@ -203,7 +202,7 @@ public struct VolumesFeature: Sendable {
                 return load(machine)
 
             case .eventsStarted:
-                guard let machine = state.machine ?? state.selectedMachine else { return .none }
+                guard let machine = state.selectedMachine else { return .cancel(id: CancelID.events) }
                 return .run { [containers, clock] send in
                     // Reconnect after the stream ends or fails, until the page is hidden. The stream ending means the engine went away
                     // (the machine stopped, Docker restarted): reload at once, and again before each reconnect.

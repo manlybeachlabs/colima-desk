@@ -24,6 +24,8 @@ public struct NetworksFeature: Sendable {
         public var selection: Network.ID?
         public var filter = ""
         public var confirmingDelete: Network.ID?
+        /// A network with containers cannot be deleted: the dialog names them (the same dialog as a volume in use).
+        public var blockedDelete: Network.ID?
         public var confirmingPrune = false
         public var isWorking = false
         /// A refused delete or prune, shown as a notice above the list.
@@ -46,6 +48,7 @@ public struct NetworksFeature: Sendable {
         }
 
         public var selected: Network? { selection.flatMap { id in networks.first { $0.id == id } } }
+        public var blocked: Network? { blockedDelete.flatMap { id in networks.first { $0.id == id } } }
         public var deleting: Network? { confirmingDelete.flatMap { id in networks.first { $0.id == id } } }
         /// Networks a prune would remove.
         public var unused: [Network] { networks.filter { !$0.isBuiltIn && $0.containers.isEmpty } }
@@ -72,6 +75,8 @@ public struct NetworksFeature: Sendable {
         case deleteTapped(Network.ID)
         case deleteConfirmed
         case deleteCancelled
+        case blockedDismissed
+        case blockedShowContainerTapped
         /// nil: the network was removed.
         case deleteResponse(id: Network.ID, DeskError?)
         case pruneTapped
@@ -113,7 +118,7 @@ public struct NetworksFeature: Sendable {
                 state.selection = nil
                 state.filter = ""
                 state.notice = nil
-                return .merge(load(&state), state.machine == nil ? .cancel(id: CancelID.events) : .send(.eventsStarted))
+                return load(&state)
             case .refreshTapped:
                 return load(&state)
             case let .listResponse(machine, result):
@@ -145,7 +150,7 @@ public struct NetworksFeature: Sendable {
                 }
                 .cancellable(id: CancelID.load, cancelInFlight: true)
             case .eventsStarted:
-                guard let machine = state.machine else { return .none }
+                guard let machine = state.machine else { return .cancel(id: CancelID.events) }
                 return .run { [containersClient, clock] send in
                     // Reconnect after the stream ends or fails, until the page is hidden. The stream ending means the engine went away
                     // (the machine stopped, Docker restarted): reload at once, and again before each reconnect.
@@ -194,8 +199,19 @@ public struct NetworksFeature: Sendable {
                 return .none
             case let .deleteTapped(id):
                 guard let network = state.networks.first(where: { $0.id == id }), !network.isBuiltIn else { return .none }
+                if !network.containers.isEmpty {
+                    state.blockedDelete = id
+                    return .none
+                }
                 state.confirmingDelete = id
                 return .none
+            case .blockedDismissed:
+                state.blockedDelete = nil
+                return .none
+            case .blockedShowContainerTapped:
+                guard let first = state.blocked?.containers.sorted().first else { return .none }
+                state.blockedDelete = nil
+                return .send(.openContainerTapped(first))
             case .deleteCancelled:
                 state.confirmingDelete = nil
                 return .none

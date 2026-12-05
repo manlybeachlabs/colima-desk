@@ -28,3 +28,8 @@ Case ids are `CASE-IMAGES-nn`; each belongs to the scenario `images-Snn` of `doc
 | CASE-IMAGES-20 | images-S10 | Delete one tag of an image with several | P1 | `ImagesTests.CASE_IMAGES_20_delete_one_tag_of_many` |
 | CASE-IMAGES-21 | images-S19 | No machine or a stopped machine shows the shared empty state | P1 | `ImagesTests.CASE_IMAGES_21_no_machine_or_stopped_machine_shows_the_shared_empty_state` |
 | CASE-IMAGES-22 | images-S20 | Every menu item reaches the page | P0 | `ImagesTests.CASE_IMAGES_22_every_menu_command_reaches_the_page` |
+| CASE-IMAGES-23 | images-S19 | The machine stops under the open page: the page shows No machine at once, and the list is back when the machine returns (m3-rev-3-01) | P0 | `ImagesM4Tests.CASE_IMAGES_23_machine_stops_under_the_open_page` |
+| CASE-IMAGES-24 | images-S19 | A burst of Docker events reloads the list once, quietly | P1 | `ImagesM4Tests.CASE_IMAGES_24_events_reload_quietly` |
+| CASE-IMAGES-25 | images-S04 | A failing Docker Hub search says "Offline" on the pull sheet (m3-rev-3-02) | P1 | `ImagesM4Tests.CASE_IMAGES_25_pull_search_offline_says_so` |
+| CASE-IMAGES-26 | images-S04 | A rate-limited Docker Hub search has its own words | P2 | `ImagesM4Tests.CASE_IMAGES_26_pull_search_rate_limited_words` |
+| CASE-IMAGES-27 | images-S01 | An image whose architecture is not known shows none (m3-rev-3-03) | P1 | `ImagesM4Tests.CASE_IMAGES_27_architecture_unknown_is_empty` |

@@ -24,7 +24,7 @@ public struct DockerNetworks: Sendable {
             for try await network in group { if let network { found.append(network) } }
             return found
         }
-        return result.sorted { $0.name < $1.name }
+        return result.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     /// One network by id, name or id prefix.
@@ -53,8 +53,20 @@ public struct DockerNetworks: Sendable {
         do {
             _ = try await engine.send("DELETE", "/networks/\(DockerEngine.escape(target.id))", allowed: [204])
         } catch let error as DeskError where error.message.contains("active endpoints") {
-            // The engine answers 403 for a network with containers attached; in product words that is "in use".
-            throw DeskError(.inUse, error.message, recovery: "Stop or disconnect the containers on this network first")
+            // The engine answers 403 for a network with containers attached; in product words that is "in use", naming the containers
+            // (never the engine's text with its 64-character id).
+            let users = (try? await inspect(target.id))?.containers ?? target.containers
+            throw DeskError(.inUse, Self.inUseSentence(target.name, users: users), recovery: "Stop or disconnect the containers on this network first")
+        }
+    }
+
+    /// "Network shop_default is in use by shop-web-1, shop-db-1 and 3 more" (a name list is cut after three).
+    static func inUseSentence(_ name: String, users: [String]) -> String {
+        let sorted = users.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        switch sorted.count {
+        case 0: return "Network \(name) is in use by a container"
+        case 1...3: return "Network \(name) is in use by \(sorted.joined(separator: ", "))"
+        default: return "Network \(name) is in use by \(sorted.prefix(3).joined(separator: ", ")) and \(sorted.count - 3) more"
         }
     }
 

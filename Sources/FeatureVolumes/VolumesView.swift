@@ -39,6 +39,8 @@ public struct VolumesView: View {
         .accessibilityIdentifier("page-volumes")
         .onAppear { if autoload { store.send(.onAppear); store.send(.eventsStarted) } }
         .onDisappear { store.send(.eventsStopped) }
+        // The events follow the machine the page shows.
+        .onChange(of: store.selectedMachine) { if autoload { store.send(.eventsStarted) } }
     }
 
     // MARK: Toolbar
@@ -106,7 +108,7 @@ public struct VolumesView: View {
                     .accessibilityIdentifier("volumes-no-match")
             } else {
                 CastleScroll {
-                    VStack(alignment: .leading, spacing: 2) {
+                    LazyVStack(alignment: .leading, spacing: 2) {
                         if !inUse.isEmpty {
                             SectionHeader("In Use", count: inUse.count)
                             ForEach(inUse) { volume in row(volume) }

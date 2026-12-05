@@ -83,6 +83,33 @@ func collect(_ stream: AsyncThrowingStream<PullProgress, any Error>) async throw
         #expect(http.requests.contains("GET /containers/json?all=1"))
     }
 
+    // m3-rev-3-03: the list call does not carry the architecture; the adapter leaves it empty instead of claiming "arm64" for every image.
+    @Test func images_engine_S26_architectureNotInventedByList() async throws {
+        let (engine, _) = try await listed()
+        let images = try await engine.list()
+        #expect(!images.isEmpty && images.allSatisfy { $0.architecture.isEmpty })
+    }
+
+    // m3-rev-3-02: DESK_FAKE_HUB gives a catalogue that never reaches the network (D-029); offline fails like no network.
+    @Test func images_engine_S27_fakeHubCanned() async throws {
+        let catalog = FakeHubFetcher.catalog(environment: ["DESK_FAKE_HUB": "canned"])
+        let found = try await catalog.search("postgr", limit: 8)
+        #expect(found.map(\.name) == ["postgres", "bitnami/postgresql"])
+        #expect(found.first?.isOfficial == true)
+        let postgres = try #require(ImageReference("postgres"))
+        let tags = try #require(try await catalog.tags(of: postgres))
+        #expect(tags.map(\.name) == ["latest", "17", "16"] && tags[0].platforms.count == 2)
+        let acme = try #require(ImageReference("acme/unknown"))
+        let unknown = try #require(try await catalog.tags(of: acme))
+        #expect(unknown.isEmpty)
+    }
+
+    @Test func images_engine_S28_fakeHubOffline() async throws {
+        let catalog = FakeHubFetcher.catalog(environment: ["DESK_FAKE_HUB": "offline"])
+        let error = await #expect(throws: DeskError.self) { _ = try await catalog.search("postgres", limit: 8) }
+        #expect(error?.message.contains("not reachable") == true)
+    }
+
     @Test func images_engine_S02_dangling() async throws {
         let (engine, _) = try await listed()
         let images = try await engine.list()

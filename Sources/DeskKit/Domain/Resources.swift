@@ -12,7 +12,7 @@ public struct ContainerImage: Identifiable, Equatable, Hashable, Codable, Sendab
     public var containers: Int
     public var architecture: String
 
-    public init(id: String, tags: [String], sizeBytes: Int64, created: Date, containers: Int = 0, architecture: String = "arm64") {
+    public init(id: String, tags: [String], sizeBytes: Int64, created: Date, containers: Int = 0, architecture: String = "") {
         self.id = id
         self.tags = tags
         self.sizeBytes = sizeBytes

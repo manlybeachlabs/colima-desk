@@ -191,8 +191,7 @@ public struct ImagesFeature: Sendable {
                 state.pruneNote = nil
                 state.pull = nil
                 // The publisher fires before the shared value is stored: load the machine it names, not what `state.machine` still reads.
-                // The events follow the machine the page shows.
-                return .merge(Self.load(&state, machine: name), name == nil ? .cancel(id: CancelID.events) : .send(.eventsStarted))
+                return Self.load(&state, machine: name)
 
             case .refreshTapped:
                 return Self.load(&state)
@@ -219,7 +218,7 @@ public struct ImagesFeature: Sendable {
                 return Self.fetch(machine)
 
             case .eventsStarted:
-                guard let machine = state.machine else { return .none }
+                guard let machine = state.machine else { return .cancel(id: CancelID.events) }
                 return Self.watchEvents(machine, containers: containers, clock: clock)
 
             case .eventsStopped:

@@ -309,3 +309,35 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     #expect(s.state.volumes.map(\.name) == ["shop_db-data"])
     await s.skipInFlightEffects()
 }
+
+/// m3-rev-3-01: the machine stops under the open Volumes page: the event stream ends, the list is read again and the page says No machine.
+@MainActor @Test func volumes_S22_machineStopsUnderTheOpenPage() async {
+    let clock = TestClock()
+    let running = LockIsolated(true)
+    var client = VolumesClient()
+    client.list = { _ in
+        if !running.value { throw DeskError.machineNotRunning("default") }
+        return [db, scratch]
+    }
+    var containers = ContainersClient()
+    containers.events = { _ in AsyncThrowingStream { $0.finish() } }
+    var state = loaded([db, scratch])
+    state.$selectedMachine.withLock { $0 = "default" }
+    let s = TestStore(initialState: state) { VolumesFeature() } withDependencies: {
+        $0.volumesClient = client
+        $0.containersClient = containers
+        $0.continuousClock = clock
+    }
+    s.exhaustivity = .off
+    running.setValue(false)
+    await s.send(.eventsStarted)
+    await s.receive(\.eventsReloadDue)
+    await s.receive(\.loadFailed)
+    #expect(s.state.status == .noMachine && s.state.volumes.isEmpty)
+    running.setValue(true)
+    await clock.advance(by: .seconds(5))
+    await s.receive(\.eventsReloadDue)
+    await s.receive(\.loaded)
+    #expect(s.state.status == .loaded && s.state.volumes.count == 2)
+    await s.send(.eventsStopped)
+}

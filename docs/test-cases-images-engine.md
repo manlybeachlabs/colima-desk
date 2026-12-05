@@ -31,3 +31,6 @@ Test names start with the case id. The lint `check-case-test-names` has no `Fold
 | images-engine-S24 | Pull fraction never goes back | P1 | `PullTrackerTests.images_engine_S24_pullFractionNeverGoesBack` |
 | images-engine-S25 | One operation line per layer and status | P1 | `PullTrackerTests.images_engine_S25_pullLinesPerLayerStatus` |
 | images-engine-S21 | (fake) dockerd refuses an id delete of a multi-tag image | P1 | `ImageDeleteTests.images_engine_S21_fakeRefusesIdDeleteOfMultiTagImage` |
+| images-engine-S26 | The list never invents an architecture (m3-rev-3-03) | P1 | `ImagesEngineTests.images_engine_S26_architectureNotInventedByList` |
+| images-engine-S27 | DESK_FAKE_HUB=canned serves a catalogue without the network (m3-rev-3-02) | P0 | `ImagesEngineTests.images_engine_S27_fakeHubCanned` |
+| images-engine-S28 | DESK_FAKE_HUB=offline fails like no network | P1 | `ImagesEngineTests.images_engine_S28_fakeHubOffline` |
