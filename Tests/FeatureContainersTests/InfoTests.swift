@@ -13,7 +13,6 @@ extension ContainersListTests {
             #expect(store.state.tabs == [.info, .stats, .logs, .terminal, .files])
             await store.send(.tabSelected(.logs)) { $0.tab = .logs }
             await store.send(.tabSelected(.files)) { $0.tab = .files }
-            await store.send(.logs(.onAppear))
 
             let project = ComposeProject(name: "shop", containers: [])
             let group = TestStore(initialState: DetailFeature.State(machine: "default", target: .group(project), tab: .logs)) { DetailFeature() }

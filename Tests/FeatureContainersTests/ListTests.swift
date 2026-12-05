@@ -89,8 +89,10 @@ extension ContainersListTests {
             let db = id(store, "shop-db-1")
             await store.send(.selected(.container(db))) {
                 $0.selection = .container(db)
-                $0.detail = DetailFeature.State(machine: "default", target: .container(db))
             }
+            // The Terminal tab's state draws a fresh session id, so compare the parts this page owns.
+            #expect(store.state.detail?.info.target == .container(db))
+            #expect(store.state.detail?.tab == .info)
             await store.receive(\.detail.info.onAppear) { $0.detail?.info.isLoading = true }
             await store.receive(\.detail.info.detailsLoaded)
             #expect(store.state.detail?.tab == .info)
