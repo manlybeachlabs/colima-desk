@@ -12,7 +12,6 @@ import FeatureNetworks
 import FeatureSettings
 import FeatureShell
 import FeatureVolumes
-import DeskTerminal
 
 /// Every snapshot surface of the app, in one list: each feature's `Surfaces.swift` is added here once.
 /// A new feature or a design gallery adds one line; the renderer, the sheet and the smoke ids read only this list.
@@ -21,7 +20,7 @@ enum RenderRegistry {
         let lists: [[SnapshotSurface]] = [
             ShellSurfaces.surfaces, ContainersSurfaces.surfaces, MachinesSurfaces.surfaces, ImagesSurfaces.surfaces,
             VolumesSurfaces.surfaces, NetworksSurfaces.surfaces, KubernetesSurfaces.surfaces, MonitorSurfaces.surfaces,
-            CommandsSurfaces.surfaces, SettingsSurfaces.surfaces, FirstRunSurfaces.surfaces, MenuBarSurfaces.surfaces, TerminalSurfaces.surfaces,
+            CommandsSurfaces.surfaces, SettingsSurfaces.surfaces, FirstRunSurfaces.surfaces, MenuBarSurfaces.surfaces,
             // DesignGallery.surfaces: added when CastleDesign's gallery exists (CastleDesign cannot see SnapshotSurface; DeskKit holds it).
         ]
         // `--selftest` adds two surfaces that prove the renderer: one that draws, one that stays blank (the planted defect).
