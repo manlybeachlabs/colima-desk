@@ -21,12 +21,6 @@ public struct CommandsView: View {
         .background(p.page)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-commands")
-        .background {
-            Button("Copy Docker Context Command") {
-                if let item = store.groups.flatMap(\.items).first(where: { $0.id == "docker-context" }) { store.send(.copyTapped(id: item.id, command: item.command)) }
-            }
-            .keyboardShortcut("d", modifiers: [.command, .option]).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
-        }
         .task { store.send(.onAppear) }
         .onChange(of: store.selected) { _, name in store.send(.selectedMachineChanged(name)) }
     }

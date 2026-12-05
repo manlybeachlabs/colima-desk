@@ -104,9 +104,8 @@ enum RootCommands {
         case .settings?:
             return SettingsCommands.pane(forCommand: id).map { .settings(.selectPane($0)) }
         default:
-            if id == "commands.copyDockerContext",
-               let item = state.commands.groups.flatMap(\.items).first(where: { $0.id == "docker-context" }) {
-                return .commands(.copyTapped(id: item.id, command: item.command))
+            if id == "commands.copyDockerContext", let command = state.commands.copyDockerContextCommand {
+                return .commands(.copyTapped(id: "docker-context", command: command))
             }
             return nil
         }

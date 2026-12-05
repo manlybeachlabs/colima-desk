@@ -107,3 +107,22 @@ private func store(selected: String?, configure: (inout DependencyValues) -> Voi
     await missing.send(.retryTapped)
     await missing.receive(\.loadFailed)
 }
+
+@MainActor
+@Test func CASE_MONITOR_23_copyDockerContextFollowsTheSelectedMachine() {
+    // Built from the selected machine alone: nothing needs to be loaded (the page may never have been opened), and a machine change counts at once.
+    var state = CommandsFeature.State()
+    #expect(state.copyDockerContextCommand == nil)
+    state.$selected.withLock { $0 = "default" }
+    #expect(state.copyDockerContextCommand == "docker context use colima")
+    state.$selected.withLock { $0 = "work" }
+    #expect(state.copyDockerContextCommand == "docker context use colima-work")
+    #expect(state.groups.isEmpty)
+}
+
+@Test func CASE_MONITOR_24_copyDockerContextKeepsClearOfTheSystemShortcut() {
+    let command = CommandsCommands.commands[0]
+    // Option-Command-D hides and shows the Dock.
+    #expect(!(command.key == "d" && Set(command.modifiers) == ["command", "option"]))
+    #expect(command.modifiers.contains("command"))
+}
