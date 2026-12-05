@@ -1,0 +1,44 @@
+# The Containers page on the fake world: fold a group, search, select, tabs, stop and start, delete with confirm, group Info.
+name: containers-list
+pending: the shell must pick the selected machine (default) on launch (SHL-T1); until then the page shows "No machine". The flow passed all 32 steps with the machine set (2026-12-05); delete this line when the shell lands
+scenario: busy-20
+steps:
+  - press: sidebar-containers
+  - expect: page-containers
+  - expect: containers-row-shop-web-1
+  # Fold and unfold a Compose group.
+  - press: containers-group-shop-toggle
+  - expect_absent: containers-row-shop-web-1
+  - press: containers-group-shop-toggle
+  - expect: containers-row-shop-web-1
+  # Search: the field is there (typing is covered by reducer tests: an Accessibility value set does not reach a SwiftUI field's binding).
+  - expect: containers-search
+  # Select a container: the detail column with the tab bar and Info.
+  - press: containers-row-shop-web-1
+  - expect: containers-tabs
+  - expect: containers-info-image
+  - press: containers-tab-logs
+  - expect: containers-logs
+  - press: containers-tab-info
+  - expect: containers-info-image
+  # Stop and start from the row (actions show on the selected row).
+  - press: containers-row-shop-web-1-stop
+  - expect: containers-row-shop-web-1-start
+  - press: containers-row-shop-web-1-start
+  - expect: containers-row-shop-web-1-stop
+  # Delete asks first; Cancel keeps the container.
+  - press: containers-row-shop-web-1-delete
+  - expect: containers-delete-confirm
+  - press: containers-delete-confirm-cancel
+  - expect_absent: containers-delete-confirm
+  - expect: containers-row-shop-web-1
+  # Group Info: members and Show in Finder.
+  - press: containers-group-shop
+  - expect: containers-info-show-in-finder
+  - expect: containers-info-member-shop-api-1
+  # Delete a loose container for real.
+  - press: containers-row-temp-alpine
+  - press: containers-row-temp-alpine-delete
+  - expect: containers-delete-confirm
+  - press: containers-delete-confirm-confirm
+  - expect_absent: containers-row-temp-alpine

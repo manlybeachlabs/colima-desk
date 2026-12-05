@@ -1,0 +1,28 @@
+# Test cases: containers list and Info tab
+
+Spec: `docs/spec-containers-list.md`. Test names start with the case id (`CASE_CTRLIST_<n>_...`); the case `CASE-CTRLIST-<n>` covers scenario `containers-list-S<n>`. Reducer tests use `TestStore`; snapshots are the surfaces in `Sources/FeatureContainers/Surfaces.swift`.
+
+Folders: FeatureContainersTests
+
+| Id | Scenario | Title | Priority | Test name |
+|---|---|---|---|---|
+| CASE-CTRLIST-01 | containers-list-S01 | Loads the list of the selected machine; subtitle counts running | P0 | `ListLoadTests.CASE_CTRLIST_01_loadsList` |
+| CASE-CTRLIST-02 | containers-list-S02 | Groups by Compose project, loose below | P0 | `ListModelTests.CASE_CTRLIST_02_groupsAndLoose` |
+| CASE-CTRLIST-03 | containers-list-S03 | Group folds and unfolds | P1 | `ListTests.CASE_CTRLIST_03_foldGroup` |
+| CASE-CTRLIST-04 | containers-list-S04 | Row text and state tone | P1 | `ListModelTests.CASE_CTRLIST_04_rowTone` |
+| CASE-CTRLIST-05 | containers-list-S05 | Search by name, image, project; no match | P0 | `ListModelTests.CASE_CTRLIST_05_search` |
+| CASE-CTRLIST-06 | containers-list-S06 | Running filter hides stopped and empty groups | P0 | `ListModelTests.CASE_CTRLIST_06_runningFilter` |
+| CASE-CTRLIST-07 | containers-list-S07 | Select shows detail with Info | P0 | `ListTests.CASE_CTRLIST_07_selectShowsDetail` |
+| CASE-CTRLIST-08 | containers-list-S08 | Arrows move the selection and stop at the ends | P1 | `ListTests.CASE_CTRLIST_08_arrowsMove` |
+| CASE-CTRLIST-09 | containers-list-S09 | Stop then start changes the fake world | P0 | `ListActionTests.CASE_CTRLIST_09_stopStart` |
+| CASE-CTRLIST-10 | containers-list-S10 | Open port opens localhost URL; none without port | P1 | `ListActionTests.CASE_CTRLIST_10_openPort` |
+| CASE-CTRLIST-11 | containers-list-S11 | Delete asks, removes, moves selection; cancel keeps | P0 | `ListActionTests.CASE_CTRLIST_11_deleteConfirm` |
+| CASE-CTRLIST-12 | containers-list-S12 | Copy ID copies the full id and shows a toast; menu dims | P1 | `ListActionTests.CASE_CTRLIST_12_copyID` |
+| CASE-CTRLIST-13 | containers-list-S13 | Group stop and delete act on every member | P0 | `ListActionTests.CASE_CTRLIST_13_groupActions` |
+| CASE-CTRLIST-14 | containers-list-S14 | Command-F focuses search; menu commands route | P2 | `ListTests.CASE_CTRLIST_14_findFocus` |
+| CASE-CTRLIST-15 | containers-list-S15 | Empty, no machine and error states; Try Again | P0 | `ListLoadTests.CASE_CTRLIST_15_states` |
+| CASE-CTRLIST-16 | containers-list-S16 | Failed action clears busy and shows the error | P1 | `ListActionTests.CASE_CTRLIST_16_actionFails` |
+| CASE-CTRLIST-17 | containers-list-S17 | Tab bar switches tabs; group shows Info only | P1 | `InfoTests.CASE_CTRLIST_17_tabs` |
+| CASE-CTRLIST-18 | containers-list-S18 | Info loads inspect details; copy | P0 | `InfoTests.CASE_CTRLIST_18_containerInfo` |
+| CASE-CTRLIST-19 | containers-list-S19 | Group Info: Show in Finder, member select | P1 | `InfoTests.CASE_CTRLIST_19_groupInfo` |
+| CASE-CTRLIST-20 | containers-list-S01 | Snapshot surfaces render every state | P2 | `ListSurfaceTests.CASE_CTRLIST_20_surfacesListed` |
