@@ -1,0 +1,43 @@
+# The main window (SHL-T1, docs/spec-shell.md): every sidebar row shows its page, the machine picker switches the machine,
+# Manage Machines, a View menu item, and the hide-sidebar toggle.
+name: shell
+pending: the app root does not use ShellView yet; delete this line when Sources/ColimaDesk/Root.swift shows ShellView (coordinator)
+scenario: busy-20
+app_args: ["--fake-delay", "0"]
+steps:
+  - expect: page-shell
+  - expect: sidebar-containers
+  - expect_value: {id: shell-machine-picker, value: default}
+  - press: sidebar-volumes
+  - expect: page-volumes
+  - press: sidebar-images
+  - expect: page-images
+  - press: sidebar-networks
+  - expect: page-networks
+  - press: sidebar-pods
+  - expect: page-kubernetes
+  - press: sidebar-services
+  - expect: page-kubernetes
+  - press: sidebar-machines
+  - expect: page-machines
+  - press: sidebar-monitor
+  - expect: page-monitor
+  - press: sidebar-commands
+  - expect: page-commands
+  - press: sidebar-settings
+  - expect: page-settings
+  - press: sidebar-containers
+  - expect: page-containers
+  - press: shell-machine-picker
+  - expect: shell-machine-work
+  - press: shell-machine-work
+  - expect_value: {id: shell-machine-picker, value: work}
+  - press: shell-machine-picker
+  - press: shell-manage-machines
+  - expect: page-machines
+  - menu: "View>Images"
+  - expect: page-images
+  - press: shell-hide-sidebar
+  - expect_absent: shell-hide-sidebar
+  - press: shell-show-sidebar
+  - expect: shell-hide-sidebar

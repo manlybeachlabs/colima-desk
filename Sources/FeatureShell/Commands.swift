@@ -1,6 +1,46 @@
+import ComposableArchitecture
 import DeskKit
+import SwiftUI
 
-/// The menu commands the Shell page adds. Empty until the page's job adds them.
+/// The menu commands of the window: Command 1 to 9 show the sidebar rows in order, Command comma shows Settings, Control Command S folds the sidebar.
+/// The app root adds `ShellMenuCommands` to its window scene; `commands` lists the same items for the shared command list.
 public enum ShellCommands {
-    public static let commands: [DeskMenuCommand] = []
+    public static let toggleSidebar = "shell-toggle-sidebar"
+
+    /// The id of the command that shows a sidebar row.
+    public static func goCommand(_ item: SidebarItem) -> String { "shell-go-\(item.rawValue)" }
+
+    /// The row a `shell-go-<item>` command shows.
+    public static func item(forCommand id: String) -> SidebarItem? {
+        guard id.hasPrefix("shell-go-") else { return nil }
+        return SidebarItem(rawValue: String(id.dropFirst("shell-go-".count)))
+    }
+
+    public static let commands: [DeskMenuCommand] =
+        SidebarItem.allCases.map { DeskMenuCommand(id: goCommand($0), title: $0.title, menu: .view, key: $0.shortcutKey) }
+        + [DeskMenuCommand(id: toggleSidebar, title: "Toggle Sidebar", menu: .view, key: "s", modifiers: ["command", "control"])]
+}
+
+/// The window's menu items over the shell's store: the page items (Command 1 to 9) in the View menu, Settings on Command comma
+/// (it replaces the app menu's Settings item: Settings is a page of the window), and Toggle Sidebar.
+public struct ShellMenuCommands: Commands {
+    let store: StoreOf<ShellFeature>
+
+    public init(store: StoreOf<ShellFeature>) { self.store = store }
+
+    public var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { store.send(.menuCommand(ShellCommands.goCommand(.settings))) }
+                .keyboardShortcut(",", modifiers: .command)
+        }
+        CommandGroup(replacing: .sidebar) {
+            Button(store.sidebarVisible ? "Hide Sidebar" : "Show Sidebar") { store.send(.menuCommand(ShellCommands.toggleSidebar)) }
+                .keyboardShortcut("s", modifiers: [.command, .control])
+            Divider()
+            ForEach(SidebarItem.allCases.filter { $0 != .settings }, id: \.self) { item in
+                Button(item.title) { store.send(.menuCommand(ShellCommands.goCommand(item))) }
+                    .keyboardShortcut(KeyEquivalent(Character(item.shortcutKey)), modifiers: .command)
+            }
+        }
+    }
 }
