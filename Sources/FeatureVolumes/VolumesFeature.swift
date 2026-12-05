@@ -1,26 +1,265 @@
+import CastleDesign
 import ComposableArchitecture
 import DeskKit
+import Foundation
 
-/// The Volumes page. Placeholder state; the page's job fills it (see docs/tca-conventions.md).
+/// The Volumes page: the volumes of the selected machine, a detail panel, the New Volume sheet, delete (blocked while in use) and Remove Unused.
 @Reducer
 public struct VolumesFeature: Sendable {
+    public enum Status: Equatable, Sendable {
+        case idle, loading, loaded
+        case failed(DeskError)
+    }
+
+    /// The dialog over the page, at most one.
+    public enum Dialog: Equatable, Sendable {
+        case confirmDelete(String)
+        /// The volume is used: its name and the containers that use it.
+        case blocked(String, users: [String])
+        case confirmPrune(count: Int, bytes: Int64)
+    }
+
     @ObservableState
     public struct State: Equatable, Sendable {
-        public init() {}
+        @Shared(.selectedMachine) public var selectedMachine: String?
+        /// The machine whose volumes are shown.
+        public var machine: String
+        public var status: Status
+        public var volumes: IdentifiedArrayOf<Volume>
+        public var selection: Volume.ID?
+        public var query: String
+        @Presents public var create: NewVolumeFeature.State?
+        public var dialog: Dialog?
+        public var toast: String?
+
+        public init(machine: String = "default", status: Status = .idle, volumes: [Volume] = [], selection: Volume.ID? = nil, query: String = "",
+                    create: NewVolumeFeature.State? = nil, dialog: Dialog? = nil, toast: String? = nil) {
+            self.machine = machine
+            self.status = status
+            self.volumes = IdentifiedArray(uniqueElements: volumes.sorted(by: Self.byName))
+            self.selection = selection
+            self.query = query
+            self.create = create
+            self.dialog = dialog
+            self.toast = toast
+        }
+
+        static func byName(_ a: Volume, _ b: Volume) -> Bool { a.name.localizedStandardCompare(b.name) == .orderedAscending }
+
+        /// The rows after the search field.
+        public var visible: [Volume] {
+            let q = query.trimmingCharacters(in: .whitespaces)
+            return q.isEmpty ? Array(volumes) : volumes.filter { $0.name.localizedCaseInsensitiveContains(q) }
+        }
+        public var selected: Volume? { selection.flatMap { volumes[id: $0] } }
+        public var unused: [Volume] { volumes.filter { $0.usedBy.isEmpty } }
+        public var unusedBytes: Int64 { unused.reduce(0) { $0 + ($1.sizeBytes ?? 0) } }
+        public var totalBytes: Int64 { volumes.reduce(0) { $0 + ($1.sizeBytes ?? 0) } }
+
+        /// "6 volumes · 1.9 GB"
+        public var subtitle: String {
+            switch status {
+            case .idle, .loading: return "Loading"
+            case .failed: return "Unavailable"
+            case .loaded:
+                if volumes.isEmpty { return "No volumes" }
+                return "\(volumes.count) \(volumes.count == 1 ? "volume" : "volumes") · \(PlainSize.disk(totalBytes))"
+            }
+        }
     }
 
     public enum Action: Equatable, Sendable {
         case onAppear
+        case machineChanged(String?)
+        case loaded([Volume])
+        case loadFailed(DeskError)
+        case retryTapped
+        case queryChanged(String)
+        case clearQueryTapped
+        case rowTapped(Volume.ID)
+        case closeDetailTapped
+        case newVolumeTapped
+        case create(PresentationAction<NewVolumeFeature.Action>)
+        case deleteTapped(Volume.ID)
+        case confirmDeleteTapped
+        case deleted(String)
+        case deleteFailed(DeskError)
+        case pruneTapped
+        case confirmPruneTapped
+        case pruned(PruneResult)
+        case pruneFailed(DeskError)
+        case dialogDismissed
+        case copyMountpointTapped
+        case showContainerTapped(String)
+        case toastCleared
     }
+
+    enum CancelID { case load, toast, observe }
+
+    @Dependency(\.volumesClient) var volumes
+    @Dependency(\.containersClient) var containers
+    @Dependency(\.navigator) var navigator
+    @Dependency(\.continuousClock) var clock
 
     public init() {}
 
+    private func load(_ machine: String) -> Effect<Action> {
+        .run { send in
+            do { await send(.loaded(try await volumes.list(machine))) }
+            catch { await send(.loadFailed(.wrap(error))) }
+        }
+        .cancellable(id: CancelID.load, cancelInFlight: true)
+    }
+
+    private func show(_ text: String, _ state: inout State) -> Effect<Action> {
+        state.toast = text
+        return .run { send in
+            try await clock.sleep(for: .seconds(3))
+            await send(.toastCleared)
+        }
+        .cancellable(id: CancelID.toast, cancelInFlight: true)
+    }
+
     public var body: some ReducerOf<Self> {
-        Reduce { _, action in
+        Reduce { state, action in
             switch action {
             case .onAppear:
+                state.machine = state.selectedMachine ?? state.machine
+                state.status = .loading
+                let watch: Effect<Action> = .publisher { state.$selectedMachine.publisher.dropFirst().map(Action.machineChanged) }
+                    .cancellable(id: CancelID.observe, cancelInFlight: true)
+                return .merge(load(state.machine), watch)
+
+            case let .machineChanged(name):
+                guard let name, name != state.machine else { return .none }
+                state.machine = name
+                state.selection = nil
+                state.create = nil
+                state.dialog = nil
+                state.status = .loading
+                return load(name)
+
+            case let .loaded(list):
+                state.volumes = IdentifiedArray(uniqueElements: list.sorted(by: State.byName))
+                state.status = .loaded
+                if let id = state.selection, state.volumes[id: id] == nil { state.selection = nil }
+                return .none
+
+            case let .loadFailed(error):
+                state.status = .failed(error)
+                return .none
+
+            case .retryTapped:
+                state.status = .loading
+                return load(state.machine)
+
+            case let .queryChanged(text):
+                state.query = text
+                return .none
+
+            case .clearQueryTapped:
+                state.query = ""
+                return .none
+
+            case let .rowTapped(id):
+                state.selection = id
+                return .none
+
+            case .closeDetailTapped:
+                state.selection = nil
+                return .none
+
+            case .newVolumeTapped:
+                guard state.status == .loaded else { return .none }
+                state.create = NewVolumeFeature.State(machine: state.machine, existing: Set(state.volumes.map(\.name)))
+                return .none
+
+            case let .create(.presented(.delegate(.created(volume)))):
+                state.create = nil
+                state.volumes.append(volume)
+                state.volumes.sort(by: State.byName)
+                state.selection = volume.id
+                state.query = ""
+                return show("Created \(volume.name)", &state)
+
+            case .create(.presented(.delegate(.cancelled))):
+                state.create = nil
+                return .none
+
+            case .create:
+                return .none
+
+            case let .deleteTapped(id):
+                guard let volume = state.volumes[id: id] else { return .none }
+                state.dialog = volume.usedBy.isEmpty ? .confirmDelete(volume.name) : .blocked(volume.name, users: volume.usedBy)
+                return .none
+
+            case .confirmDeleteTapped:
+                guard case let .confirmDelete(name) = state.dialog else { return .none }
+                state.dialog = nil
+                let machine = state.machine
+                return .run { send in
+                    do {
+                        try await volumes.remove(machine, name, false)
+                        await send(.deleted(name))
+                    } catch { await send(.deleteFailed(.wrap(error))) }
+                }
+
+            case let .deleted(name):
+                state.volumes.remove(id: name)
+                if state.selection == name { state.selection = nil }
+                return show("Deleted \(name)", &state)
+
+            case let .deleteFailed(error):
+                return show(error.message, &state)
+
+            case .pruneTapped:
+                let unused = state.unused
+                guard !unused.isEmpty else { return .none }
+                state.dialog = .confirmPrune(count: unused.count, bytes: state.unusedBytes)
+                return .none
+
+            case .confirmPruneTapped:
+                guard case .confirmPrune = state.dialog else { return .none }
+                state.dialog = nil
+                let machine = state.machine
+                return .run { send in
+                    do { await send(.pruned(try await volumes.prune(machine))) }
+                    catch { await send(.pruneFailed(.wrap(error))) }
+                }
+
+            case let .pruned(result):
+                let gone = Set(result.deleted)
+                state.volumes.removeAll { gone.contains($0.name) }
+                if let id = state.selection, state.volumes[id: id] == nil { state.selection = nil }
+                let count = result.deleted.count
+                let text = count == 0 ? "Nothing to remove" : "Removed \(count) \(count == 1 ? "volume" : "volumes") · freed \(PlainSize.disk(result.reclaimedBytes))"
+                return show(text, &state)
+
+            case let .pruneFailed(error):
+                return show(error.message, &state)
+
+            case .dialogDismissed:
+                state.dialog = nil
+                return .none
+
+            case .copyMountpointTapped:
+                return show("Mountpoint copied", &state)
+
+            case let .showContainerTapped(name):
+                state.dialog = nil
+                let machine = state.machine
+                return .run { _ in
+                    // The Containers page selects by id; the volume lists names.
+                    let id = (try? await containers.list(machine))?.first { $0.name == name }?.id ?? name
+                    navigator.open(NavigationRequest(page: .containers, selection: id))
+                }
+
+            case .toastCleared:
+                state.toast = nil
                 return .none
             }
         }
+        .ifLet(\.$create, action: \.create) { NewVolumeFeature() }
     }
 }
