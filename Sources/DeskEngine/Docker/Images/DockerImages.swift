@@ -220,3 +220,34 @@ struct PullMessageDecoder {
         return (try? JSONDecoder().decode(PullStreamLine.self, from: Data(trimmed)))?.message
     }
 }
+
+// MARK: On the real transport
+
+/// `ImagesHTTP` over b-docker's `DockerEngine`: versioned paths, statuses handed back to the adapter.
+struct EngineImagesHTTP: ImagesHTTP {
+    let engine: DockerEngine
+
+    func send(_ method: String, _ target: String) async throws -> (status: Int, body: Data) {
+        let response = try await engine.http.send(HTTPRequest(method: method, target: try await engine.path(target)))
+        return (response.head.status, Data(response.body))
+    }
+
+    func stream(_ method: String, _ target: String) async throws -> (status: Int, body: AsyncThrowingStream<Data, any Error>) {
+        let response = try await engine.http.stream(HTTPRequest(method: method, target: try await engine.path(target)))
+        let bytes = response.body
+        let body = AsyncThrowingStream<Data, any Error> { continuation in
+            let task = Task {
+                do {
+                    for try await chunk in bytes { continuation.yield(Data(chunk)) }
+                    continuation.finish()
+                } catch { continuation.finish(throwing: error) }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+        return (response.head.status, body)
+    }
+}
+
+extension DockerImages {
+    public init(engine: DockerEngine) { self.init(http: EngineImagesHTTP(engine: engine)) }
+}
