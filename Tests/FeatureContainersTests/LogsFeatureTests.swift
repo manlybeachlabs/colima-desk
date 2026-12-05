@@ -32,6 +32,31 @@ struct LogsFeatureTests {
         #expect(store.state.isFollowing)
     }
 
+    /// a-rev-2-02: leaving the tab and coming back starts the stream again, from the last line seen.
+    @Test func S20b_leaveAndReturnRestartsStream() async {
+        let calls = LockIsolated<[LogOptions]>([])
+        let first = LogsSamples.lines(3)
+        let store = TestStore(initialState: LogsFeature.State(machine: "default", containerID: "web")) { LogsFeature() } withDependencies: {
+            $0.continuousClock = ImmediateClock()
+            $0.containersClient.logs = { _, _, options in
+                calls.withValue { $0.append(options) }
+                return AsyncThrowingStream { c in if calls.value.count == 1 { first.forEach { c.yield($0) } } }
+            }
+        }
+        store.exhaustivity = .off
+        await store.send(.onAppear)
+        await store.receive(\.lines)
+        await store.send(.onDisappear)
+        #expect(store.state.stream == .connecting)
+        await store.send(.onAppear)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(calls.value.count == 2)
+        #expect(calls.value.last?.tail == nil)
+        #expect(calls.value.last?.since != nil || first.allSatisfy { $0.time == nil })
+        #expect(store.state.lines.count == 3)
+        await store.send(.onDisappear)
+    }
+
     @Test func S21_followAppendsNewLines() async {
         let store = makeStore(lines: LogsSamples.lines(2))
         let more = LogsSamples.lines(5).suffix(3)

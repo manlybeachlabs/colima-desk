@@ -181,4 +181,13 @@ public enum ContainersListModel {
         if container.name.hasPrefix(prefix) { return "\(service) \(container.name.dropFirst(prefix.count))" }
         return container.name
     }
+
+    /// The shell the Terminal tab opens in a container.
+    static let terminalShell = ["/bin/sh"]
+
+    /// What the Terminal tab says instead of a shell: a container that is not running has none to open.
+    static func terminalNote(_ container: Container?) -> String? {
+        guard let container, !container.state.isRunning else { return nil }
+        return "Start the container first"
+    }
 }

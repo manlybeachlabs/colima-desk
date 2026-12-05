@@ -90,7 +90,9 @@ extension ContainersListTests {
             await store.send(.selected(.container(db))) {
                 $0.selection = .container(db)
             }
-            // The Terminal tab's state draws a fresh session id, so compare the parts this page owns.
+            // The old detail is dropped first (its effects stop); the new one opens in the next step.
+            #expect(store.state.detail == nil)
+            await store.receive(\.openDetail)
             #expect(store.state.detail?.info.target == .container(db))
             #expect(store.state.detail?.tab == .info)
             await store.receive(\.detail.info.onAppear) { $0.detail?.info.isLoading = true }

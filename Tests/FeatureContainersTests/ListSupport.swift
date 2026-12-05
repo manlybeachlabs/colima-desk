@@ -23,7 +23,7 @@ final class HostSpy: Sendable {
 }
 
 @MainActor
-func makeListStore(_ scenario: Scenario = .busy20, machine: String? = "default", containers: ContainersClient? = nil, host: HostSpy = HostSpy(),
+func makeListStore(_ scenario: Scenario = .busy20, machine: String? = "default", containers: ContainersClient? = nil, host: HostSpy = HostSpy(), clock: any Clock<Duration> = ImmediateClock(),
                    edit: (inout ContainersFeature.State) -> Void = { _ in }) -> TestStoreOf<ContainersFeature> {
     let world = World(scenario: scenario, delay: .zero, tick: .milliseconds(5))
     var state = ContainersFeature.State()
@@ -33,7 +33,7 @@ func makeListStore(_ scenario: Scenario = .busy20, machine: String? = "default",
         world.clients.install(into: &$0)
         if let containers { $0.containersClient = containers }
         $0.hostClient = host.client
-        $0.continuousClock = ImmediateClock()
+        $0.continuousClock = clock
         $0.navigator = NavigatorClient(open: { _ in }, requests: { .finished })
     }
     store.exhaustivity = .off(showSkippedAssertions: false)

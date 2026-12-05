@@ -118,7 +118,7 @@ public struct ContainersView: View {
             }
             .accessibilityIdentifier("containers-machine-stopped")
         } else if let error = store.error {
-            ErrorScreen(title: "Could not load containers", sentence: error.message, details: error.recovery, id: "containers-error") { store.send(.refresh) }
+            ErrorScreen(title: "Could not load containers", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: " "), id: "containers-error") { store.send(.refresh) }
         } else if !store.hasLoaded {
             VStack(spacing: CastleSpace.m) {
                 IndeterminateMeter().frame(width: 160)
