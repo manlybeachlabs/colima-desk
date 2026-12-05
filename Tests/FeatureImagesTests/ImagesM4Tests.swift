@@ -11,6 +11,24 @@ private let alpine = ContainerImage(id: "sha256:" + String(repeating: "a", count
 @Suite struct ImagesM4Tests {
     /// m3-rev-3-01: the machine stops under an open Images page. The event stream ends (as the engine goes away), the list is read again at once
     /// and the page shows No machine, instead of keeping the old list and live buttons until Refresh.
+    /// The sheet's images.error surface drew "Loading": back on the page, an error of the same machine stays on screen while it tries again.
+    @Test func CASE_IMAGES_28_error_stays_shown_while_it_tries_again() async {
+        var state = ImagesFeature.State()
+        state.$machine.withLock { $0 = "work" }
+        state.phase = .failed(DeskError(.commandFailed, "Docker did not answer"))
+        state.loadedMachine = "work"
+        let store = TestStore(initialState: state) { ImagesFeature() } withDependencies: {
+            $0.date.now = t0
+            $0.imagesClient.list = { _ in [alpine] }
+        }
+        store.exhaustivity = .off
+        await store.send(.onAppear)
+        #expect(store.state.phase == .failed(DeskError(.commandFailed, "Docker did not answer")))
+        await store.receive(\.loaded)
+        #expect(store.state.phase == .loaded && store.state.images == [alpine])
+        await store.skipInFlightEffects()
+    }
+
     @Test func CASE_IMAGES_23_machine_stops_under_the_open_page() async {
         let clock = TestClock()
         let running = LockIsolated(true)

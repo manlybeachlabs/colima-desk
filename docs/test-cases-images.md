@@ -33,3 +33,4 @@ Case ids are `CASE-IMAGES-nn`; each belongs to the scenario `images-Snn` of `doc
 | CASE-IMAGES-25 | images-S04 | A failing Docker Hub search says "Offline" on the pull sheet (m3-rev-3-02) | P1 | `ImagesM4Tests.CASE_IMAGES_25_pull_search_offline_says_so` |
 | CASE-IMAGES-26 | images-S04 | A rate-limited Docker Hub search has its own words | P2 | `ImagesM4Tests.CASE_IMAGES_26_pull_search_rate_limited_words` |
 | CASE-IMAGES-27 | images-S01 | An image whose architecture is not known shows none (m3-rev-3-03) | P1 | `ImagesM4Tests.CASE_IMAGES_27_architecture_unknown_is_empty` |
+| CASE-IMAGES-28 | images-S03 | Back on the page, an error of the same machine stays on screen while it tries again (no loading flash) | P2 | `ImagesM4Tests.CASE_IMAGES_28_error_stays_shown_while_it_tries_again` |

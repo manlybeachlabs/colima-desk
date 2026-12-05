@@ -175,8 +175,9 @@ public struct ImagesFeature: Sendable {
             switch action {
             case .onAppear:
                 // Coming back to the page keeps the list on screen and refreshes it quietly (the machine may have stopped, or started, meanwhile);
-                // a page that showed no machine or an error tries again.
-                let load: Effect<Action> = if let machine = state.machine, state.loadedMachine == machine, state.phase == .loaded { Self.fetch(machine) } else { Self.load(&state) }
+                // a page that showed no machine or an error tries again. An error of the same machine stays on screen while it tries (no loading flash).
+                let quiet = state.phase == .loaded || { if case .failed = state.phase { return true }; return false }()
+                let load: Effect<Action> = if let machine = state.machine, state.loadedMachine == machine, quiet { Self.fetch(machine) } else { Self.load(&state) }
                 let watch: Effect<Action> = .publisher {
                     state.$machine.publisher.dropFirst().removeDuplicates().map(Action.machineChanged)
                 }

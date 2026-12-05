@@ -102,6 +102,8 @@ public struct MenuBarFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
+                // Opening the menu on a failure keeps the failure shown while it reads again (Refresh shows the loading line).
+                if case .failed = state.phase { return load(&state, keepShown: true) }
                 return load(&state)
             case .startListening:
                 return .merge(
@@ -255,8 +257,8 @@ public struct MenuBarFeature: Sendable {
     }
 
     /// Reads the machines; the rows already on show stay until the answer comes.
-    private func load(_ state: inout State) -> Effect<Action> {
-        if state.phase != .loaded { state.phase = .loading }
+    private func load(_ state: inout State, keepShown: Bool = false) -> Effect<Action> {
+        if state.phase != .loaded, !keepShown { state.phase = .loading }
         return .run { [machines] send in await send(.loaded(TaskResult { try await machines.list() })) }
             .cancellable(id: CancelID.load, cancelInFlight: true)
     }

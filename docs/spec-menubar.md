@@ -49,7 +49,7 @@ Feature: Machines in the menu
   Scenario: menubar-S10 The menu loads the machines when it opens
     When the menu opens
     Then it shows "Looking for machines…" until the list arrives
-    And every later open reads the list again while the rows already on show stay
+    And every later open reads the list again while the rows (or the failure) already on show stay; Refresh shows the loading line
     And a start or stop anywhere in the app (the window, the picker) updates the rows and the icon without opening the menu
 
   Scenario: menubar-S11 No machines yet

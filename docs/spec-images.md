@@ -18,6 +18,7 @@ Feature: Images list
   Scenario: images-S03 The page says it is loading
     When the list is being fetched
     Then a loading note shows and the toolbar buttons that need a list are dimmed
+    And back on the page, an error of the same machine stays on screen while the list is read again (no loading note)
 
   Scenario: images-S04 No images
     Given the machine has no images

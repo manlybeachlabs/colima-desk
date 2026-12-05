@@ -222,6 +222,16 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
         }
     }
 
+    /// The sheet's menubar.not-installed and menubar.error surfaces drew the loading line: opening the menu on a failure keeps it shown
+    /// while the machines are read again, and the answer replaces it.
+    @Test func CASE_MBR_24_openingOnAFailureKeepsItShown() async {
+        let client = listOnly { throw DeskError.colimaNotInstalled }
+        let store = makeStore(.init(phase: .failed(.colimaNotInstalled))) { $0.machinesClient = client }
+        await store.send(.onAppear)
+        await store.receive(\.loaded)
+        #expect(store.state.phase == .failed(.colimaNotInstalled))
+    }
+
     @Test func CASE_MBR_14_manyRowsCapped() async {
         let many = (1...11).map { machine("machine-\($0)", .stopped) }
         let state = MenuBarFeature.State(phase: .loaded, machines: many)

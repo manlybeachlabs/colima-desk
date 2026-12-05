@@ -29,3 +29,4 @@ Test names start with the case id (`CASE_MBR_<nn>_`, the lint's form of `menubar
 | CASE-MBR-21 (menubar-S17) | Quit reads the machines first (outside stop or start) | P1 | `CASE_MBR_21_quitReadsTheMachinesFirst` |
 | CASE-MBR-22 (menubar-S17) | The menu reads the machines on a timer; the icon follows | P1 | `CASE_MBR_22_pollsTheMachines` |
 | CASE-MBR-23 (menubar-S17) | A stop that never ends is cut at a minute and says so | P1 | `CASE_MBR_23_quitStopTimesOut` |
+| CASE-MBR-24 (menubar-S10) | Opening the menu on a failure keeps it shown while the machines are read again | P2 | `CASE_MBR_24_openingOnAFailureKeepsItShown` |
