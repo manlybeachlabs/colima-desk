@@ -42,3 +42,4 @@ Folders: FeatureKubernetesTests
 | kubernetes-S33 | CASE-K8S-34 | The forward Stop button is reachable by id `kubernetes-stop-forward-<service>-<port>` | P2 | smoke `kubernetes` |
 | kubernetes-S24 | smoke | List and detail layout, No Selection, menu steps | P1 | flow `kubernetes` (`Scripts/ui/flows/kubernetes.yaml`) |
 | kubernetes-S34 | CASE-K8S-35 | A machine still stopping shows Stopping…, a stopped one Machine is stopped | P1 | `CASE_K8S_35_stoppingMachineSaysStopping` |
+| kubernetes-S35 | CASE-K8S-36 | Open that cannot start a forward (service no longer listed, no machine) shows a toast with the reason and a next step; never silent | P1 | `CASE_K8S_36_openThatCannotStartIsNeverSilent`, smoke `kubernetes` |

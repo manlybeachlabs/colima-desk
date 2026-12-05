@@ -354,7 +354,11 @@ public struct KubernetesFeature: Sendable {
                 return showToast(&state, "Could not delete the pod: \(error.message)")
 
             case let .openService(id, port):
-                guard let service = state.services.first(where: { $0.id == id }), let machine = state.machine else { return .none }
+                // A press that cannot start a forward is never silent (CASE-K8S-36): say why and what to do.
+                guard let machine = state.machine else { return showToast(&state, "Could not open the service: no machine is selected. Choose a running machine on the Machines page") }
+                guard let service = state.services.first(where: { $0.id == id }) else {
+                    return showToast(&state, "Could not open the service: \(id) is no longer listed. Press Refresh and try again")
+                }
                 guard let remote = port ?? service.ports.first(where: { $0.proto == "TCP" })?.port else {
                     return showToast(&state, "\(service.name) has no TCP port to open")
                 }

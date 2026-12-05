@@ -407,10 +407,13 @@ public actor Backend {
     func addPortForward(_ forward: PortForward) { portForwards[forward.id] = forward }
     func removePortForward(_ id: String) { portForwards[id] = nil }
     /// The forwards that still run: one whose kubectl ended on its own is dropped (the adapter knows).
+    /// Only the forwards known BEFORE the adapter is asked can be dropped: a forward that starts while this read waits (actor reentrancy) is
+    /// added after the adapter answered, and dropping it lost a running forward on the real kubectl (kube-engine-S25, phase M5).
     func currentPortForwards() async -> [PortForward] {
         if let kube {
+            let known = Set(portForwards.keys)
             let alive = Set(await kube.portForwards().map(\.id))
-            for id in portForwards.keys where !alive.contains(id) { portForwards[id] = nil }
+            for id in known where !alive.contains(id) { portForwards[id] = nil }
         }
         return portForwards.values.sorted { $0.localPort < $1.localPort }
     }

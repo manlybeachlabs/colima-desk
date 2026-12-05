@@ -362,7 +362,21 @@ actor FakeKube: KubePort {
         forwards[id] = nil
     }
 
-    func portForwards() async -> [PortForward] { forwards.values.sorted { $0.localPort < $1.localPort } }
+    func portForwards() async -> [PortForward] {
+        let answer = forwards.values.sorted { $0.localPort < $1.localPort }
+        if holdNextListing {
+            // Answers what it read before the hold, as a kubectl adapter whose answer arrives after a forward started meanwhile.
+            holdNextListing = false
+            await withCheckedContinuation { held = $0 }
+        }
+        return answer
+    }
+
+    var holdNextListing = false
+    var held: CheckedContinuation<Void, Never>?
+    func holdListing() { holdNextListing = true }
+    var listingHeld: Bool { held != nil }
+    func releaseListing() { held?.resume(); held = nil }
 
     var failures: [String: String] = [:]
     func portForwardFailure(_ id: String) async -> String? { failures[id] }
