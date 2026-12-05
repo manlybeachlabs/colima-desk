@@ -47,7 +47,7 @@ public enum SidebarItem: String, CaseIterable, Equatable, Hashable, Codable, Sen
         case .networks: "network"
         case .pods: "circle.hexagongrid"
         case .services: "point.3.connected.trianglepath.dotted"
-        case .machines: "desktopcomputer"
+        case .machines: "server.rack"
         case .monitor: "gauge.with.dots.needle.33percent"
         case .commands: "terminal"
         case .settings: "gearshape"

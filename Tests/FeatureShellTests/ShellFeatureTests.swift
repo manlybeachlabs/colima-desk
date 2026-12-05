@@ -1,9 +1,314 @@
 import ComposableArchitecture
+import DeskFakes
+import DeskKit
+import Foundation
 import Testing
 @testable import FeatureShell
 
+// Case ids: docs/test-cases-shell.md (CASE-SHELL-<n> covers spec scenario shell-S<n> of docs/spec-shell.md).
+
+private let running = Machine(name: "default", status: .running)
+private let stopped = Machine(name: "work", status: .stopped)
+
+private func container(_ name: String, health: ContainerHealth) -> Container {
+    Container(id: name, name: name, image: "nginx", state: .running, status: "Up", created: Date(timeIntervalSince1970: 0), health: health)
+}
+
+private func pod(_ name: String, _ phase: String, ready: Int = 1, total: Int = 1) -> Pod {
+    Pod(namespace: "default", name: name, phase: phase, ready: ready, total: total, created: Date(timeIntervalSince1970: 0))
+}
+
+/// The in-memory storage of the shared `SelectedMachine`: the state is built and the store runs on the same one.
+private let storage = LockIsolated(InMemoryStorage())
+
+/// A state with a chosen machine (built on a fresh shared storage, which `makeStore(_:)` hands to the TestStore).
+private func state(_ machines: [Machine] = [running, stopped], selected: String? = "default", load: ShellFeature.MachinesLoad = .loaded) -> ShellFeature.State {
+    storage.setValue(InMemoryStorage())
+    return withDependencies { $0.defaultInMemoryStorage = storage.value } operation: {
+        var state = ShellFeature.State(machines: machines, load: load)
+        state.$selectedMachine.withLock { $0 = selected }
+        return state
+    }
+}
+
 @MainActor
-@Test func shellFeatureAppears() async {
-    let store = TestStore(initialState: ShellFeature.State()) { ShellFeature() }
-    await store.send(.onAppear)
+private func makeStore(_ initial: ShellFeature.State, _ dependencies: (inout DependencyValues) -> Void = { _ in }) -> TestStoreOf<ShellFeature> {
+    let shared = storage.value
+    return TestStore(initialState: initial) { ShellFeature() } withDependencies: {
+        $0.defaultInMemoryStorage = shared
+        dependencies(&$0)
+    }
+}
+
+@MainActor
+@Suite(.serialized)
+struct ShellFeatureTests {
+    @Test func CASE_SHELL_01_sidebarGroups() {
+        #expect(SidebarGroup.allCases.map(\.title) == ["Docker", "Kubernetes", "Linux", "General"])
+        #expect(SidebarGroup.docker.items == [.containers, .volumes, .images, .networks])
+        #expect(SidebarGroup.kubernetes.items == [.pods, .services])
+        #expect(SidebarGroup.linux.items == [.machines])
+        #expect(SidebarGroup.general.items == [.monitor, .commands])
+        #expect(SidebarItem.settings.group == nil)
+        #expect(SidebarItem.allCases.allSatisfy { !$0.symbol.isEmpty && !$0.title.isEmpty })
+        #expect(SidebarItem.monitor.title == "Activity Monitor")
+        #expect(Set(SidebarItem.allCases.map(\.page)) == Set(Page.allCases))
+    }
+
+    @Test func CASE_SHELL_02_selectItem() async {
+        let store = makeStore(state())
+        await store.send(.sidebarSelected(.images)) { $0.selection = .images }
+        #expect(store.state.page == .images)
+        await store.send(.sidebarSelected(.services)) { $0.selection = .services }
+        #expect(store.state.page == .kubernetes)
+    }
+
+    @Test func CASE_SHELL_03_shortcuts() {
+        #expect(SidebarItem.allCases.map(\.shortcutKey) == ["1", "2", "3", "4", "5", "6", "7", "8", "9", ","])
+        #expect(ShellCommands.commands.count == SidebarItem.allCases.count + 1)
+        #expect(ShellCommands.commands.first?.id == "shell-go-containers")
+        #expect(ShellCommands.commands.allSatisfy { $0.menu == .view && $0.key != nil })
+        #expect(Set(ShellCommands.commands.map(\.id)).count == ShellCommands.commands.count)
+        #expect(ShellCommands.item(forCommand: "shell-go-pods") == .pods)
+        #expect(ShellCommands.item(forCommand: "shell-go-nothing") == nil)
+        #expect(ShellCommands.item(forCommand: "other") == nil)
+    }
+
+    @Test func CASE_SHELL_03_menuCommands() async {
+        let store = makeStore(state())
+        for item in SidebarItem.allCases.reversed() {
+            await store.send(.menuCommand(ShellCommands.goCommand(item))) { $0.selection = item }
+        }
+        await store.send(.menuCommand("shell-go-nothing"))
+        await store.send(.menuCommand(ShellCommands.goCommand(.settings))) { $0.selection = .settings }
+    }
+
+    @Test func CASE_SHELL_04_hideSidebar() async {
+        let store = makeStore(state())
+        await store.send(.hideSidebarTapped) { $0.sidebarVisible = false }
+        await store.send(.showSidebarTapped) { $0.sidebarVisible = true }
+        await store.send(.sidebarVisibilityChanged(false)) { $0.sidebarVisible = false }
+        await store.send(.menuCommand(ShellCommands.toggleSidebar)) { $0.sidebarVisible = true }
+        await store.send(.menuCommand(ShellCommands.toggleSidebar)) { $0.sidebarVisible = false }
+    }
+
+    @Test func CASE_SHELL_05_defaultFirst() async {
+        let store = makeStore(state([], selected: nil, load: .loading)) {
+            $0.machinesClient.list = { [stopped, running] }
+            $0.containersClient.list = { _ in [container("a", health: .unhealthy), container("b", health: .healthy), container("c", health: .unhealthy)] }
+            $0.navigator.requests = { .finished }
+            $0.operationsClient.updates = { .finished }
+        }
+        await store.send(.onAppear)
+        await store.receive(\.machinesLoaded) {
+            $0.machines = [stopped, running]
+            $0.load = .loaded
+            $0.$selectedMachine.withLock { $0 = "default" }
+        }
+        await store.receive(\.badgesLoaded) { $0.unhealthyContainers = 2 }
+        #expect(store.state.pickerTitle == "default")
+        #expect(store.state.badge(.containers) == 2)
+    }
+
+    @Test func CASE_SHELL_06_firstRunning() {
+        let alpha = Machine(name: "alpha", status: .stopped), beta = Machine(name: "beta", status: .running)
+        #expect(ShellFeature.State.pick([alpha, beta], keeping: nil) == "beta")
+        #expect(ShellFeature.State.pick([alpha, Machine(name: "gamma", status: .stopped)], keeping: nil) == "alpha")
+        #expect(ShellFeature.State.pick([alpha, beta, Machine(name: "default", status: .stopped)], keeping: nil) == "default")
+        #expect(ShellFeature.State.pick([], keeping: "gone") == nil)
+    }
+
+    @Test func CASE_SHELL_07_keepsChoice() async {
+        let store = makeStore(state([running, stopped], selected: "work")) { $0.containersClient.list = { _ in [] } }
+        await store.send(.machinesLoaded(.success([running, stopped])))
+        await store.receive(\.badgesLoaded)      // work is stopped: no badge calls
+        await store.send(.machinesLoaded(.success([running]))) {
+            $0.machines = [running]
+            $0.$selectedMachine.withLock { $0 = "default" }
+        }
+        await store.receive(\.badgesLoaded)
+    }
+
+    @Test func CASE_SHELL_08_switchMachine() async {
+        let clock = TestClock()
+        let other = Machine(name: "work", status: .running)
+        let store = makeStore(state([running, other])) {
+            $0.continuousClock = clock
+            $0.containersClient.list = { machine in machine == "work" ? [container("x", health: .unhealthy)] : [] }
+        }
+        await store.send(.pickerTapped) { $0.pickerPresented = true }
+        await store.send(.machinePicked("work")) {
+            $0.pickerPresented = false
+            $0.$selectedMachine.withLock { $0 = "work" }
+            $0.toast = "Showing work"
+        }
+        await store.receive(\.badgesLoaded) { $0.unhealthyContainers = 1 }
+        await store.send(.machinePicked("work"))       // the same machine: nothing
+        await store.send(.machinePicked("missing"))    // not in the list: nothing
+        await clock.advance(by: ShellFeature.toastDuration)
+        await store.receive(\.toastExpired) { $0.toast = nil }
+    }
+
+    @Test func CASE_SHELL_09_pickerRows() async {
+        #expect(MachineStatus.allCases.map(\.word) == ["Running", "Stopped", "Starting", "Stopping", "Error"])
+        #expect(MachineStatus.running.tone == .green && MachineStatus.error.tone == .red && MachineStatus.starting.tone == .orange && MachineStatus.stopped.tone == .gray)
+        let store = makeStore(state())
+        #expect(store.state.pickerTitle == "default")
+        await store.send(.pickerTapped) { $0.pickerPresented = true }
+        await store.send(.pickerPresentationChanged(false)) { $0.pickerPresented = false }
+        await store.send(.pickerTapped) { $0.pickerPresented = true }
+        await store.send(.manageMachinesTapped) {
+            $0.pickerPresented = false
+            $0.selection = .machines
+        }
+        #expect(ShellSurfaces.surfaces.count >= 10)
+    }
+
+    @Test func CASE_SHELL_10_noMachine() async {
+        let store = makeStore(state([], selected: nil, load: .loading))
+        #expect(store.state.pickerTitle == "Loading…")
+        await store.send(.machinesLoaded(.success([]))) { $0.load = .loaded }
+        await store.receive(\.badgesLoaded)
+        #expect(store.state.pickerTitle == "No machine")
+        await store.send(.pickerTapped) { $0.pickerPresented = true }
+        await store.send(.newMachineTapped) {
+            $0.pickerPresented = false
+            $0.selection = .machines
+        }
+    }
+
+    @Test func CASE_SHELL_11_noColima() async {
+        let store = makeStore(state(load: .loading))
+        await store.send(.machinesLoaded(.failure(.colimaNotInstalled))) {
+            $0.machines = []
+            $0.load = .failed(.colimaNotInstalled)
+        }
+        #expect(store.state.pickerTitle == "Colima not installed")
+    }
+
+    @Test func CASE_SHELL_12_retry() async {
+        let failure = DeskError(.commandFailed, "boom")
+        let store = makeStore(state([], selected: nil, load: .loading)) {
+            $0.machinesClient.list = { [running] }
+            $0.containersClient.list = { _ in [] }
+        }
+        await store.send(.machinesLoaded(.failure(failure))) { $0.load = .failed(failure) }
+        #expect(store.state.pickerTitle == "Machines unavailable")
+        await store.send(.retryTapped) { $0.load = .loading }
+        await store.receive(\.machinesLoaded) {
+            $0.machines = [running]
+            $0.load = .loaded
+            $0.$selectedMachine.withLock { $0 = "default" }
+        }
+        await store.receive(\.badgesLoaded)
+    }
+
+    @Test func CASE_SHELL_13_containersBadge() async {
+        let store = makeStore(state()) {
+            $0.containersClient.list = { _ in (0..<5).map { container("c\($0)", health: $0 < 3 ? .unhealthy : .starting) } }
+        }
+        await store.send(.machinesLoaded(.success([running, stopped])))
+        await store.receive(\.badgesLoaded) { $0.unhealthyContainers = 3 }
+        #expect(store.state.badge(.containers) == 3)
+        await store.send(.machinesLoaded(.failure(.colimaNotInstalled))) {
+            $0.machines = []
+            $0.load = .failed(.colimaNotInstalled)
+            $0.unhealthyContainers = 0
+        }
+    }
+
+    @Test func CASE_SHELL_14_machinesBadge() {
+        let s = state([running, Machine(name: "x", status: .error), Machine(name: "y", status: .error), stopped])
+        #expect(s.badge(.machines) == 2)
+        #expect(s.badge(.images) == 0)
+    }
+
+    @Test func CASE_SHELL_15_podsBadge() async {
+        let kube = Machine(name: "default", status: .running, kubernetes: true)
+        let store = makeStore(state([kube])) {
+            $0.containersClient.list = { _ in [] }
+            $0.kubeClient.pods = { _, _ in
+                [pod("ok", "Running"), pod("half", "Running", ready: 1, total: 2), pod("wait", "Pending", ready: 0), pod("crash", "CrashLoopBackOff", ready: 0), pod("job", "Succeeded", ready: 0)]
+            }
+        }
+        await store.send(.machinesLoaded(.success([kube])))
+        await store.receive(\.badgesLoaded) { $0.podsNotRunning = 3 }
+        #expect(store.state.badge(.pods) == 3)
+        // Without Kubernetes no pod call is made (kubeClient.pods would be called otherwise and counted).
+        let plain = makeStore(state([running])) { $0.containersClient.list = { _ in [] } }
+        await plain.send(.machinesLoaded(.success([running])))
+        await plain.receive(\.badgesLoaded)
+    }
+
+    @Test func CASE_SHELL_16_navigate() async {
+        let store = makeStore(state([running, stopped]))
+        await store.send(.navigated(NavigationRequest(page: .containers, selection: "abc", machine: "work"))) {
+            $0.$selectedMachine.withLock { $0 = "work" }
+        }
+        await store.receive(\.badgesLoaded)
+        await store.send(.navigated(NavigationRequest(page: .volumes, machine: "work"))) { $0.selection = .volumes }
+        await store.send(.navigated(NavigationRequest(page: .machines, selection: "work"))) { $0.selection = .machines }
+    }
+
+    @Test func CASE_SHELL_17_services() async {
+        let store = makeStore(state())
+        await store.send(.navigated(NavigationRequest(page: .kubernetes, selection: "services/default/web"))) { $0.selection = .services }
+        await store.send(.navigated(NavigationRequest(page: .kubernetes, selection: "pods/default/api"))) { $0.selection = .pods }
+        await store.send(.navigated(NavigationRequest(page: .kubernetes)))      // already on Pods
+        #expect(SidebarItem.allCases.filter { $0 != .services }.allSatisfy { SidebarItem.item(for: NavigationRequest(page: $0.page)) == $0 })
+    }
+
+    @Test func CASE_SHELL_18_operationsReload() async {
+        let starting = Machine(name: "work", status: .starting), started = Machine(name: "work", status: .running)
+        let id = UUID()
+        let answers = LockIsolated([[running, starting], [running, started]])
+        let store = makeStore(state([running, stopped])) {
+            $0.machinesClient.list = { answers.withValue { $0.removeFirst() } }
+            $0.containersClient.list = { _ in [] }
+        }
+        await store.send(.operationsChanged([DeskOperation(id: id, kind: .start, machine: "work", state: .running)])) {
+            $0.operationStates = [id: .running]
+        }
+        await store.receive(\.machinesLoaded) { $0.machines = [running, starting] }
+        await store.receive(\.badgesLoaded)
+        // Progress only: no reload.
+        await store.send(.operationsChanged([DeskOperation(id: id, kind: .start, machine: "work", progress: ["booting"], state: .running)]))
+        await store.send(.operationsChanged([DeskOperation(id: id, kind: .start, machine: "work", state: .succeeded)])) {
+            $0.operationStates = [id: .succeeded]
+        }
+        await store.receive(\.machinesLoaded) { $0.machines = [running, started] }
+        await store.receive(\.badgesLoaded)
+    }
+
+    @Test func CASE_SHELL_19_toast() async {
+        let clock = TestClock()
+        let store = makeStore(state()) { $0.continuousClock = clock }
+        await store.send(.showToast("One")) { $0.toast = "One" }
+        await clock.advance(by: .seconds(2))
+        await store.send(.showToast("Two")) { $0.toast = "Two" }
+        await clock.advance(by: .seconds(2))      // the first timer was replaced: nothing yet
+        await clock.advance(by: .seconds(1))
+        await store.receive(\.toastExpired) { $0.toast = nil }
+    }
+
+    @Test func CASE_SHELL_20_busyWorld() async {
+        let world = World(scenario: .busy20, delay: .zero, tick: .milliseconds(10))
+        let navigator = Navigator()
+        let store = TestStore(initialState: ShellFeature.State()) { ShellFeature() } withDependencies: {
+            world.clients.install(into: &$0)
+            $0.navigator = navigator.client
+        }
+        store.exhaustivity = .off
+        let task = await store.send(.onAppear)
+        await store.receive(\.machinesLoaded, timeout: .seconds(5))
+        #expect(store.state.selectedMachine == "default")
+        #expect(store.state.machines.map(\.name) == ["default", "work"])
+        await store.receive(\.badgesLoaded, timeout: .seconds(5))
+        // Another page asks for the Volumes page: the shell listens.
+        try? await Task.sleep(for: .milliseconds(50))
+        navigator.open(NavigationRequest(page: .volumes))
+        await store.receive(\.navigated, timeout: .seconds(5))
+        #expect(store.state.selection == .volumes)
+        await task.cancel()
+    }
 }

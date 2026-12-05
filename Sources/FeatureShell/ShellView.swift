@@ -215,7 +215,7 @@ struct MachinePickerList: View {
                 .accessibilityAddTraits(.isHeader)
             content
             Rectangle().fill(p.sep).frame(height: 1).padding(.vertical, CastleSpace.xs)
-            PickerRow(title: "Manage Machines…", symbol: "desktopcomputer") { store.send(.manageMachinesTapped) }
+            PickerRow(title: "Manage Machines…", symbol: "server.rack") { store.send(.manageMachinesTapped) }
                 .accessibilityIdentifier("shell-manage-machines")
         }
         .padding(CastleSpace.s)
