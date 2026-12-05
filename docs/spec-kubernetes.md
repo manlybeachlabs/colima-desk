@@ -2,7 +2,7 @@
 
 The Kubernetes page: a Pods tab and a Services tab (the sidebar shows both as items of one page), a namespace filter, pod logs, delete pod, Open on a service, and the "Kubernetes is off" state. Ids `kubernetes-S01` to `S19` (the case-id lint reads them as `CASE-K8S-01` to `19`).
 
-Accessibility ids: page `page-kubernetes`; controls `kubernetes-<control>`: `tab-pods`, `tab-services`, `namespace`, `refresh`, `row-<ns>/<name>`, `open-<ns>/<name>`, `logs`, `delete`, `delete-confirm`, `delete-cancel`, `enable`, `retry`, `info`, `close`.
+Accessibility ids: page `page-kubernetes`; controls `kubernetes-<control>`: `tab-pods`, `tab-services`, `namespace`, `refresh`, `row-<ns>/<name>`, `open-<ns>/<name>`, `logs`, `delete`, `delete-dialog-confirm`, `delete-dialog-cancel`, `enable`, `retry`, `info`, `close`.
 
 Keyboard: Refresh Kubernetes (Cmd-R), Show Pods (Cmd-Option-1), Show Services (Cmd-Option-2), Show Logs of the selected pod (Cmd-L), Delete the selected pod (Cmd-Delete).
 

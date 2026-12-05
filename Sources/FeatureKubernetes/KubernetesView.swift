@@ -1,22 +1,358 @@
+import CastleDesign
 import ComposableArchitecture
+import DeskKit
 import SwiftUI
 
-/// The Kubernetes page view.
+/// The Kubernetes page view: Pods and Services of the selected machine.
 public struct KubernetesView: View {
-    let store: StoreOf<KubernetesFeature>
+    @Bindable var store: StoreOf<KubernetesFeature>
+    @Environment(\.palette) private var p
 
     public init(store: StoreOf<KubernetesFeature>) {
         self.store = store
     }
 
     public var body: some View {
-        VStack {
-            Text("Kubernetes")
-                .font(.title)
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(p.page)
+            .confirmOverlay(isPresented: store.pendingDelete != nil) {
+                ConfirmDialog("Delete pod \(store.pendingDelete.map { Self.name(of: $0) } ?? "")?",
+                              message: "The pod is removed from the cluster. Its controller may start a new one.",
+                              confirmTitle: "Delete", isDestructive: true, id: "kubernetes-delete-dialog",
+                              confirm: { store.send(.deleteConfirmed) }, cancel: { store.send(.deleteCancelled) })
+            }
+            .toast(store.toast)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("page-kubernetes")
+            .onAppear { store.send(.onAppear) }
+            .onDisappear { store.send(.onDisappear) }
+    }
+
+    static func name(of id: String) -> String { id.split(separator: "/", maxSplits: 1).last.map(String.init) ?? id }
+
+    @ViewBuilder private var content: some View {
+        switch store.load {
+        case .idle, .loading:
+            VStack(alignment: .leading, spacing: 0) {
+                PageTitleRow("Kubernetes", subtitle: store.machine)
+                Text("Loading pods and services…").font(.castle(.body)).foregroundStyle(p.text2)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("kubernetes-loading")
+            }
+        case .off:
+            VStack(alignment: .leading, spacing: 0) {
+                PageTitleRow("Kubernetes", subtitle: store.machine)
+                EmptyListView(title: "Kubernetes is off for this machine",
+                              sentence: "Turn it on in the machine's settings and the machine restarts with a small cluster.",
+                              button: "Enable Kubernetes") { store.send(.enableTapped) }
+                    .accessibilityIdentifier("kubernetes-off")
+            }
+        case let .failed(error):
+            VStack(alignment: .leading, spacing: 0) {
+                PageTitleRow("Kubernetes", subtitle: store.machine)
+                ErrorScreen(title: "Kubernetes could not be read", sentence: error.message, details: error.recovery, id: "kubernetes-error") { store.send(.reload) }
+            }
+        case .loaded:
+            loaded
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("page-kubernetes")
-        .onAppear { store.send(.onAppear) }
+    }
+
+    private var loaded: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PageTitleRow("Kubernetes", subtitle: store.subtitle) { toolbar }
+            KubeTabs(items: [("Pods", "kubernetes-tab-pods"), ("Services", "kubernetes-tab-services")], selection: store.section == .pods ? 0 : 1) {
+                store.send(.selectSection($0 == 0 ? .pods : .services))
+            }
+            .padding(.horizontal, CastleSpace.pageMargin).padding(.bottom, CastleSpace.m)
+            HStack(alignment: .top, spacing: CastleSpace.l) {
+                list
+                if let pod = store.podDetail, store.section == .pods { PodDetail(store: store, pod: pod) }
+                if let service = store.serviceDetail, store.section == .services { ServiceDetail(store: store, service: service) }
+            }
+            .padding(.horizontal, CastleSpace.pageMargin).padding(.bottom, CastleSpace.l)
+        }
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: CastleSpace.s) {
+            Menu {
+                Button("All namespaces") { store.send(.setNamespace(nil)) }
+                Divider()
+                ForEach(store.namespaces, id: \.self) { ns in Button(ns) { store.send(.setNamespace(ns)) } }
+            } label: {
+                Text(store.namespace ?? "All namespaces").lineLimit(1)
+            }
+            .menuStyle(.button).buttonStyle(.castle(.secondary)).fixedSize()
+            .accessibilityLabel("Namespace").accessibilityValue(store.namespace ?? "All namespaces").accessibilityIdentifier("kubernetes-namespace")
+            Button { store.send(.reload) } label: { Image(systemName: "arrow.clockwise") }
+                .buttonStyle(.castle(.secondary, size: .icon)).help("Refresh").accessibilityLabel("Refresh").accessibilityIdentifier("kubernetes-refresh")
+        }
+    }
+
+    @ViewBuilder private var list: some View {
+        switch store.section {
+        case .pods:
+            if store.visiblePods.isEmpty { EmptyListView(title: "No pods here", sentence: "This namespace has no pods.").accessibilityIdentifier("kubernetes-empty") }
+            else { PodsList(store: store) }
+        case .services:
+            if store.visibleServices.isEmpty { EmptyListView(title: "No services here", sentence: "This namespace has no services.").accessibilityIdentifier("kubernetes-empty") }
+            else { ServicesList(store: store) }
+        }
+    }
+}
+
+// MARK: Tabs (DS-REQUEST: CastleTabBar buttons carry no accessibility ids; same look, with ids)
+
+struct KubeTabs: View {
+    @Environment(\.palette) private var p
+    let items: [(title: String, id: String)]
+    let selection: Int
+    let onSelect: (Int) -> Void
+
+    var body: some View {
+        HStack {
+            HStack(spacing: 1) {
+                ForEach(items.indices, id: \.self) { index in
+                    let chosen = index == selection
+                    Button { onSelect(index) } label: {
+                        Text(items[index].title).font(.castle(.body, .medium)).foregroundStyle(chosen ? p.text : p.text2)
+                            .padding(.horizontal, CastleSpace.m).frame(minHeight: 26)
+                            .background { if chosen { Capsule().fill(p.segmentChosen).shadow(color: .black.opacity(0.18), radius: 1.5, y: 0.5) } }
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain).focusEffectDisabled()
+                    .accessibilityLabel(items[index].title).accessibilityAddTraits(chosen ? .isSelected : []).accessibilityIdentifier(items[index].id)
+                }
+            }
+            .padding(2).background(Capsule().fill(p.fill))
+            Spacer()
+        }
+    }
+}
+
+// MARK: Lists
+
+private enum Column {
+    static let status: CGFloat = 120
+    static let restarts: CGFloat = 70
+    static let age: CGFloat = 50
+    static let node: CGFloat = 90
+    static let type: CGFloat = 100
+    static let ip: CGFloat = 110
+    static let ports: CGFloat = 170
+    static let open: CGFloat = 70
+}
+
+private struct HeaderCell: View {
+    @Environment(\.palette) private var p
+    let text: String
+    var width: CGFloat?
+    var body: some View {
+        Text(text).font(.castle(.caption, .medium)).foregroundStyle(p.text2).lineLimit(1)
+            .frame(width: width, alignment: .leading).frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
+    }
+}
+
+private struct RowButton<Content: View>: View {
+    @Environment(\.palette) private var p
+    let id: String
+    let selected: Bool
+    let action: () -> Void
+    let content: Content
+    @State private var hover = false
+    init(id: String, selected: Bool, action: @escaping () -> Void, @ViewBuilder content: () -> Content) { self.id = id; self.selected = selected; self.action = action; self.content = content() }
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: CastleSpace.s) { content }
+                .padding(.horizontal, CastleSpace.m).padding(.vertical, CastleSpace.s).frame(minHeight: CastleSpace.rowMinHeight)
+                .background(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).fill(selected ? p.rowSelected : hover ? p.rowHover : .clear))
+                .overlay { if selected { RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).strokeBorder(p.rowSelectedOutline, lineWidth: 2) } }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hover = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : []).accessibilityIdentifier(id)
+    }
+}
+
+private struct PodsList: View {
+    @Environment(\.palette) private var p
+    let store: StoreOf<KubernetesFeature>
+    var body: some View {
+        VStack(alignment: .leading, spacing: CastleSpace.xs) {
+            HStack(spacing: CastleSpace.s) {
+                HeaderCell(text: "Name"); HeaderCell(text: "Status", width: Column.status); HeaderCell(text: "Restarts", width: Column.restarts)
+                HeaderCell(text: "Age", width: Column.age); HeaderCell(text: "Node", width: Column.node)
+            }.padding(.horizontal, CastleSpace.m)
+            CastleScroll {
+                RowsCard {
+                    ForEach(store.visiblePods) { pod in
+                        let status = KubernetesPresentation.status(of: pod)
+                        RowButton(id: "kubernetes-row-\(pod.id)", selected: store.selectedPod == pod.id, action: { store.send(.selectPod(pod.id)) }) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(pod.name).font(.castle(.body, .medium)).foregroundStyle(p.text).lineLimit(1).truncationMode(.middle)
+                                if store.namespace == nil { Text(pod.namespace).font(.castle(.caption)).foregroundStyle(p.text2).lineLimit(1) }
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                            StatusView(status.shape, word: status.word, size: .row).frame(width: Column.status, alignment: .leading)
+                            Text("\(pod.restarts)").font(.castle(.body)).foregroundStyle(pod.restarts > 0 ? p.orangeInk : p.text2).frame(width: Column.restarts, alignment: .leading)
+                            Text(KubernetesPresentation.age(of: pod.created)).font(.castle(.body)).foregroundStyle(p.text2).frame(width: Column.age, alignment: .leading)
+                            Text(pod.node ?? "-").font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1).truncationMode(.tail).frame(width: Column.node, alignment: .leading)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-pods")
+    }
+}
+
+private struct ServicesList: View {
+    @Environment(\.palette) private var p
+    let store: StoreOf<KubernetesFeature>
+    var body: some View {
+        VStack(alignment: .leading, spacing: CastleSpace.xs) {
+            HStack(spacing: CastleSpace.s) {
+                HeaderCell(text: "Name"); HeaderCell(text: "Type", width: Column.type); HeaderCell(text: "Cluster IP", width: Column.ip)
+                HeaderCell(text: "Ports", width: Column.ports); Color.clear.frame(width: Column.open, height: 1)
+            }.padding(.horizontal, CastleSpace.m)
+            CastleScroll {
+                RowsCard {
+                    ForEach(store.visibleServices) { service in
+                        RowButton(id: "kubernetes-row-\(service.id)", selected: store.selectedService == service.id, action: { store.send(.selectService(service.id)) }) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(service.name).font(.castle(.body, .medium)).foregroundStyle(p.text).lineLimit(1).truncationMode(.middle)
+                                if store.namespace == nil { Text(service.namespace).font(.castle(.caption)).foregroundStyle(p.text2).lineLimit(1) }
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                            Badge(service.type).frame(width: Column.type, alignment: .leading)
+                            Text(KubernetesPresentation.clusterIP(of: service)).font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1).frame(width: Column.ip, alignment: .leading)
+                            Text(KubernetesPresentation.ports(of: service)).font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1).truncationMode(.tail).frame(width: Column.ports, alignment: .leading)
+                            Button("Open") { store.send(.openService(service.id, port: nil)) }
+                                .buttonStyle(.castle(.secondary, size: .small)).disabled(KubernetesPresentation.openPort(of: service) == nil)
+                                .accessibilityIdentifier("kubernetes-open-\(service.id)").frame(width: Column.open, alignment: .trailing)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-services")
+    }
+}
+
+// MARK: Detail panes
+
+private let detailWidth: CGFloat = 360
+
+private struct PodDetail: View {
+    @Environment(\.palette) private var p
+    @Environment(\.isStaticRender) private var isStatic
+    let store: StoreOf<KubernetesFeature>
+    let pod: Pod
+
+    var body: some View {
+        let status = KubernetesPresentation.status(of: pod)
+        VStack(alignment: .leading, spacing: CastleSpace.m) {
+            HStack {
+                Text(pod.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(2).truncationMode(.middle)
+                Spacer(minLength: CastleSpace.s)
+                Button { store.send(.selectPod(nil)) } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.castle(.plain, size: .icon)).accessibilityLabel("Close").accessibilityIdentifier("kubernetes-close")
+            }
+            HStack {
+                KubeTabs(items: [("Info", "kubernetes-info"), ("Logs", "kubernetes-logs")], selection: store.podTab == .info ? 0 : 1) {
+                    store.send(.setPodTab($0 == 0 ? .info : .logs))
+                }
+                Button("Delete") { store.send(.deleteTapped) }.buttonStyle(.castle(.destructive, size: .small)).accessibilityIdentifier("kubernetes-delete")
+            }
+            switch store.podTab {
+            case .info:
+                CastleScroll {
+                    FormGroup {
+                        FormRow("Namespace") { Text(pod.namespace).foregroundStyle(p.text2) }
+                        FormRow("Status") { StatusView(status.shape, word: status.word, size: .row) }
+                        FormRow("Ready") { Text("\(pod.ready)/\(pod.total)").foregroundStyle(p.text2) }
+                        FormRow("Restarts") { Text("\(pod.restarts)").foregroundStyle(p.text2) }
+                        FormRow("IP") { Text(pod.ip ?? "-").foregroundStyle(p.text2) }
+                        FormRow("Node") { Text(pod.node ?? "-").foregroundStyle(p.text2) }
+                        FormRow("Containers") { Text(pod.containers.joined(separator: ", ")).foregroundStyle(p.text2).lineLimit(2) }
+                        FormRow("Age", divider: false) { Text(KubernetesPresentation.age(of: pod.created)).foregroundStyle(p.text2) }
+                    }
+                }
+                .accessibilityIdentifier("kubernetes-pod-info")
+            case .logs:
+                logs
+            }
+        }
+        .padding(CastleSpace.m).frame(width: detailWidth).frame(maxHeight: .infinity, alignment: .topLeading)
+        .background { CardBackground() }.clipShape(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous))
+        .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-pod-detail")
+    }
+
+    private var logLines: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            let lines = store.logs?.lines ?? []
+            if lines.isEmpty { Text("Waiting for log lines…").font(.castle(.caption)).foregroundStyle(p.text2) }
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                Text(line.text).font(.castle(.caption).monospaced()).foregroundStyle(line.stream == .stderr ? p.orangeInk : p.text)
+                    .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+            }
+        }
+        .padding(CastleSpace.s)
+    }
+
+    @ViewBuilder private var logs: some View {
+        Group {
+            if isStatic { logLines.frame(maxHeight: .infinity, alignment: .top).clipped() }
+            else { ScrollView { logLines }.defaultScrollAnchor(.bottom) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).fill(p.fill))
+        .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-pod-logs")
+    }
+}
+
+private struct ServiceDetail: View {
+    @Environment(\.palette) private var p
+    let store: StoreOf<KubernetesFeature>
+    let service: KubeService
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: CastleSpace.m) {
+            HStack {
+                Text(service.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(2).truncationMode(.middle)
+                Spacer(minLength: CastleSpace.s)
+                Button { store.send(.selectService(nil)) } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.castle(.plain, size: .icon)).accessibilityLabel("Close").accessibilityIdentifier("kubernetes-close")
+            }
+            CastleScroll {
+                VStack(alignment: .leading, spacing: CastleSpace.m) {
+                    FormGroup {
+                        FormRow("Namespace") { Text(service.namespace).foregroundStyle(p.text2) }
+                        FormRow("Type") { Badge(service.type) }
+                        FormRow("Cluster IP") { Text(KubernetesPresentation.clusterIP(of: service)).foregroundStyle(p.text2) }
+                        FormRow("External IP") { Text(service.externalIP ?? "-").foregroundStyle(p.text2) }
+                        FormRow("Selector", divider: false) {
+                            Text(service.selector.isEmpty ? "-" : service.selector.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ", "))
+                                .foregroundStyle(p.text2).lineLimit(2)
+                        }
+                    }
+                    FormGroup("Ports") {
+                        ForEach(Array(service.ports.enumerated()), id: \.offset) { index, port in
+                            FormRow(port.name ?? "Port \(port.port)", detail: "to \(port.targetPort)", divider: index < service.ports.count - 1) {
+                                HStack(spacing: CastleSpace.s) {
+                                    Text("\(port.port)/\(port.proto)").foregroundStyle(p.text2)
+                                    Button("Open") { store.send(.openService(service.id, port: port.port)) }
+                                        .buttonStyle(.castle(.secondary, size: .small)).disabled(port.proto != "TCP")
+                                        .accessibilityIdentifier("kubernetes-open-\(service.id)-\(port.port)")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(CastleSpace.m).frame(width: detailWidth).frame(maxHeight: .infinity, alignment: .topLeading)
+        .background { CardBackground() }.clipShape(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous))
+        .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-service-detail")
     }
 }
