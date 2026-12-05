@@ -95,21 +95,19 @@ Feature: Terminal tab
   Scenario: containers-logs-terminal-S36 Opening Terminal starts a shell in the container
     Given the container is running
     When the person opens the Terminal tab
-    Then a session starts with "sh" and the prompt shows
-    And the shell picker says "sh"
+    Then DeskTerminal's pane starts a session with "/bin/sh" in the container and the prompt shows
 
   Scenario: containers-logs-terminal-S37 Typing goes to the container
     When the person types "ls" and presses Return
-    Then the container gets the keys and its answer shows in the terminal
+    Then the container gets the keys and its answer shows in the terminal (the keys, copy, paste and font size are DeskTerminal's, see spec-terminal.md)
 
-  Scenario: containers-logs-terminal-S38 The shell can be changed to bash
-    When the person picks "bash"
-    Then the old session closes and a new one starts with bash
+  Scenario: containers-logs-terminal-S38 Another container gets its own shell
+    When the person chooses another container while the Terminal tab is open
+    Then the old session closes and a new one starts in the new container (there is no shell picker: the shell is sh)
 
   Scenario: containers-logs-terminal-S39 Leaving the shell and coming back
     When the person types "exit"
-    Then the terminal says "Session ended" with the exit code and shows Reconnect
-    And when the container restarts (the session was cut off) the terminal waits for it and reconnects by itself
-    And a container that is not running shows "Start the container first" with Try Again
-    And Copy copies the terminal text, and Paste sends the pasteboard text to the container
+    Then the terminal says the process exited and offers Reconnect (DeskTerminal)
+    And a container that is not running shows "Start the container first" with Try Again, which reloads the list
+    And when the container runs again the shell opens by itself
 ```

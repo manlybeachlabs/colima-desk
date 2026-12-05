@@ -33,7 +33,7 @@ struct LogsFeatureTests {
     }
 
     /// a-rev-2-02: leaving the tab and coming back starts the stream again, from the last line seen.
-    @Test func S20b_leaveAndReturnRestartsStream() async {
+    @Test func S33_leaveAndReturnRestartsStream() async {
         let calls = LockIsolated<[LogOptions]>([])
         let first = LogsSamples.lines(3)
         let store = TestStore(initialState: LogsFeature.State(machine: "default", containerID: "web")) { LogsFeature() } withDependencies: {

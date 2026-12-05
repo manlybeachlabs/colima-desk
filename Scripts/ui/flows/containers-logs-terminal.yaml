@@ -21,6 +21,10 @@ steps:
   - press: logs-save
   - press: logs-clear
   - expect: logs-empty
+  # Leave the tab and come back: new lines flow again (a-rev-2-02).
+  - press: containers-tab-info
+  - press: containers-tab-logs
+  - expect: logs-list
   - press: containers-tab-terminal
   - expect: terminal-root
   - expect: terminal-font-bigger
@@ -28,3 +32,9 @@ steps:
   - press: terminal-font-reset
   - press: terminal-copy
   - press: terminal-clear
+  # A container that is not running has no shell (S39).
+  - press: containers-tab-info
+  - press: containers-row-shop-web-1-stop
+  - press: containers-tab-terminal
+  - expect: terminal-not-running
+  - expect: terminal-try-again
