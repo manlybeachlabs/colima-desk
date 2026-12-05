@@ -2,11 +2,17 @@ import DeskKit
 import Foundation
 
 extension SystemClient {
-    /// The live SystemClient over the backend. Stub: every call fails with `DeskError.notBuiltYet` until its adapter job fills it.
+    /// The live SystemClient over the host port.
     public static func live(backend: Backend) -> Self {
         SystemClient(
-            colimaPath: { throw DeskError.notBuiltYet },
-            hostResources: { throw DeskError.notBuiltYet }
+            colimaPath: {
+                let system = try await backend.systemPort()
+                return await system.colimaPath()
+            },
+            hostResources: {
+                let system = try await backend.systemPort()
+                return try await deskErrors { try await system.hostResources() }
+            }
         )
     }
 }

@@ -2,11 +2,17 @@ import DeskKit
 import Foundation
 
 extension ArchiveClient {
-    /// The live ArchiveClient over the backend. Stub: every call fails with `DeskError.notBuiltYet` until its adapter job fills it.
+    /// The live ArchiveClient: folders and files inside a container (Docker's archive API).
     public static func live(backend: Backend) -> Self {
         ArchiveClient(
-            list: { _, _, _ in throw DeskError.notBuiltYet },
-            read: { _, _, _, _ in throw DeskError.notBuiltYet }
+            list: { machine, id, path in
+                let port = try await backend.dockerPort(machine)
+                return try await deskErrors { try await port.listDirectory(id, path: path) }
+            },
+            read: { machine, id, path, maxBytes in
+                let port = try await backend.dockerPort(machine)
+                return try await deskErrors { try await port.readFile(id, path: path, maxBytes: maxBytes) }
+            }
         )
     }
 }
