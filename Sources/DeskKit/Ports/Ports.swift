@@ -1,0 +1,88 @@
+import Foundation
+
+// The adapter ports DeskBackend builds the live clients on. DeskEngine implements them (Colima CLI, Docker Engine API over the
+// profile's socket, kubectl, the host). Plain Swift protocols, async, no TCA. Every error thrown is a DeskError.
+
+/// Progress lines of a long command (Colima's `INFO[...]` lines on stderr, pull status).
+public typealias ProgressLine = @Sendable (String) -> Void
+
+/// The `colima` CLI (one executable; COLIMA_HOME chooses the state folder).
+public protocol ColimaPort: Sendable {
+    /// `colima list --json`.
+    func list() async throws -> [Machine]
+    /// `colima status --json -p <name>`.
+    func status(_ name: String) async throws -> Machine
+    /// The machine's configuration (`colima.yaml` of the profile).
+    func config(_ name: String) async throws -> MachineConfig
+    /// `colima start -p <name>` for an existing machine.
+    func start(_ name: String, progress: @escaping ProgressLine) async throws
+    /// `colima start` with every field of the config as a flag (create, and edit of a changed config).
+    func start(config: MachineConfig, progress: @escaping ProgressLine) async throws
+    /// `colima stop [--force] -p <name>`.
+    func stop(_ name: String, force: Bool, progress: @escaping ProgressLine) async throws
+    /// `colima restart -p <name>`.
+    func restart(_ name: String, progress: @escaping ProgressLine) async throws
+    /// `colima delete --force [--data] -p <name>`.
+    func delete(_ name: String, withData: Bool, progress: @escaping ProgressLine) async throws
+    /// Usage probe over `colima ssh`.
+    func usage(_ name: String) async throws -> VMUsage
+    /// `colima version`, e.g. `0.10.3`.
+    func version() async throws -> String
+    /// An interactive `colima ssh -p <name>` in a pseudo terminal.
+    func shell(_ name: String, size: TerminalSize) async throws -> any TerminalSession
+}
+
+/// The Docker Engine API of one engine (one unix socket).
+public protocol DockerPort: Sendable {
+    func info() async throws -> EngineInfo
+    func diskUsage() async throws -> DiskUsage
+    func containers() async throws -> [Container]
+    func inspect(_ id: String) async throws -> ContainerDetails
+    func perform(_ action: ContainerAction, on id: String) async throws
+    func remove(_ id: String, force: Bool) async throws
+    func logs(_ id: String, options: LogOptions) -> AsyncThrowingStream<LogLine, any Error>
+    func events() -> AsyncThrowingStream<ContainerEvent, any Error>
+    func exec(_ id: String, command: [String], size: TerminalSize) async throws -> any TerminalSession
+    func stats(_ id: String) -> AsyncThrowingStream<ContainerStats, any Error>
+    func listDirectory(_ id: String, path: String) async throws -> [FileEntry]
+    func readFile(_ id: String, path: String, maxBytes: Int) async throws -> Data
+    func images() async throws -> [ContainerImage]
+    func pull(_ reference: String) -> AsyncThrowingStream<PullProgress, any Error>
+    func removeImage(_ id: String, force: Bool) async throws
+    func pruneImages(all: Bool) async throws -> PruneResult
+    func volumes() async throws -> [Volume]
+    func createVolume(_ name: String) async throws -> Volume
+    func removeVolume(_ name: String, force: Bool) async throws
+    func pruneVolumes() async throws -> PruneResult
+    func networks() async throws -> [Network]
+    func createNetwork(_ name: String, driver: String) async throws -> Network
+    func removeNetwork(_ id: String) async throws
+    func pruneNetworks() async throws -> PruneResult
+}
+
+/// kubectl on one context (Colima's context of a machine: `colima` or `colima-<name>`).
+public protocol KubePort: Sendable {
+    func namespaces(context: String) async throws -> [String]
+    func pods(context: String, namespace: String?) async throws -> [Pod]
+    func services(context: String, namespace: String?) async throws -> [KubeService]
+    func logs(context: String, namespace: String, pod: String, container: String?) -> AsyncThrowingStream<LogLine, any Error>
+    func delete(context: String, kind: KubeObjectKind, namespace: String, name: String) async throws
+    /// Starts `kubectl port-forward`; it runs until `stopPortForward`.
+    func portForward(context: String, namespace: String, service: String, remotePort: Int, localPort: Int?) async throws -> PortForward
+    func stopPortForward(_ id: String) async throws
+}
+
+/// The host: executables, resources, contexts, settings storage, launch at login.
+public protocol SystemPort: Sendable {
+    /// The colima executable (settings path, PATH, Homebrew's folders); nil when not installed.
+    func colimaPath() async -> String?
+    func hostResources() async throws -> HostResources
+    func dockerContexts() async throws -> [DeskContext]
+    func useDockerContext(_ name: String) async throws
+    func kubeContexts() async throws -> [DeskContext]
+    func useKubeContext(_ name: String) async throws
+    func loadSettings() async throws -> DeskSettings
+    func saveSettings(_ settings: DeskSettings) async throws
+    func launchAtLogin() async throws -> Bool
+    func setLaunchAtLogin(_ on: Bool) async throws
+}

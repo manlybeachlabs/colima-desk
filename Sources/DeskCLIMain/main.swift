@@ -1,3 +1,5 @@
 import DeskCLI
 
-await CDesk.main()
+if #available(macOS 26, *) {
+    await CDesk.runMain()
+}

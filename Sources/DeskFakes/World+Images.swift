@@ -1,0 +1,88 @@
+import DeskKit
+import Foundation
+
+// Images: 11 tagged images and one dangling one in busy-20; pull with layer progress.
+extension World {
+    static let imageSizes: [String: Int64] = [
+        "nginx:1.27": 192 << 20, "node:22-alpine": 160 << 20, "postgres:16": 438 << 20, "redis:7": 117 << 20, "python:3.12-slim": 155 << 20,
+        "wordpress:6": 702 << 20, "mysql:8.4": 603 << 20, "alpine:3.20": 8 << 20, "prom/prometheus:v3.0.0": 300 << 20,
+        "grafana/grafana:11.3.0": 473 << 20, "ubuntu:24.04": 101 << 20,
+    ]
+
+    static func busyImages(_ containers: [Container]) -> [ContainerImage] {
+        var images = imageSizes.keys.sorted().enumerated().map { offset, tag in
+            ContainerImage(id: "sha256:" + Fake.id(tag), tags: [tag], sizeBytes: imageSizes[tag] ?? 0, created: Fake.ago(Double(offset + 1) * 86_400 * 3),
+                           containers: containers.filter { $0.image == tag }.count)
+        }
+        images.append(ContainerImage(id: "sha256:" + Fake.id("dangling"), tags: [], sizeBytes: 88 << 20, created: Fake.ago(86_400 * 40)))
+        return images
+    }
+
+    func listImages(_ machine: String) throws -> [ContainerImage] {
+        machines[try running(machine)].images
+    }
+
+    func pullImage(_ machine: String, _ reference: String, _ continuation: AsyncThrowingStream<PullProgress, any Error>.Continuation) async throws {
+        _ = try running(machine)
+        let tag = reference.contains(":") ? reference : reference + ":latest"
+        let op = beginOperation(.pull, machine: machine, subject: tag)
+        func send(_ p: PullProgress) {
+            continuation.yield(p)
+            progress(op, p.layer.map { "\($0): \(p.status)" } ?? p.status)
+        }
+        if reference.contains("does-not-exist") {
+            let error = DeskError(.imageNotFound, "pull access denied for \(reference), repository does not exist", recovery: "Check the name")
+            finishOperation(op, error: error)
+            throw error
+        }
+        send(PullProgress(status: "Pulling from \(tag.split(separator: ":").first.map(String.init) ?? tag)"))
+        let layers = (0..<3).map { String(Fake.id(tag + "\($0)").prefix(12)) }
+        let total: Int64 = 8 << 20
+        for layer in layers {
+            send(PullProgress(layer: layer, status: "Pulling fs layer"))
+        }
+        for layer in layers {
+            for step in 1...4 {
+                await pause()
+                if isCancelled(op) { throw DeskError(.cancelled, "Pull of \(tag) was cancelled") }
+                send(PullProgress(layer: layer, status: "Downloading", currentBytes: total * Int64(step) / 4, totalBytes: total))
+            }
+            send(PullProgress(layer: layer, status: "Pull complete"))
+        }
+        send(PullProgress(status: "Digest: sha256:\(Fake.id(tag + "digest"))"))
+        send(PullProgress(status: "Status: Downloaded newer image for \(tag)"))
+        if let m = machines.firstIndex(where: { $0.machine.name == machine }), !machines[m].images.contains(where: { $0.tags.contains(tag) }) {
+            machines[m].images.append(ContainerImage(id: "sha256:" + Fake.id(tag), tags: [tag], sizeBytes: total * 3, created: Fake.epoch))
+        }
+        finishOperation(op)
+    }
+
+    func removeImage(_ machine: String, _ id: String, force: Bool) throws {
+        let m = try running(machine)
+        guard let i = machines[m].images.firstIndex(where: { $0.id == id || $0.tags.contains(id) || $0.shortID == id }) else {
+            throw DeskError(.imageNotFound, "No image \(id)")
+        }
+        if machines[m].images[i].containers > 0 && !force {
+            throw DeskError(.inUse, "Image \(id) is used by \(machines[m].images[i].containers) containers", recovery: "Remove the containers first or remove with force")
+        }
+        machines[m].images.remove(at: i)
+    }
+
+    func pruneImages(_ machine: String, all: Bool) throws -> PruneResult {
+        let m = try running(machine)
+        let gone = machines[m].images.filter { all ? $0.containers == 0 : $0.isDangling }
+        machines[m].images.removeAll { image in gone.contains(where: { $0.id == image.id }) }
+        return PruneResult(deleted: gone.map(\.id), reclaimedBytes: gone.reduce(0) { $0 + $1.sizeBytes })
+    }
+}
+
+extension ImagesClient {
+    public static func fake(_ world: World) -> Self {
+        ImagesClient(
+            list: { try await world.listImages($0) },
+            pull: { machine, reference in world.stream { try await world.pullImage(machine, reference, $0) } },
+            remove: { try await world.removeImage($0, $1, force: $2) },
+            prune: { try await world.pruneImages($0, all: $1) }
+        )
+    }
+}
