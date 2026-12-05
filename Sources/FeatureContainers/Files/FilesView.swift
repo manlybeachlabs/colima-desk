@@ -87,6 +87,10 @@ public struct FilesView: View {
                 VStack(spacing: 0) {
                     header
                     Divider().overlay(p.sep)
+                    if store.listingTruncated {
+                        QuietNote(FilesText.listingTruncated).padding(CastleSpace.s).accessibilityIdentifier("containers-files-truncated")
+                        Divider().overlay(p.sep)
+                    }
                     CastleScroll {
                         LazyVStack(spacing: 0) {
                             ForEach(store.entries) { entry in

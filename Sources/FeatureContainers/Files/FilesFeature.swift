@@ -26,6 +26,8 @@ public struct FilesFeature: Sendable {
         public var containerName: String
         public var path: String
         public var listing: Listing = .idle
+        /// The backend stopped the scan early (`FileListing.truncated`): the list may miss entries, the page says so.
+        public var listingTruncated = false
         public var sortColumn: FilesMath.Column = .name
         public var sortAscending = true
         public var selection: String?
@@ -54,7 +56,7 @@ public struct FilesFeature: Sendable {
         case navigate(String)
         case up
         case refresh
-        case listed(path: String, [FileEntry])
+        case listed(path: String, [FileEntry], truncated: Bool = false)
         case listFailed(path: String, DeskError)
         case select(String?)
         case open(String)
@@ -101,9 +103,10 @@ public struct FilesFeature: Sendable {
             case .refresh:
                 return load(&state)
 
-            case .listed(let path, let entries):
+            case .listed(let path, let entries, let truncated):
                 guard path == state.path else { return .none }
                 state.listing = .loaded(entries)
+                state.listingTruncated = truncated
                 if let selection = state.selection, !entries.contains(where: { $0.path == selection }) {
                     state.selection = nil
                     state.preview = .none
@@ -203,7 +206,10 @@ public struct FilesFeature: Sendable {
         state.listing = .loading
         let (machine, id, path) = (state.machine, state.containerID, state.path)
         return .run { send in
-            do { await send(.listed(path: path, try await archiveClient.list(machine, id, path))) }
+            do {
+                let result = try await archiveClient.listing(machine, id, path)
+                await send(.listed(path: path, result.entries, truncated: result.truncated))
+            }
             catch is CancellationError {}
             catch { await send(.listFailed(path: path, DeskError.wrap(error))) }
         }

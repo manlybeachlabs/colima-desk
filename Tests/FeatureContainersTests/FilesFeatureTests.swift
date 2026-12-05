@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import DeskFakes
 import DeskKit
 import Foundation
 import Testing
@@ -20,10 +21,35 @@ extension ContainersListTests {
                read: @escaping @Sendable (String) throws -> Data = { _ in Data("hello\n".utf8) },
                ids: LockIsolated<[String]>? = nil) -> TestStoreOf<FilesFeature> {
         TestStore(initialState: FilesFeature.State(machine: "default", containerID: "web")) { FilesFeature() } withDependencies: {
-            $0.archiveClient.list = { _, _, path in try list(path) }
+            $0.archiveClient.listing = { _, _, path in FileListing(entries: try list(path)) }
             $0.archiveClient.read = { _, _, path, _ in try read(path) }
             $0.continuousClock = ImmediateClock()
         }
+    }
+
+    @Test func S50_listingFromArchiveListingWithTruncatedNote() async {
+        // The fake world through ArchiveClient.listing: a whole folder, no note.
+        let world = World(scenario: .busy20, delay: .zero)
+        let id = try! await ContainersClient.fake(world).list("default").first { $0.state.isRunning }!.id
+        let archive = ArchiveClient.fake(world)
+        let store = TestStore(initialState: FilesFeature.State(machine: "default", containerID: id)) { FilesFeature() } withDependencies: {
+            $0.archiveClient = archive
+            $0.continuousClock = ImmediateClock()
+        }
+        store.exhaustivity = .off
+        await store.send(.onAppear)
+        await store.receive(\.listed)
+        #expect(store.state.entries.map(\.name).contains("etc"))
+        #expect(store.state.listingTruncated == false)
+        // The backend stopped the scan early: the entries it has show, with the note.
+        store.dependencies.archiveClient.listing = { machine, id, path in
+            FileListing(entries: try await archive.listing(machine, id, path).entries, truncated: true)
+        }
+        await store.send(.refresh)
+        await store.receive(\.listed)
+        #expect(store.state.listingTruncated)
+        #expect(store.state.entries.isEmpty == false)
+        #expect(FilesText.listingTruncated.contains("not shown"))
     }
 
     @Test func S50_topFolderFoldersFirst() async {
@@ -95,7 +121,7 @@ extension ContainersListTests {
     @Test func S56_download() async {
         let saved = LockIsolated<[String]>([])
         let store = TestStore(initialState: FilesFeature.State(machine: "default", containerID: "web")) { FilesFeature() } withDependencies: {
-            $0.archiveClient.list = { _, _, _ in rootEntries }
+            $0.archiveClient.listing = { _, _, _ in FileListing(entries: rootEntries) }
             $0.archiveClient.read = { _, _, _, _ in Data("hello\n".utf8) }
             $0.filesSaveClient.saveToDownloads = { name, _ in saved.withValue { $0.append(name) }; return URL(fileURLWithPath: "/tmp/\(name)") }
             $0.continuousClock = ImmediateClock()

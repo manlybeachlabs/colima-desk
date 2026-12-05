@@ -16,7 +16,7 @@ Folders: none (FeatureContainersTests is already covered by docs/test-cases-cont
 | containers-stats-files-S47 | Pause and resume | P1 | `StatsFeatureTests.S47_pauseResume` |
 | containers-stats-files-S48 | Leaving stops the stream | P1 | `StatsFeatureTests.S48_leavingStops` |
 | containers-stats-files-S49 | Long names and big groups | P2 | `StatsFeatureTests.S49_longNamesAndBigGroups` |
-| containers-stats-files-S50 | Top folder, folders first | P0 | `FilesFeatureTests.S50_topFolderFoldersFirst` |
+| containers-stats-files-S50 | Top folder, folders first; listed through ArchiveClient.listing, a truncated scan shows a note | P0 | `FilesFeatureTests.S50_topFolderFoldersFirst`, `FilesFeatureTests.S50_listingFromArchiveListingWithTruncatedNote` |
 | containers-stats-files-S51 | Open folder, path bar, Up | P0 | `FilesFeatureTests.S51_openFolderPathBarUp` |
 | containers-stats-files-S52 | Sort by name, size, modified | P1 | `FilesFeatureTests.S52_sorting` |
 | containers-stats-files-S53 | Empty folder | P1 | `FilesFeatureTests.S53_emptyFolder` |
