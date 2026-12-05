@@ -67,7 +67,6 @@ steps:
     expect_exit: 1
     expect_json: {"ok": false, "error.code": invalid-input}
   - run: [--json, machines, create, WORK, --cpus, "1", --memory, "1", --disk, "10"]
-    real: skip   # WORK clashes with the fake's machine work; on the real tools there is no work, so it would create a VM
     expect_exit: 1
     expect_json: {"ok": false, "error.code": invalid-input}
   # a failing colima command explains itself

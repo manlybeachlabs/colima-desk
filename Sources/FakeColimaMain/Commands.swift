@@ -175,6 +175,9 @@ func cmdStop(_ f: Flags, quiet: Bool) {
     info("stopping ...", context: m.runtime)
     pause(1)
     stopDaemon(p)
+    // Real Colima 0.10.3 removes the machine's Docker context when it stops (the next start writes it again); currentContext stays as it was
+    // (seen on the real tools, phase M4r).
+    removeContext(p)
     info("stopping ...", context: "vm")
     pause(3)
     mutate { s in if let i = s.machines.firstIndex(where: { $0.name == p }) { s.machines[i].status = "Stopped" } }
