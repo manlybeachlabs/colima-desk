@@ -38,7 +38,7 @@ enum VolumesSamples {
 public enum VolumesSurfaces {
     @MainActor private static func page(_ state: VolumesFeature.State) -> AnyView {
         let store = Store(initialState: state) { VolumesFeature() }
-        return AnyView(PaletteRoot { VolumesView(store: store, autoload: false) })
+        return AnyView(PaletteRoot { VolumesView(store: store, autoload: false) }.environment(\.isStaticRender, true))
     }
 
     private static func loaded(_ volumes: [Volume], selection: String? = nil, query: String = "", dialog: VolumesFeature.Dialog? = nil, toast: String? = nil,
@@ -48,7 +48,7 @@ public enum VolumesSurfaces {
 
     @MainActor private static func sheet(_ state: NewVolumeFeature.State) -> AnyView {
         let store = Store(initialState: state) { NewVolumeFeature() }
-        return AnyView(PaletteRoot { NewVolumeSheet(store: store) }.frame(width: 440).padding(CastleSpace.xl))
+        return AnyView(PaletteRoot { NewVolumeSheet(store: store) }.environment(\.isStaticRender, true).frame(width: 440).padding(CastleSpace.xl))
     }
 
     public static let surfaces: [SnapshotSurface] = [
