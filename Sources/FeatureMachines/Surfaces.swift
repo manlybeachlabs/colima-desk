@@ -40,7 +40,7 @@ public enum MachinesSamples {
         }
     }
 
-    public static func detail(_ machine: Machine, tab: MachineDetailFeature.Tab = .info, phase: MachineDetailFeature.TerminalPhase = .idle, transcript: String = "") -> MachineDetailFeature.State {
+    public static func detail(_ machine: Machine, tab: MachineDetailFeature.Tab = .info, picture: MachineTerminalPicture? = nil) -> MachineDetailFeature.State {
         var state = MachineDetailFeature.State(machine: machine, tab: tab)
         var config = Self.config
         config.name = machine.name
@@ -49,8 +49,7 @@ public enum MachinesSamples {
             state.usage = usage
             state.engine = engine
         }
-        state.phase = phase
-        state.transcript = transcript
+        state.picture = picture
         return state
     }
 
@@ -69,7 +68,7 @@ public enum MachinesSamples {
 /// The snapshot surfaces of the Machines page (rendered by CastleUIRender), one per state.
 public enum MachinesSurfaces {
     @MainActor
-    private static func surface(_ id: String, scenario: Scenario = .busy20, width: Double = 1040, height: Double = 680, store: @escaping @MainActor @Sendable () -> StoreOf<MachinesFeature>) -> SnapshotSurface {
+    private static func surface(_ id: String, scenario: Scenario = .busy20, width: Double = 872, height: Double = 628, store: @escaping @MainActor @Sendable () -> StoreOf<MachinesFeature>) -> SnapshotSurface {
         SnapshotSurface(id: "machines.\(id)", scenario: scenario, width: width, height: height) {
             AnyView(PaletteRoot { MachinesView(store: store()) }.environment(\.isStaticRender, true))
         }
@@ -91,11 +90,13 @@ public enum MachinesSurfaces {
             surface("delete-dialog") { MachinesSamples.store(selected: "work", detail: MachinesSamples.detail(MachinesSamples.work), deleting: .init(name: "work", withData: true)) },
             surface("many-rows-long-name") { MachinesSamples.store(machines: MachinesSamples.many(40), selected: MachinesSamples.longName.name, detail: MachinesSamples.detail(MachinesSamples.longName)) },
             surface("terminal") {
-                MachinesSamples.store(detail: MachinesSamples.detail(d, tab: .terminal, phase: .connected,
-                                                                    transcript: "Welcome to Ubuntu 24.04.3 LTS (colima default)\ncolima:~$ uname -a\nLinux colima 6.8.0-79-generic aarch64 GNU/Linux\ncolima:~$ "))
+                MachinesSamples.store(detail: MachinesSamples.detail(d, tab: .terminal, picture: MachineTerminalPicture(state: .connected, lines: [
+                    "Welcome to Ubuntu 24.04.3 LTS (colima default)", "", "colima:~$ uname -a", "Linux colima 6.8.0-79-generic aarch64 GNU/Linux", "colima:~$ "])))
             },
             surface("terminal-stopped") { MachinesSamples.store(selected: "work", detail: MachinesSamples.detail(MachinesSamples.work, tab: .terminal)) },
-            surface("terminal-ended") { MachinesSamples.store(detail: MachinesSamples.detail(d, tab: .terminal, phase: .ended(exitCode: 0), transcript: "colima:~$ exit\n")) },
+            surface("terminal-ended") {
+                MachinesSamples.store(detail: MachinesSamples.detail(d, tab: .terminal, picture: MachineTerminalPicture(state: .exited(0), lines: ["colima:~$ exit", "logout"])))
+            },
         ]
     }
 }

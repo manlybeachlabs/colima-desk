@@ -26,3 +26,7 @@ Test names start with the case id.
 | machines-sheet-S37 | Cancel | P1 | `MachineSheetTests.S37_cancel` |
 | machines-sheet-S38 | Host unreadable and retry | P1 | `MachineSheetTests.S38_hostFails` |
 | machines-sheet-S39 | Small host defaults | P2 | `MachineSheetTests.S39_smallHost` |
+| machines-sheet-S41 | Colima-reserved names refused, short-name uniqueness | P0 | `MachineSheetTests.S41_colimaNamesReserved` |
+| machines-sheet-S42 | Mount type menu by VM type, fixed on edit | P1 | `MachineSheetTests.S42_mountTypeRules` |
+| machines-sheet-S43 | Editing a running machine: Save and Restart | P1 | `MachineSheetTests.S43_runningMachineSaveAndRestart` |
+| machines-sheet-S40 | Cancel while saving keeps the client call | P0 | `MachineSheetTests.S40_cancelWhileSavingKeepsTheCall` |

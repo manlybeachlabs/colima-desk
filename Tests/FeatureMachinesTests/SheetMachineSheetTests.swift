@@ -1,6 +1,7 @@
 import ComposableArchitecture
 import DeskKit
 import Foundation
+import ConcurrencyExtras
 import Testing
 @testable import FeatureMachines
 
@@ -239,5 +240,64 @@ private func ready(_ mode: MachineSheetFeature.Mode = .create, config: MachineCo
             $0.config.memoryGiB = 1
             $0.config.diskGiB = 50
         }
+    }
+
+    @Test func S41_colimaNamesReserved() async {
+        #expect(MachineFlags.nameProblem("colima", existing: ["default", "work"], isNew: true) == MachineFlags.nameReservedWords)
+        #expect(MachineFlags.nameProblem("colima-work", existing: ["default", "work"], isNew: true) == MachineFlags.nameReservedWords)
+        #expect(MachineFlags.nameProblem("colimary", existing: ["default"], isNew: true) == nil)
+        // Uniqueness compares Colima's short name.
+        #expect(MachineFlags.nameProblem("work", existing: ["colima-work"], isNew: true) == MachineFlags.nameTakenWords)
+        let store = ready()
+        await store.send(.nameChanged("colima")) { $0.config.name = "colima" }
+        #expect(!store.state.canSave)
+    }
+
+    /// Cancel while Create runs does nothing: the sheet stays and the client call is not cancelled (a cancelled `colima start` leaves a half-made machine).
+    @Test func S40_cancelWhileSavingKeepsTheCall() async {
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        let log = LockIsolated<[String]>([])
+        let store = ready { $0.machinesClient.create = { _ in
+            log.withValue { $0.append("started") }
+            for await _ in gate { break }
+            log.withValue { $0.append("finished") }
+        } }
+        await store.send(.nameChanged("work-2")) { $0.config.name = "work-2" }
+        await store.send(.saveTapped) { $0.isSaving = true }
+        await store.send(.cancelTapped)
+        release.yield()
+        await store.receive(\.saved) { $0.isSaving = false }
+        await store.receive(\.delegate)
+        #expect(log.value == ["started", "finished"])
+    }
+
+    /// virtiofs needs vz: a qemu machine does not offer it and ignores it; on edit the mount type is fixed.
+    @Test func S42_mountTypeRules() async {
+        let store = ready()
+        await store.send(.vmTypeChanged(.qemu)) { $0.config.vmType = .qemu; $0.config.mountType = .sshfs }
+        #expect(!store.state.mountTypes.contains(.virtiofs))
+        await store.send(.mountTypeChanged(.virtiofs))
+        #expect(store.state.config.mountType == .sshfs)
+        await store.send(.mountTypeChanged(.ninep)) { $0.config.mountType = .ninep }
+        let edit = ready(.edit("default"), config: existing, original: existing)
+        await edit.send(.mountTypeChanged(.sshfs))
+        #expect(edit.state.config.mountType == existing.mountType)
+    }
+
+    /// Editing a running machine: the sheet says changes apply after a restart and offers Save and Restart, which edits and then restarts.
+    @Test func S43_runningMachineSaveAndRestart() async {
+        let log = LockIsolated<[String]>([])
+        let store = ready(.edit("default"), config: existing, original: existing) {
+            $0.machinesClient.edit = { c in log.withValue { $0.append("edit \(c.name)") } }
+            $0.machinesClient.restart = { name in log.withValue { $0.append("restart \(name)") } }
+        }
+        store.exhaustivity = .off
+        await store.send(.loaded(host: host, names: ["default"], config: existing, running: true))
+        await store.send(.cpusChanged(4))
+        #expect(store.state.needsRestartNote && store.state.canSave)
+        await store.send(.saveAndRestartTapped)
+        await store.receive(\.saved)
+        await store.receive(\.delegate)
+        #expect(log.value == ["edit default", "restart default"])
     }
 }

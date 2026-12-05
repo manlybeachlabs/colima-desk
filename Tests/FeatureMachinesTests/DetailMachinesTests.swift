@@ -3,6 +3,7 @@ import ConcurrencyExtras
 import DeskFakes
 import DeskKit
 import Foundation
+import DeskTerminal
 import Testing
 @testable import FeatureMachines
 
@@ -12,7 +13,6 @@ struct MachinesDetailTests {
         let world = World(scenario: scenario, delay: .zero, tick: .milliseconds(10))
         let store = TestStore(initialState: MachineDetailFeature.State(machine: machine, tab: tab)) { MachineDetailFeature() } withDependencies: {
             world.clients.install(into: &$0)
-            $0.machineTerminalSlot = MachineTerminalSlot()
         }
         store.exhaustivity = .off
         return store
@@ -41,33 +41,42 @@ struct MachinesDetailTests {
         await missing.finish()
     }
 
+    /// The shell the Terminal tab draws: the opener the reducer keeps (from `ExecClient`, a dependency) feeds a `TerminalModel`, as the pane does.
+    private func openedModel(_ machine: Machine) async -> (TerminalModel, Box<String>, TestStoreOf<MachineDetailFeature>) {
+        let store = detailStore(machine)
+        await store.send(.onAppear)
+        await store.receive(\.infoLoaded)
+        let opener = store.state.terminalOpener!
+        let model = TerminalModel(title: machine.name) { size in try await opener.open(machine.name, size) }
+        let text = Box("")
+        model.onOutput = { text.set(text.get() + String(decoding: $0, as: UTF8.self)) }
+        model.connect(size: TerminalSize(columns: 100, rows: 30))
+        return (model, text, store)
+    }
+
     @Test func CASE_MCH_15_S15_terminalOpens() async {
-        let store = detailStore(running)
+        let (model, text, store) = await openedModel(running)
         await store.send(.selectTab(.terminal))
         #expect(store.state.tab == .terminal)
-        await store.send(.connect)
-        await store.receive(\.terminalOutput)
-        #expect(store.state.phase == .connected)
-        #expect(store.state.transcript.contains("Welcome to Ubuntu"))
-        await store.send(.disconnect)
+        await waitFor(model.state == .connected && text.get().contains("Welcome to Ubuntu"))
+        #expect(model.state == .connected)
+        model.close()
         await store.finish()
     }
 
     @Test func CASE_MCH_16_S16_terminalInputAndEnd() async {
-        let store = detailStore(running)
-        await store.send(.connect)
-        await store.receive(\.terminalOutput)
-        await store.send(.binding(.set(\.input, "ls")))
-        await store.send(.sendInput)
-        #expect(store.state.input == "")
-        await store.receive(\.terminalOutput)
-        await store.send(.binding(.set(\.input, "exit")))
-        await store.send(.sendInput)
-        await store.receive(\.terminalEnded)
-        #expect(store.state.phase == .ended(exitCode: 0))
-        await store.send(.clearTranscript)
-        #expect(store.state.transcript == "")
-        #expect(TerminalText.clean(Array("\u{1B}[32mgreen\u{1B}[0m\r\nnext".utf8)) == "green\nnext")
+        let (model, text, store) = await openedModel(running)
+        await waitFor(text.get().contains("colima:~$ "))
+        model.send(Array("ls\n".utf8))
+        await waitFor(text.get().contains("ls"))
+        model.send(Array("exit\n".utf8))
+        await waitFor(model.state == .exited(0))
+        #expect(model.state.statusText == "Process exited with code 0." && model.state.canReconnect)
+        // Reconnect opens a fresh session.
+        text.set("")
+        model.reconnect()
+        await waitFor(model.state == .connected && text.get().contains("Welcome to Ubuntu"))
+        model.close()
         await store.finish()
     }
 
@@ -75,9 +84,38 @@ struct MachinesDetailTests {
         let stopped = Machine(name: "work", status: .stopped)
         let store = detailStore(stopped)
         await store.send(.selectTab(.terminal))
-        #expect(store.state.phase == .idle)
-        await store.send(.connect)
-        #expect(store.state.phase == .failed(.machineNotRunning("work")))
+        #expect(store.state.tab == .terminal && store.state.machine.status != .running)
+        await store.send(.onDisappear)
         await store.finish()
     }
+
+    /// The terminal's opener comes from the dependency, so a test (or a preview) can replace it: the reducer holds no terminal session itself.
+    @Test func CASE_MCH_21_S15_openerIsDependency() async {
+        let opened = Box<[String]>([])
+        let store = TestStore(initialState: MachineDetailFeature.State(machine: running)) { MachineDetailFeature() } withDependencies: {
+            let world = World(scenario: .busy20, delay: .zero, tick: .milliseconds(10))
+            world.clients.install(into: &$0)
+            $0.execClient.machine = { name, _ in opened.set(opened.get() + [name]); return ScriptedTerminalSession() }
+        }
+        store.exhaustivity = .off
+        await store.send(.onAppear)
+        _ = try? await store.state.terminalOpener?.open("default", TerminalSize())
+        #expect(opened.get() == ["default"])
+        await store.receive(\.infoLoaded)
+        await store.finish()
+    }
+}
+
+final class Box<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: T
+    init(_ value: T) { self.value = value }
+    func get() -> T { lock.withLock { value } }
+    func set(_ v: T) { lock.withLock { value = v } }
+}
+
+@MainActor
+func waitFor(_ what: @autoclosure () -> Bool) async {
+    for _ in 0 ..< 400 where !what() { try? await Task.sleep(for: .milliseconds(5)) }
+    #expect(what(), "timeout")
 }

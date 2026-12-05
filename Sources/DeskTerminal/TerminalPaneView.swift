@@ -76,7 +76,6 @@ public struct TerminalPaneView: View {
                 if model.state.canReconnect {
                     Button("Reconnect") { model.reconnect() }
                         .buttonStyle(.castle(.secondary, size: .small))
-                        .keyboardShortcut("r")
                         .accessibilityIdentifier("terminal-reconnect")
                 }
             }
