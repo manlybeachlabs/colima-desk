@@ -1,0 +1,27 @@
+# Test cases: networks
+
+Test names start with the case id. Reducer tests use `TestStore`; the empty-state words are value tests; every state also has a snapshot surface (`networks.*`).
+
+Folders: FeatureNetworksTests
+
+| Id | Title | Priority | Test name |
+|---|---|---|---|
+| networks-S01 | List shows name, driver, subnet, attached count | P0 | `NetworksTests.S01_listRows` |
+| networks-S02 | Loading state and refresh | P1 | `NetworksTests.S02_loadingAndRefresh` |
+| networks-S03 | No machine running | P1 | `NetworksTests.S03_noMachine` |
+| networks-S04 | Empty list | P1 | `NetworksTests.S04_emptyList` |
+| networks-S05 | Load failure and retry | P0 | `NetworksTests.S05_failureAndRetry` |
+| networks-S06 | Select shows details, select again hides | P0 | `NetworksTests.S06_selectShowsDetail` |
+| networks-S07 | Attached containers and open container | P1 | `NetworksTests.S07_attachedContainers` |
+| networks-S08 | Built-in networks cannot be deleted | P0 | `NetworksTests.S08_builtInNotDeletable` |
+| networks-S09 | Delete confirmed removes | P0 | `NetworksTests.S09_deleteConfirmed` |
+| networks-S10 | Delete cancelled keeps | P1 | `NetworksTests.S10_deleteCancelled` |
+| networks-S11 | Delete in use refused | P0 | `NetworksTests.S11_deleteInUse` |
+| networks-S12 | Create sheet name validation | P0 | `NetworksTests.S12_createValidation` |
+| networks-S13 | Create adds and selects | P0 | `NetworksTests.S13_createSucceeds` |
+| networks-S14 | Create failure stays in sheet | P1 | `NetworksTests.S14_createFails` |
+| networks-S15 | Prune removes unused | P0 | `NetworksTests.S15_pruneRemoves` |
+| networks-S16 | Prune with nothing | P1 | `NetworksTests.S16_pruneNothing` |
+| networks-S17 | Copy id | P2 | `NetworksTests.S17_copyID` |
+| networks-S18 | Filter the list | P1 | `NetworksTests.S18_filter` |
+| networks-S19 | Shared resource empty states | P1 | `NetworksTests.S19_resourceEmptyStates` |
