@@ -12,6 +12,8 @@ public struct LiveDockerPort: DockerPort {
     let statsAdapter: DockerStatsAdapter
     let archiveAdapter: DockerArchiveAdapter
     let imageAdapter: DockerImages
+    let volumeAdapter: DockerVolumes
+    let networkAdapter: DockerNetworks
 
     public init(engine: DockerEngine) {
         self.engine = engine
@@ -19,6 +21,8 @@ public struct LiveDockerPort: DockerPort {
         statsAdapter = DockerStatsAdapter(engine: engine)
         archiveAdapter = DockerArchiveAdapter(engine: engine)
         imageAdapter = DockerImages(engine: engine)
+        volumeAdapter = DockerVolumes(engine: engine)
+        networkAdapter = DockerNetworks(engine: engine)
     }
 
     public init(socketPath: String) {
@@ -55,12 +59,12 @@ public struct LiveDockerPort: DockerPort {
     public func pruneImages(all: Bool) async throws -> PruneResult { try await imageAdapter.prune(all: all) }
 
     // Volumes and networks: DockerVolumes, DockerNetworks (ENG-T4c).
-    public func volumes() async throws -> [Volume] { try Self.pending() }
-    public func createVolume(_ name: String) async throws -> Volume { try Self.pending() }
-    public func removeVolume(_ name: String, force: Bool) async throws { try Self.pending() as Void }
-    public func pruneVolumes() async throws -> PruneResult { try Self.pending() }
-    public func networks() async throws -> [Network] { try Self.pending() }
-    public func createNetwork(_ name: String, driver: String) async throws -> Network { try Self.pending() }
-    public func removeNetwork(_ id: String) async throws { try Self.pending() as Void }
-    public func pruneNetworks() async throws -> PruneResult { try Self.pending() }
+    public func volumes() async throws -> [Volume] { try await volumeAdapter.volumes() }
+    public func createVolume(_ name: String) async throws -> Volume { try await volumeAdapter.createVolume(name) }
+    public func removeVolume(_ name: String, force: Bool) async throws { try await volumeAdapter.removeVolume(name, force: force) }
+    public func pruneVolumes() async throws -> PruneResult { try await volumeAdapter.pruneVolumes() }
+    public func networks() async throws -> [Network] { try await networkAdapter.networks() }
+    public func createNetwork(_ name: String, driver: String) async throws -> Network { try await networkAdapter.createNetwork(name, driver: driver) }
+    public func removeNetwork(_ id: String) async throws { try await networkAdapter.removeNetwork(id) }
+    public func pruneNetworks() async throws -> PruneResult { try await networkAdapter.pruneNetworks() }
 }
