@@ -1,4 +1,104 @@
 import DeskKit
+import Foundation
 
-/// Placeholder: networks (job ENG-T4c).
-public enum DockerNetworks {}
+/// Networks of one engine: list, inspect, create, remove, prune.
+public struct DockerNetworks: Sendable {
+    let engine: DockerEngine
+
+    public init(engine: DockerEngine) {
+        self.engine = engine
+    }
+
+    public func networks() async throws -> [Network] {
+        let list = try await engine.getJSON([Item].self, "/networks")
+        var result: [Network] = []
+        for item in list {
+            // The list leaves out the attached containers on some engines; the inspect answer always has them.
+            result.append(try await inspect(item.id))
+        }
+        return result.sorted { $0.name < $1.name }
+    }
+
+    /// One network by id, name or id prefix.
+    public func inspect(_ idOrName: String) async throws -> Network {
+        let item = try await engine.getJSON(Item.self, "/networks/\(DockerEngine.escape(idOrName))")
+        return item.network
+    }
+
+    public func createNetwork(_ name: String, driver: String) async throws -> Network {
+        let response = try await engine.postJSON("/networks/create", body: CreateBody(name: name, driver: driver), allowed: [201])
+        let created = try JSONDecoder().decode(CreatedBody.self, from: Data(response.body))
+        return try await inspect(created.id)
+    }
+
+    public func removeNetwork(_ id: String) async throws {
+        let target = try await inspect(id)
+        if target.isBuiltIn {
+            throw DeskError(.invalidInput, "\"\(target.name)\" comes with Docker and cannot be removed")
+        }
+        _ = try await engine.send("DELETE", "/networks/\(DockerEngine.escape(target.id))", allowed: [204])
+    }
+
+    public func pruneNetworks() async throws -> PruneResult {
+        let response = try await engine.send("POST", "/networks/prune", allowed: [200])
+        let result = try JSONDecoder().decode(PruneBody.self, from: Data(response.body))
+        return PruneResult(deleted: result.networksDeleted ?? [], reclaimedBytes: 0)
+    }
+
+    // MARK: Payloads
+
+    struct CreateBody: Encodable {
+        let name: String
+        let driver: String
+        enum CodingKeys: String, CodingKey { case name = "Name", driver = "Driver" }
+    }
+
+    struct CreatedBody: Decodable {
+        let id: String
+        enum CodingKeys: String, CodingKey { case id = "Id" }
+    }
+
+    struct PruneBody: Decodable {
+        let networksDeleted: [String]?
+        enum CodingKeys: String, CodingKey { case networksDeleted = "NetworksDeleted" }
+    }
+
+    struct Item: Decodable {
+        struct IPAM: Decodable {
+            struct Config: Decodable {
+                let subnet: String?
+                let gateway: String?
+                enum CodingKeys: String, CodingKey { case subnet = "Subnet", gateway = "Gateway" }
+            }
+            let config: [Config]?
+            enum CodingKeys: String, CodingKey { case config = "Config" }
+        }
+        struct Attached: Decodable {
+            let name: String?
+            enum CodingKeys: String, CodingKey { case name = "Name" }
+        }
+        let id: String
+        let name: String
+        let driver: String?
+        let scope: String?
+        let created: String?
+        let `internal`: Bool?
+        let ipam: IPAM?
+        let containers: [String: Attached]?
+        let labels: [String: String]?
+        enum CodingKeys: String, CodingKey {
+            case id = "Id", name = "Name", driver = "Driver", scope = "Scope", created = "Created", `internal` = "Internal"
+            case ipam = "IPAM", containers = "Containers", labels = "Labels"
+        }
+
+        var network: Network {
+            // IPv4 first: the subnet people recognise.
+            let configs = ipam?.config ?? []
+            let first = configs.first { ($0.subnet ?? "").contains(".") } ?? configs.first
+            return Network(id: id, name: name, driver: driver ?? "bridge", scope: scope ?? "local",
+                           subnet: first?.subnet, gateway: first?.gateway, internal: `internal` ?? false,
+                           containers: (containers ?? [:]).values.compactMap(\.name).sorted(),
+                           created: VolnetDates.parse(created), labels: labels ?? [:])
+        }
+    }
+}
