@@ -79,8 +79,8 @@ Feature: Opening and leaving
   Scenario: menubar-S17 Quit asks once when machines run
     Given a machine is running
     When the person chooses Quit Colima Desk (⌘Q)
-    Then one question asks whether to stop the machines too, with Stop Machines and Quit, Quit and Keep Running, and Cancel
-    And Cancel closes the question and the app stays
+    Then one question asks whether to stop the machines too, with a checkbox "Also stop the machines", Quit and Cancel
+    And Quit with the box ticked stops the machines first, with it clear leaves them running, and Cancel closes the question and the app stays
 
   Scenario: menubar-S18 Quit with nothing running does not ask
     Given no machine runs
