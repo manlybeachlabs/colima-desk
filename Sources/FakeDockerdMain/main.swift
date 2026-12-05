@@ -29,6 +29,17 @@ do { try server.start() } catch {
     FileHandle.standardError.write(Data("fake-dockerd: \(error.localizedDescription)\n".utf8))
     exit(1)
 }
+// Orphan guard: leave when the socket file is gone (machine stopped, folder removed) or after FAKE_DOCKER_IDLE_MINUTES
+// (default 30) without any client.
+let idleSeconds = (env["FAKE_DOCKER_IDLE_MINUTES"].flatMap(Double.init) ?? 30) * 60
+let guardThread = Thread {
+    while true {
+        Thread.sleep(forTimeInterval: 1)
+        if !FileManager.default.fileExists(atPath: socket) { server.stop(); exit(0) }
+        if !server.isActive(within: idleSeconds) { server.stop(); exit(0) }
+    }
+}
+guardThread.start()
 FileHandle.standardOutput.write(Data("fake-dockerd ready on \(socket) scenario=\(scenario.rawValue)\n".utf8))
 signal(SIGTERM, SIG_IGN)
 let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)

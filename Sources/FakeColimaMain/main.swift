@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 
 setvbuf(stdout, nil, _IOLBF, 0)
+closeInheritedDescriptors()
 let argv = Array(CommandLine.arguments.dropFirst())
 
 func speed() -> Double { Paths.env["FAKE_COLIMA_SPEED"] == "real" ? 1.0 : 0.0 }

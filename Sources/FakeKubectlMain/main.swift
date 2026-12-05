@@ -3,6 +3,7 @@ import Foundation
 
 // fake-kubectl: get pods|services|namespaces, logs, delete pod, port-forward, config current-context.
 setvbuf(stdout, nil, _IOLBF, 0)
+for fd in 3..<1024 { close(Int32(fd)) } // never hold a caller's pipe open
 let kenv = ProcessInfo.processInfo.environment
 
 func kout(_ s: String) { FileHandle.standardOutput.write(Data(s.utf8)) }

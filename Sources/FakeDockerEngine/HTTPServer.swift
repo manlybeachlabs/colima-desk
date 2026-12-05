@@ -203,6 +203,19 @@ public final class FakeUnixHTTPServer: @unchecked Sendable {
     private let handler: Handler
     private let serverHeaders: [(String, String)]
     private var stopped = false
+    private let activityLock = NSLock()
+    private var activeCount = 0
+    private var lastTouch = Date()
+
+    /// True while a connection is open or one was handled within `seconds`.
+    public func isActive(within seconds: TimeInterval) -> Bool {
+        activityLock.lock(); defer { activityLock.unlock() }
+        return activeCount > 0 || Date().timeIntervalSince(lastTouch) < seconds
+    }
+
+    private func touch(_ delta: Int) {
+        activityLock.lock(); activeCount += delta; lastTouch = Date(); activityLock.unlock()
+    }
 
     public init(socketPath: String, serverHeaders: [(String, String)] = [], handler: @escaping Handler) {
         self.socketPath = socketPath
@@ -255,7 +268,9 @@ public final class FakeUnixHTTPServer: @unchecked Sendable {
             setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
             let conn = FakeConnection(fd: fd)
             conn.serverHeaders = serverHeaders
-            let thread = Thread { [handler] in
+            touch(1)
+            let thread = Thread { [handler, self] in
+                defer { touch(-1) }
                 while let request = conn.readRequest() {
                     let keep = handler(request, conn)
                     if !keep || conn.closed || request.headers["connection"]?.lowercased() == "close" { break }

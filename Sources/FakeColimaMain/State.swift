@@ -227,16 +227,11 @@ func startDaemon(_ m: Machine) {
     let dir = Paths.profileDir(m.name)
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
     unlink(Paths.socket(m.name))
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: bin)
-    p.arguments = ["--socket", Paths.socket(m.name), "--scenario", m.engineScenario, "--profile", m.name,
-                   "--cpus", String(m.cpus), "--memory", String(m.memory)]
-    FileManager.default.createFile(atPath: dir + "/dockerd.log", contents: nil)
-    p.standardInput = FileHandle.nullDevice
-    p.standardOutput = FileHandle(forWritingAtPath: dir + "/dockerd.log")
-    p.standardError = p.standardOutput
-    do { try p.run() } catch { die("could not start fake-dockerd: \(error.localizedDescription)") }
-    FileManager.default.createFile(atPath: Paths.pidFile(m.name), contents: Data("\(p.processIdentifier)\n".utf8))
+    let logPath = dir + "/dockerd.log"
+    let args = [bin, "--socket", Paths.socket(m.name), "--scenario", m.engineScenario, "--profile", m.name,
+                "--cpus", String(m.cpus), "--memory", String(m.memory)]
+    guard let pid = spawnDetached(args, log: logPath) else { die("could not start fake-dockerd") }
+    FileManager.default.createFile(atPath: Paths.pidFile(m.name), contents: Data("\(pid)\n".utf8))
     for _ in 0..<100 {
         if FileManager.default.fileExists(atPath: Paths.socket(m.name)) { return }
         usleep(50_000)
@@ -344,4 +339,30 @@ func writeKubeconfig(current: String?) {
     if let cur { y += "current-context: \(cur)\n" }
     try? FileManager.default.createDirectory(atPath: URL(fileURLWithPath: path).deletingLastPathComponent().path, withIntermediateDirectories: true)
     FileManager.default.createFile(atPath: path, contents: Data(y.utf8))
+}
+
+
+/// Starts a daemon in its own session with stdin on /dev/null, stdout and stderr in `log`,
+/// and no other inherited file descriptor (a daemon must never hold a caller's pipe open).
+func spawnDetached(_ args: [String], log: String) -> pid_t? {
+    var attr: posix_spawnattr_t?
+    posix_spawnattr_init(&attr)
+    posix_spawnattr_setflags(&attr, Int16(0x0400 | POSIX_SPAWN_CLOEXEC_DEFAULT)) // POSIX_SPAWN_SETSID
+    var actions: posix_spawn_file_actions_t?
+    posix_spawn_file_actions_init(&actions)
+    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+    posix_spawn_file_actions_addopen(&actions, 1, log, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+    posix_spawn_file_actions_adddup2(&actions, 1, 2)
+    defer { posix_spawnattr_destroy(&attr); posix_spawn_file_actions_destroy(&actions) }
+    var cArgs: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) } + [nil]
+    var cEnv: [UnsafeMutablePointer<CChar>?] = ProcessInfo.processInfo.environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+    defer { for p in cArgs { free(p) }; for p in cEnv { free(p) } }
+    var pid: pid_t = 0
+    let rc = posix_spawn(&pid, args[0], &actions, &attr, &cArgs, &cEnv)
+    return rc == 0 ? pid : nil
+}
+
+/// Closes every inherited descriptor above stderr (a test harness may leak its pipes into us).
+func closeInheritedDescriptors() {
+    for fd in 3..<1024 { close(Int32(fd)) }
 }

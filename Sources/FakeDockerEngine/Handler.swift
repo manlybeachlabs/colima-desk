@@ -507,6 +507,9 @@ public final class FakeDockerServer: @unchecked Sendable {
         }
     }
 
+    /// True while a client is connected or spoke within `seconds`.
+    public func isActive(within seconds: TimeInterval) -> Bool { server.isActive(within: seconds) }
+
     public func stop() {
         running = false
         world.stopStreams()
