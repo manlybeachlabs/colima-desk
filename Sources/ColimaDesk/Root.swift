@@ -94,7 +94,27 @@ enum RootClients {
             world.installAsPreview()
             return world.clients
         case .live:
-            return Backend().clients
+            let backend = Backend.live()
+            startLive(backend)
+            return backend.clients
+        }
+    }
+
+    /// The live backend polls and follows Docker events while the app runs (the window counts as a viewer), and stops every
+    /// port forward when the app quits (kubectl would outlive it).
+    private static func startLive(_ backend: Backend) {
+        Task {
+            await backend.startPolling()
+            await backend.beginLive("window")
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
+            let done = DispatchSemaphore(value: 0)
+            Task.detached {
+                await backend.stopPolling()
+                await backend.stopAllPortForwards()
+                done.signal()
+            }
+            _ = done.wait(timeout: .now() + .seconds(3))
         }
     }
 }
