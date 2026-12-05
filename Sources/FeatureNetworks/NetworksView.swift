@@ -73,7 +73,8 @@ public struct NetworksView: View {
             ResourceEmptyState(.networks, reason: .noMachine) { store.send(.openMachinesTapped) }
         case let .failed(error):
             PageTitleRow("Networks") { refreshButton }
-            ErrorScreen(title: "Networks are not available", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: ". "), id: "networks-error") { store.send(.refreshTapped) }
+            ErrorScreen(title: "Networks are not available", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: ". "),
+                        details: "\(error.code.rawValue): \(error.message)", id: "networks-error") { store.send(.refreshTapped) }
         case .loaded:
             if store.networks.isEmpty {
                 PageTitleRow("Networks", subtitle: "0 networks") { newButton }

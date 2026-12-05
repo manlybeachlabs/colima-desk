@@ -98,6 +98,10 @@ def run(args, mode="fake"):
             print(f"SKIP {flow['name']} on the live backend: {flow.get('live_note', 'live: false')}")
             log.setdefault("skipped", []).append(flow["name"])
             continue
+        if mode == "fake" and getattr(args, "backend", "fake") != "live" and not flow.get("fake", True):
+            print(f"SKIP {flow['name']} on the in-process world: {flow.get('fake_note', 'fake: false')}")
+            log.setdefault("skipped", []).append(flow["name"])
+            continue
         scenario = args.scenario or flow.get("scenario", "busy-20")
         log["flows"].append(flow["name"])
         home = tempfile.mkdtemp(prefix="dk-", dir="/tmp")
