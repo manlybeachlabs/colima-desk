@@ -54,6 +54,25 @@ def app_executable(app):
     return app
 
 
+TEST_BUNDLE_ID = "cx.castle.colima-desk.test"
+
+
+def bundle_id_problem(app):
+    """Why this app may not be launched by a run (None when it may): an .app bundle must carry the test id of build-app.sh (D-036),
+    so the preferences AppKit writes for it (the status item) never reach the real cx.castle.colima-desk.app domain."""
+    app = pathlib.Path(app)
+    if app.suffix != ".app":
+        return None   # a bare test binary (the runner proofs)
+    import plistlib
+    try:
+        bundle_id = plistlib.loads((app / "Contents" / "Info.plist").read_bytes()).get("CFBundleIdentifier")
+    except (OSError, ValueError) as error:
+        return f"{app} has no readable Info.plist ({error})"
+    if bundle_id != TEST_BUNDLE_ID:
+        return f"{app} has bundle id {bundle_id!r}, not the test id {TEST_BUNDLE_ID} (Scripts/build-app.sh without --release-id)"
+    return None
+
+
 def launch(app, arguments, env, wait_window=20):
     # Never save window restoration to the person's account (and never reopen what an earlier run left open).
     arguments = ["-ApplePersistenceIgnoreState", "YES", *arguments]
@@ -192,6 +211,9 @@ def run(args, mode="fake"):
     app = pathlib.Path(args.app)
     if not app.exists():
         return finish(3, f"{app} does not exist (Scripts/build-app.sh --debug)")
+    problem = bundle_id_problem(app)
+    if problem:
+        return finish(3, problem)
     failed = False
     for file in files:
         flow = axlib.load_flow(file)

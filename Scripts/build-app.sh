@@ -1,21 +1,26 @@
 #!/bin/bash
 # Builds ".build/app/Colima Desk.app" (copied from Castle's build-app.sh, cut down): the ColimaDesk executable, `cdesk` beside it in
-# Contents/MacOS, bundle id cx.castle.colima-desk.app, signed ad hoc (`codesign --sign -`). Signing with a real identity comes later.
-#   Scripts/build-app.sh --debug      # debug build (the only mode for now)
-#   Scripts/build-app.sh --release    # release configuration, still ad hoc signed
+# Contents/MacOS, signed ad hoc (`codesign --sign -`). Signing with a real identity comes later.
+# Bundle id (D-036): cx.castle.colima-desk.test by default, the app every smoke, live and real run launches (smoke.py refuses any other
+# id), so whatever AppKit or SwiftUI writes for it (the status item's `NSStatusItem VisibleCC Item-0`) never lands in the real domain.
+# Only the build handed to a person gets the real id cx.castle.colima-desk.app, with --release-id.
+#   Scripts/build-app.sh --debug                   # debug build, test id (the gate's build)
+#   Scripts/build-app.sh --release                 # release configuration, still ad hoc signed, test id
+#   Scripts/build-app.sh --release --release-id    # the build for a person: real id cx.castle.colima-desk.app
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 CONFIG=debug
+APP_ID="cx.castle.colima-desk.test"
 for argument in "$@"; do
   case "$argument" in
     --debug) CONFIG=debug ;;
     --release) CONFIG=release ;;
-    *) echo "usage: Scripts/build-app.sh [--debug|--release]" >&2; exit 2 ;;
+    --release-id) APP_ID="cx.castle.colima-desk.app" ;;
+    *) echo "usage: Scripts/build-app.sh [--debug|--release] [--release-id]" >&2; exit 2 ;;
   esac
 done
-APP_ID="cx.castle.colima-desk.app"
 APP="$ROOT/.build/app/Colima Desk.app"
 VERSION="$(cat "$ROOT/VERSION" 2>/dev/null || echo 0.1.0)"
 

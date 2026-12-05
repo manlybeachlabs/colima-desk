@@ -77,6 +77,11 @@ grep -q "skipped" .build/gate-int.log && { echo "GATE FAILED: an env-gated test 
 echo "[${SECONDS}s] == renderer planted-defect proof (Scripts/render/tests)"
 python3 -I Scripts/render/tests/test_render.py > .build/runner-test.log 2>&1 || { tail -20 .build/runner-test.log; echo "GATE FAILED: renderer proof"; exit 1; }
 stages="build, tests"
+build_test_app() {   # the app every ui, live and real run launches: the test bundle id, never the real one (D-036)
+  Scripts/build-app.sh --debug
+  app_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' ".build/app/Colima Desk.app/Contents/Info.plist")"
+  [[ "$app_id" == "cx.castle.colima-desk.test" ]] || { echo "GATE FAILED: the app built for runs has bundle id $app_id, not cx.castle.colima-desk.test"; exit 1; }
+}
 run_cli_flows() {
   for flow in Scripts/e2e/flows/*.yaml; do Scripts/e2e/cli-flow.sh "$(basename "$flow" .yaml)" || { echo "GATE FAILED: cdesk flow $flow"; exit 1; }; done
   names="$(cd Scripts/e2e/flows && ls *.yaml | sed 's/\.yaml$//' | paste -sd'|' -)"
@@ -91,14 +96,14 @@ if [[ $run_ui -eq 1 ]]; then
   echo "[${SECONDS}s] == ui: accessibility runner proof, then the skeleton flow on the debug app, then the cdesk flows"
   python3 -I Scripts/ui/tests/test_runners.py > .build/ui-proof.log 2>&1 || { tail -20 .build/ui-proof.log; echo "GATE FAILED: ui runner proof"; exit 1; }
   grep -q "skipped" .build/ui-proof.log && { echo "GATE FAILED: Accessibility is not granted, so the ui proof did not run"; exit 1; }
-  Scripts/build-app.sh --debug
+  build_test_app
   python3 -I Scripts/ui/smoke.py --only skeleton || { echo "GATE FAILED: ui smoke (tmp/ui has the log)"; exit 1; }
   run_cli_flows
   stages="$stages, ui"
 fi
 if [[ $run_live -eq 1 ]]; then
   echo "[${SECONDS}s] == live: every UI flow on the live backend over the fakes (Scripts/ui/live-all.sh)"
-  [[ $run_ui -eq 1 ]] || Scripts/build-app.sh --debug
+  [[ $run_ui -eq 1 ]] || build_test_app
   Scripts/ui/live-all.sh || { echo "GATE FAILED: live flows (tmp/ui/live-all-<flow>.log)"; exit 1; }
   live_tag="${LIVE_ENV_TAG:-$(printf '%s' "$PWD" | cksum | cut -d' ' -f1 | cut -c1-6)}"   # same tag as live-all.sh: only this checkout's envs
   if pgrep -fl fake-dockerd | grep -E "/tmp/dk-live-$live_tag-" ; then echo "GATE FAILED: a fake daemon of a live env is still running"; exit 1; fi
@@ -106,7 +111,7 @@ if [[ $run_live -eq 1 ]]; then
 fi
 if [[ $run_real -eq 1 ]]; then
   echo "[${SECONDS}s] == real: every UI flow on the REAL colima, docker and kubectl (Scripts/ui/live-all.sh --real; the owner's own default profile is never touched)"
-  [[ $run_ui -eq 1 ]] || Scripts/build-app.sh --debug
+  [[ $run_ui -eq 1 ]] || build_test_app
   Scripts/ui/live-all.sh --real || { echo "GATE FAILED: real flows (tmp/ui/live-all-<flow>.log)"; exit 1; }
   if pgrep -fl "/tmp/dk-real-" ; then echo "GATE FAILED: a process of a private real env is still running"; exit 1; fi
   stages="$stages, real"

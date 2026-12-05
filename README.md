@@ -33,7 +33,7 @@ Scripts/build-app.sh --debug               # builds the app bundle (ad hoc signe
 .build/debug/ColimaDesk --backend fake --scenario busy-20   # a demo without Colima
 ```
 
-The fake backend shows 20 machines and containers in motion and never touches a real Colima, Docker or Kubernetes. The bundle id is `cx.castle.colima-desk`.
+The fake backend shows 20 machines and containers in motion and never touches a real Colima, Docker or Kubernetes. The settings domain is `cx.castle.colima-desk`. `Scripts/build-app.sh` gives the app the test bundle id `cx.castle.colima-desk.test` (every smoke, live and real run launches only that one); `--release-id` builds the app for a person with `cx.castle.colima-desk.app`.
 
 ## Tests
 

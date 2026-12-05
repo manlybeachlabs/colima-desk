@@ -116,6 +116,31 @@ class LiveKeys(unittest.TestCase):
             axlib.fake_colima("stop default", {"COLIMA_PATH": "/opt/homebrew/bin/colima"})
 
 
+class TestBundleId(unittest.TestCase):
+    """D-036: a run launches only an .app with the test id of build-app.sh; the real id (--release-id) is refused before any launch."""
+
+    def bundle(self, root, bundle_id):
+        import plistlib
+        app = pathlib.Path(root) / f"{bundle_id or 'none'}" / "Colima Desk.app"
+        (app / "Contents").mkdir(parents=True)
+        if bundle_id is not None:
+            (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": bundle_id, "CFBundleExecutable": "ColimaDesk"}))
+        return app
+
+    def test_only_the_test_id_is_launched(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.assertIsNone(smoke.bundle_id_problem(self.bundle(root, "cx.castle.colima-desk.test")))
+            self.assertIn("not the test id", smoke.bundle_id_problem(self.bundle(root, "cx.castle.colima-desk.app")))
+            self.assertIn("not the test id", smoke.bundle_id_problem(self.bundle(root, "cx.castle.colima-desk")))
+            self.assertIn("no readable Info.plist", smoke.bundle_id_problem(self.bundle(root, None)))
+            self.assertIsNone(smoke.bundle_id_problem(pathlib.Path(root) / "bare-binary"))
+
+    def test_build_app_defaults_to_the_test_id(self):
+        script = (axlib.REPO / "Scripts/build-app.sh").read_text()
+        self.assertIn('APP_ID="cx.castle.colima-desk.test"', script)
+        self.assertIn('--release-id) APP_ID="cx.castle.colima-desk.app"', script)
+
+
 class RealEnv(unittest.TestCase):
     """Phase M4r: smoke.py accepts --backend live over the real tools only in a private home of Scripts/real/env.sh; everything else is refused as before."""
     HOME = "/tmp/dk-real-zt1"
