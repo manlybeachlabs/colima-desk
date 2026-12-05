@@ -1,3 +1,4 @@
+import AppKit
 import CastleDesign
 import Testing
 @testable import DeskTerminal
