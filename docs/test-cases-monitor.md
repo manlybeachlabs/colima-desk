@@ -1,0 +1,27 @@
+# Test cases: Activity Monitor and Commands
+
+Test names start with the case id written with underscores (`CASE_MONITOR_1_...`), as `Scripts/check-case-test-names.py` wants. Scenario ids are in `docs/spec-monitor.md`.
+
+Folders: FeatureMonitorTests, FeatureCommandsTests
+
+| Id | Title | Priority | Test name |
+|---|---|---|---|
+| monitor-S01 CASE-MONITOR-1 | Page loads, shows loading then table | P0 | `FeatureMonitorTests.CASE_MONITOR_1_loadsAndShowsTable` |
+| monitor-S02 CASE-MONITOR-2 | Machine figures and stopped dashes | P0 | `FeatureMonitorTests.CASE_MONITOR_2_machineFigures` |
+| monitor-S03 CASE-MONITOR-3 | Container rows under running machine | P0 | `FeatureMonitorTests.CASE_MONITOR_3_containerRows` |
+| monitor-S04 CASE-MONITOR-4 | Samples refresh figures and keep selection | P0 | `FeatureMonitorTests.CASE_MONITOR_4_samplesKeepSelection` |
+| monitor-S05 CASE-MONITOR-5 | Header sorts: descending, ascending, none | P0 | `FeatureMonitorTests.CASE_MONITOR_5_sortCycle` |
+| monitor-S06 CASE-MONITOR-6 | Fold and unfold | P1 | `FeatureMonitorTests.CASE_MONITOR_6_fold` |
+| monitor-S07 CASE-MONITOR-7 | Totals | P1 | `FeatureMonitorTests.CASE_MONITOR_7_totals` |
+| monitor-S08 CASE-MONITOR-8 | Open jumps through Navigator | P0 | `FeatureMonitorTests.CASE_MONITOR_8_openJumps` |
+| monitor-S09 CASE-MONITOR-9 | Pause and resume | P1 | `FeatureMonitorTests.CASE_MONITOR_9_pauseResume` |
+| monitor-S10 CASE-MONITOR-10 | Nothing running and all stopped | P1 | `FeatureMonitorTests.CASE_MONITOR_10_emptyStates` |
+| monitor-S11 CASE-MONITOR-11 | Error and try again | P0 | `FeatureMonitorTests.CASE_MONITOR_11_errorRetry` |
+| monitor-S12 CASE-MONITOR-12 | Long names and many rows | P2 | `FeatureMonitorTests.CASE_MONITOR_12_longNamesManyRows` |
+| monitor-S13 CASE-MONITOR-13 | Menu commands and ids | P2 | `FeatureMonitorTests.CASE_MONITOR_13_menuCommands` |
+| monitor-S14 CASE-MONITOR-14 | Commands for the default machine | P0 | `FeatureCommandsTests.CASE_MONITOR_14_defaultCommands` |
+| monitor-S15 CASE-MONITOR-15 | Named machine profile and context | P0 | `FeatureCommandsTests.CASE_MONITOR_15_namedMachine` |
+| monitor-S16 CASE-MONITOR-16 | Start carries machine settings | P0 | `FeatureCommandsTests.CASE_MONITOR_16_startFlags` |
+| monitor-S17 CASE-MONITOR-17 | Kubernetes group follows machine | P1 | `FeatureCommandsTests.CASE_MONITOR_17_kubernetesGroup` |
+| monitor-S18 CASE-MONITOR-18 | Copy records the command | P1 | `FeatureCommandsTests.CASE_MONITOR_18_copyCommand` |
+| monitor-S19 CASE-MONITOR-19 | No machine, gone machine, no Colima, machine change | P0 | `FeatureCommandsTests.CASE_MONITOR_19_commandStates` |

@@ -1,6 +1,8 @@
 import DeskKit
 
-/// The menu commands the Commands page adds. Empty until the page's job adds them.
+/// The menu commands the Commands page adds.
 public enum CommandsCommands {
-    public static let commands: [DeskMenuCommand] = []
+    public static let commands: [DeskMenuCommand] = [
+        DeskMenuCommand(id: "commands.copyDockerContext", title: "Copy Docker Context Command", menu: .machine, key: "d", modifiers: ["command", "option"]),
+    ]
 }

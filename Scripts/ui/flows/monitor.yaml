@@ -1,0 +1,27 @@
+# Activity Monitor and Commands (MON-T1): open the page on the busy fake world and press through the main actions.
+name: monitor
+scenario: busy-20
+steps:
+  - press: sidebar-monitor
+  - expect: page-monitor
+  - expect: monitor-header-cpu
+  - expect: monitor-row-machine-default
+  - expect: monitor-totals
+  # sort: three presses on one header, then another column
+  - press: monitor-header-cpu
+  - press: monitor-header-cpu
+  - press: monitor-header-cpu
+  - press: monitor-header-memory
+  - press: monitor-header-name
+  # fold and unfold the machine
+  - press: monitor-fold-default
+  - press: monitor-fold-default
+  # pause and resume, refresh
+  - press: monitor-pause
+  - expect: monitor-pause
+  - press: monitor-pause
+  - press: monitor-refresh
+  - expect: monitor-row-machine-default
+  # the Commands page
+  - press: sidebar-commands
+  - expect: page-commands

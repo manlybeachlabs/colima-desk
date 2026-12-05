@@ -1,22 +1,252 @@
+import CastleDesign
 import ComposableArchitecture
+import DeskKit
 import SwiftUI
 
-/// The Activity Monitor page view.
+/// The Activity Monitor page view: a table of machines and their running containers, and the totals under it.
 public struct MonitorView: View {
-    let store: StoreOf<MonitorFeature>
+    @Bindable var store: StoreOf<MonitorFeature>
+    @Environment(\.palette) private var p
+    @Environment(\.isStaticRender) private var isStatic
 
     public init(store: StoreOf<MonitorFeature>) {
         self.store = store
     }
 
     public var body: some View {
-        VStack {
-            Text("Activity Monitor")
-                .font(.title)
+        VStack(alignment: .leading, spacing: 0) {
+            PageTitleRow("Activity Monitor", subtitle: subtitle) { controls }
+            content
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(p.page)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-monitor")
-        .onAppear { store.send(.onAppear) }
+        .background {
+            // The page's shortcuts (the same as its menu commands in Commands.swift).
+            Group {
+                Button("Pause") { store.send(.pauseToggled) }.keyboardShortcut("p", modifiers: [.command, .option])
+                Button("Refresh") { store.send(.refreshTapped) }.keyboardShortcut("r", modifiers: [.command, .option])
+                Button("Open") { store.send(.openTapped) }.keyboardShortcut("o", modifiers: [.command, .option])
+            }
+            .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+        }
+        .task { store.send(.onAppear) }
+        .onDisappear { store.send(.onDisappear) }
+        .onKeyPress(.return) {
+            guard store.selection != nil else { return .ignored }
+            store.send(.openTapped)
+            return .handled
+        }
+    }
+
+    private var subtitle: String? {
+        guard case .loaded = store.phase else { return nil }
+        let totals = store.totals
+        return "\(totals.machines) \(totals.machines == 1 ? "machine" : "machines") running · \(totals.containers) \(totals.containers == 1 ? "container" : "containers")"
+    }
+
+    @ViewBuilder private var controls: some View {
+        Button { store.send(.openTapped) } label: { Text("Open") }
+            .buttonStyle(.castle(.secondary, size: .small)).disabled(store.openRequest == nil).accessibilityIdentifier("monitor-open")
+        Button { store.send(.refreshTapped) } label: { Text("Refresh") }
+            .buttonStyle(.castle(.secondary, size: .small)).accessibilityIdentifier("monitor-refresh")
+        Button { store.send(.pauseToggled) } label: { Text(store.paused ? "Resume" : "Pause") }
+            .buttonStyle(.castle(store.paused ? .primary : .secondary, size: .small)).accessibilityIdentifier("monitor-pause")
+    }
+
+    @ViewBuilder private var content: some View {
+        switch store.phase {
+        case .loading:
+            VStack(spacing: CastleSpace.m) {
+                IndeterminateMeter().frame(width: 160)
+                Text("Loading machines").font(.castle(.body)).foregroundStyle(p.text2)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("monitor-loading")
+        case let .failed(error):
+            ErrorScreen(title: "Can't read the machines", sentence: Sentences.ended(error.message), details: error.recovery.map { "\(error.message). \($0)" } ?? error.message, id: "monitor-error") {
+                store.send(.retryTapped)
+            }
+        case .loaded:
+            if store.machines.isEmpty {
+                EmptyListView(title: "Nothing is running", sentence: "Start a machine and its containers show up here.")
+                    .accessibilityIdentifier("monitor-empty")
+            } else {
+                table
+            }
+        }
+    }
+
+    private var table: some View {
+        VStack(spacing: 0) {
+            headerRow
+            Divider().overlay(p.sep)
+            CastleScroll {
+                rowsStack
+            }
+            Divider().overlay(p.sep)
+            TotalsLine(totals: store.totals)
+        }
+    }
+
+    /// Lazy on screen (200 rows scroll); a plain stack in an offscreen render, which lays out nothing lazily.
+    @ViewBuilder private var rowsStack: some View {
+        if isStatic { VStack(spacing: 0) { rowItems } } else { LazyVStack(spacing: 0) { rowItems } }
+    }
+
+    @ViewBuilder private var rowItems: some View {
+        ForEach(store.rows) { row in
+            MachineRows(store: store, row: row)
+        }
+        if store.runningCount == 0 {
+            QuietNote("Nothing is running. Start a machine and its containers show up here.")
+                .padding(.horizontal, CastleSpace.pageMargin).padding(.vertical, CastleSpace.m).accessibilityIdentifier("monitor-all-stopped")
+        }
+    }
+
+    private var headerRow: some View {
+        HStack(spacing: 0) {
+            ForEach(MonitorColumn.allCases, id: \.self) { column in
+                Button { store.send(.headerTapped(column)) } label: {
+                    HStack(spacing: 3) {
+                        Text(column.title).font(.castle(.caption, .semibold)).foregroundStyle(store.sort?.column == column ? p.text : p.text2)
+                        if let sort = store.sort, sort.column == column {
+                            Image(systemName: sort.ascending ? "chevron.up" : "chevron.down").font(.system(size: CastleScale.caption - 2, weight: .bold)).foregroundStyle(p.text2)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: column == .name ? .leading : .trailing)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .frame(width: MonitorLayout.width(column))
+                .frame(maxWidth: column == .name ? .infinity : nil)
+                .accessibilityIdentifier("monitor-header-\(column.rawValue)")
+                .accessibilityLabel(headerLabel(column))
+            }
+        }
+        .padding(.horizontal, CastleSpace.pageMargin).padding(.vertical, CastleSpace.s)
+    }
+
+    private func headerLabel(_ column: MonitorColumn) -> String {
+        guard let sort = store.sort, sort.column == column else { return "Sort by \(column.title)" }
+        return "\(column.title), sorted \(sort.ascending ? "ascending" : "descending")"
+    }
+}
+
+enum MonitorLayout {
+    static func width(_ column: MonitorColumn) -> CGFloat? {
+        switch column {
+        case .name: nil
+        case .cpu: 76
+        case .memory: 100
+        case .network: 96
+        case .disk: 96
+        }
+    }
+}
+
+enum MonitorFormat {
+    static func cpu(_ value: Double) -> String { PlainSize.number(value, fractionDigits: 1) + "%" }
+    static func memory(_ bytes: Int64) -> String { PlainSize.memory(bytes) }
+    static func speed(_ value: Double) -> String { value < 1 ? "0 KB/s" : PlainSize.speed(value) }
+}
+
+private struct MachineRows: View {
+    @Bindable var store: StoreOf<MonitorFeature>
+    let row: MonitorMachineRow
+
+    var body: some View {
+        let folded = store.folded.contains(row.id)
+        FigureRow(
+            store: store, id: MonitorRowID.machine(row.id), idSuffix: "machine-\(row.id)", name: row.machine.name, indent: 0, symbol: "server.rack", figures: row.figures,
+            quiet: row.machine.status != .running, chevron: row.containers.isEmpty ? nil : folded
+        ) { store.send(.foldToggled(row.id)) }
+        if !folded {
+            ForEach(row.containers) { container in
+                FigureRow(store: store, id: MonitorRowID.container(machine: row.id, id: container.id), idSuffix: "container-\(row.id)-\(container.id.prefix(12))", name: container.name, indent: 1,
+                          symbol: "shippingbox", figures: container.figures, quiet: false, chevron: nil) {}
+            }
+        }
+    }
+}
+
+private struct FigureRow: View {
+    @Bindable var store: StoreOf<MonitorFeature>
+    @Environment(\.palette) private var p
+    let id: String
+    let idSuffix: String
+    let name: String
+    let indent: Int
+    let symbol: String
+    let figures: MonitorFigures?
+    let quiet: Bool
+    /// nil: no fold arrow; true: folded.
+    let chevron: Bool?
+    let toggle: () -> Void
+
+    var body: some View {
+        let selected = store.selection == id
+        let ink: Color = quiet ? p.text3 : p.text
+        HStack(spacing: 0) {
+            HStack(spacing: CastleSpace.s) {
+                if let chevron {
+                    Button(action: toggle) {
+                        Image(systemName: chevron ? "chevron.right" : "chevron.down").font(.system(size: CastleScale.caption, weight: .semibold))
+                            .foregroundStyle(p.text2).frame(width: 16, height: 20).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityIdentifier("monitor-fold-\(idSuffix.dropFirst("machine-".count))").accessibilityLabel(chevron ? "Show containers" : "Hide containers")
+                } else {
+                    Color.clear.frame(width: 16, height: 20)
+                }
+                Image(systemName: symbol).font(.system(size: CastleScale.body)).foregroundStyle(p.text2).frame(width: 18)
+                Text(name).font(.castle(.body, indent == 0 ? .medium : .regular)).foregroundStyle(ink).lineLimit(1).truncationMode(.middle)
+            }
+            .padding(.leading, CGFloat(indent) * CastleSpace.xl)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            figure(.cpu, figures.map { MonitorFormat.cpu($0.cpu) }, ink)
+            figure(.memory, figures.map { MonitorFormat.memory($0.memoryBytes) }, ink)
+            figure(.network, figures.map { MonitorFormat.speed($0.networkBytesPerSecond) }, ink)
+            figure(.disk, figures.map { MonitorFormat.speed($0.diskBytesPerSecond) }, ink)
+        }
+        .padding(.horizontal, CastleSpace.pageMargin).frame(minHeight: CastleSpace.xxl)
+        .background(selected ? p.rowSelected : Color.clear)
+        .overlay(alignment: .leading) { if selected { Rectangle().fill(p.accent).frame(width: 3) } }
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { store.send(.rowSelected(id)); store.send(.openTapped) }
+        .onTapGesture { store.send(.rowSelected(id)) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("monitor-row-\(idSuffix)")
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityAction(named: "Select") { store.send(.rowSelected(id)) }
+    }
+
+    private func figure(_ column: MonitorColumn, _ text: String?, _ ink: Color) -> some View {
+        Text(text ?? "–").font(.castle(.body)).monospacedDigit().foregroundStyle(text == nil ? p.text3 : ink).lineLimit(1)
+            .frame(width: MonitorLayout.width(column), alignment: .trailing)
+    }
+}
+
+private struct TotalsLine: View {
+    @Environment(\.palette) private var p
+    let totals: MonitorTotals
+
+    var body: some View {
+        HStack(spacing: CastleSpace.l) {
+            Text("Total").font(.castle(.caption, .semibold)).foregroundStyle(p.text2)
+            Spacer(minLength: 0)
+            item("CPU", MonitorFormat.cpu(totals.cpu))
+            item("Memory", MonitorFormat.memory(totals.memoryBytes) + (totals.memoryLimitBytes > 0 ? " of " + MonitorFormat.memory(totals.memoryLimitBytes) : ""))
+            item("Network", MonitorFormat.speed(totals.networkBytesPerSecond))
+            item("Disk", MonitorFormat.speed(totals.diskBytesPerSecond))
+        }
+        .padding(.horizontal, CastleSpace.pageMargin).padding(.vertical, CastleSpace.s)
+        .accessibilityElement(children: .combine).accessibilityIdentifier("monitor-totals")
+    }
+
+    private func item(_ title: String, _ value: String) -> some View {
+        HStack(spacing: 4) {
+            Text(title).font(.castle(.caption)).foregroundStyle(p.text3)
+            Text(value).font(.castle(.caption, .medium)).monospacedDigit().foregroundStyle(p.text)
+        }
     }
 }
