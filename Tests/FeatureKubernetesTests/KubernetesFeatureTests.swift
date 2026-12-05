@@ -517,14 +517,16 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
             }
         }, containers: { client in
             // The machine's Docker event stream ends when it stops (as on the Containers page).
-            client.events = { _ in AsyncThrowingStream { $0.finish() } }
+            client.events = { _ in AsyncThrowingStream { c in Task { try? await Task.sleep(for: .milliseconds(150)); c.finish() } } }
         })
         await loaded(store)
         await store.send(.selectPod(store.state.pods[0].id))
         await store.send(.setPodTab(.logs))
         stopped.append(true)
-        await store.send(.onAppear)
-        await store.skipReceivedActions()
+        // No onAppear, no Refresh: the end of the event stream alone makes the page read again.
+        await store.receive(\.eventsReloadDue, timeout: .seconds(2))
+        await store.receive(\.reloadQuietly, timeout: .seconds(2))
+        await store.receive(\.loaded, timeout: .seconds(2))
         if case let .failed(error) = store.state.load { #expect(error.code == .machineNotRunning) } else { Issue.record("expected the stopped machine, got \(store.state.load)") }
         #expect(store.state.pods.isEmpty)
         await store.send(.onDisappear)

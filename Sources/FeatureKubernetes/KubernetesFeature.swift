@@ -150,7 +150,7 @@ public struct KubernetesFeature: Sendable {
                 let ticker = Effect<Action>.run { [clock] send in
                     for await _ in clock.timer(interval: Self.tickInterval) { await send(.tick) }
                 }.cancellable(id: CancelID.tick, cancelInFlight: true)
-                let watch = Effect<Action>.merge(machineWatch, ticker)
+                let watch = Effect<Action>.merge(machineWatch, ticker, events(state.machine))
                 // Back on a page that was read before: show what it had (or its error) and read again without the loading screen, so a machine that
                 // stopped or came back meanwhile shows its new state instead of the old one.
                 if state.loadedMachine == state.machine, state.load != .idle, state.load != .loading { return .merge(watch, startLoad(&state, state.machine, quiet: true)) }
