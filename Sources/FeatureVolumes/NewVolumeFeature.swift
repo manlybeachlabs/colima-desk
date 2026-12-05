@@ -46,14 +46,7 @@ public struct NewVolumeFeature: Sendable {
 
     /// Docker's rule: a letter or digit first, then letters, digits, dot, dash or underscore; at least two characters.
     public static func problem(for name: String, existing: Set<String>) -> String? {
-        if name.isEmpty { return nil }
-        if existing.contains(name) { return "A volume named \(name) already exists" }
-        if name.count < 2 { return "Use at least two characters" }
-        if let first = name.first, !(first.isASCII && (first.isLetter || first.isNumber)) { return "Start with a letter or a digit" }
-        if name.contains(where: { !($0.isASCII && ($0.isLetter || $0.isNumber)) && !"._-".contains($0) }) {
-            return "Use letters, digits, dot, dash and underscore only"
-        }
-        return nil
+        VolumeName.problem(for: name, existing: existing)
     }
 
     public var body: some ReducerOf<Self> {

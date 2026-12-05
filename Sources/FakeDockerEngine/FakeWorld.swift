@@ -406,12 +406,20 @@ public final class FakeWorld: @unchecked Sendable {
         locked {
             counter += 1
             let n = name ?? FakeUtil.hash("anon-volume-\(counter)")
+            if name != nil, !Self.validVolumeName(n) {
+                return .fail(400, "create \(n): \"\(n)\" includes invalid characters for a local volume name, only \"[a-zA-Z0-9][a-zA-Z0-9_.-]\" are allowed. If you intended to pass a host directory, use absolute path")
+            }
             if let v = volumes.first(where: { $0.name == n }) { return .ok(v) }
             let v = FakeVolume(name: n, created: now(), labels: labels, size: 0)
             volumes.append(v)
             emit("volume", "create", id: n, attributes: ["driver": "local"])
             return .ok(v)
         }
+    }
+
+    /// The engine's rule for a local volume name: `[a-zA-Z0-9][a-zA-Z0-9_.-]+`.
+    static func validVolumeName(_ name: String) -> Bool {
+        name.count >= 2 && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "_.-".contains($0)) } && (name.first.map { $0.isASCII && ($0.isLetter || $0.isNumber) } ?? false)
     }
 
     func volumeRefCount(_ name: String) -> Int {

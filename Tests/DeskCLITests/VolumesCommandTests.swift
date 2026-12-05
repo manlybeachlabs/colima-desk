@@ -21,6 +21,15 @@ import Testing
         #expect(try CDesk.parseAsRoot(["volumes", "prune"]) is VolumesCommand.Prune)
     }
 
+    // m3-rev-3-07: the CLI shares the New Volume sheet's name rule (DeskKit's VolumeName).
+    @Test func S30_volumeNameRuleIsShared() {
+        #expect(VolumeName.problem(for: "a b") == "Use letters, digits, dot, dash and underscore only")
+        #expect(VolumeName.problem(for: "x") == "Use at least two characters")
+        #expect(VolumeName.problem(for: "-ab") == "Start with a letter or a digit")
+        #expect(VolumeName.problem(for: "shop_db-data", existing: ["shop_db-data"]) == "A volume named shop_db-data already exists")
+        #expect(VolumeName.problem(for: "shop_db-data.1") == nil)
+    }
+
     // b-rev-3-02: prune asks first; --force/--yes skips the question; --json needs --force.
     @Test func S24_pruneAsksFirst() throws {
         let plain = try #require(try CDesk.parseAsRoot(["volumes", "prune"]) as? VolumesCommand.Prune)

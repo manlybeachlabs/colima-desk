@@ -14,6 +14,13 @@ steps:
     expect_exit: 1
     expect_json: {"ok": false, "error.code": in-use}
     expect_stdout_contains: ["Volume shop_db-data is in use by shop-db-1"]
+  # m3-rev-3-07: the GUI's name rule, and a taken name changes nothing
+  - run: [--json, volumes, create, "a b"]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": invalid-input}
+    expect_stdout_contains: ["not a valid volume name"]
+  - run: [volumes, create, shop_db-data]
+    expect_stdout_contains: ["already exists, nothing changed"]
   - run: [--json, volumes, rm, flow-data]
     expect_json: {"ok": true, "data.name": flow-data}
   - run: [--json, volumes, rm, flow-data]
