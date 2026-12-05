@@ -93,6 +93,8 @@ public struct KubernetesFeature: Sendable {
         case deleted(String, Result<String, DeskError>)
         case openService(String, port: Int?)
         case forwarded(Result<PortForward, DeskError>)
+        /// A forward that ended by itself (gone from the list without Stop): kubectl's last words, from `portForwardFailure`.
+        case forwardEnded(PortForward, String)
         case enableTapped
         case openSelection(String)
         case dismissToast
@@ -101,6 +103,9 @@ public struct KubernetesFeature: Sendable {
     }
 
     enum CancelID { case watch, logs, toast, load }
+
+    /// The pod log starts with its last lines, then follows.
+    public static let logsTail = 500
 
     /// The selection string the Navigator sends to the Machines page: "edit/<machine>?kubernetes=on".
     /// CONTRACT-REQUEST: the Machines page and the shell must read this form (asked of the coordinator).
@@ -149,6 +154,8 @@ public struct KubernetesFeature: Sendable {
 
             case let .loaded(.success(snapshot)):
                 if let machine = snapshot.machine, machine != state.loadedMachine { return .none }
+                // Forwards that ended by themselves since the last read: say why (the person did not stop them).
+                let ended = state.forwards.filter { old in !snapshot.forwards.contains { $0.id == old.id } }
                 state.load = .loaded
                 state.namespaces = snapshot.namespaces
                 state.pods = snapshot.pods
@@ -157,7 +164,15 @@ public struct KubernetesFeature: Sendable {
                 if let ns = state.namespace, !snapshot.namespaces.contains(ns) { state.namespace = nil }
                 if let id = state.selectedPod, !snapshot.pods.contains(where: { $0.id == id }) { state.selectedPod = nil; state.logs = nil; state.podTab = .info }
                 if let id = state.selectedService, !snapshot.services.contains(where: { $0.id == id }) { state.selectedService = nil }
-                return .none
+                guard !ended.isEmpty else { return .none }
+                return .run { [kube] send in
+                    for forward in ended {
+                        if let reason = await kube.portForwardFailure(forward.id) { await send(.forwardEnded(forward, reason)) }
+                    }
+                }
+
+            case let .forwardEnded(forward, reason):
+                return showToast(&state, "Forwarding localhost:\(forward.localPort) to \(forward.service):\(forward.remotePort) ended: \(reason)")
 
             case let .loaded(.failure(error)):
                 state.load = error.code == .kubernetesOff ? .off : .failed(error)
@@ -355,7 +370,7 @@ public struct KubernetesFeature: Sendable {
         let kube = kube
         return .run { send in
             do {
-                for try await line in kube.logs(machine, pod.namespace, pod.name, nil) { await send(.logLine(line)) }
+                for try await line in kube.logsTail(machine, pod.namespace, pod.name, nil, Self.logsTail, false) { await send(.logLine(line)) }
                 await send(.logsEnded(pod.id))
             } catch is CancellationError {
             } catch {

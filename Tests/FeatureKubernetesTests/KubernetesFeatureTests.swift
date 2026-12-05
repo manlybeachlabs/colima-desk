@@ -104,6 +104,25 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.send(.onDisappear)
     }
 
+    @Test func CASE_K8S_06_logsStreamAsksTheTail() async {
+        // The pod log goes through KubeClient.logsTail: the last lines of the current container, then it follows.
+        let asked = Box<[String]>([])
+        let store = makeStore(kube: { client in
+            let world = client.logsTail
+            client.logsTail = { machine, namespace, pod, container, tail, previous in
+                asked.append("\(pod) tail=\(tail.map(String.init) ?? "all") previous=\(previous)")
+                return world(machine, namespace, pod, container, tail, previous)
+            }
+        })
+        await loaded(store)
+        await store.send(.selectPod("default/redis-0"))
+        await store.send(.setPodTab(.logs))
+        await store.receive(\.logsEnded)
+        #expect(asked.value == ["redis-0 tail=\(KubernetesFeature.logsTail) previous=false"])
+        #expect(store.state.logs?.lines.count == 50)
+        await store.send(.onDisappear)
+    }
+
     @Test func CASE_K8S_07_leavingLogsCancels() async {
         let store = makeStore()
         await loaded(store)
@@ -324,7 +343,7 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
     }
 
     @Test func CASE_K8S_22_logsFailureIsShown() async {
-        let store = makeStore { $0.logs = { _, _, _, _ in AsyncThrowingStream { $0.finish(throwing: DeskError(.commandFailed, "the pod has no logs yet")) } } }
+        let store = makeStore { $0.logsTail = { _, _, _, _, _, _ in AsyncThrowingStream { $0.finish(throwing: DeskError(.commandFailed, "the pod has no logs yet")) } } }
         await loaded(store)
         await store.send(.selectPod("default/redis-0"))
         await store.send(.setPodTab(.logs))
@@ -337,7 +356,7 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
     }
 
     @Test func CASE_K8S_23_logsEndedEmptySaysSo() async {
-        let store = makeStore { $0.logs = { _, _, _, _ in AsyncThrowingStream { $0.finish() } } }
+        let store = makeStore { $0.logsTail = { _, _, _, _, _, _ in AsyncThrowingStream { $0.finish() } } }
         await loaded(store)
         await store.send(.selectPod("default/redis-0"))
         await store.send(.setPodTab(.logs))
@@ -356,6 +375,27 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.receive(\.forwardStopped)
         #expect(store.state.forwards.isEmpty)
         #expect(store.state.toast == "Stopped forwarding")
+        await store.send(.onDisappear)
+    }
+
+    @Test func CASE_K8S_24_forwardThatEndsSaysWhy() async {
+        // A forward that kubectl ended (gone from portForwards without Stop): the toast gives portForwardFailure's words.
+        let gone = Box<[Bool]>([])
+        let store = makeStore(kube: { client in
+            let forwards = client.portForwards
+            client.portForwards = { !gone.value.isEmpty ? [] : try await forwards() }
+            client.portForwardFailure = { _ in !gone.value.isEmpty ? "lost connection to pod" : nil }
+        })
+        await loaded(store)
+        await store.send(.openService("default/web", port: nil))
+        await store.skipReceivedActions()
+        let forward = store.state.forwards[0]
+        gone.append(true)
+        await store.send(.reload)
+        await store.receive(\.loaded)
+        #expect(store.state.forwards.isEmpty)
+        await store.receive(\.forwardEnded)
+        #expect(store.state.toast == "Forwarding localhost:\(forward.localPort) to \(forward.service):\(forward.remotePort) ended: lost connection to pod")
         await store.send(.onDisappear)
     }
 

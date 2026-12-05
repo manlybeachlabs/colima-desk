@@ -11,7 +11,7 @@ Folders: FeatureKubernetesTests
 | kubernetes-S03 | CASE-K8S-03 | Namespace filter narrows pods and services | P0 | `CASE_K8S_03_namespaceFilterNarrows` |
 | kubernetes-S04 | CASE-K8S-04 | All namespaces resets filter | P1 | `CASE_K8S_04_allNamespacesResets` |
 | kubernetes-S05 | CASE-K8S-05 | Select pod shows details, again clears | P0 | `CASE_K8S_05_selectShowsDetails` |
-| kubernetes-S06 | CASE-K8S-06 | Logs stream lines | P0 | `CASE_K8S_06_logsStream` |
+| kubernetes-S06 | CASE-K8S-06 | Logs stream lines (KubeClient.logsTail, the last 500 lines then follow) | P0 | `CASE_K8S_06_logsStream`, `CASE_K8S_06_logsStreamAsksTheTail` |
 | kubernetes-S07 | CASE-K8S-07 | Leaving logs cancels stream | P1 | `CASE_K8S_07_leavingLogsCancels` |
 | kubernetes-S08 | CASE-K8S-08 | Delete asks first | P0 | `CASE_K8S_08_deleteAsks` |
 | kubernetes-S09 | CASE-K8S-09 | Confirm deletes the pod | P0 | `CASE_K8S_09_deleteConfirmed` |
@@ -29,7 +29,7 @@ Folders: FeatureKubernetesTests
 | kubernetes-S21 | CASE-K8S-21 | Stale load never fills another machine | P0 | `CASE_K8S_21_staleLoadNeverFillsAnotherMachine` |
 | kubernetes-S22 | CASE-K8S-22 | Failed logs say so, with Try Again | P1 | `CASE_K8S_22_logsFailureIsShown` |
 | kubernetes-S22 | CASE-K8S-23 | A stream that ends empty says so | P1 | `CASE_K8S_23_logsEndedEmptySaysSo` |
-| kubernetes-S23 | CASE-K8S-24 | Forwards can be stopped | P1 | `CASE_K8S_24_forwardCanBeStopped` |
+| kubernetes-S23 | CASE-K8S-24 | Forwards can be stopped; a forward that ends by itself says why (portForwardFailure) | P1 | `CASE_K8S_24_forwardCanBeStopped`, `CASE_K8S_24_forwardThatEndsSaysWhy` |
 | kubernetes-S25 | CASE-K8S-25 | Toast clears when leaving | P2 | `CASE_K8S_25_toastClearsWhenLeaving` |
 | kubernetes-S26 | CASE-K8S-26 | Namespace change hides both selections | P2 | `CASE_K8S_26_namespaceChangeHidesBothSelections` |
 | kubernetes-S18 | CASE-K8S-27 | Leaving during a load loads again on return | P1 | `CASE_K8S_27_leavingDuringLoadLoadsAgain` |
