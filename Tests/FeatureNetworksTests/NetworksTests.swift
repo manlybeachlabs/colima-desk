@@ -379,7 +379,7 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
     }
 }
 
-@MainActor @Test func networks_noMachineLooksAgainUntilTheMachineRuns() async {
+@MainActor @Test func networks_S21_noMachineLooksAgainUntilTheMachineRuns() async {
     // A machine that starts while the page says "No machine" shows its list without a tap: the page looks again every 3 seconds.
     let running = LockIsolated(false)
     let clock = TestClock()
