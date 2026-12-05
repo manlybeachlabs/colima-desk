@@ -153,9 +153,8 @@ import Testing
 @Suite struct LiveFactoryTests {
     @Test
     func CASE_BKD_19_liveBackendWiresTheLandedAdapters() async throws {
-        let backend = Backend.live(environment: ["PATH": "/nonexistent"])
-        #expect(backend.kube != nil)
-        // No Colima adapter yet: machine calls say Colima is not installed, in plain words.
-        await #expect(throws: DeskError.colimaNotInstalled) { try await backend.clients.machines.list() }
+        // Built only, never called: a call would look for colima on this Mac.
+        let backend = Backend.live(environment: ["PATH": "/nonexistent", "COLIMA_PATH": "/nonexistent/colima", "HOME": "/tmp/dk-bkd-test"])
+        #expect(backend.colima != nil && backend.kube != nil && backend.system != nil && backend.docker != nil)
     }
 }

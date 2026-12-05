@@ -8,10 +8,16 @@ import Foundation
 /// forward to it.
 public struct LiveDockerPort: DockerPort {
     public let engine: DockerEngine
+    let containerAdapter: DockerContainers
+    let statsAdapter: DockerStatsAdapter
+    let archiveAdapter: DockerArchiveAdapter
     let imageAdapter: DockerImages
 
     public init(engine: DockerEngine) {
         self.engine = engine
+        containerAdapter = DockerContainers(engine: engine)
+        statsAdapter = DockerStatsAdapter(engine: engine)
+        archiveAdapter = DockerArchiveAdapter(engine: engine)
         imageAdapter = DockerImages(engine: engine)
     }
 
@@ -24,21 +30,23 @@ public struct LiveDockerPort: DockerPort {
         AsyncThrowingStream { $0.finish(throwing: DeskError.notBuiltYet) }
     }
 
-    // Engine facts and containers: DockerContainers (ENG-T3).
-    public func info() async throws -> EngineInfo { try Self.pending() }
-    public func diskUsage() async throws -> DiskUsage { try Self.pending() }
-    public func containers() async throws -> [Container] { try Self.pending() }
-    public func inspect(_ id: String) async throws -> ContainerDetails { try Self.pending() }
-    public func perform(_ action: ContainerAction, on id: String) async throws { try Self.pending() as Void }
-    public func remove(_ id: String, force: Bool) async throws { try Self.pending() as Void }
-    public func logs(_ id: String, options: LogOptions) -> AsyncThrowingStream<LogLine, any Error> { Self.pendingStream() }
-    public func events() -> AsyncThrowingStream<ContainerEvent, any Error> { Self.pendingStream() }
-    public func exec(_ id: String, command: [String], size: TerminalSize) async throws -> any TerminalSession { throw DeskError.notBuiltYet }
+    // Containers, logs, events, exec: DockerContainers (ENG-T3). Engine facts and disk use: EngineFacts.swift.
+    public func containers() async throws -> [Container] { try await containerAdapter.containers() }
+    public func inspect(_ id: String) async throws -> ContainerDetails { try await containerAdapter.inspect(id) }
+    public func perform(_ action: ContainerAction, on id: String) async throws { try await containerAdapter.perform(action, on: id) }
+    public func remove(_ id: String, force: Bool) async throws { try await containerAdapter.remove(id, force: force) }
+    public func logs(_ id: String, options: LogOptions) -> AsyncThrowingStream<LogLine, any Error> { containerAdapter.logs(id, options: options) }
+    public func events() -> AsyncThrowingStream<ContainerEvent, any Error> { containerAdapter.events() }
+    public func exec(_ id: String, command: [String], size: TerminalSize) async throws -> any TerminalSession {
+        try await containerAdapter.exec(id, command: command, size: size)
+    }
 
     // Stats and files: DockerStats, DockerArchive (ENG-T4a).
-    public func stats(_ id: String) -> AsyncThrowingStream<ContainerStats, any Error> { Self.pendingStream() }
-    public func listDirectory(_ id: String, path: String) async throws -> [FileEntry] { try Self.pending() }
-    public func readFile(_ id: String, path: String, maxBytes: Int) async throws -> Data { try Self.pending() }
+    public func stats(_ id: String) -> AsyncThrowingStream<ContainerStats, any Error> { statsAdapter.stats(id) }
+    public func listDirectory(_ id: String, path: String) async throws -> [FileEntry] { try await archiveAdapter.listDirectory(id, path: path) }
+    public func readFile(_ id: String, path: String, maxBytes: Int) async throws -> Data {
+        try await archiveAdapter.readFile(id, path: path, maxBytes: maxBytes)
+    }
 
     // Images: DockerImages (ENG-T4b).
     public func images() async throws -> [ContainerImage] { try await imageAdapter.list() }

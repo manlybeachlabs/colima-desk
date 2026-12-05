@@ -89,5 +89,5 @@ public enum Output {
 
 /// Where a command gets its clients. The live backend (BKD-T1 fills the ports); tests replace `make`.
 public enum CLIRuntime {
-    nonisolated(unsafe) public static var make: @Sendable () -> DeskClients = { Backend().clients }
+    nonisolated(unsafe) public static var make: @Sendable () -> DeskClients = { Backend.live().clients }
 }
