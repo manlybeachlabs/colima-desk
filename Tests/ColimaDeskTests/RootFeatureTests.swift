@@ -43,12 +43,18 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
         await listening.cancel()
     }
 
-    /// a-rev-4-01: the menu bar's Settings… while first run shows.
+    /// a-rev-4-01: the menu bar's Settings… while first run shows. D-033: Settings is its own window, the main window keeps its page.
     @Test func CASE_ROOT_02_settingsRequestDuringFirstRun() async {
         let store = makeStore(RootFeature.State(firstRunMode: .show))
+        await store.send(.shell(.sidebarSelected(.machines)))
         await store.send(.shell(.navigated(NavigationRequest(page: .settings))))
         #expect(!store.state.showsFirstRun)
-        #expect(store.state.shell.selection == .settings)
+        #expect(store.state.settingsWindowRequests == 1)
+        #expect(store.state.shell.selection == .machines)
+        // The sidebar row and Command comma open the window too.
+        await store.send(.shell(.sidebarSelected(.settings)))
+        #expect(store.state.settingsWindowRequests == 2)
+        #expect(store.state.shell.selection == .machines)
     }
 
     /// a-rev-4-02: the quit question is drawn by the root over the window, so the window is brought forward.

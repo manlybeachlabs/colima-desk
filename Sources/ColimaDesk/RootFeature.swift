@@ -41,6 +41,10 @@ struct RootFeature {
         var firstRunDeferred = false
         /// The Edit sheet the navigator opened should switch Kubernetes on once it has read the machine (`edit/<machine>?kubernetes=on`).
         var editSheetKubernetesOn = false
+        /// Bumped when Settings was asked for (sidebar row, Command comma, the menu bar's Settings…): the views open the Settings window.
+        var settingsWindowRequests = 0
+        /// The page the main window showed before Settings was asked for: Settings is its own window (D-033), the page stays.
+        var pageBeforeSettings: SidebarItem = .containers
         /// Open windows of the app (the Dock icon shows only while one is open).
         var windowCount = 0
         /// The main window is hidden (the app hidden, or the window in the Dock).
@@ -107,6 +111,13 @@ struct RootFeature {
         Scope(state: \.firstRun, action: \.firstRun) { FirstRunFeature() }
         Scope(state: \.menuBar, action: \.menuBar) { MenuBarFeature() }
         Reduce { state, action in
+            // Settings is its own window (D-033): whatever chose the Settings row, the main window keeps its page and the window opens.
+            if state.shell.selection == .settings {
+                state.shell.selection = state.pageBeforeSettings
+                state.settingsWindowRequests += 1
+            } else {
+                state.pageBeforeSettings = state.shell.selection
+            }
             switch action {
             case .onAppear:
                 let settingsClient = settingsClient

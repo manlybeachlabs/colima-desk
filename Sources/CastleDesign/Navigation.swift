@@ -104,7 +104,8 @@ public struct SectionHeader: View {
     }
 }
 
-/// One row of a list (containers, images, volumes, machines): a leading symbol tile, a name, one line under it and a trailing view (a status mark, or a button that shows on hover).
+/// One row of a list (containers, images, volumes, machines), 48 high: a leading symbol tile, a name (truncated in the middle unless asked
+/// otherwise), one line under it and a trailing view (a status mark, or a button that shows on hover).
 /// Selected rows take the accent fill with white text; a row under the pointer takes the light hover fill. `hovered` draws the hover look without a pointer (the gallery).
 public struct ListRow<Trailing: View>: View {
     @Environment(\.palette) private var p
@@ -120,7 +121,7 @@ public struct ListRow<Trailing: View>: View {
     let action: () -> Void
     @State private var hover = false
 
-    public init(_ title: String, subtitle: String? = nil, symbol: String, selected: Bool = false, warns: Bool = false, hovered: Bool = false, middleTruncation: Bool = false,
+    public init(_ title: String, subtitle: String? = nil, symbol: String, selected: Bool = false, warns: Bool = false, hovered: Bool = false, middleTruncation: Bool = true,
                 @ViewBuilder trailing: () -> Trailing = { EmptyView() }, action: @escaping () -> Void = {}) {
         self.title = title; self.subtitle = subtitle; self.symbol = symbol; self.selected = selected; self.warns = warns; self.forceHover = hovered; self.middleTruncation = middleTruncation; self.action = action; self.trailing = trailing()
     }
@@ -141,7 +142,7 @@ public struct ListRow<Trailing: View>: View {
                 trailing
             }
             .padding(.vertical, 6).padding(.leading, CastleSpace.s).padding(.trailing, CastleSpace.s)
-            .frame(minHeight: 52)
+            .frame(minHeight: 48)      // the contract row height (48)
             .background(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).fill(on ? p.accentFill : (hover || forceHover) ? p.rowHover : .clear))
             .overlay { if on { RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).strokeBorder(p.rowSelectedOutline, lineWidth: 2) } }
             .opacity(enabled ? 1 : 0.45)

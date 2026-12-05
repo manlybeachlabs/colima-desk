@@ -1,4 +1,4 @@
-# Settings window and First run: open the page on the busy-20 fake world and press through the main actions.
+# Settings window (D-033: its own 650x640 window with the pane sidebar) and First run: open it on the busy-20 fake world and press through the main actions.
 name: settings
 scenario: busy-20
 steps:

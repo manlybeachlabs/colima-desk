@@ -1,5 +1,5 @@
 # The real status item menu of the running app (the system's menu, reached through the app's Accessibility extras menu bar):
-# Settings… opens the Settings page, Quit with a machine running asks first in the main window (a-rev-4-01, 02, 12).
+# Settings… opens the Settings window, Quit with a machine running asks first in the main window (a-rev-4-01, 02, 12).
 name: menubar-status
 scenario: busy-20
 app_args: ["--fake-delay", "0"]

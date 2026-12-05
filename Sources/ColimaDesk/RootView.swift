@@ -54,6 +54,7 @@ struct RootView: View {
             if RootWindows.isMain(note.object) { store.send(.windowVisibilityChanged(true)) }
         }
         .onChange(of: store.openWindowRequests) { RootWindows.front(openWindow) }
+        .onChange(of: store.settingsWindowRequests) { RootWindows.settings(openWindow) }
         .onChange(of: store.terminateRequested) { _, quit in if quit { NSApplication.shared.terminate(nil) } }
     }
 
@@ -82,6 +83,7 @@ struct RootMenuBarLabel: View {
     var body: some View {
         MenuBarLabel(store: store.scope(state: \.menuBar, action: \.menuBar))
             .onChange(of: store.openWindowRequests) { RootWindows.front(openWindow) }
+            .onChange(of: store.settingsWindowRequests) { RootWindows.settings(openWindow) }
             .onChange(of: store.terminateRequested) { _, quit in if quit { NSApplication.shared.terminate(nil) } }
     }
 }
@@ -98,6 +100,12 @@ enum RootAppearance {
 
 @MainActor
 enum RootWindows {
+    /// Opens (or fronts) the Settings window and brings the app forward.
+    static func settings(_ openWindow: OpenWindowAction) {
+        openWindow(id: "settings")
+        NSApplication.shared.activate()
+    }
+
     /// The object of a window notification is the main window.
     static func isMain(_ object: Any?) -> Bool {
         (object as? NSWindow)?.identifier?.rawValue.hasPrefix("main") == true
@@ -140,6 +148,12 @@ struct ColimaDeskApp: App {
             RootMenuCommands(store: store)
             TerminalMenuCommands()
         }
+        // Settings is its own fixed-size window (D-033, contract `settings`), opened by the sidebar row, Command comma and the menu bar's Settings….
+        Window("Settings", id: "settings") {
+            SettingsWindowView(store: store.scope(state: \.settings, action: \.settings))
+        }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
         MenuBarExtra(isInserted: Binding(get: { store.appSettings?.showMenuBarIcon ?? true }, set: { _ in })) {
             MenuBarContent(store: store.scope(state: \.menuBar, action: \.menuBar))
                 .onAppear { store.send(.menuBar(.onAppear)) }
