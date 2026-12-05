@@ -17,5 +17,5 @@ public enum ContainersCommands {
         DeskMenuCommand(id: stop, title: "Stop Container", menu: .container, key: "x", modifiers: ["command", "shift"]),
         DeskMenuCommand(id: restart, title: "Restart Container", menu: .container, key: "r", modifiers: ["command", "shift"]),
         DeskMenuCommand(id: delete, title: "Delete Container…", menu: .container, key: "\u{8}"),
-    ]
+    ] + StatsCommands.commands + FilesCommands.commands
 }

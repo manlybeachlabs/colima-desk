@@ -1,0 +1,27 @@
+# Opens the Stats and Files tabs of a running container and presses the main actions (UI automation only).
+name: containers-stats-files
+scenario: busy-20
+steps:
+  - press: sidebar-containers
+  - expect: page-containers
+  - press: containers-row-shop-web-1
+  - press: containers-tab-stats
+  - expect: containers-stats
+  - expect: containers-stats-cpu
+  - expect: containers-stats-memory
+  - expect: containers-stats-network
+  - expect: containers-stats-disk
+  - press: containers-stats-pause
+  - press: containers-stats-pause
+  - press: containers-tab-files
+  - expect: containers-files
+  - expect: containers-files-list
+  - press: containers-files-sort-size
+  - press: containers-files-row-etc
+  - expect: containers-files-crumb-1
+  - press: containers-files-row-hostname
+  - expect: containers-files-preview
+  - press: containers-files-copy-path
+  - press: containers-files-download
+  - press: containers-files-up
+  - press: containers-files-crumb-0
