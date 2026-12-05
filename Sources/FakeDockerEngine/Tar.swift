@@ -8,6 +8,8 @@ enum FakeTar {
         var content: [UInt8]
         var mode: Int
         var mtime: Date
+        /// Set for a symbolic link (typeflag 2).
+        var linkName: String? = nil
     }
 
     static func octal(_ value: Int, width: Int) -> [UInt8] {
@@ -25,10 +27,11 @@ enum FakeTar {
         put(octal(e.mode, width: 8), at: 100)
         put(octal(0, width: 8), at: 108)
         put(octal(0, width: 8), at: 116)
-        put(octal(e.isDirectory ? 0 : e.content.count, width: 12), at: 124)
+        put(octal(e.isDirectory || e.linkName != nil ? 0 : e.content.count, width: 12), at: 124)
         put(octal(Int(e.mtime.timeIntervalSince1970), width: 12), at: 136)
         put([UInt8](repeating: 0x20, count: 8), at: 148)
-        h[156] = e.isDirectory ? UInt8(ascii: "5") : UInt8(ascii: "0")
+        h[156] = e.linkName != nil ? UInt8(ascii: "2") : e.isDirectory ? UInt8(ascii: "5") : UInt8(ascii: "0")
+        if let link = e.linkName { put(Array(link.utf8.prefix(100)), at: 157) }
         put(Array("ustar".utf8) + [0], at: 257)
         put(Array("00".utf8), at: 263)
         let sum = h.reduce(0) { $0 + Int($1) }
@@ -40,7 +43,7 @@ enum FakeTar {
         var out: [UInt8] = []
         for e in entries {
             out += header(e)
-            if !e.isDirectory {
+            if !e.isDirectory && e.linkName == nil {
                 out += e.content
                 let pad = (512 - e.content.count % 512) % 512
                 out += [UInt8](repeating: 0, count: pad)
@@ -62,10 +65,20 @@ enum FakeTree {
             "/app/config.json": Array("{\"name\":\"\(c.name)\",\"debug\":false}\n".utf8),
             "/var/log/app.log": Array("started\nlistening\n".utf8),
             "/usr/share/doc/README": Array("A fake file tree.\n".utf8),
+            "/usr/bin/env": Array("#!/bin/sh\n".utf8),
         ]
     }
 
-    static let directories = ["/", "/etc", "/app", "/var", "/var/log", "/usr", "/usr/share", "/usr/share/doc", "/tmp"]
+    /// Symbolic links of the tree, as in Debian and Alpine images (`/bin` is `usr/bin`) plus a link to a file.
+    static let links: [String: String] = ["/bin": "usr/bin", "/app/current.json": "config.json"]
+
+    /// Where a link points, as an absolute path.
+    static func resolve(link path: String) -> String? {
+        guard let target = links[path] else { return nil }
+        return normalize(target.hasPrefix("/") ? target : (path as NSString).deletingLastPathComponent + "/" + target)
+    }
+
+    static let directories = ["/", "/etc", "/app", "/var", "/var/log", "/usr", "/usr/bin", "/usr/share", "/usr/share/doc", "/tmp"]
 
     static func normalize(_ p: String) -> String {
         var parts: [String] = []
@@ -88,6 +101,10 @@ enum FakeTree {
             let rest = f.dropFirst(prefix.count)
             if !rest.contains("/") { out[String(rest)] = false }
         }
+        for l in links.keys where l.hasPrefix(prefix) {
+            let rest = l.dropFirst(prefix.count)
+            if !rest.contains("/") { out[String(rest)] = false }
+        }
         return out.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
     }
 
@@ -97,6 +114,9 @@ enum FakeTree {
         let mtime = c.created
         let base = p == "/" ? "" : String(p.split(separator: "/").last ?? "")
         var out: [FakeTar.Entry] = []
+        if let target = links[p] {
+            return [FakeTar.Entry(path: base, isDirectory: false, content: [], mode: 0o777, mtime: mtime, linkName: target)]
+        }
         if let f = all[p] {
             return [FakeTar.Entry(path: base, isDirectory: false, content: f, mode: 0o644, mtime: mtime)]
         }
@@ -108,6 +128,12 @@ enum FakeTree {
         }
         for (f, content) in all.sorted(by: { $0.key < $1.key }) where f.hasPrefix(prefix) {
             out.append(FakeTar.Entry(path: (base.isEmpty ? "" : base + "/") + f.dropFirst(prefix.count), isDirectory: false, content: content, mode: 0o644, mtime: mtime))
+        }
+        for (l, target) in links.sorted(by: { $0.key < $1.key }) where l.hasPrefix(prefix) {
+            out.append(FakeTar.Entry(path: (base.isEmpty ? "" : base + "/") + l.dropFirst(prefix.count), isDirectory: false, content: [], mode: 0o777, mtime: mtime, linkName: target))
+        }
+        for (l, target) in links.sorted(by: { $0.key < $1.key }) where l.hasPrefix(prefix) {
+            out.append(FakeTar.Entry(path: (base.isEmpty ? "" : base + "/") + l.dropFirst(prefix.count), isDirectory: false, content: [], mode: 0o777, mtime: mtime, linkName: target))
         }
         return out
     }

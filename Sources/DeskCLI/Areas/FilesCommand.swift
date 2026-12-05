@@ -21,14 +21,15 @@ public struct FilesCommand: AsyncParsableCommand {
         @OptionGroup public var global: GlobalOptions
         @Argument(help: "Container name or id.") public var container: String
         @Argument(help: "Folder inside the container.") public var path = "/"
-        @Option(name: .long, help: "The machine.") public var machine = "default"
+        @Option(name: [.short, .long], help: "The machine.") public var machine = "default"
 
         public init() {}
 
         public func run() async throws {
             try await Output.run(global) {
-                let entries = try await CLIRuntime.make().archive.list(machine, container, path)
-                Output.print(entries, global) { FilesFormat.table(entries) }
+                let listing = try await CLIRuntime.make().archive.listing(machine, container, path)
+                Output.print(listing, global) { FilesFormat.table(listing.entries) + (listing.truncated ? "\n" + FilesFormat.truncatedListingNote : "") }
+                if listing.truncated && !global.json { FileHandle.standardError.write(Data((FilesFormat.truncatedListingNote + "\n").utf8)) }
             }
         }
     }
@@ -40,17 +41,21 @@ public struct FilesCommand: AsyncParsableCommand {
         @Argument(help: "Container name or id.") public var container: String
         @Argument(help: "File inside the container.") public var path: String
         @Option(name: .long, help: "Read at most this many bytes.") public var maxBytes = 1_048_576
-        @Option(name: .long, help: "The machine.") public var machine = "default"
+        @Option(name: [.short, .long], help: "The machine.") public var machine = "default"
 
         public init() {}
 
         public func run() async throws {
             try await Output.run(global) {
-                let data = try await CLIRuntime.make().archive.read(machine, container, path, maxBytes)
+                // One byte more than asked tells a file of exactly the limit from a longer one.
+                let read = try await CLIRuntime.make().archive.read(machine, container, path, maxBytes + 1)
+                let truncated = read.count > maxBytes
+                let data = truncated ? read.prefix(maxBytes) : read
                 if global.json {
-                    Output.print(FilesFormat.content(path: path, data: data, limit: maxBytes), global) { "" }
+                    Output.print(FilesFormat.content(path: path, data: Data(data), limit: maxBytes, truncated: truncated), global) { "" }
                 } else {
-                    FileHandle.standardOutput.write(data)
+                    FileHandle.standardOutput.write(Data(data))
+                    if truncated { FileHandle.standardError.write(Data("(truncated at \(maxBytes) bytes; use --max-bytes for more)\n".utf8)) }
                 }
             }
         }
@@ -68,9 +73,11 @@ struct FileContent: Codable, Equatable {
 }
 
 enum FilesFormat {
-    static func content(path: String, data: Data, limit: Int) -> FileContent {
+    static let truncatedListingNote = "(the list may be incomplete: the folder holds too much to scan)"
+
+    static func content(path: String, data: Data, limit: Int, truncated: Bool? = nil) -> FileContent {
         let text = String(data: data, encoding: .utf8)
-        return FileContent(path: path, bytes: data.count, truncated: data.count >= limit, text: text, base64: text == nil ? data.base64EncodedString() : nil)
+        return FileContent(path: path, bytes: data.count, truncated: truncated ?? (data.count >= limit), text: text, base64: text == nil ? data.base64EncodedString() : nil)
     }
 
     static func table(_ entries: [FileEntry]) -> String {

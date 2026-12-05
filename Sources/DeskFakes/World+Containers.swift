@@ -119,6 +119,16 @@ extension ContainersClient {
             stop: { try await world.act($0, $1, .stop) },
             restart: { try await world.act($0, $1, .restart) },
             kill: { try await world.act($0, $1, .kill) },
+            pause: { try await world.act($0, $1, .pause) },
+            unpause: { try await world.act($0, $1, .unpause) },
+            projectAction: { machine, project, action in
+                let members = try await world.listContainers(machine).filter { $0.composeProject == project }
+                return try await ComposeProjectPlan.run(action, project: project, members: members) { try await world.act(machine, $1, $0) }
+            },
+            removeProject: { machine, project, force in
+                let members = try await world.listContainers(machine).filter { $0.composeProject == project }
+                return try await ComposeProjectPlan.remove(project: project, members: members, force: force) { try await world.removeContainer(machine, $0, force: $1) }
+            },
             remove: { try await world.removeContainer($0, $1, force: $2) },
             logs: { machine, id, options in
                 world.stream { continuation in
@@ -218,13 +228,15 @@ extension ArchiveClient {
     ]
 
     public static func fake(_ world: World) -> Self {
-        ArchiveClient(
-            list: { machine, id, path in
-                _ = try await world.inspectContainer(machine, id)
-                let key = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
-                guard let entries = tree[key] else { throw DeskError(.invalidInput, "No folder \(path) in the container") }
-                return entries
-            },
+        @Sendable func entries(_ machine: String, _ id: String, _ path: String) async throws -> [FileEntry] {
+            _ = try await world.inspectContainer(machine, id)
+            let key = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+            guard let entries = tree[key] else { throw DeskError(.invalidInput, "No folder \(path) in the container") }
+            return entries
+        }
+        return ArchiveClient(
+            list: { try await entries($0, $1, $2) },
+            listing: { FileListing(entries: try await entries($0, $1, $2)) },
             read: { machine, id, path, maxBytes in
                 _ = try await world.inspectContainer(machine, id)
                 guard let text = files[path] else { throw DeskError(.invalidInput, "No file \(path) in the container") }

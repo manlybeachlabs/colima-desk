@@ -7,8 +7,8 @@ import Foundation
 public struct ContainersCommand: AsyncParsableCommand {
     public static let configuration = CommandConfiguration(
         commandName: "containers",
-        abstract: "Containers of a machine: list, inspect, start, stop, restart, remove, logs, exec.",
-        subcommands: [List.self, Inspect.self, Start.self, Stop.self, Restart.self, Remove.self, Logs.self, Exec.self],
+        abstract: "Containers of a machine: list, inspect, start, stop, restart, kill, pause, unpause, remove, logs, exec.",
+        subcommands: [List.self, Inspect.self, Start.self, Stop.self, Restart.self, Kill.self, Pause.self, Unpause.self, Remove.self, Logs.self, Exec.self],
         defaultSubcommand: List.self
     )
 
@@ -23,11 +23,12 @@ struct MachineOption: ParsableArguments {
     var machine = "default"
 }
 
-/// One line of a result.
-struct ActionResult: Codable {
-    var id: String
-    var name: String
-    var action: String
+/// What `ls` shows without `--all`: what `docker ps` shows (everything but created, exited and dead).
+func isListedByDefault(_ state: ContainerState) -> Bool {
+    switch state {
+    case .running, .restarting, .paused, .removing: true
+    case .created, .exited, .dead: false
+    }
 }
 
 @available(macOS 26, *)
@@ -45,8 +46,8 @@ extension ContainersCommand {
         public func run() async throws {
             try await Output.run(global) {
                 var rows = try await CLIRuntime.make().containers.list(machine.machine)
-                if !all && project == nil { rows = rows.filter { $0.state.isRunning } }
                 if let project { rows = rows.filter { $0.composeProject == project } }
+                if !all { rows = rows.filter { isListedByDefault($0.state) } }
                 Output.print(rows, global) {
                     Output.table(["ID", "NAME", "IMAGE", "STATE", "PROJECT", "PORTS"], rows.map {
                         [$0.shortID, $0.name, $0.image, $0.state.rawValue, $0.composeProject ?? "-", portsText($0.ports)]
@@ -90,7 +91,7 @@ extension ContainersCommand {
         @Option(help: "Act on every container of this Compose project.") var project: String?
         @Argument(help: "Container ids or names.") var containers: [String] = []
         public init() {}
-        public func run() async throws { try await act("start", global, machine.machine, project, containers) }
+        public func run() async throws { try await act(.start, global, machine.machine, project, containers) }
     }
 
     public struct Stop: AsyncParsableCommand {
@@ -100,7 +101,37 @@ extension ContainersCommand {
         @Option(help: "Act on every container of this Compose project.") var project: String?
         @Argument(help: "Container ids or names.") var containers: [String] = []
         public init() {}
-        public func run() async throws { try await act("stop", global, machine.machine, project, containers) }
+        public func run() async throws { try await act(.stop, global, machine.machine, project, containers) }
+    }
+
+    public struct Kill: AsyncParsableCommand {
+        public static let configuration = CommandConfiguration(commandName: "kill", abstract: "Kill running containers (SIGKILL).")
+        @OptionGroup var global: GlobalOptions
+        @OptionGroup var machine: MachineOption
+        @Option(help: "Act on every container of this Compose project.") var project: String?
+        @Argument(help: "Container ids or names.") var containers: [String] = []
+        public init() {}
+        public func run() async throws { try await act(.kill, global, machine.machine, project, containers) }
+    }
+
+    public struct Pause: AsyncParsableCommand {
+        public static let configuration = CommandConfiguration(commandName: "pause", abstract: "Pause containers.")
+        @OptionGroup var global: GlobalOptions
+        @OptionGroup var machine: MachineOption
+        @Option(help: "Act on every container of this Compose project.") var project: String?
+        @Argument(help: "Container ids or names.") var containers: [String] = []
+        public init() {}
+        public func run() async throws { try await act(.pause, global, machine.machine, project, containers) }
+    }
+
+    public struct Unpause: AsyncParsableCommand {
+        public static let configuration = CommandConfiguration(commandName: "unpause", abstract: "Unpause containers.")
+        @OptionGroup var global: GlobalOptions
+        @OptionGroup var machine: MachineOption
+        @Option(help: "Act on every container of this Compose project.") var project: String?
+        @Argument(help: "Container ids or names.") var containers: [String] = []
+        public init() {}
+        public func run() async throws { try await act(.unpause, global, machine.machine, project, containers) }
     }
 
     public struct Restart: AsyncParsableCommand {
@@ -110,7 +141,7 @@ extension ContainersCommand {
         @Option(help: "Act on every container of this Compose project.") var project: String?
         @Argument(help: "Container ids or names.") var containers: [String] = []
         public init() {}
-        public func run() async throws { try await act("restart", global, machine.machine, project, containers) }
+        public func run() async throws { try await act(.restart, global, machine.machine, project, containers) }
     }
 
     // MARK: rm
@@ -121,9 +152,10 @@ extension ContainersCommand {
         @OptionGroup var machine: MachineOption
         @Flag(name: .shortAndLong, help: "Remove running containers too.") var force = false
         @Option(help: "Act on every container of this Compose project.") var project: String?
+        @Flag(name: .shortAndLong, help: "Do not ask before removing a whole project.") var yes = false
         @Argument(help: "Container ids or names.") var containers: [String] = []
         public init() {}
-        public func run() async throws { try await act("remove", global, machine.machine, project, containers, force: force) }
+        public func run() async throws { try await act(nil, global, machine.machine, project, containers, force: force, confirmed: yes) }
     }
 
     // MARK: logs
@@ -135,13 +167,15 @@ extension ContainersCommand {
         @Flag(name: .shortAndLong, help: "Keep streaming new lines.") var follow = false
         @Option(help: "Lines from the end (a number, or all).") var tail = "all"
         @Flag(name: .shortAndLong, help: "Show the time of each line.") var timestamps = false
+        @Option(help: "Only lines since this time: a duration (90s, 10m, 2h, 1d) or a date (2026-12-05T10:00:00Z).") var since: String?
         @Argument(help: "Container id or name.") var container: String
         public init() {}
 
         public func run() async throws {
             try await Output.run(global) {
                 guard tail == "all" || Int(tail) != nil else { throw DeskError(.invalidInput, "--tail takes a number or all") }
-                let options = LogOptions(tail: Int(tail), follow: follow, timestamps: true)
+                let sinceDate = try since.map { try parseSince($0, now: Date()) }
+                let options = LogOptions(tail: Int(tail), follow: follow, since: sinceDate, timestamps: true)
                 let stream = CLIRuntime.make().containers.logs(machine.machine, container, options)
                 var collected: [LogLine] = []
                 for try await line in stream {
@@ -176,9 +210,11 @@ extension ContainersCommand {
             try await Output.run(global) {
                 let clients = CLIRuntime.make()
                 let session = try await clients.exec.container(machine.machine, container, command.isEmpty ? ["/bin/sh"] : command, TerminalSize())
+                // A terminal forwards what is typed. A pipe is forwarded on its own thread, and its end closes the command's input
+                // (Ctrl-D, as a terminal sends it), so `echo x | cdesk containers exec c -- cat` ends.
                 let forwarder = isatty(0) != 0 ? Task.detached {
                     while let data = Optional(FileHandle.standardInput.availableData), !data.isEmpty { try? await session.write([UInt8](data)) }
-                } : nil
+                } : pipeForwarder(session)
                 var output: [UInt8] = []
                 for try await bytes in session.output {
                     if global.json { output += bytes } else { FileHandle.standardOutput.write(Data(bytes)) }
@@ -195,7 +231,10 @@ extension ContainersCommand {
                     struct Result: Codable { var output: String; var exitCode: Int32? }
                     Output.print(Result(output: String(decoding: output, as: UTF8.self), exitCode: code), global) { "" }
                 }
-                if let code, code != 0 { throw ExitCode(code) }
+                guard let code else {
+                    throw DeskError(.commandFailed, "The command ended but Docker did not report its exit code", recovery: "Run it again, or check the container with cdesk containers inspect")
+                }
+                if code != 0 { throw ExitCode(code) }
             }
         }
     }
@@ -204,28 +243,124 @@ extension ContainersCommand {
 // MARK: Shared
 
 @available(macOS 26, *)
-private func act(_ action: String, _ global: GlobalOptions, _ machine: String, _ project: String?, _ ids: [String], force: Bool = false) async throws {
+private func act(_ action: ContainerAction?, _ global: GlobalOptions, _ machine: String, _ project: String?, _ ids: [String],
+                 force: Bool = false, confirmed: Bool = false) async throws {
     try await Output.run(global) {
         let client = CLIRuntime.make().containers
-        var targets: [(id: String, name: String)] = ids.map { ($0, $0) }
+        if action == nil, project != nil, !force, !confirmed, !confirmsProjectRemoval(project ?? "") {
+            throw DeskError(.invalidInput, "Removing a whole project needs a yes", recovery: "Add --yes to remove every container of the project (and --force for running ones)")
+        }
+        let results = try await ContainerOps.run(client, machine: machine, action: action, project: project, ids: ids, force: force)
+        Output.print(results, global) { ContainerOps.text(results) }
+        if results.contains(where: { $0.outcome == .failed }) { throw ExitCode.failure }
+    }
+}
+
+/// Asks on a terminal; without one the answer is no.
+private func confirmsProjectRemoval(_ project: String) -> Bool {
+    guard isatty(0) != 0 else { return false }
+    FileHandle.standardError.write(Data("Remove every container of project \(project)? [y/N] ".utf8))
+    return readLine()?.lowercased().hasPrefix("y") ?? false
+}
+
+/// The actions of `cdesk containers start|stop|restart|kill|pause|unpause|rm`, on ids or a Compose project, one result per container.
+enum ContainerOps {
+    static func run(_ client: ContainersClient, machine: String, action: ContainerAction?, project: String?, ids: [String], force: Bool) async throws -> [ProjectMemberResult] {
+        guard project != nil || !ids.isEmpty else { throw DeskError(.invalidInput, "Name a container or use --project") }
+        var results: [ProjectMemberResult] = []
         if let project {
-            let members = try await client.list(machine).filter { $0.composeProject == project }
-            guard !members.isEmpty else { throw DeskError(.containerNotFound, "No Compose project named \(project)", recovery: "Run cdesk containers ls --all to see the projects") }
-            // Stop-like actions take dependents first.
-            targets += (action == "start" || action == "restart" ? members : members.reversed()).map { ($0.id, $0.name) }
-        }
-        guard !targets.isEmpty else { throw DeskError(.invalidInput, "Name a container or use --project") }
-        var results: [ActionResult] = []
-        for target in targets {
-            switch action {
-            case "start": try await client.start(machine, target.id)
-            case "stop": try await client.stop(machine, target.id)
-            case "restart": try await client.restart(machine, target.id)
-            default: try await client.remove(machine, target.id, force)
+            if let action {
+                results += try await client.projectAction(machine, project, action)
+            } else {
+                results += try await client.removeProject(machine, project, force)
             }
-            results.append(ActionResult(id: target.id, name: target.name, action: action))
         }
-        Output.print(results, global) { results.map { "\(action == "remove" ? "removed" : action + (action == "stop" ? "ped" : "ed")) \($0.name)" }.joined(separator: "\n") }
+        for id in ids {
+            let name = action?.rawValue ?? "remove"
+            do {
+                switch action {
+                case .start: try await client.start(machine, id)
+                case .stop: try await client.stop(machine, id)
+                case .restart: try await client.restart(machine, id)
+                case .kill: try await client.kill(machine, id)
+                case .pause: try await client.pause(machine, id)
+                case .unpause: try await client.unpause(machine, id)
+                case nil: try await client.remove(machine, id, force)
+                }
+                results.append(ProjectMemberResult(id: id, name: id, action: name, outcome: .done))
+            } catch {
+                results.append(ProjectMemberResult(id: id, name: id, action: name, outcome: .failed, error: DeskError.wrap(error)))
+            }
+        }
+        // A single container that fails is the command's error (message and hint), as before; several are reported one by one.
+        if project == nil, results.count == 1, let failure = results[0].error { throw failure }
+        return results
+    }
+
+    static func text(_ results: [ProjectMemberResult]) -> String {
+        results.map { result in
+            switch result.outcome {
+            case .done:
+                return "\(past(result.performed ?? result.action)) \(result.name)"
+            case .skipped:
+                return "skipped \(result.name) (already \(state(result.action)))"
+            case .failed:
+                return "failed \(result.name): \(result.error?.message ?? "unknown error")" + (result.error?.recovery.map { " (\($0))" } ?? "")
+            }
+        }.joined(separator: "\n")
+    }
+
+    static func past(_ action: String) -> String {
+        switch action {
+        case "remove": "removed"
+        case "stop": "stopped"
+        case "unpause": "unpaused"
+        case "pause": "paused"
+        default: action + "ed"
+        }
+    }
+
+    static func state(_ action: String) -> String {
+        switch action {
+        case "start": "running"
+        case "stop", "kill": "stopped"
+        case "pause": "paused"
+        case "unpause": "not paused"
+        default: "done"
+        }
+    }
+}
+
+/// `--since`: a duration back from now (`90s`, `10m`, `2h`, `1d`) or an ISO 8601 date.
+func parseSince(_ text: String, now: Date) throws -> Date {
+    let trimmed = text.trimmingCharacters(in: .whitespaces)
+    if let unit = trimmed.last, let amount = Double(trimmed.dropLast()), amount >= 0 {
+        let seconds: Double? = switch unit { case "s": 1; case "m": 60; case "h": 3_600; case "d": 86_400; default: nil }
+        if let seconds { return now.addingTimeInterval(-amount * seconds) }
+    }
+    let formatter = ISO8601DateFormatter()
+    if let date = formatter.date(from: trimmed) { return date }
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let date = formatter.date(from: trimmed) { return date }
+    throw DeskError(.invalidInput, "--since does not understand \(text)", recovery: "Use a duration like 10m or 2h, or a date like 2026-12-05T10:00:00Z")
+}
+
+/// Copies a piped stdin into the session on a thread of its own (a blocking read must not sit in the async pool) and sends Ctrl-D at the end.
+private func pipeForwarder(_ session: any TerminalSession) -> Task<Void, Never>? {
+    guard isatty(0) == 0 else { return nil }
+    return Task.detached {
+        let (stream, continuation) = AsyncStream<Data>.makeStream()
+        let reader = Thread {
+            while true {
+                let data = FileHandle.standardInput.availableData
+                if data.isEmpty { break }
+                continuation.yield(data)
+            }
+            continuation.finish()
+        }
+        reader.start()
+        for await data in stream { try? await session.write([UInt8](data)) }
+        try? await session.write([4])
     }
 }
 

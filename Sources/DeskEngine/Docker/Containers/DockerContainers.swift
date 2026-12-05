@@ -22,7 +22,9 @@ public struct DockerContainers: Sendable {
     }
 
     public func inspect(_ id: String) async throws -> ContainerDetails {
-        try await engine.getJSON(DockerAPI.ContainerInspect.self, "/containers/\(DockerEngine.escape(id))/json").domain
+        try await DockerErrors.map(.containerAction(id)) {
+            try await engine.getJSON(DockerAPI.ContainerInspect.self, "/containers/\(DockerEngine.escape(id))/json").domain
+        }
     }
 
     // MARK: Actions
@@ -31,40 +33,14 @@ public struct DockerContainers: Sendable {
         // 304: already in that state.
         // Stop and restart wait for the container's own stop timeout (10 s by default, more when it is set higher).
         let slow = action == .stop || action == .restart
-        _ = try await engine.send("POST", "/containers/\(DockerEngine.escape(id))/\(action.rawValue)", allowed: [200, 204, 304], timeout: slow ? Self.slowActionTimeout : nil)
+        _ = try await DockerErrors.map(.containerAction(id)) { try await engine.send("POST", "/containers/\(DockerEngine.escape(id))/\(action.rawValue)", allowed: [200, 204, 304], timeout: slow ? Self.slowActionTimeout : nil) }
     }
 
     /// Without `force` the engine refuses (409) to remove a running container.
     public func remove(_ id: String, force: Bool) async throws {
-        _ = try await engine.send("DELETE", "/containers/\(DockerEngine.escape(id))?force=\(force ? 1 : 0)", allowed: [200, 204], timeout: Self.slowActionTimeout)
-    }
-
-    // MARK: Compose projects
-
-    /// Runs an action on every container of a Compose project. Stop-like actions run in reverse list order so dependents go first.
-    /// Containers that already are in the target state are skipped. Returns the number of containers touched.
-    @discardableResult
-    public func perform(_ action: ContainerAction, project: String) async throws -> Int {
-        let members = try await containers().filter { $0.composeProject == project }
-        guard !members.isEmpty else { throw DeskError(.containerNotFound, "No Compose project named \(project)") }
-        let wanted: [Container]
-        switch action {
-        case .start: wanted = members.filter { !$0.state.isRunning }
-        case .stop, .kill, .pause: wanted = members.filter { $0.state.isRunning }.reversed()
-        case .unpause: wanted = members.filter { $0.state == .paused }
-        case .restart: wanted = members
+        _ = try await DockerErrors.map(.containerAction(id)) {
+            try await engine.send("DELETE", "/containers/\(DockerEngine.escape(id))?force=\(force ? 1 : 0)", allowed: [200, 204], timeout: Self.slowActionTimeout)
         }
-        for container in wanted { try await perform(action, on: container.id) }
-        return wanted.count
-    }
-
-    /// Removes every container of a Compose project.
-    @discardableResult
-    public func remove(project: String, force: Bool) async throws -> Int {
-        let members = try await containers().filter { $0.composeProject == project }
-        guard !members.isEmpty else { throw DeskError(.containerNotFound, "No Compose project named \(project)") }
-        for container in members.reversed() { try await remove(container.id, force: force) }
-        return members.count
     }
 
     // MARK: Streams
@@ -151,7 +127,9 @@ public struct DockerContainers: Sendable {
             let ConsoleSize: [Int]
         }
         let consoleSize = [max(size.rows, 1), max(size.columns, 1)]
-        let create = try await engine.postJSON("/containers/\(DockerEngine.escape(id))/exec", body: CreateBody(Cmd: command, ConsoleSize: consoleSize), allowed: [201])
+        let create = try await DockerErrors.map(.containerAction(id)) {
+            try await engine.postJSON("/containers/\(DockerEngine.escape(id))/exec", body: CreateBody(Cmd: command, ConsoleSize: consoleSize), allowed: [201])
+        }
         let execID = try DockerJSON.decode(DockerAPI.ExecCreated.self, from: create.body, endpoint: "exec create").id
         let startBody = try JSONEncoder().encode(StartBody(ConsoleSize: consoleSize))
         let hijacked = try await engine.http.upgrade(HTTPRequest(

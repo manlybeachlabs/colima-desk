@@ -197,7 +197,7 @@ actor TickBoard {
 
 /// Docker errors in the words of this feature.
 enum DockerErrors {
-    enum Subject { case container(String), path(String, in: String) }
+    enum Subject { case container(String), path(String, in: String), containerAction(String) }
 
     static func map<T>(_ subject: Subject, _ body: () async throws -> T) async throws -> T {
         do { return try await body() } catch let error as DeskError { throw translate(error, subject) }
@@ -206,6 +206,16 @@ enum DockerErrors {
     static func translate(_ error: DeskError, _ subject: Subject) -> DeskError {
         let lower = error.message.lowercased()
         switch (error.code, subject) {
+        case (.containerNotFound, .containerAction(let id)):
+            return DeskError(.containerNotFound, error.message.isEmpty ? "No container named or numbered \(id)" : error.message,
+                             recovery: "List the containers to see their names")
+        case (.inUse, .containerAction):
+            var translated = error
+            if lower.contains("paused") { translated.recovery = "Unpause the container first" }
+            else if lower.contains("not running") { translated.recovery = "Start the container first" }
+            else if lower.contains("running") { translated.recovery = "Stop the container first, or force the removal" }
+            else { translated.recovery = "Check the state of the container, then try again" }
+            return translated
         case (.containerNotFound, .container(let id)):
             return DeskError(.containerNotFound, "No container named or numbered \(id)", recovery: "List the containers to see their names")
         case (.containerNotFound, .path(let path, let id)):

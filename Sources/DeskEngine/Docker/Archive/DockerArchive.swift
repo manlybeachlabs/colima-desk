@@ -15,43 +15,75 @@ public enum DockerArchive {
     // MARK: List
 
     public static func list(_ id: String, path rawPath: String, over transport: any DockerRequesting) async throws -> [FileEntry] {
-        let path = normalize(rawPath)
-        let body = try await get(id, path, transport)
+        try await listing(id, path: rawPath, over: transport).entries
+    }
 
+    /// The direct children of a folder. `truncated` is true when the scan stopped at `maxScanned` entries or `timeLimit`
+    /// before the end of the tar (the tar is depth first, so later direct children may be missing).
+    /// A path that is a symbolic link is followed (the engine archives the link itself unless the path ends in `/.`).
+    public static func listing(_ id: String, path rawPath: String, over transport: any DockerRequesting,
+                               maxScanned: Int = maxScannedEntries, timeLimit: Duration = .seconds(20)) async throws -> FileListing {
+        let path = normalize(rawPath)
+        var requestPath = path
+        var followed = false
+        while true {
+            let result = try await scan(id, path: path, request: requestPath, over: transport, maxScanned: maxScanned, timeLimit: timeLimit)
+            if result.rootKind == .symlink, !followed {
+                // The engine gave the link, not its folder: ask again for what it points to.
+                followed = true
+                requestPath = path == "/" ? "/." : path + "/."
+                continue
+            }
+            return result.listing
+        }
+    }
+
+    private struct Scan {
+        var rootKind: TarEntry.Kind?
+        var listing: FileListing
+    }
+
+    private static func scan(_ id: String, path: String, request: String, over transport: any DockerRequesting,
+                             maxScanned: Int, timeLimit: Duration) async throws -> Scan {
+        let body = try await get(id, request, transport)
+        let started = ContinuousClock.now
         var reader = TarReader()
         var root: String?
-        var rootKind: TarEntry.Kind?
+        var rootEntry: TarEntry?
         var result: [FileEntry] = []
-        var current: TarEntry?
         var scanned = 0
+        var truncated = false
         outer: for try await piece in body {
             for event in reader.feed(piece) {
                 switch event {
                 case .entry(let entry):
                     scanned += 1
-                    current = entry
                     if root == nil {
                         root = trim(entry.name)
-                        rootKind = entry.kind
+                        rootEntry = entry
                         continue
                     }
-                    if rootKind != .directory { continue }
+                    if rootEntry?.kind != .directory { continue }
                     guard let relative = relativeName(entry.name, root: root ?? ""), !relative.isEmpty, !relative.contains("/") else { continue }
                     result.append(fileEntry(entry, name: relative, parent: path))
                 case .data, .endEntry:
                     break
                 }
             }
-            if scanned >= maxScannedEntries || reader.isFinished { break outer }
+            if reader.isFinished { break outer }
+            if scanned >= maxScanned || ContinuousClock.now - started > timeLimit {
+                truncated = true
+                break outer
+            }
         }
-        _ = current
-        guard let rootKind else { throw DeskError(.invalidInput, "\(path) was not found in the container", recovery: "Check the path") }
-        if rootKind != .directory {
-            // A single file: show it as its own entry, like `ls file`.
+        guard let rootEntry else { throw DeskError(.invalidInput, "\(path) was not found in the container", recovery: "Check the path") }
+        if rootEntry.kind == .symlink { return Scan(rootKind: .symlink, listing: FileListing(entries: [], truncated: false)) }
+        if rootEntry.kind != .directory {
+            // A single file: show it as its own entry, like `ls file`, with its own size, mode and time.
             let name = trim(root ?? "").split(separator: "/").last.map(String.init) ?? path
-            return [FileEntry(path: path, name: name, kind: .file, size: 0, mode: "-rw-r--r--")]
+            return Scan(rootKind: rootEntry.kind, listing: FileListing(entries: [fileEntry(rootEntry, name: name, parent: (path as NSString).deletingLastPathComponent, path: path)], truncated: false))
         }
-        return sort(result)
+        return Scan(rootKind: .directory, listing: FileListing(entries: sort(result), truncated: truncated))
     }
 
     /// Folders first, then names in order.
@@ -178,7 +210,7 @@ public enum DockerArchive {
         return String(name.dropFirst(root.count + 1))
     }
 
-    static func fileEntry(_ entry: TarEntry, name: String, parent: String) -> FileEntry {
+    static func fileEntry(_ entry: TarEntry, name: String, parent: String, path fixedPath: String? = nil) -> FileEntry {
         let kind: FileEntry.Kind
         switch entry.kind {
         case .directory: kind = .directory
@@ -187,7 +219,7 @@ public enum DockerArchive {
         case .other: kind = .other
         }
         return FileEntry(
-            path: parent == "/" ? "/" + name : parent + "/" + name, name: name, kind: kind, size: entry.kind == .directory ? 0 : entry.size,
+            path: fixedPath ?? (parent == "/" ? "/" + name : parent + "/" + name), name: name, kind: kind, size: entry.kind == .directory ? 0 : entry.size,
             modified: entry.modified, mode: modeString(entry.mode, kind: kind), linkTarget: entry.kind == .symlink ? entry.linkName : nil
         )
     }
@@ -210,6 +242,7 @@ public struct DockerArchiveAdapter: Sendable {
     public init(transport: any DockerRequesting) { self.transport = transport }
 
     public func listDirectory(_ id: String, path: String) async throws -> [FileEntry] { try await DockerArchive.list(id, path: path, over: transport) }
+    public func listing(_ id: String, path: String) async throws -> FileListing { try await DockerArchive.listing(id, path: path, over: transport) }
     public func readFile(_ id: String, path: String, maxBytes: Int) async throws -> Data { try await DockerArchive.read(id, path: path, maxBytes: maxBytes, over: transport) }
     public func streamFile(_ id: String, path: String) -> AsyncThrowingStream<Data, any Error> { DockerArchive.stream(id, path: path, over: transport) }
 }

@@ -45,6 +45,8 @@ public protocol DockerPort: Sendable {
     func exec(_ id: String, command: [String], size: TerminalSize) async throws -> any TerminalSession
     func stats(_ id: String) -> AsyncThrowingStream<ContainerStats, any Error>
     func listDirectory(_ id: String, path: String) async throws -> [FileEntry]
+    /// Like `listDirectory`, and says when the scan stopped early.
+    func listing(_ id: String, path: String) async throws -> FileListing
     func readFile(_ id: String, path: String, maxBytes: Int) async throws -> Data
     func images() async throws -> [ContainerImage]
     func pull(_ reference: String) -> AsyncThrowingStream<PullProgress, any Error>
@@ -85,4 +87,8 @@ public protocol SystemPort: Sendable {
     func saveSettings(_ settings: DeskSettings) async throws
     func launchAtLogin() async throws -> Bool
     func setLaunchAtLogin(_ on: Bool) async throws
+}
+
+extension DockerPort {
+    public func listing(_ id: String, path: String) async throws -> FileListing { FileListing(entries: try await listDirectory(id, path: path)) }
 }

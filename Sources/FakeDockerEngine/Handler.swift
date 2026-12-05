@@ -112,6 +112,8 @@ public final class FakeDockerHandler: @unchecked Sendable {
         case ("POST", "start"): reply304(world.start(ref), conn)
         case ("POST", "stop"): reply304(world.stop(ref), conn)
         case ("POST", "restart"): reply(world.restart(ref), conn)
+        case ("POST", "pause"): reply(world.pause(ref), conn)
+        case ("POST", "unpause"): reply(world.unpause(ref), conn)
         case ("POST", "kill"): reply(world.kill(ref, signal: req.query["signal"] ?? "SIGKILL"), conn)
         case ("GET", "logs"): logs(c, req, conn); return false
         case ("GET", "stats"): stats(c, req, conn); return false
@@ -219,14 +221,19 @@ public final class FakeDockerHandler: @unchecked Sendable {
 
     func archive(_ c: FakeContainer, method: String, req: FakeHTTPRequest, conn: FakeConnection) {
         let p = req.query["path"] ?? "/"
-        let norm = FakeTree.normalize(p)
+        var norm = FakeTree.normalize(p)
+        // As the engine: a symbolic link is archived as the link itself, unless the path ends in `/.` (or `/`), which follows it.
+        let followsLink = p.hasSuffix("/.") || (p.hasSuffix("/") && p.count > 1)
+        let linkTarget = FakeTree.links[norm] ?? ""
+        if followsLink, let resolved = FakeTree.resolve(link: norm) { norm = resolved }
         guard let entries = FakeTree.entries(path: norm, container: c) else {
             conn.respondError(404, "Could not find the file \(p) in container \(c.id)")
             return
         }
         let isDir = FakeTree.directories.contains(norm)
-        let size = isDir ? 4096 : entries[0].content.count
-        let stat: [String: Any] = ["name": norm == "/" ? "/" : String(norm.split(separator: "/").last!), "size": size, "mode": isDir ? 2147484141 : 420, "mtime": FakeUtil.iso(c.created).replacingOccurrences(of: ".000000000Z", with: "Z"), "linkTarget": ""]
+        let isLink = !followsLink && !linkTarget.isEmpty
+        let size = isDir ? 4096 : isLink ? linkTarget.count : entries[0].content.count
+        let stat: [String: Any] = ["name": norm == "/" ? "/" : String(norm.split(separator: "/").last!), "size": size, "mode": isLink ? 134218239 : isDir ? 2147484141 : 420, "mtime": FakeUtil.iso(c.created).replacingOccurrences(of: ".000000000Z", with: "Z"), "linkTarget": isLink ? linkTarget : ""]
         let statHeader = FakeJSON.data(stat).base64EncodedString()
         switch method {
         case "HEAD":

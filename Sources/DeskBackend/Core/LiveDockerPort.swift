@@ -48,6 +48,7 @@ public struct LiveDockerPort: DockerPort {
     // Stats and files: DockerStats, DockerArchive (ENG-T4a).
     public func stats(_ id: String) -> AsyncThrowingStream<ContainerStats, any Error> { statsAdapter.stats(id) }
     public func listDirectory(_ id: String, path: String) async throws -> [FileEntry] { try await archiveAdapter.listDirectory(id, path: path) }
+    public func listing(_ id: String, path: String) async throws -> FileListing { try await archiveAdapter.listing(id, path: path) }
     public func readFile(_ id: String, path: String, maxBytes: Int) async throws -> Data {
         try await archiveAdapter.readFile(id, path: path, maxBytes: maxBytes)
     }

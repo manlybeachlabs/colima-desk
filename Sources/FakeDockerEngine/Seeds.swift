@@ -17,6 +17,8 @@ extension FakeWorld {
         var restarts = 0
         /// Seconds since the container was created.
         var age: Double = 3_600
+        /// Services of the project that must start first (`com.docker.compose.depends_on`).
+        var dependsOn: [String] = []
     }
 
     private static func port(_ host: Int, _ container: Int, ip: String = "0.0.0.0") -> FakePort {
@@ -28,20 +30,21 @@ extension FakeWorld {
     /// busy-20: Compose `shop` (6), `blog` (4), `metrics` (4) and six loose containers, in the order of `DeskFakes`.
     private static var busySpecs: [Spec] {
         func compose(_ project: String, _ service: String, _ image: String, _ state: String, ports: [FakePort] = [], health: String? = nil, restarts: Int = 0,
-                     volume: (String, String)? = nil, age: Double = 86_400) -> Spec {
+                     volume: (String, String)? = nil, age: Double = 86_400, after: [String] = []) -> Spec {
             Spec(name: "\(project)-\(service)-1", image: image, project: project, service: service, state: state, ports: ports,
-                 volume: volume.map { (name: $0.0, destination: $0.1) }, health: health, restarts: restarts, age: age)
+                 volume: volume.map { (name: $0.0, destination: $0.1) }, health: health, restarts: restarts, age: age, dependsOn: after)
         }
         func loose(_ name: String, _ image: String, _ state: String, ports: [FakePort] = [], tty: Bool = false, age: Double = 3_600) -> Spec {
             Spec(name: name, image: image, state: state, ports: ports, tty: tty, age: age)
         }
         return [
-            compose("shop", "web", "nginx:1.27", "running", ports: [port(8080, 80)]),
-            compose("shop", "api", "node:22-alpine", "running", ports: [port(3000, 3000)]),
-            compose("shop", "db", "postgres:16", "running", health: "healthy", volume: ("shop_db-data", "/var/lib/postgresql/data")),
-            compose("shop", "redis", "redis:7", "running", volume: ("shop_redis-data", "/data")),
-            compose("shop", "worker", "python:3.12-slim", "running", restarts: 2),
-            compose("shop", "migrate", "node:22-alpine", "exited"),
+            // Compose creates dependencies first (db, redis, migrate, worker, api, web), so the engine lists web first and db last.
+            compose("shop", "web", "nginx:1.27", "running", ports: [port(8080, 80)], age: 86_395, after: ["api"]),
+            compose("shop", "api", "node:22-alpine", "running", ports: [port(3000, 3000)], age: 86_396, after: ["db", "redis"]),
+            compose("shop", "db", "postgres:16", "running", health: "healthy", volume: ("shop_db-data", "/var/lib/postgresql/data"), age: 86_400),
+            compose("shop", "redis", "redis:7", "running", volume: ("shop_redis-data", "/data"), age: 86_399),
+            compose("shop", "worker", "python:3.12-slim", "running", restarts: 2, age: 86_397, after: ["redis"]),
+            compose("shop", "migrate", "node:22-alpine", "exited", age: 86_398, after: ["db"]),
             compose("blog", "wordpress", "wordpress:6", "running", ports: [port(8081, 80)], volume: ("blog_wp-content", "/var/www/html/wp-content"), age: 172_800),
             compose("blog", "mysql", "mysql:8.4", "running", health: "healthy", volume: ("blog_mysql-data", "/var/lib/mysql"), age: 172_800),
             compose("blog", "proxy", "nginx:1.27", "running", ports: [port(8443, 443)], age: 172_800),
@@ -173,6 +176,7 @@ extension FakeWorld {
                 "com.docker.compose.container-number": "1", "com.docker.compose.oneoff": "False",
                 "com.docker.compose.version": "2.29.7", "com.docker.compose.config-hash": String(FakeUtil.hash("cfg-" + s.name).prefix(64)),
                 "com.docker.compose.project.working_dir": "/srv/\(p)",
+                "com.docker.compose.depends_on": s.dependsOn.map { "\($0):service_started:false" }.joined(separator: ","),
                 "com.docker.compose.project.config_files": "/srv/\(p)/compose.yaml",
             ]
         }

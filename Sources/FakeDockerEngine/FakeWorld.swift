@@ -105,6 +105,8 @@ public final class FakeWorld: @unchecked Sendable {
         locked {
             guard let i = containerIndex(ref) else { return .fail(404, "No such container: \(ref)") }
             if containers[i].state == "running" { return .ok(false) }
+            // As dockerd: a paused container is not started, it is unpaused.
+            if containers[i].state == "paused" { return .fail(409, "cannot start a paused container, try unpause instead") }
             containers[i].state = "running"
             containers[i].startedAt = now()
             containers[i].exitCode = 0
@@ -132,6 +134,27 @@ public final class FakeWorld: @unchecked Sendable {
             if containers[i].state != "running" && containers[i].state != "paused" { return .ok(false) }
             finish(i, exitCode: 0, signalName: "15")
             emit("container", "stop", id: containers[i].id, from: containers[i].image, attributes: containerAttributes(containers[i]))
+            return .ok(true)
+        }
+    }
+
+    public func pause(_ ref: String) -> FakeResult<Bool> {
+        locked {
+            guard let i = containerIndex(ref) else { return .fail(404, "No such container: \(ref)") }
+            if containers[i].state == "paused" { return .fail(409, "Container \(containers[i].id) is already paused") }
+            guard containers[i].state == "running" else { return .fail(409, "Container \(containers[i].id) is not running") }
+            containers[i].state = "paused"
+            emit("container", "pause", id: containers[i].id, from: containers[i].image, attributes: containerAttributes(containers[i]))
+            return .ok(true)
+        }
+    }
+
+    public func unpause(_ ref: String) -> FakeResult<Bool> {
+        locked {
+            guard let i = containerIndex(ref) else { return .fail(404, "No such container: \(ref)") }
+            guard containers[i].state == "paused" else { return .fail(409, "Container \(containers[i].id) is not paused") }
+            containers[i].state = "running"
+            emit("container", "unpause", id: containers[i].id, from: containers[i].image, attributes: containerAttributes(containers[i]))
             return .ok(true)
         }
     }
@@ -255,6 +278,13 @@ public final class FakeWorld: @unchecked Sendable {
 
     func statsJSON(_ c: FakeContainer, tick: Int) -> [String: Any] {
         let running = c.state == "running"
+        // The engine answers a container that is not running with zeros and no counters: no limit, no block I/O, no network.
+        if !running && c.state != "paused" {
+            return ["read": "0001-01-01T00:00:00Z", "preread": "0001-01-01T00:00:00Z", "name": "/" + c.name, "id": c.id,
+                    "num_procs": 0, "pids_stats": [String: Any](), "cpu_stats": ["cpu_usage": ["total_usage": 0], "throttling_data": [String: Any]()],
+                    "precpu_stats": ["cpu_usage": ["total_usage": 0], "throttling_data": [String: Any]()],
+                    "memory_stats": [String: Any](), "blkio_stats": ["io_service_bytes_recursive": NSNull()], "storage_stats": [String: Any]()]
+        }
         let t = Int64(tick)
         let cpuTotal = running ? 1_000_000_000 + Int64(c.cpuSeed) * 5_000_000 * t : 0
         let sys: Int64 = 40_000_000_000_000 + t * Int64(machine.cpus) * 1_000_000_000
