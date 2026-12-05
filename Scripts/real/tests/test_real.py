@@ -40,7 +40,7 @@ class Base(unittest.TestCase):
 
     def env(self, **extra):
         env = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.owner), "DESK_REAL_OWNER_HOME": str(self.owner), "DESK_REAL_NO_BREW": "1",
-               "DESK_REAL_WAIT": "0", "STUB_LOG": str(self.log)}
+               "DESK_REAL_WAIT": "0", "STUB_LOG": str(self.log), "DESK_REAL_NO_SHARED_CACHE": "1"}
         env.update(extra)
         return env
 
@@ -226,6 +226,19 @@ class Calls(Base):
 class Down(Base):
     def up(self):
         self.assertEqual(self.script("env.sh", self.id).returncode, 0)
+
+    def test_the_shared_image_cache_is_a_link_that_down_does_not_follow(self):
+        done = self.script("env.sh", self.id, "busy-20", DESK_REAL_NO_SHARED_CACHE="")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        link = self.home / "home/Library/Caches/colima"
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(os.readlink(link), "/tmp/dk-real-cache/colima")
+        marker = pathlib.Path("/tmp/dk-real-cache/colima/.realtest-" + self.id)
+        marker.touch()
+        self.addCleanup(lambda: marker.unlink(missing_ok=True))
+        down = self.script("down.sh", self.id)
+        self.assertEqual(down.returncode, 0, down.stderr)
+        self.assertTrue(marker.exists())   # rm of the home never follows the link into the cache
 
     def test_idempotent_without_a_home(self):
         self.assertEqual(self.script("down.sh", self.id).returncode, 0)

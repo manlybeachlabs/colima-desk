@@ -4,6 +4,11 @@
 # Owner's state (recorded by env.sh): ~/.docker/config.json currentContext and the mtime of ~/.kube/config.
 set -uo pipefail
 id="${1:-}"
+if [[ "$id" == --cache ]]; then   # the shared VM image cache of env.sh, after the last run (refuses while a private home is left)
+  if compgen -G "/tmp/dk-real-[a-z0-9]*" > /dev/null && ls -d /tmp/dk-real-* | grep -qv '^/tmp/dk-real-cache$'; then echo "kept /tmp/dk-real-cache: a private home is left" >&2; exit 1; fi
+  [[ -L /tmp/dk-real-cache ]] && { echo "REFUSED: /tmp/dk-real-cache is a symbolic link" >&2; exit 1; }
+  rm -rf /tmp/dk-real-cache; echo "removed /tmp/dk-real-cache"; exit 0
+fi
 if [[ ! "$id" =~ ^[a-z0-9]{1,10}$ ]]; then echo "usage: down.sh <id>" >&2; exit 2; fi
 home="${DESK_REAL_HOME:-/tmp/dk-real-$id}"
 case "$home" in /tmp/dk-real-?*) ;; *) echo "REFUSED: home $home is not under /tmp/dk-real-" >&2; exit 1 ;; esac

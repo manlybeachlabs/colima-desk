@@ -45,6 +45,11 @@ _real_main() {
   done
   mkdir -p "$home/colima/_lima" "$home/docker" "$home/kube" "$home/home" || { _real_refuse "cannot create $home"; return 1; }
   chmod 700 "$home"
+  # Colima keeps the downloaded VM image in $HOME/Library/Caches/colima: one cache for every private home of this Mac (a first start downloads ~320 MB).
+  # It holds only Colima's public disk images; `Scripts/real/down.sh --cache` removes it after the last run.
+  if [[ -z "${DESK_REAL_NO_SHARED_CACHE:-}" && ! -e "$home/home/Library/Caches/colima" ]]; then
+    mkdir -p /tmp/dk-real-cache/colima "$home/home/Library/Caches" && ln -s /tmp/dk-real-cache/colima "$home/home/Library/Caches/colima"
+  fi
   [[ -f "$home/docker/config.json" ]] || printf '{\n  "auths": {}\n}\n' > "$home/docker/config.json"   # no credsStore, no credential helper
   local ctx kubem
   ctx="$(sed -n 's/.*"currentContext"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$owner/.docker/config.json" 2>/dev/null | head -1)"
