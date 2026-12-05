@@ -1,6 +1,5 @@
 import ArgumentParser
 import DeskKit
-import Dependencies
 import Foundation
 
 /// `cdesk machines`: Colima machines: list, status, start, stop, restart, create, edit, delete, ssh.
