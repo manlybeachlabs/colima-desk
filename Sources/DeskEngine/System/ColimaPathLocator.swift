@@ -2,7 +2,7 @@
 import Foundation
 
 /// Finds the `colima` executable: the path the person chose in Settings, `COLIMA_PATH`, the folders of PATH, then Homebrew's.
-public struct ExecutableLocator: Sendable {
+public struct ColimaPathLocator: Sendable {
     public var environment: HostEnvironment
     public var isExecutable: @Sendable (String) -> Bool
 

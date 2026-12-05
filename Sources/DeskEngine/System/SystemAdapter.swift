@@ -10,16 +10,16 @@ public struct SystemAdapter: SystemPort {
     private let environment: HostEnvironment
     private let settings: SettingsStore
     private let loginItem: any LoginItemControlling
-    private let locator: ExecutableLocator
+    private let locator: ColimaPathLocator
     private let probe: HostProbe
 
     public init(environment: HostEnvironment = .current, settingsSuite: String = SettingsStore.suiteName,
-                loginItem: any LoginItemControlling = SMAppServiceLoginItem(), locator: ExecutableLocator? = nil,
+                loginItem: any LoginItemControlling = SMAppServiceLoginItem(), locator: ColimaPathLocator? = nil,
                 probe: @escaping HostProbe = SystemAdapter.liveProbe) {
         self.environment = environment
         self.settings = SettingsStore(suiteName: settingsSuite)
         self.loginItem = loginItem
-        self.locator = locator ?? ExecutableLocator(environment: environment)
+        self.locator = locator ?? ColimaPathLocator(environment: environment)
         self.probe = probe
     }
 

@@ -55,8 +55,8 @@ import Testing
 
     @Test func context_settings_engine_S17_colimaPathOrder() async throws {
         let home = PrivateHome(); defer { home.remove() }
-        func locator(existing: Set<String>, extra: [String: String] = [:]) -> ExecutableLocator {
-            ExecutableLocator(environment: HostEnvironment(variables: ["PATH": "/a:/b"].merging(extra) { $1 }, home: home.root), isExecutable: { existing.contains($0) })
+        func locator(existing: Set<String>, extra: [String: String] = [:]) -> ColimaPathLocator {
+            ColimaPathLocator(environment: HostEnvironment(variables: ["PATH": "/a:/b"].merging(extra) { $1 }, home: home.root), isExecutable: { existing.contains($0) })
         }
         let all: Set<String> = ["/chosen/colima", "/env/colima", "/a/colima", "/b/colima", "/opt/homebrew/bin/colima", "/usr/local/bin/colima"]
         #expect(locator(existing: all, extra: ["COLIMA_PATH": "/env/colima"]).findColima(chosen: "/chosen/colima") == "/chosen/colima")

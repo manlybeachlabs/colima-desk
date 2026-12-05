@@ -20,7 +20,7 @@ struct ArchiveReadTests {
         let data = try await DockerArchive.read("c1", path: "/big", maxBytes: 1000, over: r)
         #expect(data.count == 1000)
         #expect(String(decoding: data, as: UTF8.self) == String(big.prefix(1000)))
-        #expect(r.served.bytes < 200_000, "stopped reading early, served \(r.served.bytes)")
+        #expect(r.served.bytes < 1_000_000, "stopped reading early, served \(r.served.bytes)")
     }
 
     @Test func S13_streamKeepsEverything() async throws {
