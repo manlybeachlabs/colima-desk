@@ -178,8 +178,11 @@ class Driver:
         except Exception:  # the message must not fail
             return ""
         ids = sorted({n["id"] for n in nodes if n.get("id", "").startswith(prefix)})
-        toasts = [n.get("value") or n.get("title") or n.get("desc") for n in nodes if n.get("id", "").startswith("toast")]
-        return f"; on screen: {', '.join(ids)[:300] or '(none with ' + prefix + ')'}" + (f"; toast: {str(toasts[0])[:160]!r}" if toasts else "")
+        said = {n["id"]: n.get("value") or n.get("title") or n.get("desc") for n in nodes
+                if any(word in n.get("id", "") for word in ("toast", "state", "error", "progress"))
+                and (n.get("value") or n.get("title") or n.get("desc"))}
+        words = "; ".join(f"{key}={str(text)[:120]!r}" for key, text in sorted(said.items()))
+        return f"; on screen: {', '.join(ids)[:600] or '(none with ' + prefix + ')'}" + (f"; says: {words[:600]}" if words else "")
 
     def window_of(self, element_id):
         """The app window whose frame contains the element (its top left corner)."""
