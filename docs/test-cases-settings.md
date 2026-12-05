@@ -27,3 +27,4 @@ Test names start with the case id (`CASE_SET_<n>` is the lint form of `settings-
 | settings-S19 (CASE-SET-19) | First run: switch context and finish | P0 | `CASE_SET_19_firstRunSwitchAndFinish` |
 | settings-S20 (CASE-SET-20) | Settings reads again every time it shows | P1 | `CASE_SET_20_reloadsOnEveryAppearance` |
 | settings-S21 (CASE-SET-21) | The Settings window in front turns the pane shortcuts on (it is its own window) | P1 | `CASE_SET_21_settingsWindowKeyStateIsKept`, root dispatch `CASE_SET_16_rootDispatchesPaneShortcuts` |
+| settings-S13 (CASE-SET-22) | "Use this machine" in Settings and First run switches Docker and Kubernetes (rolls Docker back when Kubernetes fails), one sentence shared with cdesk | P1 | `UseMachineContextTests.CASE_SET_22_*` |

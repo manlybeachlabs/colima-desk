@@ -65,7 +65,7 @@ public struct FirstRunFeature: Sendable {
         case loadFailed(DeskError)
         case createDefaultMachine
         case switchToColima
-        case contextsLoaded([DeskContext])
+        case contextsLoaded([DeskContext], ContextSwitch)
         case switchFailed(DeskError)
         case finish
         case finishFailed(DeskError)
@@ -114,13 +114,13 @@ public struct FirstRunFeature: Sendable {
                 let name = DockerContextNaming.contextName(of: machine)
                 return .run { send in
                     do {
-                        try await contextClient.useDocker(name)
-                        await send(.contextsLoaded(try await contextClient.dockerContexts()))
+                        let result = try await contextClient.useMachineContext(name)
+                        await send(.contextsLoaded(try await contextClient.dockerContexts(), result))
                     } catch { await send(.switchFailed(.wrap(error))) }
                 }
-            case let .contextsLoaded(contexts):
+            case let .contextsLoaded(contexts, result):
                 state.contexts = contexts
-                return showToast(&state, "Docker now uses Colima")
+                return showToast(&state, result.sentence)
             case let .switchFailed(error):
                 return showToast(&state, "Could not switch the Docker context: \(error.message)")
             case .finish:

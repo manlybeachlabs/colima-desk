@@ -2,7 +2,7 @@ import ComposableArchitecture
 import DeskKit
 import SwiftUI
 
-/// The menu commands of the window: Command 1 to 9 show the sidebar rows in order, Command comma shows Settings, Control Command S folds the sidebar.
+/// The menu commands of the window: Command 1 to 9 show the sidebar rows in order, Command comma shows Settings, Option Command S folds the sidebar.
 /// The app root adds `ShellMenuCommands` to its window scene; `commands` lists the same items for the shared command list.
 public enum ShellCommands {
     public static let toggleSidebar = "shell-toggle-sidebar"
@@ -15,6 +15,9 @@ public enum ShellCommands {
         guard id.hasPrefix("shell-go-") else { return nil }
         return SidebarItem(rawValue: String(id.dropFirst("shell-go-".count)))
     }
+
+    /// Toggle Sidebar is Option-Command-S (spec shell-S03): the menu item binds this same chord, so list and menu cannot differ.
+    static let toggleSidebarShortcut: (key: KeyEquivalent, modifiers: EventModifiers) = ("s", [.command, .option])
 
     public static let commands: [DeskMenuCommand] =
         SidebarItem.allCases.map { DeskMenuCommand(id: goCommand($0), title: $0.title, menu: .view, key: $0.shortcutKey) }
@@ -35,7 +38,7 @@ public struct ShellMenuCommands: Commands {
         }
         CommandGroup(replacing: .sidebar) {
             Button(store.sidebarVisible ? "Hide Sidebar" : "Show Sidebar") { store.send(.menuCommand(ShellCommands.toggleSidebar)) }
-                .keyboardShortcut("s", modifiers: [.command, .control])
+                .keyboardShortcut(ShellCommands.toggleSidebarShortcut.key, modifiers: ShellCommands.toggleSidebarShortcut.modifiers)
             Divider()
             ForEach(SidebarItem.allCases.filter { $0 != .settings }, id: \.self) { item in
                 Button(item.title) { store.send(.menuCommand(ShellCommands.goCommand(item))) }

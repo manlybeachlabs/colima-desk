@@ -5,15 +5,15 @@ import Testing
 
 /// context-settings-engine S19: `cdesk context use` on fake clients; the full flow runs in Scripts/e2e/flows/context-settings-engine.yaml.
 @Suite(.serialized) struct ContextCommandTests {
-    final class Recorder: @unchecked Sendable { var docker: [String] = []; var kube: [String] = [] }
+    final class Recorder: @unchecked Sendable { var docker: [String] = []; var kube: [String] = []; var current = "default" }
 
     static func clients(machines: [String], docker: [String], kube: [String], recorder: Recorder, failKube: Bool = false) -> DeskClients {
         var machinesClient = MachinesClient()
         machinesClient.list = { machines.map { Machine(name: $0, status: .running) } }
         var context = ContextClient()
-        context.dockerContexts = { docker.map { DeskContext(name: $0, endpoint: "unix:///x", isCurrent: $0 == "default") } }
+        context.dockerContexts = { docker.map { DeskContext(name: $0, endpoint: "unix:///x", isCurrent: $0 == recorder.current) } }
         context.kubeContexts = { kube.map { DeskContext(name: $0, endpoint: "https://x") } }
-        context.useDocker = { recorder.docker.append($0) }
+        context.useDocker = { recorder.docker.append($0); recorder.current = $0 }
         context.useKube = { name in
             if failKube { throw DeskError(.commandFailed, "kubeconfig is read-only") }
             recorder.kube.append(name)
@@ -62,6 +62,6 @@ import Testing
         let recorder = Recorder()
         let clients = Self.clients(machines: ["work"], docker: ["default", "colima-work"], kube: ["colima-work"], recorder: recorder, failKube: true)
         await #expect(throws: (any Error).self) { try await Self.use("work", clients) }
-        #expect(recorder.docker == ["colima-work", "default"])
+        #expect(recorder.docker == ["colima-work", "default"] && recorder.current == "default")
     }
 }

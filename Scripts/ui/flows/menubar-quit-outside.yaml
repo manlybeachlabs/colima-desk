@@ -1,0 +1,13 @@
+# A machine started outside the app (m3-rev-4-05): Quit reads the machines first, so it asks although the app last saw none running.
+name: menubar-quit-outside
+scenario: all-stopped
+live_only: the in-memory world has no outside colima
+live_scenario: all-stopped
+timeout: 30
+steps:
+  - expect: page-shell
+  - fake_colima: "start -p default"
+  - menu: "Colima Desk>Quit Colima Desk"
+  - expect: menubar-quit-question
+  - press: menubar-quit-question-cancel
+  - expect_absent: menubar-quit-question

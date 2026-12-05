@@ -23,3 +23,29 @@ extension DependencyValues {
         set { self[ContextClient.self] = newValue }
     }
 }
+
+/// "Use this machine", one way for the app and `cdesk` (m3-rev-4-08): Docker, then Kubernetes when the machine has a context there,
+/// and one sentence for the result.
+public struct ContextSwitch: Equatable, Sendable {
+    public var docker: String
+    public var kube: String?
+
+    public var sentence: String {
+        kube == nil ? "Docker now uses \(docker)" : "Docker and Kubernetes now use \(docker)"
+    }
+}
+
+extension ContextClient {
+    /// Switches Docker to `name`; when a Kubernetes context of that name exists, switches it too. When the Kubernetes switch fails
+    /// Docker goes back where it was read before the switch, and the error is thrown.
+    public func useMachineContext(_ name: String) async throws -> ContextSwitch {
+        let previous = try? await dockerContexts().first(where: \.isCurrent)?.name
+        try await useDocker(name)
+        guard (try? await kubeContexts().contains(where: { $0.name == name })) == true else { return ContextSwitch(docker: name, kube: nil) }
+        do { try await useKube(name) } catch {
+            if let previous { try? await useDocker(previous) }
+            throw error
+        }
+        return ContextSwitch(docker: name, kube: name)
+    }
+}

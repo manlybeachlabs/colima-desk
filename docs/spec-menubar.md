@@ -83,6 +83,9 @@ Feature: Opening and leaving
     When the person chooses Quit Colima Desk from this menu or from the app menu (⌘Q)
     Then the main window comes to the front and one question asks whether to stop the machines too, with a checkbox "Also stop the machines", Quit and Cancel
     And Quit with the box ticked stops the machines first, with it clear leaves them running, and Cancel closes the question and the app stays
+    And the menu reads the machines again when Quit is chosen (a machine changed outside the app counts), and every 10 seconds while the app runs
+    And the question also asks when a machine is starting or stopping ("work is still starting or stopping. Quitting now can leave it half done.")
+    And while the machines stop the question stays open with "Stopping default…"; a stop that fails or takes longer than a minute shows its sentence with Quit Anyway and Cancel, and the app does not quit by itself
 
   Scenario: menubar-S18 Quit with nothing running does not ask
     Given no machine runs

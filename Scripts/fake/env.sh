@@ -6,6 +6,7 @@
 # (busy-20: `default` running with 20 containers, 12 images, 6 volumes, 4 networks; `work` stopped).
 # Env: FAKE_COLIMA_ENGINE_SCENARIO=<scenario> (the engines of the machines run another scenario than Colima: busy-20 with `error` gives machines that list and an engine that answers 500), FAKE_COLIMA_SPEED=fast|real (default fast), FAKE_COLIMA_FAIL=<command>:<message>, FAKE_DOCKER_TICK=<seconds>.
 # DESK_FAKE_DOCKER_SOCKET is the default machine's docker.sock (it exists once that machine runs: `colima list` or `colima start` brings it up).
+# DESK_SETTINGS_SUITE is the private settings suite of the run (the app never touches cx.castle.colima-desk then; down.sh erases it).
 # Stop the fake daemons and remove the folder with Scripts/fake/down.sh <id>.
 _fake_src="${BASH_SOURCE[0]:-$0}"
 _fake_root="$(cd "$(dirname "$_fake_src")/../.." && pwd)"
@@ -30,6 +31,7 @@ export DOCKER_CONFIG='$_fake_dir/docker'
 export KUBECONFIG='$_fake_dir/kube/config'
 export COLIMA_PATH='$_fake_dir/bin/colima'
 export DESK_NO_DEFAULT_COLIMA=1
+export DESK_SETTINGS_SUITE='cx.castle.colima-desk.test-$_fake_id'
 export DESK_FAKE_DOCKER_SOCKET='$_fake_dir/colima/default/docker.sock'
 export FAKE_DOCKERD_PATH='$_fake_dir/bin/fake-dockerd'
 export FAKE_DOCKER_SCENARIO='$_fake_scenario'

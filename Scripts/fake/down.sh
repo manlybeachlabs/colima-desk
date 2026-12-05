@@ -13,5 +13,6 @@ for pidfile in "$dir"/colima/*/dockerd.pid; do
     for _ in $(seq 1 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
   fi
 done
+defaults delete "cx.castle.colima-desk.test-$id" >/dev/null 2>&1 || true
 rm -rf "$dir"
 echo "removed $dir"

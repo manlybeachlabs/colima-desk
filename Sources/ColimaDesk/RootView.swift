@@ -24,19 +24,22 @@ struct RootView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Group {
-            if options.menuBarPanel {
-                MenuBarPanel(store: store.scope(state: \.menuBar, action: \.menuBar))
-                    .frame(minWidth: 420, minHeight: 520)
-            } else if store.showsFirstRun {
-                FirstRunView(store: store.scope(state: \.firstRun, action: \.firstRun))
-                    .frame(minWidth: ShellWindow.minContentWidth, minHeight: ShellWindow.minContentHeight)
-            } else {
-                ShellView(store: store.scope(state: \.shell, action: \.shell)) { item in page(item) }
+        // The palette comes from the scheme chosen below (`preferredColorScheme` is outside), so first run and the quit question follow Dark too.
+        PaletteRoot {
+            Group {
+                if options.menuBarPanel {
+                    MenuBarPanel(store: store.scope(state: \.menuBar, action: \.menuBar))
+                        .frame(minWidth: 420, minHeight: 520)
+                } else if store.showsFirstRun {
+                    FirstRunView(store: store.scope(state: \.firstRun, action: \.firstRun))
+                        .frame(minWidth: ShellWindow.minContentWidth, minHeight: ShellWindow.minContentHeight)
+                } else {
+                    ShellView(store: store.scope(state: \.shell, action: \.shell)) { item in page(item) }
+                }
             }
-        }
-        .confirmOverlay(isPresented: store.menuBar.quitQuestion && !options.menuBarPanel) {
-            MenuBarQuitQuestion(store: store.scope(state: \.menuBar, action: \.menuBar))
+            .confirmOverlay(isPresented: store.menuBar.quitQuestion && !options.menuBarPanel) {
+                MenuBarQuitQuestion(store: store.scope(state: \.menuBar, action: \.menuBar))
+            }
         }
         .preferredColorScheme(RootAppearance.colorScheme(store.appSettings?.appearance))
         .onAppear {
@@ -155,7 +158,8 @@ struct ColimaDeskApp: App {
         }
         // Settings is its own fixed-size window (D-033, contract `settings`), opened by the sidebar row, Command comma and the menu bar's Settings….
         Window("Settings", id: "settings") {
-            SettingsWindowView(store: store.scope(state: \.settings, action: \.settings))
+            PaletteRoot { SettingsWindowView(store: store.scope(state: \.settings, action: \.settings)) }
+                .preferredColorScheme(RootAppearance.colorScheme(store.appSettings?.appearance))
                 // Opened or fronted, the Settings window is the one the menus act for until the main window becomes key again (or it closes).
                 .onAppear { store.send(.settingsWindowKeyChanged(true)) }
                 .onDisappear { store.send(.settingsWindowKeyChanged(false)) }
