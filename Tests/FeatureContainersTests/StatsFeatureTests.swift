@@ -17,7 +17,8 @@ private func state(_ target: StatsTarget = .container(id: "web", name: "web")) -
 }
 
 @MainActor
-struct StatsFeatureTests {
+extension ContainersListTests {
+@Suite struct StatsFeatureTests {
     @Test func S40_loadingUntilFirstSample() async {
         let gate = AsyncStream<Void>.makeStream()
         let store = TestStore(initialState: state()) { StatsFeature() } withDependencies: {
@@ -160,4 +161,5 @@ struct StatsFeatureTests {
         let one = StatsFeature.State(machine: "default", containerID: "0123456789abcdef")
         #expect(one.target == .container(id: "0123456789abcdef", name: "0123456789ab"))
     }
+}
 }

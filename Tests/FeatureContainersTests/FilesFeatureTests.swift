@@ -15,7 +15,8 @@ private func dir(_ path: String) -> FileEntry {
 private let rootEntries = [file("/zeta.txt", size: 5), dir("/var"), file("/alpha.txt", size: 6), dir("/etc")]
 
 @MainActor
-struct FilesFeatureTests {
+extension ContainersListTests {
+@Suite struct FilesFeatureTests {
     func store(list: @escaping @Sendable (String) throws -> [FileEntry] = { _ in rootEntries },
                read: @escaping @Sendable (String) throws -> Data = { _ in Data("hello\n".utf8) },
                ids: LockIsolated<[String]>? = nil) -> TestStoreOf<FilesFeature> {
@@ -148,4 +149,5 @@ struct FilesFeatureTests {
         #expect(FilesCommands.commands.map(\.id) == ["containers-files-up", "containers-files-copy-path", "containers-files-download"])
         #expect(StatsCommands.commands.map(\.id) == ["containers-stats-pause"])
     }
+}
 }
