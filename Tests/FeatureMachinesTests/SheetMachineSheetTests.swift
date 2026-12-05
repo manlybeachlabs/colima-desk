@@ -239,7 +239,6 @@ private func ready(_ mode: MachineSheetFeature.Mode = .create, config: MachineCo
             $0.load = .ready
             $0.config.cpus = 1
             $0.config.memoryGiB = 1
-            $0.config.diskGiB = 50
         }
     }
 
