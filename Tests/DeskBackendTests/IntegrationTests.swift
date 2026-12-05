@@ -5,11 +5,11 @@ import Testing
 
 /// The backend on the real adapters against the running fakes (`source Scripts/fake/env.sh b-backend busy-20`, then `swift test`).
 /// Skipped unless COLIMA_PATH is the fake Colima and COLIMA_HOME a private /tmp/dk- folder, so it can never reach the real colima.
-// FAKE-GAP: the fakes of FND-T3 were not on track/backend when this was written; it runs once they are.
 @Suite struct IntegrationTests {
     static func fakeEnvironment() -> [String: String]? {
         let environment = ProcessInfo.processInfo.environment
-        guard let path = environment["COLIMA_PATH"], path.hasPrefix("/tmp/dk-") || path.hasSuffix("fake-colima"), environment["COLIMA_HOME"]?.hasPrefix("/tmp/dk-") == true else { return nil }
+        guard let path = environment["COLIMA_PATH"], path.hasPrefix("/tmp/dk-") || path.hasSuffix("fake-colima"), environment["COLIMA_HOME"]?.hasPrefix("/tmp/dk-") == true,
+              environment["FAKE_COLIMA_SCENARIO"] ?? environment["FAKE_DOCKER_SCENARIO"] == "busy-20" else { return nil }   // the world this test counts
         return environment
     }
 

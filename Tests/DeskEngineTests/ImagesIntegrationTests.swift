@@ -3,11 +3,11 @@ import Foundation
 import Testing
 @testable import DeskEngine
 
-/// Runs against the fake Docker engine when `DK_DOCKER_SOCKET` names its socket (set it after `source Scripts/fake/env.sh b-images busy-20`);
+/// Runs against the fake Docker engine when `DESK_FAKE_DOCKER_SOCKET` names its socket (set it after `source Scripts/fake/env.sh b-images busy-20`);
 /// otherwise it does nothing, so the gate stays green on a bare checkout.
 @Suite struct ImagesIntegrationTests {
     @Test func images_engine_S01_integrationListPullRemovePrune() async throws {
-        guard let socket = ProcessInfo.processInfo.environment["DK_DOCKER_SOCKET"], !socket.isEmpty else { return }
+        guard let socket = ProcessInfo.processInfo.environment["DESK_FAKE_DOCKER_SOCKET"], !socket.isEmpty else { return }
         let images = DockerImages(engine: DockerEngine(socketPath: socket))
         let before = try await images.list()
         #expect(!before.isEmpty)
