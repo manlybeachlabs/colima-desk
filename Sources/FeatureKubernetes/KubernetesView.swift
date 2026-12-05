@@ -66,10 +66,12 @@ public struct KubernetesView: View {
         case let .failed(error) where error.code == .machineNotRunning:
             VStack(alignment: .leading, spacing: 0) {
                 PageTitleRow(title, subtitle: store.machine)
-                EmptyListView(title: "Machine is stopped", sentence: "Start \(store.machine ?? "the machine") to see its pods and services.", button: "Open Machines") {
+                EmptyListView(title: store.machineStopping ? "Stopping…" : "Machine is stopped",
+                              sentence: store.machineStopping ? "\(store.machine ?? "The machine") is shutting down. Its pods and services show again when it is started."
+                                                              : "Start \(store.machine ?? "the machine") to see its pods and services.", button: "Open Machines") {
                     store.send(.openMachinesTapped)
                 }
-                .accessibilityIdentifier("kubernetes-machine-stopped")
+                .accessibilityIdentifier(store.machineStopping ? "kubernetes-machine-stopping" : "kubernetes-machine-stopped")
             }
         case let .failed(error):
             VStack(alignment: .leading, spacing: 0) {

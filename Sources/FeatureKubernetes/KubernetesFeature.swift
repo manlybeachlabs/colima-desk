@@ -40,6 +40,8 @@ public struct KubernetesFeature: Sendable {
         @Shared(.selectedMachine) public var machine: String?
         public var loadedMachine: String?
         public var load: Load = .idle
+        /// The machine is still stopping (the read said it is not running, and Colima says `stopping`): the page says "Stopping…", not "stopped".
+        public var machineStopping = false
         public var section: Section = .pods
         public var podTab: PodTab = .info
         public var namespaces: [String] = []
@@ -80,6 +82,7 @@ public struct KubernetesFeature: Sendable {
         case machineChanged(String?)
         case reload
         case loaded(Result<Snapshot, DeskError>)
+        case machineStatusChecked(MachineStatus?)
         case selectSection(Section)
         case setNamespace(String?)
         case selectPod(String?)
@@ -181,6 +184,7 @@ public struct KubernetesFeature: Sendable {
                 return startLoad(&state, state.machine)
 
             case let .loaded(.success(snapshot)):
+                state.machineStopping = false
                 if let machine = snapshot.machine, machine != state.loadedMachine { return .none }
                 // Forwards that ended by themselves since the last read: say why (the person did not stop them).
                 let ended = applyForwards(&state, snapshot.forwards)
@@ -234,6 +238,14 @@ public struct KubernetesFeature: Sendable {
             case let .loaded(.failure(error)):
                 state.load = error.code == .kubernetesOff ? .off : .failed(error)
                 state.pods = []; state.services = []
+                guard error.code == .machineNotRunning, let machine = state.machine else { state.machineStopping = false; return .none }
+                return .run { [machines] send in
+                    let status = try? await machines.list().first { $0.name == machine }?.status
+                    await send(.machineStatusChecked(status))
+                }
+
+            case let .machineStatusChecked(status):
+                if case let .failed(error) = state.load, error.code == .machineNotRunning { state.machineStopping = status == .stopping } else { state.machineStopping = false }
                 return .none
 
             case let .selectSection(section):

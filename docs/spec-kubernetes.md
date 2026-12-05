@@ -175,4 +175,7 @@ Feature: Page states
 
   Scenario: kubernetes-S33 A forward's Stop button has a stable id
     Then the Stop button of a forward is kubernetes-stop-forward-<service>-<port>, the same on every run
+  Scenario: kubernetes-S34 A machine that is still stopping says Stopping
+    Given the read fails because the machine is not running, and Colima says the machine is stopping
+    Then the page says "Stopping…" with Open Machines (id kubernetes-machine-stopping), and "Machine is stopped" once Colima says stopped
 ```
