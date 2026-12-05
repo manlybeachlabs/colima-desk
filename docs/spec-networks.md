@@ -119,7 +119,7 @@ Feature: Resource empty states
 
 ## Accessibility ids
 
-Page `page-networks`; `networks-list`, `networks-row-<name>`, `networks-filter`, `networks-new`, `networks-prune`, `networks-refresh`, `networks-retry`, `networks-empty` and `networks-empty-action`, `networks-detail`, `networks-detail-close`, `networks-copy-id`, `networks-delete`, `networks-container-<name>`, `networks-notice`; confirmations `networks-delete-confirm` and `networks-prune-confirm` (with `-confirm`, `-cancel`); sheet `networks-create`, `networks-create-name`, `networks-create-driver`, `networks-create-submit`, `networks-create-cancel`.
+Page `page-networks`; `networks-list`, `networks-row-<name>`, `networks-filter`, `networks-new`, `networks-prune`, `networks-refresh`, `networks-error` (button `networks-error-action`), `networks-loading`, `networks-no-match`, `networks-notice-dismiss`, `networks-empty` and `networks-empty-action`, `networks-detail`, `networks-detail-close`, `networks-copy-id`, `networks-delete`, `networks-container-<name>`, `networks-notice`; confirmations `networks-delete-confirm` and `networks-prune-confirm` (with `-confirm`, `-cancel`); sheet `networks-create`, `networks-create-name`, `networks-create-driver`, `networks-create-submit`, `networks-create-cancel`.
 
 ## Menu commands
 
