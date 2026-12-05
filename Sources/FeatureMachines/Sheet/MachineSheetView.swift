@@ -74,7 +74,7 @@ public struct MachineSheetView: View {
                           in: range(store.memoryRange), help: "This Mac has \(store.memoryRange.upperBound) GB.", id: "machines-sheet-memory") { "\(Int($0)) GB" }
                 SliderRow("Disk", value: Binding(get: { Double(store.config.diskGiB) }, set: { store.send(.diskChanged(Int($0))) }),
                           in: range(store.diskRange), step: 5,
-                          help: store.isNew ? "Space for images and volumes." : "A disk can grow but not shrink.", id: "machines-sheet-disk") { "\(Int($0)) GB" }
+                          help: store.diskWarning ?? (store.isNew ? "Space for images and volumes." : "A disk can grow but not shrink."), id: "machines-sheet-disk") { "\(Int($0)) GB" }
             }
             FormGroup("Kubernetes and Rosetta") {
                 ToggleRow("Kubernetes", isOn: Binding(get: { store.config.kubernetes }, set: { store.send(.kubernetesToggled($0)) }), divider: false, id: "machines-sheet-kubernetes")
@@ -143,8 +143,8 @@ public struct MachineSheetView: View {
 
     private var footer: some View {
         VStack(alignment: .trailing, spacing: CastleSpace.xs) {
-            if store.needsRestartNote {
-                Text("\(store.config.name) is running. Changes apply after a restart.").font(.castle(.caption)).foregroundStyle(p.text2)
+            if let note = store.startNote {
+                Text(note).font(.castle(.caption)).foregroundStyle(p.text2)
                     .frame(maxWidth: .infinity, alignment: .trailing).accessibilityIdentifier("machines-sheet-restart-note")
             }
             HStack(spacing: CastleSpace.s) {
@@ -155,15 +155,8 @@ public struct MachineSheetView: View {
                 // While a machine is being made or changed the sheet stays: closing it would stop `colima start` part-way.
                 Button("Cancel") { store.send(.cancelTapped) }.buttonStyle(.castle(.secondary)).keyboardShortcut(.cancelAction)
                     .disabled(store.isSaving).accessibilityIdentifier("machines-sheet-cancel")
-                if store.needsRestartNote {
-                    Button("Save") { store.send(.saveTapped) }.buttonStyle(.castle(.secondary))
-                        .disabled(!store.canSave).accessibilityIdentifier("machines-sheet-save")
-                    Button(store.isSaving ? "Working…" : "Save and Restart") { store.send(.saveAndRestartTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction)
-                        .disabled(!store.canSave).accessibilityIdentifier("machines-sheet-save-restart")
-                } else {
-                    Button(store.isSaving ? "Working…" : store.saveTitle) { store.send(.saveTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction)
-                        .disabled(!store.canSave).accessibilityIdentifier("machines-sheet-save")
-                }
+                Button(store.isSaving ? "Working…" : store.saveTitle) { store.send(.saveTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction)
+                    .disabled(!store.canSave).accessibilityIdentifier("machines-sheet-save")
             }
         }
         .interactiveDismissDisabled(store.isSaving)

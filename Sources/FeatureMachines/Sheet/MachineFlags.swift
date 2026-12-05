@@ -31,11 +31,23 @@ public enum MachineFlags {
     public static func cpuRange(_ host: HostResources) -> ClosedRange<Int> { 1...max(1, host.cpuCount) }
     public static func memoryRange(_ host: HostResources) -> ClosedRange<Int> { 1...max(1, Int(host.memoryBytes / gib)) }
 
-    /// Disk range: on edit from the current size (grow only) up to what is free plus what the machine holds.
+    /// The biggest disk the slider offers when the Mac has less free space. A Colima disk is a sparse file, so free space is no limit
+    /// when a machine is created: it only warns (`diskWarning`). A new machine gets the same default disk as `cdesk machines create`.
+    public static let diskCeilingGiB = 2000
+
+    /// Disk range: on edit from the current size (grow only); the top is a fixed ceiling, or more when the Mac has more free space.
     public static func diskRange(_ host: HostResources, current: Int?) -> ClosedRange<Int> {
         let free = Int(host.diskFreeBytes / gib)
-        if let current { return current...max(current, current + free) }
-        return 10...max(10, free)
+        if let current { return current...max(current, current + free, diskCeilingGiB) }
+        return 10...max(10, free, diskCeilingGiB)
+    }
+
+    /// The sentence to show when the disk (or its growth, on edit) is bigger than the free space of the Mac; nil otherwise.
+    public static func diskWarning(_ host: HostResources, size: Int, current: Int?) -> String? {
+        let free = Int(host.diskFreeBytes / gib)
+        let needed = size - (current ?? 0)
+        guard needed > free else { return nil }
+        return "This Mac has \(free) GB free. The disk fills up as you use it; it may run out of space."
     }
 
     /// The `colima start` command. For a new machine every flag; for an edit only the flags that differ from `original`.

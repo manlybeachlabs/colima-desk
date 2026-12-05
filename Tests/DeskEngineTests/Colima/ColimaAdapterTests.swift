@@ -90,7 +90,8 @@ import Testing
         let runner = ColimaScriptedRunner { _ in (0, "", colimaGolden("start.stderr")) }
         let lines = Lines()
         try await ColimaCLI.scripted(runner).start("work") { lines.add($0) }
-        #expect(runner.recorded == [["start", "--profile", "work", "--activate=false"]])
+        // --save-config=false: a start from Desk never writes `autoActivate: false` into the person's colima.yaml (m3-rev-1-02).
+        #expect(runner.recorded == [["start", "--profile", "work", "--activate=false", "--save-config=false"]])
         #expect(lines.all == ["starting colima [profile=work]", "starting ...", "done"])
     }
 
@@ -106,7 +107,27 @@ import Testing
         let runner = ColimaScriptedRunner { _ in nil }
         try await ColimaCLI.scripted(runner).restart("default") { _ in }
         // Never `colima restart` (it would switch the context, D-018): stop, then start without activating.
-        #expect(runner.recorded == [["stop", "--profile", "default"], ["start", "--profile", "default", "--activate=false"]])
+        #expect(runner.recorded == [["stop", "--profile", "default"], ["start", "--profile", "default", "--activate=false", "--save-config=false"]])
+    }
+
+    /// The hint names the real command with the machine's profile, never a bare `colima start` (m3-rev-1-03).
+    @Test func CASE_COLIMA_10b_failureHintNamesTheProfile() async throws {
+        let failing = ColimaScriptedRunner { _ in (1, "", "time=\"x\" level=fatal msg=\"boom\"") }
+        let cli = ColimaCLI.scripted(failing)
+        do { try await cli.stop("slow1", force: false) { _ in }; Issue.record("no error") } catch let e as DeskError {
+            #expect(e.recovery == "Run colima stop --profile slow1 in a terminal for the full output")
+        }
+        do { try await cli.restart("work") { _ in }; Issue.record("no error") } catch let e as DeskError {
+            #expect(e.recovery == "Run colima stop --profile work in a terminal for the full output")
+        }
+        do { try await cli.start("work") { _ in }; Issue.record("no error") } catch let e as DeskError {
+            #expect(e.recovery == "Run colima start --profile work --activate=false in a terminal for the full output")
+        }
+        // the start step of a restart: stop works, start fails
+        let startFails = ColimaScriptedRunner { args in args.first == "start" ? (1, "", "level=fatal msg=\"boom\"") : (0, "", "") }
+        do { try await ColimaCLI.scripted(startFails).restart("work") { _ in }; Issue.record("no error") } catch let e as DeskError {
+            #expect(e.recovery == "Run colima start --profile work --activate=false in a terminal for the full output")
+        }
     }
 
     @Test func CASE_COLIMA_11_createFlags() async throws {

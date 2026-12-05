@@ -65,10 +65,11 @@ private func ready(_ mode: MachineSheetFeature.Mode = .create, config: MachineCo
 
     @Test func S24_diskGrowOnly() async {
         let store = ready(.edit("default"), config: existing, original: existing)
-        #expect(store.state.diskRange.lowerBound == 100 && store.state.diskRange.upperBound == 500)
+        #expect(store.state.diskRange.lowerBound == 100 && store.state.diskRange.upperBound == 2000)
         await store.send(.diskChanged(50))
         await store.send(.diskChanged(200)) { $0.config.diskGiB = 200 }
-        await store.send(.diskChanged(900)) { $0.config.diskGiB = 500 }
+        await store.send(.diskChanged(900)) { $0.config.diskGiB = 900 }
+        await store.send(.diskChanged(9000)) { $0.config.diskGiB = 2000 }
     }
 
     @Test func S25_choices() async {
@@ -150,7 +151,7 @@ private func ready(_ mode: MachineSheetFeature.Mode = .create, config: MachineCo
         await store.send(.runtimeChanged(.incus))
         await store.send(.vmTypeChanged(.qemu))
         await store.send(.archChanged(.x86_64))
-        #expect(store.state.config == existing && store.state.title == "Edit Machine" && store.state.saveTitle == "Save")
+        #expect(store.state.config == existing && store.state.title == "Edit Machine" && store.state.saveTitle == "Save and Start")
     }
 
     @Test func S32_summaryCreate() async {
@@ -284,20 +285,56 @@ private func ready(_ mode: MachineSheetFeature.Mode = .create, config: MachineCo
         #expect(edit.state.config.mountType == existing.mountType)
     }
 
-    /// Editing a running machine: the sheet says changes apply after a restart and offers Save and Restart, which edits and then restarts.
+    /// Editing a running machine: Colima applies a change only by starting, so one Save restarts it, and the sheet says so (a-rev-1-11).
     @Test func S43_runningMachineSaveAndRestart() async {
         let log = LockIsolated<[String]>([])
         let store = ready(.edit("default"), config: existing, original: existing) {
             $0.machinesClient.edit = { c in log.withValue { $0.append("edit \(c.name)") } }
             $0.machinesClient.restart = { name in log.withValue { $0.append("restart \(name)") } }
+            $0.machinesClient.start = { name in log.withValue { $0.append("start \(name)") } }
         }
         store.exhaustivity = .off
         await store.send(.loaded(host: host, names: ["default"], config: existing, running: true))
         await store.send(.cpusChanged(4))
-        #expect(store.state.needsRestartNote && store.state.canSave)
-        await store.send(.saveAndRestartTapped)
+        #expect(store.state.saveTitle == "Save and Restart" && store.state.startNote?.contains("Saving restarts it") == true && store.state.canSave)
+        await store.send(.saveTapped)
         await store.receive(\.saved)
         await store.receive(\.delegate)
-        #expect(log.value == ["edit default", "restart default"])
+        #expect(log.value == ["edit default"])
+    }
+
+    /// Editing a stopped machine starts it (Colima has no save without start, b-rev-1-14): the sheet says so before the person saves.
+    @Test func S44_stoppedMachineSaveStartsIt() async {
+        let log = LockIsolated<[String]>([])
+        let store = ready(.edit("default"), config: existing, original: existing) {
+            $0.machinesClient.edit = { c in log.withValue { $0.append("edit \(c.name)") } }
+        }
+        store.exhaustivity = .off
+        await store.send(.loaded(host: host, names: ["default"], config: existing, running: false))
+        await store.send(.cpusChanged(4))
+        #expect(store.state.saveTitle == "Save and Start")
+        #expect(store.state.startNote == "default is stopped. Saving starts it, because Colima applies changes only by starting the machine.")
+        await store.send(.saveTapped)
+        await store.receive(\.saved)
+        #expect(log.value == ["edit default"])
+        // a new machine has no such note
+        #expect(ready().state.startNote == nil)
+    }
+
+    /// The disk of a new machine is not capped by the free space of the Mac (m3-rev-1-04): the sheet warns instead.
+    @Test func S45_diskIsNotCappedByFreeSpace() async {
+        let tight = HostResources(cpuCount: 4, memoryBytes: 16 << 30, diskFreeBytes: 35 << 30)
+        let store = TestStore(initialState: MachineSheetFeature.State()) { MachineSheetFeature() } withDependencies: {
+            $0.systemClient.hostResources = { tight }
+            $0.machinesClient.list = { [] }
+        }
+        store.exhaustivity = .off
+        await store.send(.onAppear)
+        await store.receive(\.loaded)
+        #expect(store.state.config.diskGiB == MachineConfig(name: "").diskGiB)
+        #expect(store.state.diskRange.upperBound >= 1000)
+        #expect(store.state.diskWarning?.contains("35 GB free") == true)
+        await store.send(.diskChanged(30))
+        #expect(store.state.diskWarning == nil)
     }
 }

@@ -20,16 +20,20 @@ let globalFlags: [String: (FlagKind, String?)] = [
     "profile": (.value, "p"), "verbose": (.bool, "v"), "very-verbose": (.bool, nil), "help": (.bool, "h"),
 ]
 
+/// The flags of `colima start` in Colima 0.10.3 (cmd/start.go), nothing more: the real tool refuses an unknown flag, so the fake does.
 let startFlagSpec: [String: (FlagKind, String?)] = [
-    "cpus": (.value, "c"), "memory": (.value, "m"), "disk": (.value, "d"), "root-disk": (.value, nil),
-    "vm-type": (.value, "t"), "runtime": (.value, "r"), "kubernetes": (.bool, "k"), "kubernetes-version": (.value, nil),
-    "vz-rosetta": (.bool, nil), "mount": (.list, "V"), "mount-type": (.value, nil), "network-address": (.bool, nil),
-    "arch": (.value, "a"), "dns": (.list, "n"), "env": (.list, nil), "hostname": (.value, nil), "ssh-agent": (.bool, "s"),
-    "port-forwarder": (.value, nil), "model-runner": (.bool, nil), "activate": (.bool, nil), "foreground": (.bool, "f"),
-    "edit": (.bool, "e"), "layer": (.bool, nil), "cpu-type": (.value, nil), "disk-image": (.value, "i"),
-    "nested-virtualization": (.bool, "z"), "save-config": (.bool, nil), "binfmt": (.bool, nil), "mount-inotify": (.bool, nil),
-    "ssh-config": (.bool, nil), "ssh-port": (.value, nil), "gateway-address": (.value, nil), "dns-host": (.list, "H"),
-    "kubernetes-disable": (.list, nil), "kubernetes-listen-port": (.value, nil),
+    "cpus": (.value, "c"), "cpu": (.value, nil), "memory": (.value, "m"), "disk": (.value, "d"), "root-disk": (.value, nil),
+    "vm-type": (.value, "t"), "runtime": (.value, "r"), "kubernetes": (.bool, "k"), "with-kubernetes": (.bool, nil),
+    "kubernetes-version": (.value, nil), "kubernetes-disable": (.list, nil), "k3s-arg": (.list, nil), "k3s-listen-port": (.value, nil),
+    "vz-rosetta": (.bool, nil), "mount": (.list, "V"), "mount-type": (.value, nil), "mount-inotify": (.bool, nil),
+    "network-address": (.bool, nil), "network-host-addresses": (.bool, nil), "network-mode": (.value, nil),
+    "network-interface": (.value, nil), "network-preferred-route": (.bool, nil), "gateway-address": (.value, nil),
+    "arch": (.value, "a"), "dns": (.list, "n"), "dns-host": (.list, nil), "env": (.list, nil), "hostname": (.value, nil),
+    "ssh-agent": (.bool, "s"), "ssh-config": (.bool, nil), "ssh-port": (.value, nil),
+    "port-forwarder": (.value, nil), "model-runner": (.value, nil), "activate": (.bool, nil), "foreground": (.bool, "f"),
+    "edit": (.bool, "e"), "editor": (.value, nil), "save-config": (.bool, nil), "template": (.bool, nil), "binfmt": (.bool, nil),
+    "cpu-type": (.value, nil), "disk-image": (.value, "i"), "force-disk-image": (.bool, nil), "downloader": (.value, nil),
+    "nested-virtualization": (.bool, "z"),
 ]
 
 func parseFlags(_ args: [String], spec extra: [String: (FlagKind, String?)], command: String) -> Flags {

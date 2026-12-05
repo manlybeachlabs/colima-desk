@@ -387,7 +387,7 @@ func loadScenario() -> String { withStateLock { loadState().scenario } }
 // MARK: colima.yaml (what the real Colima writes on every start)
 
 /// Writes `$COLIMA_HOME/<profile>/colima.yaml` with the subset of Colima 0.10's template the app reads (DeskEngine `ColimaConfigFile`).
-func writeColimaYAML(_ m: Machine) {
+func writeColimaYAML(_ m: Machine, autoActivate: Bool = true) {
     func num(_ bytes: Int64) -> String {
         let v = Double(bytes) / Double(GiB)
         return v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v)
@@ -416,7 +416,7 @@ func writeColimaYAML(_ m: Machine) {
     kubernetes:
       enabled: \(m.kubernetes)
       version: \(m.kubernetesVersion)
-    autoActivate: true
+    autoActivate: \(autoActivate)
     network:
       address: \(m.networkAddress)
       dns:\(list(m.dns, indent: "    "))

@@ -48,6 +48,17 @@ import Testing
         #expect(await rig.colima.count("stop:default") == 1)
     }
 
+    /// The file system ignores case: `Default` and `WORK` would write into the configs of `default` and `work` (m3-rev-1-01).
+    /// A new name follows the sheet's rule: lower case letters, digits, dashes.
+    @Test
+    func CASE_BKD_19_upperCaseAndOddNamesAreRefused() async throws {
+        let rig = Rig()
+        for name in ["Default", "WORK", "café", "a_b", "a.b", "-x"] {
+            await #expect(throws: DeskError.self) { try await rig.clients.machines.create(MachineConfig(name: name)) }
+        }
+        #expect(await rig.colima.count("create") == 0)
+    }
+
     /// Force stop is reachable (b-rev-1-10).
     @Test
     func CASE_BKD_19_forceStop() async throws {
