@@ -16,9 +16,15 @@ public struct VolumesView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PageTitleRow("Volumes", subtitle: store.subtitle) { toolbar }
-            content
+        Group {
+            if listing {
+                listAndDetail
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    PageTitleRow("Volumes", subtitle: store.subtitle) { toolbar }
+                    content
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.page)
@@ -36,23 +42,33 @@ public struct VolumesView: View {
 
     // MARK: Toolbar
 
+    private var listing: Bool { store.status == .loaded && !store.volumes.isEmpty }
+
+    /// Prune and New, as icons in the list column's title row (the column is 352 wide).
     private var toolbar: some View {
         let loaded = store.status == .loaded
         return HStack(spacing: CastleSpace.s) {
-            if loaded && !store.volumes.isEmpty {
-                CastleField("Search", label: "Search volumes", text: $store.query.sending(\.queryChanged), width: 180)
-                    .focused($searchFocused)
-                    .accessibilityIdentifier("volumes-search")
-            }
-            Button { store.send(.pruneTapped) } label: { IconLabel("Prune Unused…", symbol: "trash.slash") }
-                .buttonStyle(.castle(.secondary))
+            Button { store.send(.pruneTapped) } label: { Image(systemName: "trash.slash") }
+                .buttonStyle(.castle(.secondary, size: .controlIcon))
                 .disabled(!loaded || store.unused.isEmpty)
-                .help(loaded && store.unused.isEmpty ? "No volume is unused" : "Remove every volume that no container uses")
+                .help(loaded && store.unused.isEmpty ? "No volume is unused" : "Prune Unused… (⇧⌘K)")
+                .accessibilityLabel("Prune Unused…")
                 .accessibilityIdentifier("volumes-prune")
-            Button { store.send(.newVolumeTapped) } label: { IconLabel("New Volume", symbol: "plus") }
-                .buttonStyle(.castle(.primary))
+            Button { store.send(.newVolumeTapped) } label: { Image(systemName: "plus") }
+                .buttonStyle(.castle(.primary, size: .controlIcon))
                 .disabled(!loaded)
+                .help("New Volume (⌘N)")
+                .accessibilityLabel("New Volume")
                 .accessibilityIdentifier("volumes-new")
+        }
+    }
+
+    private var searchRow: some View {
+        HStack(spacing: CastleSpace.xs) {
+            Image(systemName: "magnifyingglass").font(.castle(.body)).foregroundStyle(p.text3).accessibilityHidden(true)
+            CastleField("Search", label: "Search volumes", text: $store.query.sending(\.queryChanged))
+                .focused($searchFocused)
+                .accessibilityIdentifier("volumes-search")
         }
     }
 
@@ -76,29 +92,37 @@ public struct VolumesView: View {
         case .loaded:
             if store.volumes.isEmpty {
                 ResourceEmptyState(.volumes) { store.send(.newVolumeTapped) }
-            } else if store.visible.isEmpty {
-                EmptyListView(title: "No volume matches", sentence: "Nothing is named “\(store.query)”.", button: "Clear Search") { store.send(.clearQueryTapped) }
-                    .accessibilityIdentifier("volumes-no-match")
-            } else {
-                listAndDetail
             }
         }
     }
 
     private var listAndDetail: some View {
-        HStack(alignment: .top, spacing: CastleSpace.l) {
-            CastleScroll {
-                RowsCard {
-                    ForEach(store.visible) { volume in row(volume) }
+        let inUse = store.visible.filter { !$0.usedBy.isEmpty }
+        let unused = store.visible.filter { $0.usedBy.isEmpty }
+        return ListDetailPage("Volumes", subtitle: store.subtitle, resource: "volumes", hasDetail: store.selected != nil, controls: { toolbar }, toolbar: { searchRow }, list: {
+            if store.visible.isEmpty {
+                EmptyListView(title: "No volume matches", sentence: "Nothing is named “\(store.query)”.", button: "Clear Search") { store.send(.clearQueryTapped) }
+                    .accessibilityIdentifier("volumes-no-match")
+            } else {
+                CastleScroll {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if !inUse.isEmpty {
+                            SectionHeader("In Use", count: inUse.count)
+                            ForEach(inUse) { volume in row(volume) }
+                        }
+                        if !unused.isEmpty {
+                            SectionHeader("Unused", count: unused.count)
+                            ForEach(unused) { volume in row(volume) }
+                        }
+                    }
+                    .padding(.horizontal, CastleSpace.s).padding(.bottom, CastleSpace.xl)
                 }
-                .padding(.bottom, CastleSpace.xl)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("volumes-list")
             }
-            .accessibilityIdentifier("volumes-list")
-            if let volume = store.selected {
-                detail(volume).frame(width: 320)
-            }
-        }
-        .padding(.horizontal, CastleSpace.pageMargin)
+        }, detail: {
+            if let volume = store.selected { detail(volume).padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.l) }
+        })
     }
 
     private func row(_ volume: Volume) -> some View {
@@ -106,18 +130,17 @@ public struct VolumesView: View {
         let usage = users.isEmpty ? "Not in use" : "In use by \(users.joined(separator: ", "))"
         let isSelected = store.selection == volume.id
         return HStack(spacing: CastleSpace.xs) {
-            ListRow(volume.name, subtitle: "\(volume.driver) · \(usage)", symbol: "externaldrive", selected: isSelected, trailing: {
+            ListRow(volume.name, subtitle: "\(volume.driver) · \(usage)", symbol: "externaldrive", selected: isSelected, middleTruncation: true, trailing: {
                 Text(volume.sizeBytes.map { PlainSize.disk($0) } ?? "–").font(.castle(.body)).foregroundStyle(isSelected ? Color.white : p.text2).lineLimit(1)
             }, action: { store.send(.rowTapped(volume.id)) })
             .help(volume.name)
             .accessibilityIdentifier("volumes-row-\(volume.name)")
-            Button { store.send(.deleteTapped(volume.id)) } label: { Image(systemName: "trash").font(.castle(.body)) }
+            Button { store.send(.deleteTapped(volume.id)) } label: { Image(systemName: "trash").font(.castle(.body)).foregroundStyle(users.isEmpty ? p.text2 : p.text3.opacity(0.5)) }
                 .buttonStyle(.castle(.plain, size: .icon))
                 .help(users.isEmpty ? "Delete \(volume.name)" : "\(volume.name) is in use")
                 .accessibilityLabel("Delete \(volume.name)")
                 .accessibilityIdentifier("volumes-delete-\(volume.name)")
         }
-        .padding(.trailing, CastleSpace.xs)
     }
 
     // MARK: Detail panel

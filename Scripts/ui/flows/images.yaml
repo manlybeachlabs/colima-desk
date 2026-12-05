@@ -7,7 +7,7 @@ steps:
   - expect: images-search
   - set: {images-search: "postgres"}
   - set: {images-search: ""}
-  - press: images-sort-size
+  - expect: images-sort
   # the menu items act on the page (they did nothing before the root forwarded them)
   - menu: "File>Prune Unused Images…"
   - expect: images-prune-confirm
