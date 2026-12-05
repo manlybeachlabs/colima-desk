@@ -8,9 +8,11 @@ import Foundation
 /// forward to it.
 public struct LiveDockerPort: DockerPort {
     public let engine: DockerEngine
+    let imageAdapter: DockerImages
 
     public init(engine: DockerEngine) {
         self.engine = engine
+        imageAdapter = DockerImages(engine: engine)
     }
 
     public init(socketPath: String) {
@@ -39,10 +41,10 @@ public struct LiveDockerPort: DockerPort {
     public func readFile(_ id: String, path: String, maxBytes: Int) async throws -> Data { try Self.pending() }
 
     // Images: DockerImages (ENG-T4b).
-    public func images() async throws -> [ContainerImage] { try Self.pending() }
-    public func pull(_ reference: String) -> AsyncThrowingStream<PullProgress, any Error> { Self.pendingStream() }
-    public func removeImage(_ id: String, force: Bool) async throws { try Self.pending() as Void }
-    public func pruneImages(all: Bool) async throws -> PruneResult { try Self.pending() }
+    public func images() async throws -> [ContainerImage] { try await imageAdapter.list() }
+    public func pull(_ reference: String) -> AsyncThrowingStream<PullProgress, any Error> { imageAdapter.pull(reference) }
+    public func removeImage(_ id: String, force: Bool) async throws { try await imageAdapter.remove(id, force: force) }
+    public func pruneImages(all: Bool) async throws -> PruneResult { try await imageAdapter.prune(all: all) }
 
     // Volumes and networks: DockerVolumes, DockerNetworks (ENG-T4c).
     public func volumes() async throws -> [Volume] { try Self.pending() }

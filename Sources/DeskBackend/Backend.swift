@@ -333,7 +333,8 @@ public actor Backend {
                 let machines = try await colima.list()
                 let status = machines.first { $0.name == name }?.status
                 if let refusal = MachineLifecycle.refusal(kind, machine: name, status: status) { throw refusal }
-                if let busy = MachineLifecycle.busyStatus(of: kind) { await self.store.setStatus(busy, of: name) }
+                // The store now shows the busy status (refreshMachines applies it to a machine with a running operation).
+                _ = try? await self.refreshMachines()
                 try await work(colima, reporter)
             }
         } catch {

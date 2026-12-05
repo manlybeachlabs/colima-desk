@@ -1,0 +1,146 @@
+import DeskBackend
+import DeskKit
+import Foundation
+import Testing
+
+@Suite struct OperationTests {
+    @Test func CASE_BKD_10_startShowsProgressAndEndsRunning() async throws {
+        let rig = Rig()
+        try await rig.clients.machines.start("work")
+        let operations = await rig.clients.operations.current()
+        let start = try #require(operations.first)
+        #expect(start.kind == .start && start.machine == "work" && start.state == .succeeded)
+        #expect(start.progress == Golden.colimaStartLines)
+        #expect(await rig.backend.store.state[machine: "work"]?.machine.status == .running)
+    }
+
+    @Test func CASE_BKD_10_busyStatusWhileStarting() async throws {
+        let rig = Rig()
+        await rig.colima.hold("start:work")
+        let start = Task { try await rig.clients.machines.start("work") }
+        #expect(await eventually { await rig.backend.store.state[machine: "work"]?.machine.status == .starting })
+        // A poll in the middle keeps showing the busy status.
+        try await rig.backend.refreshMachines()
+        #expect(await rig.backend.store.state[machine: "work"]?.machine.status == .starting)
+        #expect(await eventually { await rig.clients.operations.current().first?.progress.count == 2 })
+        await rig.colima.release("start:work")
+        try await start.value
+        #expect(await rig.backend.store.state[machine: "work"]?.machine.status == .running)
+    }
+
+    @Test func CASE_BKD_11_oneOperationPerMachine() async throws {
+        let rig = Rig()
+        await rig.colima.hold("start:work")
+        let start = Task { try await rig.clients.machines.start("work") }
+        #expect(await eventually { await rig.colima.count("start:work") == 1 })
+        let delete = Task { try await rig.clients.machines.delete("work", true) }
+        #expect(await eventually { await rig.clients.operations.current().count == 2 })
+        try await Task.sleep(for: .milliseconds(50))
+        let states = await rig.clients.operations.current().map(\.state)
+        #expect(states == [.running, .queued])
+        #expect(await rig.colima.count("delete") == 0)
+        await rig.colima.release("start:work")
+        try await start.value
+        try await delete.value
+        #expect(await rig.colima.calls.filter { !$0.hasPrefix("list") } == ["start:work", "delete:work:data"])
+        #expect(await rig.backend.store.state[machine: "work"] == nil)
+    }
+
+    @Test func CASE_BKD_12_machinesRunSideBySide() async throws {
+        let rig = Rig()
+        await rig.colima.hold("stop:default")
+        let stop = Task { try await rig.clients.machines.stop("default") }
+        #expect(await eventually { await rig.colima.count("stop:default") == 1 })
+        try await rig.clients.machines.start("work")
+        #expect(await rig.backend.store.state[machine: "work"]?.machine.status == .running)
+        await rig.colima.release("stop:default")
+        try await stop.value
+    }
+
+    @Test func CASE_BKD_13_cancelQueuedNeverRuns() async throws {
+        let rig = Rig()
+        await rig.colima.hold("start:work")
+        let start = Task { try await rig.clients.machines.start("work") }
+        #expect(await eventually { await rig.colima.count("start:work") == 1 })
+        let delete = Task { try await rig.clients.machines.delete("work", false) }
+        #expect(await eventually { await rig.clients.operations.current().count == 2 })
+        let queued = try #require(await rig.clients.operations.current().last)
+        try await rig.clients.operations.cancel(queued.id)
+        await #expect(throws: DeskError.cancelled) { try await delete.value }
+        #expect(await rig.clients.operations.current().last?.state == .cancelled)
+        await rig.colima.release("start:work")
+        try await start.value
+        #expect(await rig.colima.count("delete") == 0)
+    }
+
+    @Test func CASE_BKD_14_cancelRunning() async throws {
+        let rig = Rig()
+        await rig.colima.hold("start:work")
+        let start = Task { try await rig.clients.machines.start("work") }
+        #expect(await eventually { await rig.colima.count("start:work") == 1 })
+        let running = try #require(await rig.clients.operations.current().first)
+        try await rig.clients.operations.cancel(running.id)
+        do {
+            try await start.value
+            Issue.record("start did not throw")
+        } catch {
+            #expect((error as? DeskError)?.message == "Cancelled")
+        }
+        #expect(await rig.clients.operations.current().first?.state == .cancelled)
+        // The machine is free again.
+        await rig.colima.release("start:work")
+        try await rig.clients.machines.start("work")
+    }
+
+    @Test func CASE_BKD_15_failedOperationKeepsError() async throws {
+        let rig = Rig()
+        await rig.colima.fail("start:work", with: FakeFailure(message: "disk is full"))
+        do {
+            try await rig.clients.machines.start("work")
+            Issue.record("start did not throw")
+        } catch {
+            #expect((error as? DeskError)?.message == "disk is full")
+        }
+        let failed = try #require(await rig.clients.operations.current().first)
+        #expect(failed.state == .failed)
+        #expect(failed.error?.message == "disk is full")
+        #expect(await rig.backend.store.state[machine: "work"]?.machine.status == .stopped)
+    }
+
+    @Test func CASE_BKD_15_refusedOperationSaysWhy() async throws {
+        let rig = Rig()
+        await #expect(throws: DeskError(.invalidInput, "Machine default is already running")) {
+            try await rig.clients.machines.start("default")
+        }
+        #expect(await rig.colima.count("start") == 0)
+    }
+
+    @Test func CASE_BKD_16_pullStreamsProgress() async throws {
+        let rig = Rig()
+        var statuses: [String] = []
+        for try await progress in rig.clients.images.pull("default", "nginx:latest") { statuses.append(progress.status) }
+        #expect(statuses.first == "Pulling from library/nginx")
+        #expect(statuses.count == 4)
+        let pull = try #require(await rig.clients.operations.current().first)
+        #expect(pull.kind == .pull && pull.subject == "nginx:latest" && pull.state == .succeeded && pull.fraction == 1)
+        #expect(pull.progress.contains("abc123: Downloading"))
+        #expect(await rig.backend.store.state[machine: "default"]?.images.contains { $0.tags == ["nginx:latest"] } == true)
+    }
+
+    @Test func CASE_BKD_16_updatesStreamFollowsAnOperation() async throws {
+        let rig = Rig()
+        let seen = Task {
+            var states: [DeskOperation.State] = []
+            for await list in rig.clients.operations.updates() {
+                if let state = list.first?.state, states.last != state { states.append(state) }
+                if list.first?.state.isFinished == true { break }
+            }
+            return states
+        }
+        try await Task.sleep(for: .milliseconds(20))
+        try await rig.clients.machines.start("work")
+        let states = await seen.value
+        #expect(states.first == .queued || states.first == .running)
+        #expect(states.last == .succeeded)
+    }
+}
