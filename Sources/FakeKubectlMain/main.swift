@@ -23,6 +23,7 @@ struct Opts {
     var timestamps = false
     var kubeconfig: String?
     var noHeaders = false
+    var previous = false
     var address = "127.0.0.1"
     var positional: [String] = []
 }
@@ -50,6 +51,8 @@ func parse(_ args: [String]) -> Opts {
         case a == "--timestamps": o.timestamps = true
         case a == "--kubeconfig" || a.hasPrefix("--kubeconfig="): o.kubeconfig = value(a, "kubeconfig")
         case a == "--no-headers": o.noHeaders = true
+        case a == "-p" || a == "--previous": o.previous = true
+        case a.hasPrefix("--request-timeout="): break
         case a == "--address" || a.hasPrefix("--address="): o.address = value(a, "address")
         case a.hasPrefix("-") && a.count > 1: kfail("error: unknown flag: \(a)")
         default: o.positional.append(a)
@@ -354,6 +357,10 @@ case "logs":
         kfail("Error from server (NotFound): pods \"\(target)\" not found")
     }
     if let c = opts.container, c != pod.spec.app { kfail("Error from server (BadRequest): container \(c) is not valid for pod \(pod.name)") }
+    if opts.follow && opts.previous { kfail("error: only one of follow (-f) or previous (-p) is allowed") }
+    if opts.previous && !pod.spec.crashLoop {
+        kfail("Error from server (BadRequest): previous terminated container \"\(pod.spec.app)\" in pod \"\(pod.name)\" not found")
+    }
     var lines = (0..<20).map { i -> String in
         let t = iso(now.addingTimeInterval(Double(i - 20) * 30))
         let text = pod.spec.app == "web" ? "10.42.0.1 - - [05/Dec/2026:10:00:\(String(format: "%02d", i)) +0000] \"GET / HTTP/1.1\" 200 615" : "level=info msg=\"handled request\" id=\(i) pod=\(pod.name)"
@@ -408,7 +415,13 @@ case "port-forward":
     if let slash = target.firstIndex(of: "/") { kindWord = String(target[..<slash]); target = String(target[target.index(after: slash)...]) }
     switch kindWord {
     case "svc", "service":
-        guard services().contains(where: { $0.name == target && $0.ns == ns }) else { kfail("Error from server (NotFound): services \"\(target)\" not found") }
+        guard let service = services().first(where: { $0.name == target && $0.ns == ns }) else { kfail("Error from server (NotFound): services \"\(target)\" not found") }
+        for spec in words.dropFirst(2) {
+            let remote = spec.split(separator: ":").last.map(String.init) ?? spec
+            if let port = Int(remote), !service.ports.contains(where: { $0.1 == port }) {
+                kfail("error: Service \(target) does not have a service port \(port)")
+            }
+        }
     case "pod", "po", "pods":
         guard pods().contains(where: { $0.name == target && $0.spec.ns == ns }) else { kfail("Error from server (NotFound): pods \"\(target)\" not found") }
     default: kfail("error: unsupported resource \(kindWord)")

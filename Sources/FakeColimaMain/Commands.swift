@@ -290,6 +290,15 @@ struct VMShell {
                 out("Filesystem     1-blocks      Used Available Capacity Mounted on\n")
                 out("/dev/vda1   \(machine.rootDisk)  \(machine.rootDisk * 3 / 10)  \(machine.rootDisk * 7 / 10)      30% /\n")
                 out("/dev/vdb1   \(total)  \(total / 5)  \(total * 4 / 5)      20% /var/lib/docker\n")
+            case "sudo" where args.count >= 2 && args[0] == "k3s" && args[1] == "kubectl":
+                // The machine's own kubectl (the Mac has none): fake-kubectl on this machine's context, replacing this process
+                // so output and signals reach it directly (a `logs -f` stops when ssh does).
+                guard machine.kubernetes else {
+                    FileHandle.standardError.write(Data("sudo: k3s: command not found\n".utf8))
+                    lastExit = 1
+                    continue
+                }
+                execFakeKubectl(Array(args.dropFirst(2)), context: machine.name == "default" ? "colima" : "colima-" + machine.name)
             default:
                 FileHandle.standardError.write(Data("sh: \(cmd): not found\n".utf8))
                 lastExit = 127
@@ -297,4 +306,20 @@ struct VMShell {
         }
         return nil
     }
+}
+
+/// Replaces this process with fake-kubectl (next to this executable) for `colima ssh -- sudo k3s kubectl ...`.
+func execFakeKubectl(_ arguments: [String], context: String) -> Never {
+    var folders: [String] = []
+    if let here = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent().path { folders.append(here) }
+    folders += (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
+    guard let path = folders.map({ $0 + "/fake-kubectl" }).first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+        FileHandle.standardError.write(Data("sudo: k3s: fake-kubectl not found\n".utf8))
+        exit(127)
+    }
+    let argv = [path, "--context", context] + arguments
+    var cArgs: [UnsafeMutablePointer<CChar>?] = argv.map { strdup($0) } + [nil]
+    execv(path, &cArgs)
+    FileHandle.standardError.write(Data("sudo: could not run kubectl\n".utf8))
+    exit(126)
 }

@@ -6,6 +6,7 @@
 Step file (same small YAML subset as Scripts/ui/axlib.py, or JSON):
 
     name: help
+    without: [kubectl]                          # optional: remove these fake tools from PATH (a Mac without them)
     scenario: busy-20                           # fake world: Scripts/fake/env.sh <flow>-<hex> <scenario>; none (or absent): no fakes
     steps:
       - run: [machines, list, --json]
@@ -150,6 +151,8 @@ def main(argv=None):
         try:
             root, env = fake_env(fake_id, scenario)
             print(f"fakes: scenario {scenario} in {root}")
+            for tool in flow.get("without", []):   # a Mac without that tool: its link leaves the fakes' bin folder
+                (root / "bin" / str(tool)).unlink(missing_ok=True)
             results = run(flow, args.cdesk, env, root)
         except (RuntimeError, subprocess.TimeoutExpired) as error:
             print(f"FAIL: e2e {flow['name']}: {error}")
