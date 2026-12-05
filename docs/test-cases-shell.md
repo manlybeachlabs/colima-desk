@@ -26,3 +26,6 @@ Folders: FeatureShellTests
 | CASE-SHELL-18 | shell-S18 | Operations reload the machines | P1 | `CASE_SHELL_18_operationsReload` |
 | CASE-SHELL-19 | shell-S19 | Toast hides after 3 s, new one replaces | P1 | `CASE_SHELL_19_toast` |
 | CASE-SHELL-20 | shell-S01 | The fake world drives the whole start (busy-20) | P0 | `CASE_SHELL_20_busyWorld` |
+| CASE-SHELL-21 | shell-S20 | Requests reach the shell without its page on screen (first run) | P0 | `CASE_SHELL_21_listensWithoutThePage` |
+| CASE-SHELL-22 | shell-S21 | The saved default machine is the picker's first choice | P1 | `CASE_SHELL_22_savedDefaultMachine` |
+| CASE-SHELL-23 | shell-S22 | The saved refresh interval reads the machines again | P1 | `CASE_SHELL_23_refreshInterval` |

@@ -58,9 +58,13 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
 
     @Test func CASE_SET_03_launchAtLoginOn() async throws {
         let (store, world) = store(state: SettingsSurfaces.state(.general) { $0.settings.launchAtLogin = false })
+        let saved = LockIsolated<[DeskSettings]>([])
+        store.dependencies.settingsClient.save = { new in saved.withValue { $0.append(new) } }
         await store.send(.setLaunchAtLogin(true)) { $0.settings.launchAtLogin = true }
-        await store.finish()
+        await store.receive(\.saved)
         #expect(try await world.clients.settings.launchAtLogin())
+        // a-rev-4-06: the feature itself saves the choice (a real login-item client does not write the settings file)
+        #expect(saved.value.map(\.launchAtLogin) == [true])
     }
 
     @Test func CASE_SET_04_launchAtLoginFailsReverts() async throws {
@@ -207,6 +211,21 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
         await store.send(.showLicences(false)) { $0.showsLicences = false }
     }
 
+    /// a-rev-4-14: the page reads again every time it shows, so a machine made elsewhere is in the Default machine list.
+    @Test func CASE_SET_20_reloadsOnEveryAppearance() async throws {
+        let world = World(scenario: .busy20, delay: .zero)
+        let (store, _) = store(world: world)
+        store.exhaustivity = .off
+        await store.send(.onAppear)
+        await store.receive(\.loaded)
+        #expect(store.state.machines == ["default", "work"])
+        try await world.clients.machines.create(MachineConfig(name: "extra"))
+        await store.send(.onAppear)
+        #expect(store.state.load == .loaded)      // values stay while it reads
+        await store.receive(\.loaded)
+        #expect(store.state.machines.contains("extra"))
+    }
+
     @Test func CASE_SET_16_paneShortcuts() async throws {
         let (store, _) = store(state: SettingsSurfaces.state(.general))
         for pane in [SettingsFeature.State.Pane.colima, .docker, .about, .general] {
@@ -215,6 +234,8 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
         let ids = SettingsCommands.commands
         #expect(ids.map(\.id) == ["settings.pane.general", "settings.pane.colima", "settings.pane.docker", "settings.pane.about"])
         #expect(ids.map(\.key) == ["1", "2", "3", "4"])
+        // a-rev-4-08: Command-Option-1 to 4 (Command-1 to 4 are the shell's pages)
+        #expect(ids.allSatisfy { Set($0.modifiers) == ["command", "option"] })
         #expect(SettingsCommands.pane(forCommand: "settings.pane.docker") == .docker)
         #expect(SettingsCommands.pane(forCommand: "machines.new") == nil)
     }

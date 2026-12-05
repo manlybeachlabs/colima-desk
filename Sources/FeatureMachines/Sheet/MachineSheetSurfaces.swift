@@ -7,7 +7,7 @@ import SwiftUI
 public enum MachineSheetSurfaces {
     @MainActor
     static func sheet(_ id: String, scenario: Scenario = .busy20, height: Double = 1300, _ initial: @escaping @MainActor @Sendable () -> MachineSheetFeature.State) -> SnapshotSurface {
-        SnapshotSurface(id: "machines-sheet.\(id)", scenario: scenario, width: 640, height: height) {
+        SnapshotSurface(id: "machines-sheet.\(id)", scenario: scenario, width: 470, height: height) {
             AnyView(PaletteRoot { MachineSheetView(store: Store(initialState: initial()) { MachineSheetFeature() }, scrolls: false) })
         }
     }

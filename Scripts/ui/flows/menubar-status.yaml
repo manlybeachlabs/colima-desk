@@ -1,0 +1,21 @@
+# The real status item menu of the running app (the system's menu, reached through the app's Accessibility extras menu bar):
+# Settings… opens the Settings page, Quit with a machine running asks first in the main window (a-rev-4-01, 02, 12).
+name: menubar-status
+scenario: busy-20
+app_args: ["--fake-delay", "0"]
+steps:
+  - expect: page-shell
+  - expect: sidebar-containers
+  - status_menu: "Settings…"
+  - expect: page-settings
+  - press: sidebar-containers
+  - expect: page-containers
+  - status_menu: "Quit Colima Desk"
+  - expect: menubar-quit-question
+  - press: menubar-quit-question-cancel
+  - expect_absent: menubar-quit-question
+  - expect: page-shell
+  - menu: "Colima Desk>Quit Colima Desk"
+  - expect: menubar-quit-question
+  - press: menubar-quit-question-cancel
+  - expect_absent: menubar-quit-question

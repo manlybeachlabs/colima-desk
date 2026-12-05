@@ -62,8 +62,14 @@ struct DetailView: View {
         case .logs:
             if let child = store.scope(state: \.logs, action: \.logs) { LogsView(store: child) }
         case .terminal:
-            // DeskTerminal's pane with a view-owned model (the shell is /bin/sh).
-            if let terminal = store.terminal { ContainerTerminalPane(machine: terminal.machine, containerID: terminal.containerID, title: container?.name ?? terminal.containerID) }
+            // DeskTerminal's pane with a view-owned model (the shell is /bin/sh). A container that is not running has no shell to open.
+            if case .container(let id) = store.info.target {
+                if let note = ContainersListModel.terminalNote(container) {
+                    ContainerTerminalNote(text: note) { store.send(.terminalRetryTapped) }
+                } else {
+                    ContainerTerminalPane(machine: store.info.machine, containerID: id, title: container?.name ?? id)
+                }
+            }
         case .files:
             if let child = store.scope(state: \.files, action: \.files) { FilesView(store: child) }
         }
@@ -80,9 +86,24 @@ private struct ContainerTerminalPane: View {
     var body: some View {
         let exec = exec, machine = machine, containerID = containerID
         VStack(spacing: 0) {
-            OwnedTerminalPane(title: title) { size in try await exec.container(machine, containerID, ["/bin/sh"], size) }
+            OwnedTerminalPane(title: title) { size in try await exec.container(machine, containerID, ContainersListModel.terminalShell, size) }
                 .id("\(machine)/\(containerID)")
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("terminal-root")
+    }
+}
+
+/// The Terminal tab of a container that is not running.
+private struct ContainerTerminalNote: View {
+    let text: String
+    let tryAgain: () -> Void
+
+    var body: some View {
+        VStack(spacing: CastleSpace.m) {
+            QuietNote(text)
+            Button("Try Again", action: tryAgain).buttonStyle(.castle(.secondary)).accessibilityIdentifier("terminal-try-again")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("terminal-not-running")
     }
 }

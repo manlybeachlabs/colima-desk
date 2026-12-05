@@ -15,7 +15,7 @@ Test names start with the case id (`CASE_MBR_<nn>_`, the lint's form of `menubar
 | CASE-MBR-07 (menubar-S07) | Stop a running machine | P0 | `MenuBarFeatureTests.CASE_MBR_07_stopMachine` |
 | CASE-MBR-08 (menubar-S08) | Busy row has no item | P1 | `MenuBarFeatureTests.CASE_MBR_08_busyRowHasNoItem` |
 | CASE-MBR-09 (menubar-S09) | Failed start or stop shows the problem | P0 | `MenuBarFeatureTests.CASE_MBR_09_failureShowsError` |
-| CASE-MBR-10 (menubar-S10) | Menu loads machines on open | P0 | `MenuBarFeatureTests.CASE_MBR_10_loadsOnAppear` |
+| CASE-MBR-10 (menubar-S10) | Menu loads machines on open | P0 | `MenuBarFeatureTests.CASE_MBR_10_loadsOnAppear`, `CASE_MBR_10_reloadsOnEveryOpen`, `CASE_MBR_10_operationChangeReloads` |
 | CASE-MBR-11 (menubar-S11) | No machines yet | P1 | `MenuBarFeatureTests.CASE_MBR_11_emptyList` |
 | CASE-MBR-12 (menubar-S12) | Colima not installed | P1 | `MenuBarFeatureTests.CASE_MBR_12_notInstalled` |
 | CASE-MBR-13 (menubar-S13) | List cannot be read, Try Again | P1 | `MenuBarFeatureTests.CASE_MBR_13_loadFailsAndRetries` |

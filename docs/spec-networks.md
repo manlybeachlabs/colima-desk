@@ -1,6 +1,6 @@
 # Spec: Networks page and resource empty states (RES-T1c)
 
-The Networks page of the selected machine, plus the shared empty states of the Images, Volumes and Networks pages. Ids `networks-S01` to `networks-S19`. The page runs on the fake world through `NetworksClient`.
+The Networks page of the selected machine, plus the shared empty states of the Images, Volumes and Networks pages. Ids `networks-S01` to `networks-S20`. The page runs on the fake world through `NetworksClient`.
 
 ```gherkin
 Feature: Networks list
@@ -71,7 +71,7 @@ Feature: Delete
 Feature: Create
 
   Scenario: networks-S12 The create sheet checks the name
-    When the person presses "New Network" (or Option-Command-N)
+    When the person presses "New Network" (or Command-N)
     Then a sheet asks for a name and a driver (bridge, macvlan, ipvlan)
     And "Create" is dimmed while the name is empty, has a character a network name cannot have, or is already taken
     And the problem shows in one sentence under the field
@@ -115,6 +115,11 @@ Feature: Resource empty states
     Given the list of a resource page is empty, or no machine is running
     Then the page shows one title, one sentence and one button in the same layout on all three pages
     And the ids are `<page>-empty` and `<page>-empty-action`
+    And no machine selected, or a machine that is not running, shows the same state with "Open Machines" on all three pages (never an error screen)
+
+  Scenario: networks-S20 Menu items and the Delete key act on the page
+    When the person chooses New Network, Prune Unused Networks or Refresh Networks, or presses Command-Delete on a selected network
+    Then the page opens the sheet, the prune dialog, reloads, or asks to delete (a built-in network is refused)
 ```
 
 ## Accessibility ids
@@ -123,4 +128,4 @@ Page `page-networks`; `networks-list`, `networks-row-<name>`, `networks-filter`,
 
 ## Menu commands
 
-File: New Network (Option-Command-N), Prune Networks (Option-Command-P); View: Refresh Networks (Option-Command-R).
+File: New Network (Command-N), Prune Unused Networks (Shift-Command-K); View: Refresh Networks (Command-R). Command-Delete deletes the selected network (off while Search has the keyboard); Escape closes the panel.

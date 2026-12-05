@@ -132,7 +132,7 @@ struct StatsCard: View {
             }
             Text(value).font(.castle(.callout, .medium)).monospacedDigit().foregroundStyle(p.text).lineLimit(1).minimumScaleFactor(0.8)
                 .accessibilityIdentifier("containers-stats-\(id)-value")
-            chart.frame(height: 110).clipped().padding(.top, CastleSpace.xs)
+            chart.frame(height: 110).padding(.top, CastleSpace.s)
         }
         .padding(CastleSpace.m)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -157,6 +157,7 @@ struct StatsCard: View {
         }
         .chartXScale(domain: -StatsMath.windowSeconds...0)
         .chartYScale(domain: 0...top)
+        .chartPlotStyle { $0.clipped() }
         .chartXAxis {
             AxisMarks(values: [-120, -60, 0]) { value in
                 AxisGridLine().foregroundStyle(p.sep)

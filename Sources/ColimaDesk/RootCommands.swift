@@ -77,6 +77,8 @@ enum RootCommands {
             case "machines-delete": return selected.map { .machines(.deleteTapped($0)) }
             default: return nil
             }
+        case .images?:
+            return .images(.menuCommand(id))
         case .networks?:
             switch id {
             case "networks.new": return .networks(.newTapped)
@@ -92,6 +94,8 @@ enum RootCommands {
             case "volumes.delete": return state.volumes.selection.map { .volumes(.deleteTapped($0)) }
             default: return nil
             }
+        case .kubernetes?:
+            return .kubernetes(.menuCommand(id))
         case .monitor?:
             switch id {
             case "monitor.pause": return .monitor(.pauseToggled)
@@ -102,9 +106,8 @@ enum RootCommands {
         case .settings?:
             return SettingsCommands.pane(forCommand: id).map { .settings(.selectPane($0)) }
         default:
-            if id == "commands.copyDockerContext",
-               let item = state.commands.groups.flatMap(\.items).first(where: { $0.id == "docker-context" }) {
-                return .commands(.copyTapped(id: item.id, command: item.command))
+            if id == "commands.copyDockerContext", let command = state.commands.copyDockerContextCommand {
+                return .commands(.copyTapped(id: "docker-context", command: command))
             }
             return nil
         }

@@ -75,6 +75,10 @@ public struct NetworksFeature: Sendable {
         case openMachinesTapped
         case dismissNotice
         case toastExpired
+        /// A menu command of `NetworksCommands` (by id), forwarded by the app root.
+        case menuCommand(String)
+        /// ⌘⌫ on the page: delete the selected network (a built-in one is refused as always).
+        case deleteSelectedTapped
     }
 
     private enum CancelID { case toast, load }
@@ -204,6 +208,16 @@ public struct NetworksFeature: Sendable {
             case .toastExpired:
                 state.toast = nil
                 return .none
+            case let .menuCommand(id):
+                switch id {
+                case NetworksCommands.new: return .send(.newTapped)
+                case NetworksCommands.prune: return .send(.pruneTapped)
+                case NetworksCommands.refresh: return .send(.refreshTapped)
+                default: return .none
+                }
+            case .deleteSelectedTapped:
+                guard let id = state.selection else { return .none }
+                return .send(.deleteTapped(id))
             }
         }
         .ifLet(\.$create, action: \.create) { CreateNetworkFeature() }

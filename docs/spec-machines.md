@@ -91,7 +91,7 @@ Feature: Machines page
     When the person types a line and presses Return
     Then the line is sent to the session and the answer shows
     When the session ends
-    Then the terminal says "Session ended" with Reconnect
+    Then the terminal says "Process exited with code N." with Reconnect (the button, or View > Reconnect Terminal; no key of its own)
 
   Scenario: machines-S17 Terminal of a stopped machine
     Given "work" is selected and stopped
@@ -106,7 +106,17 @@ Feature: Machines page
 
   Scenario: machines-S19 Long names, many rows and jumps
     Given 40 machines, one with a 60 character name
-    Then the list scrolls and the long name is cut in the middle
+    Then the list scrolls and the long name is cut at the end (the shared list row; the detail head cuts in the middle)
     When the person presses "Show Containers" on a running machine
     Then the Containers page is opened for that machine through the navigator
+
+  Scenario: machines-S20 Leaving the page stops the live updates
+    Given the Machines page is open
+    When the person goes to another page
+    Then the operation stream and the detail's reads end and nothing reloads the list
+
+  Scenario: machines-S06b Arrow keys move the selection
+    Given the list has the focus
+    When the person presses the Up or Down arrow
+    Then the previous or next machine is selected and the detail follows (the ends stop)
 ```

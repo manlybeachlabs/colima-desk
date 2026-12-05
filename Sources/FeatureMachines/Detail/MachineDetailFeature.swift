@@ -1,23 +1,21 @@
 import ComposableArchitecture
 import DeskKit
+import DeskTerminal
 import Foundation
 
-/// The in-flight terminal session of the detail page. The session is not `Equatable`, so state keeps only its phase; this slot keeps the object.
-public final class MachineTerminalSlot: Sendable {
-    let session = LockIsolated<(any TerminalSession)?>(nil)
-    public init() {}
+/// Opens a shell in a machine. The reducer takes it from `ExecClient` (a dependency, so tests and previews override it) and keeps it in state for
+/// the Terminal tab to hand to its pane. Always equal to another, so it never makes state compare unequal.
+public struct MachineTerminalOpener: Equatable, Sendable {
+    public var open: @Sendable (_ machine: String, _ size: TerminalSize) async throws -> any TerminalSession
+    public init(open: @escaping @Sendable (String, TerminalSize) async throws -> any TerminalSession) { self.open = open }
+    public static func == (lhs: Self, rhs: Self) -> Bool { true }
 }
 
-private enum MachineTerminalSlotKey: DependencyKey {
-    static let liveValue = MachineTerminalSlot()
-    static let testValue = MachineTerminalSlot()
-}
-
-extension DependencyValues {
-    var machineTerminalSlot: MachineTerminalSlot {
-        get { self[MachineTerminalSlotKey.self] }
-        set { self[MachineTerminalSlotKey.self] = newValue }
-    }
+/// A fixed picture of the terminal for snapshots (the renderer cannot draw a live terminal): the screen lines and the state of the shell.
+public struct MachineTerminalPicture: Equatable, Sendable {
+    public var state: TerminalState
+    public var lines: [String]
+    public init(state: TerminalState, lines: [String]) { self.state = state; self.lines = lines }
 }
 
 /// Info and Terminal of one machine (child of the Machines page).
@@ -28,14 +26,6 @@ public struct MachineDetailFeature: Sendable {
         public var title: String { self == .info ? "Info" : "Terminal" }
     }
 
-    public enum TerminalPhase: Equatable, Sendable {
-        case idle
-        case connecting
-        case connected
-        case ended(exitCode: Int32?)
-        case failed(DeskError)
-    }
-
     @ObservableState
     public struct State: Equatable, Sendable {
         public var machine: Machine
@@ -44,9 +34,10 @@ public struct MachineDetailFeature: Sendable {
         public var usage: VMUsage?
         public var engine: EngineInfo?
         public var infoError: DeskError?
-        public var phase: TerminalPhase = .idle
-        public var transcript = ""
-        public var input = ""
+        /// How the Terminal tab opens a shell in this machine (set when the detail appears).
+        public var terminalOpener: MachineTerminalOpener?
+        /// Snapshots only: draws this instead of a live terminal.
+        public var picture: MachineTerminalPicture?
 
         public init(machine: Machine, tab: Tab = .info) {
             self.machine = machine
@@ -54,99 +45,41 @@ public struct MachineDetailFeature: Sendable {
         }
     }
 
-    public enum Action: Equatable, Sendable, BindableAction {
-        case binding(BindingAction<State>)
+    public enum Action: Equatable, Sendable {
         case onAppear
+        case onDisappear
         case selectTab(Tab)
         case machineUpdated(Machine)
         case infoLoaded(config: MachineConfig?, usage: VMUsage?, engine: EngineInfo?, error: DeskError?)
-        case connect
-        case terminalOutput([UInt8])
-        case terminalEnded(exitCode: Int32?, error: DeskError?)
-        case sendInput
-        case interrupt
-        case disconnect
-        case clearTranscript
     }
 
-    enum CancelID { case terminal, info }
-    static let transcriptLimit = 20_000
+    enum CancelID { case info }
 
     @Dependency(\.machinesClient) var machines
     @Dependency(\.execClient) var exec
-    @Dependency(\.machineTerminalSlot) var slot
 
     public init() {}
 
     public var body: some ReducerOf<Self> {
-        BindingReducer()
         Reduce { state, action in
             switch action {
-            case .binding:
-                return .none
             case .onAppear:
+                state.terminalOpener = MachineTerminalOpener { [exec] name, size in try await exec.machine(name, size) }
                 return loadInfo(state)
+            case .onDisappear:
+                return .cancel(id: CancelID.info)
             case let .selectTab(tab):
                 state.tab = tab
-                // The Terminal tab draws DeskTerminal's pane, which opens its own session (view-owned `TerminalModel`).
                 return .none
             case let .machineUpdated(machine):
                 let changed = state.machine.status != machine.status
                 state.machine = machine
-                if changed {
-                    if machine.status != .running, state.phase == .connected || state.phase == .connecting {
-                        state.phase = .ended(exitCode: nil)
-                        return .merge(.cancel(id: CancelID.terminal), .run { [slot] _ in await slot.session.value?.close() }, loadInfo(state))
-                    }
-                    return loadInfo(state)
-                }
-                return .none
+                return changed ? loadInfo(state) : .none
             case let .infoLoaded(config, usage, engine, error):
                 state.config = config
                 state.usage = usage
                 state.engine = engine
                 state.infoError = error
-                return .none
-            case .connect:
-                guard state.machine.status == .running else {
-                    state.phase = .failed(.machineNotRunning(state.machine.name))
-                    return .none
-                }
-                state.phase = .connecting
-                state.transcript = ""
-                let name = state.machine.name
-                return .run { [exec, slot] send in
-                    do {
-                        let session = try await exec.machine(name, TerminalSize())
-                        slot.session.setValue(session)
-                        for try await chunk in session.output { await send(.terminalOutput(chunk)) }
-                        await send(.terminalEnded(exitCode: await session.exitCode(), error: nil))
-                    } catch {
-                        await send(.terminalEnded(exitCode: nil, error: DeskError.wrap(error)))
-                    }
-                    slot.session.setValue(nil)
-                }
-                .cancellable(id: CancelID.terminal, cancelInFlight: true)
-            case let .terminalOutput(bytes):
-                state.phase = .connected
-                state.transcript += TerminalText.clean(bytes)
-                if state.transcript.count > Self.transcriptLimit { state.transcript = String(state.transcript.suffix(Self.transcriptLimit)) }
-                return .none
-            case let .terminalEnded(code, error):
-                state.phase = error.map { .failed($0) } ?? .ended(exitCode: code)
-                return .none
-            case .sendInput:
-                guard state.phase == .connected else { return .none }
-                let line = state.input
-                state.input = ""
-                return .run { [slot] _ in try? await slot.session.value?.write(Array((line + "\n").utf8)) }
-            case .interrupt:
-                return .run { [slot] _ in try? await slot.session.value?.write([3]) }
-            case .disconnect:
-                state.phase = .idle
-                return .merge(.cancel(id: CancelID.terminal), .run { [slot] _ in await slot.session.value?.close(); slot.session.setValue(nil) })
-            case .clearTranscript:
-                state.transcript = ""
                 return .none
             }
         }
@@ -170,15 +103,5 @@ public struct MachineDetailFeature: Sendable {
             }
         }
         .cancellable(id: CancelID.info, cancelInFlight: true)
-    }
-}
-
-/// Turns raw terminal bytes into plain text lines for the transcript (ANSI escape sequences removed, CR LF to LF).
-public enum TerminalText {
-    public static func clean(_ bytes: [UInt8]) -> String {
-        var text = String(decoding: bytes, as: UTF8.self)
-        text = text.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[ -/]*[@-~]", with: "", options: .regularExpression)
-        text = text.replacingOccurrences(of: "\u{1B}\\][^\u{07}]*\u{07}", with: "", options: .regularExpression)
-        return text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
     }
 }

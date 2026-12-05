@@ -26,7 +26,12 @@ public struct MonitorFeature: Sendable {
         public var samples = 0
         var previous: [String: ContainerStats] = [:]
         var names: [String: String] = [:]
-        var requestedNames: Set<String> = []
+        /// The machines whose container names are being asked for, and the sample count of the last ask (a new ask waits a few samples).
+        var namesInFlight: Set<String> = []
+        var nameAsked: [String: Int] = [:]
+        /// The machines whose streams run, and those whose stream ended while the machine still counts as running.
+        var watching: Set<String> = []
+        var ended: Set<String> = []
 
         public init() {}
 
@@ -92,14 +97,17 @@ public struct MonitorFeature: Sendable {
         case rowSelected(String?)
         case openTapped
         case pauseToggled
+        case moveSelection(Int)
+        case pollTick
     }
 
-    enum CancelID: Hashable { case load, machine(String) }
+    enum CancelID: Hashable { case load, poll, machine(String) }
 
     @Dependency(\.machinesClient) var machines
     @Dependency(\.containersClient) var containers
     @Dependency(\.statsClient) var stats
     @Dependency(\.navigator) var navigator
+    @Dependency(\.continuousClock) var clock
 
     public init() {}
 
@@ -109,20 +117,23 @@ public struct MonitorFeature: Sendable {
             case .onAppear:
                 guard !state.paused else { return .none }
                 if state.machines.isEmpty { state.phase = .loading }
-                return load()
+                return .merge(load(), poll())
             case .onDisappear:
-                return stopAll(state)
+                return stopAll(&state)
             case .retryTapped:
                 state.phase = .loading
-                return .merge(stopAll(state), load())
+                return .merge(stopAll(&state), load(), poll())
             case .refreshTapped:
-                return .merge(stopAll(state), load())
+                return .merge(stopAll(&state), load(), poll())
+            case .pollTick:
+                guard !state.paused else { return .none }
+                return load()
             case let .machinesLoaded(list):
                 state.phase = .loaded
                 let known = Dictionary(uniqueKeysWithValues: state.machines.map { ($0.machine.name, $0) })
                 state.machines = list.map { machine in
                     var row = MonitorMachineRow(machine: machine)
-                    if machine.status == .running, let old = known[machine.name] {
+                    if machine.status == .running, !state.ended.contains(machine.name), let old = known[machine.name] {
                         row.figures = old.figures
                         row.containers = old.containers
                     }
@@ -131,12 +142,19 @@ public struct MonitorFeature: Sendable {
                 let names = Set(list.map(\.name))
                 if let selection = state.selection, !Self.exists(selection, in: state.machines) { state.selection = nil }
                 state.folded.formIntersection(names)
+                let runningNow = Set(list.filter { $0.status == .running }.map(\.name))
+                // A machine that stopped is forgotten; one that is running and not watched (new, or started elsewhere) gets its streams.
+                state.watching.formIntersection(runningNow)
+                state.ended.formIntersection(runningNow)
                 guard !state.paused else { return .none }
-                return .merge(list.filter { $0.status == .running }.map { watch($0.name) })
+                let toWatch = runningNow.subtracting(state.watching).subtracting(state.ended)
+                state.watching.formUnion(toWatch)
+                return .merge(toWatch.sorted().map { watch($0) })
             case let .loadFailed(error):
                 state.phase = .failed(error)
                 return .none
             case let .containersLoaded(machine, list):
+                state.namesInFlight.remove(machine)
                 for c in list { state.names[c.id] = c.name }
                 guard let index = state.machines.firstIndex(where: { $0.machine.name == machine }) else { return .none }
                 for i in state.machines[index].containers.indices {
@@ -173,13 +191,23 @@ public struct MonitorFeature: Sendable {
                 state.machines[index].figures = machineFigures
                 if let selection = state.selection, !Self.exists(selection, in: state.machines) { state.selection = nil }
                 state.samples += 1
-                guard unknown, !state.requestedNames.contains(machine) else { return .none }
-                state.requestedNames.insert(machine)
+                // An ID with no name is asked for again (a container that started after the first ask), a few samples later, never in parallel.
+                guard unknown, !state.namesInFlight.contains(machine), state.samples - (state.nameAsked[machine] ?? -10) >= 5 else { return .none }
+                state.namesInFlight.insert(machine)
+                state.nameAsked[machine] = state.samples
                 return .run { [containers] send in
-                    if let list = try? await containers.list(machine) { await send(.containersLoaded(machine: machine, list)) }
+                    await send(.containersLoaded(machine: machine, (try? await containers.list(machine)) ?? []))
                 }
-            case .streamEnded:
-                return .none
+            case let .streamEnded(machine):
+                // A stream that dies (the machine stopped from the menu bar, or the connection broke): its figures go to dashes, the machine
+                // list is read again, and the streams are not restarted unless the machine stops and starts again (Refresh also tries again).
+                guard !state.paused, state.watching.contains(machine), let index = state.machines.firstIndex(where: { $0.machine.name == machine }) else { return .none }
+                state.watching.remove(machine)
+                state.ended.insert(machine)
+                state.machines[index].figures = nil
+                state.machines[index].containers = []
+                if let selection = state.selection, !Self.exists(selection, in: state.machines) { state.selection = nil }
+                return .merge(.cancel(id: CancelID.machine(machine)), load())
             case let .headerTapped(column):
                 // Name starts ascending, figures start with the biggest; a third press goes back to the table's own order.
                 let first = column == .name
@@ -205,8 +233,17 @@ public struct MonitorFeature: Sendable {
                 return .run { [navigator] _ in navigator.open(request) }
             case .pauseToggled:
                 state.paused.toggle()
-                if state.paused { return stopAll(state) }
-                return load()
+                if state.paused { return stopAll(&state) }
+                return .merge(load(), poll())
+            case let .moveSelection(step):
+                let ids = state.rows.flatMap { row -> [String] in
+                    [MonitorRowID.machine(row.id)] + (state.folded.contains(row.id) ? [] : row.containers.map { MonitorRowID.container(machine: row.id, id: $0.id) })
+                }
+                guard !ids.isEmpty else { return .none }
+                let current = state.selection.flatMap { ids.firstIndex(of: $0) }
+                let next = current.map { min(max($0 + step, 0), ids.count - 1) } ?? (step > 0 ? 0 : ids.count - 1)
+                state.selection = ids[next]
+                return .none
             }
         }
     }
@@ -238,7 +275,17 @@ public struct MonitorFeature: Sendable {
         .cancellable(id: CancelID.machine(name), cancelInFlight: true)
     }
 
-    private func stopAll(_ state: State) -> Effect<Action> {
-        .merge([.cancel(id: CancelID.load)] + state.machines.map { .cancel(id: CancelID.machine($0.machine.name)) })
+    /// The machine list is read again every few seconds, so a machine started or stopped elsewhere shows up.
+    private func poll() -> Effect<Action> {
+        .run { [clock] send in
+            for await _ in clock.timer(interval: .seconds(10)) { await send(.pollTick) }
+        }
+        .cancellable(id: CancelID.poll, cancelInFlight: true)
+    }
+
+    private func stopAll(_ state: inout State) -> Effect<Action> {
+        state.watching = []
+        state.ended = []
+        return .merge([.cancel(id: CancelID.load), .cancel(id: CancelID.poll)] + state.machines.map { .cancel(id: CancelID.machine($0.machine.name)) })
     }
 }

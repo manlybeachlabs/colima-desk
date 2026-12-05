@@ -65,6 +65,11 @@ extension World {
         if machines[m].images[i].containers > 0 && !force {
             throw DeskError(.inUse, "Image \(id) is used by \(machines[m].images[i].containers) containers", recovery: "Remove the containers first or remove with force")
         }
+        // A reference removes that tag only while the image has others (like `docker rmi redis:7`); the last tag, an id or a short id removes the image.
+        if machines[m].images[i].tags.contains(id), machines[m].images[i].tags.count > 1 {
+            machines[m].images[i].tags.removeAll { $0 == id }
+            return
+        }
         machines[m].images.remove(at: i)
     }
 

@@ -26,6 +26,8 @@ Feature: Containers list
 
   Scenario: containers-list-S04 Each row shows the container
     Then a row shows an image icon, the container name, the image and tag, and a state dot (green running, grey stopped, orange paused or unhealthy)
+    And a row is 48 pt high with a 28 pt icon, the selected row has a grey fill (no accent), and Open Port, Start or Stop and Delete show on every row
+    And inside a Compose group the row shows the service name (with the replica number when a service has several), the full name in the help tag
     And a long name is cut at the end and never pushes the actions out
 
   Scenario: containers-list-S05 Search narrows the list by name, image or project
@@ -107,6 +109,29 @@ Feature: Detail column and Info tab
     Given the group "shop" is selected
     Then Info shows its members with state dots and the Compose working folder
     And "Show in Finder" opens that folder, and pressing a member selects it
+
+  Scenario: containers-list-S21 Choosing another container on the Stats, Logs or Files tab
+    Given a container is selected and the Logs tab is open
+    When the person chooses another container
+    Then the tab stays, the old container's log stream stops, and the tab starts for the new container (Stats and Files too)
+
+  Scenario: containers-list-S22 The list follows changes made outside the app
+    Given the page shows
+    When a container starts, stops or is removed outside the app (docker run, compose up, an exit)
+    Then the list reloads by itself after a short quiet moment (a burst of events reloads once)
+    And when the page is hidden the app stops following
+
+  Scenario: containers-list-S23 Logs menu items
+    Given the Logs tab is open
+    Then Find, Next, Previous, Save and Clear in the menu act on the log, and on any other tab they do nothing
+
+  Scenario: containers-list-S24 The Terminal tab
+    Given a running container
+    Then the Terminal tab opens a shell (sh) in it
+    And a container that is not running shows "Start the container first" with Try Again, which reloads the list; the shell opens by itself once the container runs
+
+  Scenario: containers-list-S25 Shortcuts
+    Then no Containers menu item uses a chord macOS owns (Option-Command-D is Show/Hide Dock) or one another item already has
 ```
 
 ## Accessibility ids

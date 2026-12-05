@@ -49,6 +49,8 @@ Feature: Machines in the menu
   Scenario: menubar-S10 The menu loads the machines when it opens
     When the menu opens
     Then it shows "Looking for machines…" until the list arrives
+    And every later open reads the list again while the rows already on show stay
+    And a start or stop anywhere in the app (the window, the picker) updates the rows and the icon without opening the menu
 
   Scenario: menubar-S11 No machines yet
     Given Colima has no machines
@@ -78,8 +80,8 @@ Feature: Opening and leaving
 
   Scenario: menubar-S17 Quit asks once when machines run
     Given a machine is running
-    When the person chooses Quit Colima Desk (⌘Q)
-    Then one question asks whether to stop the machines too, with a checkbox "Also stop the machines", Quit and Cancel
+    When the person chooses Quit Colima Desk from this menu or from the app menu (⌘Q)
+    Then the main window comes to the front and one question asks whether to stop the machines too, with a checkbox "Also stop the machines", Quit and Cancel
     And Quit with the box ticked stops the machines first, with it clear leaves them running, and Cancel closes the question and the app stays
 
   Scenario: menubar-S18 Quit with nothing running does not ask

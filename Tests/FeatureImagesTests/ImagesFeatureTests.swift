@@ -94,15 +94,54 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
             $0.date.now = t0
             $0.imagesClient.list = { _ in
                 calls.withValue { $0 += 1 }
-                if calls.value == 1 { throw DeskError.machineNotRunning("work") }
+                if calls.value == 1 { throw DeskError(.dockerUnreachable, "Docker is not answering", recovery: "Check the machine") }
                 return sample
             }
         }
         await store.send(.refreshTapped) { $0.phase = .loading }
-        await store.receive(\.loaded) { $0.phase = .failed(.machineNotRunning("work")); $0.now = t0 }
+        await store.receive(\.loaded) { $0.phase = .failed(DeskError(.dockerUnreachable, "Docker is not answering", recovery: "Check the machine")); $0.now = t0 }
         await store.send(.refreshTapped) { $0.phase = .loading }
         await store.receive(\.loaded) { $0.phase = .loaded; $0.images = sample }
         #expect(store.state.subtitle.hasPrefix("4 images"))
+    }
+
+    @Test func CASE_IMAGES_21_no_machine_or_stopped_machine_shows_the_shared_empty_state() async {
+        // images-S19: no machine selected, or one that is not running, gives the same state as Volumes and Networks (not an error screen).
+        var state = ImagesFeature.State()
+        state.$machine.withLock { $0 = nil }
+        let none = TestStore(initialState: state) { ImagesFeature() } withDependencies: { $0.date.now = t0 }
+        none.exhaustivity = .off
+        await none.send(.refreshTapped) { $0.phase = .noMachine }
+        #expect(none.state.subtitle == "No machine")
+        #expect(ResourceEmptyState.title(.images, reason: .noMachine) == "No machine running")
+
+        let stopped = loadedStore(deps: {
+            $0.imagesClient.list = { _ in throw DeskError.machineNotRunning("default") }
+        })
+        await stopped.send(.refreshTapped) { $0.phase = .loading }
+        await stopped.receive(\.loaded) { $0.phase = .noMachine; $0.images = []; $0.now = t0 }
+    }
+
+    @Test func CASE_IMAGES_22_every_menu_command_reaches_the_page() async {
+        // images-S20: each item of the Images menus does something on the page (the root forwards its id to `menuCommand`).
+        let expected: [String: ImagesFeature.Action?] = [
+            ImagesCommands.pull: .pullTapped, ImagesCommands.prune: .pruneTapped, ImagesCommands.delete: .deleteSelectedTapped,
+            ImagesCommands.refresh: .refreshTapped, ImagesCommands.search: nil,
+        ]
+        #expect(Set(expected.keys) == Set(ImagesCommands.commands.map(\.id)))
+        for command in ImagesCommands.commands {
+            let store = loadedStore(deps: { $0.imagesClient.list = { _ in sample } })
+            store.exhaustivity = .off
+            let row = store.state.rows.first { $0.repository == "redis" }!
+            await store.send(.rowTapped(row.id))
+            await store.send(.menuCommand(command.id))
+            if let action = expected[command.id] ?? nil {
+                await store.receive(action)
+            } else {
+                #expect(store.state.searchFocused, "\(command.id) did nothing")
+            }
+            await store.finish()
+        }
     }
 
     @Test func CASE_IMAGES_06_search_filters() async {
@@ -139,12 +178,20 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
     }
 
     @Test func CASE_IMAGES_09_select_shows_details() async {
-        let store = loadedStore()
-        let id = store.state.rows[1].id
-        await store.send(.rowTapped(id)) { $0.selection = id }
-        #expect(store.state.selectedRow?.id == id)
-        await store.send(.rowTapped(id)) { $0.selection = nil }
-        await store.send(.rowTapped(id)) { $0.selection = id }
+        // The details name the containers that use the image (found by their image reference), so a blocked delete can be followed.
+        let store = loadedStore(deps: {
+            $0.containersClient.list = { _ in
+                [Container(id: "c1", name: "shop-db-1", image: "postgres:16", state: .running, status: "Up", created: t0),
+                 Container(id: "c2", name: "web-1", image: "nginx:1.27", state: .running, status: "Up", created: t0)]
+            }
+        })
+        let postgres = store.state.rows.first { $0.repository == "postgres" }!
+        await store.send(.rowTapped(postgres.id)) { $0.selection = postgres.id }
+        await store.receive(\.usersLoaded) { $0.users = [.init(id: "c1", name: "shop-db-1")] }
+        #expect(store.state.selectedRow?.image.architecture == "arm64")
+        await store.send(.rowTapped(postgres.id)) { $0.selection = nil; $0.users = [] }
+        let redis = store.state.rows.first { $0.repository == "redis" }!
+        await store.send(.rowTapped(redis.id)) { $0.selection = redis.id }
         await store.send(.escapePressed) { $0.selection = nil }
     }
 
@@ -168,13 +215,35 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
             $0.toast = "Deleted redis:7"
         }
         await store.receive(\.toastCleared) { $0.toast = nil }
-        #expect(removed.value == [row.image.id])
+        #expect(removed.value == ["redis:7"])
+    }
+
+    @Test func CASE_IMAGES_20_delete_one_tag_of_many() async {
+        // `docker rmi redis:7` untags: another tag of the same image stays, and the image stays with it. A dangling image goes by id.
+        let removed = LockIsolated<[String]>([])
+        var two = img(9, "redis:7", mb: 117)
+        two.tags.append("redis:latest")
+        let store = loadedStore([two, img(4, nil, mb: 88)], deps: {
+            $0.imagesClient.remove = { _, id, _ in removed.withValue { $0.append(id) } }
+        })
+        let row = store.state.rows.first { $0.reference == "redis:7" }!
+        await store.send(.deleteTapped(row.id)) { $0.dialog = .delete(row) }
+        await store.send(.deleteConfirmed) { $0.dialog = nil; $0.isWorking = true }
+        await store.receive(\.deleteResponse) { $0.isWorking = false; $0.images[0].tags = ["redis:latest"]; $0.toast = "Deleted redis:7" }
+        await store.receive(\.toastCleared) { $0.toast = nil }
+        let dangling = store.state.rows.first { $0.reference == nil }!
+        await store.send(.deleteTapped(dangling.id)) { $0.dialog = .delete(dangling) }
+        await store.send(.deleteConfirmed) { $0.dialog = nil; $0.isWorking = true }
+        await store.receive(\.deleteResponse) { $0.isWorking = false; $0.images.removeAll { $0.isDangling }; $0.toast = "Deleted \(dangling.displayName)" }
+        await store.receive(\.toastCleared) { $0.toast = nil }
+        #expect(removed.value == ["redis:7", dangling.image.id])
     }
 
     @Test func CASE_IMAGES_11_delete_blocked_in_use() async {
         let opened = LockIsolated<[NavigationRequest]>([])
         let store = loadedStore(deps: {
             $0.navigator.open = { request in opened.withValue { $0.append(request) } }
+            $0.containersClient.list = { _ in [Container(id: "c2", name: "web-1", image: "nginx:1.27", state: .running, status: "Up", created: t0)] }
         })
         let row = store.state.rows.first { $0.repository == "nginx" }!
         await store.send(.deleteTapped(row.id)) { $0.dialog = .blocked(row) }
@@ -182,7 +251,7 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         await store.send(.deleteTapped(row.id)) { $0.dialog = .blocked(row) }
         await store.send(.blockedShowContainersTapped) { $0.dialog = nil }
         await store.finish()
-        #expect(opened.value == [NavigationRequest(page: .containers)])
+        #expect(opened.value == [NavigationRequest(page: .containers, selection: "c2")])
         #expect(store.state.images.count == 4)
     }
 
@@ -294,6 +363,14 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         #expect(store.state.layers[0].fraction == 1)
         await store.send(.closeTapped)
         await store.receive(\.delegate)
+
+        // The page reloads when a pull is done: the new image is in the list.
+        let pulled = img(7, "postgres:16", mb: 438)
+        let page = loadedStore([], configure: { $0.pull = PullFeature.State(machine: "default") }, deps: { $0.imagesClient.list = { _ in [pulled] } })
+        page.exhaustivity = .off
+        await page.send(.pull(.presented(.delegate(.pulled("postgres:16")))))
+        await page.receive(\.loaded)
+        #expect(page.state.images == [pulled])
     }
 
     @Test func CASE_IMAGES_18_pull_failure_retry() async {
@@ -329,10 +406,14 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         let page = loadedStore(deps: {
             $0.imagesClient.list = { machine in asked.withValue { $0.append(machine) }; return [] }
         })
+        // The watch starts on appear: changing the shared machine afterwards reaches the page without a hand-sent action.
+        page.exhaustivity = .off
+        await page.send(.onAppear)
         page.state.$machine.withLock { $0 = "work" }
-        await page.send(.machineChanged("work")) { $0.phase = .loading; $0.loadedMachine = "work"; $0.images = $0.images }
-        await page.receive(\.loaded) { $0.phase = .loaded; $0.images = []; $0.now = t0 }
+        await page.receive(\.machineChanged)
+        await page.receive(\.loaded)
         #expect(asked.value == ["work"])
+        await page.skipInFlightEffects()
     }
 }
 

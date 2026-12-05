@@ -1,6 +1,6 @@
 import DeskKit
 
-/// The menu commands the Settings window adds: one per pane (Command-Option-1 to 4 from anywhere; Command-1 to 4 inside the window).
+/// The menu commands the Settings window adds: one per pane (Command-Option-1 to 4, active while the Settings page shows; Command-1 to 4 are the shell's pages).
 public enum SettingsCommands {
     public static let commands: [DeskMenuCommand] = [
         DeskMenuCommand(id: "settings.pane.general", title: "Settings: General", menu: .view, key: "1", modifiers: ["command", "option"]),

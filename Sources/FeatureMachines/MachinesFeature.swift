@@ -69,6 +69,8 @@ public struct MachinesFeature: Sendable {
 
     public enum Action: Equatable, Sendable {
         case onAppear
+        case onDisappear
+        case moveSelection(Int)
         case listLoaded(machines: [Machine], dockerContextMachine: String?)
         case listFailed(DeskError)
         case retry
@@ -105,6 +107,17 @@ public struct MachinesFeature: Sendable {
                 return .merge(reload(), .run { [operations] send in
                     for await list in operations.updates() { await send(.operationsUpdated(list)) }
                 }.cancellable(id: CancelID.operations, cancelInFlight: true))
+            case .onDisappear:
+                // Leaving the page ends the update stream and the detail's reads; nothing keeps reloading the list.
+                return .merge(.cancel(id: CancelID.operations), .send(.detail(.onDisappear)))
+            case let .moveSelection(offset):
+                guard !state.machines.isEmpty else { return .none }
+                let current = state.machines.firstIndex { $0.name == state.selectedMachine }
+                let next = current.map { min(max($0 + offset, 0), state.machines.count - 1) } ?? (offset >= 0 ? 0 : state.machines.count - 1)
+                let name = state.machines[next].name
+                guard name != state.selectedMachine else { return .none }
+                state.$selectedMachine.withLock { $0 = name }
+                return syncDetail(&state)
             case let .listLoaded(list, contextMachine):
                 state.load = .loaded
                 state.machines = list

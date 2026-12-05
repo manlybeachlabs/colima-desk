@@ -299,6 +299,7 @@ struct ShellFeatureTests {
             $0.navigator = navigator.client
         }
         store.exhaustivity = .off
+        let listening = await store.send(.startListening)
         let task = await store.send(.onAppear)
         await store.receive(\.machinesLoaded, timeout: .seconds(5))
         #expect(store.state.selectedMachine == "default")
@@ -310,5 +311,57 @@ struct ShellFeatureTests {
         await store.receive(\.navigated, timeout: .seconds(5))
         #expect(store.state.selection == .volumes)
         await task.cancel()
+        await listening.cancel()
+    }
+
+    /// a-rev-4-01: the listeners belong to `startListening` (the root sends it at launch), not to the page's appearance: a request made while
+    /// first run shows still reaches the shell.
+    @Test func CASE_SHELL_21_listensWithoutThePage() async {
+        let navigator = Navigator()
+        let store = makeStore(state()) { $0.navigator = navigator.client; $0.operationsClient.updates = { .finished } }
+        let listening = await store.send(.startListening)
+        try? await Task.sleep(for: .milliseconds(50))
+        navigator.open(NavigationRequest(page: .machines, selection: "new"))
+        await store.receive(\.navigated, timeout: .seconds(5)) { $0.selection = .machines }
+        await listening.cancel()
+    }
+
+    /// a-rev-4-04: the saved default machine is the picker's first choice (S10 of Settings).
+    @Test func CASE_SHELL_22_savedDefaultMachine() async {
+        let alpha = Machine(name: "alpha", status: .stopped), work = Machine(name: "work", status: .running), plain = Machine(name: "default", status: .running)
+        #expect(ShellFeature.State.pick([alpha, work, plain], keeping: nil, defaultMachine: "work") == "work")
+        #expect(ShellFeature.State.pick([alpha, work, plain], keeping: nil, defaultMachine: "gone") == "default")
+        #expect(ShellFeature.State.pick([alpha, work, plain], keeping: "alpha", defaultMachine: "work") == "alpha")
+        let store = makeStore(state([], selected: nil, load: .loading)) {
+            $0.machinesClient.list = { [plain, work] }
+            $0.containersClient.list = { _ in [] }
+        }
+        await store.send(.settingsApplied(defaultMachine: "work", refreshSeconds: 0)) { $0.defaultMachine = "work" }
+        await store.send(.machinesLoaded(.success([plain, work]))) {
+            $0.machines = [plain, work]
+            $0.load = .loaded
+            $0.$selectedMachine.withLock { $0 = "work" }
+        }
+        await store.receive(\.badgesLoaded)
+    }
+
+    /// a-rev-4-05: the saved refresh interval reads the machines again that often.
+    @Test func CASE_SHELL_23_refreshInterval() async {
+        let clock = TestClock()
+        let reads = LockIsolated(0)
+        let store = makeStore(state()) {
+            $0.continuousClock = clock
+            $0.machinesClient.list = { reads.withValue { $0 += 1 }; return [running, stopped] }
+            $0.containersClient.list = { _ in [] }
+        }
+        await store.send(.settingsApplied(defaultMachine: nil, refreshSeconds: 5)) { $0.refreshSeconds = 5 }
+        await clock.advance(by: .seconds(5))
+        await store.receive(\.refreshTick)
+        await store.receive(\.machinesLoaded)
+        await store.receive(\.badgesLoaded)
+        #expect(reads.value == 1)
+        await store.send(.settingsApplied(defaultMachine: nil, refreshSeconds: 0)) { $0.refreshSeconds = 0 }      // off: the timer ends
+        await clock.advance(by: .seconds(30))
+        #expect(reads.value == 1)
     }
 }

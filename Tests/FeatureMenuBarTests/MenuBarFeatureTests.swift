@@ -141,7 +141,37 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
             $0.phase = .loaded
             $0.machines = two
         }
-        await store.send(.onAppear)   // already loaded: nothing again
+    }
+
+    /// a-rev-4-03: every open of the menu reads again, and the rows stay on show while it loads.
+    @Test func CASE_MBR_10_reloadsOnEveryOpen() async {
+        let list = LockIsolated(two)
+        let store = makeStore(MenuBarFeature.State(phase: .loaded, machines: two)) { $0.machinesClient = listOnly { list.value } }
+        list.setValue([machine("default", .stopped), machine("work", .stopped)])
+        await store.send(.onAppear)      // loaded already: the rows stay, no "Looking for machines…"
+        #expect(store.state.phase == .loaded && store.state.machines == two)
+        await store.receive(\.loaded) { $0.machines = [machine("default", .stopped), machine("work", .stopped)] }
+        #expect(store.state.iconState == .stopped)
+    }
+
+    /// a-rev-4-03: a start or stop elsewhere (the window) changes the operations; the menu reloads and the icon follows.
+    @Test func CASE_MBR_10_operationChangeReloads() async {
+        let list = LockIsolated([machine("default", .stopped)])
+        let operations = AsyncStream<[DeskOperation]>.makeStream()
+        let store = makeStore(MenuBarFeature.State(phase: .loaded, machines: [machine("default", .stopped)])) {
+            $0.machinesClient = listOnly { list.value }
+            $0.operationsClient.updates = { operations.stream }
+        }
+        let task = await store.send(.startListening)
+        #expect(store.state.iconState == .stopped)
+        list.setValue([machine("default", .running)])
+        let op = DeskOperation(kind: .start, machine: "default", state: .running, started: Date(timeIntervalSince1970: 0))
+        operations.continuation.yield([op])
+        await store.receive(\.operationsChanged) { $0.operationStates = [op.id: .running] }
+        await store.receive(\.loaded) { $0.machines = [machine("default", .running)] }
+        #expect(store.state.iconState == .running)
+        operations.continuation.finish()
+        await task.cancel()
     }
 
     @Test func CASE_MBR_10_loadsFromTheFakeWorld() async {

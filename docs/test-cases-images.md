@@ -25,3 +25,6 @@ Case ids are `CASE-IMAGES-nn`; each belongs to the scenario `images-Snn` of `doc
 | CASE-IMAGES-17 | images-S17 | Pull progress per layer, list reloads | P0 | `ImagesTests.CASE_IMAGES_17_pull_progress_layers` |
 | CASE-IMAGES-18 | images-S18 | Failed pull and retry | P1 | `ImagesTests.CASE_IMAGES_18_pull_failure_retry` |
 | CASE-IMAGES-19 | images-S19 | Cancel a pull; machine change reloads | P1 | `ImagesTests.CASE_IMAGES_19_pull_cancel_and_machine_change` |
+| CASE-IMAGES-20 | images-S10 | Delete one tag of an image with several | P1 | `ImagesTests.CASE_IMAGES_20_delete_one_tag_of_many` |
+| CASE-IMAGES-21 | images-S19 | No machine or a stopped machine shows the shared empty state | P1 | `ImagesTests.CASE_IMAGES_21_no_machine_or_stopped_machine_shows_the_shared_empty_state` |
+| CASE-IMAGES-22 | images-S20 | Every menu item reaches the page | P0 | `ImagesTests.CASE_IMAGES_22_every_menu_command_reaches_the_page` |

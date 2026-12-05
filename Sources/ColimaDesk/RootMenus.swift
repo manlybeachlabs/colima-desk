@@ -9,6 +9,10 @@ struct RootMenuCommands: Commands {
     let store: StoreOf<RootFeature>
 
     var body: some Commands {
+        // Quit (the app menu and Command Q) goes through the menu bar feature, which asks once when a machine runs.
+        CommandGroup(replacing: .appTermination) {
+            Button("Quit Colima Desk") { store.send(.menuBar(.quitTapped)) }.keyboardShortcut("q")
+        }
         CommandGroup(after: .newItem) { items(.file) }
         CommandGroup(after: .textEditing) { items(.edit) }
         CommandGroup(after: .toolbar) { items(.view) }

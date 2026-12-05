@@ -81,7 +81,8 @@ public enum ImagesFormat {
         case 1: return "Yesterday"
         case 2..<14: return "\(days) days ago"
         case 14..<60: return "\(days / 7) weeks ago"
-        case 60..<730: return "\(days / 30) months ago"
+        case 60..<365: return "\(days / 30) months ago"
+        case 365..<730: return "1 year ago"
         default: return "\(days / 365) years ago"
         }
     }
@@ -95,25 +96,4 @@ public enum ImagesFormat {
     }
 
     public static func count(_ n: Int, _ noun: String) -> String { n == 1 ? "1 \(noun)" : "\(n) \(noun)s" }
-}
-
-/// Byte and number formatting for the page (decimal units, like Docker).
-public enum PlainSize {
-    public static let outputLocale = Locale(identifier: "en_US")
-
-    public static func disk(_ bytes: Int64) -> String {
-        let f = ByteCountFormatter()
-        f.countStyle = .file
-        f.allowedUnits = [.useKB, .useMB, .useGB, .useTB]
-        return f.string(fromByteCount: bytes)
-    }
-
-    public static func megabytes(_ bytes: Int64) -> String {
-        let mb = Double(bytes) / 1_000_000
-        return mb >= 10 ? "\(Int(mb.rounded())) MB" : "\(number(mb, fractionDigits: 1)) MB"
-    }
-
-    public static func number(_ value: Double, fractionDigits: Int) -> String {
-        value.formatted(.number.precision(.fractionLength(fractionDigits)).locale(outputLocale))
-    }
 }

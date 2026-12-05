@@ -19,8 +19,10 @@ public struct KubernetesFeature: Sendable {
         public var pods: [Pod]
         public var services: [KubeService]
         public var forwards: [PortForward]
-        public init(namespaces: [String] = [], pods: [Pod] = [], services: [KubeService] = [], forwards: [PortForward] = []) {
-            self.namespaces = namespaces; self.pods = pods; self.services = services; self.forwards = forwards
+        /// The machine this answer is for; an answer for another machine than the one on screen is dropped.
+        public var machine: String?
+        public init(namespaces: [String] = [], pods: [Pod] = [], services: [KubeService] = [], forwards: [PortForward] = [], machine: String? = nil) {
+            self.machine = machine; self.namespaces = namespaces; self.pods = pods; self.services = services; self.forwards = forwards
         }
     }
 
@@ -28,6 +30,8 @@ public struct KubernetesFeature: Sendable {
         public var podID: String
         public var lines: [LogLine] = []
         public var error: String?
+        /// The stream ended (a pod that has printed nothing, or one that stopped).
+        public var ended = false
         public init(podID: String, lines: [LogLine] = [], error: String? = nil) { self.podID = podID; self.lines = lines; self.error = error }
     }
 
@@ -79,6 +83,10 @@ public struct KubernetesFeature: Sendable {
         case setPodTab(PodTab)
         case logLine(LogLine)
         case logsEnded(String)
+        case logsFailed(String, DeskError)
+        case retryLogs
+        case stopForward(String)
+        case forwardStopped(String, Result<String, DeskError>)
         case deleteTapped
         case deleteConfirmed
         case deleteCancelled
@@ -92,7 +100,7 @@ public struct KubernetesFeature: Sendable {
         case menuCommand(String)
     }
 
-    enum CancelID { case watch, logs, toast }
+    enum CancelID { case watch, logs, toast, load }
 
     /// The selection string the Navigator sends to the Machines page: "edit/<machine>?kubernetes=on".
     /// CONTRACT-REQUEST: the Machines page and the shell must read this form (asked of the coordinator).
@@ -120,7 +128,10 @@ public struct KubernetesFeature: Sendable {
             case .onDisappear:
                 state.logs = nil
                 state.podTab = .info
-                return .merge(.cancel(id: CancelID.watch), .cancel(id: CancelID.logs), .cancel(id: CancelID.toast))
+                state.toast = nil
+                // A load cut off here starts again when the page comes back.
+                if state.load == .loading { state.load = .idle }
+                return .merge(.cancel(id: CancelID.watch), .cancel(id: CancelID.logs), .cancel(id: CancelID.toast), .cancel(id: CancelID.load))
 
             case let .machineChanged(machine):
                 guard machine != state.loadedMachine else { return .none }
@@ -137,6 +148,7 @@ public struct KubernetesFeature: Sendable {
                 return startLoad(&state, state.machine)
 
             case let .loaded(.success(snapshot)):
+                if let machine = snapshot.machine, machine != state.loadedMachine { return .none }
                 state.load = .loaded
                 state.namespaces = snapshot.namespaces
                 state.pods = snapshot.pods
@@ -158,9 +170,10 @@ public struct KubernetesFeature: Sendable {
 
             case let .setNamespace(namespace):
                 state.namespace = namespace
-                if let id = state.selectedPod, state.visiblePods.contains(where: { $0.id == id }) == false { state.selectedPod = nil; return stopLogs(&state) }
+                var effects: [Effect<Action>] = []
+                if let id = state.selectedPod, state.visiblePods.contains(where: { $0.id == id }) == false { state.selectedPod = nil; effects.append(stopLogs(&state)) }
                 if let id = state.selectedService, state.visibleServices.contains(where: { $0.id == id }) == false { state.selectedService = nil }
-                return .none
+                return .merge(effects)
 
             case let .selectPod(id):
                 let id = id == state.selectedPod ? nil : id
@@ -175,17 +188,11 @@ public struct KubernetesFeature: Sendable {
                 guard tab != state.podTab, let pod = state.podDetail, let machine = state.machine else { return .none }
                 state.podTab = tab
                 guard tab == .logs else { return stopLogs(&state) }
-                state.logs = Logs(podID: pod.id)
-                let kube = kube
-                return .run { send in
-                    do {
-                        for try await line in kube.logs(machine, pod.namespace, pod.name, nil) { await send(.logLine(line)) }
-                        await send(.logsEnded(pod.id))
-                    } catch is CancellationError {
-                    } catch {
-                        await send(.logsEnded(pod.id))
-                    }
-                }.cancellable(id: CancelID.logs, cancelInFlight: true)
+                return startLogs(&state, machine: machine, pod: pod)
+
+            case .retryLogs:
+                guard state.podTab == .logs, let pod = state.podDetail, let machine = state.machine else { return .none }
+                return startLogs(&state, machine: machine, pod: pod)
 
             case let .logLine(line):
                 guard state.logs != nil else { return .none }
@@ -193,8 +200,35 @@ public struct KubernetesFeature: Sendable {
                 if let count = state.logs?.lines.count, count > 5000 { state.logs?.lines.removeFirst(count - 5000) }
                 return .none
 
-            case .logsEnded:
+            case let .logsEnded(id):
+                guard state.logs?.podID == id else { return .none }
+                state.logs?.ended = true
                 return .none
+
+            case let .logsFailed(id, error):
+                guard state.logs?.podID == id else { return .none }
+                state.logs?.error = error.message
+                state.logs?.ended = true
+                return .none
+
+            case let .stopForward(id):
+                guard state.forwards.contains(where: { $0.id == id }) else { return .none }
+                let kube = kube
+                return .run { send in
+                    do {
+                        try await kube.stopPortForward(id)
+                        await send(.forwardStopped(id, .success(id)))
+                    } catch {
+                        await send(.forwardStopped(id, .failure(DeskError.wrap(error))))
+                    }
+                }
+
+            case let .forwardStopped(id, .success):
+                state.forwards.removeAll { $0.id == id }
+                return showToast(&state, "Stopped forwarding")
+
+            case let .forwardStopped(_, .failure(error)):
+                return showToast(&state, "Could not stop forwarding: \(error.message)")
 
             case .deleteTapped:
                 guard let id = state.selectedPod else { return .none }
@@ -296,7 +330,7 @@ public struct KubernetesFeature: Sendable {
         state.loadedMachine = machine
         guard let machine else {
             state.load = .failed(DeskError(.machineNotFound, "No machine is selected", recovery: "Choose a machine in the title row"))
-            return .none
+            return .cancel(id: CancelID.load)
         }
         state.load = .loading
         let kube = kube
@@ -306,12 +340,28 @@ public struct KubernetesFeature: Sendable {
                 async let pods = kube.pods(machine, nil)
                 async let services = kube.services(machine, nil)
                 async let forwards = kube.portForwards()
-                let snapshot = try await Snapshot(namespaces: namespaces, pods: pods, services: services, forwards: forwards.filter { $0.machine == machine })
+                let snapshot = try await Snapshot(namespaces: namespaces, pods: pods, services: services, forwards: forwards.filter { $0.machine == machine }, machine: machine)
                 await send(.loaded(.success(snapshot)))
             } catch {
                 await send(.loaded(.failure(DeskError.wrap(error))))
             }
         }
+        .cancellable(id: CancelID.load, cancelInFlight: true)
+    }
+
+    private func startLogs(_ state: inout State, machine: String, pod: Pod) -> Effect<Action> {
+        state.podTab = .logs
+        state.logs = Logs(podID: pod.id)
+        let kube = kube
+        return .run { send in
+            do {
+                for try await line in kube.logs(machine, pod.namespace, pod.name, nil) { await send(.logLine(line)) }
+                await send(.logsEnded(pod.id))
+            } catch is CancellationError {
+            } catch {
+                await send(.logsFailed(pod.id, DeskError.wrap(error)))
+            }
+        }.cancellable(id: CancelID.logs, cancelInFlight: true)
     }
 
     private func stopLogs(_ state: inout State) -> Effect<Action> {

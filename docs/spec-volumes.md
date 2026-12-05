@@ -51,7 +51,7 @@ Feature: Creating a volume
 
   Scenario: volumes-S08 New Volume opens a sheet
     Given the list is shown
-    When the person presses New Volume or Command-N
+    When the person presses New Volume or Command-N (the same key as New on Images and Networks)
     Then a sheet "New Volume" opens with an empty Name field
     And Create is dimmed until the name is allowed
 

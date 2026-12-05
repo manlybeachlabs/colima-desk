@@ -66,6 +66,7 @@ Feature: Activity Monitor
 
   Scenario: monitor-S13 Keyboard shortcuts act on the page
     Then Option-Command-P pauses and resumes, Option-Command-R refreshes the list, and Option-Command-O opens the selected row
+    And Shift-Option-Command-D copies the Docker context command of the selected machine, on any page (Option-Command-D is the system shortcut for the Dock)
     And every control has an accessibility id starting with "monitor-"
 
 Feature: Commands
@@ -96,4 +97,21 @@ Feature: Commands
     Given no machine is selected, or the selected machine is gone, or Colima is not installed
     Then the page says so in plain words with what to do next
     And when the selected machine changes, the commands change with it
+
+  Scenario: monitor-S20 A machine that starts or stops elsewhere, or a stream that dies, shows
+    Given the page is open
+    Then the machine list is read again every few seconds, and a machine that started shows its row with figures
+    And when a machine's stream ends, its row goes to dashes (quiet) and the list is read again; a machine that stopped shows as stopped
+
+  Scenario: monitor-S21 A container started later gets its name
+    Given a container whose name is not known yet shows its 12 character ID
+    Then the names are asked for again a few samples later, never in parallel, and the name replaces the ID
+
+  Scenario: monitor-S22 Rows are buttons and move with the arrow keys
+    Then a row can be pressed (it is selected), the Up and Down arrow keys move the selection, and Return or a double click opens it
+
+  Scenario: monitor-S23 Copy Docker Context Command follows the selected machine
+    Given any page is shown
+    When the person chooses Copy Docker Context Command
+    Then the command of the machine selected now is on the clipboard ("docker context use colima-work"), even if the Commands page was never opened
 ```

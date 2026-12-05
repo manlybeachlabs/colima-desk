@@ -42,7 +42,7 @@ private func store(selected: String?, configure: (inout DependencyValues) -> Voi
 }
 
 @Test func CASE_MONITOR_16_startFlags() {
-    #expect(CommandBuilder.start(MachineConfig()) == "colima start --cpus 2 --memory 2 --disk 100 --vm-type vz --runtime docker --mount-type virtiofs")
+    #expect(CommandBuilder.start(MachineConfig()) == "colima start --cpus 2 --memory 2 --disk 100 --vm-type vz --runtime docker --mount-type virtiofs --activate=false")
     let full = MachineConfig(
         name: "work", cpus: 8, memoryGiB: 12.5, diskGiB: 200, rootDiskGiB: 40, vmType: .qemu, runtime: .containerd, arch: .x86_64, kubernetes: true, kubernetesVersion: "v1.33.4+k3s1",
         vzRosetta: true, mounts: [MachineMount(location: "~/code", writable: true), MachineMount(location: "/Volumes/Shared Data")], mountType: .sshfs, networkAddress: true,
@@ -106,4 +106,23 @@ private func store(selected: String?, configure: (inout DependencyValues) -> Voi
     #expect(missing.state.phase == .notInstalled)
     await missing.send(.retryTapped)
     await missing.receive(\.loadFailed)
+}
+
+@MainActor
+@Test func CASE_MONITOR_23_copyDockerContextFollowsTheSelectedMachine() {
+    // Built from the selected machine alone: nothing needs to be loaded (the page may never have been opened), and a machine change counts at once.
+    var state = CommandsFeature.State()
+    #expect(state.copyDockerContextCommand == nil)
+    state.$selected.withLock { $0 = "default" }
+    #expect(state.copyDockerContextCommand == "docker context use colima")
+    state.$selected.withLock { $0 = "work" }
+    #expect(state.copyDockerContextCommand == "docker context use colima-work")
+    #expect(state.groups.isEmpty)
+}
+
+@Test func CASE_MONITOR_24_copyDockerContextKeepsClearOfTheSystemShortcut() {
+    let command = CommandsCommands.commands[0]
+    // Option-Command-D hides and shows the Dock.
+    #expect(!(command.key == "d" && Set(command.modifiers) == ["command", "option"]))
+    #expect(command.modifiers.contains("command"))
 }

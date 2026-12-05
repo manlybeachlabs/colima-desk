@@ -1,3 +1,4 @@
+import CastleDesign
 import ComposableArchitecture
 import DeskKit
 import Foundation
@@ -11,7 +12,20 @@ public struct ImagesFeature: Sendable {
             case idle
             case loading
             case loaded
+            /// No machine is selected, or the selected one is not running (images-S19 shares the empty state with Volumes and Networks).
+            case noMachine
             case failed(DeskError)
+        }
+
+        /// A container that uses the selected image.
+        public struct User: Equatable, Sendable, Identifiable {
+            public var id: String
+            public var name: String
+
+            public init(id: String, name: String) {
+                self.id = id
+                self.name = name
+            }
         }
 
         /// A dialog over the page.
@@ -44,6 +58,10 @@ public struct ImagesFeature: Sendable {
         public var pruneAlsoTagged = false
         public var isWorking = false
         public var toast: String?
+        /// The containers that use the selected row's image (loaded when a row is selected).
+        public var users: [User] = []
+        /// The Search field has the keyboard (the page's view binds its focus to this).
+        public var searchFocused = false
         public var pruneNote: PruneNote?
         @Presents public var pull: PullFeature.State?
 
@@ -67,7 +85,8 @@ public struct ImagesFeature: Sendable {
         public var subtitle: String {
             switch phase {
             case .idle, .loading: return "Loading"
-            case .failed: return "Not available"
+            case .failed: return "Unavailable"
+            case .noMachine: return "No machine"
             case .loaded:
                 if isFiltering { return "\(rows.count) of \(ImagesFormat.count(images.count, "image"))" }
                 return images.isEmpty ? "No images" : "\(ImagesFormat.count(images.count, "image")) · \(PlainSize.disk(totalBytes))"
@@ -85,7 +104,7 @@ public struct ImagesFeature: Sendable {
                 var result: Int
                 switch field {
                 case .repository:
-                    let c = a.repository.localizedCaseInsensitiveCompare(b.repository)
+                    let c = a.repository.localizedStandardCompare(b.repository)
                     result = c == .orderedSame ? compare(a.tag.lowercased(), b.tag.lowercased()) : (c == .orderedAscending ? -1 : 1)
                 case .size: result = compare(a.image.sizeBytes, b.image.sizeBytes)
                 case .created: result = compare(a.image.created, b.image.created)
@@ -122,11 +141,18 @@ public struct ImagesFeature: Sendable {
         case toastCleared
         case pullTapped
         case pull(PresentationAction<PullFeature.Action>)
+        case usersLoaded(String, [State.User])
+        case openMachinesTapped
+        case showUserTapped(String)
+        case setSearchFocused(Bool)
+        /// A menu command of `ImagesCommands` (by id), forwarded by the app root.
+        case menuCommand(String)
     }
 
     enum CancelID { case machine, toast }
 
     @Dependency(\.imagesClient) var images
+    @Dependency(\.containersClient) var containers
     @Dependency(\.navigator) var navigator
     @Dependency(\.date.now) var now
     @Dependency(\.continuousClock) var clock
@@ -148,10 +174,12 @@ public struct ImagesFeature: Sendable {
             case let .machineChanged(name):
                 guard name != state.loadedMachine else { return .none }
                 state.selection = nil
+                state.users = []
                 state.dialog = nil
                 state.pruneNote = nil
                 state.pull = nil
-                return Self.load(&state)
+                // The publisher fires before the shared value is stored: load the machine it names, not what `state.machine` still reads.
+                return Self.load(&state, machine: name)
 
             case .refreshTapped:
                 return Self.load(&state)
@@ -164,8 +192,11 @@ public struct ImagesFeature: Sendable {
                     state.images = list
                     state.phase = .loaded
                     if let s = state.selection, !state.rows.contains(where: { $0.id == s }) { state.selection = nil }
+                    return Self.loadUsers(&state)
                 case let .failure(error):
-                    state.phase = .failed(DeskError.wrap(error))
+                    let wrapped = DeskError.wrap(error)
+                    state.images = []
+                    state.phase = [.machineNotRunning, .machineNotFound].contains(wrapped.code) ? .noMachine : .failed(wrapped)
                 }
                 return .none
 
@@ -183,7 +214,34 @@ public struct ImagesFeature: Sendable {
 
             case let .rowTapped(id):
                 state.selection = state.selection == id ? nil : id
+                return Self.loadUsers(&state)
+
+            case let .usersLoaded(rowID, users):
+                guard state.selection == rowID else { return .none }
+                state.users = users
                 return .none
+
+            case let .showUserTapped(id):
+                return .run { _ in navigator.open(NavigationRequest(page: .containers, selection: id)) }
+
+            case .openMachinesTapped:
+                return .run { _ in navigator.open(NavigationRequest(page: .machines)) }
+
+            case let .setSearchFocused(on):
+                state.searchFocused = on
+                return .none
+
+            case let .menuCommand(id):
+                switch id {
+                case ImagesCommands.pull: return .send(.pullTapped)
+                case ImagesCommands.prune: return .send(.pruneTapped)
+                case ImagesCommands.delete: return .send(.deleteSelectedTapped)
+                case ImagesCommands.refresh: return .send(.refreshTapped)
+                case ImagesCommands.search:
+                    state.searchFocused = true
+                    return .none
+                default: return .none
+                }
 
             case .escapePressed:
                 if state.dialog != nil { state.dialog = nil } else if state.pull != nil, state.pull?.isPulling == false { state.pull = nil } else { state.selection = nil }
@@ -204,7 +262,8 @@ public struct ImagesFeature: Sendable {
                 state.isWorking = true
                 return .run { send in
                     do {
-                        try await images.remove(machine, row.image.id, false)
+                        // A tagged row goes by its reference (like `docker rmi redis:7`: the tag, and the image with its last tag); a dangling one by id.
+                        try await images.remove(machine, row.reference ?? row.image.id, false)
                         await send(.deleteResponse(row, nil))
                     } catch {
                         await send(.deleteResponse(row, DeskError.wrap(error)))
@@ -216,14 +275,23 @@ public struct ImagesFeature: Sendable {
                 if let error {
                     return Self.toast(&state, "Could not delete \(row.displayName): \(error.message)", clock: clock)
                 }
-                state.images.removeAll { $0.id == row.image.id }
+                if let reference = row.reference, let index = state.images.firstIndex(where: { $0.id == row.image.id }), state.images[index].tags.count > 1 {
+                    state.images[index].tags.removeAll { $0 == reference }
+                } else {
+                    state.images.removeAll { $0.id == row.image.id }
+                }
                 if let s = state.selection, !state.rows.contains(where: { $0.id == s }) { state.selection = nil }
                 return Self.toast(&state, "Deleted \(row.displayName)", clock: clock)
 
             case .blockedShowContainersTapped:
-                guard case .blocked = state.dialog else { return .none }
+                guard case let .blocked(row) = state.dialog, let machine = state.machine else { return .none }
                 state.dialog = nil
-                return .run { _ in navigator.open(NavigationRequest(page: .containers)) }
+                return .run { _ in
+                    // Open the Containers page on the first container that blocks the delete.
+                    let list = (try? await containers.list(machine)) ?? []
+                    let first = list.first { row.image.tags.contains($0.image) }
+                    navigator.open(NavigationRequest(page: .containers, selection: first?.id))
+                }
 
             case .dialogDismissed:
                 state.dialog = nil
@@ -292,9 +360,9 @@ public struct ImagesFeature: Sendable {
         .ifLet(\.$pull, action: \.pull) { PullFeature() }
     }
 
-    static func load(_ state: inout State) -> Effect<Action> {
-        guard let machine = state.machine else {
-            state.phase = .failed(DeskError(.machineNotFound, "No machine is selected", recovery: "Choose a machine in the title bar"))
+    static func load(_ state: inout State, machine named: String?? = nil) -> Effect<Action> {
+        guard let machine = named ?? state.machine else {
+            state.phase = .noMachine
             state.loadedMachine = nil
             state.images = []
             return .none
@@ -302,6 +370,18 @@ public struct ImagesFeature: Sendable {
         state.phase = .loading
         state.loadedMachine = machine
         return fetch(machine)
+    }
+
+    /// The containers that use the selected row's image, by their image reference.
+    static func loadUsers(_ state: inout State) -> Effect<Action> {
+        state.users = []
+        guard let row = state.selectedRow, row.image.containers > 0, let machine = state.machine else { return .none }
+        @Dependency(\.containersClient) var containers
+        let tags = Set(row.image.tags), rowID = row.id
+        return .run { send in
+            let list = (try? await containers.list(machine)) ?? []
+            await send(.usersLoaded(rowID, list.filter { tags.contains($0.image) }.map { State.User(id: $0.id, name: $0.name) }))
+        }
     }
 
     static func fetch(_ machine: String) -> Effect<Action> {

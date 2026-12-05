@@ -1,11 +1,19 @@
 import DeskKit
 
-/// The menu commands the Volumes page adds; the page's buttons carry the same key equivalents.
+/// The menu commands the Volumes page adds; the app root forwards a chosen command to the page's actions.
+/// One key map on the three resource pages: ⌘N New, ⌘R Refresh, ⌘⌫ Delete selected, ⌘⇧K Prune, Escape closes the panel.
+/// Refresh (⌘R) and Escape live on the page's own buttons: the root dispatches only the commands listed here.
+/// Delete keeps its key on the page's own guarded button (off while the Search field has the keyboard); the menu item has none.
 public enum VolumesCommands {
+    public static let new = "volumes.new"
+    public static let prune = "volumes.prune"
+    public static let copyMountpoint = "volumes.copy-mountpoint"
+    public static let delete = "volumes.delete"
+
     public static let commands: [DeskMenuCommand] = [
-        DeskMenuCommand(id: "volumes.new", title: "New Volume", menu: .file, key: "n", modifiers: ["command", "option"]),
-        DeskMenuCommand(id: "volumes.prune", title: "Remove Unused Volumes", menu: .file, key: "k", modifiers: ["command", "shift"]),
-        DeskMenuCommand(id: "volumes.copy-mountpoint", title: "Copy Volume Mountpoint", menu: .edit, key: "c", modifiers: ["command", "shift"]),
-        DeskMenuCommand(id: "volumes.delete", title: "Delete Volume", menu: .edit, key: "\u{8}", modifiers: ["command"]),
+        DeskMenuCommand(id: new, title: "New Volume", menu: .file, key: "n", modifiers: ["command"]),
+        DeskMenuCommand(id: prune, title: "Prune Unused Volumes…", menu: .file, key: "k", modifiers: ["command", "shift"]),
+        DeskMenuCommand(id: copyMountpoint, title: "Copy Volume Mountpoint", menu: .edit, key: "c", modifiers: ["command", "shift"]),
+        DeskMenuCommand(id: delete, title: "Delete Volume", menu: .edit),
     ]
 }

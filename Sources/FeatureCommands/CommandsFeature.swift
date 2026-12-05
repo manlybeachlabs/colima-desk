@@ -23,6 +23,12 @@ public struct CommandsFeature: Sendable {
         @Shared(.selectedMachine) public var selected: String?
 
         public init() {}
+
+        /// What the menu item "Copy Docker Context Command" copies: built from the selected machine, so it works on every page and is never
+        /// the command of an earlier machine.
+        public var copyDockerContextCommand: String? {
+            selected.map { "docker context use \(CommandBuilder.contextName($0))" }
+        }
     }
 
     public enum Action: Equatable, Sendable {

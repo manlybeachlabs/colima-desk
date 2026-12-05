@@ -27,6 +27,7 @@ private func store(_ state: MonitorFeature.State = MonitorFeature.State(), confi
     let store = TestStore(initialState: state) { MonitorFeature() } withDependencies: {
         $0.statsClient.machine = { _ in .finished() }
         $0.statsClient.all = { _ in .finished() }
+        $0.continuousClock = TestClock()
         configure(&$0)
     }
     store.exhaustivity = .off
@@ -231,4 +232,79 @@ private func store(_ state: MonitorFeature.State = MonitorFeature.State(), confi
     #expect(commands.map(\.id) == ["monitor.pause", "monitor.refresh", "monitor.open"])
     #expect(commands.allSatisfy { $0.key != nil && $0.modifiers == ["command", "option"] })
     #expect(MonitorSurfaces.surfaces.allSatisfy { $0.id.hasPrefix("monitor.") })
+}
+
+@MainActor
+@Test func CASE_MONITOR_20_endedStreamAndMachineChangesShow() async {
+    // A stream that dies: the row goes to dashes and the list is read again (the machine was stopped from the menu bar).
+    var state = loaded()
+    state.watching = ["default"]
+    let ended = store(state) { $0.machinesClient.list = { [running.with(status: .stopped), stopped] } }
+    await ended.send(.streamEnded(machine: "default"))
+    #expect(ended.state.machines[0].figures == nil && ended.state.machines[0].containers.isEmpty)
+    await ended.receive(\.machinesLoaded)
+    #expect(ended.state.machines[0].machine.status == .stopped)
+    await ended.send(.onDisappear)
+
+    // A machine started elsewhere shows up (and is watched) without any press: the list is read again every few seconds.
+    let clock = TestClock()
+    let second = Machine(name: "work", status: .running, cpus: 2, memoryBytes: 4 << 30)
+    let polled = store(loaded()) {
+        $0.continuousClock = clock
+        $0.statsClient.machine = { _ in AsyncThrowingStream { _ in } }
+        $0.statsClient.all = { _ in AsyncThrowingStream { _ in } }
+        $0.machinesClient.list = { [running, second] }
+    }
+    await polled.send(.onAppear)
+    await polled.receive(\.machinesLoaded)
+    await clock.advance(by: .seconds(10))
+    await polled.receive(\.pollTick)
+    await polled.receive(\.machinesLoaded)
+    #expect(polled.state.machines.map(\.machine.status) == [.running, .running])
+    #expect(polled.state.watching == ["default", "work"])
+    await polled.send(.onDisappear)
+}
+
+@MainActor
+@Test func CASE_MONITOR_21_unknownNamesAreAskedAgain() async {
+    var state = loaded()
+    state.machines[0].containers = []
+    let asks = LockIsolated(0)
+    let named = Container(id: "aaa", name: "web", image: "nginx", state: .running, status: "Up", created: t0)
+    let store = store(state) {
+        $0.containersClient.list = { _ in
+            asks.withValue { $0 += 1 }
+            if asks.value == 1 { throw DeskError(.commandFailed, "not now") }
+            return [named]
+        }
+    }
+    await store.send(.statsSampled(machine: "default", [sample("aaa")]))
+    await store.receive(\.containersLoaded)
+    #expect(store.state.machines[0].containers.map(\.name) == ["aaa"])
+    // Within a few samples it does not ask again; after them it does, and the name arrives.
+    await store.send(.statsSampled(machine: "default", [sample("aaa", at: 1)]))
+    #expect(asks.value == 1)
+    for second in 3...5 { await store.send(.statsSampled(machine: "default", [sample("aaa", at: Double(second))])) }
+    await store.send(.statsSampled(machine: "default", [sample("aaa", at: 6)]))
+    await store.receive(\.containersLoaded)
+    #expect(asks.value == 2)
+    #expect(store.state.machines[0].containers.map(\.name) == ["web"])
+}
+
+@MainActor
+@Test func CASE_MONITOR_22_rowsMoveWithArrowsAndOpenWithReturn() async {
+    let opened = LockIsolated<[NavigationRequest]>([])
+    let store = store(loaded()) { $0.navigator = NavigatorClient(open: { request in opened.withValue { $0.append(request) } }, requests: { .finished }) }
+    await store.send(.moveSelection(1))
+    #expect(store.state.selection == MonitorRowID.machine("default"))
+    await store.send(.moveSelection(1))
+    #expect(store.state.selection == MonitorRowID.container(machine: "default", id: "aaa"))
+    await store.send(.moveSelection(-1))
+    #expect(store.state.selection == MonitorRowID.machine("default"))
+    await store.send(.moveSelection(-1))
+    #expect(store.state.selection == MonitorRowID.machine("default"), "the first row stays")
+    await store.send(.moveSelection(1))
+    await store.send(.openTapped)
+    await store.finish()
+    #expect(opened.value == [NavigationRequest(page: .containers, selection: "aaa", machine: "default")])
 }

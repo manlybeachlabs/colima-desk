@@ -58,9 +58,9 @@ public struct MachineSheetView: View {
                     readOnly("Name", store.config.name, id: "machines-sheet-name", divider: false)
                 }
                 if store.isNew {
-                    ChoiceRow("Runtime", options: ContainerRuntime.allCases.map(\.rawValue), selection: index(store.config.runtime, ContainerRuntime.allCases) { .runtimeChanged($0) }, id: "machines-sheet-runtime")
-                    ChoiceRow("VM type", options: VMType.allCases.map(\.rawValue), selection: index(store.config.vmType, VMType.allCases) { .vmTypeChanged($0) }, id: "machines-sheet-vmtype")
-                    ChoiceRow("Architecture", options: MachineArch.allCases.map(Self.archWord), selection: index(store.config.arch, MachineArch.allCases) { .archChanged($0) }, id: "machines-sheet-arch")
+                    PopUpRow("Runtime", options: ContainerRuntime.allCases.map(\.rawValue), selection: index(store.config.runtime, ContainerRuntime.allCases) { .runtimeChanged($0) }, id: "machines-sheet-runtime")
+                    PopUpRow("VM type", options: VMType.allCases.map(\.rawValue), selection: index(store.config.vmType, VMType.allCases) { .vmTypeChanged($0) }, id: "machines-sheet-vmtype")
+                    PopUpRow("Architecture", options: MachineArch.allCases.map(Self.archWord), selection: index(store.config.arch, MachineArch.allCases) { .archChanged($0) }, id: "machines-sheet-arch")
                 } else {
                     readOnly("Runtime", store.config.runtime.rawValue, id: "machines-sheet-runtime")
                     readOnly("VM type", store.config.vmType.rawValue, id: "machines-sheet-vmtype")
@@ -97,8 +97,12 @@ public struct MachineSheetView: View {
 
     private var mounts: some View {
         FormGroup("Mounts") {
-            ChoiceRow("Mount type", options: MountType.allCases.map(\.rawValue), selection: index(store.config.mountType, MountType.allCases) { .mountTypeChanged($0) },
-                      divider: false, id: "machines-sheet-mounttype")
+            if store.isNew {
+                PopUpRow("Mount type", options: store.mountTypes.map(\.rawValue), selection: index(store.config.mountType, store.mountTypes) { .mountTypeChanged($0) },
+                         help: store.config.vmType == .vz ? nil : "virtiofs needs the vz VM type.", divider: false, id: "machines-sheet-mounttype")
+            } else {
+                readOnly("Mount type", store.config.mountType.rawValue, id: "machines-sheet-mounttype", divider: false)
+            }
             ForEach(Array(store.config.mounts.enumerated()), id: \.offset) { i, mount in
                 FormControlRow(mount.location) {
                     HStack(spacing: CastleSpace.s) {
@@ -125,10 +129,11 @@ public struct MachineSheetView: View {
     private var summary: some View {
         VStack(alignment: .leading, spacing: CastleSpace.xs) {
             Text("Command").font(.castle(.caption, .semibold)).foregroundStyle(p.text2).padding(.leading, CastleSpace.xs)
-            Text(store.hasChanges ? store.summary : "No changes yet.")
+            Text(store.hasChanges ? MachineFlags.summaryLayout(store.summary) : "No changes yet.")
                 .font(.castle(.caption).monospaced()).foregroundStyle(p.text).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(CastleSpace.s)
                 .background(RoundedRectangle(cornerRadius: CastleRadius.snap(CastleRadius.card)).fill(p.fill))
+                .accessibilityLabel("Command").accessibilityValue(store.hasChanges ? store.summary : "No changes yet.")
                 .accessibilityIdentifier("machines-sheet-summary")
             if store.hasChanges {
                 CopyButton("Copy command", symbol: "doc.on.doc", id: "machines-sheet-summary-copy", size: .small, action: { copy(store.summary) })
@@ -137,15 +142,31 @@ public struct MachineSheetView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: CastleSpace.s) {
-            if let error = store.saveError {
-                Text(error).font(.castle(.caption)).foregroundStyle(p.orangeInk).lineLimit(3).accessibilityIdentifier("machines-sheet-error")
+        VStack(alignment: .trailing, spacing: CastleSpace.xs) {
+            if store.needsRestartNote {
+                Text("\(store.config.name) is running. Changes apply after a restart.").font(.castle(.caption)).foregroundStyle(p.text2)
+                    .frame(maxWidth: .infinity, alignment: .trailing).accessibilityIdentifier("machines-sheet-restart-note")
             }
-            Spacer()
-            Button("Cancel") { store.send(.cancelTapped) }.buttonStyle(.castle(.secondary)).keyboardShortcut(.cancelAction).accessibilityIdentifier("machines-sheet-cancel")
-            Button(store.isSaving ? "Working…" : store.saveTitle) { store.send(.saveTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction)
-                .disabled(!store.canSave).accessibilityIdentifier("machines-sheet-save")
+            HStack(spacing: CastleSpace.s) {
+                if let error = store.saveError {
+                    Text(error).font(.castle(.caption)).foregroundStyle(p.orangeInk).lineLimit(3).accessibilityIdentifier("machines-sheet-error")
+                }
+                Spacer()
+                // While a machine is being made or changed the sheet stays: closing it would stop `colima start` part-way.
+                Button("Cancel") { store.send(.cancelTapped) }.buttonStyle(.castle(.secondary)).keyboardShortcut(.cancelAction)
+                    .disabled(store.isSaving).accessibilityIdentifier("machines-sheet-cancel")
+                if store.needsRestartNote {
+                    Button("Save") { store.send(.saveTapped) }.buttonStyle(.castle(.secondary))
+                        .disabled(!store.canSave).accessibilityIdentifier("machines-sheet-save")
+                    Button(store.isSaving ? "Working…" : "Save and Restart") { store.send(.saveAndRestartTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction)
+                        .disabled(!store.canSave).accessibilityIdentifier("machines-sheet-save-restart")
+                } else {
+                    Button(store.isSaving ? "Working…" : store.saveTitle) { store.send(.saveTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction)
+                        .disabled(!store.canSave).accessibilityIdentifier("machines-sheet-save")
+                }
+            }
         }
+        .interactiveDismissDisabled(store.isSaving)
     }
 
     // MARK: Helpers
@@ -172,4 +193,39 @@ public struct MachineSheetView: View {
     }
 
     private func copy(_ text: String) -> Bool { Pasteboard.copy(text) }
+}
+
+/// A term and a pop-up menu of choices (OrbStack's form rows use pop-ups, not segments).
+struct PopUpRow: View {
+    @Environment(\.palette) private var p
+    let term: String
+    let options: [String]
+    @Binding var selection: Int
+    var help: String?
+    var divider = true
+    let id: String
+
+    init(_ term: String, options: [String], selection: Binding<Int>, help: String? = nil, divider: Bool = true, id: String) {
+        self.term = term; self.options = options; self._selection = selection; self.help = help; self.divider = divider; self.id = id
+    }
+
+    var body: some View {
+        FormControlRow(term, help: help, divider: divider) {
+            Menu {
+                ForEach(Array(options.enumerated()), id: \.offset) { index, option in
+                    Button(option) { selection = index }
+                }
+            } label: {
+                HStack(spacing: CastleSpace.xs) {
+                    Text(options.indices.contains(selection) ? options[selection] : "").font(.castle(.body)).foregroundStyle(p.text)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(p.text2)
+                }
+                .padding(.horizontal, CastleSpace.s).frame(height: 24)
+                .background(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).fill(p.fill))
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel(term).accessibilityValue(options.indices.contains(selection) ? options[selection] : "")
+            .accessibilityIdentifier(id)
+        }
+    }
 }

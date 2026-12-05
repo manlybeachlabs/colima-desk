@@ -23,12 +23,16 @@ public actor World {
     var operations: [DeskOperation] = []
     var operationListeners: [UUID: AsyncStream<[DeskOperation]>.Continuation] = [:]
     var settings = DeskSettings()
+    /// The system's login item (separate from the saved settings, as in the real app).
+    var loginItem = false
     var dockerContexts: [DeskContext] = []
     var kubeContexts: [DeskContext] = []
     var portForwards: [PortForward] = []
     var nextLocalPort = 18080
 
-    public init(scenario: Scenario = .busy20, delay: Duration = .milliseconds(400), tick: Duration = .seconds(1)) {
+    /// `currentDockerContext` names the Docker context that starts as the current one (default: the first Colima one), so a run can start with
+    /// Docker not on Colima (first run's "Switch to Colima" step).
+    public init(scenario: Scenario = .busy20, delay: Duration = .milliseconds(400), tick: Duration = .seconds(1), currentDockerContext: String? = nil) {
         self.scenario = scenario
         self.delay = delay
         self.tick = tick
@@ -38,7 +42,8 @@ public actor World {
         self.machines = seed.machines
         self.dockerContexts = seed.machines.map { DeskContext(name: $0.machine.name == "default" ? "colima" : "colima-\($0.machine.name)", endpoint: "unix://\(World.socketPath($0.machine.name))") }
             + [DeskContext(name: "default", endpoint: "unix:///var/run/docker.sock")]
-        if let first = dockerContexts.indices.first { dockerContexts[first].isCurrent = true }
+        if let name = currentDockerContext, let index = dockerContexts.firstIndex(where: { $0.name == name }) { dockerContexts[index].isCurrent = true }
+        else if let first = dockerContexts.indices.first { dockerContexts[first].isCurrent = true }
         self.kubeContexts = seed.machines.filter { $0.machine.kubernetes }.map { DeskContext(name: World.kubeContext($0.machine.name), endpoint: "https://127.0.0.1:6443", isCurrent: true) }
     }
 

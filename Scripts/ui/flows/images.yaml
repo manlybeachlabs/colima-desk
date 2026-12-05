@@ -1,18 +1,46 @@
-# Images page: open it, search, sort, open the prune and pull sheets and close them again.
+# Images page: search, sort, the menu items (images-S20), pull from the sheet, delete an unused image, the blocked delete, prune.
 name: images
 scenario: busy-20
 steps:
   - press: sidebar-images
   - expect: page-images
+  # the contract layout: list column and detail pane, with No Selection until a row is chosen
+  - expect: images-detail-empty
+  - expect: images-list
   - expect: images-search
   - set: {images-search: "postgres"}
   - set: {images-search: ""}
-  - press: images-sort-size
-  - press: images-prune
+  - expect: images-sort
+  # the menu items act on the page (they did nothing before the root forwarded them)
+  - menu: "File>Prune Unused Images…"
   - expect: images-prune-confirm
   - press: images-prune-confirm-cancel
-  - press: images-pull
+  - expect_absent: images-prune-confirm
+  - menu: "File>Pull Image…"
   - expect: images-pull-sheet
-  - set: {images-pull-reference: "alpine:3.20"}
+  # the text field, not its group: Pull stays dimmed on the group id
+  - set: {id: images-pull-reference-field, value: "busybox:1.36"}
+  - press: images-pull-start
+  - expect: images-pull-done
   - press: images-pull-close
   - expect_absent: images-pull-sheet
+  - expect: images-row-549a964bb9f0-1.36
+  # the details name the containers that use an image
+  - press: images-row-590a407b6dfd-1.27
+  - expect: images-details
+  - press: images-row-590a407b6dfd-1.27
+  # delete an unused image (the pulled one), and the dangling one
+  - press: images-delete-549a964bb9f0-1.36
+  - expect: images-delete-confirm
+  - press: images-delete-confirm-confirm
+  - expect_absent: images-row-549a964bb9f0-1.36
+  - press: images-delete-71aefe72e972-none
+  - press: images-delete-confirm-confirm
+  - expect_absent: images-row-71aefe72e972-none
+  # an image in use: the blocked dialog leads to the Containers page
+  - press: images-delete-590a407b6dfd-1.27
+  - expect: images-blocked
+  - press: images-blocked-confirm
+  - expect: page-containers
+  - press: sidebar-images
+  - expect: page-images

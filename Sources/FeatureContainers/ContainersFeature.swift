@@ -66,7 +66,14 @@ public struct ContainersFeature: Sendable {
         case openMachinesTapped
         /// A menu command of `ContainersCommands` (by id), forwarded by the app root.
         case menuCommand(String)
+        /// Second step of choosing another row: the old detail is gone (its streams and polls cancelled), the new one starts.
+        case openDetail(ContainersSelection, DetailFeature.Tab)
         case detail(DetailFeature.Action)
+        /// The page is shown / hidden: follow the machine's Docker events while it shows.
+        case eventsStarted
+        case eventsStopped
+        case eventReceived
+        case eventsReloadDue
     }
 
     @Dependency(\.containersClient) var containersClient
@@ -76,7 +83,10 @@ public struct ContainersFeature: Sendable {
 
     public init() {}
 
-    private enum CancelID: Hashable { case load, toast }
+    private enum CancelID: Hashable { case load, toast, events, eventsReload }
+
+    /// Quiet time after the last event before the list reloads.
+    static let eventsCoalesce = Duration.milliseconds(400)
 
     public var body: some ReducerOf<Self> {
         Reduce { state, action in
@@ -85,13 +95,39 @@ public struct ContainersFeature: Sendable {
                 guard !state.hasLoaded, !state.isLoading else { return .none }
                 return load(&state)
 
+            case .eventsStarted:
+                guard let machine = state.machine else { return .none }
+                return .run { [containersClient] send in
+                    // Reconnect after the stream ends or fails, until the page is hidden.
+                    while !Task.isCancelled {
+                        do { for try await _ in containersClient.events(machine) { await send(.eventReceived) } } catch {}
+                        try await clock.sleep(for: .seconds(5))
+                    }
+                }
+                .cancellable(id: CancelID.events, cancelInFlight: true)
+
+            case .eventsStopped:
+                return .merge(.cancel(id: CancelID.events), .cancel(id: CancelID.eventsReload))
+
+            case .eventReceived:
+                // Coalesce: a burst of events reloads once, after a quiet moment.
+                return .run { [clock] send in
+                    try await clock.sleep(for: Self.eventsCoalesce)
+                    await send(.eventsReloadDue)
+                }
+                .cancellable(id: CancelID.eventsReload, cancelInFlight: true)
+
+            case .eventsReloadDue:
+                guard state.hasLoaded, state.machine != nil else { return .none }
+                return load(&state)
+
             case .machineChanged:
                 state.containers = []
                 state.hasLoaded = false
                 state.selection = nil
                 state.detail = nil
                 state.busy = [:]
-                return load(&state)
+                return .merge(load(&state), state.machine == nil ? .none : .send(.eventsStarted))
 
             case .refresh:
                 return load(&state)
@@ -243,6 +279,29 @@ public struct ContainersFeature: Sendable {
             case .detail(.info(.delegate(.selectContainer(let id)))):
                 return select(.container(id), &state)
 
+            case .detail(.delegate(.refreshList)):
+                return .send(.refresh)
+
+            case .openDetail(let selection, let tab):
+                guard state.selection == selection, let machine = state.machine else { return .none }
+                switch selection {
+                case .container(let id):
+                    guard state.container(id) != nil else { return .none }
+                    state.detail = DetailFeature.State(machine: machine, target: .container(id), tab: tab)
+                    // The tab view stays on screen when only the container changes, so it does not appear again: start the kept tab here.
+                    let kept: Effect<Action> = switch tab {
+                    case .stats: .send(.detail(.stats(.onAppear)))
+                    case .logs: .send(.detail(.logs(.onAppear)))
+                    case .files: .send(.detail(.files(.onAppear)))
+                    case .info, .terminal: .none
+                    }
+                    return .merge(.send(.detail(.info(.onAppear))), kept)
+                case .group(let name):
+                    guard let project = state.project(name) else { return .none }
+                    state.detail = DetailFeature.State(machine: machine, target: .group(project))
+                    return .send(.detail(.info(.onAppear)))
+                }
+
             case .detail:
                 return .none
             }
@@ -272,17 +331,16 @@ public struct ContainersFeature: Sendable {
             state.detail = nil
             return .none
         }
+        // Drop the old detail first: that cancels its log stream, stats and file effects. The new one opens in the next step.
+        let tab = state.detail?.tab ?? .info
+        state.detail = nil
         switch selection {
         case .container(let id):
-            guard state.container(id) != nil else { state.detail = nil; return .none }
-            // Keep the chosen tab when moving between containers.
-            let tab = state.detail.map(\.tab) ?? .info
-            state.detail = DetailFeature.State(machine: machine, target: .container(id), tab: tab)
+            guard state.container(id) != nil else { return .none }
         case .group(let name):
-            guard let project = state.project(name) else { state.detail = nil; return .none }
-            state.detail = DetailFeature.State(machine: machine, target: .group(project))
+            guard state.project(name) != nil else { return .none }
         }
-        return .send(.detail(.info(.onAppear)))
+        return .send(.openDetail(selection, tab))
     }
 
     /// After a reload: drop a selection that is gone, refresh the detail of the one that stays.

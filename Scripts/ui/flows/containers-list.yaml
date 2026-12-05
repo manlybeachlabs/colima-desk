@@ -18,9 +18,26 @@ steps:
   - expect: containers-info-image
   - press: containers-tab-logs
   - expect: logs-root
+  # Another container on the Logs tab streams its own log (a-rev-2-01).
+  - press: containers-row-shop-db-1
+  - expect: logs-list
+  - press: containers-row-shop-web-1
+  - expect: logs-list
+  # Stats and Files start for the new container too.
+  - press: containers-tab-stats
+  - expect_absent: containers-stats-loading
+  - press: containers-row-shop-db-1
+  - expect_absent: containers-stats-loading
+  - press: containers-tab-files
+  - expect: containers-files-list
+  - press: containers-row-shop-web-1
+  - expect: containers-files-list
   - press: containers-tab-info
   - expect: containers-info-image
-  # Stop and start from the row (actions show on the selected row).
+  # Row actions show on every row, selected or not (a-rev-2-05).
+  - expect: containers-row-blog-wordpress-1-stop
+  - expect: containers-group-blog-stop
+  # Stop and start from the row.
   - press: containers-row-shop-web-1-stop
   - expect: containers-row-shop-web-1-start
   - press: containers-row-shop-web-1-start

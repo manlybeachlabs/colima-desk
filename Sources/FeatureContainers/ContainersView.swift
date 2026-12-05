@@ -51,7 +51,8 @@ public struct ContainersView: View {
         .onChange(of: store.machine) { store.send(.machineChanged) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-containers")
-        .onAppear { store.send(.onAppear) }
+        .onAppear { store.send(.onAppear); store.send(.eventsStarted) }
+        .onDisappear { store.send(.eventsStopped) }
     }
 
     /// Command-F and Command-Delete while the page shows (buttons nobody sees take the keys).
@@ -117,7 +118,7 @@ public struct ContainersView: View {
             }
             .accessibilityIdentifier("containers-machine-stopped")
         } else if let error = store.error {
-            ErrorScreen(title: "Could not load containers", sentence: error.message, details: error.recovery, id: "containers-error") { store.send(.refresh) }
+            ErrorScreen(title: "Could not load containers", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: " "), id: "containers-error") { store.send(.refresh) }
         } else if !store.hasLoaded {
             VStack(spacing: CastleSpace.m) {
                 IndeterminateMeter().frame(width: 160)
@@ -148,7 +149,7 @@ public struct ContainersView: View {
                     GroupRowView(project: store.state.project(project.name) ?? project, open: open, selected: store.selection == .group(project.name), forceHover: hovered == project.name) { store.send($0) }
                     if open {
                         ForEach(project.containers) { container in
-                            row(container).padding(.leading, CastleSpace.l)
+                            row(container, in: project).padding(.leading, CastleSpace.l)
                         }
                     }
                 }
@@ -162,9 +163,9 @@ public struct ContainersView: View {
         .accessibilityIdentifier("containers-list")
     }
 
-    private func row(_ container: Container) -> some View {
+    private func row(_ container: Container, in project: ComposeProject? = nil) -> some View {
         ContainerRowView(container: container, selected: store.selection == .container(container.id), busy: store.busy[container.id],
-                         forceHover: hovered == container.id) { store.send($0) }
+                         forceHover: hovered == container.id, title: project.map { ContainersListModel.groupRowName(container, in: $0) }) { store.send($0) }
     }
 
     // MARK: Detail column

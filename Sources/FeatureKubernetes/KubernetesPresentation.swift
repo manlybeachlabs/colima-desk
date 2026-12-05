@@ -9,6 +9,9 @@ public enum KubernetesPresentation {
         public var word: String
     }
 
+    /// The clock the lists read the age from: one place, so a snapshot render can freeze it.
+    nonisolated(unsafe) public static var now: Date = Date()
+
     public static func status(of pod: Pod) -> PodStatus {
         switch pod.phase {
         case "Running":

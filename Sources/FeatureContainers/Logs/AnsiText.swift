@@ -1,6 +1,6 @@
 import Foundation
 
-/// Colour codes in log text (`ESC [ 32 m`). Adapted from colima-desktop's `TerminalEscapes`: `strip` removes every escape sequence;
+/// Colour codes in log text (`ESC [ 32 m`). Adapted from colima-desktop's `TerminalEscapes` (MIT): `strip` removes every escape sequence;
 /// `runs` keeps the colour of the basic SGR codes so the view can draw them in the design's colours.
 public enum AnsiText {
     public enum Colour: Equatable, Sendable { case red, green, yellow, blue, magenta, cyan, grey }
