@@ -1,26 +1,272 @@
+import CastleDesign
 import ComposableArchitecture
 import DeskKit
+import Foundation
 
-/// The Settings page. Placeholder state; the page's job fills it (see docs/tca-conventions.md).
+/// The Settings window: panes General, Colima, Docker and About. Every change is saved at once through `SettingsClient`;
+/// a failed save puts the old value back and says why in a toast.
 @Reducer
 public struct SettingsFeature: Sendable {
     @ObservableState
     public struct State: Equatable, Sendable {
-        public init() {}
+        public enum Pane: String, CaseIterable, Equatable, Sendable {
+            case general, colima, docker, about
+            public var title: String {
+                switch self {
+                case .general: "General"
+                case .colima: "Colima"
+                case .docker: "Docker"
+                case .about: "About"
+                }
+            }
+            public var symbol: String {
+                switch self {
+                case .general: "gearshape"
+                case .colima: "shippingbox"
+                case .docker: "externaldrive.connected.to.line.below"
+                case .about: "info.circle"
+                }
+            }
+        }
+
+        public enum Load: Equatable, Sendable {
+            case loading
+            case loaded
+            case failed(DeskError)
+        }
+
+        public var pane: Pane = .general
+        public var load: Load = .loading
+        public var settings = DeskSettings()
+        /// Where Colima was found (nil: not found).
+        public var detectedColimaPath: String?
+        public var isCheckingColima = false
+        public var machines: [String] = []
+        public var contexts: [DeskContext] = []
+        public var toast: String?
+        public var showsLicences = false
+        public var licences = LicensesSheetModel(rows: SettingsLicences.rows)
+        public var release: String
+        public var build: String
+
+        public init(pane: Pane = .general, release: String = "0.1.0", build: String = "1") {
+            self.pane = pane
+            self.release = release
+            self.build = build
+        }
+
+        /// The path in use: the person's choice, else the detected one.
+        public var effectiveColimaPath: String? { settings.colimaPath ?? detectedColimaPath }
+        public var colimaFound: Bool { effectiveColimaPath != nil }
+    }
+
+    /// What one load brings back.
+    public struct Snapshot: Equatable, Sendable {
+        public var settings: DeskSettings
+        public var colimaPath: String?
+        public var machines: [String]
+        public var contexts: [DeskContext]
+        public init(settings: DeskSettings, colimaPath: String?, machines: [String], contexts: [DeskContext]) {
+            self.settings = settings; self.colimaPath = colimaPath; self.machines = machines; self.contexts = contexts
+        }
     }
 
     public enum Action: Equatable, Sendable {
         case onAppear
+        case reload
+        case loaded(Snapshot)
+        case loadFailed(DeskError)
+        case selectPane(State.Pane)
+
+        // General
+        case setLaunchAtLogin(Bool)
+        case launchAtLoginFailed(DeskError)
+        case setAppearance(DeskSettings.Appearance)
+        case setMenuBarIcon(Bool)
+        // Colima
+        case setColimaPath(String)
+        case resetColimaPath
+        case checkColimaAgain
+        case colimaChecked(String?)
+        case setDefaultMachine(String?)
+        case setRefreshSeconds(Double)
+        // Docker
+        case useDockerContext(String)
+        case dockerContextsLoaded([DeskContext])
+        case dockerSwitchFailed(DeskError)
+        // About
+        case showLicences(Bool)
+        case toggleLicence(String)
+
+        case saved
+        case saveFailed(DeskError, previous: DeskSettings)
+        case toastCleared
     }
+
+    private enum CancelID { case toast }
+
+    public static let refreshRange: ClosedRange<Double> = 1...60
+
+    @Dependency(\.settingsClient) var settingsClient
+    @Dependency(\.systemClient) var systemClient
+    @Dependency(\.machinesClient) var machinesClient
+    @Dependency(\.contextClient) var contextClient
+    @Dependency(\.continuousClock) var clock
 
     public init() {}
 
     public var body: some ReducerOf<Self> {
-        Reduce { _, action in
+        Reduce { state, action in
             switch action {
             case .onAppear:
+                guard state.load == .loading else { return .none }
+                return load()
+            case .reload:
+                state.load = .loading
+                return load()
+            case let .loaded(snapshot):
+                state.load = .loaded
+                state.settings = snapshot.settings
+                state.detectedColimaPath = snapshot.colimaPath
+                state.machines = snapshot.machines
+                state.contexts = snapshot.contexts
+                return .none
+            case let .loadFailed(error):
+                state.load = .failed(error)
+                return .none
+            case let .selectPane(pane):
+                state.pane = pane
+                return .none
+
+            case let .setLaunchAtLogin(on):
+                guard state.settings.launchAtLogin != on else { return .none }
+                state.settings.launchAtLogin = on
+                return .run { send in
+                    do { try await settingsClient.setLaunchAtLogin(on) } catch { await send(.launchAtLoginFailed(.wrap(error))) }
+                }
+            case let .launchAtLoginFailed(error):
+                state.settings.launchAtLogin.toggle()
+                return showToast(&state, "Could not change launch at login: \(error.message)")
+            case let .setAppearance(appearance):
+                return change(&state) { $0.appearance = appearance }
+            case let .setMenuBarIcon(on):
+                return change(&state) { $0.showMenuBarIcon = on }
+
+            case let .setColimaPath(path):
+                let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+                return change(&state) { $0.colimaPath = trimmed.isEmpty ? nil : trimmed }
+            case .resetColimaPath:
+                guard state.settings.colimaPath != nil else { return .none }
+                return .merge(change(&state) { $0.colimaPath = nil }, checkColima(&state))
+            case .checkColimaAgain:
+                return checkColima(&state)
+            case let .colimaChecked(path):
+                state.isCheckingColima = false
+                state.detectedColimaPath = path
+                return .none
+            case let .setDefaultMachine(name):
+                return change(&state) { $0.defaultMachine = name }
+            case let .setRefreshSeconds(seconds):
+                let clamped = min(max(seconds.rounded(), Self.refreshRange.lowerBound), Self.refreshRange.upperBound)
+                return change(&state) { $0.refreshSeconds = clamped }
+
+            case let .useDockerContext(name):
+                guard state.contexts.contains(where: { $0.name == name && !$0.isCurrent }) else { return .none }
+                return .run { send in
+                    do {
+                        try await contextClient.useDocker(name)
+                        await send(.dockerContextsLoaded(try await contextClient.dockerContexts()))
+                    } catch { await send(.dockerSwitchFailed(.wrap(error))) }
+                }
+            case let .dockerContextsLoaded(contexts):
+                let name = contexts.first(where: \.isCurrent)?.name
+                state.contexts = contexts
+                return showToast(&state, name.map { "Docker now uses \($0)" } ?? "Docker context changed")
+            case let .dockerSwitchFailed(error):
+                return showToast(&state, "Could not switch the Docker context: \(error.message)")
+
+            case let .showLicences(show):
+                state.showsLicences = show
+                return .none
+            case let .toggleLicence(name):
+                state.licences.toggle(name)
+                return .none
+
+            case .saved:
+                return .none
+            case let .saveFailed(error, previous):
+                state.settings = previous
+                return showToast(&state, "Could not save the setting: \(error.message)")
+            case .toastCleared:
+                state.toast = nil
                 return .none
             }
         }
     }
+
+    private func load() -> Effect<Action> {
+        .run { send in
+            do {
+                let settings = try await settingsClient.load()
+                let path = try? await systemClient.colimaPath()
+                let machines = (try? await machinesClient.list().map(\.name)) ?? []
+                let contexts = (try? await contextClient.dockerContexts()) ?? []
+                await send(.loaded(Snapshot(settings: settings, colimaPath: path ?? nil, machines: machines, contexts: contexts)))
+            } catch {
+                await send(.loadFailed(.wrap(error)))
+            }
+        }
+    }
+
+    private func checkColima(_ state: inout State) -> Effect<Action> {
+        state.isCheckingColima = true
+        return .run { send in
+            await send(.colimaChecked((try? await systemClient.colimaPath()) ?? nil))
+        }
+    }
+
+    /// Applies `edit` to the settings at once and saves; a failed save puts the old settings back.
+    private func change(_ state: inout State, _ edit: (inout DeskSettings) -> Void) -> Effect<Action> {
+        let previous = state.settings
+        var changed = previous
+        edit(&changed)
+        let new = changed
+        guard new != previous else { return .none }
+        state.settings = new
+        return .run { send in
+            do {
+                try await settingsClient.save(new)
+                await send(.saved)
+            } catch {
+                await send(.saveFailed(.wrap(error), previous: previous))
+            }
+        }
+    }
+
+    private func showToast(_ state: inout State, _ text: String) -> Effect<Action> {
+        state.toast = text
+        return .run { send in
+            try await clock.sleep(for: .seconds(3))
+            await send(.toastCleared)
+        }
+        .cancellable(id: CancelID.toast, cancelInFlight: true)
+    }
+}
+
+/// The Docker context a Colima machine owns is called `colima` (machine `default`) or `colima-<machine>`.
+public enum DockerContextNaming {
+    public static func machine(of contextName: String) -> String? {
+        if contextName == "colima" { return "default" }
+        if contextName.hasPrefix("colima-") { return String(contextName.dropFirst("colima-".count)) }
+        return nil
+    }
+    public static func contextName(of machine: String) -> String { machine == "default" ? "colima" : "colima-\(machine)" }
+}
+
+/// The parts the About pane lists under Licences (the full texts are in THIRD-PARTY-NOTICES).
+public enum SettingsLicences {
+    public static let rows: [LicensesRow] = [
+        ("Colima", "MIT"), ("Lima", "Apache-2.0"), ("The Composable Architecture", "MIT"), ("SwiftTerm", "MIT"),
+        ("swift-argument-parser", "Apache-2.0"), ("colima-desktop", "MIT"),
+    ].map { LicensesRow(name: $0.0, licence: $0.1, text: "Licensed under the \($0.1) licence. The full text is in the THIRD-PARTY-NOTICES file shipped with the app.") }
 }
