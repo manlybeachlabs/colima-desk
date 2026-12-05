@@ -115,6 +115,33 @@ def fake_env(fake_id, scenario):
     return root, env
 
 
+def real_env(real_id, scenario):
+    """Phase M4r: seeds the private REAL machine (`Scripts/real/seed.sh`) and returns its environment; raises RuntimeError when it fails."""
+    root = pathlib.Path(f"/tmp/dk-real-{real_id}")
+    seed = subprocess.run(["bash", str(REPO / "Scripts/real/seed.sh"), real_id, scenario], capture_output=True, text=True,
+                          cwd=REPO, timeout=1800)
+    if seed.returncode == 3:
+        raise LookupError(seed.stdout.strip())
+    if seed.returncode != 0:
+        raise RuntimeError(f"Scripts/real/seed.sh {real_id} {scenario} failed: {(seed.stderr or seed.stdout).strip()[-400:]}")
+    script = 'eval "$(bash "$0" "$1" "$2")" && env -0'
+    done = subprocess.run(["bash", "-c", script, str(REPO / "Scripts/real/env.sh"), real_id, scenario], capture_output=True, text=True,
+                          env={"PATH": SYSTEM_PATH + ":/opt/homebrew/bin", "HOME": os.environ.get("HOME", "")}, cwd=REPO, timeout=60)
+    if done.returncode != 0:
+        raise RuntimeError(f"Scripts/real/env.sh {real_id} {scenario} failed: {done.stderr.strip()[-400:]}")
+    env = dict(item.split("=", 1) for item in done.stdout.split("\0") if "=" in item)
+    for name in ("_", "SHLVL", "PWD", "OLDPWD"):
+        env.pop(name, None)
+    env.update({"TMPDIR": str(root)})   # HOME stays the owner's: only the private COLIMA_HOME, DOCKER_CONFIG, KUBECONFIG and DOCKER_HOST point at the private machine
+    return root, env
+
+
+def real_down(real_id):
+    done = subprocess.run(["bash", str(REPO / "Scripts/real/down.sh"), real_id], capture_output=True, text=True, timeout=600)
+    if done.returncode != 0:
+        print(f"real down {real_id}: {(done.stderr or done.stdout).strip()}")
+
+
 def fake_down(fake_id):
     subprocess.run(["bash", str(REPO / "Scripts/fake/down.sh"), fake_id], capture_output=True, text=True, timeout=60)
 
@@ -142,6 +169,7 @@ def main(argv=None):
     parser.add_argument("--cdesk", default=str(REPO / ".build/debug/cdesk"))
     parser.add_argument("--fake-colima", default=str(REPO / ".build/debug/fake-colima"))
     parser.add_argument("--flows", default=str(REPO / "Scripts/e2e/flows"))
+    parser.add_argument("--real", action="store_true", help="phase M4r: the real colima, docker and kubectl in a private home (Scripts/real); default: the fakes")
     parser.add_argument("--log-dir", default=str(REPO / "tmp/e2e"))
     args = parser.parse_args(argv)
     candidates = [pathlib.Path(args.flows) / f"{args.flow}{suffix}" for suffix in (".yaml", ".yml", ".json")]
@@ -155,7 +183,21 @@ def main(argv=None):
     flow = axlib.load_flow(path)
     scenario = str(flow.get("scenario") or "none")
     fake_id = f"{re.sub(r'[^A-Za-z0-9._-]', '-', str(flow['name']))[:24]}-{secrets.token_hex(3)}"
-    if scenario == "none":
+    if args.real and scenario != "none":
+        real_id = "c" + secrets.token_hex(3)
+        try:
+            root, env = real_env(real_id, scenario)
+            print(f"real: scenario {scenario} in {root}")
+            results = run(flow, args.cdesk, env, root)
+        except LookupError as error:
+            print(f"SKIP e2e {flow['name']} (real): {error}")
+            return 0
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            print(f"FAIL: e2e {flow['name']}: {error}")
+            results = []
+        finally:
+            real_down(real_id)
+    elif scenario == "none":
         root = pathlib.Path(f"/tmp/dk-{fake_id}")
         root.mkdir(mode=0o700)
         try:
