@@ -33,15 +33,24 @@ public enum ImagesSurfaces {
         return list
     }()
 
-    static let longNames: [ContainerImage] = Array(busy.prefix(3)) + [
-        ContainerImage(id: "sha256:" + String(format: "%064x", 0xBEEF), tags: ["registry.internal.example.com:5000/organisation/team/a-very-long-repository-name-that-keeps-going:2024.12.05-build.4711-release-candidate"],
-                       sizeBytes: 2_345 << 20, created: now.addingTimeInterval(-400 * 86_400), containers: 12),
-    ]
+    static let longNames: [ContainerImage] = {
+        let tag = "registry.internal.example.com:5000/organisation/team/a-very-long-repository-name-that-keeps-going:2024.12.05-build.4711-release-candidate"
+        let id: String = "sha256:" + String(format: "%064x", 0xBEEF)
+        let long = ContainerImage(id: id, tags: [tag], sizeBytes: 2_345 << 20, created: now.addingTimeInterval(-400 * 86_400), containers: 12)
+        return Array(busy.prefix(3)) + [long]
+    }()
 
-    static let many: [ContainerImage] = (0..<60).map { i in
-        ContainerImage(id: "sha256:" + String(format: "%064x", 0xC0DE + i * 104729), tags: ["team/service-\(i):v\(i % 7).\(i)"], sizeBytes: Int64(20 + i * 13) << 20,
-                       created: now.addingTimeInterval(-Double(i) * 36_000), containers: i % 4 == 0 ? 1 : 0)
-    }
+    static let many: [ContainerImage] = {
+        var list: [ContainerImage] = []
+        for i in 0..<60 {
+            let id: String = "sha256:" + String(format: "%064x", 0xC0DE + i * 104729)
+            let tag: String = "team/service-\(i):v\(i % 7).\(i)"
+            let size: Int64 = Int64(20 + i * 13) << 20
+            let created: Date = now.addingTimeInterval(-Double(i) * 36_000)
+            list.append(ContainerImage(id: id, tags: [tag], sizeBytes: size, created: created, containers: i % 4 == 0 ? 1 : 0))
+        }
+        return list
+    }()
 
     @MainActor static func state(_ images: [ContainerImage], _ edit: (inout ImagesFeature.State) -> Void = { _ in }) -> ImagesFeature.State {
         var state = ImagesFeature.State()
