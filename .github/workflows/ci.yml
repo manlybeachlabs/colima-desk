@@ -1,0 +1,13 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  gate:
+    # macos-26 runs the macOS 26 SDK this package needs; switch to macos-latest if the label is not offered.
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gate
+        run: Scripts/gate.sh

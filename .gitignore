@@ -1,6 +1,9 @@
 tmp/
 .build/
+build/
 .swiftpm/
 *.xcodeproj/
 DerivedData/
 .DS_Store
+__pycache__/
+*.pyc
