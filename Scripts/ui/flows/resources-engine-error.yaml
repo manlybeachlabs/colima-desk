@@ -1,8 +1,8 @@
 # The machine runs but its Docker engine answers every call with an error (FAKE_COLIMA_ENGINE_SCENARIO=error): each page says it is
 # not available, shows the cause under Details and offers Try Again.
 name: resources-engine-error
-fake: false
-fake_note: "needs a running machine whose engine fails: FAKE_COLIMA_ENGINE_SCENARIO=error over the fake env, live backend only"
+live_only: "needs a running machine whose engine fails (fake colima's FAKE_COLIMA_ENGINE_SCENARIO)"
+live_env: {FAKE_COLIMA_ENGINE_SCENARIO: error}
 scenario: busy-20
 steps:
   - press: sidebar-images

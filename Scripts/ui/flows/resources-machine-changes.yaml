@@ -2,6 +2,7 @@
 # and the pages list again once the machine runs.
 name: resources-machine-changes
 scenario: busy-20
+live_isolated: "a stop and start leaves the containers of the fake machine exited, which the flows after it need running"
 steps:
   - press: sidebar-machines
   - press: machines-row-default

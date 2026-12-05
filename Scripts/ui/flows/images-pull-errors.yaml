@@ -1,8 +1,7 @@
 # Pull failures the way the engine words them: a repository that does not exist (denied) and a stream that breaks halfway (unexpected EOF),
 # each with its message on the sheet and a way to retry or close.
 name: images-pull-errors
-fake: false
-fake_note: "the failing references (doesnotexist, flaky) are fake-dockerd's; the in-process world words its own"
+live_only: "the failing references (doesnotexist, flaky) are fake-dockerd's; the in-process world words its own"
 scenario: busy-20
 steps:
   - press: sidebar-images

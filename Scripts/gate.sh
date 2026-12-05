@@ -5,6 +5,7 @@
 #   Scripts/gate.sh --checks   # the Python checks only (seconds)
 #   Scripts/gate.sh --ui       # also: the runner proofs, the accessibility smoke on the debug app (skeleton flow) and the cdesk flows (Scripts/ui, Scripts/e2e)
 #   Scripts/gate.sh --cli      # also: every cdesk flow on the fakes (Scripts/e2e/flows, no window needed); fails when a fake daemon of a flow is left
+#   Scripts/gate.sh --live    # also: every UI flow on the live backend over the fake binaries, each over its scenario (Scripts/ui/live-all.sh)
 #   Scripts/gate.sh --sheet    # also: render every surface (light and dark) and build the review sheet in tmp/sheet (DESK_REFS=<ops>/refs/orbstack adds the OrbStack pictures)
 set -euo pipefail
 SECONDS=0
@@ -15,13 +16,15 @@ checks_only=0
 run_ui=0
 run_sheet=0
 run_cli=0
+run_live=0
 for argument in "$@"; do
   case "$argument" in
     --checks) checks_only=1 ;;
     --ui) run_ui=1 ;;
     --sheet) run_sheet=1 ;;
     --cli) run_cli=1 ;;
-    *) echo "usage: Scripts/gate.sh [--checks] [--ui] [--cli] [--sheet]" >&2; exit 2 ;;
+    --live) run_live=1 ;;
+    *) echo "usage: Scripts/gate.sh [--checks] [--ui] [--cli] [--live] [--sheet]" >&2; exit 2 ;;
   esac
 done
 echo "[${SECONDS}s] == layering (Scripts/check-layering.py)"; python3 Scripts/check-layering.py
@@ -83,6 +86,13 @@ if [[ $run_ui -eq 1 ]]; then
   python3 -I Scripts/ui/smoke.py --only skeleton || { echo "GATE FAILED: ui smoke (tmp/ui has the log)"; exit 1; }
   run_cli_flows
   stages="$stages, ui"
+fi
+if [[ $run_live -eq 1 ]]; then
+  echo "[${SECONDS}s] == live: every UI flow on the live backend over the fakes (Scripts/ui/live-all.sh)"
+  [[ $run_ui -eq 1 ]] || Scripts/build-app.sh --debug
+  Scripts/ui/live-all.sh || { echo "GATE FAILED: live flows (tmp/ui/live-all-<flow>.log)"; exit 1; }
+  if pgrep -fl fake-dockerd | grep -E "/tmp/dk-live-" ; then echo "GATE FAILED: a fake daemon of a live env is still running"; exit 1; fi
+  stages="$stages, live"
 fi
 if [[ $run_sheet -eq 1 ]]; then
   echo "[${SECONDS}s] == sheet: render every surface, light and dark, then build tmp/sheet/index.html"

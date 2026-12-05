@@ -10,7 +10,7 @@ Flow keys for the live backend (one design for every flow):
   live_scenario: a, b   the fake scenarios the flow runs on live (default: its `scenario`, else busy-20); a live run over another
                         scenario skips it (`--scenario` forces every selected flow)
   live_only: <reason>   runs only on the live backend over the fakes (it needs the fake binaries: real-speed, scripted failures,
-                        a fake_colima step); skipped on the in-memory world with the reason
+                        a fake_colima step); skipped on the in-memory world with the reason (it replaces `fake: false`)
   live: false           never on live; `live_note: <reason>` says why (required)
   live_env: {K: V}      set on the app's process on live (FAKE_COLIMA_SPEED: real, FAKE_COLIMA_FAIL: start:<message>)
   timeout: <seconds>    the element wait of this flow when longer than --timeout
@@ -161,10 +161,6 @@ def run(args, mode="fake"):
         if reason:
             print(f"SKIP {flow['name']}: {reason}")
             log.setdefault("skipped", []).append({"flow": flow["name"], "reason": reason})
-            continue
-        if mode == "fake" and getattr(args, "backend", "fake") != "live" and not flow.get("fake", True):
-            print(f"SKIP {flow['name']} on the in-process world: {flow.get('fake_note', 'fake: false')}")
-            log.setdefault("skipped", []).append(flow["name"])
             continue
         scenario = args.scenario or flow.get("scenario", "busy-20")
         log["flows"].append(flow["name"])

@@ -25,9 +25,10 @@ cleanup() { [[ -n "$current_env" ]] && bash Scripts/fake/down.sh "$current_env" 
 trap 'cleanup; exit 130' INT TERM
 trap cleanup EXIT
 
-# run_group <env id> <scenario> <flow>...: one fake env, the flows in order, the env down after.
+# run_group <env id> <scenario> <seed: yes|no> <flow>...: one fake env, the flows in order, the env down after.
+# A shared env is seeded first (`colima list`); an own env is seeded by the app itself, so a flow's live_env (FAKE_COLIMA_ENGINE_SCENARIO) reaches the seed.
 run_group() {
-  local id="$1" scenario="$2"; shift 2
+  local id="$1" scenario="$2" seed="$3"; shift 3
   current_env="$id"
   bash Scripts/fake/down.sh "$id" > /dev/null 2>&1   # a leftover of an interrupted run
   local exports
@@ -37,7 +38,7 @@ run_group() {
     log="tmp/ui/live-all-$flow.log"
     ( eval "$exports"
       case "$COLIMA_PATH" in /tmp/dk-*) ;; *) echo "refusing: COLIMA_PATH $COLIMA_PATH is not a private fake env"; exit 3 ;; esac
-      [[ "$scenario" == "no-colima" ]] || "$COLIMA_PATH" list > /dev/null 2>&1   # brings the default machine's fake dockerd up
+      [[ "$scenario" == "no-colima" || "$seed" == "no" ]] || "$COLIMA_PATH" list > /dev/null 2>&1   # brings the default machine's fake dockerd up
       exec python3 -I Scripts/ui/smoke.py --backend live --flow "$flow" ) > "$log" 2>&1
     code=$?
     if [[ $code -eq 0 ]] && grep -q "^SKIP " "$log"; then
@@ -57,9 +58,9 @@ run_group() {
 scenarios="$(awk '$1 != "skip" {print $1}' <<< "$plan" | awk '!seen[$0]++')"
 for scenario in $scenarios; do
   shared=($(awk -v s="$scenario" '$1 == s && $2 == "shared" {print $3}' <<< "$plan"))
-  [[ ${#shared[@]} -gt 0 ]] && run_group "live-$scenario" "$scenario" "${shared[@]}"
+  [[ ${#shared[@]} -gt 0 ]] && run_group "live-$scenario" "$scenario" yes "${shared[@]}"
   for flow in $(awk -v s="$scenario" '$1 == s && $2 == "own" {print $3}' <<< "$plan"); do
-    run_group "live-own-$flow" "$scenario" "$flow"
+    run_group "live-own-$flow" "$scenario" no "$flow"
   done
 done
 while read -r _ flow reason; do summary+=("SKIP $flow: $reason"); done < <(awk '$1 == "skip"' <<< "$plan")

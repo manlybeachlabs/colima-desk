@@ -104,6 +104,7 @@ class LiveKeys(unittest.TestCase):
                 self.assertIn(line.split()[1], ("shared", "own"), line)
         for file in files:   # one design: the keys of the merged branches that it replaced are gone
             flow = axlib.load_flow(file)
+            self.assertNotIn("fake", flow, f"{file.name}: `fake: false` is `live_only: <reason>`")
             self.assertNotIn("colima", [verb for step in flow["steps"] if isinstance(step, dict) for verb in step], file.name)
             if flow.get("live") is False:
                 self.assertTrue(flow.get("live_note"), f"{file.name}: live: false needs live_note")
