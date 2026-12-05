@@ -4,6 +4,7 @@
 #   Scripts/gate.sh            # everything
 #   Scripts/gate.sh --checks   # the Python checks only (seconds)
 #   Scripts/gate.sh --ui       # also: the runner proofs, the accessibility smoke on the debug app (skeleton flow) and the cdesk flows (Scripts/ui, Scripts/e2e)
+#   Scripts/gate.sh --cli      # also: every cdesk flow on the fakes (Scripts/e2e/flows, no window needed); fails when a fake daemon of a flow is left
 #   Scripts/gate.sh --sheet    # also: render every surface (light and dark) and build the review sheet in tmp/sheet (DESK_REFS=<ops>/refs/orbstack adds the OrbStack pictures)
 set -euo pipefail
 SECONDS=0
@@ -13,12 +14,14 @@ export PYTHONDONTWRITEBYTECODE=1
 checks_only=0
 run_ui=0
 run_sheet=0
+run_cli=0
 for argument in "$@"; do
   case "$argument" in
     --checks) checks_only=1 ;;
     --ui) run_ui=1 ;;
     --sheet) run_sheet=1 ;;
-    *) echo "usage: Scripts/gate.sh [--checks] [--ui] [--sheet]" >&2; exit 2 ;;
+    --cli) run_cli=1 ;;
+    *) echo "usage: Scripts/gate.sh [--checks] [--ui] [--cli] [--sheet]" >&2; exit 2 ;;
   esac
 done
 echo "[${SECONDS}s] == layering (Scripts/check-layering.py)"; python3 Scripts/check-layering.py
@@ -52,13 +55,23 @@ grep -E "error:|✘|failed|Test run with|Executed [0-9]+ tests?, with" .build/ga
 echo "[${SECONDS}s] == renderer planted-defect proof (Scripts/render/tests)"
 python3 -I Scripts/render/tests/test_render.py > .build/runner-test.log 2>&1 || { tail -20 .build/runner-test.log; echo "GATE FAILED: renderer proof"; exit 1; }
 stages="build, tests"
+run_cli_flows() {
+  for flow in Scripts/e2e/flows/*.yaml; do Scripts/e2e/cli-flow.sh "$(basename "$flow" .yaml)" || { echo "GATE FAILED: cdesk flow $flow"; exit 1; }; done
+  names="$(cd Scripts/e2e/flows && ls *.yaml | sed 's/\.yaml$//' | paste -sd'|' -)"
+  if pgrep -fl fake-dockerd | grep -E "/tmp/dk-($names)-" ; then echo "GATE FAILED: a fake daemon of a flow is still running"; exit 1; fi
+}
+if [[ $run_cli -eq 1 && $run_ui -eq 0 ]]; then
+  echo "[${SECONDS}s] == cli: every cdesk flow on the fakes"
+  run_cli_flows
+  stages="$stages, cli"
+fi
 if [[ $run_ui -eq 1 ]]; then
   echo "[${SECONDS}s] == ui: accessibility runner proof, then the skeleton flow on the debug app, then the cdesk flows"
   python3 -I Scripts/ui/tests/test_runners.py > .build/ui-proof.log 2>&1 || { tail -20 .build/ui-proof.log; echo "GATE FAILED: ui runner proof"; exit 1; }
   grep -q "skipped" .build/ui-proof.log && { echo "GATE FAILED: Accessibility is not granted, so the ui proof did not run"; exit 1; }
   Scripts/build-app.sh --debug
   python3 -I Scripts/ui/smoke.py --only skeleton || { echo "GATE FAILED: ui smoke (tmp/ui has the log)"; exit 1; }
-  for flow in Scripts/e2e/flows/*.yaml; do Scripts/e2e/cli-flow.sh "$(basename "$flow" .yaml)" || { echo "GATE FAILED: cdesk flow $flow"; exit 1; }; done
+  run_cli_flows
   stages="$stages, ui"
 fi
 if [[ $run_sheet -eq 1 ]]; then
