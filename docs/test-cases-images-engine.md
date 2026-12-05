@@ -13,7 +13,7 @@ Test names start with the case id. The lint `check-case-test-names` has no `Fold
 | images-engine-S06 | Pull error in stream | P0 | `ImagesEngineTests.images_engine_S06_pullErrorInStream` |
 | images-engine-S07 | Cancel closes | P1 | `ImagesEngineTests.images_engine_S07_pullCancel` |
 | images-engine-S08 | Malformed reference refused | P0 | `ImagesEngineTests.images_engine_S08_badReference` |
-| images-engine-S09 | Delete image | P0 | `ImagesEngineTests.images_engine_S09_remove` |
+| images-engine-S09 | Delete image (by reference: untags one tag of a multi-tag image) | P0 | `ImagesEngineTests.images_engine_S09_remove`, `ImagesEngineTests.images_engine_S09_removeUntagsByReference` |
 | images-engine-S10 | In use without force | P0 | `ImagesEngineTests.images_engine_S10_removeInUse` |
 | images-engine-S11 | Force delete | P0 | `ImagesEngineTests.images_engine_S11_removeForce` |
 | images-engine-S12 | Missing image | P1 | `ImagesEngineTests.images_engine_S12_removeMissing` |

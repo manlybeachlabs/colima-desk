@@ -178,6 +178,15 @@ func collect(_ stream: AsyncThrowingStream<PullProgress, any Error>) async throw
         #expect(http.requests == ["DELETE /images/alpine:3.20?force=0&noprune=0"])
     }
 
+    @Test func images_engine_S09_removeUntagsByReference() async throws {
+        // The Images page deletes a row by its reference: DELETE /images/{reference}, so dockerd (and fake-dockerd) untag only that
+        // tag of an image with several; the slash of a repository is escaped and fake-dockerd decodes it.
+        let http = ScriptedHTTP()
+        http.on("DELETE /images/", golden: "delete-ok.json")
+        try await imagesEngine(http).remove("grafana/grafana:11.3.0", force: false)
+        #expect(http.requests == ["DELETE /images/grafana%2Fgrafana:11.3.0?force=0&noprune=0"])
+    }
+
     @Test func images_engine_S10_removeInUse() async throws {
         let http = ScriptedHTTP()
         http.on("DELETE /images/", 409, body: #"{"message":"conflict: unable to delete (must be forced)"}"#)
