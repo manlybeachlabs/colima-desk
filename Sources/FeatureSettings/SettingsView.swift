@@ -90,7 +90,7 @@ public struct SettingsView: View {
             }
         }
         // DS-REQUEST: CastleTabBar with an id per tab; until then these invisible buttons give the shortcuts and the ids to press.
-        .opacity(0).frame(width: 1, height: 1).allowsHitTesting(false)
+        .buttonStyle(.plain).font(.system(size: 1)).opacity(0.01).frame(width: 6, height: 6).clipped()
     }
 }
 
