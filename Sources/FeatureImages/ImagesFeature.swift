@@ -163,8 +163,9 @@ public struct ImagesFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
-                // Coming back to the page keeps what it shows; Refresh (⌘R) fetches again.
-                let load: Effect<Action> = state.loadedMachine != nil && state.loadedMachine == state.machine && state.phase != .idle ? .none : Self.load(&state)
+                // Coming back to the page keeps the list on screen and refreshes it quietly (the machine may have stopped, or started, meanwhile);
+                // a page that showed no machine or an error tries again.
+                let load: Effect<Action> = if let machine = state.machine, state.loadedMachine == machine, state.phase == .loaded { Self.fetch(machine) } else { Self.load(&state) }
                 let watch: Effect<Action> = .publisher {
                     state.$machine.publisher.dropFirst().removeDuplicates().map(Action.machineChanged)
                 }

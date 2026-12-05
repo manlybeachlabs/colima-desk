@@ -1,0 +1,25 @@
+# The resource pages follow the machine: an empty running machine shows the empty states (volumes and networks keep the engine's own items),
+# and stopping the machine under an open page turns the pages into the no-machine state.
+name: resources-machine-changes
+scenario: busy-20
+steps:
+  - press: sidebar-machines
+  - press: machines-row-default
+  - press: machines-stop
+  - expect: machines-start
+  - press: sidebar-images
+  - expect: images-empty
+  - press: sidebar-volumes
+  - expect: volumes-empty
+  - press: sidebar-networks
+  - expect: networks-empty
+  - press: sidebar-machines
+  - press: machines-row-default
+  - press: machines-start
+  - expect: machines-stop
+  - press: sidebar-images
+  - expect: images-list
+  - press: sidebar-volumes
+  - expect: volumes-list
+  - press: sidebar-networks
+  - expect: networks-list

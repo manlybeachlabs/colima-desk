@@ -58,11 +58,27 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
         let store = TestStore(initialState: state) { NetworksFeature() } withDependencies: {
             $0.networksClient.list = { _ in calls.withValue { $0 += 1 }; return all }
         }
-        // Appearing again with the same machine does not fetch.
+        // Appearing again with the same machine keeps the list and refreshes it quietly (no Loading in between).
         await store.send(.onAppear)
-        await store.send(.refreshTapped)
         await store.receive(\.listResponse) { $0.networks = all }
-        #expect(calls.value == 1)
+        await store.send(.refreshTapped)
+        await store.receive(\.listResponse)
+        #expect(calls.value == 2)
+        // The machine stopped while the page was away: appearing again says so; started again, the next appearance lists it.
+        let running = LockIsolated(false)
+        var away = NetworksFeature.State(phase: .loaded, networks: [bridge], loadedMachine: "default")
+        away.$machine.withLock { $0 = "default" }
+        let stopped = TestStore(initialState: away) { NetworksFeature() } withDependencies: {
+            $0.networksClient.list = { _ in
+                if running.value { return all }
+                throw DeskError.machineNotRunning("default")
+            }
+        }
+        await stopped.send(.onAppear)
+        await stopped.receive(\.listResponse) { $0.phase = .noMachine; $0.networks = [] }
+        running.setValue(true)
+        await stopped.send(.onAppear) { $0.phase = .loading }
+        await stopped.receive(\.listResponse) { $0.phase = .loaded; $0.networks = all }
         // Loading shows while a first load runs.
         var first = NetworksFeature.State()
         first.$machine.withLock { $0 = "default" }

@@ -95,7 +95,7 @@ public struct NetworksFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
-                guard state.phase == .idle || state.loadedMachine != state.machine else { return .none }
+                // Coming back keeps the list on screen and refreshes it quietly (the machine may have stopped, or started, meanwhile).
                 return load(&state)
             case .machineChanged:
                 guard state.loadedMachine != state.machine else { return .none }
