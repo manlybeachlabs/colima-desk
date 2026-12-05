@@ -1,0 +1,24 @@
+# images-engine (ENG-T4b): the whole images flow through `cdesk --json` against the fakes (busy-20 on machine default).
+name: images-engine
+pending: the live backend (b-backend) and the fakes (fnd-t3) are not on track/backend yet; delete this line when they are
+steps:
+  - run: [--json, images, ls]
+    expect_json: {"ok": true, "data[0].id": null}
+  - run: [--json, images, pull, "alpine:3.19"]
+    expect_json: {"ok": true}
+  - run: [--json, images, ls]
+    expect_stdout_contains: ["alpine:3.19"]
+  - run: [--json, images, rm, "alpine:3.19"]
+    expect_json: {"ok": true, "data.force": false}
+  - run: [--json, images, rm, "alpine:3.19"]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": image-not-found}
+  - run: [--json, images, rm, "nginx:1.27", --force]
+    expect_json: {"ok": true, "data.force": true}
+  - run: [--json, images, prune]
+    expect_json: {"ok": true}
+  - run: [--json, images, prune, --all]
+    expect_json: {"ok": true}
+  - run: [images, pull, "Not A Ref!!"]
+    expect_exit: 1
+    expect_stderr_contains: ["not a valid image name"]

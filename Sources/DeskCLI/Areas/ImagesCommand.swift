@@ -1,5 +1,4 @@
 import ArgumentParser
-import Dependencies
 import DeskKit
 import Foundation
 
