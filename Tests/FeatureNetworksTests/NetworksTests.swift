@@ -127,7 +127,7 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
     @Test func S07_attachedContainers() async {
         let opened = LockIsolated<[NavigationRequest]>([])
         let store = loadedStore(selection: shop.id) {
-            $0.containersClient.list = { _ in [Container.sample(id: "c-web", name: "shop-web-1")] }
+            $0.containersClient.list = { _ in [Container(id: "c-web", name: "shop-web-1", image: "web", state: .running, status: "Up", created: date)] }
             $0.navigator.open = { request in opened.withValue { $0.append(request) } }
         }
         await store.send(.openContainerTapped("shop-web-1"))
