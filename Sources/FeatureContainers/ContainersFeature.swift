@@ -62,6 +62,8 @@ public struct ContainersFeature: Sendable {
         case openPortTapped(String)
         case copyIDTapped(String)
         case toastDismissed
+        /// The stopped-machine state's button: show the machine on the Machines page.
+        case openMachinesTapped
         /// A menu command of `ContainersCommands` (by id), forwarded by the app root.
         case menuCommand(String)
         case detail(DetailFeature.Action)
@@ -70,6 +72,7 @@ public struct ContainersFeature: Sendable {
     @Dependency(\.containersClient) var containersClient
     @Dependency(\.hostClient) var host
     @Dependency(\.continuousClock) var clock
+    @Dependency(\.navigator) var navigator
 
     public init() {}
 
@@ -203,6 +206,10 @@ public struct ContainersFeature: Sendable {
             case .toastDismissed:
                 state.toast = nil
                 return .none
+
+            case .openMachinesTapped:
+                let machine = state.machine
+                return .run { _ in navigator.open(NavigationRequest(page: .machines, selection: machine)) }
 
             case .menuCommand(let id):
                 switch id {
