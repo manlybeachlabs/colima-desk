@@ -26,10 +26,11 @@ struct RootMenuCommands: Commands {
     private func items(_ menu: DeskMenuCommand.Menu) -> some View {
         let page = store.shell.page
         let keyed = RootCommands.keyed(on: page)
+        let tab = store.containers.detail?.tab
         ForEach(RootCommands.menuItems.filter { $0.menu == menu }) { command in
             Button(command.title) { store.send(.menuCommand(command.id)) }
                 .keyboardShortcut(keyed.contains(command.id) ? Self.shortcut(command) : nil)
-                .disabled(!RootCommands.isActive(command.id, on: page))
+                .disabled(!RootCommands.isEnabled(command.id, on: page, containersTab: tab))
         }
     }
 

@@ -1,6 +1,7 @@
 import ComposableArchitecture
 import DeskFakes
 import DeskKit
+import FeatureContainers
 import FeatureFirstRun
 import FeatureMachines
 import FeatureMenuBar
@@ -154,5 +155,18 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
         await store.skipReceivedActions(strict: false)
         await store.finish()
         #expect(calls.value == ["begin", "end", "begin", "end", "begin"])
+    }
+
+    /// Containers 12: the Logs, Files and Stats items are on only while their tab of the container detail shows.
+    @Test func CASE_ROOT_09_containersTabItemsFollowTheTab() {
+        #expect(RootCommands.isEnabled("logs-clear", on: .containers, containersTab: .logs))
+        #expect(!RootCommands.isEnabled("logs-clear", on: .containers, containersTab: .files))
+        #expect(!RootCommands.isEnabled("logs-clear", on: .containers, containersTab: nil))
+        #expect(RootCommands.isEnabled("containers-files-up", on: .containers, containersTab: .files))
+        #expect(!RootCommands.isEnabled("containers-files-up", on: .containers, containersTab: .stats))
+        #expect(RootCommands.isEnabled("containers-stats-pause", on: .containers, containersTab: .stats))
+        #expect(!RootCommands.isEnabled("containers-stats-pause", on: .images, containersTab: .stats))
+        // Commands of the whole page stay on whatever the tab.
+        #expect(RootCommands.isEnabled(ContainersCommands.refresh, on: .containers, containersTab: .logs))
     }
 }

@@ -123,7 +123,7 @@ Feature: Detail column and Info tab
 
   Scenario: containers-list-S23 Logs menu items
     Given the Logs tab is open
-    Then Find, Next, Previous, Save and Clear in the menu act on the log, and on any other tab they do nothing
+    Then Find, Next, Previous, Save and Clear in the menu act on the log, and on any other tab they are off (the menu items too)
 
   Scenario: containers-list-S24 The Terminal tab
     Given a running container

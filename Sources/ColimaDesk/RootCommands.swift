@@ -61,6 +61,21 @@ enum RootCommands {
         Self.page(of: id).map { $0 == page } ?? true
     }
 
+    /// The Containers detail tab a command acts on (Logs, Files, Stats); nil for a command of the whole page.
+    static func tabOfCommand(_ id: String) -> DetailFeature.Tab? {
+        if id.hasPrefix("logs-") { return .logs }
+        if id.hasPrefix("containers-files-") { return .files }
+        if id.hasPrefix("containers-stats-") { return .stats }
+        return nil
+    }
+
+    /// A menu item is on when its page shows and, for a command of a Containers tab, that tab shows (Containers 12).
+    static func isEnabled(_ id: String, on page: Page, containersTab: DetailFeature.Tab?) -> Bool {
+        guard isActive(id, on: page) else { return false }
+        guard let tab = tabOfCommand(id) else { return true }
+        return containersTab == tab
+    }
+
     /// The action a chosen command sends; nil when it has nothing to act on (no selection, page not loaded).
     static func dispatch(_ id: String, state: RootFeature.State) -> RootFeature.Action? {
         switch page(of: id) {
