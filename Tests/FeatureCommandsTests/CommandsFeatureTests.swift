@@ -42,7 +42,7 @@ private func store(selected: String?, configure: (inout DependencyValues) -> Voi
 }
 
 @Test func CASE_MONITOR_16_startFlags() {
-    #expect(CommandBuilder.start(MachineConfig()) == "colima start --cpus 2 --memory 2 --disk 100 --vm-type vz --runtime docker --mount-type virtiofs")
+    #expect(CommandBuilder.start(MachineConfig()) == "colima start --cpus 2 --memory 2 --disk 100 --vm-type vz --runtime docker --mount-type virtiofs --activate=false")
     let full = MachineConfig(
         name: "work", cpus: 8, memoryGiB: 12.5, diskGiB: 200, rootDiskGiB: 40, vmType: .qemu, runtime: .containerd, arch: .x86_64, kubernetes: true, kubernetesVersion: "v1.33.4+k3s1",
         vzRosetta: true, mounts: [MachineMount(location: "~/code", writable: true), MachineMount(location: "/Volumes/Shared Data")], mountType: .sshfs, networkAddress: true,

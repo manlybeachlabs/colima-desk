@@ -76,7 +76,7 @@ public enum CommandBuilder {
         if let hostname = config.hostname, !hostname.isEmpty { parts.append("--hostname \(quote(hostname))") }
         if config.sshAgent { parts.append("--ssh-agent") }
         if config.portForwarder != .ssh { parts.append("--port-forwarder \(config.portForwarder.rawValue)") }
-        if config.activate { parts.append("--activate") }
+        parts.append(config.activate ? "--activate" : "--activate=false")
         return parts.joined(separator: " ")
     }
 

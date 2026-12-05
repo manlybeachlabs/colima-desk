@@ -92,6 +92,8 @@ enum RootCommands {
             case "volumes.delete": return state.volumes.selection.map { .volumes(.deleteTapped($0)) }
             default: return nil
             }
+        case .kubernetes?:
+            return .kubernetes(.menuCommand(id))
         case .monitor?:
             switch id {
             case "monitor.pause": return .monitor(.pauseToggled)
