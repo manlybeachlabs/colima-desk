@@ -33,6 +33,10 @@ public struct MonitorView: View {
         }
         .task { store.send(.onAppear) }
         .onDisappear { store.send(.onDisappear) }
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(.upArrow) { store.send(.moveSelection(-1)); return .handled }
+        .onKeyPress(.downArrow) { store.send(.moveSelection(1)); return .handled }
         .onKeyPress(.return) {
             guard store.selection != nil else { return .ignored }
             store.send(.openTapped)
@@ -188,7 +192,9 @@ private struct FigureRow: View {
         let selected = store.selection == id
         let ink: Color = quiet ? p.text3 : p.text
         HStack(spacing: 0) {
-            HStack(spacing: CastleSpace.s) {
+            // The fold arrow is its own button; everything else in the row is one button, so the row takes focus, AXPress selects it
+            // and Return (or a double click) opens it.
+            Group {
                 if let chevron {
                     Button(action: toggle) {
                         Image(systemName: chevron ? "chevron.right" : "chevron.down").font(.system(size: CastleScale.caption, weight: .semibold))
@@ -198,26 +204,31 @@ private struct FigureRow: View {
                 } else {
                     Color.clear.frame(width: 16, height: 20)
                 }
-                Image(systemName: symbol).font(.system(size: CastleScale.body)).foregroundStyle(p.text2).frame(width: 18)
-                Text(name).font(.castle(.body, indent == 0 ? .medium : .regular)).foregroundStyle(ink).lineLimit(1).truncationMode(.middle)
             }
-            .padding(.leading, CGFloat(indent) * CastleSpace.xl)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            figure(.cpu, figures.map { MonitorFormat.cpu($0.cpu) }, ink)
-            figure(.memory, figures.map { MonitorFormat.memory($0.memoryBytes) }, ink)
-            figure(.network, figures.map { MonitorFormat.speed($0.networkBytesPerSecond) }, ink)
-            figure(.disk, figures.map { MonitorFormat.speed($0.diskBytesPerSecond) }, ink)
+            .padding(.leading, CGFloat(indent) * CastleSpace.xl).padding(.trailing, CastleSpace.s)
+            Button { store.send(.rowSelected(id)) } label: {
+                HStack(spacing: 0) {
+                    HStack(spacing: CastleSpace.s) {
+                        Image(systemName: symbol).font(.system(size: CastleScale.body)).foregroundStyle(p.text2).frame(width: 18)
+                        Text(name).font(.castle(.body, indent == 0 ? .medium : .regular)).foregroundStyle(ink).lineLimit(1).truncationMode(.middle)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    figure(.cpu, figures.map { MonitorFormat.cpu($0.cpu) }, ink)
+                    figure(.memory, figures.map { MonitorFormat.memory($0.memoryBytes) }, ink)
+                    figure(.network, figures.map { MonitorFormat.speed($0.networkBytesPerSecond) }, ink)
+                    figure(.disk, figures.map { MonitorFormat.speed($0.diskBytesPerSecond) }, ink)
+                }
+                .frame(minHeight: CastleSpace.xxl).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .simultaneousGesture(TapGesture(count: 2).onEnded { store.send(.rowSelected(id)); store.send(.openTapped) })
+            .accessibilityLabel(name)
+            .accessibilityIdentifier("monitor-row-\(idSuffix)")
+            .accessibilityAddTraits(selected ? [.isSelected] : [])
         }
-        .padding(.horizontal, CastleSpace.pageMargin).frame(minHeight: CastleSpace.xxl)
+        .padding(.horizontal, CastleSpace.pageMargin)
         .background(selected ? p.rowSelected : Color.clear)
         .overlay(alignment: .leading) { if selected { Rectangle().fill(p.accent).frame(width: 3) } }
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2) { store.send(.rowSelected(id)); store.send(.openTapped) }
-        .onTapGesture { store.send(.rowSelected(id)) }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("monitor-row-\(idSuffix)")
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
-        .accessibilityAction(named: "Select") { store.send(.rowSelected(id)) }
     }
 
     private func figure(_ column: MonitorColumn, _ text: String?, _ ink: Color) -> some View {
