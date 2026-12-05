@@ -59,10 +59,12 @@ import Testing
     }
 
     @Test func S07_prune() async throws {
-        let script = VolNetScriptedEngine(["POST /volumes/prune": .init(status: 200, body: #"{"VolumesDeleted":["cache","old"],"SpaceReclaimed":2048}"#)])
+        let script = VolNetScriptedEngine(["POST /volumes/prune?filters=%7B%22all%22%3A%5B%22true%22%5D%7D": .init(status: 200, body: #"{"VolumesDeleted":["cache","old"],"SpaceReclaimed":2048}"#)])
         let result = try await DockerVolumes(engine: script.engine).pruneVolumes()
         #expect(result == PruneResult(deleted: ["cache", "old"], reclaimedBytes: 2048))
-        let none = VolNetScriptedEngine(["POST /volumes/prune": .init(status: 200, body: #"{"VolumesDeleted":null,"SpaceReclaimed":0}"#)])
+        // b-rev-3-01: since API 1.42 the engine keeps named volumes unless `all` is true.
+        #expect(script.requests == ["POST /volumes/prune?filters=%7B%22all%22%3A%5B%22true%22%5D%7D"])
+        let none = VolNetScriptedEngine(["POST /volumes/prune?filters=%7B%22all%22%3A%5B%22true%22%5D%7D": .init(status: 200, body: #"{"VolumesDeleted":null,"SpaceReclaimed":0}"#)])
         #expect(try await DockerVolumes(engine: none.engine).pruneVolumes() == PruneResult())
     }
 
@@ -70,5 +72,21 @@ import Testing
         let script = VolNetScriptedEngine(["DELETE /volumes/odd%20name+x": .init(status: 204, body: "")])
         try await DockerVolumes(engine: script.engine).removeVolume("odd name+x", force: false)
         #expect(script.requests == ["DELETE /volumes/odd%20name+x"])
+    }
+
+    // b-rev-3-10: errors say what is meant and what to do.
+    @Test func S20_removeInUseNamesContainers() async throws {
+        let script = VolNetScriptedEngine(["DELETE /volumes/shop_db": .init(status: 409, body: #"{"message":"remove shop_db: volume is in use - [0ea020b3aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]"}"#),
+                                           "GET /containers/json?all=true": .init(status: 200, body: VolNetGolden.containers)])
+        let error = await #expect(throws: DeskError.self) { try await DockerVolumes(engine: script.engine).removeVolume("shop_db", force: false) }
+        #expect(error?.code == .inUse)
+        #expect(error?.message == "Volume shop_db is in use by shop-backup, shop-db-1")
+        #expect(error?.recovery?.contains("--force") == true)
+    }
+
+    @Test func S21_removeMissingHasHint() async throws {
+        let script = VolNetScriptedEngine(["DELETE /volumes/nope": .init(status: 404, body: #"{"message":"get nope: no such volume"}"#)])
+        let error = await #expect(throws: DeskError.self) { try await DockerVolumes(engine: script.engine).removeVolume("nope", force: false) }
+        #expect(error?.message == "Volume nope not found" && error?.recovery?.contains("volumes ls") == true)
     }
 }

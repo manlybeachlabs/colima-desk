@@ -63,4 +63,17 @@ import Testing
         let engine = script(extra: ["POST /networks/prune": .init(status: 200, body: #"{"NetworksDeleted":["old_net"]}"#)])
         #expect(try await DockerNetworks(engine: engine.engine).pruneNetworks() == PruneResult(deleted: ["old_net"], reclaimedBytes: 0))
     }
+
+    @Test func S22_notFoundHasHint() async throws {
+        let error = await #expect(throws: DeskError.self) { try await DockerNetworks(engine: script().engine).inspect("nope") }
+        #expect(error?.code == .networkNotFound && error?.message == "Network nope not found" && error?.recovery?.contains("networks ls") == true)
+    }
+
+    // b-rev-3-19: a built-in name is refused before anything reaches the engine.
+    @Test func S23_builtInSendsNothing() async throws {
+        let engine = VolNetScriptedEngine([:])
+        let error = await #expect(throws: DeskError.self) { try await DockerNetworks(engine: engine.engine).removeNetwork("bridge") }
+        #expect(error?.code == .invalidInput)
+        #expect(engine.requests.isEmpty)
+    }
 }

@@ -1,5 +1,5 @@
 {"count":3,"results":[
- {"name":"7","last_updated":"2026-11-01T10:00:00.123456Z","images":[{"os":"linux","architecture":"arm64","variant":"v8"},{"os":"linux","architecture":"amd64"},{"os":"unknown","architecture":"unknown"}]},
+ {"name":"7","last_updated":"2026-11-01T10:00:00.123456Z","images":[{"os":"linux","architecture":"arm64","variant":"v8"},{"os":"linux","architecture":"amd64"},{"os":"windows","architecture":"amd64"},{"os":"unknown","architecture":"unknown"}]},
  {"name":"latest","last_updated":"2026-11-02T10:00:00Z","images":[]},
  {"name":"old","last_updated":null,"images":null}
 ]}

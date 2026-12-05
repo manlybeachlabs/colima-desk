@@ -117,10 +117,10 @@ struct HubTagPage: Decodable {
         }
 
         var domain: ImageTag {
-            // Entries with os "unknown" are build attestations, not runnable images.
+            // Only linux platforms: "unknown" entries are build attestations, other systems cannot run in the machine.
             var platforms: [ImagePlatform] = []
             for image in images ?? [] {
-                guard let os = image.os, let architecture = image.architecture, os != "unknown" else { continue }
+                guard let os = image.os, let architecture = image.architecture, os == "linux" else { continue }
                 let platform = ImagePlatform(os: os, architecture: architecture, variant: image.variant)
                 if !platforms.contains(platform) { platforms.append(platform) }
             }

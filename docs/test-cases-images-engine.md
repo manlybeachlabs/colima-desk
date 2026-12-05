@@ -24,3 +24,9 @@ Test names start with the case id. The lint `check-case-test-names` has no `Fold
 | images-engine-S17 | Tags with platforms | P1 | `ImagesEngineTests.images_engine_S17_tags` |
 | images-engine-S18 | Hub limits | P2 | `ImagesEngineTests.images_engine_S18_hubLimits` |
 | images-engine-S19 | CLI flow | P0 | `Scripts/e2e/flows/images-engine.yaml` |
+| images-engine-S20 | Refused pull keeps the registry text | P0 | `ImagesEngineTests.images_engine_S20_pullRefusedBeforeStream` |
+| images-engine-S21 | Delete by id of a multi-tag image | P0 | `ImagesEngineTests.images_engine_S21_removeMultiTag` |
+| images-engine-S22 | Tags list linux platforms only | P2 | `ImagesEngineTests.images_engine_S22_tagsLinuxOnly` |
+| images-engine-S23 | Image prune asks first | P0 | `ImagesCommandTests.images_engine_S23_pruneAsksFirst` |
+| images-engine-S24 | Pull fraction never goes back | P1 | `PullTrackerTests.images_engine_S24_pullFractionNeverGoesBack` |
+| images-engine-S25 | One operation line per layer and status | P1 | `PullTrackerTests.images_engine_S25_pullLinesPerLayerStatus` |

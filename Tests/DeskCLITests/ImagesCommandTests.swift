@@ -1,5 +1,5 @@
 import ArgumentParser
-import DeskCLI
+@testable import DeskCLI
 import DeskKit
 import Foundation
 import Testing
@@ -15,5 +15,13 @@ import Testing
     @Test func images_engine_S17_tagsParses() throws {
         _ = try #require(try CDesk.parseAsRoot(["images", "tags", "grafana/grafana"]) as? ImagesCommand.Tags)
         #expect(throws: (any Error).self) { try CDesk.parseAsRoot(["images", "tags"]) }
+    }
+
+    // b-rev-3-02: images prune asks first, like docker.
+    @Test func images_engine_S23_pruneAsksFirst() throws {
+        let plain = try #require(try CDesk.parseAsRoot(["images", "prune", "--all"]) as? ImagesCommand.Prune)
+        #expect(!plain.confirmation.force)
+        let forced = try #require(try CDesk.parseAsRoot(["images", "prune", "-f"]) as? ImagesCommand.Prune)
+        #expect(forced.confirmation.force)
     }
 }
