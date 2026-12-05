@@ -20,7 +20,7 @@ public enum TerminalSurfaces {
         SnapshotSurface(id: "terminal.\(id)", width: width, height: height) {
             let model = TerminalModel(title: title, settings: TerminalSettings(fontSize: size)) { _ in throw DeskError.notBuiltYet }
             model.showForPicture(state)
-            return AnyView(TerminalPaneView(model: model, staticLines: lines).frame(width: width, height: height))
+            return AnyView(PaletteRoot { TerminalPaneView(model: model, staticLines: lines) }.frame(width: width, height: height))
         }
     }
 
