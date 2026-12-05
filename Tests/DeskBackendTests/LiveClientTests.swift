@@ -149,3 +149,13 @@ import Testing
         await #expect(throws: DeskError.notBuiltYet) { try await port.volumes() }
     }
 }
+
+@Suite struct LiveFactoryTests {
+    @Test
+    func CASE_BKD_19_liveBackendWiresTheLandedAdapters() async throws {
+        let backend = Backend.live(environment: ["PATH": "/nonexistent"])
+        #expect(backend.kube != nil)
+        // No Colima adapter yet: machine calls say Colima is not installed, in plain words.
+        await #expect(throws: DeskError.colimaNotInstalled) { try await backend.clients.machines.list() }
+    }
+}

@@ -36,12 +36,12 @@ public struct PollPolicy: Equatable, Sendable {
 /// (one operation at a time per machine, with progress and cancel), and the live implementations of every DeskKit client
 /// (`Live/<Client>+Live.swift`). Built on the adapter ports, so tests and `cdesk` can run it on fake ports or the fake Colima.
 public actor Backend {
-    public let colima: (any ColimaPort)?
+    public nonisolated let colima: (any ColimaPort)?
     /// Makes the Docker port of a machine's socket path.
-    public let docker: (@Sendable (_ socketPath: String) -> any DockerPort)?
-    public let kube: (any KubePort)?
-    public let system: (any SystemPort)?
-    public let policy: PollPolicy
+    public nonisolated let docker: (@Sendable (_ socketPath: String) -> any DockerPort)?
+    public nonisolated let kube: (any KubePort)?
+    public nonisolated let system: (any SystemPort)?
+    public nonisolated let policy: PollPolicy
 
     /// Everything the backend knows; listen with `store.updates()`.
     public nonisolated let store = StateStore()
