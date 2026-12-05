@@ -1,6 +1,6 @@
 # Test cases: volumes and networks engine
 
-Folders: DeskEngineTests, DeskCLITests
+Folders: Tests/DeskEngineTests/Volumes*, Tests/DeskEngineTests/Networks*, Tests/DeskCLITests/VolumesCommand*, Tests/DeskCLITests/NetworksCommand*
 
 | Id | Title | Priority | Test name |
 |---|---|---|---|
