@@ -36,15 +36,27 @@ public struct LogsView: View {
 
     // MARK: Toolbar
 
+    /// The full bar when it fits, else the same buttons as icons with help tags (a label never breaks inside a word).
     private var toolbar: some View {
+        ViewThatFits(in: .horizontal) {
+            toolbar(compact: false)
+            toolbar(compact: true)
+        }
+    }
+
+    @ViewBuilder private func toolLabel(_ title: String, _ symbol: String, compact: Bool) -> some View {
+        if compact { Image(systemName: symbol).accessibilityLabel(title) } else { Label(title, systemImage: symbol).lineLimit(1).fixedSize() }
+    }
+
+    private func toolbar(compact: Bool) -> some View {
         HStack(spacing: CastleSpace.s) {
             CastleField("Search", label: "Search logs", text: $store.search.sending(\.searchChanged))
-                .frame(maxWidth: 240)
+                .frame(minWidth: 120, maxWidth: 240)
                 .focused($searchFocused)
                 .onSubmit { store.send(.nextMatch) }
                 .accessibilityIdentifier("logs-search")
             if let summary = store.matchSummary {
-                Text(summary).font(.castle(.caption)).foregroundStyle(store.matchIDs.isEmpty ? p.orangeInk : p.text2)
+                Text(summary).font(.castle(.caption)).foregroundStyle(store.matchIDs.isEmpty ? p.orangeInk : p.text2).lineLimit(1).fixedSize()
                     .accessibilityIdentifier("logs-search-summary")
             }
             Button { store.send(.previousMatch) } label: { Image(systemName: "chevron.up") }
@@ -56,28 +68,29 @@ public struct LogsView: View {
                 .keyboardShortcut("g", modifiers: .command).help("Next match")
                 .accessibilityLabel("Next match").accessibilityIdentifier("logs-next")
             Spacer(minLength: CastleSpace.s)
-            switchButton("Time", on: store.showsTimestamps, id: "logs-timestamps") { store.send(.timestampsChanged(!store.showsTimestamps)) }
-            switchButton("Colours", on: store.rendersColours, id: "logs-colours") { store.send(.coloursChanged(!store.rendersColours)) }
+            switchButton("Time", on: store.showsTimestamps, id: "logs-timestamps", compact: compact) { store.send(.timestampsChanged(!store.showsTimestamps)) }
+            switchButton("Colours", on: store.rendersColours, id: "logs-colours", compact: compact) { store.send(.coloursChanged(!store.rendersColours)) }
             Button { store.send(store.isFollowing ? .pausePressed : .followPressed) } label: {
-                Label(store.isFollowing ? "Pause" : "Follow", systemImage: store.isFollowing ? "pause.fill" : "arrow.down.to.line")
+                toolLabel(store.isFollowing ? "Pause" : "Follow", store.isFollowing ? "pause.fill" : "arrow.down.to.line", compact: compact)
             }
-            .buttonStyle(.castle(store.isFollowing ? .secondary : .primary)).accessibilityIdentifier("logs-follow")
-            Button { store.send(.copyPressed) } label: { Label(store.copied ? "Copied" : "Copy", systemImage: store.copied ? "checkmark" : "doc.on.doc") }
-                .buttonStyle(.castle(.secondary)).keyboardShortcut("c", modifiers: [.command, .shift])
+            .buttonStyle(.castle(store.isFollowing ? .secondary : .primary, size: compact ? .controlIcon : .regular)).help(store.isFollowing ? "Pause" : "Follow")
+            .accessibilityIdentifier("logs-follow")
+            Button { store.send(.copyPressed) } label: { toolLabel(store.copied ? "Copied" : "Copy", store.copied ? "checkmark" : "doc.on.doc", compact: compact) }
+                .buttonStyle(.castle(.secondary, size: compact ? .controlIcon : .regular)).keyboardShortcut("c", modifiers: [.command, .shift]).help("Copy")
                 .disabled(store.lines.isEmpty).accessibilityIdentifier("logs-copy")
-            Button { store.send(.savePressed) } label: { Label("Save", systemImage: "square.and.arrow.down") }
-                .buttonStyle(.castle(.secondary)).keyboardShortcut("s", modifiers: .command)
+            Button { store.send(.savePressed) } label: { toolLabel("Save", "square.and.arrow.down", compact: compact) }
+                .buttonStyle(.castle(.secondary, size: compact ? .controlIcon : .regular)).keyboardShortcut("s", modifiers: .command).help("Save")
                 .disabled(store.lines.isEmpty).accessibilityIdentifier("logs-save")
-            Button { store.send(.clearPressed) } label: { Label("Clear", systemImage: "trash") }
-                .buttonStyle(.castle(.secondary)).keyboardShortcut("k", modifiers: .command)
+            Button { store.send(.clearPressed) } label: { toolLabel("Clear", "trash", compact: compact) }
+                .buttonStyle(.castle(.secondary, size: compact ? .controlIcon : .regular)).keyboardShortcut("k", modifiers: .command).help("Clear")
                 .disabled(store.lines.isEmpty).accessibilityIdentifier("logs-clear")
         }
         .padding(.horizontal, CastleSpace.l).padding(.vertical, CastleSpace.s)
     }
 
-    private func switchButton(_ title: String, on: Bool, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Label(title, systemImage: on ? "checkmark.circle.fill" : "circle") }
-            .buttonStyle(.castle(on ? .primary : .secondary))
+    private func switchButton(_ title: String, on: Bool, id: String, compact: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) { toolLabel(title, on ? "checkmark.circle.fill" : "circle", compact: compact) }
+            .buttonStyle(.castle(on ? .primary : .secondary, size: compact ? .controlIcon : .regular)).help(title)
             .accessibilityValue(on ? "On" : "Off").accessibilityIdentifier(id)
     }
 

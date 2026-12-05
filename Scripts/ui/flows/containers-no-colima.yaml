@@ -1,8 +1,9 @@
-# Containers when Colima is not installed: the no-machine notice.
+# Containers when Colima is not installed: the page says so with the install hint, as cdesk does (m3-rev-2-07), not "No machine".
 name: containers-no-colima
 scenario: no-colima
 steps:
   - press: sidebar-containers
   - expect: page-containers
-  - expect: containers-no-machine
+  - expect: containers-no-colima
+  - expect_absent: containers-no-machine
   - expect_absent: containers-list

@@ -109,7 +109,15 @@ public struct ContainersView: View {
     }
 
     @ViewBuilder private var listBody: some View {
-        if store.machine == nil {
+        if store.machine == nil, let error = store.machinesError {
+            if error.code == .colimaNotInstalled {
+                EmptyListView(title: error.message, sentence: error.recovery ?? "", button: "Try Again") { store.send(.refresh) }
+                    .accessibilityIdentifier("containers-no-colima")
+            } else {
+                ErrorScreen(title: "Could not read the machines", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: " "),
+                            id: "containers-machines-error") { store.send(.refresh) }
+            }
+        } else if store.machine == nil {
             EmptyListView(title: "No machine", sentence: "Choose a machine in the title row to see its containers.")
                 .accessibilityIdentifier("containers-no-machine")
         } else if store.machineStopped {

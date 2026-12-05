@@ -152,3 +152,38 @@ extension ContainersListTests {
         }
     }
 }
+
+extension ContainersListTests {
+    @MainActor @Suite struct NoMachineTests {
+        private func store(_ error: DeskError?) -> TestStoreOf<ContainersFeature> {
+            let store = makeListStore(machine: nil) { _ in }
+            store.dependencies.machinesClient.list = { if let error { throw error }; return [] }
+            return store
+        }
+
+        /// m3-rev-2-07: with no machine the page asks Colima why and keeps the answer (Colima missing, Colima failing), Try Again re-asks.
+        @Test
+        func CASE_CTRLIST_44_noMachineSaysWhy() async {
+            let missing = store(.colimaNotInstalled)
+            await missing.send(.onAppear)
+            await missing.receive(\.machinesChecked)
+            #expect(missing.state.machinesError == .colimaNotInstalled)
+            let failing = DeskError(.commandFailed, "fake colima fails every command (scenario error)", recovery: "Run colima list in a terminal for the full output")
+            let broken = store(failing)
+            await broken.send(.onAppear)
+            await broken.receive(\.machinesChecked)
+            #expect(broken.state.machinesError == failing)
+            // Colima answers with no machine: no error, the plain "No machine" notice.
+            let fine = store(nil)
+            await fine.send(.onAppear)
+            await fine.receive(\.machinesChecked)
+            #expect(fine.state.machinesError == nil)
+        }
+
+        @Test
+        func CASE_CTRLIST_45_noMachineSurfacesExist() {
+            let ids = ContainersSurfaces.surfaces.map(\.id)
+            #expect(ids.contains("containers.no-colima") && ids.contains("containers.machines-error"))
+        }
+    }
+}

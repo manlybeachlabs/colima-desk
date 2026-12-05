@@ -140,6 +140,11 @@ Feature: Detail column and Info tab
     Then its row shows Resume and Stop (no Start, which the engine refuses), and its menu has Resume, Stop and Restart
     And the Container menu has Pause (a running container) and Resume (a paused one)
 
+  Scenario: containers-list-S31 No machine, and why
+    Given no machine is chosen because Colima is not installed, or `colima list` fails
+    Then the page says what `cdesk containers ls` says (the message and the next step) with Try Again, not "No machine"
+    And with Colima answering and no machine, "No machine. Choose a machine in the title row" shows
+
   Scenario: containers-list-S30 A failed action
     When an action fails
     Then the toast says what failed and what to do next, the words `cdesk` prints
@@ -162,4 +167,4 @@ Feature: Detail column and Info tab
 | Info values | `containers-info-<field>`, copy buttons `containers-info-<field>-copy` |
 | Show in Finder | `containers-info-show-in-finder` |
 | Group member | `containers-info-member-<name>` |
-| Empty, error, no machine | `containers-empty`, `containers-error`, `containers-no-machine` |
+| Empty, error, no machine | `containers-empty`, `containers-error`, `containers-no-machine`, `containers-no-colima`, `containers-machines-error` |

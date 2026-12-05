@@ -15,6 +15,8 @@ public struct ContainersFeature: Sendable {
         /// The machine the list was last asked for: the page can be hidden while the selected machine changes or stops.
         public var loadedMachine: String?
         public var error: DeskError?
+        /// With no machine chosen: why there is none (Colima is not installed, or `colima list` fails). nil when the list answered.
+        public var machinesError: DeskError?
         public var search = ""
         public var isSearchFocused = false
         public var filter: ContainersFilter = .all
@@ -78,16 +80,19 @@ public struct ContainersFeature: Sendable {
         case eventsStopped
         case eventReceived
         case eventsReloadDue
+        /// With no machine chosen the page asks Colima why: nil when the machine list answered, else the reason.
+        case machinesChecked(DeskError?)
     }
 
     @Dependency(\.containersClient) var containersClient
+    @Dependency(\.machinesClient) var machinesClient
     @Dependency(\.hostClient) var host
     @Dependency(\.continuousClock) var clock
     @Dependency(\.navigator) var navigator
 
     public init() {}
 
-    private enum CancelID: Hashable { case load, toast, events, eventsReload }
+    private enum CancelID: Hashable { case load, toast, events, eventsReload, machinesCheck }
 
     /// Quiet time after the last event before the list reloads.
     static let eventsCoalesce = Duration.milliseconds(400)
@@ -140,6 +145,10 @@ public struct ContainersFeature: Sendable {
                     await send(.eventsReloadDue)
                 }
                 .cancellable(id: CancelID.eventsReload, cancelInFlight: true)
+
+            case .machinesChecked(let error):
+                state.machinesError = state.machine == nil ? error : nil
+                return .none
 
             case .eventsReloadDue:
                 guard state.hasLoaded, state.machine != nil else { return .none }
@@ -369,8 +378,14 @@ public struct ContainersFeature: Sendable {
     private func load(_ state: inout State) -> Effect<Action> {
         guard let machine = state.machine else {
             state.isLoading = false
-            return .none
+            // No machine: ask Colima why, so the page says what `cdesk` says (Colima missing, Colima failing) and Try Again re-asks.
+            return .run { [machinesClient] send in
+                do { _ = try await machinesClient.list(); await send(.machinesChecked(nil)) }
+                catch { await send(.machinesChecked(.wrap(error))) }
+            }
+            .cancellable(id: CancelID.machinesCheck, cancelInFlight: true)
         }
+        state.machinesError = nil
         state.isLoading = true
         state.loadedMachine = machine
         return .run { [containersClient] send in

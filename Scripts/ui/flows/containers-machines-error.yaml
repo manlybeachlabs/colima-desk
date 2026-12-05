@@ -1,0 +1,12 @@
+# Containers when every colima command fails: the page shows the tool's words with Try Again, as cdesk does (m3-rev-2-07), not "No machine".
+name: containers-machines-error
+scenario: error
+live_scenario: error
+steps:
+  - press: sidebar-containers
+  - expect: page-containers
+  - expect: containers-machines-error
+  - expect: containers-machines-error-action
+  - expect_absent: containers-no-machine
+  - press: containers-machines-error-action
+  - expect: containers-machines-error

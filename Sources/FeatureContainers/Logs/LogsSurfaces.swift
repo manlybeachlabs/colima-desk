@@ -17,6 +17,9 @@ public enum LogsSurfaces {
 
     public static let surfaces: [SnapshotSurface] = [
         SnapshotSurface(id: "containers-logs.following", width: 900, height: 560) { logs() },
+        // The width the tab really gets at the default window (m3-rev-2-05): the bar falls back to icons.
+        SnapshotSurface(id: "containers-logs.detail-width", width: 760, height: 560) { logs() },
+        SnapshotSurface(id: "containers-logs.narrow", width: 560, height: 560) { logs() },
         SnapshotSurface(id: "containers-logs.paused", width: 900, height: 560) { logs { $0.isFollowing = false; $0.newLinesWhilePaused = 12 } },
         SnapshotSurface(id: "containers-logs.search", width: 900, height: 560) {
             logs { $0.search = "slow query"; $0.recomputeMatches(); $0.currentMatch = 1; $0.isFollowing = false }

@@ -44,6 +44,14 @@ public enum ContainersSurfaces {
             state.error = .machineNotRunning("default")
         },
         surface("no-machine", machine: nil) { state in state.containers = [] },
+        surface("no-colima", machine: nil) { state in
+            state.containers = []
+            state.machinesError = .colimaNotInstalled
+        },
+        surface("machines-error", machine: nil) { state in
+            state.containers = []
+            state.machinesError = DeskError(.commandFailed, "fake colima fails every command (scenario error)", recovery: "Run colima list in a terminal for the full output")
+        },
         surface("tab-logs") { state in
             select(ContainersSamples.busy[0], &state)
             state.detail?.tab = .logs
@@ -72,6 +80,7 @@ public enum ContainersSurfaces {
             edit(&state)
             let store = Store(initialState: state) { ContainersFeature() } withDependencies: {
                 $0.containersClient = .quiet
+                $0.machinesClient.list = { try await Task.sleep(for: .seconds(31_536_000)); return [] }
                 $0.hostClient = HostClient(openURL: { _ in }, revealInFinder: { _ in }, copy: { _ in })
             }
             return AnyView(PaletteRoot { ContainersView(store: store, hovered: hovered) }.environment(\.isStaticRender, true))
