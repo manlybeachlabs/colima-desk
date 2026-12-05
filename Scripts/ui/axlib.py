@@ -138,11 +138,49 @@ def load_flow(path):
     return flow
 
 
-def expand(flow):
-    """The steps with `each` applied: [(label, step)]."""
+def real_run(environ=None):
+    """Phase M4r: the live backend runs over the REAL tools of a private home (Scripts/real/env.sh exports DESK_REAL_HOME)."""
+    environ = os.environ if environ is None else environ
+    return environ.get("DESK_REAL_HOME", "").startswith("/tmp/dk-real-")
+
+
+# The fake's machine is `default`; the real machine is the private profile. Only ids that END in a machine name are mapped
+# (`machines-row-default`), never a namespace (`kubernetes-row-default/redis-0`).
+_MACHINE_ID = re.compile(r"^((?:machines-row|monitor-row-machine|monitor-fold|menubar-machine|shell-machine|kubernetes-row|settings-docker-row-colima|settings-docker-use-colima)-)default$")
+
+
+def real_name(text, profile):
+    if not isinstance(text, str):
+        return text
+    return _MACHINE_ID.sub(lambda m: m.group(1) + profile, text)
+
+
+def map_real(step, profile):
+    """A step of the fake's world in the real one: element ids of the machine `default` name the private profile."""
+    out = {}
+    for key, value in step.items():
+        if isinstance(value, dict):
+            value = {real_name(k, profile): real_name(v, profile) if k in ("id",) else v for k, v in value.items()}
+        else:
+            value = real_name(value, profile)
+        out[key] = value
+    return out
+
+
+def expand(flow, environ=None):
+    """The steps with `each` applied: [(label, step)]. On the real tools (real_run) a step with `real: skip` is left out (the real machine
+    cannot have it: the second machine `work`, an injected failure) and the machine `default` is the private profile."""
+    environ = os.environ if environ is None else environ
+    real, profile = real_run(environ), environ.get("DESK_REAL_PROFILE", "")
     out = []
     for item in flow.get("each") or [None]:
         for step in flow["steps"]:
+            step = dict(step)
+            marker = step.pop("real", None)
+            if real and str(marker).lower() == "skip":
+                continue
+            if real:
+                step = map_real(step, profile)
             text = json.dumps(step)
             if item is not None:
                 text = text.replace("{item}", str(item))

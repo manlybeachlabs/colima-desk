@@ -65,7 +65,7 @@ export DOCKER_HOST='unix://$home/colima/$profile/docker.sock'
 export COLIMA_PATH='${found[0]}'
 export DESK_NO_DEFAULT_COLIMA=1
 export DESK_SETTINGS_SUITE='cx.castle.colima-desk.test-real-$_real_id'
-export DESK_REAL_START_ARGS='--activate=false --cpu 2 --memory 2 --disk 10 --runtime docker$([[ "$_real_scenario" == k8s-on || "$_real_scenario" == kubernetes ]] && echo " --kubernetes")'
+export DESK_REAL_START_ARGS='--activate=false --cpus 2 --memory 2 --disk 10 --runtime docker$([[ "$_real_scenario" == k8s-on || "$_real_scenario" == kubernetes ]] && echo " --kubernetes")'
 export PATH='${uniq_path#:}':\"\$PATH\""
   printf '%s\n' "$_real_out" > "$home/exports.sh"   # down.sh reads this from a fresh shell
 }

@@ -70,6 +70,23 @@ def launch(app, arguments, env, wait_window=20):
     raise RuntimeError(f"the app showed no window within {wait_window}s")
 
 
+def real_env_problem(env):
+    """Why this shell is not a private REAL env of Scripts/real/env.sh (None when it is): every path private, the profile cdesk-m4r-*."""
+    home = env.get("DESK_REAL_HOME", "")
+    if not home.startswith("/tmp/dk-real-"):
+        return f"DESK_REAL_HOME {home!r} is not under /tmp/dk-real-"
+    for key, want in (("COLIMA_HOME", f"{home}/colima"), ("LIMA_HOME", f"{home}/colima/_lima"), ("DOCKER_CONFIG", f"{home}/docker"),
+                      ("KUBECONFIG", f"{home}/kube/config"), ("HOME", f"{home}/home")):
+        if env.get(key) != want:
+            return f"{key} is {env.get(key)!r}, not {want!r}"
+    profile = env.get("DESK_REAL_PROFILE", "")
+    if not profile.startswith("cdesk-m4r-"):
+        return f"profile {profile!r} does not start with cdesk-m4r-"
+    if not env.get("DESK_SETTINGS_SUITE", "").startswith("cx.castle.colima-desk.test-real-"):
+        return "DESK_SETTINGS_SUITE is not a test-real suite"
+    return None
+
+
 def erase_suite(env):
     """Removes the private settings suite of one flow (a test domain, never cx.castle.colima-desk itself)."""
     suite = env.get("DESK_SETTINGS_SUITE", "")
@@ -109,6 +126,8 @@ def skip_reason(flow, live_run, env_scenario, forced=False):
     if live_run:
         if flow.get("live", True) is False or str(flow.get("live")).lower() == "false":
             return f"not on live: {flow.get('live_note') or 'live: false (no reason given)'}"
+        if axlib.real_run() and (flow.get("real") is False or str(flow.get("real")).lower() == "false"):
+            return f"not on the real tools: {flow.get('real_note') or 'real: false (no reason given)'}"
         wanted = live_scenarios(flow)
         if not forced and env_scenario and env_scenario not in wanted:
             return f"live over {', '.join(wanted)} (this env is {env_scenario})"
@@ -123,8 +142,12 @@ def changes_world(flow):
     return bool(flow.get("live_isolated") or flow.get("live_env")) or any("fake_colima" in step for step in flow.get("steps", []) if isinstance(step, dict))
 
 
+REAL_TIMEOUT = 150.0   # the real tools: a VM stop and start, a k3s pod, take tens of seconds where the fake takes none (the wait only costs time when a step fails)
+
+
 def flow_timeout(flow, default):
-    return max(float(default), float(flow.get("timeout", 0) or 0))
+    wait = max(float(default), float(flow.get("timeout", 0) or 0))
+    return max(wait, REAL_TIMEOUT) if axlib.real_run() else wait
 
 
 def live_plan(files):
@@ -179,6 +202,8 @@ def run(args, mode="fake"):
         if mode == "fake" and getattr(args, "backend", "fake") == "live":
             # The live backend over the fake env of this shell (Scripts/fake/env.sh): its colima, dockerd and kubectl, a private HOME.
             env = dict(os.environ, HOME=home, **{key: str(value) for key, value in (flow.get("live_env") or {}).items()})
+            if axlib.real_run():   # the real tools keep the private HOME of Scripts/real/env.sh (Colima writes contexts and ~/.kube there)
+                env["HOME"] = os.environ["HOME"]
             # First run follows the saved settings of the private settings suite (DESK_SETTINGS_SUITE: not done); flows skip it unless they ask for it.
             first_run = [] if "--first-run" in arguments else ["--first-run", "skip"]
             # One settings suite per flow, private to its HOME: the real cx.castle.colima-desk domain is never read or written.
@@ -237,7 +262,13 @@ def main(argv=None):
     if args.backend == "live":
         colima = os.environ.get("COLIMA_PATH", "")
         # Never the person's colima, docker or kubectl: only the private fake env (D-029).
-        if not colima.startswith("/tmp/dk-") or not os.environ.get("DESK_FAKE_DOCKER_SOCKET") or not os.environ.get("KUBECONFIG", "").startswith("/tmp/dk-") \
+        if axlib.real_run():
+            # Phase M4r: the real colima in the private home of Scripts/real/env.sh, never the person's own (docs/m4r-runbook.md).
+            problem = real_env_problem(os.environ)
+            if problem:
+                print(f"FAIL: --backend live over the real tools refuses: {problem}")
+                return 3
+        elif not colima.startswith("/tmp/dk-") or not os.environ.get("DESK_FAKE_DOCKER_SOCKET") or not os.environ.get("KUBECONFIG", "").startswith("/tmp/dk-") \
                 or not os.environ.get("DESK_SETTINGS_SUITE", "").startswith("cx.castle.colima-desk.test-"):
             print("FAIL: --backend live needs the fake env in this shell (source Scripts/fake/env.sh <id> <scenario>)")
             return 3

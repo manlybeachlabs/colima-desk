@@ -66,7 +66,7 @@ class Refusals(Base):
         done = self.script("env.sh", self.id)
         self.assertEqual(done.returncode, 0, done.stderr)
         for want in (f"'{self.home}/colima'", f"'{self.home}/colima/_lima'", f"'{self.home}/docker'",
-                     f"'{self.home}/kube/config'", f"HOME='{self.home}/home'", "DESK_NO_DEFAULT_COLIMA=1", f"DESK_SETTINGS_SUITE='cx.castle.colima-desk.test-real-{self.id}'", "--activate=false --cpu 2 --memory 2 --disk 10 --runtime docker'",
+                     f"'{self.home}/kube/config'", f"HOME='{self.home}/home'", "DESK_NO_DEFAULT_COLIMA=1", f"DESK_SETTINGS_SUITE='cx.castle.colima-desk.test-real-{self.id}'", "--activate=false --cpus 2 --memory 2 --disk 10 --runtime docker'",
                      f"DESK_REAL_PROFILE='{PROFILE_PREFIX}{self.id}'", f"COLIMA_PATH='{self.bin}/colima'"):
             self.assertIn(want, done.stdout)
         config = (self.home / "docker/config.json").read_text()
@@ -150,7 +150,7 @@ class Calls(Base):
                 self.assertEqual(call["argv"][call["argv"].index("--profile") + 1], profile, call)
                 if call["argv"][0] == "start":
                     self.assertIn("--activate=false", call["argv"])
-                    self.assertEqual(call["argv"][call["argv"].index("--cpu") + 1], "2")
+                    self.assertEqual(call["argv"][call["argv"].index("--cpus") + 1], "2")
                     self.assertEqual(call["argv"][call["argv"].index("--memory") + 1], "2")
                     self.assertEqual(call["argv"][call["argv"].index("--disk") + 1], "10")
             elif call["tool"] == "docker":
@@ -180,13 +180,35 @@ class Calls(Base):
 
     def test_busy_20_makes_twenty_containers_and_compose_has_its_label(self):
         self.script("seed.sh", self.id, "busy-20")
-        runs = [c for c in self.calls() if c["tool"] == "docker" and c["argv"][:1] == ["run"]]
+        runs = [c for c in self.calls() if c["tool"] == "docker" and c["argv"][:1] in (["run"], ["create"]) and "desk-image-base" not in c["argv"]]
         self.assertEqual(len(runs), 20)
         self.log.write_text("")
         self.script("down.sh", self.id)
         self.script("seed.sh", self.id, "compose-3")
         labelled = [c for c in self.calls() if c["tool"] == "docker" and "com.docker.compose.project=desk-compose" in c["argv"]]
-        self.assertEqual(len(labelled), 3)
+        self.assertEqual(len(labelled), 0)
+        projects = [c for c in self.calls() if c["tool"] == "docker" and c["argv"][:1] in (["run"], ["create"]) and any(a.startswith("com.docker.compose.project=") for a in c["argv"])]
+        self.assertEqual(len(projects), 14)   # shop, blog, metrics as in the fake's compose-3
+
+    def test_busy_20_uses_the_fake_names_and_pulls_two_small_images(self):
+        self.script("seed.sh", self.id, "busy-20")
+        docker = [c for c in self.calls() if c["tool"] == "docker"]
+        names = {c["argv"][c["argv"].index("--name") + 1] for c in docker if "--name" in c["argv"]}
+        for name in ("shop-web-1", "shop-db-1", "blog-mysql-1", "metrics-proxy-1", "dev-ubuntu", "cache", "temp-alpine"):
+            self.assertIn(name, names)
+        pulls = sorted(c["argv"][-1] for c in docker if c["argv"][:1] == ["pull"])
+        self.assertEqual(pulls, ["alpine:3.20", "busybox:1.36"])
+        commits = [c["argv"][-1] for c in docker if c["argv"][:1] == ["commit"]]
+        self.assertIn("postgres:16", commits)
+
+    def test_reset_wipes_then_builds_again(self):
+        self.script("seed.sh", self.id, "busy-20")
+        self.log.write_text("")
+        done = self.script("seed.sh", self.id, "busy-20", "--reset")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        docker = [c["argv"][:2] for c in self.calls() if c["tool"] == "docker"]
+        self.assertIn(["network", "prune"], docker)
+        self.assertIn(["volume", "prune"], docker)
 
     def test_unreproducible_scenarios_exit_3_and_run_nothing(self):
         for scenario in ("no-colima", "error"):
