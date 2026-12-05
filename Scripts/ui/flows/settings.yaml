@@ -23,7 +23,9 @@ steps:
   - expect: settings-docker-row-colima
   - expect: settings-docker-current
   - press: settings-docker-use-colima-work
+    real: skip   # the second machine work: one VM at a time on the real tools
   - expect: settings-docker-row-colima-work
+    real: skip   # the second machine work: one VM at a time on the real tools
   - press: settings-show-about
   - expect: about-version
   - press: about-licences

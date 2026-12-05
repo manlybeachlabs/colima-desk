@@ -146,12 +146,17 @@ def real_run(environ=None):
 
 # The fake's machine is `default`; the real machine is the private profile. Only ids that END in a machine name are mapped
 # (`machines-row-default`), never a namespace (`kubernetes-row-default/redis-0`).
-_MACHINE_ID = re.compile(r"^((?:machines-row|monitor-row-machine|monitor-fold|menubar-machine|shell-machine|kubernetes-row|settings-docker-row-colima|settings-docker-use-colima)-)default$")
+_MACHINE_ID = re.compile(r"^((?:machines-row|monitor-row-machine|monitor-fold|menubar-machine|shell-machine|kubernetes-row)-)default$")
+# The Docker context of the fake's `default` is `colima`; the real profile's is `colima-<profile>`.
+_CONTEXT_ID = re.compile(r"^(settings-docker-(?:row|use)-colima)$")
+# Elements whose VALUE is a machine name (`expect_value`, `set`): `default` there is the private profile too (and a machine named `default` is never made).
+_MACHINE_VALUE_IDS = {"shell-machine-picker", "machines-detail-name", "machines-sheet-name-field"}
 
 
 def real_name(text, profile):
     if not isinstance(text, str):
         return text
+    text = _CONTEXT_ID.sub(lambda m: f"{m.group(1)}-{profile}", text)
     return _MACHINE_ID.sub(lambda m: m.group(1) + profile, text)
 
 
@@ -161,6 +166,8 @@ def map_real(step, profile):
     for key, value in step.items():
         if isinstance(value, dict):
             value = {real_name(k, profile): real_name(v, profile) if k in ("id",) else v for k, v in value.items()}
+            if value.get("id") in _MACHINE_VALUE_IDS and value.get("value") == "default":
+                value["value"] = profile
         else:
             value = real_name(value, profile)
         out[key] = value
