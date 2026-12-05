@@ -1,26 +1,234 @@
 import ComposableArchitecture
 import DeskKit
+import Foundation
 
-/// The Networks page. Placeholder state; the page's job fills it (see docs/tca-conventions.md).
+/// The Networks page: the networks of the selected machine, an inspect panel, create, delete and prune.
 @Reducer
 public struct NetworksFeature: Sendable {
     @ObservableState
     public struct State: Equatable, Sendable {
-        public init() {}
+        public enum Phase: Equatable, Sendable {
+            case idle
+            case loading
+            case loaded
+            /// No machine is selected, or the selected one is not running.
+            case noMachine
+            case failed(DeskError)
+        }
+
+        @Shared(.selectedMachine) public var machine: String?
+        public var phase: Phase = .idle
+        public var networks: [Network] = []
+        /// The machine `networks` was loaded for.
+        public var loadedMachine: String?
+        public var selection: Network.ID?
+        public var filter = ""
+        public var confirmingDelete: Network.ID?
+        public var confirmingPrune = false
+        public var isWorking = false
+        /// A refused delete or prune, shown as a notice above the list.
+        public var notice: DeskError?
+        public var toast: String?
+        @Presents public var create: CreateNetworkFeature.State?
+
+        public init(phase: Phase = .idle, networks: [Network] = [], loadedMachine: String? = nil, selection: Network.ID? = nil, filter: String = "") {
+            self.phase = phase
+            self.networks = networks
+            self.loadedMachine = loadedMachine
+            self.selection = selection
+            self.filter = filter
+        }
+
+        public var visibleNetworks: [Network] {
+            let text = filter.trimmingCharacters(in: .whitespaces).lowercased()
+            guard !text.isEmpty else { return networks }
+            return networks.filter { [$0.name, $0.driver, $0.subnet ?? ""].contains { $0.lowercased().contains(text) } }
+        }
+
+        public var selected: Network? { selection.flatMap { id in networks.first { $0.id == id } } }
+        public var deleting: Network? { confirmingDelete.flatMap { id in networks.first { $0.id == id } } }
+        /// Networks a prune would remove.
+        public var unused: [Network] { networks.filter { !$0.isBuiltIn && $0.containers.isEmpty } }
     }
 
     public enum Action: Equatable, Sendable {
         case onAppear
+        case machineChanged
+        case refreshTapped
+        case listResponse(machine: String, Result<[Network], DeskError>)
+        case select(Network.ID?)
+        case closeDetail
+        case filterChanged(String)
+        case newTapped
+        case create(PresentationAction<CreateNetworkFeature.Action>)
+        case deleteTapped(Network.ID)
+        case deleteConfirmed
+        case deleteCancelled
+        /// nil: the network was removed.
+        case deleteResponse(id: Network.ID, DeskError?)
+        case pruneTapped
+        case pruneConfirmed
+        case pruneCancelled
+        case pruneResponse(Result<PruneResult, DeskError>)
+        case copyIDTapped
+        case openContainerTapped(String)
+        case openMachinesTapped
+        case dismissNotice
+        case toastExpired
     }
+
+    private enum CancelID { case toast, load }
+
+    @Dependency(\.networksClient) var networksClient
+    @Dependency(\.containersClient) var containersClient
+    @Dependency(\.hostClient) var hostClient
+    @Dependency(\.navigator) var navigator
+    @Dependency(\.continuousClock) var clock
 
     public init() {}
 
     public var body: some ReducerOf<Self> {
-        Reduce { _, action in
+        Reduce { state, action in
             switch action {
             case .onAppear:
+                guard state.phase == .idle || state.loadedMachine != state.machine else { return .none }
+                return load(&state)
+            case .machineChanged:
+                guard state.loadedMachine != state.machine else { return .none }
+                state.selection = nil
+                state.filter = ""
+                state.notice = nil
+                return load(&state)
+            case .refreshTapped:
+                return load(&state)
+            case let .listResponse(machine, result):
+                guard machine == state.machine else { return .none }
+                switch result {
+                case let .success(networks):
+                    state.networks = networks
+                    state.loadedMachine = machine
+                    state.phase = .loaded
+                    if let selection = state.selection, !networks.contains(where: { $0.id == selection }) { state.selection = nil }
+                case let .failure(error):
+                    state.networks = []
+                    state.loadedMachine = machine
+                    state.phase = [.machineNotRunning, .machineNotFound].contains(error.code) ? .noMachine : .failed(error)
+                }
+                return .none
+            case let .select(id):
+                state.selection = state.selection == id ? nil : id
+                return .none
+            case .closeDetail:
+                state.selection = nil
+                return .none
+            case let .filterChanged(text):
+                state.filter = text
+                return .none
+            case .newTapped:
+                guard state.phase == .loaded, let machine = state.machine else { return .none }
+                state.create = CreateNetworkFeature.State(machine: machine, takenNames: state.networks.map(\.name))
+                return .none
+            case let .create(.presented(.delegate(.created(network)))):
+                state.networks.append(network)
+                state.selection = network.id
+                state.create = nil
+                return showToast(&state, "Created \(network.name)")
+            case .create:
+                return .none
+            case let .deleteTapped(id):
+                guard let network = state.networks.first(where: { $0.id == id }), !network.isBuiltIn else { return .none }
+                state.confirmingDelete = id
+                return .none
+            case .deleteCancelled:
+                state.confirmingDelete = nil
+                return .none
+            case .deleteConfirmed:
+                guard let network = state.deleting, let machine = state.machine else { return .none }
+                state.confirmingDelete = nil
+                state.isWorking = true
+                state.notice = nil
+                return .run { [networksClient] send in
+                    do { try await networksClient.remove(machine, network.id); await send(.deleteResponse(id: network.id, nil)) } catch { await send(.deleteResponse(id: network.id, DeskError.wrap(error))) }
+                }
+            case let .deleteResponse(id, error):
+                state.isWorking = false
+                if let error {
+                    state.notice = error
+                    return .none
+                }
+                let name = state.networks.first { $0.id == id }?.name ?? "network"
+                state.networks.removeAll { $0.id == id }
+                if state.selection == id { state.selection = nil }
+                return showToast(&state, "Deleted \(name)")
+            case .pruneTapped:
+                guard state.phase == .loaded else { return .none }
+                state.confirmingPrune = true
+                return .none
+            case .pruneCancelled:
+                state.confirmingPrune = false
+                return .none
+            case .pruneConfirmed:
+                guard let machine = state.machine else { return .none }
+                state.confirmingPrune = false
+                state.isWorking = true
+                state.notice = nil
+                return .run { [networksClient] send in
+                    await send(.pruneResponse(Result { try await networksClient.prune(machine) }.mapError(DeskError.wrap)))
+                }
+            case let .pruneResponse(result):
+                state.isWorking = false
+                switch result {
+                case let .success(pruned):
+                    state.networks.removeAll { pruned.deleted.contains($0.name) }
+                    if let selection = state.selection, !state.networks.contains(where: { $0.id == selection }) { state.selection = nil }
+                    let count = pruned.deleted.count
+                    return showToast(&state, count == 0 ? "No unused networks" : "Removed \(count) \(count == 1 ? "network" : "networks")")
+                case let .failure(error):
+                    state.notice = error
+                    return .none
+                }
+            case .copyIDTapped:
+                guard let id = state.selection else { return .none }
+                return .run { [hostClient] _ in await hostClient.copy(id) }
+            case let .openContainerTapped(name):
+                guard let machine = state.machine else { return .none }
+                return .run { [containersClient, navigator] _ in
+                    let id = (try? await containersClient.list(machine))?.first { $0.name == name }?.id ?? name
+                    navigator.open(NavigationRequest(page: .containers, selection: id))
+                }
+            case .openMachinesTapped:
+                return .run { [navigator] _ in navigator.open(NavigationRequest(page: .machines)) }
+            case .dismissNotice:
+                state.notice = nil
+                return .none
+            case .toastExpired:
+                state.toast = nil
                 return .none
             }
         }
+        .ifLet(\.$create, action: \.create) { CreateNetworkFeature() }
+    }
+
+    private func load(_ state: inout State) -> Effect<Action> {
+        guard let machine = state.machine else {
+            state.phase = .noMachine
+            state.networks = []
+            state.loadedMachine = nil
+            return .cancel(id: CancelID.load)
+        }
+        if state.loadedMachine != machine || state.phase != .loaded { state.phase = .loading }
+        return .run { [networksClient] send in
+            await send(.listResponse(machine: machine, Result { try await networksClient.list(machine) }.mapError(DeskError.wrap)))
+        }
+        .cancellable(id: CancelID.load, cancelInFlight: true)
+    }
+
+    private func showToast(_ state: inout State, _ text: String) -> Effect<Action> {
+        state.toast = text
+        return .run { [clock] send in
+            try await clock.sleep(for: .seconds(3))
+            await send(.toastExpired)
+        }
+        .cancellable(id: CancelID.toast, cancelInFlight: true)
     }
 }

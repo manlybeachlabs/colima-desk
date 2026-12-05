@@ -1,0 +1,28 @@
+# Networks page on the busy-20 fake world: list, inspect, create, delete, prune.
+name: networks
+scenario: busy-20
+steps:
+  - press: sidebar-networks
+  - expect: page-networks
+  - expect: networks-row-bridge
+  - expect: networks-row-shop_default
+  - press: networks-row-bridge
+  - expect: networks-detail
+  - expect: networks-builtin-note
+  - press: networks-detail-close
+  - expect_absent: networks-detail
+  - press: networks-new
+  - expect: networks-create
+  - set: {id: networks-create-name-field, value: smoke_net}
+  - press: networks-create-submit
+  - expect: networks-row-smoke_net
+  - expect: networks-detail
+  - press: networks-delete
+  - expect: networks-delete-confirm
+  - press: networks-delete-confirm-confirm
+  - expect_absent: networks-row-smoke_net
+  - press: networks-prune
+  - expect: networks-prune-confirm
+  - press: networks-prune-confirm-cancel
+  - press: networks-refresh
+  - expect: networks-list
