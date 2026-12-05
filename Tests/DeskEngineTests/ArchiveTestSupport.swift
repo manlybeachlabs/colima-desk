@@ -94,6 +94,6 @@ enum TarBuilder {
 }
 
 func golden(_ name: String) throws -> Data {
-    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Golden/\(name)")
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("StatsGolden/\(name)")
     return try Data(contentsOf: url)
 }
