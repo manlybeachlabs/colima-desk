@@ -21,6 +21,7 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
         $0.navigator = Navigator().client
         $0.activationPolicy = ActivationPolicyClient(apply: { _ in })
         $0.operationsClient.updates = { .finished }
+        $0.continuousClock = TestClock()
         setup(&$0)
     }
     store.exhaustivity = .off
@@ -62,8 +63,9 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
     @Test func CASE_ROOT_03_quitAsksInTheWindow() async {
         var state = RootFeature.State()
         state.menuBar = MenuBarFeature.State(phase: .loaded, machines: [machine("default", .running)])
-        let store = makeStore(state)
+        let store = makeStore(state) { $0.machinesClient.list = { [machine("default", .running)] } }
         await store.send(.menuBar(.quitTapped))
+        await store.receive(\.menuBar.quitDecided)
         #expect(store.state.menuBar.quitQuestion)
         #expect(store.state.openWindowRequests == 1)
         #expect(!store.state.terminateRequested)
@@ -72,9 +74,10 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
         // nothing running: no question, the app ends
         var idle = RootFeature.State()
         idle.menuBar = MenuBarFeature.State(phase: .loaded, machines: [machine("default", .stopped)])
-        let quiet = makeStore(idle)
+        let quiet = makeStore(idle) { $0.machinesClient.list = { [machine("default", .stopped)] } }
         await quiet.send(.menuBar(.quitTapped))
-        await quiet.receive(\.readyToTerminate)
+        await quiet.receive(\.menuBar.quitDecided)
+        await quiet.receive(\.readyToTerminate, timeout: .seconds(5))
         #expect(quiet.state.terminateRequested && quiet.state.openWindowRequests == 0)
     }
 
@@ -89,10 +92,34 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
             $0.machinesClient = client
         }
         await store.send(.menuBar(.quitTapped))
+        await store.receive(\.menuBar.quitDecided)
         await store.send(.menuBar(.quitStopToggled(true)))
         await store.send(.menuBar(.quitConfirmed))
         await store.receive(\.readyToTerminate, timeout: .seconds(5))
         #expect(stopped.value == ["default"])
+        #expect(store.state.terminateRequested)
+    }
+
+    /// m3-rev-4-03: a stop that fails does not quit; the question stays open with the sentence.
+    @Test func CASE_ROOT_21_quitStaysWhenAStopFails() async {
+        var state = RootFeature.State()
+        state.menuBar = MenuBarFeature.State(phase: .loaded, machines: [machine("default", .running)])
+        let store = makeStore(state) {
+            var client = MachinesClient()
+            client.list = { [machine("default", .running)] }
+            client.stop = { _ in throw DeskError(.commandFailed, "cannot stop: disk is busy") }
+            $0.machinesClient = client
+        }
+        await store.send(.menuBar(.quitTapped))
+        await store.receive(\.menuBar.quitDecided)
+        await store.send(.menuBar(.quitStopToggled(true)))
+        await store.send(.menuBar(.quitConfirmed))
+        await store.receive(\.menuBar.quitStopFinished, timeout: .seconds(5))
+        #expect(!store.state.terminateRequested)
+        #expect(store.state.menuBar.quitQuestion)
+        #expect(store.state.menuBar.quitError == "Could not stop default: cannot stop: disk is busy")
+        await store.send(.menuBar(.quitAnywayTapped))
+        await store.receive(\.readyToTerminate, timeout: .seconds(5))
         #expect(store.state.terminateRequested)
     }
 

@@ -25,3 +25,7 @@ Test names start with the case id (`CASE_MBR_<nn>_`, the lint's form of `menubar
 | CASE-MBR-17 (menubar-S17) | Quit asks once when machines run | P0 | `MenuBarFeatureTests.CASE_MBR_17_quitAsksWhenRunning` |
 | CASE-MBR-18 (menubar-S18) | Quit does not ask when nothing runs | P0 | `MenuBarFeatureTests.CASE_MBR_18_quitSkipsQuestion` |
 | CASE-MBR-19 (menubar-S19) | Dock icon only while a window is open | P0 | `MenuBarFeatureTests.CASE_MBR_19_dockPolicy` |
+| CASE-MBR-20 (menubar-S17) | Quit asks while a machine is starting or stopping | P1 | `MenuBarFeatureTests.CASE_MBR_20_quitAsksWhileAMachineChanges` |
+| CASE-MBR-21 (menubar-S17) | Quit reads the machines first (outside stop or start) | P1 | `CASE_MBR_21_quitReadsTheMachinesFirst` |
+| CASE-MBR-22 (menubar-S17) | The menu reads the machines on a timer; the icon follows | P1 | `CASE_MBR_22_pollsTheMachines` |
+| CASE-MBR-23 (menubar-S17) | A stop that never ends is cut at a minute and says so | P1 | `CASE_MBR_23_quitStopTimesOut` |

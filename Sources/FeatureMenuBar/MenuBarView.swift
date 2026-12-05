@@ -83,14 +83,26 @@ public struct MenuBarQuitQuestion: View {
     @Bindable var store: StoreOf<MenuBarFeature>
     public init(store: StoreOf<MenuBarFeature>) { self.store = store }
 
+    /// The sentence under the title: the progress while the machines stop, the failure, or what the question is about.
+    private var message: String {
+        if store.quitStopping { return "Stopping \(store.machines.filter { $0.status == .running || $0.status == .starting }.map(\.name).joined(separator: ", "))…" }
+        if let error = store.quitError { return error + ". Quit anyway, or cancel and try again." }
+        let changing = store.changingNames
+        if !changing.isEmpty {
+            let names = changing.joined(separator: ", ")
+            return "\(names) \(changing.count == 1 ? "is" : "are") still starting or stopping. Quitting now can leave \(changing.count == 1 ? "it" : "them") half done."
+        }
+        return "Your machines keep running in the background unless you stop them too."
+    }
+
     public var body: some View {
         ConfirmDialog(
             "Quit Colima Desk?",
-            message: "Your machines keep running in the background unless you stop them too.",
-            confirmTitle: "Quit",
-            checkbox: ConfirmCheckbox("Also stop the machines", isOn: store.stopOnQuit) { store.send(.quitStopToggled($0)) },
+            message: message,
+            confirmTitle: store.quitError == nil ? "Quit" : "Quit Anyway",
+            checkbox: store.quitError == nil ? ConfirmCheckbox("Also stop the machines", isOn: store.stopOnQuit) { store.send(.quitStopToggled($0)) } : nil,
             id: "menubar-quit-question",
-            confirm: { store.send(.quitConfirmed) },
+            confirm: { store.send(store.quitError == nil ? .quitConfirmed : .quitAnywayTapped) },
             cancel: { store.send(.quitCancelled) }
         )
     }

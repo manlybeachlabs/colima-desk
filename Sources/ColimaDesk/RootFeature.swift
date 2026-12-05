@@ -198,7 +198,7 @@ struct RootFeature {
                 state.windowHidden = !visible
                 return viewing(was, state)
 
-            case .menuBar(.quitTapped):
+            case .menuBar(.quitDecided):
                 // The quit question shows in the main window: bring it forward (the menu bar item may be all the person sees).
                 if state.menuBar.quitQuestion { state.openWindowRequests += 1 }
                 return .none
@@ -207,16 +207,9 @@ struct RootFeature {
                 state.openWindowRequests += 1
                 return .none
 
-            case let .menuBar(.delegate(.terminate(stopMachines))):
-                guard stopMachines else { return .send(.readyToTerminate) }
-                let machinesClient = machinesClient
-                return .run { send in
-                    let running = ((try? await machinesClient.list()) ?? []).filter { $0.status == .running || $0.status == .starting }
-                    await withTaskGroup(of: Void.self) { group in
-                        for machine in running { group.addTask { try? await machinesClient.stop(machine.name) } }
-                    }
-                    await send(.readyToTerminate)
-                }
+            // The menu bar stopped the machines (when asked) before it said terminate.
+            case .menuBar(.delegate(.terminate)):
+                return .send(.readyToTerminate)
 
             case .readyToTerminate:
                 state.terminateRequested = true

@@ -12,6 +12,8 @@ private func makeStore(_ state: MenuBarFeature.State = .init(), _ setup: @Sendab
     TestStore(initialState: state) { MenuBarFeature() } withDependencies: {
         $0.navigator = NavigatorClient(open: { _ in }, requests: { .finished })
         $0.activationPolicy = ActivationPolicyClient(apply: { _ in })
+        $0.continuousClock = TestClock()
+        $0.operationsClient.updates = { .finished }
         setup(&$0)
     }
 }
@@ -252,23 +254,89 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
     }
 
     @Test func CASE_MBR_17_quitAsksWhenRunning() async {
-        let store = makeStore(.init(phase: .loaded, machines: two))
-        await store.send(.quitTapped) { $0.quitQuestion = true }
+        let store = makeStore(.init(phase: .loaded, machines: two)) { $0.machinesClient = listOnly { two } }
+        await store.send(.quitTapped)
+        await store.receive(\.quitDecided) { $0.quitQuestion = true }
         await store.send(.quitCancelled) { $0.quitQuestion = false }
-        await store.send(.quitTapped) { $0.quitQuestion = true }
+        await store.send(.quitTapped)
+        await store.receive(\.quitDecided) { $0.quitQuestion = true }
         await store.send(.quitStopToggled(true)) { $0.stopOnQuit = true }
-        await store.send(.quitConfirmed) { $0.quitQuestion = false }
-        await store.receive(.delegate(.terminate(stopMachines: true)))
-        await store.send(.quitTapped) { $0.quitQuestion = true }
+        var stops = fakeMachines(two)
+        stops.list = { two }
+        store.dependencies.machinesClient = stops
+        await store.send(.quitConfirmed) { $0.quitStopping = true }
+        await store.receive(\.quitStopFinished) { $0.quitStopping = false; $0.quitQuestion = false }
+        await store.receive(.delegate(.terminate(stopMachines: false)))
+        await store.send(.quitTapped)
+        await store.receive(\.quitDecided) { $0.quitQuestion = true }
         await store.send(.quitStopToggled(false)) { $0.stopOnQuit = false }
         await store.send(.quitConfirmed) { $0.quitQuestion = false }
         await store.receive(.delegate(.terminate(stopMachines: false)))
     }
 
     @Test func CASE_MBR_18_quitSkipsQuestion() async {
-        let store = makeStore(.init(phase: .loaded, machines: [machine("a", .stopped)]))
+        let stopped = [machine("a", .stopped)]
+        let store = makeStore(.init(phase: .loaded, machines: stopped)) { $0.machinesClient = listOnly { stopped } }
         await store.send(.quitTapped)
+        await store.receive(\.quitDecided)
         await store.receive(.delegate(.terminate(stopMachines: false)))
+    }
+
+    /// m3-rev-4-04: a machine that is starting or stopping asks too (quitting would cut it half way).
+    @Test func CASE_MBR_20_quitAsksWhileAMachineChanges() async {
+        let list = [machine("default", .stopped), machine("work", .starting)]
+        let store = makeStore(.init(phase: .loaded, machines: list)) { $0.machinesClient = listOnly { list } }
+        await store.send(.quitTapped)
+        await store.receive(\.quitDecided) { $0.quitQuestion = true }
+        #expect(store.state.changingNames == ["work"])
+    }
+
+    /// m3-rev-4-05: Quit reads the machines first; one stopped (or started) outside the app decides the question.
+    @Test func CASE_MBR_21_quitReadsTheMachinesFirst() async {
+        let stale = MenuBarFeature.State(phase: .loaded, machines: two)
+        let outsideStop = makeStore(stale) { $0.machinesClient = listOnly { [machine("default", .stopped), machine("work", .stopped)] } }
+        await outsideStop.send(.quitTapped)
+        await outsideStop.receive(\.quitDecided) { $0.machines = [machine("default", .stopped), machine("work", .stopped)] }
+        await outsideStop.receive(.delegate(.terminate(stopMachines: false)))
+        let idle = MenuBarFeature.State(phase: .loaded, machines: [machine("a", .stopped)])
+        let outsideStart = makeStore(idle) { $0.machinesClient = listOnly { [machine("a", .running)] } }
+        await outsideStart.send(.quitTapped)
+        await outsideStart.receive(\.quitDecided) { $0.machines = [machine("a", .running)]; $0.quitQuestion = true }
+    }
+
+    /// m3-rev-4-05: the menu reads the machines on a timer, so the icon follows a change made outside the app.
+    @Test func CASE_MBR_22_pollsTheMachines() async {
+        let clock = TestClock()
+        let list = LockIsolated(two)
+        let store = makeStore(.init(phase: .loaded, machines: two)) {
+            $0.continuousClock = clock
+            $0.machinesClient = listOnly { list.value }
+        }
+        await store.send(.startListening)
+        list.setValue([machine("default", .stopped), machine("work", .stopped)])
+        await clock.advance(by: MenuBarFeature.pollInterval)
+        await store.receive(\.pollTick)
+        await store.receive(\.loaded) { $0.machines = [machine("default", .stopped), machine("work", .stopped)] }
+        #expect(store.state.iconState == .stopped)
+        await store.send(.quitCancelled)
+        await store.skipInFlightEffects()
+    }
+
+    /// m3-rev-4-03: a stop that never ends is cut at the limit and says so.
+    @Test func CASE_MBR_23_quitStopTimesOut() async {
+        let clock = TestClock()
+        var hanging = MachinesClient()
+        hanging.list = { two }
+        hanging.stop = { _ in try await Task.sleep(for: .seconds(3600)) }
+        let client = hanging
+        let store = makeStore(.init(phase: .loaded, machines: two, quitQuestion: true)) {
+            $0.continuousClock = clock
+            $0.machinesClient = client
+        }
+        await store.send(.quitStopToggled(true)) { $0.stopOnQuit = true }
+        await store.send(.quitConfirmed) { $0.quitStopping = true }
+        await clock.advance(by: MenuBarFeature.quitStopLimit)
+        await store.receive(\.quitStopFinished) { $0.quitStopping = false; $0.quitError = "Stopping took longer than a minute" }
     }
 
     // MARK: dock
