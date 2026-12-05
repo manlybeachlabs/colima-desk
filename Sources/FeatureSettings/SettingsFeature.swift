@@ -93,7 +93,7 @@ public struct SettingsFeature: Sendable {
         case setRefreshSeconds(Double)
         // Docker
         case useDockerContext(String)
-        case dockerContextsLoaded([DeskContext])
+        case dockerContextsLoaded([DeskContext], ContextSwitch)
         case dockerSwitchFailed(DeskError)
         // About
         case showLicences(Bool)
@@ -186,14 +186,13 @@ public struct SettingsFeature: Sendable {
                 guard state.contexts.contains(where: { $0.name == name && !$0.isCurrent }) else { return .none }
                 return .run { send in
                     do {
-                        try await contextClient.useDocker(name)
-                        await send(.dockerContextsLoaded(try await contextClient.dockerContexts()))
+                        let result = try await contextClient.useMachineContext(name)
+                        await send(.dockerContextsLoaded(try await contextClient.dockerContexts(), result))
                     } catch { await send(.dockerSwitchFailed(.wrap(error))) }
                 }
-            case let .dockerContextsLoaded(contexts):
-                let name = contexts.first(where: \.isCurrent)?.name
+            case let .dockerContextsLoaded(contexts, result):
                 state.contexts = contexts
-                return showToast(&state, name.map { "Docker now uses \($0)" } ?? "Docker context changed")
+                return showToast(&state, result.sentence)
             case let .dockerSwitchFailed(error):
                 return showToast(&state, "Could not switch the Docker context: \(error.message)")
 
