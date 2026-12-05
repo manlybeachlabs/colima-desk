@@ -25,6 +25,12 @@ extension KubeClient {
                     return target.port.logs(context: target.context, namespace: namespace, pod: pod, container: container)
                 }
             },
+            logsTail: { machine, namespace, pod, container, tail, previous in
+                relay {
+                    let target = try await backend.kubeTarget(machine)
+                    return target.port.logs(context: target.context, namespace: namespace, pod: pod, container: container, tail: tail, previous: previous)
+                }
+            },
             delete: { machine, kind, namespace, name in
                 let target = try await backend.kubeTarget(machine)
                 try await deskErrors { try await target.port.delete(context: target.context, kind: kind, namespace: namespace, name: name) }
@@ -43,7 +49,12 @@ extension KubeClient {
                 try await deskErrors { try await port.stopPortForward(id) }
                 await backend.removePortForward(id)
             },
-            portForwards: { await backend.currentPortForwards() }
+            portForwards: { await backend.currentPortForwards() },
+            portForwardFailure: { id in
+                guard let port = try? await backend.kubePort() else { return nil }
+                return await port.portForwardFailure(id)
+            },
+            stopAllPortForwards: { await backend.stopAllPortForwards() }
         )
     }
 }

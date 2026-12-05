@@ -355,6 +355,18 @@ actor FakeKube: KubePort {
         calls.append("unforward:\(id)")
         forwards[id] = nil
     }
+
+    func portForwards() async -> [PortForward] { forwards.values.sorted { $0.localPort < $1.localPort } }
+
+    var failures: [String: String] = [:]
+    func portForwardFailure(_ id: String) async -> String? { failures[id] }
+    /// kubectl of the forward exits by itself.
+    func die(_ id: String, said: String) { forwards[id] = nil; failures[id] = said }
+
+    func stopAllPortForwards() async {
+        calls.append("unforward-all")
+        forwards.removeAll()
+    }
 }
 
 actor FakeSystem: SystemPort {

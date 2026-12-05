@@ -94,19 +94,20 @@ public struct KubeCommand: AsyncParsableCommand {
     }
 
     public struct Logs: AsyncParsableCommand {
-        public static let configuration = CommandConfiguration(commandName: "logs", abstract: "Print the log of a pod (stops after --limit lines or when the log goes quiet; --follow keeps going).")
+        public static let configuration = CommandConfiguration(commandName: "logs", abstract: "Print the latest lines of a pod's log (--limit of them; stops when the log goes quiet; --follow keeps going; --previous reads the container that ran before the last restart).")
         @OptionGroup public var global: GlobalOptions
         @Argument(help: "The pod.") public var pod: String
         @Option(name: [.customShort("m"), .long], help: "The machine (default: default).") var machine = "default"
         @Option(name: [.customShort("n"), .long], help: "The namespace (default: default).") public var namespace = "default"
         @Option(name: [.customShort("c"), .long], help: "The container (default: the first).") var container: String?
-        @Option(name: .long, help: "Stop after this many lines.") public var limit = 200
+        @Option(name: .long, help: "The latest this many lines (kubectl's --tail).") public var limit = 200
+        @Flag(name: .long, help: "The log of the previous container (why a pod crashed).") public var previous = false
         @Flag(name: [.customShort("f"), .long], help: "Keep following until interrupted.") public var follow = false
         public init() {}
 
         public func run() async throws {
             try await Output.run(global) {
-                let stream = CLIRuntime.make().kube.logs(machine, namespace, pod, container)
+                let stream = CLIRuntime.make().kube.logsTail(machine, namespace, pod, container, limit, previous)
                 let lines = try await Self.collect(stream, limit: follow ? nil : limit, idle: follow ? nil : .seconds(2), echo: !global.json)
                 if global.json { Output.print(lines, global) { "" } }
             }
@@ -151,10 +152,19 @@ public struct KubeCommand: AsyncParsableCommand {
         @Argument(help: "The name.") public var name: String
         @Option(name: [.customShort("m"), .long], help: "The machine (default: default).") var machine = "default"
         @Option(name: [.customShort("n"), .long], help: "The namespace (default: default).") public var namespace = "default"
+        @Flag(name: [.short, .long], help: "Delete a service without asking (nothing recreates it).") public var force = false
+        @Flag(name: .customLong("yes"), help: "Same as --force.") public var yes = false
         public init() {}
 
         public func run() async throws {
             try await Output.run(global) {
+                if kind == .service && !(force || yes) {
+                    guard isatty(STDIN_FILENO) != 0 else {
+                        throw DeskError(.invalidInput, "Deleting service \(namespace)/\(name) needs confirmation", recovery: "Add --force to delete without asking")
+                    }
+                    FileHandle.standardError.write(Data("Delete service \(namespace)/\(name)? [y/N] ".utf8))
+                    guard let answer = readLine(), ["y", "yes"].contains(answer.lowercased()) else { throw DeskError(.cancelled, "Cancelled") }
+                }
                 try await CLIRuntime.make().kube.delete(machine, kind, namespace, name)
                 let result = DeleteResult(kind: kind.rawValue, namespace: namespace, name: name)
                 Output.print(result, global) { "Deleted \(kind.rawValue) \(namespace)/\(name)" }
@@ -163,9 +173,9 @@ public struct KubeCommand: AsyncParsableCommand {
     }
 
     public struct Forward: AsyncParsableCommand {
-        public static let configuration = CommandConfiguration(commandName: "forward", abstract: "Forward a local port to a service; prints the local address and keeps forwarding until interrupted.")
+        public static let configuration = CommandConfiguration(commandName: "forward", abstract: "Forward a local port to a service (or pod/NAME); prints the local address and keeps forwarding until interrupted. The forward lives as long as this command: Ctrl-C stops it.")
         @OptionGroup public var global: GlobalOptions
-        @Argument(help: "The service.") public var service: String
+        @Argument(help: "The service, or pod/NAME for a pod.") public var service: String
         @Argument(help: "The service port.") var remotePort: Int
         @Option(name: [.customShort("m"), .long], help: "The machine (default: default).") var machine = "default"
         @Option(name: [.customShort("n"), .long], help: "The namespace (default: default).") public var namespace = "default"
@@ -183,14 +193,45 @@ public struct KubeCommand: AsyncParsableCommand {
                     try await kube.stopPortForward(forward.id)
                     return
                 }
-                do {
-                    while true { try await Task.sleep(for: .seconds(3600)) }
-                } catch {
-                    try? await kube.stopPortForward(forward.id)
-                }
+                try await Self.hold(kube, forward)
             }
         }
+
+        /// Keeps the process alive while kubectl forwards; stops the forward on SIGINT/SIGTERM and fails with kubectl's words when it dies.
+        static func hold(_ kube: KubeClient, _ forward: PortForward, poll: Duration = .seconds(1)) async throws {
+            let signals = SignalWatch([SIGINT, SIGTERM])
+            defer { signals.cancel() }
+            while !signals.fired {
+                try? await Task.sleep(for: poll)
+                let alive = (try? await kube.portForwards())?.contains { $0.id == forward.id } ?? true
+                if !alive {
+                    let said = await kube.portForwardFailure(forward.id) ?? "kubectl port-forward ended"
+                    throw DeskError(.commandFailed, "The port forward ended: \(said)", recovery: "Run the command again")
+                }
+            }
+            try? await kube.stopPortForward(forward.id)
+        }
     }
+}
+
+/// SIGINT and SIGTERM as a flag (the default action would leave kubectl running).
+final class SignalWatch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var flag = false
+    private var sources: [DispatchSourceSignal] = []
+    var fired: Bool { lock.withLock { flag } }
+
+    init(_ signals: [Int32]) {
+        for number in signals {
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
+            source.setEventHandler { [self] in lock.withLock { flag = true } }
+            source.resume()
+            sources.append(source)
+        }
+    }
+
+    func cancel() { sources.forEach { $0.cancel() } }
 }
 
 extension KubeObjectKind: ExpressibleByArgument {}

@@ -72,6 +72,23 @@ public protocol KubePort: Sendable {
     /// Starts `kubectl port-forward`; it runs until `stopPortForward`.
     func portForward(context: String, namespace: String, service: String, remotePort: Int, localPort: Int?) async throws -> PortForward
     func stopPortForward(_ id: String) async throws
+    /// The last `tail` lines (nil: the whole log) of the pod, or of its previous container when `previous`; follows until cancelled.
+    func logs(context: String, namespace: String, pod: String, container: String?, tail: Int?, previous: Bool) -> AsyncThrowingStream<LogLine, any Error>
+    /// The forwards that still run (one that died is not listed).
+    func portForwards() async -> [PortForward]
+    /// Why a forward ended on its own (kubectl's last words); nil when it runs, was stopped, or is unknown.
+    func portForwardFailure(_ id: String) async -> String?
+    /// Stops every forward (the app quitting).
+    func stopAllPortForwards() async
+}
+
+extension KubePort {
+    public func logs(context: String, namespace: String, pod: String, container: String?, tail: Int?, previous: Bool) -> AsyncThrowingStream<LogLine, any Error> {
+        logs(context: context, namespace: namespace, pod: pod, container: container)
+    }
+    public func portForwards() async -> [PortForward] { [] }
+    public func portForwardFailure(_ id: String) async -> String? { nil }
+    public func stopAllPortForwards() async {}
 }
 
 /// The host: executables, resources, contexts, settings storage, launch at login.

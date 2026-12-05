@@ -10,7 +10,12 @@ public actor KubectlAdapter: KubePort {
     private let environment: [String: String]
     private let runner: any KubeCommandRunner
     private let readyTimeout: Duration
+    private let callTimeout: Duration
     private var forwards: [String: Forward] = [:]
+    /// Why forwards that died on their own ended (kubectl's last lines), until someone asks or stops them.
+    private var failures: [String: String] = [:]
+    private var starting: Set<String> = []
+    private var endedWhileStarting: [String: String] = [:]
 
     private struct Forward {
         var info: PortForward
@@ -18,13 +23,14 @@ public actor KubectlAdapter: KubePort {
     }
 
     public init(kubectlPath: String?, colimaPath: String?, kubeconfig: String? = nil, environment: [String: String] = ProcessInfo.processInfo.environment,
-                runner: any KubeCommandRunner = SystemKubeRunner(), readyTimeout: Duration = .seconds(15)) {
+                runner: any KubeCommandRunner = SystemKubeRunner(), readyTimeout: Duration = .seconds(15), callTimeout: Duration = .seconds(30)) {
         self.kubectlPath = kubectlPath
         self.colimaPath = colimaPath
         self.kubeconfig = kubeconfig
         self.environment = environment
         self.runner = runner
         self.readyTimeout = readyTimeout
+        self.callTimeout = callTimeout
     }
 
     /// Finds kubectl and colima on PATH and Homebrew's folders; KUBECONFIG from the environment.
@@ -53,6 +59,9 @@ public actor KubectlAdapter: KubePort {
         machine == "default" ? "colima" : "colima-\(machine)"
     }
 
+    /// How long a read or delete may take on the API server (kubectl waits for ever by default).
+    static let requestTimeout = "--request-timeout=20s"
+
     // MARK: invocation
 
     struct Invocation: Equatable {
@@ -75,9 +84,33 @@ public actor KubectlAdapter: KubePort {
 
     static let kubectlMissing = DeskError(.kubectlMissing, "kubectl is not installed", recovery: "Install it with Homebrew: brew install kubectl")
 
+    /// Runs kubectl to its end; kills it and fails with `.timeout` when it takes longer than `callTimeout`.
     private func execute(context: String, _ arguments: [String]) async throws -> String {
-        let call = try invocation(context: context, arguments)
-        let result = try await runner.run(call.executable, call.arguments, environment: call.environment)
+        let call = try invocation(context: context, arguments + [Self.requestTimeout])
+        let command = try runner.start(call.executable, call.arguments, environment: call.environment)
+        let limit = callTimeout
+        let result: KubeCommandResult? = await withTaskGroup(of: KubeCommandResult?.self) { group in
+            group.addTask {
+                var out: [String] = [], err: [String] = []
+                for await line in command.output {
+                    if line.stream == .stdout { out.append(line.text) } else { err.append(line.text) }
+                }
+                let status = await command.wait()
+                return KubeCommandResult(status: status, stdout: out.joined(separator: "\n"), stderr: err.joined(separator: "\n"))
+            }
+            group.addTask {
+                try? await Task.sleep(for: limit)
+                command.terminate()
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            if first == nil { _ = await group.next() }
+            return first
+        }
+        guard let result else {
+            throw DeskError(.timeout, "kubectl did not answer in time", recovery: "Check that the machine is running and Kubernetes is on")
+        }
         guard result.status == 0 else { throw Self.error(result.stderr, context: context) }
         return result.stdout
     }
@@ -87,7 +120,7 @@ public actor KubectlAdapter: KubePort {
         let lower = text.lowercased()
         let machine = machine(ofContext: context)
         if (lower.contains("context") && (lower.contains("does not exist") || lower.contains("not found"))) || lower.contains("no context exists") {
-            return DeskError(.kubernetesOff, "Kubernetes is off on \(machine)", recovery: "Turn on Kubernetes in the machine's settings")
+            return DeskError(.kubernetesOff, "Kubernetes is off on \(machine)", recovery: "Turn Kubernetes on: cdesk machines edit \(machine) --kubernetes")
         }
         if lower.contains("is not running") {
             return .machineNotRunning(machine)
@@ -116,38 +149,65 @@ public actor KubectlAdapter: KubePort {
     // MARK: logs
 
     public nonisolated func logs(context: String, namespace: String, pod: String, container: String?) -> AsyncThrowingStream<LogLine, any Error> {
+        logs(context: context, namespace: namespace, pod: pod, container: container, tail: Self.defaultTail, previous: false)
+    }
+
+    /// Lines a log replays when the caller names no limit (a long-lived pod would otherwise stream its whole history).
+    public static let defaultTail = 200
+
+    public nonisolated func logs(context: String, namespace: String, pod: String, container: String?, tail: Int?, previous: Bool) -> AsyncThrowingStream<LogLine, any Error> {
         AsyncThrowingStream { continuation in
+            let box = CommandBox()
             let task = Task {
                 do {
-                    var arguments = ["logs", "-f", "--timestamps", "-n", namespace, pod]
+                    // A previous container has ended: nothing to follow.
+                    var arguments = ["logs", previous ? "--previous" : "-f", "--timestamps", "-n", namespace]
+                    if let tail { arguments.append("--tail=\(tail)") }
+                    arguments.append(pod)
                     if let container { arguments += ["-c", container] }
                     let call = try await self.invocation(context: context, arguments)
+                    try Task.checkCancellation()
                     let command = try self.runner.start(call.executable, call.arguments, environment: call.environment)
-                    continuation.onTermination = { _ in command.terminate() }
+                    guard box.set(command) else { return }
                     var errors: [String] = []
                     for await line in command.output {
-                        if line.stream == .stderr { errors.append(line.text) }
+                        // kubectl's stderr is its own talk (errors, `Defaulted container ...`), not a line of the pod's log.
+                        if line.stream == .stderr { errors.append(line.text); continue }
                         continuation.yield(KubeParsing.logLine(line.text, stream: line.stream))
                     }
                     let status = await command.wait()
-                    if status != 0 && !Task.isCancelled { throw Self.error(errors.joined(separator: "\n"), context: context) }
+                    if status != 0 && !Task.isCancelled { throw Self.logError(errors, context: context, namespace: namespace, pod: pod) }
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
                 }
             }
-            let previous = continuation.onTermination
-            continuation.onTermination = { reason in
-                previous?(reason)
+            continuation.onTermination = { _ in
+                box.cancel()
                 task.cancel()
             }
         }
     }
 
+    /// kubectl's complaint about a pod that is not there, as a short sentence with a next step.
+    static func logError(_ stderr: [String], context: String, namespace: String, pod: String) -> DeskError {
+        let text = stderr.filter { !$0.hasPrefix("Defaulted container") }.joined(separator: "\n")
+        if text.contains("(NotFound)") { return notFound("pod", pod, namespace: namespace) }
+        return error(text, context: context)
+    }
+
+    static func notFound(_ kind: String, _ name: String, namespace: String) -> DeskError {
+        DeskError(.commandFailed, "No \(kind) \(name) in \(namespace)", recovery: "List them with: cdesk kube \(kind)s -n \(namespace)")
+    }
+
     // MARK: delete
 
     public func delete(context: String, kind: KubeObjectKind, namespace: String, name: String) async throws {
-        _ = try await execute(context: context, ["delete", kind.rawValue, name, "-n", namespace])
+        do {
+            _ = try await execute(context: context, ["delete", kind.rawValue, name, "-n", namespace])
+        } catch let failure as DeskError where failure.code == .commandFailed && failure.message.contains("(NotFound)") {
+            throw Self.notFound(kind.rawValue, name, namespace: namespace)
+        }
     }
 
     // MARK: port forward
@@ -157,20 +217,40 @@ public actor KubectlAdapter: KubePort {
             throw DeskError(.kubectlMissing, "Port forwarding needs kubectl on this Mac", recovery: "Install it with Homebrew: brew install kubectl")
         }
         let local = try localPort ?? freeLocalPort()
-        let call = try invocation(context: context, ["port-forward", "-n", namespace, "service/\(service)", "\(local):\(remotePort)"])
+        // `pod/NAME` forwards to a pod; a bare name is a service.
+        let target = service.contains("/") ? service : "service/\(service)"
+        let call = try invocation(context: context, ["port-forward", "-n", namespace, target, "\(local):\(remotePort)"])
         let command = try runner.start(call.executable, call.arguments, environment: call.environment)
-        let ready = readyTimeout
+        let id = UUID().uuidString
+        starting.insert(id)
+        // One reader owns the output for the whole life of the forward: it reports "Forwarding from" (ready), keeps the pipes drained
+        // (kubectl prints a line per connection) and notices the end of kubectl.
+        let (ready, readyReport) = AsyncStream<String?>.makeStream()
+        Task {
+            var last: [String] = []
+            var isReady = false
+            for await line in command.output {
+                if !isReady && line.text.contains("Forwarding from") {
+                    isReady = true
+                    readyReport.yield(nil)
+                }
+                last.append(line.text)
+                if last.count > 10 { last.removeFirst() }
+            }
+            let status = await command.wait()
+            let said = last.filter { !$0.hasPrefix("Forwarding from") && !$0.hasPrefix("Handling connection") }.joined(separator: "\n")
+            if !isReady { readyReport.yield(said.isEmpty ? "kubectl port-forward ended (status \(status))" : said) }
+            readyReport.finish()
+            await self.forwardEnded(id, status: status, said: said)
+        }
+        let limit = readyTimeout
         let failure: String? = await withTaskGroup(of: String?.self) { group in
             group.addTask {
-                var errors: [String] = []
-                for await line in command.output {
-                    if line.text.contains("Forwarding from") { return nil }
-                    if line.stream == .stderr { errors.append(line.text) }
-                }
-                return errors.joined(separator: "\n")
+                for await report in ready { return report }
+                return "kubectl port-forward ended"
             }
             group.addTask {
-                try? await Task.sleep(for: ready)
+                try? await Task.sleep(for: limit)
                 return "kubectl did not start forwarding in time"
             }
             let first = await group.next() ?? nil
@@ -178,15 +258,40 @@ public actor KubectlAdapter: KubePort {
             return first
         }
         if let failure {
+            starting.remove(id)
             command.terminate()
             throw failure.hasPrefix("kubectl did not") ? DeskError(.timeout, failure) : Self.error(failure, context: context)
         }
-        let forward = PortForward(id: UUID().uuidString, machine: Self.machine(ofContext: context), namespace: namespace, service: service, localPort: local, remotePort: remotePort)
-        forwards[forward.id] = Forward(info: forward, command: command)
+        let forward = PortForward(id: id, machine: Self.machine(ofContext: context), namespace: namespace, service: service, localPort: local, remotePort: remotePort)
+        starting.remove(id)
+        if let said = endedWhileStarting.removeValue(forKey: id) {
+            // kubectl died between "Forwarding from" and here.
+            failures[id] = said
+            throw Self.error(said, context: context)
+        }
+        forwards[id] = Forward(info: forward, command: command)
         return forward
     }
 
+    /// kubectl of a forward exited: drop the forward unless it was stopped on purpose, and keep what kubectl said.
+    private func forwardEnded(_ id: String, status: Int32, said: String) {
+        let text = said.isEmpty ? "kubectl port-forward ended (status \(status))" : said
+        if forwards.removeValue(forKey: id) != nil {
+            failures[id] = text
+        } else if starting.contains(id) {
+            endedWhileStarting[id] = text
+        }
+    }
+
+    public func portForwardFailure(_ id: String) -> String? { failures[id] }
+
+
+    public func stopAllPortForwards() async {
+        for id in Array(forwards.keys) { try? await stopPortForward(id) }
+    }
+
     public func stopPortForward(_ id: String) async throws {
+        if failures.removeValue(forKey: id) != nil { return } // it ended by itself already
         guard let entry = forwards.removeValue(forKey: id) else {
             throw DeskError(.invalidInput, "No port forward with that id")
         }
@@ -197,5 +302,32 @@ public actor KubectlAdapter: KubePort {
     /// The forwards started by this adapter that still run.
     public func portForwards() -> [PortForward] {
         forwards.values.map(\.info).sorted { $0.localPort < $1.localPort }
+    }
+}
+
+/// The command of a log stream, kept so the one termination handler can stop it whether it started before or after the consumer left.
+final class CommandBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var command: (any KubeRunningCommand)?
+    private var cancelled = false
+
+    /// False (and the command is terminated) when the consumer already left.
+    func set(_ command: any KubeRunningCommand) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if cancelled {
+            command.terminate()
+            return false
+        }
+        self.command = command
+        return true
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        let running = command
+        lock.unlock()
+        running?.terminate()
     }
 }

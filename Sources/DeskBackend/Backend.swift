@@ -405,7 +405,20 @@ public actor Backend {
 
     func addPortForward(_ forward: PortForward) { portForwards[forward.id] = forward }
     func removePortForward(_ id: String) { portForwards[id] = nil }
-    func currentPortForwards() -> [PortForward] { portForwards.values.sorted { $0.localPort < $1.localPort } }
+    /// The forwards that still run: one whose kubectl ended on its own is dropped (the adapter knows).
+    func currentPortForwards() async -> [PortForward] {
+        if let kube {
+            let alive = Set(await kube.portForwards().map(\.id))
+            for id in portForwards.keys where !alive.contains(id) { portForwards[id] = nil }
+        }
+        return portForwards.values.sorted { $0.localPort < $1.localPort }
+    }
+
+    /// Stops every port forward: call it when the app quits (kubectl would outlive it).
+    public func stopAllPortForwards() async {
+        await kube?.stopAllPortForwards()
+        portForwards.removeAll()
+    }
 }
 
 extension Duration {
