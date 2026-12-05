@@ -259,6 +259,21 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await udpStore.send(.onDisappear)
     }
 
+    /// A press of Open that cannot start a forward is never silent: a service that left the list, or no machine, says why and what to do (phase M5).
+    @Test func CASE_K8S_36_openThatCannotStartIsNeverSilent() async {
+        let store = makeStore()
+        await loaded(store)
+        await store.send(.openService("default/gone", port: 80))
+        #expect(store.state.toast == "Could not open the service: default/gone is no longer listed. Press Refresh and try again")
+        #expect(store.state.forwards.isEmpty)
+        await store.send(.onDisappear)
+
+        let noMachine = makeStore(machine: nil)
+        await noMachine.send(.openService("default/web", port: 80))
+        #expect(noMachine.state.toast == "Could not open the service: no machine is selected. Choose a running machine on the Machines page")
+        await noMachine.send(.onDisappear)
+    }
+
     @Test func CASE_K8S_16_kubernetesOffState() async {
         let store = makeStore(.busy20)
         await loaded(store)

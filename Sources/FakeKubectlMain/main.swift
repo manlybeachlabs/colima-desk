@@ -445,6 +445,10 @@ case "port-forward":
         guard ok == 0, listen(fd, 16) == 0 else {
             kfail("error: unable to listen on port \(local): Listeners failed to create with the following errors: [unable to create listener: Error listen tcp4 \(opts.address):\(local): bind: address already in use]")
         }
+        // The real kubectl takes 0.1 to 0.5 s to reach the pod before it says "Forwarding from" (seen on k3s, phase M5): the page's reads of the
+        // forwards overlap that start, which raced a new forward out of the list (kube-engine-S25). FAKE_KUBECTL_FORWARD_DELAY_MS overrides the 300 ms.
+        let delay = ProcessInfo.processInfo.environment["FAKE_KUBECTL_FORWARD_DELAY_MS"].flatMap { Int($0) } ?? 300
+        if delay > 0 { usleep(useconds_t(delay * 1000)) }
         kout("Forwarding from \(opts.address):\(local) -> \(remote)\n")
         if opts.address == "127.0.0.1" { kout("Forwarding from [::1]:\(local) -> \(remote)\n") }
         listeners.append((fd, local))

@@ -31,6 +31,9 @@ steps:
   - press: kubernetes-row-default/web
   - press: kubernetes-open-default/web-80
   - expect: kubernetes-forwards
+  # kube-engine-S25 (M5): the forward stays listed after the page's 2 s tick read the forwards again (a read racing the start dropped it on real kubectl).
+  - wait: 5
+  - expect: kubernetes-forwards
   # m3-rev-5-05: the Stop button of a forward is reachable by its own id; after it the group is gone (no kubectl left behind).
   - press: kubernetes-stop-forward-web-80
   - expect_absent: kubernetes-forwards
@@ -44,7 +47,8 @@ steps:
   - expect: kubernetes-pods
   - menu: "View>Refresh Kubernetes"
   - expect: kubernetes-pods
-  - press: kubernetes-row-default/web-7d4b9c8f6d-2xkqj
+  # redis-0: a StatefulSet pod keeps its name on the fake and on the real cluster (a Deployment's pod name is random on real, M5)
+  - press: kubernetes-row-default/redis-0
   - menu: "Container>Show Pod Logs"
   - expect: kubernetes-pod-logs
   - press: kubernetes-info

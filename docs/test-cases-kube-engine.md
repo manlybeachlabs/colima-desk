@@ -30,3 +30,4 @@ Test names start with the case id. Unit tests run on golden kubectl output (`Tes
 | kube-engine-S22 | Calls have a deadline | P1 | `KubeAdapterTests.S22_callDeadline`, `KubeAdapterTests.S22_readsCarryARequestTimeout` |
 | kube-engine-S23 | A dev or test run never reaches a real kubectl | P0 | `KubeAdapterTests.S23_pinnedRunNeverFindsHomebrewKubectl`, e2e `kube-engine-no-kubectl` |
 | kube-engine-S24 | A running kubectl `wait()` returns after another process runner's timeout task is cancelled | P1 | `KubeRunnerWaitTests.S24_*` |
+| kube-engine-S25 | A forward that starts during a read stays listed | P0 | `KubeForwardTests.kube_engine_S25_forwardStartedDuringAReadStaysListed`, smoke `kubernetes` (forwards still listed after the tick) |

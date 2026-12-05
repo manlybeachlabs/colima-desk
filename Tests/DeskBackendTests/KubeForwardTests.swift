@@ -24,6 +24,20 @@ import Testing
         try await kube.stopPortForward(forward.id)
     }
 
+    /// A forward that starts while the list of forwards is being read stays listed (the real kubectl's start gave the window, phase M5):
+    /// the read answers from before the start, and must not drop the new forward.
+    @Test func kube_engine_S25_forwardStartedDuringAReadStaysListed() async throws {
+        let rig = rig()
+        let kube = rig.clients.kube
+        await rig.kube.holdListing()
+        let reading = Task { try await kube.portForwards() }
+        while await !rig.kube.listingHeld { await Task.yield() }
+        let forward = try await kube.portForward("k8s", "default", "web", 80, nil)
+        await rig.kube.releaseListing()
+        #expect(try await reading.value == [forward])   // the adapter answered from before the start; the new forward is kept
+        #expect(try await kube.portForwards() == [forward])
+    }
+
     /// The app quitting stops every forward.
     @Test func kube_engine_S21_stopAllForwards() async throws {
         let rig = rig()

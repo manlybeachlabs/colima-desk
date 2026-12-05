@@ -105,3 +105,8 @@ Feature: Kubernetes of a machine
     When kubectl is looked up
     Then only the folders of PATH are searched, never Homebrew's
 
+
+  Scenario: kube-engine-S25 A forward that starts during a read of the forwards stays listed
+    Given the list of forwards is being read (the page's tick)
+    When a forward starts before that read answers
+    Then the forward stays in the list: a read drops only the forwards it knew before it asked

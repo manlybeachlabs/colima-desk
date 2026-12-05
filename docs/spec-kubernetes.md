@@ -179,4 +179,9 @@ Feature: Page states
   Scenario: kubernetes-S34 A machine that is still stopping says Stopping
     Given the read fails because the machine is not running, and Colima says the machine is stopping
     Then the page says "Stopping…" with Open Machines (id kubernetes-machine-stopping), and "Machine is stopped" once Colima says stopped
+  Scenario: kubernetes-S35 An Open that cannot start a forward is never silent
+    Given the service is no longer listed, or no machine is selected, or the forward fails
+    When the person presses Open
+    Then a toast says why and what to do next (Refresh, the Machines page, install kubectl), and no forward is listed
+    And a forward that did start stays listed while the page reads the forwards again (kube-engine-S25)
 ```
