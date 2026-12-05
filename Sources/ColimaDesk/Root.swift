@@ -113,6 +113,8 @@ enum RootClients {
         guard windowRestorationOff(options, environment: environment) else { return }
         UserDefaults.standard.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
         NSWindow.allowsAutomaticWindowTabbing = false
+        // No window frame or status item autosave in the app's real domain either (L-42): see PrivateAutosave.
+        MainActor.assumeIsolated { PrivateAutosave.install() }
     }
 
     static func windowRestorationOff(_ options: LaunchOptions, environment: [String: String]) -> Bool {
