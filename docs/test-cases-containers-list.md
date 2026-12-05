@@ -37,3 +37,7 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-29 | containers-list-S27 | A machine chosen while the page was hidden shows its own list | P0 | `FixRoundTests.CASE_CTRLIST_29_machineChangedWhileHidden` |
 | CASE-CTRLIST-30 | containers-list-S28 | The events stream ending (machine stopped from outside) reloads the list at once and again before each reconnect | P0 | `FixRoundTests.CASE_CTRLIST_30_streamEndReloads` |
 | CASE-CTRLIST-31 | containers-list-S22 | A Docker event stream that ends (the machine stopped under the app) reads the list again after the reconnect wait | P1 | `FixRoundTests.CASE_CTRLIST_31_streamEndReloadsTheList` |
+| CASE-CTRLIST-40 | containers-list-S01 | A filled surface stays filled when shown (the sheet never shows Loading on a loaded page) | P1 | `SurfaceLoadedTests.CASE_CTRLIST_40_filledSurfaceStaysFilledOnShow` |
+| CASE-CTRLIST-41 | containers-list-S29 | A paused row offers Resume and Stop, never Start | P0 | `PausedTests.CASE_CTRLIST_41_pausedRowOffersResume` |
+| CASE-CTRLIST-42 | containers-list-S29 | Pause and Resume in the Container menu act on the selected container | P1 | `PausedTests.CASE_CTRLIST_42_pauseAndResumeFromTheMenu` |
+| CASE-CTRLIST-43 | containers-list-S30 | A failed action's toast carries the recovery | P1 | `PausedTests.CASE_CTRLIST_43_failedActionToastShowsTheRecovery` |

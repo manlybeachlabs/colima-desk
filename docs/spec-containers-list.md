@@ -132,6 +132,17 @@ Feature: Detail column and Info tab
 
   Scenario: containers-list-S25 Shortcuts
     Then no Containers menu item uses a chord macOS owns (Option-Command-D is Show/Hide Dock) or one another item already has
+    And Toggle Sidebar keeps Option-Command-S; Download File is Shift-Command-D
+    And a test checks that on every page every command with a key gets it
+
+  Scenario: containers-list-S29 A paused container
+    Given a paused container
+    Then its row shows Resume and Stop (no Start, which the engine refuses), and its menu has Resume, Stop and Restart
+    And the Container menu has Pause (a running container) and Resume (a paused one)
+
+  Scenario: containers-list-S30 A failed action
+    When an action fails
+    Then the toast says what failed and what to do next, the words `cdesk` prints
 ```
 
 ## Accessibility ids
@@ -145,7 +156,7 @@ Feature: Detail column and Info tab
 | Group row / its fold arrow | `containers-group-<project>` / `containers-group-<project>-toggle` |
 | Group start, stop, delete | `containers-group-<project>-start`, `-stop`, `-delete` |
 | Container row | `containers-row-<name>` |
-| Row link, start, stop, delete | `containers-row-<name>-open`, `-start`, `-stop`, `-delete` |
+| Row link, start, resume, stop, delete | `containers-row-<name>-open`, `-start`, `-resume`, `-stop`, `-delete` |
 | Delete confirm | `containers-delete-confirm` (buttons `-confirm`, `-cancel`) |
 | Tab bar / a tab | `containers-tabs` / `containers-tab-<info,stats,logs,terminal,files>` |
 | Info values | `containers-info-<field>`, copy buttons `containers-info-<field>-copy` |

@@ -52,7 +52,7 @@ public enum ContainersSurfaces {
 
     static func select(_ container: Container, _ state: inout ContainersFeature.State) {
         state.selection = .container(container.id)
-        var detail = DetailFeature.State(machine: "default", target: .container(container.id))
+        var detail = DetailFeature.State(machine: "default", target: .container(container.id), container: container)
         detail.info.details = ContainersSamples.details(container)
         state.detail = detail
     }

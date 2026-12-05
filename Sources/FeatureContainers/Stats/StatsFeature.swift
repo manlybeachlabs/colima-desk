@@ -24,6 +24,9 @@ public struct StatsFeature: Sendable {
         public var totals: StatsTotals?
         /// How many members the last reading summed (a group).
         public var memberCount = 0
+        /// Whether the container is running (or paused: the engine still answers readings). A container that is not running gets no readings
+        /// asked for: the tab says so (S45). Always true for a group.
+        public var isRunning = true
         @SharedReader(.selectedMachine) var selectedMachine: String?
 
         public init(target: StatsTarget, machine: String? = nil) {
@@ -49,6 +52,8 @@ public struct StatsFeature: Sendable {
         case failed(DeskError)
         case togglePause
         case retry
+        /// The list reload says the container started or stopped.
+        case runningChanged(Bool)
     }
 
     enum CancelID { case stream }
@@ -109,6 +114,15 @@ public struct StatsFeature: Sendable {
 
             case .retry:
                 return start(&state)
+
+            case .runningChanged(let running):
+                state.isRunning = running
+                if !running, state.isStreaming || state.phase == .paused {
+                    state.phase = .notRunning
+                    state.memberCount = 0
+                    return .cancel(id: CancelID.stream)
+                }
+                return .none
             }
         }
     }
@@ -119,6 +133,10 @@ public struct StatsFeature: Sendable {
             state.totals = nil
         }
         state.memberCount = 0
+        guard state.isRunning else {
+            state.phase = .notRunning
+            return .cancel(id: CancelID.stream)
+        }
         guard let machine = state.resolvedMachine else {
             state.phase = .failed(message: "No machine is selected", recovery: "Choose a machine first")
             return .cancel(id: CancelID.stream)

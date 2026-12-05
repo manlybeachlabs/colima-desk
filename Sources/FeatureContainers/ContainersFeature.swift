@@ -203,7 +203,7 @@ public struct ContainersFeature: Sendable {
 
             case .groupAction(let name, let action):
                 guard let project = state.project(name), let machine = state.machine else { return .none }
-                let ids = project.containers.filter { action == .start ? !$0.state.isRunning : action == .stop ? $0.state.isRunning : true }.map(\.id)
+                let ids = project.containers.filter { action == .start ? !$0.state.isRunning : action == .stop ? ($0.state.isRunning || $0.state == .paused) : true }.map(\.id)
                 guard !ids.isEmpty else { return .none }
                 for id in ids { state.busy[id] = action }
                 // One call for the whole group: the backend orders the members (dependencies first) and answers per member.
@@ -227,7 +227,7 @@ public struct ContainersFeature: Sendable {
 
             case .actionFailed(let ids, let error):
                 for id in ids { state.busy[id] = nil }
-                return .merge(showToast(error.message, &state), load(&state))
+                return .merge(showToast([error.message, error.recovery].compactMap { $0 }.joined(separator: ". "), &state), load(&state))
 
             case .deleteTapped(let selection):
                 state.deleteTarget = deleteTarget(selection, state)
@@ -311,6 +311,12 @@ public struct ContainersFeature: Sendable {
                     case .group(let name): return .send(.groupAction(name, action))
                     case nil: return .none
                     }
+                case ContainersCommands.pause, ContainersCommands.unpause:
+                    // Pause acts on a running container, Resume on a paused one; anything else (a group, another state) does nothing.
+                    guard case .container(let cid) = state.selection, let container = state.container(cid) else { return .none }
+                    if id == ContainersCommands.pause, container.state == .running { return .send(.containerAction(id: cid, .pause)) }
+                    if id == ContainersCommands.unpause, container.state == .paused { return .send(.containerAction(id: cid, .unpause)) }
+                    return .none
                 default:
                     // The Logs tab's menu items (LogsCommands) act on the open Logs tab.
                     guard state.detail?.tab == .logs, state.detail?.logs != nil else { return .none }
@@ -336,7 +342,7 @@ public struct ContainersFeature: Sendable {
                 switch selection {
                 case .container(let id):
                     guard state.container(id) != nil else { return .none }
-                    state.detail = DetailFeature.State(machine: machine, target: .container(id), tab: tab)
+                    state.detail = DetailFeature.State(machine: machine, target: .container(id), tab: tab, container: state.container(id))
                     // The tab view stays on screen when only the container changes, so it does not appear again: start the kept tab here.
                     let kept: Effect<Action> = switch tab {
                     case .stats: .send(.detail(.stats(.onAppear)))
@@ -403,7 +409,8 @@ public struct ContainersFeature: Sendable {
                 state.detail = nil
                 return .none
             }
-            return state.detail == nil ? .none : .send(.detail(.info(.reload)))
+            guard state.detail != nil, let container = state.container(id) else { return .none }
+            return .merge(.send(.detail(.info(.reload))), .send(.detail(.containerReloaded(container))))
         case .group(let name):
             guard let project = state.project(name) else {
                 state.selection = nil
