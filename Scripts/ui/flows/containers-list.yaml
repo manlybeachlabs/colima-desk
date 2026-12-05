@@ -17,7 +17,7 @@ steps:
   - expect: containers-tabs
   - expect: containers-info-image
   - press: containers-tab-logs
-  - expect: containers-logs
+  - expect: logs-root
   - press: containers-tab-info
   - expect: containers-info-image
   # Stop and start from the row (actions show on the selected row).

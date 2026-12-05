@@ -24,6 +24,7 @@ steps:
   - press: containers-tab-terminal
   - expect: terminal-root
   - expect: terminal-status
+  - expect_value: {id: terminal-status, contains: Connected}
   - set: {terminal-input: "ls"}
   - press: terminal-interrupt
   - press: terminal-copy

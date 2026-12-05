@@ -167,8 +167,11 @@ class Driver:
             self.wait_for(arg)
             call(verb, self.pid, arg)
         elif verb == "set":
+            if "id" not in arg and len(arg) == 1:  # shorthand: {element-id: value}
+                (element_id, value), = arg.items()
+                arg = {"id": element_id, "value": value}
             self.wait_for(arg["id"])
-            call("set", self.pid, arg["id"], arg["value"])
+            call("set", self.pid, arg["id"], str(arg["value"]))
         elif verb == "expect":
             self.wait_for(arg)
         elif verb == "expect_absent":
