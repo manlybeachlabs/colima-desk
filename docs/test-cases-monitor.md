@@ -25,3 +25,7 @@ Folders: FeatureMonitorTests, FeatureCommandsTests
 | monitor-S17 CASE-MONITOR-17 | Kubernetes group follows machine | P1 | `FeatureCommandsTests.CASE_MONITOR_17_kubernetesGroup` |
 | monitor-S18 CASE-MONITOR-18 | Copy records the command | P1 | `FeatureCommandsTests.CASE_MONITOR_18_copyCommand` |
 | monitor-S19 CASE-MONITOR-19 | No machine, gone machine, no Colima, machine change | P0 | `FeatureCommandsTests.CASE_MONITOR_19_commandStates` |
+| monitor-S20 CASE-MONITOR-20 | Ended stream and machine changes show | P1 | `FeatureMonitorTests.CASE_MONITOR_20_endedStreamAndMachineChangesShow` |
+| monitor-S21 CASE-MONITOR-21 | Unknown names are asked again | P1 | `FeatureMonitorTests.CASE_MONITOR_21_unknownNamesAreAskedAgain` |
+| monitor-S22 CASE-MONITOR-22 | Rows move with arrows, Open | P1 | `FeatureMonitorTests.CASE_MONITOR_22_rowsMoveWithArrowsAndOpenWithReturn` and flow `monitor` (press a row, Open, menu) |
+| monitor-S23 CASE-MONITOR-23 | Copy Docker Context follows the selected machine | P1 | `FeatureCommandsTests.CASE_MONITOR_23_copyDockerContextFollowsTheSelectedMachine` and `CASE_MONITOR_24_copyDockerContextKeepsClearOfTheSystemShortcut` |

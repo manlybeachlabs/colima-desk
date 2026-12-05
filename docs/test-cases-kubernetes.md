@@ -25,3 +25,11 @@ Folders: FeatureKubernetesTests
 | kubernetes-S17 | CASE-K8S-17 | Enable opens edit sheet via Navigator | P0 | `CASE_K8S_17_enableOpensEditSheet` |
 | kubernetes-S18 | CASE-K8S-18 | Loading, error, retry | P1 | `CASE_K8S_18_loadingErrorRetry` |
 | kubernetes-S19 | CASE-K8S-19 | Empty lists and machine change | P1 | `CASE_K8S_19_emptyAndMachineChange` |
+| kubernetes-S20 | CASE-K8S-20 | Page commands work from the menu | P0 | `CASE_K8S_20_menuCommandsAct` |
+| kubernetes-S21 | CASE-K8S-21 | Stale load never fills another machine | P0 | `CASE_K8S_21_staleLoadNeverFillsAnotherMachine` |
+| kubernetes-S22 | CASE-K8S-22 | Failed or empty logs say so | P1 | `CASE_K8S_22_logsFailureIsShown` and `CASE_K8S_23_logsEndedEmptySaysSo` |
+| kubernetes-S23 | CASE-K8S-24 | Forwards can be stopped | P1 | `CASE_K8S_24_forwardCanBeStopped` |
+| kubernetes-S25 | CASE-K8S-25 | Toast clears when leaving | P2 | `CASE_K8S_25_toastClearsWhenLeaving` |
+| kubernetes-S26 | CASE-K8S-26 | Namespace change hides both selections | P2 | `CASE_K8S_26_namespaceChangeHidesBothSelections` |
+| kubernetes-S18 | CASE-K8S-27 | Leaving during a load loads again on return | P1 | `CASE_K8S_27_leavingDuringLoadLoadsAgain` |
+| kubernetes-S24 | smoke | List and detail layout, No Selection, menu steps | P1 | flow `kubernetes` (`Scripts/ui/flows/kubernetes.yaml`) |

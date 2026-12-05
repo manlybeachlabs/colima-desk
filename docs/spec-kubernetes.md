@@ -108,4 +108,37 @@ Feature: Page states
     Given a namespace without pods or services
     Then the list says "No pods here" or "No services here"
     And when the selected machine changes, the namespace filter and selection reset and the page loads that machine
+
+  Scenario: kubernetes-S20 The page commands work from the menu
+    When the person chooses Refresh Kubernetes, Show Pods, Show Services, Show Pod Logs or Delete Pod from the menu (or its keys)
+    Then the page does what the matching button does, on the selected pod
+
+  Scenario: kubernetes-S21 An answer for the machine that was left never shows
+    Given a load is slow and the person changes the machine, or presses Refresh twice
+    Then only the last load fills the lists, and leaving the page cancels a load in flight
+
+  Scenario: kubernetes-S22 Failed or empty logs say so
+    When the log stream fails
+    Then the Logs tab says "Logs could not be read" with the reason and Try Again
+    And a stream that ends without a line says "No log lines yet"
+
+  Scenario: kubernetes-S23 Forwards can be seen and stopped
+    Given Open started a forward for a service
+    Then the service's details list it under "Forwarding" with a Stop button
+    And Stop ends the forward and the row goes
+    And forwards stay when the person leaves the page or changes machine; they end with Stop, or when the app quits (the backend ends them)
+
+  Scenario: kubernetes-S24 The layout is the list pages' layout
+    Then the title is "Pods" or "Services" (the sidebar row), the list is the 352 wide column, and the detail pane fills the rest
+    And with nothing selected the pane says "No Selection"
+    And when Kubernetes is off the column shows the helm icon, the sentence and Enable
+
+  Scenario: kubernetes-S25 A toast does not outlive the page
+    When the person leaves the page within three seconds of a toast
+    Then the toast is gone when the page comes back
+
+  Scenario: kubernetes-S26 A namespace change clears every hidden selection
+    Given a selected pod and a selected service
+    When the namespace filter hides them
+    Then neither stays selected
 ```
