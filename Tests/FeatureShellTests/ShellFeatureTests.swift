@@ -2,6 +2,7 @@ import ComposableArchitecture
 import DeskFakes
 import DeskKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import FeatureShell
 
@@ -61,6 +62,14 @@ struct ShellFeatureTests {
         #expect(store.state.page == .images)
         await store.send(.sidebarSelected(.services)) { $0.selection = .services }
         #expect(store.state.page == .kubernetes)
+    }
+
+    /// m3-rev-4-09: the menu item binds the chord the shared command list names (Option-Command-S, shell-S03).
+    @Test func CASE_SHELL_03_toggleSidebarChordMatchesTheList() throws {
+        let listed = try #require(ShellCommands.commands.first { $0.id == ShellCommands.toggleSidebar })
+        let menu = ShellCommands.toggleSidebarShortcut
+        #expect(menu.modifiers == [.command, .option])
+        #expect(listed.modifiers == ["command", "option"] && listed.key == String(menu.key.character))
     }
 
     @Test func CASE_SHELL_03_shortcuts() {

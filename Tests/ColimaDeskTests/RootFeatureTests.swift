@@ -32,10 +32,15 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
 @Suite struct RootFeatureTests {
     /// a-rev-4-01: first run's Create sends a navigation request; the root listens from launch, so the Machines page opens with its sheet.
     @Test func CASE_ROOT_01_firstRunCreateOpensSheet() async {
-        let store = makeStore(RootFeature.State(firstRunMode: .show))
+        // m3-rev-4-11: the root's own `.onAppear` starts the listeners (not the test), so the guard fails if the root stops doing it.
+        let store = makeStore(RootFeature.State(firstRunMode: .show)) {
+            $0.settingsClient.load = { DeskSettings() }
+            $0.settingsClient.launchAtLogin = { false }
+            $0.machinesClient.list = { [] }
+        }
         #expect(store.state.showsFirstRun)
-        let listening = await store.send(.shell(.startListening))
-        try? await Task.sleep(for: .milliseconds(50))
+        let listening = await store.send(.onAppear)
+        try? await Task.sleep(for: .milliseconds(200))
         await store.send(.firstRun(.createDefaultMachine))
         await store.receive(\.shell.navigated, timeout: .seconds(5))
         await store.receive(\.machines.newMachineTapped, timeout: .seconds(5))
