@@ -1,0 +1,299 @@
+import Darwin
+import Foundation
+
+// MARK: list
+
+func cmdList(_ f: Flags) {
+    failIfScripted("list")
+    reconcile()
+    let machines = withStateLock { loadState().machines }
+    let sorted = machines.sorted { ($0.name == "default" ? "" : $0.name) < ($1.name == "default" ? "" : $1.name) }
+    if f.bool("json") == true {
+        for m in sorted {
+            out(jsonString([("name", m.name), ("status", m.status), ("arch", m.arch), ("cpus", m.cpus),
+                            ("memory", m.memory), ("disk", m.disk), ("runtime", m.runtime)]) + "\n")
+        }
+        return
+    }
+    if sorted.isEmpty { info("No instance found"); return }
+    let header = ["PROFILE", "STATUS", "ARCH", "CPUS", "MEMORY", "DISK", "RUNTIME", "ADDRESS"]
+    var rows = [header]
+    for m in sorted {
+        rows.append([m.name, m.status, m.arch, String(m.cpus), gib(m.memory), gib(m.disk),
+                     m.kubernetes ? m.runtime + "+k3s" : m.runtime, m.status == "Running" && m.networkAddress ? "192.168.64.2" : ""])
+    }
+    var widths = [Int](repeating: 0, count: header.count)
+    for r in rows { for (i, c) in r.enumerated() { widths[i] = max(widths[i], c.count) } }
+    for r in rows {
+        out(r.enumerated().map { $1.padding(toLength: widths[$0] + 4, withPad: " ", startingAt: 0) }.joined() + "\n")
+    }
+}
+
+// MARK: status
+
+func cmdStatus(_ f: Flags) {
+    failIfScripted("status")
+    reconcile()
+    let p = profileOf(f)
+    guard let m = findMachine(p), m.status == "Running" else { die("colima is not running") }
+    let sock = "unix://" + Paths.socket(p)
+    if f.bool("json") == true {
+        var pairs: [(String, Any)] = [
+            ("display_name", displayName(p)), ("driver", driverName(m)), ("arch", m.arch), ("runtime", m.runtime),
+            ("mount_type", m.mountType), ("docker_socket", sock),
+            ("containerd_socket", "unix://" + Paths.profileDir(p) + "/containerd.sock"),
+        ]
+        if m.networkAddress { pairs.append(("ip_address", "192.168.64.2")) }
+        pairs += [("kubernetes", m.kubernetes), ("cpu", m.cpus), ("memory", m.memory), ("disk", m.disk)]
+        out(jsonString(pairs) + "\n")
+        return
+    }
+    info("\(displayName(p)) is running using \(driverName(m))")
+    info("arch: \(m.arch)")
+    info("runtime: \(m.runtime)")
+    info("mountType: \(m.mountType)")
+    if m.networkAddress { info("address: 192.168.64.2") }
+    info("socket: \(sock)")
+    if m.kubernetes { info("kubernetes: enabled") }
+}
+
+// MARK: start / restart
+
+func parseGiB(_ s: String, flag: String) -> Int64 {
+    guard let v = Double(s), v > 0 else { die("invalid value for --\(flag): \(s)") }
+    return Int64(v * Double(GiB))
+}
+
+func normalizeArch(_ a: String) -> String {
+    switch a { case "arm64", "aarch64": return "aarch64"; case "amd64", "x86_64": return "x86_64"; default: die("unsupported arch: \(a)") }
+}
+
+func apply(_ f: Flags, to m: inout Machine, creating: Bool) {
+    if let v = f.string("cpus") { guard let n = Int(v), n > 0 else { die("invalid value for --cpus: \(v)") }; m.cpus = n }
+    if let v = f.string("memory") { m.memory = parseGiB(v, flag: "memory") }
+    if let v = f.string("disk") {
+        let d = parseGiB(v, flag: "disk")
+        if !creating && d < m.disk { die("disk size cannot be reduced, current size is \(gib(m.disk))") }
+        m.disk = d
+    }
+    if let v = f.string("root-disk") { m.rootDisk = parseGiB(v, flag: "root-disk") }
+    if let v = f.string("vm-type") {
+        guard ["qemu", "vz", "krunkit"].contains(v) else { die("invalid vm-type \(v): must be qemu, vz or krunkit") }
+        m.vmType = v
+        if !f.has("mount-type") { m.mountType = v == "vz" ? "virtiofs" : "sshfs" }
+    }
+    if let v = f.string("runtime") {
+        guard ["docker", "containerd", "incus"].contains(v) else { die("invalid runtime: \(v)") }
+        m.runtime = v
+    }
+    if let v = f.bool("kubernetes") { m.kubernetes = v }
+    if let v = f.string("kubernetes-version") { m.kubernetesVersion = v }
+    if let v = f.bool("vz-rosetta") { m.vzRosetta = v }
+    if f.has("mount") { m.mounts = f.list("mount") }
+    if let v = f.string("mount-type") {
+        guard ["sshfs", "9p", "virtiofs"].contains(v) else { die("invalid mount type: \(v)") }
+        m.mountType = v
+    }
+    if let v = f.bool("network-address") { m.networkAddress = v }
+    if let v = f.string("arch") { m.arch = normalizeArch(v) }
+    if f.has("dns") { m.dns = f.list("dns") }
+    if f.has("env") { m.env = f.list("env") }
+    if let v = f.string("hostname") { m.hostname = v }
+    if let v = f.bool("ssh-agent") { m.sshAgent = v }
+    if let v = f.string("port-forwarder") {
+        guard ["ssh", "grpc", "none"].contains(v) else { die("invalid port forwarder: \(v)") }
+        m.portForwarder = v
+    }
+    if let v = f.bool("model-runner") { m.modelRunner = v }
+}
+
+func cmdStart(_ f: Flags, restarting: Bool) {
+    let p = profileOf(f)
+    let existing = findMachine(p)
+    if existing?.status == "Running" {
+        info("\(displayName(p)) is already running")
+        return
+    }
+    info("starting \(displayName(p))")
+    var m = existing ?? Machine(name: p, status: "Stopped", arch: hostArch(), cpus: 2, memory: 2 * GiB, disk: 100 * GiB)
+    let creating = existing == nil
+    apply(f, to: &m, creating: creating)
+    info("runtime: \(m.runtime)" + (m.kubernetes ? "+k3s" : ""))
+    if let msg = scriptedFailure("start") {
+        pause(2, fast: 0.02)
+        die(msg)
+    }
+    if creating {
+        info("creating and starting ...", context: "vm")
+        pause(9)
+    } else {
+        info("starting ...", context: "vm")
+        pause(4)
+    }
+    info("provisioning ...", context: m.runtime)
+    pause(2)
+    info("starting ...", context: m.runtime)
+    pause(1)
+    if m.kubernetes {
+        info("provisioning ...", context: "kubernetes")
+        pause(3)
+        info("starting ...", context: "kubernetes")
+        pause(2)
+    }
+    m.status = "Running"
+    mutate { s in
+        if let i = s.machines.firstIndex(where: { $0.name == p }) { s.machines[i] = m } else { s.machines.append(m) }
+        s.retained.removeAll { $0 == p }
+    }
+    startDaemon(m)
+    writeContext(p, activate: f.bool("activate") ?? true)
+    if m.kubernetes { writeKubeconfig(current: (f.bool("activate") ?? true) ? p : nil) }
+    info("done")
+}
+
+func cmdStop(_ f: Flags, quiet: Bool) {
+    let p = profileOf(f)
+    failIfScripted("stop")
+    guard let m = findMachine(p), m.status == "Running" else {
+        logLine("warning", "\(displayName(p)) is not running")
+        return
+    }
+    if !quiet { info("stopping \(displayName(p))") }
+    info("stopping ...", context: m.runtime)
+    pause(1)
+    stopDaemon(p)
+    info("stopping ...", context: "vm")
+    pause(3)
+    mutate { s in if let i = s.machines.firstIndex(where: { $0.name == p }) { s.machines[i].status = "Stopped" } }
+    info("done")
+}
+
+func cmdRestart(_ f: Flags) {
+    let p = profileOf(f)
+    failIfScripted("restart")
+    guard findMachine(p) != nil else { die("colima [profile=\(p)] has not been started before; run start first") }
+    info("restarting \(displayName(p))")
+    var stopFlags = Flags()
+    stopFlags.values["profile"] = [p]
+    cmdStop(stopFlags, quiet: true)
+    cmdStart(f, restarting: true)
+}
+
+// MARK: delete
+
+func cmdDelete(_ f: Flags) {
+    let p = profileOf(f)
+    failIfScripted("delete")
+    guard let m = findMachine(p) else { die("colima [profile=\(p)] does not exist") }
+    if f.bool("force") != true {
+        out("are you sure you want to delete \(displayName(p)) and all settings? [y/N] ")
+        let answer = readLine()?.lowercased() ?? ""
+        if answer != "y" && answer != "yes" { die("delete aborted") }
+    }
+    info("deleting \(displayName(p))")
+    if m.status == "Running" {
+        info("stopping ...", context: m.runtime)
+        stopDaemon(p)
+        pause(1)
+    }
+    info("deleting ...", context: "vm")
+    pause(2)
+    removeContext(p)
+    let keepData = f.bool("data") != true
+    mutate { s in
+        s.machines.removeAll { $0.name == p }
+        if keepData { if !s.retained.contains(p) { s.retained.append(p) } } else { s.retained.removeAll { $0 == p } }
+    }
+    if m.kubernetes { writeKubeconfig(current: nil) }
+    if !keepData { try? FileManager.default.removeItem(atPath: Paths.profileDir(p)) }
+    else {
+        for name in ["docker.sock", "dockerd.pid"] { unlink(Paths.profileDir(p) + "/" + name) }
+    }
+    info("done")
+}
+
+// MARK: ssh
+
+func cmdSSH(_ f: Flags) {
+    failIfScripted("ssh")
+    reconcile()
+    let p = profileOf(f)
+    guard let m = findMachine(p), m.status == "Running" else { die("colima is not running") }
+    var cmd = f.afterDashes
+    if cmd.isEmpty { cmd = f.positional }
+    var shell = VMShell(machine: m)
+    if cmd.isEmpty {
+        // Interactive: read lines from stdin until exit or EOF.
+        while true {
+            out("colima:~$ ")
+            guard let line = readLine() else { break }
+            if let code = shell.run(line) { exit(code) }
+        }
+        exit(shell.lastExit)
+    }
+    let line: String
+    if let first = cmd.first, ["sh", "bash", "/bin/sh", "/bin/bash"].contains(first), cmd.count >= 3, cmd[1] == "-c" { line = cmd[2] }
+    else { line = cmd.joined(separator: " ") }
+    let code = shell.run(line)
+    exit(code ?? shell.lastExit)
+}
+
+/// The canned VM shell behind `colima ssh`: enough for the usage probe.
+struct VMShell {
+    var machine: Machine
+    var lastExit: Int32 = 0
+
+    func tokens(_ s: String) -> [String] {
+        var out: [String] = []; var cur = ""; var q: Character?
+        for ch in s {
+            if let qq = q { if ch == qq { q = nil } else { cur.append(ch) } }
+            else if ch == "'" || ch == "\"" { q = ch }
+            else if ch == " " { if !cur.isEmpty { out.append(cur); cur = "" } }
+            else { cur.append(ch) }
+        }
+        if !cur.isEmpty { out.append(cur) }
+        return out
+    }
+
+    /// Returns an exit code when the shell should stop.
+    mutating func run(_ script: String) -> Int32? {
+        for part in script.split(separator: ";") {
+            var line = part.trimmingCharacters(in: .whitespaces)
+            line = line.replacingOccurrences(of: "2>/dev/null", with: "").trimmingCharacters(in: .whitespaces)
+            let t = tokens(line)
+            guard let cmd = t.first else { continue }
+            let args = Array(t.dropFirst())
+            lastExit = 0
+            switch cmd {
+            case "exit": return Int32(args.first ?? "") ?? lastExit
+            case "echo": out(args.joined(separator: " ") + "\n")
+            case "nproc": out("\(machine.cpus)\n")
+            case "hostname": out((machine.hostname.isEmpty ? "colima" + (machine.name == "default" ? "" : "-" + machine.name) : machine.hostname) + "\n")
+            case "whoami": out("user\n")
+            case "uname": out(args.contains("-a") ? "Linux colima 6.8.0-51-generic #52-Ubuntu SMP PREEMPT_DYNAMIC aarch64 GNU/Linux\n" : "Linux\n")
+            case "cat" where args == ["/proc/loadavg"]: out("0.52 0.41 0.37 2/412 8123\n")
+            case "cat" where args == ["/proc/meminfo"]:
+                let kb = machine.memory / 1024
+                out("""
+                MemTotal:       \(kb) kB
+                MemFree:        \(kb * 6 / 10) kB
+                MemAvailable:   \(kb * 7 / 10) kB
+                Buffers:        \(kb / 50) kB
+                Cached:         \(kb / 10) kB
+                SwapTotal:      0 kB
+                SwapFree:       0 kB
+
+                """)
+            case "df":
+                let total = machine.disk
+                out("Filesystem     1-blocks      Used Available Capacity Mounted on\n")
+                out("/dev/vda1   \(machine.rootDisk)  \(machine.rootDisk * 3 / 10)  \(machine.rootDisk * 7 / 10)      30% /\n")
+                out("/dev/vdb1   \(total)  \(total / 5)  \(total * 4 / 5)      20% /var/lib/docker\n")
+            default:
+                FileHandle.standardError.write(Data("sh: \(cmd): not found\n".utf8))
+                lastExit = 127
+            }
+        }
+        return nil
+    }
+}
