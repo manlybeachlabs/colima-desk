@@ -28,6 +28,8 @@ public struct MachineSheetFeature: Sendable {
         public var load: Load = .loading
         public var isSaving = false
         public var saveError: String?
+        /// Edit only: the machine runs now, so a saved change applies after its next start.
+        public var machineRunning = false
         public var newMountPath = ""
 
         public init(mode: Mode = .create, config: MachineConfig = MachineConfig(name: "")) {
@@ -36,6 +38,9 @@ public struct MachineSheetFeature: Sendable {
         }
 
         public var isNew: Bool { mode == .create }
+        /// virtiofs needs the vz VM type; qemu machines offer sshfs and 9p only.
+        public var mountTypes: [MountType] { config.vmType == .vz ? MountType.allCases : MountType.allCases.filter { $0 != .virtiofs } }
+        public var needsRestartNote: Bool { !isNew && machineRunning }
         public var title: String { isNew ? "New Machine" : "Edit Machine" }
         public var saveTitle: String { isNew ? "Create" : "Save" }
         public var nameProblem: String? { MachineFlags.nameProblem(config.name, existing: existingNames, isNew: isNew) }
@@ -52,7 +57,7 @@ public struct MachineSheetFeature: Sendable {
 
     public enum Action: Equatable, Sendable {
         case onAppear
-        case loaded(host: HostResources, names: [String], config: MachineConfig?)
+        case loaded(host: HostResources, names: [String], config: MachineConfig?, running: Bool = false)
         case loadFailed(String)
         case retryTapped
         case nameChanged(String)
@@ -72,6 +77,7 @@ public struct MachineSheetFeature: Sendable {
         case mountTypeChanged(MountType)
         case activateToggled(Bool)
         case saveTapped
+        case saveAndRestartTapped
         case saved
         case saveFailed(String)
         case cancelTapped
@@ -99,15 +105,20 @@ public struct MachineSheetFeature: Sendable {
                 return .run { send in
                     do {
                         let host = try await system.hostResources()
-                        let names = (try? await machines.list().map(\.name)) ?? []
+                        let list = (try? await machines.list()) ?? []
                         var config: MachineConfig?
-                        if case .edit(let name) = mode { config = try await machines.config(name) }
-                        await send(.loaded(host: host, names: names, config: config))
+                        var running = false
+                        if case .edit(let name) = mode {
+                            config = try await machines.config(name)
+                            running = list.first { $0.name == name }?.status == .running
+                        }
+                        await send(.loaded(host: host, names: list.map(\.name), config: config, running: running))
                     } catch {
                         await send(.loadFailed(Self.words(error)))
                     }
                 }
-            case let .loaded(host, names, config):
+            case let .loaded(host, names, config, running):
+                state.machineRunning = running
                 state.host = host
                 state.existingNames = names
                 if let config {
@@ -181,20 +192,24 @@ public struct MachineSheetFeature: Sendable {
                 state.config.mounts.remove(at: index)
                 return .none
             case let .mountTypeChanged(type):
+                // Colima does not change the mount type after creation, and virtiofs needs vz.
+                guard state.isNew, state.mountTypes.contains(type) else { return .none }
                 state.config.mountType = type
                 return .none
             case let .activateToggled(on):
                 state.config.activate = on
                 return .none
-            case .saveTapped:
+            case .saveTapped, .saveAndRestartTapped:
                 guard state.canSave else { return .none }
                 state.isSaving = true
                 state.saveError = nil
                 let config = state.config
                 let isNew = state.isNew
+                let restart = action == .saveAndRestartTapped && state.needsRestartNote
                 return .run { send in
                     do {
                         if isNew { try await machines.create(config) } else { try await machines.edit(config) }
+                        if restart { try await machines.restart(config.name) }
                         await send(.saved)
                     } catch {
                         await send(.saveFailed(Self.words(error)))
@@ -208,6 +223,8 @@ public struct MachineSheetFeature: Sendable {
                 state.saveError = words
                 return .none
             case .cancelTapped:
+                // Closing the sheet would cancel the running `colima start` and leave a half-made machine.
+                guard !state.isSaving else { return .none }
                 return .send(.delegate(.cancelled))
             case .delegate:
                 return .none

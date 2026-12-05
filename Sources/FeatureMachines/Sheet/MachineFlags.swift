@@ -5,13 +5,21 @@ import Foundation
 public enum MachineFlags {
     public static let nameProblemWords = "Use lower case letters, digits and dashes only."
     public static let nameTakenWords = "A machine with this name exists."
+    public static let nameReservedWords = "This name is reserved by Colima."
+
+    /// Colima names a profile `colima` or `colima-<x>` the same as `default` or `<x>`.
+    public static func shortName(_ name: String) -> String {
+        if name == "colima" { return "default" }
+        return name.hasPrefix("colima-") ? String(name.dropFirst("colima-".count)) : name
+    }
 
     /// nil when the name is fine, else the sentence to show.
     public static func nameProblem(_ name: String, existing: [String], isNew: Bool) -> String? {
         if name.isEmpty { return nil }
         let ok = name.unicodeScalars.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" } && !name.hasPrefix("-")
         if !ok { return nameProblemWords }
-        if isNew && existing.contains(name) { return nameTakenWords }
+        if isNew && (name == "colima" || name.hasPrefix("colima-")) { return nameReservedWords }
+        if isNew && existing.contains(where: { shortName($0) == shortName(name) }) { return nameTakenWords }
         return nil
     }
 
@@ -49,5 +57,16 @@ public enum MachineFlags {
         add(c.mountType != o.mountType, ["--mount-type", c.mountType.rawValue])
         if original == nil || c.activate != o.activate { parts.append(c.activate ? "--activate" : "--activate=false") }
         return parts.joined(separator: " ")
+    }
+
+    /// The summary for the screen: the command on the first line, then one flag with its values per line, so a flag never breaks at its dashes.
+    public static func summaryLayout(_ summary: String) -> String {
+        var lines: [String] = []
+        for token in summary.split(separator: " ") {
+            if lines.isEmpty { lines.append(String(token)) }
+            else if token.hasPrefix("--") { lines.append("  " + token) }
+            else { lines[lines.count - 1] += " " + token }
+        }
+        return lines.joined(separator: "\n").replacingOccurrences(of: "--", with: "--\u{2060}")
     }
 }

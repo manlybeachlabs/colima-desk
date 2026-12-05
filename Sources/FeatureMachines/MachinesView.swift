@@ -18,7 +18,7 @@ public struct MachinesView: View {
                 Button { store.send(.newMachineTapped) } label: { IconLabel("New Machine", symbol: "plus") }
                     .buttonStyle(.castle(.primary)).keyboardShortcut("n", modifiers: .command).accessibilityIdentifier("machines-new")
                 Button { store.send(.retry) } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.castle(.secondary, size: .icon)).keyboardShortcut("r", modifiers: .command)
+                    .buttonStyle(.castle(.secondary, size: .icon))
                     .accessibilityLabel("Refresh").accessibilityIdentifier("machines-refresh")
             }
             content
@@ -36,6 +36,7 @@ public struct MachinesView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-machines")
         .onAppear { store.send(.onAppear) }
+        .onDisappear { store.send(.onDisappear) }
     }
 
     private var sheetBinding: Binding<StoreOf<MachineSheetFeature>?> {

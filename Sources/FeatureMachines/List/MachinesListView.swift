@@ -18,6 +18,14 @@ struct MachinesListView: View {
             .padding(.horizontal, CastleSpace.s)
             .padding(.bottom, CastleSpace.l)
         }
+        .focusable()
+        .onMoveCommand { direction in
+            switch direction {
+            case .up: store.send(.moveSelection(-1))
+            case .down: store.send(.moveSelection(1))
+            default: break
+            }
+        }
         .accessibilityElement(children: .contain).accessibilityIdentifier("machines-list")
     }
 
@@ -44,7 +52,7 @@ struct MachinesListView: View {
             let running = machine.status == .running
             Button(running ? "Stop" : "Start") { store.send(.lifecycle(running ? .stop : .start, machine.name)) }.disabled(store.busy.contains(machine.name) || machine.status.isBusy)
             Button("Restart") { store.send(.lifecycle(.restart, machine.name)) }.disabled(!running || store.busy.contains(machine.name))
-            Button("Edit…") { store.send(.editTapped(machine.name)) }
+            Button("Edit…") { store.send(.editTapped(machine.name)) }.disabled(store.busy.contains(machine.name) || machine.status.isBusy)
             Divider()
             Button("Delete…", role: .destructive) { store.send(.deleteTapped(machine.name)) }.disabled(store.busy.contains(machine.name))
         }
