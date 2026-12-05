@@ -26,7 +26,7 @@ private func makeStore(_ scenario: Scenario = .k8sOn, machine: String? = "defaul
         $0.kubeClient = client
         $0.hostClient = HostClient(openURL: { url in openedURLs.append(url) }, revealInFinder: { _ in }, copy: { _ in })
         $0.navigator = NavigatorClient(open: { opened.append($0) }, requests: { .finished })
-        $0.continuousClock = ImmediateClock()
+        $0.continuousClock = TestClock()
     }
     store.exhaustivity = .off(showSkippedAssertions: false)
     return store
@@ -98,7 +98,7 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.send(.selectPod("default/redis-0"))
         await store.send(.setPodTab(.logs))
         #expect(store.state.logs?.podID == "default/redis-0")
-        await store.skipReceivedActions()
+        await store.receive(\.logsEnded)
         #expect(store.state.logs?.lines.count == 50)
         #expect(store.state.logs?.lines.first?.text.hasPrefix("redis-0") == true)
         await store.send(.onDisappear)
@@ -198,7 +198,7 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.send(.openService("default/web", port: nil))
         await store.skipReceivedActions()
         await store.send(.openService("default/web", port: 80))
-        await store.skipReceivedActions()
+        try? await Task.sleep(for: .milliseconds(100))
         #expect(store.state.forwards.count == 1)
         #expect(urls.value.count == 2 && urls.value[0] == urls.value[1])
         await store.send(.onDisappear)

@@ -114,12 +114,12 @@ public struct KubernetesFeature: Sendable {
                     for await value in machine.publisher.values { await send(.machineChanged(value)) }
                 }.cancellable(id: CancelID.watch, cancelInFlight: true)
                 if state.loadedMachine == state.machine, state.load != .idle { return watch }
-                return .merge(watch, startLoad(&state))
+                return .merge(watch, startLoad(&state, state.machine))
 
             case .onDisappear:
                 state.logs = nil
                 state.podTab = .info
-                return .merge(.cancel(id: CancelID.watch), .cancel(id: CancelID.logs))
+                return .merge(.cancel(id: CancelID.watch), .cancel(id: CancelID.logs), .cancel(id: CancelID.toast))
 
             case let .machineChanged(machine):
                 guard machine != state.loadedMachine else { return .none }
@@ -130,10 +130,10 @@ public struct KubernetesFeature: Sendable {
                 state.podTab = .info
                 state.logs = nil
                 state.pods = []; state.services = []; state.namespaces = []
-                return .merge(.cancel(id: CancelID.logs), startLoad(&state))
+                return .merge(.cancel(id: CancelID.logs), startLoad(&state, machine))
 
             case .reload:
-                return startLoad(&state)
+                return startLoad(&state, state.machine)
 
             case let .loaded(.success(snapshot)):
                 state.load = .loaded
@@ -278,7 +278,7 @@ public struct KubernetesFeature: Sendable {
 
             case let .menuCommand(id):
                 switch id {
-                case "kubernetes-refresh": return startLoad(&state)
+                case "kubernetes-refresh": return startLoad(&state, state.machine)
                 case "kubernetes-pods": return .send(.selectSection(.pods))
                 case "kubernetes-services": return .send(.selectSection(.services))
                 case "kubernetes-logs": return state.section == .pods && state.podDetail != nil ? .send(.setPodTab(.logs)) : .none
@@ -291,9 +291,9 @@ public struct KubernetesFeature: Sendable {
 
     static func url(_ port: Int) -> URL { URL(string: "http://localhost:\(port)")! }
 
-    private func startLoad(_ state: inout State) -> Effect<Action> {
-        state.loadedMachine = state.machine
-        guard let machine = state.machine else {
+    private func startLoad(_ state: inout State, _ machine: String?) -> Effect<Action> {
+        state.loadedMachine = machine
+        guard let machine else {
             state.load = .failed(DeskError(.machineNotFound, "No machine is selected", recovery: "Choose a machine in the title row"))
             return .none
         }
