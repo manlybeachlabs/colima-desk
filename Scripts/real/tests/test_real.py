@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 REAL = pathlib.Path(__file__).resolve().parents[1]
-STUB = '#!/bin/bash\nprintf \'%s\\tCOLIMA_HOME=%s\\tLIMA_HOME=%s\\tDOCKER_CONFIG=%s\\tDOCKER_HOST=%s\\tKUBECONFIG=%s\\t--\\t%s\\n\' "$(basename "$0")" "${COLIMA_HOME-}" "${LIMA_HOME-}" "${DOCKER_CONFIG-}" "${DOCKER_HOST-}" "${KUBECONFIG-}" "$*" >> "$STUB_LOG"\nexit 0\n'
+STUB = '#!/bin/bash\nprintf \'%s\\tCOLIMA_HOME=%s\\tLIMA_HOME=%s\\tDOCKER_CONFIG=%s\\tDOCKER_HOST=%s\\tKUBECONFIG=%s\\tHOME=%s\\t--\\t%s\\n\' "$(basename "$0")" "${COLIMA_HOME-}" "${LIMA_HOME-}" "${DOCKER_CONFIG-}" "${DOCKER_HOST-}" "${KUBECONFIG-}" "${HOME-}" "$*" >> "$STUB_LOG"\nexit 0\n'
 PROFILE_PREFIX = "cdesk-m4r-"
 
 
@@ -51,7 +51,7 @@ class Base(unittest.TestCase):
         out = []
         for line in self.log.read_text().splitlines():
             fields = line.split("\t")
-            out.append({"tool": fields[0], "vars": dict(f.split("=", 1) for f in fields[1:6]), "argv": fields[7].split() if len(fields) > 7 else []})
+            out.append({"tool": fields[0], "vars": dict(f.split("=", 1) for f in fields[1:7]), "argv": fields[8].split() if len(fields) > 8 else []})
         return out
 
 
@@ -66,7 +66,7 @@ class Refusals(Base):
         done = self.script("env.sh", self.id)
         self.assertEqual(done.returncode, 0, done.stderr)
         for want in (f"'{self.home}/colima'", f"'{self.home}/colima/_lima'", f"'{self.home}/docker'",
-                     f"'{self.home}/kube/config'", "DESK_NO_DEFAULT_COLIMA=1", "--activate=false --cpu 2 --memory 2 --disk 10 --runtime docker'",
+                     f"'{self.home}/kube/config'", f"HOME='{self.home}/home'", "DESK_NO_DEFAULT_COLIMA=1", "--activate=false --cpu 2 --memory 2 --disk 10 --runtime docker'",
                      f"DESK_REAL_PROFILE='{PROFILE_PREFIX}{self.id}'", f"COLIMA_PATH='{self.bin}/colima'"):
             self.assertIn(want, done.stdout)
         config = (self.home / "docker/config.json").read_text()
@@ -143,6 +143,7 @@ class Calls(Base):
         self.assertTrue(calls)
         for call in calls:
             self.assertNotIn("default", call["argv"], call)
+            self.assertEqual(call["vars"]["HOME"], f"{self.home}/home", call)   # never the owner's home: Colima writes ~/.kube and contexts there
             if call["tool"] == "colima":
                 self.assertEqual(call["vars"]["COLIMA_HOME"], f"{self.home}/colima", call)
                 self.assertEqual(call["vars"]["LIMA_HOME"], f"{self.home}/colima/_lima", call)

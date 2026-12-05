@@ -132,7 +132,7 @@ def real_env(real_id, scenario):
     env = dict(item.split("=", 1) for item in done.stdout.split("\0") if "=" in item)
     for name in ("_", "SHLVL", "PWD", "OLDPWD"):
         env.pop(name, None)
-    env.update({"TMPDIR": str(root)})   # HOME stays the owner's: only the private COLIMA_HOME, DOCKER_CONFIG, KUBECONFIG and DOCKER_HOST point at the private machine
+    env.update({"TMPDIR": str(root)})   # HOME comes from env.sh: <home>/home, never the owner's
     return root, env
 
 

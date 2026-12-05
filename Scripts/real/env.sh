@@ -4,7 +4,8 @@
 #   eval "$(Scripts/real/env.sh <id> [scenario])"   # same, from a script (prints the exports; exit 1 with a line on stderr when it refuses)
 # <id>: 1 to 10 characters [a-z0-9] (unix socket paths under /tmp must stay short). Scenario only decides the runtime: k8s-on adds kubectl and --kubernetes.
 # Home /tmp/dk-real-<id>: COLIMA_HOME=<home>/colima, LIMA_HOME=<home>/colima/_lima (Colima's own lima dir), DOCKER_CONFIG=<home>/docker (config.json without
-# a credential helper), KUBECONFIG=<home>/kube/config, profile cdesk-m4r-<id>, DESK_NO_DEFAULT_COLIMA=1, DOCKER_HOST=unix://<COLIMA_HOME>/<profile>/docker.sock.
+# a credential helper), KUBECONFIG=<home>/kube/config, HOME=<home>/home (Colima writes ~/.kube and Docker contexts under HOME whatever --activate says; the owner's
+# real folders stay out of reach, down.sh still compares them), profile cdesk-m4r-<id>, DESK_NO_DEFAULT_COLIMA=1, DOCKER_HOST=unix://<COLIMA_HOME>/<profile>/docker.sock.
 # Start arguments: DESK_REAL_START_ARGS (always --activate=false and 2 CPU, 2 GiB, 10 GiB disk; Scripts/real/start.sh adds --profile).
 # Refuses (a "REFUSED: ..." line, non-zero): home not under /tmp/dk-real-, profile `default`, profile that already exists in the owner's ~/.colima,
 # DOCKER_CONFIG that is the owner's ~/.docker, a missing binary (colima, limactl, docker; kubectl for k8s-on). It never runs any binary: it only looks them up.
@@ -42,7 +43,7 @@ _real_main() {
     if [[ -z "$path" ]]; then _real_refuse "binary $tool not found on PATH or in Homebrew"; return 1; fi
     found+=("$path"); bindirs+=("$(dirname "$path")")
   done
-  mkdir -p "$home/colima/_lima" "$home/docker" "$home/kube" || { _real_refuse "cannot create $home"; return 1; }
+  mkdir -p "$home/colima/_lima" "$home/docker" "$home/kube" "$home/home" || { _real_refuse "cannot create $home"; return 1; }
   chmod 700 "$home"
   [[ -f "$home/docker/config.json" ]] || printf '{\n  "auths": {}\n}\n' > "$home/docker/config.json"   # no credsStore, no credential helper
   local ctx kubem
@@ -55,6 +56,7 @@ _real_main() {
 export DESK_REAL_HOME='$home'
 export DESK_REAL_PROFILE='$profile'
 export DESK_REAL_OWNER_HOME='$owner'
+export HOME='$home/home'
 export COLIMA_HOME='$home/colima'
 export LIMA_HOME='$home/colima/_lima'
 export DOCKER_CONFIG='$home/docker'
