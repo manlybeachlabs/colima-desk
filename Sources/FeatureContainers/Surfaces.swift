@@ -77,7 +77,8 @@ extension ContainersClient {
     static let quiet = ContainersClient(
         list: { _ in try await Task.sleep(for: .seconds(31_536_000)); throw CancellationError() },
         inspect: { _, _ in try await Task.sleep(for: .seconds(31_536_000)); throw CancellationError() },
-        start: { _, _ in }, stop: { _, _ in }, restart: { _, _ in }, kill: { _, _ in }, remove: { _, _, _ in },
+        start: { _, _ in }, stop: { _, _ in }, restart: { _, _ in }, kill: { _, _ in }, pause: { _, _ in }, unpause: { _, _ in },
+        projectAction: { _, _, _ in [] }, removeProject: { _, _, _ in [] }, remove: { _, _, _ in },
         logs: { _, _, _ in .finished() }, events: { _ in .finished() }
     )
 }
