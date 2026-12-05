@@ -12,7 +12,7 @@ private func dir(_ path: String) -> FileEntry {
     FileEntry(path: path, name: (path as NSString).lastPathComponent, kind: .directory, mode: "drwxr-xr-x")
 }
 
-private let rootEntries = [file("/zeta.txt", size: 5), dir("/var"), file("/alpha.txt", size: 50), dir("/etc")]
+private let rootEntries = [file("/zeta.txt", size: 5), dir("/var"), file("/alpha.txt", size: 6), dir("/etc")]
 
 @MainActor
 struct FilesFeatureTests {
