@@ -283,7 +283,7 @@ public actor KubectlAdapter: KubePort {
         }
     }
 
-    public func portForwardFailure(_ id: String) -> String? { failures[id] }
+    public func portForwardFailure(_ id: String) async -> String? { failures[id] }
 
 
     public func stopAllPortForwards() async {
@@ -300,7 +300,7 @@ public actor KubectlAdapter: KubePort {
     }
 
     /// The forwards started by this adapter that still run.
-    public func portForwards() -> [PortForward] {
+    public func portForwards() async -> [PortForward] {
         forwards.values.map(\.info).sorted { $0.localPort < $1.localPort }
     }
 }
