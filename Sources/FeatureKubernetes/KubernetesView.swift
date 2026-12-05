@@ -139,7 +139,7 @@ struct KubeTabs: View {
 // MARK: Lists
 
 private enum Column {
-    static let status: CGFloat = 120
+    static let status: CGFloat = 170
     static let restarts: CGFloat = 70
     static let age: CGFloat = 50
     static let node: CGFloat = 90
@@ -344,9 +344,9 @@ private struct ServiceDetail: View {
                     }
                     FormGroup("Ports") {
                         ForEach(Array(service.ports.enumerated()), id: \.offset) { index, port in
-                            FormRow(port.name ?? "Port \(port.port)", detail: "to \(port.targetPort)", divider: index < service.ports.count - 1) {
+                            FormRow(port.name.map { "\($0) \(port.port)" } ?? "Port \(port.port)", detail: "to \(port.targetPort)", divider: index < service.ports.count - 1) {
                                 HStack(spacing: CastleSpace.s) {
-                                    Text("\(port.port)/\(port.proto)").foregroundStyle(p.text2)
+                                    if port.proto != "TCP" { Text(port.proto).foregroundStyle(p.text2) }
                                     Button("Open") { store.send(.openService(service.id, port: port.port)) }
                                         .buttonStyle(.castle(.secondary, size: .small)).disabled(port.proto != "TCP")
                                         .accessibilityIdentifier("kubernetes-open-\(service.id)-\(port.port)")

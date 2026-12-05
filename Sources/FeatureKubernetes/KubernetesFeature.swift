@@ -50,7 +50,8 @@ public struct KubernetesFeature: Sendable {
         public var pendingDelete: String?
         public var toast: String?
 
-        public init() {}
+        /// `sidebar-pods` opens with `State(section: .pods)`, `sidebar-services` with `State(section: .services)`.
+        public init(section: Section = .pods) { self.section = section }
 
         public var visiblePods: [Pod] { pods.filter { namespace == nil || $0.namespace == namespace } }
         public var visibleServices: [KubeService] { services.filter { namespace == nil || $0.namespace == namespace } }
