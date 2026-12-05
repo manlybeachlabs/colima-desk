@@ -9,10 +9,10 @@ import Testing
         let pods = try CDesk.parseAsRoot(["kube", "pods", "--json", "-m", "work", "-n", "shop"])
         let command = try #require(pods as? KubeCommand.Pods)
         #expect(command.global.json)
-        #expect(command.target.machine == "work" && command.target.namespace == "shop")
+        #expect(command.target.machineOption.machine == "work" && command.target.namespace == "shop")
 
         let defaults = try #require(try CDesk.parseAsRoot(["kube", "services"]) as? KubeCommand.Services)
-        #expect(defaults.target.machine == "default" && defaults.target.namespace == nil)
+        #expect(defaults.target.machineOption.machine == nil && defaults.target.namespace == nil)
 
         let delete = try #require(try CDesk.parseAsRoot(["kube", "delete", "pod", "web-1", "-n", "default"]) as? KubeCommand.Delete)
         #expect(delete.name == "web-1" && delete.namespace == "default")

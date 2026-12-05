@@ -21,8 +21,7 @@ public struct KubeCommand: AsyncParsableCommand {
 
     /// Options every kube subcommand takes.
     public struct Target: ParsableArguments {
-        @Option(name: [.customShort("m"), .long], help: "The machine (default: default).")
-        public var machine = "default"
+        @OptionGroup public var machineOption: ResourceMachineOption
 
         @Option(name: [.customShort("n"), .long], help: "A namespace (pods and services: all namespaces when absent).")
         public var namespace: String?
@@ -48,7 +47,8 @@ public struct KubeCommand: AsyncParsableCommand {
 
         public func run() async throws {
             try await Output.run(global) {
-                let pods = try await CLIRuntime.make().kube.pods(target.machine, target.namespace)
+                let machine = try await target.machineOption.resolve()
+                let pods = try await CLIRuntime.make().kube.pods(machine, target.namespace)
                 Output.print(pods, global) {
                     Output.table(["NAMESPACE", "NAME", "READY", "STATUS", "RESTARTS", "AGE", "IP", "NODE"], pods.map {
                         [$0.namespace, $0.name, "\($0.ready)/\($0.total)", $0.phase, "\($0.restarts)", KubeCommand.age($0.created), $0.ip ?? "-", $0.node ?? "-"]
@@ -66,7 +66,8 @@ public struct KubeCommand: AsyncParsableCommand {
 
         public func run() async throws {
             try await Output.run(global) {
-                let services = try await CLIRuntime.make().kube.services(target.machine, target.namespace)
+                let machine = try await target.machineOption.resolve()
+                let services = try await CLIRuntime.make().kube.services(machine, target.namespace)
                 Output.print(services, global) {
                     Output.table(["NAMESPACE", "NAME", "TYPE", "CLUSTER-IP", "EXTERNAL-IP", "PORTS", "AGE"], services.map { service in
                         let ports = service.ports.map { port in
@@ -82,11 +83,12 @@ public struct KubeCommand: AsyncParsableCommand {
     public struct Namespaces: AsyncParsableCommand {
         public static let configuration = CommandConfiguration(commandName: "namespaces", abstract: "List the namespaces.")
         @OptionGroup public var global: GlobalOptions
-        @Option(name: [.customShort("m"), .long], help: "The machine (default: default).") var machine = "default"
+        @OptionGroup var machineOption: ResourceMachineOption
         public init() {}
 
         public func run() async throws {
             try await Output.run(global) {
+                let machine = try await machineOption.resolve()
                 let names = try await CLIRuntime.make().kube.namespaces(machine)
                 Output.print(names, global) { Output.table(["NAMESPACE"], names.map { [$0] }) }
             }
@@ -97,7 +99,7 @@ public struct KubeCommand: AsyncParsableCommand {
         public static let configuration = CommandConfiguration(commandName: "logs", abstract: "Print the latest lines of a pod's log (--limit of them; stops when the log goes quiet; --follow keeps going; --previous reads the container that ran before the last restart).")
         @OptionGroup public var global: GlobalOptions
         @Argument(help: "The pod.") public var pod: String
-        @Option(name: [.customShort("m"), .long], help: "The machine (default: default).") var machine = "default"
+        @OptionGroup var machineOption: ResourceMachineOption
         @Option(name: [.customShort("n"), .long], help: "The namespace (default: default).") public var namespace = "default"
         @Option(name: [.customShort("c"), .long], help: "The container (default: the first).") var container: String?
         @Option(name: .long, help: "The latest this many lines (kubectl's --tail).") public var limit = 200
@@ -107,6 +109,7 @@ public struct KubeCommand: AsyncParsableCommand {
 
         public func run() async throws {
             try await Output.run(global) {
+                let machine = try await machineOption.resolve()
                 let stream = CLIRuntime.make().kube.logsTail(machine, namespace, pod, container, limit, previous)
                 let lines = try await Self.collect(stream, limit: follow ? nil : limit, idle: follow ? nil : .seconds(2), echo: !global.json)
                 if global.json { Output.print(lines, global) { "" } }
@@ -150,7 +153,7 @@ public struct KubeCommand: AsyncParsableCommand {
         @OptionGroup public var global: GlobalOptions
         @Argument(help: "pod or service.") var kind: KubeObjectKind
         @Argument(help: "The name.") public var name: String
-        @Option(name: [.customShort("m"), .long], help: "The machine (default: default).") var machine = "default"
+        @OptionGroup var machineOption: ResourceMachineOption
         @Option(name: [.customShort("n"), .long], help: "The namespace (default: default).") public var namespace = "default"
         @Flag(name: [.short, .long], help: "Delete a service without asking (nothing recreates it).") public var force = false
         @Flag(name: .customLong("yes"), help: "Same as --force.") public var yes = false
@@ -165,6 +168,7 @@ public struct KubeCommand: AsyncParsableCommand {
                     FileHandle.standardError.write(Data("Delete service \(namespace)/\(name)? [y/N] ".utf8))
                     guard let answer = readLine(), ["y", "yes"].contains(answer.lowercased()) else { throw DeskError(.cancelled, "Cancelled") }
                 }
+                let machine = try await machineOption.resolve()
                 try await CLIRuntime.make().kube.delete(machine, kind, namespace, name)
                 let result = DeleteResult(kind: kind.rawValue, namespace: namespace, name: name)
                 Output.print(result, global) { "Deleted \(kind.rawValue) \(namespace)/\(name)" }
@@ -177,7 +181,7 @@ public struct KubeCommand: AsyncParsableCommand {
         @OptionGroup public var global: GlobalOptions
         @Argument(help: "The service, or pod/NAME for a pod.") public var service: String
         @Argument(help: "The service port.") var remotePort: Int
-        @Option(name: [.customShort("m"), .long], help: "The machine (default: default).") var machine = "default"
+        @OptionGroup var machineOption: ResourceMachineOption
         @Option(name: [.customShort("n"), .long], help: "The namespace (default: default).") public var namespace = "default"
         @Option(name: .long, help: "The local port (default: a free one).") public var localPort: Int?
         @Flag(name: .long, help: "Print the address and stop the forward again at once.") public var noWait = false
@@ -186,6 +190,7 @@ public struct KubeCommand: AsyncParsableCommand {
         public func run() async throws {
             try await Output.run(global) {
                 let kube = CLIRuntime.make().kube
+                let machine = try await machineOption.resolve()
                 let forward = try await kube.portForward(machine, namespace, service, remotePort, localPort)
                 Output.print(ForwardResult(forward), global) { "Forwarding \(forward.url) -> \(namespace)/\(service):\(remotePort)" }
                 fflush(stdout)
