@@ -16,7 +16,7 @@ steps:
   - run: [kube, logs, web-7d4b9c8f6d-2xkqj, -n, default, --limit, "3", --json]
     expect_json: {"ok": true}
   - run: [kube, logs, web-7d4b9c8f6d-2xkqj, -n, default, --limit, "3", --json]
-    expect_json: {"ok": true, "data[0].text": "10.42.0.1 - - [05/Dec/2026:10:00:17 +0000] \"GET / HTTP/1.1\" 200 615"}
+    expect_stdout_contains: ["10:00:17", "10:00:19"]
   - run: [kube, logs, api-5f6c7b8d9-lm3np, -n, default, --previous, --limit, "2", --json]
     expect_json: {"ok": true}
   - run: [kube, logs, nope, -n, default, --json]

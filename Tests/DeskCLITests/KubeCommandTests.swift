@@ -1,5 +1,5 @@
 import ArgumentParser
-import DeskCLI
+@testable import DeskCLI
 import DeskKit
 import Foundation
 import Testing
@@ -40,5 +40,30 @@ import Testing
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(object["url"] as? String == "http://localhost:18081")
         #expect(object["service"] as? String == "web" && object["localPort"] as? Int == 18081 && object["remotePort"] as? Int == 80)
+    }
+
+    @Test func S19_logsPreviousAndDeleteForce() throws {
+        let logs = try #require(try CDesk.parseAsRoot(["kube", "logs", "web-1", "--previous", "--limit", "20"]) as? KubeCommand.Logs)
+        #expect(logs.previous && logs.limit == 20)
+        let delete = try #require(try CDesk.parseAsRoot(["kube", "delete", "service", "web", "--force"]) as? KubeCommand.Delete)
+        #expect(delete.force && delete.kind == .service)
+        let plain = try #require(try CDesk.parseAsRoot(["kube", "delete", "service", "web"]) as? KubeCommand.Delete)
+        #expect(!plain.force && !plain.yes)
+    }
+
+    /// kube-engine-S20: `cdesk kube forward` ends with kubectl's words when the forward dies.
+    @Test func S20_forwardCommandFailsWhenTheForwardDies() async {
+        let forward = PortForward(id: "pf-1", machine: "default", namespace: "default", service: "web", localPort: 18081, remotePort: 80)
+        let client = KubeClient(
+            namespaces: { _ in [] }, pods: { _, _ in [] }, services: { _, _ in [] },
+            logs: { _, _, _, _ in .finished() }, logsTail: { _, _, _, _, _, _ in .finished() },
+            delete: { _, _, _, _ in }, portForward: { _, _, _, _, _ in forward }, stopPortForward: { _ in },
+            portForwards: { [] }, // the forward is gone
+            portForwardFailure: { _ in "error: lost connection to pod" }, stopAllPortForwards: {})
+        await #expect {
+            try await KubeCommand.Forward.hold(client, forward, poll: .milliseconds(10))
+        } throws: {
+            ($0 as? DeskError)?.message.contains("error: lost connection to pod") == true
+        }
     }
 }
