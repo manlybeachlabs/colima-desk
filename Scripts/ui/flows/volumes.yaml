@@ -5,6 +5,9 @@ steps:
   - press: sidebar-volumes
   - expect: page-volumes
   - expect: volumes-list
+  # the contract layout: list column and detail pane, with No Selection until a row is chosen
+  - expect: volumes-detail-empty
+  - expect: volumes-list
   - expect: volumes-row-shop_db-data
   - press: volumes-row-shop_db-data
   - expect: volumes-detail

@@ -5,6 +5,9 @@ steps:
   - press: sidebar-networks
   - expect: page-networks
   - expect: networks-row-bridge
+  # the contract layout: list column and detail pane, with No Selection until a row is chosen
+  - expect: networks-detail-empty
+  - expect: networks-list
   - expect: networks-row-shop_default
   - press: networks-row-bridge
   - expect: networks-detail

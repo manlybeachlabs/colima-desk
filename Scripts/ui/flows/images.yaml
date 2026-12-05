@@ -4,6 +4,9 @@ scenario: busy-20
 steps:
   - press: sidebar-images
   - expect: page-images
+  # the contract layout: list column and detail pane, with No Selection until a row is chosen
+  - expect: images-detail-empty
+  - expect: images-list
   - expect: images-search
   - set: {images-search: "postgres"}
   - set: {images-search: ""}
