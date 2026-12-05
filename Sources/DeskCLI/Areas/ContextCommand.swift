@@ -79,12 +79,14 @@ public struct ContextCommand: AsyncParsableCommand {
                 guard try await client.dockerContexts().contains(where: { $0.name == name }) else {
                     throw DeskError(.commandFailed, "Machine \(machine) has no Docker context yet", recovery: "Start it once, then try again")
                 }
+                // Read where Docker is before it moves: that is where a failed Kubernetes switch puts it back.
+                let previous = try? await client.dockerContexts().first(where: \.isCurrent)?.name
                 try await client.useDocker(name)
                 var kubeName: String?
                 if try await client.kubeContexts().contains(where: { $0.name == name }) {
                     do { try await client.useKube(name) } catch {
                         // Half done is worse than not done: put Docker back where it was.
-                        if let previous = try? await client.dockerContexts().first(where: \.isCurrent)?.name { try? await client.useDocker(previous) }
+                        if let previous { try? await client.useDocker(previous) }
                         throw error
                     }
                     kubeName = name
