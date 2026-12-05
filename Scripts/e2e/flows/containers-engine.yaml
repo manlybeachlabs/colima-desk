@@ -3,7 +3,8 @@ name: containers-engine
 scenario: busy-20
 steps:
   - run: [--json, containers, ls, --all]
-    expect_json: {"ok": true, "data[0].name": "shop-web-1"}
+    expect_json: {"ok": true, "data[0].name": "temp-alpine"}
+    expect_stdout_contains: [shop-web-1, blog-wordpress-1, metrics-grafana-1, dev-ubuntu, metrics-proxy-1, temp-alpine]
   - run: [containers, ls, --project, shop]
     expect_stdout_contains: [shop-web-1, shop-db-1, nginx:1.27, "8080->80/tcp"]
   - run: [--json, containers, inspect, shop-web-1]

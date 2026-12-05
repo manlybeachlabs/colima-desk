@@ -3,4 +3,4 @@ name: help
 scenario: none
 steps:
   - run: [--help]
-    expect_stdout_contains: [containers, machines, images, volumes, networks, kubernetes]
+    expect_stdout_contains: [containers, machines, images, volumes, networks, kube, context]
