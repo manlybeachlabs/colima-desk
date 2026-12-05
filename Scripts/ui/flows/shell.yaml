@@ -41,9 +41,13 @@ steps:
   - press: sidebar-containers
   - expect: page-containers
   - press: shell-machine-picker
+    real: skip   # it opens the picker for work; the next press opens it again for Manage machines
   - expect: shell-machine-work
+    real: skip   # the second machine work: one VM at a time on the real tools
   - press: shell-machine-work
+    real: skip   # the second machine work: one VM at a time on the real tools
   - expect_value: {id: shell-machine-picker, value: work}
+    real: skip   # the second machine work: one VM at a time on the real tools
   - press: shell-machine-picker
   - press: shell-manage-machines
   - expect: page-machines

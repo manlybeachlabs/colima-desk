@@ -22,8 +22,9 @@ steps:
   - press: settings-show-docker
   - expect: settings-docker-row-colima
   - expect: settings-docker-current
-  - press: settings-docker-use-colima-work
-  - expect: settings-docker-row-colima-work
+  # work is stopped: Colima removes a stopped machine's Docker context (seen on the real tools, M4r), so it has no row to switch to
+  - expect_absent: settings-docker-row-colima-work
+    real: skip   # the second machine work: one VM at a time on the real tools
   - press: settings-show-about
   - expect: about-version
   - press: about-licences

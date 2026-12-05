@@ -60,8 +60,16 @@ extension World {
         let m = try kubeIndex(machine)
         switch kind {
         case .pod:
-            guard machines[m].pods.contains(where: { $0.namespace == namespace && $0.name == name }) else { throw DeskError(.invalidInput, "No pod \(namespace)/\(name)") }
-            machines[m].pods.removeAll { $0.namespace == namespace && $0.name == name }
+            guard let index = machines[m].pods.firstIndex(where: { $0.namespace == namespace && $0.name == name }) else { throw DeskError(.invalidInput, "No pod \(namespace)/\(name)") }
+            // A real cluster replaces a pod its controller owns at once (seen on the real tools, M4r; fake-kubectl does the same): a StatefulSet's
+            // keeps its name (`redis-0`), a ReplicaSet's gets a new suffix. Every pod of this world has a controller.
+            var replacement = machines[m].pods[index]
+            if name.range(of: #"-[0-9]+$"#, options: .regularExpression) == nil, let dash = name.lastIndex(of: "-") {
+                replacement.name = String(name[..<dash]) + "-" + String(Fake.id(name + "-replaced").prefix(5))
+            }
+            replacement.created = Date()
+            replacement.restarts = 0
+            machines[m].pods[index] = replacement
         case .service:
             guard machines[m].services.contains(where: { $0.namespace == namespace && $0.name == name }) else { throw DeskError(.invalidInput, "No service \(namespace)/\(name)") }
             machines[m].services.removeAll { $0.namespace == namespace && $0.name == name }

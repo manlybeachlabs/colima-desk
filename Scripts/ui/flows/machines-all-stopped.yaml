@@ -7,6 +7,7 @@ steps:
   - expect: page-machines
   - expect: machines-row-default
   - expect: machines-row-work
+    real: skip   # the second machine work: one VM at a time on the real tools
   - press: machines-row-default
   - expect_value: {id: machines-info-state, value: Stopped}
   - expect_value: {id: machines-info-socket, value: Not available}

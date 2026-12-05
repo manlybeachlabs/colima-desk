@@ -138,12 +138,67 @@ def load_flow(path):
     return flow
 
 
-def expand(flow):
-    """The steps with `each` applied: [(label, step)]."""
+def real_run(environ=None):
+    """Phase M4r: the live backend runs over the REAL tools of a private home (Scripts/real/env.sh exports DESK_REAL_HOME)."""
+    environ = os.environ if environ is None else environ
+    return environ.get("DESK_REAL_HOME", "").startswith("/tmp/dk-real-")
+
+
+# The fake's machine is `default`; the real machine is the private profile. Only ids that END in a machine name are mapped
+# (`machines-row-default`), never a namespace (`kubernetes-row-default/redis-0`).
+_MACHINE_ID = re.compile(r"^((?:machines-row|monitor-row-machine|monitor-fold|menubar-machine|shell-machine|kubernetes-row)-)default$")
+# The Docker context of the fake's `default` is `colima`; the real profile's is `colima-<profile>`.
+_CONTEXT_ID = re.compile(r"^(settings-docker-(?:row|use)-colima)$")
+# Elements whose VALUE is a machine name (`expect_value`, `set`): `default` there is the private profile too (and a machine named `default` is never made).
+_MACHINE_VALUE_IDS = {"shell-machine-picker", "machines-detail-name", "machines-sheet-name-field"}
+
+
+def real_name(text, profile):
+    if not isinstance(text, str):
+        return text
+    text = _CONTEXT_ID.sub(lambda m: f"{m.group(1)}-{profile}", text)
+    return _MACHINE_ID.sub(lambda m: m.group(1) + profile, text)
+
+
+def map_real(step, profile):
+    """A step of the fake's world in the real one: element ids of the machine `default` name the private profile."""
+    out = {}
+    for key, value in step.items():
+        if isinstance(value, dict):
+            value = {real_name(k, profile): real_name(v, profile) if k in ("id",) else v for k, v in value.items()}
+            if value.get("id") in _MACHINE_VALUE_IDS and value.get("value") == "default":
+                value["value"] = profile
+        else:
+            value = real_name(value, profile)
+        out[key] = value
+    return out
+
+
+def expand(flow, environ=None):
+    """The steps with `each` applied: [(label, step)]. On the real tools (real_run) a step with `real: skip` is left out (the real machine
+    cannot have it: the second machine `work`, an injected failure) and the machine `default` is the private profile."""
+    environ = os.environ if environ is None else environ
+    real, profile = real_run(environ), environ.get("DESK_REAL_PROFILE", "")
+    # A machine the flow CREATES (a name set into the sheet, other than `default`) is `<profile>-<n>` on the real tools: inside the private home,
+    # so Scripts/real/down.sh and seed.sh --reset remove it. Every element id, value and toast text naming it follows.
+    created = {}
+    if real:
+        for step in flow["steps"]:
+            arg = step.get("set")
+            if isinstance(arg, dict) and arg.get("id") == "machines-sheet-name-field" and arg.get("value") not in (None, "default"):
+                created.setdefault(str(arg["value"]), f"{profile}-{len(created) + 2}")
     out = []
     for item in flow.get("each") or [None]:
         for step in flow["steps"]:
+            step = dict(step)
+            marker = step.pop("real", None)
+            if real and str(marker).lower() == "skip":
+                continue
+            if real:
+                step = map_real(step, profile)
             text = json.dumps(step)
+            for name, real_machine in created.items():
+                text = re.sub(rf"(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z0-9-])", real_machine, text)
             if item is not None:
                 text = text.replace("{item}", str(item))
             out.append((list(step)[0] + (f"[{item}]" if item is not None else ""), json.loads(text)))

@@ -259,10 +259,10 @@ func stopDaemon(_ profile: String) {
 func reconcile() {
     let s = withStateLock { loadState() }
     for m in s.machines where m.status == "Running" && !daemonAlive(m.name) { startDaemon(m) }
-    // Real Colima writes the machine's Docker context when it first starts and keeps it while the machine exists, stopped or not;
-    // a seeded machine has its context too (never made current: Docker stays on `default` until a start or a switch).
+    // Real Colima writes the machine's Docker context when it starts and removes it when it stops (phase M4r, Colima 0.10.3): a seeded
+    // RUNNING machine has its context (never made current: Docker stays on `default` until a start or a switch), a stopped one has none.
     if let cfg = dockerConfigDir() {
-        for m in s.machines where !FileManager.default.fileExists(atPath: contextDir(cfg, contextName(m.name)) + "/meta.json") {
+        for m in s.machines where m.status == "Running" && !FileManager.default.fileExists(atPath: contextDir(cfg, contextName(m.name)) + "/meta.json") {
             writeContext(m.name, activate: false)
         }
     }
@@ -307,18 +307,11 @@ func writeContext(_ profile: String, activate: Bool) {
     }
 }
 
+/// The context's folder goes; `currentContext` in config.json is left as it is, also when it names this context (real Colima on stop and delete:
+/// the person's Docker then points at a context that no longer exists until they switch; phase M4r).
 func removeContext(_ profile: String) {
     guard let cfg = dockerConfigDir() else { return }
-    let name = contextName(profile)
-    try? FileManager.default.removeItem(atPath: contextDir(cfg, name))
-    let path = cfg + "/config.json"
-    if var obj = (FileManager.default.contents(atPath: path).flatMap { try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any],
-       obj["currentContext"] as? String == name {
-        obj.removeValue(forKey: "currentContext")
-        if let d = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]) {
-            FileManager.default.createFile(atPath: path, contents: d)
-        }
-    }
+    try? FileManager.default.removeItem(atPath: contextDir(cfg, contextName(profile)))
 }
 
 // MARK: kubeconfig (private KUBECONFIG only)

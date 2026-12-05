@@ -154,13 +154,25 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
     @Test func CASE_K8S_09_deleteConfirmed() async {
         let store = makeStore()
         await loaded(store)
+        await store.send(.selectPod("default/web-7d4b9c8f6d-2xkqj"))
+        await store.send(.deleteTapped)
+        await store.send(.deleteConfirmed)
+        await store.receive(\.deleted)
+        #expect(store.state.toast == "Deleted pod web-7d4b9c8f6d-2xkqj")
+        await store.receive(\.reloadQuietly)
+        await store.receive(\.loaded)
+        // The ReplicaSet's replacement has a new name; the list is read again after a delete, as on a real cluster.
+        #expect(!store.state.pods.contains { $0.name == "web-7d4b9c8f6d-2xkqj" })
+        #expect(store.state.selectedPod == nil && store.state.pendingDelete == nil)
+        #expect(store.state.pods.count == 8)
+        // A StatefulSet's pod comes back under the same name (seen on the real tools, M4r): the read shows it again.
         await store.send(.selectPod("default/redis-0"))
         await store.send(.deleteTapped)
         await store.send(.deleteConfirmed)
-        await store.skipReceivedActions()
-        #expect(!store.state.pods.contains { $0.name == "redis-0" })
-        #expect(store.state.selectedPod == nil && store.state.pendingDelete == nil)
-        #expect(store.state.pods.count == 7)
+        await store.receive(\.deleted)
+        await store.receive(\.reloadQuietly)
+        await store.receive(\.loaded)
+        #expect(store.state.pods.contains { $0.name == "redis-0" })
         await store.send(.onDisappear)
     }
 

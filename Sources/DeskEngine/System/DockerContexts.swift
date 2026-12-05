@@ -6,11 +6,17 @@ import Foundation
 struct DockerContexts: Sendable {
     let directory: String
     let defaultEndpoint: String
+    /// The docker CLI's own order (S20): DOCKER_CONTEXT, then DOCKER_HOST (which means `default`), then `currentContext` of the config file.
+    let contextVariable: String?
+    let hostIsSet: Bool
 
     init(environment: HostEnvironment) {
         directory = environment.dockerConfigDirectory
         let host = environment.variables["DOCKER_HOST"]
         defaultEndpoint = (host?.isEmpty == false ? host : nil) ?? "unix:///var/run/docker.sock"
+        hostIsSet = host?.isEmpty == false
+        let context = environment.variables["DOCKER_CONTEXT"]
+        contextVariable = context?.isEmpty == false ? context : nil
     }
 
     private var configURL: URL { URL(fileURLWithPath: directory + "/config.json") }
@@ -20,6 +26,8 @@ struct DockerContexts: Sendable {
     }
 
     func current() throws -> String {
+        if let contextVariable { return contextVariable }
+        if hostIsSet { return "default" }   // docker: "DOCKER_HOST environment variable overrides the active context"
         let name = try readConfig()["currentContext"] as? String
         return name?.isEmpty == false ? name! : "default"
     }

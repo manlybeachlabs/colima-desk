@@ -1,6 +1,6 @@
 # Spec: context, settings and system engine (ENG-T6)
 
-Docker and Kubernetes contexts read and switched without the docker CLI, the app's settings, launch at login, the host's resources and the colima executable. Ids `context-settings-engine-S01` to `S19`.
+Docker and Kubernetes contexts read and switched without the docker CLI, the app's settings, launch at login, the host's resources and the colima executable. Ids `context-settings-engine-S01` to `S20`.
 
 ```gherkin
 Feature: Docker contexts
@@ -13,6 +13,12 @@ Feature: Docker contexts
   Scenario: context-settings-engine-S02 Without a current context the default is current
     Given a Docker config folder without a config file
     Then "default" is current
+
+  Scenario: context-settings-engine-S20 The environment overrides the config file, as the docker CLI does
+    Given DOCKER_CONTEXT is set
+    Then that context is current, whatever the config file says
+    Given DOCKER_HOST is set and DOCKER_CONTEXT is not
+    Then "default" is current (docker: "DOCKER_HOST environment variable overrides the active context"), also when the config names a context that no longer exists
 
   Scenario: context-settings-engine-S03 Using a context writes it and keeps the rest of the config
     Given a config file with other settings and a current context "colima"

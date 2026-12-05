@@ -40,7 +40,7 @@ class Base(unittest.TestCase):
 
     def env(self, **extra):
         env = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.owner), "DESK_REAL_OWNER_HOME": str(self.owner), "DESK_REAL_NO_BREW": "1",
-               "DESK_REAL_WAIT": "0", "STUB_LOG": str(self.log)}
+               "DESK_REAL_WAIT": "0", "STUB_LOG": str(self.log), "DESK_REAL_NO_SHARED_CACHE": "1"}
         env.update(extra)
         return env
 
@@ -66,7 +66,7 @@ class Refusals(Base):
         done = self.script("env.sh", self.id)
         self.assertEqual(done.returncode, 0, done.stderr)
         for want in (f"'{self.home}/colima'", f"'{self.home}/colima/_lima'", f"'{self.home}/docker'",
-                     f"'{self.home}/kube/config'", f"HOME='{self.home}/home'", "DESK_NO_DEFAULT_COLIMA=1", f"DESK_SETTINGS_SUITE='cx.castle.colima-desk.test-real-{self.id}'", "--activate=false --cpu 2 --memory 2 --disk 10 --runtime docker'",
+                     f"'{self.home}/kube/config'", f"HOME='{self.home}/home'", "DESK_NO_DEFAULT_COLIMA=1", f"DESK_SETTINGS_SUITE='{self.home}/settings/desk'", "--activate=false --cpus 2 --memory 2 --disk 10 --runtime docker'",
                      f"DESK_REAL_PROFILE='{PROFILE_PREFIX}{self.id}'", f"COLIMA_PATH='{self.bin}/colima'"):
             self.assertIn(want, done.stdout)
         config = (self.home / "docker/config.json").read_text()
@@ -150,7 +150,7 @@ class Calls(Base):
                 self.assertEqual(call["argv"][call["argv"].index("--profile") + 1], profile, call)
                 if call["argv"][0] == "start":
                     self.assertIn("--activate=false", call["argv"])
-                    self.assertEqual(call["argv"][call["argv"].index("--cpu") + 1], "2")
+                    self.assertEqual(call["argv"][call["argv"].index("--cpus") + 1], "2")
                     self.assertEqual(call["argv"][call["argv"].index("--memory") + 1], "2")
                     self.assertEqual(call["argv"][call["argv"].index("--disk") + 1], "10")
             elif call["tool"] == "docker":
@@ -180,13 +180,50 @@ class Calls(Base):
 
     def test_busy_20_makes_twenty_containers_and_compose_has_its_label(self):
         self.script("seed.sh", self.id, "busy-20")
-        runs = [c for c in self.calls() if c["tool"] == "docker" and c["argv"][:1] == ["run"]]
+        runs = [c for c in self.calls() if c["tool"] == "docker" and c["argv"][:1] in (["run"], ["create"]) and "desk-image-base" not in c["argv"]]
         self.assertEqual(len(runs), 20)
         self.log.write_text("")
         self.script("down.sh", self.id)
         self.script("seed.sh", self.id, "compose-3")
         labelled = [c for c in self.calls() if c["tool"] == "docker" and "com.docker.compose.project=desk-compose" in c["argv"]]
-        self.assertEqual(len(labelled), 3)
+        self.assertEqual(len(labelled), 0)
+        projects = [c for c in self.calls() if c["tool"] == "docker" and c["argv"][:1] in (["run"], ["create"]) and any(a.startswith("com.docker.compose.project=") for a in c["argv"])]
+        self.assertEqual(len(projects), 14)   # shop, blog, metrics as in the fake's compose-3
+
+    def test_busy_20_uses_the_fake_names_and_pulls_one_small_image(self):
+        self.script("seed.sh", self.id, "busy-20")
+        docker = [c for c in self.calls() if c["tool"] == "docker"]
+        names = {c["argv"][c["argv"].index("--name") + 1] for c in docker if "--name" in c["argv"]}
+        for name in ("shop-web-1", "shop-db-1", "blog-mysql-1", "metrics-proxy-1", "dev-ubuntu", "cache", "temp-alpine"):
+            self.assertIn(name, names)
+        pulls = sorted(c["argv"][-1] for c in docker if c["argv"][:1] == ["pull"])
+        self.assertEqual(sorted(set(pulls)), ["alpine:3.20"])
+        commits = [c["argv"][-1] for c in docker if c["argv"][:1] == ["commit"]]
+        self.assertIn("postgres:16", commits)
+
+    def test_reset_wipes_then_builds_again(self):
+        self.script("seed.sh", self.id, "busy-20")
+        self.log.write_text("")
+        done = self.script("seed.sh", self.id, "busy-20", "--reset")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        docker = [c["argv"][:2] for c in self.calls() if c["tool"] == "docker"]
+        self.assertIn(["network", "prune"], docker)
+        self.assertIn(["volume", "prune"], docker)
+
+    def test_reset_removes_a_machine_a_flow_made_but_keeps_its_own(self):
+        self.script("seed.sh", self.id, "busy-20")
+        (self.home / "colima" / f"{PROFILE_PREFIX}{self.id}-2").mkdir(parents=True)
+        self.log.write_text("")
+        self.assertEqual(self.script("seed.sh", self.id, "busy-20", "--reset").returncode, 0)
+        deleted = [c["argv"][c["argv"].index("--profile") + 1] for c in self.calls() if c["tool"] == "colima" and c["argv"][0] == "delete"]
+        self.assertEqual(deleted, [f"{PROFILE_PREFIX}{self.id}-2"])
+
+    def test_reset_puts_back_the_clean_private_docker_config(self):
+        self.script("seed.sh", self.id, "busy-20")
+        (self.home / "docker/config.json").write_text('{"auths": {}, "credsStore": "osxkeychain", "currentContext": "colima-x-2"}')
+        self.assertEqual(self.script("seed.sh", self.id, "busy-20", "--reset").returncode, 0)
+        self.assertNotIn("currentContext", (self.home / "docker/config.json").read_text())
+        self.assertEqual((self.owner / ".docker/config.json").read_text(), '{"currentContext": "owner-ctx"}\n')
 
     def test_unreproducible_scenarios_exit_3_and_run_nothing(self):
         for scenario in ("no-colima", "error"):
@@ -204,6 +241,45 @@ class Calls(Base):
 class Down(Base):
     def up(self):
         self.assertEqual(self.script("env.sh", self.id).returncode, 0)
+
+    def test_the_shared_image_cache_is_a_link_that_down_does_not_follow(self):
+        done = self.script("env.sh", self.id, "busy-20", DESK_REAL_NO_SHARED_CACHE="")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        link = self.home / "home/Library/Caches/colima"
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(os.readlink(link), "/tmp/dk-real-cache/colima")
+        marker = pathlib.Path("/tmp/dk-real-cache/colima/.realtest-" + self.id)
+        marker.touch()
+        self.addCleanup(lambda: marker.unlink(missing_ok=True))
+        down = self.script("down.sh", self.id)
+        self.assertEqual(down.returncode, 0, down.stderr)
+        self.assertTrue(marker.exists())   # rm of the home never follows the link into the cache
+
+    def test_down_also_removes_a_profile_a_flow_made_inside_the_private_home_but_never_default(self):
+        self.script("env.sh", self.id, "busy-20")
+        for name in ("work-2", "default", "_lima"):
+            (self.home / "colima" / name).mkdir(parents=True, exist_ok=True)
+        self.log.write_text("")
+        down = self.script("down.sh", self.id)
+        self.assertEqual(down.returncode, 0, down.stderr)
+        calls = [c for c in self.calls() if c["tool"] == "colima"]
+        deleted = [c["argv"][c["argv"].index("--profile") + 1] for c in calls if c["argv"][0] == "delete"]
+        self.assertEqual(deleted, [PROFILE_PREFIX + self.id, "work-2"])
+        for call in calls:
+            self.assertNotIn("default", call["argv"])
+            self.assertEqual((call["vars"]["HOME"], call["vars"]["COLIMA_HOME"], call["vars"]["LIMA_HOME"]),
+                             (f"{self.home}/home", f"{self.home}/colima", f"{self.home}/colima/_lima"))
+
+    def test_down_calls_nothing_when_the_home_fails_the_guard(self):
+        outside = self.tmp / "not-private"
+        (outside / "colima/work-2").mkdir(parents=True)
+        (outside / "exports.sh").write_text(f"export COLIMA_PATH='{self.bin}/colima'\n")
+        self.log.write_text("")
+        down = self.script("down.sh", self.id, DESK_REAL_HOME=str(outside))
+        self.assertNotEqual(down.returncode, 0)
+        self.assertIn("REFUSED", down.stderr)
+        self.assertEqual(self.log.read_text(), "")
+        self.assertTrue((outside / "colima/work-2").exists())
 
     def test_idempotent_without_a_home(self):
         self.assertEqual(self.script("down.sh", self.id).returncode, 0)

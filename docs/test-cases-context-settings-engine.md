@@ -23,6 +23,7 @@ Test names start with the case id (`context_settings_engine_S01_...`). Golden fi
 | context-settings-engine-S17 | Colima path order | P0 | `SystemSettingsTests.context_settings_engine_S17_colimaPathOrder` |
 | context-settings-engine-S18 | cdesk context show (names: `SystemSettingsTests.context_settings_engine_S18_machineContextNames`; the output in the CLI flow) | P0 | `SystemSettingsTests.context_settings_engine_S18_machineContextNames` |
 | context-settings-engine-S19 | cdesk context use (CLI flow step) | P0 | `ContextCommandTests.context_settings_engine_S19_useChecksMachine`, `context-settings-engine.yaml` |
+| context-settings-engine-S20 | DOCKER_CONTEXT and DOCKER_HOST override the config (found on the real tools, M4r) | P1 | `SystemContextTests.context_settings_engine_S20_environmentOverridesTheConfig` |
 
 The CLI flow `Scripts/e2e/flows/context-settings-engine.yaml` walks S18 and S19 through `cdesk --json`.
 

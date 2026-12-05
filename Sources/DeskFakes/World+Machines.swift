@@ -38,6 +38,8 @@ extension World {
             progress(op, "INFO[0000] \(line)", fraction: Double(step + 1) / Double(lines.count))
         }
         setStatus(name, .running)
+        let context = World.dockerContext(of: name)
+        if !dockerContexts.contains(where: { $0.name == context.name }) { dockerContexts.append(context) }
         finishOperation(op)
     }
 
@@ -51,6 +53,7 @@ extension World {
             progress(op, "INFO[0000] \(line)")
         }
         setStatus(name, .stopped)
+        dockerContexts.removeAll { $0.name == World.dockerContext(of: name).name }   // as real Colima: the context goes with the stop
         if let i = machines.firstIndex(where: { $0.machine.name == name }) {
             for c in machines[i].containers.indices where machines[i].containers[c].state.isRunning {
                 machines[i].containers[c].state = .exited

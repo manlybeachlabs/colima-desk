@@ -121,15 +121,31 @@ import Testing
         #expect(created.count == 1 && created[0]["cpus"] as? Int == 2 && created[0]["memory"] as? Int == 2_147_483_648 && created[0]["disk"] as? Int == 107_374_182_400)
     }
 
-    /// Real Colima keeps the Docker context of a machine that exists, stopped or not; the seeded world has them all, none current.
-    @Test func seededMachinesHaveTheirDockerContextsStoppedOrNot() throws {
+    /// Real Colima 0.10.3 (phase M4r): a running machine has its Docker context, a stopped one has none; the seeded world has the running ones, none current.
+    @Test func seededMachinesHaveTheirDockerContextsOnlyWhileRunning() throws {
         let env = FakeEnv(scenario: "busy-20"); defer { env.cleanup() }
         _ = env.colima("list", "--json")
-        for name in ["colima", "colima-work"] {
+        func exists(_ name: String) -> Bool {
             let hash = SHA256.hash(data: Data(name.utf8)).map { String(format: "%02x", $0) }.joined()
-            #expect(FileManager.default.fileExists(atPath: "\(env.dir)/docker/contexts/meta/\(hash)/meta.json"), "\(name)")
+            return FileManager.default.fileExists(atPath: "\(env.dir)/docker/contexts/meta/\(hash)/meta.json")
         }
+        #expect(exists("colima"))
+        #expect(!exists("colima-work"))
         #expect(!FileManager.default.fileExists(atPath: env.dir + "/docker/config.json"))
+    }
+
+    /// Seen on the real tools: `colima stop` removes the machine's context folder and leaves currentContext naming it.
+    @Test func stopRemovesTheContextAndLeavesCurrentContext() throws {
+        let env = FakeEnv(scenario: "empty"); defer { env.cleanup() }
+        #expect(env.colima("start", "-p", "work").code == 0)   // activates: currentContext colima-work
+        let hash = SHA256.hash(data: Data("colima-work".utf8)).map { String(format: "%02x", $0) }.joined()
+        #expect(FileManager.default.fileExists(atPath: "\(env.dir)/docker/contexts/meta/\(hash)/meta.json"))
+        #expect(env.colima("stop", "-p", "work").code == 0)
+        #expect(!FileManager.default.fileExists(atPath: "\(env.dir)/docker/contexts/meta/\(hash)/meta.json"))
+        let cfg = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: env.dir + "/docker/config.json"))) as? [String: Any]
+        #expect(cfg?["currentContext"] as? String == "colima-work")
+        #expect(env.colima("start", "-p", "work").code == 0)
+        #expect(FileManager.default.fileExists(atPath: "\(env.dir)/docker/contexts/meta/\(hash)/meta.json"))
     }
 
     @Test func containersSurviveARestartOfTheMachine() throws {

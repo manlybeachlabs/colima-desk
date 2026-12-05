@@ -4,8 +4,10 @@ scenario: busy-20
 steps:
   - run: [--json, machines, list]
     expect_json: {"data[0].name": default, "data[0].status": running, "data[1].name": work, "data[1].status": stopped}
+    real_expect_json: {"data[0].name": default, "data[0].status": running}   # one VM on the real tools: no second machine work
   - run: [machines, list]
     expect_stdout_contains: [NAME, default, work, Running, Stopped]
+    real_expect_stdout_contains: [NAME, default, Running]
   - run: [--json, machines, status, default]
     expect_json: {"data.status": running}
   - run: [--json, machines, status, work]

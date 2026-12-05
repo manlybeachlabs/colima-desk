@@ -56,6 +56,7 @@ Feature: Pods
     Given the delete dialog is open
     When the person presses Delete
     Then the pod is deleted, leaves the list and a toast says "Deleted pod web-7d4b9c8f6d-2xkqj"
+    And the cluster is read again: the replacement its controller makes shows (a ReplicaSet's under a new name, a StatefulSet's such as redis-0 under the same name)
 
   Scenario: kubernetes-S10 Cancel keeps the pod
     Given the delete dialog is open

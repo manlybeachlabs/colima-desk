@@ -24,11 +24,15 @@ steps:
     expect_json: {"ok": true, "data.docker": colima-work}
   - run: [--json, context, show]
     expect_json: {"data.dockerCurrent": colima-work}
+    real: skip   # after `context use work` (the second machine)
   - run: [--json, context, use, default]
     expect_json: {"ok": true, "data.docker": colima}
   - run: [--json, context, show]
     expect_json: {"data.dockerCurrent": colima}
+    real_expect_json: {"data.dockerCurrent": colima-$DESK_REAL_PROFILE}   # the real profile's context
   - run: [--json, machines, stop, work]
     expect_json: {"ok": true}
   - run: [--json, context, use, work]
-    expect_json: {"ok": true}
+    expect_exit: 1   # Colima removes a machine's Docker context when it stops (seen on the real tools, M4r): start it once first
+    expect_json: {"ok": false}
+    expect_stdout_contains: ["no Docker context yet"]
