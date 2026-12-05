@@ -46,10 +46,24 @@ public enum ProcessRunnerError: Error, Hashable, Sendable {
 public struct FoundationProcessRunner: ProcessRunning {
     /// How long to wait for pipe EOF after exit. Daemonized grandchildren may keep the pipe open.
     let eofGracePeriod: Duration
+    /// How long a process may take to obey SIGTERM (timeout or cancel) before it gets SIGKILL.
+    let killGracePeriod: Duration
 
     /// Creates a runner.
-    public init(eofGracePeriod: Duration = .seconds(2)) {
+    public init(eofGracePeriod: Duration = .seconds(2), killGracePeriod: Duration = .seconds(3)) {
         self.eofGracePeriod = eofGracePeriod
+        self.killGracePeriod = killGracePeriod
+    }
+
+    /// SIGTERM now, SIGKILL after the grace period when the process is still alive (it may trap TERM).
+    private static func terminate(_ process: Process, grace: Duration) {
+        guard process.isRunning else { return }
+        process.terminate()
+        let pid = process.processIdentifier
+        Task.detached {
+            try? await Task.sleep(for: grace)
+            if process.isRunning { kill(pid, SIGKILL) }
+        }
     }
 
     public func run(
@@ -70,6 +84,8 @@ public struct FoundationProcessRunner: ProcessRunning {
         process.standardError = stderrPipe
 
         let collector = OutputCollector(onStderrLine: onStderrLine)
+        let grace = killGracePeriod
+        let timer = TimerBox()
 
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<ProcessResult, Error>) in
@@ -94,6 +110,7 @@ public struct FoundationProcessRunner: ProcessRunning {
                     }
                 }
                 process.terminationHandler = { process in
+                    timer.cancel()
                     collector.processExited(code: process.terminationStatus)
                     // Stop waiting for EOF after a grace period.
                     let grace = eofGracePeriod
@@ -118,23 +135,28 @@ public struct FoundationProcessRunner: ProcessRunning {
                 try? stderrPipe.fileHandleForWriting.close()
 
                 if let timeout {
-                    Task.detached {
+                    timer.set(Task.detached {
                         try? await Task.sleep(for: timeout)
-                        if process.isRunning {
-                            collector.markTimedOut()
-                            process.terminate()
-                        }
-                    }
+                        guard !Task.isCancelled, process.isRunning else { return }
+                        collector.markTimedOut()
+                        Self.terminate(process, grace: grace)
+                    })
                 }
-                if collector.isCancelled, process.isRunning {
-                    process.terminate()
-                }
+                if collector.isCancelled { Self.terminate(process, grace: grace) }
             }
         } onCancel: {
             collector.markCancelled()
-            if process.isRunning { process.terminate() }
+            timer.cancel()
+            Self.terminate(process, grace: grace)
         }
     }
+}
+
+/// Holds the timeout task so process exit can cancel it.
+private final class TimerBox: Sendable {
+    private let task = Mutex<Task<Void, Never>?>(nil)
+    func set(_ new: Task<Void, Never>) { task.withLock { $0 = new } }
+    func cancel() { task.withLock { $0?.cancel(); $0 = nil } }
 }
 
 /// Collects pipe output and resumes the continuation once the process exited and both pipes ended.

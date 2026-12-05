@@ -20,7 +20,7 @@ Case ids are `CASE-COLIMA-nn` (the lint pattern); `nn` is the number of the spec
 | CASE-COLIMA-12 | machines-engine-S12 | Edit restarts with the new flags | P0 | `CASE_COLIMA_12_testEditStopsThenStarts` |
 | CASE-COLIMA-13 | machines-engine-S13 | Delete | P0 | `CASE_COLIMA_13_testDeleteFlags` |
 | CASE-COLIMA-14 | machines-engine-S14 | A failing command explains itself | P0 | `CASE_COLIMA_14_testFailureMessage` |
-| CASE-COLIMA-15 | machines-engine-S15 | A command that hangs ends | P1 | `CASE_COLIMA_15_testTimeout` |
+| CASE-COLIMA-15 | machines-engine-S15 | A command that hangs ends | P1 | `CASE_COLIMA_15_timeout`, `CASE_COLIMA_15_timeoutKillsAChildThatIgnoresTerm`, `CASE_COLIMA_15_cancelKillsAChildThatIgnoresTerm` (the real runner) |
 | CASE-COLIMA-16 | machines-engine-S16 | Usage of a running machine | P0 | `CASE_COLIMA_16_testUsageParse` |
 | CASE-COLIMA-17 | machines-engine-S17 | Usage of a stopped machine | P1 | `CASE_COLIMA_17_testUsageStopped` |
 | CASE-COLIMA-18 | machines-engine-S18 | The machine's configuration | P0 | `CASE_COLIMA_18_testConfigRead` |
