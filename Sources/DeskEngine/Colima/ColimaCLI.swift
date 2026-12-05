@@ -1,4 +1,165 @@
+// Copyright (c) 2026 Miro Hudak. MIT License. Structure adapted from colima-desktop (ColimaCLIClient) for Colima Desk.
 import DeskKit
+import Foundation
 
-/// Placeholder: the `colima` CLI adapter (ColimaPort): list, status, lifecycle, create and edit by flags, usage probe, shell (job ENG-T2).
-public enum ColimaCLI {}
+/// The `colima` CLI adapter (ColimaPort). `COLIMA_HOME` in the environment chooses the state folder.
+public struct ColimaCLI: ColimaPort {
+    /// Time limits per kind of command.
+    public struct Timeouts: Sendable {
+        public var query: Duration = .seconds(20)
+        public var probe: Duration = .seconds(10)
+        /// Start, stop, restart, delete: a first start downloads an image.
+        public var operation: Duration = .seconds(30 * 60)
+        public init() {}
+    }
+
+    private let locate: @Sendable () async -> URL?
+    private let environment: [String: String]
+    private let runner: any ProcessRunning
+    private let timeouts: Timeouts
+
+    /// - Parameters:
+    ///   - locate: finds the executable on each call (the settings path may change); nil → "Colima is not installed".
+    ///   - environment: the host environment; PATH gets the Homebrew folders and the executable's folder.
+    public init(locate: @escaping @Sendable () async -> URL?, environment: [String: String] = ProcessInfo.processInfo.environment,
+                runner: any ProcessRunning = FoundationProcessRunner(), timeouts: Timeouts = Timeouts()) {
+        self.locate = locate
+        self.environment = environment
+        self.runner = runner
+        self.timeouts = timeouts
+    }
+
+    /// Finds colima by `override` (settings), then PATH, then the Homebrew folders.
+    public init(override: String? = nil, environment: [String: String] = ProcessInfo.processInfo.environment,
+                runner: any ProcessRunning = FoundationProcessRunner(), timeouts: Timeouts = Timeouts()) {
+        let locator = ExecutableLocator(pathVariable: environment["PATH"] ?? "")
+        self.init(locate: { locator.locateColima(override: override) }, environment: environment, runner: runner, timeouts: timeouts)
+    }
+
+    // MARK: Reading
+
+    public func list() async throws -> [Machine] {
+        let result = try await run(["list", "--json"], timeout: timeouts.query)
+        try check(result, "list")
+        let home = (await childEnvironment())
+        return try ColimaOutputParser.parseList(result.stdoutText).map { enrich($0, environment: home) }
+    }
+
+    public func status(_ name: String) async throws -> Machine {
+        let listed = try await list().first { $0.name == name }
+        let result = try await run(["status", "--profile", name, "--json"], timeout: timeouts.query)
+        if result.exitCode != 0, ColimaOutputParser.isNotRunning(stderr: result.stderrText) {
+            guard let listed else { throw DeskError.machineNotFound(name) }
+            var stopped = listed
+            if stopped.status == .running { stopped.status = .stopped }
+            return stopped
+        }
+        try check(result, "status")
+        return try ColimaOutputParser.parseStatus(result.stdoutText, name: name, base: listed)
+    }
+
+    public func config(_ name: String) async throws -> MachineConfig {
+        let url = ColimaConfigFile.url(profile: name, environment: await childEnvironment())
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+            if try await list().contains(where: { $0.name == name }) { return MachineConfig(name: name) }
+            throw DeskError.machineNotFound(name)
+        }
+        return ColimaConfigFile.parse(text, name: name)
+    }
+
+    public func version() async throws -> String {
+        let result = try await run(["version"], timeout: timeouts.query)
+        try check(result, "version")
+        guard let version = ColimaOutputParser.parseVersion(result.stdoutText) else {
+            throw DeskError(.commandFailed, "Colima printed an unknown version", recovery: "Update Colima and try again")
+        }
+        return version
+    }
+
+    public func usage(_ name: String) async throws -> VMUsage {
+        let result = try await run(["ssh", "--profile", name, "--", "sh", "-c", VMUsageProbe.script], timeout: timeouts.probe)
+        if result.exitCode != 0, ColimaOutputParser.isNotRunning(stderr: result.stderrText) { throw DeskError.machineNotRunning(name) }
+        try check(result, "ssh")
+        return try VMUsageProbe.parse(result.stdoutText)
+    }
+
+    // MARK: Control
+
+    public func start(_ name: String, progress: @escaping ProgressLine) async throws {
+        try await control(["start", "--profile", name], verb: "start", progress: progress)
+    }
+
+    /// Create, or edit: a running machine is stopped first, then started with every field as a flag.
+    public func start(config: MachineConfig, progress: @escaping ProgressLine) async throws {
+        if try await list().first(where: { $0.name == config.name })?.status == .running {
+            try await stop(config.name, force: false, progress: progress)
+        }
+        try await control(ColimaStartFlags.arguments(for: config), verb: "start", progress: progress)
+    }
+
+    public func stop(_ name: String, force: Bool, progress: @escaping ProgressLine) async throws {
+        try await control(["stop", "--profile", name] + (force ? ["--force"] : []), verb: "stop", progress: progress)
+    }
+
+    public func restart(_ name: String, progress: @escaping ProgressLine) async throws {
+        try await control(["restart", "--profile", name], verb: "restart", progress: progress)
+    }
+
+    public func delete(_ name: String, withData: Bool, progress: @escaping ProgressLine) async throws {
+        try await control(["delete", "--profile", name, "--force"] + (withData ? ["--data"] : []), verb: "delete", progress: progress)
+    }
+
+    public func shell(_ name: String, size: TerminalSize) async throws -> any TerminalSession {
+        guard let executable = await locate() else { throw DeskError.colimaNotInstalled }
+        if let machine = try await list().first(where: { $0.name == name }) {
+            guard machine.status == .running else { throw DeskError.machineNotRunning(name) }
+        } else {
+            throw DeskError.machineNotFound(name)
+        }
+        return try PTYSession(executable: executable, arguments: ["ssh", "--profile", name], environment: await childEnvironment(), size: size)
+    }
+
+    // MARK: Plumbing
+
+    private func control(_ arguments: [String], verb: String, progress: @escaping ProgressLine) async throws {
+        let result = try await run(arguments, timeout: timeouts.operation) { line in
+            if let message = ColimaOutputParser.logMessage(line) { progress(message) }
+        }
+        try check(result, verb)
+    }
+
+    private func childEnvironment() async -> [String: String] {
+        ChildEnvironment.make(base: environment, executable: await locate(), colimaHome: nil, limaHome: nil)
+    }
+
+    private func run(_ arguments: [String], timeout: Duration, onStderrLine: (@Sendable (String) -> Void)? = nil) async throws -> ProcessResult {
+        guard let executable = await locate() else { throw DeskError.colimaNotInstalled }
+        do {
+            return try await runner.run(executable: executable, arguments: arguments, environment: await childEnvironment(), timeout: timeout,
+                                        onStderrLine: onStderrLine)
+        } catch ProcessRunnerError.timedOut {
+            throw DeskError(.timeout, "colima \(arguments.first ?? "") took too long", recovery: "Try again")
+        } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoPermission {
+            throw DeskError.colimaNotInstalled
+        }
+    }
+
+    private func check(_ result: ProcessResult, _ verb: String) throws {
+        guard result.exitCode != 0 else { return }
+        let message = ColimaOutputParser.errorMessage(fromStderr: result.stderrText)
+        throw DeskError(.commandFailed, message.isEmpty ? "colima \(verb) failed (exit \(result.exitCode))" : message,
+                        recovery: "Run colima \(verb) in a terminal for the full output")
+    }
+
+    /// Fills VM type, mount type and Kubernetes from the profile's colima.yaml when the list does not carry them.
+    private func enrich(_ machine: Machine, environment: [String: String]) -> Machine {
+        let url = ColimaConfigFile.url(profile: machine.name, environment: environment)
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return machine }
+        let config = ColimaConfigFile.parse(text, name: machine.name)
+        var enriched = machine
+        enriched.vmType = config.vmType
+        enriched.mountType = config.mountType
+        enriched.kubernetes = config.kubernetes
+        return enriched
+    }
+}

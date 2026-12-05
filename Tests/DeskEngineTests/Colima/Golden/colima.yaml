@@ -1,0 +1,36 @@
+# Number of CPUs
+cpu: 4
+disk: 100
+memory: 6
+arch: host
+runtime: docker
+hostname: colima
+kubernetes:
+  enabled: true
+  version: v1.33.4+k3s1
+  k3sArgs:
+    - --disable=traefik
+autoActivate: true
+network:
+  address: true
+  dns:
+    - 1.1.1.1
+    - 8.8.8.8
+  gatewayAddress: 192.168.5.2
+forwardAgent: true
+docker: {}
+vmType: vz
+rosetta: true
+mountType: virtiofs
+mountInotify: false
+cpuType: host
+provision: []
+sshConfig: true
+mounts:
+  - location: /Users/me/code
+    writable: true
+  - location: /tmp/colima
+env:
+  FOO: bar
+  EMPTY: ""
+rootDisk: 20
