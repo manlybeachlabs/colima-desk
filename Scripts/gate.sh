@@ -7,6 +7,7 @@
 #   Scripts/gate.sh --cli      # also: every cdesk flow on the fakes (Scripts/e2e/flows, no window needed); fails when a fake daemon of a flow is left
 #   Scripts/gate.sh --live    # also: every UI flow on the live backend over the fake binaries, each over its scenario (Scripts/ui/live-all.sh)
 #   Scripts/gate.sh --real    # phase M4r ONLY, off by default, never part of --checks: Scripts/ui/live-all.sh --real, the REAL colima/docker/kubectl in a private home (docs/m4r-runbook.md)
+#   Every mode ends with the preferences guard (Scripts/prefs-guard.sh): any new or changed ~/Library/Preferences/*colima-desk* file fails the gate.
 #   Scripts/gate.sh --sheet    # also: render every surface (light and dark) and build the review sheet in tmp/sheet (DESK_REFS=<ops>/refs/orbstack adds the OrbStack pictures)
 set -euo pipefail
 SECONDS=0
@@ -30,6 +31,10 @@ for argument in "$@"; do
     *) echo "usage: Scripts/gate.sh [--checks] [--ui] [--cli] [--live] [--real] [--sheet]" >&2; exit 2 ;;
   esac
 done
+prefs_before="$(mktemp -t prefs-guard)"
+bash Scripts/prefs-guard.sh snapshot "$prefs_before"   # ~/Library/Preferences before the run; checked again before GATE OK (a run leaves nothing there)
+trap 'rm -f "$prefs_before"' EXIT
+prefs_check() { bash Scripts/prefs-guard.sh check "$prefs_before" || { echo "GATE FAILED: a run left files in ~/Library/Preferences"; exit 1; }; }
 echo "[${SECONDS}s] == layering (Scripts/check-layering.py)"; python3 Scripts/check-layering.py
 echo "[${SECONDS}s] == TCA targets (Scripts/check-tca-targets.py, docs/tca-conventions.md)"; python3 Scripts/check-tca-targets.py
 echo "[${SECONDS}s] == case ids in test names (Scripts/check-case-test-names.py)"; python3 Scripts/check-case-test-names.py
@@ -43,7 +48,7 @@ echo "[${SECONDS}s] == runner tests without a window (cdesk flows, sheet)"
 for runner_test in Scripts/e2e/tests/test_cli_flow.py Scripts/sheet/tests/test_sheet.py Scripts/real/tests/test_real.py; do
   python3 -I "$runner_test" > .build/runner-test.log 2>&1 || { tail -20 .build/runner-test.log; echo "GATE FAILED: $runner_test"; exit 1; }
 done
-if [[ $checks_only -eq 1 ]]; then echo "[${SECONDS}s] CHECKS OK"; exit 0; fi
+if [[ $checks_only -eq 1 ]]; then prefs_check; echo "[${SECONDS}s] CHECKS OK"; exit 0; fi
 echo "[${SECONDS}s] == build"
 mkdir -p .build
 set +e
@@ -118,4 +123,6 @@ if [[ $run_sheet -eq 1 ]]; then
   stages="$stages, sheet"
   fi
 fi
+echo "[${SECONDS}s] == preferences guard (Scripts/prefs-guard.sh): no new or changed colima-desk file in ~/Library/Preferences"
+prefs_check
 echo "[${SECONDS}s] GATE OK ($stages)"

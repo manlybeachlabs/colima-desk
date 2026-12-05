@@ -106,3 +106,27 @@ class CaseTestNameTests(unittest.TestCase):
         self.assertIn("plainName: does not start with a case id", r.stdout)
         self.assertIn("unknown id images-engine-S09", r.stdout)
         self.assertIn("unknown id CASE-BKD-99", r.stdout)
+
+
+class PrefsGuardTests(unittest.TestCase):
+    """Scripts/prefs-guard.sh fails on a new, changed or removed colima-desk preferences file (planted in a temp folder)."""
+
+    def guard(self, mode, folder, snapshot):
+        import subprocess
+        return subprocess.run(["bash", str(SCRIPTS / "prefs-guard.sh"), mode, snapshot], capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "PREFS_DIR": folder})
+
+    def test_new_changed_removed_fail_and_unrelated_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prefs, snap = pathlib.Path(tmp) / "prefs", str(pathlib.Path(tmp) / "snap")
+            prefs.mkdir()
+            (prefs / "cx.castle.colima-desk.app.plist").write_text("a")
+            self.assertEqual(self.guard("snapshot", str(prefs), snap).returncode, 0)
+            (prefs / "com.other.plist").write_text("x")
+            self.assertEqual(self.guard("check", str(prefs), snap).returncode, 0)
+            (prefs / "cx.castle.colima-desk.test-1.plist").write_text("")
+            self.assertEqual(self.guard("check", str(prefs), snap).returncode, 1)
+            (prefs / "cx.castle.colima-desk.test-1.plist").unlink()
+            (prefs / "cx.castle.colima-desk.app.plist").write_text("ab")
+            self.assertEqual(self.guard("check", str(prefs), snap).returncode, 1)
+            (prefs / "cx.castle.colima-desk.app.plist").unlink()
+            self.assertEqual(self.guard("check", str(prefs), snap).returncode, 1)
