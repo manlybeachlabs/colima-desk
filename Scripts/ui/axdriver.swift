@@ -4,7 +4,7 @@
 //   axdriver tree PID [--menubar]
 //   axdriver find PID ID            -> {"found":bool, ...node}
 //   axdriver press PID ID           (AXPress)
-//   axdriver set PID ID VALUE       (AXValue)
+//   axdriver set PID ID VALUE       (text field: focus + replace the selected text; slider: AXIncrement/AXDecrement to a number; else AXValue)
 //   axdriver get PID ID             (value, title, enabled, selected)
 //   axdriver select PID ID          (AXSelected = true)
 //   axdriver menu PID "Menu>Item"   (AXPress on a menu bar item by titles)
@@ -100,7 +100,43 @@ case "set":
     let app = appElement()
     let el = target(app)
     guard args.count > 3 else { fail("set PID ID VALUE") }
-    let r = AXUIElementSetAttributeValue(el, kAXValueAttribute as CFString, args[3] as CFString)
+    let value = args[3]
+    let role = text(attribute(el, kAXRoleAttribute)) ?? ""
+    var actions: CFArray?
+    AXUIElementCopyActionNames(el, &actions)
+    let names = (actions as? [String]) ?? []
+    // An adjustable control (a slider or stepper drawn by SwiftUI): step with AXIncrement / AXDecrement until its value reads the number.
+    if let goal = Double(value), names.contains(kAXIncrementAction as String), role != "AXTextField", role != "AXTextArea" {
+        func current() -> Double? {
+            guard let raw = text(attribute(el, kAXValueAttribute)) else { return nil }
+            let number = raw.prefix { $0.isNumber || $0 == "." || $0 == "-" }
+            return Double(number)
+        }
+        for _ in 0..<200 {
+            guard let now = current() else { fail("set \(args[2]): its value is not a number", code: 4) }
+            if abs(now - goal) < 0.0001 { emit(["ok": true]) }
+            let action = now < goal ? kAXIncrementAction : kAXDecrementAction
+            if AXUIElementPerformAction(el, action as CFString) != .success { fail("set \(args[2]): \(action) failed", code: 4) }
+            usleep(30_000)
+            if let after = current(), abs(after - now) < 0.0001 { fail("set \(args[2]): the value stays at \(now)", code: 4) }
+        }
+        fail("set \(args[2]): did not reach \(value)", code: 4)
+    }
+    // A text field: focus it, select its text and replace the selection, which goes through the text system (and so reaches a
+    // SwiftUI binding); a plain AXValue write changes the cell but not the binding. Fall back to AXValue for anything else.
+    if role == "AXTextField" || role == "AXTextArea" || role == "AXComboBox" {
+        AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        usleep(50_000)
+        let length = (text(attribute(el, kAXValueAttribute)) ?? "").utf16.count
+        var range = CFRange(location: 0, length: length)
+        if let all = AXValueCreate(.cfRange, &range),
+           AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, all) == .success,
+           AXUIElementSetAttributeValue(el, kAXSelectedTextAttribute as CFString, value as CFString) == .success {
+            usleep(50_000)
+            if text(attribute(el, kAXValueAttribute)) == value { emit(["ok": true, "via": "selected-text"]) }
+        }
+    }
+    let r = AXUIElementSetAttributeValue(el, kAXValueAttribute as CFString, value as CFString)
     if r != .success { fail("set value on \(args[2]) failed: \(r.rawValue)", code: 4) }
     emit(["ok": true])
 case "get":

@@ -67,8 +67,10 @@ public struct NotInstalledScreen: View {
     }
 }
 
-enum Pasteboard {
-    @MainActor static func copy(_ text: String) -> Bool {
+/// Puts text on the general pasteboard (views that copy without going through a client, such as a `CopyButton`).
+public enum Pasteboard {
+    @discardableResult
+    @MainActor public static func copy(_ text: String) -> Bool {
         let pb = NSPasteboard.general
         pb.clearContents()
         return pb.setString(text, forType: .string)

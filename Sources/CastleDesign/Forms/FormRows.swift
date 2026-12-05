@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // Form rows for sheets and settings pages (copied in shape from Castle's `NewFormRow` and `FormKit`): a term at the left with an optional help line under it, the control at the right.
 // Every row takes an `id` ("<page>-<control>") for UI automation; parts of a row add a suffix (`-minus`, `-plus`, `-field`). All controls are drawn here, so they look the same in an offscreen render.
@@ -224,5 +225,37 @@ public struct PathPickerRow: View {
             }
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier(id)
+    }
+}
+
+extension PathPickerRow {
+    /// What Choose… may pick.
+    public enum Pick: Sendable { case folder, file }
+
+    /// The row with its own picker: Choose… opens the system's open panel and hands the chosen path to `picked`.
+    public static func picking(_ term: String, path: String, placeholder: String = "Not chosen", help: String? = nil, divider: Bool = true,
+                               pick: Pick = .folder, id: String, picked: @escaping (String) -> Void) -> some View {
+        PathPickerHost(pick: pick, picked: picked) { open in
+            PathPickerRow(term, path: path, placeholder: placeholder, help: help, divider: divider, id: id, choose: open)
+        }
+    }
+}
+
+/// Holds the open panel of a picking `PathPickerRow` (SwiftUI's file importer).
+struct PathPickerHost<Row: View>: View {
+    let pick: PathPickerRow.Pick
+    let picked: (String) -> Void
+    let row: (@escaping () -> Void) -> Row
+    @State private var presented = false
+
+    init(pick: PathPickerRow.Pick, picked: @escaping (String) -> Void, @ViewBuilder row: @escaping (@escaping () -> Void) -> Row) {
+        self.pick = pick; self.picked = picked; self.row = row
+    }
+
+    var body: some View {
+        row { presented = true }
+            .fileImporter(isPresented: $presented, allowedContentTypes: pick == .folder ? [.folder] : [.item]) { result in
+                if case let .success(url) = result { picked(url.path(percentEncoded: false)) }
+            }
     }
 }

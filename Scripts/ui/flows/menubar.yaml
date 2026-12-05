@@ -1,7 +1,7 @@
 # The menu bar launcher page (a drawn copy of the menu) on the fake world: press through the main actions.
 name: menubar
 scenario: busy-20
-pending: the menu bar page (page-menu-bar) is mounted only when the app root shows MenuBarView; delete this line when the coordinator wires it (the real menu is the system's and has no accessibility tree in the window)
+app_args: ["--menu-bar-panel"]
 steps:
   - expect: menubar-icon
   - expect: menubar-machine-default

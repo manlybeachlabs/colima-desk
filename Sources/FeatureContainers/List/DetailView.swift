@@ -14,8 +14,8 @@ struct DetailView: View {
             head
                 .padding(.horizontal, CastleSpace.l).padding(.top, CastleSpace.l).padding(.bottom, CastleSpace.m)
             let tabs = store.tabs
-            ContainersTabBar(titles: tabs.map(\.title), ids: tabs.map { "containers-tab-\($0.rawValue)" },
-                             selection: tabs.firstIndex(of: store.tab) ?? 0) { store.send(.tabSelected(tabs[$0])) }
+            CastleTabBar(tabs.map { .init($0.title, id: "containers-tab-\($0.rawValue)") },
+                         selection: tabs.firstIndex(of: store.tab) ?? 0) { store.send(.tabSelected(tabs[$0])) }
                 .fixedSize()
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, CastleSpace.s)

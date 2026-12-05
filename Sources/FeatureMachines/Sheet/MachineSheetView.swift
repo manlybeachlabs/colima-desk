@@ -171,12 +171,5 @@ public struct MachineSheetView: View {
         }
     }
 
-    private func copy(_ text: String) -> Bool {
-        #if canImport(AppKit)
-        NSPasteboard.general.clearContents()
-        return NSPasteboard.general.setString(text, forType: .string)
-        #else
-        return false
-        #endif
-    }
+    private func copy(_ text: String) -> Bool { Pasteboard.copy(text) }
 }

@@ -161,7 +161,9 @@ public struct CastleTabBar: View {
     public struct Tab: Equatable, Sendable {
         public var title: String
         public var symbol: String?
-        public init(_ title: String, symbol: String? = nil) { self.title = title; self.symbol = symbol }
+        /// The tab's accessibility id (a smoke flow presses it); nil for none.
+        public var id: String?
+        public init(_ title: String, symbol: String? = nil, id: String? = nil) { self.title = title; self.symbol = symbol; self.id = id }
     }
     let tabs: [Tab]
     let selection: Int
@@ -192,6 +194,7 @@ public struct CastleTabBar: View {
                 .buttonStyle(.plain).focusEffectDisabled()
                 .onHover { hover = $0 ? index : (hover == index ? nil : hover) }
                 .accessibilityLabel(tabs[index].title).accessibilityAddTraits(chosen ? .isSelected : [])
+                .accessibilityIdentifier(tabs[index].id ?? "")
             }
         }
         .padding(2)

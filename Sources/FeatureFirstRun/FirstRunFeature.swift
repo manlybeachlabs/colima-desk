@@ -34,7 +34,7 @@ public struct FirstRunFeature: Sendable {
             switch step {
             case .colima: colimaPath != nil || settings.colimaPath != nil
             case .machine: !machines.isEmpty
-            case .docker: contexts.first(where: \.isCurrent).flatMap { FirstRunContextNaming.machine(of: $0.name) } != nil
+            case .docker: contexts.first(where: \.isCurrent).flatMap { DockerContextNaming.machine(of: $0.name) } != nil
             }
         }
 
@@ -111,7 +111,7 @@ public struct FirstRunFeature: Sendable {
                 return .run { _ in navigator.open(NavigationRequest(page: .machines, selection: Self.newMachineSelection)) }
             case .switchToColima:
                 guard let machine = state.contextMachine else { return .none }
-                let name = FirstRunContextNaming.contextName(of: machine)
+                let name = DockerContextNaming.contextName(of: machine)
                 return .run { send in
                     do {
                         try await contextClient.useDocker(name)
@@ -166,13 +166,3 @@ public struct FirstRunFeature: Sendable {
     }
 }
 
-/// The Docker context a Colima machine owns is called `colima` (machine `default`) or `colima-<machine>`.
-/// (A twin of Settings' helper: feature targets do not depend on each other.)
-public enum FirstRunContextNaming {
-    public static func machine(of contextName: String) -> String? {
-        if contextName == "colima" { return "default" }
-        if contextName.hasPrefix("colima-") { return String(contextName.dropFirst("colima-".count)) }
-        return nil
-    }
-    public static func contextName(of machine: String) -> String { machine == "default" ? "colima" : "colima-\(machine)" }
-}

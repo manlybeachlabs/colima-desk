@@ -258,16 +258,6 @@ public struct SettingsFeature: Sendable {
     }
 }
 
-/// The Docker context a Colima machine owns is called `colima` (machine `default`) or `colima-<machine>`.
-public enum DockerContextNaming {
-    public static func machine(of contextName: String) -> String? {
-        if contextName == "colima" { return "default" }
-        if contextName.hasPrefix("colima-") { return String(contextName.dropFirst("colima-".count)) }
-        return nil
-    }
-    public static func contextName(of machine: String) -> String { machine == "default" ? "colima" : "colima-\(machine)" }
-}
-
 /// The parts the About pane lists under Licences (the full texts are in THIRD-PARTY-NOTICES).
 public enum SettingsLicences {
     public static let rows: [LicensesRow] = [

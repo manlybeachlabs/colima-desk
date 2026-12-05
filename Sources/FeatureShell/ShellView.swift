@@ -11,10 +11,10 @@ public enum ShellWindow {
     public static let minContentHeight: CGFloat = 628
     /// The title band of the window (where the toolbar sits); an offscreen render draws it itself.
     public static let titleBand: CGFloat = 52
-    /// The sidebar's width.
-    public static let sidebarMin: CGFloat = 200
-    public static let sidebarIdeal: CGFloat = 220
-    public static let sidebarMax: CGFloat = 280
+    /// The sidebar's width: 168, fixed (the reference app's sidebar does not resize).
+    public static let sidebarMin: CGFloat = 168
+    public static let sidebarIdeal: CGFloat = 168
+    public static let sidebarMax: CGFloat = 168
     /// The width of the machine picker's list.
     public static let pickerWidth: CGFloat = 300
     public static let pickerMaxListHeight: CGFloat = 360

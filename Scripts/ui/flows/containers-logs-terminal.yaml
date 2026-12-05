@@ -1,6 +1,5 @@
 # Opens a running container's Logs and Terminal tabs on the fake world and presses the main actions.
 name: containers-logs-terminal
-pending: needs the container detail tab bar of job a-ctr-list (ids containers-row-<name>, containers-tab-logs, containers-tab-terminal); delete this line when it is merged and the ids are checked
 scenario: busy-20
 steps:
   - press: sidebar-containers

@@ -213,7 +213,10 @@ public struct ContainersFeature: Sendable {
 
             case .menuCommand(let id):
                 switch id {
-                case ContainersCommands.find: return .send(.findTapped)
+                case ContainersCommands.find:
+                    // On the Logs tab, Find searches the log (the Logs tab's own Find shares the key).
+                    if state.detail?.tab == .logs, state.detail?.logs != nil { return .send(.detail(.logs(.focusSearch))) }
+                    return .send(.findTapped)
                 case ContainersCommands.refresh: return .send(.refresh)
                 case ContainersCommands.delete: return .send(.deleteSelectedTapped)
                 case ContainersCommands.start, ContainersCommands.stop, ContainersCommands.restart:
@@ -223,7 +226,18 @@ public struct ContainersFeature: Sendable {
                     case .group(let name): return .send(.groupAction(name, action))
                     case nil: return .none
                     }
-                default: return .none
+                default:
+                    // The Logs tab's menu items (LogsCommands) act on the open Logs tab.
+                    guard state.detail?.tab == .logs, state.detail?.logs != nil else { return .none }
+                    let logs: LogsFeature.Action? = switch id {
+                    case "logs-find": .focusSearch
+                    case "logs-next": .nextMatch
+                    case "logs-previous": .previousMatch
+                    case "logs-save": .savePressed
+                    case "logs-clear": .clearPressed
+                    default: nil
+                    }
+                    return logs.map { .send(.detail(.logs($0))) } ?? .none
                 }
 
             case .detail(.info(.delegate(.selectContainer(let id)))):

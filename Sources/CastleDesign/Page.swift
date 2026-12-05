@@ -76,7 +76,7 @@ public struct ToastOverlay: ViewModifier {
             if let text {
                 Text(text).font(.castle(.body)).foregroundStyle(p.text).padding(.horizontal, CastleSpace.l).padding(.vertical, CastleSpace.s)
                     .background(Capsule().fill(p.card)).overlay(Capsule().strokeBorder(p.sep)).padding(.bottom, CastleSpace.xl)
-                    .accessibilityAddTraits(.updatesFrequently).transition(.opacity)
+                    .accessibilityAddTraits(.updatesFrequently).accessibilityIdentifier("toast").transition(.opacity)
             }
         }.animation(.easeOut(duration: 0.15), value: text)
     }

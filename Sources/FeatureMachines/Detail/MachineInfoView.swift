@@ -3,16 +3,6 @@ import CastleDesign
 import DeskKit
 import SwiftUI
 
-/// Copies text to the general pasteboard (CastleDesign keeps its own helper internal). // DS-REQUEST: public Pasteboard.copy
-@MainActor
-enum MachinePasteboard {
-    static func copy(_ text: String) -> Bool {
-        let board = NSPasteboard.general
-        board.clearContents()
-        return board.setString(text, forType: .string)
-    }
-}
-
 /// The values of the Info tab as (label, value, copy text) rows, in the order the view shows them.
 public enum MachineInfoRows {
     public struct Row: Equatable, Sendable, Identifiable {
@@ -106,7 +96,7 @@ struct MachineInfoView: View {
                             .lineLimit(3).truncationMode(.middle)
                             .accessibilityIdentifier("machines-info-\(row.id)")
                         if row.copyable {
-                            CopyButton("Copy \(row.label)", symbol: "doc.on.doc", iconOnly: true, id: "machines-copy-\(row.id)", size: .icon) { MachinePasteboard.copy(row.value) }
+                            CopyButton("Copy \(row.label)", symbol: "doc.on.doc", iconOnly: true, id: "machines-copy-\(row.id)", size: .icon) { Pasteboard.copy(row.value) }
                         }
                     }
                 }

@@ -1,0 +1,128 @@
+import AppKit
+import CastleDesign
+import ComposableArchitecture
+import DeskKit
+import FeatureCommands
+import FeatureContainers
+import FeatureFirstRun
+import FeatureImages
+import FeatureKubernetes
+import FeatureMachines
+import FeatureMenuBar
+import FeatureMonitor
+import FeatureNetworks
+import FeatureSettings
+import FeatureShell
+import FeatureVolumes
+import SwiftUI
+
+/// The main window: the first-run screen until it is done, then the shell with the page of the chosen sidebar row.
+struct RootView: View {
+    @Bindable var store: StoreOf<RootFeature>
+    let options: LaunchOptions
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Group {
+            if options.menuBarPanel {
+                MenuBarPanel(store: store.scope(state: \.menuBar, action: \.menuBar))
+                    .frame(minWidth: 420, minHeight: 520)
+            } else if store.showsFirstRun {
+                FirstRunView(store: store.scope(state: \.firstRun, action: \.firstRun))
+                    .frame(minWidth: ShellWindow.minContentWidth, minHeight: ShellWindow.minContentHeight)
+            } else {
+                ShellView(store: store.scope(state: \.shell, action: \.shell)) { item in page(item) }
+            }
+        }
+        .preferredColorScheme(RootAppearance.colorScheme(store.appSettings?.appearance))
+        .onAppear {
+            store.send(.onAppear)
+            store.send(.windowAppeared)
+        }
+        .onDisappear { store.send(.windowDisappeared) }
+        .onChange(of: store.openWindowRequests) { RootWindows.front(openWindow) }
+        .onChange(of: store.terminateRequested) { _, quit in if quit { NSApplication.shared.terminate(nil) } }
+    }
+
+    @ViewBuilder
+    private func page(_ item: SidebarItem) -> some View {
+        switch item.page {
+        case .containers: ContainersView(store: store.scope(state: \.containers, action: \.containers))
+        case .machines: MachinesView(store: store.scope(state: \.machines, action: \.machines))
+        case .images: ImagesView(store: store.scope(state: \.images, action: \.images))
+        case .volumes: VolumesView(store: store.scope(state: \.volumes, action: \.volumes))
+        case .networks: NetworksView(store: store.scope(state: \.networks, action: \.networks))
+        case .kubernetes: KubernetesView(store: store.scope(state: \.kubernetes, action: \.kubernetes))
+        case .monitor: MonitorView(store: store.scope(state: \.monitor, action: \.monitor))
+        case .commands: CommandsView(store: store.scope(state: \.commands, action: \.commands))
+        case .settings: SettingsView(store: store.scope(state: \.settings, action: \.settings))
+        }
+    }
+}
+
+/// The menu bar item's label: the status icon. It stays alive while the app runs, so it also answers the menu's window and quit requests
+/// when no window is open.
+struct RootMenuBarLabel: View {
+    @Bindable var store: StoreOf<RootFeature>
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        MenuBarLabel(store: store.scope(state: \.menuBar, action: \.menuBar))
+            .onChange(of: store.openWindowRequests) { RootWindows.front(openWindow) }
+            .onChange(of: store.terminateRequested) { _, quit in if quit { NSApplication.shared.terminate(nil) } }
+    }
+}
+
+enum RootAppearance {
+    static func colorScheme(_ appearance: DeskSettings.Appearance?) -> ColorScheme? {
+        switch appearance {
+        case .light?: .light
+        case .dark?: .dark
+        case .system?, nil: nil
+        }
+    }
+}
+
+@MainActor
+enum RootWindows {
+    /// Fronts the main window when it exists, else opens it; then brings the app forward.
+    static func front(_ openWindow: OpenWindowAction) {
+        if let window = NSApplication.shared.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }), window.isVisible {
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            openWindow(id: "main")
+        }
+        NSApplication.shared.activate()
+    }
+}
+
+// MARK: - App
+
+@main
+struct ColimaDeskApp: App {
+    static let options = LaunchOptions.parse(Array(CommandLine.arguments.dropFirst()))
+    static let clients = RootClients.make(options)
+
+    @State private var store = Store(initialState: RootFeature.State(firstRunMode: ColimaDeskApp.options.firstRunMode)) {
+        RootFeature()
+    } withDependencies: {
+        ColimaDeskApp.clients.install(into: &$0)
+    }
+
+    var body: some Scene {
+        Window("Colima Desk", id: "main") {
+            RootView(store: store, options: ColimaDeskApp.options)
+        }
+        .defaultSize(width: 1280, height: 800)
+        .commands {
+            ShellMenuCommands(store: store.scope(state: \.shell, action: \.shell))
+            RootMenuCommands(store: store)
+        }
+        MenuBarExtra(isInserted: Binding(get: { store.appSettings?.showMenuBarIcon ?? true }, set: { _ in })) {
+            MenuBarContent(store: store.scope(state: \.menuBar, action: \.menuBar))
+                .onAppear { store.send(.menuBar(.onAppear)) }
+        } label: {
+            RootMenuBarLabel(store: store)
+        }
+    }
+}

@@ -8,7 +8,8 @@ steps:
   - expect: machines-sheet
   - expect: machines-sheet-name
   - set: {id: machines-sheet-name-field, value: work-2}
-  - press: machines-sheet-cpus-plus
+  - set: {id: machines-sheet-cpus-slider, value: 3}
+  - expect_value: {id: machines-sheet-cpus-value, value: "3"}
   - press: machines-sheet-kubernetes
   - expect: machines-sheet-kubernetes-version
   - press: machines-sheet-kubernetes

@@ -1,7 +1,6 @@
 # The main window (SHL-T1, docs/spec-shell.md): every sidebar row shows its page, the machine picker switches the machine,
 # Manage Machines, a View menu item, and the hide-sidebar toggle.
 name: shell
-pending: the app root does not use ShellView yet; delete this line when Sources/ColimaDesk/Root.swift shows ShellView (coordinator)
 scenario: busy-20
 app_args: ["--fake-delay", "0"]
 steps:

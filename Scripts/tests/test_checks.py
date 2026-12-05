@@ -60,3 +60,25 @@ class LayeringTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CaseNameTests(unittest.TestCase):
+    def tree(self, tests):
+        root = pathlib.Path(tempfile.mkdtemp())
+        (root / "docs").mkdir()
+        (root / "docs/test-cases-boats.md").write_text("Folders: FeatureBoatsTests\n| CASE-BOAT-1 | boats-S01 | x |\n| boats-S02 | y |\n| boats-sheet-S20 | z |\n")
+        (root / "Tests/FeatureBoatsTests").mkdir(parents=True)
+        (root / "Tests/FeatureBoatsTests/T.swift").write_text(tests)
+        return root
+
+    def test_accepted_forms_pass(self):
+        root = self.tree("@Test func CASE_BOAT_1_a() {}\n@Test\nfunc S02_b() async {}\n@Test @MainActor func boats_sheet_S20_c() {}\nfunc testCASE_BOAT_1_d() {}\n")
+        r = run(SCRIPTS / "check-case-test-names.py", "--root", root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("4 tests", r.stdout)
+
+    def test_planted_names_fail(self):
+        root = self.tree("@Test func S09_unknown() {}\n@Test func boats_sheet_S99_x() {}\n@Test func CASE_BOAT_7_x() {}\n@Test func plainName() {}\n")
+        r = run(SCRIPTS / "check-case-test-names.py", "--root", root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAILED (4)", r.stdout)

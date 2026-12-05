@@ -1,6 +1,5 @@
 # The Containers page on the fake world: fold a group, search, select, tabs, stop and start, delete with confirm, group Info.
 name: containers-list
-pending: the shell must pick the selected machine (default) on launch (SHL-T1); until then the page shows "No machine". The flow passed all 32 steps with the machine set (2026-12-05); delete this line when the shell lands
 scenario: busy-20
 steps:
   - press: sidebar-containers

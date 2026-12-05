@@ -33,7 +33,7 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     VolumesFeature.State(status: .loaded, volumes: list, selection: selection, dialog: dialog)
 }
 
-@MainActor @Test func volumesS01_loadsList() async {
+@MainActor @Test func volumes_S01_loadsList() async {
     let s = store(VolumesFeature.State(), listing([scratch, db]))
     await s.send(.onAppear) { $0.status = .loading }
     await s.receive(\.loaded) { $0.status = .loaded; $0.volumes = [db, scratch].sorted(by: VolumesFeature.State.byName).reduce(into: []) { $0.append($1) } }
@@ -41,20 +41,20 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     await s.finish()
 }
 
-@Test func volumesS02_sizeWords() {
+@Test func volumes_S02_sizeWords() {
     #expect(VolumesFeature.State(status: .loaded, volumes: [scratch]).subtitle == "1 volume · 4 MB")
     #expect(VolumesFeature.State(status: .loading).subtitle == "Loading")
     #expect(VolumesFeature.State(status: .loaded).subtitle == "No volumes")
 }
 
-@Test func volumesS02_rowsSortedWithUsage() {
+@Test func volumes_S02_rowsSortedWithUsage() {
     let state = VolumesFeature.State(status: .loaded, volumes: [scratch, db, cache])
     #expect(state.volumes.map(\.name) == ["cache", "scratch", "shop_db-data"])
     #expect(state.unused.map(\.name) == ["cache", "scratch"])
     #expect(state.unusedBytes == 5_000_000)
 }
 
-@Test func volumesS03_searchFilters() {
+@Test func volumes_S03_searchFilters() {
     var state = VolumesFeature.State(status: .loaded, volumes: [scratch, db, cache])
     _ = VolumesFeature().reduce(into: &state, action: .queryChanged("SHOP"))
     #expect(state.visible.map(\.name) == ["shop_db-data"])
@@ -64,7 +64,7 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     #expect(state.visible.count == 3)
 }
 
-@MainActor @Test func volumesS04_emptyState() async {
+@MainActor @Test func volumes_S04_emptyState() async {
     let s = store(VolumesFeature.State(), listing([]))
     await s.send(.onAppear)
     await s.receive(\.loaded) { $0.status = .loaded }
@@ -73,7 +73,7 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     await s.finish()
 }
 
-@MainActor @Test func volumesS05_errorAndRetry() async {
+@MainActor @Test func volumes_S05_errorAndRetry() async {
     var client = VolumesClient()
     client.list = { _ in throw boom }
     let s = store(VolumesFeature.State(), client)
@@ -87,18 +87,18 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     await s.finish()
 }
 
-@MainActor @Test func volumesS06_selectShowsDetails() async {
+@MainActor @Test func volumes_S06_selectShowsDetails() async {
     let s = store(loaded([scratch, db]))
     await s.send(.rowTapped("shop_db-data")) { $0.selection = "shop_db-data" }
     #expect(s.state.selected?.usedBy == ["shop-db-1"])
 }
 
-@MainActor @Test func volumesS07_closeClearsSelection() async {
+@MainActor @Test func volumes_S07_closeClearsSelection() async {
     let s = store(loaded([db], selection: "shop_db-data"))
     await s.send(.closeDetailTapped) { $0.selection = nil }
 }
 
-@MainActor @Test func volumesS08_sheetOpens() async {
+@MainActor @Test func volumes_S08_sheetOpens() async {
     let s = store(loaded([scratch]))
     await s.send(.newVolumeTapped)
     #expect(s.state.create?.name == "")
@@ -109,7 +109,7 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     #expect(s.state.create == nil)
 }
 
-@Test func volumesS09_nameValidation() {
+@Test func volumes_S09_nameValidation() {
     let existing: Set<String> = ["scratch"]
     #expect(NewVolumeFeature.problem(for: "", existing: existing) == nil)
     #expect(NewVolumeFeature.problem(for: "a", existing: existing) == "Use at least two characters")
@@ -121,7 +121,7 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     #expect(!NewVolumeFeature.State(machine: "m", name: "a b").canCreate)
 }
 
-@MainActor @Test func volumesS10_createAddsAndSelects() async {
+@MainActor @Test func volumes_S10_createAddsAndSelects() async {
     var client = VolumesClient()
     client.create = { _, name in Volume(name: name, created: epoch, sizeBytes: 0) }
     let s = store(loaded([scratch]), client)
@@ -137,13 +137,13 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     #expect(s.state.toast == nil)
 }
 
-@MainActor @Test func volumesS10_toastClears() async {
+@MainActor @Test func volumes_S10_toastClears() async {
     let s = store(loaded([db]))
     await s.send(.copyMountpointTapped) { $0.toast = "Mountpoint copied" }
     await s.receive(\.toastCleared) { $0.toast = nil }
 }
 
-@MainActor @Test func volumesS11_createFailureKeepsSheet() async {
+@MainActor @Test func volumes_S11_createFailureKeepsSheet() async {
     var client = VolumesClient()
     client.create = { _, _ in throw boom }
     let s = store(loaded([]), client)
@@ -157,7 +157,7 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     #expect(s.state.create?.isCreating == false)
 }
 
-@MainActor @Test func volumesS12_deleteUnused() async {
+@MainActor @Test func volumes_S12_deleteUnused() async {
     var client = VolumesClient()
     client.remove = { _, name, force in #expect(name == "scratch"); #expect(!force) }
     let s = store(loaded([scratch, db], selection: "scratch"), client)
@@ -169,7 +169,7 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     await s.receive(\.toastCleared)
 }
 
-@MainActor @Test func volumesS12_deleteFailureShowsReason() async {
+@MainActor @Test func volumes_S12_deleteFailureShowsReason() async {
     var client = VolumesClient()
     client.remove = { _, _, _ in throw boom }
     let s = store(loaded([scratch], dialog: .confirmDelete("scratch")), client)
@@ -179,20 +179,20 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     await s.receive(\.toastCleared)
 }
 
-@MainActor @Test func volumesS13_cancelDelete() async {
+@MainActor @Test func volumes_S13_cancelDelete() async {
     let s = store(loaded([scratch], dialog: .confirmDelete("scratch")))
     await s.send(.dialogDismissed) { $0.dialog = nil }
     #expect(s.state.volumes.count == 1)
 }
 
-@MainActor @Test func volumesS14_deleteInUseBlocked() async {
+@MainActor @Test func volumes_S14_deleteInUseBlocked() async {
     let s = store(loaded([db]))
     await s.send(.deleteTapped("shop_db-data")) { $0.dialog = .blocked("shop_db-data", users: ["shop-db-1"]) }
     await s.send(.confirmDeleteTapped)   // no client call: testValue would fail the test
     #expect(s.state.volumes.count == 1)
 }
 
-@MainActor @Test func volumesS15_pruneFreesSpace() async {
+@MainActor @Test func volumes_S15_pruneFreesSpace() async {
     var client = VolumesClient()
     client.prune = { _ in PruneResult(deleted: ["scratch"], reclaimedBytes: 4_000_000) }
     let s = store(loaded([scratch, db], selection: "scratch"), client)
@@ -204,7 +204,7 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     await s.receive(\.toastCleared)
 }
 
-@MainActor @Test func volumesS15_pruneFailureShowsReason() async {
+@MainActor @Test func volumes_S15_pruneFailureShowsReason() async {
     var client = VolumesClient()
     client.prune = { _ in throw boom }
     let s = store(loaded([scratch], dialog: .confirmPrune(count: 1, bytes: 1)), client)
@@ -214,20 +214,20 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     await s.receive(\.toastCleared)
 }
 
-@MainActor @Test func volumesS16_nothingToPrune() async {
+@MainActor @Test func volumes_S16_nothingToPrune() async {
     let s = store(loaded([db]))
     await s.send(.pruneTapped)
     #expect(s.state.dialog == nil)
 }
 
-@MainActor @Test func volumesS17_copyMountpoint() async {
+@MainActor @Test func volumes_S17_copyMountpoint() async {
     let s = store(loaded([db], selection: "shop_db-data"))
     await s.send(.copyMountpointTapped) { $0.toast = "Mountpoint copied" }
     #expect(s.state.selected?.mountpoint == "/var/lib/docker/volumes/shop_db-data/_data")
     await s.receive(\.toastCleared)
 }
 
-@MainActor @Test func volumesS18_showContainer() async {
+@MainActor @Test func volumes_S18_showContainer() async {
     let opened = LockIsolated<[NavigationRequest]>([])
     var containers = ContainersClient()
     containers.list = { _ in [] }
@@ -237,7 +237,7 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     #expect(opened.value == [NavigationRequest(page: .containers, selection: "shop-db-1")])
 }
 
-@MainActor @Test func volumesS19_machineSwitchReloads() async {
+@MainActor @Test func volumes_S19_machineSwitchReloads() async {
     let asked = LockIsolated<[String]>([])
     var client = VolumesClient()
     client.list = { m in asked.withValue { $0.append(m) }; return [cache] }

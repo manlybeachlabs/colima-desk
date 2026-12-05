@@ -53,14 +53,13 @@ public struct SettingsView: View {
     private var loaded: some View {
         VStack(alignment: .leading, spacing: 0) {
             PageTitleRow("Settings", subtitle: store.pane.title)
-            CastleTabBar(SettingsFeature.State.Pane.allCases.map { .init($0.title, symbol: $0.symbol) },
+            CastleTabBar(SettingsFeature.State.Pane.allCases.map { .init($0.title, symbol: $0.symbol, id: "settings-show-\($0.rawValue)") },
                          selection: SettingsFeature.State.Pane.allCases.firstIndex(of: store.pane) ?? 0) { index in
                 store.send(.selectPane(SettingsFeature.State.Pane.allCases[index]))
             }
             .padding(.horizontal, CastleSpace.pageMargin).padding(.bottom, CastleSpace.m)
-            .accessibilityIdentifier("settings-tabs")
+            .accessibilityElement(children: .contain).accessibilityIdentifier("settings-tabs")
             CastleScroll { pane }
-            paneShortcuts
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -77,20 +76,6 @@ public struct SettingsView: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .padding(.horizontal, CastleSpace.pageMargin).padding(.bottom, CastleSpace.xl)
         .accessibilityElement(children: .contain).accessibilityIdentifier("settings-pane-\(store.pane.rawValue)")
-    }
-
-    /// Command-1 to Command-4 switch the pane; the buttons draw nothing.
-    private var paneShortcuts: some View {
-        HStack {
-            ForEach(Array(SettingsFeature.State.Pane.allCases.enumerated()), id: \.element) { index, pane in
-                Button(pane.title) { store.send(.selectPane(pane)) }
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
-                    .accessibilityLabel("Show \(pane.title) pane")
-                    .accessibilityIdentifier("settings-show-\(pane.rawValue)")
-            }
-        }
-        // DS-REQUEST: CastleTabBar with an id per tab; until then these invisible buttons give the shortcuts and the ids to press.
-        .buttonStyle(.plain).font(.system(size: 1)).opacity(0.01).frame(width: 6, height: 6).clipped()
     }
 }
 

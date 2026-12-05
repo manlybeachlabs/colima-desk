@@ -1,5 +1,6 @@
 import AppKit
 import DeskKit
+import CastleDesign
 import SwiftUI
 
 // Renders registered snapshot surfaces offscreen to PNG (cut down from Castle's CastleUIRender):
@@ -65,6 +66,7 @@ func render(arguments: [String]) -> Int32 {
                 let folder = output.appendingPathComponent(surface.id, isDirectory: true)
                 try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let view = surface.make()
+                    .environment(\.isStaticRender, true)
                     .environment(\.colorScheme, scheme)
                     .frame(width: width, height: height)
                     .background(scheme == .dark ? Color(white: 0.11) : Color(white: 0.96))

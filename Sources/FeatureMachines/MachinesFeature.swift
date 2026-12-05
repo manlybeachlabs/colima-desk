@@ -231,9 +231,7 @@ public struct MachinesFeature: Sendable {
 
     /// Colima names its Docker context `colima` for the default machine and `colima-<name>` for the others.
     static func machineName(forContext context: String, in list: [Machine]) -> String? {
-        if context == "colima" { return list.contains { $0.name == "default" } ? "default" : nil }
-        guard context.hasPrefix("colima-") else { return nil }
-        let name = String(context.dropFirst("colima-".count))
+        guard let name = DockerContextNaming.machine(of: context) else { return nil }
         return list.contains { $0.name == name } ? name : nil
     }
 

@@ -36,7 +36,7 @@ public enum CommandBuilder {
     public static func profileFlag(_ name: String) -> String { name == "default" ? "" : " --profile \(quote(name))" }
 
     /// `colima` for the default machine, `colima-<name>` for the others (Docker context and kube context alike).
-    public static func contextName(_ name: String) -> String { name == "default" ? "colima" : "colima-\(name)" }
+    public static func contextName(_ name: String) -> String { DockerContextNaming.contextName(of: name) }
 
     public static func dockerSocket(_ machine: Machine) -> String {
         machine.dockerSocket ?? "$HOME/.colima/\(machine.name)/docker.sock"
