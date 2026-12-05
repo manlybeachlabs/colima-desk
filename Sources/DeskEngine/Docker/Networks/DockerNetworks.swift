@@ -14,7 +14,11 @@ public struct DockerNetworks: Sendable {
         var result: [Network] = []
         for item in list {
             // The list leaves out the attached containers on some engines; the inspect answer always has them.
-            result.append(try await inspect(item.id))
+            do {
+                result.append(try await inspect(item.id))
+            } catch let error as DeskError where error.code == .networkNotFound {
+                continue // removed between the list and the inspect
+            }
         }
         return result.sorted { $0.name < $1.name }
     }
@@ -36,7 +40,12 @@ public struct DockerNetworks: Sendable {
         if target.isBuiltIn {
             throw DeskError(.invalidInput, "\"\(target.name)\" comes with Docker and cannot be removed")
         }
-        _ = try await engine.send("DELETE", "/networks/\(DockerEngine.escape(target.id))", allowed: [204])
+        do {
+            _ = try await engine.send("DELETE", "/networks/\(DockerEngine.escape(target.id))", allowed: [204])
+        } catch let error as DeskError where error.message.contains("active endpoints") {
+            // The engine answers 403 for a network with containers attached; in product words that is "in use".
+            throw DeskError(.inUse, error.message, recovery: "Stop or disconnect the containers on this network first")
+        }
     }
 
     public func pruneNetworks() async throws -> PruneResult {

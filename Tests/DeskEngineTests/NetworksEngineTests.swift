@@ -56,7 +56,7 @@ import Testing
     @Test func S13_inUse() async throws {
         let engine = script(extra: ["DELETE /networks/c2c2c2c2c2c2": .init(status: 403, body: #"{"message":"error while removing network: network shop_default has active endpoints"}"#)])
         let error = await #expect(throws: DeskError.self) { try await DockerNetworks(engine: engine.engine).removeNetwork("shop_default") }
-        #expect(error != nil)
+        #expect(error?.code == .inUse)
     }
 
     @Test func S14_prune() async throws {
