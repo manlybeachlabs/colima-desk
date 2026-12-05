@@ -1,4 +1,202 @@
 import DeskKit
+import Foundation
 
-/// Placeholder: archive API for the Files tab (job ENG-T4a).
-public enum DockerArchive {}
+/// Files inside a container through `GET /containers/{id}/archive?path=…` (the engine answers with a tar stream).
+///
+/// A folder comes back as a tar of the folder and everything below it, depth first. The listing keeps only the direct children and
+/// never holds content: the tar is read as it arrives and the connection is closed once enough has been seen
+/// (`maxScannedEntries`), so a huge tree costs time, not memory. A file comes back as a tar of one entry; its bytes are kept up to the limit
+/// and the connection is closed after that.
+public enum DockerArchive {
+    /// Upper bound on entries looked at for one listing.
+    public static let maxScannedEntries = 100_000
+    static let maxLinkHops = 8
+
+    // MARK: List
+
+    public static func list(_ id: String, path rawPath: String, over transport: any DockerRequesting) async throws -> [FileEntry] {
+        let path = normalize(rawPath)
+        let response = try await transport.request(method: "GET", path: "/containers/\(id)/archive", query: ["path": path])
+        guard response.status == 200 else { throw await DockerErrors.error(status: response.status, body: response.body, subject: .path(path, in: id)) }
+
+        var reader = TarReader()
+        var root: String?
+        var rootKind: TarEntry.Kind?
+        var result: [FileEntry] = []
+        var current: TarEntry?
+        var scanned = 0
+        outer: for try await piece in response.body {
+            for event in reader.feed(piece) {
+                switch event {
+                case .entry(let entry):
+                    scanned += 1
+                    current = entry
+                    if root == nil {
+                        root = trim(entry.name)
+                        rootKind = entry.kind
+                        continue
+                    }
+                    if rootKind != .directory { continue }
+                    guard let relative = relativeName(entry.name, root: root ?? ""), !relative.isEmpty, !relative.contains("/") else { continue }
+                    result.append(fileEntry(entry, name: relative, parent: path))
+                case .data, .endEntry:
+                    break
+                }
+            }
+            if scanned >= maxScannedEntries || reader.isFinished { break outer }
+        }
+        _ = current
+        guard let rootKind else { throw DeskError(.invalidInput, "\(path) was not found in the container", recovery: "Check the path") }
+        if rootKind != .directory {
+            // A single file: show it as its own entry, like `ls file`.
+            let name = trim(root ?? "").split(separator: "/").last.map(String.init) ?? path
+            return [FileEntry(path: path, name: name, kind: .file, size: 0, mode: "-rw-r--r--")]
+        }
+        return sort(result)
+    }
+
+    /// Folders first, then names in order.
+    static func sort(_ entries: [FileEntry]) -> [FileEntry] {
+        entries.sorted { lhs, rhs in
+            let lhsFolder = lhs.kind == .directory, rhsFolder = rhs.kind == .directory
+            if lhsFolder != rhsFolder { return lhsFolder }
+            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        }
+    }
+
+    // MARK: Read
+
+    /// The first `maxBytes` of a file. Follows a link to its target.
+    public static func read(_ id: String, path rawPath: String, maxBytes: Int, over transport: any DockerRequesting) async throws -> Data {
+        var path = normalize(rawPath)
+        for _ in 0..<maxLinkHops {
+            switch try await readOnce(id, path: path, maxBytes: maxBytes, over: transport) {
+            case .data(let data): return data
+            case .link(let target):
+                path = target.hasPrefix("/") ? normalize(target) : normalize((path as NSString).deletingLastPathComponent + "/" + target)
+            }
+        }
+        throw DeskError(.invalidInput, "Too many links to follow for \(rawPath)")
+    }
+
+    /// Streams a file's bytes in pieces, for large files.
+    public static func stream(_ id: String, path rawPath: String, over transport: any DockerRequesting) -> AsyncThrowingStream<Data, any Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let path = normalize(rawPath)
+                    let response = try await transport.request(method: "GET", path: "/containers/\(id)/archive", query: ["path": path])
+                    guard response.status == 200 else { throw await DockerErrors.error(status: response.status, body: response.body, subject: .path(path, in: id)) }
+                    var reader = TarReader()
+                    var seenFirst = false
+                    for try await piece in response.body {
+                        for event in reader.feed(piece) {
+                            switch event {
+                            case .entry(let entry):
+                                if !seenFirst, entry.kind == .directory { throw DeskError(.invalidInput, "\(path) is a folder, not a file") }
+                                seenFirst = true
+                            case .data(let data): continuation.yield(data)
+                            case .endEntry: break
+                            }
+                        }
+                        if reader.isFinished { break }
+                    }
+                    continuation.finish()
+                } catch is CancellationError {
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: DeskError.wrap(error))
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    enum ReadResult { case data(Data), link(String) }
+
+    static func readOnce(_ id: String, path: String, maxBytes: Int, over transport: any DockerRequesting) async throws -> ReadResult {
+        let response = try await transport.request(method: "GET", path: "/containers/\(id)/archive", query: ["path": path])
+        guard response.status == 200 else { throw await DockerErrors.error(status: response.status, body: response.body, subject: .path(path, in: id)) }
+        var reader = TarReader()
+        var data = Data()
+        var first: TarEntry?
+        outer: for try await piece in response.body {
+            for event in reader.feed(piece) {
+                switch event {
+                case .entry(let entry):
+                    if first == nil {
+                        first = entry
+                        switch entry.kind {
+                        case .directory: throw DeskError(.invalidInput, "\(path) is a folder, not a file", recovery: "List it instead")
+                        case .symlink: return .link(entry.linkName)
+                        case .file: break
+                        default: throw DeskError(.invalidInput, "\(path) is not a regular file")
+                        }
+                    } else {
+                        break outer
+                    }
+                case .data(let chunk):
+                    if data.count < maxBytes { data.append(chunk.prefix(maxBytes - data.count)) }
+                    if data.count >= maxBytes { break outer }
+                case .endEntry:
+                    break
+                }
+            }
+            if reader.isFinished { break }
+        }
+        guard first != nil else { throw DeskError(.invalidInput, "\(path) was not found in the container", recovery: "Check the path") }
+        return .data(data)
+    }
+
+    // MARK: Names
+
+    static func normalize(_ path: String) -> String {
+        var parts: [Substring] = []
+        for part in path.split(separator: "/") {
+            if part == "." { continue }
+            if part == ".." { _ = parts.popLast(); continue }
+            parts.append(part)
+        }
+        return "/" + parts.joined(separator: "/")
+    }
+
+    static func trim(_ name: String) -> String {
+        var name = name
+        while name.hasPrefix("./") { name.removeFirst(2) }
+        while name.hasSuffix("/") && name.count > 1 { name.removeLast() }
+        return name
+    }
+
+    /// The part of `name` below `root`; nil when it is not below it. A root of `/`, `.` or empty means the whole name.
+    static func relativeName(_ name: String, root: String) -> String? {
+        let name = trim(name)
+        if ["", ".", "/"].contains(root) {
+            return name.hasPrefix("/") ? String(name.dropFirst()) : name
+        }
+        guard name.hasPrefix(root + "/") else { return nil }
+        return String(name.dropFirst(root.count + 1))
+    }
+
+    static func fileEntry(_ entry: TarEntry, name: String, parent: String) -> FileEntry {
+        let kind: FileEntry.Kind
+        switch entry.kind {
+        case .directory: kind = .directory
+        case .file, .hardlink: kind = .file
+        case .symlink: kind = .symlink
+        case .other: kind = .other
+        }
+        return FileEntry(
+            path: parent == "/" ? "/" + name : parent + "/" + name, name: name, kind: kind, size: entry.kind == .directory ? 0 : entry.size,
+            modified: entry.modified, mode: modeString(entry.mode, kind: kind), linkTarget: entry.kind == .symlink ? entry.linkName : nil
+        )
+    }
+
+    /// `-rw-r--r--` style.
+    static func modeString(_ mode: Int, kind: FileEntry.Kind) -> String {
+        let lead: Character = switch kind { case .directory: "d"; case .symlink: "l"; case .file: "-"; case .other: "?" }
+        let bits = Array("rwxrwxrwx")
+        var text = String(lead)
+        for index in 0..<9 { text.append(mode & (1 << (8 - index)) != 0 ? bits[index] : "-") }
+        return text
+    }
+}
