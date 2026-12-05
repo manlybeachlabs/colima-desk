@@ -21,13 +21,13 @@ public struct FilesCommand: AsyncParsableCommand {
         @OptionGroup public var global: GlobalOptions
         @Argument(help: "Container name or id.") public var container: String
         @Argument(help: "Folder inside the container.") public var path = "/"
-        @Option(name: [.short, .long], help: "The machine.") public var machine = "default"
+        @OptionGroup var target: ResourceMachineOption
 
         public init() {}
 
         public func run() async throws {
             try await Output.run(global) {
-                let listing = try await CLIRuntime.make().archive.listing(machine, container, path)
+                let listing = try await CLIRuntime.make().archive.listing(target.resolve(), container, path)
                 Output.print(listing, global) { FilesFormat.table(listing.entries) + (listing.truncated ? "\n" + FilesFormat.truncatedListingNote : "") }
                 if listing.truncated && !global.json { FileHandle.standardError.write(Data((FilesFormat.truncatedListingNote + "\n").utf8)) }
             }
@@ -41,14 +41,14 @@ public struct FilesCommand: AsyncParsableCommand {
         @Argument(help: "Container name or id.") public var container: String
         @Argument(help: "File inside the container.") public var path: String
         @Option(name: .long, help: "Read at most this many bytes.") public var maxBytes = 1_048_576
-        @Option(name: [.short, .long], help: "The machine.") public var machine = "default"
+        @OptionGroup var target: ResourceMachineOption
 
         public init() {}
 
         public func run() async throws {
             try await Output.run(global) {
                 // One byte more than asked tells a file of exactly the limit from a longer one.
-                let read = try await CLIRuntime.make().archive.read(machine, container, path, maxBytes + 1)
+                let read = try await CLIRuntime.make().archive.read(target.resolve(), container, path, maxBytes + 1)
                 let truncated = read.count > maxBytes
                 let data = truncated ? read.prefix(maxBytes) : read
                 if global.json {

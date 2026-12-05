@@ -172,6 +172,12 @@ actor FakeDocker: DockerPort {
         return ContainerDetails(container: container)
     }
 
+    private(set) var lastSignal: String?
+    func kill(_ id: String, signal: String?) async throws {
+        lastSignal = signal
+        try await perform(.kill, on: id)
+    }
+
     func perform(_ action: ContainerAction, on id: String) async throws {
         try call("\(action.rawValue):\(id)")
         guard let index = containerList.firstIndex(where: { $0.id == id }) else { throw DeskError(.containerNotFound, "No container \(id)") }

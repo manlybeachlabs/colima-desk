@@ -44,23 +44,21 @@ import Testing
 
     // b-rev-3-09: without --machine the first running machine is used.
     @Test func S25_defaultIsFirstRunningMachine() async throws {
-        let old = CLIRuntime.make
-        defer { CLIRuntime.make = old }
-        func runtime(_ machines: [Machine]) -> @Sendable () -> DeskClients {
+        func runtime(_ machines: [Machine]) -> DeskClients {
             var machinesClient = MachinesClient()
             machinesClient.list = { machines }
             let clients = DeskClients(machines: machinesClient, containers: ContainersClient(), exec: ExecClient(), stats: StatsClient(),
                                       archive: ArchiveClient(), images: ImagesClient(), volumes: VolumesClient(), networks: NetworksClient(), kube: KubeClient(),
                                       context: ContextClient(), settings: SettingsClient(), system: SystemClient(), operations: OperationsClient())
-            return { clients }
+            return clients
         }
         let option = try #require(try CDesk.parseAsRoot(["volumes", "ls"]) as? VolumesCommand.List).target
-        CLIRuntime.make = runtime([Machine(name: "default", status: .stopped), Machine(name: "work", status: .running)])
-        #expect(try await option.resolve() == "work")
         let named = try #require(try CDesk.parseAsRoot(["volumes", "ls", "-m", "default"]) as? VolumesCommand.List).target
-        #expect(try await named.resolve() == "default")
-        CLIRuntime.make = runtime([Machine(name: "default", status: .stopped)])
-        let error = await #expect(throws: DeskError.self) { try await option.resolve() }
+        let running = runtime([Machine(name: "default", status: .stopped), Machine(name: "work", status: .running)])
+        #expect(try await RuntimeLock.shared.with(running) { try await option.resolve() } == "work")
+        #expect(try await RuntimeLock.shared.with(running) { try await named.resolve() } == "default")
+        let none = runtime([Machine(name: "default", status: .stopped)])
+        let error = await #expect(throws: DeskError.self) { try await RuntimeLock.shared.with(none) { try await option.resolve() } }
         #expect(error?.code == .machineNotFound)
     }
 }

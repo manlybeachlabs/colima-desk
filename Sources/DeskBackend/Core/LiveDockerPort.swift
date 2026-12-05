@@ -37,6 +37,7 @@ public struct LiveDockerPort: DockerPort {
     // Containers, logs, events, exec: DockerContainers (ENG-T3). Engine facts and disk use: EngineFacts.swift.
     public func containers() async throws -> [Container] { try await containerAdapter.containers() }
     public func inspect(_ id: String) async throws -> ContainerDetails { try await containerAdapter.inspect(id) }
+    public func kill(_ id: String, signal: String?) async throws { try await containerAdapter.kill(id, signal: signal) }
     public func perform(_ action: ContainerAction, on id: String) async throws { try await containerAdapter.perform(action, on: id) }
     public func remove(_ id: String, force: Bool) async throws { try await containerAdapter.remove(id, force: force) }
     public func logs(_ id: String, options: LogOptions) -> AsyncThrowingStream<LogLine, any Error> { containerAdapter.logs(id, options: options) }

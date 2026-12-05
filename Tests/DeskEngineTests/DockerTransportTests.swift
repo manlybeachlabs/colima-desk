@@ -24,6 +24,19 @@ import Testing
         #expect(older.allRequests.map(\.target) == ["/version", "/v1.43/info"])
     }
 
+    /// L-22: callers that arrive together share one `/version` request; a failure is not remembered.
+    @Test func S01_negotiationIsSingleFlight() async throws {
+        let transport = ScriptedTransport(Self.versionRoute("version.json"))
+        let engine = DockerEngine(transport: transport)
+        let versions = try await withThrowingTaskGroup(of: DockerAPIVersion.self) { group in
+            for _ in 0..<8 { group.addTask { try await engine.negotiate() } }
+            return try await group.reduce(into: []) { $0.append($1) }
+        }
+        #expect(Set(versions).count == 1)
+        #expect(transport.allRequests.filter { $0.target == "/version" }.count == 1)
+        #expect(engine.versionRequests == 1)
+    }
+
     @Test func S01_tooOldEngineIsRefused() async throws {
         let transport = ScriptedTransport { _ in ScriptedReply(chunks: [Wire.json(#"{"ApiVersion":"1.30","MinAPIVersion":"1.12"}"#)]) }
         await #expect(throws: DeskError.self) { try await DockerEngine(transport: transport).negotiate() }

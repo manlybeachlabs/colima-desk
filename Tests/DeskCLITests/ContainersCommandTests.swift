@@ -1,4 +1,6 @@
 import ArgumentParser
+import DeskKit
+import Foundation
 @testable import DeskCLI
 import Testing
 
@@ -22,4 +24,52 @@ import Testing
         let logs = try #require(try CDesk.parseAsRoot(["containers", "logs", "--tail", "20", "-f", "web"]) as? ContainersCommand.Logs)
         #expect(logs.follow && logs.tail == "20")
     }
+
+    // L-21: containers, stats and files default to the first running machine, like images, volumes and networks.
+    @Test func S20_machineDefaultsToFirstRunningMachine() async throws {
+        var machinesClient = MachinesClient()
+        machinesClient.list = { [Machine(name: "default", status: .stopped), Machine(name: "work", status: .running)] }
+        let clients = DeskClients(machines: machinesClient, containers: ContainersClient(), exec: ExecClient(), stats: StatsClient(),
+                                  archive: ArchiveClient(), images: ImagesClient(), volumes: VolumesClient(), networks: NetworksClient(), kube: KubeClient(),
+                                  context: ContextClient(), settings: SettingsClient(), system: SystemClient(), operations: OperationsClient())
+        let list = try #require(try CDesk.parseAsRoot(["containers", "ls"]) as? ContainersCommand.List).machine
+        let stats = try #require(try CDesk.parseAsRoot(["stats"]) as? StatsCommand).target
+        let files = try #require(try CDesk.parseAsRoot(["files", "ls", "web"]) as? FilesCommand.List).target
+        let named = try #require(try CDesk.parseAsRoot(["containers", "stop", "-m", "default", "web"]) as? ContainersCommand.Stop).machine
+        #expect(list.machine == nil)
+        let resolved = try await RuntimeLock.shared.with(clients) {
+            [try await list.resolve(), try await stats.resolve(), try await files.resolve(), try await named.resolve()]
+        }
+        #expect(resolved == ["work", "work", "work", "default"])
+    }
+
+    // L-22: `kill --signal`.
+    @Test func S21_killTakesASignal() async throws {
+        let kill = try #require(try CDesk.parseAsRoot(["containers", "kill", "--signal", "term", "web"]) as? ContainersCommand.Kill)
+        #expect(kill.signal == "term")
+        #expect(try normalizedSignal("term") == "SIGTERM")
+        #expect(try normalizedSignal("SIGHUP") == "SIGHUP")
+        #expect(try normalizedSignal("9") == "9")
+        #expect(throws: DeskError.self) { try normalizedSignal("no way") }
+        #expect(throws: DeskError.self) { try normalizedSignal("0") }
+
+        var seen: [String] = []
+        let box = Box()
+        var containers = ContainersClient()
+        containers.kill = { _, id in box.add("kill:\(id)") }
+        containers.killSignal = { _, id, signal in box.add("signal:\(id):\(signal)") }
+        let results = try await ContainerOps.run(containers, machine: "m", action: .kill, project: nil, ids: ["a"], force: false, signal: "SIGTERM")
+        #expect(results.first?.outcome == .done)
+        let plain = try await ContainerOps.run(containers, machine: "m", action: .kill, project: nil, ids: ["b"], force: false)
+        #expect(plain.first?.outcome == .done)
+        seen = box.items
+        #expect(seen == ["signal:a:SIGTERM", "kill:b"])
+    }
+}
+
+private final class Box: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String] = []
+    func add(_ value: String) { lock.lock(); values.append(value); lock.unlock() }
+    var items: [String] { lock.lock(); defer { lock.unlock() }; return values }
 }

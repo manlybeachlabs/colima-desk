@@ -24,11 +24,10 @@ import Testing
     }
 
     static func use(_ machine: String, _ clients: DeskClients) async throws {
-        let saved = CLIRuntime.make
-        CLIRuntime.make = { clients }
-        defer { CLIRuntime.make = saved }
-        var command = try #require(try CDesk.parseAsRoot(["context", "use", machine]) as? ContextCommand.Use)
-        try await command.run()
+        try await RuntimeLock.shared.with(clients) {
+            var command = try #require(try CDesk.parseAsRoot(["context", "use", machine]) as? ContextCommand.Use)
+            try await command.run()
+        }
     }
 
     @Test func context_settings_engine_S19_useSwitchesDockerAndKube() async throws {

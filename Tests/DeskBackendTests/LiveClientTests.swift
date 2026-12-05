@@ -104,6 +104,31 @@ import Testing
         #expect(usage?.memoryTotalBytes == 8 << 30)
     }
 
+    /// L-22: the all-containers stats stream re-reads the list when containers start or stop.
+    @Test
+    func CASE_BKD_24_statsAllFollowsStartAndStop() async throws {
+        let rig = Rig()
+        var seen: [[String]] = []
+        var third: Container?
+        for try await samples in rig.clients.stats.all("default") {
+            let ids = samples.map(\.containerID)
+            seen.append(ids)
+            if seen.count == 1 {
+                #expect(ids == ["a1b2c3d4e5f60001", "a1b2c3d4e5f60002"])
+                let stopped = try await rig.docker.containers().first { $0.state != .running }
+                third = stopped
+                if let stopped {
+                    try await rig.docker.perform(.start, on: stopped.id)
+                    await rig.docker.emit(ContainerEvent(action: "start", id: stopped.id, time: Date()))
+                }
+            }
+            if let third, ids.contains(third.id) { break }
+            if seen.count > 200 { break }
+        }
+        let started = try #require(third)
+        #expect(seen.last?.contains(started.id) == true)
+    }
+
     @Test
     func CASE_BKD_19_imagesVolumesNetworks() async throws {
         let rig = Rig()

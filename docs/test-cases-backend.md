@@ -30,3 +30,4 @@ Folders: DeskBackendTests
 | CASE-BKD-21 | backend-S08 | Single flight runs a refresh once per burst | P1 | `LifecycleTests.CASE_BKD_21_singleFlightCoalesces` |
 | CASE-BKD-22 | backend-S01..S19 | Backend against the running fake Colima | P0 | `IntegrationTests.CASE_BKD_22_fakeColimaFlow` (skips unless the FND-T3 fakes are sourced) |
 | CASE-BKD-23 | backend-S01 | `cdesk --help` lists every area, `--json` is global, tables align | P0 | `CDeskTests.CASE_BKD_23_*` |
+| CASE-BKD-24 | backend-S19 | Stats of all containers follow containers that start or stop | P1 | `LiveClientTests.CASE_BKD_24_statsAllFollowsStartAndStop` |

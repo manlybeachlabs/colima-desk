@@ -8,7 +8,7 @@ import Testing
     @Test func S18_statsOutput() throws {
         let sample = ContainerStats(containerID: "abcdef1234567890", time: Date(timeIntervalSince1970: 0), cpuPercent: 12.34, memoryBytes: 52_000_000,
                                     memoryLimitBytes: 2_000_000_000, networkRxBytes: 1500, networkTxBytes: 900, blockReadBytes: 0, blockWriteBytes: 2048, pids: 4)
-        let report = StatsReport(samples: [sample], total: StatsFormat.total([sample]))
+        let report = StatsReport(samples: [sample], total: ContainerStats.total(of: [sample]))
         let text = StatsFormat.table(report, names: ["abcdef1234567890": "web"])
         #expect(text.contains("web") && text.contains("12.3%") && text.contains("52.0 MB / 2.0 GB") && text.contains("1.5 KB / 900 B"))
         #expect(text.contains("total"))
@@ -17,7 +17,7 @@ import Testing
         #expect(json.contains("\"cpuPercent\" : 12.34") && json.contains("\"total\""))
         let command = try CDesk.parseAsRoot(["stats", "web", "--machine", "work", "--json"])
         #expect((command as? StatsCommand)?.container == "web")
-        #expect((command as? StatsCommand)?.machine == "work")
+        #expect((command as? StatsCommand)?.target.machine == "work")
         #expect((command as? StatsCommand)?.global.json == true)
     }
 
