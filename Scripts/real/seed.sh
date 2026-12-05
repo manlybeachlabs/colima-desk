@@ -46,6 +46,7 @@ images=(nginx:1.27 node:22-alpine postgres:16 redis:7 python:3.12-slim wordpress
 make_images() {   # make_images <name>...: alpine:3.20 is pulled, the others are commits of it
   local image
   d pull --quiet alpine:3.20 > /dev/null
+  d rm -f desk-image-base > /dev/null 2>&1 || true
   d create --name desk-image-base alpine:3.20 > /dev/null
   for image in "$@"; do
     [[ "$image" == alpine:3.20 ]] && continue
@@ -125,7 +126,7 @@ spec:
   template:
     metadata: {labels: {app: web}}
     spec:
-      containers: [{name: web, image: "nginx:1.27", imagePullPolicy: Never, command: ["sh", "-c", "while true; do echo tick; sleep 1; done"]}]
+      containers: [{name: web, image: "nginx:1.27", imagePullPolicy: Never, command: ["sh", "-c", "trap \"exit 0\" TERM; while true; do echo tick; sleep 1; done"]}]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -148,7 +149,7 @@ spec:
   template:
     metadata: {labels: {app: redis}}
     spec:
-      containers: [{name: redis, image: "redis:7", imagePullPolicy: Never, command: ["sh", "-c", "while true; do echo tick; sleep 1; done"]}]
+      containers: [{name: redis, image: "redis:7", imagePullPolicy: Never, command: ["sh", "-c", "trap \"exit 0\" TERM; while true; do echo tick; sleep 1; done"]}]
 ---
 apiVersion: v1
 kind: Service
@@ -173,13 +174,16 @@ wait_kube() {   # k3s needs a while after the engine answers before the API serv
   for ((i = 0; i <= wait_s * 2; i += 3)); do k get serviceaccounts -o name 2> /dev/null | grep -q /default && return 0; [[ $wait_s -eq 0 ]] && return 0; sleep 3; done
   echo "FAIL: the Kubernetes API of $DESK_REAL_PROFILE did not answer" >&2; return 1
 }
-wipe() {   # every container, volume, own network and image of the private machine (--reset only)
+wipe() {   # every container, volume, own network and image the seed made on the private machine (--reset only); a failed removal is not fatal
+  # Kubernetes workloads first (their pods hold the images), never k3s's own containers (k8s_*) or images: it would pull them again.
+  if [[ "$scenario" == k8s-on ]]; then k delete deployment,statefulset,service -l '!component' --ignore-not-found --wait=true --timeout=120s > /dev/null 2>&1 || true; fi
   local ids
-  ids="$(d ps -aq)"; [[ -n "$ids" ]] && d rm -f $ids > /dev/null
-  d volume prune -af > /dev/null 2>&1 || d volume prune -f > /dev/null
-  d network prune -f > /dev/null
-  ids="$(d images -aq)"; [[ -n "$ids" ]] && d rmi -f $ids > /dev/null 2>&1
-  if [[ "$scenario" == k8s-on ]]; then k delete deployment,statefulset,service -l '!component' --ignore-not-found > /dev/null 2>&1 || true; fi
+  ids="$(d ps -a --format '{{.ID}} {{.Names}}' | awk '$2 !~ /^k8s_/ {print $1}')"
+  if [[ -n "$ids" ]]; then d rm -f $ids > /dev/null 2>&1 || true; fi
+  d volume prune -af > /dev/null 2>&1 || d volume prune -f > /dev/null 2>&1 || true
+  d network prune -f > /dev/null 2>&1 || true
+  ids="$(d images -q --filter label=desk.image; d images -q --filter dangling=true; d images -q alpine:3.20; d images -q alpine:3.19)"
+  if [[ -n "$ids" ]]; then d rmi -f $(echo "$ids" | sort -u) > /dev/null 2>&1 || true; fi
   return 0
 }
 
