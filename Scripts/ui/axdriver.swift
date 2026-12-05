@@ -2,7 +2,7 @@
 // AXUIElementSetAttributeValue, reads). No CGEvent, no pointer, no key events. Compiled on first use by Scripts/ui/axlib.py.
 //   axdriver check
 //   axdriver tree PID [--menubar]
-//   axdriver find PID ID            -> {"found":bool, ...node}
+//   axdriver find PID ID            -> {"found":bool, ...node}   (an ID with `*` is a glob: images-row-*-1.36 finds a row by its tag, not its image id)
 //   axdriver press PID ID           (AXPress)
 //   axdriver set PID ID VALUE       (text field: focus + replace the selected text; slider: AXIncrement/AXDecrement to a number; else AXValue)
 //   axdriver get PID ID             (value, title, enabled, selected)
@@ -56,7 +56,7 @@ func find(_ app: AXUIElement, id: String) -> AXUIElement? {
     func visit(_ element: AXUIElement) -> AXUIElement? {
         budget -= 1
         if budget < 0 { return nil }
-        if text(attribute(element, kAXIdentifierAttribute)) == id { return element }
+        if let own = text(attribute(element, kAXIdentifierAttribute)), own == id || (id.contains("*") && fnmatch(id, own, 0) == 0) { return element }
         for child in children(element) { if let hit = visit(child) { return hit } }
         return nil
     }

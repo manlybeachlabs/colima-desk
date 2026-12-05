@@ -55,6 +55,8 @@ public struct NetworksFeature: Sendable {
         case onAppear
         case machineChanged
         case refreshTapped
+        /// The page shows No machine: look again (the machine may have started meanwhile).
+        case recheckMachine
         case listResponse(machine: String, Result<[Network], DeskError>)
         case select(Network.ID?)
         case closeDetail
@@ -81,7 +83,7 @@ public struct NetworksFeature: Sendable {
         case deleteSelectedTapped
     }
 
-    private enum CancelID { case toast, load }
+    private enum CancelID { case toast, load, recheck }
 
     @Dependency(\.networksClient) var networksClient
     @Dependency(\.containersClient) var containersClient
@@ -95,7 +97,7 @@ public struct NetworksFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
-                guard state.phase == .idle || state.loadedMachine != state.machine else { return .none }
+                // Coming back keeps the list on screen and refreshes it quietly (the machine may have stopped, or started, meanwhile).
                 return load(&state)
             case .machineChanged:
                 guard state.loadedMachine != state.machine else { return .none }
@@ -117,8 +119,22 @@ public struct NetworksFeature: Sendable {
                     state.networks = []
                     state.loadedMachine = machine
                     state.phase = [.machineNotRunning, .machineNotFound].contains(error.code) ? .noMachine : .failed(error)
+                    if state.phase == .noMachine {
+                        // A page that says No machine looks again every few seconds, so a machine that starts under it shows its list.
+                        return .run { [clock] send in
+                            try await clock.sleep(for: .seconds(3))
+                            await send(.recheckMachine)
+                        }
+                        .cancellable(id: CancelID.recheck, cancelInFlight: true)
+                    }
                 }
                 return .none
+            case .recheckMachine:
+                guard state.phase == .noMachine, let machine = state.machine else { return .none }
+                return .run { [networksClient] send in
+                    await send(.listResponse(machine: machine, Result { try await networksClient.list(machine) }.mapError(DeskError.wrap)))
+                }
+                .cancellable(id: CancelID.load, cancelInFlight: true)
             case let .select(id):
                 state.selection = state.selection == id ? nil : id
                 return .none

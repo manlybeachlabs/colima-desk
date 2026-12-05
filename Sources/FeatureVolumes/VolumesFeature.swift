@@ -79,6 +79,8 @@ public struct VolumesFeature: Sendable {
         case loaded([Volume])
         case loadFailed(DeskError)
         case retryTapped
+        /// The page shows No machine: look again (the machine may have started meanwhile).
+        case recheckMachine
         case queryChanged(String)
         case clearQueryTapped
         case rowTapped(Volume.ID)
@@ -103,7 +105,7 @@ public struct VolumesFeature: Sendable {
         case toastCleared
     }
 
-    enum CancelID { case load, toast, observe }
+    enum CancelID { case load, toast, observe, recheck }
 
     @Dependency(\.volumesClient) var volumes
     @Dependency(\.containersClient) var containers
@@ -175,10 +177,20 @@ public struct VolumesFeature: Sendable {
                     state.volumes = []
                     state.selection = nil
                     state.status = .noMachine
+                    // A page that says No machine looks again every few seconds, so a machine that starts under it shows its list.
+                    return .run { [clock] send in
+                        try await clock.sleep(for: .seconds(3))
+                        await send(.recheckMachine)
+                    }
+                    .cancellable(id: CancelID.recheck, cancelInFlight: true)
                 } else {
                     state.status = .failed(error)
                 }
                 return .none
+
+            case .recheckMachine:
+                guard state.status == .noMachine, let machine = state.machine else { return .none }
+                return load(machine)
 
             case .retryTapped:
                 guard let machine = state.machine else { return .none }

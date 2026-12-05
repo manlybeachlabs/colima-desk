@@ -1,0 +1,25 @@
+# The resource pages follow the machine: a stopped machine shows the no-machine states, a machine that starts under an open page fills it,
+# and the pages list again once the machine runs.
+name: resources-machine-changes
+scenario: busy-20
+steps:
+  - press: sidebar-machines
+  - press: machines-row-default
+  - press: machines-stop
+  - expect: machines-start
+  - press: sidebar-images
+  - expect: images-empty
+  - press: sidebar-volumes
+  - expect: volumes-empty
+  - press: sidebar-networks
+  - expect: networks-empty
+  - press: sidebar-machines
+  - press: machines-row-default
+  - press: machines-start
+  # the pages are opened while the machine still starts: each says no machine, then lists by itself (they look again every 3 s)
+  - press: sidebar-images
+  - expect: images-list
+  - press: sidebar-volumes
+  - expect: volumes-list
+  - press: sidebar-networks
+  - expect: networks-list

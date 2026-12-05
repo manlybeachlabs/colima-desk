@@ -1,0 +1,27 @@
+# Pull failures the way the engine words them: a repository that does not exist (denied) and a stream that breaks halfway (unexpected EOF),
+# each with its message on the sheet and a way to retry or close.
+name: images-pull-errors
+fake: false
+fake_note: "the failing references (doesnotexist, flaky) are fake-dockerd's; the in-process world words its own"
+scenario: busy-20
+steps:
+  - press: sidebar-images
+  - expect: page-images
+  - menu: "File>Pull Image…"
+  - expect: images-pull-sheet
+  - set: {id: images-pull-reference-field, value: "doesnotexist:1"}
+  - press: images-pull-start
+  - expect: images-pull-error
+  - expect_value: {id: images-pull-error, contains: "repository does not exist"}
+  - press: images-pull-retry
+  - expect: images-pull-error
+  - press: images-pull-close
+  - expect_absent: images-pull-sheet
+  - menu: "File>Pull Image…"
+  - set: {id: images-pull-reference-field, value: "flaky:1"}
+  - press: images-pull-start
+  - expect: images-pull-error
+  - expect_value: {id: images-pull-error, contains: "unexpected EOF"}
+  - press: images-pull-close
+  - expect_absent: images-pull-sheet
+  - expect: images-list

@@ -277,3 +277,35 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     await fresh.send(.onAppear) { $0.status = .noMachine }
     await fresh.finish()
 }
+
+@MainActor @Test func volumes_S19_noMachineLooksAgainUntilTheMachineRuns() async {
+    // A machine that starts while the page says "No machine" shows its list without a tap: the page looks again every 3 seconds.
+    let running = LockIsolated(false)
+    var client = VolumesClient()
+    client.list = { _ in
+        if running.value { return [db] }
+        throw DeskError.machineNotRunning("default")
+    }
+    let clock = TestClock()
+    var state = VolumesFeature.State(machine: "default")
+    state.$selectedMachine.withLock { $0 = "default" }
+    let s = TestStore(initialState: state) { VolumesFeature() } withDependencies: {
+        $0.volumesClient = client
+        $0.continuousClock = clock
+    }
+    s.exhaustivity = .off
+    await s.send(.onAppear)
+    await s.receive(\.loadFailed)
+    #expect(s.state.status == .noMachine)
+    await clock.advance(by: .seconds(3))
+    await s.receive(\.recheckMachine)
+    await s.receive(\.loadFailed)
+    #expect(s.state.status == .noMachine)
+    running.setValue(true)
+    await clock.advance(by: .seconds(3))
+    await s.receive(\.recheckMachine)
+    await s.receive(\.loaded)
+    #expect(s.state.status == .loaded)
+    #expect(s.state.volumes.map(\.name) == ["shop_db-data"])
+    await s.skipInFlightEffects()
+}

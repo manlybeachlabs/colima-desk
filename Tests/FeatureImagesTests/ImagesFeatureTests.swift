@@ -118,9 +118,12 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
 
         let stopped = loadedStore(deps: {
             $0.imagesClient.list = { _ in throw DeskError.machineNotRunning("default") }
+            $0.continuousClock = TestClock()
         })
         await stopped.send(.refreshTapped) { $0.phase = .loading }
         await stopped.receive(\.loaded) { $0.phase = .noMachine; $0.images = []; $0.now = t0 }
+        stopped.exhaustivity = .off
+        await stopped.skipInFlightEffects()
     }
 
     @Test func CASE_IMAGES_22_every_menu_command_reaches_the_page() async {
@@ -403,6 +406,46 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         await store.send(.closeTapped)
         await store.send(.cancelTapped) { $0.phase = .form; $0.overall = "" }
 
+        // Coming back refreshes quietly; a machine that stopped meanwhile turns the page into No machine, and a start brings the list back.
+        let running = LockIsolated(false)
+        let away = loadedStore(deps: {
+            $0.imagesClient.list = { _ in
+                if running.value { return sample }
+                throw DeskError.machineNotRunning("default")
+            }
+        })
+        away.exhaustivity = .off
+        await away.send(.onAppear)
+        #expect(away.state.phase == .loaded)
+        await away.receive(\.loaded)
+        #expect(away.state.phase == .noMachine)
+        running.setValue(true)
+        await away.send(.onAppear)
+        #expect(away.state.phase == .loading)
+        await away.receive(\.loaded)
+        #expect(away.state.phase == .loaded)
+        await away.skipInFlightEffects()
+
+        // A page that says No machine looks again every 3 seconds: a machine that starts under it shows its list.
+        let up = LockIsolated(false)
+        let clock = TestClock()
+        let waiting = loadedStore(deps: {
+            $0.imagesClient.list = { _ in
+                if up.value { return sample }
+                throw DeskError.machineNotRunning("default")
+            }
+            $0.continuousClock = clock
+        })
+        waiting.exhaustivity = .off
+        await waiting.send(.refreshTapped)
+        await waiting.receive(\.loaded)
+        #expect(waiting.state.phase == .noMachine)
+        up.setValue(true)
+        await clock.advance(by: .seconds(3))
+        await waiting.receive(\.recheckMachine)
+        await waiting.receive(\.loaded)
+        #expect(waiting.state.phase == .loaded)
+
         // The page reloads when the selected machine changes.
         let asked = LockIsolated<[String]>([])
         let page = loadedStore(deps: {
@@ -414,7 +457,7 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         page.state.$machine.withLock { $0 = "work" }
         await page.receive(\.machineChanged)
         await page.receive(\.loaded)
-        #expect(asked.value == ["work"])
+        #expect(asked.value == ["default", "work"])   // the quiet refresh on appear, then the new machine
         await page.skipInFlightEffects()
     }
 }
