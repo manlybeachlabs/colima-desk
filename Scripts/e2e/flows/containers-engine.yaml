@@ -1,0 +1,28 @@
+# B-F2 (containers part): the whole containers flow through `cdesk --json` on the fake Colima (busy-20: machine default; shop, blog, metrics, six loose).
+name: containers-engine
+pending: needs the live ContainersClient/ExecClient (job b-backend) and fake-dockerd on the track branch; delete this line then
+steps:
+  - run: [--json, containers, ls, --all]
+    expect_json: {"ok": true, "data[0].name": "shop-web-1"}
+  - run: [containers, ls, --project, shop]
+    expect_stdout_contains: [shop-web-1, shop-db-1, nginx:1.27, "8080->80/tcp"]
+  - run: [--json, containers, inspect, shop-web-1]
+    expect_json: {"ok": true, "data.container.name": "shop-web-1", "data.container.composeProject": "shop"}
+  - run: [--json, containers, stop, shop-web-1]
+    expect_json: {"ok": true, "data[0].action": "stop"}
+  - run: [--json, containers, ls, --all, --project, shop]
+    expect_stdout_contains: ["exited"]
+  - run: [--json, containers, start, shop-web-1]
+    expect_json: {"ok": true, "data[0].action": "start"}
+  - run: [--json, containers, restart, --project, blog]
+    expect_json: {"ok": true}
+  - run: [--json, containers, logs, --tail, "5", shop-web-1]
+    expect_json: {"ok": true}
+  - run: [--json, containers, exec, shop-web-1, --, echo, hello]
+    expect_json: {"ok": true, "data.exitCode": 0}
+    expect_stdout_contains: [hello]
+  - run: [--json, containers, rm, --force, hello-alpine]
+    expect_json: {"ok": true, "data[0].action": "remove"}
+  - run: [--json, containers, inspect, hello-alpine]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": "container-not-found"}
