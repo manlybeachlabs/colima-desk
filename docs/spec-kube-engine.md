@@ -29,6 +29,8 @@ Feature: Kubernetes of a machine
   Scenario: kube-engine-S06 Pod logs follow
     When the person opens the logs of a pod
     Then lines arrive with their time and keep arriving until the person stops
+    And only the latest lines replay (kubectl --tail, 200 in the app, --limit in cdesk), the previous container's log can be read (--previous), and kubectl's own notices are not log lines
+    And stopping the reader stops kubectl, even when it has not started yet
 
   Scenario: kube-engine-S07 Delete a pod
     When the person deletes the pod "web-1" of "default"
@@ -81,3 +83,20 @@ Feature: Kubernetes of a machine
     When the person runs cdesk kube pods, services, logs, forward and delete
     Then each prints a table, or JSON with --json
 ```
+
+  Scenario: kube-engine-S20 A forward that dies
+    Given a port forward is running
+    When its kubectl exits (pod restarted, cluster stopped, killed)
+    Then the forward leaves the list of forwards and its last words are kept for the person
+    And cdesk kube forward exits 1 with those words; on SIGINT or SIGTERM it stops kubectl and exits 0
+    And the CLI forward lives as long as its command (list and stop of forwards belong to the app); a pod is forwarded as pod/NAME
+
+  Scenario: kube-engine-S21 Quitting stops every forward
+    Given port forwards are running
+    When the app quits
+    Then every kubectl port-forward is stopped
+
+  Scenario: kube-engine-S22 Calls have a deadline
+    When the API server does not answer
+    Then a read or delete passes --request-timeout, is killed after 30 s and fails with a timeout
+
