@@ -2,6 +2,7 @@
 # and shows the list again once it runs again.
 name: launch-stops-under
 live_only: true
+timeout: 25      # the app learns of it from the next poll and the event stream's reconnect (5 s each)
 scenario: busy-20
 steps:
   - expect: containers-list

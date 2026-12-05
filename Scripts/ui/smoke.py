@@ -137,7 +137,7 @@ def run(args, mode="fake"):
             failed = True
             continue
         try:
-            results = axlib.run_flow(flow, axlib.Driver(process.pid, timeout=args.timeout))
+            results = axlib.run_flow(flow, axlib.Driver(process.pid, timeout=max(args.timeout, float(flow.get("timeout", 0)))))
         finally:
             stop(process)
         log["results"].extend(results)
