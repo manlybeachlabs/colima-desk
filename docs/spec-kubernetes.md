@@ -1,0 +1,111 @@
+# Spec: Kubernetes, Pods and Services (K8S-T1)
+
+The Kubernetes page: a Pods tab and a Services tab (the sidebar shows both as items of one page), a namespace filter, pod logs, delete pod, Open on a service, and the "Kubernetes is off" state. Ids `kubernetes-S01` to `S19` (the case-id lint reads them as `CASE-K8S-01` to `19`).
+
+Accessibility ids: page `page-kubernetes`; controls `kubernetes-<control>`: `tab-pods`, `tab-services`, `namespace`, `refresh`, `row-<ns>/<name>`, `open-<ns>/<name>`, `logs`, `delete`, `delete-confirm`, `delete-cancel`, `enable`, `retry`, `info`, `close`.
+
+Keyboard: Refresh Kubernetes (Cmd-R), Show Pods (Cmd-Option-1), Show Services (Cmd-Option-2), Show Logs of the selected pod (Cmd-L), Delete the selected pod (Cmd-Delete).
+
+```gherkin
+Feature: Pods
+
+  Scenario: kubernetes-S01 The pod list shows name, status, restarts, age and node
+    Given Kubernetes is on for the selected machine and it has 8 pods
+    When the person opens the Kubernetes page
+    Then the Pods tab lists every pod with its name, status word, restarts, age and node
+    And a pod that is not ready shows an orange or red status
+
+  Scenario: kubernetes-S02 The title row counts what is shown
+    Given the page shows pods of all namespaces
+    Then the subtitle reads "Pods · 8 in all namespaces"
+    And with one namespace chosen it reads "Pods · 4 in kube-system"
+
+  Scenario: kubernetes-S03 The namespace filter narrows the list
+    Given pods of "default" and "kube-system"
+    When the person chooses the namespace "default"
+    Then only the pods of "default" are listed
+    And the services list is narrowed the same way
+
+  Scenario: kubernetes-S04 All namespaces shows everything again
+    Given the namespace "default" is chosen
+    When the person chooses "All namespaces"
+    Then every pod is listed again
+
+  Scenario: kubernetes-S05 Selecting a pod shows its details
+    When the person selects a pod
+    Then a detail pane shows namespace, status, ready containers, restarts, IP, node, containers and age
+    And pressing the row again, or Close, clears the selection
+
+  Scenario: kubernetes-S06 Pod logs stream into the Logs tab
+    Given a pod is selected
+    When the person presses Logs
+    Then the log lines of the pod appear in order and the stream follows
+
+  Scenario: kubernetes-S07 Leaving the logs stops the stream
+    Given the logs of a pod are showing
+    When the person goes back to Info, selects another pod or leaves the page
+    Then the stream is cancelled and the lines are cleared
+
+  Scenario: kubernetes-S08 Delete asks first
+    Given a pod is selected
+    When the person presses Delete
+    Then a dialog asks "Delete pod web-7d4b9c8f6d-2xkqj?" with Delete and Cancel
+    And nothing is deleted yet
+
+  Scenario: kubernetes-S09 Confirming deletes the pod
+    Given the delete dialog is open
+    When the person presses Delete
+    Then the pod is deleted, leaves the list and a toast says "Deleted pod web-7d4b9c8f6d-2xkqj"
+
+  Scenario: kubernetes-S10 Cancel keeps the pod
+    Given the delete dialog is open
+    When the person presses Cancel or Escape
+    Then the pod stays and the dialog closes
+
+  Scenario: kubernetes-S11 A failed delete says why
+    Given the cluster refuses the delete
+    When the person confirms
+    Then the pod stays and a toast gives the one-sentence reason
+
+Feature: Services
+
+  Scenario: kubernetes-S12 The service list shows name, type, cluster IP and ports
+    When the person opens the Services tab
+    Then every service of the chosen namespace shows name, type, cluster IP and ports such as "80:30080/TCP"
+
+  Scenario: kubernetes-S13 Open forwards a port and opens the page
+    Given the service "web" listens on port 80
+    When the person presses Open
+    Then a port forward to port 80 starts
+    And the browser opens http://localhost:<local port>
+    And a toast says "Forwarding localhost:<local port> to web:80"
+
+  Scenario: kubernetes-S14 Open again reuses the forward
+    Given a forward to "web" port 80 is already running
+    When the person presses Open
+    Then no second forward starts and the browser opens the same address
+
+  Scenario: kubernetes-S15 A service without a port or a failed forward says so
+    Given a service has no TCP port, or the forward fails
+    Then Open is dimmed in the first case, and a toast gives the reason in the second
+
+Feature: Page states
+
+  Scenario: kubernetes-S16 Kubernetes is off for this machine
+    Given the selected machine has Kubernetes off
+    Then the page says "Kubernetes is off for this machine" with one sentence and an Enable button
+
+  Scenario: kubernetes-S17 Enable opens the edit sheet with Kubernetes on
+    When the person presses Enable
+    Then the Machines page opens with the edit sheet of the machine and Kubernetes switched on (through the Navigator)
+
+  Scenario: kubernetes-S18 Loading and errors
+    Then while pods load the page shows a loading line
+    And when loading fails an error screen gives the sentence, Details and Try Again
+    And Try Again loads again
+
+  Scenario: kubernetes-S19 Empty lists and a changed machine
+    Given a namespace without pods or services
+    Then the list says "No pods here" or "No services here"
+    And when the selected machine changes, the namespace filter and selection reset and the page loads that machine
+```
