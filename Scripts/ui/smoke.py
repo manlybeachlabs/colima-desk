@@ -98,6 +98,10 @@ def run(args, mode="fake"):
             print(f"SKIP {flow['name']} on the live backend: {flow.get('live_note', 'live: false')}")
             log.setdefault("skipped", []).append(flow["name"])
             continue
+        if flow.get("live_only") and getattr(args, "backend", "fake") != "live" and mode != "live":
+            print(f"SKIP {flow['name']}: live backend only (it acts on the fake colima behind the app)")
+            log.setdefault("skipped", []).append(flow["name"])
+            continue
         scenario = args.scenario or flow.get("scenario", "busy-20")
         # On the live backend the scenario is the one of the fake env sourced in this shell: a flow written for another world waits for its own run
         # (`--scenario <name>` forces every selected flow regardless).

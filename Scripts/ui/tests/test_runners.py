@@ -51,6 +51,12 @@ class Runners(unittest.TestCase):
         self.assertEqual(len(axlib.expand(flow)), 4)
         self.assertEqual(flow["steps"][1]["set"]["value"], "a, b")
 
+    def test_fake_colima_refuses_a_path_outside_the_private_env(self):
+        with self.assertRaises(axlib.StepFailure):
+            axlib.fake_colima("list", {"COLIMA_PATH": "/usr/local/bin/colima"})
+        with self.assertRaises(axlib.StepFailure):
+            axlib.fake_colima("list", {})
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
