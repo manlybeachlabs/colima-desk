@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 
@@ -101,6 +102,17 @@ import Testing
         #expect(cfg?["currentContext"] as? String == "colima-work")
         let created = Self.lines(env.colima("list", "--json").out)
         #expect(created.count == 1 && created[0]["cpus"] as? Int == 2 && created[0]["memory"] as? Int == 2_147_483_648 && created[0]["disk"] as? Int == 107_374_182_400)
+    }
+
+    /// Real Colima keeps the Docker context of a machine that exists, stopped or not; the seeded world has them all, none current.
+    @Test func seededMachinesHaveTheirDockerContextsStoppedOrNot() throws {
+        let env = FakeEnv(scenario: "busy-20"); defer { env.cleanup() }
+        _ = env.colima("list", "--json")
+        for name in ["colima", "colima-work"] {
+            let hash = SHA256.hash(data: Data(name.utf8)).map { String(format: "%02x", $0) }.joined()
+            #expect(FileManager.default.fileExists(atPath: "\(env.dir)/docker/contexts/meta/\(hash)/meta.json"), "\(name)")
+        }
+        #expect(!FileManager.default.fileExists(atPath: env.dir + "/docker/config.json"))
     }
 
     @Test func containersSurviveARestartOfTheMachine() throws {
