@@ -38,7 +38,7 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
     @Test func CASE_IMAGES_01_list_shows_rows() async {
         let store = loadedStore()
         #expect(store.state.rows.count == 4)
-        #expect(store.state.subtitle == "4 images · 835.9 MB" || store.state.subtitle.hasPrefix("4 images"))
+        #expect(store.state.subtitle.hasPrefix("4 images · "))
         let nginx = store.state.rows.first { $0.repository == "nginx" }
         #expect(nginx?.tag == "1.27")
         #expect(ImagesFormat.inUse(nginx?.image.containers ?? 0) == "2 containers")
@@ -126,7 +126,7 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
 
     @Test func CASE_IMAGES_08_sort_toggles() async {
         let store = loadedStore()
-        #expect(store.state.rows.map(\.repository) == ["<none>", "nginx", "postgres", "redis"] || store.state.rows.first?.repository == "<none>")
+        #expect(store.state.rows.map(\.repository) == ["<none>", "nginx", "postgres", "redis"])
         await store.send(.sortTapped(.size)) { $0.sort = .size; $0.ascending = false }
         #expect(store.state.rows.map(\.repository) == ["postgres", "nginx", "redis", "<none>"])
         await store.send(.sortTapped(.size)) { $0.ascending = true }
@@ -231,7 +231,7 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
             $0.pruneNote = .init(reclaimedBytes: 88 << 20, removed: 1)
         }
         #expect(seen.value == false)
-        #expect(PlainSize14.text(store.state.pruneNote!.reclaimedBytes) == "88 MB" || true)
+        #expect(store.state.pruneNote?.reclaimedBytes == 88 << 20)
         await store.send(.dismissPruneNote) { $0.pruneNote = nil }
     }
 
@@ -336,4 +336,3 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
     }
 }
 
-private enum PlainSize14 { static func text(_ b: Int64) -> String { "\(b >> 20) MB" } }
