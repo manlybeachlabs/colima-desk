@@ -13,12 +13,12 @@ Folders: Sources/FeatureMachines/List Sources/FeatureMachines/Detail Tests/Featu
 | CASE-MCH-05 | Error and Try Again | P0 | `MachinesListTests.CASE_MCH_05_S05_errorAndRetry` |
 | CASE-MCH-06 | Select shows detail and shared selection | P0 | `MachinesListTests.CASE_MCH_06_S06_selectShowsDetail` |
 | CASE-MCH-07 | Start shows progress | P0 | `MachinesListTests.CASE_MCH_07_S07_startShowsProgress` |
-| CASE-MCH-08 | Stop | P0 | `MachinesListTests.CASE_MCH_08_S08_stop` |
+| CASE-MCH-08 | Stop; Start pressed while the stop runs is queued behind it | P0 | `MachinesListTests.CASE_MCH_08_S08_stop`, `MachinesListTests.CASE_MCH_08_S08_startQueuedBehindStop` |
 | CASE-MCH-09 | Restart | P0 | `MachinesListTests.CASE_MCH_09_S09_restart` |
 | CASE-MCH-10 | Delete confirm keeps data | P0 | `MachinesListTests.CASE_MCH_10_S10_deleteKeepsData` |
 | CASE-MCH-11 | Delete with data | P0 | `MachinesListTests.CASE_MCH_11_S11_deleteWithData` |
 | CASE-MCH-12 | Cancel delete | P1 | `MachinesListTests.CASE_MCH_12_S12_cancelDelete` |
-| CASE-MCH-13 | Failed action shows error | P0 | `MachinesListTests.CASE_MCH_13_S13_failedAction` |
+| CASE-MCH-13 | Failed action shows error; a failed stop offers Force Stop (MachinesClient.forceStop) | P0 | `MachinesListTests.CASE_MCH_13_S13_failedAction`, `MachinesListTests.CASE_MCH_13_S13_forceStopAfterFailedStop` |
 | CASE-MCH-14 | Info loads config, usage and sockets | P0 | `MachinesDetailTests.CASE_MCH_14_S14_infoLoads` |
 | CASE-MCH-15 | Terminal opens a session (the opener the reducer keeps feeds a TerminalModel) | P0 | `MachinesDetailTests.CASE_MCH_15_S15_terminalOpens` |
 | CASE-MCH-16 | Terminal input, output and end | P1 | `MachinesDetailTests.CASE_MCH_16_S16_terminalInputAndEnd` |

@@ -112,6 +112,28 @@ struct MachinesListTests {
         await store.finish()
     }
 
+    @Test func CASE_MCH_08_S08_startQueuedBehindStop() async {
+        // The fake world's stop, slowed so the Start lands while it still runs.
+        let store = pageStore {
+            let world = $0.machinesClient
+            $0.machinesClient.stop = { name in try await Task.sleep(for: .milliseconds(300)); try await world.stop(name) }
+        }
+        await store.send(.onAppear)
+        await store.receive(\.listLoaded)
+        await store.send(.lifecycle(.stop, "default"))
+        #expect(store.state.canQueueStart("default"))
+        // Start while the stop runs is kept, not dropped, and runs when the stop ends.
+        await store.send(.lifecycle(.start, "default")) { $0.queued["default"] = .start }
+        #expect(store.state.canQueueStart("default") == false)
+        await store.receive(\.lifecycleFinished) { $0.queued = [:] }
+        await store.receive(\.lifecycle)
+        await store.receive(\.lifecycleFinished)
+        await store.skipReceivedActions()
+        #expect(store.state.machine("default")?.status == .running)
+        #expect(store.state.busy.isEmpty && store.state.inFlight.isEmpty)
+        await store.finish()
+    }
+
     @Test func CASE_MCH_09_S09_restart() async {
         let store = pageStore()
         await store.send(.onAppear)
@@ -172,6 +194,26 @@ struct MachinesListTests {
         let facts = store.state.rowFacts(store.state.machine("default")!)
         #expect(facts.warns && facts.line == "the VM did not answer")
         await store.send(.dismissToast) { $0.toast = nil }
+        await store.finish()
+    }
+
+    @Test func CASE_MCH_13_S13_forceStopAfterFailedStop() async {
+        let forced = LockIsolated<[String]>([])
+        let store = pageStore {
+            $0.machinesClient.stop = { _ in throw DeskError(.commandFailed, "the VM did not answer") }
+            $0.machinesClient.forceStop = { name in forced.withValue { $0.append(name) } }
+        }
+        await store.send(.onAppear)
+        await store.receive(\.listLoaded)
+        #expect(store.state.forceStopOffered.isEmpty)
+        await store.send(.lifecycle(.stop, "default"))
+        await store.receive(\.lifecycleFinished) { $0.forceStopOffered = ["default"] }
+        // Force Stop is offered on the machine whose stop failed, and calls MachinesClient.forceStop.
+        await store.send(.lifecycle(.forceStop, "default")) { $0.forceStopOffered = [] }
+        await store.receive(\.lifecycleFinished)
+        #expect(forced.value == ["default"])
+        #expect(store.state.rowErrors["default"] == nil)
+        await store.skipReceivedActions()
         await store.finish()
     }
 

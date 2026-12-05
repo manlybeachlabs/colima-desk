@@ -61,11 +61,16 @@ struct MachineDetailView: View {
             if running {
                 Button { page.send(.lifecycle(.stop, machine.name)) } label: { label("Stop", "stop.fill", compact: compact) }
                     .buttonStyle(.castle(.secondary)).disabled(busy).accessibilityIdentifier("machines-stop")
+                if page.forceStopOffered.contains(machine.name) {
+                    Button { page.send(.lifecycle(.forceStop, machine.name)) } label: { label("Force Stop", "xmark.octagon", compact: compact) }
+                        .buttonStyle(.castle(.destructive)).disabled(busy).accessibilityIdentifier("machines-force-stop")
+                }
                 Button { page.send(.lifecycle(.restart, machine.name)) } label: { label("Restart", "arrow.clockwise", compact: compact) }
                     .buttonStyle(.castle(.secondary)).disabled(busy).accessibilityIdentifier("machines-restart")
             } else {
+                // While a stop runs, Start stays pressable: it is queued and runs when the stop ends.
                 Button { page.send(.lifecycle(.start, machine.name)) } label: { label("Start", "play.fill", compact: compact) }
-                    .buttonStyle(.castle(.primary)).disabled(busy).accessibilityIdentifier("machines-start")
+                    .buttonStyle(.castle(.primary)).disabled(busy && !page.state.canQueueStart(machine.name)).accessibilityIdentifier("machines-start")
             }
             Button { page.send(.editTapped(machine.name)) } label: { label("Edit", "slider.horizontal.3", compact: compact) }
                 .buttonStyle(.castle(.secondary)).disabled(busy).accessibilityIdentifier("machines-edit")

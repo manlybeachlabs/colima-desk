@@ -14,12 +14,15 @@ public struct MachinesFeature: Sendable {
 
     public enum LifecycleAction: String, Equatable, Sendable {
         case start, stop, restart
+        /// `colima stop --force`: offered once a stop failed.
+        case forceStop
 
         var title: String {
             switch self {
             case .start: "Start"
             case .stop: "Stop"
             case .restart: "Restart"
+            case .forceStop: "Force Stop"
             }
         }
     }
@@ -51,6 +54,12 @@ public struct MachinesFeature: Sendable {
         public var detail: MachineDetailFeature.State?
         /// A machine errors keep their text here until the next action on that machine.
         public var rowErrors: [String: String] = [:]
+        /// The lifecycle command in flight per machine.
+        public var inFlight: [String: LifecycleAction] = [:]
+        /// A Start asked while the machine's stop still runs: it runs when the stop ends (nothing is lost, no wait needed).
+        public var queued: [String: LifecycleAction] = [:]
+        /// Machines whose stop failed: Force Stop is offered until the next action on them.
+        public var forceStopOffered: Set<String> = []
         @Shared(.selectedMachine) public var selectedMachine: String?
 
         public init(load: Load = .loading, machines: [Machine] = [], operations: [String: DeskOperation] = [:], dockerContextMachine: String? = nil,
@@ -65,6 +74,8 @@ public struct MachinesFeature: Sendable {
 
         public var runningCount: Int { machines.filter { $0.status == .running }.count }
         public func machine(_ name: String) -> Machine? { machines.first { $0.name == name } }
+        /// Start can be pressed while a stop runs: it is queued behind it.
+        public func canQueueStart(_ name: String) -> Bool { inFlight[name] == .stop && queued[name] == nil }
     }
 
     public enum Action: Equatable, Sendable {
@@ -140,15 +151,23 @@ public struct MachinesFeature: Sendable {
                 state.$selectedMachine.withLock { $0 = name }
                 return syncDetail(&state)
             case let .lifecycle(kind, name):
-                guard !state.busy.contains(name), state.machine(name) != nil else { return .none }
+                guard state.machine(name) != nil else { return .none }
+                if state.busy.contains(name) {
+                    // Start right after Stop: wait for the stop instead of dropping the press.
+                    if kind == .start, state.canQueueStart(name) { state.queued[name] = .start }
+                    return .none
+                }
                 state.busy.insert(name)
+                state.inFlight[name] = kind
                 state.rowErrors[name] = nil
+                state.forceStopOffered.remove(name)
                 return .run { [machines] send in
                     do {
                         switch kind {
                         case .start: try await machines.start(name)
                         case .stop: try await machines.stop(name)
                         case .restart: try await machines.restart(name)
+                        case .forceStop: try await machines.forceStop(name)
                         }
                         await send(.lifecycleFinished(kind, name, nil))
                     } catch {
@@ -157,10 +176,15 @@ public struct MachinesFeature: Sendable {
                 }
             case let .lifecycleFinished(kind, name, error):
                 state.busy.remove(name)
+                state.inFlight[name] = nil
+                let next = state.queued.removeValue(forKey: name)
                 if let error {
                     state.rowErrors[name] = error.message
                     state.toast = "\(kind.title) of \(name) failed: \(error.message)"
+                    if kind == .stop { state.forceStopOffered.insert(name) }
+                    return reload()
                 }
+                if let next { return .merge(reload(), .send(.lifecycle(next, name))) }
                 return reload()
             case let .deleteTapped(name):
                 guard !state.busy.contains(name), state.machine(name) != nil else { return .none }

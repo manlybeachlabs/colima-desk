@@ -48,6 +48,9 @@ struct MachinesListView: View {
         .contextMenu {
             let running = machine.status == .running
             Button(running ? "Stop" : "Start") { store.send(.lifecycle(running ? .stop : .start, machine.name)) }.disabled(store.busy.contains(machine.name) || machine.status.isBusy)
+            if store.forceStopOffered.contains(machine.name) {
+                Button("Force Stop") { store.send(.lifecycle(.forceStop, machine.name)) }.disabled(store.busy.contains(machine.name))
+            }
             Button("Restart") { store.send(.lifecycle(.restart, machine.name)) }.disabled(!running || store.busy.contains(machine.name))
             Button("Edit…") { store.send(.editTapped(machine.name)) }.disabled(store.busy.contains(machine.name) || machine.status.isBusy)
             Divider()

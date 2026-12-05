@@ -31,9 +31,8 @@ steps:
   - expect: machines-copy-socket
   - press: machines-stop
   - expect: machines-start
-  - wait: 4
+  # Start while the stop still runs: queued behind it, no wait
   - press: machines-start
-  - wait: 4
   - expect: machines-stop
   - press: machines-tab-terminal
   - expect: machines-terminal
