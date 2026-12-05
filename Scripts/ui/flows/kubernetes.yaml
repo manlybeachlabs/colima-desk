@@ -24,7 +24,6 @@ steps:
   - press: kubernetes-delete-dialog-confirm
   - expect_absent: kubernetes-delete-dialog
   # redis-0 belongs to a StatefulSet: the cluster replaces it under the same name (seen on the real tools, M4r; the fakes do the same)
-  - press: kubernetes-refresh   # the real cluster's watch shows the replacement by itself; the fakes' watch does not yet (M4r finding), a read does
   - expect: kubernetes-row-default/redis-0
   # Services and back with the sidebar rows, then with the View menu (a-rev-5-01: the menu items did nothing).
   - press: sidebar-services

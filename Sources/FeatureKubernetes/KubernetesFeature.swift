@@ -345,6 +345,9 @@ public struct KubernetesFeature: Sendable {
                 var effects: [Effect<Action>] = []
                 if state.selectedPod == id { state.selectedPod = nil; effects.append(stopLogs(&state)) }
                 effects.append(showToast(&state, "Deleted pod \(name)"))
+                // Read the cluster again: a controller replaces its pod at once, and a StatefulSet's keeps the name (`redis-0`), so a read that
+                // already showed the replacement must not be undone by the removal above (seen on the real tools, M4r).
+                effects.append(.send(.reloadQuietly))
                 return .merge(effects)
 
             case let .deleted(_, .failure(error)):
