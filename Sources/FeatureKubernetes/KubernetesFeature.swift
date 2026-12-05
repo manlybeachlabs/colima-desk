@@ -53,6 +53,10 @@ public struct KubernetesFeature: Sendable {
         public var logs: Logs?
         public var pendingDelete: String?
         public var toast: String?
+        /// The time pod ages are counted to: set on every load and tick (never read from the wall clock by the view).
+        public var now = Date(timeIntervalSince1970: 0)
+        /// Previous logs of the pod (the one before its last restart).
+        public var previousLogs = false
 
         /// `sidebar-pods` opens with `State(section: .pods)`, `sidebar-services` with `State(section: .services)`.
         public init(section: Section = .pods) { self.section = section }
@@ -85,6 +89,13 @@ public struct KubernetesFeature: Sendable {
         case logsEnded(String)
         case logsFailed(String, DeskError)
         case retryLogs
+        case setPreviousLogs(Bool)
+        /// Every few seconds while the page is on screen: refreshes the age clock, looks at the forwards, reads the cluster again now and then.
+        case tick
+        case forwardsChecked([PortForward])
+        /// The machine's Docker event stream ended (the engine went away) or came back: read the cluster again.
+        case eventsReloadDue
+        case openMachinesTapped
         case stopForward(String)
         case forwardStopped(String, Result<String, DeskError>)
         case deleteTapped
@@ -102,7 +113,11 @@ public struct KubernetesFeature: Sendable {
         case menuCommand(String)
     }
 
-    enum CancelID { case watch, logs, toast, load }
+    enum CancelID { case watch, logs, toast, load, tick, events }
+
+    public static let tickInterval: Duration = .seconds(2)
+    /// A wait before the Docker events stream is asked for again after it ended.
+    static let reconnectAfter: Duration = .seconds(5)
 
     /// The pod log starts with its last lines, then follows.
     public static let logsTail = 500
@@ -117,6 +132,8 @@ public struct KubernetesFeature: Sendable {
     @Dependency(\.hostClient) var host
     @Dependency(\.navigator) var navigator
     @Dependency(\.continuousClock) var clock
+    @Dependency(\.date) var date
+    @Dependency(\.containersClient) var containersClient
 
     public init() {}
 
@@ -124,9 +141,14 @@ public struct KubernetesFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
-                let watch = Effect<Action>.run { [machine = state.$machine] send in
+                let machineWatch = Effect<Action>.run { [machine = state.$machine] send in
                     for await value in machine.publisher.values { await send(.machineChanged(value)) }
                 }.cancellable(id: CancelID.watch, cancelInFlight: true)
+                state.now = date.now
+                let ticker = Effect<Action>.run { [clock] send in
+                    for await _ in clock.timer(interval: Self.tickInterval) { await send(.tick) }
+                }.cancellable(id: CancelID.tick, cancelInFlight: true)
+                let watch = Effect<Action>.merge(machineWatch, ticker)
                 // Back on a page that was read before: show what it had (or its error) and read again without the loading screen, so a machine that
                 // stopped or came back meanwhile shows its new state instead of the old one.
                 if state.loadedMachine == state.machine, state.load != .idle, state.load != .loading { return .merge(watch, startLoad(&state, state.machine, quiet: true)) }
@@ -139,7 +161,7 @@ public struct KubernetesFeature: Sendable {
                 state.toast = nil
                 // A load cut off here starts again when the page comes back.
                 if state.load == .loading { state.load = .idle }
-                return .merge(.cancel(id: CancelID.watch), .cancel(id: CancelID.logs), .cancel(id: CancelID.toast), .cancel(id: CancelID.load))
+                return .merge(.cancel(id: CancelID.watch), .cancel(id: CancelID.tick), .cancel(id: CancelID.events), .cancel(id: CancelID.logs), .cancel(id: CancelID.toast), .cancel(id: CancelID.load))
 
             case let .machineChanged(machine):
                 guard machine != state.loadedMachine else { return .none }
@@ -149,8 +171,9 @@ public struct KubernetesFeature: Sendable {
                 state.pendingDelete = nil
                 state.podTab = .info
                 state.logs = nil
+                state.previousLogs = false
                 state.pods = []; state.services = []; state.namespaces = []
-                return .merge(.cancel(id: CancelID.logs), startLoad(&state, machine))
+                return .merge(.cancel(id: CancelID.logs), events(machine), startLoad(&state, machine))
 
             case .reload:
                 return startLoad(&state, state.machine)
@@ -158,21 +181,42 @@ public struct KubernetesFeature: Sendable {
             case let .loaded(.success(snapshot)):
                 if let machine = snapshot.machine, machine != state.loadedMachine { return .none }
                 // Forwards that ended by themselves since the last read: say why (the person did not stop them).
-                let ended = state.forwards.filter { old in !snapshot.forwards.contains { $0.id == old.id } }
+                let ended = applyForwards(&state, snapshot.forwards)
+                state.now = date.now
                 state.load = .loaded
                 state.namespaces = snapshot.namespaces
                 state.pods = snapshot.pods
                 state.services = snapshot.services
-                state.forwards = snapshot.forwards
                 if let ns = state.namespace, !snapshot.namespaces.contains(ns) { state.namespace = nil }
                 if let id = state.selectedPod, !snapshot.pods.contains(where: { $0.id == id }) { state.selectedPod = nil; state.logs = nil; state.podTab = .info }
                 if let id = state.selectedService, !snapshot.services.contains(where: { $0.id == id }) { state.selectedService = nil }
-                guard !ended.isEmpty else { return .none }
-                return .run { [kube] send in
-                    for forward in ended {
-                        if let reason = await kube.portForwardFailure(forward.id) { await send(.forwardEnded(forward, reason)) }
-                    }
+                return reportEnded(ended)
+
+            case .tick:
+                state.now = date.now
+                guard state.load == .loaded else { return .none }
+                let kube = kube
+                let machine = state.machine
+                return .run { send in
+                    if let live = try? await kube.portForwards() { await send(.forwardsChecked(live.filter { $0.machine == machine })) }
                 }
+
+            case .eventsReloadDue:
+                guard state.load != .loading, state.load != .idle else { return .none }
+                return startLoad(&state, state.machine, quiet: true)
+
+            case let .forwardsChecked(live):
+                return reportEnded(applyForwards(&state, live))
+
+            case .openMachinesTapped:
+                let machine = state.machine
+                let navigator = navigator
+                return .run { _ in navigator.open(NavigationRequest(page: .machines, selection: machine)) }
+
+            case let .setPreviousLogs(on):
+                guard on != state.previousLogs, let pod = state.podDetail, let machine = state.machine else { return .none }
+                state.previousLogs = on
+                return startLogs(&state, machine: machine, pod: pod)
 
             case let .forwardEnded(forward, reason):
                 return showToast(&state, "Forwarding localhost:\(forward.localPort) to \(forward.service):\(forward.remotePort) ended: \(reason)")
@@ -196,6 +240,7 @@ public struct KubernetesFeature: Sendable {
             case let .selectPod(id):
                 let id = id == state.selectedPod ? nil : id
                 state.selectedPod = id
+                state.previousLogs = false
                 return stopLogs(&state)
 
             case let .selectService(id):
@@ -290,18 +335,20 @@ public struct KubernetesFeature: Sendable {
                 }
                 let host = host
                 if let existing = state.forwards.first(where: { $0.machine == machine && $0.namespace == service.namespace && $0.service == service.name && $0.remotePort == remote }) {
-                    return .run { _ in await host.openURL(Self.url(existing.localPort)) }
-                }
-                let kube = kube
-                return .run { send in
-                    do {
-                        let forward = try await kube.portForward(machine, service.namespace, service.name, remote, nil)
-                        await send(.forwarded(.success(forward)))
-                        await host.openURL(Self.url(forward.localPort))
-                    } catch {
-                        await send(.forwarded(.failure(DeskError.wrap(error))))
+                    // The forward may have died since the last read: ask before opening a dead port.
+                    let kube = kube
+                    return .run { send in
+                        let live = (try? await kube.portForwards()) ?? []
+                        if live.contains(where: { $0.id == existing.id }) {
+                            await host.openURL(Self.url(existing.localPort, remotePort: remote))
+                            return
+                        }
+                        await send(.forwardsChecked(live.filter { $0.machine == machine }))
+                        await Self.startForward(kube, host, machine, service, remote, send)
                     }
                 }
+                let kube = kube
+                return .run { send in await Self.startForward(kube, host, machine, service, remote, send) }
 
             case let .forwarded(.success(forward)):
                 state.forwards.append(forward)
@@ -342,7 +389,55 @@ public struct KubernetesFeature: Sendable {
         }
     }
 
-    static func url(_ port: Int) -> URL { URL(string: "http://localhost:\(port)")! }
+    /// Ports that speak TLS get https; the others http.
+    static func url(_ port: Int, remotePort: Int? = nil) -> URL {
+        let secure = [443, 8443].contains(remotePort ?? 0)
+        return URL(string: "\(secure ? "https" : "http")://localhost:\(port)")!
+    }
+
+    static func startForward(_ kube: KubeClient, _ host: HostClient, _ machine: String, _ service: KubeService, _ remote: Int, _ send: Send<Action>) async {
+        do {
+            let forward = try await kube.portForward(machine, service.namespace, service.name, remote, nil)
+            await send(.forwarded(.success(forward)))
+            await host.openURL(url(forward.localPort, remotePort: remote))
+        } catch {
+            await send(.forwarded(.failure(DeskError.wrap(error))))
+        }
+    }
+
+    /// Takes the live forwards of this machine into the state; returns those that were listed and are gone (ended without Stop).
+    private func applyForwards(_ state: inout State, _ live: [PortForward]) -> [PortForward] {
+        let ended = state.forwards.filter { old in !live.contains { $0.id == old.id } }
+        state.forwards = live
+        return ended
+    }
+
+    private func reportEnded(_ ended: [PortForward]) -> Effect<Action> {
+        guard !ended.isEmpty else { return .none }
+        return .run { [kube] send in
+            for forward in ended {
+                if let reason = await kube.portForwardFailure(forward.id) { await send(.forwardEnded(forward, reason)) }
+            }
+        }
+    }
+
+    /// The same mechanism as the Containers page: follow the machine's Docker events; the stream ending means the machine stopped
+    /// (reload shows the stopped notice), and a reload before each reconnect shows the cluster when it is back.
+    private func events(_ machine: String?) -> Effect<Action> {
+        guard let machine else { return .cancel(id: CancelID.events) }
+        return .run { [containersClient, clock] send in
+            var reconnecting = false
+            while !Task.isCancelled {
+                if reconnecting { await send(.eventsReloadDue) }
+                reconnecting = true
+                do { for try await _ in containersClient.events(machine) {} } catch {}
+                if Task.isCancelled { break }
+                await send(.eventsReloadDue)
+                try await clock.sleep(for: Self.reconnectAfter)
+            }
+        }
+        .cancellable(id: CancelID.events, cancelInFlight: true)
+    }
 
     private func startLoad(_ state: inout State, _ machine: String?, quiet: Bool = false) -> Effect<Action> {
         state.loadedMachine = machine
@@ -371,9 +466,10 @@ public struct KubernetesFeature: Sendable {
         state.podTab = .logs
         state.logs = Logs(podID: pod.id)
         let kube = kube
+        let previous = state.previousLogs
         return .run { send in
             do {
-                for try await line in kube.logsTail(machine, pod.namespace, pod.name, nil, Self.logsTail, false) { await send(.logLine(line)) }
+                for try await line in kube.logsTail(machine, pod.namespace, pod.name, nil, Self.logsTail, previous) { await send(.logLine(line)) }
                 await send(.logsEnded(pod.id))
             } catch is CancellationError {
             } catch {
@@ -384,6 +480,7 @@ public struct KubernetesFeature: Sendable {
 
     private func stopLogs(_ state: inout State) -> Effect<Action> {
         state.logs = nil
+        state.previousLogs = false
         state.podTab = .info
         return .cancel(id: CancelID.logs)
     }
