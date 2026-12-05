@@ -28,6 +28,9 @@ struct Machine: Codable {
     var modelRunner = false
     var engineScenario = "empty"
     var createdAt = Date()
+    /// Set while `colima stop` runs: the machine still lists as Running (as the real VM does until it is down), but nothing may bring its
+    /// daemon back (real Colima never restarts a stopping machine from `list`). Optional so older state files still decode.
+    var stopping: Bool? = nil
 }
 
 struct FakeState: Codable {
@@ -255,16 +258,21 @@ func stopDaemon(_ profile: String) {
     unlink(Paths.socket(profile))
 }
 
-/// Machines marked Running get their daemon back if it is gone (the env was restarted).
+/// Machines marked Running get their daemon back if it is gone (the env was restarted). The check and the start hold the state lock, so a
+/// `colima stop` (which marks the machine stopping under the same lock before it kills the daemon) can never be undone halfway.
 func reconcile() {
-    let s = withStateLock { loadState() }
-    for m in s.machines where m.status == "Running" && !daemonAlive(m.name) { startDaemon(m) }
-    // Real Colima writes the machine's Docker context when it starts and removes it when it stops (phase M4r, Colima 0.10.3): a seeded
-    // RUNNING machine has its context (never made current: Docker stays on `default` until a start or a switch), a stopped one has none.
-    if let cfg = dockerConfigDir() {
-        for m in s.machines where m.status == "Running" && !FileManager.default.fileExists(atPath: contextDir(cfg, contextName(m.name)) + "/meta.json") {
-            writeContext(m.name, activate: false)
+    let s = withStateLock { () -> FakeState in
+        let s = loadState()
+        for m in s.machines where m.status == "Running" && m.stopping != true && !daemonAlive(m.name) { startDaemon(m) }
+        // Real Colima writes the machine's Docker context when it starts and removes it when it stops (phase M4r, Colima 0.10.3): a seeded
+        // RUNNING machine has its context (never made current: Docker stays on `default` until a start or a switch), a stopped one has none.
+        if let cfg = dockerConfigDir() {
+            for m in s.machines where m.status == "Running" && m.stopping != true
+                && !FileManager.default.fileExists(atPath: contextDir(cfg, contextName(m.name)) + "/meta.json") {
+                writeContext(m.name, activate: false)
+            }
         }
+        return s
     }
     if s.machines.contains(where: \.kubernetes), let k = kubeconfigPath(), !FileManager.default.fileExists(atPath: k) { writeKubeconfig(current: nil) }
 }
