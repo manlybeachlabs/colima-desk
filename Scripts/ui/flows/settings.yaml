@@ -5,6 +5,13 @@ steps:
   - expect: sidebar-settings
   - press: sidebar-settings
   - expect: page-settings
+  # M5 look: the Settings window is 650x640 and the pane title sits right of the pane sidebar, not over it
+  - expect_window: {id: page-settings, w: 650, h: 640}
+  - expect_width: {id: page-settings, value: 650}
+  - expect_height: {id: page-settings, value: 640}
+  - expect: settings-tabs
+  - expect_right_of: {id: settings-title, of: settings-tabs}
+  - expect_label_fits: {id: settings-show-general, chrome: 40}
   - expect: settings-launch-at-login
   - press: settings-launch-at-login
   - press: settings-menu-bar-icon

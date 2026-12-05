@@ -15,8 +15,9 @@ public struct MachinesView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PageTitleRow("Machines", subtitle: store.subtitle) {
-                Button { store.send(.newMachineTapped) } label: { IconLabel("New Machine", symbol: "plus") }
-                    .buttonStyle(.castle(.primary)).keyboardShortcut("n", modifiers: .command).accessibilityIdentifier("machines-new")
+                Button { store.send(.newMachineTapped) } label: { Image(systemName: "plus") }
+                    .buttonStyle(.castle(.secondary, size: .icon)).keyboardShortcut("n", modifiers: .command).help("New Machine")
+                    .accessibilityLabel("New Machine").accessibilityIdentifier("machines-new")
                 Button { store.send(.retry) } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.castle(.secondary, size: .icon))
                     .accessibilityLabel("Refresh").accessibilityIdentifier("machines-refresh")

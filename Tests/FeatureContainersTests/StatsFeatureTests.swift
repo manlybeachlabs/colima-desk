@@ -148,6 +148,18 @@ extension ContainersListTests {
         #expect(cancelled.value)
     }
 
+    @Test func S60_sampleDiskSeriesIsSmooth() {
+        let (points, _) = StatsSurfaces.series()
+        for pick in [\StatsPoint.readRate, \StatsPoint.writeRate] {
+            let rates = points.dropFirst().map { $0[keyPath: pick] }
+            #expect(rates.allSatisfy { $0 > 0 })
+            // a square wave has two levels; a plausible series has many distinct values and no jump above half the peak between neighbours
+            #expect(Set(rates.map { Int($0 / 1_000) }).count > 20)
+            let peak = rates.max() ?? 0
+            #expect(zip(rates, rates.dropFirst()).allSatisfy { abs($0 - $1) < peak / 2 })
+        }
+    }
+
     @Test func S49_longNamesAndBigGroups() {
         let name = String(repeating: "very-long-container-name-", count: 8)
         let ids = (0..<20).map { "c\($0)" }

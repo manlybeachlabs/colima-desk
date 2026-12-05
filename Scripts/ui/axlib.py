@@ -18,6 +18,10 @@ Step file (JSON, or the small YAML subset parse_flow understands), one flow per 
       - menu: "File>New Machine"
       - status_menu: "Settings…"          # an item of the status item's menu (the menu bar extra)
       - expect_width: {id: sidebar, value: 168}
+      - expect_label_fits: {id: sidebar-monitor}       # the row's text is whole (needs its width less 48 for icon and padding)
+      - expect_window: {id: page-settings, w: 650}   # the window holding the element is this wide
+      - expect_height: {id: page-settings, value: 640}
+      - expect_right_of: {id: settings-title, of: settings-tabs}   # no overlap
       - fake_colima: "stop -p default"    # live backend only: the fake colima of the private env acts behind the app's back (a machine stops under it)
       - wait: 0.5
 """
@@ -165,6 +169,14 @@ class Driver:
                 raise StepFailure(f"accessibility id {element_id!r} {'not found' if present else 'still present'} after {self.timeout:g}s")
             time.sleep(0.25)
 
+    def window_of(self, element_id):
+        """The app window whose frame contains the element (its top left corner)."""
+        node = self.find(element_id)
+        for window in call("windows", self.pid)[1]["nodes"]:
+            if window.get("role") == "AXWindow" and window["x"] <= node["x"] <= window["x"] + window["w"] and window["y"] <= node["y"] <= window["y"] + window["h"]:
+                return window
+        raise StepFailure(f"no window holds {element_id!r}")
+
     def run_step(self, step):
         (verb, arg), = step.items()
         if verb in ("press", "select"):
@@ -201,6 +213,29 @@ class Driver:
             width, wanted, tolerance = node.get("w"), float(arg["value"]), float(arg.get("tolerance", 2))
             if width is None or abs(width - wanted) > tolerance:
                 raise StepFailure(f"{arg['id']!r}: width {width}, expected {wanted:g} (±{tolerance:g})")
+        elif verb == "expect_height":    # {id: page-settings, value: 640, tolerance: 2}
+            node = self.wait_for(arg["id"])
+            height, wanted, tolerance = node.get("h"), float(arg["value"]), float(arg.get("tolerance", 2))
+            if height is None or abs(height - wanted) > tolerance:
+                raise StepFailure(f"{arg['id']!r}: height {height}, expected {wanted:g} (±{tolerance:g})")
+        elif verb == "expect_label_fits":   # {id: sidebar-monitor, chrome: 48, scale: 0.9}: the row's text is whole, not cut ("Cont…")
+            node = self.wait_for(arg["id"])
+            measured = call("measure", self.pid, arg["id"], arg.get("size", 13))[1]
+            room = float(measured["w"]) - float(arg.get("chrome", 48))
+            needed = float(measured["textWidth"]) * float(arg.get("scale", 0.9))
+            if not measured["text"] or needed > room:
+                raise StepFailure(f"{arg['id']!r}: label {measured['text']!r} needs {needed:.0f} pt, the row leaves {room:.0f} pt (it would be cut)")
+        elif verb == "expect_window":       # {id: page-settings, w: 650, h: 640, tolerance: 2}: the window that holds the element has this size
+            self.wait_for(arg["id"])
+            window = self.window_of(arg["id"])
+            tolerance = float(arg.get("tolerance", 2))
+            for key in ("w", "h"):
+                if key in arg and abs(window.get(key, -999) - float(arg[key])) > tolerance:
+                    raise StepFailure(f"window of {arg['id']!r}: {key} {window.get(key)}, expected {arg[key]} (±{tolerance:g}); window {window}")
+        elif verb == "expect_right_of":     # {id: settings-title, of: settings-tabs}: the first element starts at or after the right edge of the second
+            node, other = self.wait_for(arg["id"]), self.wait_for(arg["of"])
+            if node.get("x") is None or other.get("x") is None or node["x"] < other["x"] + other["w"] - float(arg.get("tolerance", 1)):
+                raise StepFailure(f"{arg['id']!r} (x {node.get('x')}) overlaps {arg['of']!r} (x {other.get('x')}..{other.get('x', 0) + other.get('w', 0)})")
         elif verb == "fake_colima":
             fake_colima(arg)
         elif verb == "wait":

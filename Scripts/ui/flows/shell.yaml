@@ -7,6 +7,18 @@ steps:
   - expect: page-shell
   - expect: sidebar-containers
   - expect_width: {id: sidebar, value: 168}          # a-rev-4-09: the live sidebar is 168 wide, not 144
+  # M5 look: every sidebar label is whole at the default 1280x800 window (never "Cont…"), measured from each row's AX text and frame
+  - expect_window: {id: sidebar, w: 1280, h: 800}
+  - expect_label_fits: {id: sidebar-containers}
+  - expect_label_fits: {id: sidebar-volumes}
+  - expect_label_fits: {id: sidebar-images}
+  - expect_label_fits: {id: sidebar-networks}
+  - expect_label_fits: {id: sidebar-pods}
+  - expect_label_fits: {id: sidebar-services}
+  - expect_label_fits: {id: sidebar-machines}
+  - expect_label_fits: {id: sidebar-monitor}
+  - expect_label_fits: {id: sidebar-commands}
+  - expect_label_fits: {id: sidebar-settings}
   - expect_value: {id: shell-machine-picker, value: default}
   - press: sidebar-volumes
   - expect: page-volumes

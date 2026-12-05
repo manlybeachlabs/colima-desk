@@ -106,7 +106,7 @@ public struct SectionHeader: View {
 
 /// One row of a list (containers, images, volumes, machines), 48 high: a leading symbol tile, a name (truncated in the middle unless asked
 /// otherwise), one line under it and a trailing view (a status mark, or a button that shows on hover).
-/// Selected rows take the accent fill with white text; a row under the pointer takes the light hover fill. `hovered` draws the hover look without a pointer (the gallery).
+/// A selected row takes the grey contract fill (the same as the Containers list, `Palette.listSelected`) with the ink unchanged; a row under the pointer takes the light hover fill. `hovered` draws the hover look without a pointer (the gallery).
 public struct ListRow<Trailing: View>: View {
     @Environment(\.palette) private var p
     @Environment(\.isEnabled) private var enabled
@@ -130,12 +130,12 @@ public struct ListRow<Trailing: View>: View {
         let on = selected
         Button(action: action) {
             HStack(spacing: CastleSpace.s) {
-                Image(systemName: symbol).font(.system(size: CastleScale.callout)).foregroundStyle(on ? Color.white : p.text2)
-                    .frame(width: 34, height: 34).background(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).fill(on ? Color.white.opacity(0.18) : p.fill))
+                Image(systemName: symbol).font(.system(size: CastleScale.callout)).foregroundStyle(p.text2)
+                    .frame(width: 34, height: 34).background(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).fill(on ? p.text.opacity(0.08) : p.fill))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.castle(.body, .medium)).foregroundStyle(on ? Color.white : p.text).lineLimit(1).truncationMode(middleTruncation ? .middle : .tail)
+                    Text(title).font(.castle(.body, .medium)).foregroundStyle(p.text).lineLimit(1).truncationMode(middleTruncation ? .middle : .tail)
                     if let subtitle {
-                        Text(subtitle).font(.castle(.caption)).foregroundStyle(on ? Color.white.opacity(0.92) : warns ? p.orangeInk : p.text2).lineLimit(1).truncationMode(.tail)
+                        Text(subtitle).font(.castle(.caption)).foregroundStyle(warns ? p.orangeInk : p.text2).lineLimit(1).truncationMode(.tail)
                     }
                 }
                 Spacer(minLength: CastleSpace.xs)
@@ -143,7 +143,7 @@ public struct ListRow<Trailing: View>: View {
             }
             .padding(.vertical, 6).padding(.leading, CastleSpace.s).padding(.trailing, CastleSpace.s)
             .frame(minHeight: 48)      // the contract row height (48)
-            .background(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).fill(on ? p.accentFill : (hover || forceHover) ? p.rowHover : .clear))
+            .background(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).fill(on ? p.listSelected : (hover || forceHover) ? p.rowHover : .clear))
             .overlay { if on { RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).strokeBorder(p.rowSelectedOutline, lineWidth: 2) } }
             .opacity(enabled ? 1 : 0.45)
             .contentShape(Rectangle())

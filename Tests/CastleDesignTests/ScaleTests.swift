@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import Testing
 @testable import CastleDesign
@@ -117,6 +118,27 @@ import Testing
             let renderer = ImageRenderer(content: view)
             renderer.scale = 1
             #expect(renderer.cgImage != nil)
+        }
+    }
+}
+
+/// m5-look L-32: a selected `ListRow` takes the grey contract fill of the Containers list, not the green accent fill.
+@MainActor @Suite struct ListRowSelectedFillTests {
+    private func pixel(dark: Bool) -> (r: Int, g: Int, b: Int)? {
+        let view = PaletteRoot { ListRow("web", subtitle: "nginx", symbol: "shippingbox", selected: true).frame(width: 240) }
+            .environment(\.colorScheme, dark ? .dark : .light)
+            .environment(\.isStaticRender, true)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1
+        guard let image = renderer.cgImage else { return nil }
+        let rep = NSBitmapImageRep(cgImage: image)
+        guard let color = rep.colorAt(x: min(200, rep.pixelsWide - 4), y: rep.pixelsHigh / 2)?.usingColorSpace(.sRGB) else { return nil }
+        return (Int(color.redComponent * 255), Int(color.greenComponent * 255), Int(color.blueComponent * 255))
+    }
+    @Test func selectedRowIsGreyNotAccent() throws {
+        for dark in [false, true] {
+            let p = try #require(pixel(dark: dark))
+            #expect(abs(p.r - p.g) < 12 && abs(p.g - p.b) < 12, "selected row fill is not neutral grey (dark: \(dark)): \(p)")
         }
     }
 }

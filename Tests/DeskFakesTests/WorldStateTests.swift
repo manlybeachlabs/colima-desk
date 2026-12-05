@@ -68,3 +68,25 @@ import Testing
         #expect(try await MachinesClient.previewValue.list().count == 2)
     }
 }
+
+@Suite struct FakeLookDataTests {
+    @Test func blogMysqlRunsMysqld() async throws {
+        let c = World(scenario: .busy20, delay: .zero, tick: .milliseconds(1)).clients
+        let d = try await c.containers.inspect(machine: "default", id: "blog-mysql-1")
+        #expect(d.command == ["docker-entrypoint.sh", "mysqld"])
+    }
+
+    @Test func diskCountersGrowSmoothly() async throws {
+        let c = World(scenario: .busy20, delay: .zero, tick: .milliseconds(1)).clients
+        var rates: [Int64] = []
+        var last: Int64?
+        var iterator = c.stats.container(machine: "default", id: "blog-mysql-1").makeAsyncIterator()
+        for _ in 0..<40 {
+            guard let s = try await iterator.next() else { break }
+            let total = s.blockReadBytes + s.blockWriteBytes
+            if let last { rates.append(total - last) }
+            last = total
+        }
+        #expect(rates.count > 30 && rates.allSatisfy { $0 > 0 } && Set(rates).count > 20)
+    }
+}

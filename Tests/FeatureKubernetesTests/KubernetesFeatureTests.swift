@@ -532,6 +532,19 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.send(.onDisappear)
     }
 
+    // m3-rev-2-08: a machine on its way down says "Stopping…", not "stopped".
+    @Test func CASE_K8S_35_stoppingMachineSaysStopping() async {
+        for (status, stopping) in [(MachineStatus.stopping, true), (.stopped, false)] {
+            let store = makeStore(kube: { $0.pods = { machine, _ in throw DeskError.machineNotRunning(machine) } })
+            store.dependencies.machinesClient.list = { [Machine(name: "default", status: status, cpus: 2, memoryBytes: 4 << 30, diskBytes: 60 << 30)] }
+            await store.send(.onAppear)
+            await store.receive(\.loaded, timeout: .seconds(2))
+            await store.receive(\.machineStatusChecked, timeout: .seconds(2))
+            #expect(store.state.machineStopping == stopping)
+            await store.send(.onDisappear)
+        }
+    }
+
     // m3-rev-5-03: the age clock moves with the date dependency, not a static.
     @Test func CASE_K8S_31_ageClockFollowsTheDate() async {
         let now = LockIsolated(Date(timeIntervalSince1970: 1_800_000_000))

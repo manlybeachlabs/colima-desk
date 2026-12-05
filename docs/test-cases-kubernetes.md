@@ -41,3 +41,4 @@ Folders: FeatureKubernetesTests
 | kubernetes-S32 | CASE-K8S-33 | Open on 443/8443 uses https | P2 | `CASE_K8S_33_openOnTlsPortUsesHttps` |
 | kubernetes-S33 | CASE-K8S-34 | The forward Stop button is reachable by id `kubernetes-stop-forward-<service>-<port>` | P2 | smoke `kubernetes` |
 | kubernetes-S24 | smoke | List and detail layout, No Selection, menu steps | P1 | flow `kubernetes` (`Scripts/ui/flows/kubernetes.yaml`) |
+| kubernetes-S34 | CASE-K8S-35 | A machine still stopping shows Stopping…, a stopped one Machine is stopped | P1 | `CASE_K8S_35_stoppingMachineSaysStopping` |

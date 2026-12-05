@@ -11,6 +11,8 @@ public struct Palette: Sendable {
     public var accentSoft: Color
     /// The fill of the selected row of a list: the accent at 13 percent in light and 22 in dark; none under Increase Contrast, where `rowSelectedOutline` draws instead.
     public var rowSelected: Color
+    /// The grey contract fill of the selected row on every list page (Containers, Machines, Images, Volumes, Networks): 9 percent of the text colour.
+    public var listSelected: Color
     /// The 2 point outline of the selected row under Increase Contrast, in the accent; clear otherwise.
     public var rowSelectedOutline: Color
     /// The very light fill of a row under the pointer: 5 percent of the text colour, lighter than the selected tint.
@@ -72,7 +74,7 @@ public struct Palette: Sendable {
         let sep2: Color = ic ? (dark ? .rgba(255, 255, 255, 0.8) : .rgba(0, 0, 0, 0.7)) : (dark ? .rgba(255, 255, 255, 0.2) : .rgba(0, 0, 0, 0.16))
         return Palette(
             accent: accents.accent, accentSoft: accents.soft,
-            rowSelected: ic ? .clear : accents.soft, rowSelectedOutline: ic ? accents.accent : .clear, rowHover: dark ? .rgba(245, 245, 247, 0.05) : .rgba(29, 29, 31, 0.05), rowRedInk: pick(0xb0261b, 0xff8a82, ic: 0xa8140a, icDark: 0xff8a82),
+            rowSelected: ic ? .clear : accents.soft, listSelected: dark ? .rgba(245, 245, 247, 0.09) : .rgba(29, 29, 31, 0.09), rowSelectedOutline: ic ? accents.accent : .clear, rowHover: dark ? .rgba(245, 245, 247, 0.05) : .rgba(29, 29, 31, 0.05), rowRedInk: pick(0xb0261b, 0xff8a82, ic: 0xa8140a, icDark: 0xff8a82),
             accentFill: accents.fill, link: accents.link, accentInk: .white,
             green: pick(0x1d9a45, 0x35d062, ic: 0x0b6b2a, icDark: 0x5fe083), orange: pick(0xc06800, 0xffa31a, ic: 0x8a4400, icDark: 0xffb340),
             red: pick(0xd4372c, 0xff6259, ic: 0xa8140a, icDark: 0xff8a82), gray: .hex(0x8e8e93),

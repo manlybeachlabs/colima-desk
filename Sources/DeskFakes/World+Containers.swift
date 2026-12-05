@@ -68,7 +68,7 @@ extension World {
     func inspectContainer(_ machine: String, _ id: String) throws -> ContainerDetails {
         let (m, c) = try containerIndex(machine, id)
         let container = machines[m].containers[c]
-        return ContainerDetails(container: container, command: ["/docker-entrypoint.sh"], entrypoint: [], env: ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"],
+        return ContainerDetails(container: container, command: Fake.command(image: container.image), entrypoint: [], env: ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"],
                                 workingDir: "/", ipAddress: container.state.isRunning ? "172.17.0.\(c + 2)" : nil,
                                 startedAt: container.state.isRunning ? Fake.ago(7_200) : nil, finishedAt: container.state == .exited ? Fake.ago(7_200) : nil,
                                 exitCode: container.state == .exited ? 0 : nil, restartPolicy: container.composeProject == nil ? "no" : "unless-stopped")
@@ -253,7 +253,8 @@ extension StatsClient {
         let wave = sin(Double(tick) / 3) * 4
         return ContainerStats(containerID: container.id, time: Fake.epoch.addingTimeInterval(Double(tick)), cpuPercent: max(0.1, seed / 4 + wave),
                               memoryBytes: Int64(40 + seed * 6) << 20, memoryLimitBytes: 8 << 30, networkRxBytes: Int64(tick * 2_048) + 1_000_000,
-                              networkTxBytes: Int64(tick * 1_024) + 400_000, blockReadBytes: 12 << 20, blockWriteBytes: 3 << 20, pids: 4 + Int(seed) % 8)
+                              networkTxBytes: Int64(tick * 1_024) + 400_000, blockReadBytes: Int64(seed + 1) * 60_000 + Int64(Fake.cumulative(Double(tick), base: 40_000, depth: 0.7, period: 5)),
+                              blockWriteBytes: Int64(seed + 1) * 20_000 + Int64(Fake.cumulative(Double(tick), base: 160_000, depth: 0.5, period: 7)), pids: 4 + Int(seed) % 8)
     }
 
     public static func fake(_ world: World) -> Self {

@@ -43,3 +43,4 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-43 | containers-list-S30 | A failed action's toast carries the recovery | P1 | `PausedTests.CASE_CTRLIST_43_failedActionToastShowsTheRecovery` |
 | CASE-CTRLIST-44 | containers-list-S31 | With no machine the page says why (Colima missing or failing), with Try Again | P1 | `NoMachineTests.CASE_CTRLIST_44_noMachineSaysWhy` |
 | CASE-CTRLIST-45 | containers-list-S31 | The no-colima and machines-error surfaces exist | P2 | `NoMachineTests.CASE_CTRLIST_45_noMachineSurfacesExist` |
+| CASE-CTRLIST-46 | containers-list-S32 | A machine that is still stopping shows Stopping…, a stopped one Machine is stopped | P1 | `NoMachineTests.CASE_CTRLIST_46_stoppingMachineSaysStopping` |

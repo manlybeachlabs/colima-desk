@@ -21,7 +21,7 @@ struct RowChrome: ViewModifier {
         content
             .padding(.vertical, 6).padding(.horizontal, CastleSpace.s)
             .frame(minHeight: ContainerRowMetrics.rowHeight)
-            .background(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).fill(selected ? p.text.opacity(0.09) : hovered ? p.rowHover : .clear))
+            .background(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).fill(selected ? p.listSelected : hovered ? p.rowHover : .clear))
             .overlay { if selected { RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).strokeBorder(p.rowSelectedOutline, lineWidth: 2) } }
     }
 }

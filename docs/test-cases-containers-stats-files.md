@@ -26,3 +26,4 @@ Folders: none (FeatureContainersTests is already covered by docs/test-cases-cont
 | containers-stats-files-S57 | Copy path | P0 | `FilesFeatureTests.S57_copyPath` |
 | containers-stats-files-S58 | Listing error and Try Again | P1 | `FilesFeatureTests.S58_listingError` |
 | containers-stats-files-S59 | Long names, many rows, links, commands | P2 | `FilesFeatureTests.S59_longNamesManyRowsCommands` |
+| containers-stats-files-S60 | Sample Disk I/O series is plausible (not a square wave) | P2 | `StatsFeatureTests.S60_sampleDiskSeriesIsSmooth` |

@@ -17,6 +17,8 @@ public struct ContainersFeature: Sendable {
         public var error: DeskError?
         /// With no machine chosen: why there is none (Colima is not installed, or `colima list` fails). nil when the list answered.
         public var machinesError: DeskError?
+        /// The machine is still stopping (the list said it is not running, and Colima says `stopping`): the page says "Stopping…", not "stopped".
+        public var machineStopping = false
         public var search = ""
         public var isSearchFocused = false
         public var filter: ContainersFilter = .all
@@ -82,6 +84,7 @@ public struct ContainersFeature: Sendable {
         case eventsReloadDue
         /// With no machine chosen the page asks Colima why: nil when the machine list answered, else the reason.
         case machinesChecked(DeskError?)
+        case machineStatusChecked(MachineStatus?)
     }
 
     @Dependency(\.containersClient) var containersClient
@@ -143,6 +146,10 @@ public struct ContainersFeature: Sendable {
                 state.machinesError = state.machine == nil ? error : nil
                 return .none
 
+            case .machineStatusChecked(let status):
+                state.machineStopping = status == .stopping && state.machineStopped
+                return .none
+
             case .eventsReloadDue:
                 guard state.hasLoaded, state.machine != nil else { return .none }
                 return load(&state)
@@ -162,6 +169,7 @@ public struct ContainersFeature: Sendable {
                 state.isLoading = false
                 state.hasLoaded = true
                 state.error = nil
+                state.machineStopping = false
                 state.containers = containers
                 return syncSelection(&state)
 
@@ -172,7 +180,12 @@ public struct ContainersFeature: Sendable {
                 state.containers = []
                 state.selection = nil
                 state.detail = nil
-                return .none
+                guard error.code == .machineNotRunning, let machine = state.machine else { state.machineStopping = false; return .none }
+                // Not running is "stopped" only once it is: a machine on its way down says "Stopping…".
+                return .run { [machinesClient] send in
+                    let status = try? await machinesClient.list().first { $0.name == machine }?.status
+                    await send(.machineStatusChecked(status))
+                }
 
             case .searchChanged(let text):
                 state.search = text

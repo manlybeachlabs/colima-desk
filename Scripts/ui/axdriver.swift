@@ -9,6 +9,7 @@
 //   axdriver select PID ID          (AXSelected = true)
 //   axdriver menu PID "Menu>Item"   (AXPress on a menu bar item by titles)
 import ApplicationServices
+import AppKit
 import Foundation
 
 let args = Array(CommandLine.arguments.dropFirst())
@@ -40,6 +41,10 @@ func describe(_ element: AXUIElement) -> [String: Any] {
     if let raw = attribute(element, kAXSizeAttribute), CFGetTypeID(raw) == AXValueGetTypeID() {
         var size = CGSize.zero
         if AXValueGetValue(raw as! AXValue, .cgSize, &size) { node["w"] = Int(size.width.rounded()); node["h"] = Int(size.height.rounded()) }
+    }
+    if let raw = attribute(element, kAXPositionAttribute), CFGetTypeID(raw) == AXValueGetTypeID() {
+        var point = CGPoint.zero
+        if AXValueGetValue(raw as! AXValue, .cgPoint, &point) { node["x"] = Int(point.x.rounded()); node["y"] = Int(point.y.rounded()) }
     }
     for (key, name) in [("enabled", kAXEnabledAttribute), ("selected", kAXSelectedAttribute), ("focused", kAXFocusedAttribute)] {
         if let b = attribute(element, name) as? Bool { node[key] = b }
@@ -144,6 +149,17 @@ case "set":
     let r = AXUIElementSetAttributeValue(el, kAXValueAttribute as CFString, value as CFString)
     if r != .success { fail("set value on \(args[2]) failed: \(r.rawValue)", code: 4) }
     emit(["ok": true])
+case "windows":     // every window of the app: role, id, title, frame
+    let app = appElement()
+    emit(["nodes": roots(app).map { describe($0) }])
+case "measure":     // measure PID ID [size] [weight]: the natural width of the element's text (desc, title or value) in the system font
+    let app = appElement()
+    let node = describe(target(app))
+    let label = (node["desc"] ?? node["title"] ?? node["value"] ?? "") as? String ?? ""
+    let size = args.count > 3 ? CGFloat(Double(args[3]) ?? 13) : 13
+    let weight: NSFont.Weight = args.count > 4 && args[4] == "regular" ? .regular : .medium
+    let width = (label as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: weight)]).width
+    emit(["text": label, "textWidth": Double(width), "w": node["w"] ?? 0])
 case "get":
     let app = appElement()
     emit(describe(target(app)))

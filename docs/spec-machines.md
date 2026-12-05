@@ -74,6 +74,7 @@ Feature: Machines page
     When the person presses Stop on "default"
     Then the row shows the error in orange under the name
     And the toast says what went wrong
+    And both show colima's message, not its raw log line (`time=… level=fatal msg=…`), followed by a next step: the error's own, else "Check the machine’s Logs tab, then try again."
 
   Scenario: machines-S14 Info shows every configuration value
     Given "default" is selected and running

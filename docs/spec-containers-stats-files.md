@@ -110,4 +110,8 @@ Feature: Container files
     Given a folder with 500 rows, very long names and a link
     Then the list scrolls, long names are cut in the middle, a link shows its target
     And Up, Copy Path and Download have keyboard shortcuts in the menus
+
+  Scenario: containers-stats-files-S60 The sample Disk I/O series is plausible
+    Given the invented Stats readings of the snapshot surfaces
+    Then the read and write speeds move smoothly from second to second and never drop to zero in a plateau
 ```
