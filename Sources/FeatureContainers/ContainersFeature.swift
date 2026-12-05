@@ -314,8 +314,10 @@ public struct ContainersFeature: Sendable {
             do {
                 for id in ids {
                     switch action {
-                    case .start, .unpause: try await containersClient.start(machine, id)
-                    case .stop, .pause: try await containersClient.stop(machine, id)
+                    case .start: try await containersClient.start(machine, id)
+                    case .stop: try await containersClient.stop(machine, id)
+                    case .pause: try await containersClient.pause(machine, id)
+                    case .unpause: try await containersClient.unpause(machine, id)
                     case .restart: try await containersClient.restart(machine, id)
                     case .kill: try await containersClient.kill(machine, id)
                     }
