@@ -38,7 +38,7 @@ extension World {
     func kubeIndex(_ machine: String) throws -> Int {
         let m = try running(machine)
         guard machines[m].machine.kubernetes else {
-            throw DeskError(.kubernetesOff, "Kubernetes is off on \(machine)", recovery: "Turn on Kubernetes in the machine's settings")
+            throw DeskError(.kubernetesOff, "Kubernetes is off on \(machine)", recovery: "Turn Kubernetes on: cdesk machines edit \(machine) --kubernetes")
         }
         return m
     }
@@ -111,10 +111,20 @@ extension KubeClient {
                     for n in 0..<50 { continuation.yield(World.logLine(pod, n)) }
                 }
             },
+            logsTail: { machine, namespace, pod, _, tail, _ in
+                world.stream { continuation in
+                    guard try await world.kubePods(machine, namespace).contains(where: { $0.name == pod }) else { throw DeskError(.invalidInput, "No pod \(namespace)/\(pod)") }
+                    for n in 0..<50 where n >= 50 - (tail ?? 50) { continuation.yield(World.logLine(pod, n)) }
+                }
+            },
             delete: { try await world.kubeDelete($0, $1, $2, $3) },
             portForward: { try await world.kubePortForward($0, $1, $2, $3, $4) },
             stopPortForward: { try await world.kubeStopPortForward($0) },
-            portForwards: { try await world.kubePortForwards() }
+            portForwards: { try await world.kubePortForwards() },
+            portForwardFailure: { _ in nil },
+            stopAllPortForwards: {
+                for forward in (try? await world.kubePortForwards()) ?? [] { try? await world.kubeStopPortForward(forward.id) }
+            }
         )
     }
 }

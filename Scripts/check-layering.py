@@ -31,7 +31,7 @@ import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
 TCA = "ComposableArchitecture"
-SYSTEM = {"Foundation", "SwiftUI", "AppKit", "Combine", "Observation", "Testing", "XCTest", "Darwin", "Dispatch", "OSLog", "os",
+SYSTEM = {"Foundation", "CryptoKit", "Security", "ServiceManagement", "Network", "SwiftUI", "AppKit", "Combine", "Observation", "Testing", "XCTest", "Darwin", "Dispatch", "OSLog", "os",
           "ServiceManagement", "UniformTypeIdentifiers", "Network", "Security", "CoreGraphics", "QuartzCore", "Charts", "System",
           "IOKit", "CoreServices", "Synchronization", "_Concurrency", "Glibc", "Cocoa", "ImageIO", "CoreText", "CoreImage", "AVFoundation"}
 # Modules that come with an allowed product (TCA re-exports its own packages).

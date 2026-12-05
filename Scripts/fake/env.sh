@@ -1,0 +1,41 @@
+#!/bin/bash
+# Private fake environment: fake `colima`, `kubectl` and Docker Engine, all under /tmp/dk-<id>.
+#   source Scripts/fake/env.sh <id> [scenario]      # sets PATH and the variables in this shell
+#   eval "$(Scripts/fake/env.sh <id> [scenario])"   # same, from a script
+# Scenarios: empty no-colima all-stopped busy-20 compose-3 k8s-on error (default busy-20): the names and counts of DeskFakes' worlds
+# (busy-20: `default` running with 20 containers, 12 images, 6 volumes, 4 networks; `work` stopped).
+# Env: FAKE_COLIMA_SPEED=fast|real (default fast), FAKE_COLIMA_FAIL=<command>:<message>, FAKE_DOCKER_TICK=<seconds>.
+# DESK_FAKE_DOCKER_SOCKET is the default machine's docker.sock (it exists once that machine runs: `colima list` or `colima start` brings it up).
+# Stop the fake daemons and remove the folder with Scripts/fake/down.sh <id>.
+_fake_src="${BASH_SOURCE[0]:-$0}"
+_fake_root="$(cd "$(dirname "$_fake_src")/../.." && pwd)"
+_fake_id="${1:-}"
+_fake_scenario="${2:-busy-20}"
+if [[ ! "$_fake_id" =~ ^[A-Za-z0-9._-]+$ ]]; then echo "usage: env.sh <id> [scenario]" >&2; return 2 2>/dev/null || exit 2; fi
+_fake_dir="/tmp/dk-$_fake_id"
+_fake_bin_src="${FAKE_BIN_DIR:-$_fake_root/.build/debug}"
+for _p in fake-colima fake-dockerd fake-kubectl; do
+  if [[ ! -x "$_fake_bin_src/$_p" ]]; then
+    echo "building $_p (first use)..." >&2
+    (cd "$_fake_root" && nice -n 10 swift build --scratch-path .build -j 4 --product "$_p" >&2) || { echo "build failed" >&2; return 1 2>/dev/null || exit 1; }
+  fi
+done
+mkdir -p "$_fake_dir/colima" "$_fake_dir/docker" "$_fake_dir/kube" "$_fake_dir/bin"
+# no-colima: no colima on PATH and COLIMA_PATH names a missing file, so the app and cdesk find Colima not installed.
+if [[ "$_fake_scenario" == "no-colima" ]]; then rm -f "$_fake_dir/bin/colima"; else ln -sf "$_fake_bin_src/fake-colima" "$_fake_dir/bin/colima"; fi
+ln -sf "$_fake_bin_src/fake-kubectl" "$_fake_dir/bin/kubectl"
+ln -sf "$_fake_bin_src/fake-dockerd" "$_fake_dir/bin/fake-dockerd"
+_fake_exports="export COLIMA_HOME='$_fake_dir/colima'
+export DOCKER_CONFIG='$_fake_dir/docker'
+export KUBECONFIG='$_fake_dir/kube/config'
+export COLIMA_PATH='$_fake_dir/bin/colima'
+export DESK_NO_DEFAULT_COLIMA=1
+export DESK_FAKE_DOCKER_SOCKET='$_fake_dir/colima/default/docker.sock'
+export FAKE_DOCKERD_PATH='$_fake_dir/bin/fake-dockerd'
+export FAKE_DOCKER_SCENARIO='$_fake_scenario'
+export FAKE_COLIMA_SCENARIO='$_fake_scenario'
+export FAKE_KUBE_SCENARIO='$_fake_scenario'
+export FAKE_COLIMA_SPEED=\"\${FAKE_COLIMA_SPEED:-fast}\"
+export PATH='$_fake_dir/bin':\"\$PATH\""
+if (return 0 2>/dev/null); then eval "$_fake_exports"; else echo "$_fake_exports"; fi
+unset _fake_src _fake_root _fake_id _fake_scenario _fake_dir _fake_bin_src _p _fake_exports

@@ -2,18 +2,41 @@ import DeskKit
 import Foundation
 
 extension ContainersClient {
-    /// The live ContainersClient over the backend. Stub: every call fails with `DeskError.notBuiltYet` until its adapter job fills it.
+    /// The live ContainersClient on the machine's Docker socket. Lists fill the store; actions read the containers again afterwards.
     public static func live(backend: Backend) -> Self {
-        ContainersClient(
-            list: { _ in throw DeskError.notBuiltYet },
-            inspect: { _, _ in throw DeskError.notBuiltYet },
-            start: { _, _ in throw DeskError.notBuiltYet },
-            stop: { _, _ in throw DeskError.notBuiltYet },
-            restart: { _, _ in throw DeskError.notBuiltYet },
-            kill: { _, _ in throw DeskError.notBuiltYet },
-            remove: { _, _, _ in throw DeskError.notBuiltYet },
-            logs: { _, _, _ in .finished(throwing: DeskError.notBuiltYet) },
-            events: { _ in .finished(throwing: DeskError.notBuiltYet) }
+        @Sendable func act(_ machine: String, _ body: @escaping @Sendable (any DockerPort) async throws -> Void) async throws {
+            let port = try await backend.dockerPort(machine)
+            try await deskErrors { try await body(port) }
+            await backend.refreshContainers(machine)
+        }
+        @Sendable func actProject<T: Sendable>(_ machine: String, _ body: @escaping @Sendable (any DockerPort) async throws -> T) async throws -> T {
+            let port = try await backend.dockerPort(machine)
+            let result = try await deskErrors { try await body(port) }
+            await backend.refreshContainers(machine)
+            return result
+        }
+        return ContainersClient(
+            list: { machine in
+                let port = try await backend.dockerPort(machine)
+                let containers = try await deskErrors { try await port.containers() }
+                await backend.store.setContainers(containers, of: machine)
+                return containers
+            },
+            inspect: { machine, id in
+                let port = try await backend.dockerPort(machine)
+                return try await deskErrors { try await port.inspect(id) }
+            },
+            start: { machine, id in try await act(machine) { try await $0.perform(.start, on: id) } },
+            stop: { machine, id in try await act(machine) { try await $0.perform(.stop, on: id) } },
+            restart: { machine, id in try await act(machine) { try await $0.perform(.restart, on: id) } },
+            kill: { machine, id in try await act(machine) { try await $0.perform(.kill, on: id) } },
+            pause: { machine, id in try await act(machine) { try await $0.perform(.pause, on: id) } },
+            unpause: { machine, id in try await act(machine) { try await $0.perform(.unpause, on: id) } },
+            projectAction: { machine, project, action in try await actProject(machine) { try await $0.perform(action, project: project) } },
+            removeProject: { machine, project, force in try await actProject(machine) { try await $0.remove(project: project, force: force) } },
+            remove: { machine, id, force in try await act(machine) { try await $0.remove(id, force: force) } },
+            logs: { machine, id, options in relay { try await backend.dockerPort(machine).logs(id, options: options) } },
+            events: { machine in relay { try await backend.dockerPort(machine).events() } }
         )
     }
 }

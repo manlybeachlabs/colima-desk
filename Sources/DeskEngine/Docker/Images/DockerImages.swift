@@ -1,4 +1,269 @@
+// Copyright (c) 2026 Miro Hudak (MIT), adapted from colima-desktop. See THIRD-PARTY-NOTICES.md.
 import DeskKit
+import Foundation
 
-/// Placeholder: images list, pull, remove, prune (job ENG-T4b).
-public enum DockerImages {}
+/// The little of an engine connection that images need. b-docker's `DockerTransport` provides the real one (a unix socket per
+/// profile); tests script it with golden files. `target` is path and query, e.g. `/images/json`.
+public protocol ImagesHTTP: Sendable {
+    func send(_ method: String, _ target: String) async throws -> (status: Int, body: Data)
+    /// A streamed answer; cancelling the consuming task closes the connection.
+    func stream(_ method: String, _ target: String) async throws -> (status: Int, body: AsyncThrowingStream<Data, any Error>)
+}
+
+/// Images of one Docker engine: list with in-use counts, pull with progress per layer, delete, prune.
+public struct DockerImages: Sendable {
+    private let http: any ImagesHTTP
+
+    public init(http: any ImagesHTTP) { self.http = http }
+
+    // MARK: List
+
+    public func list() async throws -> [ContainerImage] {
+        async let imageAnswer = http.send("GET", "/images/json")
+        async let containerAnswer = http.send("GET", "/containers/json?all=1")
+        let (images, containers) = try await (imageAnswer, containerAnswer)
+        try Self.check(images.status, images.body, subject: nil)
+        try Self.check(containers.status, containers.body, subject: nil)
+        let decoder = JSONDecoder()
+        let rows = try Self.decode([APIImage].self, images.body, decoder)
+        let users = try Self.decode([APIContainerRef].self, containers.body, decoder)
+        var counts: [String: Int] = [:]
+        for user in users { if let id = user.imageID { counts[id, default: 0] += 1 } }
+        return rows
+            .map { row in
+                ContainerImage(
+                    id: row.id,
+                    tags: (row.repoTags ?? []).filter { $0 != "<none>:<none>" },
+                    sizeBytes: row.size ?? 0,
+                    created: Date(timeIntervalSince1970: TimeInterval(row.created ?? 0)),
+                    containers: counts[row.id] ?? 0)
+            }
+            .sorted { $0.created > $1.created }
+    }
+
+    // MARK: Pull
+
+    /// Streams the progress of a pull. An error inside the stream ends it with a DeskError.
+    public func pull(_ reference: String) -> AsyncThrowingStream<PullProgress, any Error> {
+        guard let parsed = ImageReference(reference) else {
+            return AsyncThrowingStream { $0.finish(throwing: DeskError(.invalidInput, "“\(reference)” is not a valid image name", recovery: "Use a name like nginx:latest or ghcr.io/owner/app:1.0")) }
+        }
+        let parameters = parsed.pullParameters
+        let target = "/images/create?fromImage=\(Self.query(parameters.fromImage))&tag=\(Self.query(parameters.tag))"
+        let http = http
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let response = try await http.stream("POST", target)
+                    guard response.status == 200 else {
+                        var body = Data()
+                        for try await chunk in response.body { body.append(chunk) }
+                        throw Self.pullStatusError(response.status, body, reference: reference)
+                    }
+                    var decoder = PullMessageDecoder()
+                    func deliver(_ messages: [PullMessage]) throws {
+                        for message in messages {
+                            if let error = message.error { throw Self.pullError(error, reference: reference) }
+                            if let progress = message.progress { continuation.yield(progress) }
+                        }
+                    }
+                    for try await chunk in response.body { try deliver(decoder.feed(Array(chunk))) }
+                    try deliver(decoder.flush())
+                    continuation.finish()
+                } catch is CancellationError {
+                    continuation.finish(throwing: DeskError(.cancelled, "Pull of \(reference) was cancelled"))
+                } catch {
+                    continuation.finish(throwing: DeskError.wrap(error))
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    // MARK: Remove, prune
+
+    public func remove(_ id: String, force: Bool) async throws {
+        let answer = try await http.send("DELETE", "/images/\(Self.path(id))?force=\(force ? 1 : 0)&noprune=0")
+        try Self.check(answer.status, answer.body, subject: id, forced: force)
+    }
+
+    public func prune(all: Bool) async throws -> PruneResult {
+        let filters = #"{"dangling":["\#(all ? "false" : "true")"]}"#
+        let answer = try await http.send("POST", "/images/prune?filters=\(Self.query(filters))")
+        try Self.check(answer.status, answer.body, subject: nil)
+        let report = try Self.decode(APIPrune.self, answer.body, JSONDecoder())
+        let deleted = (report.imagesDeleted ?? []).compactMap { $0.deleted ?? $0.untagged }
+        return PruneResult(deleted: deleted, reclaimedBytes: report.spaceReclaimed ?? 0)
+    }
+
+    // MARK: Helpers
+
+    static func query(_ text: String) -> String {
+        text.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")) ?? text
+    }
+
+    static func path(_ text: String) -> String {
+        text.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~:@")) ?? text
+    }
+
+    static func decode<T: Decodable>(_ type: T.Type, _ data: Data, _ decoder: JSONDecoder) throws -> T {
+        do { return try decoder.decode(T.self, from: data) } catch {
+            throw DeskError.invalidResponse("\(T.self)")
+        }
+    }
+
+    static func check(_ status: Int, _ body: Data, subject: String?, forced: Bool = false) throws {
+        guard !(200..<300).contains(status) else { return }
+        throw apiError(status, body, subject: subject, forced: forced)
+    }
+
+    static func apiError(_ status: Int, _ body: Data, subject: String?, forced: Bool = false) -> DeskError {
+        let message = (try? JSONDecoder().decode(APIMessage.self, from: body))?.message ?? "HTTP \(status)"
+        switch status {
+        case 404:
+            return DeskError(.imageNotFound, "Image \(subject ?? "") not found".replacingOccurrences(of: "  ", with: " "), recovery: "List the images to see what exists")
+        case 409:
+            if message.contains("referenced in multiple repositories") {
+                return DeskError(.inUse, "Image \(subject ?? "") has several tags: \(message)", recovery: "Delete it by tag, or delete with force")
+            }
+            return DeskError(.inUse, "Image \(subject ?? "") is in use by a container", recovery: forced ? "Remove the container first" : "Remove the container, or delete with force")
+        default:
+            return DeskError(.commandFailed, message)
+        }
+    }
+
+    /// Colima Desk v0.1 does not send registry credentials (X-Registry-Auth): private images cannot be pulled from the app.
+    static let pullRecovery = "Check the name and the tag. Private registries need a sign-in, which Colima Desk does not support in v0.1"
+
+    /// A refused pull (HTTP error before the stream starts): keep the registry's text.
+    static func pullStatusError(_ status: Int, _ body: Data, reference: String) -> DeskError {
+        let message = (try? JSONDecoder().decode(APIMessage.self, from: body))?.message ?? "HTTP \(status)"
+        if status == 404 || status == 401 || status == 403 {
+            return DeskError(.imageNotFound, message, recovery: Self.pullRecovery)
+        }
+        return DeskError(.commandFailed, message)
+    }
+
+    static func pullError(_ message: String, reference: String) -> DeskError {
+        let lower = message.lowercased()
+        if lower.contains("not found") || lower.contains("does not exist") || lower.contains("access denied") || lower.contains("manifest unknown") {
+            return DeskError(.imageNotFound, message, recovery: Self.pullRecovery)
+        }
+        return DeskError(.commandFailed, message)
+    }
+}
+
+// MARK: Engine JSON
+
+struct APIImage: Decodable {
+    let id: String
+    let repoTags: [String]?
+    let created: Int64?
+    let size: Int64?
+    enum CodingKeys: String, CodingKey { case id = "Id", repoTags = "RepoTags", created = "Created", size = "Size" }
+}
+
+struct APIContainerRef: Decodable {
+    let imageID: String?
+    enum CodingKeys: String, CodingKey { case imageID = "ImageID" }
+}
+
+struct APIMessage: Decodable { let message: String? }
+
+struct APIPrune: Decodable {
+    struct Item: Decodable {
+        let untagged: String?
+        let deleted: String?
+        enum CodingKeys: String, CodingKey { case untagged = "Untagged", deleted = "Deleted" }
+    }
+    let imagesDeleted: [Item]?
+    let spaceReclaimed: Int64?
+    enum CodingKeys: String, CodingKey { case imagesDeleted = "ImagesDeleted", spaceReclaimed = "SpaceReclaimed" }
+}
+
+/// One line of the pull stream (Docker's JSON message format).
+struct PullMessage: Equatable, Sendable {
+    var id: String?
+    var status: String?
+    var current: Int64?
+    var total: Int64?
+    var error: String?
+
+    /// The DeskKit line; nil for a message without a status.
+    var progress: PullProgress? {
+        guard let status else { return nil }
+        // "Pulling from library/redis" carries the tag as id: that is an overall line, not a layer.
+        let isLayer = id != nil && !status.hasPrefix("Pulling from")
+        return PullProgress(layer: isLayer ? id : nil, status: status, currentBytes: current, totalBytes: total)
+    }
+}
+
+struct PullStreamLine: Decodable {
+    struct Detail: Decodable { let current: Int64?; let total: Int64? }
+    let id: String?
+    let status: String?
+    let error: String?
+    let progressDetail: Detail?
+
+    var message: PullMessage {
+        PullMessage(id: id, status: status, current: progressDetail?.current, total: (progressDetail?.total).flatMap { $0 > 0 ? $0 : nil }, error: error)
+    }
+}
+
+/// Splits the pull stream into messages: one JSON object per line, lines end in CRLF, and network chunks split lines anywhere.
+struct PullMessageDecoder {
+    private var buffer: [UInt8] = []
+
+    mutating func feed(_ bytes: [UInt8]) -> [PullMessage] {
+        buffer += bytes
+        var messages: [PullMessage] = []
+        while let newline = buffer.firstIndex(of: 10) {
+            let line = Array(buffer[..<newline])
+            buffer.removeSubrange(...newline)
+            if let message = Self.decode(line) { messages.append(message) }
+        }
+        return messages
+    }
+
+    mutating func flush() -> [PullMessage] {
+        defer { buffer = [] }
+        return Self.decode(buffer).map { [$0] } ?? []
+    }
+
+    private static func decode(_ line: [UInt8]) -> PullMessage? {
+        let trimmed = line.last == 13 ? Array(line.dropLast()) : line
+        guard !trimmed.isEmpty else { return nil }
+        return (try? JSONDecoder().decode(PullStreamLine.self, from: Data(trimmed)))?.message
+    }
+}
+
+// MARK: On the real transport
+
+/// `ImagesHTTP` over b-docker's `DockerEngine`: versioned paths, statuses handed back to the adapter.
+struct EngineImagesHTTP: ImagesHTTP {
+    let engine: DockerEngine
+
+    func send(_ method: String, _ target: String) async throws -> (status: Int, body: Data) {
+        let response = try await engine.http.send(HTTPRequest(method: method, target: try await engine.path(target)))
+        return (response.head.status, Data(response.body))
+    }
+
+    func stream(_ method: String, _ target: String) async throws -> (status: Int, body: AsyncThrowingStream<Data, any Error>) {
+        let response = try await engine.http.stream(HTTPRequest(method: method, target: try await engine.path(target)))
+        let bytes = response.body
+        let body = AsyncThrowingStream<Data, any Error> { continuation in
+            let task = Task {
+                do {
+                    for try await chunk in bytes { continuation.yield(Data(chunk)) }
+                    continuation.finish()
+                } catch { continuation.finish(throwing: error) }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+        return (response.head.status, body)
+    }
+}
+
+extension DockerImages {
+    public init(engine: DockerEngine) { self.init(http: EngineImagesHTTP(engine: engine)) }
+}

@@ -12,12 +12,18 @@ public struct KubeClient: Sendable {
     public var services: @Sendable (_ machine: String, _ namespace: String?) async throws -> [KubeService]
     /// Log lines of a pod (first container unless named); follows until cancelled.
     public var logs: @Sendable (_ machine: String, _ namespace: String, _ pod: String, _ container: String?) -> AsyncThrowingStream<LogLine, any Error> = { _, _, _, _ in .finished() }
+    /// Like `logs` with the last `tail` lines only (nil: the whole log) and, when `previous`, the log of the container that ran before the last restart.
+    public var logsTail: @Sendable (_ machine: String, _ namespace: String, _ pod: String, _ container: String?, _ tail: Int?, _ previous: Bool) -> AsyncThrowingStream<LogLine, any Error> = { _, _, _, _, _, _ in .finished() }
     public var delete: @Sendable (_ machine: String, _ kind: KubeObjectKind, _ namespace: String, _ name: String) async throws -> Void
     /// Forwards a local port to a service port; `localPort` nil picks a free one.
     public var portForward: @Sendable (_ machine: String, _ namespace: String, _ service: String, _ remotePort: Int, _ localPort: Int?) async throws -> PortForward
     public var stopPortForward: @Sendable (_ id: String) async throws -> Void
     /// The running port forwards.
     public var portForwards: @Sendable () async throws -> [PortForward]
+    /// Why a forward ended by itself (the last words of kubectl); nil while it runs or when it was stopped.
+    public var portForwardFailure: @Sendable (_ id: String) async -> String? = { _ in nil }
+    /// Stops every forward (the app quitting).
+    public var stopAllPortForwards: @Sendable () async -> Void = {}
 }
 
 extension KubeClient: TestDependencyKey {

@@ -1,0 +1,34 @@
+# Stats and files through `cdesk --json` on the fakes (busy-20): source Scripts/fake/env.sh <job> busy-20 first.
+# Needs the live StatsClient and ArchiveClient of the backend (b-backend) on the fake machine's Docker socket.
+name: stats-files-engine
+scenario: busy-20
+steps:
+  - run: [stats, shop-web-1, --json]
+    timeout: 30
+    expect_json: {"ok": true, "data.samples[0].pids": 4}
+  - run: [stats, --json]
+    timeout: 60
+    expect_json: {"ok": true}
+  - run: [stats, shop-web-1]
+    expect_stdout_contains: [NAME, CPU, MEMORY, shop-web-1]
+  - run: [stats, no-such-container, --json]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": container-not-found}
+  - run: [files, ls, shop-web-1, /, --json]
+    expect_json: {"ok": true}
+  - run: [files, ls, shop-web-1, /etc]
+    expect_stdout_contains: [hostname, os-release]
+  - run: [files, cat, shop-web-1, /etc/os-release, --json]
+    expect_json: {"ok": true, "data.path": /etc/os-release, "data.truncated": false}
+  - run: [files, cat, shop-web-1, /etc/os-release]
+    expect_stdout_contains: [Alpine]
+  - run: [files, cat, shop-web-1, /etc, --json]
+    expect_exit: 1
+    expect_json: {"ok": false}
+  - run: [files, ls, shop-web-1, /no/such/folder, --json]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": invalid-input}
+  - run: [files, ls, shop-web-1, /bin]
+    expect_stdout_contains: [env]
+  - run: [--json, files, ls, shop-web-1, /etc]
+    expect_json: {"ok": true, "data.truncated": false}

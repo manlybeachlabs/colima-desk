@@ -2,13 +2,25 @@ import DeskKit
 import Foundation
 
 extension ContextClient {
-    /// The live ContextClient over the backend. Stub: every call fails with `DeskError.notBuiltYet` until its adapter job fills it.
+    /// The live ContextClient: Docker and Kubernetes contexts read and switched through the host port (no docker CLI).
     public static func live(backend: Backend) -> Self {
         ContextClient(
-            dockerContexts: { throw DeskError.notBuiltYet },
-            useDocker: { _ in throw DeskError.notBuiltYet },
-            kubeContexts: { throw DeskError.notBuiltYet },
-            useKube: { _ in throw DeskError.notBuiltYet }
+            dockerContexts: {
+                let system = try await backend.systemPort()
+                return try await deskErrors { try await system.dockerContexts() }
+            },
+            useDocker: { name in
+                let system = try await backend.systemPort()
+                try await deskErrors { try await system.useDockerContext(name) }
+            },
+            kubeContexts: {
+                let system = try await backend.systemPort()
+                return try await deskErrors { try await system.kubeContexts() }
+            },
+            useKube: { name in
+                let system = try await backend.systemPort()
+                try await deskErrors { try await system.useKubeContext(name) }
+            }
         )
     }
 }

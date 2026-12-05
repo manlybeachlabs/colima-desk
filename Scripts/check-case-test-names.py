@@ -7,7 +7,7 @@ a Swift `func ...` in a test file (`@Test` on the line above or on the same line
 or `S<nn>_...` (then any case file's `-S<nn>` id).
 A test file opts out while its task has no case file yet only by not existing in a folder named in a case file's `Folders:` line
 (each docs/test-cases-<area>.md may carry a line `Folders: FeatureContainersTests, DeskEngineTests` naming the test folders it covers).
-With no case files, or a folder no case file names, the folder is not linted; the backend folders and the merged Feature folders (ALWAYS) are linted always.
+With no case files, or a folder no case file names, the folder is not linted; the backend folders and the merged Feature folders (ALWAYS, FEATURES) are linted always.
 
   Scripts/check-case-test-names.py [--root DIR]
 Exit 0 clean, 1 findings.
@@ -39,10 +39,9 @@ def main():
     if not files:
         print("check-case-test-names: ok, no docs/test-cases-*.md yet (nothing to lint)")
         return 0
-    texts = [f.read_text(errors="replace") for f in files]
-    # A backend folder waits for its case files (on the GUI track it still holds the phase 0 placeholder tests).
-    ids, folders, spec_ids = set(), {x for x in ALWAYS if any(x in t for t in texts)} | set(FEATURES), set()
-    for f, text in zip(files, texts):
+    ids, folders, spec_ids = set(), set(ALWAYS) | set(FEATURES), set()
+    for f in files:
+        text = f.read_text(errors="replace")
         ids |= set(CASE_ID.findall(text))
         spec_ids |= {(spec, number) for spec, number in SPEC_ID.findall(text)}
         for m in FOLDERS.finditer(text):

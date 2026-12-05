@@ -1,0 +1,70 @@
+{
+  "Volumes" : [
+    {
+      "CreatedAt" : "2026-11-28T08:40:00Z",
+      "Driver" : "local",
+      "Labels" : {
+        "com.docker.compose.project" : "shop",
+        "com.docker.compose.version" : "2.29.7",
+        "com.docker.compose.volume" : "db-data"
+      },
+      "Mountpoint" : "/var/lib/docker/volumes/shop_db-data/_data",
+      "Name" : "shop_db-data",
+      "Options" : null,
+      "Scope" : "local"
+    },
+    {
+      "CreatedAt" : "2026-11-28T08:40:00Z",
+      "Driver" : "local",
+      "Labels" : {
+        "com.docker.compose.project" : "shop",
+        "com.docker.compose.version" : "2.29.7",
+        "com.docker.compose.volume" : "redis-data"
+      },
+      "Mountpoint" : "/var/lib/docker/volumes/shop_redis-data/_data",
+      "Name" : "shop_redis-data",
+      "Options" : null,
+      "Scope" : "local"
+    },
+    {
+      "CreatedAt" : "2026-11-28T08:40:00Z",
+      "Driver" : "local",
+      "Labels" : {
+        "com.docker.compose.project" : "blog",
+        "com.docker.compose.version" : "2.29.7",
+        "com.docker.compose.volume" : "wp-content"
+      },
+      "Mountpoint" : "/var/lib/docker/volumes/blog_wp-content/_data",
+      "Name" : "blog_wp-content",
+      "Options" : null,
+      "Scope" : "local"
+    },
+    {
+      "CreatedAt" : "2026-11-28T08:40:00Z",
+      "Driver" : "local",
+      "Labels" : {
+        "com.docker.compose.project" : "blog",
+        "com.docker.compose.version" : "2.29.7",
+        "com.docker.compose.volume" : "mysql-data"
+      },
+      "Mountpoint" : "/var/lib/docker/volumes/blog_mysql-data/_data",
+      "Name" : "blog_mysql-data",
+      "Options" : null,
+      "Scope" : "local"
+    },
+    {
+      "CreatedAt" : "2026-11-28T08:40:00Z",
+      "Driver" : "local",
+      "Labels" : {
+        "com.docker.compose.project" : "metrics",
+        "com.docker.compose.version" : "2.29.7",
+        "com.docker.compose.volume" : "prom-data"
+      },
+      "Mountpoint" : "/var/lib/docker/volumes/metrics_prom-data/_data",
+      "Name" : "metrics_prom-data",
+      "Options" : null,
+      "Scope" : "local"
+    }
+  ],
+  "Warnings" : null
+}

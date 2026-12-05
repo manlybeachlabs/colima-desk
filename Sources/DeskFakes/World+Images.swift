@@ -82,7 +82,33 @@ extension ImagesClient {
             list: { try await world.listImages($0) },
             pull: { machine, reference in world.stream { try await world.pullImage(machine, reference, $0) } },
             remove: { try await world.removeImage($0, $1, force: $2) },
-            prune: { try await world.pruneImages($0, all: $1) }
+            prune: { try await world.pruneImages($0, all: $1) },
+            search: { term, limit in
+                try await world.check()
+                let wanted = term.lowercased()
+                return Array(World.hubCatalog.filter { wanted.isEmpty || $0.name.contains(wanted) || $0.description.lowercased().contains(wanted) }.prefix(limit))
+            },
+            tags: { repository in
+                try await world.check()
+                let name = repository.split(separator: ":").first.map(String.init) ?? repository
+                guard World.hubCatalog.contains(where: { $0.name == name }) else { return [] }
+                return ["latest", "1.27", "1.27-alpine", "1.26"].enumerated().map { offset, tag in
+                    HubTag(name: tag, lastUpdated: Fake.ago(Double(offset) * 86_400 * 9), platforms: ["linux/amd64", "linux/arm64"])
+                }
+            }
         )
     }
+}
+
+extension World {
+    /// Docker Hub as the fake world sees it: a few well-known repositories, official ones first.
+    static let hubCatalog: [HubImage] = [
+        HubImage(name: "nginx", description: "Official build of Nginx.", stars: 20_900, official: true),
+        HubImage(name: "node", description: "Node.js is a JavaScript-based platform for server-side and networking applications.", stars: 13_900, official: true),
+        HubImage(name: "postgres", description: "The PostgreSQL object-relational database system.", stars: 14_200, official: true),
+        HubImage(name: "redis", description: "Redis is the world's fastest data platform.", stars: 13_000, official: true),
+        HubImage(name: "alpine", description: "A minimal Docker image based on Alpine Linux.", stars: 11_300, official: true),
+        HubImage(name: "grafana/grafana", description: "The open-source platform for monitoring and observability.", stars: 3_400),
+        HubImage(name: "bitnami/nginx", description: "Bitnami container image for NGINX.", stars: 190),
+    ]
 }

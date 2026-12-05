@@ -1,0 +1,34 @@
+# Docker and Kubernetes contexts through cdesk --json, inside the private homes of the run (B-F4).
+name: context-settings-engine
+scenario: busy-20
+steps:
+  - run: [--json, context, show]
+    expect_json: {"ok": true, "data.dockerCurrent": default, "data.docker[0].name": default, "data.docker[0].isCurrent": true}
+  - run: [context, show]
+    expect_stdout_contains: [docker, default]
+  - run: [--json, context, use, nosuch]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": machine-not-found}
+  - run: [--json, context, show]
+    expect_json: {"data.dockerCurrent": default}
+  # S19: a plain start never switches the context (D-018); `context use` does, Docker (and kube when there).
+  - run: [--json, machines, start, work]
+    expect_json: {"ok": true}
+  - run: [--json, context, show]
+    expect_json: {"data.dockerCurrent": default}
+  - run: [--json, machines, restart, work]
+    expect_json: {"ok": true}
+  - run: [--json, context, show]
+    expect_json: {"data.dockerCurrent": default}
+  - run: [--json, context, use, work]
+    expect_json: {"ok": true, "data.docker": colima-work}
+  - run: [--json, context, show]
+    expect_json: {"data.dockerCurrent": colima-work}
+  - run: [--json, context, use, default]
+    expect_json: {"ok": true, "data.docker": colima}
+  - run: [--json, context, show]
+    expect_json: {"data.dockerCurrent": colima}
+  - run: [--json, machines, stop, work]
+    expect_json: {"ok": true}
+  - run: [--json, context, use, work]
+    expect_json: {"ok": true}

@@ -1,0 +1,117 @@
+# Spec: Colima machines engine
+
+The adapter that turns the `colima` command line into machines, lifecycle, create and edit, usage and a shell, and the
+`cdesk machines` commands on top. Words are the product's words. Ids: `machines-engine-S01` to `S19`.
+
+Folders: `Sources/DeskEngine/Colima`, `Sources/DeskEngine/Process`, `Sources/DeskCLI/Areas/MachinesCommand.swift`.
+
+## Machines are listed and read
+
+```gherkin
+Feature: Machines
+
+  Scenario: S01 Every machine is listed
+    Given Colima reports two machines, one per line
+    When I list the machines
+    Then I get both, with status, CPUs, memory, disk, runtime and address
+
+  Scenario: S02 No machine yet
+    Given Colima reports nothing
+    When I list the machines
+    Then the list is empty
+
+  Scenario: S03 Colima is not installed
+    Given there is no colima executable
+    When I ask for anything
+    Then I get "Colima is not installed" with the Homebrew hint
+
+  Scenario: S04 The colima executable is found
+    Given a settings override, the PATH and the Homebrew folders
+    When I look for colima
+    Then the override wins, else the PATH, else /opt/homebrew/bin, else /usr/local/bin
+    And an override that is not executable finds nothing
+
+  Scenario: S05 A running machine's status
+    Given the machine runs
+    When I ask for its status
+    Then I get its sockets, runtime, mount type, VM type and Kubernetes flag
+
+  Scenario: S06 A stopped machine's status
+    Given Colima answers that the machine is not running
+    When I ask for its status
+    Then I get the machine as stopped, not an error
+
+  Scenario: S07 The version
+    When I ask for the version
+    Then I get the number, for example 0.10.3
+
+  Scenario: S18 The machine's configuration
+    Given the profile has a colima.yaml
+    When I read its configuration
+    Then I get CPUs, memory, disks, VM type, runtime, mounts, DNS, environment, hostname and Kubernetes
+```
+
+## Machines are controlled
+
+```gherkin
+  Scenario: S08 Start shows progress
+    When I start a machine
+    Then each Colima log line arrives as a progress message
+    And it returns when Colima exits with 0
+
+  Scenario: S09 Stop, and force stop
+    When I stop a machine, with or without force
+    Then Colima runs stop with --force only when asked
+
+  Scenario: S10 Restart
+    When I restart a machine
+    Then Colima runs restart for that profile
+
+  Scenario: S11 Create passes every field as a flag
+    When I create a machine from a configuration
+    Then colima start gets the profile and every field as a flag
+    And --activate=false unless the configuration asks to activate
+
+  Scenario: S12 Edit restarts with the new flags
+    Given the machine runs
+    When I edit it
+    Then it is stopped first, then started with the new flags
+
+  Scenario: S13 Delete
+    When I delete a machine, with or without its data
+    Then Colima runs delete with --force, and --data only when asked
+
+  Scenario: S14 A failing command explains itself
+    Given Colima exits with an error
+    Then I get "command failed" with the last error message of Colima
+
+  Scenario: S15 A command that hangs ends
+    Given a command runs longer than its time limit
+    Then it is stopped and I get a timeout error
+```
+
+## Usage and shell
+
+```gherkin
+  Scenario: S16 Usage of a running machine
+    Given the machine runs
+    When I ask for its usage
+    Then I get CPU load in percent, memory, disk and uptime
+
+  Scenario: S17 Usage of a stopped machine
+    Given the machine is stopped
+    When I ask for its usage
+    Then I get "Machine <name> is not running"
+
+  Scenario: S19 A shell in the machine
+    When I open a shell
+    Then I can type, resize, read the output and see the exit code when it ends
+```
+
+## The command line
+
+`cdesk machines list|status|start|stop|restart|create|edit|delete|ssh`. A table by default, `--json` prints
+`{"ok":true,"data":...}`. `delete` needs `--force` or `--yes` outside a terminal. `create` and `edit` take one flag per field
+(`--cpus`, `--memory`, `--disk`, `--root-disk`, `--vm-type`, `--runtime`, `--arch`, `--kubernetes`, `--kubernetes-version`,
+`--rosetta`, `--mount`, `--mount-type`, `--network-address`, `--dns`, `--env`, `--hostname`, `--ssh-agent`,
+`--port-forwarder`, `--activate`).

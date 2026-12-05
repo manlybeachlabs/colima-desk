@@ -68,11 +68,15 @@ let package = Package(
         .testTarget(name: "CastleDesignTests", dependencies: ["CastleDesign"]),
         .testTarget(name: "DeskKitTests", dependencies: ["DeskKit", "DeskFakes", tca]),
         .testTarget(name: "DeskFakesTests", dependencies: ["DeskFakes", "DeskKit", tca]),
-        .testTarget(name: "DeskEngineTests", dependencies: ["DeskEngine", "DeskKit"]),
+        .testTarget(name: "DeskEngineTests", dependencies: ["DeskEngine", "DeskKit"], exclude: ["DockerGolden", "KubeGolden", "ImagesGolden", "Colima/Golden", "StatsGolden"]),
         .testTarget(name: "DeskBackendTests", dependencies: ["DeskBackend", "DeskKit"]),
         .testTarget(name: "DeskCLITests", dependencies: ["DeskCLI", "DeskKit"]),
         .testTarget(name: "DeskTerminalTests", dependencies: ["DeskTerminal", "DeskKit"]),
-        .testTarget(name: "FakeDockerEngineTests", dependencies: ["FakeDockerEngine"]),
+        .testTarget(
+            name: "FakeDockerEngineTests",
+            dependencies: ["FakeDockerEngine"],
+            exclude: ["Golden", "ColimaDesktopCopy/LICENSE-colima-desktop", "ColimaDesktopCopy/README.md"]
+        ),
     ]
     + featureTests
 )

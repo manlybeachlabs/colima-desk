@@ -261,6 +261,18 @@ public struct FileEntry: Identifiable, Equatable, Hashable, Codable, Sendable {
     }
 }
 
+/// The direct children of a folder inside a container.
+public struct FileListing: Equatable, Hashable, Codable, Sendable {
+    public var entries: [FileEntry]
+    /// The scan stopped early (too many entries below the folder, or too slow): the list may miss entries.
+    public var truncated: Bool
+
+    public init(entries: [FileEntry], truncated: Bool = false) {
+        self.entries = entries
+        self.truncated = truncated
+    }
+}
+
 /// Terminal grid size.
 public struct TerminalSize: Equatable, Hashable, Codable, Sendable {
     public var columns: Int

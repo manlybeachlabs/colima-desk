@@ -1,0 +1,59 @@
+# ENG-T4c: volumes and networks through `cdesk --json` on the fake Colima (busy-20: machine default; 6 volumes, 4 networks).
+name: volumes-networks-engine
+scenario: busy-20
+steps:
+  - run: [--json, volumes, ls]
+    expect_json: {"ok": true, "data[0].name": blog_mysql-data, "data[5].name": shop_redis-data}
+  - run: [volumes, ls]
+    expect_stdout_contains: [NAME, SIZE, USED BY, shop_db-data]
+  - run: [--json, volumes, create, flow-data]
+    expect_json: {"ok": true, "data.name": flow-data}
+  - run: [volumes, ls]
+    expect_stdout_contains: [flow-data]
+  - run: [--json, volumes, rm, shop_db-data]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": in-use}
+    expect_stdout_contains: ["Volume shop_db-data is in use by shop-db-1"]
+  - run: [--json, volumes, rm, flow-data]
+    expect_json: {"ok": true, "data.name": flow-data}
+  - run: [--json, volumes, rm, flow-data]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": volume-not-found}
+  - run: [--json, volumes, create, flow-named-unused]
+    expect_json: {"ok": true}
+  - run: [--json, volumes, prune]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": invalid-input}
+  - run: [--json, volumes, prune, --force]
+    expect_json: {"ok": true}
+    expect_stdout_contains: [flow-named-unused]
+  - run: [volumes, ls]
+    expect_stdout_contains: [shop_db-data]
+  - run: [--json, networks, ls]
+    expect_json: {"ok": true}
+    expect_stdout_contains: [bridge, host, none, shop_default]
+  - run: [--json, networks, inspect, shop_default]
+    expect_json: {"ok": true, "data.name": shop_default, "data.driver": bridge}
+  - run: [--json, networks, create, flow-net]
+    expect_json: {"ok": true, "data.name": flow-net}
+  - run: [networks, ls]
+    expect_stdout_contains: [flow-net]
+  - run: [--json, networks, rm, shop_default]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": in-use}
+  - run: [--json, networks, rm, bridge]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": invalid-input}
+  - run: [--json, networks, rm, flow-net]
+    expect_json: {"ok": true, "data.name": flow-net}
+  - run: [--json, networks, inspect, flow-net]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": network-not-found}
+  - run: [--json, networks, create, flow-unused-net]
+    expect_json: {"ok": true}
+  - run: [--json, networks, prune]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": invalid-input}
+  - run: [--json, networks, prune, --force]
+    expect_json: {"ok": true}
+    expect_stdout_contains: [flow-unused-net]

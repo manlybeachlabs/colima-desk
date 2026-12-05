@@ -13,6 +13,13 @@ public struct ContainersClient: Sendable {
     public var stop: @Sendable (_ machine: String, _ id: String) async throws -> Void
     public var restart: @Sendable (_ machine: String, _ id: String) async throws -> Void
     public var kill: @Sendable (_ machine: String, _ id: String) async throws -> Void
+    public var pause: @Sendable (_ machine: String, _ id: String) async throws -> Void
+    public var unpause: @Sendable (_ machine: String, _ id: String) async throws -> Void
+    /// An action on every member of a Compose project: dependencies first (stop-like actions: dependents first), members already in the
+    /// target state skipped, a result per member (a member that fails does not stop the others). Throws only when there is no such project.
+    public var projectAction: @Sendable (_ machine: String, _ project: String, _ action: ContainerAction) async throws -> [ProjectMemberResult]
+    /// Removes every member of a Compose project, dependents first; `force` removes running ones too.
+    public var removeProject: @Sendable (_ machine: String, _ project: String, _ force: Bool) async throws -> [ProjectMemberResult]
     /// Removes a container; `force` removes a running one too.
     public var remove: @Sendable (_ machine: String, _ id: String, _ force: Bool) async throws -> Void
     /// Log lines; with `follow` it keeps streaming until cancelled.

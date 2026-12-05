@@ -1,0 +1,45 @@
+# The whole Kubernetes flow through cdesk --json against the fakes (ENG-T5). Needs the k8s-on scenario of the fakes.
+name: kube-engine
+scenario: k8s-on
+steps:
+  - run: [kube, namespaces, --json]
+    expect_json: {"ok": true, "data[0]": default, "data[1]": kube-system}
+  - run: [kube, pods, --json]
+    expect_json: {"ok": true}
+    expect_stdout_contains: [coredns]
+  - run: [kube, pods, -n, default, --json]
+    expect_stdout_contains: [web-7d4b9c8f6d-2xkqj, web-7d4b9c8f6d-q8w7n, api-5f6c7b8d9-lm3np, CrashLoopBackOff, redis-0]
+  - run: [kube, services, --json]
+    expect_stdout_contains: [kube-dns]
+  - run: [kube, services, -n, default]
+    expect_stdout_contains: [NAMESPACE, web, NodePort]
+  - run: [kube, logs, web-7d4b9c8f6d-2xkqj, -n, default, --limit, "3", --json]
+    expect_json: {"ok": true}
+  - run: [kube, logs, web-7d4b9c8f6d-2xkqj, -n, default, --limit, "3", --json]
+    expect_stdout_contains: ["10:00:17", "10:00:19"]
+  - run: [kube, logs, api-5f6c7b8d9-lm3np, -n, default, --previous, --limit, "2", --json]
+    expect_json: {"ok": true}
+  - run: [kube, logs, nope, -n, default, --json]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.message": "No pod nope in default"}
+  - run: [kube, forward, web, "9999", --no-wait, --json]
+    expect_exit: 1
+    expect_stdout_contains: ["does not have a service port 9999"]
+  - run: [kube, forward, web, "80", --no-wait, --json]
+    expect_json: {"ok": true, "data.service": web, "data.remotePort": 80}
+    expect_stdout_contains: ["http://localhost:"]
+  - run: [kube, delete, pod, web-7d4b9c8f6d-2xkqj, -n, default, --json]
+    expect_json: {"ok": true, "data.kind": pod}
+  - run: [kube, delete, pod, no-such-pod, --json]
+    expect_exit: 1
+    expect_json: {"ok": false}
+  - run: [kube, delete, service, api, -n, default, --json]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.recovery": "Add --force to delete without asking"}
+  - run: [kube, delete, service, api, -n, default, --force, --json]
+    expect_json: {"ok": true, "data.kind": service}
+  - run: [kube, services, -n, default, --json]
+    expect_stdout_contains: [web, redis]
+  - run: [kube, delete, service, api, -n, default, --force, --json]
+    expect_exit: 1
+    expect_json: {"ok": false}

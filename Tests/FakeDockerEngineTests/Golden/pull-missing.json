@@ -1,0 +1,3 @@
+{
+  "message" : "pull access denied for doesnotexist/x, repository does not exist or may require 'docker login': denied: requested access to the resource is denied"
+}

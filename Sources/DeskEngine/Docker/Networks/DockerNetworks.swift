@@ -1,4 +1,133 @@
 import DeskKit
+import Foundation
 
-/// Placeholder: networks (job ENG-T4c).
-public enum DockerNetworks {}
+/// Networks of one engine: list, inspect, create, remove, prune.
+public struct DockerNetworks: Sendable {
+    let engine: DockerEngine
+
+    public init(engine: DockerEngine) {
+        self.engine = engine
+    }
+
+    public func networks() async throws -> [Network] {
+        let list = try await fetch([Item].self, "/networks")
+        // The list leaves out the attached containers on some engines; the inspect answer always has them.
+        let result = try await withThrowingTaskGroup(of: Network?.self) { group in
+            for item in list {
+                group.addTask {
+                    do { return try await self.inspect(item.id) } catch let error as DeskError where error.code == .networkNotFound {
+                        return nil // removed between the list and the inspect
+                    }
+                }
+            }
+            var found: [Network] = []
+            for try await network in group { if let network { found.append(network) } }
+            return found
+        }
+        return result.sorted { $0.name < $1.name }
+    }
+
+    /// One network by id, name or id prefix.
+    public func inspect(_ idOrName: String) async throws -> Network {
+        do {
+            return try await fetch(Item.self, "/networks/\(DockerEngine.escape(idOrName))").network
+        } catch let error as DeskError where error.code == .networkNotFound {
+            throw DeskError(.networkNotFound, "Network \(idOrName) not found", recovery: "Run cdesk networks ls to see the networks")
+        }
+    }
+
+    public func createNetwork(_ name: String, driver: String) async throws -> Network {
+        let response = try await engine.postJSON("/networks/create", body: CreateBody(name: name, driver: driver), allowed: [201])
+        let created = try JSONDecoder().decode(CreatedBody.self, from: Data(response.body))
+        return try await inspect(created.id)
+    }
+
+    public func removeNetwork(_ id: String) async throws {
+        if ["bridge", "host", "none"].contains(id) {
+            throw DeskError(.invalidInput, "\"\(id)\" comes with Docker and cannot be removed")
+        }
+        let target = try await inspect(id)
+        if target.isBuiltIn {
+            throw DeskError(.invalidInput, "\"\(target.name)\" comes with Docker and cannot be removed")
+        }
+        do {
+            _ = try await engine.send("DELETE", "/networks/\(DockerEngine.escape(target.id))", allowed: [204])
+        } catch let error as DeskError where error.message.contains("active endpoints") {
+            // The engine answers 403 for a network with containers attached; in product words that is "in use".
+            throw DeskError(.inUse, error.message, recovery: "Stop or disconnect the containers on this network first")
+        }
+    }
+
+    public func pruneNetworks() async throws -> PruneResult {
+        let response = try await engine.send("POST", "/networks/prune", allowed: [200])
+        let result = try JSONDecoder().decode(PruneBody.self, from: Data(response.body))
+        return PruneResult(deleted: result.networksDeleted ?? [], reclaimedBytes: 0)
+    }
+
+    /// GET and decode with the explicit keys of the payload structs (the engine's shared decoder renames keys).
+    private func fetch<T: Decodable>(_ type: T.Type, _ suffix: String) async throws -> T {
+        let response = try await engine.send("GET", suffix, allowed: [200])
+        do {
+            return try JSONDecoder().decode(type, from: Data(response.body))
+        } catch {
+            throw DeskError.invalidResponse("\(suffix): \(error)")
+        }
+    }
+
+    // MARK: Payloads
+
+    struct CreateBody: Encodable {
+        let name: String
+        let driver: String
+        enum CodingKeys: String, CodingKey { case name = "Name", driver = "Driver" }
+    }
+
+    struct CreatedBody: Decodable {
+        let id: String
+        enum CodingKeys: String, CodingKey { case id = "Id" }
+    }
+
+    struct PruneBody: Decodable {
+        let networksDeleted: [String]?
+        enum CodingKeys: String, CodingKey { case networksDeleted = "NetworksDeleted" }
+    }
+
+    struct Item: Decodable {
+        struct IPAM: Decodable {
+            struct Config: Decodable {
+                let subnet: String?
+                let gateway: String?
+                enum CodingKeys: String, CodingKey { case subnet = "Subnet", gateway = "Gateway" }
+            }
+            let config: [Config]?
+            enum CodingKeys: String, CodingKey { case config = "Config" }
+        }
+        struct Attached: Decodable {
+            let name: String?
+            enum CodingKeys: String, CodingKey { case name = "Name" }
+        }
+        let id: String
+        let name: String
+        let driver: String?
+        let scope: String?
+        let created: String?
+        let `internal`: Bool?
+        let ipam: IPAM?
+        let containers: [String: Attached]?
+        let labels: [String: String]?
+        enum CodingKeys: String, CodingKey {
+            case id = "Id", name = "Name", driver = "Driver", scope = "Scope", created = "Created", `internal` = "Internal"
+            case ipam = "IPAM", containers = "Containers", labels = "Labels"
+        }
+
+        var network: Network {
+            // IPv4 first: the subnet people recognise.
+            let configs = ipam?.config ?? []
+            let first = configs.first { ($0.subnet ?? "").contains(".") } ?? configs.first
+            return Network(id: id, name: name, driver: driver ?? "bridge", scope: scope ?? "local",
+                           subnet: first?.subnet, gateway: first?.gateway, internal: `internal` ?? false,
+                           containers: (containers ?? [:]).values.compactMap(\.name).sorted(),
+                           created: VolnetDates.parse(created), labels: labels ?? [:])
+        }
+    }
+}

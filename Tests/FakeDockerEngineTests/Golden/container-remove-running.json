@@ -1,0 +1,3 @@
+{
+  "message" : "cannot remove container \"/shop-web-1\": container is running: stop the container before removing or force remove"
+}

@@ -1,0 +1,51 @@
+# B-F2 (containers part): the whole containers flow through `cdesk --json` on the fake Colima (busy-20: machine default; shop, blog, metrics, six loose).
+name: containers-engine
+scenario: busy-20
+steps:
+  - run: [--json, containers, ls, --all]
+    expect_json: {"ok": true, "data[0].name": "temp-alpine"}
+    expect_stdout_contains: [shop-web-1, blog-wordpress-1, metrics-grafana-1, dev-ubuntu, metrics-proxy-1, temp-alpine]
+  - run: [containers, ls, --project, shop]
+    expect_stdout_contains: [shop-web-1, shop-db-1, nginx:1.27, "8080->80/tcp"]
+  - run: [--json, containers, inspect, shop-web-1]
+    expect_json: {"ok": true, "data.container.name": "shop-web-1", "data.container.composeProject": "shop"}
+  - run: [--json, containers, stop, shop-web-1]
+    expect_json: {"ok": true, "data[0].action": "stop"}
+  - run: [--json, containers, ls, --all, --project, shop]
+    expect_stdout_contains: ["exited"]
+  - run: [--json, containers, start, shop-web-1]
+    expect_json: {"ok": true, "data[0].action": "start"}
+  - run: [--json, containers, restart, --project, blog]
+    expect_json: {"ok": true}
+  - run: [--json, containers, logs, --tail, "5", shop-web-1]
+    expect_json: {"ok": true}
+  - run: [--json, containers, exec, shop-web-1, --, echo, hello]
+    expect_json: {"ok": true, "data.exitCode": 0}
+    expect_stdout_contains: [hello]
+  - run: [--json, containers, rm, --force, hello-alpine]
+    expect_json: {"ok": true, "data[0].action": "remove"}
+  - run: [--json, containers, inspect, hello-alpine]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": "container-not-found"}
+  - run: [--json, containers, start, --project, metrics]
+    expect_json: {"ok": true}
+  - run: [--json, containers, pause, shop-web-1]
+    expect_json: {"ok": true, "data[0].action": pause}
+  - run: [--json, containers, unpause, shop-web-1]
+    expect_json: {"ok": true, "data[0].action": unpause}
+  - run: [--json, containers, kill, shop-web-1]
+    expect_json: {"ok": true, "data[0].action": kill}
+  - run: [--json, containers, logs, --since, 10m, shop-web-1]
+    expect_json: {"ok": true}
+  - run: [--json, containers, inspect, no-such-thing]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": "container-not-found", "error.recovery": "List the containers to see their names"}
+  - run: [--json, machines, stop, default]
+    expect_json: {"ok": true, "data.action": stopped}
+  - run: [--json, machines, start, default]
+    expect_json: {"ok": true, "data.action": started}
+  - run: [--json, containers, inspect, shop-web-1]
+    expect_json: {"ok": true, "data.container.state": exited}
+  - run: [--json, containers, inspect, hello-alpine]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": "container-not-found"}

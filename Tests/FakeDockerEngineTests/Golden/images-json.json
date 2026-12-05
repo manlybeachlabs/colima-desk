@@ -1,0 +1,162 @@
+[
+  {
+    "Containers" : 1,
+    "Created" : 1796200800,
+    "Id" : "sha256:621c050ffcef8925913d52ba20eb81d5955c462591d7c52469f13477b643aff8",
+    "Labels" : null,
+    "ParentId" : "",
+    "RepoDigests" : [
+      "alpine@sha256:4575920eca151f2e8696a228c6ef3698bb5b2d3da1203a555de7887b212a86f7"
+    ],
+    "RepoTags" : [
+      "alpine:3.20"
+    ],
+    "SharedSize" : -1,
+    "Size" : 8388608,
+    "VirtualSize" : 8388608
+  },
+  {
+    "Containers" : 1,
+    "Created" : 1795941600,
+    "Id" : "sha256:ee5ce3092e84534772a44d6b5de7607fc1f7984f430f2a0a5bdaa9c725e1bb40",
+    "Labels" : null,
+    "ParentId" : "",
+    "RepoDigests" : [
+      "grafana/grafana@sha256:e92069be09b8b391a5d62a992e3e8ba4097eec75e4f2238debe19ec297c21928"
+    ],
+    "RepoTags" : [
+      "grafana/grafana:11.3.0"
+    ],
+    "SharedSize" : -1,
+    "Size" : 495976448,
+    "VirtualSize" : 495976448
+  },
+  {
+    "Containers" : 1,
+    "Created" : 1795682400,
+    "Id" : "sha256:22416637cb770b6c3e484f7fa82aab1e59bfc2a269ff8bbf4e74ff290bff0168",
+    "Labels" : null,
+    "ParentId" : "",
+    "RepoDigests" : [
+      "mysql@sha256:2ba8e8c3b21ecd75e3a4d9e4502ec5c9395491e751fe603e751dec5073aa1767"
+    ],
+    "RepoTags" : [
+      "mysql:8.4"
+    ],
+    "SharedSize" : -1,
+    "Size" : 632291328,
+    "VirtualSize" : 632291328
+  },
+  {
+    "Containers" : 3,
+    "Created" : 1795423200,
+    "Id" : "sha256:778fe52cd1b461aa0b48c02d71ef164390680c5a088e0835d7023868c8f8d8ac",
+    "Labels" : null,
+    "ParentId" : "",
+    "RepoDigests" : [
+      "nginx@sha256:4cc1134fb455e449fca9101dcb2ff8e554c489cd8b861bab2310d97ebcb78c84"
+    ],
+    "RepoTags" : [
+      "nginx:1.27"
+    ],
+    "SharedSize" : -1,
+    "Size" : 201326592,
+    "VirtualSize" : 201326592
+  },
+  {
+    "Containers" : 2,
+    "Created" : 1795164000,
+    "Id" : "sha256:3554a8ea1d34436dea1a6d0f8e1a7ea2f359a12ab1a91df2f73d37a059f09f38",
+    "Labels" : null,
+    "ParentId" : "",
+    "RepoDigests" : [
+      "node@sha256:6cdf4cb7964ca2bc592a1d8f8f1a47b7e38702ffeb88df5712c4831a7b550ecc"
+    ],
+    "RepoTags" : [
+      "node:22-alpine"
+    ],
+    "SharedSize" : -1,
+    "Size" : 167772160,
+    "VirtualSize" : 167772160
+  },
+  {
+    "Containers" : 1,
+    "Created" : 1794904800,
+    "Id" : "sha256:858ff967e45935c00f28f5d4d59a690961d1b2d50b1ed9e7205c249536c76aca",
+    "Labels" : null,
+    "ParentId" : "",
+    "RepoDigests" : [
+      "postgres@sha256:92e226310011fad221e695343bfda84c2fa9d38cd3a60cd87d917fd6bd22249e"
+    ],
+    "RepoTags" : [
+      "postgres:16"
+    ],
+    "SharedSize" : -1,
+    "Size" : 459276288,
+    "VirtualSize" : 459276288
+  },
+  {
+    "Containers" : 1,
+    "Created" : 1794645600,
+    "Id" : "sha256:6a2849e3998aff5cc3269ef009c35559b56066c9e63ca1805a8c6b7139b2e0b5",
+    "Labels" : null,
+    "ParentId" : "",
+    "RepoDigests" : [
+      "prom/prometheus@sha256:7ce6199d5f1836ff0288ffbaf4ebcd12f83d05ce527a5017a15022d7106c37a9"
+    ],
+    "RepoTags" : [
+      "prom/prometheus:v3.0.0"
+    ],
+    "SharedSize" : -1,
+    "Size" : 314572800,
+    "VirtualSize" : 314572800
+  },
+  {
+    "Containers" : 2,
+    "Created" : 1794386400,
+    "Id" : "sha256:d365fece67279ee69eec10fd84bca19f1afb88ff6074d9640c07cf3e6c4a67f5",
+    "Labels" : null,
+    "ParentId" : "",
+    "RepoDigests" : [
+      "python@sha256:517ef8893a48f446b808ebde8cbf4fe2efa0d6fff8031d4bad1d406957bbc067"
+    ],
+    "RepoTags" : [
+      "python:3.12-slim"
+    ],
+    "SharedSize" : -1,
+    "Size" : 162529280,
+    "VirtualSize" : 162529280
+  },
+  {
+    "Containers" : 1,
+    "Created" : 1794127200,
+    "Id" : "sha256:2d0755461df0de7ebd16bf7b175d6f630b2b74d4c8b336a1b88fa8d177bea79a",
+    "Labels" : null,
+    "ParentId" : "",
+    "RepoDigests" : [
+      "redis@sha256:de8dba50dcc8ba2b32ab3d65c1d9ec615e43b01e871d1f0236529b22b7b78264"
+    ],
+    "RepoTags" : [
+      "redis:7"
+    ],
+    "SharedSize" : -1,
+    "Size" : 122683392,
+    "VirtualSize" : 122683392
+  },
+  {
+    "Containers" : 1,
+    "Created" : 1793608800,
+    "Id" : "sha256:c68d64da700591e61061b2ca3520d91b7e7a547524d70ff165c5e3b33ca0e7cc",
+    "Labels" : null,
+    "ParentId" : "",
+    "RepoDigests" : [
+      "wordpress@sha256:3862be7adccdc9109c88f25d41069310065c43892f2a2ff4f5a4a1d9e14ca276"
+    ],
+    "RepoTags" : [
+      "wordpress:6"
+    ],
+    "SharedSize" : -1,
+    "Size" : 736100352,
+    "VirtualSize" : 736100352
+  }
+]

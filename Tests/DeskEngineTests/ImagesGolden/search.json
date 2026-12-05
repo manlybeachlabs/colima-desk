@@ -1,0 +1,6 @@
+[
+ {"name":"bitnami/redis","description":"Bitnami Redis","star_count":300,"is_official":false,"is_automated":false},
+ {"name":"valkey","description":"Valkey","star_count":50,"is_official":true,"is_automated":false},
+ {"name":"redis","description":"Redis","star_count":13000,"is_official":true,"is_automated":false},
+ {"name":"redislabs/redisinsight","description":"Insight","star_count":400,"is_official":false,"is_automated":false}
+]

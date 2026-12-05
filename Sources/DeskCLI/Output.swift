@@ -15,7 +15,7 @@ public struct GlobalOptions: ParsableArguments {
 ///
 /// Text goes to stdout; errors go to stderr as `cdesk: <message>` and a `hint:` line. With `--json` a result is printed as
 /// `{"ok":true,"data":...}` and an error as `{"ok":false,"error":{"code":...,"message":...,"recovery":...}}` on stdout.
-/// Exit status: 0 ok, 1 a DeskError, 2 a usage error (ArgumentParser), 69 not built yet.
+/// Exit status: 0 ok, 1 a DeskError, 64 a usage error (ArgumentParser; printed as plain text, also with `--json`), 69 not built yet.
 public enum Output {
     static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
@@ -74,6 +74,14 @@ public enum Output {
         }.joined(separator: "\n")
     }
 
+    /// One JSON value on one line (streams).
+    public static func compactJSON<T: Encodable>(_ value: T) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        encoder.dateEncodingStrategy = .iso8601
+        return (try? encoder.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }
+
     static func json<T: Encodable>(_ value: T) -> String {
         (try? encoder.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
@@ -81,5 +89,5 @@ public enum Output {
 
 /// Where a command gets its clients. The live backend (BKD-T1 fills the ports); tests replace `make`.
 public enum CLIRuntime {
-    nonisolated(unsafe) public static var make: @Sendable () -> DeskClients = { Backend().clients }
+    nonisolated(unsafe) public static var make: @Sendable () -> DeskClients = { Backend.live().clients }
 }

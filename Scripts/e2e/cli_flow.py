@@ -6,15 +6,21 @@
 Step file (same small YAML subset as Scripts/ui/axlib.py, or JSON):
 
     name: help
+    without: [kubectl]                          # optional: remove these fake tools from PATH (a Mac without them)
+    scenario: busy-20                           # fake world: Scripts/fake/env.sh <flow>-<hex> <scenario>; none (or absent): no fakes
     steps:
       - run: [machines, list, --json]
+        env: {FAKE_COLIMA_FAIL: "start:disk is full"}   # optional: extra environment for this step only
         expect_exit: 0                          # default 0
         expect_stdout_contains: default
         expect_stderr_contains: text
+        expect_file_lacks: {"$DOCKER_CONFIG/config.json": colima-x}   # files; also expect_file_contains
         expect_json: {"[0].name": default, "[0].status": running}   # paths: a.b[0].c ; "" is the whole document
 
-The run gets COLIMA_HOME, DOCKER_CONFIG, KUBECONFIG and HOME under /tmp/dk-<id> (short: unix sockets hold 104 bytes at most), and
-COLIMA_PATH set to the fake-colima executable when it is built. Never the real colima, docker or kubectl: PATH is cut to the system dirs.
+With a scenario the runner starts the fakes itself through `Scripts/fake/env.sh <flow>-<hex> <scenario>` (private COLIMA_HOME, DOCKER_CONFIG,
+KUBECONFIG, COLIMA_PATH, DESK_FAKE_DOCKER_SOCKET under /tmp/dk-<id>; HOME is that folder too) and stops them with `Scripts/fake/down.sh` at the
+end, also on failure. Without one the run gets bare private homes under /tmp/dk-<id> and COLIMA_PATH set to the fake-colima executable when
+it is built. Never the real colima, docker or kubectl: PATH is cut to the system dirs (plus the fakes' bin folder).
 Exit 0 all steps passed, 1 a step failed, 3 the cdesk binary is missing. JSON log: tmp/e2e/<stamp>-<flow>.json.
 """
 import argparse
@@ -68,20 +74,61 @@ def check_step(step, code, out, err):
     return problems
 
 
-def run(flow, cdesk, colima, root, log=print):
-    env = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": str(root), "COLIMA_HOME": str(root / "c"), "DOCKER_CONFIG": str(root / "d"),
-           "KUBECONFIG": str(root / "k"), "TMPDIR": str(root)}
+def check_files(step, env):
+    """`expect_file_contains` / `expect_file_lacks`: {"$DOCKER_CONFIG/config.json": text}; $NAME is read from the step's environment."""
+    problems = []
+    for key, want in (("expect_file_contains", True), ("expect_file_lacks", False)):
+        for raw, needle in step.get(key, {}).items():
+            path = re.sub(r"\$(\w+)", lambda m: env.get(m.group(1), ""), raw)
+            try:
+                text = pathlib.Path(path).read_text()
+            except OSError:
+                text = ""
+            if (str(needle) in text) != want:
+                problems.append(f"file {raw} {'lacks' if want else 'has'} {needle!r}")
+    return problems
+
+
+SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+
+
+def bare_env(root, colima):
+    env = {"PATH": SYSTEM_PATH, "HOME": str(root), "COLIMA_HOME": str(root / "c"), "DOCKER_CONFIG": str(root / "d"),
+           "KUBECONFIG": str(root / "k"), "TMPDIR": str(root), "DESK_NO_DEFAULT_COLIMA": "1"}
     if colima:
         env["COLIMA_PATH"] = str(colima)
+    return env
+
+
+def fake_env(fake_id, scenario):
+    """Starts the private fake world (`Scripts/fake/env.sh`) and returns its environment; raises RuntimeError when it fails."""
+    root = pathlib.Path(f"/tmp/dk-{fake_id}")
+    script = 'eval "$(bash "$0" "$1" "$2")" && env -0'
+    done = subprocess.run(["bash", "-c", script, str(REPO / "Scripts/fake/env.sh"), fake_id, scenario], capture_output=True, text=True,
+                          env={"PATH": SYSTEM_PATH, "HOME": str(root)}, cwd=REPO, timeout=540)
+    if done.returncode != 0:
+        raise RuntimeError(f"Scripts/fake/env.sh {fake_id} {scenario} failed: {done.stderr.strip()[-400:]}")
+    env = dict(item.split("=", 1) for item in done.stdout.split("\0") if "=" in item)
+    for name in ("PWD", "OLDPWD", "SHLVL", "_"):
+        env.pop(name, None)
+    env.update({"HOME": str(root), "TMPDIR": str(root)})
+    return root, env
+
+
+def fake_down(fake_id):
+    subprocess.run(["bash", str(REPO / "Scripts/fake/down.sh"), fake_id], capture_output=True, text=True, timeout=60)
+
+
+def run(flow, cdesk, env, root, log=print):
     results = []
     for index, step in enumerate(flow["steps"]):
         arguments = [str(a) for a in step["run"]] if isinstance(step["run"], list) else str(step["run"]).split()
         try:
-            done = subprocess.run([str(cdesk), *arguments], env=env, capture_output=True, text=True, timeout=step.get("timeout", 60), cwd=root)
+            done = subprocess.run([str(cdesk), *arguments], env={**env, **{str(k): str(v) for k, v in (step.get('env') or {}).items()}}, capture_output=True, text=True, timeout=step.get("timeout", 60), cwd=root)
             code, out, err = done.returncode, done.stdout, done.stderr
         except subprocess.TimeoutExpired:
             code, out, err = -1, "", "timeout"
-        problems = check_step(step, code, out, err)
+        problems = check_step(step, code, out, err) + check_files(step, env)
         results.append({"flow": flow["name"], "index": index, "run": arguments, "exit": code, "ok": not problems, "problems": problems, "stdout": out[-2000:]})
         log(f"{'ok  ' if not problems else 'FAIL'} {flow['name']} #{index} cdesk {' '.join(arguments)}" + ("" if not problems else "  -> " + "; ".join(problems)))
         if problems:
@@ -106,13 +153,31 @@ def main(argv=None):
         print(f"FAIL: {args.cdesk} does not exist (swift build --product cdesk)")
         return 3
     flow = axlib.load_flow(path)
-    root = pathlib.Path(f"/tmp/dk-{secrets.token_hex(3)}")
-    root.mkdir(mode=0o700)
-    try:
-        colima = args.fake_colima if pathlib.Path(args.fake_colima).exists() else None
-        results = run(flow, args.cdesk, colima, root)
-    finally:
-        shutil.rmtree(root, ignore_errors=True)   # only the private /tmp/dk-<id> this run made
+    scenario = str(flow.get("scenario") or "none")
+    fake_id = f"{re.sub(r'[^A-Za-z0-9._-]', '-', str(flow['name']))[:24]}-{secrets.token_hex(3)}"
+    if scenario == "none":
+        root = pathlib.Path(f"/tmp/dk-{fake_id}")
+        root.mkdir(mode=0o700)
+        try:
+            colima = args.fake_colima if pathlib.Path(args.fake_colima).exists() else None
+            results = run(flow, args.cdesk, bare_env(root, colima), root)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)   # only the private /tmp/dk-<id> this run made
+    else:
+        try:
+            root, env = fake_env(fake_id, scenario)
+            print(f"fakes: scenario {scenario} in {root}")
+            for tool in flow.get("without", []):   # a Mac without that tool: its link leaves the fakes' bin folder
+                (root / "bin" / str(tool)).unlink(missing_ok=True)
+                # and no other PATH folder may give a real one (a real kubectl in Homebrew would be run instead)
+                env["PATH"] = ":".join(d for d in env.get("PATH", "").split(":")
+                                       if d and not os.access(os.path.join(d, str(tool)), os.X_OK))
+            results = run(flow, args.cdesk, env, root)
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            print(f"FAIL: e2e {flow['name']}: {error}")
+            results = []
+        finally:
+            fake_down(fake_id)   # stops the fake daemons of this run and removes its /tmp/dk-<id>, also after a failure
     passed = bool(results) and all(r["ok"] for r in results)
     if not passed and flow.get("pending"):   # waiting for work of another job: reported, neither a pass nor a failure
         print(f"PENDING e2e {flow['name']}: {flow['pending']}")

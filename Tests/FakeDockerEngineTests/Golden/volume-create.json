@@ -1,0 +1,11 @@
+{
+  "CreatedAt" : "2026-12-05T08:40:00Z",
+  "Driver" : "local",
+  "Labels" : {
+    "k" : "v"
+  },
+  "Mountpoint" : "/var/lib/docker/volumes/scratch/_data",
+  "Name" : "scratch",
+  "Options" : null,
+  "Scope" : "local"
+}
