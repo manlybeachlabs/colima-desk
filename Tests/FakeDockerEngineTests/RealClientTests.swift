@@ -47,8 +47,9 @@ import Testing
         let web = try #require(try await client.containers().first { $0.name == "shop-web-1" })
         let stream = client.logs(containerID: web.id, options: LogOptions(follow: true, tail: 3))
         var collected: [LogLine] = []
+        nonisolated(unsafe) let engineRef = e
         let ticker = Task {
-            for _ in 0..<10 { try await Task.sleep(for: .milliseconds(100)); e.world.tickLogs() }
+            for _ in 0..<10 { try await Task.sleep(for: .milliseconds(100)); engineRef.world.tickLogs() }
         }
         defer { ticker.cancel() }
         for try await batch in stream {
