@@ -1,16 +1,16 @@
 # backend (BKD-T1): the backend's own flow through `cdesk --json` against the fakes (busy-20: default running, work stopped).
 # Store and errors (S01, S03, S17), the operation queue with Colima's progress (S10, S11), a pull as an operation (S16).
 name: backend
-pending: needs the fakes (fnd-t3), the Colima adapter and machines command (b-colima) and CLIRuntime.make = Backend.live() (coordinator); delete this line then
+pending: needs the fakes (fnd-t3) on track/backend; delete this line then
 steps:
-  - run: [--json, machines, ls]
+  - run: [--json, machines, list]
     expect_json: {"ok": true, "data[0].name": default, "data[0].status": running, "data[1].name": work, "data[1].status": stopped}
   - run: [--json, containers, ls, --machine, work]
     expect_exit: 1
     expect_json: {"ok": false, "error.code": machine-not-running}
   - run: [--json, machines, start, work]
     expect_json: {"ok": true}
-  - run: [--json, machines, ls]
+  - run: [--json, machines, list]
     expect_json: {"data[1].name": work, "data[1].status": running}
   - run: [--json, machines, start, work]
     expect_exit: 1
@@ -24,5 +24,5 @@ steps:
     expect_stdout_contains: ["alpine:3.19"]
   - run: [--json, machines, stop, work]
     expect_json: {"ok": true}
-  - run: [--json, machines, ls]
+  - run: [--json, machines, list]
     expect_json: {"data[1].status": stopped}
