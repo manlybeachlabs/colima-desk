@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Miro Hudak. MIT License. From colima-desktop (github.com/mx0r/colima-desktop), adapted for Colima Desk.
 import Foundation
 
 /// Colour codes in log text (`ESC [ 32 m`). Adapted from colima-desktop's `TerminalEscapes` (MIT): `strip` removes every escape sequence;

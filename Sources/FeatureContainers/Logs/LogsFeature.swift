@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Miro Hudak. MIT License. From colima-desktop (github.com/mx0r/colima-desktop), adapted for Colima Desk.
 import ComposableArchitecture
 import DeskKit
 import Foundation

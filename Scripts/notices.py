@@ -3,11 +3,14 @@
 
   python3 Scripts/notices.py           # write THIRD-PARTY-NOTICES.md
   python3 Scripts/notices.py --check   # exit 1 when the file is not what the script would write
+  python3 Scripts/notices.py --audit   # list files that name a source but carry no MIT line (a warning list, exit 0)
 
 Each package pin needs a row in LICENSES (identity -> licence, copyright holder). A new dependency fails the check until its row is added here.
 """
 import json
 import pathlib
+import re
+import subprocess
 import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
@@ -35,8 +38,32 @@ LICENSES = {
 # Code copied or adapted from other projects (not SwiftPM dependencies).
 COPIED = [
     ("colima-desktop", "https://github.com/mx0r/colima-desktop", "MIT", "the colima-desktop authors",
-     "Colima CLI client and parser, process runner, unix-socket HTTP, Docker client, log decoding, log colour parsing and Containers list helpers, status icon renderer (adapted)."),
+     "Colima CLI client and parser, VM usage probe, process runner, unix-socket HTTP, Docker client and payload models, exec session, log decoding and colour parsing, containers list rules and helpers, machine lifecycle rules, login item, settings store, status icon renderer (all adapted)."),
 ]
+
+# Ideas only: nothing was copied, so no licence text is carried. Listed so the debt is visible.
+IDEAS = [
+    ("ColimaUI", "polling tiers and the shape of the machine list (idea only, no code copied)"),
+    ("colimabar", "a small menu bar launcher for Colima (idea only, no code copied)"),
+]
+
+# A source file that names one of these is copied or adapted; it must say MIT (and the holder) in its comment.
+SOURCE_MARKS = re.compile(r"colima-desktop|colima-ui|colimaui|colimabar", re.I)
+FROM_CASTLE = re.compile(r"\b(copied|adapted)\b.{0,40}\bCastle\b|\bCastle\b.{0,60}\b(copied|adapted)\b", re.I)
+
+
+def scan_sources():
+    """(path, source name, has MIT line) for every tracked file under Sources/ that names a source it came from."""
+    names = subprocess.run(["git", "ls-files", "-z", "Sources"], cwd=root, capture_output=True, text=True).stdout.split("\0")
+    found = []
+    for name in sorted(n for n in names if n.endswith(".swift")):
+        text = (root / name).read_text(errors="replace")
+        marks = [l for l in text.splitlines() if re.match(r"\s*(//|///|\*)", l) and SOURCE_MARKS.search(l) and re.search(r"copied|adapted|from|after|idea", l, re.I)]
+        if marks:
+            found.append((name, "colima-desktop", bool(re.search(r"\bMIT\b|THIRD-PARTY-NOTICES", "\n".join(marks)))))
+        elif any(FROM_CASTLE.search(l) for l in text.splitlines() if l.lstrip().startswith("//")):
+            found.append((name, "Castle", True))
+    return found
 
 
 def render():
@@ -63,8 +90,21 @@ def render():
     lines += ["", "## Code adapted from other projects", "", "| project | licence | copyright | what | source |", "|---|---|---|---|---|"]
     for name, url, lic, holder, what in COPIED:
         lines.append(f"| {name} | {lic} | {holder} | {what} | {url} |")
+    lines += ["", "## Ideas and references (no code copied)", "", "| project | what |", "|---|---|"]
+    for name, what in IDEAS:
+        lines.append(f"| {name} | {what} |")
     lines += [
         "",
+        "## Castle",
+        "",
+        "Colima Desk is built on the Castle GUI framework (CastleDesign: components, forms, windows and navigation). Castle is by the same owner; "
+        "a few views here were copied in shape from Castle and keep Castle's names. They are covered by this repository's MIT licence.",
+    ]
+    files = scan_sources()
+    lines += ["", "## Files copied or adapted", "", "Each file below names its origin in a comment. Files from colima-desktop are MIT, Copyright (c) 2026 Miro Hudak.", ""]
+    for source in ("colima-desktop", "Castle"):
+        lines += [f"**{source}**", ""] + [f"- `{name}`" for name, src, _ in files if src == source] + [""]
+    lines += [
         "## Licence texts",
         "",
         "**MIT**: Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files "
@@ -84,7 +124,17 @@ def render():
     return "\n".join(lines)
 
 
+def audit():
+    gaps = [name for name, src, has_mit in scan_sources() if not has_mit]
+    for name in gaps:
+        print(f"notices: {name} names its source but has no MIT line in its comment")
+    print(f"notices: audit done, {len(gaps)} gap(s)")
+    return 0
+
+
 def main():
+    if "--audit" in sys.argv[1:]:
+        return audit()
     text = render()
     if "--check" in sys.argv[1:]:
         current = OUT.read_text() if OUT.is_file() else ""
