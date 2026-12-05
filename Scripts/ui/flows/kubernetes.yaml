@@ -1,0 +1,29 @@
+# Kubernetes page on the k8s-on fake world: pods, filter, details, logs, delete, services, Open.
+name: kubernetes
+scenario: k8s-on
+steps:
+  - press: sidebar-kubernetes
+  - expect: page-kubernetes
+  - expect: kubernetes-pods
+  - expect: kubernetes-row-default/redis-0
+  - press: kubernetes-row-default/redis-0
+  - expect: kubernetes-pod-detail
+  - press: kubernetes-logs
+  - expect: kubernetes-pod-logs
+  - press: kubernetes-info
+  - expect: kubernetes-pod-info
+  - press: kubernetes-delete
+  - expect: kubernetes-delete-dialog
+  - press: kubernetes-delete-dialog-cancel
+  - expect_absent: kubernetes-delete-dialog
+  - expect: kubernetes-row-default/redis-0
+  - press: kubernetes-delete
+  - press: kubernetes-delete-dialog-confirm
+  - expect_absent: kubernetes-row-default/redis-0
+  - press: kubernetes-tab-services
+  - expect: kubernetes-services
+  - press: kubernetes-open-default/web
+  - press: kubernetes-refresh
+  - expect: kubernetes-services
+  - press: kubernetes-tab-pods
+  - expect: kubernetes-pods

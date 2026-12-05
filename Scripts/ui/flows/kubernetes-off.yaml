@@ -1,0 +1,8 @@
+# Kubernetes is off on the default machine of busy-20: the page offers Enable.
+name: kubernetes-off
+scenario: busy-20
+steps:
+  - press: sidebar-kubernetes
+  - expect: page-kubernetes
+  - expect: kubernetes-off
+  - press: kubernetes-enable
