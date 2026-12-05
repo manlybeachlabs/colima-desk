@@ -11,12 +11,12 @@ import Testing
 
     @Test func context_settings_engine_S13_roundTrip() async throws {
         let home = PrivateHome(); defer { home.remove() }
-        let suite = "cx.castle.colima-desk.test-" + UUID().uuidString
-        defer { SettingsStore.erase(suiteName: suite) }
+        let suite = TestDefaults.newSuite(in: home.root)
+        defer { TestDefaults.erase(suite) }
         let saved = DeskSettings(colimaPath: "/x/colima", showMenuBarIcon: false, appearance: .dark, defaultMachine: "work", refreshSeconds: 10, firstRunDone: true)
         try await home.adapter(suite: suite).saveSettings(saved)
         #expect(try await home.adapter(suite: suite).loadSettings() == saved)
-        #expect(try await home.adapter().loadSettings() == DeskSettings())
+        #expect(try await home.adapter(suite: TestDefaults.newSuite(in: home.root)).loadSettings() == DeskSettings())
         #expect(SettingsStore.suiteName == "cx.castle.colima-desk")
     }
 
@@ -71,7 +71,7 @@ import Testing
         #expect(locator(existing: ["/opt/homebrew/bin/colima"], extra: ["DESK_NO_DEFAULT_COLIMA": "1"]).findColima(chosen: nil) == nil)
         #expect(locator(existing: ["/b/colima", "/opt/homebrew/bin/colima"], extra: ["DESK_NO_DEFAULT_COLIMA": "1"]).findColima(chosen: nil) == "/b/colima")
         // The adapter takes the path of the saved setting first.
-        let adapter = SystemAdapter(environment: home.environment, settingsSuite: "cx.castle.colima-desk.test-" + UUID().uuidString, loginItem: FakeLoginItem(), locator: locator(existing: ["/a/colima"]))
+        let adapter = SystemAdapter(environment: home.environment, settingsSuite: home.suite, loginItem: FakeLoginItem(), locator: locator(existing: ["/a/colima"]))
         #expect(await adapter.colimaPath() == "/a/colima")
     }
 

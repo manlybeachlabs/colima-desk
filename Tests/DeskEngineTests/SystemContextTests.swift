@@ -105,7 +105,7 @@ import Testing
         let second = home.root + "/k2"
         home.write("contexts:\n- context:\n    cluster: other\n    user: o\n  name: other\nclusters:\n- cluster:\n    server: https://other:1\n  name: other\n", to: second)
         let environment = HostEnvironment(variables: ["KUBECONFIG": "\(home.kube):\(second)"], home: home.root)
-        let list = try await SystemAdapter(environment: environment, settingsSuite: "cx.castle.colima-desk.test-" + UUID().uuidString, loginItem: FakeLoginItem()).kubeContexts()
+        let list = try await SystemAdapter(environment: environment, settingsSuite: home.suite, loginItem: FakeLoginItem()).kubeContexts()
         #expect(list.map(\.name) == ["colima", "colima-work", "other"])
         #expect(list.last?.endpoint == "https://other:1")
     }

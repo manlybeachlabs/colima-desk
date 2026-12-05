@@ -32,4 +32,5 @@ Private runs (m3-rev-4-01): a run that is not the person's real use keeps its se
 |---|---|---|
 | CASE-SYSTEM-01 | which runs are private | `PrivateRunTests.CASE_SYSTEM_01_privateRunsAreRecognised` |
 | CASE-SYSTEM-02 | private runs get a test suite and the recording login item | `CASE_SYSTEM_02_…` |
-| CASE-SYSTEM-03 | saving settings (launch at login, first run) leaves the real domain unchanged and records the login item call | `CASE_SYSTEM_03_…` |
+| CASE-SYSTEM-03 | saving settings (launch at login, first run) leaves the real domain unchanged and records the login item call; a regression's change to the real domain is put back | `CASE_SYSTEM_03_…` |
+| CASE-SYSTEM-04 | a test settings suite is a plist path inside its private /tmp/dk- folder: saving through it never writes ~/Library/Preferences | `CASE_SYSTEM_04_…` |

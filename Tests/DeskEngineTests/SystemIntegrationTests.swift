@@ -12,7 +12,9 @@ import Testing
     @Test(.enabled(if: SystemIntegrationTests.inFakeEnv, "needs the fakes: source Scripts/fake/env.sh <id> busy-20"))
     func context_settings_engine_S03_integration_switchOnFakeHomes() async throws {
         let environment = HostEnvironment.current
-        let adapter = SystemAdapter(environment: environment, settingsSuite: "cx.castle.colima-desk.test-" + UUID().uuidString, loginItem: NoLoginItem())
+        let suite = TestDefaults.newSuite()
+        defer { TestDefaults.erase(suite) }
+        let adapter = SystemAdapter(environment: environment, settingsSuite: suite, loginItem: NoLoginItem())
         let contexts = try await adapter.dockerContexts()
         #expect(contexts.contains { $0.name == "default" })
         let original = contexts.first(where: \.isCurrent)?.name ?? "default"
