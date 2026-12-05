@@ -14,6 +14,7 @@ Step file (JSON, or the small YAML subset parse_flow understands), one flow per 
       - set: {id: field, value: text}
       - expect_value: {id: field, value: text}   # or contains: text
       - expect_absent: some-id
+      - press_clears: {id: logs-clear, prefix: logs-row-}   # press, then every id with the prefix that was on screen before is gone (at least one must be)
       - select: row-1
       - menu: "File>New Machine"
       - status_menu: "Settings…"          # an item of the status item's menu (the menu bar extra)
@@ -225,6 +226,10 @@ class Driver:
                                   + (self.seen(element_id) if present else ""))
             time.sleep(0.25)
 
+    def ids_with(self, prefix):
+        nodes = (call("tree", self.pid, check=False)[1] or {}).get("nodes", [])
+        return {n["id"] for n in nodes if n.get("id", "").startswith(prefix)}
+
     def seen(self, element_id):
         """For a failure message: the ids on screen with the same first word (machines-…), and any toast text, so a flake leaves a clue."""
         prefix = element_id.split("-")[0] + "-"
@@ -262,6 +267,19 @@ class Driver:
             self.wait_for(arg)
         elif verb == "expect_absent":
             self.wait_for(arg, present=False)
+        elif verb == "press_clears":
+            # Whatever part of a list is on screen (its top, or its end when it follows new lines), the rows seen before the press
+            # must all go; rows added after it have new ids. Durable where an empty state is not (new lines can end it: L-40).
+            before = self.ids_with(arg["prefix"])
+            if not before:
+                raise StepFailure(f"press_clears {arg['id']!r}: no id starting {arg['prefix']!r} on screen before the press")
+            self.wait_for(arg["id"])
+            call("press", self.pid, arg["id"])
+            deadline = time.time() + self.timeout
+            while (left := before & self.ids_with(arg["prefix"])):
+                if time.time() > deadline:
+                    raise StepFailure(f"press_clears {arg['id']!r}: {len(left)} of {len(before)} rows still on screen after {self.timeout:g}s ({sorted(left)[:3]})")
+                time.sleep(0.25)
         elif verb == "expect_value":
             deadline = time.time() + self.timeout
             while True:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Planted-defect proof for the UI runners: a good flow passes against a test app, a missing id and a wrong value fail.
+"""Planted-defect proof for the UI runners: a good flow passes against a test app, a missing id, a wrong value and a press_clears whose rows stay (or were never there) fail.
    python3 -I Scripts/ui/tests/test_runners.py
 Needs Accessibility permission for the process (skipped with a note, exit 0, when it is not granted: the proof did NOT run)."""
 import os
@@ -42,7 +42,7 @@ class Runners(unittest.TestCase):
         self.assertEqual(run_smoke("flows-bad"), 1)   # both bad flows run; the run fails
 
     def test_each_defect_fails_alone(self):
-        for name in ("bad-missing-id", "bad-wrong-value"):
+        for name in ("bad-missing-id", "bad-wrong-value", "bad-press-clears-stays", "bad-press-clears-nothing"):
             with tempfile.TemporaryDirectory() as logs:
                 code = smoke.main(["--app", str(BIN), "--flows", str(HERE / "flows-bad"), "--only", name, "--timeout", "2", "--log-dir", logs])
             self.assertEqual(code, 1, name)

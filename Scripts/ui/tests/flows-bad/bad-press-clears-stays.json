@@ -1,0 +1,1 @@
+{"name": "bad-press-clears-stays", "steps": [{"expect": "press-me"}, {"press_clears": {"id": "press-me", "prefix": "press-"}}]}
