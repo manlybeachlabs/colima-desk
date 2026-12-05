@@ -36,18 +36,17 @@ extension ContainersListTests {
             #expect(store.state.detail?.logs?.lines.map(\.line.text) == ["line of \(a)"])
             await store.send(.selected(.container(b)))
             await store.receive(\.openDetail)
-            await store.skipReceivedActions(strict: false)
             // The tab stays, the state is the new container's, and the old stream is cancelled.
             #expect(store.state.detail?.tab == .logs)
             #expect(store.state.detail?.logs?.containerID == b)
             #expect(store.state.detail?.logs?.lines.isEmpty == true)
-            #expect(store.state.detail?.info.targetKey != "")
-            try? await Task.sleep(for: .milliseconds(50))
-            #expect(ended.value.contains(a))
-            // The new tab's view (given `.id(targetKey)`) appears and streams the new container only.
-            await store.send(.detail(.logs(.onAppear)))
+            // The kept tab starts for the new container (its view stays on screen, so it does not appear again).
+            await store.receive(\.detail.logs.onAppear)
             await store.receive(\.detail.logs.lines)
+            await store.skipReceivedActions(strict: false)
             #expect(store.state.detail?.logs?.lines.map(\.line.text) == ["line of \(b)"])
+            #expect(ended.value.contains(a))
+            #expect(!ended.value.contains(b))
             await store.send(.detail(.logs(.onDisappear)))
         }
 

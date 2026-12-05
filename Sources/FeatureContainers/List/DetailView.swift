@@ -58,9 +58,9 @@ struct DetailView: View {
         case .info:
             InfoView(store: store.scope(state: \.info, action: \.info), container: container)
         case .stats:
-            if let child = store.scope(state: \.stats, action: \.stats) { StatsView(store: child).id(store.info.targetKey) }
+            if let child = store.scope(state: \.stats, action: \.stats) { StatsView(store: child) }
         case .logs:
-            if let child = store.scope(state: \.logs, action: \.logs) { LogsView(store: child).id(store.info.targetKey) }
+            if let child = store.scope(state: \.logs, action: \.logs) { LogsView(store: child) }
         case .terminal:
             // DeskTerminal's pane with a view-owned model (the shell is /bin/sh). A container that is not running has no shell to open.
             if case .container(let id) = store.info.target {
@@ -71,7 +71,7 @@ struct DetailView: View {
                 }
             }
         case .files:
-            if let child = store.scope(state: \.files, action: \.files) { FilesView(store: child).id(store.info.targetKey) }
+            if let child = store.scope(state: \.files, action: \.files) { FilesView(store: child) }
         }
     }
 }

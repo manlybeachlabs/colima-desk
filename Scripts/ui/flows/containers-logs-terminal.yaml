@@ -18,13 +18,14 @@ steps:
   - press: logs-timestamps
   - press: logs-colours
   - press: logs-copy
-  - press: logs-save
   - press: logs-clear
   - expect: logs-empty
+  - set: {logs-search: ""}
   # Leave the tab and come back: new lines flow again (a-rev-2-02).
   - press: containers-tab-info
   - press: containers-tab-logs
   - expect: logs-list
+  - press: logs-save
   - press: containers-tab-terminal
   - expect: terminal-root
   - expect: terminal-font-bigger
@@ -35,6 +36,7 @@ steps:
   # A container that is not running has no shell (S39).
   - press: containers-tab-info
   - press: containers-row-shop-web-1-stop
+  - expect: containers-row-shop-web-1-start
   - press: containers-tab-terminal
   - expect: terminal-not-running
   - expect: terminal-try-again

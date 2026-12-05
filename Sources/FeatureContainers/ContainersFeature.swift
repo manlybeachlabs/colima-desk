@@ -288,7 +288,14 @@ public struct ContainersFeature: Sendable {
                 case .container(let id):
                     guard state.container(id) != nil else { return .none }
                     state.detail = DetailFeature.State(machine: machine, target: .container(id), tab: tab)
-                    return .send(.detail(.info(.onAppear)))
+                    // The tab view stays on screen when only the container changes, so it does not appear again: start the kept tab here.
+                    let kept: Effect<Action> = switch tab {
+                    case .stats: .send(.detail(.stats(.onAppear)))
+                    case .logs: .send(.detail(.logs(.onAppear)))
+                    case .files: .send(.detail(.files(.onAppear)))
+                    case .info, .terminal: .none
+                    }
+                    return .merge(.send(.detail(.info(.onAppear))), kept)
                 case .group(let name):
                     guard let project = state.project(name) else { return .none }
                     state.detail = DetailFeature.State(machine: machine, target: .group(project))
