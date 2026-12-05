@@ -102,9 +102,10 @@ struct ContainerRowView: View {
             if busy != nil {
                 ProgressView().controlSize(.small).accessibilityLabel("Busy")
             }
-            StatusDot(ContainersListModel.tone(container))
-                .overlay { if selected { Circle().strokeBorder(Color.white.opacity(0.8), lineWidth: 1) } }
-                .accessibilityHidden(true)
+            Group {
+                if selected { Circle().fill(Color.white).frame(width: 8, height: 8) } else { StatusDot(ContainersListModel.tone(container)) }
+            }
+            .accessibilityHidden(true)
         }
         .modifier(RowChrome(selected: selected, hovered: hover || forceHover))
         .onHover { hover = $0 }
@@ -180,7 +181,10 @@ struct GroupRowView: View {
                 }
                 RowActionButton(title: "Delete Group", symbol: "trash", id: "\(slug)-delete", selected: selected, destructive: true) { send(.deleteTapped(.group(project.name))) }
             }
-            StatusDot(project.runningCount > 0 ? .green : .gray).accessibilityHidden(true)
+            Group {
+                if selected { Circle().fill(Color.white).frame(width: 8, height: 8) } else { StatusDot(project.runningCount > 0 ? .green : .gray) }
+            }
+            .accessibilityHidden(true)
         }
         .modifier(RowChrome(selected: selected, hovered: hover || forceHover))
         .onHover { hover = $0 }

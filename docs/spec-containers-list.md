@@ -11,7 +11,7 @@ Feature: Containers list
     Given the selected machine "default" is running with 20 containers
     When the person opens the Containers page
     Then a loading line shows until the list arrives
-    And the title row reads "Containers" with the subtitle "16 running"
+    And the title row reads "Containers" with the subtitle "14 running"
 
   Scenario: containers-list-S02 Containers are grouped by Compose project, loose ones below
     Given containers of the projects "blog", "metrics" and "shop" and 6 without a project

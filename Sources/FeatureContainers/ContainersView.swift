@@ -21,10 +21,17 @@ public struct ContainersView: View {
     }
 
     public var body: some View {
-        HStack(spacing: 0) {
-            listColumn.frame(width: Self.listWidth)
-            Rectangle().fill(p.sep).frame(width: 0.5)
-            detailColumn.frame(maxWidth: .infinity, maxHeight: .infinity)
+        Group {
+            if showsToolbar {
+                HStack(spacing: 0) {
+                    listColumn.frame(width: Self.listWidth)
+                    Rectangle().fill(p.sep).frame(width: 0.5)
+                    detailColumn.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            } else {
+                // Loading, empty, stopped machine, no machine, error: one message across the page.
+                listColumn
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(p.page)
