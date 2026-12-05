@@ -28,7 +28,7 @@ struct GalleryFormRows: View {
                 ToggleRow("Kubernetes", isOn: $kube, help: "Adds about 1 GB", id: "gallery-kube")
                 ToggleRow("Rosetta", isOn: .constant(true), id: "gallery-rosetta")
                 ChoiceRow("Runtime", options: ["Docker", "Containerd"], selection: $runtime, id: "gallery-runtime")
-                PathPickerRow("Mount", path: "/Users/someone/Projects/very-long-client-name/services/api/vendor/shared-libraries/src", id: "gallery-mount") {}
+                PathPickerRow("Mount", path: "~/Projects/very-long-client-name/services/api/vendor/shared-libraries/src", id: "gallery-mount") {}
                 PathPickerRow("Data", path: "", help: "Nothing chosen yet", id: "gallery-data") {}
             }
             FormGroup("Locked") {

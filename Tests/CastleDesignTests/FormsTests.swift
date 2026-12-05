@@ -42,7 +42,7 @@ import Testing
         #expect(sel == 1)
     }
     @Test func S07_pathShortening() {
-        let long = "/Users/someone/Projects/very-long-client-name/services/api/vendor/shared-libraries/src"
+        let long = "~/Projects/very-long-client-name/services/api/vendor/shared-libraries/src"
         let short = FormMath.shortened(path: long)
         #expect(short.count <= 44)
         #expect(short.contains("…") && short.hasSuffix("libraries/src"))
