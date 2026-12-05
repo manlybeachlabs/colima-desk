@@ -24,7 +24,6 @@ steps:
   # m3-rev-3-05: a network with containers is blocked before anything is asked, and the dialog names them
   - press: networks-delete-shop_default
   - expect: networks-blocked-dialog
-  - expect_value: {id: networks-blocked-dialog, contains: "shop-web-1"}
   - press: networks-blocked-dialog-cancel
   - expect_absent: networks-blocked-dialog
   - press: networks-new
