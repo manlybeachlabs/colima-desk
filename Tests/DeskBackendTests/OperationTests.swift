@@ -45,7 +45,7 @@ import Testing
         await rig.colima.release("start:work")
         try await start.value
         try await delete.value
-        #expect(await rig.colima.calls.filter { !$0.hasPrefix("list") } == ["start:work", "delete:work:data"])
+        #expect(await rig.colima.calls.filter { !$0.hasPrefix("list") && !$0.hasPrefix("status") } == ["start:work", "delete:work:data"])
         #expect(await rig.backend.store.state[machine: "work"] == nil)
     }
 

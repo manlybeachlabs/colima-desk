@@ -23,6 +23,9 @@ actor FakeColima: ColimaPort {
     }
 
     func hold(_ key: String) { held.insert(key) }
+    func setKubernetes(_ name: String, _ on: Bool) {
+        if let index = machines.firstIndex(where: { $0.name == name }) { machines[index].kubernetes = on }
+    }
     func release(_ key: String) { held.remove(key) }
     func fail(_ key: String, with error: any Error) { failures[key] = error }
     func count(_ prefix: String) -> Int { calls.filter { $0.hasPrefix(prefix) }.count }
@@ -44,10 +47,12 @@ actor FakeColima: ColimaPort {
     func list() async throws -> [Machine] {
         calls.append("list")
         if let failure = failures["list"] { throw failure }
-        // Like `colima list --json`: no Docker socket; `status` has it.
+        // Like `colima list --json`: no Docker socket, Kubernetes or address; `status` has them.
         return machines.map { machine in
             var listed = machine
             listed.dockerSocket = nil
+            listed.kubernetes = false
+            listed.address = nil
             return listed
         }
     }
@@ -73,6 +78,7 @@ actor FakeColima: ColimaPort {
         if !machines.contains(where: { $0.name == config.name }) {
             machines.append(Machine(name: config.name, status: .stopped, cpus: config.cpus, kubernetes: config.kubernetes))
         }
+        setKubernetes(config.name, config.kubernetes)
         set(config.name, .running)
     }
 

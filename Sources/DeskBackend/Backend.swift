@@ -50,8 +50,8 @@ public actor Backend {
 
     private let flight = SingleFlight()
     private var dockerPorts: [String: any DockerPort] = [:]
-    /// Docker sockets of running machines read from `colima status`.
-    private var sockets: [String: String] = [:]
+    /// `colima status` of each running machine, read once while it runs: `colima list` has no socket, Kubernetes, VM or mount type.
+    private var details: [String: Machine] = [:]
     private var viewers: Set<String> = []
     private var pollTask: Task<Void, Never>?
     private var sleepTask: Task<Void, any Error>?
@@ -116,23 +116,31 @@ public actor Backend {
         guard machine.status == .running else { throw .machineNotRunning(name) }
         guard machine.runtime == .docker else { throw .notDocker(name, runtime: machine.runtime) }
         guard let docker else { throw .dockerUnreachable(name) }
-        guard let socket = try await dockerSocket(of: machine) else { throw .dockerUnreachable(name) }
+        guard let socket = machine.dockerSocket else { throw .dockerUnreachable(name) }
         if let port = dockerPorts[socket] { return port }
         let port = docker(socket)
         dockerPorts[socket] = port
         return port
     }
 
-    /// The socket of a running machine: from the list when it has one, else from `colima status` (`colima list` has no socket),
-    /// remembered while the machine runs.
-    private func dockerSocket(of machine: Machine) async throws(DeskError) -> String? {
-        if let socket = machine.dockerSocket { return socket }
-        if let socket = sockets[machine.name] { return socket }
-        let colima = try colimaPort()
-        let status = try await deskErrors { try await colima.status(machine.name) }
-        guard status.status == .running, let socket = status.dockerSocket else { return nil }
-        sockets[machine.name] = socket
-        return socket
+    /// A listed machine with the facts only `colima status` has (socket, Kubernetes, VM and mount type, address), for a running machine.
+    /// A failed status read leaves the listed machine as it is.
+    private func detailed(_ machine: Machine, colima: any ColimaPort) async -> Machine {
+        guard machine.status == .running else {
+            details[machine.name] = nil
+            return machine
+        }
+        if details[machine.name] == nil, let status = try? await colima.status(machine.name), status.status == .running {
+            details[machine.name] = status
+        }
+        guard let status = details[machine.name] else { return machine }
+        var merged = machine
+        merged.dockerSocket = machine.dockerSocket ?? status.dockerSocket
+        merged.kubernetes = machine.kubernetes || status.kubernetes
+        merged.vmType = status.vmType
+        merged.mountType = status.mountType
+        merged.address = machine.address ?? status.address
+        return merged
     }
 
     /// kubectl's context of a machine: `colima` for the default machine, `colima-<name>` for the others.
@@ -156,14 +164,14 @@ public actor Backend {
         let colima = try colimaPort()
         do {
             var machines = try await deskErrors { try await colima.list() }
+            for name in details.keys where !machines.contains(where: { $0.name == name }) { details[name] = nil }
+            for index in machines.indices { machines[index] = await detailed(machines[index], colima: colima) }
             // A machine with an operation running shows its busy status, whatever Colima says in the middle of it.
             for operation in await queue.current where !operation.state.isFinished && operation.state == .running {
                 guard let busy = MachineLifecycle.busyStatus(of: operation.kind),
                       let index = machines.firstIndex(where: { $0.name == operation.machine }) else { continue }
                 machines[index].status = busy
             }
-            for machine in machines where machine.status != .running && !machine.status.isBusy { sockets[machine.name] = nil }
-            for name in sockets.keys where !machines.contains(where: { $0.name == name }) { sockets[name] = nil }
             await store.setMachines(machines)
             return machines
         } catch {
@@ -361,9 +369,12 @@ public actor Backend {
                 try await work(colima, reporter)
             }
         } catch {
+            details[name] = nil
             _ = try? await refreshMachines()
             throw error
         }
+        // An edit or restart may change what `colima status` says (Kubernetes, socket): read it again.
+        details[name] = nil
         if kind == .delete {
             await store.removeMachine(name)
         }
