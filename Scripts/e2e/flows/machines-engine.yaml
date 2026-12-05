@@ -63,6 +63,11 @@ steps:
     expect_json: {"data.action": created}
   - run: [--json, machines, delete, scratch, --force, --data]
     expect_json: {"data.action": deleted}
+  # text mode shows Colima's progress lines on stderr (S08)
+  - run: [machines, create, viewer, --cpus, "1", --memory, "1", --disk, "10"]
+    expect_stderr_contains: [starting]
+    expect_stdout_contains: [Created viewer]
+  - run: [machines, delete, viewer, --force, --data]
   - run: [--json, machines, status, scratch]
     expect_exit: 1
     expect_json: {"error.code": machine-not-found}

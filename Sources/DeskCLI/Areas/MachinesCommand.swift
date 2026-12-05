@@ -60,6 +60,34 @@ enum MachinesFormat {
     }
 }
 
+/// Prints an operation's progress lines (Colima's own words) to stderr in text mode, so a first create is not silent.
+enum MachinesProgress {
+    static func follow(_ global: GlobalOptions, clients: DeskClients = CLIRuntime.make(), _ body: (DeskClients) async throws -> Void) async throws {
+        guard !global.json else { return try await body(clients) }
+        let seen = LineCounter()
+        let watcher = Task {
+            for await operations in clients.operations.updates() { seen.print(operations) }
+        }
+        defer { watcher.cancel() }
+        do { try await body(clients) } catch { seen.print(await clients.operations.current()); throw error }
+        seen.print(await clients.operations.current())
+    }
+
+    private final class LineCounter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var printed: [UUID: Int] = [:]
+
+        func print(_ operations: [DeskOperation]) {
+            lock.lock(); defer { lock.unlock() }
+            for operation in operations {
+                let done = printed[operation.id] ?? 0
+                for line in operation.progress.dropFirst(done) { FileHandle.standardError.write(Data((line + "\n").utf8)) }
+                printed[operation.id] = operation.progress.count
+            }
+        }
+    }
+}
+
 @available(macOS 26, *)
 struct MachineName: ParsableArguments {
     @Argument(help: "The machine's name (the Colima profile), e.g. default.") var name: String
@@ -108,7 +136,7 @@ struct MachinesStart: AsyncParsableCommand {
 
     func run() async throws {
         try await Output.run(global) {
-            try await CLIRuntime.make().machines.start(target.name)
+            try await MachinesProgress.follow(global) { try await $0.machines.start(target.name) }
             Output.print(MachineAction(name: target.name, action: "started"), global) { "Started \(target.name)" }
         }
     }
@@ -123,8 +151,9 @@ struct MachinesStop: AsyncParsableCommand {
 
     func run() async throws {
         try await Output.run(global) {
-            let client = CLIRuntime.make().machines
-            if force { try await client.forceStop(target.name) } else { try await client.stop(target.name) }
+            try await MachinesProgress.follow(global) { clients in
+                if force { try await clients.machines.forceStop(target.name) } else { try await clients.machines.stop(target.name) }
+            }
             Output.print(MachineAction(name: target.name, action: "stopped"), global) { "Stopped \(target.name)" }
         }
     }
@@ -138,7 +167,7 @@ struct MachinesRestart: AsyncParsableCommand {
 
     func run() async throws {
         try await Output.run(global) {
-            try await CLIRuntime.make().machines.restart(target.name)
+            try await MachinesProgress.follow(global) { try await $0.machines.restart(target.name) }
             Output.print(MachineAction(name: target.name, action: "restarted"), global) { "Restarted \(target.name)" }
         }
     }
@@ -226,7 +255,7 @@ struct MachinesCreate: AsyncParsableCommand {
     func run() async throws {
         try await Output.run(global) {
             let config = try options.apply(to: MachineConfig(name: target.name))
-            try await CLIRuntime.make().machines.create(config)
+            try await MachinesProgress.follow(global) { try await $0.machines.create(config) }
             Output.print(MachineAction(name: target.name, action: "created"), global) { "Created \(target.name)" }
         }
     }
@@ -241,9 +270,9 @@ struct MachinesEdit: AsyncParsableCommand {
 
     func run() async throws {
         try await Output.run(global) {
-            let client = CLIRuntime.make().machines
-            let config = try options.apply(to: try await client.config(target.name))
-            try await client.edit(config)
+            let clients = CLIRuntime.make()
+            let config = try options.apply(to: try await clients.machines.config(target.name))
+            try await MachinesProgress.follow(global, clients: clients) { try await $0.machines.edit(config) }
             Output.print(MachineAction(name: target.name, action: "edited"), global) { "Edited \(target.name)" }
         }
     }
@@ -267,7 +296,7 @@ struct MachinesDelete: AsyncParsableCommand {
                 FileHandle.standardError.write(Data("Delete machine \(target.name)\(data ? " and its data" : "")? [y/N] ".utf8))
                 guard let answer = readLine(), ["y", "yes"].contains(answer.lowercased()) else { throw DeskError(.cancelled, "Cancelled") }
             }
-            try await CLIRuntime.make().machines.delete(target.name, data)
+            try await MachinesProgress.follow(global) { try await $0.machines.delete(target.name, data) }
             Output.print(MachineAction(name: target.name, action: "deleted"), global) { "Deleted \(target.name)" }
         }
     }
@@ -308,6 +337,17 @@ struct MachinesSSH: AsyncParsableCommand {
             let session = try await CLIRuntime.make().exec.machine(target.name, size)
             let raw = RawTerminal.enter()
             defer { raw?.restore() }
+            // A resized window reaches the machine's shell.
+            signal(SIGWINCH, SIG_IGN)
+            let winch = DispatchSource.makeSignalSource(signal: SIGWINCH, queue: .global())
+            winch.setEventHandler {
+                var window = winsize()
+                guard ioctl(STDOUT_FILENO, TIOCGWINSZ, &window) == 0, window.ws_col > 0 else { return }
+                let size = TerminalSize(columns: Int(window.ws_col), rows: Int(window.ws_row))
+                Task { try? await session.resize(size) }
+            }
+            winch.resume()
+            defer { winch.cancel() }
             let input = Task.detached {
                 var buffer = [UInt8](repeating: 0, count: 4096)
                 while !Task.isCancelled {
