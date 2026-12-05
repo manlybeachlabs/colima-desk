@@ -87,6 +87,7 @@ public struct SettingsFeature: Sendable {
         case setColimaPath(String)
         case resetColimaPath
         case checkColimaAgain
+        case copyInstallCommand
         case colimaChecked(String?)
         case setDefaultMachine(String?)
         case setRefreshSeconds(Double)
@@ -105,12 +106,14 @@ public struct SettingsFeature: Sendable {
 
     private enum CancelID { case toast }
 
+    public static let installCommand = "brew install colima"
     public static let refreshRange: ClosedRange<Double> = 1...60
 
     @Dependency(\.settingsClient) var settingsClient
     @Dependency(\.systemClient) var systemClient
     @Dependency(\.machinesClient) var machinesClient
     @Dependency(\.contextClient) var contextClient
+    @Dependency(\.hostClient) var hostClient
     @Dependency(\.continuousClock) var clock
 
     public init() {}
@@ -160,6 +163,8 @@ public struct SettingsFeature: Sendable {
                 return .merge(change(&state) { $0.colimaPath = nil }, checkColima(&state))
             case .checkColimaAgain:
                 return checkColima(&state)
+            case .copyInstallCommand:
+                return .run { _ in await hostClient.copy(SettingsFeature.installCommand) }
             case let .colimaChecked(path):
                 state.isCheckingColima = false
                 state.detectedColimaPath = path

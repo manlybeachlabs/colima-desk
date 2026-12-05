@@ -1,5 +1,6 @@
 import CastleDesign
 import ComposableArchitecture
+import ConcurrencyExtras
 import DeskFakes
 import DeskKit
 import Foundation
@@ -118,6 +119,16 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
             $0.detectedColimaPath = "/opt/homebrew/bin/colima"
         }
         #expect(store.state.colimaFound)
+    }
+
+    @Test func CASE_SET_08_copyInstallCommand() async throws {
+        let copied = LockIsolated("")
+        let (store, _) = store(.noColima, state: SettingsSurfaces.state(.colima) { $0.detectedColimaPath = nil }) {
+            $0.hostClient.copy = { text in copied.setValue(text) }
+        }
+        await store.send(.copyInstallCommand)
+        await store.finish()
+        #expect(copied.value == "brew install colima")
     }
 
     @Test func CASE_SET_09_pathOverrideAndReset() async throws {

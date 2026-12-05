@@ -133,7 +133,7 @@ struct SettingsColimaPane: View {
                         HStack(spacing: CastleSpace.s) {
                             Text("brew install colima").font(.system(size: CastleScale.body, design: .monospaced)).foregroundStyle(p.text).textSelection(.enabled)
                                 .accessibilityIdentifier("settings-install-command")
-                            CopyButton("Copy", symbol: "doc.on.doc", id: "settings-install-copy") { SettingsPasteboard.copy("brew install colima") }
+                            CopyButton("Copy", symbol: "doc.on.doc", id: "settings-install-copy") { store.send(.copyInstallCommand); return true }
                             Button("Check Again") { store.send(.checkColimaAgain) }.buttonStyle(.castle(.secondary, size: .small)).fixedSize()
                                 .accessibilityIdentifier("settings-check-again")
                         }
@@ -240,14 +240,6 @@ struct SettingsAboutPane: View {
 }
 
 // MARK: AppKit helpers (view only; never run in a render)
-
-enum SettingsPasteboard {
-    @MainActor static func copy(_ text: String) -> Bool {
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        return pb.setString(text, forType: .string)
-    }
-}
 
 enum SettingsOpenPanel {
     // CONTRACT-REQUEST: a FilePickerClient would let a reducer ask for a file; until then the view asks AppKit and sends the path as an action.
