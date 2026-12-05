@@ -50,7 +50,8 @@ public struct KubeCommand: AsyncParsableCommand {
                 let machine = try await target.machineOption.resolve()
                 let pods = try await CLIRuntime.make().kube.pods(machine, target.namespace)
                 Output.print(pods, global) {
-                    Output.table(["NAMESPACE", "NAME", "READY", "STATUS", "RESTARTS", "AGE", "IP", "NODE"], pods.map {
+                    if pods.isEmpty { return target.namespace.map { "No pods in \($0)" } ?? "No pods" }
+                    return Output.table(["NAMESPACE", "NAME", "READY", "STATUS", "RESTARTS", "AGE", "IP", "NODE"], pods.map {
                         [$0.namespace, $0.name, "\($0.ready)/\($0.total)", $0.phase, "\($0.restarts)", KubeCommand.age($0.created), $0.ip ?? "-", $0.node ?? "-"]
                     })
                 }
@@ -69,7 +70,8 @@ public struct KubeCommand: AsyncParsableCommand {
                 let machine = try await target.machineOption.resolve()
                 let services = try await CLIRuntime.make().kube.services(machine, target.namespace)
                 Output.print(services, global) {
-                    Output.table(["NAMESPACE", "NAME", "TYPE", "CLUSTER-IP", "EXTERNAL-IP", "PORTS", "AGE"], services.map { service in
+                    if services.isEmpty { return target.namespace.map { "No services in \($0)" } ?? "No services" }
+                    return Output.table(["NAMESPACE", "NAME", "TYPE", "CLUSTER-IP", "EXTERNAL-IP", "PORTS", "AGE"], services.map { service in
                         let ports = service.ports.map { port in
                             "\(port.port)" + (port.nodePort.map { ":\($0)" } ?? "") + "/\(port.proto)"
                         }.joined(separator: ",")

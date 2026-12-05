@@ -24,7 +24,10 @@ steps:
     expect_json: {"ok": false, "error.message": "No pod nope in default"}
   - run: [kube, forward, web, "9999", --no-wait, --json]
     expect_exit: 1
-    expect_stdout_contains: ["does not have a service port 9999"]
+    expect_json: {"ok": false, "error.message": "Service web does not have a service port 9999", "error.recovery": "See the service's ports: cdesk kube services"}
+  # m3-rev-5-09: an empty list says so in text mode.
+  - run: [kube, pods, -n, nope]
+    expect_stdout_contains: ["No pods in nope"]
   - run: [kube, forward, web, "80", --no-wait, --json]
     expect_json: {"ok": true, "data.service": web, "data.remotePort": 80}
     expect_stdout_contains: ["http://localhost:"]
