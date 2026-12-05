@@ -1,0 +1,20 @@
+# The machine stops while the Containers page is open (and a container is selected): the stopped notice replaces the list; Start brings the list back.
+name: containers-machine-stops
+scenario: busy-20
+steps:
+  - press: sidebar-containers
+  - press: containers-row-shop-web-1
+  - expect: containers-tabs
+  - press: sidebar-machines
+  - press: machines-row-default
+  - press: machines-stop
+  - expect: machines-start
+  - press: sidebar-containers
+  - expect: containers-machine-stopped
+  - expect_absent: containers-list
+  - press: sidebar-machines
+  - press: machines-start
+  - expect: machines-stop
+  - press: sidebar-containers
+  - expect: containers-list
+  - expect: containers-row-shop-web-1

@@ -12,6 +12,8 @@ public struct ContainersFeature: Sendable {
         public var containers: [Container] = []
         public var isLoading = false
         public var hasLoaded = false
+        /// The machine the list was last asked for: the page can be hidden while the selected machine changes or stops.
+        public var loadedMachine: String?
         public var error: DeskError?
         public var search = ""
         public var isSearchFocused = false
@@ -94,7 +96,20 @@ public struct ContainersFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
-                guard !state.hasLoaded, !state.isLoading else { return .none }
+                if state.hasLoaded, state.loadedMachine == state.machine {
+                    // Back on the page: the machine may have stopped or changed its containers while it was hidden. Reload, the list stays.
+                    return load(&state)
+                }
+                if state.hasLoaded {
+                    // The selected machine changed while the page was hidden (no onChange ran).
+                    state.containers = []
+                    state.hasLoaded = false
+                    state.error = nil
+                    state.selection = nil
+                    state.detail = nil
+                    state.busy = [:]
+                }
+                guard !state.isLoading else { return .none }
                 return load(&state)
 
             case .eventsStarted:
@@ -344,6 +359,7 @@ public struct ContainersFeature: Sendable {
             return .none
         }
         state.isLoading = true
+        state.loadedMachine = machine
         return .run { [containersClient] send in
             do { await send(.listLoaded(.success(try await containersClient.list(machine)))) }
             catch { await send(.listLoaded(.failure(.wrap(error)))) }

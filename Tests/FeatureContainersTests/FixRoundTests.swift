@@ -157,5 +157,49 @@ extension ContainersListTests {
             for surface in LogsSurfaces.surfaces { #expect(ids.contains(surface.id), "\(surface.id) is not registered") }
             #expect(!LogsSurfaces.surfaces.isEmpty)
         }
+
+        /// M2: back on the page, the list reloads (the machine can stop while the page is hidden); the list shows meanwhile.
+        @Test
+        func CASE_CTRLIST_28_returningToThePageReloads() async {
+            let lists = LockIsolated(0)
+            let stopped = LockIsolated(false)
+            var client = ContainersClient.quiet
+            client.list = { _ in
+                lists.withValue { $0 += 1 }
+                if stopped.value { throw DeskError(.machineNotRunning, "Machine default is not running.") }
+                return ContainersSamples.busy
+            }
+            let store = makeListStore(containers: client)
+            await load(store)
+            #expect(store.state.containers.count == ContainersSamples.busy.count)
+            stopped.setValue(true)
+            await store.send(.eventsStopped)
+            await store.send(.onAppear)
+            #expect(!store.state.containers.isEmpty)
+            await store.receive(\.listLoaded)
+            #expect(lists.value == 2)
+            #expect(store.state.machineStopped)
+            #expect(store.state.containers.isEmpty)
+        }
+
+        /// M2: the selected machine changed while the page was hidden (no view to notice): the page shows the new machine's list.
+        @Test
+        func CASE_CTRLIST_29_machineChangedWhileHidden() async {
+            let asked = LockIsolated<[String]>([])
+            var client = ContainersClient.quiet
+            client.list = { machine in
+                asked.withValue { $0.append(machine) }
+                return machine == "default" ? ContainersSamples.busy : []
+            }
+            let store = makeListStore(containers: client)
+            await load(store)
+            #expect(!store.state.containers.isEmpty)
+            store.state.$machine.withLock { $0 = "work" }
+            await store.send(.onAppear)
+            await store.receive(\.listLoaded)
+            #expect(asked.value == ["default", "work"])
+            #expect(store.state.containers.isEmpty)
+            #expect(store.state.loadedMachine == "work")
+        }
     }
 }

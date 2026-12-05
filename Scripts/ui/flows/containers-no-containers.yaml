@@ -1,0 +1,18 @@
+# A running machine whose engine holds no containers (`work` after Start): the empty state, then back to default and its list.
+name: containers-no-containers
+scenario: busy-20
+steps:
+  - press: sidebar-machines
+  - press: machines-row-work
+  - press: machines-start
+  - expect: machines-stop
+  - press: sidebar-containers
+  - expect: page-containers
+  - press: shell-machine-picker
+  - press: shell-machine-work
+  - expect: containers-empty
+  - expect_absent: containers-list
+  - press: shell-machine-picker
+  - press: shell-machine-default
+  - expect: containers-list
+  - expect: containers-row-shop-web-1
