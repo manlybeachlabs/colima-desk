@@ -9,16 +9,23 @@ import time
 REPO = pathlib.Path(__file__).resolve().parents[2]
 SOURCE = pathlib.Path(__file__).with_name("pngstat.swift")
 BINARY = REPO / "tmp" / "bin" / "pngstat"
+OCR_SOURCE = pathlib.Path(__file__).with_name("ocr.swift")
+OCR_BINARY = REPO / "tmp" / "bin" / "ocr"
+LOADING_LINE = re.compile(r"^\s*Loading\b[\w\s.,…’'-]*$", re.IGNORECASE)
 NAME = re.compile(r"^(?P<scenario>.+)-(?P<appearance>light|dark)-(?P<w>\d+)x(?P<h>\d+)\.png$")
 
 
+def compiled(binary, source):
+    if not binary.exists() or binary.stat().st_mtime < source.stat().st_mtime:
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        building = binary.with_name(f"{binary.name}.{time.time_ns()}.building")
+        subprocess.run(["swiftc", "-O", "-o", str(building), str(source)], check=True, capture_output=True)
+        building.replace(binary)
+    return binary
+
+
 def binary():
-    if not BINARY.exists() or BINARY.stat().st_mtime < SOURCE.stat().st_mtime:
-        BINARY.parent.mkdir(parents=True, exist_ok=True)
-        building = BINARY.with_name(f"pngstat.{time.time_ns()}.building")
-        subprocess.run(["swiftc", "-O", "-o", str(building), str(SOURCE)], check=True, capture_output=True)
-        building.replace(BINARY)
-    return BINARY
+    return compiled(BINARY, SOURCE)
 
 
 def stats(files):
@@ -64,3 +71,30 @@ def loading_only(entries):
         if name != "loading" and key in loading and digest(e["path"]) == loading[key]:
             result.append(e)
     return result
+
+
+def read_text(files):
+    """{path: [text lines]} read with Apple Vision (Scripts/sheet/ocr.swift; on device)."""
+    files = [str(f) for f in files]
+    result = {}
+    tool = str(compiled(OCR_BINARY, OCR_SOURCE))
+    for start in range(0, len(files), 100):
+        done = subprocess.run([tool, *files[start:start + 100]], capture_output=True, text=True, timeout=500)
+        for line in done.stdout.splitlines():
+            if line.strip():
+                entry = json.loads(line)
+                result[entry["file"]] = entry.get("lines", [])
+    return result
+
+
+def is_loading_text(lines):
+    """True when the picture's only readable text is loading lines (at least one; stray marks of one character are ignored)."""
+    lines = [l.strip() for l in lines if len(l.strip()) > 1]
+    return bool(lines) and all(LOADING_LINE.match(l) for l in lines)
+
+
+def loading_text_only(entries):
+    """The entries not named `*.loading` whose only visible text is a loading line ("Loading…", "Loading containers…")."""
+    todo = [e for e in entries if e["surface"].rpartition(".")[2] != "loading"]
+    text = read_text([e["path"] for e in todo])
+    return [e for e in todo if is_loading_text(text.get(str(e["path"]), []))]

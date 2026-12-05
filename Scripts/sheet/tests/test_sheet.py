@@ -3,6 +3,7 @@
    python3 -I Scripts/sheet/tests/test_sheet.py"""
 import pathlib
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -55,6 +56,28 @@ class Sheet(unittest.TestCase):
         self.assertEqual(build.build(self.snaps, self.out), 1)
         png(self.snaps / "containers.list" / "busy-20-dark-64x40.png", 64, 40, lambda x, y: ((x * 3) % 256, (y * 5) % 256, (x * y) % 256, 255))
         self.assertEqual(build.build(self.snaps, self.out), 0)
+
+    def drawn(self, path, text):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run([str(snaplib.compiled(snaplib.OCR_BINARY, snaplib.OCR_SOURCE)), "--render", text, str(path)], check=True)
+
+    def test_loading_text_only_surface_fails(self):
+        """L-37: a picture of a different size that only says "Loading containers…" fails; one with real content passes."""
+        self.drawn(self.snaps / "images.list" / "busy-20-light-480x240.png", "Loading containers…")
+        self.assertEqual(build.build(self.snaps, self.out), 1)
+        self.drawn(self.snaps / "images.list" / "busy-20-light-480x240.png", "nginx   latest   190 MB")
+        self.assertEqual(build.build(self.snaps, self.out), 0)
+
+    def test_loading_surface_itself_may_say_loading(self):
+        self.drawn(self.snaps / "images.loading" / "busy-20-light-480x240.png", "Loading…")
+        self.assertEqual(build.build(self.snaps, self.out), 0)
+
+    def test_loading_line_judgement(self):
+        self.assertTrue(snaplib.is_loading_text(["Loading…"]))
+        self.assertTrue(snaplib.is_loading_text(["Loading networks...", "·"]))
+        self.assertFalse(snaplib.is_loading_text(["Loading…", "Images", "nginx"]))
+        self.assertFalse(snaplib.is_loading_text([]))
+        self.assertFalse(snaplib.is_loading_text(["Could not load images"]))
 
     def test_no_snapshots_fails(self):
         self.assertEqual(build.build(self.snaps, self.out), 1)

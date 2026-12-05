@@ -45,7 +45,10 @@ def build(snaps, out, refs=None, allow_blank=False):
     stuck = [] if allow_blank else snaplib.loading_only(entries)
     for entry in stuck:
         print(f"FAIL: loading-only snapshot {entry['path']} (identical to the loading surface of its page)")
-    blank = blank + stuck
+    texty = [] if allow_blank else snaplib.loading_text_only(entries)
+    for entry in texty:
+        print(f"FAIL: loading-text-only snapshot {entry['path']} (its only visible text is a loading line)")
+    blank = blank + stuck + [e for e in texty if e not in stuck]
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     files = references(refs)
