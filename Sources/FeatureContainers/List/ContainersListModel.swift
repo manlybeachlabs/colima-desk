@@ -170,4 +170,15 @@ public enum ContainersListModel {
     public static func slug(_ name: String) -> String {
         name.lowercased().map { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" ? $0 : "-" }.reduce(into: "") { $0.append($1) }
     }
+
+    /// The name of a container row inside a Compose group: the service (`web`), with the replica's own name when two containers share a service.
+    static func groupRowName(_ container: Container, in project: ComposeProject) -> String {
+        guard let service = container.composeService, !service.isEmpty else { return container.name }
+        let siblings = project.containers.filter { $0.composeService == service }.count
+        guard siblings > 1 else { return service }
+        // `project-service-2` -> `service 2`
+        let prefix = "\(project.name)-\(service)-"
+        if container.name.hasPrefix(prefix) { return "\(service) \(container.name.dropFirst(prefix.count))" }
+        return container.name
+    }
 }

@@ -23,6 +23,14 @@ public struct InfoFeature: Sendable {
             self.target = target
             self.details = details
         }
+
+        /// Identifies what the detail shows (machine and container or project): tab views take it as their `.id` so a new target starts them again.
+        public var targetKey: String {
+            switch target {
+            case .container(let id): "\(machine)/container/\(id)"
+            case .group(let project): "\(machine)/project/\(project.name)"
+            }
+        }
     }
 
     public enum Action: Equatable, Sendable {

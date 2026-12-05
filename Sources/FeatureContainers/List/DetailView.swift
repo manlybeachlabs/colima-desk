@@ -58,14 +58,20 @@ struct DetailView: View {
         case .info:
             InfoView(store: store.scope(state: \.info, action: \.info), container: container)
         case .stats:
-            if let child = store.scope(state: \.stats, action: \.stats) { StatsView(store: child) }
+            if let child = store.scope(state: \.stats, action: \.stats) { StatsView(store: child).id(store.info.targetKey) }
         case .logs:
-            if let child = store.scope(state: \.logs, action: \.logs) { LogsView(store: child) }
+            if let child = store.scope(state: \.logs, action: \.logs) { LogsView(store: child).id(store.info.targetKey) }
         case .terminal:
-            // DeskTerminal's pane with a view-owned model (the shell is /bin/sh).
-            if let terminal = store.terminal { ContainerTerminalPane(machine: terminal.machine, containerID: terminal.containerID, title: container?.name ?? terminal.containerID) }
+            // DeskTerminal's pane with a view-owned model (the shell is /bin/sh). A container that is not running has no shell to open.
+            if case .container(let id) = store.info.target {
+                if let container, !container.state.isRunning {
+                    ContainerTerminalNote { store.send(.terminalRetryTapped) }
+                } else {
+                    ContainerTerminalPane(machine: store.info.machine, containerID: id, title: container?.name ?? id)
+                }
+            }
         case .files:
-            if let child = store.scope(state: \.files, action: \.files) { FilesView(store: child) }
+            if let child = store.scope(state: \.files, action: \.files) { FilesView(store: child).id(store.info.targetKey) }
         }
     }
 }
@@ -84,5 +90,19 @@ private struct ContainerTerminalPane: View {
                 .id("\(machine)/\(containerID)")
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("terminal-root")
+    }
+}
+
+/// The Terminal tab of a container that is not running.
+private struct ContainerTerminalNote: View {
+    let tryAgain: () -> Void
+
+    var body: some View {
+        VStack(spacing: CastleSpace.m) {
+            QuietNote("Start the container first")
+            Button("Try Again", action: tryAgain).buttonStyle(.castle(.secondary)).accessibilityIdentifier("terminal-try-again")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("terminal-not-running")
     }
 }
