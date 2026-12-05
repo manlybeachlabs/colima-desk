@@ -1,0 +1,16 @@
+# Quit with "Also stop the machines" when the stop fails (m3-rev-4-03): the app does not quit, the question stays with the sentence and Quit Anyway.
+name: menubar-quit-stop-fails
+scenario: busy-20
+live_only: the in-memory world has no scripted colima failures
+live_scenario: busy-20
+live_env: {FAKE_COLIMA_FAIL: "stop:cannot stop: disk is busy"}
+steps:
+  - expect: page-shell
+  - menu: "Colima Desk>Quit Colima Desk"
+  - expect: menubar-quit-question
+  - press: menubar-quit-question-checkbox
+  - press: menubar-quit-question-confirm
+  - expect_value: {id: menubar-quit-question-confirm, contains: "Quit Anyway"}
+  - press: menubar-quit-question-cancel
+  - expect_absent: menubar-quit-question
+  - expect: page-shell
