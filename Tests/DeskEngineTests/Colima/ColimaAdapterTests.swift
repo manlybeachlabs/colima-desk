@@ -131,14 +131,55 @@ import Testing
     }
 
     @Test func CASE_COLIMA_12_editStopsThenStarts() async throws {
+        let home = try ColimaHome(profiles: ["default", "work"]); defer { home.cleanup() }
         let runner = ColimaScriptedRunner(reply: Self.runningList)
-        let cli = ColimaCLI.scripted(runner)
-        try await cli.start(config: MachineConfig(name: "default", cpus: 6)) { _ in }
+        let cli = ColimaCLI.scripted(runner, environment: home.environment)
+        var config = try await cli.config("default")
+        config.cpus = 6
+        try await cli.start(config: config) { _ in }
         #expect(runner.recorded.map { $0.first } == ["list", "stop", "start"])
         #expect(runner.recorded[1] == ["stop", "--profile", "default"])
         let stopped = ColimaScriptedRunner(reply: Self.runningList)
-        try await ColimaCLI.scripted(stopped).start(config: MachineConfig(name: "work")) { _ in }
+        var work = try await ColimaCLI.scripted(stopped, environment: home.environment).config("work")
+        work.cpus = 3
+        try await ColimaCLI.scripted(stopped, environment: home.environment).start(config: work) { _ in }
         #expect(stopped.recorded.map { $0.first } == ["list", "start"])
+    }
+
+    /// Colima drops these fields on an existing machine and exits 0; the adapter refuses so "Edited" is never a lie (b-rev-1-03).
+    @Test func CASE_COLIMA_12_editRefusesFieldsColimaCannotChange() async throws {
+        let home = try ColimaHome(profiles: ["default"]); defer { home.cleanup() }
+        let runner = ColimaScriptedRunner(reply: Self.runningList)
+        let cli = ColimaCLI.scripted(runner, environment: home.environment)
+        let current = try await cli.config("default")
+        var changes: [MachineConfig] = []
+        var c = current; c.arch = .x86_64; changes.append(c)
+        c = current; c.vmType = .qemu; changes.append(c)
+        c = current; c.runtime = .containerd; changes.append(c)
+        c = current; c.mountType = .sshfs; changes.append(c)
+        c = current; c.networkAddress = false; changes.append(c)
+        c = current; c.diskGiB = current.diskGiB - 10; changes.append(c)
+        for change in changes {
+            await #expect(throws: DeskError.self) { try await cli.start(config: change) { _ in } }
+        }
+        #expect(!runner.recorded.contains { $0.first == "stop" || $0.first == "start" })
+    }
+
+    /// An empty list on edit must clear the old one: Colima keeps a list flag that is not passed (b-rev-1-04).
+    @Test func CASE_COLIMA_12_editClearsEmptiedLists() async throws {
+        let home = try ColimaHome(profiles: ["default"]); defer { home.cleanup() }
+        let runner = ColimaScriptedRunner(reply: Self.runningList)
+        let cli = ColimaCLI.scripted(runner, environment: home.environment)
+        var config = try await cli.config("default")
+        #expect(!config.mounts.isEmpty && !config.dns.isEmpty && !config.env.isEmpty && config.hostname != nil)
+        config.mounts = []; config.dns = []; config.env = [:]; config.hostname = nil
+        try await cli.start(config: config) { _ in }
+        let args = try #require(runner.recorded.last)
+        #expect(args.contains("--mount") && args.firstIndex(of: "--mount").map { args[$0 + 1] } == "none")
+        #expect(args.contains("--dns=") && args.contains("--env=") && args.contains("--hostname="))
+        // Create sends nothing for an empty list.
+        let created = ColimaStartFlags.arguments(for: MachineConfig(name: "new"))
+        #expect(!created.contains("none") && !created.contains("--dns=") && !created.contains("--env="))
     }
 
     @Test func CASE_COLIMA_13_deleteFlags() async throws {
@@ -185,6 +226,29 @@ import Testing
         #expect(usage.uptimeSeconds == 3600)
     }
 
+    /// Colima's folder: COLIMA_HOME, else ~/.colima, else the XDG one (b-rev-1-05).
+    @Test func CASE_COLIMA_18_configFolderFollowsColima() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "dk-colima-xdg-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let xdg = root.appending(path: ".config/colima")
+        try FileManager.default.createDirectory(at: xdg, withIntermediateDirectories: true)
+        let env = ["HOME": root.path(percentEncoded: false)]
+        #expect(ColimaConfigFile.url(profile: "work", environment: env).path(percentEncoded: false) == xdg.path(percentEncoded: false) + "/work/colima.yaml")
+        try FileManager.default.createDirectory(at: root.appending(path: ".colima"), withIntermediateDirectories: true)
+        #expect(ColimaConfigFile.url(profile: "work", environment: env).path(percentEncoded: false).hasSuffix("/.colima/work/colima.yaml"))
+    }
+
+    /// `colima ssh` says `not running`, `colima status` says `is not running` (b-rev-1-06).
+    @Test func CASE_COLIMA_17_usageStoppedRealSshText() async throws {
+        let runner = ColimaScriptedRunner { _ in (1, "", "time=\"2026-01-01T10:00:00+07:00\" level=fatal msg=\"colima [profile=work] not running\"\n") }
+        await #expect(throws: DeskError.machineNotRunning("work")) { try await ColimaCLI.scripted(runner).usage("work") }
+    }
+
+    /// The usage probe reads the data disk where Docker keeps its files, root only as a fallback (b-rev-1-07).
+    @Test func CASE_COLIMA_16_usageProbesTheDataDisk() {
+        #expect(VMUsageProbe.script.contains("df -P -B1 /var/lib/docker"))
+    }
+
     @Test func CASE_COLIMA_17_usageStopped() async throws {
         let runner = ColimaScriptedRunner { _ in (1, "", colimaGolden("status-notrunning.stderr")) }
         await #expect(throws: DeskError.machineNotRunning("work")) { try await ColimaCLI.scripted(runner).usage("work") }
@@ -208,7 +272,8 @@ import Testing
         let cli = ColimaCLI.scripted(ColimaScriptedRunner(reply: Self.runningList), environment: ["COLIMA_HOME": home.path(percentEncoded: false)])
         #expect(try await cli.config("default").cpus == 4)
         #expect(try await cli.list().first?.kubernetes == true)
-        #expect(try await cli.config("work") == MachineConfig(name: "work"))
+        // No colima.yaml for a listed machine: refuse, never invent defaults that an edit would send as flags (b-rev-1-05).
+        await #expect(throws: DeskError.self) { _ = try await cli.config("work") }
         await #expect(throws: DeskError.machineNotFound("ghost")) { try await cli.config("ghost") }
     }
 

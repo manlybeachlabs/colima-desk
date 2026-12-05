@@ -36,6 +36,26 @@ import Testing
         #expect(await rig.colima.count("create") == 0)
     }
 
+    /// Colima reads `colima` as `default` and `colima-x` as `x`: such a name is never created, and an operation by alias reaches the real machine (b-rev-1-02).
+    @Test
+    func CASE_BKD_19_colimaAliasNamesAreRefused() async throws {
+        let rig = Rig()
+        for name in ["colima", "colima-work", "colima-dev"] {
+            await #expect(throws: DeskError.self) { try await rig.clients.machines.create(MachineConfig(name: name)) }
+        }
+        #expect(await rig.colima.count("create") == 0)
+        try await rig.clients.machines.stop("colima")
+        #expect(await rig.colima.count("stop:default") == 1)
+    }
+
+    /// Force stop is reachable (b-rev-1-10).
+    @Test
+    func CASE_BKD_19_forceStop() async throws {
+        let rig = Rig()
+        try await rig.clients.machines.forceStop("default")
+        #expect(await rig.colima.count("stop-force:default") == 1)
+    }
+
     @Test
     func CASE_BKD_19_containers() async throws {
         let rig = Rig()

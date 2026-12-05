@@ -83,7 +83,7 @@ actor FakeColima: ColimaPort {
     }
 
     func stop(_ name: String, force: Bool, progress: @escaping ProgressLine) async throws {
-        try await perform("stop:\(name)", progress: progress, lines: ["INFO[0000] stopping colima", "INFO[0003] done"])
+        try await perform(force ? "stop-force:\(name)" : "stop:\(name)", progress: progress, lines: ["INFO[0000] stopping colima", "INFO[0003] done"])
         set(name, .stopped)
     }
 

@@ -286,6 +286,7 @@ struct VMShell {
             case "hostname": out((machine.hostname.isEmpty ? "colima" + (machine.name == "default" ? "" : "-" + machine.name) : machine.hostname) + "\n")
             case "whoami": out("user\n")
             case "uname": out(args.contains("-a") ? "Linux colima 6.8.0-51-generic #52-Ubuntu SMP PREEMPT_DYNAMIC aarch64 GNU/Linux\n" : "Linux\n")
+            case "cat" where args == ["/proc/uptime"]: out("3600.55 7000.10\n")
             case "cat" where args == ["/proc/loadavg"]: out("0.52 0.41 0.37 2/412 8123\n")
             case "cat" where args == ["/proc/meminfo"]:
                 let kb = machine.memory / 1024

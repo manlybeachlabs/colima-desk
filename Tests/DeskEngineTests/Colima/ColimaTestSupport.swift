@@ -44,3 +44,19 @@ final class Lines: Sendable {
     func add(_ line: String) { box.withLock { $0.append(line) } }
     var all: [String] { box.withLock { $0 } }
 }
+
+/// A private COLIMA_HOME with a colima.yaml per profile (the golden one); removed by `cleanup`.
+struct ColimaHome {
+    let url: URL
+    var environment: [String: String] { ["PATH": "/usr/bin", "COLIMA_HOME": url.path(percentEncoded: false)] }
+
+    init(profiles: [String], yaml: String = colimaGolden("colima.yaml")) throws {
+        url = FileManager.default.temporaryDirectory.appending(path: "dk-colima-home-\(UUID().uuidString)")
+        for profile in profiles {
+            try FileManager.default.createDirectory(at: url.appending(path: profile), withIntermediateDirectories: true)
+            try yaml.write(to: url.appending(path: "\(profile)/colima.yaml"), atomically: true, encoding: .utf8)
+        }
+    }
+
+    func cleanup() { try? FileManager.default.removeItem(at: url) }
+}
