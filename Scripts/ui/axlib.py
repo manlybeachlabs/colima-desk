@@ -166,8 +166,20 @@ class Driver:
             if bool(node.get("found")) == present:
                 return node
             if time.time() > deadline:
-                raise StepFailure(f"accessibility id {element_id!r} {'not found' if present else 'still present'} after {self.timeout:g}s")
+                raise StepFailure(f"accessibility id {element_id!r} {'not found' if present else 'still present'} after {self.timeout:g}s"
+                                  + (self.seen(element_id) if present else ""))
             time.sleep(0.25)
+
+    def seen(self, element_id):
+        """For a failure message: the ids on screen with the same first word (machines-…), and any toast text, so a flake leaves a clue."""
+        prefix = element_id.split("-")[0] + "-"
+        try:
+            nodes = (call("tree", self.pid, check=False)[1] or {}).get("nodes", [])
+        except Exception:  # the message must not fail
+            return ""
+        ids = sorted({n["id"] for n in nodes if n.get("id", "").startswith(prefix)})
+        toasts = [n.get("value") or n.get("title") or n.get("desc") for n in nodes if n.get("id", "").startswith("toast")]
+        return f"; on screen: {', '.join(ids)[:300] or '(none with ' + prefix + ')'}" + (f"; toast: {str(toasts[0])[:160]!r}" if toasts else "")
 
     def window_of(self, element_id):
         """The app window whose frame contains the element (its top left corner)."""
