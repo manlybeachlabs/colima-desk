@@ -1,11 +1,10 @@
 # Opens the Stats and Files tabs of a running container and presses the main actions (UI automation only).
 name: containers-stats-files
-pending: the container detail page (job a-ctr-list) composes these tabs; delete this line once it exposes the row and tab ids named below
 scenario: busy-20
 steps:
   - press: sidebar-containers
   - expect: page-containers
-  - press: containers-row-0
+  - press: containers-row-shop-web-1
   - press: containers-tab-stats
   - expect: containers-stats
   - expect: containers-stats-cpu
