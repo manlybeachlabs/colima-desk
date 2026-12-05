@@ -1,0 +1,28 @@
+# Test cases: the main window (SHL-T1)
+
+Test names start with the case id (`CASE_SHELL_<n>_…`); `CASE-SHELL-<n>` covers spec scenario `shell-S<n>` in `docs/spec-shell.md`. Reducer tests use `TestStore`; the look is covered by the `shell.*` snapshot surfaces and the `shell` smoke flow.
+
+Folders: FeatureShellTests
+
+| Id | Spec | Title | Priority | Test name |
+|---|---|---|---|---|
+| CASE-SHELL-01 | shell-S01 | Sidebar groups and items in order | P0 | `CASE_SHELL_01_sidebarGroups` |
+| CASE-SHELL-02 | shell-S02 | Choosing an item selects its page | P0 | `CASE_SHELL_02_selectItem` |
+| CASE-SHELL-03 | shell-S03 | Command 1 to 9 and Command comma | P0 | `CASE_SHELL_03_shortcuts`, `CASE_SHELL_03_menuCommands` |
+| CASE-SHELL-04 | shell-S04 | Hide and show the sidebar | P1 | `CASE_SHELL_04_hideSidebar` |
+| CASE-SHELL-05 | shell-S05 | Default machine first | P0 | `CASE_SHELL_05_defaultFirst` |
+| CASE-SHELL-06 | shell-S06 | First running, else first | P0 | `CASE_SHELL_06_firstRunning` |
+| CASE-SHELL-07 | shell-S07 | Remembered machine kept, gone one replaced | P1 | `CASE_SHELL_07_keepsChoice` |
+| CASE-SHELL-08 | shell-S08 | Switching machine sets the shared machine and toasts | P0 | `CASE_SHELL_08_switchMachine` |
+| CASE-SHELL-09 | shell-S09 | Picker rows: state words, Manage Machines | P1 | `CASE_SHELL_09_pickerRows` |
+| CASE-SHELL-10 | shell-S10 | No machine: New Machine goes to Machines | P1 | `CASE_SHELL_10_noMachine` |
+| CASE-SHELL-11 | shell-S11 | Colima not installed | P1 | `CASE_SHELL_11_noColima` |
+| CASE-SHELL-12 | shell-S12 | Failed list, Try Again | P1 | `CASE_SHELL_12_retry` |
+| CASE-SHELL-13 | shell-S13 | Unhealthy containers badge | P1 | `CASE_SHELL_13_containersBadge` |
+| CASE-SHELL-14 | shell-S14 | Machines in error badge | P2 | `CASE_SHELL_14_machinesBadge` |
+| CASE-SHELL-15 | shell-S15 | Pods not running badge | P2 | `CASE_SHELL_15_podsBadge` |
+| CASE-SHELL-16 | shell-S16 | Navigation request with a machine | P0 | `CASE_SHELL_16_navigate` |
+| CASE-SHELL-17 | shell-S17 | Navigation to services | P2 | `CASE_SHELL_17_services` |
+| CASE-SHELL-18 | shell-S18 | Operations reload the machines | P1 | `CASE_SHELL_18_operationsReload` |
+| CASE-SHELL-19 | shell-S19 | Toast hides after 3 s, new one replaces | P1 | `CASE_SHELL_19_toast` |
+| CASE-SHELL-20 | shell-S01 | The fake world drives the whole start (busy-20) | P0 | `CASE_SHELL_20_busyWorld` |
