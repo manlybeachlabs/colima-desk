@@ -167,13 +167,28 @@ case "menu":
         current = item
     }
     for title in args[2].split(separator: ">").map({ String($0).trimmingCharacters(in: .whitespaces) }) {
-        var next: AXUIElement?
-        var stack = children(current)
-        while let e = stack.popLast() {
-            if text(attribute(e, kAXTitleAttribute)) == title { next = e; break }
-            if text(attribute(e, kAXRoleAttribute)) == "AXMenu" { stack.append(contentsOf: children(e)) }
-        }
-        guard let hit = next else { fail("no menu item \(title) in \(args[2])", code: 3) }
+        // The root menu items are rebuilt after a state change (a row pressed, a menu item chosen): for a moment an item shows without its
+        // press action or disabled. Wait (up to 4 s) until the titled item is enabled and offers AXPress, then press it.
+        var hit: AXUIElement?
+        var seen = false
+        let deadline = Date().addingTimeInterval(4)
+        repeat {
+            var stack = children(current)
+            var next: AXUIElement?
+            while let e = stack.popLast() {
+                if text(attribute(e, kAXTitleAttribute)) == title { next = e; break }
+                if text(attribute(e, kAXRoleAttribute)) == "AXMenu" { stack.append(contentsOf: children(e)) }
+            }
+            if let candidate = next {
+                seen = true
+                var actions: CFArray?
+                AXUIElementCopyActionNames(candidate, &actions)
+                let names = (actions as? [String]) ?? []
+                if (attribute(candidate, kAXEnabledAttribute) as? Bool) != false && names.contains(kAXPressAction as String) { hit = candidate; break }
+            }
+            usleep(100_000)
+        } while Date() < deadline
+        guard let hit else { fail(seen ? "menu item \(title) in \(args[2]) has no press action or is disabled" : "no menu item \(title) in \(args[2])", code: 3) }
         let r = AXUIElementPerformAction(hit, kAXPressAction as CFString)
         if r != .success { fail("press menu \(title) failed: \(r.rawValue)", code: 4) }
         let sub = children(hit)
