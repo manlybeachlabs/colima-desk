@@ -25,7 +25,7 @@ public enum SettingsSurfaces {
 
     @MainActor static func view(_ state: SettingsFeature.State) -> AnyView {
         let store = Store(initialState: state) { SettingsFeature() }
-        return AnyView(PaletteRoot { SettingsView(store: store) })
+        return AnyView(PaletteRoot { SettingsView(store: store) }.environment(\.isStaticRender, true))
     }
 
     static func surface(_ id: String, scenario: Scenario = .busy20, width: Double = 760, height: Double = 560, _ state: @escaping @Sendable () -> SettingsFeature.State) -> SnapshotSurface {
@@ -59,7 +59,7 @@ public enum SettingsSurfaces {
         SnapshotSurface(id: "settings.licences-sheet", scenario: .busy20, width: 600, height: 520) {
             var model = LicensesSheetModel(rows: SettingsLicences.rows)
             model.toggle("Lima")
-            return AnyView(PaletteRoot { LicensesSheetView(model) })
+            return AnyView(PaletteRoot { LicensesSheetView(model) }.environment(\.isStaticRender, true))
         },
     ]
 }

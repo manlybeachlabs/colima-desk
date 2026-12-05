@@ -59,22 +59,24 @@ public struct SettingsView: View {
             }
             .padding(.horizontal, CastleSpace.pageMargin).padding(.bottom, CastleSpace.m)
             .accessibilityIdentifier("settings-tabs")
-            CastleScroll {
-                Group {
-                    switch store.pane {
-                    case .general: SettingsGeneralPane(store: store)
-                    case .colima: SettingsColimaPane(store: store)
-                    case .docker: SettingsDockerPane(store: store)
-                    case .about: SettingsAboutPane(store: store)
-                    }
-                }
-                .frame(maxWidth: 640, alignment: .topLeading).frame(maxWidth: .infinity, alignment: .topLeading)
-                .padding(.horizontal, CastleSpace.pageMargin).padding(.bottom, CastleSpace.xl)
-            }
-            .accessibilityElement(children: .contain).accessibilityIdentifier("settings-pane-\(store.pane.rawValue)")
+            CastleScroll { pane }
             paneShortcuts
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var pane: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            switch store.pane {
+            case .general: SettingsGeneralPane(store: store)
+            case .colima: SettingsColimaPane(store: store)
+            case .docker: SettingsDockerPane(store: store)
+            case .about: SettingsAboutPane(store: store)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .padding(.horizontal, CastleSpace.pageMargin).padding(.bottom, CastleSpace.xl)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("settings-pane-\(store.pane.rawValue)")
     }
 
     /// Command-1 to Command-4 switch the pane; the buttons draw nothing.
@@ -83,10 +85,12 @@ public struct SettingsView: View {
             ForEach(Array(SettingsFeature.State.Pane.allCases.enumerated()), id: \.element) { index, pane in
                 Button(pane.title) { store.send(.selectPane(pane)) }
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+                    .accessibilityLabel("Show \(pane.title) pane")
                     .accessibilityIdentifier("settings-show-\(pane.rawValue)")
             }
         }
-        .opacity(0).frame(width: 0, height: 0).allowsHitTesting(false).accessibilityHidden(true)
+        // DS-REQUEST: CastleTabBar with an id per tab; until then these invisible buttons give the shortcuts and the ids to press.
+        .opacity(0).frame(width: 1, height: 1).allowsHitTesting(false)
     }
 }
 

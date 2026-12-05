@@ -18,7 +18,7 @@ public enum FirstRunSurfaces {
 
     @MainActor static func view(_ state: FirstRunFeature.State) -> AnyView {
         let store = Store(initialState: state) { FirstRunFeature() }
-        return AnyView(PaletteRoot { FirstRunView(store: store) })
+        return AnyView(PaletteRoot { FirstRunView(store: store) }.environment(\.isStaticRender, true))
     }
 
     static func surface(_ id: String, scenario: Scenario = .busy20, width: Double = 760, height: Double = 560, _ state: @escaping @Sendable () -> FirstRunFeature.State) -> SnapshotSurface {

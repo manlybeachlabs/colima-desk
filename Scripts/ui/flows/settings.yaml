@@ -1,0 +1,26 @@
+# Settings window and First run: open the page on the busy-20 fake world and press through the main actions.
+name: settings
+scenario: busy-20
+steps:
+  - expect: sidebar-settings
+  - press: sidebar-settings
+  - expect: page-settings
+  - expect: settings-launch-at-login
+  - press: settings-launch-at-login
+  - press: settings-menu-bar-icon
+  - press: settings-show-colima
+  - expect: settings-colima-path
+  - expect: settings-refresh
+  - press: settings-default-machine
+  - press: settings-show-docker
+  - expect: settings-docker-row-colima
+  - expect: settings-docker-current
+  - press: settings-docker-use-colima-work
+  - expect: settings-docker-row-colima-work
+  - press: settings-show-about
+  - expect: about-version
+  - press: about-licences
+  - expect: licences-done
+  - press: licences-done
+  - press: settings-show-general
+  - expect: settings-appearance
