@@ -10,7 +10,7 @@ public enum ContainersSurfaces {
         surface("loading") { state in state.hasLoaded = false; state.containers = [] },
         surface("empty") { state in state.containers = [] },
         surface("list") { _ in },
-        surface("hover", hovered: ContainersSamples.busy[0].id) { _ in },
+        surface("hover", hovered: ContainersSamples.busy[6].id) { _ in },
         surface("group-hover", hovered: "blog") { _ in },
         surface("selected") { state in select(ContainersSamples.busy[2], &state) },
         surface("group-selected") { state in

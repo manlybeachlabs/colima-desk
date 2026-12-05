@@ -7,7 +7,8 @@ import Testing
 
 extension ContainersListTests {
     @MainActor @Suite struct ListActionTests {
-        @Test func CASE_CTRLIST_09_stopStart() async {
+        @Test
+        func CASE_CTRLIST_09_stopStart() async {
             let store = makeListStore()
             await load(store)
             let web = id(store, "shop-web-1")
@@ -31,7 +32,9 @@ extension ContainersListTests {
             await store.skipReceivedActions(strict: false)
         }
 
-        @Test func CASE_CTRLIST_10_openPort() async {
+        @Test
+
+        func CASE_CTRLIST_10_openPort() async {
             let host = HostSpy()
             let store = makeListStore(host: host)
             await load(store)
@@ -41,7 +44,9 @@ extension ContainersListTests {
             #expect(host.opened.value == [URL(string: "http://localhost:8080")!])
         }
 
-        @Test func CASE_CTRLIST_11_deleteConfirm() async {
+        @Test
+
+        func CASE_CTRLIST_11_deleteConfirm() async {
             let store = makeListStore()
             await load(store)
             let web = id(store, "shop-web-1"), api = id(store, "shop-api-1")
@@ -68,7 +73,9 @@ extension ContainersListTests {
             await store.skipReceivedActions(strict: false)
         }
 
-        @Test func CASE_CTRLIST_12_copyID() async {
+        @Test
+
+        func CASE_CTRLIST_12_copyID() async {
             let host = HostSpy()
             let store = makeListStore(host: host)
             await load(store)
@@ -79,7 +86,9 @@ extension ContainersListTests {
             #expect(web.count == 64)
         }
 
-        @Test func CASE_CTRLIST_13_groupActions() async {
+        @Test
+
+        func CASE_CTRLIST_13_groupActions() async {
             let store = makeListStore()
             await load(store)
             await store.send(.groupAction("blog", .stop))
@@ -105,7 +114,9 @@ extension ContainersListTests {
             await store.skipReceivedActions(strict: false)
         }
 
-        @Test func CASE_CTRLIST_16_actionFails() async {
+        @Test
+
+        func CASE_CTRLIST_16_actionFails() async {
             let world = World(scenario: .busy20, delay: .zero)
             var client = ContainersClient.fake(world)
             client.stop = { _, _ in throw DeskError(.commandFailed, "Stop failed on purpose") }

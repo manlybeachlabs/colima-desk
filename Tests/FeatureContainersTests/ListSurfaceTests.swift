@@ -3,7 +3,8 @@ import Testing
 
 extension ContainersListTests {
     @Suite struct ListSurfaceTests {
-        @Test func CASE_CTRLIST_20_surfacesListed() {
+        @Test
+        func CASE_CTRLIST_20_surfacesListed() {
             let ids = ContainersSurfaces.surfaces.map(\.id)
             #expect(Set(ids).count == ids.count)
             #expect(ids.allSatisfy { $0.hasPrefix("containers.") })

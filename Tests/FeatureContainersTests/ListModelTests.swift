@@ -7,7 +7,9 @@ extension ContainersListTests {
     @Suite struct ListModelTests {
         let busy = ContainersSamples.busy
 
-        @Test func CASE_CTRLIST_02_groupsAndLoose() {
+        @Test
+
+        func CASE_CTRLIST_02_groupsAndLoose() {
             let content = ContainersListModel.content(busy, search: "", filter: .all)
             #expect(content.projects.map(\.name) == ["blog", "metrics", "shop"])
             #expect(content.projects.map { $0.containers.count } == [4, 4, 6])
@@ -20,8 +22,10 @@ extension ContainersListTests {
             #expect(order.first == .group("blog"))
         }
 
-        @Test func CASE_CTRLIST_04_rowTone() {
-            func named(_ name: String) -> Container { busy.first { $0.name == name }! }
+        @Test
+
+        func CASE_CTRLIST_04_rowTone() {
+            let named = { (name: String) -> Container in busy.first { $0.name == name }! }
             #expect(ContainersListModel.tone(named("shop-db-1")) == .green)
             #expect(ContainersListModel.tone(named("metrics-exporter-1")) == .orange)
             #expect(ContainersListModel.tone(named("metrics-proxy-1")) == .orange)
@@ -35,7 +39,9 @@ extension ContainersListTests {
             #expect(ContainersListModel.slug("My App.1") == "my-app-1")
         }
 
-        @Test func CASE_CTRLIST_05_search() {
+        @Test
+
+        func CASE_CTRLIST_05_search() {
             let nginx = ContainersListModel.content(busy, search: "NGINX", filter: .all)
             #expect(nginx.projects.map(\.name) == ["blog", "metrics", "shop"])
             #expect(nginx.projects.allSatisfy { $0.containers.count == 1 })
@@ -46,7 +52,9 @@ extension ContainersListTests {
             #expect(ContainersListModel.content(busy, search: "  ", filter: .all).loose.count == 6)
         }
 
-        @Test func CASE_CTRLIST_06_runningFilter() {
+        @Test
+
+        func CASE_CTRLIST_06_runningFilter() {
             let running = ContainersListModel.content(busy, search: "", filter: .running)
             #expect(running.projects.map { $0.containers.count } == [3, 3, 5])
             #expect(running.loose.count == 3)

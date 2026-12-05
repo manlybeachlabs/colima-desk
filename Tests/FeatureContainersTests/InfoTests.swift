@@ -7,7 +7,8 @@ import Testing
 
 extension ContainersListTests {
     @MainActor @Suite struct InfoTests {
-        @Test func CASE_CTRLIST_17_tabs() async {
+        @Test
+        func CASE_CTRLIST_17_tabs() async {
             let store = TestStore(initialState: DetailFeature.State(machine: "default", target: .container("abc"))) { DetailFeature() }
             #expect(store.state.tabs == [.info, .stats, .logs, .terminal, .files])
             await store.send(.tabSelected(.logs)) { $0.tab = .logs }
@@ -22,7 +23,9 @@ extension ContainersListTests {
             await group.send(.tabSelected(.logs))
         }
 
-        @Test func CASE_CTRLIST_18_containerInfo() async {
+        @Test
+
+        func CASE_CTRLIST_18_containerInfo() async {
             let world = World(scenario: .busy20, delay: .zero)
             let host = HostSpy()
             let list = try? await world.clients.containers.list("default")
@@ -57,7 +60,9 @@ extension ContainersListTests {
             await failing.receive(\.detailsLoaded)
         }
 
-        @Test func CASE_CTRLIST_19_groupInfo() async {
+        @Test
+
+        func CASE_CTRLIST_19_groupInfo() async {
             let host = HostSpy()
             let members = ContainersSamples.busy.filter { $0.composeProject == "shop" }
             let project = ComposeProject(name: "shop", containers: members, workingDir: "~/code/shop")

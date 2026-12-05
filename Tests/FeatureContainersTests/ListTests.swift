@@ -7,7 +7,8 @@ import Testing
 
 extension ContainersListTests {
     @MainActor @Suite struct ListLoadTests {
-        @Test func CASE_CTRLIST_01_loadsList() async {
+        @Test
+        func CASE_CTRLIST_01_loadsList() async {
             let store = makeListStore()
             await store.send(.onAppear) { $0.isLoading = true }
             await store.receive(\.listLoaded) {
@@ -21,7 +22,9 @@ extension ContainersListTests {
             await store.send(.onAppear)
         }
 
-        @Test func CASE_CTRLIST_15_states() async {
+        @Test
+
+        func CASE_CTRLIST_15_states() async {
             // No machine: nothing loads, the no-machine state shows.
             let none = makeListStore(machine: nil)
             await none.send(.onAppear)
@@ -65,7 +68,8 @@ extension ContainersListTests {
     }
 
     @MainActor @Suite struct ListTests {
-        @Test func CASE_CTRLIST_03_foldGroup() async {
+        @Test
+        func CASE_CTRLIST_03_foldGroup() async {
             let store = makeListStore()
             await load(store)
             let shopWeb = id(store, "shop-web-1")
@@ -77,7 +81,9 @@ extension ContainersListTests {
             #expect(store.state.visibleOrder.contains(.container(shopWeb)))
         }
 
-        @Test func CASE_CTRLIST_07_selectShowsDetail() async {
+        @Test
+
+        func CASE_CTRLIST_07_selectShowsDetail() async {
             let store = makeListStore()
             await load(store)
             let db = id(store, "shop-db-1")
@@ -96,7 +102,9 @@ extension ContainersListTests {
             }
         }
 
-        @Test func CASE_CTRLIST_08_arrowsMove() async {
+        @Test
+
+        func CASE_CTRLIST_08_arrowsMove() async {
             let store = makeListStore()
             await load(store)
             await store.send(.moveSelection(1)) { $0.selection = .group("blog") }
@@ -112,7 +120,9 @@ extension ContainersListTests {
             await store.send(.moveSelection(1)) { $0.selection = .group("metrics") }
         }
 
-        @Test func CASE_CTRLIST_14_findFocus() async {
+        @Test
+
+        func CASE_CTRLIST_14_findFocus() async {
             let store = makeListStore()
             await store.send(.findTapped) { $0.isSearchFocused = true }
             await store.send(.searchFocusChanged(false)) { $0.isSearchFocused = false }
