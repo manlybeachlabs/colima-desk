@@ -21,7 +21,7 @@ public enum FilesSurfaces {
     @MainActor
     static func surface(_ id: String, scenario: Scenario = .busy20, width: Double = 900, height: Double = 560, _ initial: @escaping @MainActor @Sendable () -> FilesFeature.State) -> SnapshotSurface {
         SnapshotSurface(id: "containers.files-\(id)", scenario: scenario, width: width, height: height) {
-            AnyView(PaletteRoot { FilesView(store: Store(initialState: initial()) { FilesFeature() }) })
+            AnyView(PaletteRoot { FilesView(store: Store(initialState: initial()) { FilesFeature() }) }.environment(\.isStaticRender, true))
         }
     }
 

@@ -45,8 +45,16 @@ public struct FilesView: View {
         }
     }
 
+    @Environment(\.isStaticRender) private var isStatic
+
     private var pathBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        Group {
+            if isStatic { crumbRow } else { ScrollView(.horizontal, showsIndicators: false) { crumbRow } }
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("containers-files-path")
+    }
+
+    private var crumbRow: some View {
             HStack(spacing: 2) {
                 ForEach(Array(store.crumbs.enumerated()), id: \.element.id) { index, crumb in
                     if index > 1 { Image(systemName: "chevron.right").font(.castle(.caption)).foregroundStyle(p.text3) }
@@ -58,8 +66,6 @@ public struct FilesView: View {
                     .buttonStyle(.plain).accessibilityIdentifier("containers-files-crumb-\(index)")
                 }
             }
-        }
-        .accessibilityElement(children: .contain).accessibilityIdentifier("containers-files-path")
     }
 
     // MARK: List
