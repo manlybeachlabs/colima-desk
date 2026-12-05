@@ -14,6 +14,8 @@ steps:
   - press: machines-stop
   - expect: machines-start
   - press: machines-row-default
+  - expect: machines-detail-name
+  - expect: machines-info-state
   - expect: machines-copy-socket
   - press: machines-tabs
   - press: machines-delete

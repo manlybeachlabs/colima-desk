@@ -40,7 +40,7 @@ struct MachineDetailView: View {
             }
             .padding(.horizontal, CastleSpace.l).padding(.bottom, CastleSpace.xl)
         }
-        .accessibilityIdentifier("machines-detail")
+        .accessibilityElement(children: .contain).accessibilityIdentifier("machines-detail")
     }
 
     private func actions(machine: Machine, running: Bool, busy: Bool) -> some View {

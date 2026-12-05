@@ -18,7 +18,7 @@ struct MachinesListView: View {
             .padding(.horizontal, CastleSpace.s)
             .padding(.bottom, CastleSpace.l)
         }
-        .accessibilityIdentifier("machines-list")
+        .accessibilityElement(children: .contain).accessibilityIdentifier("machines-list")
     }
 
     @ViewBuilder

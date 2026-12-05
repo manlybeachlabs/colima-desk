@@ -33,7 +33,7 @@ struct MachineTerminalView: View {
                 screen
             }
         }
-        .accessibilityIdentifier("machines-terminal")
+        .accessibilityElement(children: .contain).accessibilityIdentifier("machines-terminal")
     }
 
     private var screen: some View {

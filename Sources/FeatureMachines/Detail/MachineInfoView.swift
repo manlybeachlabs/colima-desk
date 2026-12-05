@@ -94,7 +94,7 @@ struct MachineInfoView: View {
                 ])
             }
         }
-        .accessibilityIdentifier("machines-info")
+        .accessibilityElement(children: .contain).accessibilityIdentifier("machines-info")
     }
 
     private func group(_ title: String, _ rows: [MachineInfoRows.Row]) -> some View {
@@ -102,7 +102,7 @@ struct MachineInfoView: View {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 FormRow(row.label, divider: index < rows.count - 1, labelWidth: 150) {
                     HStack(spacing: CastleSpace.s) {
-                        Text(row.value).font(.castle(.body)).foregroundStyle(p.text2).multilineTextAlignment(.trailing).textSelection(.enabled)
+                        Text(row.value).font(.castle(.body)).foregroundStyle(p.text2).multilineTextAlignment(.trailing)
                             .lineLimit(3).truncationMode(.middle)
                             .accessibilityIdentifier("machines-info-\(row.id)")
                         if row.copyable {
