@@ -14,8 +14,8 @@ public enum StatsSurfaces {
         var read = 0.0, written = 0.0      // counters only grow: a smooth, uneven rate each second (never a plateau that drops to zero)
         for t in 0..<120 {
             let wave = sin(Double(t) / 9)
-            read += 40_000 * (1 + 0.7 * sin(Double(t) / 5 + 1)) + 9_000 * sin(Double(t) * 1.7)
-            written += 160_000 * (1 + 0.5 * sin(Double(t) / 7)) + 30_000 * sin(Double(t) * 2.3)
+            read += 40_000 * (1 + 0.7 * sin(Double(t) / 5 + 1)) + 2_500 * sin(Double(t) * 1.7)
+            written += 160_000 * (1 + 0.5 * sin(Double(t) / 7)) + 8_000 * sin(Double(t) * 2.3)
             let readings = (0..<members).map { m in
                 ContainerStats(containerID: "c\(m)", time: epoch.addingTimeInterval(Double(t)), cpuPercent: 18 + wave * 9 + Double(m),
                                memoryBytes: Int64(300 + t + m * 20) << 20, memoryLimitBytes: 2 << 30,
