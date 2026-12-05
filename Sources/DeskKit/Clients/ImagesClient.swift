@@ -2,7 +2,7 @@ import Dependencies
 import DependenciesMacros
 import Foundation
 
-/// Images of one machine: list, pull with progress, remove, prune.
+/// Images of one machine: list, pull with progress, remove, prune; Docker Hub search and tags.
 /// `liveValue` is set by the app root from DeskBackend (`ImagesClient.live(backend:)`); `previewValue` is the fake world; `testValue` fails on any call.
 @DependencyClient
 public struct ImagesClient: Sendable {
@@ -12,6 +12,10 @@ public struct ImagesClient: Sendable {
     public var remove: @Sendable (_ machine: String, _ id: String, _ force: Bool) async throws -> Void
     /// Removes dangling images (`all`: every unused image).
     public var prune: @Sendable (_ machine: String, _ all: Bool) async throws -> PruneResult
+    /// Docker Hub repositories matching a term, best first (needs no running machine).
+    public var search: @Sendable (_ term: String, _ limit: Int) async throws -> [HubImage] = { _, _ in [] }
+    /// Recent tags of a Docker Hub repository (`nginx`, `grafana/grafana`), newest first; empty for another registry.
+    public var tags: @Sendable (_ repository: String) async throws -> [HubTag] = { _ in [] }
 }
 
 extension ImagesClient: TestDependencyKey {

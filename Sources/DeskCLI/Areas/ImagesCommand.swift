@@ -7,8 +7,8 @@ import Foundation
 public struct ImagesCommand: AsyncParsableCommand {
     public static let configuration = CommandConfiguration(
         commandName: "images",
-        abstract: "Images of a machine: list, pull, remove, prune, search.",
-        subcommands: [List.self, Pull.self, Remove.self, Prune.self, Search.self]
+        abstract: "Images of a machine: list, pull, remove, prune; Docker Hub search and tags.",
+        subcommands: [List.self, Pull.self, Remove.self, Prune.self, Search.self, Tags.self]
     )
 
     public init() {}
@@ -96,9 +96,24 @@ public struct ImagesCommand: AsyncParsableCommand {
         public init() {}
         public func run() async throws {
             try await Output.run(global) {
-                let results = try await HubSearch.search(term, limit: limit)
+                let results = try await ImagesCommand.client().search(term, limit)
                 Output.print(results, global) {
                     Output.table(["NAME", "STARS", "OFFICIAL", "DESCRIPTION"], results.map { [$0.name, String($0.stars), $0.official ? "yes" : "", $0.description] })
+                }
+            }
+        }
+    }
+
+    public struct Tags: AsyncParsableCommand {
+        public static let configuration = CommandConfiguration(commandName: "tags", abstract: "Recent tags of a Docker Hub repository.")
+        @OptionGroup var global: GlobalOptions
+        @Argument(help: "Repository, e.g. nginx or grafana/grafana.") var repository: String
+        public init() {}
+        public func run() async throws {
+            try await Output.run(global) {
+                let tags = try await ImagesCommand.client().tags(repository)
+                Output.print(tags, global) {
+                    Output.table(["TAG", "UPDATED", "PLATFORMS"], tags.map { [$0.name, $0.lastUpdated.map(Format.date) ?? "", $0.platforms.joined(separator: ", ")] })
                 }
             }
         }
@@ -113,45 +128,5 @@ public struct ImagesCommand: AsyncParsableCommand {
             if let current = p.currentBytes, let total = p.totalBytes { line += " \(bytes(current))/\(bytes(total))" }
             return line
         }
-    }
-}
-
-/// CONTRACT-REQUEST: Docker Hub search belongs in `ImagesClient` (DeskEngine has `DockerHubCatalog`); DeskCLI cannot import
-/// DeskEngine, so this small stand-in asks Docker Hub itself until the contract has `search`/`tags`.
-enum HubSearch {
-    struct Row: Codable { var name: String; var description: String; var stars: Int; var official: Bool }
-    /// Tests and flows replace this (no network in the fake flow).
-    nonisolated(unsafe) static var fetch: @Sendable (URL) async throws -> (Data, Int) = { url in
-        var request = URLRequest(url: url, timeoutInterval: 15)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await URLSession.shared.data(for: request)
-        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
-    }
-
-    static func search(_ term: String, limit: Int) async throws -> [Row] {
-        var components = URLComponents(string: "https://hub.docker.com/v2/search/repositories/")!
-        components.queryItems = [URLQueryItem(name: "query", value: term), URLQueryItem(name: "page_size", value: String(limit))]
-        let data: Data, status: Int
-        do { (data, status) = try await fetch(components.url!) } catch {
-            throw DeskError(.commandFailed, "Docker Hub is not reachable", recovery: "Check the internet connection")
-        }
-        guard status != 429 else { throw DeskError(.commandFailed, "Docker Hub is limiting requests", recovery: "Wait a minute and try again") }
-        guard status == 200, let page = try? JSONDecoder().decode(Page.self, from: data) else {
-            throw DeskError(.commandFailed, "Docker Hub answered with HTTP \(status)")
-        }
-        let wanted = term.lowercased()
-        return page.results.compactMap { r -> Row? in
-            r.repo_name.map { Row(name: $0, description: r.short_description ?? "", stars: r.star_count ?? 0, official: r.is_official ?? false) }
-        }.sorted { a, b in
-            let ea = a.name == wanted, eb = b.name == wanted
-            if ea != eb { return ea }
-            if a.official != b.official { return a.official }
-            return a.stars != b.stars ? a.stars > b.stars : a.name < b.name
-        }
-    }
-
-    struct Page: Decodable {
-        struct R: Decodable { var repo_name: String?; var short_description: String?; var star_count: Int?; var is_official: Bool? }
-        var results: [R]
     }
 }
