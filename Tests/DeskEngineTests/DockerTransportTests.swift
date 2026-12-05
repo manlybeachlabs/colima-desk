@@ -55,6 +55,40 @@ import Testing
         _ = transport
     }
 
+    /// b-rev-2-01: the code comes from the engine's wording, never from the name inside the message.
+    @Test func S03_notFoundCodeIgnoresWordsInTheName() {
+        #expect(DeskError.dockerAPI(status: 404, message: "No such container: volume-backup").code == .containerNotFound)
+        #expect(DeskError.dockerAPI(status: 404, message: "No such container: my-network-proxy").code == .containerNotFound)
+        #expect(DeskError.dockerAPI(status: 404, message: "Could not find the file /usr/share/image-x/missing in container abc").code == .containerNotFound)
+        #expect(DeskError.dockerAPI(status: 404, message: "No such image: network-tools:latest").code == .imageNotFound)
+        #expect(DeskError.dockerAPI(status: 404, message: "get image-data: no such volume").code == .volumeNotFound)
+        #expect(DeskError.dockerAPI(status: 404, message: "network container-net not found").code == .networkNotFound)
+    }
+
+    /// b-rev-2-03: an engine that accepts but never answers ends in a timeout error, for a request, a stream head and an upgrade.
+    @Test func S03_silentEngineTimesOut() async throws {
+        let silent = ScriptedTransport { _ in ScriptedReply(chunks: [], hold: true) }
+        let client = UnixHTTPClient(transport: silent, requestTimeout: .milliseconds(150))
+        func code(_ body: () async throws -> Void) async -> DeskError.Code? {
+            do { try await body(); return nil } catch { return (error as? DeskError)?.code }
+        }
+        let started = ContinuousClock.now
+        #expect(await code { _ = try await client.send(HTTPRequest(method: "GET", target: "/version")) } == .timeout)
+        #expect(await code { _ = try await client.stream(HTTPRequest(method: "GET", target: "/events")) } == .timeout)
+        #expect(await code { _ = try await client.upgrade(HTTPRequest(method: "POST", target: "/exec/x/start")) } == .timeout)
+        #expect(ContinuousClock.now - started < .seconds(5))
+        #expect(silent.closedCount == 3)
+        // A per-call limit replaces the client's.
+        #expect(await code { _ = try await client.send(HTTPRequest(method: "POST", target: "/x"), timeout: .milliseconds(50)) } == .timeout)
+    }
+
+    @Test func S03_slowAnswerWithinTheLimitSucceeds() async throws {
+        let transport = ScriptedTransport { _ in ScriptedReply(chunks: [Wire.json("{}")]) }
+        let client = UnixHTTPClient(transport: transport, requestTimeout: .seconds(5))
+        let response = try await client.send(HTTPRequest(method: "GET", target: "/x"))
+        #expect(response.head.status == 200)
+    }
+
     @Test func S04_answersAreReadHoweverTheyArrive() throws {
         let body = Array("hello docker, this is a body".utf8)
         let whole = Wire.response(200, body: body)

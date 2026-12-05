@@ -314,9 +314,10 @@ public actor Backend {
             task.cancel()
             eventTasks[name] = nil
         }
-        for name in running.sorted() {
-            if eventTasks[name] == nil { followEvents(name) }
-            await refreshContainers(name)
+        for name in running.sorted() where eventTasks[name] == nil { followEvents(name) }
+        // One task per machine: an engine that does not answer holds up only its own refresh (and only until the request time limit).
+        await withTaskGroup(of: Void.self) { group in
+            for name in running.sorted() { group.addTask { await self.refreshContainers(name) } }
         }
     }
 

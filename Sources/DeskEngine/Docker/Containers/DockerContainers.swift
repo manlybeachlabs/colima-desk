@@ -11,6 +11,9 @@ public struct DockerContainers: Sendable {
         self.engine = engine
     }
 
+    /// The limit for actions that wait for a container to stop.
+    static let slowActionTimeout: Duration = .seconds(180)
+
     // MARK: Queries
 
     /// Every container, stopped ones too.
@@ -26,12 +29,14 @@ public struct DockerContainers: Sendable {
 
     public func perform(_ action: ContainerAction, on id: String) async throws {
         // 304: already in that state.
-        _ = try await engine.send("POST", "/containers/\(DockerEngine.escape(id))/\(action.rawValue)", allowed: [200, 204, 304])
+        // Stop and restart wait for the container's own stop timeout (10 s by default, more when it is set higher).
+        let slow = action == .stop || action == .restart
+        _ = try await engine.send("POST", "/containers/\(DockerEngine.escape(id))/\(action.rawValue)", allowed: [200, 204, 304], timeout: slow ? Self.slowActionTimeout : nil)
     }
 
     /// Without `force` the engine refuses (409) to remove a running container.
     public func remove(_ id: String, force: Bool) async throws {
-        _ = try await engine.send("DELETE", "/containers/\(DockerEngine.escape(id))?force=\(force ? 1 : 0)", allowed: [200, 204])
+        _ = try await engine.send("DELETE", "/containers/\(DockerEngine.escape(id))?force=\(force ? 1 : 0)", allowed: [200, 204], timeout: Self.slowActionTimeout)
     }
 
     // MARK: Compose projects

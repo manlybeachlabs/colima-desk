@@ -53,9 +53,10 @@ public final class DockerEngine: Sendable {
 
     // MARK: Requests
 
-    public func send(_ method: String, _ suffix: String, body: [UInt8]? = nil, allowed: Set<Int> = [200, 204]) async throws -> HTTPResponse {
+    public func send(_ method: String, _ suffix: String, body: [UInt8]? = nil, allowed: Set<Int> = [200, 204],
+                     timeout: Duration? = nil) async throws -> HTTPResponse {
         let headers: HTTPHeaders = body == nil ? [:] : ["Content-Type": "application/json"]
-        let response = try await http.send(HTTPRequest(method: method, target: try await path(suffix), headers: headers, body: body))
+        let response = try await http.send(HTTPRequest(method: method, target: try await path(suffix), headers: headers, body: body), timeout: timeout)
         try check(response, allowed: allowed)
         return response
     }
