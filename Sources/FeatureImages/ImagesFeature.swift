@@ -178,7 +178,8 @@ public struct ImagesFeature: Sendable {
                 state.dialog = nil
                 state.pruneNote = nil
                 state.pull = nil
-                return Self.load(&state)
+                // The publisher fires before the shared value is stored: load the machine it names, not what `state.machine` still reads.
+                return Self.load(&state, machine: name)
 
             case .refreshTapped:
                 return Self.load(&state)
@@ -359,8 +360,8 @@ public struct ImagesFeature: Sendable {
         .ifLet(\.$pull, action: \.pull) { PullFeature() }
     }
 
-    static func load(_ state: inout State) -> Effect<Action> {
-        guard let machine = state.machine else {
+    static func load(_ state: inout State, machine named: String?? = nil) -> Effect<Action> {
+        guard let machine = named ?? state.machine else {
             state.phase = .noMachine
             state.loadedMachine = nil
             state.images = []
