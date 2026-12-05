@@ -82,15 +82,19 @@ def real_env_problem(env):
     profile = env.get("DESK_REAL_PROFILE", "")
     if not profile.startswith("cdesk-m4r-"):
         return f"profile {profile!r} does not start with cdesk-m4r-"
-    if not env.get("DESK_SETTINGS_SUITE", "").startswith("cx.castle.colima-desk.test-real-"):
-        return "DESK_SETTINGS_SUITE is not a test-real suite"
+    if not env.get("DESK_SETTINGS_SUITE", "").startswith(f"{home}/settings/"):   # a plist path in the private home: nothing in ~/Library/Preferences
+        return f"DESK_SETTINGS_SUITE {env.get('DESK_SETTINGS_SUITE')!r} is not a plist path under {home}/settings/"
+    if not env.get("COLIMA_PATH") or not os.path.isabs(env["COLIMA_PATH"]):
+        return "COLIMA_PATH is not set"
     return None
 
 
 def erase_suite(env):
     """Removes the private settings suite of one flow (a test domain, never cx.castle.colima-desk itself)."""
     suite = env.get("DESK_SETTINGS_SUITE", "")
-    if suite.startswith("cx.castle.colima-desk.test-"):
+    if suite.startswith("/tmp/dk-real-") and "/settings/" in suite and ".." not in suite:   # a real env's plist path (Scripts/real/env.sh)
+        pathlib.Path(suite + ".plist").unlink(missing_ok=True)
+    elif suite.startswith("cx.castle.colima-desk.test-"):
         subprocess.run(["defaults", "delete", suite], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 

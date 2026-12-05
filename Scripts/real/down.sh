@@ -37,7 +37,6 @@ if [[ -f "$home/owner.record" ]]; then
   if [[ "$was_kube" != "$now_kube" ]]; then echo "OWNER CHANGED: ~/.kube/config mtime $was_kube -> $now_kube" >&2; status=1; fi
 fi
 if [[ -n "${left:-}" ]]; then echo "kept $home (processes still run)"; exit 1; fi
-defaults delete "cx.castle.colima-desk.test-real-$id" >/dev/null 2>&1 || true   # the private settings suite of env.sh
 rm -rf "$home"
 echo "removed $home"
 exit $status

@@ -66,7 +66,7 @@ class Refusals(Base):
         done = self.script("env.sh", self.id)
         self.assertEqual(done.returncode, 0, done.stderr)
         for want in (f"'{self.home}/colima'", f"'{self.home}/colima/_lima'", f"'{self.home}/docker'",
-                     f"'{self.home}/kube/config'", f"HOME='{self.home}/home'", "DESK_NO_DEFAULT_COLIMA=1", f"DESK_SETTINGS_SUITE='cx.castle.colima-desk.test-real-{self.id}'", "--activate=false --cpus 2 --memory 2 --disk 10 --runtime docker'",
+                     f"'{self.home}/kube/config'", f"HOME='{self.home}/home'", "DESK_NO_DEFAULT_COLIMA=1", f"DESK_SETTINGS_SUITE='{self.home}/settings/desk'", "--activate=false --cpus 2 --memory 2 --disk 10 --runtime docker'",
                      f"DESK_REAL_PROFILE='{PROFILE_PREFIX}{self.id}'", f"COLIMA_PATH='{self.bin}/colima'"):
             self.assertIn(want, done.stdout)
         config = (self.home / "docker/config.json").read_text()

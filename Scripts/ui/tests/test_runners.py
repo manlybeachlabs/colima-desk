@@ -2,6 +2,7 @@
 """Planted-defect proof for the UI runners: a good flow passes against a test app, a missing id and a wrong value fail.
    python3 -I Scripts/ui/tests/test_runners.py
 Needs Accessibility permission for the process (skipped with a note, exit 0, when it is not granted: the proof did NOT run)."""
+import os
 import pathlib
 import subprocess
 import sys
@@ -113,6 +114,62 @@ class LiveKeys(unittest.TestCase):
     def test_fake_colima_step_refuses_outside_the_private_env(self):
         with self.assertRaises(axlib.StepFailure):
             axlib.fake_colima("stop default", {"COLIMA_PATH": "/opt/homebrew/bin/colima"})
+
+
+class RealEnv(unittest.TestCase):
+    """Phase M4r: smoke.py accepts --backend live over the real tools only in a private home of Scripts/real/env.sh; everything else is refused as before."""
+    HOME = "/tmp/dk-real-zt1"
+
+    def good(self, **change):
+        env = {"DESK_REAL_HOME": self.HOME, "COLIMA_HOME": f"{self.HOME}/colima", "LIMA_HOME": f"{self.HOME}/colima/_lima", "DOCKER_CONFIG": f"{self.HOME}/docker",
+               "KUBECONFIG": f"{self.HOME}/kube/config", "HOME": f"{self.HOME}/home", "DESK_REAL_PROFILE": "cdesk-m4r-zt1",
+               "DESK_SETTINGS_SUITE": f"{self.HOME}/settings/desk", "COLIMA_PATH": "/opt/homebrew/bin/colima"}
+        env.update(change)
+        return {k: v for k, v in env.items() if v is not None}
+
+    def main_with(self, env):
+        saved = dict(os.environ)
+        try:
+            os.environ.clear(); os.environ.update(env)
+            return smoke.main(["--backend", "live", "--app", "/nonexistent/app", "--flows", str(HERE / "flows-good")])
+        finally:
+            os.environ.clear(); os.environ.update(saved)
+
+    def test_the_private_real_env_is_accepted(self):
+        self.assertIsNone(smoke.real_env_problem(self.good()))
+        self.assertTrue(axlib.real_run(self.good()))
+
+    def test_every_other_real_env_is_refused(self):
+        bad = {
+            "home outside dk-real": {"DESK_REAL_HOME": "/Users/someone", "COLIMA_HOME": "/Users/someone/colima"},
+            "the owner's colima home": {"COLIMA_HOME": os.path.expanduser("~/.colima")},
+            "the owner's HOME": {"HOME": os.path.expanduser("~")},
+            "the owner's docker config": {"DOCKER_CONFIG": os.path.expanduser("~/.docker")},
+            "the owner's kube config": {"KUBECONFIG": os.path.expanduser("~/.kube/config")},
+            "profile default": {"DESK_REAL_PROFILE": "default"},
+            "no settings suite": {"DESK_SETTINGS_SUITE": None},
+            "a preferences domain as suite": {"DESK_SETTINGS_SUITE": "cx.castle.colima-desk.test-real-zt1"},
+        }
+        for name, change in bad.items():
+            with self.subTest(name):
+                self.assertIsNotNone(smoke.real_env_problem(self.good(**change)))
+                if change.get("DESK_REAL_HOME", self.HOME).startswith("/tmp/dk-real-"):
+                    self.assertEqual(self.main_with(self.good(**change)), 3)
+
+    def test_without_a_real_home_the_fake_guard_still_refuses_a_real_colima(self):
+        env = self.good(DESK_REAL_HOME=None)
+        self.assertFalse(axlib.real_run(env))
+        self.assertEqual(self.main_with(env), 3)
+
+    def test_real_steps_map_the_machine_and_drop_real_skip(self):
+        flow = {"name": "x", "steps": [{"expect": "machines-row-default"}, {"expect": "kubernetes-row-default/redis-0"},
+                                        {"press": "machines-row-work", "real": "skip"}, {"expect_value": {"id": "monitor-row-machine-default", "value": "default"}}]}
+        real = [s for _, s in axlib.expand(flow, self.good())]
+        self.assertEqual(real, [{"expect": "machines-row-cdesk-m4r-zt1"}, {"expect": "kubernetes-row-default/redis-0"},
+                                {"expect_value": {"id": "monitor-row-machine-cdesk-m4r-zt1", "value": "default"}}])
+        fake = [s for _, s in axlib.expand(flow, {})]
+        self.assertEqual(len(fake), 4)
+        self.assertEqual(fake[2], {"press": "machines-row-work"})
 
 
 if __name__ == "__main__":
