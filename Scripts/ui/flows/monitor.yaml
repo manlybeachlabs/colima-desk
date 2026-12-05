@@ -16,12 +16,34 @@ steps:
   # fold and unfold the machine
   - press: monitor-fold-default
   - press: monitor-fold-default
-  # pause and resume, refresh
+  # pause and resume: the button says what it does now
   - press: monitor-pause
-  - expect: monitor-pause
+  - expect_value: {id: monitor-pause, contains: Paused}
   - press: monitor-pause
+  - expect_value: {id: monitor-pause, contains: Live}
   - press: monitor-refresh
   - expect: monitor-row-machine-default
+  # the page commands through the menu
+  - menu: "View>Pause or Resume Live Refresh"
+  - expect_value: {id: monitor-pause, contains: Paused}
+  - menu: "View>Pause or Resume Live Refresh"
+  - expect_value: {id: monitor-pause, contains: Live}
+  - menu: "View>Refresh Activity Monitor"
+  - expect: monitor-row-machine-default
+  # a row is selected by a press (and by the arrow keys), and Open jumps to its page
+  - press: monitor-row-machine-default
+  - press: monitor-open
+  - expect: page-machines
+  - press: sidebar-monitor
+  - expect: page-monitor
+  - press: monitor-row-machine-default
+  - menu: "View>Open Selected Row"
+  - expect: page-machines
+  - press: sidebar-monitor
+  - expect: page-monitor
   # the Commands page
   - press: sidebar-commands
   - expect: page-commands
+  - expect: commands-text-docker-context
+  - expect_value: {id: commands-text-colima-start, contains: "--activate=false"}
+  - menu: "Machine>Copy Docker Context Command"

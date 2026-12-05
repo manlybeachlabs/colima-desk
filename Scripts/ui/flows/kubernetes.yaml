@@ -1,10 +1,12 @@
-# Kubernetes page on the k8s-on fake world: pods, filter, details, logs, delete, services, Open.
+# Kubernetes page on the k8s-on fake world: pods, details, logs, delete, services, Open, and every page command through the real menu.
+# The namespace menu is a pop-up that Accessibility cannot open here; the namespace filter is covered by CASE_K8S_03/04/26 (TestStore).
 name: kubernetes
 scenario: k8s-on
 steps:
   - press: sidebar-pods
   - expect: page-kubernetes
   - expect: kubernetes-pods
+  - expect: kubernetes-no-selection
   - expect: kubernetes-row-default/redis-0
   - press: kubernetes-row-default/redis-0
   - expect: kubernetes-pod-detail
@@ -20,15 +22,30 @@ steps:
   - press: kubernetes-delete
   - press: kubernetes-delete-dialog-confirm
   - expect_absent: kubernetes-row-default/redis-0
-  - press: kubernetes-tab-services
+  # Services and back with the sidebar rows, then with the View menu (a-rev-5-01: the menu items did nothing).
+  - press: sidebar-services
   - expect: kubernetes-services
   - press: kubernetes-row-default/web
   - press: kubernetes-open-default/web-80
+  - expect: kubernetes-forwards
   - press: kubernetes-refresh
   - expect: kubernetes-services
-  - press: kubernetes-tab-pods
+  - menu: "View>Show Pods"
   - expect: kubernetes-pods
-  # The two sidebar rows open the page on their own section.
+  - menu: "View>Show Services"
+  - expect: kubernetes-services
+  - menu: "View>Show Pods"
+  - expect: kubernetes-pods
+  - menu: "View>Refresh Kubernetes"
+  - expect: kubernetes-pods
+  - press: kubernetes-row-default/web-7d4b9c8f6d-2xkqj
+  - menu: "Container>Show Pod Logs"
+  - expect: kubernetes-pod-logs
+  - press: kubernetes-info
+  - menu: "Container>Delete Pod"
+  - expect: kubernetes-delete-dialog
+  - press: kubernetes-delete-dialog-cancel
+  - expect_absent: kubernetes-delete-dialog
   - press: sidebar-services
   - expect: kubernetes-services
   - press: sidebar-pods

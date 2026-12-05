@@ -56,7 +56,7 @@ public struct MonitorView: View {
         Button { store.send(.refreshTapped) } label: { Text("Refresh") }
             .buttonStyle(.castle(.secondary, size: .small)).accessibilityIdentifier("monitor-refresh")
         Button { store.send(.pauseToggled) } label: { Text(store.paused ? "Resume" : "Pause") }
-            .buttonStyle(.castle(store.paused ? .primary : .secondary, size: .small)).accessibilityIdentifier("monitor-pause")
+            .buttonStyle(.castle(store.paused ? .primary : .secondary, size: .small)).accessibilityValue(store.paused ? "Paused" : "Live").accessibilityIdentifier("monitor-pause")
     }
 
     @ViewBuilder private var content: some View {
