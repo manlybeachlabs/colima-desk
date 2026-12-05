@@ -167,6 +167,12 @@ class RealEnv(unittest.TestCase):
         real = [s for _, s in axlib.expand(flow, self.good())]
         self.assertEqual(real, [{"expect": "machines-row-cdesk-m4r-zt1"}, {"expect": "kubernetes-row-default/redis-0"},
                                 {"expect_value": {"id": "monitor-row-machine-cdesk-m4r-zt1", "value": "default"}}])
+        created = {"name": "y", "steps": [{"set": {"id": "machines-sheet-name-field", "value": "work-2"}}, {"expect": "machines-row-work-2"},
+                                           {"expect_value": {"id": "toast", "contains": "Created work-2"}}, {"expect": "machines-row-work"}]}
+        self.assertEqual([s for _, s in axlib.expand(created, self.good())],
+                         [{"set": {"id": "machines-sheet-name-field", "value": "cdesk-m4r-zt1-2"}}, {"expect": "machines-row-cdesk-m4r-zt1-2"},
+                          {"expect_value": {"id": "toast", "contains": "Created cdesk-m4r-zt1-2"}}, {"expect": "machines-row-work"}])
+        self.assertEqual([s for _, s in axlib.expand(created, {})][0]["set"]["value"], "work-2")
         fake = [s for _, s in axlib.expand(flow, {})]
         self.assertEqual(len(fake), 4)
         self.assertEqual(fake[2], {"press": "machines-row-work"})

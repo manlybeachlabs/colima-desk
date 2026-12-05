@@ -179,6 +179,14 @@ def expand(flow, environ=None):
     cannot have it: the second machine `work`, an injected failure) and the machine `default` is the private profile."""
     environ = os.environ if environ is None else environ
     real, profile = real_run(environ), environ.get("DESK_REAL_PROFILE", "")
+    # A machine the flow CREATES (a name set into the sheet, other than `default`) is `<profile>-<n>` on the real tools: inside the private home,
+    # so Scripts/real/down.sh and seed.sh --reset remove it. Every element id, value and toast text naming it follows.
+    created = {}
+    if real:
+        for step in flow["steps"]:
+            arg = step.get("set")
+            if isinstance(arg, dict) and arg.get("id") == "machines-sheet-name-field" and arg.get("value") not in (None, "default"):
+                created.setdefault(str(arg["value"]), f"{profile}-{len(created) + 2}")
     out = []
     for item in flow.get("each") or [None]:
         for step in flow["steps"]:
@@ -189,6 +197,8 @@ def expand(flow, environ=None):
             if real:
                 step = map_real(step, profile)
             text = json.dumps(step)
+            for name, real_machine in created.items():
+                text = re.sub(rf"(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z0-9-])", real_machine, text)
             if item is not None:
                 text = text.replace("{item}", str(item))
             out.append((list(step)[0] + (f"[{item}]" if item is not None else ""), json.loads(text)))

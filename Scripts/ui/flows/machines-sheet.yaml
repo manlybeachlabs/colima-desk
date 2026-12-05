@@ -37,8 +37,14 @@ steps:
   - expect_value: {id: toast, contains: "Edited work-2"}
   # Editing a stopped machine says before saving that it starts the machine; the button says so too (b-rev-1-14, S44)
   - press: machines-row-work
+    real: skip   # the second machine work: one VM at a time on the real tools
   - press: machines-edit
+    real: skip   # the second machine work: one VM at a time on the real tools
   - expect: machines-sheet
+    real: skip   # the second machine work: one VM at a time on the real tools
   - expect_value: {id: machines-sheet-restart-note, contains: "work is stopped. Saving starts it"}
+    real: skip   # the second machine work: one VM at a time on the real tools
   - press: machines-sheet-cancel
+    real: skip   # the second machine work: one VM at a time on the real tools
   - expect_absent: machines-sheet
+    real: skip   # the second machine work: one VM at a time on the real tools

@@ -9,14 +9,18 @@ steps:
   - expect: menubar-icon
   - expect: menubar-machine-default
   - expect: menubar-machine-work
+    real: skip   # the second machine work: one VM at a time on the real tools
   - press: menubar-quit
   - expect: menubar-quit-question
   - press: menubar-quit-question-cancel
   - expect_absent: menubar-quit-question
   # a-rev-4-12: every press is followed by what it must do (the row's item turns from Start to Stop and back)
   - expect_value: {id: menubar-machine-work, value: Start}
+    real: skip   # the second machine work: one VM at a time on the real tools
   - press: menubar-machine-work
+    real: skip   # the second machine work: one VM at a time on the real tools
   - expect_value: {id: menubar-machine-work, value: Stop}
+    real: skip   # the second machine work: one VM at a time on the real tools
   - expect_value: {id: menubar-machine-default, value: Stop}
   - press: menubar-machine-default
   - expect_value: {id: menubar-machine-default, value: Start}

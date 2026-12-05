@@ -21,8 +21,9 @@ if [[ -f "$home/exports.sh" ]]; then
   profile="${DESK_REAL_PROFILE:-cdesk-m4r-$id}"
   if [[ "$profile" == "default" || "$profile" != cdesk-m4r-* ]]; then echo "REFUSED: profile $profile" >&2; exit 1; fi
   if [[ -x "${COLIMA_PATH:-}" ]]; then
-    COLIMA_HOME="$home/colima" LIMA_HOME="$home/colima/_lima" "$COLIMA_PATH" stop --profile "$profile" --force > /dev/null 2>&1 || true
-    COLIMA_HOME="$home/colima" LIMA_HOME="$home/colima/_lima" "$COLIMA_PATH" delete --profile "$profile" --force > /dev/null 2>&1 || true
+    # shellcheck disable=SC1091
+    . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
+    real_remove_profiles "$home" "$profile" "$COLIMA_PATH"
   fi
 fi
 left="$(pgrep -f "$home" 2>/dev/null | grep -vx "$$" || true)"

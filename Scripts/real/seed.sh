@@ -181,6 +181,11 @@ wipe() {   # every container, volume, own network and image of the private machi
   return 0
 }
 
+if [[ "$reset" == --reset ]]; then   # a machine a flow made through the app (machines-sheet's second machine) goes first: one VM at a time
+  # shellcheck disable=SC1091
+  . "$here/lib.sh"
+  real_remove_profiles "$DESK_REAL_HOME" "$DESK_REAL_PROFILE" "$COLIMA_PATH" --others-only
+fi
 [[ "$scenario" != empty ]] && start
 [[ "$reset" == --reset && "$scenario" != empty ]] && wipe
 case "$scenario" in

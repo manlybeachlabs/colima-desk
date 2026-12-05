@@ -1,6 +1,8 @@
 # A running machine whose engine holds no containers (`work` after Start): the empty state, then back to default and its list.
 name: containers-no-containers
 scenario: busy-20
+real: false
+real_note: "it needs a second, stopped machine with no containers (work); the real run has one VM at a time and the fake owns this case"
 live_isolated: "it starts the machine work, which the flows after it need stopped"
 steps:
   - press: sidebar-machines

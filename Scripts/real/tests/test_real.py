@@ -210,6 +210,14 @@ class Calls(Base):
         self.assertIn(["network", "prune"], docker)
         self.assertIn(["volume", "prune"], docker)
 
+    def test_reset_removes_a_machine_a_flow_made_but_keeps_its_own(self):
+        self.script("seed.sh", self.id, "busy-20")
+        (self.home / "colima" / f"{PROFILE_PREFIX}{self.id}-2").mkdir(parents=True)
+        self.log.write_text("")
+        self.assertEqual(self.script("seed.sh", self.id, "busy-20", "--reset").returncode, 0)
+        deleted = [c["argv"][c["argv"].index("--profile") + 1] for c in self.calls() if c["tool"] == "colima" and c["argv"][0] == "delete"]
+        self.assertEqual(deleted, [f"{PROFILE_PREFIX}{self.id}-2"])
+
     def test_unreproducible_scenarios_exit_3_and_run_nothing(self):
         for scenario in ("no-colima", "error"):
             done = self.script("seed.sh", self.id, scenario)
@@ -239,6 +247,32 @@ class Down(Base):
         down = self.script("down.sh", self.id)
         self.assertEqual(down.returncode, 0, down.stderr)
         self.assertTrue(marker.exists())   # rm of the home never follows the link into the cache
+
+    def test_down_also_removes_a_profile_a_flow_made_inside_the_private_home_but_never_default(self):
+        self.script("env.sh", self.id, "busy-20")
+        for name in ("work-2", "default", "_lima"):
+            (self.home / "colima" / name).mkdir(parents=True, exist_ok=True)
+        self.log.write_text("")
+        down = self.script("down.sh", self.id)
+        self.assertEqual(down.returncode, 0, down.stderr)
+        calls = [c for c in self.calls() if c["tool"] == "colima"]
+        deleted = [c["argv"][c["argv"].index("--profile") + 1] for c in calls if c["argv"][0] == "delete"]
+        self.assertEqual(deleted, [PROFILE_PREFIX + self.id, "work-2"])
+        for call in calls:
+            self.assertNotIn("default", call["argv"])
+            self.assertEqual((call["vars"]["HOME"], call["vars"]["COLIMA_HOME"], call["vars"]["LIMA_HOME"]),
+                             (f"{self.home}/home", f"{self.home}/colima", f"{self.home}/colima/_lima"))
+
+    def test_down_calls_nothing_when_the_home_fails_the_guard(self):
+        outside = self.tmp / "not-private"
+        (outside / "colima/work-2").mkdir(parents=True)
+        (outside / "exports.sh").write_text(f"export COLIMA_PATH='{self.bin}/colima'\n")
+        self.log.write_text("")
+        down = self.script("down.sh", self.id, DESK_REAL_HOME=str(outside))
+        self.assertNotEqual(down.returncode, 0)
+        self.assertIn("REFUSED", down.stderr)
+        self.assertEqual(self.log.read_text(), "")
+        self.assertTrue((outside / "colima/work-2").exists())
 
     def test_idempotent_without_a_home(self):
         self.assertEqual(self.script("down.sh", self.id).returncode, 0)

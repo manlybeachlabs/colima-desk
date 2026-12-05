@@ -132,6 +132,11 @@ def skip_reason(flow, live_run, env_scenario, forced=False):
             return f"not on live: {flow.get('live_note') or 'live: false (no reason given)'}"
         if axlib.real_run() and (flow.get("real") is False or str(flow.get("real")).lower() == "false"):
             return f"not on the real tools: {flow.get('real_note') or 'real: false (no reason given)'}"
+        if axlib.real_run():
+            fake_env = sorted(key for key in (flow.get("live_env") or {}) if key.startswith("FAKE_"))
+            if fake_env or any(isinstance(step, dict) and "fake_colima" in step for step in flow.get("steps", [])):
+                what = ", ".join(fake_env) if fake_env else "a fake_colima step"
+                return f"not on the real tools: it needs the fake binaries ({what}), the fake owns it"
         wanted = live_scenarios(flow)
         if not forced and env_scenario and env_scenario not in wanted:
             return f"live over {', '.join(wanted)} (this env is {env_scenario})"
