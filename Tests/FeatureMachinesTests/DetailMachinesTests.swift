@@ -45,7 +45,7 @@ struct MachinesDetailTests {
         let store = detailStore(running)
         await store.send(.selectTab(.terminal))
         #expect(store.state.tab == .terminal)
-        await store.receive(\.connect)
+        await store.send(.connect)
         await store.receive(\.terminalOutput)
         #expect(store.state.phase == .connected)
         #expect(store.state.transcript.contains("Welcome to Ubuntu"))

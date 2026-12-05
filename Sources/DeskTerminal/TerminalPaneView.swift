@@ -25,6 +25,7 @@ public struct TerminalPaneView: View {
             if let status = model.state.statusText { statusLine(status) }
         }
         .background(p.card)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("terminal-pane")
         .onDisappear { model.close() }
     }

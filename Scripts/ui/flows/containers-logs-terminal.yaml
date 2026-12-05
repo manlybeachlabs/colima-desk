@@ -23,10 +23,8 @@ steps:
   - expect: logs-empty
   - press: containers-tab-terminal
   - expect: terminal-root
-  - expect: terminal-status
-  - expect_value: {id: terminal-status, contains: Connected}
-  - set: {terminal-input: "ls"}
-  - press: terminal-interrupt
+  - expect: terminal-font-bigger
+  - press: terminal-font-bigger
+  - press: terminal-font-reset
   - press: terminal-copy
-  - press: bash
-  - expect: terminal-screen
+  - press: terminal-clear

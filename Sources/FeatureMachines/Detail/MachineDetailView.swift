@@ -29,7 +29,7 @@ struct MachineDetailView: View {
                     Text(facts.line).font(.castle(.body)).foregroundStyle(facts.warns ? p.orangeInk : p.text2).accessibilityIdentifier("machines-detail-progress")
                 }
                 actions(machine: machine, running: running, busy: busy)
-                CastleTabBar(MachineDetailFeature.Tab.allCases.map { .init($0.title, symbol: $0 == .info ? "info.circle" : "terminal") }, selection: store.tab.rawValue) {
+                CastleTabBar(MachineDetailFeature.Tab.allCases.map { .init($0.title, symbol: $0 == .info ? "info.circle" : "terminal", id: $0 == .info ? "machines-tab-info" : "machines-tab-terminal") }, selection: store.tab.rawValue) {
                     store.send(.selectTab(MachineDetailFeature.Tab(rawValue: $0) ?? .info))
                 }
                 .accessibilityIdentifier("machines-tabs")

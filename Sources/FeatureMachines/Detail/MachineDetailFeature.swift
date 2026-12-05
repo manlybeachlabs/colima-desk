@@ -88,7 +88,7 @@ public struct MachineDetailFeature: Sendable {
                 return loadInfo(state)
             case let .selectTab(tab):
                 state.tab = tab
-                if tab == .terminal, state.machine.status == .running, state.phase == .idle { return .send(.connect) }
+                // The Terminal tab draws DeskTerminal's pane, which opens its own session (view-owned `TerminalModel`).
                 return .none
             case let .machineUpdated(machine):
                 let changed = state.machine.status != machine.status

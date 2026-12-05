@@ -1,4 +1,5 @@
 import DeskKit
+import DeskTerminal
 import SwiftUI
 import FeatureCommands
 import FeatureContainers
@@ -21,6 +22,7 @@ enum RenderRegistry {
             ShellSurfaces.surfaces, ContainersSurfaces.surfaces, MachinesSurfaces.surfaces, ImagesSurfaces.surfaces,
             VolumesSurfaces.surfaces, NetworksSurfaces.surfaces, KubernetesSurfaces.surfaces, MonitorSurfaces.surfaces,
             CommandsSurfaces.surfaces, SettingsSurfaces.surfaces, FirstRunSurfaces.surfaces, MenuBarSurfaces.surfaces,
+            TerminalSurfaces.surfaces,
             // DesignGallery.surfaces: added when CastleDesign's gallery exists (CastleDesign cannot see SnapshotSurface; DeskKit holds it).
         ]
         // `--selftest` adds two surfaces that prove the renderer: one that draws, one that stays blank (the planted defect).
