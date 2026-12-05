@@ -15,7 +15,8 @@ struct StatsIntegrationTests {
 
     @Test(.enabled(if: socket != nil)) func S06_streamSamples() async throws {
         let engine = DockerEngine(socketPath: Self.socket!)
-        let running = try #require(try await containers(engine, all: false).first)
+        // The oldest running container: DockerIntegrationTests stops and starts the newest loose one at the same time.
+        let running = try #require(try await containers(engine, all: false).last { $0.state == "running" })
         let adapter = DockerStatsAdapter(engine: engine)
         var samples: [ContainerStats] = []
         let started = Date()
@@ -64,7 +65,8 @@ struct StatsIntegrationTests {
 
     @Test(.enabled(if: socket != nil)) func S10_listAgainstFake() async throws {
         let engine = DockerEngine(socketPath: Self.socket!)
-        let running = try #require(try await containers(engine, all: false).first)
+        // The oldest running container: DockerIntegrationTests stops and starts the newest loose one at the same time.
+        let running = try #require(try await containers(engine, all: false).last { $0.state == "running" })
         let adapter = DockerArchiveAdapter(engine: engine)
         let root = try await adapter.listDirectory(running.id, path: "/")
         #expect(root.contains { $0.name == "etc" && $0.kind == .directory })

@@ -4,7 +4,8 @@ import Testing
 @testable import DeskEngine
 
 /// The adapters against the running fake Docker engine (`source Scripts/fake/env.sh <id> busy-20` sets DESK_FAKE_DOCKER_SOCKET).
-@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["DESK_FAKE_DOCKER_SOCKET"] != nil)) struct VolumesNetworksIntegrationTests {
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["DESK_FAKE_DOCKER_SOCKET"] != nil
+                             && (ProcessInfo.processInfo.environment["FAKE_DOCKER_SCENARIO"] ?? "busy-20") == "busy-20")) struct VolumesNetworksIntegrationTests {
     var engine: DockerEngine { DockerEngine(socketPath: ProcessInfo.processInfo.environment["DESK_FAKE_DOCKER_SOCKET"] ?? "") }
 
     @Test func S03_S04_volumesRoundTrip() async throws {
