@@ -1,0 +1,13 @@
+# Docker and Kubernetes contexts through cdesk --json, inside the private homes of the run (B-F4).
+name: context-settings-engine
+pending: needs the live ContextClient and a system adapter in CLIRuntime.make (job b-backend, coordinator wiring); delete this line then
+steps:
+  - run: [--json, context, show]
+    expect_json: {"ok": true, "data.dockerCurrent": default, "data.docker[0].name": default, "data.docker[0].isCurrent": true}
+  - run: [context, show]
+    expect_stdout_contains: [docker, default]
+  - run: [--json, context, use, nosuch]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": machine-not-found}
+  - run: [--json, context, show]
+    expect_json: {"data.dockerCurrent": default}
