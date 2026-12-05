@@ -24,3 +24,4 @@ Test names start with the case id. Reducer tests use `TestStore`; the empty-stat
 | networks-S18 | Filter the list | P1 | `NetworksTests.S18_filter` |
 | networks-S19 | Shared resource empty states | P1 | `NetworksTests.S19_resourceEmptyStates` |
 | networks-S20 | Menu items and the Delete key act on the page | P0 | `NetworksTests.networks_S20_menuCommandsAndDeleteKeyReachThePage` |
+| networks-S21 | A machine that starts under the No machine page fills it | P1 | `NetworksTests.networks_S21_noMachineLooksAgainUntilTheMachineRuns` |
