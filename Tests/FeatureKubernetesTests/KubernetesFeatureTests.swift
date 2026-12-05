@@ -156,9 +156,8 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.send(.selectPod("default/redis-0"))
         await store.send(.deleteTapped)
         await store.send(.deleteConfirmed)
-        await store.skipReceivedActions()
+        await store.receive(\.deleted)
         #expect(store.state.pods.count == 8)
-        await store.send(.deleted("x", .failure(DeskError(.permissionDenied, "The cluster refused"))))
         #expect(store.state.toast == "Could not delete the pod: The cluster refused")
         await store.send(.onDisappear)
     }
@@ -214,6 +213,14 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         let udpOnly = KubeService(namespace: "x", name: "dns", ports: [KubeServicePort(port: 53, targetPort: "53", proto: "UDP")], created: Date())
         #expect(KubernetesPresentation.openPort(of: udpOnly) == nil)
         await store.send(.onDisappear)
+
+        // A service with only UDP ports: Open says so and starts no forward.
+        let udpStore = makeStore { $0.services = { _, _ in [udpOnly] } }
+        await loaded(udpStore)
+        await udpStore.send(.openService("x/dns", port: nil))
+        #expect(udpStore.state.toast == "dns has no TCP port to open")
+        #expect(udpStore.state.forwards.isEmpty)
+        await udpStore.send(.onDisappear)
     }
 
     @Test func CASE_K8S_16_kubernetesOffState() async {
@@ -265,6 +272,124 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         if case .failed = store.state.load {} else { Issue.record("expected a failed load for a stopped machine, got \(store.state.load)") }
         await store.send(.setNamespace("none"))
         #expect(store.state.visiblePods.isEmpty && store.state.visibleServices.isEmpty)
+        await store.send(.onDisappear)
+    }
+
+    // MARK: Review round a-fix-5
+
+    @Test func CASE_K8S_20_menuCommandsAct() async {
+        let store = makeStore()
+        await loaded(store)
+        // Every id the page declares does something (the root forwards the id; the smoke flow `kubernetes` drives the real menu).
+        await store.send(.menuCommand("kubernetes-services"))
+        await store.receive(\.selectSection)
+        #expect(store.state.section == .services)
+        await store.send(.menuCommand("kubernetes-pods"))
+        await store.receive(\.selectSection)
+        #expect(store.state.section == .pods)
+        await store.send(.selectPod("default/redis-0"))
+        await store.send(.menuCommand("kubernetes-logs"))
+        await store.receive(\.setPodTab)
+        #expect(store.state.podTab == .logs)
+        await store.send(.menuCommand("kubernetes-delete"))
+        await store.receive(\.deleteTapped)
+        #expect(store.state.pendingDelete == "default/redis-0")
+        await store.send(.menuCommand("kubernetes-refresh"))
+        #expect(store.state.load == .loading)
+        await store.skipReceivedActions()
+        await store.send(.onDisappear)
+        for command in KubernetesCommands.commands { #expect(command.id.hasPrefix("kubernetes-")) }
+    }
+
+    @Test func CASE_K8S_21_staleLoadNeverFillsAnotherMachine() async {
+        let store = makeStore { client in
+            let ok = client.namespaces
+            client.namespaces = { machine in
+                if machine == "default" { try await Task.sleep(for: .milliseconds(150)) }
+                return try await ok(machine)
+            }
+        }
+        await store.send(.onAppear)
+        await store.send(.machineChanged("work"))
+        await store.receive(\.loaded)
+        let after = store.state.load
+        try? await Task.sleep(for: .milliseconds(400))
+        await store.skipReceivedActions(strict: false)
+        #expect(store.state.load == after, "the slow answer of the first machine must not arrive")
+        #expect(store.state.pods.isEmpty)
+        // An answer that names another machine is dropped even if it gets through.
+        await store.send(.loaded(.success(.init(pods: [], machine: "default"))))
+        #expect(store.state.load == after)
+        await store.send(.onDisappear)
+    }
+
+    @Test func CASE_K8S_22_logsFailureIsShown() async {
+        let store = makeStore { $0.logs = { _, _, _, _ in AsyncThrowingStream { $0.finish(throwing: DeskError(.commandFailed, "the pod has no logs yet")) } } }
+        await loaded(store)
+        await store.send(.selectPod("default/redis-0"))
+        await store.send(.setPodTab(.logs))
+        await store.receive(\.logsFailed)
+        #expect(store.state.logs?.error == "the pod has no logs yet")
+        await store.send(.retryLogs)
+        #expect(store.state.logs?.error == nil)
+        await store.receive(\.logsFailed)
+        await store.send(.onDisappear)
+    }
+
+    @Test func CASE_K8S_23_logsEndedEmptySaysSo() async {
+        let store = makeStore { $0.logs = { _, _, _, _ in AsyncThrowingStream { $0.finish() } } }
+        await loaded(store)
+        await store.send(.selectPod("default/redis-0"))
+        await store.send(.setPodTab(.logs))
+        await store.receive(\.logsEnded)
+        #expect(store.state.logs?.ended == true && store.state.logs?.lines.isEmpty == true && store.state.logs?.error == nil)
+        await store.send(.onDisappear)
+    }
+
+    @Test func CASE_K8S_24_forwardCanBeStopped() async {
+        let store = makeStore()
+        await loaded(store)
+        await store.send(.openService("default/web", port: nil))
+        await store.skipReceivedActions()
+        let id = store.state.forwards[0].id
+        await store.send(.stopForward(id))
+        await store.receive(\.forwardStopped)
+        #expect(store.state.forwards.isEmpty)
+        #expect(store.state.toast == "Stopped forwarding")
+        await store.send(.onDisappear)
+    }
+
+    @Test func CASE_K8S_25_toastClearsWhenLeaving() async {
+        let store = makeStore()
+        await loaded(store)
+        await store.send(.openService("default/web", port: nil))
+        await store.skipReceivedActions()
+        #expect(store.state.toast != nil)
+        await store.send(.onDisappear)
+        #expect(store.state.toast == nil)
+    }
+
+    @Test func CASE_K8S_26_namespaceChangeHidesBothSelections() async {
+        let store = makeStore()
+        await loaded(store)
+        await store.send(.selectPod("default/redis-0"))
+        await store.send(.selectService("default/web"))
+        await store.send(.setNamespace("kube-system"))
+        #expect(store.state.selectedPod == nil && store.state.selectedService == nil)
+        await store.send(.onDisappear)
+    }
+
+    @Test func CASE_K8S_27_leavingDuringLoadLoadsAgain() async {
+        let store = makeStore { client in
+            let ok = client.namespaces
+            client.namespaces = { machine in try await Task.sleep(for: .milliseconds(100)); return try await ok(machine) }
+        }
+        await store.send(.onAppear)
+        await store.send(.onDisappear)
+        #expect(store.state.load == .idle)
+        await store.send(.onAppear)
+        await store.receive(\.loaded)
+        #expect(store.state.load == .loaded)
         await store.send(.onDisappear)
     }
 }
