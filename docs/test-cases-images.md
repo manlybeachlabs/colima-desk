@@ -1,0 +1,27 @@
+# Test cases: Images page
+
+Folders: FeatureImagesTests
+
+Case ids are `CASE-IMAGES-nn`; each belongs to the scenario `images-Snn` of `docs/spec-images.md`. Test names start with the case id (`CASE_IMAGES_nn_...`). Snapshot and smoke coverage: `ImagesSurfaces.surfaces` and `Scripts/ui/flows/images.yaml`.
+
+| Id | Scenario | Title | Priority | Test name |
+|---|---|---|---|---|
+| CASE-IMAGES-01 | images-S01 | The list shows one row per image tag | P0 | `ImagesTests.CASE_IMAGES_01_list_shows_rows` |
+| CASE-IMAGES-02 | images-S02 | Dangling image shows as none | P1 | `ImagesTests.CASE_IMAGES_02_dangling_row` |
+| CASE-IMAGES-03 | images-S03 | Loading state | P1 | `ImagesTests.CASE_IMAGES_03_loading_state` |
+| CASE-IMAGES-04 | images-S04 | No images | P0 | `ImagesTests.CASE_IMAGES_04_empty_state` |
+| CASE-IMAGES-05 | images-S05 | Error state and Try again | P0 | `ImagesTests.CASE_IMAGES_05_error_and_retry` |
+| CASE-IMAGES-06 | images-S06 | Search narrows the list | P0 | `ImagesTests.CASE_IMAGES_06_search_filters` |
+| CASE-IMAGES-07 | images-S07 | Search with no match | P1 | `ImagesTests.CASE_IMAGES_07_search_no_match` |
+| CASE-IMAGES-08 | images-S08 | Sort by a column and reverse | P0 | `ImagesTests.CASE_IMAGES_08_sort_toggles` |
+| CASE-IMAGES-09 | images-S09 | Select a row shows details | P1 | `ImagesTests.CASE_IMAGES_09_select_shows_details` |
+| CASE-IMAGES-10 | images-S10 | Delete an unused image | P0 | `ImagesTests.CASE_IMAGES_10_delete_unused` |
+| CASE-IMAGES-11 | images-S11 | Delete blocked while in use | P0 | `ImagesTests.CASE_IMAGES_11_delete_blocked_in_use` |
+| CASE-IMAGES-12 | images-S12 | Failed delete says why | P1 | `ImagesTests.CASE_IMAGES_12_delete_failure_toast` |
+| CASE-IMAGES-13 | images-S13 | Prune asks first and says what it frees | P0 | `ImagesTests.CASE_IMAGES_13_prune_confirm_preview` |
+| CASE-IMAGES-14 | images-S14 | Prune shows space freed | P0 | `ImagesTests.CASE_IMAGES_14_prune_result` |
+| CASE-IMAGES-15 | images-S15 | Pull sheet searches and takes any reference | P0 | `ImagesTests.CASE_IMAGES_15_pull_search_and_reference` |
+| CASE-IMAGES-16 | images-S16 | Tag picker | P1 | `ImagesTests.CASE_IMAGES_16_pull_tag_picker` |
+| CASE-IMAGES-17 | images-S17 | Pull progress per layer, list reloads | P0 | `ImagesTests.CASE_IMAGES_17_pull_progress_layers` |
+| CASE-IMAGES-18 | images-S18 | Failed pull and retry | P1 | `ImagesTests.CASE_IMAGES_18_pull_failure_retry` |
+| CASE-IMAGES-19 | images-S19 | Cancel a pull; machine change reloads | P1 | `ImagesTests.CASE_IMAGES_19_pull_cancel_and_machine_change` |
