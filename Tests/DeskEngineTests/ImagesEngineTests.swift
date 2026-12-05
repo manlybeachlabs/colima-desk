@@ -24,9 +24,16 @@ final class ScriptedHTTP: ImagesHTTP, @unchecked Sendable {
             return hit.1
         }
     }
+    /// The deadline each request asked for (nil: the transport's default), by `METHOD target`.
+    private var _timeouts: [String: Duration] = [:]
+    var timeouts: [String: Duration] { lock.withLock { _timeouts } }
     func send(_ method: String, _ target: String) async throws -> (status: Int, body: Data) {
         let a = try answer(method, target)
         return (a.status, a.body)
+    }
+    func send(_ method: String, _ target: String, timeout: Duration?) async throws -> (status: Int, body: Data) {
+        if let timeout { lock.withLock { _timeouts["\(method) \(target)"] = timeout } }
+        return try await send(method, target)
     }
     func stream(_ method: String, _ target: String) async throws -> (status: Int, body: AsyncThrowingStream<Data, any Error>) {
         let a = try answer(method, target)
@@ -108,6 +115,17 @@ func collect(_ stream: AsyncThrowingStream<PullProgress, any Error>) async throw
         let catalog = FakeHubFetcher.catalog(environment: ["DESK_FAKE_HUB": "offline"])
         let error = await #expect(throws: DeskError.self) { _ = try await catalog.search("postgres", limit: 8) }
         #expect(error?.message.contains("not reachable") == true)
+    }
+
+    // m3-rev-3-14: a delete or a prune of a big image set gets a long deadline, not the 30 s of a list call.
+    @Test func images_engine_S29_deleteAndPruneHaveLongDeadlines() async throws {
+        let http = ScriptedHTTP()
+        http.on("DELETE /images/", 200, body: "[]")
+        http.on("POST /images/prune", 200, body: #"{"ImagesDeleted":[],"SpaceReclaimed":0}"#)
+        try await imagesEngine(http).remove("alpine:3.20", force: false)
+        _ = try await imagesEngine(http).prune(all: false)
+        #expect(http.timeouts.count == 2)
+        #expect(http.timeouts.values.allSatisfy { $0 >= .seconds(300) })
     }
 
     @Test func images_engine_S02_dangling() async throws {

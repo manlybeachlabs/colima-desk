@@ -68,6 +68,17 @@ Feature: Delete
     When the person confirms the delete and the engine refuses
     Then the network stays and a notice gives the engine's sentence and what to do
 
+  Scenario: networks-S22 A network with containers is blocked before anything is asked
+    Given the network has containers attached
+    When the person chooses Delete
+    Then a dialog says "<name> is in use", names the containers and offers Show Container (the Containers page) and OK
+    And the engine is not called; if a refusal still comes (a container joined meanwhile) the notice says "Network <name> is in use by <containers>"
+
+  Scenario: networks-S23 The machine stops under the open page
+    Given the page lists networks
+    When the machine stops
+    Then the page shows the no-machine state at once (it follows the machine's Docker events, as the Containers page does), and lists again when the machine runs
+
 Feature: Create
 
   Scenario: networks-S12 The create sheet checks the name
@@ -124,7 +135,7 @@ Feature: Resource empty states
 
 ## Accessibility ids
 
-Page `page-networks`; `networks-list`, `networks-row-<name>`, `networks-filter`, `networks-new`, `networks-prune`, `networks-refresh`, `networks-error` (button `networks-error-action`), `networks-loading`, `networks-no-match`, `networks-notice-dismiss`, `networks-empty` and `networks-empty-action`, `networks-detail`, `networks-detail-close`, `networks-copy-id`, `networks-delete`, `networks-container-<name>`, `networks-notice`; confirmations `networks-delete-confirm` and `networks-prune-confirm` (with `-confirm`, `-cancel`); sheet `networks-create`, `networks-create-name`, `networks-create-driver`, `networks-create-submit`, `networks-create-cancel`.
+Page `page-networks`; `networks-list`, `networks-row-<name>`, `networks-filter`, `networks-new`, `networks-prune`, `networks-refresh`, `networks-error` (button `networks-error-action`), `networks-loading`, `networks-no-match`, `networks-notice-dismiss`, `networks-empty` and `networks-empty-action`, `networks-detail`, `networks-detail-close`, `networks-copy-id`, `networks-delete`, `networks-container-<name>`, `networks-notice`; `networks-blocked-dialog`; confirmations `networks-delete-confirm` and `networks-prune-confirm` (with `-confirm`, `-cancel`); sheet `networks-create`, `networks-create-name`, `networks-create-driver`, `networks-create-submit`, `networks-create-cancel`.
 
 ## Menu commands
 

@@ -108,6 +108,17 @@ Feature: Pull image
     Then the pull stops and the sheet returns to the form
     And when the selected machine changes, the page fetches that machine's images
 
+  Scenario: images-S21 The machine stops under the open page
+    Given the page lists images
+    When the machine stops
+    Then the page shows the no-machine state at once (it follows the machine's Docker events, as the Containers page does), and lists again when the machine runs
+
+  Scenario: images-S22 Docker Hub cannot be reached
+    Given the pull sheet searches Docker Hub as the person types
+    When the search fails (no network, or a rate limit)
+    Then the sheet says "Offline: Docker Hub cannot be reached. Type a full image name to pull." (a rate limit says so in its own words) and a full name still pulls
+    And development and the live smoke use the fake hub of the env (DESK_FAKE_HUB=canned|offline), never the real Docker Hub
+
   Scenario: images-S20 Every menu item of the page does something
     When the person chooses Pull Image, Prune Unused Images, Delete Image, Refresh Images or Search Images
     Then the page pulls, prunes, deletes the selected image, refreshes, or puts the cursor in Search
@@ -120,8 +131,8 @@ One key map on Images, Volumes and Networks: Command-N New (Pull Image here), Co
 
 | Keys | Action |
 |---|---|
-| Cmd-Shift-P | Pull Image (File menu) |
-| Cmd-Option-Delete | Delete the selected image |
+| Cmd-N | Pull Image (File menu) |
+| Cmd-Delete | Delete the selected image (off while Search has the keyboard) |
 | Cmd-Shift-K | Prune Unused |
 | Cmd-F | Focus the search field |
 | Cmd-R | Refresh the list |
@@ -129,4 +140,4 @@ One key map on Images, Volumes and Networks: Command-N New (Pull Image here), Co
 
 ## Accessibility ids
 
-`page-images`, `images-search`, `images-pull`, `images-prune`, `images-refresh`, `images-sort-<repository|size|created|inuse>`, `images-row-<short id>-<tag>`, `images-delete-<short id>`, `images-details`, `images-retry`, `images-clear-search`, `images-prune-note-dismiss`, `images-delete-confirm` (dialog id; its buttons `-confirm`, `-cancel`), `images-blocked`, `images-prune-confirm`, sheet: `images-pull-sheet`, `images-pull-reference`, `images-pull-result-<n>`, `images-pull-tags`, `images-pull-start`, `images-pull-cancel`, `images-pull-close`, `images-pull-retry`, `images-pull-layer-<id>`.
+`page-images`, `images-search`, `images-pull`, `images-prune`, `images-refresh`, `images-sort-<repository|size|created|inuse>`, `images-row-<short id>-<tag>`, `images-delete-<short id>`, `images-details`, `images-retry`, `images-clear-search`, `images-prune-note-dismiss`, `images-delete-confirm` (dialog id; its buttons `-confirm`, `-cancel`), `images-blocked`, `images-prune-confirm`, sheet: `images-pull-sheet`, `images-pull-reference`, `images-pull-result-<n>`, `images-pull-offline`, `images-pull-tags`, `images-pull-start`, `images-pull-cancel`, `images-pull-close`, `images-pull-retry`, `images-pull-layer-<id>`.

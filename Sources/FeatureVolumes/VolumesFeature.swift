@@ -343,6 +343,7 @@ public struct VolumesFeature: Sendable {
                 case VolumesCommands.prune: return .send(.pruneTapped)
                 case VolumesCommands.copyMountpoint: return state.selection == nil ? .none : .send(.copyMountpointTapped)
                 case VolumesCommands.delete: return state.selection.map { .send(.deleteTapped($0)) } ?? .none
+                case VolumesCommands.refresh: return .send(.retryTapped)
                 default: return .none
                 }
 

@@ -9,6 +9,9 @@ steps:
   - expect: volumes-detail-empty
   - expect: volumes-list
   - expect: volumes-row-shop_db-data
+  # m3-rev-3-09: Refresh in the toolbar, like Images and Networks
+  - press: volumes-refresh
+  - expect: volumes-list
   - press: volumes-row-shop_db-data
   - expect: volumes-detail
   - expect: volumes-mountpoint

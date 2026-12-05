@@ -6,7 +6,10 @@ import FeatureFirstRun
 import FeatureMachines
 import FeatureMenuBar
 import FeatureSettings
+import FeatureImages
+import FeatureNetworks
 import FeatureShell
+import FeatureVolumes
 import Foundation
 import Testing
 @testable import ColimaDesk
@@ -176,6 +179,27 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
         let keyed = RootCommands.keyed(on: .settings)
         #expect(SettingsCommands.commands.allSatisfy { keyed.contains($0.id) })
         #expect(RootCommands.keyed(on: .containers).isDisjoint(with: SettingsCommands.commands.map(\.id)))
+    }
+
+    /// m3-rev-3-13 and 09: every menu item of the three resource pages reaches that page's own `menuCommand`, so a new command id cannot pass the
+    /// page's tests and still do nothing in the menu; Volumes has Refresh like the other two.
+    @Test func CASE_ROOT_31_everyResourceMenuItemDispatchesToItsPage() {
+        var state = RootFeature.State()
+        state.images.selection = "sha256:x"
+        state.volumes.selection = "v"
+        state.networks.selection = "n"
+        let images = Set(ImagesCommands.commands.map(\.id)), volumes = Set(VolumesCommands.commands.map(\.id)), networks = Set(NetworksCommands.commands.map(\.id))
+        for id in images {
+            guard case .images(.menuCommand(id))? = RootCommands.dispatch(id, state: state) else { Issue.record("\(id) does not reach the Images page"); continue }
+        }
+        for id in volumes {
+            guard case .volumes(.menuCommand(id))? = RootCommands.dispatch(id, state: state) else { Issue.record("\(id) does not reach the Volumes page"); continue }
+        }
+        for id in networks {
+            guard case .networks(.menuCommand(id))? = RootCommands.dispatch(id, state: state) else { Issue.record("\(id) does not reach the Networks page"); continue }
+        }
+        #expect(volumes.contains(VolumesCommands.refresh))
+        #expect(RootCommands.menuItems.contains { $0.id == VolumesCommands.refresh && $0.key == "r" })
     }
 
     /// L-25: the live backend is told when the main window starts or stops being seen (shown, closed, hidden, in the Dock).

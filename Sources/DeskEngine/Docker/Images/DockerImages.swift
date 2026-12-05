@@ -6,8 +6,16 @@ import Foundation
 /// profile); tests script it with golden files. `target` is path and query, e.g. `/images/json`.
 public protocol ImagesHTTP: Sendable {
     func send(_ method: String, _ target: String) async throws -> (status: Int, body: Data)
+    /// Like `send`, with a longer deadline for a delete or a prune of many layers (the default ignores it).
+    func send(_ method: String, _ target: String, timeout: Duration?) async throws -> (status: Int, body: Data)
     /// A streamed answer; cancelling the consuming task closes the connection.
     func stream(_ method: String, _ target: String) async throws -> (status: Int, body: AsyncThrowingStream<Data, any Error>)
+}
+
+extension ImagesHTTP {
+    public func send(_ method: String, _ target: String, timeout: Duration?) async throws -> (status: Int, body: Data) {
+        try await send(method, target)
+    }
 }
 
 /// Images of one Docker engine: list with in-use counts, pull with progress per layer, delete, prune.
@@ -82,14 +90,17 @@ public struct DockerImages: Sendable {
 
     // MARK: Remove, prune
 
+    /// A delete or a prune of a big image set may take minutes; past the default 30 s the app would call it a timeout while the engine keeps deleting.
+    static let longTimeout: Duration = .seconds(600)
+
     public func remove(_ id: String, force: Bool) async throws {
-        let answer = try await http.send("DELETE", "/images/\(Self.path(id))?force=\(force ? 1 : 0)&noprune=0")
+        let answer = try await http.send("DELETE", "/images/\(Self.path(id))?force=\(force ? 1 : 0)&noprune=0", timeout: Self.longTimeout)
         try Self.check(answer.status, answer.body, subject: id, forced: force)
     }
 
     public func prune(all: Bool) async throws -> PruneResult {
         let filters = #"{"dangling":["\#(all ? "false" : "true")"]}"#
-        let answer = try await http.send("POST", "/images/prune?filters=\(Self.query(filters))")
+        let answer = try await http.send("POST", "/images/prune?filters=\(Self.query(filters))", timeout: Self.longTimeout)
         try Self.check(answer.status, answer.body, subject: nil)
         let report = try Self.decode(APIPrune.self, answer.body, JSONDecoder())
         let deleted = (report.imagesDeleted ?? []).compactMap { $0.deleted ?? $0.untagged }
@@ -244,7 +255,11 @@ struct EngineImagesHTTP: ImagesHTTP {
     let engine: DockerEngine
 
     func send(_ method: String, _ target: String) async throws -> (status: Int, body: Data) {
-        let response = try await engine.http.send(HTTPRequest(method: method, target: try await engine.path(target)))
+        try await send(method, target, timeout: nil)
+    }
+
+    func send(_ method: String, _ target: String, timeout: Duration?) async throws -> (status: Int, body: Data) {
+        let response = try await engine.http.send(HTTPRequest(method: method, target: try await engine.path(target)), timeout: timeout)
         return (response.head.status, Data(response.body))
     }
 

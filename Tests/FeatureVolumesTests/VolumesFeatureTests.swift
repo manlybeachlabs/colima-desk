@@ -341,3 +341,16 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     #expect(s.state.status == .loaded && s.state.volumes.count == 2)
     await s.send(.eventsStopped)
 }
+
+/// m3-rev-3-09: Volumes has a Refresh menu command (⌘R) that reads the list again.
+@MainActor @Test func volumes_S23_refreshMenuCommandReloads() async {
+    let calls = LockIsolated(0)
+    var client = VolumesClient()
+    client.list = { _ in calls.withValue { $0 += 1 }; return [db] }
+    let s = store(loaded([db]), client)
+    await s.send(.menuCommand(VolumesCommands.refresh))
+    await s.receive(\.retryTapped)
+    await s.receive(\.loaded)
+    #expect(calls.value == 1)
+    #expect(VolumesCommands.commands.contains { $0.id == VolumesCommands.refresh && $0.menu == .view && $0.key == "r" })
+}
