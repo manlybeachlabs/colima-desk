@@ -4,7 +4,8 @@ import Foundation
 import Testing
 
 @Suite struct ErrorTests {
-    @Test func CASE_BKD_17_commonProblems() async throws {
+    @Test
+    func CASE_BKD_17_commonProblems() async throws {
         let rig = Rig()
         await #expect(throws: DeskError.machineNotFound("ghost")) { try await rig.clients.machines.details("ghost") }
         await #expect(throws: DeskError.machineNotRunning("work")) { try await rig.clients.containers.list("work") }
@@ -14,7 +15,8 @@ import Testing
         #expect(DeskError.colimaNotInstalled.recovery == "Install it with Homebrew: brew install colima")
     }
 
-    @Test func CASE_BKD_17_kubernetesOffAndNoDocker() async throws {
+    @Test
+    func CASE_BKD_17_kubernetesOffAndNoDocker() async throws {
         let rig = Rig()
         await #expect(throws: DeskError.kubernetesOff("default")) { try await rig.clients.kube.pods("default", nil) }
         var machines = Golden.machines
@@ -28,13 +30,15 @@ import Testing
         }
     }
 
-    @Test func CASE_BKD_17_invalidMachineName() async throws {
+    @Test
+    func CASE_BKD_17_invalidMachineName() async throws {
         let rig = Rig()
         await #expect(throws: DeskError.self) { try await rig.clients.machines.create(MachineConfig(name: "bad name")) }
         #expect(await rig.colima.count("create") == 0)
     }
 
-    @Test func CASE_BKD_18_adapterErrorsAreWrapped() async throws {
+    @Test
+    func CASE_BKD_18_adapterErrorsAreWrapped() async throws {
         let rig = Rig()
         await rig.docker.fail("containers", with: FakeFailure(message: "socket closed"))
         do {

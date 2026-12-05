@@ -5,7 +5,8 @@ import Testing
 
 /// Every live client answers through the backend's ports (backend-S19).
 @Suite struct LiveClientTests {
-    @Test func CASE_BKD_19_machines() async throws {
+    @Test
+    func CASE_BKD_19_machines() async throws {
         let rig = Rig()
         let machines = rig.clients.machines
         #expect(try await machines.list().count == 2)
@@ -28,13 +29,15 @@ import Testing
         #expect(kinds == [.create, .edit, .restart, .stop, .delete])
     }
 
-    @Test func CASE_BKD_19_createExistingMachineIsRefused() async throws {
+    @Test
+    func CASE_BKD_19_createExistingMachineIsRefused() async throws {
         let rig = Rig()
         await #expect(throws: DeskError.self) { try await rig.clients.machines.create(MachineConfig(name: "work")) }
         #expect(await rig.colima.count("create") == 0)
     }
 
-    @Test func CASE_BKD_19_containers() async throws {
+    @Test
+    func CASE_BKD_19_containers() async throws {
         let rig = Rig()
         let containers = rig.clients.containers
         let list = try await containers.list("default")
@@ -56,7 +59,8 @@ import Testing
         }
     }
 
-    @Test func CASE_BKD_19_execAndArchive() async throws {
+    @Test
+    func CASE_BKD_19_execAndArchive() async throws {
         let rig = Rig()
         _ = try await rig.clients.exec.container("default", "a1b2c3d4e5f60001", [], TerminalSize())
         #expect(await rig.docker.calls.contains("exec:/bin/sh"))
@@ -66,7 +70,8 @@ import Testing
         #expect(try await rig.clients.archive.read("default", "c", "/etc/motd", 3) == Data("hel".utf8))
     }
 
-    @Test func CASE_BKD_19_stats() async throws {
+    @Test
+    func CASE_BKD_19_stats() async throws {
         let rig = Rig()
         var container: ContainerStats?
         for try await sample in rig.clients.stats.container("default", "c1") { container = sample; break }
@@ -79,7 +84,8 @@ import Testing
         #expect(usage?.memoryTotalBytes == 8 << 30)
     }
 
-    @Test func CASE_BKD_19_imagesVolumesNetworks() async throws {
+    @Test
+    func CASE_BKD_19_imagesVolumesNetworks() async throws {
         let rig = Rig()
         #expect(try await rig.clients.images.list("default").count == 1)
         try await rig.clients.images.remove("default", "sha256:aaa", false)
@@ -96,7 +102,8 @@ import Testing
         #expect(kinds == [.prune, .prune, .prune])
     }
 
-    @Test func CASE_BKD_19_kube() async throws {
+    @Test
+    func CASE_BKD_19_kube() async throws {
         var machines = Golden.machines
         machines.append(Machine(name: "k8s", status: .running, kubernetes: true, dockerSocket: "/tmp/dk-test/k8s/docker.sock"))
         let rig = Rig(machines: machines)
@@ -116,7 +123,8 @@ import Testing
         #expect(await rig.kube.calls.allSatisfy { !$0.contains("@") || $0.hasSuffix("@colima-k8s") })
     }
 
-    @Test func CASE_BKD_19_contextSettingsSystem() async throws {
+    @Test
+    func CASE_BKD_19_contextSettingsSystem() async throws {
         let rig = Rig()
         #expect(try await rig.clients.context.dockerContexts().first { $0.isCurrent }?.name == "colima")
         try await rig.clients.context.useDocker("default")
@@ -135,7 +143,8 @@ import Testing
         #expect(try await rig.clients.system.hostResources().cpuCount == 10)
     }
 
-    @Test func CASE_BKD_19_liveDockerPortAnswersNotBuiltYetForPendingAreas() async throws {
+    @Test
+    func CASE_BKD_19_liveDockerPortAnswersNotBuiltYetForPendingAreas() async throws {
         let port = LiveDockerPort(socketPath: "/tmp/dk-test/none.sock")
         await #expect(throws: DeskError.notBuiltYet) { try await port.volumes() }
     }

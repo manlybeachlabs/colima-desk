@@ -4,14 +4,16 @@ import Foundation
 import Testing
 
 @Suite struct LifecycleTests {
-    @Test func CASE_BKD_20_startOnlyWhenStopped() {
+    @Test
+    func CASE_BKD_20_startOnlyWhenStopped() {
         #expect(MachineLifecycle.isAllowed(.start, status: .stopped))
         #expect(MachineLifecycle.isAllowed(.start, status: .error))
         #expect(!MachineLifecycle.isAllowed(.start, status: .running))
         #expect(MachineLifecycle.refusal(.start, machine: "w", status: .running)?.message == "Machine w is already running")
     }
 
-    @Test func CASE_BKD_20_stopRestartAndCreateRules() {
+    @Test
+    func CASE_BKD_20_stopRestartAndCreateRules() {
         #expect(MachineLifecycle.isAllowed(.stop, status: .running))
         #expect(!MachineLifecycle.isAllowed(.stop, status: .stopped))
         #expect(MachineLifecycle.isAllowed(.restart, status: .running))
@@ -23,7 +25,8 @@ import Testing
         #expect(MachineLifecycle.busyStatus(of: .start) == .starting)
     }
 
-    @Test func CASE_BKD_21_singleFlightCoalesces() async {
+    @Test
+    func CASE_BKD_21_singleFlightCoalesces() async {
         let flight = SingleFlight()
         let counter = Counter()
         await withTaskGroup(of: Void.self) { group in

@@ -4,7 +4,8 @@ import Foundation
 import Testing
 
 @Suite struct OperationTests {
-    @Test func CASE_BKD_10_startShowsProgressAndEndsRunning() async throws {
+    @Test
+    func CASE_BKD_10_startShowsProgressAndEndsRunning() async throws {
         let rig = Rig()
         try await rig.clients.machines.start("work")
         let operations = await rig.clients.operations.current()
@@ -14,7 +15,8 @@ import Testing
         #expect(await rig.backend.store.state[machine: "work"]?.machine.status == .running)
     }
 
-    @Test func CASE_BKD_10_busyStatusWhileStarting() async throws {
+    @Test
+    func CASE_BKD_10_busyStatusWhileStarting() async throws {
         let rig = Rig()
         await rig.colima.hold("start:work")
         let start = Task { try await rig.clients.machines.start("work") }
@@ -28,7 +30,8 @@ import Testing
         #expect(await rig.backend.store.state[machine: "work"]?.machine.status == .running)
     }
 
-    @Test func CASE_BKD_11_oneOperationPerMachine() async throws {
+    @Test
+    func CASE_BKD_11_oneOperationPerMachine() async throws {
         let rig = Rig()
         await rig.colima.hold("start:work")
         let start = Task { try await rig.clients.machines.start("work") }
@@ -46,7 +49,8 @@ import Testing
         #expect(await rig.backend.store.state[machine: "work"] == nil)
     }
 
-    @Test func CASE_BKD_12_machinesRunSideBySide() async throws {
+    @Test
+    func CASE_BKD_12_machinesRunSideBySide() async throws {
         let rig = Rig()
         await rig.colima.hold("stop:default")
         let stop = Task { try await rig.clients.machines.stop("default") }
@@ -57,7 +61,8 @@ import Testing
         try await stop.value
     }
 
-    @Test func CASE_BKD_13_cancelQueuedNeverRuns() async throws {
+    @Test
+    func CASE_BKD_13_cancelQueuedNeverRuns() async throws {
         let rig = Rig()
         await rig.colima.hold("start:work")
         let start = Task { try await rig.clients.machines.start("work") }
@@ -73,7 +78,8 @@ import Testing
         #expect(await rig.colima.count("delete") == 0)
     }
 
-    @Test func CASE_BKD_14_cancelRunning() async throws {
+    @Test
+    func CASE_BKD_14_cancelRunning() async throws {
         let rig = Rig()
         await rig.colima.hold("start:work")
         let start = Task { try await rig.clients.machines.start("work") }
@@ -92,7 +98,8 @@ import Testing
         try await rig.clients.machines.start("work")
     }
 
-    @Test func CASE_BKD_15_failedOperationKeepsError() async throws {
+    @Test
+    func CASE_BKD_15_failedOperationKeepsError() async throws {
         let rig = Rig()
         await rig.colima.fail("start:work", with: FakeFailure(message: "disk is full"))
         do {
@@ -107,7 +114,8 @@ import Testing
         #expect(await rig.backend.store.state[machine: "work"]?.machine.status == .stopped)
     }
 
-    @Test func CASE_BKD_15_refusedOperationSaysWhy() async throws {
+    @Test
+    func CASE_BKD_15_refusedOperationSaysWhy() async throws {
         let rig = Rig()
         await #expect(throws: DeskError(.invalidInput, "Machine default is already running")) {
             try await rig.clients.machines.start("default")
@@ -115,7 +123,8 @@ import Testing
         #expect(await rig.colima.count("start") == 0)
     }
 
-    @Test func CASE_BKD_16_pullStreamsProgress() async throws {
+    @Test
+    func CASE_BKD_16_pullStreamsProgress() async throws {
         let rig = Rig()
         var statuses: [String] = []
         for try await progress in rig.clients.images.pull("default", "nginx:latest") { statuses.append(progress.status) }
@@ -127,7 +136,8 @@ import Testing
         #expect(await rig.backend.store.state[machine: "default"]?.images.contains { $0.tags == ["nginx:latest"] } == true)
     }
 
-    @Test func CASE_BKD_16_updatesStreamFollowsAnOperation() async throws {
+    @Test
+    func CASE_BKD_16_updatesStreamFollowsAnOperation() async throws {
         let rig = Rig()
         let seen = Task {
             var states: [DeskOperation.State] = []

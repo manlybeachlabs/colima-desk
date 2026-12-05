@@ -4,13 +4,15 @@ import Foundation
 import Testing
 
 @Suite struct PollerTests {
-    @Test func CASE_BKD_05_openWindowPollsFast() async {
+    @Test
+    func CASE_BKD_05_openWindowPollsFast() async {
         let backend = Backend(colima: FakeColima())
         await backend.beginLive()
         #expect(await backend.pollInterval() == .seconds(3))
     }
 
-    @Test func CASE_BKD_05_pollLoopRepeats() async {
+    @Test
+    func CASE_BKD_05_pollLoopRepeats() async {
         let rig = Rig()
         await rig.backend.beginLive()
         await rig.backend.startPolling()
@@ -19,7 +21,8 @@ import Testing
         #expect(polled)
     }
 
-    @Test func CASE_BKD_06_noWindowPollsSlowly() async {
+    @Test
+    func CASE_BKD_06_noWindowPollsSlowly() async {
         let backend = Backend(colima: FakeColima())
         #expect(await backend.pollInterval() == .seconds(30))
         await backend.beginLive("menu")
@@ -27,7 +30,8 @@ import Testing
         #expect(await backend.pollInterval() == .seconds(30))
     }
 
-    @Test func CASE_BKD_07_operationPollsEverySecond() async throws {
+    @Test
+    func CASE_BKD_07_operationPollsEverySecond() async throws {
         let colima = FakeColima()
         await colima.hold("start:work")
         let backend = Backend(colima: colima)
@@ -40,7 +44,8 @@ import Testing
         #expect(await backend.pollInterval() == .seconds(3))
     }
 
-    @Test func CASE_BKD_08_eventBurstRefreshesOnce() async throws {
+    @Test
+    func CASE_BKD_08_eventBurstRefreshesOnce() async throws {
         let rig = Rig()
         await rig.backend.pollOnce()
         #expect(await eventually { await rig.docker.openEventStreams == 1 })
@@ -53,7 +58,8 @@ import Testing
         #expect(await rig.docker.count("containers") == before + 1)
     }
 
-    @Test func CASE_BKD_08_imageEventsRefreshImages() async throws {
+    @Test
+    func CASE_BKD_08_imageEventsRefreshImages() async throws {
         let rig = Rig()
         await rig.backend.pollOnce()
         #expect(await eventually { await rig.docker.openEventStreams == 1 })
@@ -61,7 +67,8 @@ import Testing
         #expect(await eventually { await rig.docker.count("images") == 1 })
     }
 
-    @Test func CASE_BKD_09_brokenEventStreamIsFollowedAgain() async throws {
+    @Test
+    func CASE_BKD_09_brokenEventStreamIsFollowedAgain() async throws {
         let rig = Rig()
         await rig.backend.pollOnce()
         #expect(await eventually { await rig.docker.openEventStreams == 1 })
@@ -72,7 +79,8 @@ import Testing
         #expect(await rig.backend.isFollowingEvents("default"))
     }
 
-    @Test func CASE_BKD_09_failingColimaDoesNotStopPolling() async throws {
+    @Test
+    func CASE_BKD_09_failingColimaDoesNotStopPolling() async throws {
         let rig = Rig()
         await rig.colima.fail("list", with: FakeFailure(message: "colima hung"))
         await rig.backend.pollOnce()

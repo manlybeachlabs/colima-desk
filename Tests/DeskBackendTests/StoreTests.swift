@@ -4,7 +4,8 @@ import Foundation
 import Testing
 
 @Suite struct StoreTests {
-    @Test func CASE_BKD_01_refreshListsMachines() async throws {
+    @Test
+    func CASE_BKD_01_refreshListsMachines() async throws {
         let rig = Rig()
         let machines = try await rig.backend.refreshMachines()
         #expect(machines.map(\.name) == ["default", "work"])
@@ -14,7 +15,8 @@ import Testing
         #expect(state.refreshed != nil)
     }
 
-    @Test func CASE_BKD_02_runningMachineHoldsDockerObjects() async throws {
+    @Test
+    func CASE_BKD_02_runningMachineHoldsDockerObjects() async throws {
         let rig = Rig()
         try await rig.backend.refresh(machine: "default")
         let entry = try #require(await rig.backend.store.state[machine: "default"])
@@ -26,7 +28,8 @@ import Testing
         #expect(entry.refreshed != nil)
     }
 
-    @Test func CASE_BKD_03_stoppedMachineHasProblem() async throws {
+    @Test
+    func CASE_BKD_03_stoppedMachineHasProblem() async throws {
         let rig = Rig()
         try await rig.backend.refresh(machine: "work")
         let entry = try #require(await rig.backend.store.state[machine: "work"])
@@ -35,7 +38,8 @@ import Testing
         #expect(await rig.docker.count("containers") == 0)
     }
 
-    @Test func CASE_BKD_04_kubernetesMachineHoldsPods() async throws {
+    @Test
+    func CASE_BKD_04_kubernetesMachineHoldsPods() async throws {
         var machines = Golden.machines
         machines[0].kubernetes = true
         let rig = Rig(machines: machines)
@@ -45,7 +49,8 @@ import Testing
         #expect(await rig.kube.calls == ["pods@colima"])
     }
 
-    @Test func CASE_BKD_01_storePublishesChanges() async throws {
+    @Test
+    func CASE_BKD_01_storePublishesChanges() async throws {
         let rig = Rig()
         var updates = rig.backend.store.updates().makeAsyncIterator()
         let first = await updates.next()
