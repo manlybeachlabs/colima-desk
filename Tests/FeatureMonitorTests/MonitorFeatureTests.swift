@@ -1,9 +1,234 @@
 import ComposableArchitecture
+import ConcurrencyExtras
+import DeskKit
+import Foundation
 import Testing
 @testable import FeatureMonitor
 
+private let running = Machine(name: "default", status: .running, cpus: 4, memoryBytes: 8 << 30)
+private let stopped = Machine(name: "work", status: .stopped, cpus: 2, memoryBytes: 4 << 30)
+private let t0 = Date(timeIntervalSince1970: 1_000)
+
+private func sample(_ id: String, at seconds: Double = 0, cpu: Double = 1, mem: Int64 = 100 << 20, rx: Int64 = 0, tx: Int64 = 0, read: Int64 = 0, write: Int64 = 0) -> ContainerStats {
+    ContainerStats(containerID: id, time: t0.addingTimeInterval(seconds), cpuPercent: cpu, memoryBytes: mem, memoryLimitBytes: 8 << 30, networkRxBytes: rx, networkTxBytes: tx, blockReadBytes: read, blockWriteBytes: write)
+}
+
+private func loaded(_ names: [(String, Double)] = [("aaa", 5), ("bbb", 20), ("ccc", 10)]) -> MonitorFeature.State {
+    var state = MonitorFeature.State()
+    state.phase = .loaded
+    var row = MonitorMachineRow(machine: running, figures: MonitorFigures(cpu: 30, memoryBytes: 2 << 30, memoryLimitBytes: 8 << 30))
+    row.containers = names.map { MonitorContainerRow(id: $0.0, name: "name-\($0.0)", figures: MonitorFigures(cpu: $0.1, memoryBytes: Int64($0.1) << 20)) }
+    state.machines = [row, MonitorMachineRow(machine: stopped)]
+    return state
+}
+
 @MainActor
-@Test func monitorFeatureAppears() async {
-    let store = TestStore(initialState: MonitorFeature.State()) { MonitorFeature() }
+private func store(_ state: MonitorFeature.State = MonitorFeature.State(), configure: (inout DependencyValues) -> Void = { _ in }) -> TestStoreOf<MonitorFeature> {
+    let store = TestStore(initialState: state) { MonitorFeature() } withDependencies: {
+        $0.statsClient.machine = { _ in .finished() }
+        $0.statsClient.all = { _ in .finished() }
+        configure(&$0)
+    }
+    store.exhaustivity = .off
+    return store
+}
+
+@MainActor
+@Test func CASE_MONITOR_1_loadsAndShowsTable() async {
+    let store = store { $0.machinesClient.list = { [running, stopped] } }
+    await store.send(.onAppear) { $0.phase = .loading }
+    await store.receive(\.machinesLoaded) {
+        $0.phase = .loaded
+        $0.machines = [MonitorMachineRow(machine: running), MonitorMachineRow(machine: stopped)]
+    }
+    #expect(store.state.rows.map(\.id) == ["default", "work"])
+    await store.send(.onDisappear)
+}
+
+@MainActor
+@Test func CASE_MONITOR_2_machineFigures() async {
+    let store = store(loaded()) {
+        $0.machinesClient.list = { [running, stopped] }
+    }
+    await store.send(.usageSampled(machine: "default", VMUsage(cpuPercent: 42, memoryUsedBytes: 3 << 30, memoryTotalBytes: 8 << 30)))
+    let row = store.state.machines[0]
+    #expect(row.figures?.cpu == 42)
+    #expect(row.figures?.memoryBytes == 3 << 30)
+    #expect(row.figures?.memoryLimitBytes == 8 << 30)
+    #expect(store.state.machines[1].figures == nil)
+    #expect(MonitorFormat.cpu(42) == "42%")
+    // A refresh keeps the stopped machine without figures and drops those of a machine that stopped.
+    await store.send(.machinesLoaded([running.with(status: .stopped), stopped]))
+    #expect(store.state.machines.allSatisfy { $0.figures == nil && $0.containers.isEmpty })
+}
+
+@MainActor
+@Test func CASE_MONITOR_3_containerRows() async {
+    var state = loaded()
+    state.machines[0].containers = []
+    let named = Container(id: "aaa", name: "web", image: "nginx", state: .running, status: "Up", created: t0)
+    let store = store(state) { $0.containersClient.list = { _ in [named] } }
+    await store.send(.statsSampled(machine: "default", [sample("aaa"), sample("zzzzzzzzzzzzzzzz")]))
+    await store.receive(\.containersLoaded)
+    let names = store.state.machines[0].containers.map(\.name)
+    #expect(names == ["web", "zzzzzzzzzzzz"])
+    // The stopped machine has no container rows.
+    #expect(store.state.machines[1].containers.isEmpty)
+    // A container missing from the next sample is gone.
+    await store.send(.statsSampled(machine: "default", [sample("aaa", at: 1)]))
+    #expect(store.state.machines[0].containers.map(\.id) == ["aaa"])
+}
+
+@MainActor
+@Test func CASE_MONITOR_4_samplesKeepSelection() async {
+    var state = loaded()
+    state.machines[0].containers = []
+    state.names = ["aaa": "web", "bbb": "db"]
+    let store = store(state)
+    await store.send(.statsSampled(machine: "default", [sample("aaa", at: 0, rx: 1_000, tx: 0, read: 0), sample("bbb")]))
+    let selection = MonitorRowID.container(machine: "default", id: "aaa")
+    await store.send(.rowSelected(selection)) { $0.selection = selection }
+    await store.send(.headerTapped(.name)) { $0.sort = MonitorSort(column: .name, ascending: true) }
+    await store.send(.statsSampled(machine: "default", [sample("aaa", at: 2, cpu: 9, rx: 5_000, tx: 1_000, read: 4_000), sample("bbb", at: 2)]))
+    let web = store.state.machines[0].containers[0]
+    #expect(web.figures.cpu == 9)
+    #expect(web.figures.networkBytesPerSecond == 2_500)
+    #expect(web.figures.diskBytesPerSecond == 2_000)
+    #expect(store.state.selection == selection)
+    #expect(store.state.sort == MonitorSort(column: .name, ascending: true))
+    #expect(store.state.samples == 2)
+}
+
+@MainActor
+@Test func CASE_MONITOR_5_sortCycle() async {
+    let store = store(loaded())
+    await store.send(.headerTapped(.cpu)) { $0.sort = MonitorSort(column: .cpu, ascending: false) }
+    #expect(store.state.rows.first { $0.id == "default" }!.containers.map(\.id) == ["bbb", "ccc", "aaa"])
+    #expect(store.state.rows.map(\.id) == ["default", "work"])
+    await store.send(.headerTapped(.cpu)) { $0.sort = MonitorSort(column: .cpu, ascending: true) }
+    #expect(store.state.rows.first { $0.id == "default" }!.containers.map(\.id) == ["aaa", "ccc", "bbb"])
+    await store.send(.headerTapped(.cpu)) { $0.sort = nil }
+    #expect(store.state.rows.first { $0.id == "default" }!.containers.map(\.id) == ["aaa", "bbb", "ccc"])
+    await store.send(.headerTapped(.name)) { $0.sort = MonitorSort(column: .name, ascending: true) }
+    await store.send(.headerTapped(.name)) { $0.sort = MonitorSort(column: .name, ascending: false) }
+    #expect(store.state.rows.first { $0.id == "default" }!.containers.map(\.id) == ["ccc", "bbb", "aaa"])
+    await store.send(.headerTapped(.memory)) { $0.sort = MonitorSort(column: .memory, ascending: false) }
+    #expect(store.state.rows.first { $0.id == "default" }!.containers.first?.id == "bbb")
+    // A stopped machine (no figures) sorts below a running one when the biggest is first.
+    await store.send(.headerTapped(.cpu)) { $0.sort = MonitorSort(column: .cpu, ascending: false) }
+    #expect(store.state.rows.map(\.id) == ["default", "work"])
+}
+
+@MainActor
+@Test func CASE_MONITOR_6_fold() async {
+    var state = loaded()
+    state.selection = MonitorRowID.container(machine: "default", id: "bbb")
+    let store = store(state)
+    await store.send(.foldToggled("default")) {
+        $0.folded = ["default"]
+        $0.selection = MonitorRowID.machine("default")
+    }
+    await store.send(.foldToggled("default")) { $0.folded = [] }
+}
+
+@MainActor
+@Test func CASE_MONITOR_7_totals() async {
+    var state = loaded()
+    state.machines[0].containers[0].figures.networkBytesPerSecond = 1_000
+    state.machines[0].containers[1].figures.networkBytesPerSecond = 2_000
+    state.machines[0].containers[2].figures.diskBytesPerSecond = 500
+    let totals = state.totals
+    #expect(totals.machines == 1)
+    #expect(totals.containers == 3)
+    #expect(totals.cpu == 30)
+    #expect(totals.memoryBytes == 2 << 30)
+    #expect(totals.memoryLimitBytes == 8 << 30)
+    #expect(totals.networkBytesPerSecond == 3_000)
+    #expect(totals.diskBytesPerSecond == 500)
+    #expect(MonitorFeature.State().totals == MonitorTotals())
+}
+
+@MainActor
+@Test func CASE_MONITOR_8_openJumps() async {
+    let requests = LockIsolated<[NavigationRequest]>([])
+    var state = loaded()
+    let store = store(state) { $0.navigator.open = { request in requests.withValue { $0.append(request) } } }
+    await store.send(.openTapped)
+    #expect(requests.value.isEmpty)
+    let id = MonitorRowID.container(machine: "default", id: "bbb")
+    await store.send(.rowSelected(id)) { $0.selection = id }
+    await store.send(.openTapped)
+    await store.finish()
+    #expect(requests.value == [NavigationRequest(page: .containers, selection: "bbb", machine: "default")])
+    state = store.state
+    await store.send(.rowSelected(MonitorRowID.machine("work"))) { $0.selection = MonitorRowID.machine("work") }
+    await store.send(.openTapped)
+    await store.finish()
+    #expect(requests.value.last == NavigationRequest(page: .machines, selection: "work"))
+}
+
+@MainActor
+@Test func CASE_MONITOR_9_pauseResume() async {
+    let store = store(loaded()) { $0.machinesClient.list = { [running, stopped] } }
+    await store.send(.pauseToggled) { $0.paused = true }
+    await store.send(.usageSampled(machine: "default", VMUsage(cpuPercent: 99)))
+    #expect(store.state.machines[0].figures?.cpu == 30)
+    #expect(store.state.samples == 0)
+    await store.send(.pauseToggled) { $0.paused = false }
+    await store.receive(\.machinesLoaded)
+    await store.send(.usageSampled(machine: "default", VMUsage(cpuPercent: 99)))
+    #expect(store.state.machines[0].figures?.cpu == 99)
+    await store.send(.onDisappear)
+}
+
+@MainActor
+@Test func CASE_MONITOR_10_emptyStates() async {
+    let store = store(MonitorFeature.State()) { $0.machinesClient.list = { [] } }
     await store.send(.onAppear)
+    await store.receive(\.machinesLoaded) { $0.phase = .loaded }
+    #expect(store.state.machines.isEmpty)
+    await store.send(.machinesLoaded([running.with(status: .stopped), stopped]))
+    #expect(store.state.runningCount == 0)
+    #expect(store.state.rows.count == 2)
+    #expect(store.state.totals.machines == 0)
+}
+
+@MainActor
+@Test func CASE_MONITOR_11_errorRetry() async {
+    let fail = LockIsolated(true)
+    let store = store { $0.machinesClient.list = { if fail.value { throw DeskError(.commandFailed, "No answer") } else { [running] } } }
+    await store.send(.onAppear) { $0.phase = .loading }
+    await store.receive(\.loadFailed) { $0.phase = .failed(DeskError(.commandFailed, "No answer")) }
+    fail.setValue(false)
+    await store.send(.retryTapped) { $0.phase = .loading }
+    await store.receive(\.machinesLoaded) { $0.phase = .loaded }
+    #expect(store.state.machines.count == 1)
+    await store.send(.onDisappear)
+}
+
+@MainActor
+@Test func CASE_MONITOR_12_longNamesManyRows() async {
+    var state = loaded([])
+    let long = String(repeating: "very-long-name-", count: 12)
+    state.machines[0].containers = (1...200).map { MonitorContainerRow(id: "id\($0)", name: $0 == 7 ? long : "service-\($0)", figures: MonitorFigures(cpu: Double($0 % 13))) }
+    let store = store(state)
+    #expect(store.state.rows.first { $0.id == "default" }!.containers.count == 200)
+    // Names sort the way a person counts: 2 before 10.
+    await store.send(.headerTapped(.name)) { $0.sort = MonitorSort(column: .name, ascending: true) }
+    let names = store.state.rows.first { $0.id == "default" }!.containers.map(\.name)
+    #expect(names.firstIndex(of: "service-2")! < names.firstIndex(of: "service-10")!)
+    #expect(names.contains(long))
+    #expect(store.state.totals.containers == 200)
+    // A selected row that goes away clears the selection.
+    await store.send(.rowSelected(MonitorRowID.container(machine: "default", id: "id7")))
+    await store.send(.statsSampled(machine: "default", []))
+    #expect(store.state.selection == nil)
+}
+
+@Test func CASE_MONITOR_13_menuCommands() {
+    let commands = MonitorCommands.commands
+    #expect(Set(commands.map(\.id)).count == commands.count)
+    #expect(commands.map(\.id) == ["monitor.pause", "monitor.refresh", "monitor.open"])
+    #expect(commands.allSatisfy { $0.key != nil && $0.modifiers == ["command", "option"] })
+    #expect(MonitorSurfaces.surfaces.allSatisfy { $0.id.hasPrefix("monitor.") })
 }
