@@ -48,7 +48,7 @@ public enum ContainersSurfaces {
             select(ContainersSamples.busy[0], &state)
             state.detail?.tab = .logs
         },
-    ]
+    ] + StatsSurfaces.surfaces + FilesSurfaces.surfaces
 
     static func select(_ container: Container, _ state: inout ContainersFeature.State) {
         state.selection = .container(container.id)

@@ -1,6 +1,7 @@
 import CastleDesign
 import ComposableArchitecture
 import DeskKit
+import DeskTerminal
 import SwiftUI
 
 /// The detail column: a head (name and state), the tab bar and the chosen tab.
@@ -61,9 +62,27 @@ struct DetailView: View {
         case .logs:
             if let child = store.scope(state: \.logs, action: \.logs) { LogsView(store: child) }
         case .terminal:
-            if let child = store.scope(state: \.terminal, action: \.terminal) { TerminalView(store: child) }
+            // DeskTerminal's pane with a view-owned model (the shell is /bin/sh).
+            if let terminal = store.terminal { ContainerTerminalPane(machine: terminal.machine, containerID: terminal.containerID, title: container?.name ?? terminal.containerID) }
         case .files:
             if let child = store.scope(state: \.files, action: \.files) { FilesView(store: child) }
         }
+    }
+}
+
+/// The Terminal tab's pane: a shell in the container through `ExecClient.container`.
+private struct ContainerTerminalPane: View {
+    @Environment(\.terminalExec) private var exec
+    let machine: String
+    let containerID: String
+    let title: String
+
+    var body: some View {
+        let exec = exec, machine = machine, containerID = containerID
+        VStack(spacing: 0) {
+            OwnedTerminalPane(title: title) { size in try await exec.container(machine, containerID, ["/bin/sh"], size) }
+                .id("\(machine)/\(containerID)")
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("terminal-root")
     }
 }

@@ -60,7 +60,7 @@ let package = Package(
     + [
         .executableTarget(name: "ColimaDesk", dependencies: ["DeskKit", "DeskFakes", "DeskBackend", "DeskTerminal", "CastleDesign", tca] + features),
         .executableTarget(name: "DeskCLIMain", dependencies: ["DeskCLI"]),
-        .executableTarget(name: "CastleUIRender", dependencies: ["DeskKit", "DeskFakes", "CastleDesign", tca] + features),
+        .executableTarget(name: "CastleUIRender", dependencies: ["DeskKit", "DeskFakes", "DeskTerminal", "CastleDesign", tca] + features),
         .executableTarget(name: "FakeColimaMain"),
         .executableTarget(name: "FakeDockerdMain", dependencies: ["FakeDockerEngine"]),
         .executableTarget(name: "FakeKubectlMain"),

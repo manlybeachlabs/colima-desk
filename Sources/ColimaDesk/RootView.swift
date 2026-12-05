@@ -2,6 +2,7 @@ import AppKit
 import CastleDesign
 import ComposableArchitecture
 import DeskKit
+import DeskTerminal
 import FeatureCommands
 import FeatureContainers
 import FeatureFirstRun
@@ -112,11 +113,13 @@ struct ColimaDeskApp: App {
     var body: some Scene {
         Window("Colima Desk", id: "main") {
             RootView(store: store, options: ColimaDeskApp.options)
+                .environment(\.terminalExec, ColimaDeskApp.clients.exec)
         }
         .defaultSize(width: 1280, height: 800)
         .commands {
             ShellMenuCommands(store: store.scope(state: \.shell, action: \.shell))
             RootMenuCommands(store: store)
+            TerminalMenuCommands()
         }
         MenuBarExtra(isInserted: Binding(get: { store.appSettings?.showMenuBarIcon ?? true }, set: { _ in })) {
             MenuBarContent(store: store.scope(state: \.menuBar, action: \.menuBar))

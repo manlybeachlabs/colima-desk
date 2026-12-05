@@ -17,7 +17,11 @@ steps:
   - expect: machines-detail-name
   - expect: machines-info-state
   - expect: machines-copy-socket
-  - press: machines-tabs
+  - press: machines-tab-terminal
+  - expect: machines-terminal
+  - expect: terminal-font-bigger
+  - press: machines-tab-info
+  - expect: machines-info-state
   - press: machines-delete
   - expect: machines-delete-dialog
   - press: machines-delete-dialog-cancel
