@@ -43,7 +43,7 @@ public struct TerminalPaneView: View {
 
     private var toolbar: some View {
         HStack(spacing: CastleSpace.s) {
-            Text(model.title).font(.castle(.small, .medium)).foregroundStyle(p.text2).lineLimit(1).truncationMode(.middle)
+            Text(model.title).font(.castle(.caption, .medium)).foregroundStyle(p.text2).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: CastleSpace.m)
             Button { model.smallerText() } label: { Image(systemName: "textformat.size.smaller") }
                 .disabled(!model.settings.canShrink).help("Smaller text").accessibilityLabel("Smaller text").accessibilityIdentifier("terminal-font-smaller")
@@ -70,7 +70,7 @@ public struct TerminalPaneView: View {
             HStack(spacing: CastleSpace.s) {
                 Image(systemName: failed ? "exclamationmark.triangle.fill" : "info.circle")
                     .foregroundStyle(failed ? p.orange : p.text2).accessibilityHidden(true)
-                Text(text).font(.castle(.small)).foregroundStyle(failed ? p.orangeInk : p.text2).lineLimit(2)
+                Text(text).font(.castle(.caption)).foregroundStyle(failed ? p.orangeInk : p.text2).lineLimit(2)
                 Spacer(minLength: CastleSpace.m)
                 if model.state.canReconnect {
                     Button("Reconnect") { model.reconnect() }
