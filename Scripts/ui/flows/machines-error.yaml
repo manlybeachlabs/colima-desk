@@ -1,0 +1,14 @@
+# Machines when every colima command fails (error): the page shows the error with Retry and details, and New still opens.
+name: machines-error
+scenario: error
+live_scenario: error
+steps:
+  - press: sidebar-machines
+  - expect: page-machines
+  - expect: machines-error
+  - expect: machines-error-action
+  - expect: machines-error-details
+  - press: machines-error-action
+  - expect: machines-error
+  - press: machines-refresh
+  - expect: machines-error

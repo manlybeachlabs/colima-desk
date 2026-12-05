@@ -1,0 +1,21 @@
+# Machines when every machine is stopped: no socket to copy, start brings the machine up, stop again.
+name: machines-all-stopped
+scenario: all-stopped
+live_scenario: all-stopped
+steps:
+  - press: sidebar-machines
+  - expect: page-machines
+  - expect: machines-row-default
+  - expect: machines-row-work
+  - press: machines-row-default
+  - expect_value: {id: machines-info-state, value: Stopped}
+  - expect_value: {id: machines-info-socket, value: Not available}
+  - expect: machines-start
+  - expect_absent: machines-copy-socket
+  - press: machines-start
+  - expect: machines-stop
+  - expect: machines-copy-socket
+  - expect_value: {id: machines-info-state, value: Running}
+  - press: machines-stop
+  - expect: machines-start
+  - expect_absent: machines-copy-socket

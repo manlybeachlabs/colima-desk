@@ -1,0 +1,17 @@
+# Machines with no machine at all (empty): the empty state, then create the first machine from the sheet.
+name: machines-empty
+scenario: empty
+live_scenario: empty
+steps:
+  - press: sidebar-machines
+  - expect: page-machines
+  - expect: machines-empty
+  - press: machines-new
+  - expect: machines-sheet
+  - set: {id: machines-sheet-name-field, value: default}
+  - press: machines-sheet-save
+  - expect_absent: machines-sheet
+  - expect: machines-row-default
+  - expect_absent: machines-empty
+  - press: machines-row-default
+  - expect: machines-info-state
