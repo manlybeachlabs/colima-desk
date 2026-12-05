@@ -1,0 +1,18 @@
+# Images page: open it, search, sort, open the prune and pull sheets and close them again.
+name: images
+scenario: busy-20
+steps:
+  - press: sidebar-images
+  - expect: page-images
+  - expect: images-search
+  - set: {images-search: "postgres"}
+  - set: {images-search: ""}
+  - press: images-sort-size
+  - press: images-prune
+  - expect: images-prune-confirm
+  - press: images-prune-confirm-cancel
+  - press: images-pull
+  - expect: images-pull-sheet
+  - set: {images-pull-reference: "alpine:3.20"}
+  - press: images-pull-close
+  - expect_absent: images-pull-sheet
