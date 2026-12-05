@@ -1,0 +1,76 @@
+import CastleDesign
+import DeskKit
+import Foundation
+
+/// The words and shapes of one machine row, as plain values (so tests read them without a view).
+public struct MachineRowFacts: Equatable, Sendable {
+    public var name: String
+    public var word: String
+    public var shape: StatusShape
+    /// The line under the name: runtime, architecture, CPU, memory, disk; while busy the latest progress line; on an error the error.
+    public var line: String
+    public var warns: Bool
+    public var fraction: Double?
+    public var isBusy: Bool
+    public var kubernetes: Bool
+    public var dockerContext: Bool
+
+    public init(_ machine: Machine, operation: DeskOperation?, dockerContext: Bool, error: String? = nil) {
+        name = machine.name
+        let working = machine.status.isBusy || (operation.map { !$0.state.isFinished } ?? false)
+        isBusy = working
+        kubernetes = machine.kubernetes
+        self.dockerContext = dockerContext
+        switch machine.status {
+        case .running: (word, shape) = ("Running", .dot)
+        case .stopped: (word, shape) = ("Stopped", .ring)
+        case .starting: (word, shape) = ("Starting…", .arc)
+        case .stopping: (word, shape) = ("Stopping…", .arc)
+        case .error: (word, shape) = ("Error", .triangle)
+        }
+        if working, !machine.status.isBusy { (word, shape) = (operation?.kind == .delete ? "Deleting…" : "Working…", .arc) }
+        fraction = working ? operation?.fraction : nil
+        let facts = Self.facts(machine)
+        if let error {
+            line = error
+            warns = true
+        } else if working, let last = operation?.progress.last {
+            line = Self.cleanProgress(last)
+            warns = false
+        } else if machine.status == .error {
+            line = "Colima reports a problem with this machine"
+            warns = true
+        } else {
+            line = facts
+            warns = false
+        }
+    }
+
+    /// "Docker · aarch64 · 2 CPU · 4 GB · 100 GB"
+    public static func facts(_ machine: Machine) -> String {
+        [machine.runtime.rawValue.capitalized, machine.arch, "\(machine.cpus) CPU", PlainSize.memory(machine.memoryBytes), PlainSize.disk(machine.diskBytes)].joined(separator: " · ")
+    }
+
+    /// Drops Colima's `INFO[0000] ` prefix from a progress line.
+    public static func cleanProgress(_ line: String) -> String {
+        guard let close = line.firstIndex(of: "]"), line.hasPrefix("INFO") || line.hasPrefix("WARN") || line.hasPrefix("ERRO") else { return line }
+        return String(line[line.index(after: close)...]).trimmingCharacters(in: .whitespaces)
+    }
+}
+
+extension MachinesFeature.State {
+    public func rowFacts(_ machine: Machine) -> MachineRowFacts {
+        MachineRowFacts(machine, operation: operations[machine.name], dockerContext: dockerContextMachine == machine.name, error: rowErrors[machine.name])
+    }
+
+    public var subtitle: String {
+        switch load {
+        case .loading: return "Loading"
+        case .notInstalled: return "Colima is not installed"
+        case .failed: return "Cannot read the machines"
+        case .loaded:
+            if machines.isEmpty { return "No machines" }
+            return "\(machines.count) \(machines.count == 1 ? "machine" : "machines") · \(runningCount) running"
+        }
+    }
+}

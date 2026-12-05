@@ -1,0 +1,112 @@
+# Spec: Machines page (MCH-T1)
+
+The Machines page lists the Colima machines (profiles) and shows one of them in detail (Info, Terminal). It runs on the fake world through the DeskKit clients. Ids `machines-S01` to `S19`. Accessibility ids are `machines-<control>`.
+
+```gherkin
+Feature: Machines page
+
+  Scenario: machines-S01 The page shows that it is loading
+    Given the machine list has been asked for and has not answered
+    Then the page shows "Loading machines" with a progress line
+    And no machine row is shown
+
+  Scenario: machines-S02 Each machine row shows its facts
+    Given Colima has the machines "default" (running) and "work" (stopped)
+    When the page shows the list
+    Then every row shows the name, the state word, the runtime, the architecture, the CPU count, the memory and the disk size
+    And a machine with Kubernetes on carries a "Kubernetes" badge
+    And the machine whose Docker context is in use carries a "Docker context" marker
+
+  Scenario: machines-S03 No machine yet
+    Given Colima has no machine
+    Then the page says "No machines yet" and offers "New Machine"
+
+  Scenario: machines-S04 Colima is not installed
+    Given Colima is not installed
+    Then the page shows the install command with a copy button and "Check Again"
+
+  Scenario: machines-S05 The list cannot be read
+    Given Colima fails with "The fake world fails every call"
+    Then the page shows the problem in words with "Try Again" and Details
+    When the person presses "Try Again"
+    Then the list is asked for again
+
+  Scenario: machines-S06 Selecting a machine shows its detail
+    Given the list shows two machines
+    When the person selects "work"
+    Then the detail shows "work" with the Info tab open
+    And the shared selected machine is "work"
+
+  Scenario: machines-S07 Starting a machine shows progress
+    Given "work" is stopped
+    When the person presses Start on "work"
+    Then the row shows "Starting" with the latest Colima progress line and a progress bar
+    And when the operation finishes the row shows "Running"
+
+  Scenario: machines-S08 Stopping a machine
+    Given "default" is running
+    When the person presses Stop on "default"
+    Then the row shows "Stopping" and then "Stopped"
+
+  Scenario: machines-S09 Restarting a machine
+    Given "default" is running
+    When the person presses Restart on "default"
+    Then the row goes through "Stopping" and "Starting" and ends "Running"
+
+  Scenario: machines-S10 Delete asks first and keeps the data by default
+    Given "work" is stopped
+    When the person presses Delete on "work"
+    Then a dialog asks "Delete work?" with the box "Also delete its data" off
+    When the person confirms
+    Then "work" is deleted and its data is kept
+    And the row is gone
+
+  Scenario: machines-S11 Delete can also delete the data
+    When the person presses Delete, ticks "Also delete its data" and confirms
+    Then the machine is deleted with its data
+
+  Scenario: machines-S12 Cancelling the delete changes nothing
+    When the person presses Delete and then Cancel (or Escape)
+    Then the dialog closes and the machine is still listed
+
+  Scenario: machines-S13 A failed action says why
+    Given Colima fails to stop "default"
+    When the person presses Stop on "default"
+    Then the row shows the error in orange under the name
+    And the toast says what went wrong
+
+  Scenario: machines-S14 Info shows every configuration value
+    Given "default" is selected and running
+    Then Info lists CPUs, memory, disk, root disk, VM type, runtime, architecture, Kubernetes and its version, mounts, mount type, network address, DNS, environment, hostname, SSH agent, port forwarder
+    And the Docker socket and the address each have a copy button
+    And live use (CPU, memory, disk, uptime) shows while it runs
+
+  Scenario: machines-S15 Terminal opens a shell in a running machine
+    Given "default" is selected and running
+    When the person opens the Terminal tab
+    Then a shell session opens through `colima ssh` and its banner shows
+
+  Scenario: machines-S16 Terminal takes input and shows when it ends
+    Given a terminal session is open
+    When the person types a line and presses Return
+    Then the line is sent to the session and the answer shows
+    When the session ends
+    Then the terminal says "Session ended" with Reconnect
+
+  Scenario: machines-S17 Terminal of a stopped machine
+    Given "work" is selected and stopped
+    When the person opens the Terminal tab
+    Then it says the machine is not running and offers Start
+
+  Scenario: machines-S18 New Machine and Edit open the sheet
+    When the person presses "New Machine" (or Command-N)
+    Then the new machine sheet is asked for
+    When the person presses Edit on a machine
+    Then the sheet is asked for with that machine
+
+  Scenario: machines-S19 Long names, many rows and jumps
+    Given 40 machines, one with a 60 character name
+    Then the list scrolls and the long name is cut in the middle
+    When the person presses "Show Containers" on a running machine
+    Then the Containers page is opened for that machine through the navigator
+```
