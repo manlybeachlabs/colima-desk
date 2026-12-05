@@ -26,7 +26,7 @@ public enum StatsSurfaces {
 
     @MainActor
     static func surface(_ id: String, scenario: Scenario = .busy20, width: Double = 900, height: Double = 640, _ initial: @escaping @MainActor @Sendable () -> StatsFeature.State) -> SnapshotSurface {
-        SnapshotSurface(id: "containers-stats.\(id)", scenario: scenario, width: width, height: height) {
+        SnapshotSurface(id: "containers.stats-\(id)", scenario: scenario, width: width, height: height) {
             AnyView(PaletteRoot { StatsView(store: Store(initialState: initial()) { StatsFeature() }) })
         }
     }

@@ -3,6 +3,7 @@
 Test names start with the case id. Reducer tests use `TestStore`; surfaces are snapshots (`swift run CastleUIRender --surface <id>`).
 
 Folders: none (FeatureContainersTests is already covered by docs/test-cases-containers-list.md; these cases use the spec ids)
+
 | Id | Title | Priority | Test name |
 |---|---|---|---|
 | containers-stats-files-S40 | Loading until the first sample | P0 | `StatsFeatureTests.S40_loadingUntilFirstSample` |
