@@ -34,7 +34,7 @@ Feature: Volumes
 
   Scenario: volumes-networks-engine-S07 Prune volumes
     When I prune volumes
-    Then unused volumes are removed and I see their names and the bytes given back
+    Then every volume no container uses is removed, named ones too (the engine is asked with filter all=true), and I see their names and the bytes given back
 
 Feature: Networks
   Scenario: volumes-networks-engine-S08 List networks
@@ -85,4 +85,34 @@ Feature: Command line
   Scenario: volumes-networks-engine-S19 Names with odd characters
     When a volume or network name has spaces or "+"
     Then it is escaped in the engine path and works
+
+  Scenario: volumes-networks-engine-S20 A volume in use says who uses it
+    Given a container uses the volume
+    When I remove it without force
+    Then I see "Volume X is in use by <container names>" and the hint to stop those containers or use force
+
+  Scenario: volumes-networks-engine-S21 A missing volume says so
+    When I remove a volume that does not exist
+    Then I see "Volume X not found" and the hint to list volumes
+
+  Scenario: volumes-networks-engine-S22 A missing network says so
+    When I inspect a network that does not exist
+    Then I see "Network X not found" and the hint to list networks
+
+  Scenario: volumes-networks-engine-S23 A built-in network is refused without asking the engine
+    When I remove bridge, host or none
+    Then I see that it comes with Docker and no request is sent
+
+  Scenario: volumes-networks-engine-S24 Prune commands ask first
+    When I run "cdesk volumes prune" or "cdesk networks prune"
+    Then I am asked [y/N] before anything is removed, "--force" or "--yes" skips the question, and with "--json" "--force" is required
+
+  Scenario: volumes-networks-engine-S25 The default machine is the first running one
+    Given no "--machine" option
+    When I run a volumes, networks or images command
+    Then it works on the first running machine, and with none running I see that no machine is running
+
+  Scenario: volumes-networks-engine-S26 Networks prune from the command line
+    When I run "cdesk networks prune --force"
+    Then unused networks are removed and I see their names
 ```

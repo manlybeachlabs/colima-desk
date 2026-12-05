@@ -41,8 +41,24 @@ import Testing
         #expect(builtIn?.code == .invalidInput)
     }
 
-    @Test func S07_S14_prunesRun() async throws {
-        _ = try await DockerVolumes(engine: engine).pruneVolumes()
-        _ = try await DockerNetworks(engine: engine).pruneNetworks()
+    // b-rev-3-01: a named unused volume is removed by prune.
+    @Test func S07_pruneRemovesNamedUnusedVolume() async throws {
+        let volumes = DockerVolumes(engine: engine)
+        let name = "volnet-prune-\(UInt32.random(in: 0..<1_000_000))"
+        _ = try await volumes.createVolume(name)
+        let result = try await volumes.pruneVolumes()
+        #expect(result.deleted.contains(name))
+        #expect(!(try await volumes.volumes().contains { $0.name == name }))
+        #expect(try await volumes.volumes().contains { $0.name == "shop_db-data" }) // used by a container: stays
+    }
+
+    @Test func S14_pruneRemovesUnusedNetwork() async throws {
+        let networks = DockerNetworks(engine: engine)
+        let name = "volnet-prune-\(UInt32.random(in: 0..<1_000_000))"
+        _ = try await networks.createNetwork(name, driver: "bridge")
+        let result = try await networks.pruneNetworks()
+        #expect(result.deleted.contains(name))
+        #expect(!(try await networks.networks().contains { $0.name == name }))
+        #expect(try await networks.networks().contains { $0.name == "shop_default" })
     }
 }

@@ -40,13 +40,30 @@ public struct DockerVolumes: Sendable {
     }
 
     public func removeVolume(_ name: String, force: Bool) async throws {
-        _ = try await engine.send("DELETE", "/volumes/\(DockerEngine.escape(name))\(force ? "?force=true" : "")", allowed: [204])
+        do {
+            _ = try await engine.send("DELETE", "/volumes/\(DockerEngine.escape(name))\(force ? "?force=true" : "")", allowed: [204])
+        } catch let error as DeskError where error.code == .inUse {
+            throw DeskError(.inUse, "Volume \(name) is in use by \(await usersOf(name))", recovery: "Stop and remove those containers, or remove with --force")
+        } catch let error as DeskError where error.code == .volumeNotFound {
+            throw DeskError(.volumeNotFound, "Volume \(name) not found", recovery: "Run cdesk volumes ls to see the volumes")
+        }
     }
 
     public func pruneVolumes() async throws -> PruneResult {
-        let response = try await engine.send("POST", "/volumes/prune", allowed: [200])
+        // Since API 1.42 the engine prunes only anonymous volumes unless `all` is set; "unused volumes" means named ones too.
+        let response = try await engine.send("POST", "/volumes/prune?filters=%7B%22all%22%3A%5B%22true%22%5D%7D", allowed: [200])
         let result = try JSONDecoder().decode(PruneBody.self, from: Data(response.body))
         return PruneResult(deleted: result.volumesDeleted ?? [], reclaimedBytes: result.spaceReclaimed ?? 0)
+    }
+
+    /// Names of the containers that mount a volume (for the in-use message); falls back to "a container".
+    private func usersOf(_ volume: String) async -> String {
+        guard let all = try? await fetch([ContainerMounts].self, "/containers/json?all=true") else { return "a container" }
+        var names: [String] = []
+        for container in all where (container.mounts ?? []).contains(where: { $0.type == "volume" && $0.name == volume }) {
+            names.append(container.names?.first.map { $0.hasPrefix("/") ? String($0.dropFirst()) : $0 } ?? String((container.id ?? "").prefix(12)))
+        }
+        return names.isEmpty ? "a container" : names.sorted().joined(separator: ", ")
     }
 
     /// GET and decode with the explicit keys of the payload structs (the engine's shared decoder renames keys).

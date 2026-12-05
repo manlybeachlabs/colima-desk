@@ -321,6 +321,10 @@ public final class FakeWorld: @unchecked Sendable {
                 return .fail(409, "conflict: unable to delete \(img.id.dropFirst(7).prefix(12)) (cannot be forced) - image is being used by \(user.state == "running" ? "running" : "stopped") container \(user.id.prefix(12))")
             }
             var out: [[String: String]] = []
+            // Like dockerd: a delete by id of an image with several tags needs force.
+            if !force, img.tags.count > 1, !img.tags.contains(ref), !img.tags.contains(ref.contains(":") ? ref : ref + ":latest") {
+                return .fail(409, "conflict: unable to delete \(img.id.dropFirst(7).prefix(12)) (must be forced) - image is referenced in multiple repositories")
+            }
             let byTag = !ref.hasPrefix("sha256:") && img.tags.count > 1 && img.tags.contains(ref.contains(":") ? ref : ref + ":latest")
             if byTag {
                 let tag = ref.contains(":") ? ref : ref + ":latest"

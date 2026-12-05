@@ -13,13 +13,22 @@ steps:
   - run: [--json, volumes, rm, shop_db-data]
     expect_exit: 1
     expect_json: {"ok": false, "error.code": in-use}
+    expect_stdout_contains: ["Volume shop_db-data is in use by shop-db-1"]
   - run: [--json, volumes, rm, flow-data]
     expect_json: {"ok": true, "data.name": flow-data}
   - run: [--json, volumes, rm, flow-data]
     expect_exit: 1
     expect_json: {"ok": false, "error.code": volume-not-found}
-  - run: [--json, volumes, prune]
+  - run: [--json, volumes, create, flow-named-unused]
     expect_json: {"ok": true}
+  - run: [--json, volumes, prune]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": invalid-input}
+  - run: [--json, volumes, prune, --force]
+    expect_json: {"ok": true}
+    expect_stdout_contains: [flow-named-unused]
+  - run: [volumes, ls]
+    expect_stdout_contains: [shop_db-data]
   - run: [--json, networks, ls]
     expect_json: {"ok": true}
     expect_stdout_contains: [bridge, host, none, shop_default]
@@ -34,9 +43,17 @@ steps:
     expect_json: {"ok": false, "error.code": in-use}
   - run: [--json, networks, rm, bridge]
     expect_exit: 1
-    expect_json: {"ok": false}
+    expect_json: {"ok": false, "error.code": invalid-input}
   - run: [--json, networks, rm, flow-net]
     expect_json: {"ok": true, "data.name": flow-net}
   - run: [--json, networks, inspect, flow-net]
     expect_exit: 1
     expect_json: {"ok": false, "error.code": network-not-found}
+  - run: [--json, networks, create, flow-unused-net]
+    expect_json: {"ok": true}
+  - run: [--json, networks, prune]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": invalid-input}
+  - run: [--json, networks, prune, --force]
+    expect_json: {"ok": true}
+    expect_stdout_contains: [flow-unused-net]

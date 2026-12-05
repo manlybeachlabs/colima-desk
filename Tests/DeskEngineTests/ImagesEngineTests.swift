@@ -272,4 +272,32 @@ final class LockedFlag: @unchecked Sendable {
     private var flag = false
     func set() { lock.withLock { flag = true } }
     var value: Bool { lock.withLock { flag } }
+
+    // b-rev-3-04, 14: a refused pull keeps the registry text; a private image says sign-in is not supported.
+    @Test func images_engine_S20_pullRefusedBeforeStream() async throws {
+        let http = ScriptedHTTP()
+        http.on("POST /images/create", 404, body: #"{"message":"pull access denied for owner/x, repository does not exist or may require 'docker login'"}"#)
+        let error = await #expect(throws: DeskError.self) { _ = try await collect(imagesEngine(http).pull("owner/x:1")) }
+        #expect(error?.message.contains("pull access denied") == true)
+        #expect(error?.recovery?.contains("List the images") == false)
+        #expect(error?.recovery?.contains("not support") == true)
+    }
+
+    // b-rev-3-03: a delete by id of an image with several tags is not "in use by a container".
+    @Test func images_engine_S21_removeMultiTag() async throws {
+        let http = ScriptedHTTP()
+        http.on("DELETE /images/", 409, body: #"{"message":"conflict: unable to delete 3f2a1b (must be forced) - image is referenced in multiple repositories"}"#)
+        let error = await #expect(throws: DeskError.self) { try await imagesEngine(http).remove("3f2a1b", force: false) }
+        #expect(error?.code == .inUse)
+        #expect(error?.message.contains("is in use by a container") == false)
+        #expect(error?.recovery?.contains("by tag") == true)
+    }
+
+    // b-rev-3-15: only linux platforms are listed.
+    @Test func images_engine_S22_tagsLinuxOnly() async throws {
+        let catalog = DockerHubCatalog(fetcher: ScriptedFetcher(body: ImagesGolden.data("hub-tags.json")))
+        let redis = try #require(ImageReference("redis"))
+        let tags = try #require(try await catalog.tags(of: redis))
+        #expect(tags[0].platforms.allSatisfy { $0.os == "linux" } && tags[0].platforms.count == 2)
+    }
 }

@@ -11,22 +11,29 @@ public struct DockerNetworks: Sendable {
 
     public func networks() async throws -> [Network] {
         let list = try await fetch([Item].self, "/networks")
-        var result: [Network] = []
-        for item in list {
-            // The list leaves out the attached containers on some engines; the inspect answer always has them.
-            do {
-                result.append(try await inspect(item.id))
-            } catch let error as DeskError where error.code == .networkNotFound {
-                continue // removed between the list and the inspect
+        // The list leaves out the attached containers on some engines; the inspect answer always has them.
+        let result = try await withThrowingTaskGroup(of: Network?.self) { group in
+            for item in list {
+                group.addTask {
+                    do { return try await self.inspect(item.id) } catch let error as DeskError where error.code == .networkNotFound {
+                        return nil // removed between the list and the inspect
+                    }
+                }
             }
+            var found: [Network] = []
+            for try await network in group { if let network { found.append(network) } }
+            return found
         }
         return result.sorted { $0.name < $1.name }
     }
 
     /// One network by id, name or id prefix.
     public func inspect(_ idOrName: String) async throws -> Network {
-        let item = try await fetch(Item.self, "/networks/\(DockerEngine.escape(idOrName))")
-        return item.network
+        do {
+            return try await fetch(Item.self, "/networks/\(DockerEngine.escape(idOrName))").network
+        } catch let error as DeskError where error.code == .networkNotFound {
+            throw DeskError(.networkNotFound, "Network \(idOrName) not found", recovery: "Run cdesk networks ls to see the networks")
+        }
     }
 
     public func createNetwork(_ name: String, driver: String) async throws -> Network {
@@ -36,6 +43,9 @@ public struct DockerNetworks: Sendable {
     }
 
     public func removeNetwork(_ id: String) async throws {
+        if ["bridge", "host", "none"].contains(id) {
+            throw DeskError(.invalidInput, "\"\(id)\" comes with Docker and cannot be removed")
+        }
         let target = try await inspect(id)
         if target.isBuiltIn {
             throw DeskError(.invalidInput, "\"\(target.name)\" comes with Docker and cannot be removed")

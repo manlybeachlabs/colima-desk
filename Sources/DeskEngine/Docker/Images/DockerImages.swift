@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Miro Hudak (MIT), adapted from colima-desktop. See THIRD-PARTY-NOTICES.md.
 import DeskKit
 import Foundation
 
@@ -57,7 +58,7 @@ public struct DockerImages: Sendable {
                     guard response.status == 200 else {
                         var body = Data()
                         for try await chunk in response.body { body.append(chunk) }
-                        throw Self.apiError(response.status, body, subject: reference)
+                        throw Self.pullStatusError(response.status, body, reference: reference)
                     }
                     var decoder = PullMessageDecoder()
                     func deliver(_ messages: [PullMessage]) throws {
@@ -107,7 +108,7 @@ public struct DockerImages: Sendable {
 
     static func decode<T: Decodable>(_ type: T.Type, _ data: Data, _ decoder: JSONDecoder) throws -> T {
         do { return try decoder.decode(T.self, from: data) } catch {
-            throw DeskError(.dockerUnreachable, "The engine sent an answer this app cannot read")
+            throw DeskError.invalidResponse("\(T.self)")
         }
     }
 
@@ -122,16 +123,31 @@ public struct DockerImages: Sendable {
         case 404:
             return DeskError(.imageNotFound, "Image \(subject ?? "") not found".replacingOccurrences(of: "  ", with: " "), recovery: "List the images to see what exists")
         case 409:
+            if message.contains("referenced in multiple repositories") {
+                return DeskError(.inUse, "Image \(subject ?? "") has several tags: \(message)", recovery: "Delete it by tag, or delete with force")
+            }
             return DeskError(.inUse, "Image \(subject ?? "") is in use by a container", recovery: forced ? "Remove the container first" : "Remove the container, or delete with force")
         default:
             return DeskError(.commandFailed, message)
         }
     }
 
+    /// Colima Desk v0.1 does not send registry credentials (X-Registry-Auth): private images cannot be pulled from the app.
+    static let pullRecovery = "Check the name and the tag. Private registries need a sign-in, which Colima Desk does not support in v0.1"
+
+    /// A refused pull (HTTP error before the stream starts): keep the registry's text.
+    static func pullStatusError(_ status: Int, _ body: Data, reference: String) -> DeskError {
+        let message = (try? JSONDecoder().decode(APIMessage.self, from: body))?.message ?? "HTTP \(status)"
+        if status == 404 || status == 401 || status == 403 {
+            return DeskError(.imageNotFound, message, recovery: Self.pullRecovery)
+        }
+        return DeskError(.commandFailed, message)
+    }
+
     static func pullError(_ message: String, reference: String) -> DeskError {
         let lower = message.lowercased()
         if lower.contains("not found") || lower.contains("does not exist") || lower.contains("access denied") || lower.contains("manifest unknown") {
-            return DeskError(.imageNotFound, message, recovery: "Check the name and the tag, and sign in to the registry if it is private")
+            return DeskError(.imageNotFound, message, recovery: Self.pullRecovery)
         }
         return DeskError(.commandFailed, message)
     }

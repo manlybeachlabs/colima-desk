@@ -19,4 +19,11 @@ import Testing
         let code = Output.fail(DeskError(.inUse, "network is in use", recovery: "Stop the containers first"), global)
         #expect(code == .failure)
     }
+
+    // b-rev-3-08: networks prune exists and asks first.
+    @Test func S26_pruneCommand() throws {
+        let prune = try #require(try CDesk.parseAsRoot(["networks", "prune", "--force"]) as? NetworksCommand.Prune)
+        #expect(prune.confirmation.force)
+        #expect(try CDesk.parseAsRoot(["networks", "prune"]) is NetworksCommand.Prune)
+    }
 }

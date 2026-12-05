@@ -23,5 +23,12 @@ Folders: Tests/DeskEngineTests/Volumes*, Tests/DeskEngineTests/Networks*, Tests/
 | volumes-networks-engine-S17 | Networks table, inspect, create, rm | P0 | `NetworksCommandTests.S17_commands` |
 | volumes-networks-engine-S18 | Errors | P1 | `NetworksCommandTests.S18_errors` |
 | volumes-networks-engine-S19 | Names with odd characters | P1 | `VolumesEngineTests.S19_escaping` |
+| volumes-networks-engine-S20 | Volume in use names the containers | P1 | `VolumesEngineTests.S20_removeInUseNamesContainers` |
+| volumes-networks-engine-S21 | Missing volume has a hint | P1 | `VolumesEngineTests.S21_removeMissingHasHint` |
+| volumes-networks-engine-S22 | Missing network has a hint | P1 | `NetworksEngineTests.S22_notFoundHasHint` |
+| volumes-networks-engine-S23 | Built-in network refused before any request | P1 | `NetworksEngineTests.S23_builtInSendsNothing` |
+| volumes-networks-engine-S24 | Prune asks first (--force, --yes, --json) | P0 | `VolumesCommandTests.S24_pruneAsksFirst` |
+| volumes-networks-engine-S25 | Default machine is the first running | P0 | `VolumesCommandTests.S25_defaultIsFirstRunningMachine` |
+| volumes-networks-engine-S26 | networks prune command | P0 | `NetworksCommandTests.S26_pruneCommand` |
 
 Integration (fakes): `VolumesNetworksIntegrationTests`; CLI flow: `Scripts/e2e/flows/volumes-networks-engine.yaml`.

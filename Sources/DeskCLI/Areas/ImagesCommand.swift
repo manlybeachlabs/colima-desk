@@ -13,23 +13,17 @@ public struct ImagesCommand: AsyncParsableCommand {
 
     public init() {}
 
-    /// The machine every images command works on.
-    public struct MachineOption: ParsableArguments {
-        @Option(name: [.short, .customLong("machine")], help: "Machine name.")
-        public var machine = "default"
-        public init() {}
-    }
-
     static func client() -> ImagesClient { CLIRuntime.make().images }
 
     public struct List: AsyncParsableCommand {
         public static let configuration = CommandConfiguration(commandName: "ls", abstract: "List images with the containers that use them.")
         @OptionGroup var global: GlobalOptions
-        @OptionGroup var target: MachineOption
+        @OptionGroup var target: ResourceMachineOption
         public init() {}
         public func run() async throws {
             try await Output.run(global) {
-                let images = try await ImagesCommand.client().list(target.machine)
+                let machine = try await target.resolve()
+                let images = try await ImagesCommand.client().list(machine)
                 Output.print(images, global) {
                     Output.table(["ID", "TAGS", "SIZE", "USED BY", "CREATED"], images.map {
                         [$0.shortID, $0.tags.isEmpty ? "<dangling>" : $0.tags.joined(separator: ","), Format.bytes($0.sizeBytes), String($0.containers),
@@ -43,13 +37,14 @@ public struct ImagesCommand: AsyncParsableCommand {
     public struct Pull: AsyncParsableCommand {
         public static let configuration = CommandConfiguration(commandName: "pull", abstract: "Pull an image and show the progress per layer.")
         @OptionGroup var global: GlobalOptions
-        @OptionGroup var target: MachineOption
+        @OptionGroup var target: ResourceMachineOption
         @Argument(help: "Image name, e.g. nginx:latest.") var reference: String
         public init() {}
         public func run() async throws {
             try await Output.run(global) {
+                let machine = try await target.resolve()
                 var events: [PullProgress] = []
-                for try await progress in ImagesCommand.client().pull(target.machine, reference) {
+                for try await progress in ImagesCommand.client().pull(machine, reference) {
                     events.append(progress)
                     if !global.json { print(Format.pull(progress)) }
                 }
@@ -61,13 +56,14 @@ public struct ImagesCommand: AsyncParsableCommand {
     public struct Remove: AsyncParsableCommand {
         public static let configuration = CommandConfiguration(commandName: "rm", abstract: "Delete an image.")
         @OptionGroup var global: GlobalOptions
-        @OptionGroup var target: MachineOption
+        @OptionGroup var target: ResourceMachineOption
         @Flag(name: .shortAndLong, help: "Delete even when a container uses the image.") var force = false
         @Argument(help: "Image id or name.") var image: String
         public init() {}
         public func run() async throws {
             try await Output.run(global) {
-                try await ImagesCommand.client().remove(target.machine, image, force)
+                let machine = try await target.resolve()
+                try await ImagesCommand.client().remove(machine, image, force)
                 Output.print(Removed(image: image, force: force), global) { "Deleted \(image)" }
             }
         }
@@ -77,13 +73,21 @@ public struct ImagesCommand: AsyncParsableCommand {
     public struct Prune: AsyncParsableCommand {
         public static let configuration = CommandConfiguration(commandName: "prune", abstract: "Delete dangling images (--all: every unused image).")
         @OptionGroup var global: GlobalOptions
-        @OptionGroup var target: MachineOption
+        @OptionGroup var target: ResourceMachineOption
         @Flag(name: .shortAndLong, help: "Every unused image, not only dangling ones.") var all = false
+        @OptionGroup var confirmation: ConfirmOptions
         public init() {}
         public func run() async throws {
             try await Output.run(global) {
-                let result = try await ImagesCommand.client().prune(target.machine, all)
-                Output.print(result, global) { "Deleted \(result.deleted.count) items, freed \(Format.bytes(result.reclaimedBytes))" }
+                let machine = try await target.resolve()
+                try confirmation.confirm(all ? "Delete every image no container uses?" : "Delete dangling images?", json: global.json)
+                let result = try await ImagesCommand.client().prune(machine, all)
+                Output.print(result, global) {
+                    // `deleted` mixes untagged names and image ids: count the ids (sha256:...) as images.
+                    let images = result.deleted.filter { $0.hasPrefix("sha256:") }.count
+                    let untagged = result.deleted.count - images
+                    return "Deleted \(images) image(s)" + (untagged > 0 ? ", untagged \(untagged) name(s)" : "") + ", freed \(Format.bytes(result.reclaimedBytes))"
+                }
             }
         }
     }

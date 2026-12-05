@@ -101,4 +101,31 @@ Feature: Images engine
     Given the fake engine with the busy-20 scenario
     When the person runs "cdesk --json images ls", "pull", "rm", "prune"
     Then each prints one JSON result, and a missing image exits with a failure and an error object
+
+  Scenario: images-engine-S20 A refused pull keeps the registry's words
+    Given the engine refuses the pull with 404 before it starts (a missing or private repository)
+    When the person pulls
+    Then they see the engine's message, not "image not found", and the hint says private registries need a sign-in that v0.1 does not support
+    # Private images (b-rev-3-14): v0.1 sends no registry credentials (no X-Registry-Auth); signing in is not supported yet.
+
+  Scenario: images-engine-S21 Deleting by id an image with several tags
+    Given the image has several tags
+    When the person deletes it by id without force
+    Then they see that it has several tags, not that a container uses it, and the hint says delete by tag or with force
+
+  Scenario: images-engine-S22 Tags list linux platforms only
+    When the person asks for tags
+    Then windows and attestation entries are left out
+
+  Scenario: images-engine-S23 Image prune asks first
+    When the person runs "cdesk images prune"
+    Then they are asked [y/N] unless "--force" or "--yes" is given, and with "--json" "--force" is required
+
+  Scenario: images-engine-S24 Pull progress never goes back
+    When a pull has several layers
+    Then the operation's fraction sums the layers' downloaded bytes over their total and only grows
+
+  Scenario: images-engine-S25 A pull keeps one operation line per layer and status
+    When a layer sends thousands of progress events
+    Then the operation holds one line for each layer and status
 ```
