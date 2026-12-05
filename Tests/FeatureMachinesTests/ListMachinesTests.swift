@@ -210,4 +210,34 @@ struct MachinesListTests {
         await store.skipReceivedActions()
         await store.finish()
     }
+
+    /// Leaving the page ends the operations stream: an update after `.onDisappear` must not reload the list (exhaustive from there on).
+    @Test func CASE_MCH_22_S20_leavingStopsUpdates() async {
+        let (stream, continuation) = AsyncStream<[DeskOperation]>.makeStream()
+        let store = pageStore(state: MachinesFeature.State(load: .loaded, machines: MachinesSamples.mixed, selected: "default")) { $0.operationsClient.updates = { stream } }
+        await store.send(.onAppear)
+        await store.skipReceivedActions()
+        await store.send(.onDisappear)
+        await store.skipReceivedActions()
+        store.exhaustivity = .on
+        continuation.yield([DeskOperation(kind: .start, machine: "staging", progress: [], fraction: 0.1, state: .running)])
+        await store.finish(timeout: .milliseconds(300))
+    }
+
+    /// Up and Down move the selection (a person without a mouse reaches every machine); the ends stop.
+    @Test func CASE_MCH_23_S06_keyboardSelection() async {
+        let store = pageStore(state: MachinesFeature.State(load: .loaded, machines: MachinesSamples.mixed, selected: "default"))
+        await store.send(.moveSelection(1))
+        #expect(store.state.selectedMachine == "work")
+        await store.send(.moveSelection(1))
+        #expect(store.state.selectedMachine == "cluster")
+        await store.send(.moveSelection(-1))
+        await store.send(.moveSelection(-1))
+        await store.send(.moveSelection(-1))
+        #expect(store.state.selectedMachine == "default")
+        await store.send(.moveSelection(99))
+        #expect(store.state.selectedMachine == "legacy")
+        await store.skipReceivedActions()
+        await store.finish()
+    }
 }

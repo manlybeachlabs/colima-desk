@@ -68,7 +68,7 @@ public enum MachinesSamples {
 /// The snapshot surfaces of the Machines page (rendered by CastleUIRender), one per state.
 public enum MachinesSurfaces {
     @MainActor
-    private static func surface(_ id: String, scenario: Scenario = .busy20, width: Double = 1040, height: Double = 680, store: @escaping @MainActor @Sendable () -> StoreOf<MachinesFeature>) -> SnapshotSurface {
+    private static func surface(_ id: String, scenario: Scenario = .busy20, width: Double = 872, height: Double = 628, store: @escaping @MainActor @Sendable () -> StoreOf<MachinesFeature>) -> SnapshotSurface {
         SnapshotSurface(id: "machines.\(id)", scenario: scenario, width: width, height: height) {
             AnyView(PaletteRoot { MachinesView(store: store()) }.environment(\.isStaticRender, true))
         }

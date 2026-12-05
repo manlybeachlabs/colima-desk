@@ -43,23 +43,36 @@ struct MachineDetailView: View {
         .accessibilityElement(children: .contain).accessibilityIdentifier("machines-detail")
     }
 
+    /// The action row: with words when they fit the detail column (520 in the window), else icons only (each keeps its label for VoiceOver and help).
     private func actions(machine: Machine, running: Bool, busy: Bool) -> some View {
+        ViewThatFits(in: .horizontal) {
+            actionRow(machine: machine, running: running, busy: busy, compact: false)
+            actionRow(machine: machine, running: running, busy: busy, compact: true)
+        }
+    }
+
+    @ViewBuilder
+    private func label(_ title: String, _ symbol: String, compact: Bool) -> some View {
+        if compact { Image(systemName: symbol).font(.system(size: CastleScale.body, weight: .medium)).accessibilityLabel(title).help(title) } else { IconLabel(title, symbol: symbol) }
+    }
+
+    private func actionRow(machine: Machine, running: Bool, busy: Bool, compact: Bool) -> some View {
         HStack(spacing: CastleSpace.s) {
             if running {
-                Button { page.send(.lifecycle(.stop, machine.name)) } label: { IconLabel("Stop", symbol: "stop.fill") }
+                Button { page.send(.lifecycle(.stop, machine.name)) } label: { label("Stop", "stop.fill", compact: compact) }
                     .buttonStyle(.castle(.secondary)).disabled(busy).accessibilityIdentifier("machines-stop")
-                Button { page.send(.lifecycle(.restart, machine.name)) } label: { IconLabel("Restart", symbol: "arrow.clockwise") }
+                Button { page.send(.lifecycle(.restart, machine.name)) } label: { label("Restart", "arrow.clockwise", compact: compact) }
                     .buttonStyle(.castle(.secondary)).disabled(busy).accessibilityIdentifier("machines-restart")
             } else {
-                Button { page.send(.lifecycle(.start, machine.name)) } label: { IconLabel("Start", symbol: "play.fill") }
+                Button { page.send(.lifecycle(.start, machine.name)) } label: { label("Start", "play.fill", compact: compact) }
                     .buttonStyle(.castle(.primary)).disabled(busy).accessibilityIdentifier("machines-start")
             }
-            Button { page.send(.editTapped(machine.name)) } label: { IconLabel("Edit", symbol: "slider.horizontal.3") }
+            Button { page.send(.editTapped(machine.name)) } label: { label("Edit", "slider.horizontal.3", compact: compact) }
                 .buttonStyle(.castle(.secondary)).disabled(busy).accessibilityIdentifier("machines-edit")
-            Button { page.send(.showContainers(machine.name)) } label: { IconLabel("Containers", symbol: "shippingbox") }
+            Button { page.send(.showContainers(machine.name)) } label: { label("Containers", "shippingbox", compact: compact) }
                 .buttonStyle(.castle(.secondary)).disabled(!running).accessibilityIdentifier("machines-show-containers")
             Spacer(minLength: 0)
-            Button { page.send(.deleteTapped(machine.name)) } label: { IconLabel("Delete", symbol: "trash") }
+            Button { page.send(.deleteTapped(machine.name)) } label: { label("Delete", "trash", compact: compact) }
                 .buttonStyle(.castle(.destructive)).disabled(busy).accessibilityIdentifier("machines-delete")
         }
     }

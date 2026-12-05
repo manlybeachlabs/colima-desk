@@ -34,11 +34,8 @@ struct MachinesListView: View {
         let facts = store.state.rowFacts(machine)
         VStack(spacing: 0) {
             let selected = store.selectedMachine == machine.name
-            ListRow(machine.name, subtitle: facts.line, symbol: "server.rack", selected: false, warns: facts.warns,
+            ListRow(machine.name, subtitle: facts.line, symbol: "server.rack", selected: selected, warns: facts.warns,
                     trailing: { trailing(facts) }, action: { store.send(.select(machine.name)) })
-                .background(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).fill(selected ? p.accentSoft : .clear))
-                .overlay { if selected { RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).strokeBorder(p.accent, lineWidth: 1.5) } }
-                .accessibilityAddTraits(selected ? .isSelected : [])
             if facts.isBusy {
                 Group {
                     if let fraction = facts.fraction { Meter(fraction) } else { IndeterminateMeter() }
