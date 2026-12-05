@@ -63,7 +63,7 @@ public enum ContainersSamples {
 
     /// The inspect details of a sample container.
     public static func details(_ container: Container) -> ContainerDetails {
-        ContainerDetails(container: container, command: ["docker-entrypoint.sh", "postgres"], workingDir: "/", ipAddress: "172.18.0.4",
+        ContainerDetails(container: container, command: ["docker-entrypoint.sh", container.image.hasPrefix("mysql") ? "mysqld" : "postgres"], workingDir: "/", ipAddress: "172.18.0.4",
                          startedAt: now.addingTimeInterval(-7_200), restartPolicy: "unless-stopped")
     }
 }

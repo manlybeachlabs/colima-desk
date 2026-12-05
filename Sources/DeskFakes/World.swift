@@ -122,6 +122,23 @@ struct FakeMachine: Sendable {
 
 /// Fixed values that keep the fake world the same on every run (snapshots compare pictures).
 enum Fake {
+    /// The command a container of this image runs (what `docker inspect` shows): the server of the image, behind its entrypoint script.
+    static func command(image: String) -> [String] {
+        let name = image.split(separator: ":").first.map(String.init) ?? image
+        switch name.split(separator: "/").last.map(String.init) ?? name {
+        case "mysql": return ["docker-entrypoint.sh", "mysqld"]
+        case "postgres": return ["docker-entrypoint.sh", "postgres"]
+        case "redis": return ["docker-entrypoint.sh", "redis-server"]
+        case "nginx": return ["/docker-entrypoint.sh", "nginx", "-g", "daemon off;"]
+        default: return ["/docker-entrypoint.sh"]
+        }
+    }
+
+    /// A counter that only grows, with a smooth uneven rate: the integral of `base * (1 + depth * sin(t / period))`.
+    static func cumulative(_ t: Double, base: Double, depth: Double, period: Double) -> Double {
+        base * (t + depth * period * (cos(0) - cos(t / period)))
+    }
+
     /// 2026-12-01 09:00 UTC.
     static let epoch = Date(timeIntervalSince1970: 1_764_579_600)
 

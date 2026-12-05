@@ -11,13 +11,16 @@ public enum StatsSurfaces {
         let epoch = Date(timeIntervalSince1970: 1_800_000_000)
         var points: [StatsPoint] = []
         var totals: StatsTotals?
+        var read = 0.0, written = 0.0      // counters only grow: a smooth, uneven rate each second (never a plateau that drops to zero)
         for t in 0..<120 {
             let wave = sin(Double(t) / 9)
+            read += 40_000 * (1 + 0.7 * sin(Double(t) / 5 + 1)) + 9_000 * sin(Double(t) * 1.7)
+            written += 160_000 * (1 + 0.5 * sin(Double(t) / 7)) + 30_000 * sin(Double(t) * 2.3)
             let readings = (0..<members).map { m in
                 ContainerStats(containerID: "c\(m)", time: epoch.addingTimeInterval(Double(t)), cpuPercent: 18 + wave * 9 + Double(m),
                                memoryBytes: Int64(300 + t + m * 20) << 20, memoryLimitBytes: 2 << 30,
                                networkRxBytes: Int64(t * 40_000 + Int(30_000 * (1 + wave)) * t), networkTxBytes: Int64(t * 12_000),
-                               blockReadBytes: Int64(t * t * 800), blockWriteBytes: Int64(t * 60_000 + (t % 20) * 200_000))
+                               blockReadBytes: Int64(read) + Int64(m) * 1_000, blockWriteBytes: Int64(written) + Int64(m) * 1_000)
             }
             StatsMath.append(readings, to: &points, previous: &totals)
         }
