@@ -103,7 +103,10 @@ struct RootFeature {
             switch action {
             case .onAppear:
                 let settingsClient = settingsClient
+                // The listeners start here, not in the shell's view: the first-run screen and the menu bar's requests come before the shell shows.
                 return .merge(
+                    .send(.shell(.startListening)),
+                    .send(.menuBar(.startListening)),
                     .send(.menuBar(.onAppear)),
                     .run { send in await send(.settingsLoaded((try? await settingsClient.load()) ?? DeskSettings())) }
                 )
@@ -112,16 +115,21 @@ struct RootFeature {
                 state.appSettings = settings
                 let settingsClient = settingsClient
                 // Launch at login follows the saved switch (the system may have been changed behind the app's back).
-                return .run { _ in
-                    if let current = try? await settingsClient.launchAtLogin(), current != settings.launchAtLogin {
-                        try? await settingsClient.setLaunchAtLogin(settings.launchAtLogin)
+                return .merge(
+                    .send(.shell(.settingsApplied(defaultMachine: settings.defaultMachine, refreshSeconds: settings.refreshSeconds))),
+                    .run { _ in
+                        if let current = try? await settingsClient.launchAtLogin(), current != settings.launchAtLogin {
+                            try? await settingsClient.setLaunchAtLogin(settings.launchAtLogin)
+                        }
                     }
-                }
+                )
 
             case .settings:
                 // The Settings page saved a change: apply it app-wide.
-                if state.settings.load == .loaded, state.appSettings != state.settings.settings { state.appSettings = state.settings.settings }
-                return .none
+                guard state.settings.load == .loaded, state.appSettings != state.settings.settings else { return .none }
+                let settings = state.settings.settings
+                state.appSettings = settings
+                return .send(.shell(.settingsApplied(defaultMachine: settings.defaultMachine, refreshSeconds: settings.refreshSeconds)))
 
             case .firstRun(.finish):
                 state.appSettings?.firstRunDone = true
@@ -156,6 +164,11 @@ struct RootFeature {
                 state.windowCount = max(0, state.windowCount - 1)
                 return .send(.menuBar(.windowCountChanged(state.windowCount)))
 
+            case .menuBar(.quitTapped):
+                // The quit question shows in the main window: bring it forward (the menu bar item may be all the person sees).
+                if state.menuBar.quitQuestion { state.openWindowRequests += 1 }
+                return .none
+
             case .menuBar(.delegate(.openWindow)):
                 state.openWindowRequests += 1
                 return .none
@@ -183,11 +196,12 @@ struct RootFeature {
 
     /// The page part of a request is the shell's; the root hands the selection part to the page.
     private func navigated(_ request: NavigationRequest, _ state: inout State) -> Effect<Action> {
+        // Any request from another page (the menu bar's Settings…, first run's Create) steps the first-run screen aside for this session.
+        if state.showsFirstRun { state.firstRunDeferred = true }
         switch request.page {
         case .machines:
             if request.selection == FirstRunFeature.newMachineSelection {
-                // First run asked for the new-machine sheet: it lives on the Machines page, so first run steps aside for this session.
-                if state.showsFirstRun { state.firstRunDeferred = true }
+                // First run asked for the new-machine sheet: it lives on the Machines page.
                 return .send(.machines(.newMachineTapped))
             }
             // The selection forms of the Machines page: "new" (first run), "edit/<machine>" with an optional "?kubernetes=on" (the Kubernetes

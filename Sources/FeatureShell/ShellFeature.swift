@@ -33,6 +33,10 @@ public struct ShellFeature: Sendable {
         public var pickerPresented: Bool
         /// The last state seen of each backend operation (a change reloads the machines).
         var operationStates: [UUID: DeskOperation.State]
+        /// The saved Settings choice of the machine the app opens on (nil: `default`).
+        public var defaultMachine: String?
+        /// How often the machines are read again, in seconds (the saved Settings choice; 0: not at all).
+        public var refreshSeconds: Double
 
         public init(selection: SidebarItem = .containers, sidebarVisible: Bool = true, machines: [Machine] = [], load: MachinesLoad = .loading,
                     unhealthyContainers: Int = 0, podsNotRunning: Int = 0, toast: String? = nil, pickerPresented: Bool = false) {
@@ -45,6 +49,8 @@ public struct ShellFeature: Sendable {
             self.toast = toast
             self.pickerPresented = pickerPresented
             self.operationStates = [:]
+            self.defaultMachine = nil
+            self.refreshSeconds = 0
         }
 
         /// The page on show.
@@ -72,17 +78,26 @@ public struct ShellFeature: Sendable {
             }
         }
 
-        /// The machine the rules pick: the one chosen before while it exists, else `default`, else the first running one, else the first.
-        public static func pick(_ machines: [Machine], keeping current: String?) -> String? {
+        /// The machine the rules pick: the one chosen before while it exists, else the saved default machine while it exists, else `default`,
+        /// else the first running one, else the first.
+        public static func pick(_ machines: [Machine], keeping current: String?, defaultMachine: String? = nil) -> String? {
             if let current, machines.contains(where: { $0.name == current }) { return current }
+            if let defaultMachine, machines.contains(where: { $0.name == defaultMachine }) { return defaultMachine }
             if machines.contains(where: { $0.name == "default" }) { return "default" }
             return (machines.first { $0.status == .running } ?? machines.first)?.name
         }
     }
 
     public enum Action: Equatable, Sendable {
-        /// The window appeared: load the machines, listen to navigation requests and operations.
+        /// The shell's page appeared: load the machines.
         case onAppear
+        /// The app root starts this once, while the app runs (the first-run screen and the menu bar's requests need it too): listen to
+        /// navigation requests and operations.
+        case startListening
+        /// The Settings choices the shell applies (the root sends them once read and after each change).
+        case settingsApplied(defaultMachine: String?, refreshSeconds: Double)
+        /// The refresh timer fired: read the machines again.
+        case refreshTick
         case machinesLoaded(Result<[Machine], DeskError>)
         case badgesLoaded(unhealthyContainers: Int, podsNotRunning: Int)
         case sidebarSelected(SidebarItem)
@@ -106,7 +121,7 @@ public struct ShellFeature: Sendable {
         case toastExpired
     }
 
-    enum CancelID { case listeners, load, badges, toast }
+    enum CancelID { case listeners, load, badges, toast, refresh }
 
     /// How long a toast stays.
     public static let toastDuration: Duration = .seconds(3)
@@ -125,22 +140,37 @@ public struct ShellFeature: Sendable {
             switch action {
             case .onAppear:
                 state.load = .loading
+                return loadMachines()
+
+            case .startListening:
                 let navigator = navigator, operationsClient = operationsClient
-                return .merge(
-                    loadMachines(),
-                    .run { send in
-                        await withTaskGroup(of: Void.self) { group in
-                            group.addTask { for await request in navigator.requests() { await send(.navigated(request)) } }
-                            group.addTask { for await operations in operationsClient.updates() { await send(.operationsChanged(operations)) } }
-                        }
+                return .run { send in
+                    await withTaskGroup(of: Void.self) { group in
+                        group.addTask { for await request in navigator.requests() { await send(.navigated(request)) } }
+                        group.addTask { for await operations in operationsClient.updates() { await send(.operationsChanged(operations)) } }
                     }
-                    .cancellable(id: CancelID.listeners, cancelInFlight: true)
-                )
+                }
+                .cancellable(id: CancelID.listeners, cancelInFlight: true)
+
+            case let .settingsApplied(defaultMachine, refreshSeconds):
+                let intervalChanged = refreshSeconds != state.refreshSeconds
+                state.defaultMachine = defaultMachine
+                state.refreshSeconds = refreshSeconds
+                guard intervalChanged else { return .none }
+                guard refreshSeconds > 0 else { return .cancel(id: CancelID.refresh) }
+                let clock = clock
+                return .run { send in
+                    for await _ in clock.timer(interval: .seconds(refreshSeconds)) { await send(.refreshTick) }
+                }
+                .cancellable(id: CancelID.refresh, cancelInFlight: true)
+
+            case .refreshTick:
+                return loadMachines()
 
             case let .machinesLoaded(.success(machines)):
                 state.machines = machines
                 state.load = .loaded
-                let picked = State.pick(machines, keeping: state.selectedMachine)
+                let picked = State.pick(machines, keeping: state.selectedMachine, defaultMachine: state.defaultMachine)
                 if picked != state.selectedMachine { state.$selectedMachine.withLock { $0 = picked } }
                 return loadBadges(state)
 

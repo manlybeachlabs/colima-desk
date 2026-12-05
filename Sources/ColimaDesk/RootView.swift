@@ -35,6 +35,9 @@ struct RootView: View {
                 ShellView(store: store.scope(state: \.shell, action: \.shell)) { item in page(item) }
             }
         }
+        .confirmOverlay(isPresented: store.menuBar.quitQuestion && !options.menuBarPanel) {
+            MenuBarQuitQuestion(store: store.scope(state: \.menuBar, action: \.menuBar))
+        }
         .preferredColorScheme(RootAppearance.colorScheme(store.appSettings?.appearance))
         .onAppear {
             store.send(.onAppear)
