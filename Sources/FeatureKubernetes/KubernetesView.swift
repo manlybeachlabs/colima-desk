@@ -76,7 +76,8 @@ public struct KubernetesView: View {
     private var loaded: some View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                PageTitleRow(title, subtitle: store.subtitle) { toolbar }
+                PageTitleRow(title, subtitle: store.subtitle)
+                toolbar.padding(.horizontal, CastleSpace.pageMargin).padding(.bottom, CastleSpace.s)
                 list
             }
             .frame(width: Self.listWidth)
@@ -156,9 +157,8 @@ struct KubeTabs: View {
 // MARK: Lists
 
 private enum Column {
-    static let status: CGFloat = 96
-    static let age: CGFloat = 34
-    static let open: CGFloat = 56
+    static let status: CGFloat = 142
+    static let age: CGFloat = 32
 }
 
 private struct RowButton<Content: View>: View {
@@ -196,7 +196,7 @@ private struct PodsList: View {
                             Text(store.namespace == nil ? pod.namespace : (pod.restarts > 0 ? "\(pod.restarts) restarts" : "No restarts"))
                                 .font(.castle(.caption)).foregroundStyle(pod.restarts > 0 && store.namespace != nil ? p.orangeInk : p.text2).lineLimit(1)
                         }.frame(maxWidth: .infinity, alignment: .leading)
-                        StatusView(status.shape, word: status.word, size: .row).frame(width: Column.status, alignment: .leading)
+                        StatusView(status.shape, word: status.word, size: .row).lineLimit(1).frame(width: Column.status, alignment: .leading)
                         Text(KubernetesPresentation.age(of: pod.created, now: KubernetesPresentation.now)).font(.castle(.caption)).foregroundStyle(p.text2)
                             .frame(width: Column.age, alignment: .trailing)
                     }
@@ -224,7 +224,7 @@ private struct ServicesList: View {
                         }.frame(maxWidth: .infinity, alignment: .leading)
                         Button("Open") { store.send(.openService(service.id, port: nil)) }
                             .buttonStyle(.castle(.secondary, size: .small)).disabled(KubernetesPresentation.openPort(of: service) == nil)
-                            .accessibilityIdentifier("kubernetes-open-\(service.id)").frame(width: Column.open, alignment: .trailing)
+                            .fixedSize().accessibilityIdentifier("kubernetes-open-\(service.id)")
                     }
                 }
             }
