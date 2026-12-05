@@ -30,3 +30,4 @@ Test names start with the case id. The lint `check-case-test-names` has no `Fold
 | images-engine-S23 | Image prune asks first | P0 | `ImagesCommandTests.images_engine_S23_pruneAsksFirst` |
 | images-engine-S24 | Pull fraction never goes back | P1 | `PullTrackerTests.images_engine_S24_pullFractionNeverGoesBack` |
 | images-engine-S25 | One operation line per layer and status | P1 | `PullTrackerTests.images_engine_S25_pullLinesPerLayerStatus` |
+| images-engine-S21 | (fake) dockerd refuses an id delete of a multi-tag image | P1 | `ImageDeleteTests.images_engine_S21_fakeRefusesIdDeleteOfMultiTagImage` |

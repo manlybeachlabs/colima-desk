@@ -5,7 +5,11 @@ steps:
   - run: [--json, images, ls]
     expect_json: {"ok": true, "data[0].tags[0]": "alpine:3.20", "data[11].tags": []}
   - run: [--json, images, pull, "alpine:3.19"]
-    expect_json: {"ok": true}
+    expect_json: {"ok": true, "data[-1].status": "Status: Downloaded newer image for alpine:3.19"}
+  - run: [--json, images, pull, "owner/doesnotexist:1"]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": image-not-found}
+    expect_stdout_contains: ["pull access denied"]
   - run: [--json, images, ls]
     expect_stdout_contains: ["alpine:3.19"]
   - run: [--json, images, rm, "alpine:3.19"]
@@ -13,11 +17,17 @@ steps:
   - run: [--json, images, rm, "alpine:3.19"]
     expect_exit: 1
     expect_json: {"ok": false, "error.code": image-not-found}
+  - run: [--json, images, rm, "nginx:1.27"]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": in-use}
   - run: [--json, images, rm, "nginx:1.27", --force]
     expect_json: {"ok": true, "data.force": true}
   - run: [--json, images, prune]
-    expect_json: {"ok": true}
-  - run: [--json, images, prune, --all]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": invalid-input}
+  - run: [--json, images, prune, --force]
+    expect_json: {"ok": true, "data.reclaimedBytes": 92274688}
+  - run: [--json, images, prune, --all, --yes]
     expect_json: {"ok": true}
   - run: [images, pull, "Not A Ref!!"]
     expect_exit: 1

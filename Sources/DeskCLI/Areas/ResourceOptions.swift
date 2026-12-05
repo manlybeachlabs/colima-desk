@@ -32,7 +32,7 @@ public struct ConfirmOptions: ParsableArguments {
     func confirm(_ question: String, json: Bool) throws {
         if force { return }
         guard !json else {
-            throw DeskError(.invalidInput, "\(question) needs confirmation", recovery: "Pass --force to run it without asking")
+            throw DeskError(.invalidInput, "Confirmation needed: \(question)", recovery: "Pass --force to run it without asking")
         }
         FileHandle.standardError.write(Data("\(question) [y/N] ".utf8))
         let answer = Self.readAnswer()?.trimmingCharacters(in: .whitespaces).lowercased()
