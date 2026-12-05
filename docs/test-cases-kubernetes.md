@@ -27,7 +27,8 @@ Folders: FeatureKubernetesTests
 | kubernetes-S19 | CASE-K8S-19 | Empty lists and machine change | P1 | `CASE_K8S_19_emptyAndMachineChange` |
 | kubernetes-S20 | CASE-K8S-20 | Page commands work from the menu | P0 | `CASE_K8S_20_menuCommandsAct` |
 | kubernetes-S21 | CASE-K8S-21 | Stale load never fills another machine | P0 | `CASE_K8S_21_staleLoadNeverFillsAnotherMachine` |
-| kubernetes-S22 | CASE-K8S-22 | Failed or empty logs say so | P1 | `CASE_K8S_22_logsFailureIsShown` and `CASE_K8S_23_logsEndedEmptySaysSo` |
+| kubernetes-S22 | CASE-K8S-22 | Failed logs say so, with Try Again | P1 | `CASE_K8S_22_logsFailureIsShown` |
+| kubernetes-S22 | CASE-K8S-23 | A stream that ends empty says so | P1 | `CASE_K8S_23_logsEndedEmptySaysSo` |
 | kubernetes-S23 | CASE-K8S-24 | Forwards can be stopped | P1 | `CASE_K8S_24_forwardCanBeStopped` |
 | kubernetes-S25 | CASE-K8S-25 | Toast clears when leaving | P2 | `CASE_K8S_25_toastClearsWhenLeaving` |
 | kubernetes-S26 | CASE-K8S-26 | Namespace change hides both selections | P2 | `CASE_K8S_26_namespaceChangeHidesBothSelections` |

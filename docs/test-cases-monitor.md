@@ -28,4 +28,5 @@ Folders: FeatureMonitorTests, FeatureCommandsTests
 | monitor-S20 CASE-MONITOR-20 | Ended stream and machine changes show | P1 | `FeatureMonitorTests.CASE_MONITOR_20_endedStreamAndMachineChangesShow` |
 | monitor-S21 CASE-MONITOR-21 | Unknown names are asked again | P1 | `FeatureMonitorTests.CASE_MONITOR_21_unknownNamesAreAskedAgain` |
 | monitor-S22 CASE-MONITOR-22 | Rows move with arrows, Open | P1 | `FeatureMonitorTests.CASE_MONITOR_22_rowsMoveWithArrowsAndOpenWithReturn` and flow `monitor` (press a row, Open, menu) |
-| monitor-S23 CASE-MONITOR-23 | Copy Docker Context follows the selected machine | P1 | `FeatureCommandsTests.CASE_MONITOR_23_copyDockerContextFollowsTheSelectedMachine` and `CASE_MONITOR_24_copyDockerContextKeepsClearOfTheSystemShortcut` |
+| monitor-S23 CASE-MONITOR-23 | Copy Docker Context follows the selected machine | P1 | `FeatureCommandsTests.CASE_MONITOR_23_copyDockerContextFollowsTheSelectedMachine` |
+| monitor-S13 CASE-MONITOR-24 | Copy Docker Context key is clear of the system shortcut | P2 | `FeatureCommandsTests.CASE_MONITOR_24_copyDockerContextKeepsClearOfTheSystemShortcut` |
