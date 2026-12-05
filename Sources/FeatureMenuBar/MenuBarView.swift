@@ -158,12 +158,17 @@ public struct MenuBarPanel: View {
         let item = store.state.item(for: machine)
         return HStack(spacing: CastleSpace.s) {
             StatusShapeView(shape(machine.status))
-            Text(shortened(machine.name)).font(.castle(.body)).foregroundStyle(p.text).lineLimit(1)
+            Text(shortened(machine.name)).font(.castle(.body)).foregroundStyle(p.text).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: CastleSpace.s)
-            Text(stateWord(machine.status)).font(.castle(.caption)).foregroundStyle(p.text2)
-            if let title = item.title {
-                Button(title) { store.send(.itemTapped(machine.name)) }.buttonStyle(.castle(.plain)).accessibilityIdentifier("menubar-machine-\(machine.name)")
+            Text(stateWord(machine.status)).font(.castle(.caption)).foregroundStyle(p.text2).frame(width: 64, alignment: .trailing)
+            Group {
+                if let title = item.title {
+                    Button(title) { store.send(.itemTapped(machine.name)) }.buttonStyle(.castle(.plain)).fixedSize().accessibilityIdentifier("menubar-machine-\(machine.name)")
+                } else {
+                    Color.clear
+                }
             }
+            .frame(width: 56, alignment: .trailing)
         }
         .padding(.horizontal, CastleSpace.s).frame(height: CastleSpace.controlHeight)
         .accessibilityElement(children: .contain)
