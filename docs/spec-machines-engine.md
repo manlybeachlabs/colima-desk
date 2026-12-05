@@ -103,6 +103,19 @@ Feature: Machines
     When I ask for its usage
     Then I get "Machine <name> is not running"
 
+  Scenario: S20 Start and restart leave the person's colima.yaml alone
+    When Desk starts or restarts a machine
+    Then Colima runs start with --activate=false and --save-config=false (Colima 0.10.3 saves the flags into the profile's colima.yaml by default, so the person's own `colima start` would stop switching the Docker context)
+    And create and edit still save, because they are the person's change
+
+  Scenario: S21 The hint of a failure names the machine
+    Given a command failed
+    Then the recovery says "Run colima <command> --profile <name> in a terminal for the full output" (a start adds --activate=false), never a bare `colima start` that would act on the default machine
+
+  Scenario: S22 The error is shown once
+    Given a command failed
+    Then the last error line of Colima is the error and not also a progress line
+
   Scenario: S19 A shell in the machine
     When I open a shell
     Then I can type, resize, read the output and see the exit code when it ends
@@ -114,4 +127,5 @@ Feature: Machines
 `{"ok":true,"data":...}`. `delete` needs `--force` or `--yes` outside a terminal. `create` and `edit` take one flag per field
 (`--cpus`, `--memory`, `--disk`, `--root-disk`, `--vm-type`, `--runtime`, `--arch`, `--kubernetes`, `--kubernetes-version`,
 `--rosetta`, `--mount`, `--mount-type`, `--network-address`, `--dns`, `--env`, `--hostname`, `--ssh-agent`,
-`--port-forwarder`, `--activate`).
+`--port-forwarder`, `--activate`). Colima applies a change only by starting the machine, so `edit` says before it saves that a
+running machine restarts and a stopped machine is started (the same words as the machine sheet).

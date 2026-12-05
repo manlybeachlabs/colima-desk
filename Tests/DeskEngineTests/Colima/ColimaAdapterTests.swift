@@ -111,7 +111,7 @@ import Testing
     }
 
     /// The error of a failed command is the error only: it is not also a progress line, so cdesk does not print it twice (m3-rev-1-06).
-    @Test func CASE_COLIMA_10c_failureLineIsNotProgress() async throws {
+    @Test func CASE_COLIMA_22_failureLineIsNotProgress() async throws {
         let runner = ColimaScriptedRunner { _ in
             (1, "", "time=\"t\" level=info msg=\"stopping colima\"\ntime=\"t\" level=fatal msg=\"error stopping vm: exit status 1\"")
         }
@@ -121,7 +121,7 @@ import Testing
     }
 
     /// The hint names the real command with the machine's profile, never a bare `colima start` (m3-rev-1-03).
-    @Test func CASE_COLIMA_10b_failureHintNamesTheProfile() async throws {
+    @Test func CASE_COLIMA_21_failureHintNamesTheProfile() async throws {
         let failing = ColimaScriptedRunner { _ in (1, "", "time=\"x\" level=fatal msg=\"boom\"") }
         let cli = ColimaCLI.scripted(failing)
         do { try await cli.stop("slow1", force: false) { _ in }; Issue.record("no error") } catch let e as DeskError {
