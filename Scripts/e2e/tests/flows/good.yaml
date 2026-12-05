@@ -1,0 +1,7 @@
+name: good
+steps:
+  - run: [list, --json]
+    expect_json: {"[0].name": default, "[1].tags[0]": a}
+  - run: [fail]
+    expect_exit: 2
+    expect_stderr_contains: boom

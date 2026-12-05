@@ -1,0 +1,5 @@
+{"name": "good", "steps": [
+  {"expect": "press-me"}, {"press": "press-me"}, {"expect": "pressed"},
+  {"set": {"id": "field", "value": "hello"}}, {"expect_value": {"id": "field", "value": "hello"}},
+  {"menu": "Test>Do It"}, {"expect": "menu-done"}, {"expect_absent": "no-such-id"}
+]}

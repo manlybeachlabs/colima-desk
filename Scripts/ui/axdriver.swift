@@ -1,0 +1,136 @@
+// Accessibility driver: one command, one JSON answer. Only Accessibility API calls (AXUIElementPerformAction,
+// AXUIElementSetAttributeValue, reads). No CGEvent, no pointer, no key events. Compiled on first use by Scripts/ui/axlib.py.
+//   axdriver check
+//   axdriver tree PID [--menubar]
+//   axdriver find PID ID            -> {"found":bool, ...node}
+//   axdriver press PID ID           (AXPress)
+//   axdriver set PID ID VALUE       (AXValue)
+//   axdriver get PID ID             (value, title, enabled, selected)
+//   axdriver select PID ID          (AXSelected = true)
+//   axdriver menu PID "Menu>Item"   (AXPress on a menu bar item by titles)
+import ApplicationServices
+import Foundation
+
+let args = Array(CommandLine.arguments.dropFirst())
+
+func emit(_ object: Any) -> Never {
+    let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{}".utf8)
+    FileHandle.standardOutput.write(data + Data("\n".utf8))
+    exit(0)
+}
+func fail(_ message: String, code: Int32 = 1) -> Never {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+    exit(code)
+}
+func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+    var value: CFTypeRef?
+    return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+}
+func text(_ value: CFTypeRef?) -> String? {
+    if let s = value as? String { return s }
+    if let n = value as? NSNumber { return n.stringValue }
+    return nil
+}
+func children(_ element: AXUIElement) -> [AXUIElement] { (attribute(element, kAXChildrenAttribute) as? [AXUIElement]) ?? [] }
+func describe(_ element: AXUIElement) -> [String: Any] {
+    var node: [String: Any] = [:]
+    let keys: [(String, String)] = [("role", kAXRoleAttribute), ("title", kAXTitleAttribute), ("desc", kAXDescriptionAttribute),
+                                    ("value", kAXValueAttribute), ("id", kAXIdentifierAttribute)]
+    for (key, name) in keys { if let s = text(attribute(element, name)), !s.isEmpty { node[key] = String(s.prefix(400)) } }
+    for (key, name) in [("enabled", kAXEnabledAttribute), ("selected", kAXSelectedAttribute), ("focused", kAXFocusedAttribute)] {
+        if let b = attribute(element, name) as? Bool { node[key] = b }
+    }
+    return node
+}
+func roots(_ app: AXUIElement, menubar: Bool = false) -> [AXUIElement] {
+    var list = (attribute(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+    if menubar, let bar = attribute(app, kAXMenuBarAttribute) { list.append(bar as! AXUIElement) }
+    return list
+}
+func find(_ app: AXUIElement, id: String) -> AXUIElement? {
+    var budget = 20000
+    func visit(_ element: AXUIElement) -> AXUIElement? {
+        budget -= 1
+        if budget < 0 { return nil }
+        if text(attribute(element, kAXIdentifierAttribute)) == id { return element }
+        for child in children(element) { if let hit = visit(child) { return hit } }
+        return nil
+    }
+    for root in roots(app) { if let hit = visit(root) { return hit } }
+    return nil
+}
+func appElement() -> AXUIElement {
+    guard args.count > 1, let pid = pid_t(args[1]) else { fail("\(args[0]): a process id is needed") }
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, 5)
+    return app
+}
+func target(_ app: AXUIElement) -> AXUIElement {
+    guard args.count > 2 else { fail("\(args[0]): an accessibility id is needed") }
+    guard let el = find(app, id: args[2]) else { fail("no element with id \(args[2])", code: 3) }
+    return el
+}
+
+guard let command = args.first else { fail("usage: axdriver check|tree|find|press|set|get|select|menu") }
+switch command {
+case "check":
+    emit(["trusted": AXIsProcessTrusted()])
+case "tree":
+    let app = appElement()
+    var nodes: [[String: Any]] = []
+    func walk(_ e: AXUIElement, _ depth: Int) {
+        if nodes.count >= 6000 || depth > 40 { return }
+        var n = describe(e); n["depth"] = depth; nodes.append(n)
+        for c in children(e) { walk(c, depth + 1) }
+    }
+    for r in roots(app, menubar: args.contains("--menubar")) { walk(r, 0) }
+    emit(["nodes": nodes])
+case "find":
+    let app = appElement()
+    guard args.count > 2 else { fail("find PID ID") }
+    if let el = find(app, id: args[2]) { var n = describe(el); n["found"] = true; emit(n) }
+    emit(["found": false])
+case "press":
+    let app = appElement()
+    let el = target(app)
+    let r = AXUIElementPerformAction(el, kAXPressAction as CFString)
+    if r != .success { fail("AXPress on \(args[2]) failed: \(r.rawValue)", code: 4) }
+    emit(["ok": true])
+case "set":
+    let app = appElement()
+    let el = target(app)
+    guard args.count > 3 else { fail("set PID ID VALUE") }
+    let r = AXUIElementSetAttributeValue(el, kAXValueAttribute as CFString, args[3] as CFString)
+    if r != .success { fail("set value on \(args[2]) failed: \(r.rawValue)", code: 4) }
+    emit(["ok": true])
+case "get":
+    let app = appElement()
+    emit(describe(target(app)))
+case "select":
+    let app = appElement()
+    let el = target(app)
+    var r = AXUIElementSetAttributeValue(el, kAXSelectedAttribute as CFString, kCFBooleanTrue)
+    if r != .success { r = AXUIElementPerformAction(el, kAXPressAction as CFString) }
+    if r != .success { fail("select \(args[2]) failed: \(r.rawValue)", code: 4) }
+    emit(["ok": true])
+case "menu":
+    let app = appElement()
+    guard args.count > 2, let bar = attribute(app, kAXMenuBarAttribute) else { fail("menu PID Menu>Item", code: 3) }
+    var current = bar as! AXUIElement
+    for title in args[2].split(separator: ">").map({ String($0).trimmingCharacters(in: .whitespaces) }) {
+        var next: AXUIElement?
+        var stack = children(current)
+        while let e = stack.popLast() {
+            if text(attribute(e, kAXTitleAttribute)) == title { next = e; break }
+            if text(attribute(e, kAXRoleAttribute)) == "AXMenu" { stack.append(contentsOf: children(e)) }
+        }
+        guard let hit = next else { fail("no menu item \(title) in \(args[2])", code: 3) }
+        let r = AXUIElementPerformAction(hit, kAXPressAction as CFString)
+        if r != .success { fail("press menu \(title) failed: \(r.rawValue)", code: 4) }
+        let sub = children(hit)
+        current = sub.first ?? hit
+    }
+    emit(["ok": true])
+default:
+    fail("unknown command \(command)")
+}

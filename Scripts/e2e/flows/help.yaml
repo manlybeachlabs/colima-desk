@@ -1,0 +1,6 @@
+# `cdesk --help` lists every area (phase 0 exit).
+name: help
+pending: cdesk is a stub until the CLI job lands (DeskCLI); delete this line then
+steps:
+  - run: [--help]
+    expect_stdout_contains: [containers, machines, images, volumes, networks, kubernetes]
