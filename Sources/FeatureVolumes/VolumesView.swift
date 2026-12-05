@@ -140,7 +140,7 @@ public struct VolumesView: View {
         let isSelected = store.selection == volume.id
         return HStack(spacing: CastleSpace.xs) {
             ListRow(volume.name, subtitle: "\(volume.driver) · \(usage)", symbol: "externaldrive", selected: isSelected, middleTruncation: true, trailing: {
-                Text(volume.sizeBytes.map { PlainSize.disk($0) } ?? "–").font(.castle(.body)).foregroundStyle(isSelected ? Color.white : p.text2).lineLimit(1)
+                Text(volume.sizeBytes.map { PlainSize.disk($0) } ?? "–").font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1)
             }, action: { store.send(.rowTapped(volume.id)) })
             .help(volume.name)
             .accessibilityIdentifier("volumes-row-\(volume.name)")

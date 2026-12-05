@@ -177,7 +177,7 @@ public struct ImagesView: View {
         let subtitle = [row.reference == nil ? row.image.shortID : row.tag, ImagesFormat.created(row.image.created, now: store.now)].joined(separator: " · ")
         return HStack(spacing: CastleSpace.xs) {
             ListRow(row.repository, subtitle: subtitle, symbol: "shippingbox", selected: selected, middleTruncation: true, trailing: {
-                Text(PlainSize.disk(row.image.sizeBytes)).font(.castle(.body)).foregroundStyle(selected ? Color.white : p.text2).lineLimit(1)
+                Text(PlainSize.disk(row.image.sizeBytes)).font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1)
             }, action: { store.send(.rowTapped(row.id)) })
             .help(row.displayName)
             .accessibilityIdentifier("images-row-\(row.idSuffix)")
