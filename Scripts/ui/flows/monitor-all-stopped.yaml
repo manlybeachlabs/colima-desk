@@ -1,0 +1,11 @@
+# Activity Monitor when every machine is stopped (live: the real list over the fake Colima): the machines show, with the quiet note, and no stats are asked.
+name: monitor-all-stopped
+scenario: all-stopped
+steps:
+  - press: sidebar-monitor
+  - expect: page-monitor
+  - expect: monitor-row-machine-default
+  - expect: monitor-all-stopped
+  - press: monitor-row-machine-default
+  - press: monitor-open
+  - expect: page-machines

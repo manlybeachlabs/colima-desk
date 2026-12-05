@@ -1,0 +1,6 @@
+# Kubernetes page when the machine is stopped: the page says so instead of reading pods.
+name: kubernetes-all-stopped
+scenario: all-stopped
+steps:
+  - press: sidebar-pods
+  - expect: page-kubernetes

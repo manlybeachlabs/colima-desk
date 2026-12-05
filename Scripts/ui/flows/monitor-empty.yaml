@@ -1,0 +1,9 @@
+# Activity Monitor with no machine at all: the empty list, and Refresh keeps it.
+name: monitor-empty
+scenario: empty
+steps:
+  - press: sidebar-monitor
+  - expect: page-monitor
+  - expect: monitor-empty
+  - press: monitor-refresh
+  - expect: monitor-empty
