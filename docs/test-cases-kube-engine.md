@@ -28,4 +28,5 @@ Test names start with the case id. Unit tests run on golden kubectl output (`Tes
 | kube-engine-S20 | A forward that dies | P0 | `KubeAdapterTests.S20_forwardThatDies`, `KubeForwardTests.kube_engine_S20_forwardThatDiesLeavesTheList`, `KubeCommandTests.S20_forwardCommandFailsWhenTheForwardDies` |
 | kube-engine-S21 | Quitting stops every forward | P0 | `KubeAdapterTests.S21_stopAllForwards`, `KubeForwardTests.kube_engine_S21_stopAllForwards` |
 | kube-engine-S22 | Calls have a deadline | P1 | `KubeAdapterTests.S22_callDeadline`, `KubeAdapterTests.S22_readsCarryARequestTimeout` |
+| kube-engine-S23 | A dev or test run never reaches a real kubectl | P0 | `KubeAdapterTests.S23_pinnedRunNeverFindsHomebrewKubectl`, e2e `kube-engine-no-kubectl` |
 

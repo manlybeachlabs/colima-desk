@@ -350,6 +350,20 @@ private func ok(_ stdout: String) -> @Sendable (KubeScriptedRunner.Call) -> (std
         #expect(runner.calls.first?.arguments.contains("--request-timeout=20s") == true)
     }
 
+    @Test func S23_pinnedRunNeverFindsHomebrewKubectl() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("dk-s23-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // Pinned, nothing on PATH: Homebrew's kubectl (present on many Macs) must not be picked.
+        let none = KubectlAdapter.discover(environment: ["PATH": dir.path, "DESK_NO_DEFAULT_COLIMA": "1"])
+        #expect(none.kubectlPath == nil)
+        // Pinned, a kubectl on PATH: that one is used.
+        let tool = dir.appendingPathComponent("kubectl")
+        FileManager.default.createFile(atPath: tool.path, contents: Data("#!/bin/sh\n".utf8), attributes: [.posixPermissions: 0o755])
+        let found = KubectlAdapter.discover(environment: ["PATH": dir.path, "COLIMA_PATH": "/nonexistent/colima"])
+        #expect(found.kubectlPath == tool.path)
+    }
+
     @Test func S08_deleteNotFoundSaysWhat() async {
         let runner = KubeScriptedRunner { _ in ("", "Error from server (NotFound): services \"nope\" not found", 1) }
         await #expect { try await adapter(runner: runner).delete(context: "colima", kind: .service, namespace: "default", name: "nope") } throws: {

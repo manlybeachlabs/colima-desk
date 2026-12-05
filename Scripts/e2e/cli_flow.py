@@ -153,6 +153,9 @@ def main(argv=None):
             print(f"fakes: scenario {scenario} in {root}")
             for tool in flow.get("without", []):   # a Mac without that tool: its link leaves the fakes' bin folder
                 (root / "bin" / str(tool)).unlink(missing_ok=True)
+                # and no other PATH folder may give a real one (a real kubectl in Homebrew would be run instead)
+                env["PATH"] = ":".join(d for d in env.get("PATH", "").split(":")
+                                       if d and not os.access(os.path.join(d, str(tool)), os.X_OK))
             results = run(flow, args.cdesk, env, root)
         except (RuntimeError, subprocess.TimeoutExpired) as error:
             print(f"FAIL: e2e {flow['name']}: {error}")

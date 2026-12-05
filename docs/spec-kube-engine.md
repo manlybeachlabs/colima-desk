@@ -100,3 +100,8 @@ Feature: Kubernetes of a machine
     When the API server does not answer
     Then a read or delete passes --request-timeout, is killed after 30 s and fails with a timeout
 
+  Scenario: kube-engine-S23 A dev or test run never reaches a real kubectl
+    Given the environment pins the tools (COLIMA_PATH set or DESK_NO_DEFAULT_COLIMA=1)
+    When kubectl is looked up
+    Then only the folders of PATH are searched, never Homebrew's
+

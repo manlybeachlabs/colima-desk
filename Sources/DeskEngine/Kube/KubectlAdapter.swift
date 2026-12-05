@@ -34,10 +34,12 @@ public actor KubectlAdapter: KubePort {
     }
 
     /// Finds kubectl and colima on PATH and Homebrew's folders; KUBECONFIG from the environment.
+    /// When the environment pins the tools (dev and test runs: COLIMA_PATH or DESK_NO_DEFAULT_COLIMA=1), Homebrew's folders
+    /// are not tried, so a fake run never reaches a real kubectl.
     public static func discover(environment: [String: String] = ProcessInfo.processInfo.environment, colimaPath: String? = nil,
                                 runner: any KubeCommandRunner = SystemKubeRunner()) -> KubectlAdapter {
         var folders = (environment["PATH"] ?? "").split(separator: ":").map(String.init)
-        folders += ["/opt/homebrew/bin", "/usr/local/bin"]
+        if !ColimaPathLocator.noDefaultColima(environment) { folders += ColimaPathLocator.homebrewFolders }
         func find(_ name: String) -> String? {
             folders.map { "\($0)/\(name)" }.first { FileManager.default.isExecutableFile(atPath: $0) }
         }
