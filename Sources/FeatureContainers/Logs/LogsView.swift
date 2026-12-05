@@ -102,8 +102,9 @@ public struct LogsView: View {
         ScrollViewReader { proxy in
             Group {
                 if isStatic {
-                    VStack(alignment: .leading, spacing: 0) { ForEach(store.lines.suffix(30)) { row($0) } }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).clipped()
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay(alignment: .bottomLeading) { VStack(alignment: .leading, spacing: 0) { ForEach(store.lines.suffix(30)) { row($0) } } }
+                        .clipped()
                 } else {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) { ForEach(store.lines) { row($0) } }

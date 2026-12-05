@@ -12,7 +12,7 @@ public enum LogsTerminalSurfaces {
         let store = Store(initialState: state) { LogsFeature() } withDependencies: {
             $0.containersClient.logs = { _, _, _ in AsyncThrowingStream { _ in } }
         }
-        return AnyView(PaletteRoot { LogsView(store: store).background(Palette.light.page) })
+        return AnyView(PaletteRoot { LogsView(store: store) }.environment(\.isStaticRender, true))
     }
 
     @MainActor static func terminal(_ status: TerminalFeature.State.Status, text: String, shell: TerminalFeature.Shell = .sh) -> AnyView {
@@ -23,7 +23,7 @@ public enum LogsTerminalSurfaces {
         let store = Store(initialState: state) { TerminalFeature() } withDependencies: {
             $0.execClient.container = { _, _, _, _ in throw CancellationError() }
         }
-        return AnyView(PaletteRoot { TerminalView(store: store) })
+        return AnyView(PaletteRoot { TerminalView(store: store) }.environment(\.isStaticRender, true))
     }
 
     static let prompt = "Welcome to dev-ubuntu\r\n/ # ls\r\nbin  etc  home  usr  var\r\n/ # "

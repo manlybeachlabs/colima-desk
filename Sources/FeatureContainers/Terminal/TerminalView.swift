@@ -31,10 +31,9 @@ public struct TerminalView: View {
     private var toolbar: some View {
         HStack(spacing: CastleSpace.s) {
             Text("Shell").font(.castle(.body)).foregroundStyle(p.text2)
-            Picker("Shell", selection: $store.shell.sending(\.shellChanged)) {
-                ForEach(TerminalFeature.Shell.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            SegmentedChoice(TerminalFeature.Shell.allCases.map(\.rawValue), selection: TerminalFeature.Shell.allCases.firstIndex(of: store.shell) ?? 0) {
+                store.send(.shellChanged(TerminalFeature.Shell.allCases[$0]))
             }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 110)
             .accessibilityLabel("Shell").accessibilityIdentifier("terminal-shell")
             statusBadge
             Spacer()
@@ -63,10 +62,11 @@ public struct TerminalView: View {
         if case let .failed(error) = store.status {
             ErrorScreen(title: failedTitle(error), sentence: error.recovery ?? error.message, details: error.message, id: "terminal-error") { store.send(.reconnectPressed) }
         } else {
-            let text = Text(store.transcript.text.isEmpty ? " " : store.transcript.text)
+            let plain = Text(store.transcript.text.isEmpty ? " " : store.transcript.text)
                 .font(.system(size: CastleScale.body, design: .monospaced)).foregroundStyle(p.text)
-                .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
-                .padding(CastleSpace.l).accessibilityIdentifier("terminal-screen")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(CastleSpace.l)
+            let text = Group { if isStatic { plain } else { plain.textSelection(.enabled) } }.accessibilityIdentifier("terminal-screen")
             if isStatic {
                 text.frame(maxHeight: .infinity, alignment: .topLeading).clipped().background(p.card)
             } else {
