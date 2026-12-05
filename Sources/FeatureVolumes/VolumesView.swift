@@ -37,7 +37,10 @@ public struct VolumesView: View {
         .bind($store.searchFocused.sending(\.setSearchFocused), to: $searchFocused)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-volumes")
-        .onAppear { if autoload { store.send(.onAppear) } }
+        .onAppear { if autoload { store.send(.onAppear); store.send(.eventsStarted) } }
+        .onDisappear { store.send(.eventsStopped) }
+        // The events follow the machine the page shows.
+        .onChange(of: store.selectedMachine) { if autoload { store.send(.eventsStarted) } }
     }
 
     // MARK: Toolbar
@@ -48,6 +51,12 @@ public struct VolumesView: View {
     private var toolbar: some View {
         let loaded = store.status == .loaded
         return HStack(spacing: CastleSpace.s) {
+            Button { store.send(.menuCommand(VolumesCommands.refresh)) } label: { Image(systemName: "arrow.clockwise") }
+                .buttonStyle(.castle(.secondary, size: .controlIcon))
+                .disabled(store.machine == nil)
+                .help("Refresh (⌘R)")
+                .accessibilityLabel("Refresh")
+                .accessibilityIdentifier("volumes-refresh")
             Button { store.send(.pruneTapped) } label: { Image(systemName: "trash.slash") }
                 .buttonStyle(.castle(.secondary, size: .controlIcon))
                 .disabled(!loaded || store.unused.isEmpty)
@@ -105,7 +114,7 @@ public struct VolumesView: View {
                     .accessibilityIdentifier("volumes-no-match")
             } else {
                 CastleScroll {
-                    VStack(alignment: .leading, spacing: 2) {
+                    LazyVStack(alignment: .leading, spacing: 2) {
                         if !inUse.isEmpty {
                             SectionHeader("In Use", count: inUse.count)
                             ForEach(inUse) { volume in row(volume) }
@@ -206,7 +215,6 @@ public struct VolumesView: View {
     /// Keys only the page can carry: Refresh, and Delete selected (off while Search has the keyboard, so ⌘⌫ there still deletes text). Escape closes the panel.
     private var shortcuts: some View {
         Group {
-            Button("Refresh") { store.send(.retryTapped) }.keyboardShortcut("r", modifiers: .command).accessibilityIdentifier("volumes-refresh-shortcut")
             if !searchFocused, store.selection != nil {
                 Button("Delete") { store.send(.menuCommand(VolumesCommands.delete)) }.keyboardShortcut(.delete, modifiers: .command).accessibilityIdentifier("volumes-delete-shortcut")
             }

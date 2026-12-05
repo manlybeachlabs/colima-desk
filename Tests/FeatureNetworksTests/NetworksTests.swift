@@ -198,13 +198,58 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
     }
 
     @Test func S11_deleteInUse() async {
-        let error = DeskError(.inUse, "Network shop_default has containers attached", recovery: "Stop or disconnect them first")
-        let store = loadedStore(selection: shop.id) { $0.networksClient.remove = { _, _ in throw error } }
-        await store.send(.deleteTapped(shop.id)) { $0.confirmingDelete = shop.id }
-        await store.send(.deleteConfirmed) { $0.confirmingDelete = nil; $0.isWorking = true }
-        await store.receive(\.deleteResponse) { $0.isWorking = false; $0.notice = error }
-        #expect(store.state.networks == all)
-        await store.send(.dismissNotice) { $0.notice = nil }
+        // A network with containers is blocked before anything is asked (m3-rev-3-05): the engine is never called.
+        let store = loadedStore(selection: shop.id) { $0.networksClient.remove = { _, _ in Issue.record("remove must not be called"); throw DeskError(.inUse, "x") } }
+        await store.send(.deleteTapped(shop.id)) { $0.blockedDelete = shop.id }
+        #expect(store.state.confirmingDelete == nil && store.state.blocked?.containers == ["shop-web-1", "shop-db-1"])
+        await store.send(.blockedDismissed) { $0.blockedDelete = nil }
+        // A delete that still reaches the engine and is refused (containers joined meanwhile) shows the engine's sentence as a notice.
+        let error = DeskError(.inUse, "Network backup_net is in use by late-1", recovery: "Stop or disconnect the containers on this network first")
+        let late = loadedStore(selection: backup.id) { $0.networksClient.remove = { _, _ in throw error } }
+        await late.send(.deleteTapped(backup.id)) { $0.confirmingDelete = backup.id }
+        await late.send(.deleteConfirmed) { $0.confirmingDelete = nil; $0.isWorking = true }
+        await late.receive(\.deleteResponse) { $0.isWorking = false; $0.notice = error }
+        await late.send(.dismissNotice) { $0.notice = nil }
+    }
+
+    @Test func networks_S22_blockedShowContainerOpensTheContainersPage() async {
+        let opened = LockIsolated<[NavigationRequest]>([])
+        let store = loadedStore(selection: shop.id) {
+            $0.navigator.open = { request in opened.withValue { $0.append(request) } }
+            $0.containersClient.list = { _ in [] }
+        }
+        store.exhaustivity = .off
+        await store.send(.deleteTapped(shop.id))
+        await store.send(.blockedShowContainerTapped)
+        await store.receive(\.openContainerTapped)
+        #expect(store.state.blockedDelete == nil)
+        #expect(opened.value.first?.page == .containers && opened.value.first?.selection == "shop-db-1")
+    }
+
+    /// m3-rev-3-01: the machine stops under the open Networks page: the stream ends, the list is read again and the page says No machine.
+    @Test func networks_S23_machineStopsUnderTheOpenPage() async {
+        let clock = TestClock()
+        let running = LockIsolated(true)
+        let store = loadedStore(selection: shop.id) {
+            $0.continuousClock = clock
+            $0.networksClient.list = { _ in
+                if !running.value { throw DeskError.machineNotRunning("default") }
+                return all
+            }
+            $0.containersClient.events = { _ in AsyncThrowingStream { $0.finish() } }
+        }
+        store.exhaustivity = .off
+        running.setValue(false)
+        await store.send(.eventsStarted)
+        await store.receive(\.eventsReloadDue)
+        await store.receive(\.listResponse)
+        #expect(store.state.phase == .noMachine && store.state.networks.isEmpty)
+        running.setValue(true)
+        await clock.advance(by: .seconds(3))
+        await store.receive(\.recheckMachine)
+        await store.receive(\.listResponse)
+        #expect(store.state.phase == .loaded)
+        await store.send(.eventsStopped)
     }
 
     @Test func S12_createValidation() {

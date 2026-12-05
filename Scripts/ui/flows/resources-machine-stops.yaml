@@ -1,0 +1,27 @@
+# The machine stops under an open Images, Volumes or Networks page (a terminal's `colima stop`): the page notices by itself and shows the
+# no-machine state instead of keeping the old list and live buttons (m3-rev-3-01). Started again, the list is back. Live only: it runs the fake colima.
+name: resources-machine-stops
+scenario: busy-20
+live_only: it runs the fake colima of the env behind the app
+steps:
+  - press: sidebar-images
+  - expect: images-list
+  - fake_colima: "stop"
+  - expect: images-empty
+  - expect_absent: images-list
+  - fake_colima: "start"
+  - expect: images-list
+  - press: sidebar-volumes
+  - expect: volumes-list
+  - fake_colima: "stop"
+  - expect: volumes-empty
+  - expect_absent: volumes-list
+  - fake_colima: "start"
+  - expect: volumes-list
+  - press: sidebar-networks
+  - expect: networks-list
+  - fake_colima: "stop"
+  - expect: networks-empty
+  - expect_absent: networks-list
+  - fake_colima: "start"
+  - expect: networks-list

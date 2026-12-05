@@ -192,7 +192,7 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         let postgres = store.state.rows.first { $0.repository == "postgres" }!
         await store.send(.rowTapped(postgres.id)) { $0.selection = postgres.id }
         await store.receive(\.usersLoaded) { $0.users = [.init(id: "c1", name: "shop-db-1")] }
-        #expect(store.state.selectedRow?.image.architecture == "arm64")
+        #expect(store.state.selectedRow?.image.architecture == "")   // m3-rev-3-03: not known, so not shown (it was claimed to be arm64)
         await store.send(.rowTapped(postgres.id)) { $0.selection = nil; $0.users = [] }
         let redis = store.state.rows.first { $0.repository == "redis" }!
         await store.send(.rowTapped(redis.id)) { $0.selection = redis.id }

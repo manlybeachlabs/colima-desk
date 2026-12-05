@@ -19,3 +19,4 @@ Test names start with the case id (`CASE_ROOT_<nn>_`). The root composes the she
 | CASE-ROOT-21 | menubar-S17 | A stop that fails keeps the question open with the sentence; Quit Anyway ends the app | P0 | `CASE_ROOT_21_quitStaysWhenAStopFails` |
 | CASE-ROOT-10 | containers-list-S25 | Every keyed command has its key on its page (no two share a chord) | P1 | `CASE_ROOT_10_everyKeyedCommandHasItsKeyOnItsPage` |
 | CASE-ROOT-11 | containers-list-S25 | The shell's chords are unique; Toggle Sidebar stays on Option-Command-S | P2 | `CASE_ROOT_11_shellChordsAreUnique` |
+| CASE-ROOT-31 | root | Every menu item of Images, Volumes and Networks reaches its page; Volumes has Refresh (m3-rev-3-13, 09) | P1 | `RootFeatureTests.CASE_ROOT_31_everyResourceMenuItemDispatchesToItsPage` |

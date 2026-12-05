@@ -38,6 +38,10 @@ public struct PullSheetView: View {
             if store.isSearching && store.results.isEmpty {
                 HStack(spacing: CastleSpace.s) { IndeterminateMeter().frame(width: 80); Text("Searching Docker Hub…").font(.castle(.caption)).foregroundStyle(p.text2) }
             }
+            if let notice = store.hubNotice {
+                Text(notice).font(.castle(.caption)).foregroundStyle(p.text2)
+                    .accessibilityIdentifier("images-pull-offline")
+            }
             if !store.results.isEmpty { results }
             if !store.tags.isEmpty && store.results.isEmpty { tagPicker }
         }

@@ -54,6 +54,20 @@ public final class FakeWorld: @unchecked Sendable {
 
     func signal() { cond.broadcast() }
 
+    /// A big engine for the smoke of long lists (FAKE_DOCKER_BULK): `volumes` extra named volumes (bulk-vol-1…) and `networks` extra networks (bulk-net-1…).
+    public func addBulk(volumes count: Int, networks networkCount: Int) {
+        locked {
+            let made = now()
+            for i in 1...max(count, 1) where count > 0 {
+                volumes.append(FakeVolume(name: "bulk-vol-\(i)", created: made, labels: [:], size: Int64(i) * 4096))
+            }
+            for i in 1...max(networkCount, 1) where networkCount > 0 {
+                networks.append(FakeNetwork(id: String(format: "%064x", 0xB01C000 + i), name: "bulk-net-\(i)", driver: "bridge", created: made,
+                                            subnet: "10.\(100 + i / 250).\(i % 250).0/24", gateway: "10.\(100 + i / 250).\(i % 250).1"))
+            }
+        }
+    }
+
     public func stopStreams() {
         cond.lock(); shutdown = true; cond.broadcast(); cond.unlock()
     }
@@ -410,12 +424,20 @@ public final class FakeWorld: @unchecked Sendable {
         locked {
             counter += 1
             let n = name ?? FakeUtil.hash("anon-volume-\(counter)")
+            if name != nil, !Self.validVolumeName(n) {
+                return .fail(400, "create \(n): \"\(n)\" includes invalid characters for a local volume name, only \"[a-zA-Z0-9][a-zA-Z0-9_.-]\" are allowed. If you intended to pass a host directory, use absolute path")
+            }
             if let v = volumes.first(where: { $0.name == n }) { return .ok(v) }
             let v = FakeVolume(name: n, created: now(), labels: labels, size: 0)
             volumes.append(v)
             emit("volume", "create", id: n, attributes: ["driver": "local"])
             return .ok(v)
         }
+    }
+
+    /// The engine's rule for a local volume name: `[a-zA-Z0-9][a-zA-Z0-9_.-]+`.
+    static func validVolumeName(_ name: String) -> Bool {
+        name.count >= 2 && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "_.-".contains($0)) } && (name.first.map { $0.isASCII && ($0.isLetter || $0.isNumber) } ?? false)
     }
 
     func volumeRefCount(_ name: String) -> Int {

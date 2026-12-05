@@ -24,6 +24,12 @@ public struct NetworksView: View {
             ConfirmDialog("Delete \(store.deleting?.name ?? "network")?", message: "Containers can no longer use it. This cannot be undone.", confirmTitle: "Delete", isDestructive: true, id: "networks-delete-confirm",
                           confirm: { store.send(.deleteConfirmed) }, cancel: { store.send(.deleteCancelled) })
         }
+        .confirmOverlay(isPresented: store.blocked != nil) {
+            let users = store.blocked?.containers.sorted() ?? []
+            ConfirmDialog("\(store.blocked?.name ?? "Network") is in use", message: "\(users.joined(separator: ", ")) \(users.count == 1 ? "uses" : "use") it. Remove or disconnect \(users.count == 1 ? "that container" : "those containers") first, then delete the network.",
+                          confirmTitle: users.count == 1 ? "Show Container" : "Show Containers", cancelTitle: "OK", id: "networks-blocked-dialog",
+                          confirm: { store.send(.blockedShowContainerTapped) }, cancel: { store.send(.blockedDismissed) })
+        }
         .confirmOverlay(isPresented: store.confirmingPrune) {
             ConfirmDialog("Prune networks?", message: Self.pruneSentence(count: store.unused.count), confirmTitle: "Prune", isDestructive: true, id: "networks-prune-confirm",
                           confirm: { store.send(.pruneConfirmed) }, cancel: { store.send(.pruneCancelled) })
@@ -32,8 +38,9 @@ public struct NetworksView: View {
         .background { shortcuts }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-networks")
-        .onAppear { store.send(.onAppear) }
-        .onChange(of: store.machine) { store.send(.machineChanged) }
+        .onAppear { store.send(.onAppear); store.send(.eventsStarted) }
+        .onDisappear { store.send(.eventsStopped) }
+        .onChange(of: store.machine) { store.send(.machineChanged); store.send(.eventsStarted) }
     }
 
     /// Keys only the page can carry: Delete selected (off while Search has the keyboard, so ⌘⌫ there still deletes text) and Escape closes the panel.
@@ -119,7 +126,7 @@ public struct NetworksView: View {
                     if shown.isEmpty {
                         QuietNote("No networks match \u{201C}\(store.filter)\u{201D}").padding(.horizontal, CastleSpace.pageMargin).accessibilityIdentifier("networks-no-match")
                     } else {
-                        VStack(spacing: 2) {
+                        LazyVStack(spacing: 2) {
                             ForEach(shown) { network in networkRow(network) }
                         }
                         .padding(.horizontal, CastleSpace.s)

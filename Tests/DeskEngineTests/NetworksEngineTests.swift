@@ -59,6 +59,33 @@ import Testing
         #expect(error?.code == .inUse)
     }
 
+    // m3-rev-3-05: the refusal names the containers; the engine's text with its 64-character id is not shown.
+    @Test func volumes_networks_engine_S27_inUseNamesTheContainers() async throws {
+        let engine = script(extra: ["DELETE /networks/c2c2c2c2c2c2": .init(status: 403, body: #"{"message":"error while removing network: network shop_default id c2c2c2c2c2c2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa has active endpoints"}"#)])
+        let error = await #expect(throws: DeskError.self) { try await DockerNetworks(engine: engine.engine).removeNetwork("shop_default") }
+        #expect(error?.code == .inUse)
+        #expect(error?.message == "Network shop_default is in use by shop-db-1, shop-web-1")
+        #expect(error?.message.contains("active endpoints") == false)
+    }
+
+    @Test func volumes_networks_engine_S28_inUseSentenceCutsLongLists() {
+        #expect(DockerNetworks.inUseSentence("n", users: ["a", "b", "c", "d", "e"]) == "Network n is in use by a, b, c and 2 more")
+        #expect(DockerNetworks.inUseSentence("n", users: []) == "Network n is in use by a container")
+    }
+
+    // m3-rev-3-08: natural order, as Images and Volumes.
+    @Test func volumes_networks_engine_S29_naturalOrder() async throws {
+        let names = ["bulk-net-10", "bulk-net-2", "bulk-net-1"]
+        var extra: [String: VolNetScriptedEngine.Answer] = [:]
+        let list = names.enumerated().map { #"{"Id":"id\#($0.offset)","Name":"\#($0.element)","Driver":"bridge","Scope":"local","Containers":{}}"# }.joined(separator: ",")
+        extra["GET /networks"] = .init(status: 200, body: "[\(list)]")
+        for (i, name) in names.enumerated() {
+            extra["GET /networks/id\(i)"] = .init(status: 200, body: #"{"Id":"id\#(i)","Name":"\#(name)","Driver":"bridge","Scope":"local","Containers":{}}"#)
+        }
+        let networks = try await DockerNetworks(engine: script(extra: extra).engine).networks()
+        #expect(networks.map(\.name) == ["bulk-net-1", "bulk-net-2", "bulk-net-10"])
+    }
+
     @Test func S14_prune() async throws {
         let engine = script(extra: ["POST /networks/prune": .init(status: 200, body: #"{"NetworksDeleted":["old_net"]}"#)])
         #expect(try await DockerNetworks(engine: engine.engine).pruneNetworks() == PruneResult(deleted: ["old_net"], reclaimedBytes: 0))

@@ -95,20 +95,9 @@ enum RootCommands {
         case .images?:
             return .images(.menuCommand(id))
         case .networks?:
-            switch id {
-            case "networks.new": return .networks(.newTapped)
-            case "networks.prune": return .networks(.pruneTapped)
-            case "networks.refresh": return .networks(.refreshTapped)
-            default: return nil
-            }
+            return .networks(.menuCommand(id))
         case .volumes?:
-            switch id {
-            case "volumes.new": return .volumes(.newVolumeTapped)
-            case "volumes.prune": return .volumes(.pruneTapped)
-            case "volumes.copy-mountpoint": return state.volumes.selection == nil ? nil : .volumes(.copyMountpointTapped)
-            case "volumes.delete": return state.volumes.selection.map { .volumes(.deleteTapped($0)) }
-            default: return nil
-            }
+            return .volumes(.menuCommand(id))
         case .kubernetes?:
             return .kubernetes(.menuCommand(id))
         case .monitor?:

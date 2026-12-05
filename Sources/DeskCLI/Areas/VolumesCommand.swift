@@ -46,6 +46,15 @@ public struct VolumesCommand: AsyncParsableCommand {
         public func run() async throws {
             try await Output.run(global) {
                 let machine = try await target.resolve()
+                // The same rule as the New Volume sheet: a bad name is refused before the engine is asked, a taken name changes nothing.
+                if let problem = VolumeName.problem(for: name) {
+                    throw DeskError(.invalidInput, "\"\(name)\" is not a valid volume name: \(problem)", recovery: "Use a name like shop_data")
+                }
+                let existing = try await VolumesCommand.client().list(machine)
+                if let found = existing.first(where: { $0.name == name }) {
+                    Output.print(found, global) { "Volume \(name) already exists, nothing changed" }
+                    return
+                }
                 let volume = try await VolumesCommand.client().create(machine, name)
                 Output.print(volume, global) { "Created volume \(volume.name)" }
             }

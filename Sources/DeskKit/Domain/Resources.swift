@@ -12,7 +12,7 @@ public struct ContainerImage: Identifiable, Equatable, Hashable, Codable, Sendab
     public var containers: Int
     public var architecture: String
 
-    public init(id: String, tags: [String], sizeBytes: Int64, created: Date, containers: Int = 0, architecture: String = "arm64") {
+    public init(id: String, tags: [String], sizeBytes: Int64, created: Date, containers: Int = 0, architecture: String = "") {
         self.id = id
         self.tags = tags
         self.sizeBytes = sizeBytes
@@ -127,5 +127,20 @@ public struct DeskContext: Identifiable, Equatable, Hashable, Codable, Sendable 
         self.name = name
         self.endpoint = endpoint
         self.isCurrent = isCurrent
+    }
+}
+
+/// Docker's rule for a volume name, shared by the New Volume sheet and `cdesk volumes create`: a letter or digit first, then letters,
+/// digits, dot, dash or underscore; at least two characters.
+public enum VolumeName {
+    public static func problem(for name: String, existing: Set<String> = []) -> String? {
+        if name.isEmpty { return nil }
+        if existing.contains(name) { return "A volume named \(name) already exists" }
+        if name.count < 2 { return "Use at least two characters" }
+        if let first = name.first, !(first.isASCII && (first.isLetter || first.isNumber)) { return "Start with a letter or a digit" }
+        if name.contains(where: { !($0.isASCII && ($0.isLetter || $0.isNumber)) && !"._-".contains($0) }) {
+            return "Use letters, digits, dot, dash and underscore only"
+        }
+        return nil
     }
 }

@@ -30,5 +30,9 @@ Folders: Tests/DeskEngineTests/Volumes*, Tests/DeskEngineTests/Networks*, Tests/
 | volumes-networks-engine-S24 | Prune asks first (--force, --yes, --json) | P0 | `VolumesCommandTests.S24_pruneAsksFirst` |
 | volumes-networks-engine-S25 | Default machine is the first running | P0 | `VolumesCommandTests.S25_defaultIsFirstRunningMachine` |
 | volumes-networks-engine-S26 | networks prune command | P0 | `NetworksCommandTests.S26_pruneCommand` |
+| volumes-networks-engine-S27 | A network in use is refused with the container names, not the engine text (m3-rev-3-05) | P0 | `NetworksEngineTests.volumes_networks_engine_S27_inUseNamesTheContainers` |
+| volumes-networks-engine-S28 | The in-use sentence cuts a long list after three | P2 | `NetworksEngineTests.volumes_networks_engine_S28_inUseSentenceCutsLongLists` |
+| volumes-networks-engine-S29 | Networks list in natural order (m3-rev-3-08) | P2 | `NetworksEngineTests.volumes_networks_engine_S29_naturalOrder` |
+| volumes-networks-engine-S30 | `volumes create` shares the GUI's name rule; a taken name changes nothing (m3-rev-3-07) | P1 | `VolumesCommandTests.S30_volumeNameRuleIsShared` |
 
 Integration (fakes): `VolumesNetworksIntegrationTests`; CLI flow: `Scripts/e2e/flows/volumes-networks-engine.yaml`.

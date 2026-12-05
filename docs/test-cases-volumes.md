@@ -32,6 +32,8 @@ Test names start with the case id with underscores (`volumes_S01_...`). Reducer 
 | volumes-S12 | Delete failure toasts the reason | P1 | `VolumesFeatureTests.volumes_S12_deleteFailureShowsReason` |
 | volumes-S15 | Prune failure toasts the reason | P1 | `VolumesFeatureTests.volumes_S15_pruneFailureShowsReason` |
 | volumes-S10 | Toast clears itself | P2 | `VolumesFeatureTests.volumes_S10_toastClears` |
+| volumes-S22 | The machine stops under the open page: No machine at once, the list returns with the machine (m3-rev-3-01) | P0 | `volumes_S22_machineStopsUnderTheOpenPage` |
+| volumes-S23 | Refresh Volumes: a View-menu command and a toolbar button (m3-rev-3-09) | P1 | `volumes_S23_refreshMenuCommandReloads` |
 
 ## Snapshot surfaces (`swift run CastleUIRender --surface volumes.<state> --scenario <name> --appearance both`)
 

@@ -38,6 +38,7 @@ echo "[${SECONDS}s] == brand and privacy (Scripts/check-brand.py)"; python3 Scri
 echo "[${SECONDS}s] == third-party notices up to date (Scripts/notices.py --check)"; python3 Scripts/notices.py --check
 echo "[${SECONDS}s] == script tests (Scripts/tests)"; python3 -m unittest discover -s Scripts/tests -p "test_*.py" 2>&1 | tail -1
 mkdir -p .build
+echo "[${SECONDS}s] == fake down.sh ends only its own home's processes (Scripts/fake/test-down.sh)"; bash Scripts/fake/test-down.sh > .build/test-down.log 2>&1 || { cat .build/test-down.log; echo "GATE FAILED: Scripts/fake/test-down.sh"; exit 1; }
 echo "[${SECONDS}s] == runner tests without a window (cdesk flows, sheet)"
 for runner_test in Scripts/e2e/tests/test_cli_flow.py Scripts/sheet/tests/test_sheet.py Scripts/real/tests/test_real.py; do
   python3 -I "$runner_test" > .build/runner-test.log 2>&1 || { tail -20 .build/runner-test.log; echo "GATE FAILED: $runner_test"; exit 1; }
@@ -61,7 +62,7 @@ grep -E "error:|✘|failed|Test run with|Executed [0-9]+ tests?, with" .build/ga
 echo "[${SECONDS}s] == env-gated tests inside a private fake env (they read as skipped without one)"
 gate_env="gate-int-$$"
 set +e
-( eval "$(bash Scripts/fake/env.sh "$gate_env" busy-20)" && colima list >/dev/null && nice -n 10 swift test --scratch-path .build -j 4 --filter "CASE_BKD_22|S03_integration|DockerIntegrationTests|StatsIntegrationTests" 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g' > .build/gate-int.log; exit "${PIPESTATUS[0]}" )
+( eval "$(bash Scripts/fake/env.sh "$gate_env" busy-20)" && colima list >/dev/null && nice -n 10 swift test --scratch-path .build -j 4 --filter "CASE_BKD_22|S03_integration|DockerIntegrationTests|StatsIntegrationTests|ImagesIntegrationTests|VolumesNetworksIntegrationTests" 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g' > .build/gate-int.log; exit "${PIPESTATUS[0]}" )
 status=$?
 set -e
 bash Scripts/fake/down.sh "$gate_env" > /dev/null

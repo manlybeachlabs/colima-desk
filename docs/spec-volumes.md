@@ -116,6 +116,15 @@ Feature: Copy and jump
 
 Feature: Machines
 
+  Scenario: volumes-S22 The machine stops under the open page
+    Given the page lists volumes
+    When the machine stops
+    Then the page shows the no-machine state at once (it follows the machine's Docker events, as the Containers page does), and lists again when the machine runs
+
+  Scenario: volumes-S23 Refresh
+    When the person presses the Refresh button or chooses View > Refresh Volumes (Command-R)
+    Then the page reads the volumes again
+
   Scenario: volumes-S19 Choosing another machine reloads the list
     Given the page shows the volumes of "default"
     When the selected machine becomes "work"

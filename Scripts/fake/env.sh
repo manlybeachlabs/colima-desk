@@ -4,7 +4,8 @@
 #   eval "$(Scripts/fake/env.sh <id> [scenario])"   # same, from a script
 # Scenarios: empty no-colima all-stopped busy-20 compose-3 k8s-on error (default busy-20): the names and counts of DeskFakes' worlds
 # (busy-20: `default` running with 20 containers, 12 images, 6 volumes, 4 networks; `work` stopped).
-# Env: FAKE_COLIMA_ENGINE_SCENARIO=<scenario> (the engines of the machines run another scenario than Colima: busy-20 with `error` gives machines that list and an engine that answers 500), FAKE_COLIMA_SPEED=fast|real (default fast), FAKE_COLIMA_FAIL=<command>:<message>, FAKE_DOCKER_TICK=<seconds>.
+# Env: FAKE_COLIMA_ENGINE_SCENARIO=<scenario> (the engines of the machines run another scenario than Colima: busy-20 with `error` gives machines that list and an engine that answers 500), FAKE_COLIMA_SPEED=fast|real (default fast), FAKE_COLIMA_FAIL=<command>:<message>, FAKE_DOCKER_TICK=<seconds>, FAKE_DOCKER_BULK=<n> (n extra volumes and 3n/8 extra networks, for the long-list smoke).
+# DESK_FAKE_HUB=canned|offline (default canned): the pull sheet's and `cdesk images search|tags` Docker Hub answers come from a small built-in catalogue (offline: the network is down), never the real Hub.
 # DESK_FAKE_DOCKER_SOCKET is the default machine's docker.sock (it exists once that machine runs: `colima list` or `colima start` brings it up).
 # DESK_SETTINGS_SUITE is the private settings suite of the run (the app never touches cx.castle.colima-desk then; down.sh erases it).
 # Stop the fake daemons and remove the folder with Scripts/fake/down.sh <id>.
@@ -37,6 +38,7 @@ export FAKE_DOCKERD_PATH='$_fake_dir/bin/fake-dockerd'
 export FAKE_DOCKER_SCENARIO='$_fake_scenario'
 export FAKE_COLIMA_SCENARIO='$_fake_scenario'
 export FAKE_KUBE_SCENARIO='$_fake_scenario'
+export DESK_FAKE_HUB=\"\${DESK_FAKE_HUB:-canned}\"
 export FAKE_COLIMA_SPEED=\"\${FAKE_COLIMA_SPEED:-fast}\"
 export PATH='$_fake_dir/bin':\"\$PATH\""
 if (return 0 2>/dev/null); then eval "$_fake_exports"; else echo "$_fake_exports"; fi

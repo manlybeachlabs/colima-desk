@@ -309,3 +309,48 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     #expect(s.state.volumes.map(\.name) == ["shop_db-data"])
     await s.skipInFlightEffects()
 }
+
+/// m3-rev-3-01: the machine stops under the open Volumes page: the event stream ends, the list is read again and the page says No machine.
+@MainActor @Test func volumes_S22_machineStopsUnderTheOpenPage() async {
+    let clock = TestClock()
+    let running = LockIsolated(true)
+    var client = VolumesClient()
+    client.list = { _ in
+        if !running.value { throw DeskError.machineNotRunning("default") }
+        return [db, scratch]
+    }
+    var containers = ContainersClient()
+    containers.events = { _ in AsyncThrowingStream { $0.finish() } }
+    var state = loaded([db, scratch])
+    state.$selectedMachine.withLock { $0 = "default" }
+    let s = TestStore(initialState: state) { VolumesFeature() } withDependencies: {
+        $0.volumesClient = client
+        $0.containersClient = containers
+        $0.continuousClock = clock
+    }
+    s.exhaustivity = .off
+    running.setValue(false)
+    await s.send(.eventsStarted)
+    await s.receive(\.eventsReloadDue)
+    await s.receive(\.loadFailed)
+    #expect(s.state.status == .noMachine && s.state.volumes.isEmpty)
+    running.setValue(true)
+    await clock.advance(by: .seconds(5))
+    await s.receive(\.eventsReloadDue)
+    await s.receive(\.loaded)
+    #expect(s.state.status == .loaded && s.state.volumes.count == 2)
+    await s.send(.eventsStopped)
+}
+
+/// m3-rev-3-09: Volumes has a Refresh menu command (⌘R) that reads the list again.
+@MainActor @Test func volumes_S23_refreshMenuCommandReloads() async {
+    let calls = LockIsolated(0)
+    var client = VolumesClient()
+    client.list = { _ in calls.withValue { $0 += 1 }; return [db] }
+    let s = store(loaded([db]), client)
+    await s.send(.menuCommand(VolumesCommands.refresh))
+    await s.receive(\.retryTapped)
+    await s.receive(\.loaded)
+    #expect(calls.value == 1)
+    #expect(VolumesCommands.commands.contains { $0.id == VolumesCommands.refresh && $0.menu == .view && $0.key == "r" })
+}

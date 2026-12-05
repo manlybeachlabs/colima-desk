@@ -1,0 +1,109 @@
+import ComposableArchitecture
+import DeskKit
+import Foundation
+import Testing
+@testable import FeatureImages
+
+private let t0 = Date(timeIntervalSince1970: 1_764_579_600)
+private let alpine = ContainerImage(id: "sha256:" + String(repeating: "a", count: 64), tags: ["alpine:3.20"], sizeBytes: 8 << 20, created: t0, containers: 0)
+
+@MainActor
+@Suite struct ImagesM4Tests {
+    /// m3-rev-3-01: the machine stops under an open Images page. The event stream ends (as the engine goes away), the list is read again at once
+    /// and the page shows No machine, instead of keeping the old list and live buttons until Refresh.
+    @Test func CASE_IMAGES_23_machine_stops_under_the_open_page() async {
+        let clock = TestClock()
+        let running = LockIsolated(true)
+        var state = ImagesFeature.State()
+        state.$machine.withLock { $0 = "default" }
+        state.images = [alpine]
+        state.phase = .loaded
+        state.loadedMachine = "default"
+        let store = TestStore(initialState: state) { ImagesFeature() } withDependencies: {
+            $0.continuousClock = clock
+            $0.date.now = t0
+            $0.imagesClient.list = { _ in
+                if !running.value { throw DeskError.machineNotRunning("default") }
+                return [alpine]
+            }
+            $0.containersClient.events = { _ in AsyncThrowingStream { $0.finish() } }
+        }
+        store.exhaustivity = .off
+        running.setValue(false)
+        await store.send(.eventsStarted)
+        await store.receive(\.eventsReloadDue)
+        await store.receive(\.loaded)
+        #expect(store.state.phase == .noMachine && store.state.images.isEmpty)
+        #expect(store.state.subtitle == "No machine")
+        // The machine returns: the reconnect reloads and the list is back.
+        running.setValue(true)
+        await clock.advance(by: .seconds(5))
+        await store.receive(\.eventsReloadDue)
+        await store.receive(\.loaded)
+        #expect(store.state.phase == .loaded && store.state.images == [alpine])
+        await store.send(.eventsStopped)
+    }
+
+    /// A burst of events reloads once, quietly (the list stays on screen).
+    @Test func CASE_IMAGES_24_events_reload_quietly() async {
+        let clock = TestClock()
+        let lists = LockIsolated(0)
+        var state = ImagesFeature.State()
+        state.$machine.withLock { $0 = "default" }
+        state.images = [alpine]
+        state.phase = .loaded
+        state.loadedMachine = "default"
+        let store = TestStore(initialState: state) { ImagesFeature() } withDependencies: {
+            $0.continuousClock = clock
+            $0.date.now = t0
+            $0.imagesClient.list = { _ in lists.withValue { $0 += 1 }; return [alpine] }
+            $0.containersClient.events = { _ in
+                AsyncThrowingStream { c in for _ in 0..<3 { c.yield(ContainerEvent(action: "pull", id: "x", time: Date())) } }
+            }
+        }
+        store.exhaustivity = .off
+        await store.send(.eventsStarted)
+        await store.receive(\.eventReceived)
+        await store.receive(\.eventReceived)
+        await store.receive(\.eventReceived)
+        await clock.advance(by: ImagesFeature.eventsCoalesce)
+        await store.receive(\.eventsReloadDue)
+        await store.receive(\.loaded)
+        #expect(lists.value == 1)
+        #expect(store.state.phase == .loaded)
+        await store.send(.eventsStopped)
+    }
+
+    /// m3-rev-3-02: a failing Docker Hub search is said on the sheet ("offline"), not swallowed; typing a full name still pulls.
+    @Test func CASE_IMAGES_25_pull_search_offline_says_so() async {
+        let store = TestStore(initialState: PullFeature.State(machine: "default")) { PullFeature() } withDependencies: {
+            $0.continuousClock = ImmediateClock()
+            $0.imagesClient.search = { _, _ in throw DeskError(.commandFailed, "Docker Hub is not reachable") }
+            $0.imagesClient.tags = { _ in Issue.record("tags are not asked after a failed search"); return [] }
+        }
+        await store.send(.referenceChanged("post")) { $0.reference = "post"; $0.isSearching = true }
+        await store.receive(\.searchFailed) {
+            $0.isSearching = false
+            $0.hubNotice = "Offline: Docker Hub cannot be reached. Type a full image name to pull."
+        }
+        // The line goes away when the field is cleared, and a rate limit has its own words.
+        await store.send(.referenceChanged("")) { $0.reference = ""; $0.hubNotice = nil }
+        await store.send(.searchFailed("x", DeskError(.commandFailed, "Docker Hub is limiting requests")))
+        #expect(store.state.hubNotice == nil)   // an answer for another query is ignored
+    }
+
+    @Test func CASE_IMAGES_26_pull_search_rate_limited_words() async {
+        var state = PullFeature.State(machine: "default", reference: "post")
+        state.isSearching = true
+        let store = TestStore(initialState: state) { PullFeature() }
+        await store.send(.searchFailed("post", DeskError(.commandFailed, "Docker Hub is limiting requests"))) {
+            $0.isSearching = false
+            $0.hubNotice = "Docker Hub is limiting requests. Type a full image name to pull."
+        }
+    }
+
+    /// m3-rev-3-03: an image whose architecture the engine did not say shows no architecture (the default was "arm64" for every image).
+    @Test func CASE_IMAGES_27_architecture_unknown_is_empty() {
+        #expect(alpine.architecture == "")
+    }
+}

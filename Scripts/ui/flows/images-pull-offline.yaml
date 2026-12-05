@@ -1,0 +1,18 @@
+# The pull sheet when Docker Hub cannot be reached (DESK_FAKE_HUB=offline: no network): the sheet says "Offline" instead of an empty result
+# list with no word (m3-rev-3-02), and a full name still pulls.
+name: images-pull-offline
+live_only: "DESK_FAKE_HUB=offline is the fake Docker Hub of the live env"
+live_env: {DESK_FAKE_HUB: offline}
+scenario: busy-20
+steps:
+  - press: sidebar-images
+  - menu: "File>Pull Image…"
+  - expect: images-pull-sheet
+  - set: {id: images-pull-reference-field, value: "postgr"}
+  - expect: images-pull-offline
+  - expect_value: {id: images-pull-offline, contains: "Offline"}
+  - set: {id: images-pull-reference-field, value: "busybox:1.36"}
+  - press: images-pull-start
+  - expect: images-pull-done
+  - press: images-pull-close
+  - expect_absent: images-pull-sheet

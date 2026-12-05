@@ -36,7 +36,10 @@ public struct ImagesView: View {
         .bind($store.searchFocused.sending(\.setSearchFocused), to: $searchFocused)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-images")
-        .onAppear { store.send(.onAppear) }
+        .onAppear { store.send(.onAppear); store.send(.eventsStarted) }
+        .onDisappear { store.send(.eventsStopped) }
+        // The events follow the machine the page shows.
+        .onChange(of: store.machine) { store.send(.eventsStarted) }
     }
 
     // MARK: Toolbar
@@ -108,7 +111,7 @@ public struct ImagesView: View {
                 noMatches
             } else {
                 CastleScroll {
-                    VStack(alignment: .leading, spacing: 2) {
+                    LazyVStack(alignment: .leading, spacing: 2) {
                         if !inUse.isEmpty {
                             SectionHeader("In Use", count: inUse.count)
                             ForEach(inUse) { row in rowView(row) }

@@ -39,9 +39,12 @@ public struct DockerVolumes: Sendable {
                       created: VolnetDates.parse(item.createdAt), sizeBytes: 0, usedBy: [], labels: item.labels ?? [:])
     }
 
+    /// Removing or pruning big volumes may take minutes; past the default 30 s the app would call it a timeout while the engine keeps deleting.
+    static let longTimeout: Duration = .seconds(600)
+
     public func removeVolume(_ name: String, force: Bool) async throws {
         do {
-            _ = try await engine.send("DELETE", "/volumes/\(DockerEngine.escape(name))\(force ? "?force=true" : "")", allowed: [204])
+            _ = try await engine.send("DELETE", "/volumes/\(DockerEngine.escape(name))\(force ? "?force=true" : "")", allowed: [204], timeout: Self.longTimeout)
         } catch let error as DeskError where error.code == .inUse {
             throw DeskError(.inUse, "Volume \(name) is in use by \(await usersOf(name))", recovery: "Stop and remove those containers, or remove with --force")
         } catch let error as DeskError where error.code == .volumeNotFound {
@@ -51,7 +54,7 @@ public struct DockerVolumes: Sendable {
 
     public func pruneVolumes() async throws -> PruneResult {
         // Since API 1.42 the engine prunes only anonymous volumes unless `all` is set; "unused volumes" means named ones too.
-        let response = try await engine.send("POST", "/volumes/prune?filters=%7B%22all%22%3A%5B%22true%22%5D%7D", allowed: [200])
+        let response = try await engine.send("POST", "/volumes/prune?filters=%7B%22all%22%3A%5B%22true%22%5D%7D", allowed: [200], timeout: Self.longTimeout)
         let result = try JSONDecoder().decode(PruneBody.self, from: Data(response.body))
         return PruneResult(deleted: result.volumesDeleted ?? [], reclaimedBytes: result.spaceReclaimed ?? 0)
     }

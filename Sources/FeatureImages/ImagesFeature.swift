@@ -123,6 +123,12 @@ public struct ImagesFeature: Sendable {
         case refreshTapped
         /// The page shows No machine: look again (the machine may have started meanwhile).
         case recheckMachine
+        /// The page is shown / hidden: follow the machine's Docker events while it shows (the same mechanism as the Containers page), so a machine
+        /// that stops under an open page shows the stopped notice at once.
+        case eventsStarted
+        case eventsStopped
+        case eventReceived
+        case eventsReloadDue
         case loaded(machine: String, TaskResult<[ContainerImage]>)
         case searchChanged(String)
         case clearSearchTapped
@@ -151,7 +157,10 @@ public struct ImagesFeature: Sendable {
         case menuCommand(String)
     }
 
-    enum CancelID { case machine, toast, recheck }
+    enum CancelID { case machine, toast, recheck, events, eventsReload }
+
+    /// Quiet time after the last event before the list reloads.
+    static let eventsCoalesce = Duration.milliseconds(400)
 
     @Dependency(\.imagesClient) var images
     @Dependency(\.containersClient) var containers
@@ -206,6 +215,25 @@ public struct ImagesFeature: Sendable {
 
             case .recheckMachine:
                 guard state.phase == .noMachine, let machine = state.machine else { return .none }
+                return Self.fetch(machine)
+
+            case .eventsStarted:
+                guard let machine = state.machine else { return .cancel(id: CancelID.events) }
+                return Self.watchEvents(machine, containers: containers, clock: clock)
+
+            case .eventsStopped:
+                return .merge(.cancel(id: CancelID.events), .cancel(id: CancelID.eventsReload))
+
+            case .eventReceived:
+                // Coalesce: a burst of events reloads once, after a quiet moment.
+                return .run { [clock] send in
+                    try await clock.sleep(for: Self.eventsCoalesce)
+                    await send(.eventsReloadDue)
+                }
+                .cancellable(id: CancelID.eventsReload, cancelInFlight: true)
+
+            case .eventsReloadDue:
+                guard let machine = state.machine, state.phase != .idle, state.phase != .loading else { return .none }
                 return Self.fetch(machine)
 
             case let .searchChanged(text):
@@ -399,6 +427,24 @@ public struct ImagesFeature: Sendable {
             await send(.recheckMachine)
         }
         .cancellable(id: CancelID.recheck, cancelInFlight: true)
+    }
+
+    /// The machine's Docker events while the page shows; reconnects until hidden. The stream ending means the engine went away (the machine
+    /// stopped, Docker restarted): reload at once, so the page shows the stopped notice, and again before each reconnect, so it shows the list
+    /// when the machine is back.
+    static func watchEvents(_ machine: String, containers: ContainersClient, clock: any Clock<Duration>) -> Effect<Action> {
+        .run { send in
+            var reconnecting = false
+            while !Task.isCancelled {
+                if reconnecting { await send(.eventsReloadDue) }
+                reconnecting = true
+                do { for try await _ in containers.events(machine) { await send(.eventReceived) } } catch {}
+                if Task.isCancelled { break }
+                await send(.eventsReloadDue)
+                try await clock.sleep(for: .seconds(5))
+            }
+        }
+        .cancellable(id: CancelID.events, cancelInFlight: true)
     }
 
     static func fetch(_ machine: String) -> Effect<Action> {

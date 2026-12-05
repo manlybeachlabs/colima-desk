@@ -1,0 +1,13 @@
+# Long lists (400 volumes, 150 networks, FAKE_DOCKER_BULK=400): the pages draw lazily, so the first row is there within the step timeout
+# (it took 8 s with every row built at once, m3-rev-3-04) and the natural order puts bulk-vol-2 before bulk-vol-10 (m3-rev-3-08).
+name: resources-long-lists
+live_only: "FAKE_DOCKER_BULK is fake-dockerd's"
+live_env: {FAKE_DOCKER_BULK: "400"}
+scenario: busy-20
+steps:
+  - press: sidebar-volumes
+  - expect: volumes-list
+  - expect: volumes-row-bulk-vol-1
+  - press: sidebar-networks
+  - expect: networks-list
+  - expect: networks-row-bulk-net-1

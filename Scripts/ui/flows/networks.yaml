@@ -21,6 +21,11 @@ steps:
   - expect: page-containers
   - press: sidebar-networks
   - expect: page-networks
+  # m3-rev-3-05: a network with containers is blocked before anything is asked, and the dialog names them
+  - press: networks-delete-shop_default
+  - expect: networks-blocked-dialog
+  - press: networks-blocked-dialog-cancel
+  - expect_absent: networks-blocked-dialog
   - press: networks-new
   - expect: networks-create
   - set: {id: networks-create-name-field, value: smoke_net}

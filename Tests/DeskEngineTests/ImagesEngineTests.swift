@@ -24,9 +24,16 @@ final class ScriptedHTTP: ImagesHTTP, @unchecked Sendable {
             return hit.1
         }
     }
+    /// The deadline each request asked for (nil: the transport's default), by `METHOD target`.
+    private var _timeouts: [String: Duration] = [:]
+    var timeouts: [String: Duration] { lock.withLock { _timeouts } }
     func send(_ method: String, _ target: String) async throws -> (status: Int, body: Data) {
         let a = try answer(method, target)
         return (a.status, a.body)
+    }
+    func send(_ method: String, _ target: String, timeout: Duration?) async throws -> (status: Int, body: Data) {
+        if let timeout { lock.withLock { _timeouts["\(method) \(target)"] = timeout } }
+        return try await send(method, target)
     }
     func stream(_ method: String, _ target: String) async throws -> (status: Int, body: AsyncThrowingStream<Data, any Error>) {
         let a = try answer(method, target)
@@ -81,6 +88,44 @@ func collect(_ stream: AsyncThrowingStream<PullProgress, any Error>) async throw
         #expect(images.first { $0.tags == ["alpine:3.20"] }?.containers == 0)
         #expect(images.first { $0.tags.contains("nginx:1.27") }?.tags == ["nginx:1.27", "nginx:latest"])
         #expect(http.requests.contains("GET /containers/json?all=1"))
+    }
+
+    // m3-rev-3-03: the list call does not carry the architecture; the adapter leaves it empty instead of claiming "arm64" for every image.
+    @Test func images_engine_S26_architectureNotInventedByList() async throws {
+        let (engine, _) = try await listed()
+        let images = try await engine.list()
+        #expect(!images.isEmpty && images.allSatisfy { $0.architecture.isEmpty })
+    }
+
+    // m3-rev-3-02: DESK_FAKE_HUB gives a catalogue that never reaches the network (D-029); offline fails like no network.
+    @Test func images_engine_S27_fakeHubCanned() async throws {
+        let catalog = FakeHubFetcher.catalog(environment: ["DESK_FAKE_HUB": "canned"])
+        let found = try await catalog.search("postgr", limit: 8)
+        #expect(found.map(\.name) == ["postgres", "bitnami/postgresql"])
+        #expect(found.first?.isOfficial == true)
+        let postgres = try #require(ImageReference("postgres"))
+        let tags = try #require(try await catalog.tags(of: postgres))
+        #expect(tags.map(\.name) == ["latest", "17", "16"] && tags[0].platforms.count == 2)
+        let acme = try #require(ImageReference("acme/unknown"))
+        let unknown = try #require(try await catalog.tags(of: acme))
+        #expect(unknown.isEmpty)
+    }
+
+    @Test func images_engine_S28_fakeHubOffline() async throws {
+        let catalog = FakeHubFetcher.catalog(environment: ["DESK_FAKE_HUB": "offline"])
+        let error = await #expect(throws: DeskError.self) { _ = try await catalog.search("postgres", limit: 8) }
+        #expect(error?.message.contains("not reachable") == true)
+    }
+
+    // m3-rev-3-14: a delete or a prune of a big image set gets a long deadline, not the 30 s of a list call.
+    @Test func images_engine_S29_deleteAndPruneHaveLongDeadlines() async throws {
+        let http = ScriptedHTTP()
+        http.on("DELETE /images/", 200, body: "[]")
+        http.on("POST /images/prune", 200, body: #"{"ImagesDeleted":[],"SpaceReclaimed":0}"#)
+        try await imagesEngine(http).remove("alpine:3.20", force: false)
+        _ = try await imagesEngine(http).prune(all: false)
+        #expect(http.timeouts.count == 2)
+        #expect(http.timeouts.values.allSatisfy { $0 >= .seconds(300) })
     }
 
     @Test func images_engine_S02_dangling() async throws {
