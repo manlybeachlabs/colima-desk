@@ -1,0 +1,151 @@
+import ComposableArchitecture
+import DeskKit
+import Foundation
+import Testing
+@testable import FeatureContainers
+
+private let now = Date(timeIntervalSince1970: 1_800_000_000)
+private func file(_ path: String, size: Int64 = 10, age: Double = 0) -> FileEntry {
+    FileEntry(path: path, name: (path as NSString).lastPathComponent, kind: .file, size: size, modified: now.addingTimeInterval(-age), mode: "-rw-r--r--")
+}
+private func dir(_ path: String) -> FileEntry {
+    FileEntry(path: path, name: (path as NSString).lastPathComponent, kind: .directory, mode: "drwxr-xr-x")
+}
+
+private let rootEntries = [file("/zeta.txt", size: 5), dir("/var"), file("/alpha.txt", size: 50), dir("/etc")]
+
+@MainActor
+struct FilesFeatureTests {
+    func store(list: @escaping @Sendable (String) throws -> [FileEntry] = { _ in rootEntries },
+               read: @escaping @Sendable (String) throws -> Data = { _ in Data("hello\n".utf8) },
+               ids: LockIsolated<[String]>? = nil) -> TestStoreOf<FilesFeature> {
+        TestStore(initialState: FilesFeature.State(machine: "default", containerID: "web")) { FilesFeature() } withDependencies: {
+            $0.archiveClient.list = { _, _, path in try list(path) }
+            $0.archiveClient.read = { _, _, path, _ in try read(path) }
+            $0.continuousClock = ImmediateClock()
+        }
+    }
+
+    @Test func S50_topFolderFoldersFirst() async {
+        let store = store()
+        await store.send(.onAppear) { $0.listing = .loading }
+        await store.receive(.listed(path: "/", rootEntries)) { $0.listing = .loaded(rootEntries) }
+        #expect(store.state.entries.map(\.name) == ["etc", "var", "alpha.txt", "zeta.txt"])
+        #expect(store.state.crumbs.map(\.name) == ["/"])
+    }
+
+    @Test func S51_openFolderPathBarUp() async {
+        let inner = [file("/etc/hostname")]
+        let store = store { $0 == "/" ? rootEntries : inner }
+        await store.send(.onAppear) { $0.listing = .loading }
+        await store.receive(.listed(path: "/", rootEntries)) { $0.listing = .loaded(rootEntries) }
+        await store.send(.open("/etc"))
+        await store.receive(.navigate("/etc")) { $0.path = "/etc"; $0.listing = .loading }
+        await store.receive(.listed(path: "/etc", inner)) { $0.listing = .loaded(inner) }
+        #expect(store.state.crumbs.map(\.name) == ["/", "etc"])
+        await store.send(.up)
+        await store.receive(.navigate("/")) { $0.path = "/"; $0.listing = .loading }
+        await store.receive(.listed(path: "/", rootEntries)) { $0.listing = .loaded(rootEntries) }
+        #expect(FilesMath.parent(of: "/a/b/c") == "/a/b")
+        #expect(FilesMath.crumbs("/a/b").map(\.path) == ["/", "/a", "/a/b"])
+    }
+
+    @Test func S52_sorting() async {
+        let entries = [file("/a", size: 30, age: 10), file("/b", size: 10, age: 30), file("/c", size: 20, age: 20), dir("/d")]
+        let store = store { _ in entries }
+        await store.send(.onAppear) { $0.listing = .loading }
+        await store.receive(.listed(path: "/", entries)) { $0.listing = .loaded(entries) }
+        await store.send(.sort(.size)) { $0.sortColumn = .size }
+        #expect(store.state.entries.map(\.name) == ["d", "b", "c", "a"])
+        await store.send(.sort(.size)) { $0.sortAscending = false }
+        #expect(store.state.entries.map(\.name) == ["d", "a", "c", "b"])
+        await store.send(.sort(.modified)) { $0.sortColumn = .modified; $0.sortAscending = true }
+        #expect(store.state.entries.map(\.name) == ["d", "b", "c", "a"])
+    }
+
+    @Test func S53_emptyFolder() async {
+        let store = store { _ in [] }
+        await store.send(.onAppear) { $0.listing = .loading }
+        await store.receive(.listed(path: "/", [])) { $0.listing = .loaded([]) }
+        #expect(store.state.entries.isEmpty)
+        #expect(FilesText.emptyFolder == "This folder is empty")
+    }
+
+    @Test func S54_textPreview() async {
+        let store = store()
+        await store.send(.onAppear) { $0.listing = .loading }
+        await store.receive(.listed(path: "/", rootEntries)) { $0.listing = .loaded(rootEntries) }
+        await store.send(.select("/alpha.txt")) { $0.selection = "/alpha.txt"; $0.preview = .loading }
+        await store.receive(.previewLoaded(path: "/alpha.txt", Data("hello\n".utf8))) { $0.preview = .text("hello\n", truncated: false) }
+    }
+
+    @Test func S55_noPreview() async {
+        let big = file("/big.log", size: 5_000_000)
+        let bin = file("/bin.dat", size: 4)
+        let entries = [big, bin, dir("/etc")]
+        let store = store(list: { _ in entries }, read: { _ in Data([0, 1, 2, 3]) })
+        await store.send(.onAppear) { $0.listing = .loading }
+        await store.receive(.listed(path: "/", entries)) { $0.listing = .loaded(entries) }
+        await store.send(.select("/big.log")) { $0.selection = "/big.log"; $0.preview = .unavailable("Too big to preview (5 MB)") }
+        await store.send(.select("/bin.dat")) { $0.selection = "/bin.dat"; $0.preview = .loading }
+        await store.receive(.previewLoaded(path: "/bin.dat", Data([0, 1, 2, 3]))) { $0.preview = .unavailable(FilesText.noPreviewBinary) }
+        await store.send(.select("/etc")) { $0.selection = "/etc"; $0.preview = .unavailable("This is a folder") }
+    }
+
+    @Test func S56_download() async {
+        let saved = LockIsolated<[String]>([])
+        let store = TestStore(initialState: FilesFeature.State(machine: "default", containerID: "web")) { FilesFeature() } withDependencies: {
+            $0.archiveClient.list = { _, _, _ in rootEntries }
+            $0.archiveClient.read = { _, _, _, _ in Data("hello\n".utf8) }
+            $0.filesSaveClient.saveToDownloads = { name, _ in saved.withValue { $0.append(name) }; return URL(fileURLWithPath: "/tmp/\(name)") }
+            $0.continuousClock = ImmediateClock()
+        }
+        await store.send(.onAppear) { $0.listing = .loading }
+        await store.receive(.listed(path: "/", rootEntries)) { $0.listing = .loaded(rootEntries) }
+        await store.send(.download)
+        await store.send(.select("/alpha.txt")) { $0.selection = "/alpha.txt"; $0.preview = .loading }
+        await store.receive(.previewLoaded(path: "/alpha.txt", Data("hello\n".utf8))) { $0.preview = .text("hello\n", truncated: false) }
+        await store.send(.download)
+        await store.receive(.downloaded("alpha.txt")) { $0.toast = "Saved alpha.txt to Downloads" }
+        await store.receive(.dismissToast) { $0.toast = nil }
+        #expect(saved.value == ["alpha.txt"])
+        await store.send(.downloadFailed("Could not save alpha.txt: disk full")) { $0.toast = "Could not save alpha.txt: disk full" }
+        await store.receive(.dismissToast) { $0.toast = nil }
+    }
+
+    @Test func S57_copyPath() async {
+        let copied = LockIsolated<[String]>([])
+        let store = TestStore(initialState: FilesFeature.State(machine: "default", containerID: "web", path: "/etc")) { FilesFeature() } withDependencies: {
+            $0.hostClient.copy = { text in copied.withValue { $0.append(text) } }
+            $0.continuousClock = ImmediateClock()
+        }
+        await store.send(.copyPath) { $0.toast = "Copied" }
+        await store.receive(.dismissToast) { $0.toast = nil }
+        #expect(copied.value == ["/etc"])
+    }
+
+    @Test func S58_listingError() async {
+        let fail = LockIsolated(true)
+        let store = store { _ in
+            if fail.value { throw DeskError(.invalidInput, "No folder /x in the container", recovery: "Go up") }
+            return rootEntries
+        }
+        await store.send(.onAppear) { $0.listing = .loading }
+        await store.receive(.listFailed(path: "/", DeskError(.invalidInput, "No folder /x in the container", recovery: "Go up"))) {
+            $0.listing = .failed(message: "No folder /x in the container", recovery: "Go up")
+        }
+        fail.setValue(false)
+        await store.send(.refresh) { $0.listing = .loading }
+        await store.receive(.listed(path: "/", rootEntries)) { $0.listing = .loaded(rootEntries) }
+    }
+
+    @Test func S59_longNamesManyRowsCommands() {
+        let many = (0..<500).map { file("/f\($0)", size: Int64($0)) }
+        #expect(FilesMath.sorted(many, by: .size, ascending: false).first?.name == "f499")
+        let link = FileEntry(path: "/usr/bin/sh", name: "sh", kind: .symlink, mode: "lrwxrwxrwx", linkTarget: "../lib/busybox")
+        #expect(FilesMath.resolve(link: link) == "/usr/lib/busybox")
+        #expect(FilesMath.resolve(link: FileEntry(path: "/bin", name: "bin", kind: .symlink, linkTarget: "/usr/bin")) == "/usr/bin")
+        #expect(FilesCommands.commands.map(\.id) == ["containers-files-up", "containers-files-copy-path", "containers-files-download"])
+        #expect(StatsCommands.commands.map(\.id) == ["containers-stats-pause"])
+    }
+}
