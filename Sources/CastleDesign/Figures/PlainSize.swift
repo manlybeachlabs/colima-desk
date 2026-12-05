@@ -53,7 +53,7 @@ public enum PlainSize {
         }
     }
 
-    /// A speed: "33 MB/s", "800 KB/s", a whole number and one unit, 10^6 bytes to the MB as sizes are 10^9 to the GB (a download's line, a move's line, a drive's write speed; FLOW-82-M5, FLOW-22-O1283).
+    /// A speed: "33 MB/s", "800 KB/s", a whole number and one unit, 10^6 bytes to the MB as sizes are 10^9 to the GB.
     public static func speed(_ bytesPerSecond: Double, locale: Locale = outputLocale) -> String {
         let megabytes = bytesPerSecond / 1_000_000
         if megabytes >= 1 { return "\(number(megabytes.rounded(), fractionDigits: 0, locale: locale)) MB/s" }
