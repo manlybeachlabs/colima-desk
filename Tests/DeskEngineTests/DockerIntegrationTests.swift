@@ -4,10 +4,12 @@ import Testing
 @testable import DeskEngine
 
 /// containers-engine S02 and the adapter against the running fakes. Runs when `DESK_FAKE_DOCKER_SOCKET` names a fake-dockerd socket
-/// (`source Scripts/fake/env.sh b-docker busy-20` sets it); without it the test passes without doing anything.
+/// (`source Scripts/fake/env.sh b-docker busy-20` sets it); without it the test is reported as skipped.
 @Suite struct DockerIntegrationTests {
-    @Test func S02_adapterTalksToTheFakeEngineOnItsSocket() async throws {
-        guard let socket = ProcessInfo.processInfo.environment["DESK_FAKE_DOCKER_SOCKET"], FileManager.default.fileExists(atPath: socket) else { return }
+    static let socketPath = ProcessInfo.processInfo.environment["DESK_FAKE_DOCKER_SOCKET"]
+
+    @Test(.enabled(if: socketPath != nil)) func S02_adapterTalksToTheFakeEngineOnItsSocket() async throws {
+        let socket = try #require(Self.socketPath)
         let docker = DockerContainers(engine: DockerEngine(socketPath: socket))
         let all = try await docker.containers()
         #expect(!all.isEmpty)

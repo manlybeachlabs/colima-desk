@@ -35,11 +35,15 @@ struct StatsIntegrationTests {
 
     @Test(.enabled(if: socket != nil)) func S07_stoppedZeros() async throws {
         let engine = DockerEngine(socketPath: Self.socket!)
-        guard let stopped = try await containers(engine, all: true).first(where: { $0.state != "running" }) else { return }
+        let stopped = try #require(try await containers(engine, all: true).first(where: { $0.state == "exited" }))
+        var seen = 0
         for try await sample in DockerStatsAdapter(engine: engine).stats(stopped.id) {
-            #expect(sample.cpuPercent == 0 && sample.memoryBytes == 0 && sample.networkRxBytes == 0)
+            #expect(sample.cpuPercent == 0 && sample.memoryBytes == 0 && sample.memoryLimitBytes == 0)
+            #expect(sample.networkRxBytes == 0 && sample.networkTxBytes == 0 && sample.blockReadBytes == 0 && sample.blockWriteBytes == 0 && sample.pids == 0)
+            seen += 1
             break
         }
+        #expect(seen == 1)
     }
 
     @Test(.enabled(if: socket != nil)) func S08_unknownContainer() async {

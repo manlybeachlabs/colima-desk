@@ -28,3 +28,7 @@ steps:
   - run: [files, ls, shop-web-1, /no/such/folder, --json]
     expect_exit: 1
     expect_json: {"ok": false, "error.code": invalid-input}
+  - run: [files, ls, shop-web-1, /bin]
+    expect_stdout_contains: [env]
+  - run: [--json, files, ls, shop-web-1, /etc]
+    expect_json: {"ok": true, "data.truncated": false}

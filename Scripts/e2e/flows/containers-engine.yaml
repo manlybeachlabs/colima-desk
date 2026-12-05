@@ -27,6 +27,19 @@ steps:
   - run: [--json, containers, inspect, hello-alpine]
     expect_exit: 1
     expect_json: {"ok": false, "error.code": "container-not-found"}
+  - run: [--json, containers, start, --project, metrics]
+    expect_json: {"ok": true}
+  - run: [--json, containers, pause, shop-web-1]
+    expect_json: {"ok": true, "data[0].action": pause}
+  - run: [--json, containers, unpause, shop-web-1]
+    expect_json: {"ok": true, "data[0].action": unpause}
+  - run: [--json, containers, kill, shop-web-1]
+    expect_json: {"ok": true, "data[0].action": kill}
+  - run: [--json, containers, logs, --since, 10m, shop-web-1]
+    expect_json: {"ok": true}
+  - run: [--json, containers, inspect, no-such-thing]
+    expect_exit: 1
+    expect_json: {"ok": false, "error.code": "container-not-found", "error.recovery": "List the containers to see their names"}
   - run: [--json, machines, stop, default]
     expect_json: {"ok": true, "data.action": stopped}
   - run: [--json, machines, start, default]
