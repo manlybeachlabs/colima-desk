@@ -29,3 +29,4 @@ Folders: DeskBackendTests
 | CASE-BKD-20 | backend-S10, S11 | Machine lifecycle allows only sensible operations | P1 | `LifecycleTests.CASE_BKD_20_*` |
 | CASE-BKD-21 | backend-S08 | Single flight runs a refresh once per burst | P1 | `LifecycleTests.CASE_BKD_21_singleFlightCoalesces` |
 | CASE-BKD-22 | backend-S01..S19 | Backend against the running fake Colima | P0 | `IntegrationTests.CASE_BKD_22_fakeColimaFlow` (skips unless the FND-T3 fakes are sourced) |
+| CASE-BKD-23 | backend-S01 | `cdesk --help` lists every area, `--json` is global, tables align | P0 | `CDeskTests.CASE_BKD_23_*` |

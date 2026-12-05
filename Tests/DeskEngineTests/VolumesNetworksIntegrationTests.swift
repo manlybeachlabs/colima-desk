@@ -7,7 +7,7 @@ import Testing
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["DESK_FAKE_DOCKER_SOCKET"] != nil)) struct VolumesNetworksIntegrationTests {
     var engine: DockerEngine { DockerEngine(socketPath: ProcessInfo.processInfo.environment["DESK_FAKE_DOCKER_SOCKET"] ?? "") }
 
-    @Test func volumesRoundTrip() async throws {
+    @Test func S03_S04_volumesRoundTrip() async throws {
         let volumes = DockerVolumes(engine: engine)
         let before = try await volumes.volumes()
         #expect(before.count >= 5)
@@ -22,7 +22,7 @@ import Testing
         #expect(error?.code == .volumeNotFound)
     }
 
-    @Test func networksRoundTrip() async throws {
+    @Test func S10_S11_networksRoundTrip() async throws {
         let networks = DockerNetworks(engine: engine)
         let before = try await networks.networks()
         #expect(before.count >= 4)
@@ -40,7 +40,7 @@ import Testing
         #expect(builtIn?.code == .invalidInput)
     }
 
-    @Test func prunesRun() async throws {
+    @Test func S07_S14_prunesRun() async throws {
         _ = try await DockerVolumes(engine: engine).pruneVolumes()
         _ = try await DockerNetworks(engine: engine).pruneNetworks()
     }

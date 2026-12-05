@@ -49,7 +49,7 @@ struct ArchiveReadTests {
         } catch { Issue.record("wrong error") }
     }
 
-    @Test func linkIsFollowed() async throws {
+    @Test func S16_linkIsFollowed() async throws {
         let r = CannedRequester(routes: [
             "/containers/c1/archive?path=/etc/link": .success(TarBuilder.archive([TarBuilder.Item(name: "link", type: "2", link: "hostname")])),
             "/containers/c1/archive?path=/etc/hostname": .success(TarBuilder.archive([TarBuilder.file("hostname", "c1\n")])),

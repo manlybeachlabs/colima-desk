@@ -60,3 +60,27 @@ class LayeringTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CaseTestNameTests(unittest.TestCase):
+    """Brief ids (`<spec>-S<nn>`) and CASE ids, `@Test` above or on the line; the backend folders are always linted."""
+
+    def lint(self, swift):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "docs").mkdir()
+            (root / "docs/test-cases-x.md").write_text("| CASE-BKD-01 | backend-S01 | a |\n| images-engine-S02 | b |\n")
+            (root / "Tests/DeskEngineTests").mkdir(parents=True)
+            (root / "Tests/DeskEngineTests/T.swift").write_text(swift)
+            return run(SCRIPTS / "check-case-test-names.py", "--root", root)
+
+    def test_known_ids_pass(self):
+        r = self.lint("@Test func S01_a() {}\n@Test func images_engine_S02_b() {}\n@Test\nfunc CASE_BKD_01_c() {}\n@Test(\"CASE-BKD-01 d\") func e() {}\n")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_planted_names_fail(self):
+        r = self.lint("@Test func plainName() {}\n@Test func images_engine_S09_x() {}\n@Test func CASE_BKD_99_y() {}\n")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("plainName: does not start with a case id", r.stdout)
+        self.assertIn("unknown id images-engine-S09", r.stdout)
+        self.assertIn("unknown id CASE-BKD-99", r.stdout)

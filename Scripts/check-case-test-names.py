@@ -2,10 +2,12 @@
 """The case-id lint on test names (copied from Castle's check-case-test-names.py, cut down).
 
 When docs/test-cases-*.md files exist, every test under Tests/ must start its name with a case id that one of them has:
-a Swift `func ...` in a test file, or an `@Test("...")` string. The id reads `CASE-CTR-01`, `CASE_CTR_01_...` or `testCASE_CTR_01_...`.
+a Swift `func ...` in a test file (`@Test` on the line above or on the same line), or an `@Test("...")` string. The id reads `CASE-CTR-01`,
+`CASE_CTR_01_...` or `testCASE_CTR_01_...`; a brief's id `<spec>-S<nn>` (e.g. `images-engine-S01`) reads `<spec_with_underscores>_S<nn>_...`
+or `S<nn>_...` (then any case file's `-S<nn>` id).
 A test file opts out while its task has no case file yet only by not existing in a folder named in a case file's `Folders:` line
 (each docs/test-cases-<area>.md may carry a line `Folders: FeatureContainersTests, DeskEngineTests` naming the test folders it covers).
-With no case files, or a folder no case file names, the folder is not linted.
+With no case files, or a folder no case file names, the folder is not linted; the backend folders (ALWAYS) are linted always.
 
   Scripts/check-case-test-names.py [--root DIR]
 Exit 0 clean, 1 findings.
@@ -16,9 +18,12 @@ import re
 import sys
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
-NAME = re.compile(r"""(?:@Test(?:\s*\(\s*"([^"]*)")?[^\n]*\n\s*(?:@\w+\s+)*(?:func\s+([A-Za-z_]\w*))|\bfunc\s+(test[A-Za-z_]\w*)\s*\()""")
+NAME = re.compile(r"""(?:@Test(?:\s*\((?:\s*"([^"]*)")?[^\n]*)?\s+(?:@\w+\s+)*(?:func\s+([A-Za-z_]\w*))|\bfunc\s+(test[A-Za-z_]\w*)\s*\()""")
 ID_IN_NAME = re.compile(r"^(?:test)?CASE[_\- ]([A-Za-z0-9]+)[_\- ](\d+[A-Za-z]?)(?![A-Za-z0-9])")
 CASE_ID = re.compile(r"\bCASE-[A-Z0-9]+-\d+[A-Za-z]?\b")
+SPEC_ID = re.compile(r"\b([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(S\d+)\b")
+SPEC_IN_NAME = re.compile(r"^(?:test)?(?:([a-z][a-z0-9]*(?:_[a-z0-9]+)*)_)?(S\d+)(?:_|$)")
+ALWAYS = ["DeskEngineTests", "DeskBackendTests", "DeskCLITests"]
 FOLDERS = re.compile(r"^Folders:\s*(.+)$", re.M)
 
 
@@ -31,10 +36,11 @@ def main():
     if not files:
         print("check-case-test-names: ok, no docs/test-cases-*.md yet (nothing to lint)")
         return 0
-    ids, folders = set(), set()
+    ids, folders, spec_ids = set(), set(ALWAYS), set()
     for f in files:
         text = f.read_text(errors="replace")
         ids |= set(CASE_ID.findall(text))
+        spec_ids |= {(spec, number) for spec, number in SPEC_ID.findall(text)}
         for m in FOLDERS.finditer(text):
             folders |= {x.strip() for x in m.group(1).split(",") if x.strip()}
     found, count = [], 0
@@ -50,8 +56,14 @@ def main():
                 count += 1
                 line = text[: m.start()].count("\n") + 1
                 idm = ID_IN_NAME.match(name)
+                spec = SPEC_IN_NAME.match(name) if not idm else None
+                if spec:
+                    wanted = spec.group(1).replace("_", "-") if spec.group(1) else None
+                    if not any(n == spec.group(2) and (wanted is None or s == wanted) for s, n in spec_ids):
+                        found.append(f"{rel}:{line}: {name}: unknown id {(wanted or '*') + '-' + spec.group(2)}: no docs/test-cases-*.md has it")
+                    continue
                 if not idm:
-                    found.append(f"{rel}:{line}: {name}: does not start with a case id (CASE-<AREA>-<n> or CASE_<AREA>_<n>_...)")
+                    found.append(f"{rel}:{line}: {name}: does not start with a case id (CASE-<AREA>-<n>, CASE_<AREA>_<n>_..., <spec>_S<nn>_... or S<nn>_...)")
                     continue
                 case = f"CASE-{idm.group(1).upper()}-{idm.group(2)}"
                 if case not in ids:
@@ -61,7 +73,7 @@ def main():
     if found:
         print(f"check-case-test-names: FAILED ({len(found)})")
         return 1
-    print(f"check-case-test-names: ok, {count} tests in {len(folders)} folders, {len(ids)} case ids known")
+    print(f"check-case-test-names: ok, {count} tests in {len(folders)} folders, {len(ids) + len(spec_ids)} case ids known")
     return 0
 
 
