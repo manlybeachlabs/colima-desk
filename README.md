@@ -12,9 +12,9 @@ It is built on the **Castle GUI framework**: Castle is a set of SwiftUI design c
 - **Volumes** and **Networks**: list, inspect, create, remove, prune.
 - **Kubernetes**: pods, services, namespaces, logs, delete, port forward.
 - **Activity Monitor**: what each machine and container uses right now.
-- **Commands**: a command palette for every action in the app.
+- **Commands**: copyable terminal commands (`colima`, `docker`, `kubectl`) for each machine.
 - **Menu bar**: machine status at a glance, with start and stop.
-- **Settings**: Docker and Kubernetes context, login item, appearance, About and licences.
+- **Settings**: General (launch at login, appearance, menu bar icon), Colima, Docker, and About with licences.
 
 ## The `cdesk` command line
 
