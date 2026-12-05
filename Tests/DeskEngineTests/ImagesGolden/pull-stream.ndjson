@@ -1,0 +1,9 @@
+{"status":"Pulling from library/redis","id":"7"}
+{"status":"Pulling fs layer","progressDetail":{},"id":"aaa111"}
+{"status":"Pulling fs layer","progressDetail":{},"id":"bbb222"}
+{"status":"Downloading","progressDetail":{"current":1048576,"total":4194304},"progress":"[==>   ]","id":"aaa111"}
+{"status":"Downloading","progressDetail":{"current":4194304,"total":4194304},"id":"aaa111"}
+{"status":"Pull complete","progressDetail":{},"id":"aaa111"}
+{"status":"Already exists","progressDetail":{},"id":"bbb222"}
+{"status":"Digest: sha256:0123456789abcdef"}
+{"status":"Status: Downloaded newer image for redis:7"}

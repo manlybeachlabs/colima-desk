@@ -1,0 +1,6 @@
+[
+ {"Id":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","RepoTags":["nginx:1.27","nginx:latest"],"Created":1760000000,"Size":201326592,"Containers":-1},
+ {"Id":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","RepoTags":["alpine:3.20"],"Created":1750000000,"Size":8388608,"Containers":-1},
+ {"Id":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","RepoTags":null,"Created":1770000000,"Size":92274688,"Containers":-1},
+ {"Id":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","RepoTags":["<none>:<none>"],"Created":1740000000,"Size":1000,"Containers":-1}
+]
