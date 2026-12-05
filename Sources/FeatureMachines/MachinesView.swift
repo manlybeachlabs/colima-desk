@@ -26,6 +26,7 @@ public struct MachinesView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.page)
         .confirmOverlay(isPresented: store.deleting != nil) { deleteDialog }
+        .sheet(item: sheetBinding) { sheet in MachineSheetView(store: sheet) }
         .toast(store.toast)
         .task(id: store.toast) {
             guard store.toast != nil else { return }
@@ -35,6 +36,10 @@ public struct MachinesView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-machines")
         .onAppear { store.send(.onAppear) }
+    }
+
+    private var sheetBinding: Binding<StoreOf<MachineSheetFeature>?> {
+        Binding(get: { store.scope(state: \.sheet, action: \.sheet.presented) }, set: { if $0 == nil { store.send(.sheet(.dismiss)) } })
     }
 
     @ViewBuilder

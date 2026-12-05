@@ -46,10 +46,8 @@ public struct MachinesFeature: Sendable {
         public var dockerContextMachine: String?
         public var deleting: DeleteRequest?
         public var toast: String?
-        /// Set when the person asks for the new machine sheet (the sheet is owned by the MachineSheetFeature child; the shell or page wiring shows it).
-        public var newMachineRequested = false
-        /// Set when the person asks to edit this machine in the sheet.
-        public var editRequested: String?
+        /// The New / Edit machine sheet (owned by MachineSheetFeature).
+        @Presents public var sheet: MachineSheetFeature.State?
         public var detail: MachineDetailFeature.State?
         /// A machine errors keep their text here until the next action on that machine.
         public var rowErrors: [String: String] = [:]
@@ -85,7 +83,7 @@ public struct MachinesFeature: Sendable {
         case operationsUpdated([DeskOperation])
         case newMachineTapped
         case editTapped(String)
-        case sheetHandled
+        case sheet(PresentationAction<MachineSheetFeature.Action>)
         case showContainers(String)
         case dismissToast
         case detail(MachineDetailFeature.Action)
@@ -191,14 +189,20 @@ public struct MachinesFeature: Sendable {
                 state.operations = latest
                 return changed ? reload() : .none
             case .newMachineTapped:
-                state.newMachineRequested = true
+                state.sheet = MachineSheetFeature.State(mode: .create)
                 return .none
             case let .editTapped(name):
-                state.editRequested = name
+                state.sheet = MachineSheetFeature.State(mode: .edit(name))
                 return .none
-            case .sheetHandled:
-                state.newMachineRequested = false
-                state.editRequested = nil
+            case let .sheet(.presented(.delegate(.saved(name)))):
+                state.sheet = nil
+                state.toast = "Saved \(name)"
+                state.$selectedMachine.withLock { $0 = name }
+                return .merge(reload(), .send(.select(name)))
+            case .sheet(.presented(.delegate(.cancelled))):
+                state.sheet = nil
+                return .none
+            case .sheet:
                 return .none
             case let .showContainers(name):
                 return .run { [navigator] _ in navigator.open(NavigationRequest(page: .containers, machine: name)) }
@@ -210,6 +214,7 @@ public struct MachinesFeature: Sendable {
             }
         }
         .ifLet(\.detail, action: \.detail) { MachineDetailFeature() }
+        .ifLet(\.$sheet, action: \.sheet) { MachineSheetFeature() }
     }
 
     private func reload() -> Effect<Action> {

@@ -77,7 +77,7 @@ public enum MachinesSurfaces {
 
     @MainActor public static var surfaces: [SnapshotSurface] {
         let d = MachinesSamples.defaultMachine
-        return [
+        return MachineSheetSurfaces.surfaces + [
             surface("loading") { MachinesSamples.store(load: .loading, machines: [], selected: nil) },
             surface("list") { MachinesSamples.store(detail: MachinesSamples.detail(d)) },
             surface("list-selected-stopped") { MachinesSamples.store(selected: "work", detail: MachinesSamples.detail(MachinesSamples.work)) },

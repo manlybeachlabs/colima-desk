@@ -177,10 +177,16 @@ struct MachinesListTests {
 
     @Test func CASE_MCH_18_S18_sheetRequests() async {
         let store = pageStore()
-        await store.send(.newMachineTapped) { $0.newMachineRequested = true }
-        await store.send(.sheetHandled) { $0.newMachineRequested = false }
-        await store.send(.editTapped("work")) { $0.editRequested = "work" }
-        await store.send(.sheetHandled) { $0.editRequested = nil }
+        await store.send(.newMachineTapped)
+        #expect(store.state.sheet?.mode == .create)
+        await store.send(.sheet(.presented(.delegate(.cancelled))))
+        #expect(store.state.sheet == nil)
+        await store.send(.editTapped("work"))
+        #expect(store.state.sheet?.mode == .edit("work"))
+        await store.send(.sheet(.presented(.delegate(.saved(name: "work")))))
+        #expect(store.state.sheet == nil && store.state.selectedMachine == "work")
+        await store.skipReceivedActions()
+        await store.finish()
     }
 
     @Test func CASE_MCH_19_S19_manyRowsAndJump() async {
