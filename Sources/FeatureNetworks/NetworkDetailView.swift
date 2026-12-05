@@ -37,12 +37,14 @@ struct NetworkDetailView: View {
                         FormRow("No containers attached", divider: false) { EmptyView() }.accessibilityIdentifier("networks-no-containers")
                     }
                     ForEach(Array(network.containers.enumerated()), id: \.offset) { index, name in
-                        FormRow(name, divider: index < network.containers.count - 1) {
-                            Image(systemName: "chevron.right").font(.castle(.caption)).foregroundStyle(p.text3)
+                        Button { send(.openContainerTapped(name)) } label: {
+                            FormRow(name, divider: index < network.containers.count - 1) {
+                                Image(systemName: "chevron.right").font(.castle(.caption)).foregroundStyle(p.text3)
+                            }
+                            .contentShape(Rectangle())
                         }
-                        .contentShape(Rectangle())
-                        .onTapGesture { send(.openContainerTapped(name)) }
-                        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Show container \(name)")
                         .accessibilityIdentifier("networks-container-\(name)")
                     }
                 }

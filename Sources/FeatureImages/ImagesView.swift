@@ -27,6 +27,7 @@ public struct ImagesView: View {
             PullSheetView(store: pullStore)
         }
         .background { shortcuts }
+        .bind($store.searchFocused.sending(\.setSearchFocused), to: $searchFocused)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-images")
         .onAppear { store.send(.onAppear) }
@@ -40,9 +41,10 @@ public struct ImagesView: View {
                 .buttonStyle(.castle(.secondary, size: .icon))
                 .accessibilityLabel("Refresh").accessibilityIdentifier("images-refresh")
                 .help("Refresh (⌘R)")
-            Button("Prune Unused") { store.send(.pruneTapped) }
+            Button("Prune Unused…") { store.send(.pruneTapped) }
                 .buttonStyle(.castle(.secondary))
-                .disabled(store.phase != .loaded || store.isWorking)
+                .disabled(store.phase != .loaded || store.isWorking || store.prunable(all: true).isEmpty)
+                .help(store.phase == .loaded && store.prunable(all: true).isEmpty ? "No image is unused" : "Remove the images no container uses")
                 .accessibilityIdentifier("images-prune")
             Button { store.send(.pullTapped) } label: { IconLabel("Pull Image", symbol: "arrow.down.circle") }
                 .buttonStyle(.castle(.primary))
@@ -51,14 +53,13 @@ public struct ImagesView: View {
         }
     }
 
-    /// Keys that work with the page in front: search, refresh, pull, prune, delete, Escape.
+    /// Keys that only the page can carry: Delete selected (off while the Search field has the keyboard, so ⌘⌫ there still deletes text) and Escape.
+    /// Pull, Prune, Refresh and Search are menu commands (`ImagesCommands`), forwarded by the app root.
     private var shortcuts: some View {
         Group {
-            Button("Search") { searchFocused = true }.keyboardShortcut("f", modifiers: .command).accessibilityIdentifier("images-search-shortcut")
-            Button("Refresh") { store.send(.refreshTapped) }.keyboardShortcut("r", modifiers: .command).accessibilityIdentifier("images-refresh-shortcut")
-            Button("Pull") { store.send(.pullTapped) }.keyboardShortcut("p", modifiers: [.command, .shift]).accessibilityIdentifier("images-pull-shortcut")
-            Button("Prune") { store.send(.pruneTapped) }.keyboardShortcut("k", modifiers: [.command, .shift]).accessibilityIdentifier("images-prune-shortcut")
-            Button("Delete") { store.send(.deleteSelectedTapped) }.keyboardShortcut(.delete, modifiers: [.command, .option]).accessibilityIdentifier("images-delete-shortcut")
+            if !searchFocused {
+                Button("Delete") { store.send(.deleteSelectedTapped) }.keyboardShortcut(.delete, modifiers: .command).accessibilityIdentifier("images-delete-shortcut")
+            }
             if store.dialog == nil, store.pull == nil {
                 Button("Clear selection") { store.send(.escapePressed) }.keyboardShortcut(.cancelAction).accessibilityIdentifier("images-escape")
             }
@@ -77,13 +78,14 @@ public struct ImagesView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .combine).accessibilityIdentifier("images-loading")
+        case .noMachine:
+            ResourceEmptyState(.images, reason: .noMachine) { store.send(.openMachinesTapped) }
         case let .failed(error):
             ErrorScreen(title: "Images are not available", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: ". "),
                         actionTitle: "Try Again", details: "\(error.code.rawValue): \(error.message)", id: "images-error") { store.send(.refreshTapped) }
         case .loaded:
             if store.images.isEmpty {
-                EmptyListView(title: "No images yet", sentence: "Pull an image and it shows up here with its size and the containers that use it.", button: "Pull Image") { store.send(.pullTapped) }
-                    .accessibilityIdentifier("images-empty")
+                ResourceEmptyState(.images) { store.send(.pullTapped) }
             } else {
                 list
             }
@@ -116,7 +118,7 @@ public struct ImagesView: View {
     private var searchField: some View {
         HStack(spacing: CastleSpace.s) {
             Image(systemName: "magnifyingglass").foregroundStyle(p.text3).accessibilityHidden(true)
-            CastleField("Search by name, tag or id", label: "Search images", text: $store.search.sending(\.searchChanged))
+            CastleField("Search", label: "Search images", text: $store.search.sending(\.searchChanged))
                 .focused($searchFocused)
                 .accessibilityIdentifier("images-search")
             if store.isFiltering {
@@ -223,10 +225,25 @@ public struct ImagesView: View {
             Text(row.displayName).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(1).truncationMode(.middle)
             detail("Image ID", image.id)
             detail("Tags", image.tags.isEmpty ? "None" : image.tags.joined(separator: ", "))
-            detail("Architecture", image.architecture)
+            if !image.architecture.isEmpty { detail("Architecture", image.architecture) }
             detail("Size", PlainSize.disk(image.sizeBytes))
-            detail("Created", image.created.formatted(.dateTime.year().month().day().hour().minute().locale(PlainSize.outputLocale)))
-            detail("Used by", image.containers == 0 ? "No containers" : ImagesFormat.count(image.containers, "container"))
+            detail("Created", image.created.formatted(date: .abbreviated, time: .omitted))
+            if image.containers == 0 {
+                detail("Used by", "No containers")
+            } else if store.users.isEmpty {
+                detail("Used by", ImagesFormat.count(image.containers, "container"))
+            } else {
+                ForEach(Array(store.users.enumerated()), id: \.element.id) { index, user in
+                    HStack(alignment: .firstTextBaseline, spacing: CastleSpace.m) {
+                        Text(index == 0 ? "Used by" : "").font(.castle(.caption)).foregroundStyle(p.text2).frame(width: 100, alignment: .leading)
+                        Button { store.send(.showUserTapped(user.id)) } label: {
+                            Text(user.name).font(.castle(.body)).foregroundStyle(p.accentInk).lineLimit(1).truncationMode(.middle)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Show container \(user.name)").accessibilityIdentifier("images-container-\(user.name)")
+                    }
+                }
+            }
         }
         .padding(CastleSpace.m).frame(maxWidth: .infinity, alignment: .leading)
         .background { CardBackground() }
@@ -261,7 +278,9 @@ public struct ImagesView: View {
         switch store.dialog {
         case let .delete(row):
             ConfirmDialog("Delete \(row.displayName)?",
-                          message: "This frees \(PlainSize.disk(row.image.sizeBytes)).\(row.image.tags.count > 1 ? " Its other tags go with it." : "") You can pull it again later.",
+                          message: row.reference != nil && row.image.tags.count > 1
+                              ? "Only this tag is removed; the image stays under its other tags. You can pull it again later."
+                              : "This frees \(PlainSize.disk(row.image.sizeBytes)). You can pull it again later.",
                           confirmTitle: "Delete", isDestructive: true, id: "images-delete-confirm",
                           confirm: { store.send(.deleteConfirmed) }, cancel: { store.send(.dialogDismissed) })
         case let .blocked(row):

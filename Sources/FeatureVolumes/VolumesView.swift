@@ -1,4 +1,3 @@
-import AppKit
 import CastleDesign
 import ComposableArchitecture
 import DeskKit
@@ -9,6 +8,7 @@ public struct VolumesView: View {
     @Bindable var store: StoreOf<VolumesFeature>
     let autoload: Bool
     @Environment(\.palette) private var p
+    @FocusState private var searchFocused: Bool
 
     public init(store: StoreOf<VolumesFeature>, autoload: Bool = true) {
         self.store = store
@@ -27,6 +27,8 @@ public struct VolumesView: View {
         .sheet(item: $store.scope(state: \.create, action: \.create)) { sheetStore in
             NewVolumeSheet(store: sheetStore)
         }
+        .background { shortcuts }
+        .bind($store.searchFocused.sending(\.setSearchFocused), to: $searchFocused)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-volumes")
         .onAppear { if autoload { store.send(.onAppear) } }
@@ -39,17 +41,16 @@ public struct VolumesView: View {
         return HStack(spacing: CastleSpace.s) {
             if loaded && !store.volumes.isEmpty {
                 CastleField("Search", label: "Search volumes", text: $store.query.sending(\.queryChanged), width: 180)
+                    .focused($searchFocused)
                     .accessibilityIdentifier("volumes-search")
             }
-            Button { store.send(.pruneTapped) } label: { IconLabel("Remove Unused", symbol: "trash.slash") }
+            Button { store.send(.pruneTapped) } label: { IconLabel("Prune Unused…", symbol: "trash.slash") }
                 .buttonStyle(.castle(.secondary))
-                .keyboardShortcut("k", modifiers: [.command, .shift])
                 .disabled(!loaded || store.unused.isEmpty)
                 .help(loaded && store.unused.isEmpty ? "No volume is unused" : "Remove every volume that no container uses")
                 .accessibilityIdentifier("volumes-prune")
             Button { store.send(.newVolumeTapped) } label: { IconLabel("New Volume", symbol: "plus") }
                 .buttonStyle(.castle(.primary))
-                .keyboardShortcut("n", modifiers: [.command, .option])
                 .disabled(!loaded)
                 .accessibilityIdentifier("volumes-new")
         }
@@ -67,13 +68,14 @@ public struct VolumesView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("volumes-loading")
+        case .noMachine:
+            ResourceEmptyState(.volumes, reason: .noMachine) { store.send(.openMachinesTapped) }
         case let .failed(error):
-            ErrorScreen(title: "Volumes cannot be shown", sentence: error.message + (error.recovery.map { ". \($0)" } ?? ""), details: "\(error.code.rawValue): \(error.message)",
+            ErrorScreen(title: "Volumes are not available", sentence: error.message + (error.recovery.map { ". \($0)" } ?? ""), details: "\(error.code.rawValue): \(error.message)",
                         id: "volumes-error") { store.send(.retryTapped) }
         case .loaded:
             if store.volumes.isEmpty {
-                EmptyListView(title: "No volumes yet", sentence: "A volume keeps a container's data when the container is removed.", button: "Create Volume") { store.send(.newVolumeTapped) }
-                    .accessibilityIdentifier("volumes-empty")
+                ResourceEmptyState(.volumes) { store.send(.newVolumeTapped) }
             } else if store.visible.isEmpty {
                 EmptyListView(title: "No volume matches", sentence: "Nothing is named “\(store.query)”.", button: "Clear Search") { store.send(.clearQueryTapped) }
                     .accessibilityIdentifier("volumes-no-match")
@@ -139,11 +141,9 @@ public struct VolumesView: View {
                             Text(volume.mountpoint).font(.castle(.caption)).foregroundStyle(p.text2).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                                 .help(volume.mountpoint).accessibilityIdentifier("volumes-mountpoint")
                             CopyButton("Copy Mountpoint", symbol: "doc.on.doc", iconOnly: true, id: "volumes-copy-mountpoint", kind: .plain, size: .icon) {
-                                let copied = Self.copy(volume.mountpoint)
-                                if copied { store.send(.copyMountpointTapped) }
-                                return copied
+                                store.send(.copyMountpointTapped)
+                                return true
                             }
-                            .keyboardShortcut("c", modifiers: [.command, .shift])
                         }
                     }
                 }
@@ -167,7 +167,6 @@ public struct VolumesView: View {
                 }
                 Button { store.send(.deleteTapped(volume.id)) } label: { IconLabel("Delete Volume", symbol: "trash") }
                     .buttonStyle(.castle(.destructive))
-                    .keyboardShortcut(.delete, modifiers: .command)
                     .help(volume.usedBy.isEmpty ? "Delete this volume" : "A volume in use cannot be deleted")
                     .accessibilityIdentifier("volumes-delete")
             }
@@ -181,10 +180,15 @@ public struct VolumesView: View {
         Text(text).font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1).truncationMode(.middle)
     }
 
-    @MainActor private static func copy(_ text: String) -> Bool {
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        return pb.setString(text, forType: .string)
+    /// Keys only the page can carry: Refresh, and Delete selected (off while Search has the keyboard, so ⌘⌫ there still deletes text). Escape closes the panel.
+    private var shortcuts: some View {
+        Group {
+            Button("Refresh") { store.send(.retryTapped) }.keyboardShortcut("r", modifiers: .command).accessibilityIdentifier("volumes-refresh-shortcut")
+            if !searchFocused, store.selection != nil {
+                Button("Delete") { store.send(.menuCommand(VolumesCommands.delete)) }.keyboardShortcut(.delete, modifiers: .command).accessibilityIdentifier("volumes-delete-shortcut")
+            }
+        }
+        .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
     }
 
     // MARK: Dialogs

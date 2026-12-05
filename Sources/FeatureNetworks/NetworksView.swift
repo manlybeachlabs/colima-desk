@@ -7,6 +7,7 @@ import SwiftUI
 public struct NetworksView: View {
     @Bindable var store: StoreOf<NetworksFeature>
     @Environment(\.palette) private var p
+    @FocusState private var filterFocused: Bool
 
     public init(store: StoreOf<NetworksFeature>) {
         self.store = store
@@ -28,10 +29,24 @@ public struct NetworksView: View {
                           confirm: { store.send(.pruneConfirmed) }, cancel: { store.send(.pruneCancelled) })
         }
         .sheet(item: $store.scope(state: \.create, action: \.create)) { CreateNetworkSheet(store: $0) }
+        .background { shortcuts }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-networks")
         .onAppear { store.send(.onAppear) }
         .onChange(of: store.machine) { store.send(.machineChanged) }
+    }
+
+    /// Keys only the page can carry: Delete selected (off while Search has the keyboard, so ⌘⌫ there still deletes text) and Escape closes the panel.
+    private var shortcuts: some View {
+        Group {
+            if !filterFocused, store.selection != nil {
+                Button("Delete") { store.send(.deleteSelectedTapped) }.keyboardShortcut(.delete, modifiers: .command).accessibilityIdentifier("networks-delete-shortcut")
+            }
+            if store.selection != nil, store.deleting == nil, !store.confirmingPrune, store.create == nil {
+                Button("Close panel") { store.send(.closeDetail) }.keyboardShortcut(.cancelAction).accessibilityIdentifier("networks-escape")
+            }
+        }
+        .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
     }
 
     static func pruneSentence(count: Int) -> String {
@@ -58,7 +73,7 @@ public struct NetworksView: View {
             ResourceEmptyState(.networks, reason: .noMachine) { store.send(.openMachinesTapped) }
         case let .failed(error):
             PageTitleRow("Networks") { refreshButton }
-            ErrorScreen(title: "Can't load networks", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: ". "), id: "networks-error") { store.send(.refreshTapped) }
+            ErrorScreen(title: "Networks are not available", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: ". "), id: "networks-error") { store.send(.refreshTapped) }
         case .loaded:
             if store.networks.isEmpty {
                 PageTitleRow("Networks", subtitle: "0 networks") { newButton }
@@ -83,10 +98,12 @@ public struct NetworksView: View {
         let filtering = !store.filter.trimmingCharacters(in: .whitespaces).isEmpty
         return VStack(spacing: 0) {
             PageTitleRow("Networks", subtitle: Self.subtitle(total: store.networks.count, shown: shown.count, filtering: filtering)) {
-                CastleField("Filter", label: "Filter networks", text: Binding(get: { store.filter }, set: { store.send(.filterChanged($0)) }), width: 180)
+                CastleField("Search", label: "Search networks", text: Binding(get: { store.filter }, set: { store.send(.filterChanged($0)) }), width: 180)
+                    .focused($filterFocused)
                     .accessibilityIdentifier("networks-filter")
                 refreshButton
-                Button("Prune") { store.send(.pruneTapped) }.buttonStyle(.castle(.secondary)).disabled(store.isWorking).accessibilityIdentifier("networks-prune")
+                Button("Prune Unused…") { store.send(.pruneTapped) }.buttonStyle(.castle(.secondary)).disabled(store.isWorking || store.unused.isEmpty)
+                    .help(store.unused.isEmpty ? "No network is unused" : "Remove the networks no container uses").accessibilityIdentifier("networks-prune")
                 newButton
             }
             HStack(alignment: .top, spacing: CastleSpace.l) {
