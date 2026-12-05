@@ -16,9 +16,8 @@ private func state(_ target: StatsTarget = .container(id: "web", name: "web")) -
     StatsFeature.State(target: target, machine: "default")
 }
 
-@MainActor
 extension ContainersListTests {
-@Suite struct StatsFeatureTests {
+@MainActor @Suite struct StatsFeatureTests {
     @Test func S40_loadingUntilFirstSample() async {
         let gate = AsyncStream<Void>.makeStream()
         let store = TestStore(initialState: state()) { StatsFeature() } withDependencies: {
