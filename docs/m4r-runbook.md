@@ -36,3 +36,16 @@ The first start of a machine downloads the VM image (a few hundred MB) and start
 ## If a run is killed
 
 Nothing runs in the background, but a VM can survive a killed script. Per id that is left (`ls -d /tmp/dk-real-*`): `Scripts/real/down.sh <id>` (it reads the private home, stops and deletes only `cdesk-m4r-<id>`). If the home is gone but a VM remains, look at `pgrep -fl cdesk-m4r-` and stop it with `COLIMA_HOME=<a private folder> colima delete --profile cdesk-m4r-<id> --force` only after reading the name: never `default`, never a profile you did not create. Last, check `~/.docker/config.json` (`currentContext`) and the mtime of `~/.kube/config` against what you expect.
+
+## What the real runs taught the runner (phase M4r)
+
+- One VM per scenario: `live-all.sh --real` seeds the scenario's machine once (ids `m4rbusy`, `m4rcomp`, `m4rk8s`, `m4rempty`, `m4rstop`) and resets its world between flows
+  with `seed.sh <id> <scenario> --reset`. `LIVE_REAL_KEEP=1` leaves it up at the end, so several short commands (`--scenario <s> --only <prefixes>`) share it;
+  `Scripts/real/down.sh <id>` after the last one, and `Scripts/real/down.sh --cache` removes the shared VM image cache (`/tmp/dk-real-cache`).
+- The seed builds the fake's world by name (shop, blog, metrics, the loose containers, the volumes, `shop_default`, the k8s-on workloads) from one pulled image,
+  `alpine:3.20`: the other image names are local commits.
+- Flows: on the real tools (`DESK_REAL_HOME` set) the ids of the machine `default` name the private profile, a machine a flow creates is `<profile>-<n>`
+  (inside the private home: `down.sh` and `--reset` remove it), a step with `real: skip` is left out (the second machine `work`, a fixed pod name, an injected failure),
+  `real: false` + `real_note` skips a whole flow, and in cdesk flows `real_<key>` replaces `<key>`. The element wait is 150 s.
+- `cdesk` flows: `Scripts/e2e/cli_flow.py <flow> --real --real-id <id>` runs on the kept machine of the scenario.
+- The app and cdesk get no `DOCKER_HOST` (seed.sh sets it for its own docker calls): a person normally has none, and it overrides every Docker context.
