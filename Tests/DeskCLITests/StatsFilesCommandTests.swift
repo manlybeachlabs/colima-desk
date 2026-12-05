@@ -10,8 +10,8 @@ import Testing
                                     memoryLimitBytes: 2_000_000_000, networkRxBytes: 1500, networkTxBytes: 900, blockReadBytes: 0, blockWriteBytes: 2048, pids: 4)
         let report = StatsReport(samples: [sample], total: ContainerStats.total(of: [sample]))
         let text = StatsFormat.table(report, names: ["abcdef1234567890": "web"])
-        #expect(text.contains("web") && text.contains("12.3%") && text.contains("52.0 MB / 2.0 GB") && text.contains("1.5 KB / 900 B"))
-        #expect(text.contains("total"))
+        #expect(text.contains("web") && text.contains("12.3%") && text.contains("49.6 MB / 1.9 GB") && text.contains("1.5 KB / 900 B"))
+        #expect(text.contains("all containers"))
         #expect(StatsFormat.table(report, names: [:]).contains("abcdef123456"))
         let json = Output.json(Output.Envelope(ok: true, data: report, error: nil))
         #expect(json.contains("\"cpuPercent\" : 12.34") && json.contains("\"total\""))
@@ -36,5 +36,16 @@ import Testing
         #expect(try CDesk.parseAsRoot(["files", "ls", "web", "/etc"]) is FilesCommand.List)
         let cat = try CDesk.parseAsRoot(["files", "cat", "web", "/etc/hosts", "--max-bytes", "10", "--json"]) as? FilesCommand.Cat
         #expect(cat?.maxBytes == 10 && cat?.global.json == true)
+    }
+}
+
+@Suite struct MemoryTextTests {
+    // m3-rev-5-07: the GUI and cdesk say the same figure, MB below a gigabyte.
+    @Test func CASE_STATS_07_memoryFigure() {
+        #expect(MemoryText.figure(39 << 20) == "39 MB")
+        #expect(MemoryText.figure(104_332_000) == "99.5 MB")
+        #expect(MemoryText.figure(Int64(2.4 * Double(1 << 30))) == "2.4 GB")
+        #expect(MemoryText.figure(8 << 30) == "8 GB")
+        #expect(MemoryText.figure(0) == "0 MB")
     }
 }

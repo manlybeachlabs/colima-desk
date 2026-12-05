@@ -42,6 +42,8 @@ public struct StatsCommand: AsyncParsableCommand {
             guard !report.samples.isEmpty || container == nil else {
                 throw DeskError(.containerNotFound, "No stats for \(container ?? "")", recovery: "Is the container running?")
             }
+            // The memory limit of the total is the machine's memory (the sum of the containers' limits means nothing).
+            if report.total != nil, let memory = try? await clients.machines.details(machine).memoryBytes, memory > 0 { report.total?.memoryLimitBytes = memory }
             let names = Dictionary(uniqueKeysWithValues: ((try? await clients.containers.list(machine)) ?? []).map { ($0.id, $0.name) })
             Output.print(report, global) { StatsFormat.table(report, names: names) }
         }
@@ -64,12 +66,12 @@ enum StatsFormat {
 
     static func table(_ report: StatsReport, names: [String: String]) -> String {
         func row(_ s: ContainerStats, label: String) -> [String] {
-            let memory = s.memoryLimitBytes > 0 ? "\(bytes(s.memoryBytes)) / \(bytes(s.memoryLimitBytes))" : bytes(s.memoryBytes)
+            let memory = s.memoryLimitBytes > 0 ? "\(MemoryText.figure(s.memoryBytes)) / \(MemoryText.figure(s.memoryLimitBytes))" : MemoryText.figure(s.memoryBytes)
             return [label, String(format: "%.1f%%", s.cpuPercent), memory, "\(bytes(s.networkRxBytes)) / \(bytes(s.networkTxBytes))",
                     "\(bytes(s.blockReadBytes)) / \(bytes(s.blockWriteBytes))", String(s.pids)]
         }
         var rows = report.samples.map { row($0, label: names[$0.containerID] ?? String($0.containerID.prefix(12))) }
-        if let total = report.total { rows.append(row(total, label: "total")) }
+        if let total = report.total { rows.append(row(total, label: "all containers")) }
         return Output.table(["NAME", "CPU", "MEMORY", "NET RX / TX", "BLOCK R / W", "PIDS"], rows)
     }
 }
