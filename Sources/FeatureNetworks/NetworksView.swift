@@ -32,7 +32,8 @@ public struct NetworksView: View {
         .background { shortcuts }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-networks")
-        .onAppear { store.send(.onAppear) }
+        .onAppear { store.send(.onAppear); store.send(.eventsStarted) }
+        .onDisappear { store.send(.eventsStopped) }
         .onChange(of: store.machine) { store.send(.machineChanged) }
     }
 

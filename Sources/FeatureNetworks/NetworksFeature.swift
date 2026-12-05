@@ -57,6 +57,12 @@ public struct NetworksFeature: Sendable {
         case refreshTapped
         /// The page shows No machine: look again (the machine may have started meanwhile).
         case recheckMachine
+        /// The page is shown / hidden: follow the machine's Docker events while it shows (the same mechanism as the Containers page), so a machine
+        /// that stops under an open page shows the stopped notice at once.
+        case eventsStarted
+        case eventsStopped
+        case eventReceived
+        case eventsReloadDue
         case listResponse(machine: String, Result<[Network], DeskError>)
         case select(Network.ID?)
         case closeDetail
@@ -83,7 +89,10 @@ public struct NetworksFeature: Sendable {
         case deleteSelectedTapped
     }
 
-    private enum CancelID { case toast, load, recheck }
+    private enum CancelID { case toast, load, recheck, events, eventsReload }
+
+    /// Quiet time after the last event before the list reloads.
+    static let eventsCoalesce = Duration.milliseconds(400)
 
     @Dependency(\.networksClient) var networksClient
     @Dependency(\.containersClient) var containersClient
@@ -104,7 +113,7 @@ public struct NetworksFeature: Sendable {
                 state.selection = nil
                 state.filter = ""
                 state.notice = nil
-                return load(&state)
+                return .merge(load(&state), state.machine == nil ? .cancel(id: CancelID.events) : .send(.eventsStarted))
             case .refreshTapped:
                 return load(&state)
             case let .listResponse(machine, result):
@@ -135,6 +144,34 @@ public struct NetworksFeature: Sendable {
                     await send(.listResponse(machine: machine, Result { try await networksClient.list(machine) }.mapError(DeskError.wrap)))
                 }
                 .cancellable(id: CancelID.load, cancelInFlight: true)
+            case .eventsStarted:
+                guard let machine = state.machine else { return .none }
+                return .run { [containersClient, clock] send in
+                    // Reconnect after the stream ends or fails, until the page is hidden. The stream ending means the engine went away
+                    // (the machine stopped, Docker restarted): reload at once, and again before each reconnect.
+                    var reconnecting = false
+                    while !Task.isCancelled {
+                        if reconnecting { await send(.eventsReloadDue) }
+                        reconnecting = true
+                        do { for try await _ in containersClient.events(machine) { await send(.eventReceived) } } catch {}
+                        if Task.isCancelled { break }
+                        await send(.eventsReloadDue)
+                        try await clock.sleep(for: .seconds(5))
+                    }
+                }
+                .cancellable(id: CancelID.events, cancelInFlight: true)
+            case .eventsStopped:
+                return .merge(.cancel(id: CancelID.events), .cancel(id: CancelID.eventsReload))
+            case .eventReceived:
+                // Coalesce: a burst of events reloads once, after a quiet moment.
+                return .run { [clock] send in
+                    try await clock.sleep(for: Self.eventsCoalesce)
+                    await send(.eventsReloadDue)
+                }
+                .cancellable(id: CancelID.eventsReload, cancelInFlight: true)
+            case .eventsReloadDue:
+                guard state.machine != nil, state.phase != .idle, state.phase != .loading else { return .none }
+                return load(&state)
             case let .select(id):
                 state.selection = state.selection == id ? nil : id
                 return .none

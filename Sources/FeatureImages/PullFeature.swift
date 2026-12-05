@@ -32,6 +32,8 @@ public struct PullFeature: Sendable {
         public var reference = ""
         public var results: [CatalogImage] = []
         public var isSearching = false
+        /// The line shown when Docker Hub's search failed (offline, rate limited); nil while it answers. Typing a full name still works.
+        public var hubNotice: String?
         public var tags: [String] = []
         public var phase: Phase = .form
         public var layers: [Layer] = []
@@ -59,6 +61,7 @@ public struct PullFeature: Sendable {
     public enum Action: Equatable, Sendable {
         case referenceChanged(String)
         case searchResponse(String, [CatalogImage])
+        case searchFailed(String, DeskError)
         case tagsResponse(String, [String])
         case resultTapped(CatalogImage)
         case tagPicked(String)
@@ -94,13 +97,22 @@ public struct PullFeature: Sendable {
                 state.reference = text
                 let repository = state.repository
                 guard state.check != .empty, repository.count >= 2, !text.contains(" ") else {
-                    state.results = []; state.tags = []; state.isSearching = false
+                    state.results = []; state.tags = []; state.isSearching = false; state.hubNotice = nil
                     return .cancel(id: CancelID.lookup)
                 }
                 state.isSearching = true
                 return .run { send in
                     try await clock.sleep(for: .milliseconds(300))
-                    let found = ((try? await images.search(repository, PullFeature.searchLimit)) ?? []).map(CatalogImage.init)
+                    let found: [CatalogImage]
+                    do {
+                        found = try await images.search(repository, PullFeature.searchLimit).map(CatalogImage.init)
+                    } catch is CancellationError {
+                        return
+                    } catch {
+                        // Not swallowed: the sheet says Docker Hub cannot be reached (m3-rev-3-02); the tags would fail the same way.
+                        await send(.searchFailed(repository, DeskError.wrap(error)))
+                        return
+                    }
                     await send(.searchResponse(repository, found))
                     let tags = ((try? await images.tags(repository)) ?? []).map(\.name)
                     await send(.tagsResponse(repository, tags))
@@ -111,6 +123,17 @@ public struct PullFeature: Sendable {
                 guard query == state.repository else { return .none }
                 state.results = found
                 state.isSearching = false
+                state.hubNotice = nil
+                return .none
+
+            case let .searchFailed(query, error):
+                guard query == state.repository else { return .none }
+                state.results = []
+                state.tags = []
+                state.isSearching = false
+                state.hubNotice = error.message.contains("limiting")
+                    ? "Docker Hub is limiting requests. Type a full image name to pull."
+                    : "Offline: Docker Hub cannot be reached. Type a full image name to pull."
                 return .none
 
             case let .tagsResponse(repository, tags):

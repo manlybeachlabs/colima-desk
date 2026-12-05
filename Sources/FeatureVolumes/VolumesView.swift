@@ -37,7 +37,8 @@ public struct VolumesView: View {
         .bind($store.searchFocused.sending(\.setSearchFocused), to: $searchFocused)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-volumes")
-        .onAppear { if autoload { store.send(.onAppear) } }
+        .onAppear { if autoload { store.send(.onAppear); store.send(.eventsStarted) } }
+        .onDisappear { store.send(.eventsStopped) }
     }
 
     // MARK: Toolbar

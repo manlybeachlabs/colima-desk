@@ -36,7 +36,8 @@ public struct ImagesView: View {
         .bind($store.searchFocused.sending(\.setSearchFocused), to: $searchFocused)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-images")
-        .onAppear { store.send(.onAppear) }
+        .onAppear { store.send(.onAppear); store.send(.eventsStarted) }
+        .onDisappear { store.send(.eventsStopped) }
     }
 
     // MARK: Toolbar

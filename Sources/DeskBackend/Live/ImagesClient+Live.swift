@@ -48,14 +48,14 @@ extension ImagesClient {
             search: { term, limit in
                 let trimmed = term.trimmingCharacters(in: .whitespaces)
                 guard !trimmed.isEmpty else { throw DeskError(.invalidInput, "Type something to search for, e.g. nginx") }
-                return try await deskErrors { try await DockerHubCatalog().search(trimmed, limit: limit) }
+                return try await deskErrors { try await FakeHubFetcher.catalog().search(trimmed, limit: limit) }
                     .map { HubImage(name: $0.name, description: $0.description, stars: $0.starCount, official: $0.isOfficial) }
             },
             tags: { repository in
                 guard let reference = ImageReference(repository.trimmingCharacters(in: .whitespaces)) else {
                     throw DeskError(.invalidInput, "\(repository) is not a valid image name")
                 }
-                let tags = try await deskErrors { try await DockerHubCatalog().tags(of: reference) } ?? []
+                let tags = try await deskErrors { try await FakeHubFetcher.catalog().tags(of: reference) } ?? []
                 return tags.map { tag in
                     HubTag(name: tag.name, lastUpdated: tag.lastUpdated,
                            platforms: tag.platforms.map { ([$0.os, $0.architecture] + ($0.variant.map { [$0] } ?? [])).joined(separator: "/") })
