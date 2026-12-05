@@ -53,10 +53,12 @@ Feature: Settings window
     Given there are machines default and work
     When the person chooses "work" as the default machine
     Then it is saved, and "First running one" clears it
+    And the next time the app opens, the machine picker starts on "work" while it exists
 
   Scenario: settings-S11 The refresh interval is changed
     When the person sets the refresh interval to 10 seconds
     Then it is saved; a value outside 1 to 60 seconds snaps into range
+    And the app reads the machines again that often
 
   Scenario: settings-S12 The Docker pane lists the contexts
     When the person opens the Docker pane
@@ -79,8 +81,13 @@ Feature: Settings window
     And Licences opens the licences sheet, and Done closes it
 
   Scenario: settings-S16 Panes have keyboard shortcuts
-    When the person presses Command-1 to Command-4
+    When the person presses Command-Option-1 to Command-Option-4 while Settings shows (Command-1 to Command-4 are the sidebar pages)
     Then General, Colima, Docker and About are shown in turn
+
+  Scenario: settings-S20 Settings reads again every time it shows
+    Given a machine was made or the Docker context was switched elsewhere
+    When the person opens Settings again
+    Then the Default machine list and the Docker contexts show the change, and the values on show stay while they load
 
 Feature: First run
 

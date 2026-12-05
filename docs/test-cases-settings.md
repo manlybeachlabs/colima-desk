@@ -21,7 +21,8 @@ Test names start with the case id (`CASE_SET_<n>` is the lint form of `settings-
 | settings-S13 (CASE-SET-13) | Docker context switched | P0 | `CASE_SET_13_dockerSwitch` |
 | settings-S14 (CASE-SET-14) | Docker switch failure | P1 | `CASE_SET_14_dockerSwitchFails` |
 | settings-S15 (CASE-SET-15) | About and licences sheet | P1 | `CASE_SET_15_aboutAndLicences` |
-| settings-S16 (CASE-SET-16) | Pane shortcuts | P2 | `CASE_SET_16_paneShortcuts` |
+| settings-S16 (CASE-SET-16) | Pane shortcuts | P2 | `CASE_SET_16_paneShortcuts` (modifiers), root dispatch `CASE_SET_16_rootDispatchesPaneShortcuts` |
 | settings-S17 (CASE-SET-17) | First run: Colima missing, Check Again | P0 | `CASE_SET_17_firstRunColimaMissing` |
 | settings-S18 (CASE-SET-18) | First run: create default opens sheet | P0 | `CASE_SET_18_firstRunCreateDefault` |
 | settings-S19 (CASE-SET-19) | First run: switch context and finish | P0 | `CASE_SET_19_firstRunSwitchAndFinish` |
+| settings-S20 (CASE-SET-20) | Settings reads again every time it shows | P1 | `CASE_SET_20_reloadsOnEveryAppearance` |

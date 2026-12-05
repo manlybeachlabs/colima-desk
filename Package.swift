@@ -65,6 +65,8 @@ let package = Package(
         .executableTarget(name: "FakeDockerdMain", dependencies: ["FakeDockerEngine"]),
         .executableTarget(name: "FakeKubectlMain"),
 
+        // The app root's own behaviour (first-run navigation, quit question, window count, settings applied).
+        .testTarget(name: "ColimaDeskTests", dependencies: ["ColimaDesk", "DeskKit", "DeskFakes", tca] + features),
         .testTarget(name: "CastleDesignTests", dependencies: ["CastleDesign"]),
         .testTarget(name: "DeskKitTests", dependencies: ["DeskKit", "DeskFakes", tca]),
         .testTarget(name: "DeskFakesTests", dependencies: ["DeskFakes", "DeskKit", tca]),

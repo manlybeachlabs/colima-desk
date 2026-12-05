@@ -23,6 +23,8 @@ public actor World {
     var operations: [DeskOperation] = []
     var operationListeners: [UUID: AsyncStream<[DeskOperation]>.Continuation] = [:]
     var settings = DeskSettings()
+    /// The system's login item (separate from the saved settings, as in the real app).
+    var loginItem = false
     var dockerContexts: [DeskContext] = []
     var kubeContexts: [DeskContext] = []
     var portForwards: [PortForward] = []

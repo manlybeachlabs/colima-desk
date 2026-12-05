@@ -1,0 +1,15 @@
+# Test cases: app root (Launch)
+
+Folders: ColimaDeskTests
+
+Test names start with the case id (`CASE_ROOT_<nn>_`). The root composes the shell, first run, the menu bar and Settings; these cases cover what crosses them.
+
+| Id | Spec | Title | Priority | Test name |
+|---|---|---|---|---|
+| CASE-ROOT-01 | settings-S18 | First run: Create opens the Machines page with the new-machine sheet | P0 | `CASE_ROOT_01_firstRunCreateOpensSheet` |
+| CASE-ROOT-02 | shell-S20 | The menu bar's Settings… works while first run shows | P0 | `CASE_ROOT_02_settingsRequestDuringFirstRun` |
+| CASE-ROOT-03 | menubar-S17 | Quit with a machine running asks in the main window | P0 | `CASE_ROOT_03_quitAsksInTheWindow` |
+| CASE-ROOT-04 | menubar-S17 | Quit with the box ticked stops the machines first | P0 | `CASE_ROOT_04_quitStopsMachinesFirst` |
+| CASE-ROOT-05 | menubar-S19 | The window count drives the Dock policy | P1 | `CASE_ROOT_05_windowCountDockPolicy` |
+| CASE-ROOT-06 | settings-S10 | A saved Settings change reaches the shell (default machine, refresh) | P1 | `CASE_ROOT_06_settingsReachShell` |
+| CASE-ROOT-07 | settings-S16 | Pane shortcuts dispatch to the Settings page | P2 | `CASE_SET_16_rootDispatchesPaneShortcuts` |

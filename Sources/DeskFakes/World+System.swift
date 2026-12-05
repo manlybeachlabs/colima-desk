@@ -52,17 +52,17 @@ extension ContextClient {
     }
 }
 
+extension World {
+    func setLoginItem(_ on: Bool) { loginItem = on }
+}
+
 extension SettingsClient {
     public static func fake(_ world: World) -> Self {
         SettingsClient(
             load: { try await world.loadSettings() },
             save: { try await world.saveSettings($0) },
-            launchAtLogin: { try await world.loadSettings().launchAtLogin },
-            setLaunchAtLogin: { on in
-                var settings = try await world.loadSettings()
-                settings.launchAtLogin = on
-                try await world.saveSettings(settings)
-            }
+            launchAtLogin: { await world.loginItem },
+            setLaunchAtLogin: { on in await world.setLoginItem(on) }
         )
     }
 }

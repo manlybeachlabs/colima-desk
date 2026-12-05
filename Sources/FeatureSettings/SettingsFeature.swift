@@ -122,7 +122,7 @@ public struct SettingsFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
-                guard state.load == .loading else { return .none }
+                // Every time the page shows: the machines and Docker contexts may have changed elsewhere. Values on show stay meanwhile.
                 return load()
             case .reload:
                 state.load = .loading
@@ -144,8 +144,15 @@ public struct SettingsFeature: Sendable {
             case let .setLaunchAtLogin(on):
                 guard state.settings.launchAtLogin != on else { return .none }
                 state.settings.launchAtLogin = on
+                let saved = state.settings
+                // The system first; the choice is saved only after it worked, so the next launch does not undo it.
                 return .run { send in
-                    do { try await settingsClient.setLaunchAtLogin(on) } catch { await send(.launchAtLoginFailed(.wrap(error))) }
+                    do { try await settingsClient.setLaunchAtLogin(on) } catch { await send(.launchAtLoginFailed(.wrap(error))); return }
+                    do { try await settingsClient.save(saved); await send(.saved) } catch {
+                        var previous = saved
+                        previous.launchAtLogin = !on
+                        await send(.saveFailed(.wrap(error), previous: previous))
+                    }
                 }
             case let .launchAtLoginFailed(error):
                 state.settings.launchAtLogin.toggle()

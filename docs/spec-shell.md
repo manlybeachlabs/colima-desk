@@ -112,6 +112,20 @@ Feature: Moving between pages and keeping up to date
     Given a toast shows
     Then it is gone after 3 seconds
     And a new toast replaces the one on show
+
+  Scenario: shell-S20 A request from another page works while first run shows
+    Given the first-run screen is showing
+    When first run asks for the new-machine sheet, or the menu bar asks for Settings
+    Then first run steps aside for the session and the shell shows that page
+
+  Scenario: shell-S21 The saved default machine
+    Given Settings chose "work" as the default machine
+    When the picker has no machine chosen yet
+    Then it picks "work" while it exists, then the rule of shell-S05
+
+  Scenario: shell-S22 The machines are read again on the saved interval
+    Given Settings chose a refresh interval
+    Then the picker and the badges read the machines again that often
 ```
 
 ## Window rules
