@@ -10,7 +10,8 @@ import Testing
     }
 
     @Test func listsContainersWithComposeLabelsAndStates() async throws {
-        let (_, client) = try engine()
+        let (eng, client) = try engine()
+        defer { withExtendedLifetime(eng) {} }
         try await client.verifyCompatibility()
         let list = try await client.containers()
         #expect(list.count == 20)
@@ -28,7 +29,8 @@ import Testing
     }
 
     @Test func actionsChangeState() async throws {
-        let (_, client) = try engine()
+        let (eng, client) = try engine()
+        defer { withExtendedLifetime(eng) {} }
         let web = try #require(try await client.containers().first { $0.name == "shop-web-1" })
         try await client.perform(.stop, containerID: web.id)
         #expect(try await client.containers().first { $0.id == web.id }?.state == .exited)
@@ -41,6 +43,7 @@ import Testing
 
     @Test func followsLogs() async throws {
         let (e, client) = try engine()
+        defer { withExtendedLifetime(e) {} }
         let web = try #require(try await client.containers().first { $0.name == "shop-web-1" })
         let stream = client.logs(containerID: web.id, options: LogOptions(follow: true, tail: 3))
         var collected: [LogLine] = []
@@ -58,7 +61,8 @@ import Testing
     }
 
     @Test func receivesEvents() async throws {
-        let (_, client) = try engine()
+        let (eng, client) = try engine()
+        defer { withExtendedLifetime(eng) {} }
         let web = try #require(try await client.containers().first { $0.name == "shop-web-1" })
         let events = client.events()
         let actor = Task { () -> [DockerEvent] in
@@ -73,7 +77,8 @@ import Testing
     }
 
     @Test func runsAnExecSession() async throws {
-        let (_, client) = try engine()
+        let (eng, client) = try engine()
+        defer { withExtendedLifetime(eng) {} }
         let web = try #require(try await client.containers().first { $0.name == "shop-web-1" })
         let session = try await client.exec(containerID: web.id, command: ["/bin/sh"], size: TerminalSize(columns: 100, rows: 30))
         try await session.write(Array("echo from the fake\n".utf8))
@@ -89,7 +94,8 @@ import Testing
     }
 
     @Test func pullsAnImageWithProgress() async throws {
-        let (_, client) = try engine()
+        let (eng, client) = try engine()
+        defer { withExtendedLifetime(eng) {} }
         let ref = try #require(ImageReference("redis:8"))
         var messages: [PullMessage] = []
         for try await m in client.pullImage(ref) { messages.append(m) }
