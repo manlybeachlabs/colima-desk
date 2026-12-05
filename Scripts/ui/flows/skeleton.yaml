@@ -1,0 +1,8 @@
+# The phase 0 exit test: every sidebar item can be pressed and its page is found.
+name: skeleton
+scenario: busy-20
+each: [containers, machines, images, volumes, networks, kubernetes, monitor, commands]
+steps:
+  - expect: sidebar-{item}
+  - press: sidebar-{item}
+  - expect: page-{item}

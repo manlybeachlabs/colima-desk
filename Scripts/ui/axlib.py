@@ -1,0 +1,209 @@
+"""Accessibility driver and step-file runner shared by Scripts/ui/smoke.py and Scripts/ui/flow.py.
+
+Only Accessibility API calls go through Scripts/ui/axdriver.swift (AXPress, AXValue, AXSelected, menu items by title).
+Never CGEvent, never pointer moves, never key events.
+
+Step file (JSON, or the small YAML subset parse_flow understands), one flow per file under Scripts/ui/flows/:
+
+    name: skeleton
+    scenario: busy-20            # default --scenario of the run (smoke.py --scenario overrides)
+    each: [containers, machines] # optional: the steps repeat for every item, "{item}" is replaced
+    steps:
+      - press: sidebar-{item}    # AXPress on the element with this accessibility id
+      - expect: page-{item}      # the element exists (polled up to the timeout)
+      - set: {id: field, value: text}
+      - expect_value: {id: field, value: text}   # or contains: text
+      - expect_absent: some-id
+      - select: row-1
+      - menu: "File>New Machine"
+      - wait: 0.5
+"""
+import json
+import pathlib
+import re
+import subprocess
+import time
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+SOURCE = pathlib.Path(__file__).with_name("axdriver.swift")
+BINARY = REPO / "tmp" / "bin" / "axdriver"
+
+
+class StepFailure(AssertionError):
+    pass
+
+
+def binary():
+    if not BINARY.exists() or BINARY.stat().st_mtime < SOURCE.stat().st_mtime:
+        BINARY.parent.mkdir(parents=True, exist_ok=True)
+        building = BINARY.with_name(f"axdriver.{time.time_ns()}.building")
+        subprocess.run(["swiftc", "-O", "-o", str(building), str(SOURCE)], check=True, capture_output=True)
+        building.replace(BINARY)
+    return BINARY
+
+
+def call(*arguments, check=True):
+    done = subprocess.run([str(binary()), *map(str, arguments)], capture_output=True, text=True, timeout=60)
+    if check and done.returncode != 0:
+        raise StepFailure((done.stderr or done.stdout).strip() or f"axdriver exit {done.returncode}")
+    return done.returncode, (json.loads(done.stdout) if done.stdout.strip() else None)
+
+
+def trusted():
+    answer = call("check", check=False)[1]
+    return bool(answer and answer.get("trusted"))
+
+
+# ---------------------------------------------------------------------------------------------- step files
+
+def _scalar(text):
+    text = text.strip()
+    if text.startswith("{") and text.endswith("}"):
+        out = {}
+        for part in _split_top(text[1:-1]):
+            key, _, value = part.partition(":")
+            out[key.strip()] = _scalar(value)
+        return out
+    if text.startswith("[") and text.endswith("]"):
+        return [_scalar(part) for part in _split_top(text[1:-1])]
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "'\"":
+        return text[1:-1]
+    if re.fullmatch(r"-?\d+(\.\d+)?", text):
+        return float(text) if "." in text else int(text)
+    return {"true": True, "false": False}.get(text, text)
+
+
+def _split_top(text):
+    parts, depth, current, quote = [], 0, "", None
+    for char in text:
+        if quote:
+            current += char
+            quote = None if char == quote else quote
+        elif char in "'\"":
+            quote = char
+            current += char
+        elif char in "{[":
+            depth += 1
+            current += char
+        elif char in "}]":
+            depth -= 1
+            current += char
+        elif char == "," and depth == 0:
+            parts.append(current)
+            current = ""
+        else:
+            current += char
+    if current.strip():
+        parts.append(current)
+    return parts
+
+
+def parse_flow(text):
+    """JSON, or YAML limited to: `key: scalar|[list]|{map}` lines, comments, and a `steps:` list of `- verb: scalar|{map}` lines."""
+    if text.lstrip().startswith("{"):
+        return json.loads(text)
+    flow, steps, in_steps = {}, [], False
+    for raw in text.splitlines():
+        line = re.sub(r"(^|\s)#.*$", "", raw).rstrip()
+        if not line.strip():
+            continue
+        if line.startswith("steps:"):
+            in_steps = True
+            continue
+        if in_steps and line.lstrip().startswith("- "):
+            verb, _, value = line.lstrip()[2:].partition(":")
+            steps.append({verb.strip(): _scalar(value) if value.strip() else True})
+        elif not line.startswith(" "):
+            key, _, value = line.partition(":")
+            flow[key.strip()] = _scalar(value)
+            in_steps = False
+    flow["steps"] = steps
+    return flow
+
+
+def load_flow(path):
+    flow = parse_flow(pathlib.Path(path).read_text())
+    flow.setdefault("name", pathlib.Path(path).stem)
+    return flow
+
+
+def expand(flow):
+    """The steps with `each` applied: [(label, step)]."""
+    out = []
+    for item in flow.get("each") or [None]:
+        for step in flow["steps"]:
+            text = json.dumps(step)
+            if item is not None:
+                text = text.replace("{item}", str(item))
+            out.append((list(step)[0] + (f"[{item}]" if item is not None else ""), json.loads(text)))
+    return out
+
+
+# ---------------------------------------------------------------------------------------------- running
+
+class Driver:
+    def __init__(self, pid, timeout=8.0):
+        self.pid, self.timeout = pid, timeout
+
+    def find(self, element_id):
+        return call("find", self.pid, element_id)[1] or {"found": False}
+
+    def wait_for(self, element_id, present=True):
+        deadline = time.time() + self.timeout
+        while True:
+            node = self.find(element_id)
+            if bool(node.get("found")) == present:
+                return node
+            if time.time() > deadline:
+                raise StepFailure(f"accessibility id {element_id!r} {'not found' if present else 'still present'} after {self.timeout:g}s")
+            time.sleep(0.25)
+
+    def run_step(self, step):
+        (verb, arg), = step.items()
+        if verb in ("press", "select"):
+            self.wait_for(arg)
+            call(verb, self.pid, arg)
+        elif verb == "set":
+            self.wait_for(arg["id"])
+            call("set", self.pid, arg["id"], arg["value"])
+        elif verb == "expect":
+            self.wait_for(arg)
+        elif verb == "expect_absent":
+            self.wait_for(arg, present=False)
+        elif verb == "expect_value":
+            deadline = time.time() + self.timeout
+            while True:
+                node = self.wait_for(arg["id"])
+                actual = str(node.get("value", node.get("title", "")))
+                if "value" in arg and actual == str(arg["value"]):
+                    return
+                if "contains" in arg and str(arg["contains"]) in actual:
+                    return
+                if time.time() > deadline:
+                    raise StepFailure(f"{arg['id']!r}: value {actual!r}, expected {arg.get('value', arg.get('contains'))!r}")
+                time.sleep(0.25)
+        elif verb == "menu":
+            call("menu", self.pid, arg)
+        elif verb == "wait":
+            time.sleep(float(arg))
+        else:
+            raise StepFailure(f"unknown step {verb!r}")
+
+
+def run_flow(flow, driver, log=print):
+    """Runs the flow's steps; the list of result dicts. Stops at the first failure."""
+    results, name = [], flow["name"]
+    for index, (label, step) in enumerate(expand(flow)):
+        started = time.time()
+        entry = {"flow": name, "index": index, "step": step, "label": label}
+        try:
+            driver.run_step(step)
+            entry["ok"] = True
+        except (StepFailure, subprocess.TimeoutExpired) as failure:
+            entry.update(ok=False, error=str(failure))
+        entry["seconds"] = round(time.time() - started, 2)
+        results.append(entry)
+        log(f"{'ok  ' if entry['ok'] else 'FAIL'} {name} #{index} {json.dumps(step)}" + ("" if entry["ok"] else f"  -> {entry['error']}"))
+        if not entry["ok"]:
+            break
+    return results
