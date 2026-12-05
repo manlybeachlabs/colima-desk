@@ -131,10 +131,13 @@ public struct LogsFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
-                guard state.stream == .connecting, state.lines.isEmpty else { return .none }
-                return stream(state, LogOptions(tail: Self.tailLines, follow: true, timestamps: true))
+                // First open, or coming back after the tab was left: start again from the last line seen.
+                guard state.stream == .connecting else { return .none }
+                return stream(state, Self.resumeOptions(state))
 
             case .onDisappear:
+                // The stream is cancelled; say so, so that coming back restarts it.
+                if state.stream == .streaming { state.stream = .connecting }
                 return .cancel(id: CancelID.stream)
 
             case let .lines(batch):
@@ -152,10 +155,7 @@ public struct LogsFeature: Sendable {
 
             case .reconnect:
                 state.stream = .connecting
-                let last = state.lines.last { $0.line.time != nil }?.line.time
-                let options = last.map { LogOptions(tail: nil, follow: true, since: $0.addingTimeInterval(0.001), timestamps: true) }
-                    ?? LogOptions(tail: Self.tailLines, follow: true, timestamps: true)
-                return stream(state, options)
+                return stream(state, Self.resumeOptions(state))
 
             case .followPressed:
                 state.isFollowing = true
@@ -246,6 +246,13 @@ public struct LogsFeature: Sendable {
                 return .none
             }
         }
+    }
+
+    /// Fresh options with no lines yet; otherwise from just after the last line that has a time.
+    static func resumeOptions(_ state: State) -> LogOptions {
+        let last = state.lines.last { $0.line.time != nil }?.line.time
+        return last.map { LogOptions(tail: nil, follow: true, since: $0.addingTimeInterval(0.001), timestamps: true) }
+            ?? LogOptions(tail: tailLines, follow: true, timestamps: true)
     }
 
     /// Streams lines into `.lines` batches every 100 ms; finishes with `.streamEnded` or `.streamFailed`.

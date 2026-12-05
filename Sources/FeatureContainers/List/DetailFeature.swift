@@ -26,7 +26,6 @@ public struct DetailFeature: Sendable {
         public var info: InfoFeature.State
         public var stats: StatsFeature.State?
         public var logs: LogsFeature.State?
-        public var terminal: TerminalFeature.State?
         public var files: FilesFeature.State?
 
         public init(machine: String, target: InfoFeature.Target, tab: Tab = .info) {
@@ -34,7 +33,6 @@ public struct DetailFeature: Sendable {
             if case .container(let id) = target {
                 stats = StatsFeature.State(machine: machine, containerID: id)
                 logs = LogsFeature.State(machine: machine, containerID: id)
-                terminal = TerminalFeature.State(machine: machine, containerID: id)
                 files = FilesFeature.State(machine: machine, containerID: id)
                 self.tab = tab
             }
@@ -52,9 +50,13 @@ public struct DetailFeature: Sendable {
         case info(InfoFeature.Action)
         case stats(StatsFeature.Action)
         case logs(LogsFeature.Action)
-        case terminal(TerminalFeature.Action)
+        /// The Terminal tab's "Try Again" for a container that is not running: ask the list to reload.
+        case terminalRetryTapped
+        case delegate(Delegate)
         case files(FilesFeature.Action)
     }
+
+    public enum Delegate: Equatable, Sendable { case refreshList }
 
     public init() {}
 
@@ -65,13 +67,14 @@ public struct DetailFeature: Sendable {
             case .tabSelected(let tab):
                 if state.tabs.contains(tab) { state.tab = tab }
                 return .none
-            case .info, .stats, .logs, .terminal, .files:
+            case .terminalRetryTapped:
+                return .send(.delegate(.refreshList))
+            case .info, .stats, .logs, .files, .delegate:
                 return .none
             }
         }
         .ifLet(\.stats, action: \.stats) { StatsFeature() }
         .ifLet(\.logs, action: \.logs) { LogsFeature() }
-        .ifLet(\.terminal, action: \.terminal) { TerminalFeature() }
         .ifLet(\.files, action: \.files) { FilesFeature() }
     }
 }

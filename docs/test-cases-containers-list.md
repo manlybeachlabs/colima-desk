@@ -26,3 +26,10 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-18 | containers-list-S18 | Info loads inspect details; copy | P0 | `InfoTests.CASE_CTRLIST_18_containerInfo` |
 | CASE-CTRLIST-19 | containers-list-S19 | Group Info: Show in Finder, member select | P1 | `InfoTests.CASE_CTRLIST_19_groupInfo` |
 | CASE-CTRLIST-20 | containers-list-S01 | Snapshot surfaces render every state | P2 | `ListSurfaceTests.CASE_CTRLIST_20_surfacesListed` |
+| CASE-CTRLIST-21 | containers-list-S21 | Choosing another container keeps the tab, stops the old streams, opens the tab for the new one | P0 | `FixRoundTests.CASE_CTRLIST_21_switchKeepsTabAndStopsOldStreams` |
+| CASE-CTRLIST-22 | containers-list-S22 | The list follows Docker events; a burst reloads once; hiding the page stops it | P1 | `FixRoundTests.CASE_CTRLIST_22_eventsReloadCoalesced` |
+| CASE-CTRLIST-23 | containers-list-S23 | Logs menu items reach the open Logs tab only | P2 | `FixRoundTests.CASE_CTRLIST_23_logsMenuRouting` |
+| CASE-CTRLIST-24 | containers-list-S24 | Terminal tab: sh, "Start the container first" with Try Again | P1 | `FixRoundTests.CASE_CTRLIST_24_terminalTab` |
+| CASE-CTRLIST-25 | containers-list-S04 | Row 48 high, tile 28; group rows show the service | P1 | `FixRoundTests.CASE_CTRLIST_25_rowMetricsAndGroupNames` |
+| CASE-CTRLIST-26 | containers-list-S25 | No Containers shortcut is a macOS default chord or a duplicate | P2 | `FixRoundTests.CASE_CTRLIST_26_noReservedChords` |
+| CASE-CTRLIST-27 | containers-list-S01 | Logs surfaces are registered | P2 | `FixRoundTests.CASE_CTRLIST_27_logsSurfacesRegistered` |
