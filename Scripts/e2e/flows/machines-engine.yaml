@@ -1,6 +1,6 @@
 # The machines flow through `cdesk --json` against fake-colima (scenario busy-20: default running, work stopped).
 name: machines-engine
-pending: needs fake-colima (FND-T3, p0-fakes) and the live MachinesClient of DeskBackend (b-backend); delete this line then
+scenario: busy-20
 steps:
   - run: [--json, machines, list]
     expect_json: {"data[0].name": default, "data[0].status": running, "data[1].name": work, "data[1].status": stopped}

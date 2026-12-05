@@ -1,6 +1,6 @@
 # B-F2 (containers part): the whole containers flow through `cdesk --json` on the fake Colima (busy-20: machine default; shop, blog, metrics, six loose).
 name: containers-engine
-pending: needs the live ContainersClient/ExecClient (job b-backend) and fake-dockerd on the track branch; delete this line then
+scenario: busy-20
 steps:
   - run: [--json, containers, ls, --all]
     expect_json: {"ok": true, "data[0].name": "shop-web-1"}

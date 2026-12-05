@@ -1,6 +1,7 @@
 # Stats and files through `cdesk --json` on the fakes (busy-20): source Scripts/fake/env.sh <job> busy-20 first.
 # Needs the live StatsClient and ArchiveClient of the backend (b-backend) on the fake machine's Docker socket.
 name: stats-files-engine
+scenario: busy-20
 steps:
   - run: [stats, shop-web-1, --json]
     timeout: 30

@@ -1,6 +1,6 @@
 # The whole Kubernetes flow through cdesk --json against the fakes (ENG-T5). Needs the k8s-on scenario of the fakes.
 name: kube-engine
-pending: needs the fakes of FND-T3 (fake-kubectl, k8s-on) and the live Kube client of the backend job; delete this line then
+scenario: k8s-on
 steps:
   - run: [kube, namespaces, --json]
     expect_json: {"ok": true, "data[0]": default}

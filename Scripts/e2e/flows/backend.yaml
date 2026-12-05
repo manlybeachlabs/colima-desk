@@ -2,7 +2,7 @@
 # Store and errors (S01, S03, S17), the operation queue with Colima's progress (S10), refusals (S15), a pull as an operation (S16),
 # the Docker socket from `colima status` (S19).
 name: backend
-pending: needs the fakes (fnd-t3) on track/backend and the runner seeding busy-20; delete this line then
+scenario: busy-20
 steps:
   - run: [--json, machines, list]
     expect_json: {"ok": true, "data[0].name": default, "data[0].status": running, "data[1].name": desk-test}

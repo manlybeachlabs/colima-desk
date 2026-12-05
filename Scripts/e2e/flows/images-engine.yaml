@@ -1,6 +1,6 @@
 # images-engine (ENG-T4b): the whole images flow through `cdesk --json` against the fakes (busy-20 on machine default).
 name: images-engine
-pending: the live backend (b-backend) and the fakes (fnd-t3) are not on track/backend yet; delete this line when they are
+scenario: busy-20
 steps:
   - run: [--json, images, ls]
     expect_json: {"ok": true, "data[0].id": null}
