@@ -157,6 +157,7 @@ struct StatsCard: View {
         }
         .chartXScale(domain: -StatsMath.windowSeconds...0)
         .chartYScale(domain: 0...top)
+        .chartPlotStyle { $0.clipped() }
         .chartXAxis {
             AxisMarks(values: [-120, -60, 0]) { value in
                 AxisGridLine().foregroundStyle(p.sep)
