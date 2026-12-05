@@ -52,8 +52,9 @@ struct MachinesListView: View {
 
     private func trailing(_ facts: MachineRowFacts) -> some View {
         HStack(spacing: CastleSpace.xs) {
-            if facts.dockerContext { Badge("Docker context", tone: .accent).accessibilityIdentifier("machines-context-\(facts.name)") }
-            if facts.kubernetes { Badge("Kubernetes", tone: .gray).accessibilityIdentifier("machines-k8s-\(facts.name)") }
+            // Short words: the list column is 352 wide (the contract), and the name must keep its room.
+            if facts.dockerContext { Badge("Context", tone: .accent).accessibilityLabel("Docker context").accessibilityIdentifier("machines-context-\(facts.name)") }
+            if facts.kubernetes { Badge("K8s", tone: .gray).accessibilityLabel("Kubernetes").accessibilityIdentifier("machines-k8s-\(facts.name)") }
             StatusView(facts.shape, word: facts.word, size: .row)
         }
     }
