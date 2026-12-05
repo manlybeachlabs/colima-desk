@@ -99,7 +99,7 @@ public struct FilesView: View {
                 }
                 .background { CardBackground() }
                 .clipShape(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous))
-                .accessibilityIdentifier("containers-files-list")
+                .accessibilityElement(children: .contain).accessibilityIdentifier("containers-files-list")
             }
         }
     }
