@@ -19,12 +19,12 @@ extension ImagesClient {
                     guard !trimmed.isEmpty else { throw DeskError(.invalidInput, "Type an image name, e.g. nginx:latest") }
                     let port = try await backend.dockerPort(machine)
                     try await backend.queue.run(.pull, machine: machine, subject: trimmed) { report in
+                        var tracker = PullTracker()
                         for try await progress in port.pull(trimmed) {
                             continuation.yield(progress)
-                            report.line(progress.layer.map { "\($0): \(progress.status)" } ?? progress.status)
-                            if let current = progress.currentBytes, let total = progress.totalBytes, total > 0 {
-                                report.fraction(Double(current) / Double(total))
-                            }
+                            let update = tracker.add(progress)
+                            if let line = update.line { report.line(line) }
+                            if let fraction = update.fraction { report.fraction(fraction) }
                         }
                     }
                     await backend.refreshImages(machine)
@@ -62,5 +62,35 @@ extension ImagesClient {
                 }
             }
         )
+    }
+}
+
+
+/// Overall progress of a pull from the per-layer events: one operation line per layer and status (not per byte event), and a fraction
+/// that sums the layers' downloaded bytes over their total bytes and never goes back.
+struct PullTracker {
+    private var lastStatus: [String: String] = [:]
+    private var current: [String: Int64] = [:]
+    private var total: [String: Int64] = [:]
+    private var best = 0.0
+
+    mutating func add(_ progress: PullProgress) -> (line: String?, fraction: Double?) {
+        let key = progress.layer ?? ""
+        var line: String?
+        if lastStatus[key] != progress.status {
+            lastStatus[key] = progress.status
+            line = progress.layer.map { "\($0): \(progress.status)" } ?? progress.status
+        }
+        var fraction: Double?
+        if progress.layer != nil, progress.status.hasPrefix("Download"), let done = progress.currentBytes, let all = progress.totalBytes, all > 0 {
+            current[key] = min(done, all)
+            total[key] = all
+            let sum = total.values.reduce(0, +)
+            let value = Double(current.values.reduce(0, +)) / Double(sum)
+            if value > best { best = value; fraction = value }
+        } else if progress.status.hasPrefix("Download complete"), let all = total[progress.layer ?? ""] {
+            current[key] = all
+        }
+        return (line, fraction)
     }
 }
