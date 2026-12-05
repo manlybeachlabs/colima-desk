@@ -99,6 +99,13 @@ def run(args, mode="fake"):
             log.setdefault("skipped", []).append(flow["name"])
             continue
         scenario = args.scenario or flow.get("scenario", "busy-20")
+        # On the live backend the scenario is the one of the fake env sourced in this shell: a flow written for another world waits for its own run
+        # (`--scenario <name>` forces every selected flow regardless).
+        env_scenario = os.environ.get("FAKE_COLIMA_SCENARIO", "")
+        if getattr(args, "backend", "fake") == "live" and mode == "fake" and not args.scenario and env_scenario and flow.get("scenario", "busy-20") != env_scenario:
+            print(f"SKIP {flow['name']}: written for the {flow.get('scenario', 'busy-20')} world, this env is {env_scenario}")
+            log.setdefault("skipped", []).append(flow["name"])
+            continue
         log["flows"].append(flow["name"])
         home = tempfile.mkdtemp(prefix="dk-", dir="/tmp")
         env = dict(os.environ, HOME=home, COLIMA_HOME=f"{home}/c", DOCKER_CONFIG=f"{home}/d", KUBECONFIG=f"{home}/k")
