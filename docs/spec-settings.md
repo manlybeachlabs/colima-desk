@@ -1,6 +1,6 @@
-# Spec: Settings window and First run (SET-T1)
+# Spec: Settings and First run (SET-T1)
 
-The Settings window has four panes (General, Colima, Docker, About). First run is the screen a person sees when Colima, a machine or the Docker context is not ready. Ids `settings-S01` to `settings-S19`. Control ids are `settings-<control>` and `first-run-<control>`; page roots are `page-settings` and `page-first-run`.
+Settings is a page of the main window (the sidebar row and ⌘, open it) with four panes (General, Colima, Docker, About). First run is the screen a person sees when Colima, a machine or the Docker context is not ready. Ids `settings-S01` to `settings-S20`. Control ids are `settings-<control>` and `first-run-<control>`; page roots are `page-settings` and `page-first-run`.
 
 ```gherkin
 Feature: Settings window
