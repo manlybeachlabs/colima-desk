@@ -114,4 +114,8 @@ Feature: Commands
     Given any page is shown
     When the person chooses Copy Docker Context Command
     Then the command of the machine selected now is on the clipboard ("docker context use colima-work"), even if the Commands page was never opened
+
+  Scenario: monitor-S24 Memory reads the same on the page and in cdesk stats
+    Then a memory figure is said one way by the Monitor page and `cdesk stats`: binary units written MB and GB, MB below a gigabyte ("39 MB", "99.5 MB", "2.4 GB"), one decimal at most, so a small container never reads "0 GB"
+    And `cdesk stats` labels the total row "all containers", and the total's memory limit is the machine's memory (not the sum of the containers' limits)
 ```

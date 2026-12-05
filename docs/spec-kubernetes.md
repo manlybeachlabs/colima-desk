@@ -1,6 +1,6 @@
 # Spec: Kubernetes, Pods and Services (K8S-T1)
 
-The Kubernetes page: a Pods tab and a Services tab (the sidebar shows both as items of one page), a namespace filter, pod logs, delete pod, Open on a service, and the "Kubernetes is off" state. Ids `kubernetes-S01` to `S19` (the case-id lint reads them as `CASE-K8S-01` to `19`).
+The Kubernetes page: a Pods tab and a Services tab (the sidebar shows both as items of one page), a namespace filter, pod logs, delete pod, Open on a service, and the "Kubernetes is off" state. Ids `kubernetes-S01` to `S33` (docs/test-cases-kubernetes.md maps them to their CASE-K8S ids).
 
 Accessibility ids: page `page-kubernetes`; controls `kubernetes-<control>`: `tab-pods`, `tab-services`, `namespace`, `refresh`, `row-<ns>/<name>`, `open-<ns>/<name>`, `logs`, `delete`, `delete-dialog-confirm`, `delete-dialog-cancel`, `enable`, `retry`, `info`, `close`.
 
@@ -81,7 +81,7 @@ Feature: Services
     And a toast says "Forwarding localhost:<local port> to web:80"
 
   Scenario: kubernetes-S14 Open again reuses the forward
-    Given a forward to "web" port 80 is already running
+    Given a forward to "web" port 80 is already running (its kubectl is alive: a dead one is not reused, S28)
     When the person presses Open
     Then no second forward starts and the browser opens the same address
 
@@ -141,4 +141,38 @@ Feature: Page states
     Given a selected pod and a selected service
     When the namespace filter hides them
     Then neither stays selected
+
+  Scenario: kubernetes-S27 Back on the page it reads again
+    Given the page was read before
+    When the person comes back to it
+    Then it shows what it had and reads again without the loading screen
+    And a machine that stopped meanwhile shows "Machine is stopped" (S29); a machine that came back shows its lists again
+
+  Scenario: kubernetes-S28 A forward whose kubectl died is not kept or reused
+    Given a forward's kubectl ended on its own (the pod went, the port closed)
+    Then at the next check (every 2 seconds while the page shows, and on each load) the forward leaves the "Forwarding" list
+    And a toast says "Forwarding localhost:<local port> to <service>:<port> ended: <kubectl's reason>"
+    And Open on that service starts a new forward instead of opening the dead port
+
+  Scenario: kubernetes-S29 The machine stopping while the page shows
+    Given the page shows the pods or services of a running machine
+    When the machine stops (in the app, in cdesk or in a terminal)
+    Then the machine's event stream ends, as on Containers, the machine list is read again and the page is read again
+    And the page says "Machine is stopped", "Start <machine> to see its pods and services.", with Open Machines (id kubernetes-machine-stopped)
+
+  Scenario: kubernetes-S30 Pod Age keeps counting
+    Then a pod's Age (list and details) is counted to the current date, refreshed on every load and every 2 second tick while the page shows
+
+  Scenario: kubernetes-S31 Logs of the previous container
+    Given a pod that has restarted (restarts above 0)
+    Then its Logs tab has a "Previous container" checkbox (id kubernetes-logs-previous)
+    And ticking it shows the logs of the container before the restart; another pod or leaving the tab unticks it
+
+  Scenario: kubernetes-S32 Open on a TLS port uses https
+    Given the service port is 443 or 8443
+    When the person presses Open
+    Then the browser opens https://localhost:<local port>; every other port opens http
+
+  Scenario: kubernetes-S33 A forward's Stop button has a stable id
+    Then the Stop button of a forward is kubernetes-stop-forward-<service>-<port>, the same on every run
 ```
