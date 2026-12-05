@@ -91,7 +91,8 @@ if [[ $run_live -eq 1 ]]; then
   echo "[${SECONDS}s] == live: every UI flow on the live backend over the fakes (Scripts/ui/live-all.sh)"
   [[ $run_ui -eq 1 ]] || Scripts/build-app.sh --debug
   Scripts/ui/live-all.sh || { echo "GATE FAILED: live flows (tmp/ui/live-all-<flow>.log)"; exit 1; }
-  if pgrep -fl fake-dockerd | grep -E "/tmp/dk-live-" ; then echo "GATE FAILED: a fake daemon of a live env is still running"; exit 1; fi
+  live_tag="${LIVE_ENV_TAG:-$(printf '%s' "$PWD" | cksum | cut -d' ' -f1 | cut -c1-6)}"   # same tag as live-all.sh: only this checkout's envs
+  if pgrep -fl fake-dockerd | grep -E "/tmp/dk-live-$live_tag-" ; then echo "GATE FAILED: a fake daemon of a live env is still running"; exit 1; fi
   stages="$stages, live"
 fi
 if [[ $run_sheet -eq 1 ]]; then

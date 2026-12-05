@@ -16,6 +16,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 mkdir -p tmp/ui
+# Env ids carry a tag of this checkout, so two jobs on one Mac (each in its own folder) never share or tear down each other's /tmp/dk-live-* env.
+tag="${LIVE_ENV_TAG:-$(printf '%s' "$PWD" | cksum | cut -d' ' -f1 | cut -c1-6)}"
 plan="$(python3 -I Scripts/ui/smoke.py --live-plan ${only[@]+"${only[@]}"})" || { echo "FAIL: smoke.py --live-plan"; exit 1; }
 [[ -n "$plan" ]] || { echo "FAIL: no flow selected"; exit 1; }
 summary=()
@@ -58,9 +60,9 @@ run_group() {
 scenarios="$(awk '$1 != "skip" {print $1}' <<< "$plan" | awk '!seen[$0]++')"
 for scenario in $scenarios; do
   shared=($(awk -v s="$scenario" '$1 == s && $2 == "shared" {print $3}' <<< "$plan"))
-  [[ ${#shared[@]} -gt 0 ]] && run_group "live-$scenario" "$scenario" yes "${shared[@]}"
+  [[ ${#shared[@]} -gt 0 ]] && run_group "live-$tag-$scenario" "$scenario" yes "${shared[@]}"
   for flow in $(awk -v s="$scenario" '$1 == s && $2 == "own" {print $3}' <<< "$plan"); do
-    run_group "live-own-$flow" "$scenario" no "$flow"
+    run_group "live-$tag-own-$flow" "$scenario" no "$flow"
   done
 done
 while read -r _ flow reason; do summary+=("SKIP $flow: $reason"); done < <(awk '$1 == "skip"' <<< "$plan")
