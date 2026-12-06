@@ -64,7 +64,7 @@ public enum MachineFlags {
         }
         add(c.kubernetes != o.kubernetes || c.kubernetesVersion != o.kubernetesVersion, c.kubernetes
             ? ["--kubernetes"] + (c.kubernetesVersion.map { ["--kubernetes-version", $0] } ?? []) : ["--kubernetes=false"])
-        if c.vzRosetta != o.vzRosetta || (original == nil && c.vzRosetta) { parts.append(c.vzRosetta ? "--vz-rosetta" : "--vz-rosetta=false") }
+        if c.vmType == .vz, c.vzRosetta != o.vzRosetta || (original == nil && c.vzRosetta) { parts.append(c.vzRosetta ? "--vz-rosetta" : "--vz-rosetta=false") }
         if original == nil || c.mounts != o.mounts { for m in c.mounts { parts += ["--mount", m.writable ? "\(m.location):w" : m.location] } }
         add(c.mountType != o.mountType, ["--mount-type", c.mountType.rawValue])
         if original == nil || c.activate != o.activate { parts.append(c.activate ? "--activate" : "--activate=false") }

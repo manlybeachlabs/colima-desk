@@ -19,8 +19,17 @@ extension Backend {
             if let override { return URL(fileURLWithPath: override) }
             return await system.colimaPath().map { URL(fileURLWithPath: $0) }
         }, environment: environment)
+        let colimaURL: @Sendable () async -> URL? = {
+            if let override { return URL(fileURLWithPath: override) }
+            return await system.colimaPath().map { URL(fileURLWithPath: $0) }
+        }
+        let probe = EngineCapabilityProbe(environment: environment, colimaExecutable: colimaURL,
+                                          colimaVersion: { try? await colima.version() })
+        let engines = EngineCapabilityCache(detect: { await probe.detect() }, install: { brew in
+            KrunkitInstaller.run(brew: URL(fileURLWithPath: brew), environment: await probe.childEnvironment())
+        })
         return Backend(colima: colima, docker: Backend.liveDocker,
                        kube: KubectlAdapter.discover(environment: environment, colimaPath: override),
-                       system: system, policy: policy)
+                       system: system, policy: policy, engines: engines)
     }
 }

@@ -16,10 +16,12 @@ public struct DeskClients: Sendable {
     public var settings: SettingsClient
     public var system: SystemClient
     public var operations: OperationsClient
+    /// The engines a new machine may use, and Install Krunkit (D-039). Defaults to not checked (Apple Virtualization).
+    public var engine: EngineClient
 
     public init(machines: MachinesClient, containers: ContainersClient, exec: ExecClient, stats: StatsClient, archive: ArchiveClient, images: ImagesClient,
                 volumes: VolumesClient, networks: NetworksClient, kube: KubeClient, context: ContextClient, settings: SettingsClient, system: SystemClient,
-                operations: OperationsClient) {
+                operations: OperationsClient, engine: EngineClient = .constant(.notChecked)) {
         self.machines = machines
         self.containers = containers
         self.exec = exec
@@ -33,6 +35,7 @@ public struct DeskClients: Sendable {
         self.settings = settings
         self.system = system
         self.operations = operations
+        self.engine = engine
     }
 
     /// Sets every client in a dependency context: `withDependencies { clients.install(into: &$0) }`.
@@ -50,6 +53,7 @@ public struct DeskClients: Sendable {
         values.settingsClient = settings
         values.systemClient = system
         values.operationsClient = operations
+        values.engineClient = engine
     }
 
     /// Makes these clients the preview values of every client type.
@@ -67,5 +71,6 @@ public struct DeskClients: Sendable {
         PreviewWorld.install(settings)
         PreviewWorld.install(system)
         PreviewWorld.install(operations)
+        PreviewWorld.install(engine)
     }
 }
