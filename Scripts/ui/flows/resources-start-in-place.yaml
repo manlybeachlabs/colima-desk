@@ -8,6 +8,5 @@ steps:
   - press: sidebar-networks
   - expect: networks-engine-off
   - press: networks-engine-off-start
-  - expect_steady: {ids: [networks-engine-off, networks-engine-starting, networks-loading-pending, networks-list], one_of: true, min: 0, seconds: 10,
-                    never: [networks-loading, networks-error]}
+  - expect_steady: {ids: [networks-engine-off, networks-engine-starting, networks-loading-pending, networks-list], one_of: true, min: 0, seconds: 10, never: [networks-loading, networks-error]}
   - expect: networks-list

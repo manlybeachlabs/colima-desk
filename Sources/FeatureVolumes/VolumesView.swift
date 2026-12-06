@@ -259,8 +259,9 @@ public struct NewVolumeSheet: View {
                 FormCard {
                     SheetFormRow("Name", divider: false) {
                         CastleField("my-data", label: "Name", text: $store.name.sending(\.nameChanged), width: 260)
-                            .accessibilityIdentifier("volumes-new-name")
+                            .accessibilityIdentifier("volumes-new-name-field")
                     }
+                    .accessibilityElement(children: .contain).accessibilityIdentifier("volumes-new-name")
                 }
                 if let problem = store.problem {
                     ValidationMessage(problem).accessibilityIdentifier("volumes-new-problem")
