@@ -96,8 +96,17 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
     @Environment(\.detailWindow) private var detailWindow
     @Environment(\.shellToolbar) private var shell
     @Environment(\.palette) private var p
+    @State private var pageWidth: CGFloat = 0
 
     private typealias M = PageToolbarMetrics
+
+    /// The tabs fold into one popup (OrbStack's "Logs ⇕") when the segments, the New button and up to three actions do not fit over the
+    /// detail column.
+    private var compactTabs: Bool {
+        guard let tabs, pageWidth > 0 else { return false }
+        let detail = detailWindow ? pageWidth : pageWidth - M.listWidth
+        return detail < CGFloat(tabs.tabs.count) * M.segment + M.newGap + M.newSlot + 3 * M.buttonSlot + 2 * CastleSpace.l
+    }
 
     func body(content: Content) -> some View {
         if isStatic {
@@ -105,6 +114,7 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
                 staticBand
                 content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { pageWidth = $0 }
         } else {
             content
                 // An element of its own beside the page's content: a page container with one child would hand its id to that child
@@ -113,6 +123,7 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
                     Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel(title)
                         .accessibilityIdentifier("\(resource)-toolbar-anchor")
                 }
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { pageWidth = $0 }
                 .toolbar { live }
         }
     }
@@ -126,7 +137,7 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
         }
         ToolbarSpacer(.flexible)
         if let tabs {
-            ToolbarItem(placement: .automatic) { ToolbarSegments(tabs: tabs) }
+            ToolbarItem(placement: .automatic) { ToolbarSegments(tabs: tabs, compact: compactTabs) }
                 .sharedBackgroundVisibility(.hidden)
         }
         ToolbarSpacer(.flexible)
@@ -184,7 +195,7 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
         HStack(spacing: 0) {
             if !detailWindow { cluster(start: max(0, shell.pageX - 1)).padding(.leading, shell.pageX > 0 ? -1 : 0) }
             Spacer(minLength: CastleSpace.s)
-            if let tabs { ToolbarSegments(tabs: tabs) }
+            if let tabs { ToolbarSegments(tabs: tabs, compact: compactTabs) }
             Spacer(minLength: CastleSpace.s)
             trailing
         }
@@ -198,13 +209,46 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
 /// The tabs as one segmented control (OrbStack's: 73 x 36 segments in a glass capsule), each tab a button with its own id.
 public struct ToolbarSegments: View {
     let tabs: ToolbarTabs
+    /// A narrow detail column: one popup with the chosen tab's name (OrbStack's "Logs ⇕"); each tab keeps its id as a menu item.
+    var compact = false
     @Environment(\.palette) private var p
     @Environment(\.isStaticRender) private var isStatic
     @State private var hover: Int?
 
-    public init(tabs: ToolbarTabs) { self.tabs = tabs }
+    public init(tabs: ToolbarTabs, compact: Bool = false) { self.tabs = tabs; self.compact = compact }
 
     public var body: some View {
+        if compact { popup } else { segments }
+    }
+
+    private var popup: some View {
+        let title = tabs.tabs.indices.contains(tabs.selection) ? tabs.tabs[tabs.selection].title : ""
+        let label = HStack(spacing: CastleSpace.s) {
+            Text(title).font(.castle(.body, .medium)).foregroundStyle(p.text)
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(p.text2)
+        }
+        .padding(.horizontal, CastleSpace.l).frame(minWidth: 2 * PageToolbarMetrics.segment, minHeight: PageToolbarMetrics.segmentHeight)
+        return Group {
+            if isStatic {
+                label.background(Capsule().fill(p.card)).overlay(Capsule().strokeBorder(p.sep, lineWidth: 0.5))
+            } else {
+                Menu {
+                    ForEach(tabs.tabs.indices, id: \.self) { index in
+                        Button { tabs.onSelect(index) } label: {
+                            if index == tabs.selection { Label(tabs.tabs[index].title, systemImage: "checkmark") } else { Text(tabs.tabs[index].title) }
+                        }
+                        .optionalAccessibilityID(tabs.tabs[index].id)
+                    }
+                } label: { label.contentShape(Capsule()) }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                    .glassEffect(.regular.interactive(), in: Capsule())
+            }
+        }
+        .accessibilityLabel("Tab").accessibilityValue(title)
+        .accessibilityIdentifier(tabs.id)
+    }
+
+    private var segments: some View {
         let row = HStack(spacing: 0) {
             ForEach(tabs.tabs.indices, id: \.self) { index in
                 let chosen = index == tabs.selection

@@ -221,7 +221,7 @@ struct FilesRow: View {
         }
         .padding(.horizontal, CastleSpace.xs)
         .frame(height: FilesTable.rowHeight)
-        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(selected ? p.rowSelected : (hover ? p.rowHover : (striped ? p.fill2 : .clear))))
+        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(selected ? p.rowSelected : (hover ? p.rowHover : (striped ? p.fill.opacity(0.55) : .clear))))
         .padding(.horizontal, FilesTable.inset - CastleSpace.xs)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { send(.open(entry.path)) }

@@ -212,13 +212,13 @@ extension ExecClient {
 extension ArchiveClient {
     /// A small fixed tree: /etc/hostname, /etc/os-release, /app/index.html, /var/log.
     static let tree: [String: [FileEntry]] = [
-        "/": [FileEntry(path: "/app", name: "app", kind: .directory, mode: "drwxr-xr-x"), FileEntry(path: "/bin", name: "bin", kind: .symlink, mode: "lrwxrwxrwx", linkTarget: "usr/bin"),
-              FileEntry(path: "/etc", name: "etc", kind: .directory, mode: "drwxr-xr-x"), FileEntry(path: "/var", name: "var", kind: .directory, mode: "drwxr-xr-x")],
+        "/": [FileEntry(path: "/app", name: "app", kind: .directory, modified: Fake.ago(86_400), mode: "drwxr-xr-x"), FileEntry(path: "/bin", name: "bin", kind: .symlink, modified: Fake.ago(1_209_600), mode: "lrwxrwxrwx", linkTarget: "usr/bin"),
+              FileEntry(path: "/etc", name: "etc", kind: .directory, modified: Fake.ago(7_200), mode: "drwxr-xr-x"), FileEntry(path: "/var", name: "var", kind: .directory, modified: Fake.ago(604_800), mode: "drwxr-xr-x")],
         "/app": [FileEntry(path: "/app/index.html", name: "index.html", kind: .file, size: 612, modified: Fake.ago(86_400), mode: "-rw-r--r--"),
                  FileEntry(path: "/app/config.json", name: "config.json", kind: .file, size: 148, modified: Fake.ago(86_400), mode: "-rw-r--r--")],
         "/etc": [FileEntry(path: "/etc/hostname", name: "hostname", kind: .file, size: 13, modified: Fake.ago(7_200), mode: "-rw-r--r--"),
                  FileEntry(path: "/etc/os-release", name: "os-release", kind: .file, size: 94, modified: Fake.ago(604_800), mode: "-rw-r--r--")],
-        "/var": [FileEntry(path: "/var/log", name: "log", kind: .directory, mode: "drwxr-xr-x")],
+        "/var": [FileEntry(path: "/var/log", name: "log", kind: .directory, modified: Fake.ago(3_600), mode: "drwxr-xr-x")],
         "/var/log": [],
     ]
     static let files: [String: String] = [
