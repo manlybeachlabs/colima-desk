@@ -68,10 +68,10 @@ public struct ContainersView: View {
 
     private var listColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageTitleRow("Containers", subtitle: store.subtitle) {
+            PageTitleRow("Containers", subtitle: shownSubtitle) {
                 // Whose containers these are, readable by id for the smoke ("default · 14 running").
                 Color.clear.frame(width: 1, height: 1)
-                    .accessibilityElement().accessibilityLabel(store.subtitle ?? "").accessibilityValue(store.subtitle ?? "")
+                    .accessibilityElement().accessibilityLabel(shownSubtitle ?? "").accessibilityValue(shownSubtitle ?? "")
                     .accessibilityIdentifier("containers-subtitle")
                 Button { store.send(.refresh) } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.castle(.plain, size: .icon)).help("Refresh").accessibilityLabel("Refresh").accessibilityIdentifier("containers-refresh")
@@ -91,6 +91,9 @@ public struct ContainersView: View {
             listBody.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
     }
+
+    /// "default · 14 running", but nothing while the engine is off (no "0 running" over "default is stopped").
+    private var shownSubtitle: String? { store.state.engineOffKind == nil ? store.subtitle : nil }
 
     private var showsToolbar: Bool { store.machine != nil && store.error == nil && !store.containers.isEmpty && store.state.engineOffKind == nil }
 
