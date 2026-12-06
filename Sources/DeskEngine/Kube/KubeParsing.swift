@@ -108,4 +108,39 @@ enum KubeParsing {
         }
         return LogLine(stream: stream, time: nil, text: line)
     }
+
+    // MARK: top
+
+    /// The first row of `kubectl top pod --no-headers` ("web-1   3m   12Mi"); nil when there is no row.
+    static func top(_ text: String) -> PodMetrics? {
+        guard let row = text.split(separator: "\n").first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else { return nil }
+        let cells = row.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+        guard cells.count >= 3, let cpu = millicores(cells[1]), let memory = bytes(cells[2]) else { return nil }
+        return .usage(cpuMillicores: cpu, memoryBytes: memory)
+    }
+
+    /// kubectl's words when there are no figures: no metrics API at all, or none for this pod yet; nil for any other failure.
+    static func topFailure(_ message: String) -> PodMetrics? {
+        let lower = message.lowercased()
+        if lower.contains("podmetrics") || lower.contains("metrics not available yet") || lower.contains("metrics not available for pod") { return .notYet }
+        if lower.contains("metrics api not available") || lower.contains("metrics.k8s.io") { return .noMetricsServer }
+        return nil
+    }
+
+    /// "3m" -> 3, "1" -> 1000, "250000000n" -> 250, "1500u" -> 1.
+    static func millicores(_ text: String) -> Int? {
+        if text.hasSuffix("m") { return Int(text.dropLast()) }
+        if text.hasSuffix("n") { return Int(text.dropLast()).map { $0 / 1_000_000 } }
+        if text.hasSuffix("u") { return Int(text.dropLast()).map { $0 / 1_000 } }
+        return Double(text).map { Int(($0 * 1000).rounded()) }
+    }
+
+    /// "12Mi" -> 12 MiB, "1Gi", "512Ki", "1000k", "2M", plain bytes.
+    static func bytes(_ text: String) -> Int64? {
+        let units: [(String, Int64)] = [("Ki", 1 << 10), ("Mi", 1 << 20), ("Gi", 1 << 30), ("Ti", 1 << 40), ("k", 1_000), ("M", 1_000_000), ("G", 1_000_000_000)]
+        for (suffix, factor) in units where text.hasSuffix(suffix) {
+            return Int64(text.dropLast(suffix.count)).map { $0 * factor }
+        }
+        return Int64(text)
+    }
 }

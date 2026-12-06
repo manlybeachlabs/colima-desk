@@ -124,4 +124,15 @@ Feature: Commands
     Then the page shows the one engine-off state centred in the page, with the noun "activity" (ids `monitor-engine-off`, `monitor-engine-starting`)
     And no machine offers [Create Default Machine] and Customize…; a stopped machine [Start default]
     And a machine that runs elsewhere keeps the table; the toolbar's Open, Refresh and Pause are round icon buttons as on the other pages
+
+  Scenario: monitor-S26 Update Frequency (parity A1, OrbStack's clock menu)
+    Given the toolbar's round clock button with a menu (id `monitor-frequency`): Every Second (default, not saved), Every 2 Seconds, Every 5 Seconds
+    When a period longer than a second is chosen
+    Then each machine's figures and its containers' figures change at most once a period (a sample a quarter second early counts)
+
+  Scenario: monitor-S27 Stop the selected row (parity A1, OrbStack's ⓧ Stop)
+    Given a running machine or container row is selected (Stop, id `monitor-stop`, is off otherwise)
+    When Stop is pressed
+    Then the question "Stop <name>?" shows (machine: "Its containers stop too, and docker commands that use it stop working until you start it again."; container: "The container stops; start it again from Containers."), Cancel / Stop (id `monitor-stop-dialog`)
+    And Stop stops it through the machines or containers client, the table is read again and the toast says "Stopped <name>" (or "Couldn't stop <name>: <why>")
 ```

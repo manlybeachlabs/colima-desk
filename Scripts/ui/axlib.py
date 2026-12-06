@@ -25,6 +25,7 @@ Step file (JSON, or the small YAML subset parse_flow understands), one flow per 
       - expect_right_of: {id: settings-title, of: settings-tabs}   # no overlap
       - fake_colima: "stop -p default"    # live backend only: the fake colima of the private env acts behind the app's back (a machine stops under it)
       - wait: 0.5
+      - close_window: item-window-container   # presses the close button of the window that holds the element (what ⌘W does)
 """
 import fnmatch
 import json
@@ -403,6 +404,9 @@ class Driver:
                 raise StepFailure(f"context menu of {arg['id']!r}: {shown}, expected {wanted}")
         elif verb == "press_label":          # a button by its visible words, when it has no id
             call("press-label", self.pid, arg)
+        elif verb == "close_window":         # id: the window holding the element closes (its close button, as ⌘W)
+            self.wait_for(arg)
+            call("closewindow", self.pid, arg)
         elif verb == "resize":               # {w: 1040, h: 680}: the window is resized through AXSize
             node = call("resize", self.pid, arg["w"], arg["h"])[1]
             if abs(node.get("w", -999) - float(arg["w"])) > float(arg.get("tolerance", 1)) or abs(node.get("h", -999) - float(arg["h"])) > float(arg.get("tolerance", 1)):

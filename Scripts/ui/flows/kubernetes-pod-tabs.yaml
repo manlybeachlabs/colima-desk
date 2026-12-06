@@ -1,0 +1,26 @@
+# K1 parity: a pod's detail has OrbStack's tabs Info, Logs, Terminal (kubectl exec) and Stats (kubectl top; without metrics-server one
+# calm line says why). The Sort & Filter menu is a pop-up Accessibility cannot open here: CASE_K8S_40 (TestStore) and the surfaces cover it.
+name: kubernetes-pod-tabs
+scenario: k8s-on
+live_scenario: k8s-on
+timeout: 15
+steps:
+  - press: sidebar-pods
+  - expect: kubernetes-pods
+  - expect: kubernetes-sort-filter
+  - press: kubernetes-row-default/redis-0
+  - expect: kubernetes-pod-detail
+  - press: kubernetes-terminal
+  - expect: kubernetes-pod-terminal
+  - press: kubernetes-stats
+  - expect: kubernetes-pod-stats
+  - expect_absent: kubernetes-pod-terminal
+  - wait: 2
+  - expect_absent: kubernetes-stats-error
+  - expect_absent: kubernetes-stats-loading
+  - press: kubernetes-info
+  - expect: kubernetes-pod-info
+  - menu: "Container>Open Pod Terminal"
+  - expect: kubernetes-pod-terminal
+  - press: kubernetes-info
+  - expect: kubernetes-pod-info

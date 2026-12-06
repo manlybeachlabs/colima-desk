@@ -373,6 +373,29 @@ private func ok(_ stdout: String) -> @Sendable (KubeScriptedRunner.Call) -> (std
         #expect(found.kubectlPath == tool.path)
     }
 
+    @Test func S26_topReadsCpuAndMemory() async throws {
+        let runner = KubeScriptedRunner(ok("web-1   3m   12Mi"))
+        let answer = try await adapter(runner: runner).top(context: "colima", namespace: "default", pod: "web-1")
+        #expect(answer == .usage(cpuMillicores: 3, memoryBytes: 12 << 20))
+        #expect(runner.calls.first?.arguments.starts(with: ["--context", "colima", "top", "pod", "web-1", "-n", "default", "--no-headers"]) == true)
+        #expect(KubeParsing.millicores("1") == 1000 && KubeParsing.millicores("250000000n") == 250 && KubeParsing.bytes("1Gi") == 1 << 30)
+    }
+
+    @Test func S26_topWithoutMetricsServerIsCalm() async throws {
+        let none = KubeScriptedRunner { _ in ("", "error: Metrics API not available", 1) }
+        #expect(try await adapter(runner: none).top(context: "colima", namespace: "default", pod: "web-1") == .noMetricsServer)
+        let notYet = KubeScriptedRunner { _ in ("", "error: metrics not available yet", 1) }
+        #expect(try await adapter(runner: notYet).top(context: "colima", namespace: "default", pod: "web-1") == .notYet)
+        let other = KubeScriptedRunner { _ in ("", "The connection to the server 127.0.0.1:6443 was refused", 1) }
+        await #expect(throws: DeskError.self) { try await adapter(runner: other).top(context: "colima", namespace: "default", pod: "web-1") }
+    }
+
+    @Test func S27_execOpensAShellInThePod() {
+        #expect(KubectlAdapter.execArguments(namespace: "shop", pod: "db-0", container: nil)
+            == ["exec", "-it", "db-0", "-n", "shop", "--", "sh", "-c", "command -v bash >/dev/null 2>&1 && exec bash || exec sh"])
+        #expect(KubectlAdapter.execArguments(namespace: "shop", pod: "db-0", container: "db").contains("-c"))
+    }
+
     @Test func S08_deleteNotFoundSaysWhat() async {
         let runner = KubeScriptedRunner { _ in ("", "Error from server (NotFound): services \"nope\" not found", 1) }
         await #expect { try await adapter(runner: runner).delete(context: "colima", kind: .service, namespace: "default", name: "nope") } throws: {

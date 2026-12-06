@@ -70,6 +70,15 @@ public enum KubernetesSurfaces {
         LogLine(stream: i == 7 ? .stderr : .stdout, time: now.addingTimeInterval(Double(i)), text: i == 7 ? "WARN slow upstream response (812ms)" : "GET /healthz 200 \(i + 1)ms")
     }
 
+    /// Turn On running: the edit restarts the machine; Docker is up, Kubernetes starts.
+    static let turnOnProgress: OperationProgress = {
+        var op = DeskOperation(kind: .edit, machine: "default", state: .running, started: now)
+        op.steps = [OperationStep(step: .vm, status: .done, started: now, finished: now + 9), OperationStep(step: .docker, status: .done, started: now + 9, finished: now + 14),
+                    OperationStep(step: .kubernetes, status: .running, started: now + 14)]
+        op.progress = ["provisioning ...", "starting ..."]
+        return OperationProgress(op, now: now + 41)
+    }()
+
     public static let surfaces: [SnapshotSurface] = [
         SnapshotSurface(id: "kubernetes.pods", scenario: .k8sOn) { page() },
         SnapshotSurface(id: "kubernetes.pod-selected", scenario: .k8sOn) { page { $0.selectedPod = "default/api-5c7b8d6f9-m4t2q" } },
@@ -89,6 +98,32 @@ public enum KubernetesSurfaces {
         SnapshotSurface(id: "kubernetes.off", scenario: .busy20) { page(pods: [], services: [], load: .off) { $0.namespaces = [] } },
         SnapshotSurface(id: "kubernetes.error", scenario: .error) {
             page(pods: [], services: [], load: .failed(DeskError(.dockerUnreachable, "The cluster is not answering", recovery: "Check that the machine is running"))) { $0.namespaces = [] }
+        },
+        // K1 parity: Sort & Filter, the Terminal and Stats tabs, Turn On Kubernetes in place.
+        SnapshotSurface(id: "kubernetes.sort-status-running", scenario: .k8sOn) { page { $0.podSort = .status; $0.podFilter = .running } },
+        SnapshotSurface(id: "kubernetes.sort-age", scenario: .k8sOn) { page { $0.podSort = .age } },
+        SnapshotSurface(id: "kubernetes.filter-running-empty", scenario: .k8sOn) {
+            page(pods: pods.filter { $0.phase != "Running" }) { $0.podFilter = .running }
+        },
+        SnapshotSurface(id: "kubernetes.pod-terminal", scenario: .k8sOn) { page { $0.selectedPod = "default/web-6d8f7c9b4-x2k9p"; $0.podTab = .terminal } },
+        SnapshotSurface(id: "kubernetes.pod-terminal-not-running", scenario: .k8sOn) { page { $0.selectedPod = "shop/cache-8b9d5f4c7-n6v8s"; $0.podTab = .terminal } },
+        SnapshotSurface(id: "kubernetes.pod-stats", scenario: .k8sOn) {
+            page { $0.selectedPod = "default/web-6d8f7c9b4-x2k9p"; $0.podTab = .stats; $0.podStats = .usage(cpuMillicores: 3, memoryBytes: 12 << 20) }
+        },
+        SnapshotSurface(id: "kubernetes.pod-stats-no-metrics", scenario: .k8sOn) {
+            page { $0.selectedPod = "default/web-6d8f7c9b4-x2k9p"; $0.podTab = .stats; $0.podStats = .noMetricsServer }
+        },
+        SnapshotSurface(id: "kubernetes.pod-stats-not-yet", scenario: .k8sOn) {
+            page { $0.selectedPod = "shop/cache-8b9d5f4c7-n6v8s"; $0.podTab = .stats; $0.podStats = .notYet }
+        },
+        SnapshotSurface(id: "kubernetes.turn-on-confirm", scenario: .busy20) {
+            page(pods: [], services: [], load: .off) { $0.namespaces = []; $0.turnOn = .asking(machine: "default") }
+        },
+        SnapshotSurface(id: "kubernetes.turn-on-progress", scenario: .busy20) {
+            page(pods: [], services: [], load: .off, engine: .starting(machine: "default", progress: turnOnProgress)) { $0.namespaces = []; $0.turnOn = .running(machine: "default") }
+        },
+        SnapshotSurface(id: "kubernetes.turn-on-failed", scenario: .busy20) {
+            page(pods: [], services: [], load: .off) { $0.namespaces = []; $0.turnOn = .failed(machine: "default", message: "error starting vm: exit status 1") }
         },
         SnapshotSurface(id: "kubernetes.long-names", scenario: .k8sOn) { page(pods: longPods) { $0.selectedPod = longPods.last?.id } },
         SnapshotSurface(id: "kubernetes.many-rows", scenario: .k8sOn) { page(pods: manyPods) },

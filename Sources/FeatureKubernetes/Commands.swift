@@ -8,5 +8,6 @@ public enum KubernetesCommands {
         DeskMenuCommand(id: "kubernetes-services", title: "Show Services", menu: .view, key: "2", modifiers: ["command", "option"]),
         DeskMenuCommand(id: "kubernetes-logs", title: "Show Pod Logs", menu: .container, key: "l"),
         DeskMenuCommand(id: "kubernetes-delete", title: "Delete Pod", menu: .container, key: "\u{7F}"),
+        DeskMenuCommand(id: "kubernetes-terminal", title: "Open Pod Terminal", menu: .container),
     ]
 }

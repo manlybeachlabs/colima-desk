@@ -15,6 +15,8 @@ public struct ContainersView: View {
     /// The width of the list column.
     static let listWidth: CGFloat = 352
 
+    @Environment(\.detailWindow) private var detailWindow
+
     public init(store: StoreOf<ContainersFeature>, hovered: String? = nil) {
         self.store = store
         self.hovered = hovered
@@ -22,7 +24,10 @@ public struct ContainersView: View {
 
     public var body: some View {
         Group {
-            if showsToolbar {
+            if detailWindow, showsToolbar {
+                // An item's own window (Open in New Window, parity C11): the detail alone.
+                detailColumn.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if showsToolbar {
                 HStack(spacing: 0) {
                     listColumn.frame(width: Self.listWidth)
                     Rectangle().fill(p.sep).frame(width: 0.5)

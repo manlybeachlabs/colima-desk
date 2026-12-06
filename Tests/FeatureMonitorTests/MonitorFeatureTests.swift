@@ -334,3 +334,90 @@ private func store(_ state: MonitorFeature.State = MonitorFeature.State(), confi
     await s.finish()
     #expect(started.value == ["default"])
 }
+
+// MARK: Update Frequency and Stop (parity A1)
+
+@MainActor
+@Test func CASE_MONITOR_27_updateFrequencyShowsOneSamplePerPeriod() async {
+    let clock = LockIsolated(t0)
+    let store = store(loaded()) { $0.date = DateGenerator { clock.value }; $0.containersClient.list = { _ in [] } }
+    #expect(store.state.frequency == .everySecond)
+    let usage = { (cpu: Double) in VMUsage(cpuPercent: cpu, memoryUsedBytes: 1 << 30, memoryTotalBytes: 8 << 30) }
+    await store.send(.frequencyChosen(.everyFiveSeconds)) { $0.frequency = .everyFiveSeconds }
+    await store.send(.usageSampled(machine: "default", usage(10)))
+    #expect(store.state.machines[0].figures?.cpu == 10)
+    // One and four seconds later: not shown; five seconds after the shown one: shown.
+    clock.setValue(t0 + 1)
+    await store.send(.usageSampled(machine: "default", usage(20)))
+    clock.setValue(t0 + 4)
+    await store.send(.usageSampled(machine: "default", usage(30)))
+    #expect(store.state.machines[0].figures?.cpu == 10)
+    clock.setValue(t0 + 5)
+    await store.send(.usageSampled(machine: "default", usage(40)))
+    #expect(store.state.machines[0].figures?.cpu == 40)
+    // Container samples follow the same period, per machine.
+    clock.setValue(t0 + 6)
+    await store.send(.statsSampled(machine: "default", [sample("aaa", cpu: 7)]))
+    clock.setValue(t0 + 7)
+    await store.send(.statsSampled(machine: "default", [sample("aaa", at: 1, cpu: 8)]))
+    #expect(store.state.machines[0].containers.map(\.figures.cpu) == [7])
+    // Back to every second: every sample shows.
+    await store.send(.frequencyChosen(.everySecond)) { $0.frequency = .everySecond }
+    await store.send(.usageSampled(machine: "default", usage(50)))
+    #expect(store.state.machines[0].figures?.cpu == 50)
+    #expect(MonitorFrequency.allCases.map(\.title) == ["Every Second", "Every 2 Seconds", "Every 5 Seconds"])
+    #expect(MonitorFrequency.everyTwoSeconds.shows(elapsed: 1.8))
+    #expect(!MonitorFrequency.everyTwoSeconds.shows(elapsed: 1.0))
+}
+
+@MainActor
+@Test func CASE_MONITOR_28_stopAsksThenStopsTheSelectedRow() async {
+    let stoppedMachines = LockIsolated<[String]>([])
+    let stoppedContainers = LockIsolated<[String]>([])
+    let store = store(loaded()) {
+        $0.machinesClient.list = { [running, stopped] }
+        $0.machinesClient.stop = { name in stoppedMachines.withValue { $0.append(name) } }
+        $0.containersClient.stop = { machine, id in stoppedContainers.withValue { $0.append("\(machine)/\(id)") } }
+    }
+    // Nothing selected, or a stopped machine: nothing to stop.
+    #expect(store.state.stopTarget == nil)
+    await store.send(.rowSelected(MonitorRowID.machine("work"))) { $0.selection = "m:work" }
+    #expect(store.state.stopTarget == nil)
+    await store.send(.stopTapped)
+    #expect(store.state.pendingStop == nil)
+    // A container: asks, Cancel stops nothing.
+    let row = MonitorRowID.container(machine: "default", id: "bbb")
+    await store.send(.rowSelected(row)) { $0.selection = row }
+    await store.send(.stopTapped) { $0.pendingStop = .container(machine: "default", id: "bbb", name: "name-bbb") }
+    #expect(MonitorWords.stopTitle(store.state.pendingStop) == "Stop name-bbb?")
+    await store.send(.stopCancelled) { $0.pendingStop = nil }
+    #expect(stoppedContainers.value.isEmpty)
+    // Asks again, Stop stops it through the client and says so.
+    await store.send(.stopTapped)
+    await store.send(.stopConfirmed)
+    await store.receive(\.stopFinished)
+    #expect(stoppedContainers.value == ["default/bbb"])
+    #expect(store.state.toast == "Stopped name-bbb")
+    // The running machine: its own question, then the machine stops.
+    await store.send(.rowSelected(MonitorRowID.machine("default")))
+    await store.send(.stopTapped) { $0.pendingStop = .machine("default") }
+    #expect(MonitorWords.stopMessage(store.state.pendingStop).hasPrefix("Its containers stop too"))
+    await store.send(.stopConfirmed)
+    await store.receive(\.stopFinished)
+    #expect(stoppedMachines.value == ["default"])
+    await store.skipInFlightEffects()
+}
+
+@MainActor
+@Test func CASE_MONITOR_29_stopThatFailsSaysWhy() async {
+    let store = store(loaded()) {
+        $0.machinesClient.list = { [running, stopped] }
+        $0.machinesClient.stop = { _ in throw DeskError(.commandFailed, "colima stop timed out") }
+    }
+    await store.send(.rowSelected(MonitorRowID.machine("default")))
+    await store.send(.stopTapped)
+    await store.send(.stopConfirmed) { $0.pendingStop = nil; $0.stopping = .machine("default") }
+    await store.receive(\.stopFinished) { $0.stopping = nil }
+    #expect(store.state.toast == "Couldn't stop default: colima stop timed out")
+    await store.skipInFlightEffects()
+}

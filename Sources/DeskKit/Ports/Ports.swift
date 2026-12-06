@@ -110,6 +110,10 @@ public protocol KubePort: Sendable {
     func portForwardFailure(_ id: String) async -> String?
     /// Stops every forward (the app quitting).
     func stopAllPortForwards() async
+    /// A shell in the pod with a TTY (`kubectl exec -it`).
+    func exec(context: String, namespace: String, pod: String, container: String?, size: TerminalSize) async throws -> any TerminalSession
+    /// The pod's figures (`kubectl top pod`).
+    func top(context: String, namespace: String, pod: String) async throws -> PodMetrics
 }
 
 extension KubePort {
@@ -119,6 +123,8 @@ extension KubePort {
     public func portForwards() async -> [PortForward] { [] }
     public func portForwardFailure(_ id: String) async -> String? { nil }
     public func stopAllPortForwards() async {}
+    public func exec(context: String, namespace: String, pod: String, container: String?, size: TerminalSize) async throws -> any TerminalSession { throw DeskError.notBuiltYet }
+    public func top(context: String, namespace: String, pod: String) async throws -> PodMetrics { .noMetricsServer }
 }
 
 /// The host: executables, resources, contexts, settings storage, launch at login.

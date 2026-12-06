@@ -132,6 +132,18 @@ extension KubeClient {
             portForwardFailure: { _ in nil },
             stopAllPortForwards: {
                 for forward in (try? await world.kubePortForwards()) ?? [] { try? await world.kubeStopPortForward(forward.id) }
+            },
+            exec: { machine, namespace, pod, _, _ in
+                guard let found = try await world.kubePods(machine, namespace).first(where: { $0.name == pod }) else { throw DeskError(.invalidInput, "No pod \(namespace)/\(pod)") }
+                guard found.phase == "Running" else { throw DeskError(.commandFailed, "pod \(pod) is not running (\(found.phase))", recovery: "Wait for it to run, then try again") }
+                return FakeTerminalSession(banner: "sh in \(pod)", prompt: "/ # ")
+            },
+            top: { machine, namespace, pod in
+                guard let found = try await world.kubePods(machine, namespace).first(where: { $0.name == pod }) else { throw DeskError(.invalidInput, "No pod \(namespace)/\(pod)") }
+                // The fake cluster runs metrics-server (k3s does); a pod that is not running has no sample.
+                guard try await world.kubePods(machine, "kube-system").contains(where: { $0.name.hasPrefix("metrics-server") }) else { return .noMetricsServer }
+                guard found.phase == "Running" else { return .notYet }
+                return .usage(cpuMillicores: 2 + pod.count % 9, memoryBytes: Int64(8 + pod.count % 40) << 20)
             }
         )
     }

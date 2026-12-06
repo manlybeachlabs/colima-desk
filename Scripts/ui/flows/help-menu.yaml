@@ -1,0 +1,11 @@
+# The Help menu (parity B4, shell-S46, CASE-SHELL-49/50) and the picker's words (shell-S47, CASE-SHELL-51). A test build names no project
+# home, so Colima Desk Help, Report a Bug and Request a Feature are hidden; only Copy Diagnostics is pressed (the links open a browser and
+# Show Logs opens Finder: their effects are the reducer tests').
+name: help-menu
+scenario: two-running
+live_scenario: two-running
+steps:
+  - expect: page-shell
+  - menu: "Help>Copy Diagnostics"
+  - press: shell-machine-picker
+  - expect_value: {id: shell-picker-own, contains: "Each machine has its own containers, images, volumes and networks."}

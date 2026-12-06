@@ -13,7 +13,13 @@ struct RootMenuCommands: Commands {
         CommandGroup(replacing: .appTermination) {
             Button("Quit Colima Desk") { store.send(.menuBar(.quitTapped)) }.keyboardShortcut("q")
         }
-        CommandGroup(after: .newItem) { items(.file) }
+        CommandGroup(after: .newItem) {
+            items(.file)
+            // Open in New Window (parity C11, OrbStack's File > Open Container in New Window ⌘I).
+            Button(ItemWindows.menuTitle(store.shell.page)) { store.send(.openInNewWindow) }
+                .keyboardShortcut("i", modifiers: .command)
+                .disabled(store.settingsWindowIsKey || ItemWindows.ref(store.state) == nil)
+        }
         CommandGroup(after: .textEditing) { items(.edit) }
         CommandGroup(after: .toolbar) { items(.view) }
         CommandMenu("Machine") { items(.machine) }

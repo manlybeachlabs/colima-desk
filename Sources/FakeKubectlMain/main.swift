@@ -26,6 +26,10 @@ struct Opts {
     var previous = false
     var address = "127.0.0.1"
     var positional: [String] = []
+    var stdin = false
+    var tty = false
+    /// The words after `--` (the command of `exec`).
+    var command: [String] = []
 }
 
 func parse(_ args: [String]) -> Opts {
@@ -54,6 +58,12 @@ func parse(_ args: [String]) -> Opts {
         case a == "-p" || a == "--previous": o.previous = true
         case a.hasPrefix("--request-timeout="): break
         case a == "--address" || a.hasPrefix("--address="): o.address = value(a, "address")
+        case a == "--":
+            o.command = Array(args[(i + 1)...])
+            return o
+        case a == "-i" || a == "--stdin": o.stdin = true
+        case a == "-t" || a == "--tty": o.tty = true
+        case a == "-it" || a == "-ti": o.stdin = true; o.tty = true
         case a.hasPrefix("-") && a.count > 1: kfail("error: unknown flag: \(a)")
         default: o.positional.append(a)
         }
@@ -473,6 +483,39 @@ case "port-forward":
     signal(SIGINT, SIG_DFL)
     signal(SIGTERM, SIG_DFL)
     while true { sleep(3600) }
+case "top":
+    // `kubectl top pod NAME -n NS`: k3s ships metrics-server, but the fake answers like a cluster without it unless FAKE_KUBECTL_METRICS=1
+    // (the calm "Stats need metrics-server" line is the state a person meets first on a new cluster).
+    connectOrFail()
+    guard words.count >= 2, resourceKind(words[1]) == "pods" else { kfail("error: only `top pod` is supported by the fake") }
+    guard kenv["FAKE_KUBECTL_METRICS"] == "1" else { kfail("error: Metrics API not available") }
+    let ns = opts.namespace ?? "default"
+    let chosen = pods().filter { $0.spec.ns == ns && (words.count < 3 || $0.name == words[2]) }
+    if words.count >= 3, chosen.isEmpty { kfail("Error from server (NotFound): pods \"\(words[2])\" not found") }
+    var rows: [[String]] = opts.noHeaders ? [] : [["NAME", "CPU(cores)", "MEMORY(bytes)"]]
+    for p in chosen {
+        if p.spec.crashLoop { kfail("error: metrics not available yet") }
+        rows.append([p.name, "\(2 + p.name.count % 9)m", "\(8 + p.name.count % 40)Mi"])
+    }
+    table(rows)
+case "exec":
+    // `kubectl exec -it POD -n NS [-c C] -- CMD`: a tiny shell that echoes what is typed (the tty echoes it) and ends on exit.
+    connectOrFail()
+    guard words.count >= 2 else { kfail("error: expected 'exec (POD | TYPE/NAME) [-c CONTAINER] [flags] -- COMMAND [args...]'") }
+    let ns = opts.namespace ?? "default"
+    var target = words[1]
+    if target.hasPrefix("pod/") { target.removeFirst(4) }
+    guard let pod = pods().first(where: { $0.name == target && $0.spec.ns == ns }) else { kfail("Error from server (NotFound): pods \"\(target)\" not found") }
+    if pod.spec.crashLoop { kfail("error: unable to upgrade connection: container not found (\"\(pod.spec.app)\")") }
+    guard !opts.command.isEmpty else { kfail("error: you must specify at least one command for the container") }
+    kout("/ # ")
+    while let line = readLine() {
+        let text = line.trimmingCharacters(in: .whitespaces)
+        if text == "exit" { exit(0) }
+        if text == "hostname" { kout(pod.name + "\n") } else if text.hasPrefix("echo ") { kout(String(text.dropFirst(5)) + "\n") }
+        else if !text.isEmpty { kout("sh: \(text.split(separator: " ").first ?? ""): not found\n") }
+        kout("/ # ")
+    }
 default:
     kfail("error: unknown command \"\(verb)\" for \"kubectl\"")
 }

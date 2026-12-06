@@ -110,7 +110,7 @@ func waitForContextMenu(_ app: AXUIElement, seconds: Double = 3) -> AXUIElement?
 }
 func menuItems(_ menu: AXUIElement) -> [AXUIElement] { children(menu).filter { text(attribute($0, kAXRoleAttribute)) == "AXMenuItem" } }
 
-guard let command = args.first else { fail("usage: axdriver check|tree|find|press|set|get|select|menu|resize|windowid|showmenu|menuitems|pressmenu|cancelmenu|press-label") }
+guard let command = args.first else { fail("usage: axdriver check|tree|find|press|set|get|select|menu|resize|closewindow|windowid|showmenu|menuitems|pressmenu|cancelmenu|press-label") }
 switch command {
 case "check":
     emit(["trusted": AXIsProcessTrusted()])
@@ -178,6 +178,15 @@ case "set":
     }
     let r = AXUIElementSetAttributeValue(el, kAXValueAttribute as CFString, value as CFString)
     if r != .success { fail("set value on \(args[2]) failed: \(r.rawValue)", code: 4) }
+    emit(["ok": true])
+case "closewindow": // closewindow PID ID: presses the close button of the window that holds the element (what ⌘W does)
+    let app = appElement()
+    let el = target(app)
+    guard let windowValue = attribute(el, kAXWindowAttribute) else { fail("no window holds \(args[2])", code: 4) }
+    let window = windowValue as! AXUIElement
+    guard let buttonValue = attribute(window, kAXCloseButtonAttribute) else { fail("the window of \(args[2]) has no close button", code: 4) }
+    let r = AXUIElementPerformAction(buttonValue as! AXUIElement, kAXPressAction as CFString)
+    if r != .success { fail("closing the window of \(args[2]) failed: \(r.rawValue)", code: 4) }
     emit(["ok": true])
 case "windows":     // every window of the app: role, id, title, frame
     let app = appElement()

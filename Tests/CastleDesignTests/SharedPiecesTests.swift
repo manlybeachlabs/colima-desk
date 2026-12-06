@@ -99,11 +99,13 @@ private func lightness(_ c: NSColor) -> Double {
         #expect(EngineOffWords.primary(.noColima) == "Check Again")
     }
 
-    /// Every page says the same thing except its noun.
+    /// Every Docker page says the same thing except its noun; the Kubernetes pages say Kubernetes runs inside the machine, per machine.
     @Test func samePerPageExceptTheNoun() {
         let kind = EngineOffKind.stopped(machine: "default", otherRunning: nil)
-        let lines = ["containers", "images", "volumes", "networks", "pods", "services", "activity"].map { EngineOffWords.line(kind, noun: $0) }
+        let lines = ["containers", "images", "volumes", "networks", "activity"].map { EngineOffWords.line(kind, noun: $0) }
         #expect(Set(lines.map { $0.replacingOccurrences(of: #"your \w+\."#, with: "", options: .regularExpression) }).count == 1)
+        #expect(EngineOffWords.line(kind, noun: "pods") == "Kubernetes runs inside this machine and is turned on for each machine. Start it to see your pods.")
+        #expect(EngineOffWords.line(kind, noun: "services") == "Kubernetes runs inside this machine and is turned on for each machine. Start it to see your services.")
     }
 
     @Test func progressWords() {

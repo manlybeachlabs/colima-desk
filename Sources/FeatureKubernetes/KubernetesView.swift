@@ -1,6 +1,7 @@
 import CastleDesign
 import ComposableArchitecture
 import DeskKit
+import DeskTerminal
 import SwiftUI
 
 /// The Kubernetes page view: Pods and Services of the selected machine.
@@ -22,12 +23,25 @@ public struct KubernetesView: View {
                               confirmTitle: "Delete", isDestructive: true, id: "kubernetes-delete-dialog",
                               confirm: { store.send(.deleteConfirmed) }, cancel: { store.send(.deleteCancelled) })
             }
+            .confirmOverlay(isPresented: turnOnAsking != nil) {
+                let machine = turnOnAsking ?? "the machine"
+                ConfirmDialog("Turn on Kubernetes for \(machine)?",
+                              message: "\(machine) restarts with a small Kubernetes cluster inside it. Its containers stop while it restarts.",
+                              confirmTitle: "Turn On", id: "kubernetes-turn-on-dialog",
+                              confirm: { store.send(.turnOnConfirmed) }, cancel: { store.send(.turnOnCancelled) })
+            }
             .toast(store.toast)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("page-kubernetes")
             .onAppear { store.send(.onAppear) }
             .onDisappear { store.send(.onDisappear) }
             .onChange(of: store.engine) { store.send(.engineChanged) }
+    }
+
+    /// The machine Turn On asks about, while it asks.
+    private var turnOnAsking: String? {
+        if case let .asking(machine) = store.turnOn { return machine }
+        return nil
     }
 
     static func name(of id: String) -> String { id.split(separator: "/", maxSplits: 1).last.map(String.init) ?? id }
@@ -40,7 +54,14 @@ public struct KubernetesView: View {
     private var noun: String { store.section == .pods ? "pods" : "services" }
 
     @ViewBuilder private var content: some View {
-        if EngineUnavailable.showsEngineOff(store.engine, hasAnswer: store.hasAnswer) {
+        if let turnOn = store.turnOn, turnOn.isBusy {
+            let machine = turnOn.machine
+            // Turn On runs: the machine restarts with Kubernetes; its steps show here in place (never the plain engine-off "Starting…").
+            VStack(alignment: .leading, spacing: 0) {
+                PageTitleRow(title, subtitle: machine)
+                TurnOnProgress(machine: machine, progress: store.engine.machine == machine ? store.engine.progress : nil)
+            }
+        } else if EngineUnavailable.showsEngineOff(store.engine, hasAnswer: store.hasAnswer) {
             // The one engine-off state (T12), centred in the page; nothing while the shell does not know yet.
             VStack(alignment: .leading, spacing: 0) {
                 PageTitleRow(title)
@@ -64,20 +85,10 @@ public struct KubernetesView: View {
                 DelayedLoading(noun: noun, id: "kubernetes-loading")
             }
         case .off:
-            // Centred in the page (never in the list column), like the engine-off state.
+            // Centred in the page (never in the list column), like the engine-off state. Turn On works in place (asks, then edits the machine).
             VStack(alignment: .leading, spacing: 0) {
                 PageTitleRow(title, subtitle: store.machine)
-                // DS-REQUEST: EmptyListView's button carries no accessibility id; same look here, with the id.
-                VStack(spacing: CastleSpace.m) {
-                    Image(systemName: "helm").font(.system(size: 40, weight: .light)).foregroundStyle(p.text3).accessibilityHidden(true)
-                    Text("Kubernetes is off for this machine").font(.castle(.title, .semibold)).foregroundStyle(p.text).accessibilityAddTraits(.isHeader)
-                    Text("Turn it on in the machine's settings and the machine restarts with a small cluster.")
-                        .font(.castle(.body)).foregroundStyle(p.text2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                    Button("Enable Kubernetes") { store.send(.enableTapped) }
-                        .buttonStyle(.castle(.primary, size: .big)).fixedSize().padding(.top, CastleSpace.xs).accessibilityIdentifier("kubernetes-enable")
-                }
-                .padding(CastleSpace.pageMargin).frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-off")
+                KubernetesOffView(store: store)
             }
         case let .failed(error) where error.code == .machineNotRunning:
             VStack(alignment: .leading, spacing: 0) {
@@ -125,6 +136,7 @@ public struct KubernetesView: View {
 
     private var toolbar: some View {
         HStack(spacing: CastleSpace.s) {
+            if store.section == .pods { sortFilterMenu }
             Menu {
                 Button("All namespaces") { store.send(.setNamespace(nil)) }
                 Divider()
@@ -139,10 +151,36 @@ public struct KubernetesView: View {
         }
     }
 
+    /// Sort & Filter (OrbStack's list menu): the order of the pods and running only or all.
+    private var sortFilterMenu: some View {
+        Menu {
+            Section("Sort By") {
+                ForEach(KubernetesFeature.PodSort.allCases, id: \.self) { sort in
+                    Toggle(sort.title, isOn: Binding(get: { store.podSort == sort }, set: { if $0 { store.send(.setPodSort(sort)) } }))
+                }
+            }
+            Section("Show") {
+                ForEach(KubernetesFeature.PodFilter.allCases, id: \.self) { filter in
+                    Toggle(filter.title, isOn: Binding(get: { store.podFilter == filter }, set: { if $0 { store.send(.setPodFilter(filter)) } }))
+                }
+            }
+        } label: {
+            Image(systemName: store.podFilter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+        }
+        .menuStyle(.button).buttonStyle(.castle(.secondary, size: .icon)).menuIndicator(.hidden).fixedSize()
+        .help("Sort & Filter")
+        .accessibilityLabel("Sort & Filter")
+        .accessibilityValue("\(store.podSort.title), \(store.podFilter.title)")
+        .accessibilityIdentifier("kubernetes-sort-filter")
+    }
+
     @ViewBuilder private var list: some View {
         switch store.section {
         case .pods:
-            if store.visiblePods.isEmpty { EmptyListView(title: "No pods here", sentence: "This namespace has no pods.").accessibilityIdentifier("kubernetes-empty") }
+            if store.visiblePods.isEmpty, store.podFilter == .running, store.pods.contains(where: { store.namespace == nil || $0.namespace == store.namespace }) {
+                EmptyListView(title: "No running pods", sentence: "Every pod here is pending, failing or done.", button: "Show All Pods") { store.send(.setPodFilter(.all)) }
+                    .accessibilityIdentifier("kubernetes-empty-running")
+            } else if store.visiblePods.isEmpty { EmptyListView(title: "No pods here", sentence: "This namespace has no pods.").accessibilityIdentifier("kubernetes-empty") }
             else { PodsList(store: store) }
         case .services:
             if store.visibleServices.isEmpty { EmptyListView(title: "No services here", sentence: "This namespace has no services.").accessibilityIdentifier("kubernetes-empty") }
@@ -279,8 +317,9 @@ private struct PodDetail: View {
                     .buttonStyle(.castle(.plain, size: .icon)).accessibilityLabel("Close").accessibilityIdentifier("kubernetes-close")
             }
             HStack {
-                KubeTabs(items: [("Info", "kubernetes-info"), ("Logs", "kubernetes-logs")], selection: store.podTab == .info ? 0 : 1) {
-                    store.send(.setPodTab($0 == 0 ? .info : .logs))
+                KubeTabs(items: [("Info", "kubernetes-info"), ("Logs", "kubernetes-logs"), ("Terminal", "kubernetes-terminal"), ("Stats", "kubernetes-stats")],
+                         selection: KubernetesFeature.PodTab.allCases.firstIndex(of: store.podTab) ?? 0) {
+                    store.send(.setPodTab(KubernetesFeature.PodTab.allCases[$0]))
                 }
                 Button("Delete") { store.send(.deleteTapped) }.buttonStyle(.castle(.destructive, size: .small)).accessibilityIdentifier("kubernetes-delete")
             }
@@ -301,6 +340,10 @@ private struct PodDetail: View {
                 .accessibilityIdentifier("kubernetes-pod-info")
             case .logs:
                 logs
+            case .terminal:
+                PodTerminal(store: store, pod: pod)
+            case .stats:
+                PodStatsPane(stats: store.podStats)
             }
         }
         .padding(CastleSpace.m).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -397,4 +440,143 @@ private struct ServiceDetail: View {
         .background { CardBackground() }.clipShape(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous))
         .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-service-detail")
     }
+}
+
+// MARK: Terminal, Stats, Turn On
+
+/// The pod's Terminal tab: a shell in its first container (`kubectl exec -it`), owned by the pane like the containers' Terminal tab.
+private struct PodTerminal: View {
+    @Environment(\.isStaticRender) private var isStatic
+    let store: StoreOf<KubernetesFeature>
+    let pod: Pod
+
+    static let pictureLines = ["/ # hostname", "web-6d8f7c9b4-x2k9p", "/ # ls /usr/share/nginx/html", "50x.html    index.html", "/ # "]
+
+    var body: some View {
+        Group {
+            if pod.phase != "Running" {
+                VStack(spacing: CastleSpace.m) {
+                    QuietNote("\(pod.name) is not running, so it has no shell. Its terminal opens once it runs.")
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("kubernetes-terminal-not-running")
+            } else if isStatic {
+                TerminalPaneView(model: Self.pictureModel(pod.name), staticLines: Self.pictureLines)
+            } else if let opener = store.terminalOpener {
+                OwnedTerminalPane(title: pod.name) { size in try await opener.open(size) }.id(pod.id)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous))
+        .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-pod-terminal")
+    }
+
+    @MainActor static func pictureModel(_ title: String) -> TerminalModel {
+        let model = TerminalModel(title: title) { _ in throw DeskError.notBuiltYet }
+        model.showForPicture(.connected)
+        return model
+    }
+}
+
+/// The pod's Stats tab: CPU and memory from metrics-server, or one calm line saying why there are none.
+private struct PodStatsPane: View {
+    @Environment(\.palette) private var p
+    let stats: KubernetesFeature.PodStats?
+
+    var body: some View {
+        Group {
+            switch stats {
+            case let .usage(cpu, memory)?:
+                CastleScroll {
+                    FormGroup {
+                        FormRow("CPU", detail: "\(cpu)m of one CPU") { Text(KubernetesPresentation.cpu(millicores: cpu)).monospacedDigit().foregroundStyle(p.text2) }
+                        FormRow("Memory", divider: false) { Text(MemoryText.figure(memory)).monospacedDigit().foregroundStyle(p.text2) }
+                    }
+                    Text("From metrics-server, every few seconds.").font(.castle(.caption)).foregroundStyle(p.text3).padding(.top, CastleSpace.s)
+                }
+                .accessibilityIdentifier("kubernetes-stats-figures")
+            case .noMetricsServer?:
+                note("Stats need metrics-server, which this cluster doesn't run.", id: "kubernetes-stats-no-metrics")
+            case .notYet?:
+                note("No figures for this pod yet. metrics-server reads running pods every 15 seconds or so.", id: "kubernetes-stats-not-yet")
+            case let .failed(message)?:
+                note("Stats could not be read: \(Sentences.ended(message))", id: "kubernetes-stats-error")
+            case .loading?, nil:
+                Text(ProgressWord.loading("stats")).font(.castle(.body)).foregroundStyle(p.text2)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("kubernetes-stats-loading")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-pod-stats")
+    }
+
+    private func note(_ text: String, id: String) -> some View {
+        Text(text).font(.castle(.body)).foregroundStyle(p.text2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            .padding(CastleSpace.l).frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier(id)
+    }
+}
+
+/// Kubernetes is off for the machine: says plainly that it runs inside the machine and is turned on per machine; Turn On works in place.
+private struct KubernetesOffView: View {
+    @Environment(\.palette) private var p
+    let store: StoreOf<KubernetesFeature>
+
+    var body: some View {
+        let machine = store.machine ?? "this machine"
+        // DS-REQUEST: EmptyListView's button carries no accessibility id; same look here, with the id.
+        VStack(spacing: CastleSpace.m) {
+            Image(systemName: "helm").font(.system(size: 40, weight: .light)).foregroundStyle(p.text3).accessibilityHidden(true)
+            Text(KubernetesWords.offTitle(machine)).font(.castle(.title, .semibold)).foregroundStyle(p.text).accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("kubernetes-off-title")
+            Text(KubernetesWords.offLine(machine))
+                .font(.castle(.body)).foregroundStyle(p.text2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 440).accessibilityIdentifier("kubernetes-off-line")
+            if case let .failed(_, message) = store.turnOn {
+                Text("Couldn't turn on Kubernetes: \(Sentences.ended(message))").font(.castle(.body)).foregroundStyle(p.redInk)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 440)
+                    .accessibilityIdentifier("kubernetes-turn-on-error")
+            }
+            Button(store.turnOn.map { if case .failed = $0 { true } else { false } } == true ? "Try Again" : "Turn On Kubernetes") { store.send(.turnOnTapped) }
+                .buttonStyle(.castle(.primary, size: .big)).fixedSize().padding(.top, CastleSpace.xs).accessibilityIdentifier("kubernetes-turn-on")
+            Button("Machine Settings…") { store.send(.enableTapped) }
+                .buttonStyle(.castle(.plain)).fixedSize().accessibilityIdentifier("kubernetes-enable")
+        }
+        .padding(CastleSpace.pageMargin).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-off")
+    }
+}
+
+/// Turn On runs: the machine restarts with Kubernetes on; its steps (or one line) and the time so far, in place of the off state.
+private struct TurnOnProgress: View {
+    @Environment(\.palette) private var p
+    let machine: String
+    let progress: OperationProgress?
+
+    var body: some View {
+        VStack(spacing: CastleSpace.m) {
+            Image(systemName: "helm").font(.system(size: 40, weight: .light)).foregroundStyle(p.text3).accessibilityHidden(true)
+            Text(KubernetesWords.turningOn(machine)).font(.castle(.title, .semibold)).foregroundStyle(p.text).accessibilityAddTraits(.isHeader)
+            if let progress, !progress.steps.isEmpty {
+                StepProgressView(rows: progress.steps.map { step in
+                    StepRow(title: step.status == .done ? step.step.doneTitle(machine: machine) : step.status == .running ? step.step.runningTitle : step.step.title,
+                            status: StepRow.Status(rawValue: step.status.rawValue) ?? .waiting)
+                }, line: progress.lastLine, fraction: nil, total: progress.footer, idPrefix: "kubernetes-turn-on")
+                .frame(maxWidth: 440)
+            } else {
+                StepProgressLine(text: progress?.current?.step.runningTitle ?? "Applying changes…", elapsed: progress.map { ElapsedText.format($0.elapsed) },
+                                 id: "kubernetes-turn-on-line")
+            }
+            Text("\(machine)'s containers come back when it is running again.").font(.castle(.caption)).foregroundStyle(p.text3)
+        }
+        .padding(CastleSpace.pageMargin).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-turn-on-progress")
+    }
+}
+
+/// The words of Kubernetes being off and being turned on (synthesis §5: Kubernetes runs inside the machine and is turned on per machine).
+enum KubernetesWords {
+    static func offTitle(_ machine: String) -> String { "Kubernetes is off for \(machine)" }
+    static func offLine(_ machine: String) -> String {
+        "Kubernetes runs inside a Colima machine and is turned on for each machine. Turn it on and \(machine) restarts with a small cluster."
+    }
+    static func turningOn(_ machine: String) -> String { "Turning on Kubernetes for \(machine)…" }
 }

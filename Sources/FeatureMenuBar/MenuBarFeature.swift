@@ -12,6 +12,8 @@ public struct MenuBarFeature: Sendable {
     @ObservableState
     public struct State: Equatable, Sendable {
         public var phase: Phase = .idle
+        /// The Help submenu (OrbStack's status menu Help ▸, parity B1): (command id, title) of the app's Help menu, set by the app root.
+        public var helpItems: [MenuBarHelpItem] = []
         public var machines: [Machine] = []
         /// Machines with a start or stop in flight from this menu.
         public var busy: Set<String> = []
@@ -107,10 +109,14 @@ public struct MenuBarFeature: Sendable {
         /// "Create Default Machine…" when there is no machine: the recommended machine, then the window shows its progress.
         case createDefaultTapped
         case createDefaultFinished(DeskError?)
+        /// An item of the Help submenu (the root runs it as the Help menu's item).
+        case helpTapped(String)
         case delegate(Delegate)
     }
 
     public enum Delegate: Equatable, Sendable {
+        /// The app root runs the Help menu item with this command id.
+        case help(String)
         /// The app root opens (or fronts) the main window.
         case openWindow
         /// The app root ends the app; `stopMachines` is the answer to the quit question.
@@ -220,6 +226,8 @@ public struct MenuBarFeature: Sendable {
                 state.problems[name] = (error as? DeskError ?? .wrap(error)).message
                 // The machine keeps its state: read it again.
                 return .run { [machines] send in await send(.loaded(TaskResult { try await machines.list() })) }
+            case let .helpTapped(id):
+                return .send(.delegate(.help(id)))
             case .moreTapped:
                 return .run { [navigator] send in
                     navigator.open(NavigationRequest(page: .machines))
@@ -336,4 +344,11 @@ public struct MenuBarFeature: Sendable {
         guard let contexts = try? await contextClient.dockerContexts(), let current = contexts.first(where: \.isCurrent) else { return nil }
         return DockerTarget(contextName: current.name)
     }
+}
+
+/// An item of the status menu's Help submenu.
+public struct MenuBarHelpItem: Equatable, Identifiable, Sendable {
+    public var id: String
+    public var title: String
+    public init(id: String, title: String) { self.id = id; self.title = title }
 }

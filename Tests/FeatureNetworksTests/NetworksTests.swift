@@ -514,7 +514,8 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
         for engine in kinds {
             let kind = engine.offKind!
             let line = EngineOffWords.line(kind, noun: "networks")
-            for noun in ["containers", "images", "volumes", "pods", "services", "activity"] {
+            // The Kubernetes nouns say Kubernetes runs in the machine when it is stopped (SharedPiecesTests).
+            for noun in ["containers", "images", "volumes", "activity"] + (kind == .stopped(machine: "default", otherRunning: "work") ? [] : ["pods", "services"]) {
                 #expect(EngineOffWords.line(kind, noun: noun) == line.replacingOccurrences(of: "networks", with: noun))
             }
         }

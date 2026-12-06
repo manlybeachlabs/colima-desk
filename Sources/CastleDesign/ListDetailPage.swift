@@ -5,6 +5,7 @@ import SwiftUI
 /// Ids: `<resource>-detail-empty` for the empty pane.
 public struct ListDetailPage<Controls: View, Toolbar: View, ListContent: View, Detail: View>: View {
     @Environment(\.palette) private var p
+    @Environment(\.detailWindow) private var detailWindow
     public static var listWidth: CGFloat { 352 }
 
     let title: String
@@ -23,6 +24,23 @@ public struct ListDetailPage<Controls: View, Toolbar: View, ListContent: View, D
     }
 
     public var body: some View {
+        if detailWindow { detailPane } else { page }
+    }
+
+    /// An item's own window (Open in New Window): the detail alone.
+    private var detailPane: some View {
+        Group {
+            if hasDetail {
+                detail
+            } else {
+                Text("This item is gone.").font(.castle(.body)).foregroundStyle(p.text2).padding(CastleSpace.xl)
+                    .accessibilityIdentifier("\(resource)-detail-gone")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var page: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 PageTitleRow(title, subtitle: subtitle) { controls }

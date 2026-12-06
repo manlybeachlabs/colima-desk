@@ -55,6 +55,9 @@ struct RootFeature {
         var isViewing: Bool { windowCount > 0 && !windowHidden }
         /// Bumped when the menu bar asks for the main window; the views open or front it.
         var openWindowRequests = 0
+        /// The last Open in New Window request (parity C11) and a count, so the same item twice opens (or fronts) its window twice.
+        var itemWindowRequest: ItemWindowRef?
+        var itemWindowRequests = 0
         /// Set when the app should end now (after the machines were stopped, when that was asked).
         var terminateRequested = false
 
@@ -66,6 +69,8 @@ struct RootFeature {
             self.startDefaultRule = startDefaultRule
             // The shell waits for the settings before it says a machine is stopped: start on open may start it.
             shell.openStart = .waitingForSettings
+            // The status menu's Help submenu before the build's project home is read (`syncItemWindow` keeps it in step).
+            menuBar.helpItems = HelpItem.shown(project: nil).map { MenuBarHelpItem(id: $0.commandID, title: $0.title) }
         }
 
         /// Start on open in force once the settings are read: the flag, else the setting; never while first run shows (it has its own steps).
@@ -97,6 +102,8 @@ struct RootFeature {
         /// The app was hidden or shown again, or the main window went to the Dock or came back.
         case windowVisibilityChanged(Bool)
         case readyToTerminate
+        /// Open in New Window (File ⌘I, the toolbar button): the selected item in its own window.
+        case openInNewWindow
         case shell(ShellFeature.Action)
         case containers(ContainersFeature.Action)
         case machines(MachinesFeature.Action)
@@ -128,6 +135,10 @@ struct RootFeature {
         Scope(state: \.settings, action: \.settings) { SettingsFeature() }
         Scope(state: \.firstRun, action: \.firstRun) { FirstRunFeature() }
         Scope(state: \.menuBar, action: \.menuBar) { MenuBarFeature() }
+        Reduce { state, _ in
+            Self.syncItemWindow(&state)
+            return .none
+        }
         Reduce { state, action in
             // Settings is its own window (D-033): whatever chose the Settings row, the main window keeps its page and the window opens.
             if state.shell.selection == .settings {
@@ -218,6 +229,10 @@ struct RootFeature {
                 if state.menuBar.quitQuestion { state.openWindowRequests += 1 }
                 return .none
 
+            case let .menuBar(.delegate(.help(id))):
+                guard let item = HelpCommands.item(forCommand: id) else { return .none }
+                return .send(.shell(.helpTapped(item)))
+
             case .menuBar(.delegate(.openWindow)):
                 state.openWindowRequests += 1
                 return .none
@@ -230,10 +245,25 @@ struct RootFeature {
                 state.terminateRequested = true
                 return .none
 
+            case .openInNewWindow, .shell(.openInNewWindowTapped):
+                guard let ref = ItemWindows.ref(state) else { return .none }
+                state.itemWindowRequest = ref
+                state.itemWindowRequests += 1
+                return .none
+
             default:
                 return .none
             }
         }
+    }
+
+    /// The shell's Open in New Window button is on while the page on show has an item selected.
+    static func syncItemWindow(_ state: inout State) {
+        let available = ItemWindows.ref(state) != nil
+        if state.shell.canOpenInNewWindow != available { state.shell.canOpenInNewWindow = available }
+        // The status menu's Help submenu lists the Help menu's items (parity B1).
+        let help = HelpItem.shown(project: state.shell.helpProject).map { MenuBarHelpItem(id: $0.commandID, title: $0.title) }
+        if state.menuBar.helpItems != help { state.menuBar.helpItems = help }
     }
 
     /// Tells the live backend when the window starts or stops being seen.
