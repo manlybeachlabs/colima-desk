@@ -5,6 +5,9 @@ import Foundation
 
 func cmdList(_ f: Flags) {
     failIfScripted("list")
+    // FAKE_COLIMA_LIST_DELAY=<seconds>: the real `colima list` takes a second or more while a machine starts (it asks Lima), so a page that
+    // shows Loading for the length of a read flashes on screen. Honoured at every speed: it is a measurement tool, not a pace.
+    if let raw = Paths.env["FAKE_COLIMA_LIST_DELAY"], let seconds = Double(raw), seconds > 0 { usleep(UInt32(seconds * 1_000_000)) }
     reconcile()
     let machines = withStateLock { loadState().machines }
     let sorted = machines.sorted { ($0.name == "default" ? "" : $0.name) < ($1.name == "default" ? "" : $1.name) }
@@ -130,19 +133,55 @@ func cmdStart(_ f: Flags, restarting: Bool) {
     let creating = existing == nil
     apply(f, to: &m, creating: creating)
     info("runtime: \(m.runtime)" + (m.kubernetes ? "+k3s" : ""))
-    if let msg = scriptedFailure("start") {
+    // FAKE_COLIMA_FAIL=start:<message> fails the start. FAKE_COLIMA_FAIL_STEP=download|vm|docker lets the steps before it run first and then fails,
+    // leaving what Colima leaves: after `download` a profile folder with its colima.yaml but no machine in `list`; after `vm` or `docker` a machine
+    // that `list` shows Stopped (a half-made profile: a retry meets an existing profile). Without a step the start fails at once, as before.
+    let failure = scriptedFailure("start")
+    let failStep = Paths.env["FAKE_COLIMA_FAIL_STEP"]
+    func leaveHalfMade() {
+        var half = m
+        half.status = "Stopped"
+        mutate { st in if !st.machines.contains(where: { $0.name == p }) { st.machines.append(half) } }
+        writeColimaYAML(half, autoActivate: f.bool("activate") ?? true)
+    }
+    if let msg = failure, failStep == nil {
         pause(2, fast: 0.02)
+        die(msg)
+    }
+    // The first create of a profile downloads the Linux image (about 300 MB): a `downloading disk image` line, then a `\r` progress bar that
+    // takes FAKE_COLIMA_FIRST_CREATE seconds (default 60) at real speed. Fast speed keeps the old, instant create (no download line).
+    let firstCreate = creating && !withStateLock { loadState().retained.contains(p) }
+    if creating && firstCreate && speed() > 0 {
+        info("downloading disk image ...", context: "vm")
+        downloadBar(seconds: Double(Paths.env["FAKE_COLIMA_FIRST_CREATE"] ?? "") ?? 60, failAtPercent: failure != nil && failStep == "download" ? 40 : nil)
+        if let msg = failure, failStep == "download" {
+            writeColimaYAML(m, autoActivate: f.bool("activate") ?? true)
+            die(msg)
+        }
+    } else if let msg = failure, failStep == "download" {
+        writeColimaYAML(m, autoActivate: f.bool("activate") ?? true)
+        pause(1, fast: 0.02)
         die(msg)
     }
     if creating {
         info("creating and starting ...", context: "vm")
+        // The profile is listed (Stopped) from the VM step on, as Colima does: a read of the machines during the create shows it.
+        if speed() > 0 { leaveHalfMade() }
         pause(9)
     } else {
         info("starting ...", context: "vm")
         pause(4)
     }
+    if let msg = failure, failStep == "vm" {
+        leaveHalfMade()
+        die(msg)
+    }
     info("provisioning ...", context: m.runtime)
     pause(2)
+    if let msg = failure, failStep == "docker" {
+        leaveHalfMade()
+        die(msg)
+    }
     info("starting ...", context: m.runtime)
     pause(1)
     if m.kubernetes {
@@ -163,6 +202,24 @@ func cmdStart(_ f: Flags, restarting: Bool) {
     writeContext(p, activate: f.bool("activate") ?? true)
     if m.kubernetes { writeKubeconfig(current: (f.bool("activate") ?? true) ? p : nil) }
     info("done")
+}
+
+/// The image download as Lima prints it: carriage-return frames on stderr, no newline until the end ("12.00 MiB / 300.00 MiB [...] 4.00%").
+func downloadBar(seconds: Double, failAtPercent: Int? = nil) {
+    let total = 300.0, frames = max(2, Int(seconds * 5)), width = 30
+    for i in 1...frames {
+        let percent = Double(i) / Double(frames) * 100
+        if let stop = failAtPercent, percent > Double(stop) {
+            FileHandle.standardError.write(Data("\n".utf8))
+            return
+        }
+        let filled = Int(percent / 100 * Double(width))
+        let bar = String(repeating: "=", count: max(0, filled - 1)) + (filled > 0 ? ">" : "") + String(repeating: " ", count: width - filled)
+        let line = String(format: "\r%.2f MiB / %.2f MiB [%@] %.2f%%", total * percent / 100, total, bar, percent)
+        FileHandle.standardError.write(Data(line.utf8))
+        usleep(UInt32(seconds / Double(frames) * 1_000_000))
+    }
+    FileHandle.standardError.write(Data("\n".utf8))
 }
 
 func cmdStop(_ f: Flags, quiet: Bool) {

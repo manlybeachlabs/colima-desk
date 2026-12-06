@@ -161,6 +161,15 @@ func seedState() -> FakeState {
         s.machines = busy("Running", scenario: scenario)
     case "all-stopped":
         s.machines = busy("Stopped", scenario: scenario)
+    case "busy-200":
+        var main = machine("default", cpus: 4, mem: 8, disk: 100, status: "Running", scenario: scenario)
+        main.networkAddress = true
+        s.machines = [main]
+    case "two-running":
+        // default runs the busy-20 engine, work its own five containers (engine scenario two-running); contexts colima and colima-work.
+        var main = machine("default", cpus: 4, mem: 8, disk: 100, status: "Running", scenario: "busy-20")
+        main.networkAddress = true
+        s.machines = [main, machine("work", cpus: 2, mem: 4, disk: 60, status: "Running", scenario: "two-running")]
     case "compose-3":
         s.machines = [machine("default", cpus: 4, mem: 8, disk: 100, status: "Running", scenario: scenario)]
     case "k8s-on":

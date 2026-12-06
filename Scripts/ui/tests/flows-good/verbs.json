@@ -1,0 +1,93 @@
+{
+ "name": "verbs",
+ "steps": [
+  {
+   "expect": "ctx-btn"
+  },
+  {
+   "expect_menu": {
+    "id": "ctx-btn",
+    "items": [
+     "Stop",
+     "Restart",
+     "More"
+    ]
+   }
+  },
+  {
+   "menu": {
+    "id": "ctx-btn",
+    "item": "Restart"
+   }
+  },
+  {
+   "expect": "chose-Restart"
+  },
+  {
+   "menu": {
+    "id": "ctx-btn",
+    "item": "More>Deeper"
+   }
+  },
+  {
+   "expect": "chose-Deeper"
+  },
+  {
+   "press_label": "Steady"
+  },
+  {
+   "expect": "steady"
+  },
+  {
+   "expect_steady": {
+    "ids": [
+     "steady"
+    ],
+    "seconds": 1.2
+   }
+  },
+  {
+   "expect_never": {
+    "id": "no-such-id",
+    "seconds": 0.6
+   }
+  },
+  {
+   "save_frame": {
+    "id": "steady-btn",
+    "as": "b"
+   }
+  },
+  {
+   "resize": {
+    "w": 440,
+    "h": 250
+   }
+  },
+  {
+   "expect_window": {
+    "id": "steady-btn",
+    "w": 440,
+    "h": 250,
+    "tolerance": 1
+   }
+  },
+  {
+   "expect_frame": {
+    "id": "steady-btn",
+    "saved": "b",
+    "keys": [
+     "w",
+     "h"
+    ]
+   }
+  },
+  {
+   "expect_frame": {
+    "id": "steady-btn",
+    "w": 82,
+    "tolerance": 1
+   }
+  }
+ ]
+}
