@@ -1,0 +1,23 @@
+# D-042, parity C17: a running machine with no containers whose docker commands go to it shows the plain empty state; with Docker Desktop on
+# the Mac (the fake env's second dockerd and its desktop-linux context) it offers "Migrate from Docker Desktop…", which opens the same sheet
+# as File > Migrate from Docker Desktop….
+name: containers-empty-migrate
+scenario: busy-20
+live_env: {FAKE_DOCKER_DESKTOP: "1"}
+live_only: the in-memory world has no Docker Desktop; the fake env runs a second fake dockerd that stands for it
+timeout: 30
+steps:
+  - press: sidebar-machines
+  - press: machines-row-work
+  - press: machines-start
+  - expect: machines-stop
+  - press: sidebar-containers
+  - expect: page-containers
+  - press: shell-machine-picker
+  - press: shell-machine-work
+  - expect: containers-empty-not-target-primary
+  - press: containers-empty-not-target-primary
+  - expect: containers-empty
+  - expect_value: {id: containers-empty-secondary, contains: "Migrate from Docker Desktop"}
+  - press: containers-empty-secondary
+  - expect: migrate

@@ -118,7 +118,7 @@ private func lightness(_ c: NSColor) -> Double {
 }
 
 /// EV2-10: the engine-starting time ticks each second between state updates, in the same "m:ss" form.
-@Suite struct TickingStepLineTests {
+@MainActor @Suite struct TickingStepLineTests {
     @Test func ticksEachSecondFromTheGivenTime() {
         let start = Date(timeIntervalSince1970: 1_000)
         #expect(TickingStepLine.seconds("0:12") == 12 && TickingStepLine.seconds("1:02:03") == 3723 && TickingStepLine.seconds("soon") == nil)

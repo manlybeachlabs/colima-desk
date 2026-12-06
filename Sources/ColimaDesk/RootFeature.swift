@@ -221,6 +221,10 @@ struct RootFeature {
                 state.openWindowRequests += 1
                 return .none
 
+            case .containers(.delegate(.migrate)):
+                // The Containers empty state's "Migrate from Docker Desktop…": the same sheet as the File menu item.
+                return .send(.migrateMenuTapped)
+
             case .migrateMenuTapped:
                 if state.migrate == nil { state.migrate = MigrateFeature.State() }
                 state.openWindowRequests += 1

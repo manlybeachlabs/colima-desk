@@ -67,5 +67,6 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-67 | containers-list-S43 | Sort by name, status, created; show all, running, stopped | P1 | `RoundTwoTests.CASE_CTRLIST_67_sortAndFilter` |
 | CASE-CTRLIST-68 | containers-list-S43 | The menu's sort and filter reach the page's order | P1 | `RoundTwoTests.CASE_CTRLIST_68_sortChangesTheOrder` |
 | CASE-CTRLIST-69 | containers-list-S44 | Select All selects every row; Delete asks once for all; the list empties | P1 | `RoundTwoTests.CASE_CTRLIST_69_selectAllDeleteAsksOnce` |
-| CASE-CTRLIST-70 | containers-list-S44 | ⌘-click adds and removes rows; Delete Immediately asks nothing; a click selects one row | P1 | `RoundTwoTests.CASE_CTRLIST_70_commandClickAndDeleteImmediately` |
+| CASE-CTRLIST-70 | containers-list-S44 | ⌘-click adds and removes rows; Delete Immediately asks nothing; a click selects one row | P1 | `RoundTwoTests.CASE_CTRLIST_70_commandClickAndDeleteImmediately`, `CASE_CTRLIST_70_accessibilityPressNeverCommandClicks` (⌘ counts only on the click's own mouse event: an Accessibility press is a plain click; flow containers-list step 20) |
 | CASE-CTRLIST-71 | containers-list-S46 | The app's helper containers (label cx.castle.colima-desk.helper) are never a row, a count or a group member | P0 | `RoundTwoTests.CASE_CTRLIST_71_helperContainersHidden` |
+| CASE-CTRLIST-72 | containers-list-S47 | The empty list offers Migrate from Docker Desktop… when Docker Desktop is on the Mac; it opens the Migrate sheet | P1 | `RoundTwoTests.CASE_CTRLIST_72_emptyStateOffersMigrate`, flow `containers-empty-migrate` |
