@@ -56,6 +56,8 @@ public struct MachineSheetFeature: Sendable {
         public var createStarted: Date?
         public var now: Date?
         public var confirm: Confirm?
+        /// Where docker commands go now, in words ("default"), for the toggle's help; nil when unknown.
+        public var dockerTarget: String?
         /// After a failed create: Colima left a partly made machine of this name (a retry must delete it first).
         public var leftover = false
 

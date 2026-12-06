@@ -370,6 +370,8 @@ public struct MachinesFeature: Sendable {
                 return reload()
             case .newMachineTapped:
                 state.sheet = MachineSheetFeature.State(mode: .create)
+                let target = state.dockerContextMachine
+                state.sheet?.dockerTarget = target
                 return .none
             case let .newMachinePrefilled(name):
                 state.sheet = MachineSheetFeature.State(mode: .create, config: MachineConfig(name: name, activate: state.machines.isEmpty))

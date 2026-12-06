@@ -29,6 +29,20 @@ public enum FirstRunSurfaces {
         surface("colima-missing", scenario: .noColima) { state(colima: nil, machines: [], current: "default") },
         surface("checking", scenario: .noColima) { state(colima: nil, machines: [], current: "default") { $0.isChecking = true } },
         surface("no-machine", scenario: .empty) { state(machines: [], current: "default") },
+        surface("creating", scenario: .empty) {
+            state(machines: [], current: "default") { s in
+                let t0 = Date(timeIntervalSince1970: 1_000_000)
+                var steps: [OperationStep] = .plan(.create, activate: true)
+                steps.begin(.download, at: t0)
+                s.isCreating = true
+                s.createOperation = DeskOperation(kind: .create, machine: "default", progress: ["Downloading disk image…", "42% of 300 MiB"], fraction: 0.42,
+                                                  state: .running, started: t0, steps: steps)
+                s.now = t0.addingTimeInterval(38)
+            }
+        },
+        surface("create-failed", scenario: .empty) {
+            state(machines: [], current: "default") { $0.createError = DeskError(.commandFailed, "error starting vm: exit status 1") }
+        },
         surface("docker-not-colima", scenario: .allStopped) { state(current: "default") },
         surface("docker-switch-failed", scenario: .allStopped) { state(current: "default") { $0.toast = "Could not switch the Docker context: No Docker context colima" } },
         surface("all-ready") { state() },

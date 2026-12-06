@@ -98,23 +98,17 @@ public struct FirstRunView: View {
                             .accessibilityIdentifier("first-run-create-caption")
                     }
                 }
-                .padding(.horizontal, CastleSpace.m).padding(.bottom, CastleSpace.s)
+                .padding(CastleSpace.groupPadding).padding(.top, -CastleSpace.s)
             }
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("first-run-step-machine")
     }
 
+    /// The steps of Create Default Machine, in place (T4).
     private var progress: some View {
-        let progress = store.state.createProgress
-        return VStack(alignment: .leading, spacing: CastleSpace.xs) {
-            Text(progress?.line ?? "Creating default… 0:00").font(.castle(.body, .medium)).foregroundStyle(p.text)
-                .accessibilityIdentifier("first-run-progress-line")
-            Group { if let fraction = progress?.fraction, progress?.current?.step == .download { Meter(fraction) } else { IndeterminateMeter() } }
-            Text(progress.map { "\($0.footer) · Colima: \($0.lastLine ?? "…")" } ?? "The first machine takes 1 to 5 minutes.")
-                .font(.castle(.caption)).foregroundStyle(p.text2).lineLimit(1)
-                .accessibilityIdentifier("first-run-progress-footer")
-        }
-        .accessibilityElement(children: .contain).accessibilityIdentifier("first-run-progress")
+        let facts = store.state.createSteps
+        return StepProgressView(rows: facts.rows, line: facts.line, fraction: facts.fraction, total: facts.total, idPrefix: "first-run-create")
+            .accessibilityIdentifier("first-run-progress")
     }
 
     @ViewBuilder

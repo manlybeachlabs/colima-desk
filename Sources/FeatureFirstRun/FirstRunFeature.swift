@@ -1,3 +1,4 @@
+import CastleDesign
 import ComposableArchitecture
 import DeskKit
 import Foundation
@@ -65,6 +66,26 @@ public struct FirstRunFeature: Sendable {
 
         /// The progress of Create Default Machine.
         public var createProgress: OperationProgress? { createOperation.map { OperationProgress($0, now: now ?? $0.started) } }
+
+        /// The steps of Create Default Machine as rows (words §5).
+        public var createSteps: (rows: [StepRow], line: String?, fraction: Double?, total: String) {
+            let start = now ?? Date(timeIntervalSince1970: 0)
+            var op = createOperation ?? DeskOperation(kind: .create, machine: DefaultMachine.name, state: .running, started: start)
+            if op.steps.isEmpty { op.steps = .plan(.create, activate: true) }
+            let progress = OperationProgress(op, now: now ?? op.started)
+            let downloading = progress.current?.step == .download
+            let rows = progress.steps.map { step -> StepRow in
+                let title: String = switch step.status {
+                case .waiting, .failed: step.step.title
+                case .running: downloading && progress.fraction != nil
+                    ? "\(step.step.runningTitle) \(Int(((progress.fraction ?? 0) * 100).rounded()))%" : step.step.runningTitle
+                case .done: step.step.doneTitle(machine: DefaultMachine.name)
+                }
+                let elapsed = step.started.map { ElapsedText.format((step.finished ?? now ?? $0).timeIntervalSince($0)) }
+                return StepRow(title: title, status: StepRow.Status(rawValue: step.status.rawValue) ?? .waiting, elapsed: step.status == .waiting ? nil : elapsed)
+            }
+            return (rows, progress.lastLine, downloading ? progress.fraction : nil, progress.footer)
+        }
 
         /// The first step not done; nil when all are.
         public var currentStep: Step? { Step.allCases.first { !isDone($0) } }

@@ -14,7 +14,14 @@ public struct MachineSheetView: View {
     /// False in snapshots: an offscreen render does not draw a ScrollView.
     let scrolls: Bool
 
-    public init(store: StoreOf<MachineSheetFeature>, scrolls: Bool = true) { self.store = store; self.scrolls = scrolls }
+    /// Advanced (runtime, VM type, architecture, Kubernetes, Rosetta, mounts, the command) is folded on a new machine; an edit shows it.
+    @State private var advanced: Bool
+
+    public init(store: StoreOf<MachineSheetFeature>, scrolls: Bool = true, advancedOpen: Bool? = nil) {
+        self.store = store
+        self.scrolls = scrolls
+        _advanced = State(initialValue: advancedOpen ?? !store.isNew)
+    }
 
     static let fixedHint = "Fixed when the machine was created."
 
@@ -35,11 +42,21 @@ public struct MachineSheetView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 160, alignment: .leading)
             case .ready:
-                if scrolls { ScrollView { form.padding(.bottom, CastleSpace.s) }.frame(maxHeight: 520) } else { form }
+                switch store.phase {
+                case .form:
+                    if scrolls { ScrollView { form.padding(.bottom, CastleSpace.s) }.frame(maxHeight: 520) } else { form }
+                case .creating, .failed:
+                    progress
+                }
             }
         } footer: {
-            footer
+            switch store.phase {
+            case .form: footer
+            case .creating: creatingFooter
+            case .failed: failedFooter
+            }
         }
+        .confirmOverlay(isPresented: store.confirm != nil) { confirmDialog }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("machines-sheet")
         .task { store.send(.onAppear) }
@@ -47,6 +64,7 @@ public struct MachineSheetView: View {
 
     // MARK: Form
 
+    /// OrbStack's shape: the name and three sizes first, the docker commands choice, how long it takes, then Advanced (ux-r1-create-15).
     private var form: some View {
         VStack(alignment: .leading, spacing: CastleSpace.l) {
             FormGroup {
@@ -57,51 +75,70 @@ public struct MachineSheetView: View {
                 } else {
                     readOnly("Name", store.config.name, id: "machines-sheet-name", divider: false)
                 }
-                if store.isNew {
-                    PopUpRow("Runtime", options: ContainerRuntime.allCases.map(\.rawValue), selection: index(store.config.runtime, ContainerRuntime.allCases) { .runtimeChanged($0) }, id: "machines-sheet-runtime")
-                    PopUpRow("VM type", options: VMType.allCases.map(\.rawValue), selection: index(store.config.vmType, VMType.allCases) { .vmTypeChanged($0) }, id: "machines-sheet-vmtype")
-                    PopUpRow("Architecture", options: MachineArch.allCases.map(Self.archWord), selection: index(store.config.arch, MachineArch.allCases) { .archChanged($0) }, id: "machines-sheet-arch")
-                } else {
-                    readOnly("Runtime", store.config.runtime.rawValue, id: "machines-sheet-runtime")
-                    readOnly("VM type", store.config.vmType.rawValue, id: "machines-sheet-vmtype")
-                    readOnly("Architecture", Self.archWord(store.config.arch), id: "machines-sheet-arch")
-                }
-            }
-            FormGroup("Resources") {
                 SliderRow("CPUs", value: Binding(get: { Double(store.config.cpus) }, set: { store.send(.cpusChanged(Int($0))) }),
-                          in: range(store.cpuRange), help: "This Mac has \(store.host?.cpuCount ?? 0).", divider: false, id: "machines-sheet-cpus") { "\(Int($0))" }
+                          in: range(store.cpuRange), help: "This Mac has \(store.host?.cpuCount ?? 0).", id: "machines-sheet-cpus") { "\(Int($0))" }
                 SliderRow("Memory", value: Binding(get: { store.config.memoryGiB }, set: { store.send(.memoryChanged(Int($0))) }),
                           in: range(store.memoryRange), help: "This Mac has \(store.memoryRange.upperBound) GB.", id: "machines-sheet-memory") { "\(Int($0)) GB" }
                 SliderRow("Disk", value: Binding(get: { Double(store.config.diskGiB) }, set: { store.send(.diskChanged(Int($0))) }),
                           in: range(store.diskRange), step: 5,
                           help: store.diskWarning ?? (store.isNew ? "Space for images and volumes." : "A disk can grow but not shrink."), id: "machines-sheet-disk") { "\(Int($0)) GB" }
             }
-            FormGroup("Kubernetes and Rosetta") {
-                ToggleRow("Kubernetes", isOn: Binding(get: { store.config.kubernetes }, set: { store.send(.kubernetesToggled($0)) }), divider: false, id: "machines-sheet-kubernetes")
-                if store.config.kubernetes {
-                    LabelledField("Kubernetes version", text: Binding(get: { store.config.kubernetesVersion ?? "" }, set: { store.send(.kubernetesVersionChanged($0)) }),
-                                  placeholder: "Colima's default", id: "machines-sheet-kubernetes-version").padding(CastleSpace.groupPadding)
+            if store.isNew {
+                FormGroup {
+                    ToggleRow("Use this machine for docker commands in Terminal", isOn: Binding(get: { store.config.activate }, set: { store.send(.activateToggled($0)) }),
+                              help: store.state.activateHelp, divider: false, id: "machines-sheet-activate")
                 }
-                ToggleRow("Rosetta", isOn: Binding(get: { store.config.vzRosetta }, set: { store.send(.rosettaToggled($0)) }),
-                          help: store.rosettaAllowed ? "Run Intel programs faster." : "Needs the vz VM type and an Apple silicon guest.", id: "machines-sheet-rosetta")
-                    .opacity(store.rosettaAllowed ? 1 : 0.5).disabled(!store.rosettaAllowed)
             }
-            mounts
-            FormGroup {
-                ToggleRow("Make this the active Docker context", isOn: Binding(get: { store.config.activate }, set: { store.send(.activateToggled($0)) }),
-                          help: "Off keeps your current Docker context.", divider: false, id: "machines-sheet-activate")
+            if let estimate = store.estimate {
+                Label(estimate, systemImage: "clock").font(.castle(.caption)).foregroundStyle(p.text2)
+                    .padding(.leading, CastleSpace.xs).accessibilityIdentifier("machines-sheet-estimate")
             }
-            summary
+            Button { advanced.toggle() } label: {
+                HStack(spacing: CastleSpace.xs) {
+                    Image(systemName: advanced ? "chevron.down" : "chevron.right").font(.system(size: 10, weight: .semibold))
+                    Text("Advanced").font(.castle(.body, .semibold))
+                }
+                .foregroundStyle(p.text).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityValue(advanced ? "open" : "closed").accessibilityIdentifier("machines-sheet-advanced")
+            if advanced { advancedGroups }
         }
+    }
+
+    @ViewBuilder
+    private var advancedGroups: some View {
+        FormGroup {
+            if store.isNew {
+                PopUpRow("Runtime", options: ContainerRuntime.allCases.map(MachineWords.runtime), selection: index(store.config.runtime, ContainerRuntime.allCases) { .runtimeChanged($0) }, divider: false, id: "machines-sheet-runtime")
+                PopUpRow("VM type", options: VMType.allCases.map(MachineWords.vmType), selection: index(store.config.vmType, VMType.allCases) { .vmTypeChanged($0) }, id: "machines-sheet-vmtype")
+                PopUpRow("Architecture", options: MachineArch.allCases.map(Self.archWord), selection: index(store.config.arch, MachineArch.allCases) { .archChanged($0) }, id: "machines-sheet-arch")
+            } else {
+                readOnly("Runtime", MachineWords.runtime(store.config.runtime), id: "machines-sheet-runtime", divider: false)
+                readOnly("VM type", MachineWords.vmType(store.config.vmType), id: "machines-sheet-vmtype")
+                readOnly("Architecture", Self.archWord(store.config.arch), id: "machines-sheet-arch")
+            }
+        }
+        FormGroup("Kubernetes and Rosetta") {
+            ToggleRow("Kubernetes", isOn: Binding(get: { store.config.kubernetes }, set: { store.send(.kubernetesToggled($0)) }), divider: false, id: "machines-sheet-kubernetes")
+            if store.config.kubernetes {
+                LabelledField("Kubernetes version", text: Binding(get: { store.config.kubernetesVersion ?? "" }, set: { store.send(.kubernetesVersionChanged($0)) }),
+                              placeholder: "Colima's default", id: "machines-sheet-kubernetes-version").padding(CastleSpace.groupPadding)
+            }
+            ToggleRow("Rosetta", isOn: Binding(get: { store.config.vzRosetta }, set: { store.send(.rosettaToggled($0)) }),
+                      help: store.rosettaAllowed ? "Run Intel programs faster." : "Needs the vz VM type and an Apple silicon guest.", id: "machines-sheet-rosetta")
+                .opacity(store.rosettaAllowed ? 1 : 0.5).disabled(!store.rosettaAllowed)
+        }
+        mounts
+        summary
     }
 
     private var mounts: some View {
         FormGroup("Mounts") {
             if store.isNew {
-                PopUpRow("Mount type", options: store.mountTypes.map(\.rawValue), selection: index(store.config.mountType, store.mountTypes) { .mountTypeChanged($0) },
+                PopUpRow("Mount type", options: store.mountTypes.map(MachineWords.mountType), selection: index(store.config.mountType, store.mountTypes) { .mountTypeChanged($0) },
                          help: store.config.vmType == .vz ? nil : "virtiofs needs the vz VM type.", divider: false, id: "machines-sheet-mounttype")
             } else {
-                readOnly("Mount type", store.config.mountType.rawValue, id: "machines-sheet-mounttype", divider: false)
+                readOnly("Mount type", MachineWords.mountType(store.config.mountType), id: "machines-sheet-mounttype", divider: false)
             }
             ForEach(Array(store.config.mounts.enumerated()), id: \.offset) { i, mount in
                 FormControlRow(mount.location) {
@@ -155,11 +192,73 @@ public struct MachineSheetView: View {
                 // While a machine is being made or changed the sheet stays: closing it would stop `colima start` part-way.
                 Button("Cancel") { store.send(.cancelTapped) }.buttonStyle(.castle(.secondary)).keyboardShortcut(.cancelAction)
                     .disabled(store.isSaving).accessibilityIdentifier("machines-sheet-cancel")
-                Button(store.isSaving ? "Working…" : store.saveTitle) { store.send(.saveTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction)
+                Button(store.isSaving ? (store.isNew ? "Creating…" : "Applying changes…") : store.saveTitle) { store.send(.saveTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction)
                     .disabled(!store.canSave).accessibilityIdentifier("machines-sheet-save")
             }
         }
         .interactiveDismissDisabled(store.isSaving)
+    }
+
+    // MARK: Create progress (T4, T5, T9, T10)
+
+    /// The steps, the time, Colima's latest line; on a failure the failed step in red, Colima's message and what to do.
+    private var progress: some View {
+        let facts = store.state.createFacts
+        return VStack(alignment: .leading, spacing: CastleSpace.m) {
+            StepProgressView(rows: facts.rows, line: facts.line, fraction: facts.fraction, total: facts.total, idPrefix: "machines-create")
+            if case let .failed(error) = store.phase {
+                VStack(alignment: .leading, spacing: CastleSpace.xs) {
+                    Text(Sentences.ended(error.message)).font(.castle(.body)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled).accessibilityIdentifier("machines-create-error")
+                    Text(CreateProgressFacts.whatToDo(facts.failedStep)).font(.castle(.body)).foregroundStyle(p.text2)
+                        .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("machines-create-what-to-do")
+                }
+            } else {
+                Text(store.state.hideNote).font(.castle(.caption)).foregroundStyle(p.text2).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("machines-create-note")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("machines-create-progress")
+    }
+
+    private var creatingFooter: some View {
+        HStack(spacing: CastleSpace.s) {
+            Spacer()
+            Button("Cancel…") { store.send(.stopCreatingTapped) }.buttonStyle(.castle(.secondary)).keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("machines-create-cancel")
+            Button("Hide") { store.send(.hideTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("machines-create-hide")
+        }
+        .interactiveDismissDisabled(true)
+    }
+
+    private var failedFooter: some View {
+        HStack(spacing: CastleSpace.s) {
+            Button("Copy Log") { _ = copy(store.operation?.progress.joined(separator: "\n") ?? "") }.buttonStyle(.castle(.secondary))
+                .accessibilityIdentifier("machines-create-copy-log")
+            Spacer()
+            Button("Close") { store.send(.closeTapped) }.buttonStyle(.castle(.secondary)).keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("machines-create-close")
+            Button("Try Again") { store.send(.tryAgainTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("machines-create-retry")
+        }
+    }
+
+    @ViewBuilder
+    private var confirmDialog: some View {
+        switch store.confirm {
+        case .stopCreating:
+            ConfirmDialog("Stop creating \(store.config.name)?", message: "The partly made machine is deleted.", confirmTitle: "Stop and Delete",
+                          cancelTitle: "Keep Creating", isDestructive: true, id: "machines-create-cancel-dialog",
+                          confirm: { store.send(.stopCreatingConfirmed) }, cancel: { store.send(.keepCreatingTapped) })
+        case .deleteAndTryAgain:
+            ConfirmDialog("Delete the partly made \(store.config.name) and try again?", message: "Colima left part of the machine behind; it is deleted first.",
+                          confirmTitle: "Delete and Try Again", isDestructive: true, id: "machines-create-retry-dialog",
+                          confirm: { store.send(.deleteAndTryAgainConfirmed) }, cancel: { store.send(.keepCreatingTapped) })
+        case nil:
+            EmptyView()
+        }
     }
 
     // MARK: Helpers

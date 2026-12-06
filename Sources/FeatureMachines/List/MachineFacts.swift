@@ -36,6 +36,11 @@ public struct MachineRowFacts: Equatable, Sendable {
         if let error {
             line = error
             warns = true
+        } else if working, let current = operation?.steps.first(where: { $0.status == .running }) {
+            // The step in words (§5), e.g. "Starting Docker…"; Colima's own line stays in the sheet.
+            line = current.step == .download && operation?.fraction != nil
+                ? "\(current.step.runningTitle) \(Int(((operation?.fraction ?? 0) * 100).rounded()))%" : current.step.runningTitle
+            warns = false
         } else if working, let last = operation?.progress.last {
             line = Self.cleanProgress(last)
             warns = false

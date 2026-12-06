@@ -69,7 +69,7 @@ struct MachinesListView: View {
         HStack(spacing: CastleSpace.xs) {
             // Short words: the list column is 352 wide (the contract), and the name must keep its room. The selected row is grey, so the badges and the status keep their own colours.
             if facts.dockerContext {
-                Label("Docker", systemImage: "apple.terminal").labelStyle(.titleAndIcon)
+                Label("Docker", systemImage: "apple.terminal").labelStyle(.titleAndIcon).lineLimit(1).fixedSize()
                     .font(.castle(.caption, .semibold)).foregroundStyle(p.accent)
                     .padding(.horizontal, 6).padding(.vertical, 2).background(p.accentSoft, in: Capsule())
                     .help("docker commands in Terminal use this machine.")
