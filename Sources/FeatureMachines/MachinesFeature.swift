@@ -63,6 +63,11 @@ public struct MachinesFeature: Sendable {
         @Shared(.selectedMachine) public var selectedMachine: String?
         /// Creates the page runs, by machine name (they outlive the sheet: Hide never stops one).
         public var creating: [String: MachineConfig] = [:]
+        /// "work is running. docker commands in Terminal still go to default." [Use work] [Keep default]: a later machine never takes
+        /// docker commands silently (D-037).
+        public var useForDocker: String?
+        /// The Mac's memory (the recommended default machine's caption).
+        public var hostMemoryBytes: UInt64 = 16 << 30
 
         public init(load: Load = .loading, machines: [Machine] = [], operations: [String: DeskOperation] = [:], dockerContextMachine: String? = nil,
                     selected: String? = nil, detail: MachineDetailFeature.State? = nil) {
@@ -80,6 +85,11 @@ public struct MachinesFeature: Sendable {
             let listed = Set(machines.map(\.name))
             let pending = Set(creating.keys).union(operations.values.filter { $0.kind == .create && !$0.state.isFinished }.map(\.machine))
             return machines + pending.subtracting(listed).sorted().map { Machine(name: $0, status: .starting) }
+        }
+        /// The banner's line, e.g. "work is running. docker commands in Terminal still go to default."
+        public var useForDockerLine: String? {
+            guard let name = useForDocker else { return nil }
+            return "\(name) is running. docker commands in Terminal still go to \(dockerContextMachine ?? "another Docker app")."
         }
         /// Whether a row is a create Colima does not list yet.
         public func isPlaceholder(_ name: String) -> Bool { machine(name) == nil && rows.contains { $0.name == name } }
@@ -112,6 +122,12 @@ public struct MachinesFeature: Sendable {
         case deleteFinished(String, DeskError?)
         case operationsUpdated([DeskOperation])
         case createFinished(String, DeskError?)
+        case createDefaultTapped
+        case createDefault(MachineConfig)
+        case customizeDefaultTapped
+        case useForDockerTapped
+        case keepDockerTapped
+        case useForDockerFinished(String, DeskError?)
         case createCleanedUp(String)
         case newMachineTapped
         /// Opens the New Machine sheet with a name (first run's and engine-off's Customize…, route `new?name=<n>`); the first machine is
@@ -126,6 +142,9 @@ public struct MachinesFeature: Sendable {
 
     enum CancelID: Hashable { case operations, watch, create(String) }
 
+    /// The empty page's line: what a Colima machine is, against Docker Desktop and OrbStack (words §5).
+    public static let emptyLine = "Colima runs Docker inside a small Linux machine on your Mac. Docker Desktop and OrbStack hide theirs; here the machine has a name, and docker works only while it runs."
+
     /// How often the open page re-reads `colima list`, so a machine stopped or started outside the app shows without a manual refresh.
     static let watchInterval: Duration = .seconds(3)
 
@@ -134,6 +153,7 @@ public struct MachinesFeature: Sendable {
     @Dependency(\.contextClient) var contexts
     @Dependency(\.navigator) var navigator
     @Dependency(\.continuousClock) var clock
+    @Dependency(\.hostClient) var host
 
     public init() {}
 
@@ -141,6 +161,7 @@ public struct MachinesFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
+                state.hostMemoryBytes = host.memoryBytes()
                 return .merge(reload(), .run { [operations] send in
                     for await list in operations.updates() { await send(.operationsUpdated(list)) }
                 }.cancellable(id: CancelID.operations, cancelInFlight: true))
@@ -171,6 +192,11 @@ public struct MachinesFeature: Sendable {
                 state.load = .loaded
                 state.machines = list
                 state.dockerContextMachine = contextMachine
+                // The banner goes once docker uses the machine, or the machine stopped or went away.
+                if let name = state.useForDocker {
+                    let status = list.first { $0.name == name }?.status
+                    if name == contextMachine || status == nil || status == .stopped { state.useForDocker = nil }
+                }
                 state.busy = state.busy.filter { name in list.contains { $0.name == name } }
                 // A Start queued behind a listed stop (nothing of the page in flight) runs once the list reads the machine stopped.
                 var due: [String] = []
@@ -240,6 +266,7 @@ public struct MachinesFeature: Sendable {
                     if kind == .stop { state.forceStopOffered.insert(name) }
                     return reload()
                 }
+                if kind == .start || kind == .restart { offerDocker(&state, name) }
                 if let next { return .merge(reload(), .send(.lifecycle(next, name))) }
                 return reload()
             case let .deleteTapped(name):
@@ -292,6 +319,7 @@ public struct MachinesFeature: Sendable {
                 guard let error else {
                     state.toast = config?.activate == true ? "\(name) is ready. docker commands now use it." : "\(name) is ready"
                     if sheetShowsIt { state.sheet = nil }
+                    if config?.activate != true { offerDocker(&state, name) }
                     state.$selectedMachine.withLock { $0 = name }
                     return .merge(reload(), .send(.select(name)))
                 }
@@ -310,6 +338,31 @@ public struct MachinesFeature: Sendable {
                 }
                 state.rowErrors[name] = MachineFailureText.sentence(error)
                 state.toast = "Couldn't create \(name): \(MachineFailureText.sentence(error))"
+                return reload()
+            case .createDefaultTapped:
+                guard state.machines.isEmpty, state.creating.isEmpty else { return .none }
+                return .send(.createDefault(.recommended(hostMemoryBytes: state.hostMemoryBytes, activate: true)))
+            case let .createDefault(config):
+                return runCreate(&state, config, deleteFirst: false)
+            case .customizeDefaultTapped:
+                state.sheet = MachineSheetFeature.State(mode: .create, config: .recommended(hostMemoryBytes: state.hostMemoryBytes, activate: state.machines.isEmpty))
+                return .none
+            case .useForDockerTapped:
+                guard let name = state.useForDocker else { return .none }
+                state.useForDocker = nil
+                return .run { [contexts] send in
+                    do {
+                        _ = try await contexts.useMachineContext(DockerContextNaming.contextName(of: name))
+                        await send(.useForDockerFinished(name, nil))
+                    } catch {
+                        await send(.useForDockerFinished(name, DeskError.wrap(error)))
+                    }
+                }
+            case .keepDockerTapped:
+                state.useForDocker = nil
+                return .none
+            case let .useForDockerFinished(name, error):
+                state.toast = error.map { "Couldn't switch docker commands to \(name): \($0.message)" } ?? "docker commands now go to \(name)."
                 return reload()
             case let .createCleanedUp(name):
                 state.busy.remove(name)
@@ -361,6 +414,12 @@ public struct MachinesFeature: Sendable {
         }
         .ifLet(\.detail, action: \.detail) { MachineDetailFeature() }
         .ifLet(\.$sheet, action: \.sheet) { MachineSheetFeature() }
+    }
+
+    /// After a later machine is created or started while docker commands go elsewhere: ask, never switch silently (D-037).
+    private func offerDocker(_ state: inout State, _ name: String) {
+        guard state.dockerContextMachine != name else { return }
+        state.useForDocker = name
     }
 
     /// Runs a create in the page, so it outlives the sheet. Try Again over a partly made machine deletes it first.

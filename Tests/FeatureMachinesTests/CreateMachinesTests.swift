@@ -20,6 +20,7 @@ import Testing
             $0.contextClient.dockerContexts = { [] }
             $0.date.now = Date(timeIntervalSince1970: 0)
             $0.continuousClock = TestClock()
+            $0.hostClient.memoryBytes = { 16 << 30 }
             tweak(&$0)
         }
         store.exhaustivity = .off
@@ -142,5 +143,52 @@ import Testing
         #expect(log.value == ["create work", "delete work true", "create work"])
         #expect(store.state.toast == "work is ready")
         await store.skipReceivedActions(strict: false)
+    }
+
+    /// A later machine created while docker commands go to default asks in place; Use switches docker commands in one click (T6, D-037).
+    @Test func CASE_MCH_36_laterMachineAsksBeforeDockerMoves() async {
+        let used = LockIsolated<[String]>([])
+        let store = store {
+            $0.machinesClient.create = { _ in }
+            $0.machinesClient.list = { [Machine(name: "default", status: .running), Machine(name: "work", status: .running)] }
+            $0.contextClient.dockerContexts = { [DeskContext(name: "colima", endpoint: "unix:///x", isCurrent: used.value.isEmpty),
+                                                 DeskContext(name: "colima-work", endpoint: "unix:///y", isCurrent: !used.value.isEmpty)] }
+            $0.contextClient.useDocker = { name in used.withValue { $0.append(name) } }
+            $0.contextClient.kubeContexts = { [] }
+        }
+        await store.send(.listLoaded(machines: [Machine(name: "default", status: .running)], dockerContextMachine: "default"))
+        await store.send(.newMachineTapped)
+        await store.send(.sheet(.presented(.delegate(.create(MachineConfig(name: "work"))))))
+        await store.receive(\.createFinished)
+        #expect(store.state.useForDocker == "work")
+        #expect(store.state.useForDockerLine == "work is running. docker commands in Terminal still go to default.")
+        await store.skipReceivedActions(strict: false)
+        #expect(store.state.useForDocker == "work")
+        await store.send(.useForDockerTapped) { $0.useForDocker = nil }
+        await store.receive(\.useForDockerFinished)
+        #expect(used.value == ["colima-work"])
+        #expect(store.state.toast == "docker commands now go to work.")
+        // Keep default: the banner goes, nothing switches.
+        await store.send(.keepDockerTapped)
+        await store.skipReceivedActions(strict: false)
+    }
+
+    /// The empty page's Create Default Machine: recommended settings, activated, made in the page (T1, D-037).
+    @Test func CASE_MCH_37_emptyPageCreatesTheDefaultMachine() async {
+        let created = LockIsolated<[MachineConfig]>([])
+        let store = store(machines: []) {
+            $0.machinesClient.create = { c in created.withValue { $0.append(c) } }
+            $0.hostClient.memoryBytes = { 8 << 30 }
+        }
+        await store.send(.onAppear)
+        #expect(store.state.hostMemoryBytes == 8 << 30)
+        await store.send(.createDefaultTapped)
+        await store.receive(\.createDefault)
+        await store.receive(\.createFinished)
+        #expect(created.value == [.recommended(hostMemoryBytes: 8 << 30, activate: true)])
+        await store.send(.customizeDefaultTapped)
+        #expect(store.state.sheet?.config.name == "default")
+        await store.skipReceivedActions(strict: false)
+        await store.skipInFlightEffects(strict: false)
     }
 }
