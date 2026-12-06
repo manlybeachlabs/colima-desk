@@ -85,11 +85,7 @@ public enum MachineWords {
     }
 
     public static func vmType(_ value: VMType) -> String {
-        switch value {
-        case .vz: "Apple Virtualization (vz)"
-        case .qemu: "QEMU"
-        default: value.rawValue
-        }
+        EngineWords.name(value)
     }
 
     public static func mountType(_ value: MountType) -> String {

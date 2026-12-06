@@ -131,6 +131,8 @@ public struct MachinesFeature: Sendable {
                     machine.memoryBytes = Int64(config.memoryGiB * Double(1 << 30))
                     machine.diskBytes = Int64(config.diskGiB) << 30
                     machine.runtime = config.runtime
+                    machine.vmType = config.vmType
+                    machine.mountType = config.mountType
                 }
                 return machine
             }
