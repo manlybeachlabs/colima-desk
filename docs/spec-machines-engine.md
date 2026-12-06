@@ -131,13 +131,16 @@ Feature: Machines
     Given Colima (Lima) prints `( 1/5) 🕐 SSH connection (essential)`, `[hostagent] Guest agent is running` or `msg="creating and starting ..." context=vm`
     Then the latest line reads "Waiting for SSH connection (1 of 5)", "Guest agent is running", "Creating and starting the machine…": no emoji, no `time=`, no `[hostagent]`
     And Lima's boot lines (the instance, the host agent, the SSH waits) are the machine step; its image lines (download, decompress) the download step
-    And Colima's `done` finishes every step at once, before the command has closed (the page reads Running there)
+    And Colima's `done` finishes every step at once, before the command has closed (the page reads Running there, tells the detail at
+      once and reads the list once right away; a running machine listed without a socket gets the one in its profile folder)
 
   Scenario: S26 The download amount comes from Colima's cache
     Given a first create with no terminal, where Colima prints only `downloading disk image ...` until the image is in place
     Then the app reads (never writes) the newest file growing in `$HOME/Library/Caches/colima/caches` every half second
     And the download step reads "Downloading the Linux image · 120 of about 330 MB" with a determinate bar (the image is 332,354,401 bytes)
     And when no file grows (a cached image) the bar is a stripe
+    And once the file has stopped growing for 2 s at 90 % of its size or more, the step reads "Unpacking the Linux image…" with no bar
+      (Colima unpacks and checks the image and prints nothing for about 20 s)
     And the fake's first create grows a sparse file in its private cache `DESK_COLIMA_CACHE_DIR` the same way
 
   Scenario: S27 The machine's log files

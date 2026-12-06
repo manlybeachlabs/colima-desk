@@ -39,7 +39,8 @@ public struct MachineRowFacts: Equatable, Sendable {
         } else if working, let current = operation?.steps.first(where: { $0.status == .running }) {
             // Short words (the column is narrow; the full sentence is in the step view), e.g. "Starting Docker…", "Downloading 120 MB".
             let words: String
-            if current.step == .download, let bytes = operation?.downloadedBytes { words = DownloadAmount.short(bytes) }
+            if current.step == .download, operation?.unpacking == true { words = "Unpacking image…" }
+            else if current.step == .download, let bytes = operation?.downloadedBytes { words = DownloadAmount.short(bytes) }
             else if current.step == .download, let fraction = operation?.fraction { words = "Downloading \(Int((fraction * 100).rounded()))%" }
             else { words = current.step.shortTitle }
             // With a ticking clock the time so far: "Starting Docker… 0:42".

@@ -28,6 +28,9 @@ public struct OperationReporter: Sendable {
     /// Bytes of the Linux image downloaded so far (the file growing in Colima's cache): the download step's amount and its bar.
     public func downloaded(_ bytes: Int64) { send(.download(bytes)) }
 
+    /// The image file stopped growing at about its size: Colima unpacks and checks it ("Unpacking the Linux image…", no bar).
+    public func unpacking() { send(.unpacking) }
+
     /// The steps the operation is expected to go through (a machine create or start); Colima's step lines move them.
     public func plan(_ steps: [OperationStep]) { send(.plan(steps)) }
 
@@ -45,6 +48,7 @@ public actor DeskOperationQueue {
         case colima(ColimaOutputParser.Progress)
         case plan([OperationStep])
         case download(Int64)
+        case unpacking
     }
 
     /// Finished operations kept in the list.
@@ -174,6 +178,12 @@ public actor DeskOperationQueue {
                 if $0.steps[index].status != .running { $0.steps.begin(.download, at: Date()) }
                 $0.downloadedBytes = bytes
                 $0.fraction = DownloadAmount.fraction(bytes)
+                $0.unpacking = false
+            case .unpacking:
+                // Only while the download is still the step.
+                guard $0.downloadedBytes != nil, $0.steps.first(where: { $0.status == .running })?.step == .download else { return }
+                $0.unpacking = true
+                $0.fraction = nil
             }
         }
     }

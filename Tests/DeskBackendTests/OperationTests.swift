@@ -31,6 +31,10 @@ import Testing
             try await Task.sleep(for: .milliseconds(50))
             let mid = await queue.current.first { $0.id == id }
             seen.continuation.yield(mid.map { [$0] } ?? [])
+            report.unpacking()   // the file stopped growing at its size: Colima unpacks it
+            try await Task.sleep(for: .milliseconds(50))
+            let unpacking = await queue.current.first { $0.id == id }
+            seen.continuation.yield(unpacking.map { [$0] } ?? [])
             report.colima(#"time="t" level=info msg="Starting the instance `colima` with internal VM driver `vz`""#)
             report.downloaded(332_354_401)   // a late read once the machine step runs: not the download any more
             report.colima(#"time="t" level=info msg="provisioning ..." context=docker"#)
@@ -47,6 +51,7 @@ import Testing
         #expect(mid.downloadedBytes == 120_000_000)
         #expect(mid.steps.first { $0.status == .running }?.step == .download)
         #expect(abs((mid.fraction ?? 0) - 120_000_000 / 332_354_401.0) < 0.001)
+        #expect(snaps.count == 3 && snaps[1].unpacking && snaps[1].fraction == nil, "unpacking: no bar")
         let done = try #require(snaps.last)
         #expect(done.downloadedBytes == 120_000_000)
         #expect(done.state == .running && done.stepsDone, "every step done at Colima's done, before the command ends")

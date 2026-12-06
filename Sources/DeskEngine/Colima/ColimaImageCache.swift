@@ -30,14 +30,23 @@ public enum ColimaImageCache {
         return grown.max { $0.value.modified < $1.value.modified }?.value.size
     }
 
-    /// Looks every `interval` until cancelled and reports the bytes of the growing file each time they change.
-    public static func watch(_ folder: URL, interval: Duration = .milliseconds(500), report: @Sendable (Int64) -> Void) async {
+    /// Looks every `interval` until cancelled and reports the bytes of the growing file each time they change. Once the file has stopped
+    /// growing for `stallAfter` at 90 % of the expected size or more, `stalled` is called once: Colima unpacks and checks the image then and
+    /// prints nothing (it looked stuck at "332 of about 330 MB" for 20 s on the real tools).
+    public static func watch(_ folder: URL, interval: Duration = .milliseconds(500), stallAfter: Duration = .seconds(2), expectedBytes: Int64 = 332_354_401,
+                             report: @Sendable (Int64) -> Void, stalled: @Sendable () -> Void = {}) async {
         let baseline = sizes(in: folder)
         var last: Int64?
+        var changed = ContinuousClock.now
+        var toldStalled = false
         while !Task.isCancelled {
             if let bytes = growing(in: folder, since: baseline), bytes != last {
                 last = bytes
+                changed = .now
                 report(bytes)
+            } else if !toldStalled, let last, Double(last) >= Double(expectedBytes) * 0.9, ContinuousClock.now - changed >= stallAfter {
+                toldStalled = true
+                stalled()
             }
             try? await Task.sleep(for: interval)
         }

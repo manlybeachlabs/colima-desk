@@ -159,6 +159,8 @@ func cmdStart(_ f: Flags, restarting: Bool) {
             writeColimaYAML(m, autoActivate: f.bool("activate") ?? true)
             die(msg)
         }
+        // Colima unpacks and checks the image before its next line and prints nothing meanwhile (about 20 s on the real tools).
+        pause(Double(Paths.env["FAKE_COLIMA_UNPACK"] ?? "") ?? 5)
     } else if let msg = failure, failStep == "download" {
         writeColimaYAML(m, autoActivate: f.bool("activate") ?? true)
         pause(1, fast: 0.02)

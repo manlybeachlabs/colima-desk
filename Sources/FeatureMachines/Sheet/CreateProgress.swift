@@ -18,13 +18,15 @@ public struct CreateProgressFacts: Equatable, Sendable {
         let progress = OperationProgress(op, now: now)
         failedStep = progress.failedStep
         let downloading = progress.current?.step == .download
-        fraction = downloading ? progress.fraction : nil
+        fraction = downloading && !op.unpacking ? progress.fraction : nil
         rows = progress.steps.map { step in
             let title: String
             switch step.status {
             case .waiting: title = step.step.title
             case .running:
-                if step.step == .download, let bytes = op.downloadedBytes {
+                if step.step == .download, op.unpacking {
+                    title = "Unpacking the Linux image…"
+                } else if step.step == .download, let bytes = op.downloadedBytes {
                     // Measured from the file growing in Colima's cache: "Downloading the Linux image · 120 of about 330 MB".
                     title = DownloadAmount.sentence(bytes)
                 } else if step.step == .download, downloading, let fraction = progress.fraction {

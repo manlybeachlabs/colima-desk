@@ -32,6 +32,8 @@ public struct DeskOperation: Identifiable, Equatable, Hashable, Codable, Sendabl
     /// Bytes of the Linux image downloaded so far, measured from the file growing in Colima's cache (Colima prints no amount without a
     /// terminal); nil when no file grows (the bar falls back to a stripe).
     public var downloadedBytes: Int64?
+    /// The image file stopped growing at about its size while Colima unpacks and checks it (it prints nothing then): "Unpacking the Linux image…".
+    public var unpacking: Bool = false
 
     public init(id: UUID = UUID(), kind: Kind, machine: String, subject: String? = nil, progress: [String] = [], fraction: Double? = nil, state: State = .queued,
                 error: DeskError? = nil, started: Date = Date(), steps: [OperationStep] = [], downloadedBytes: Int64? = nil) {
@@ -48,7 +50,7 @@ public struct DeskOperation: Identifiable, Equatable, Hashable, Codable, Sendabl
         self.downloadedBytes = downloadedBytes
     }
 
-    private enum CodingKeys: String, CodingKey { case id, kind, machine, subject, progress, fraction, state, error, started, steps, downloadedBytes }
+    private enum CodingKeys: String, CodingKey { case id, kind, machine, subject, progress, fraction, state, error, started, steps, downloadedBytes, unpacking }
 
     /// Older saved operations have no `steps`: they decode with none.
     public init(from decoder: any Decoder) throws {
@@ -64,6 +66,7 @@ public struct DeskOperation: Identifiable, Equatable, Hashable, Codable, Sendabl
         started = try c.decode(Date.self, forKey: .started)
         steps = try c.decodeIfPresent([OperationStep].self, forKey: .steps) ?? []
         downloadedBytes = try c.decodeIfPresent(Int64.self, forKey: .downloadedBytes)
+        unpacking = try c.decodeIfPresent(Bool.self, forKey: .unpacking) ?? false
     }
 
     /// Colima printed `done`: every step is done, though the command may still be closing (the page flips to Running here, not seconds later).
