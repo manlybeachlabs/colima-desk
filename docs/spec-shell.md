@@ -154,7 +154,8 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
     And while the target is unknown nothing is said
     And the open picker is headed "Show containers of"; docker's machine carries ">_ docker"; a running machine docker does not use offers
       "Use for docker"; "New Machine…" and "Manage Machines…" close the list
-    And while a create runs the picker says "work · Creating… 1:12", the time ticking, with an orange dot
+    And while a create runs the picker says "work · Creating… 1:12", the time ticking, with an orange dot (when another machine is on
+      show its name stays first: "default · work · Creating… 1:12")
     And the picker's dot follows the engine state of the picked machine (orange at once when a stop starts, grey when stopped)
 
   Scenario: shell-S42 Start the default machine when the app opens (T12, D-038)

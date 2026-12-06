@@ -184,6 +184,7 @@ private struct SidebarToggleButton: View {
 struct MachinePicker: View {
     @Bindable var store: StoreOf<ShellFeature>
     @Environment(\.isStaticRender) private var isStatic
+    @Environment(\.palette) private var p
 
     var body: some View {
         let button = Button { store.send(.pickerTapped) } label: { label }
@@ -225,15 +226,20 @@ struct MachinePicker: View {
     }
 
     private var label: some View {
-        HStack(spacing: CastleSpace.s) {
-            StatusDot(store.runningCreate == nil ? tone : .orange)
-            if let create = store.runningCreate {
-                // A create runs: "work · Creating… 1:12" (M20), the time ticking.
-                TimelineView(.periodic(from: create.started, by: 1)) { context in
-                    Text(MachinePicker.creatingTitle(create, now: context.date)).monospacedDigit().lineLimit(1).fixedSize()
-                }
-            } else {
+        // A create runs (M20): "work · Creating… 1:12", the time ticking; when another machine is on show, its name stays first.
+        let create = store.runningCreate
+        let own = create.map { $0.machine == store.currentMachine?.name || store.currentMachine == nil } ?? false
+        return HStack(spacing: CastleSpace.s) {
+            StatusDot(own ? .orange : tone)
+            if !own {
                 Text(store.pickerTitle).lineLimit(1).truncationMode(.tail).frame(maxWidth: ShellWindow.pickerLabelMaxWidth, alignment: .leading).fixedSize()
+            }
+            if let create {
+                TimelineView(.periodic(from: create.started, by: 1)) { context in
+                    Text(own ? MachinePicker.creatingTitle(create, now: context.date) : "· " + MachinePicker.creatingTitle(create, now: context.date))
+                        .monospacedDigit().lineLimit(1).fixedSize()
+                        .foregroundStyle(own ? p.text : p.text2)
+                }
             }
             Image(systemName: "chevron.down").font(.castle(.caption, .semibold))
         }
