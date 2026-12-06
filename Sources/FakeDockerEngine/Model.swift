@@ -45,6 +45,16 @@ public struct FakeContainer: Codable {
     public var cpuSeed = 1
     public var memLimit: Int64 = 2_147_483_648
     public var sizeRw: Int64 = 0
+    // New Container's fields (optional so a saved world from before them still loads).
+    public var entrypoint: [String]?
+    public var workingDir: String?
+    /// no | always | unless-stopped | on-failure
+    public var restartPolicy: String?
+    /// `--rm`: the engine deletes the container once it stops.
+    public var autoRemove: Bool?
+    public var privileged: Bool?
+    /// `linux/arm64` or `linux/amd64`; nil: the machine's own.
+    public var platform: String?
 }
 
 public struct FakeImage: Codable {
@@ -72,6 +82,7 @@ public struct FakeNetwork: Codable {
     public var gateway: String
     public var labels: [String: String] = [:]
     public var predefined = false
+    public var ipv6: Bool?
 }
 
 public struct FakeEvent {

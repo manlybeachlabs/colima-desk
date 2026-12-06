@@ -88,7 +88,7 @@ public final class FakeDockerHandler: @unchecked Sendable {
             return true
         }
         if seg.count == 2, seg[1] == "create", method == "POST" {
-            switch world.create(name: req.query["name"], body: FakeJSON.parse(req.body)) {
+            switch world.create(name: req.query["name"], body: FakeJSON.parse(req.body), platform: req.query["platform"]) {
             case .ok(let r): conn.respondJSON(201, ["Id": r.id, "Warnings": r.warnings])
             case .fail(let s, let m): conn.respondError(s, m)
             }
@@ -110,11 +110,11 @@ public final class FakeDockerHandler: @unchecked Sendable {
         case ("GET", "json"):
             conn.respondJSON(200, world.locked { world.containerInspect(c) }, head: head)
         case ("POST", "start"): reply304(world.start(ref), conn)
-        case ("POST", "stop"): reply304(world.stop(ref), conn)
+        case ("POST", "stop"): reply304(world.stop(ref), conn); world.reapAutoRemoved()
         case ("POST", "restart"): reply(world.restart(ref), conn)
         case ("POST", "pause"): reply(world.pause(ref), conn)
         case ("POST", "unpause"): reply(world.unpause(ref), conn)
-        case ("POST", "kill"): reply(world.kill(ref, signal: req.query["signal"] ?? "SIGKILL"), conn)
+        case ("POST", "kill"): reply(world.kill(ref, signal: req.query["signal"] ?? "SIGKILL"), conn); world.reapAutoRemoved()
         case ("GET", "logs"): logs(c, req, conn); return false
         case ("GET", "stats"): stats(c, req, conn); return false
         case ("POST", "exec"):
@@ -426,7 +426,9 @@ public final class FakeDockerHandler: @unchecked Sendable {
         case ("POST", 2, "create"):
             let b = FakeJSON.parse(req.body)
             guard let name = b["Name"] as? String, !name.isEmpty else { conn.respondError(400, "network name is required"); break }
-            switch world.createNetwork(name: name, driver: b["Driver"] as? String ?? "bridge", labels: b["Labels"] as? [String: String] ?? [:]) {
+            let subnet = ((b["IPAM"] as? [String: Any])?["Config"] as? [[String: Any]])?.first?["Subnet"] as? String
+            switch world.createNetwork(name: name, driver: b["Driver"] as? String ?? "bridge", labels: b["Labels"] as? [String: String] ?? [:],
+                                       ipv6: b["EnableIPv6"] as? Bool ?? false, subnet: subnet.flatMap { $0.isEmpty ? nil : $0 }) {
             case .ok(let n): conn.respondJSON(201, ["Id": n.id, "Warning": ""])
             case .fail(let s, let m): conn.respondError(s, m)
             }

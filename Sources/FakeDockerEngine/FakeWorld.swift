@@ -225,6 +225,24 @@ public final class FakeWorld: @unchecked Sendable {
         }
     }
 
+    /// `--rm`: deletes every stopped container that asked for it (the engine does this when the container stops).
+    @discardableResult
+    public func reapAutoRemoved() -> [String] {
+        locked {
+            let gone = containers.filter { $0.autoRemove == true && $0.state == "exited" }
+            for c in gone { emit("container", "destroy", id: c.id, from: c.image, attributes: containerAttributes(c)) }
+            containers.removeAll { c in gone.contains { $0.id == c.id } }
+            return gone.map(\.id)
+        }
+    }
+
+    /// `172.30.30.0/24` → `172.30.30.1` (the gateway Docker picks).
+    static func firstHost(_ subnet: String) -> String {
+        let parts = (subnet.split(separator: "/").first ?? "").split(separator: ".")
+        guard parts.count == 4, let last = Int(parts[3]) else { return "" }
+        return parts[0..<3].joined(separator: ".") + ".\(last + 1)"
+    }
+
     public func pruneContainers() -> (deleted: [String], reclaimed: Int64) {
         locked {
             var ids: [String] = []
@@ -238,7 +256,7 @@ public final class FakeWorld: @unchecked Sendable {
         }
     }
 
-    public func create(name: String?, body: [String: Any]) -> FakeResult<(id: String, warnings: [String])> {
+    public func create(name: String?, body: [String: Any], platform: String? = nil) -> FakeResult<(id: String, warnings: [String])> {
         locked {
             let imageRef = body["Image"] as? String ?? ""
             guard let ii = imageIndex(imageRef) else { return .fail(404, "No such image: \(imageRef)") }
@@ -253,6 +271,17 @@ public final class FakeWorld: @unchecked Sendable {
             c.env = body["Env"] as? [String] ?? []
             c.tty = body["Tty"] as? Bool ?? false
             let host = body["HostConfig"] as? [String: Any] ?? [:]
+            let restart = (host["RestartPolicy"] as? [String: Any])?["Name"] as? String
+            let autoRemove = host["AutoRemove"] as? Bool ?? false
+            if autoRemove, let restart, !restart.isEmpty, restart != "no" {
+                return .fail(400, "conflicting options: cannot specify both --restart and --rm")
+            }
+            if let entrypoint = body["Entrypoint"] as? [String], !entrypoint.isEmpty { c.entrypoint = entrypoint }
+            if let dir = body["WorkingDir"] as? String, !dir.isEmpty { c.workingDir = dir }
+            c.restartPolicy = restart.flatMap { $0.isEmpty ? nil : $0 }
+            c.autoRemove = autoRemove ? true : nil
+            c.privileged = (host["Privileged"] as? Bool ?? false) ? true : nil
+            c.platform = platform.flatMap { $0.isEmpty ? nil : $0 }
             if let bindings = host["PortBindings"] as? [String: Any] {
                 for (key, value) in bindings.sorted(by: { $0.key < $1.key }) {
                     let parts = key.split(separator: "/")
@@ -473,12 +502,20 @@ public final class FakeWorld: @unchecked Sendable {
         return nil
     }
 
-    public func createNetwork(name: String, driver: String, labels: [String: String]) -> FakeResult<FakeNetwork> {
+    public func createNetwork(name: String, driver: String, labels: [String: String], ipv6: Bool = false, subnet: String? = nil) -> FakeResult<FakeNetwork> {
         locked {
             if networks.contains(where: { $0.name == name }) { return .fail(409, "network with name \(name) already exists") }
+            if let subnet, networks.contains(where: { $0.subnet == subnet }) {
+                return .fail(403, "Pool overlaps with other one on this address space")
+            }
             counter += 1
             let third = 18 + networks.count
-            let n = FakeNetwork(id: FakeUtil.hash("network-\(machine.profile)-\(counter)-\(name)"), name: name, driver: driver, created: now(), subnet: "172.\(third).0.0/16", gateway: "172.\(third).0.1", labels: labels)
+            var n = FakeNetwork(id: FakeUtil.hash("network-\(machine.profile)-\(counter)-\(name)"), name: name, driver: driver, created: now(), subnet: "172.\(third).0.0/16", gateway: "172.\(third).0.1", labels: labels)
+            if let subnet {
+                n.subnet = subnet
+                n.gateway = FakeWorld.firstHost(subnet)
+            }
+            n.ipv6 = ipv6 ? true : nil
             networks.append(n)
             emit("network", "create", id: n.id, attributes: ["name": name, "type": driver])
             return .ok(n)
