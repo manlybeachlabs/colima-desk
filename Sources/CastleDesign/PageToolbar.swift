@@ -9,8 +9,9 @@ import SwiftUI
 public enum PageToolbarMetrics {
     /// The height of the toolbar band (the window's title bar with its toolbar).
     public static let band: CGFloat = 52
-    /// Where the sidebar toggle's toolbar item ends in the live window.
-    public static let toggleEnd: CGFloat = 132
+    /// Where the sidebar toggle's toolbar item ends in the live window, and the inset the toolbar gives every item's content.
+    public static let toggleEnd: CGFloat = 136
+    public static let itemInset: CGFloat = 4
     /// The list column's width.
     public static let listWidth: CGFloat = 352
     /// The title's start inside the list column.
@@ -27,7 +28,7 @@ public enum PageToolbarMetrics {
     public static let segment: CGFloat = 73
     public static let segmentHeight: CGFloat = 36
     /// The space between the last action and the window's edge.
-    public static let trailingInset: CGFloat = 4
+    public static let trailingInset: CGFloat = 0
 }
 
 /// What the shell lends to the toolbar of every page it shows: the machine picker (with the docker chip after it) for the page's subtitle,
@@ -113,7 +114,7 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
 
     @ToolbarContentBuilder private var live: some ToolbarContent {
         if !detailWindow {
-            ToolbarItem(placement: .navigation) { cluster(start: M.toggleEnd) }
+            ToolbarItem(placement: .navigation) { cluster(start: M.toggleEnd + M.itemInset) }
                 .sharedBackgroundVisibility(.hidden)
         }
         ToolbarSpacer(.flexible)
@@ -129,8 +130,10 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
     /// From `start` (window x) to the New button's end: the title block, the list's buttons (ending 4 before the list column's edge), the New button.
     private func cluster(start: CGFloat) -> some View {
         let listStart = shell.pageX
-        let titleX = max(listStart, M.toggleEnd) + M.titleInset
-        let listEnd = listStart + PageToolbarMetrics.listWidth
+        // The page starts after the sidebar's hairline; the list column's edges are measured from the sidebar's edge (as the reference's).
+        let column = max(0, listStart - 1)
+        let titleX = max(column, M.toggleEnd) + M.titleInset
+        let listEnd = column + PageToolbarMetrics.listWidth
         return HStack(spacing: 0) {
             Color.clear.frame(width: max(0, titleX - start), height: 1)
             titleBlock.frame(maxWidth: .infinity, alignment: .leading)
@@ -172,7 +175,7 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
 
     private var staticBand: some View {
         HStack(spacing: 0) {
-            if !detailWindow { cluster(start: shell.pageX) }
+            if !detailWindow { cluster(start: max(0, shell.pageX - 1)).padding(.leading, shell.pageX > 0 ? -1 : 0) }
             Spacer(minLength: CastleSpace.s)
             if let tabs { ToolbarSegments(tabs: tabs) }
             Spacer(minLength: CastleSpace.s)
