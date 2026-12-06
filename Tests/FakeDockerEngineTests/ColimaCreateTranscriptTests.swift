@@ -30,7 +30,7 @@ import Testing
         return (p.terminationStatus, chunks)
     }
 
-    static let real = ["FAKE_COLIMA_SPEED": "real", "FAKE_COLIMA_FIRST_CREATE": "2", "FAKE_COLIMA_TTY": "1"]
+    static let real = ["FAKE_COLIMA_SPEED": "real", "FAKE_COLIMA_FIRST_CREATE": "2", "FAKE_COLIMA_TTY": "1", "FAKE_COLIMA_UNPACK": "0"]
 
     @Test func firstCreateDownloadsWithABarAndListsTheProfileFromTheVmStep() {
         let env = FakeEnv(scenario: "no-colima"); defer { env.cleanup() }
