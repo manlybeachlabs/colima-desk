@@ -476,6 +476,8 @@ struct ShellFeatureTests {
         }
         #expect(used.value == ["colima-work"])
         #expect(store.state.pickerTargetSame && !store.state.pickerTargetDiffers)
+        // The same-state chip's own element reads the sentence (EV3-04, id shell-docker-same).
+        #expect(DockerTargetLine.sameLabel(store.state.dockerTarget?.words ?? "") == "docker commands use work")
         await store.send(.useForDockerTapped("work"))       // already the target: nothing
         await clock.advance(by: ShellFeature.toastDuration)
         await store.receive(\.toastExpired) { $0.toast = nil }

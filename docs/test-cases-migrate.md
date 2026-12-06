@@ -18,3 +18,5 @@ the look in the `migrate.*` surfaces (light and dark); the live flows over the f
 | CASE-MIG-06 | migrate-S06 | The failure listed in plain words | P1 | `CASE_MIG_06_oneFails`, surface `migrate.failed-one` |
 | CASE-MIG-07 | migrate-S03/S04/S07 | The words | P2 | `CASE_MIG_07_words`, surface `migrate.done` |
 | CASE-MIG-08 | migrate-S08 | The surfaces, light and dark | P2 | `CASE_MIG_08_surfaces` |
+| CASE-MIG-09 | migrate-S06 | A failed item says the cause in plain words and what to do (disk full, file too large, Docker Desktop stopped, name taken; else Docker's message), Docker's message under Details (EV3-05) | P1 | `CASE_MIG_09_failureInPlainWords`, surfaces `migrate.failed-one`, `migrate.failed-one-details`, flow `migrate-fail-one` |
+| CASE-MIG-10 | migrate-S09 | Try Again copies the failed items only; the copied ones are not copied twice (EV3-05) | P1 | `CASE_MIG_10_tryAgainCopiesOnlyTheFailed`, flow `migrate-fail-one` |

@@ -12,6 +12,7 @@ steps:
   - expect: first-run-create-caption
   - expect_value: {id: first-run-create-caption, contains: "about 300 MB to download, 1 to 5 minutes"}   # T10, EV2-01: the time before the press
   - expect: first-run-customize
+  - expect_right_of: {id: first-run-create-default, of: first-run-customize}   # EV3-03: the one order of the create block
   - press: first-run-create-default
   - expect: first-run-progress
   - expect_absent: machines-sheet

@@ -188,7 +188,15 @@ func cmdStart(_ f: Flags, restarting: Bool) {
         die(msg)
     }
     info("provisioning ...", context: m.runtime)
-    pause(2)
+    // Colima makes the profile's Docker context while it provisions Docker, with the docker command's own two lines (no `time=`), as
+    // media/real/colima-first-start-no-tty.txt shows: the app's "Set up docker commands" step runs from here (EV3-01).
+    if creating && m.runtime == "docker" {
+        pause(1)
+        FileHandle.standardError.write(Data("\(contextName(p))\nSuccessfully created context \"\(contextName(p))\"\n".utf8))
+        pause(1)
+    } else {
+        pause(2)
+    }
     if let msg = failure, failStep == "docker" {
         leaveHalfMade()
         die(msg)

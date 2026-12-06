@@ -8,6 +8,7 @@ steps:
   - expect: page-machines
   - expect: machines-empty
   - expect_value: {id: machines-empty-caption, contains: "about 300 MB to download, 1 to 5 minutes"}   # T10, EV2-01: the time before the press
+  - expect_right_of: {id: machines-empty-create, of: machines-empty-customize}   # EV3-03: the one order of the create block
   - press: machines-new
   - expect: machines-sheet
   - set: {id: machines-sheet-name-field, value: default}

@@ -52,7 +52,17 @@ Feature: Migrate from Docker Desktop
   Scenario: migrate-S06 One item fails
     Given Docker Desktop cannot give one item
     Then the copy goes on with the rest; the step reads "1 of 2 volumes copied" in red
-    And the result lists "<name> was not copied: <Docker's reason>." and a volume half made on the machine is removed
+    And the result lists "<name> was not copied: <the cause in plain words>" with what to do under it, and Docker's own message under
+      Details; a volume half made on the machine is removed (EV3-05). The causes named: the machine's disk is full ("no space left"), a file
+      too large for the copy or changed during it ("archive/tar: write too long"), Docker Desktop stopped during the copy, a name already
+      taken on the machine; any other keeps Docker's message as the cause
+    And the result offers [Try Again] beside [Done]: only the failed items copy again; the ones already copied are skipped
+
+  Scenario: migrate-S09 Try Again copies the failed items only (EV3-05)
+    Given a copy finished with one failed item
+    When the person presses Try Again
+    Then only that item copies again (the steps and "item n of m" run for it), the copied ones keep their check
+    And when it succeeds the result reads "Copied to <machine>" with every item copied and no Try Again
 
   Scenario: migrate-S07 Done
     Then the result reads "Copied to <machine>" (or "…, with problems"), "<n> items copied. They are on the Containers, Images and Volumes pages." [Done]

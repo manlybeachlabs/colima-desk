@@ -1,0 +1,21 @@
+# Step 4 "Set up docker commands" of a one-click create (EV3-01, CASE-MCH-91): it runs when Colima makes the Docker context
+# (`Successfully created context "colima"` while Docker provisions, as media of the real Colima shows) beside Start Docker, then reads
+# done ("docker commands use default") for 0.6 s after Colima's done, before the detail switches to the running machine.
+name: machines-create-step4
+scenario: empty
+live_only: needs fake colima at real speed (its context line)
+live_scenario: empty
+live_env: {FAKE_COLIMA_SPEED: real, FAKE_COLIMA_FIRST_CREATE: "2", FAKE_COLIMA_UNPACK: "1"}
+timeout: 40
+steps:
+  - press: sidebar-machines
+  - expect: machines-empty
+  - press: machines-empty-create
+  - expect: machines-creating
+  - expect: machines-creating-step-4-running
+  - expect_value: {id: machines-creating-step-4, contains: "Setting up docker commands"}
+  - expect: machines-creating-step-4-done
+  - expect_value: {id: machines-creating-step-4, contains: "docker commands use default"}
+  - expect_absent: machines-creating
+  - expect: machines-info
+  - expect_value: {id: machines-info-state, contains: "Running"}

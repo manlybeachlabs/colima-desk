@@ -198,13 +198,15 @@ public struct EngineOffView: View {
             Button(Sentences.checkAgain, action: onCheckAgain).buttonStyle(.castle(.primary, size: .big)).fixedSize()
                 .accessibilityIdentifier("\(idPrefix)-engine-off-check")
         case .noMachine:
-            HStack(spacing: CastleSpace.m) {
+            // The one order of the create block (Machines empty, first run, every Docker page): Customize… then the primary
+            // Create Default Machine on the trailing side, as macOS puts the default button (EV3-03).
+            HStack(spacing: CastleSpace.s) {
+                Button("Customize…", action: onCustomize).buttonStyle(.castle(.secondary, size: .big)).fixedSize()
+                    .accessibilityIdentifier("\(idPrefix)-engine-off-customize")
                 Button("Create Default Machine", action: onCreateDefault).buttonStyle(.castle(.primary, size: .big)).fixedSize()
                     .disabled(extras.createBlockedReason != nil)
                     .help(extras.createBlockedReason ?? "Create the recommended machine")
                     .accessibilityIdentifier("\(idPrefix)-engine-off-create")
-                Button("Customize…", action: onCustomize).buttonStyle(.castle(.plain)).fixedSize()
-                    .accessibilityIdentifier("\(idPrefix)-engine-off-customize")
             }
         case let .stopped(machine, _):
             HStack(spacing: CastleSpace.m) {

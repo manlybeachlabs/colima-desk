@@ -51,9 +51,11 @@ public enum MigrateFixtures {
 
 /// The Migrate sheet's surfaces (rendered by CastleUIRender, light and dark).
 public enum MigrateSurfaces {
-    static func surface(_ name: String, height: Double = 640, state: @escaping @MainActor @Sendable () -> MigrateFeature.State) -> SnapshotSurface {
+    static func surface(_ name: String, height: Double = 640, detailsOpen: Set<Int> = [],
+                        state: @escaping @MainActor @Sendable () -> MigrateFeature.State) -> SnapshotSurface {
         SnapshotSurface(id: "migrate.\(name)", width: 480, height: height) {
-            AnyView(PaletteRoot { MigrateSheet(store: Store(initialState: state()) { MigrateFeature() }) }.environment(\.isStaticRender, true))
+            AnyView(PaletteRoot { MigrateSheet(store: Store(initialState: state()) { MigrateFeature() }, detailsOpen: detailsOpen) }
+                .environment(\.isStaticRender, true))
         }
     }
 
@@ -64,7 +66,9 @@ public enum MigrateSurfaces {
         surface("choose") { MigrateFixtures.ready() },
         surface("copying", height: 460) { MigrateFixtures.copying() },
         surface("done", height: 460) { MigrateFixtures.finished(failing: nil) },
-        surface("failed-one", height: 520) { MigrateFixtures.finished() },
+        surface("failed-one", height: 560) { MigrateFixtures.finished() },
+        // EV3-05: the cause in plain words, what to do, Docker's message under Details, Try Again for the failed item only.
+        surface("failed-one-details", height: 600, detailsOpen: [1]) { MigrateFixtures.finished() },
         surface("cancelled", height: 520) { MigrateFixtures.finished(failing: nil, cancelledAfter: 3) },
     ]
 }

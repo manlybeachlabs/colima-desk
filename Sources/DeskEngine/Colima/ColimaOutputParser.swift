@@ -162,6 +162,9 @@ public enum ColimaOutputParser {
     /// Nil for blank lines and failure lines (those come back as the error, m3-rev-1-06).
     public static func progress(_ line: String) -> Progress? {
         guard !isFailureLine(line), var message = logMessage(line), !message.isEmpty else { return nil }
+        // `docker context create` echoes the context's name alone ("colima", "colima-work") before "Successfully created context": not words.
+        let bare = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        if bare.hasPrefix("colima"), !bare.contains(" "), !bare.contains("=") { return nil }
         let context = contextValue(line)
         // `INFO[0001] starting ...      context=vm`: the bracket form keeps the field in the message.
         if let field = message.range(of: " context=") { message = message[..<field.lowerBound].trimmingCharacters(in: .whitespaces) }
@@ -170,7 +173,7 @@ public enum ColimaOutputParser {
         let step: Step?
         if lower.contains("download") || lower.hasPrefix("decompressing") || (fraction != nil && context == nil) {
             step = .download
-        } else if lower.contains("docker context") || lower.contains("setting up context") {
+        } else if lower.contains("docker context") || lower.contains("setting up context") || lower.hasPrefix("successfully created context") {
             step = .dockerCommands
         } else if context == nil, isLimaBootLine(lower) {
             // Lima's own lines while the VM boots carry no `context=`: the machine step (it ran silent for 20 s on a first create).
