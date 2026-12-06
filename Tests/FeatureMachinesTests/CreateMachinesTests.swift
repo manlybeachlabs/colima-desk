@@ -92,9 +92,9 @@ import Testing
         await store.skipReceivedActions(strict: false)
         // The row's accessibility value names docker's machine (ListRow hides the badge's own id).
         var facts = MachineRowFacts(Machine(name: "default", status: .running), operation: nil, dockerContext: true)
-        #expect(MachineRowFacts.accessibilityValue(facts) == "Running, docker commands use this machine")
+        #expect(MachineRowFacts.accessibilityValue(facts) == "Running, docker commands use this machine, VZ engine")
         facts.dockerContext = false
-        #expect(MachineRowFacts.accessibilityValue(facts) == "Running")
+        #expect(MachineRowFacts.accessibilityValue(facts) == "Running, VZ engine")
     }
 
     /// Stop and Delete: the operation is cancelled, then the partly made machine is deleted with its data (S40, T4).

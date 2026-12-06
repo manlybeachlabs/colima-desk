@@ -8,7 +8,7 @@ steps:
   - press: sidebar-machines
   - expect: machines-empty
   - expect_value: {id: machines-empty-line, contains: "Docker Desktop and OrbStack hide theirs"}
-  - expect_value: {id: machines-empty-caption, contains: "about 300 MB to download, 1 to 5 minutes"}
+  - expect_value: {id: machines-empty-caption, contains: "100 GB disk limit"}
   - press: machines-empty-create
   - expect: machines-row-default
   - expect_absent: machines-empty
