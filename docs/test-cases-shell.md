@@ -37,3 +37,4 @@ Folders: FeatureShellTests
 | CASE-SHELL-45 | shell-S42 | Start on open off: nothing starts; a running machine is never started again | P0 | `CASE_SHELL_45_startOnOpenOff` |
 | CASE-SHELL-46 | shell-S40 | A failed machines read leaves the engine state unknown for "unavailable" (Colima missing: not installed), so pages always show something | P0 | `CASE_SHELL_46_failedReadLeavesUnknown` |
 | CASE-SHELL-47 | shell-S42 | Start on open, live ordering (settings after the first read, an operations update between the start's return and the next read): never a stopped frame | P0 | `CASE_SHELL_47_startOnOpenLiveOrderingNeverStopped` |
+| CASE-SHELL-48 | shell-S41 | No "docker uses … · Use" for a machine being created or started, or stopped (D-037: the first machine becomes docker's target by itself); a running idle machine shows a real difference | P0 | `CASE_SHELL_48_noUseForAMachineBeingCreated` |

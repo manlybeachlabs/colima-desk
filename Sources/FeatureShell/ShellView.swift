@@ -478,7 +478,7 @@ private struct OtherDockerRow: View {
             Text(words.contains("not Colima") ? words.prefix(1).uppercased() + words.dropFirst() : "\(words) (not Colima)")
                 .font(.castle(.body)).foregroundStyle(p.text).lineLimit(1).truncationMode(.tail).layoutPriority(1)
             Spacer(minLength: CastleSpace.s)
-            if let picked = store.currentMachine?.name {
+            if let picked = store.currentMachine?.name, store.pickedCanServeDocker {
                 Button("Use") { store.send(.useForDockerTapped(picked)) }
                     .buttonStyle(.castle(.secondary, size: .small)).fixedSize()
                     .help("Make docker commands in Terminal use \(picked).")

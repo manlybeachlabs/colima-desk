@@ -612,6 +612,28 @@ struct ShellFeatureTests {
         #expect(store.state.openStartMachine == nil)
     }
 
+    /// D-037 (found on the real Colima): during the first create, docker still goes to Docker Desktop's `default` context; the toolbar
+    /// never says "docker uses another Docker app · Use default" for a machine that is not up yet (it becomes docker's target by itself).
+    /// Once it runs and no create or start is in flight, a real difference shows again.
+    @Test func CASE_SHELL_48_noUseForAMachineBeingCreated() {
+        let creating = Machine(name: "default", status: .starting)
+        var s = state([creating], selected: "default")
+        s.$dockerTarget.withLock { $0 = DockerTarget(contextName: "default") }   // Docker Desktop, not Colima
+        s.operations = [DeskOperation(kind: .create, machine: "default", state: .running)]
+        #expect(!s.pickedCanServeDocker)
+        #expect(!s.pickerTargetDiffers)
+        // Colima lists the machine as running before the create ends (Docker and the context come last): still nothing.
+        s.machines = [Machine(name: "default", status: .running)]
+        #expect(!s.pickerTargetDiffers)
+        // A stopped machine is never offered either.
+        s.operations = []
+        s.machines = [Machine(name: "default", status: .stopped)]
+        #expect(!s.pickerTargetDiffers)
+        // Up and idle, docker still elsewhere: the real difference shows with Use.
+        s.machines = [Machine(name: "default", status: .running)]
+        #expect(s.pickerTargetDiffers && s.pickedCanServeDocker)
+    }
+
     /// T12: start on open off (the setting, `--start-default off`, or first run showing): nothing starts, the engine says stopped.
     @Test func CASE_SHELL_45_startOnOpenOff() async {
         let off = Machine(name: "default", status: .stopped)

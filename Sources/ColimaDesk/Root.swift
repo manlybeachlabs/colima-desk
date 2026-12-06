@@ -144,6 +144,10 @@ struct LaunchOptions: Equatable, Sendable {
 enum RootClients {
     /// Every client for the chosen backend, and the live viewer the main window reports to.
     static func make(_ options: LaunchOptions) -> (clients: DeskClients, liveViewer: LiveViewerClient) {
+        // The app opens no documents: a launch flag's value must never be taken for a file to open. Foundation reads `--flag value`
+        // pairs into the argument domain, so after a flag with no value (`--menu-bar-panel --scenario two-running`) the value is left
+        // over, AppKit opens it as a file and SwiftUI then shows no window at launch (smoke menubar-context: no window within 20 s).
+        UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])
         keepPrivateRunsOffTheAccount(options)
         switch options.backend {
         case .fake:

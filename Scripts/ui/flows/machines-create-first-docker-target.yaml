@@ -1,0 +1,19 @@
+# D-037 (found on the real Colima): during the first create docker still goes to Docker Desktop's `default` context, and the toolbar
+# said "docker uses another Docker app (not Colima) · Use default" for the whole create. The first machine becomes docker's target by
+# itself at the end, so nothing offers Use for a machine that is not up yet; once it is ready, docker uses it and no banner shows.
+name: machines-create-first-docker-target
+scenario: empty
+live_only: needs fake colima at real speed (a first create with a download) and Docker Desktop's default context in the private home
+live_scenario: empty
+live_env: {FAKE_COLIMA_SPEED: real, FAKE_COLIMA_FIRST_CREATE: "15"}
+timeout: 60
+steps:
+  - press: sidebar-machines
+  - expect: machines-empty
+  - press: machines-empty-create
+  - expect: machines-row-default
+  - expect_never: {id: shell-docker-differs, seconds: 12}
+  - expect_never: {id: shell-docker-use, seconds: 1}
+  - expect_value: {id: toast, contains: "default is ready"}
+  - expect_absent: shell-docker-differs
+  - expect_value: {id: shell-machine-picker-docker, value: default}

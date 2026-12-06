@@ -120,8 +120,15 @@ public struct ShellFeature: Sendable {
         /// docker commands go to another place than the machine on show (T2, M10): the toolbar says so with a Use button.
         /// False while the target is unknown, or with no machine on show.
         public var pickerTargetDiffers: Bool {
-            guard let target = dockerTarget, target.contextName != nil, let picked = currentMachine?.name else { return false }
+            guard let target = dockerTarget, target.contextName != nil, let picked = currentMachine?.name, pickedCanServeDocker else { return false }
             return !target.uses(picked)
+        }
+
+        /// docker can be pointed at the machine on show only while it runs (Colima writes its context when it is up). During a create
+        /// or a start (the first machine becomes docker's target by itself at the end, D-037) nothing offers "Use" for it.
+        public var pickedCanServeDocker: Bool {
+            guard let machine = currentMachine, machine.status == .running else { return false }
+            return !operations.contains { !$0.state.isFinished && $0.machine == machine.name && ($0.kind == .create || $0.kind == .start) }
         }
 
         /// docker commands go to the machine on show: the picker carries the `>_` tag.
