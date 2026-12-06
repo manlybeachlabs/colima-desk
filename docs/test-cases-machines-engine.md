@@ -30,5 +30,7 @@ Case ids are `CASE-COLIMA-nn` (the lint pattern); `nn` is the number of the spec
 | CASE-COLIMA-16 | machines-engine-S16 | Usage probes the data disk | P0 | `CASE_COLIMA_16_usageProbesTheDataDisk` |
 | CASE-COLIMA-19 | machines-engine-S19 | A shell in the machine | P1 | `CASE_COLIMA_19_shellSession` |
 | CASE-COLIMA-20 | machines-engine-S20 | Start and restart do not save into the person's colima.yaml (`--save-config=false`) | P0 | `CASE_COLIMA_08_startProgress`, `CASE_COLIMA_10_restart` |
-| CASE-COLIMA-21 | machines-engine-S21 | The hint of a failed command names the machine's `--profile` | P0 | `CASE_COLIMA_21_failureHintNamesTheProfile` |
+| CASE-COLIMA-21 | machines-engine-S21 | The hint of a failed command names the machine's `--profile`; a failed create's hint names every flag | P0 | `CASE_COLIMA_21_failureHintNamesTheProfile`, `CASE_COLIMA_21_createHintNamesEveryFlag` |
 | CASE-COLIMA-22 | machines-engine-S22 | The error line of a failed command is not also a progress line | P1 | `CASE_COLIMA_22_failureLineIsNotProgress` |
+| CASE-COLIMA-23 | machines-engine-S23 | A Colima line is read into tidy words, its step (`context=`, download) and a fraction (percentage) | P0 | `CASE_COLIMA_23_progressLineStepAndWords`, `OperationTests.CASE_BKD_10_stepsFollowColimaLines` |
+| CASE-COLIMA-24 | machines-engine-S24 | A carriage return ends a line (a redrawing download bar); a bar redraw replaces its line in the operation | P0 | `CASE_COLIMA_24_carriageReturnEndsALine`, `OperationTests.CASE_BKD_10_downloadBarReplacesItsLine` |

@@ -11,6 +11,8 @@ steps:
   - set: {id: machines-sheet-name-field, value: work-2}
   - set: {id: machines-sheet-cpus-slider, value: 3}
   - expect_value: {id: machines-sheet-cpus-value, value: "3"}
+  # Advanced holds runtime, VM type, Kubernetes, Rosetta, mounts and the command (ux-r1-create-15)
+  - press: machines-sheet-advanced
   - press: machines-sheet-kubernetes
   - expect: machines-sheet-kubernetes-version
   - press: machines-sheet-kubernetes
@@ -22,13 +24,13 @@ steps:
   - press: machines-sheet-save
   - expect_absent: machines-sheet
   - expect: machines-row-work-2
-  # the toast says what cdesk says: Created (m3-rev-1-05)
-  - expect_value: {id: toast, contains: "Created work-2"}
+  # the create says when it is ready (§5 words; it activated, so docker commands now use it)
+  - expect_value: {id: toast, contains: "work-2 is ready"}
   # Edit round trip: the name is fixed, a change shows in the command, Save closes the sheet.
   - press: machines-row-work-2
   - press: machines-edit
   - expect: machines-sheet
-  - expect_value: {id: machines-sheet-summary, value: "No changes yet."}
+  - expect_value: {id: machines-sheet-summary, value: "No changes yet."}   # an edit opens with Advanced shown
   - set: {id: machines-sheet-cpus-slider, value: 2}
   - expect_value: {id: machines-sheet-summary, contains: "--cpus 2"}
   - press: machines-sheet-save

@@ -1,0 +1,31 @@
+# Create a machine and watch it (T4, T9, T10, ux-r1-create-01, -04, -10): the sheet turns into the steps at once, the download moves,
+# a placeholder row shows the create before Colima lists it, Cancel asks first and Stop and Delete removes the partly made machine.
+name: machines-create-progress
+scenario: busy-20
+live_only: needs fake colima at real speed with the first-create download bar
+live_scenario: busy-20
+live_env: {FAKE_COLIMA_SPEED: real, FAKE_COLIMA_FIRST_CREATE: "60"}
+timeout: 20
+steps:
+  - press: sidebar-machines
+  - expect: page-machines
+  - press: machines-new
+  - expect: machines-sheet
+  - expect_value: {id: machines-sheet-estimate, contains: "Usually takes under a minute"}
+  - set: {id: machines-sheet-name-field, value: work2}
+  - press: machines-sheet-save
+  - expect: machines-create-progress
+  - expect: machines-create-step-1
+  - expect: machines-create-elapsed
+  - expect_value: {id: machines-create-step-1, contains: "Downloading"}
+  - expect: machines-create-fraction
+  - expect: machines-row-work2
+  - press: machines-create-cancel
+  - expect: machines-create-cancel-dialog
+  - press: machines-create-cancel-dialog-cancel
+  - expect_absent: machines-create-cancel-dialog
+  - expect: machines-create-progress
+  - press: machines-create-cancel
+  - press: machines-create-cancel-dialog-confirm
+  - expect_absent: machines-sheet
+  - expect_absent: machines-row-work2

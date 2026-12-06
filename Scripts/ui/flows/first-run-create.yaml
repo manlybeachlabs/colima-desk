@@ -1,12 +1,18 @@
-# First run with no machine (settings-S18, a-rev-4-01): Create “default” steps first run aside and opens the Machines page with the New Machine sheet.
+# First run with no machine (D-037, ux-r1-create-06): Create Default Machine is one click, made in place with its steps; first run
+# stays (no trip to Machines); the machine step is then done.
 name: first-run-create
 scenario: empty
 live_isolated: "it creates a machine in the empty world"
-app_args: ["--fake-delay", "0", "--first-run", "show"]
+app_args: ["--first-run", "show"]
+live_env: {FAKE_COLIMA_SPEED: real, FAKE_COLIMA_FIRST_CREATE: "8"}
+timeout: 40
 steps:
   - expect: page-first-run
-  - expect: first-run-create
-  - press: first-run-create
-  - expect: page-machines
-  - expect: machines-sheet
-  - expect_absent: page-first-run
+  - expect_value: {id: first-run-lead, contains: "Unlike Docker Desktop and OrbStack"}
+  - expect: first-run-create-caption
+  - expect: first-run-customize
+  - press: first-run-create-default
+  - expect: first-run-progress
+  - expect_absent: machines-sheet
+  - expect: first-run-done-machine
+  - expect: page-first-run

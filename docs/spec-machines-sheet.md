@@ -6,11 +6,14 @@ The sheet creates a Colima machine or changes an existing one. It runs on the fa
 Feature: New and Edit Machine sheet
 
   @machines-sheet-S20
-  Scenario: A new machine starts with safe defaults
+  Scenario: A new machine starts with safe defaults; the first machine becomes docker's target
     When I open New Machine
     Then the name is empty and Create is dimmed
-    And the runtime is Docker, the VM type is vz, CPUs are 2, memory is 2 GB and disk is 100 GB
-    And Kubernetes is off, Rosetta is off and "Make this the active Docker context" is off
+    And the sheet shows the name, CPUs, memory and disk first, then "Use this machine for docker commands in Terminal", how long it takes, and a folded "Advanced"
+    And the runtime is Docker, the VM type is "Apple Virtualization (vz)", CPUs are 2, memory is 2 GB and disk is 100 GB
+    And Kubernetes is off and Rosetta is off
+    And with a machine already there the docker commands toggle is off, help "Off: Terminal keeps using <machine>.", and the time line says "Usually takes under a minute."
+    And with no machine yet the toggle is on, help "On for your first machine.", and the time line says "The first machine downloads about 300 MB and takes 1 to 5 minutes." (D-037)
 
   @machines-sheet-S21
   Scenario: A name has lower case letters, digits and dashes
@@ -98,9 +101,13 @@ Feature: New and Edit Machine sheet
     And with nothing changed it says "No changes yet." and Save is dimmed
 
   @machines-sheet-S34
-  Scenario: Create makes the machine
+  Scenario: Create shows the create as it happens
     When I fill in "work-2" and press Create
-    Then the machine is created through the client and the sheet closes with its name
+    Then within a second the sheet title is "Creating work-2" and the form becomes the steps: Download Linux image, Start the machine, Start Docker (and Start Kubernetes, Set up docker commands when they apply)
+    And the current step moves with Colima's lines, the download shows its percentage, the foot says "step 2 of 3 · 0:50" and "Colima: <latest line>"
+    And the Machines page runs the create, so Hide closes the sheet and the create goes on in its row ("work-2 · Creating…", then the step)
+    When the create ends
+    Then the sheet closes and the toast says "work-2 is ready" (first machine: "default is ready. docker commands now use it.")
 
   @machines-sheet-S35
   Scenario: Save applies the edit
@@ -108,10 +115,14 @@ Feature: New and Edit Machine sheet
     Then the changed configuration goes to the client and the sheet closes
 
   @machines-sheet-S36
-  Scenario: A failed save keeps the sheet open
-    Given the client fails
+  Scenario: A failed create says which step failed and offers Try Again
+    Given Colima fails at the machine step
     When I press Create
-    Then I see the error with its recovery words and my entries stay
+    Then the title is "Couldn't create work-2", the failed step is red, Colima's message shows, and what to do: download "Check your internet connection and try again.", machine "Check free disk space and try again.", other "Open the log for details."
+    And the foot has Copy Log, Close and Try Again
+    When Colima left a partly made machine and I press Try Again
+    Then I am asked "Delete the partly made work-2 and try again?" and Delete and Try Again deletes it, then creates again
+    And a failed edit keeps the sheet open with the error and my entries
 
   @machines-sheet-S37
   Scenario: Cancel closes without changes
@@ -153,8 +164,11 @@ Feature: New and Edit Machine sheet
     And a hint says the Mac has 35 GB free and the disk may run out of space
 
   @machines-sheet-S40
-  Scenario: Cancel does not interrupt a running Create or Save
+  Scenario: Cancel stops a create cleanly, after asking
     Given Create is running
-    Then Cancel and Escape are off and the sheet cannot be dismissed
-    And the client call is never cancelled (a cancelled `colima start` leaves a half-made machine)
+    When I press Cancel… (or Escape)
+    Then I am asked "Stop creating work-2?" with "The partly made machine is deleted." [Keep Creating] [Stop and Delete]
+    When I press Stop and Delete
+    Then the operation is cancelled, the partly made machine is deleted with its data, and the sheet closes
+    And while an edit saves, Cancel stays off (an edit cannot be stopped half-way)
 ```

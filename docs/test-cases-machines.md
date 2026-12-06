@@ -33,3 +33,12 @@ Folders: Sources/FeatureMachines/List Sources/FeatureMachines/Detail Tests/Featu
 | CASE-MCH-25 | A failed start shows colima's message and a next step, never the raw logfmt line (L-30) | P1 | `MachinesListTests.CASE_MCH_25_S13_failedStartShowsMessageNotLogfmt` |
 | CASE-MCH-60 | The sheet opened with a name (`new?name=default`) when there is no machine makes the machine docker's target (D-037) | P0 | `PrefilledSheetTests.CASE_MCH_60_firstMachineActivates` |
 | CASE-MCH-61 | The sheet opened with a name when a machine exists leaves docker's target alone | P1 | `PrefilledSheetTests.CASE_MCH_61_laterMachineAsksLater` |
+| CASE-MCH-30 | A create Colima does not list yet shows as a placeholder row "Creating…" | P0 | `CreateMachinesTests.CASE_MCH_30_placeholderRowForAnUnlistedCreate`, flow `machines-create-progress` |
+| CASE-MCH-31 | Progress lines do not read the list again; only a new operation or a changed state does (ux-r1-create-12) | P0 | `CreateMachinesTests.CASE_MCH_31_progressLinesDoNotReloadTheList` |
+| CASE-MCH-32 | The create runs in the page: Hide never stops it; the end says "<name> is ready" | P0 | `CreateMachinesTests.CASE_MCH_32_createOutlivesTheSheet` |
+| CASE-MCH-33 | The first machine is created with docker commands on (D-037) | P0 | `CreateMachinesTests.CASE_MCH_33_firstMachineActivates` |
+| CASE-MCH-34 | Stop and Delete cancels the operation, then deletes the partly made machine | P0 | `CreateMachinesTests.CASE_MCH_34_stopCreatingCancelsThenDeletes`, flow `machines-create-progress` |
+| CASE-MCH-35 | A failed create goes to the sheet with the leftover fact; Try Again deletes first | P0 | `CreateMachinesTests.CASE_MCH_35_failureAndTryAgain`, flow `machines-create-fails` |
+| CASE-MCH-36 | A later machine asks before docker commands move: "work is running. docker commands in Terminal still go to default." [Use work] [Keep default] | P0 | `CreateMachinesTests.CASE_MCH_36_laterMachineAsksBeforeDockerMoves`, flow `machines-use-for-docker` |
+| CASE-MCH-37 | The empty page explains Colima against Docker Desktop and OrbStack; Create Default Machine is one click with the recommended settings | P0 | `CreateMachinesTests.CASE_MCH_37_emptyPageCreatesTheDefaultMachine`, flow `machines-create-default` |
+| CASE-MCH-38 | The row selection stays on the page; Show Containers changes the machine other pages show | P1 | `CreateMachinesTests.CASE_MCH_38_selectionStaysOnThePage` |
