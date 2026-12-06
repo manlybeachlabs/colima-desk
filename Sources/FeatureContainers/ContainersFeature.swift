@@ -29,6 +29,8 @@ public struct ContainersFeature: Sendable {
         public var deleteTarget: ContainersDeleteTarget?
         public var detail: DetailFeature.State?
         public var toast: String?
+        /// The New Container sheet (`newContainerTapped`).
+        @Presents public var newContainer: NewContainerFeature.State?
 
         public init(containers: [Container] = [], hasLoaded: Bool = false) {
             self.containers = containers
@@ -85,6 +87,9 @@ public struct ContainersFeature: Sendable {
         /// With no machine chosen the page asks Colima why: nil when the machine list answered, else the reason.
         case machinesChecked(DeskError?)
         case machineStatusChecked(MachineStatus?)
+        /// Opens New Container on the picked machine, with an image from an image row's Run… (route `new?image=<ref>`).
+        case newContainerTapped(image: String?)
+        case newContainer(PresentationAction<NewContainerFeature.Action>)
     }
 
     @Dependency(\.containersClient) var containersClient
@@ -374,9 +379,22 @@ public struct ContainersFeature: Sendable {
 
             case .detail:
                 return .none
+
+            case let .newContainerTapped(image):
+                guard let machine = state.machine else { return .none }
+                state.newContainer = NewContainerFeature.State(machine: machine, image: image)
+                return .none
+
+            case .newContainer(.presented(.delegate(.finished))):
+                state.newContainer = nil
+                return load(&state)
+
+            case .newContainer:
+                return .none
             }
         }
         .ifLet(\.detail, action: \.detail) { DetailFeature() }
+        .ifLet(\.$newContainer, action: \.newContainer) { NewContainerFeature() }
     }
 
     // MARK: Helpers

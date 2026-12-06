@@ -6,7 +6,7 @@ Test names start with the case id (`CASE_ROOT_<nn>_`). The root composes the she
 
 | Id | Spec | Title | Priority | Test name |
 |---|---|---|---|---|
-| CASE-ROOT-01 | settings-S18 | First run: Create opens the Machines page with the new-machine sheet | P0 | `CASE_ROOT_01_firstRunCreateOpensSheet` |
+| CASE-ROOT-01 | settings-S18 | First run's Customize… opens the Machines page with the sheet named default (route `new?name=default`, D-037); the first machine is made docker's target | P0 | `CASE_ROOT_01_firstRunCreateOpensSheet` |
 | CASE-ROOT-02 | shell-S20 | The menu bar's Settings…, the sidebar row and Command comma open the Settings window (D-033), also while first run shows; the main window keeps its page | P0 | `CASE_ROOT_02_settingsRequestDuringFirstRun` |
 | CASE-ROOT-03 | menubar-S17 | Quit with a machine running asks in the main window | P0 | `CASE_ROOT_03_quitAsksInTheWindow` |
 | CASE-ROOT-04 | menubar-S17 | Quit with the box ticked stops the machines first | P0 | `CASE_ROOT_04_quitStopsMachinesFirst` |
@@ -22,3 +22,4 @@ Test names start with the case id (`CASE_ROOT_<nn>_`). The root composes the she
 | CASE-ROOT-10 | containers-list-S25 | Every keyed command has its key on its page (no two share a chord) | P1 | `CASE_ROOT_10_everyKeyedCommandHasItsKeyOnItsPage` |
 | CASE-ROOT-11 | containers-list-S25 | The shell's chords are unique; Toggle Sidebar stays on Option-Command-S | P2 | `CASE_ROOT_11_shellChordsAreUnique` |
 | CASE-ROOT-31 | root | Every menu item of Images, Volumes and Networks reaches its page; Volumes has Refresh (m3-rev-3-13, 09) | P1 | `RootFeatureTests.CASE_ROOT_31_everyResourceMenuItemDispatchesToItsPage` |
+| CASE-ROOT-40 | root | Containers routes `new` and `new?image=<ref>` open New Container on the picked machine with the decoded image (machine-ux A0) | P1 | `RootFeatureTests.CASE_ROOT_40_newContainerRoutes` |

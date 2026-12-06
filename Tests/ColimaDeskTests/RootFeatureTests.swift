@@ -33,7 +33,8 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
 
 @MainActor
 @Suite struct RootFeatureTests {
-    /// a-rev-4-01: first run's Create sends a navigation request; the root listens from launch, so the Machines page opens with its sheet.
+    /// a-rev-4-01: first run's requests reach the root, which listens from launch. First run's Customize… opens the Machines page with the sheet
+    /// named default (D-037). (A1 sends this request from `FirstRunFeature.customizeTapped`; the test sends the same request through the navigator.)
     @Test func CASE_ROOT_01_firstRunCreateOpensSheet() async {
         // m3-rev-4-11: the root's own `.onAppear` starts the listeners (not the test), so the guard fails if the root stops doing it.
         let store = makeStore(RootFeature.State(firstRunMode: .show)) {
@@ -44,13 +45,32 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
         #expect(store.state.showsFirstRun)
         let listening = await store.send(.onAppear)
         try? await Task.sleep(for: .milliseconds(200))
-        await store.send(.firstRun(.createDefaultMachine))
+        store.dependencies.navigator.open(NavigationRequest(page: .machines, selection: "new?name=default"))
         await store.receive(\.shell.navigated, timeout: .seconds(5))
-        await store.receive(\.machines.newMachineTapped, timeout: .seconds(5))
+        await store.receive(\.machines.newMachinePrefilled, timeout: .seconds(5))
         #expect(!store.state.showsFirstRun)
         #expect(store.state.shell.selection == .machines)
-        #expect(store.state.machines.sheet != nil)
+        #expect(store.state.machines.sheet?.config.name == "default")
+        #expect(store.state.machines.sheet?.config.activate == true)      // no machine yet: the first one becomes docker's target
         await listening.cancel()
+    }
+
+    /// machine-ux A0: the Containers routes "new" and "new?image=<ref>" open New Container on the picked machine; the query is decoded.
+    @Test func CASE_ROOT_40_newContainerRoutes() async {
+        var state = RootFeature.State()
+        withDependencies { $0.defaultInMemoryStorage = InMemoryStorage() } operation: { state.containers.$machine.withLock { $0 = "default" } }
+        let store = makeStore(state)
+        await store.send(.shell(.navigated(NavigationRequest(page: .containers, selection: "new?image=ghcr.io%2Facme%2Fweb%3A1.2"))))
+        await store.receive(\.containers.newContainerTapped)
+        #expect(store.state.containers.newContainer?.image == "ghcr.io/acme/web:1.2")
+        #expect(store.state.containers.newContainer?.machine == "default")
+        await store.send(.containers(.newContainer(.dismiss)))
+        await store.send(.shell(.navigated(NavigationRequest(page: .containers, selection: "new"))))
+        await store.receive(\.containers.newContainerTapped)
+        #expect(store.state.containers.newContainer?.image == "")
+        #expect(RootFeature.query("new?name=work", path: "new", key: "name") == "work")
+        #expect(RootFeature.query("new", path: "new", key: "name") == nil)
+        #expect(RootFeature.query("edit/work", path: "new", key: "name") == nil)
     }
 
     /// a-rev-4-01: the menu bar's Settings… while first run shows. D-033: Settings is its own window, the main window keeps its page.

@@ -310,7 +310,7 @@ struct ShellFeatureTests {
     }
 
     /// A0 (machine-ux): the baseline producer of the shared engine state follows the machines, the picked machine and the operations.
-    @Test func engineStateFollowsMachines() async {
+    @Test func CASE_SHELL_40_engineStateFollowsMachines() async {
         let store = makeStore(state([], selected: nil, load: .loading)) { $0.containersClient.list = { _ in [] } }
         #expect(store.state.engineState == .unknown)
         let off = Machine(name: "default", status: .stopped)

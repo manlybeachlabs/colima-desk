@@ -228,6 +228,14 @@ struct RootFeature {
         return .run { _ in if now { await liveViewer.begin() } else { await liveViewer.end() } }
     }
 
+    /// The value of `key` in a selection of the form `<path>?<key>=<value>` (percent-decoded), else nil.
+    static func query(_ selection: String?, path: String, key: String) -> String? {
+        guard let selection, selection.hasPrefix(path + "?") else { return nil }
+        let items = URLComponents(string: "x:" + selection)?.queryItems ?? []
+        guard let value = items.first(where: { $0.name == key })?.value, !value.isEmpty else { return nil }
+        return value
+    }
+
     /// The page part of a request is the shell's; the root hands the selection part to the page.
     private func navigated(_ request: NavigationRequest, _ state: inout State) -> Effect<Action> {
         // Any request from another page (the menu bar's Settings…, first run's Create) steps the first-run screen aside for this session.
@@ -237,6 +245,10 @@ struct RootFeature {
             if request.selection == FirstRunFeature.newMachineSelection {
                 // First run asked for the new-machine sheet: it lives on the Machines page.
                 return .send(.machines(.newMachineTapped))
+            }
+            // "new?name=<n>": the sheet with a name (Customize… of first run and of the engine-off pages).
+            if let name = Self.query(request.selection, path: "new", key: "name") {
+                return .send(.machines(.newMachinePrefilled(name: name)))
             }
             // The selection forms of the Machines page: "new" (first run), "edit/<machine>" with an optional "?kubernetes=on" (the Kubernetes
             // page's Enable), or a machine name.
@@ -250,6 +262,11 @@ struct RootFeature {
             if let name = request.selection { return .send(.machines(.select(name))) }
             return .none
         case .containers:
+            // "new" and "new?image=<ref>": New Container (the + button, an image row's Run…).
+            if request.selection == "new" { return .send(.containers(.newContainerTapped(image: nil))) }
+            if let image = Self.query(request.selection, path: "new", key: "image") {
+                return .send(.containers(.newContainerTapped(image: image)))
+            }
             if let id = request.selection { return .send(.containers(.selected(.container(id)))) }
             return .none
         default:
