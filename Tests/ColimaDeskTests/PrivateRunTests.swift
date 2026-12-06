@@ -30,3 +30,19 @@ import Testing
         #expect(window.frameAutosaveName.isEmpty)
     }
 }
+
+/// The build handed to a person starts on the person's own Colima; every test or dev build starts on the fake world unless told.
+@Suite struct LaunchDefaultBackendTests {
+    @Test func CASE_ROOT_33_releaseBuildDefaultsToLiveEveryOtherBuildToFake() {
+        #expect(LaunchOptions.parse([], bundleIdentifier: "cx.castle.colima-desk.app").backend == .live)
+        #expect(LaunchOptions.parse([], bundleIdentifier: "cx.castle.colima-desk.test").backend == .fake)
+        #expect(LaunchOptions.parse([], bundleIdentifier: nil).backend == .fake)
+        // macOS adds its own arguments when Finder opens the app: they change nothing.
+        #expect(LaunchOptions.parse(["-NSDocumentRevisionsDebugMode", "YES"], bundleIdentifier: "cx.castle.colima-desk.app").backend == .live)
+        // An explicit --backend wins over the default in both builds.
+        #expect(LaunchOptions.parse(["--backend", "fake"], bundleIdentifier: "cx.castle.colima-desk.app").backend == .fake)
+        #expect(LaunchOptions.parse(["--backend", "live"], bundleIdentifier: "cx.castle.colima-desk.test").backend == .live)
+        // The release build on live follows the saved first-run state (shows it until done).
+        #expect(LaunchOptions.parse([], bundleIdentifier: "cx.castle.colima-desk.app").firstRunMode == .auto)
+    }
+}

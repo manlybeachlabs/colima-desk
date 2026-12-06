@@ -17,6 +17,7 @@ Test names start with the case id (`CASE_ROOT_<nn>_`). The root composes the she
 | CASE-ROOT-09 | containers-list-S23 | The Logs, Files and Stats menu items are on only while their tab shows (Containers 12) | P2 | `CASE_ROOT_09_containersTabItemsFollowTheTab` |
 | CASE-ROOT-20 | m3-rev-4-01 | A fake or private run (DESK_NO_DEFAULT_COLIMA, COLIMA_HOME under /tmp/dk-, DESK_SETTINGS_SUITE) does not save window restoration to the account | P0 | `CASE_ROOT_20_privateRunsKeepWindowsOffTheAccount` |
 | CASE-ROOT-32 | m5-leak | A private run clears every window's autosave name, so no `NSWindow Frame` key is saved (the status item's `NSStatusItem` key goes to the run app's own test id, D-036) | P0 | `CASE_ROOT_32_privateRunDropsWindowAndStatusItemAutosave` |
+| CASE-ROOT-33 | root | Started with no `--backend`, the release build (`cx.castle.colima-desk.app`) uses the live backend on the person's Colima; every other bundle id uses the fake world; `--backend` always wins | P0 | `LaunchDefaultBackendTests.CASE_ROOT_33_releaseBuildDefaultsToLiveEveryOtherBuildToFake` |
 | CASE-ROOT-21 | menubar-S17 | A stop that fails keeps the question open with the sentence; Quit Anyway ends the app | P0 | `CASE_ROOT_21_quitStaysWhenAStopFails` |
 | CASE-ROOT-10 | containers-list-S25 | Every keyed command has its key on its page (no two share a chord) | P1 | `CASE_ROOT_10_everyKeyedCommandHasItsKeyOnItsPage` |
 | CASE-ROOT-11 | containers-list-S25 | The shell's chords are unique; Toggle Sidebar stays on Option-Command-S | P2 | `CASE_ROOT_11_shellChordsAreUnique` |

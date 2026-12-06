@@ -1,8 +1,9 @@
 // The app root: launch options, the choice of fake or live clients, and the composition of every feature.
-// After phase 0 only the coordinator edits this file (the merge switches it from fake to live).
+// After phase 0 only the coordinator edits this file.
 //
 //   ColimaDesk --backend fake --scenario busy-20     (development: the in-memory fake world)
 //   ColimaDesk --backend live                        (the backend on the real or fake `colima`)
+//   ColimaDesk                                       (no --backend: live for the release id cx.castle.colima-desk.app, fake for any other id)
 //   ColimaDesk ... --first-run show|skip|auto            (auto: until the saved settings say first run is done; the fake backend skips by default)
 //   ColimaDesk ... --docker-context default              (development: the fake world starts with that Docker context current)
 //   ColimaDesk ... --menu-bar-panel                      (development: the window shows the drawn copy of the menu bar menu, for the smoke flow)
@@ -49,9 +50,21 @@ struct LaunchOptions: Equatable, Sendable {
     /// The first-run rule in force.
     var firstRunMode: FirstRunMode { firstRun ?? (backend == .fake ? .skip : .auto) }
 
+    /// The bundle id of the build handed to a person (D-036). Only that build talks to the person's own Colima when started with no
+    /// `--backend` (from Finder, the Dock, Login Items); every other build (the test id `cx.castle.colima-desk.test`, `swift run`)
+    /// starts on the in-memory fake world, so a test or dev launch that forgets `--backend` never reaches a real Colima.
+    static let releaseBundleIdentifier = "cx.castle.colima-desk.app"
+
+    /// The backend when no `--backend` is given: live for the release build, fake for every other bundle id.
+    static func defaultBackend(bundleIdentifier: String?) -> BackendKind {
+        bundleIdentifier == releaseBundleIdentifier ? .live : .fake
+    }
+
     /// Reads `--backend fake|live`, `--scenario <name>` and `--fake-delay <ms>`; unknown arguments (the ones macOS adds) are ignored.
-    static func parse(_ arguments: [String]) -> LaunchOptions {
+    /// Without `--backend`, the default follows the bundle id (`defaultBackend`).
+    static func parse(_ arguments: [String], bundleIdentifier: String? = Bundle.main.bundleIdentifier) -> LaunchOptions {
         var options = LaunchOptions()
+        options.backend = defaultBackend(bundleIdentifier: bundleIdentifier)
         var index = arguments.startIndex
         while index < arguments.endIndex {
             let argument = arguments[index]
