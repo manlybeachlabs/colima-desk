@@ -19,23 +19,17 @@ public struct ImagesView: View {
         Group {
             if EngineUnavailable.showsEngineOff(store.engine, hasAnswer: store.hasAnswer) {
                 // The one engine-off state (T12), whatever the list did last; nothing while the shell does not know yet.
-                VStack(alignment: .leading, spacing: 0) {
-                    PageTitleRow("Images")
-                    EngineOffPage(engine: store.engine, noun: "images", idPrefix: "images") { store.send(.engineOff($0)) }
-                }
+                EngineOffPage(engine: store.engine, noun: "images", idPrefix: "images") { store.send(.engineOff($0)) }
+                    .pageToolbar("Images", subtitle: nil, resource: "images")
             } else if let wait = store.dockerWait, !store.hasAnswer {
                 // T12: Colima runs and Docker does not answer yet: the starting state stays (never blank, never Loading).
-                VStack(alignment: .leading, spacing: 0) {
-                    PageTitleRow("Images")
-                    DockerWaitPage(wait: wait, noun: "images", idPrefix: "images")
-                }
+                DockerWaitPage(wait: wait, noun: "images", idPrefix: "images")
+                    .pageToolbar("Images", subtitle: nil, resource: "images")
             } else if listing {
                 listAndDetail
             } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    PageTitleRow("Images", subtitle: store.subtitle) { toolbar }
-                    content
-                }
+                content
+                    .pageToolbar("Images", subtitle: store.subtitle, resource: "images", listButtons: { toolbar }, new: { pullButton })
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -64,31 +58,53 @@ public struct ImagesView: View {
 
     private var listing: Bool { store.phase == .loaded && !store.images.isEmpty }
 
-    /// Refresh, Prune and Pull as icons in the list column's title row (the column is 352 wide).
+    /// Refresh, Prune and Import as icon buttons over the list column, in the window's toolbar row.
     private var toolbar: some View {
-        HStack(spacing: CastleSpace.s) {
+        HStack(spacing: 0) {
             Button { store.send(.refreshTapped) } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(.castle(.secondary, size: .controlIcon))
+                .buttonStyle(ToolbarIconButtonStyle())
                 .accessibilityLabel("Refresh").accessibilityIdentifier("images-refresh")
                 .help("Refresh (⌘R)")
             Button { store.send(.pruneTapped) } label: { Image(systemName: "trash.slash") }
-                .buttonStyle(.castle(.secondary, size: .controlIcon))
+                .buttonStyle(ToolbarIconButtonStyle())
                 .disabled(store.phase != .loaded || store.isWorking || store.state.prunable(all: true).isEmpty)
                 .help(store.phase == .loaded && store.state.prunable(all: true).isEmpty ? "No image is unused" : "Prune Unused… (⇧⌘K)")
                 .accessibilityLabel("Prune Unused…")
                 .accessibilityIdentifier("images-prune")
             Button { store.send(.importTapped) } label: { Image(systemName: "square.and.arrow.down") }
-                .buttonStyle(.castle(.secondary, size: .controlIcon))
+                .buttonStyle(ToolbarIconButtonStyle())
                 .disabled(store.phase != .loaded)
                 .help("Import Image… (⇧⌘I): load an archive made by docker save")
                 .accessibilityLabel("Import")
                 .accessibilityIdentifier("images-import")
-            Button { store.send(.pullTapped) } label: { Image(systemName: "arrow.down.circle") }
-                .buttonStyle(.castle(.primary, size: .controlIcon))
-                .disabled(store.phase != .loaded)
-                .help("Pull Image (⌘N)")
-                .accessibilityLabel("Pull Image")
-                .accessibilityIdentifier("images-pull")
+        }
+    }
+
+    /// Pull Image at the New button's place (the start of the detail column).
+    private var pullButton: some View {
+        Button { store.send(.pullTapped) } label: { Image(systemName: "plus") }
+            .buttonStyle(ToolbarIconButtonStyle())
+            .disabled(store.phase != .loaded)
+            .help("Pull Image (⌘N)")
+            .accessibilityLabel("Pull Image")
+            .accessibilityIdentifier("images-pull")
+    }
+
+    /// The selected image's actions at the toolbar's trailing end: Run… (▷).
+    @ViewBuilder private var actions: some View {
+        if let reference = store.selectedRow?.reference {
+            Button { store.send(.runTapped(reference)) } label: { Image(systemName: "play") }
+                .buttonStyle(ToolbarIconButtonStyle())
+                .help("Run… a new container from \(reference)")
+                .accessibilityLabel("Run…")
+                .accessibilityIdentifier("images-run")
+        }
+    }
+
+    private var detailTabs: ToolbarTabs {
+        let tabs = ImagesFeature.DetailTab.allCases
+        return ToolbarTabs(tabs.map { .init($0.title, id: "images-tab-\($0.id)") }, selection: tabs.firstIndex(of: store.detailTab) ?? 0, id: "images-tabs") {
+            store.send(.detailTabSelected(tabs[$0]))
         }
     }
 
@@ -127,7 +143,9 @@ public struct ImagesView: View {
     private var listAndDetail: some View {
         let inUse = store.rows.filter { $0.image.containers > 0 }
         let unused = store.rows.filter { $0.image.containers == 0 }
-        return ListDetailPage("Images", subtitle: store.subtitle, resource: "images", hasDetail: store.selectedRow != nil, controls: { toolbar }, toolbar: { searchRow }, list: {
+        return ListDetailPage("Images", subtitle: store.subtitle, resource: "images", hasDetail: store.selectedRow != nil, tabs: detailTabs,
+                              controls: { toolbar }, new: { pullButton }, actions: { actions }, onClearSelection: { store.send(.escapePressed) },
+                              toolbar: { searchRow }, list: {
             if store.rows.isEmpty {
                 noMatches
             } else {
@@ -143,11 +161,12 @@ public struct ImagesView: View {
                         }
                     }
                     .padding(.horizontal, CastleSpace.s).padding(.bottom, CastleSpace.xl)
+                    .clearsSelectionBelowRows()
                 }
                 .accessibilityElement(children: .contain).accessibilityIdentifier("images-list")
             }
         }, detail: {
-            if let row = store.selectedRow { details(row).padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.l) }
+            if let row = store.selectedRow { details(row) }
         })
     }
 
@@ -228,45 +247,27 @@ public struct ImagesView: View {
         }
     }
 
-    private func details(_ row: ImageRow) -> some View {
-        let image = row.image
-        return CastleScroll {
-            VStack(alignment: .leading, spacing: CastleSpace.xs) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(row.displayName).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
-                    Spacer(minLength: CastleSpace.s)
-                    Button { store.send(.escapePressed) } label: { Image(systemName: "xmark").font(.castle(.body)) }
-                        .buttonStyle(.castle(.plain, size: .icon)).accessibilityLabel("Close details").accessibilityIdentifier("images-detail-close")
-                }
-                if let reference = row.reference {
-                    Button { store.send(.runTapped(reference)) } label: { IconLabel("Run…", symbol: "play") }
-                        .buttonStyle(.castle(.secondary, size: .small)).help("New container from \(reference)")
-                        .accessibilityIdentifier("images-run")
-                        .padding(.bottom, CastleSpace.xs)
-                }
-                // OrbStack's image detail: Info, Terminal and Files.
-                CastleTabBar(ImagesFeature.DetailTab.allCases.map { .init($0.title, symbol: $0.symbol, id: "images-tab-\($0.id)") }, selection: store.detailTab.rawValue) {
-                    store.send(.detailTabSelected(ImagesFeature.DetailTab(rawValue: $0) ?? .info))
-                }
-                .accessibilityIdentifier("images-tabs")
-                .padding(.bottom, CastleSpace.xs)
-                switch store.detailTab {
-                case .terminal: terminal(row)
-                case .files: files
-                case .info: info(row)
-                }
+    /// The selected image under the toolbar row: the chosen tab (the tabs and Run… are in the toolbar; no title row, no close button:
+    /// Esc or a click on the list's empty space clears the selection). Files fills the column; Info and Terminal keep the page margins.
+    @ViewBuilder private func details(_ row: ImageRow) -> some View {
+        Group {
+            switch store.detailTab {
+            case .files: files
+            case .terminal: CastleScroll { terminal(row).padding(.horizontal, CastleSpace.pageMargin).padding(.vertical, CastleSpace.m) }
+            case .info: CastleScroll { info(row).padding(.horizontal, CastleSpace.pageMargin).padding(.vertical, CastleSpace.m) }
             }
-            .padding(.bottom, CastleSpace.xl)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .contain).accessibilityIdentifier("images-details")
     }
 
     /// The Files tab: the shared Files browser on a container of the image that is created and never started.
     @ViewBuilder private var files: some View {
         if let child = store.scope(state: \.files, action: \.files) {
-            FilesView(store: child, idPrefix: "images-files").frame(minHeight: 360)
+            FilesView(store: child, idPrefix: "images-files")
         } else {
-            Text(ProgressWord.loading("files")).font(.castle(.body)).foregroundStyle(p.text2).accessibilityIdentifier("images-files-opening")
+            Text(ProgressWord.loading("files")).font(.castle(.body)).foregroundStyle(p.text2).padding(CastleSpace.pageMargin)
+                .accessibilityIdentifier("images-files-opening")
         }
     }
 
@@ -294,6 +295,12 @@ public struct ImagesView: View {
     @ViewBuilder private func info(_ row: ImageRow) -> some View {
         let image = row.image
         VStack(alignment: .leading, spacing: CastleSpace.xs) {
+                // The whole name first (the toolbar has no title): a long name wraps here instead of being cut.
+                HStack(alignment: .firstTextBaseline, spacing: CastleSpace.m) {
+                    Text("Name").font(.castle(.caption)).foregroundStyle(p.text2).frame(width: 90, alignment: .leading)
+                    Text(row.displayName).font(.castle(.body, .semibold)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        .accessibilityIdentifier("images-info-name")
+                }
                 detail("Image ID", image.id)
                 detail("Tags", image.tags.isEmpty ? "None" : image.tags.joined(separator: ", "))
                 if !image.architecture.isEmpty { detail("Architecture", image.architecture) }
