@@ -117,6 +117,9 @@ Feature: Where docker commands go and a create (machine-ux A2)
 
   Scenario: menubar-S22 The header says what Colima is doing
     Then the menu starts with "Colima running", "Colima stopped" or "Colima not installed"
+
+  Scenario: menubar-S23 Help submenu (parity B1, OrbStack's Help ▸)
+    Then after Open Colima Desk a "Help" submenu (id `menubar-help`) lists the app's Help menu items (shell-S46), and each does what it does there
 ```
 Ids: `menubar-header`, `menubar-creating`, `menubar-create-default`, `menubar-context`, `menubar-context-<machine>` (`menubar-context-other`),
 `menubar-docker-<machine>` (the drawn menu's `>_`).

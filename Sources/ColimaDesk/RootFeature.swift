@@ -227,6 +227,10 @@ struct RootFeature {
                 if state.menuBar.quitQuestion { state.openWindowRequests += 1 }
                 return .none
 
+            case let .menuBar(.delegate(.help(id))):
+                guard let item = HelpCommands.item(forCommand: id) else { return .none }
+                return .send(.shell(.helpTapped(item)))
+
             case .menuBar(.delegate(.openWindow)):
                 state.openWindowRequests += 1
                 return .none
@@ -255,6 +259,9 @@ struct RootFeature {
     static func syncItemWindow(_ state: inout State) {
         let available = ItemWindows.ref(state) != nil
         if state.shell.canOpenInNewWindow != available { state.shell.canOpenInNewWindow = available }
+        // The status menu's Help submenu lists the Help menu's items (parity B1).
+        let help = HelpItem.shown(project: state.shell.helpProject).map { MenuBarHelpItem(id: $0.commandID, title: $0.title) }
+        if state.menuBar.helpItems != help { state.menuBar.helpItems = help }
     }
 
     /// Tells the live backend when the window starts or stops being seen.

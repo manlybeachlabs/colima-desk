@@ -342,4 +342,17 @@ extension RootFeatureTests {
         // ⌘I is free on every page (no page command takes it).
         #expect(!RootCommands.all.contains { RootCommands.chord($0) == "command+i" })
     }
+
+    /// Parity B1: the status menu's Help submenu lists the Help menu's items and runs them as the Help menu does.
+    @Test func CASE_ROOT_46_statusMenuHelp() async {
+        let opened = LockIsolated<[URL]>([])
+        let store = makeStore { $0.hostClient.openURL = { url in opened.withValue { $0.append(url) } } }
+        await store.send(.settingsWindowKeyChanged(false))
+        #expect(store.state.menuBar.helpItems.map(\.title) == ["Colima Documentation", "Show Logs", "Copy Diagnostics"])
+        await store.send(.menuBar(.helpTapped(HelpItem.colimaDocs.commandID)))
+        await store.receive(\.menuBar.delegate)
+        await store.receive(\.shell.helpTapped)
+        await store.finish()
+        #expect(opened.value.map(\.absoluteString) == ["https://github.com/abiosoft/colima"])
+    }
 }

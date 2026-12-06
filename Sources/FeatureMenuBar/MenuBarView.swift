@@ -65,6 +65,13 @@ public struct MenuBarContent: View {
         }
         Divider()
         Button("Open Colima Desk") { store.send(.openTapped) }.keyboardShortcut("o").accessibilityIdentifier("menubar-open")
+        if !store.helpItems.isEmpty {
+            // OrbStack's status menu Help ▸ (parity B1): the app's Help menu items.
+            Menu("Help") {
+                ForEach(store.helpItems) { item in Button(item.title) { store.send(.helpTapped(item.id)) } }
+            }
+            .accessibilityIdentifier("menubar-help")
+        }
         Button("Settings…") { store.send(.settingsTapped) }.keyboardShortcut(",").accessibilityIdentifier("menubar-settings")
         Divider()
         Button("Quit Colima Desk") { store.send(.quitTapped) }.keyboardShortcut("q").accessibilityIdentifier("menubar-quit")
