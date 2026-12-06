@@ -6,7 +6,7 @@ name: machines-create-default-steps
 scenario: empty
 live_only: needs fake colima at real speed with the first-create download file
 live_scenario: empty
-live_env: {FAKE_COLIMA_SPEED: real, FAKE_COLIMA_FIRST_CREATE: "20", FAKE_COLIMA_UNPACK: "8"}
+live_env: {FAKE_COLIMA_SPEED: real, FAKE_COLIMA_FIRST_CREATE: "10", FAKE_COLIMA_UNPACK: "8", FAKE_COLIMA_LIST_DELAY: "3"}
 timeout: 30
 steps:
   - press: sidebar-machines
@@ -33,5 +33,9 @@ steps:
   - expect_value: {id: toast, contains: "default is ready"}
   - expect_absent: machines-creating
   - expect: machines-info
+  # Running at once though each colima list takes 3 s (item 12): State Running, Stop and Restart, never Start
+  - expect_value: {id: machines-info-state, contains: "Running"}
+  - expect: machines-stop
+  - expect_absent: machines-start
   - expect_value: {id: machines-row-default, contains: "Running"}
   - expect_absent: machines-detail-progress
