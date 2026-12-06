@@ -226,3 +226,34 @@ extension ContainersListTests {
         }
     }
 }
+
+extension ContainersListTests {
+    @MainActor @Suite struct NoFlashTests {
+        /// M01: a load from nothing shows Loading only after 300 ms; a quick answer never shows it; the engine-off kind follows the shell.
+        @Test
+        func CASE_CTRLIST_59_loadingOnlyAfter300ms() async {
+            let clock = TestClock()
+            let gate = LockIsolated<CheckedContinuation<Void, Never>?>(nil)
+            var client = ContainersClient.quiet
+            client.list = { _ in await withCheckedContinuation { c in gate.setValue(c) }; return ContainersSamples.busy }
+            let store = makeListStore(containers: client, clock: clock)
+            await store.send(.onAppear)
+            #expect(!store.state.loadingVisible)
+            await clock.advance(by: .milliseconds(299))
+            #expect(!store.state.loadingVisible)
+            await clock.advance(by: .milliseconds(1))
+            await store.receive(\.loadingDelayElapsed)
+            #expect(store.state.loadingVisible)
+            gate.value?.resume()
+            await store.receive(\.listLoaded)
+            #expect(!store.state.loadingVisible)
+
+            store.state.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+            #expect(store.state.engineOffKind == .stopped(machine: "default", otherRunning: nil))
+            store.state.$engine.withLock { $0 = .stopped(machine: "work", otherRunning: nil) }
+            #expect(store.state.engineOffKind == nil)
+            store.state.$engine.withLock { $0 = .unknown }
+
+        }
+    }
+}

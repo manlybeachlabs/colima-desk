@@ -172,9 +172,10 @@ public struct OutlineRow: View {
     public var body: some View {
         HStack(spacing: 0) {
             disclosureGutter
+            // Outside the button, so the row element's x is the icon's x (the smoke measures the 13 pt indent on it).
+            Color.clear.frame(width: OutlineRowMetrics.iconLeading(level: level) - OutlineRowMetrics.disclosureCentre - OutlineRowMetrics.disclosureWidth / 2)
             Button(action: onSelect) {
                 HStack(spacing: 0) {
-                    Color.clear.frame(width: OutlineRowMetrics.iconLeading(level: level) - OutlineRowMetrics.disclosureCentre - OutlineRowMetrics.disclosureWidth / 2)
                     iconView
                     Color.clear.frame(width: OutlineRowMetrics.iconGap + (OutlineRowMetrics.itemIcon - icon.size))
                     VStack(alignment: .leading, spacing: 1) {
@@ -184,20 +185,6 @@ public struct OutlineRow: View {
                         }
                     }
                     Spacer(minLength: 4)
-                    if busy {
-                        Group {
-                            // ProgressView does not draw in an offscreen render.
-                            if isStatic { Image(systemName: "ellipsis").font(.system(size: OutlineRowMetrics.subtitleSize, weight: .semibold)).foregroundStyle(p.text2) }
-                            else { ProgressView().controlSize(.small) }
-                        }
-                        .padding(.trailing, 6)
-                        .accessibilityLabel("Busy")
-                    }
-                    if let trailing {
-                        Text(trailing).font(.system(size: OutlineRowMetrics.subtitleSize)).monospacedDigit().foregroundStyle(p.text2)
-                            .padding(.trailing, 6)
-                            .accessibilityIdentifier(trailingID ?? "\(id)-count")
-                    }
                 }
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
@@ -209,10 +196,26 @@ public struct OutlineRow: View {
             .accessibilityValue(trailing ?? "")
             .accessibilityAddTraits(selected ? [.isSelected, .isButton] : [.isButton])
             .accessibilityIdentifier(id)
+            if busy {
+                Group {
+                    // ProgressView does not draw in an offscreen render.
+                    if isStatic { Image(systemName: "ellipsis").font(.system(size: OutlineRowMetrics.subtitleSize, weight: .semibold)).foregroundStyle(p.text2) }
+                    else { ProgressView().controlSize(.small) }
+                }
+                .padding(.trailing, 6)
+                .accessibilityLabel("Busy")
+            }
+            if let trailing {
+                Text(trailing).font(.system(size: OutlineRowMetrics.subtitleSize)).monospacedDigit().foregroundStyle(p.text2)
+                    .padding(.trailing, 6)
+                    .accessibilityIdentifier(trailingID ?? "\(id)-count")
+            }
             slots
             Color.clear.frame(width: OutlineRowMetrics.trailingPadding)
         }
         .frame(height: OutlineRowMetrics.pitch)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onSelect)
         .background(RoundedRectangle(cornerRadius: OutlineRowMetrics.selectionRadius, style: .continuous)
             .fill(selected ? p.listSelected : (hover || hovered) ? p.rowHover : .clear))
         .onHover { hover = $0 }

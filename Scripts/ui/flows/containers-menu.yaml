@@ -1,0 +1,11 @@
+# The container right-click menu in the contract's order (docs/contracts/context-menu.md; ux A4: M33), and the project menu.
+name: containers-menu
+scenario: busy-20
+steps:
+  - press: sidebar-containers
+  - expect: containers-row-blog-wordpress-1
+  - expect_menu: {id: containers-row-blog-wordpress-1, items: [Stop, Restart, Kill, Pause, "Delete…", Logs, Terminal, Files, Open in Browser, Ports, Mounts, Copy ID, Copy Name, Copy Image, "Copy…"]}
+  - expect_menu: {id: containers-group-blog, items: [Start All, Stop All, Restart All, Logs, "Delete Project…"]}
+  - menu: {id: containers-row-blog-wordpress-1, item: "Logs"}
+  - expect: containers-tab-logs
+  - expect: logs-root

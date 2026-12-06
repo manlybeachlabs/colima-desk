@@ -56,3 +56,4 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-56 | containers-list-S36 | Right-click Copy Name, Copy Image, docker run Command, Logs tab, Ports entries | P1 | `OutlineTests.CASE_CTRLIST_56_menuCopyAndTabs` |
 | CASE-CTRLIST-57 | containers-list-S38 | Empty while docker commands go elsewhere: not-target words, Use work switches the context, subtitle names the machine | P1 | `TargetTests.CASE_CTRLIST_57_emptyNotTarget` |
 | CASE-CTRLIST-58 | containers-list-S39 | Engine off: Start starts the named machine; Show work switches the page | P1 | `TargetTests.CASE_CTRLIST_58_engineOffStart` |
+| CASE-CTRLIST-59 | containers-list-S39 | Loading only after 300 ms from nothing; the engine-off state follows the shell for the picked machine | P1 | `NoFlashTests.CASE_CTRLIST_59_loadingOnlyAfter300ms` |

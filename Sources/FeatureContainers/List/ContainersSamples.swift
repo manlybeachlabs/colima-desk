@@ -56,10 +56,37 @@ public enum ContainersSamples {
         make("standalone-container-with-a-name-that-goes-on-and-on-and-on", "ghcr.io/someone/some-tool-with-a-long-name:v1.2.3-alpha.4", .running),
     ]
 
-    /// Sixty loose containers.
-    public static let many: [Container] = (1...60).map { n in
-        make(String(format: "job-%02d", n), n % 3 == 0 ? "alpine:3.20" : n % 3 == 1 ? "busybox:1.36" : "python:3.12-slim", n % 4 == 0 ? .exited : .running)
-    }
+    /// Two hundred containers: 12 projects of 14 services and 32 loose ones (the busy-200 shape).
+    public static let many: [Container] = {
+        let images = ["nginx:1.27", "postgres:16", "redis:7", "node:22-alpine", "python:3.12-slim", "alpine:3.20", "grafana/grafana:11.3.0"]
+        var all: [Container] = []
+        for p in 1...12 {
+            for s in 1...14 {
+                all.append(make(String(format: "proj%02d-svc%02d-1", p, s), images[(p + s) % images.count], (p + s) % 5 == 0 ? .exited : .running,
+                                project: String(format: "proj%02d", p)))
+            }
+        }
+        for n in 1...32 {
+            all.append(make(String(format: "job-%02d", n), n % 3 == 0 ? "alpine:3.20" : n % 3 == 1 ? "busybox:1.36" : "python:3.12-slim", n % 4 == 0 ? .exited : .running))
+        }
+        return all
+    }()
+
+    /// A start in progress on its Docker step (engine-off starting surface).
+    public static let startProgress: OperationProgress = {
+        let op = DeskOperation(kind: .start, machine: "default", state: .running, started: now.addingTimeInterval(-12),
+                               steps: [OperationStep(step: .vm, status: .done), OperationStep(step: .docker, status: .running)])
+        return OperationProgress(op, now: now)
+    }()
+
+    /// A few lines of a project's members (group-logs surface).
+    public static let projectLogLines: [SourcedLogLine] = [
+        SourcedLogLine(source: "db", line: LogLine(time: now.addingTimeInterval(-30), text: "database system is ready to accept connections")),
+        SourcedLogLine(source: "api", line: LogLine(time: now.addingTimeInterval(-28), text: "listening on :3000")),
+        SourcedLogLine(source: "web", line: LogLine(time: now.addingTimeInterval(-27), text: "GET / 200 1.2ms")),
+        SourcedLogLine(source: "worker", line: LogLine(stream: .stderr, time: now.addingTimeInterval(-20), text: "retrying job 42")),
+        SourcedLogLine(source: "web", line: LogLine(time: now.addingTimeInterval(-5), text: "GET /api/cart 200 4.8ms")),
+    ]
 
     /// The inspect details of a sample container.
     public static func details(_ container: Container) -> ContainerDetails {

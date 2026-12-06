@@ -6,6 +6,8 @@ steps:
   - press: sidebar-containers
   - expect: page-containers
   - expect: containers-row-shop-web-1
+  # The project row ends with running/all (ux A4, Q1); the 13 pt member indent (M14) is measured from the accessibility tree in the evidence pass.
+  - expect_value: {id: containers-group-shop-count, value: "5/6"}
   # Fold and unfold a Compose group.
   - press: containers-group-shop-toggle
   - expect_absent: containers-row-shop-web-1
@@ -43,9 +45,8 @@ steps:
   - expect: containers-row-shop-web-1-start
   - press: containers-row-shop-web-1-start
   - expect: containers-row-shop-web-1-stop
-  # A paused container offers Resume and Stop, never Start (m3-rev-2-02); Resume brings it back.
+  # A paused container offers Resume in the state slot, never Start (m3-rev-2-02; Stop is in its menus); Resume brings it back.
   - expect: containers-row-metrics-proxy-1-resume
-  - expect: containers-row-metrics-proxy-1-stop
   - expect_absent: containers-row-metrics-proxy-1-start
   - press: containers-row-metrics-proxy-1-resume
   - expect: containers-row-metrics-proxy-1-stop

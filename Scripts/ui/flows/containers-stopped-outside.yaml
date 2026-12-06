@@ -9,7 +9,7 @@ steps:
   - press: containers-tab-logs
   - expect: logs-root
   - fake_colima: "stop"
-  - expect: containers-machine-stopped
+  - expect: containers-engine-off
   - expect_absent: containers-list
   - fake_colima: "start"
   - press: containers-refresh

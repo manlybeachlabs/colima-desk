@@ -4,5 +4,6 @@ scenario: empty
 steps:
   - press: sidebar-containers
   - expect: page-containers
-  - expect: containers-no-machine
+  - expect: containers-engine-off
+  - expect: containers-engine-off-create
   - expect_absent: containers-tabs

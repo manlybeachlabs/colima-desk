@@ -69,6 +69,10 @@ public struct ContainersView: View {
     private var listColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
             PageTitleRow("Containers", subtitle: store.subtitle) {
+                // Whose containers these are, readable by id for the smoke ("default · 14 running").
+                Color.clear.frame(width: 1, height: 1)
+                    .accessibilityElement().accessibilityLabel(store.subtitle ?? "").accessibilityValue(store.subtitle ?? "")
+                    .accessibilityIdentifier("containers-subtitle")
                 Button { store.send(.refresh) } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.castle(.plain, size: .icon)).help("Refresh").accessibilityLabel("Refresh").accessibilityIdentifier("containers-refresh")
             }
@@ -88,7 +92,7 @@ public struct ContainersView: View {
         }
     }
 
-    private var showsToolbar: Bool { store.machine != nil && store.error == nil && !store.containers.isEmpty }
+    private var showsToolbar: Bool { store.machine != nil && store.error == nil && !store.containers.isEmpty && store.state.engineOffKind == nil }
 
     @ViewBuilder private var filterMenu: some View {
         let label = IconLabel(store.filter.title, symbol: "line.3.horizontal.decrease")
@@ -109,46 +113,48 @@ public struct ContainersView: View {
     }
 
     @ViewBuilder private var listBody: some View {
-        if store.machine == nil, let error = store.machinesError {
-            if error.code == .colimaNotInstalled {
-                EmptyListView(title: error.message, sentence: error.recovery ?? "", button: "Try Again") { store.send(.refresh) }
-                    .accessibilityIdentifier("containers-no-colima")
-            } else {
-                ErrorScreen(title: "Could not read the machines", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: " "),
-                            id: "containers-machines-error") { store.send(.refresh) }
-            }
+        if let kind = store.state.engineOffKind {
+            // The one engine-off state of every page, centred, with Start (or Create) in place; the starting state keeps the layout.
+            EngineOffView(kind: kind, noun: "containers", idPrefix: "containers", caption: store.defaultMachineCaption,
+                          onStart: { store.send(.engineOff(kind.isFailed ? .tryAgainTapped : .startTapped)) },
+                          onCreateDefault: { store.send(.engineOff(.createDefaultTapped)) },
+                          onCustomize: { store.send(.engineOff(.customizeTapped)) },
+                          onOpenMachines: { store.send(.engineOff(.openMachinesTapped)) },
+                          onShowOther: { if case let .stopped(_, other?) = kind { store.send(.engineOff(.showOtherTapped(other))) } },
+                          onCheckAgain: { store.send(.engineOff(.checkAgainTapped)) })
+        } else if store.machine == nil, let error = store.machinesError {
+            ErrorScreen(title: "Could not read the machines", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: " "),
+                        id: "containers-machines-error") { store.send(.refresh) }
         } else if store.machine == nil {
-            EmptyListView(title: "No machine", sentence: "Choose a machine in the title row to see its containers.")
-                .accessibilityIdentifier("containers-no-machine")
+            // The shell has not read the machines yet: show nothing rather than a state that is about to change.
+            Color.clear.accessibilityIdentifier("containers-waiting")
         } else if store.machineStopped && store.machineStopping {
-            EmptyListView(title: "Stopping…", sentence: "\(store.machine ?? "The machine") is shutting down. Its containers show again when it is started.", button: "Open Machines") {
-                store.send(.openMachinesTapped)
-            }
-            .accessibilityIdentifier("containers-machine-stopping")
-        } else if store.machineStopped {
-            EmptyListView(title: "Machine is stopped", sentence: "Start \(store.machine ?? "the machine") to see its containers.", button: "Open Machines") {
-                store.send(.openMachinesTapped)
-            }
-            .accessibilityIdentifier("containers-machine-stopped")
-        } else if let error = store.error {
+            EmptyListView(symbol: "power", title: ProgressWord.busy(.stopping, store.machine ?? "the machine"),
+                          line: "Its containers show again when it is started.", primary: ("Open Machines", { store.send(.openMachinesTapped) }),
+                          id: "containers-machine-stopping")
+        } else if let error = store.error, !store.state.errorIsQuiet {
             ErrorScreen(title: "Could not load containers", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: " "), id: "containers-error") { store.send(.refresh) }
-        } else if !store.hasLoaded {
-            VStack(spacing: CastleSpace.m) {
-                IndeterminateMeter().frame(width: 160)
-                QuietNote("Loading containers…").fixedSize()
+        } else if !store.hasLoaded || store.error != nil {
+            if store.loadingVisible {
+                VStack(spacing: CastleSpace.m) {
+                    IndeterminateMeter().frame(width: 160)
+                    QuietNote(ProgressWord.loading("containers")).fixedSize()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("containers-loading")
+            } else {
+                Color.clear
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("containers-loading")
         } else if store.containers.isEmpty {
             let variant = store.emptyVariant
-            let words = ContainersListModel.emptyWords(machine: store.machine ?? "", variant)
+            let machine = store.machine ?? ""
+            let words = ContainersListModel.emptyWords(machine: machine, variant)
             if case .notTarget = variant {
-                EmptyListView(title: words.title, sentence: words.line, button: "Use \(store.machine ?? "") for docker") { store.send(.useForDockerTapped) }
-                    .accessibilityIdentifier("containers-empty-not-target")
+                EmptyListView(symbol: "shippingbox", title: words.title, line: words.line,
+                              primary: ("Use \(machine) for docker", { store.send(.useForDockerTapped) }), id: "containers-empty-not-target")
             } else {
-                EmptyListView(title: words.title, sentence: words.line)
-                    .accessibilityIdentifier("containers-empty")
+                EmptyListView(symbol: "shippingbox", title: words.title, line: words.line, id: "containers-empty")
             }
         } else {
             rows
@@ -210,4 +216,37 @@ public struct ContainersView: View {
                 .accessibilityIdentifier("containers-detail-empty")
         }
     }
+}
+
+extension ContainersFeature.State {
+    /// The engine-off state to show instead of the list, if any. From the shell's engine state; when the shell has not said (`unknown`),
+    /// from the page's own reads (Colima missing, the list saying the machine is not running).
+    var engineOffKind: EngineOffKind? {
+        switch engine {
+        case .noColima: return .noColima
+        case .noMachine: return .noMachine
+        case let .stopped(machine, other) where machine == self.machine: return .stopped(machine: machine, otherRunning: other)
+        case let .starting(machine, progress) where machine == self.machine:
+            return .starting(machine: machine, step: progress.current?.step.runningTitle, elapsed: ElapsedText.format(progress.elapsed))
+        case let .creating(machine, progress) where machine == self.machine:
+            return .creating(machine: machine, step: progress.current?.step.runningTitle, elapsed: ElapsedText.format(progress.elapsed))
+        case let .startFailed(machine, progress) where machine == self.machine:
+            return .failed(machine: machine, message: progress.error?.message ?? "Colima stopped before Docker was ready.")
+        default: break
+        }
+        if machine == nil, machinesError?.code == .colimaNotInstalled { return .noColima }
+        if let machine, machineStopped, !machineStopping { return .stopped(machine: machine, otherRunning: nil) }
+        return nil
+    }
+
+    /// Docker not answering while the engine is not running (or the shell has not said) is the engine-off state's to tell, not an error.
+    var errorIsQuiet: Bool {
+        guard let error, error.code == .dockerUnreachable else { return false }
+        if case .running = engine { return false }
+        return engine != .unknown
+    }
+}
+
+extension EngineOffKind {
+    var isFailed: Bool { if case .failed = self { true } else { false } }
 }

@@ -35,6 +35,10 @@ public struct ContainersFeature: Sendable {
         public var toast: String?
         /// The selected container went away under the person (removed outside): the detail says so in place, no toast.
         public var removedName: String?
+        /// Loading shows only when a load from nothing takes longer than 300 ms (no flash on a quick answer).
+        public var loadingVisible = false
+        /// The line under Create Default Machine (from the Mac's memory).
+        public var defaultMachineCaption: String?
 
         public init(containers: [Container] = [], hasLoaded: Bool = false) {
             self.containers = containers
@@ -102,6 +106,7 @@ public struct ContainersFeature: Sendable {
         /// The engine-off state's buttons.
         case engineOff(EngineOffAction)
         case engineOffFailed(DeskError)
+        case loadingDelayElapsed
         case toastDismissed
         /// The stopped-machine state's button: show the machine on the Machines page.
         case openMachinesTapped
@@ -129,7 +134,7 @@ public struct ContainersFeature: Sendable {
 
     public init() {}
 
-    private enum CancelID: Hashable { case load, toast, events, eventsReload, machinesCheck }
+    private enum CancelID: Hashable { case load, toast, events, eventsReload, machinesCheck, loadingDelay }
 
     /// Quiet time after the last event before the list reloads.
     static let eventsCoalesce = Duration.milliseconds(400)
@@ -138,6 +143,7 @@ public struct ContainersFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
+                state.defaultMachineCaption = DefaultMachine.caption(hostMemoryBytes: host.memoryBytes())
                 if state.hasLoaded, state.loadedMachine == state.machine {
                     // Back on the page: the machine may have stopped or changed its containers while it was hidden. Reload, the list stays.
                     return load(&state)
@@ -190,6 +196,7 @@ public struct ContainersFeature: Sendable {
                 return load(&state)
 
             case .machineChanged:
+                state.loadingVisible = false
                 state.collapsed = loadFolds(state.machine)
                 state.removedName = nil
                 state.containers = []
@@ -203,6 +210,7 @@ public struct ContainersFeature: Sendable {
                 return load(&state)
 
             case .listLoaded(.success(let containers)):
+                state.loadingVisible = false
                 state.isLoading = false
                 state.hasLoaded = true
                 state.error = nil
@@ -211,6 +219,7 @@ public struct ContainersFeature: Sendable {
                 return syncSelection(&state)
 
             case .listLoaded(.failure(let error)):
+                state.loadingVisible = false
                 state.isLoading = false
                 state.hasLoaded = true
                 state.error = error
@@ -427,6 +436,10 @@ public struct ContainersFeature: Sendable {
                     return .send(.refresh)
                 }
 
+            case .loadingDelayElapsed:
+                if !state.hasLoaded { state.loadingVisible = true }
+                return .none
+
             case .engineOffFailed(let error):
                 return showToast([error.message, error.recovery].compactMap { $0 }.joined(separator: ". "), &state)
 
@@ -527,11 +540,18 @@ public struct ContainersFeature: Sendable {
         state.machinesError = nil
         state.isLoading = true
         state.loadedMachine = machine
-        return .run { [containersClient] send in
+        let fetch: Effect<Action> = .run { [containersClient] send in
             do { await send(.listLoaded(.success(try await containersClient.list(machine)))) }
             catch { await send(.listLoaded(.failure(.wrap(error)))) }
         }
         .cancellable(id: CancelID.load, cancelInFlight: true)
+        guard !state.hasLoaded else { return fetch }
+        // A load from nothing: Loading only if the answer takes longer than 300 ms.
+        return .merge(fetch, .run { [clock] send in
+            try await clock.sleep(for: ResourcePhase<[Container]>.showLoadingAfter)
+            await send(.loadingDelayElapsed)
+        }
+        .cancellable(id: CancelID.loadingDelay, cancelInFlight: true))
     }
 
     private func select(_ selection: ContainersSelection?, _ state: inout State) -> Effect<Action> {
