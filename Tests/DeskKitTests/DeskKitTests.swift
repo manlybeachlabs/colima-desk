@@ -34,7 +34,7 @@ import Testing
     }
 
     @Test func pageSlugsAreTheAgreedOnes() {
-        #expect(Page.allCases.map(\.rawValue) == ["containers", "machines", "images", "volumes", "networks", "kubernetes", "monitor", "commands", "settings"])
+        #expect(Page.allCases.map(\.rawValue) == ["containers", "machines", "images", "volumes", "networks", "kubernetes", "monitor", "commands", "about", "settings"])
         #expect(Scenario.allCases.map(\.rawValue) == ["empty", "no-colima", "all-stopped", "busy-20", "compose-3", "k8s-on", "two-running", "busy-200", "error"])
     }
 }
