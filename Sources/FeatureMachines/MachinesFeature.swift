@@ -60,7 +60,20 @@ public struct MachinesFeature: Sendable {
         public var queued: [String: LifecycleAction] = [:]
         /// Machines whose stop failed: Force Stop is offered until the next action on them.
         public var forceStopOffered: Set<String> = []
-        @Shared(.selectedMachine) public var selectedMachine: String?
+        /// The row selected on this page. Local: selecting a row never changes the machine the other pages show; Show Containers
+        /// does (ux-r2-13, like OrbStack).
+        public var selectedMachine: String?
+        /// The machine the other pages show (the toolbar picker): the first selection starts there.
+        @SharedReader(.selectedMachine) public var shownMachine: String?
+        /// Creates the page runs, by machine name (they outlive the sheet: Hide never stops one).
+        public var creating: [String: MachineConfig] = [:]
+        /// "work is running. docker commands in Terminal still go to default." [Use work] [Keep default]: a later machine never takes
+        /// docker commands silently (D-037).
+        public var useForDocker: String?
+        /// The Mac's memory (the recommended default machine's caption).
+        public var hostMemoryBytes: UInt64 = 16 << 30
+        /// The time now, ticking each second while an operation runs (the row says "Starting Docker… 0:42").
+        public var now: Date?
 
         public init(load: Load = .loading, machines: [Machine] = [], operations: [String: DeskOperation] = [:], dockerContextMachine: String? = nil,
                     selected: String? = nil, detail: MachineDetailFeature.State? = nil) {
@@ -69,10 +82,23 @@ public struct MachinesFeature: Sendable {
             self.operations = operations
             self.dockerContextMachine = dockerContextMachine
             self.detail = detail
-            self.$selectedMachine.withLock { $0 = selected }
+            self.selectedMachine = selected
         }
 
         public var runningCount: Int { machines.filter { $0.status == .running }.count }
+        /// The rows: the listed machines, then a placeholder for each create Colima does not list yet ("work · Creating…").
+        public var rows: [Machine] {
+            let listed = Set(machines.map(\.name))
+            let pending = Set(creating.keys).union(operations.values.filter { $0.kind == .create && !$0.state.isFinished }.map(\.machine))
+            return machines + pending.subtracting(listed).sorted().map { Machine(name: $0, status: .starting) }
+        }
+        /// The banner's line, e.g. "work is running. docker commands in Terminal still go to default."
+        public var useForDockerLine: String? {
+            guard let name = useForDocker else { return nil }
+            return "\(name) is running. docker commands in Terminal still go to \(dockerContextMachine ?? "another Docker app")."
+        }
+        /// Whether a row is a create Colima does not list yet.
+        public func isPlaceholder(_ name: String) -> Bool { machine(name) == nil && rows.contains { $0.name == name } }
         public func machine(_ name: String) -> Machine? { machines.first { $0.name == name } }
         /// Start can be pressed while a stop runs: it is queued behind it. A stop the list still shows (Stopping) with nothing of the page in
         /// flight counts too: a late read of the page's own finished stop, or a stop from outside; the Start then waits for the list to read
@@ -101,6 +127,15 @@ public struct MachinesFeature: Sendable {
         case deleteCancelled
         case deleteFinished(String, DeskError?)
         case operationsUpdated([DeskOperation])
+        case createFinished(String, DeskError?)
+        case tick(Date)
+        case createDefaultTapped
+        case createDefault(MachineConfig)
+        case customizeDefaultTapped
+        case useForDockerTapped
+        case keepDockerTapped
+        case useForDockerFinished(String, DeskError?)
+        case createCleanedUp(String)
         case newMachineTapped
         /// Opens the New Machine sheet with a name (first run's and engine-off's Customize…, route `new?name=<n>`); the first machine is
         /// made docker's target (D-037).
@@ -112,7 +147,10 @@ public struct MachinesFeature: Sendable {
         case detail(MachineDetailFeature.Action)
     }
 
-    enum CancelID { case operations, watch }
+    enum CancelID: Hashable { case operations, watch, create(String), tick }
+
+    /// The empty page's line: what a Colima machine is, against Docker Desktop and OrbStack (words §5).
+    public static let emptyLine = "Colima runs Docker inside a small Linux machine on your Mac. Docker Desktop and OrbStack hide theirs; here the machine has a name, and docker works only while it runs."
 
     /// How often the open page re-reads `colima list`, so a machine stopped or started outside the app shows without a manual refresh.
     static let watchInterval: Duration = .seconds(3)
@@ -122,6 +160,8 @@ public struct MachinesFeature: Sendable {
     @Dependency(\.contextClient) var contexts
     @Dependency(\.navigator) var navigator
     @Dependency(\.continuousClock) var clock
+    @Dependency(\.hostClient) var host
+    @Dependency(\.date) var date
 
     public init() {}
 
@@ -129,6 +169,7 @@ public struct MachinesFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
+                state.hostMemoryBytes = host.memoryBytes()
                 return .merge(reload(), .run { [operations] send in
                     for await list in operations.updates() { await send(.operationsUpdated(list)) }
                 }.cancellable(id: CancelID.operations, cancelInFlight: true))
@@ -146,19 +187,24 @@ public struct MachinesFeature: Sendable {
                 }
             case .onDisappear:
                 // Leaving the page ends the update stream, the watch and the detail's reads.
-                return .merge(.cancel(id: CancelID.operations), .cancel(id: CancelID.watch), .send(.detail(.onDisappear)))
+                return .merge(.cancel(id: CancelID.operations), .cancel(id: CancelID.watch), .cancel(id: CancelID.tick), .send(.detail(.onDisappear)))
             case let .moveSelection(offset):
                 guard !state.machines.isEmpty else { return .none }
                 let current = state.machines.firstIndex { $0.name == state.selectedMachine }
                 let next = current.map { min(max($0 + offset, 0), state.machines.count - 1) } ?? (offset >= 0 ? 0 : state.machines.count - 1)
                 let name = state.machines[next].name
                 guard name != state.selectedMachine else { return .none }
-                state.$selectedMachine.withLock { $0 = name }
+                state.selectedMachine = name
                 return syncDetail(&state)
             case let .listLoaded(list, contextMachine):
                 state.load = .loaded
                 state.machines = list
                 state.dockerContextMachine = contextMachine
+                // The banner goes once docker uses the machine, or the machine stopped or went away.
+                if let name = state.useForDocker {
+                    let status = list.first { $0.name == name }?.status
+                    if name == contextMachine || status == nil || status == .stopped { state.useForDocker = nil }
+                }
                 state.busy = state.busy.filter { name in list.contains { $0.name == name } }
                 // A Start queued behind a listed stop (nothing of the page in flight) runs once the list reads the machine stopped.
                 var due: [String] = []
@@ -170,8 +216,9 @@ public struct MachinesFeature: Sendable {
                     if status == .stopped || status == .error { due.append(name) }
                 }
                 if state.selectedMachine == nil || !(list.contains { $0.name == state.selectedMachine }) {
-                    let pick = list.first { $0.name == "default" }?.name ?? list.first?.name
-                    state.$selectedMachine.withLock { $0 = pick }
+                    let shown = state.shownMachine.flatMap { name in list.first { $0.name == name }?.name }
+                    let pick = shown ?? list.first { $0.name == "default" }?.name ?? list.first?.name
+                    state.selectedMachine = pick
                 }
                 let sync = syncDetail(&state)
                 guard !due.isEmpty else { return sync }
@@ -185,7 +232,7 @@ public struct MachinesFeature: Sendable {
                 state.load = .loading
                 return reload()
             case let .select(name):
-                state.$selectedMachine.withLock { $0 = name }
+                state.selectedMachine = name
                 return syncDetail(&state)
             case let .lifecycle(kind, name):
                 guard let machine = state.machine(name) else { return .none }
@@ -228,6 +275,7 @@ public struct MachinesFeature: Sendable {
                     if kind == .stop { state.forceStopOffered.insert(name) }
                     return reload()
                 }
+                if kind == .start || kind == .restart { offerDocker(&state, name) }
                 if let next { return .merge(reload(), .send(.lifecycle(next, name))) }
                 return reload()
             case let .deleteTapped(name):
@@ -266,14 +314,98 @@ public struct MachinesFeature: Sendable {
             case let .operationsUpdated(list):
                 var latest: [String: DeskOperation] = [:]
                 for op in list.sorted(by: { $0.started < $1.started }) { latest[op.machine] = op }
-                let changed = latest != state.operations
+                // Only a new operation or a changed state reads the list again; a progress line does not (one `colima list` per line
+                // was hundreds once the download bar arrived, ux-r1-create-12).
+                let changed = latest.mapValues { [$0.id.uuidString, $0.state.rawValue] } != state.operations.mapValues { [$0.id.uuidString, $0.state.rawValue] }
                 state.operations = latest
-                return changed ? reload() : .none
+                if let name = state.sheet?.config.name, let op = latest[name], op.kind == .create, state.sheet?.phase != .form {
+                    state.sheet?.operation = op
+                }
+                // The row's time ticks while an operation runs, and stops with the last one.
+                let running = latest.values.contains { !$0.state.isFinished }
+                let ticker: Effect<Action>
+                if running, state.now == nil {
+                    state.now = date.now
+                    ticker = .run { [clock, date] send in
+                        for await _ in clock.timer(interval: .seconds(1)) { await send(.tick(date.now)) }
+                    }.cancellable(id: CancelID.tick, cancelInFlight: true)
+                } else if !running, state.now != nil {
+                    state.now = nil
+                    ticker = .cancel(id: CancelID.tick)
+                } else {
+                    ticker = .none
+                }
+                return .merge(changed ? reload() : .none, ticker)
+            case let .tick(now):
+                state.now = now
+                return .none
+            case let .createFinished(name, error):
+                let config = state.creating.removeValue(forKey: name)
+                let sheetShowsIt = state.sheet?.config.name == name && state.sheet?.phase != .form
+                guard let error else {
+                    state.toast = config?.activate == true ? "\(name) is ready. docker commands now use it." : "\(name) is ready"
+                    if sheetShowsIt { state.sheet = nil }
+                    if config?.activate != true { offerDocker(&state, name) }
+                    state.selectedMachine = name
+                    return .merge(reload(), .send(.select(name)))
+                }
+                if error.code == .cancelled {
+                    // Stop and Delete: the partly made machine is deleted (S40).
+                    if sheetShowsIt { state.sheet = nil }
+                    state.busy.insert(name)
+                    return .run { [machines] send in
+                        if (try? await machines.list())?.contains(where: { $0.name == name }) ?? true { try? await machines.delete(name, true) }
+                        await send(.createCleanedUp(name))
+                    }
+                }
+                if sheetShowsIt {
+                    // A fresh read says whether Colima left a partly made machine (the page's last read may be older than the failure).
+                    return .merge(reload(), .run { [machines] send in
+                        let leftover = (try? await machines.list())?.contains { $0.name == name } ?? false
+                        await send(.sheet(.presented(.createFinished(error, leftover: leftover))))
+                    })
+                }
+                state.rowErrors[name] = MachineFailureText.sentence(error)
+                state.toast = "Couldn't create \(name): \(MachineFailureText.sentence(error))"
+                return reload()
+            case .createDefaultTapped:
+                guard state.machines.isEmpty, state.creating.isEmpty else { return .none }
+                return .send(.createDefault(.recommended(hostMemoryBytes: state.hostMemoryBytes, activate: true)))
+            case let .createDefault(config):
+                return runCreate(&state, config, deleteFirst: false)
+            case .customizeDefaultTapped:
+                return .send(.newMachinePrefilled(name: DefaultMachine.name))
+            case .useForDockerTapped:
+                guard let name = state.useForDocker else { return .none }
+                state.useForDocker = nil
+                return .run { [contexts] send in
+                    do {
+                        _ = try await contexts.useMachineContext(DockerContextNaming.contextName(of: name))
+                        await send(.useForDockerFinished(name, nil))
+                    } catch {
+                        await send(.useForDockerFinished(name, DeskError.wrap(error)))
+                    }
+                }
+            case .keepDockerTapped:
+                state.useForDocker = nil
+                return .none
+            case let .useForDockerFinished(name, error):
+                state.toast = error.map { "Couldn't switch docker commands to \(name): \($0.message)" } ?? "docker commands now go to \(name)."
+                return reload()
+            case let .createCleanedUp(name):
+                state.busy.remove(name)
+                state.operations[name] = nil
+                return reload()
             case .newMachineTapped:
                 state.sheet = MachineSheetFeature.State(mode: .create)
+                let target = state.dockerContextMachine
+                state.sheet?.dockerTarget = target
                 return .none
             case let .newMachinePrefilled(name):
-                state.sheet = MachineSheetFeature.State(mode: .create, config: MachineConfig(name: name, activate: state.machines.isEmpty))
+                // Customize…: the recommended settings with the name filled in (D-037).
+                state.sheet = MachineSheetFeature.State(mode: .create, config: .recommended(name: name, hostMemoryBytes: state.hostMemoryBytes, activate: state.machines.isEmpty))
+                let target = state.dockerContextMachine
+                state.sheet?.dockerTarget = target
                 return .none
             case let .editTapped(name):
                 state.sheet = MachineSheetFeature.State(mode: .edit(name))
@@ -282,11 +414,26 @@ public struct MachinesFeature: Sendable {
                 // The same words as `cdesk machines create` and `edit` (m3-rev-1-05).
                 state.toast = (state.sheet?.mode == .create ? "Created " : "Edited ") + name
                 state.sheet = nil
-                state.$selectedMachine.withLock { $0 = name }
+                state.selectedMachine = name
                 return .merge(reload(), .send(.select(name)))
             case .sheet(.presented(.delegate(.cancelled))):
                 state.sheet = nil
                 return .none
+            case let .sheet(.presented(.delegate(.create(config)))):
+                return runCreate(&state, config, deleteFirst: false)
+            case let .sheet(.presented(.delegate(.tryAgain(config, deleteFirst)))):
+                return runCreate(&state, config, deleteFirst: deleteFirst)
+            case let .sheet(.presented(.delegate(.hide(name)))):
+                // The create goes on; its row keeps the steps.
+                state.sheet = nil
+                state.selectedMachine = name
+                return .none
+            case let .sheet(.presented(.delegate(.stopCreating(name)))):
+                guard let id = state.operations[name].flatMap({ $0.kind == .create && !$0.state.isFinished ? $0.id : nil }) else {
+                    // Not in the queue yet: stopping the effect stops the create.
+                    return .merge(.cancel(id: CancelID.create(name)), .send(.createFinished(name, DeskError(.cancelled, "Cancelled"))))
+                }
+                return .run { [operations] _ in try? await operations.cancel(id) }
             case .sheet:
                 return .none
             case let .showContainers(name):
@@ -300,6 +447,31 @@ public struct MachinesFeature: Sendable {
         }
         .ifLet(\.detail, action: \.detail) { MachineDetailFeature() }
         .ifLet(\.$sheet, action: \.sheet) { MachineSheetFeature() }
+    }
+
+    /// After a later machine is created or started while docker commands go elsewhere: ask, never switch silently (D-037).
+    private func offerDocker(_ state: inout State, _ name: String) {
+        guard state.dockerContextMachine != name else { return }
+        state.useForDocker = name
+    }
+
+    /// Runs a create in the page, so it outlives the sheet. Try Again over a partly made machine deletes it first.
+    private func runCreate(_ state: inout State, _ config: MachineConfig, deleteFirst: Bool) -> Effect<Action> {
+        var config = config
+        // The first machine becomes the target of docker commands (D-037).
+        if state.machines.isEmpty && state.creating.isEmpty { config.activate = true }
+        state.creating[config.name] = config
+        state.rowErrors[config.name] = nil
+        return .run { [machines, config] send in
+            do {
+                if deleteFirst { try await machines.delete(config.name, true) }
+                try await machines.create(config)
+                await send(.createFinished(config.name, nil))
+            } catch {
+                await send(.createFinished(config.name, DeskError.wrap(error)))
+            }
+        }
+        .cancellable(id: CancelID.create(config.name))
     }
 
     private func reload() -> Effect<Action> {

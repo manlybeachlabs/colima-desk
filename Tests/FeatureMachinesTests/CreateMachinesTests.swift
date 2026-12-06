@@ -1,0 +1,241 @@
+import ComposableArchitecture
+import ConcurrencyExtras
+import DeskKit
+import Foundation
+import DeskFakes
+import Testing
+@testable import FeatureMachines
+
+/// The create the page runs (ux-r1-create-01, -10, -12; D-037): it outlives the sheet, shows a placeholder row until Colima lists the
+/// machine, reads the list only on a state change, cancels with cleanup, and the first machine becomes docker's target.
+@MainActor
+@Suite struct CreateMachinesTests {
+    private func store(machines: [Machine] = [Machine(name: "default", status: .running)],
+                       tweak: @escaping (inout DependencyValues) -> Void = { _ in }) -> TestStoreOf<MachinesFeature> {
+        let store = TestStore(initialState: MachinesFeature.State(load: .loaded, machines: machines, selected: machines.first?.name)) {
+            MachinesFeature()
+        } withDependencies: {
+            World(scenario: .busy20, delay: .zero, tick: .milliseconds(10)).clients.install(into: &$0)
+            $0.machinesClient.list = { machines }
+            $0.contextClient.dockerContexts = { [] }
+            $0.date.now = Date(timeIntervalSince1970: 0)
+            $0.continuousClock = TestClock()
+            $0.hostClient.memoryBytes = { 16 << 30 }
+            tweak(&$0)
+        }
+        store.exhaustivity = .off
+        return store
+    }
+
+    /// A create Colima does not list yet shows as a placeholder row "work · Creating…".
+    @Test func CASE_MCH_30_placeholderRowForAnUnlistedCreate() async {
+        let store = store()
+        let op = DeskOperation(kind: .create, machine: "work", state: .running)
+        await store.send(.operationsUpdated([op]))
+        #expect(store.state.rows.map(\.name) == ["default", "work"])
+        #expect(store.state.isPlaceholder("work") && !store.state.isPlaceholder("default"))
+        #expect(store.state.rowFacts(store.state.rows[1]).word == "Creating…")
+        await store.skipReceivedActions(strict: false)
+    }
+
+    /// Two updates that differ only in progress lines read the list once, not once per line (ux-r1-create-12).
+    @Test func CASE_MCH_31_progressLinesDoNotReloadTheList() async {
+        let lists = LockIsolated(0)
+        let store = store { $0.machinesClient.list = { lists.withValue { $0 += 1 }; return [Machine(name: "default", status: .running)] } }
+        var op = DeskOperation(kind: .create, machine: "work", state: .running)
+        await store.send(.operationsUpdated([op]))
+        await store.skipReceivedActions(strict: false)
+        #expect(lists.value == 1)
+        op.progress = ["Starting vm…"]
+        await store.send(.operationsUpdated([op]))
+        op.progress.append("Provisioning docker…")
+        await store.send(.operationsUpdated([op]))
+        await store.skipReceivedActions(strict: false)
+        #expect(lists.value == 1)
+        #expect(store.state.operations["work"]?.progress.count == 2)
+        op.state = .succeeded
+        await store.send(.operationsUpdated([op]))
+        await store.skipReceivedActions(strict: false)
+        #expect(lists.value == 2)
+    }
+
+    /// The sheet's Create runs in the page; Hide closes the sheet and the create goes on; the end says "work is ready".
+    @Test func CASE_MCH_32_createOutlivesTheSheet() async {
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        let created = LockIsolated<[MachineConfig]>([])
+        let store = store { $0.machinesClient.create = { config in
+            created.withValue { $0.append(config) }
+            for await _ in gate { break }
+        } }
+        await store.send(.newMachineTapped)
+        await store.send(.sheet(.presented(.delegate(.create(MachineConfig(name: "work"))))))
+        #expect(store.state.creating["work"] != nil)
+        #expect(store.state.rows.map(\.name) == ["default", "work"])
+        await store.send(.sheet(.presented(.delegate(.hide(name: "work"))))) { $0.sheet = nil }
+        release.yield()
+        await store.receive(\.createFinished)
+        #expect(store.state.toast == "work is ready")
+        #expect(created.value.map(\.name) == ["work"] && created.value.first?.activate == false)
+        #expect(store.state.creating.isEmpty)
+        await store.skipReceivedActions(strict: false)
+    }
+
+    /// No machine yet: the first machine is created with activate on, so docker commands use it (D-037, ux-r1-create-05).
+    @Test func CASE_MCH_33_firstMachineActivates() async {
+        let created = LockIsolated<[MachineConfig]>([])
+        let store = store(machines: []) { $0.machinesClient.create = { c in created.withValue { $0.append(c) } } }
+        await store.send(.newMachineTapped)
+        await store.send(.sheet(.presented(.delegate(.create(MachineConfig(name: "default"))))))
+        await store.receive(\.createFinished)
+        #expect(created.value.first?.activate == true)
+        #expect(store.state.toast == "default is ready. docker commands now use it.")
+        await store.skipReceivedActions(strict: false)
+        // The row's accessibility value names docker's machine (ListRow hides the badge's own id).
+        var facts = MachineRowFacts(Machine(name: "default", status: .running), operation: nil, dockerContext: true)
+        #expect(MachineRowFacts.accessibilityValue(facts) == "Running, docker commands use this machine")
+        facts.dockerContext = false
+        #expect(MachineRowFacts.accessibilityValue(facts) == "Running")
+    }
+
+    /// Stop and Delete: the operation is cancelled, then the partly made machine is deleted with its data (S40, T4).
+    @Test func CASE_MCH_34_stopCreatingCancelsThenDeletes() async {
+        let log = LockIsolated<[String]>([])
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        let op = DeskOperation(kind: .create, machine: "work", state: .running)
+        let store = store {
+            $0.machinesClient.create = { _ in
+                for await _ in gate { break }
+                throw DeskError(.cancelled, "Cancelled")
+            }
+            $0.machinesClient.list = { [Machine(name: "default", status: .running), Machine(name: "work", status: .stopped)] }
+            $0.operationsClient.cancel = { id in log.withValue { $0.append("cancel \(id == op.id)") }; release.yield() }
+            $0.machinesClient.delete = { name, data in log.withValue { $0.append("delete \(name) \(data)") } }
+        }
+        await store.send(.newMachineTapped)
+        await store.send(.sheet(.presented(.loaded(host: HostResources(cpuCount: 8, memoryBytes: 16 << 30, diskFreeBytes: 400 << 30), names: ["default"], config: nil))))
+        await store.send(.sheet(.presented(.nameChanged("work"))))
+        await store.send(.sheet(.presented(.saveTapped)))
+        await store.send(.operationsUpdated([op]))
+        await store.send(.sheet(.presented(.delegate(.stopCreating(name: "work")))))
+        await store.receive(\.createFinished)
+        #expect(store.state.sheet == nil)
+        await store.receive(\.createCleanedUp)
+        #expect(log.value == ["cancel true", "delete work true"])
+        await store.skipReceivedActions(strict: false)
+    }
+
+    /// A failed create with the sheet open goes to the sheet, which learns whether Colima left a partly made machine; Try Again with
+    /// deleteFirst deletes it, then creates (T5).
+    @Test func CASE_MCH_35_failureAndTryAgain() async {
+        let log = LockIsolated<[String]>([])
+        let attempts = LockIsolated(0)
+        let store = store {
+            $0.machinesClient.create = { c in
+                log.withValue { $0.append("create \(c.name)") }
+                attempts.withValue { $0 += 1 }
+                if attempts.value == 1 { throw DeskError(.commandFailed, "error starting vm: exit status 1") }
+            }
+            $0.machinesClient.delete = { name, data in log.withValue { $0.append("delete \(name) \(data)") } }
+        }
+        await store.send(.newMachineTapped)
+        await store.send(.sheet(.presented(.nameChanged("work"))))
+        await store.send(.sheet(.presented(.loaded(host: HostResources(cpuCount: 8, memoryBytes: 16 << 30, diskFreeBytes: 400 << 30), names: ["default"], config: nil))))
+        await store.send(.sheet(.presented(.saveTapped)))
+        await store.receive(\.createFinished)
+        await store.receive(\.sheet.presented.createFinished)
+        #expect(store.state.sheet?.leftover == false)   // the list has no "work": nothing left behind
+        await store.send(.sheet(.presented(.delegate(.tryAgain(MachineConfig(name: "work"), deleteFirst: true)))))
+        await store.receive(\.createFinished)
+        #expect(log.value == ["create work", "delete work true", "create work"])
+        #expect(store.state.toast == "work is ready")
+        await store.skipReceivedActions(strict: false)
+    }
+
+    /// A later machine created while docker commands go to default asks in place; Use switches docker commands in one click (T6, D-037).
+    @Test func CASE_MCH_36_laterMachineAsksBeforeDockerMoves() async {
+        let used = LockIsolated<[String]>([])
+        let store = store {
+            $0.machinesClient.create = { _ in }
+            $0.machinesClient.list = { [Machine(name: "default", status: .running), Machine(name: "work", status: .running)] }
+            $0.contextClient.dockerContexts = { [DeskContext(name: "colima", endpoint: "unix:///x", isCurrent: used.value.isEmpty),
+                                                 DeskContext(name: "colima-work", endpoint: "unix:///y", isCurrent: !used.value.isEmpty)] }
+            $0.contextClient.useDocker = { name in used.withValue { $0.append(name) } }
+            $0.contextClient.kubeContexts = { [] }
+        }
+        await store.send(.listLoaded(machines: [Machine(name: "default", status: .running)], dockerContextMachine: "default"))
+        await store.send(.newMachineTapped)
+        await store.send(.sheet(.presented(.delegate(.create(MachineConfig(name: "work"))))))
+        await store.receive(\.createFinished)
+        #expect(store.state.useForDocker == "work")
+        #expect(store.state.useForDockerLine == "work is running. docker commands in Terminal still go to default.")
+        await store.skipReceivedActions(strict: false)
+        #expect(store.state.useForDocker == "work")
+        await store.send(.useForDockerTapped) { $0.useForDocker = nil }
+        await store.receive(\.useForDockerFinished)
+        #expect(used.value == ["colima-work"])
+        #expect(store.state.toast == "docker commands now go to work.")
+        // Keep default: the banner goes, nothing switches.
+        await store.send(.keepDockerTapped)
+        await store.skipReceivedActions(strict: false)
+    }
+
+    /// The empty page's Create Default Machine: recommended settings, activated, made in the page (T1, D-037).
+    @Test func CASE_MCH_37_emptyPageCreatesTheDefaultMachine() async {
+        let created = LockIsolated<[MachineConfig]>([])
+        let store = store(machines: []) {
+            $0.machinesClient.create = { c in created.withValue { $0.append(c) } }
+            $0.hostClient.memoryBytes = { 8 << 30 }
+        }
+        await store.send(.onAppear)
+        #expect(store.state.hostMemoryBytes == 8 << 30)
+        await store.send(.createDefaultTapped)
+        await store.receive(\.createDefault)
+        await store.receive(\.createFinished)
+        #expect(created.value == [.recommended(hostMemoryBytes: 8 << 30, activate: true)])
+        await store.send(.customizeDefaultTapped)
+        await store.receive(\.newMachinePrefilled)
+        #expect(store.state.sheet?.config == .recommended(hostMemoryBytes: 8 << 30, activate: true))   // the fake list stays empty
+        await store.skipReceivedActions(strict: false)
+        await store.skipInFlightEffects(strict: false)
+    }
+
+    /// Selecting a row is local to the page: the machine the other pages show changes only by Show Containers (ux-r2-13).
+    @Test func CASE_MCH_38_selectionStaysOnThePage() async {
+        @Shared(.selectedMachine) var shown = "default"
+        let opened = LockIsolated<[NavigationRequest]>([])
+        let store = store(machines: [Machine(name: "default", status: .running), Machine(name: "work", status: .running)]) {
+            $0.navigator.open = { request in opened.withValue { $0.append(request) } }
+        }
+        await store.send(.select("work"))
+        #expect(store.state.selectedMachine == "work")
+        #expect(shown == "default")
+        await store.send(.showContainers("work"))
+        await store.skipReceivedActions(strict: false)
+        await store.skipInFlightEffects(strict: false)
+        #expect(opened.value == [NavigationRequest(page: .containers, machine: "work")])
+    }
+
+    /// While an operation runs the row says the step and the time so far, ticking each second; the tick stops with the last operation.
+    @Test func CASE_MCH_39_rowTimeTicks() async {
+        let clock = TestClock()
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        let now = LockIsolated(t0.addingTimeInterval(41))
+        let store = store {
+            $0.continuousClock = clock
+            $0.date = DateGenerator { now.value }
+        }
+        var steps: [OperationStep] = .plan(.start)
+        steps.begin(.docker, at: t0)
+        var op = DeskOperation(kind: .start, machine: "default", state: .running, started: t0, steps: steps)
+        await store.send(.operationsUpdated([op]))
+        #expect(store.state.rowFacts(store.state.machines[0]).line == "Starting Docker… 0:41")
+        now.setValue(t0.addingTimeInterval(42))
+        await clock.advance(by: .seconds(1))
+        await store.receive(\.tick)
+        #expect(store.state.rowFacts(store.state.machines[0]).line == "Starting Docker… 0:42")
+        op.state = .succeeded
+        await store.send(.operationsUpdated([op]))
+        #expect(store.state.now == nil)
+        await store.skipReceivedActions(strict: false)
+    }
+}

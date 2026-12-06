@@ -1,0 +1,17 @@
+# A later machine never takes docker commands silently (T6, D-037): starting work while docker uses default asks in place;
+# Use work switches docker commands in one click.
+name: machines-use-for-docker
+scenario: busy-20
+live_isolated: "it switches the Docker context of the private home"
+live_scenario: busy-20
+steps:
+  - press: sidebar-machines
+  - press: machines-row-work
+  - press: machines-start
+  - expect: machines-use-for-docker
+  # the target's words follow the env: "default" on the in-memory world, "another Docker app" on the live fake env (no Colima context)
+  - expect_value: {id: machines-use-for-docker-line, contains: "work is running. docker commands in Terminal still go to "}
+  - press: machines-use-for-docker-button
+  - expect_absent: machines-use-for-docker
+  - expect_value: {id: toast, contains: "docker commands now go to work."}
+  - expect_value: {id: machines-row-work, contains: "docker commands use this machine"}

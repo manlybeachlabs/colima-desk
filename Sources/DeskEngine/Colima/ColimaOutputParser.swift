@@ -131,6 +131,85 @@ public enum ColimaOutputParser {
         return message
     }
 
+    /// The step of a machine operation one Colima line belongs to (from its `context=` and its words).
+    public enum Step: String, Sendable, CaseIterable, Equatable {
+        /// The Linux disk image download of a first create.
+        case download
+        /// Creating, booting or stopping the VM (`context=vm`).
+        case vm
+        /// The container runtime inside the VM (`context=docker`, `containerd`, `incus`).
+        case docker
+        /// Kubernetes inside the VM (`context=kubernetes`).
+        case kubernetes
+        /// Pointing docker commands (the Docker context) at the machine.
+        case dockerCommands
+    }
+
+    /// One Colima progress line, read: the words to show, the step it belongs to and a done fraction when the line has a percentage.
+    public struct Progress: Equatable, Sendable {
+        public var text: String
+        public var step: Step?
+        public var fraction: Double?
+        public init(text: String, step: Step? = nil, fraction: Double? = nil) {
+            self.text = text
+            self.step = step
+            self.fraction = fraction
+        }
+    }
+
+    /// Reads one line Colima printed (`time=… level=info msg="provisioning ..." context=docker`, `INFO[0000] starting colima`, or a bare
+    /// download bar `  42.0% …`): its tidy words (first letter upper case, " ..." as "…", the subject named), its step and its fraction.
+    /// Nil for blank lines and failure lines (those come back as the error, m3-rev-1-06).
+    public static func progress(_ line: String) -> Progress? {
+        guard !isFailureLine(line), var message = logMessage(line), !message.isEmpty else { return nil }
+        let context = contextValue(line)
+        // `INFO[0001] starting ...      context=vm`: the bracket form keeps the field in the message.
+        if let field = message.range(of: " context=") { message = message[..<field.lowerBound].trimmingCharacters(in: .whitespaces) }
+        let fraction = percentage(in: message)
+        let lower = message.lowercased()
+        let step: Step?
+        if lower.contains("download") || (fraction != nil && context == nil) {
+            step = .download
+        } else if lower.contains("docker context") || lower.contains("setting up context") {
+            step = .dockerCommands
+        } else {
+            switch context {
+            case "vm": step = .vm
+            case "docker", "containerd", "incus": step = .docker
+            case "kubernetes", "k8s": step = .kubernetes
+            default: step = nil
+            }
+        }
+        return Progress(text: tidy(message, subject: step == .download ? nil : context), step: step, fraction: fraction)
+    }
+
+    /// The `context=` value of a logrus line, nil when it has none.
+    static func contextValue(_ line: String) -> String? {
+        guard let range = line.range(of: " context=") else { return nil }
+        var rest = line[range.upperBound...]
+        if rest.first == "\"" { rest = rest.dropFirst(); return String(rest.prefix { $0 != "\"" }) }
+        let value = rest.prefix { !$0.isWhitespace }
+        return value.isEmpty ? nil : String(value)
+    }
+
+    /// The last percentage of a line (`42%`, `42.5 %`) as 0...1; nil without one.
+    static func percentage(in text: String) -> Double? {
+        guard let last = text.matches(of: #/(\d{1,3}(?:\.\d+)?)\s?%/#).last, let value = Double(last.output.1), value <= 100 else { return nil }
+        return value / 100
+    }
+
+    /// `provisioning ...` with subject `docker` → `Provisioning docker…`; `starting colima [profile=work]` → `Starting colima [profile=work]`.
+    static func tidy(_ message: String, subject: String?) -> String {
+        var text = message.trimmingCharacters(in: .whitespaces)
+        if text.hasSuffix("...") {
+            text = String(text.dropLast(3)).trimmingCharacters(in: .whitespaces)
+            if let subject, !subject.isEmpty { text += " " + subject }
+            text += "…"
+        }
+        guard let first = text.first else { return text }
+        return first.uppercased() + text.dropFirst()
+    }
+
     /// `INFO[0000] starting colima` → `starting colima`.
     private static func stripBrackets(_ line: String) -> String {
         for level in ["INFO", "WARN", "ERRO", "FATA", "DEBU"] where line.hasPrefix(level + "[") {

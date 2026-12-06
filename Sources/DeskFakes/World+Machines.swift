@@ -28,15 +28,7 @@ extension World {
         guard !machines[index].machine.status.isBusy else { throw DeskError(.invalidInput, "Machine \(name) is busy", recovery: "Wait for it to finish") }
         let op = beginOperation(kind, machine: name)
         setStatus(name, .starting)
-        let lines = ["starting colima [profile=\(name)]", "runtime: \(machines[index].machine.runtime.rawValue)", "creating and starting ...", "provisioning ...", "starting ...", "done"]
-        for (step, line) in lines.enumerated() {
-            await pause()
-            if isCancelled(op) {
-                setStatus(name, .stopped)
-                throw DeskError(.cancelled, "Start of \(name) was cancelled")
-            }
-            progress(op, "INFO[0000] \(line)", fraction: Double(step + 1) / Double(lines.count))
-        }
+        try await runMachineSteps(op, name: name, kind: kind)   // World+MachineUX: steps and lines as the live queue reads them (D-038)
         setStatus(name, .running)
         let context = World.dockerContext(of: name)
         if !dockerContexts.contains(where: { $0.name == context.name }) {

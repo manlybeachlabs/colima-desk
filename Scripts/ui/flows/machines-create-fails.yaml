@@ -1,0 +1,24 @@
+# A create that fails at the machine step (T5, ux-r1-create-09): the failed step in red, Colima's message, what to do, Try Again;
+# Colima left a partly made machine, so Try Again asks to delete it first.
+name: machines-create-fails
+scenario: busy-20
+live_only: the in-memory world has no scripted colima failures
+live_scenario: busy-20
+live_env: {FAKE_COLIMA_FAIL: "start:error starting vm: exit status 1", FAKE_COLIMA_FAIL_STEP: vm}
+timeout: 15
+steps:
+  - press: sidebar-machines
+  - press: machines-new
+  - expect: machines-sheet
+  - set: {id: machines-sheet-name-field, value: fails}
+  - press: machines-sheet-save
+  - expect: machines-create-step-2-failed
+  - expect_value: {id: machines-create-error, contains: "error starting vm"}
+  - expect_value: {id: machines-create-what-to-do, contains: "free disk space"}
+  - expect: machines-create-copy-log
+  - press: machines-create-retry
+  - expect: machines-create-retry-dialog
+  - press: machines-create-retry-dialog-cancel
+  - expect_absent: machines-create-retry-dialog
+  - press: machines-create-close
+  - expect_absent: machines-sheet

@@ -11,8 +11,48 @@ import Testing
         let operations = await rig.clients.operations.current()
         let start = try #require(operations.first)
         #expect(start.kind == .start && start.machine == "work" && start.state == .succeeded)
-        #expect(start.progress == Golden.colimaStartLines)
+        // Colima's lines, read: tidy words with the step's subject (ux-r1-create-03).
+        #expect(start.progress == ["Starting colima", "Runtime: docker", "Starting vm…", "Provisioning docker…", "Starting docker…", "Done"])
         #expect(await rig.backend.store.state[machine: "work"]?.machine.status == .running)
+    }
+
+    /// A download bar that redraws replaces its line and moves the fraction (ux-r1-create-04, -12).
+    @Test
+    func CASE_BKD_10_downloadBarReplacesItsLine() async throws {
+        let queue = DeskOperationQueue()
+        let id = UUID()
+        try await queue.run(.create, machine: "work", id: id) { report in
+            report.plan(.plan(.create, activate: true))
+            for line in ["INFO[0000] downloading disk image ...  context=vm", "  10.0% 30 MiB", "  20.0% 60 MiB", "  42.0% 126 MiB"] { report.colima(line) }
+            report.colima("INFO[0040] starting ...  context=docker")
+            report.colima("time=\"t\" level=fatal msg=\"boom\"")
+        }
+        let op = try #require(await queue.current.first)
+        #expect(op.progress == ["Downloading disk image…", "42.0% 126 MiB", "Starting docker…"])
+        #expect(op.fraction == 1)
+        #expect(op.steps.map(\.step) == [.download, .vm, .docker, .dockerCommands] && op.steps.allSatisfy { $0.status == .done })
+    }
+
+    /// Each step line starts its step; a failure fails the running one (T4, T5).
+    @Test
+    func CASE_BKD_10_stepsFollowColimaLines() async throws {
+        let queue = DeskOperationQueue()
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let run = Task {
+            try await queue.run(.create, machine: "work") { report in
+                report.plan(.plan(.create))
+                report.colima("INFO[0001] creating and starting ...  context=vm")
+                for await _ in gate { break }
+                throw DeskError(.commandFailed, "error starting vm")
+            }
+        }
+        #expect(await eventually { await queue.current.first?.steps.first { $0.status == .running }?.step == .vm })
+        let running = try #require(await queue.current.first)
+        #expect(running.steps.map(\.status) == [.done, .running, .waiting])
+        open.yield()
+        _ = try? await run.value
+        let failed = try #require(await queue.current.first)
+        #expect(OperationProgress(failed, now: Date()).failedStep == .vm)
     }
 
     @Test

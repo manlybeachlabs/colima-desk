@@ -16,9 +16,9 @@ public enum MachineInfoRows {
     public static func general(_ machine: Machine, config: MachineConfig?) -> [Row] {
         var rows = [
             Row("state", "State", machine.status.rawValue.capitalized),
-            Row("runtime", "Runtime", machine.runtime.rawValue.capitalized),
+            Row("runtime", "Runtime", MachineWords.runtime(machine.runtime)),
             Row("arch", "Architecture", machine.arch),
-            Row("vm", "VM type", machine.vmType.rawValue),
+            Row("vm", "VM type", MachineWords.vmType(machine.vmType)),
             Row("cpus", "CPUs", "\(machine.cpus)"),
             Row("memory", "Memory", PlainSize.memory(machine.memoryBytes)),
             Row("disk", "Disk", PlainSize.wholeDisk(Int(machine.diskBytes >> 30))),
@@ -35,7 +35,7 @@ public enum MachineInfoRows {
 
     public static func configuration(_ config: MachineConfig) -> [Row] {
         [
-            Row("mount-type", "Mount type", config.mountType.rawValue),
+            Row("mount-type", "Mount type", MachineWords.mountType(config.mountType)),
             Row("mounts", "Mounts", config.mounts.isEmpty ? "None" : config.mounts.map { $0.location + ($0.writable ? " (writable)" : "") }.joined(separator: "\n")),
             Row("rosetta", "Rosetta", config.vzRosetta ? "On" : "Off"),
             Row("network-address", "Network address", config.networkAddress ? "On" : "Off"),

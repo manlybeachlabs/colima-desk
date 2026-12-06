@@ -111,10 +111,21 @@ Feature: Machines
   Scenario: S21 The hint of a failure names the machine
     Given a command failed
     Then the recovery says "Run colima <command> --profile <name> in a terminal for the full output" (a start adds --activate=false), never a bare `colima start` that would act on the default machine
+    And a failed create or edit names every flag, so running it makes the machine with the settings chosen in the sheet
 
   Scenario: S22 The error is shown once
     Given a command failed
     Then the last error line of Colima is the error and not also a progress line
+
+  Scenario: S23 Colima's lines carry their step
+    Given Colima prints `msg="provisioning ..." context=docker`
+    Then the operation shows "Provisioning docker…" and its step "Start Docker" runs, the steps before it are done
+    And `context=vm` is the machine step, `context=kubernetes` the Kubernetes step, a "downloading" line or a bare percentage the download step
+    And a create's steps are planned at its start (download, machine, Docker, Kubernetes when on, docker commands when it activates); success finishes all, a failure fails the running one
+
+  Scenario: S24 A download bar moves
+    Given Colima redraws a download bar with carriage returns
+    Then each redraw is a line, the percentage is the operation's fraction, and the redraw replaces the previous bar line (never hundreds of lines)
 
   Scenario: S19 A shell in the machine
     When I open a shell

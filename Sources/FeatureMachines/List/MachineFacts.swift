@@ -15,7 +15,7 @@ public struct MachineRowFacts: Equatable, Sendable {
     public var kubernetes: Bool
     public var dockerContext: Bool
 
-    public init(_ machine: Machine, operation: DeskOperation?, dockerContext: Bool, error: String? = nil) {
+    public init(_ machine: Machine, operation: DeskOperation?, dockerContext: Bool, error: String? = nil, now: Date? = nil) {
         name = machine.name
         let working = machine.status.isBusy || (operation.map { !$0.state.isFinished } ?? false)
         isBusy = working
@@ -28,12 +28,21 @@ public struct MachineRowFacts: Equatable, Sendable {
         case .stopping: (word, shape) = ("Stopping…", .arc)
         case .error: (word, shape) = ("Error", .triangle)
         }
-        if working, !machine.status.isBusy { (word, shape) = (operation?.kind == .delete ? "Deleting…" : "Working…", .arc) }
+        // The busy word names what runs (never a bare "Working…", T4).
+        if working, let operation, !operation.state.isFinished { (word, shape) = (Self.busyWord(operation.kind), .arc) }
+        else if working, !machine.status.isBusy { (word, shape) = ("Starting…", .arc) }
         fraction = working ? operation?.fraction : nil
         let facts = Self.facts(machine)
         if let error {
             line = error
             warns = true
+        } else if working, let current = operation?.steps.first(where: { $0.status == .running }) {
+            // The step in words (§5), e.g. "Starting Docker…"; Colima's own line stays in the sheet.
+            let words = current.step == .download && operation?.fraction != nil
+                ? "\(current.step.runningTitle) \(Int(((operation?.fraction ?? 0) * 100).rounded()))%" : current.step.runningTitle
+            // With a ticking clock the time so far: "Starting Docker… 0:42".
+            line = now.flatMap { now in operation.map { "\(words) \(ElapsedText.format(now.timeIntervalSince($0.started)))" } } ?? words
+            warns = false
         } else if working, let last = operation?.progress.last {
             line = Self.cleanProgress(last)
             warns = false
@@ -43,6 +52,25 @@ public struct MachineRowFacts: Equatable, Sendable {
         } else {
             line = facts
             warns = false
+        }
+    }
+
+    /// The row's accessibility value: its status word, "docker commands use this machine" on docker's machine, "Kubernetes" when on.
+    public static func accessibilityValue(_ facts: MachineRowFacts) -> String {
+        ([facts.word] + (facts.dockerContext ? ["docker commands use this machine"] : []) + (facts.kubernetes ? ["Kubernetes"] : [])).joined(separator: ", ")
+    }
+
+    /// The word of a running operation: "Creating…", "Starting…", "Stopping…", "Restarting…", "Applying changes…", "Deleting…".
+    public static func busyWord(_ kind: DeskOperation.Kind) -> String {
+        switch kind {
+        case .create: "Creating…"
+        case .start: "Starting…"
+        case .stop: "Stopping…"
+        case .restart: "Restarting…"
+        case .edit: "Applying changes…"
+        case .delete: "Deleting…"
+        case .pull: "Pulling…"
+        case .prune: "Cleaning up…"
         }
     }
 
@@ -60,7 +88,14 @@ public struct MachineRowFacts: Equatable, Sendable {
 
 extension MachinesFeature.State {
     public func rowFacts(_ machine: Machine) -> MachineRowFacts {
-        MachineRowFacts(machine, operation: operations[machine.name], dockerContext: dockerContextMachine == machine.name, error: rowErrors[machine.name])
+        var operation = operations[machine.name]
+        // A create the page runs that the queue has not reported yet still reads "Creating…" (placeholder row, T9).
+        if creating[machine.name] != nil, operation == nil || operation?.state.isFinished == true {
+            operation = DeskOperation(kind: .create, machine: machine.name, state: .queued)
+        }
+        var facts = MachineRowFacts(machine, operation: operation, dockerContext: dockerContextMachine == machine.name, error: rowErrors[machine.name], now: now)
+        if isPlaceholder(machine.name), operation?.progress.isEmpty ?? true { facts.line = "Getting ready…" }
+        return facts
     }
 
     public var subtitle: String {

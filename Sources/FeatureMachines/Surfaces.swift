@@ -63,6 +63,19 @@ public enum MachinesSamples {
         state.toast = toast
         return Store(initialState: state) { MachinesFeature() }
     }
+
+    /// A create of `work` at its machine step, 0:50 in (fixed times, so pictures do not move).
+    public static func createOperation(_ machine: String = "work", step: MachineStep = .vm, failed: Bool = false) -> DeskOperation {
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        var steps: [OperationStep] = .plan(.create, activate: machine == "default")
+        steps.begin(step, at: t0.addingTimeInterval(38))
+        if step == .download { steps[0].started = t0 }
+        if failed { steps.fail(at: t0.addingTimeInterval(50)) }
+        let lines = step == .download ? ["Starting colima [profile=\(machine)]", "Downloading disk image…", "42% of 300 MiB"]
+            : ["Starting colima [profile=\(machine)]", "Runtime: docker", "Creating and starting vm…"]
+        return DeskOperation(kind: .create, machine: machine, progress: lines, fraction: step == .download ? 0.42 : nil, state: failed ? .failed : .running,
+                             error: failed ? DeskError(.commandFailed, "error starting vm: exit status 1") : nil, started: t0, steps: steps)
+    }
 }
 
 /// The snapshot surfaces of the Machines page (rendered by CastleUIRender), one per state.
@@ -85,6 +98,12 @@ public enum MachinesSurfaces {
             surface("row-error") { MachinesSamples.store(selected: "cluster", detail: MachinesSamples.detail(MachinesSamples.cluster),
                                                          rowErrors: ["cluster": "Cannot stop cluster: the VM did not answer"], toast: "Stop of cluster failed: the VM did not answer") },
             surface("empty", scenario: .empty) { MachinesSamples.store(machines: [], selected: nil) },
+            surface("placeholder-row") { MachinesSamples.store(operations: ["work": MachinesSamples.createOperation()], detail: MachinesSamples.detail(d)) },
+            surface("use-for-docker") {
+                var state = MachinesFeature.State(load: .loaded, machines: MachinesSamples.mixed, dockerContextMachine: "default", selected: "default", detail: MachinesSamples.detail(d))
+                state.useForDocker = "work"
+                return Store(initialState: state) { MachinesFeature() }
+            },
             surface("not-installed", scenario: .noColima) { MachinesSamples.store(load: .notInstalled, machines: [], selected: nil) },
             surface("error", scenario: .error) { MachinesSamples.store(load: .failed(DeskError(.commandFailed, "Colima did not answer", recovery: "Try again in a moment")), machines: [], selected: nil) },
             surface("delete-dialog") { MachinesSamples.store(selected: "work", detail: MachinesSamples.detail(MachinesSamples.work), deleting: .init(name: "work", withData: true)) },

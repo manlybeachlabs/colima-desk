@@ -60,10 +60,12 @@ public struct MachinesView: View {
         case let .failed(error):
             ErrorScreen(title: "Machines cannot be read", sentence: Sentences.ended(error.message + (error.recovery.map { ". \($0)" } ?? "")),
                         details: error.message, id: "machines-error") { store.send(.retry) }
-        case .loaded where store.machines.isEmpty:
-            EmptyListView(title: "No machines yet", sentence: "A machine is a Colima virtual machine that runs your containers.", button: "New Machine") { store.send(.newMachineTapped) }
-                .accessibilityIdentifier("machines-empty")
+        case .loaded where store.state.rows.isEmpty:
+            emptyPage
         case .loaded:
+            if let line = store.state.useForDockerLine, let name = store.useForDocker {
+                useForDockerBanner(line, name: name)
+            }
             HStack(alignment: .top, spacing: 0) {
                 MachinesListView(store: store).frame(width: 352)
                 Rectangle().fill(p.sep).frame(width: 0.5)
@@ -75,6 +77,46 @@ public struct MachinesView: View {
                 }
             }
         }
+    }
+
+    /// No machine yet: what a Colima machine is against Docker Desktop and OrbStack, and the one-click default machine (T1, D-037).
+    private var emptyPage: some View {
+        VStack(spacing: CastleSpace.m) {
+            Image(systemName: "server.rack").font(.system(size: 28, weight: .regular)).foregroundStyle(p.text2)
+                .frame(width: 44, height: 44).background(p.fill, in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityHidden(true)
+            Text("No machines yet").font(.castle(.title, .semibold)).foregroundStyle(p.text).accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("machines-empty-title")
+            Text(MachinesFeature.emptyLine)
+                .font(.castle(.body)).foregroundStyle(p.text2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 460).accessibilityIdentifier("machines-empty-line")
+            HStack(spacing: CastleSpace.s) {
+                Button("Customize…") { store.send(.customizeDefaultTapped) }.buttonStyle(.castle(.secondary)).accessibilityIdentifier("machines-empty-customize")
+                Button("Create Default Machine") { store.send(.createDefaultTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("machines-empty-create")
+            }
+            Text(DefaultMachine.caption(hostMemoryBytes: store.hostMemoryBytes)).font(.castle(.caption)).foregroundStyle(p.text2)
+                .accessibilityIdentifier("machines-empty-caption")
+        }
+        .padding(CastleSpace.pageMargin)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("machines-empty")
+    }
+
+    /// "work is running. docker commands in Terminal still go to default." [Keep default] [Use work]
+    private func useForDockerBanner(_ line: String, name: String) -> some View {
+        HStack(spacing: CastleSpace.s) {
+            Image(systemName: "apple.terminal").foregroundStyle(p.accent).accessibilityHidden(true)
+            Text(line).font(.castle(.body)).foregroundStyle(p.text).lineLimit(2).accessibilityIdentifier("machines-use-for-docker-line")
+            Spacer(minLength: CastleSpace.s)
+            Button("Keep \(store.dockerContextMachine ?? "current")") { store.send(.keepDockerTapped) }.buttonStyle(.castle(.secondary, size: .small)).fixedSize()
+                .accessibilityIdentifier("machines-keep-docker")
+            Button("Use \(name)") { store.send(.useForDockerTapped) }.buttonStyle(.castle(.primary, size: .small)).fixedSize()
+                .accessibilityIdentifier("machines-use-for-docker-button")
+        }
+        .padding(.horizontal, CastleSpace.m).padding(.vertical, CastleSpace.s)
+        .background(p.accentSoft)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("machines-use-for-docker")
     }
 
     @ViewBuilder

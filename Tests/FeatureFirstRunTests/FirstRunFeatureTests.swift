@@ -12,6 +12,7 @@ private func store(_ scenario: Scenario, world: World? = nil, _ extra: (inout De
     let store = TestStore(initialState: FirstRunFeature.State()) { FirstRunFeature() } withDependencies: {
         world.clients.install(into: &$0)
         $0.continuousClock = ImmediateClock()
+        $0.hostClient.memoryBytes = { 16 << 30 }
         extra(&$0)
     }
     store.exhaustivity = .off
@@ -42,17 +43,45 @@ private func store(_ scenario: Scenario, world: World? = nil, _ extra: (inout De
         #expect(store.state.currentStep == .machine)
     }
 
+    /// Create Default Machine is one click: the recommended machine, activated, made in place with its progress; no navigation (D-037).
     @Test func CASE_SET_18_firstRunCreateDefault() async throws {
         let opened = LockIsolated<[NavigationRequest]>([])
-        let (store, _) = store(.empty) {
+        let created = LockIsolated<[MachineConfig]>([])
+        let world = World(scenario: .empty, delay: .zero)
+        let (store, _) = store(.empty, world: world) {
             $0.navigator.open = { request in opened.withValue { $0.append(request) } }
+            $0.continuousClock = TestClock()
+            $0.date.now = Date(timeIntervalSince1970: 0)
+            $0.hostClient.memoryBytes = { 8 << 30 }
+            let create = $0.machinesClient.create
+            $0.machinesClient.create = { config in created.withValue { $0.append(config) }; try await create(config) }
         }
         await store.send(.onAppear)
         await store.receive(\.loaded)
         #expect(store.state.currentStep == .machine)
-        await store.send(.createDefaultMachine)
-        await store.finish()
-        #expect(opened.value == [NavigationRequest(page: .machines, selection: "new")])
+        #expect(store.state.machineLine == "None yet.")
+        await store.send(.createDefaultMachine) { $0.isCreating = true }
+        await store.receive(\.createFinished, timeout: .seconds(5))
+        await store.receive(\.loaded)
+        #expect(created.value == [MachineConfig.recommended(hostMemoryBytes: 8 << 30, activate: true)])
+        #expect(opened.value.isEmpty)
+        #expect(!store.state.isCreating && store.state.isDone(.machine))
+        #expect(store.state.toast == "default is ready. docker commands now use it.")
+        await store.send(.customizeTapped)
+        await store.skipReceivedActions(strict: false)
+        #expect(opened.value == [NavigationRequest(page: .machines, selection: "new?name=default")])
+        await store.skipInFlightEffects(strict: false)
+    }
+
+    /// The docker commands step never prints a raw context name (ux-r1-13).
+    @Test func CASE_SET_18_firstRunDockerWords() {
+        var state = FirstRunFeature.State()
+        state.contexts = [DeskContext(name: "desktop-linux", endpoint: "unix:///x", isCurrent: true)]
+        #expect(state.dockerLine == "They go to Docker Desktop, not Colima.")
+        state.contexts = [DeskContext(name: "default", endpoint: "unix:///x", isCurrent: true)]
+        #expect(state.dockerLine == "They go to another Docker app, not Colima.")
+        state.contexts = [DeskContext(name: "colima-work", endpoint: "unix:///x", isCurrent: true)]
+        #expect(state.dockerLine == "They go to work.")
     }
 
     @Test func CASE_SET_19_firstRunSwitchAndFinish() async throws {

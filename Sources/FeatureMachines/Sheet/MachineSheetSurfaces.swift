@@ -6,10 +6,32 @@ import SwiftUI
 /// Snapshot surfaces of the machine sheet: every state. The Machines page list adds `MachineSheetSurfaces.surfaces` to its own.
 public enum MachineSheetSurfaces {
     @MainActor
-    static func sheet(_ id: String, scenario: Scenario = .busy20, height: Double = 1300, _ initial: @escaping @MainActor @Sendable () -> MachineSheetFeature.State) -> SnapshotSurface {
+    static func sheet(_ id: String, scenario: Scenario = .busy20, height: Double = 1300, advanced: Bool? = nil, _ initial: @escaping @MainActor @Sendable () -> MachineSheetFeature.State) -> SnapshotSurface {
         SnapshotSurface(id: "machines-sheet.\(id)", scenario: scenario, width: 470, height: height) {
+            AnyView(PaletteRoot { MachineSheetView(store: Store(initialState: initial()) { MachineSheetFeature() }, scrolls: false, advancedOpen: advanced) })
+        }
+    }
+
+    @MainActor
+    static func progressSheet(_ id: String, _ initial: @escaping @MainActor @Sendable () -> MachineSheetFeature.State) -> SnapshotSurface {
+        SnapshotSurface(id: "machines-sheet.\(id)", scenario: .busy20, width: 470, height: 520) {
             AnyView(PaletteRoot { MachineSheetView(store: Store(initialState: initial()) { MachineSheetFeature() }, scrolls: false) })
         }
+    }
+
+    /// A sheet whose create runs (or failed), 0:50 in.
+    static func creating(_ name: String = "work", step: MachineStep = .vm, failed: Bool = false, confirm: MachineSheetFeature.Confirm? = nil,
+                         names: [String] = ["default"]) -> MachineSheetFeature.State {
+        var s = ready(.create, MachineConfig(name: name, activate: names.isEmpty), names: names)
+        let op = MachinesSamples.createOperation(name, step: step, failed: failed)
+        s.operation = op
+        s.createStarted = op.started
+        s.now = op.started.addingTimeInterval(50)
+        s.isSaving = !failed
+        s.phase = failed ? .failed(op.error ?? DeskError(.commandFailed, "error")) : .creating
+        s.leftover = failed
+        s.confirm = confirm
+        return s
     }
 
     static let host = HostResources(cpuCount: 10, memoryBytes: 32 << 30, diskFreeBytes: 400 << 30)
@@ -40,6 +62,13 @@ public enum MachineSheetSurfaces {
             sheet("new-loading") { MachineSheetFeature.State() },
             sheet("new-host-error", scenario: .error, height: 420) { var s = MachineSheetFeature.State(); s.load = .failed("Colima is not installed. Install it with Homebrew: brew install colima."); return s },
             sheet("new-save-error") { var s = ready(.create, MachineConfig(name: "work-2")); s.saveError = "A machine named work-2 exists. Choose another name."; return s },
+            sheet("new-first-machine") { ready(.create, MachineConfig(name: "default", activate: true), names: []) },
+            sheet("new-advanced", height: 1300, advanced: true) { ready(.create, MachineConfig(name: "work-2")) },
+            progressSheet("new-creating") { creating() },
+            progressSheet("new-creating-download") { creating("default", step: .download, names: []) },
+            progressSheet("new-create-failed") { creating(failed: true) },
+            progressSheet("new-cancel-confirm") { creating(confirm: .stopCreating) },
+            progressSheet("new-retry-confirm") { creating(failed: true, confirm: .deleteAndTryAgain) },
             sheet("edit-unchanged") { ready(.edit("default"), edited, original: edited) },
             sheet("edit-changed") { ready(.edit("default"), changed, original: edited) },
         ] }

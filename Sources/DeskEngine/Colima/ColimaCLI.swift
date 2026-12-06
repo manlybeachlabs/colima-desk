@@ -131,7 +131,8 @@ public struct ColimaCLI: ColimaPort {
 
     private func control(_ arguments: [String], verb: String, progress: @escaping ProgressLine) async throws {
         let result = try await run(arguments, timeout: timeouts.operation) { line in
-            if !ColimaOutputParser.isFailureLine(line), let message = ColimaOutputParser.logMessage(line) { progress(message) }
+            // Colima's line as printed (with its `context=`): the operation queue reads the step from it (ux-r1-create-03).
+            if !ColimaOutputParser.isFailureLine(line), ColimaOutputParser.logMessage(line) != nil { progress(line) }
         }
         try check(result, verb, arguments: arguments)
     }
@@ -160,13 +161,24 @@ public struct ColimaCLI: ColimaPort {
     }
 
     /// The command to run by hand, with the machine's `--profile` (a bare `colima start` would act on `default` and switch the Docker context).
-    /// Of a start only the profile and `--activate=false` are named: the flags of a create are too long for a sentence.
+    /// A plain start names the profile and `--activate=false`; a create or edit names every flag, so running it makes the machine with the
+    /// settings chosen in the sheet, not Colima's defaults (ux-r1-create-09).
     static func hintCommand(_ arguments: [String], verb: String) -> String {
         guard let command = arguments.first else { return "colima \(verb)" }
+        let plain: Set<String> = ["--activate=false", "--save-config=false"]
+        if command == "start", arguments.dropFirst().contains(where: { $0.hasPrefix("-") && $0 != "--profile" && !plain.contains($0) }) {
+            return (["colima"] + arguments.filter { $0 != "--save-config=false" }).map(shellQuoted).joined(separator: " ")
+        }
         var parts = ["colima", command]
         if let flag = arguments.firstIndex(of: "--profile"), arguments.indices.contains(flag + 1) { parts += ["--profile", arguments[flag + 1]] }
         if command == "start" { parts.append("--activate=false") }
         return parts.joined(separator: " ")
+    }
+
+    static func shellQuoted(_ word: String) -> String {
+        let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_=./:,@%+"))
+        if !word.isEmpty, word.unicodeScalars.allSatisfy(safe.contains) { return word }
+        return "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// Fills VM type, mount type and Kubernetes from the profile's colima.yaml when the list does not carry them.

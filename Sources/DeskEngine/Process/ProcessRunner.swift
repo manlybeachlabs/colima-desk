@@ -194,7 +194,7 @@ private final class OutputCollector: Sendable {
                 state.stderr.append(data)
                 guard onStderrLine != nil else { return [] }
                 state.stderrLineBuffer.append(data)
-                return Self.takeLines(from: &state.stderrLineBuffer)
+                return LineSplitter.take(from: &state.stderrLineBuffer)
             }
         }
         lines.forEach { onStderrLine?($0) }
@@ -256,13 +256,23 @@ private final class OutputCollector: Sendable {
             continuation.resume(with: result)
         }
     }
+}
 
-    private static func takeLines(from buffer: inout Data) -> [String] {
+/// Splits process output into lines.
+enum LineSplitter {
+    /// The whole lines of the buffer, ended by `\n`, `\r\n` or a lone `\r` (a download bar redraws itself with `\r`, so each redraw is a
+    /// line, ux-r1-create-04). A `\r` at the very end waits for the next chunk: it may be the first half of `\r\n`.
+    static func take(from buffer: inout Data) -> [String] {
         var lines: [String] = []
-        while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
-            let line = buffer[buffer.startIndex..<newline]
-            lines.append(String(decoding: line, as: UTF8.self))
-            buffer.removeSubrange(buffer.startIndex...newline)
+        let newline = UInt8(ascii: "\n"), carriage = UInt8(ascii: "\r")
+        while let end = buffer.firstIndex(where: { $0 == newline || $0 == carriage }) {
+            var next = buffer.index(after: end)
+            if buffer[end] == carriage {
+                if next == buffer.endIndex { break }
+                if buffer[next] == newline { next = buffer.index(after: next) }
+            }
+            lines.append(String(decoding: buffer[buffer.startIndex..<end], as: UTF8.self))
+            buffer.removeSubrange(buffer.startIndex..<next)
         }
         return lines
     }
