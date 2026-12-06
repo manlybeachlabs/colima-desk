@@ -16,6 +16,9 @@ public struct MachineRowFacts: Equatable, Sendable {
     public var dockerContext: Bool
     /// The engine badge: "Krunkit", "VZ", "QEMU" (D-039).
     public var engine: String
+    /// The Docker, engine and K8s badges show only while nothing runs: while a machine is created, started or changed the row's line (the
+    /// step and its time) keeps the width, as OrbStack's row shows only its progress (the line was cut to "Starting machine……" at 1040).
+    public var showsBadges: Bool { !isBusy }
 
     public init(_ machine: Machine, operation: DeskOperation?, dockerContext: Bool, error: String? = nil, now: Date? = nil) {
         name = machine.name
@@ -71,14 +74,15 @@ public struct MachineRowFacts: Equatable, Sendable {
     /// The engine of a badge word.
     public static func vmType(_ badge: String) -> VMType { VMType.allCases.first { EngineWords.badge($0) == badge } ?? .vz }
 
-    /// The word of a running operation: "Creating…", "Starting…", "Stopping…", "Restarting…", "Applying changes…", "Deleting…".
+    /// The word of a running operation: "Creating…", "Starting…", "Stopping…", "Restarting…", "Applying…", "Deleting…" (short: the row's
+    /// line beside it names the step and its time; the sheet's button says "Applying changes…").
     public static func busyWord(_ kind: DeskOperation.Kind) -> String {
         switch kind {
         case .create: "Creating…"
         case .start: "Starting…"
         case .stop: "Stopping…"
         case .restart: "Restarting…"
-        case .edit: "Applying changes…"
+        case .edit: "Applying…"
         case .delete: "Deleting…"
         case .pull: "Pulling…"
         case .prune: "Cleaning up…"

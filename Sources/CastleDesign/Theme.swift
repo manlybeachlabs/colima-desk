@@ -23,7 +23,7 @@ public struct Palette: Sendable {
     public var accentFill: Color
     /// The colour of a text link: the accent darkened (lightened in dark) until it has 4.5:1 on a group.
     public var link: Color
-    /// The label on a prominent fill.
+    /// The label on a prominent fill, and only there (white: as a link or on a soft wash it vanishes in light mode; use `link`).
     public var accentInk: Color
     public var green, orange, red, gray: Color
     public var greenInk, orangeInk, redInk: Color

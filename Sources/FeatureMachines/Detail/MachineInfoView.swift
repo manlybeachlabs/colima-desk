@@ -11,6 +11,8 @@ public enum MachineInfoRows {
         public var value: String
         public var copyable: Bool
         public init(_ id: String, _ label: String, _ value: String, copyable: Bool = false) { self.id = id; self.label = label; self.value = value; self.copyable = copyable }
+        /// The app's empty value (the Stats cards, Activity Monitor, Files say "–" for nothing), drawn quieter.
+        public static let empty = "–"
     }
 
     public static func general(_ machine: Machine, config: MachineConfig?) -> [Row] {
@@ -28,8 +30,10 @@ public enum MachineInfoRows {
         }
         rows.append(Row("kubernetes", "Kubernetes", machine.kubernetes ? "On" + (config?.kubernetesVersion.map { " · \($0)" } ?? "") : "Off"))
         rows.append(Row("socket", "Docker socket", machine.dockerSocket ?? "Not available", copyable: machine.dockerSocket != nil))
-        let waiting = machine.address == nil && config?.networkAddress == true
-        rows.append(Row("address", "Address", machine.address ?? (waiting ? "Assigned when it runs" : "None"), copyable: machine.address != nil))
+        // No address (Krunkit, VZ without a network address; Colima may print an empty one): the app's empty value "–", no copy button.
+        let address = machine.address.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+        let waiting = address == nil && config?.networkAddress == true
+        rows.append(Row("address", "Address", address ?? (waiting ? "Assigned when it runs" : Row.empty), copyable: address != nil))
         return rows
     }
 
@@ -50,7 +54,7 @@ public enum MachineInfoRows {
     public static func live(_ usage: VMUsage) -> [Row] {
         [
             Row("use-cpu", "CPU in use", "\(Int(usage.cpuPercent.rounded())) %"),
-            Row("use-memory", "Memory in use", "\(PlainSize.memory(usage.memoryUsedBytes)) of \(PlainSize.memory(usage.memoryTotalBytes))"),
+            Row("use-memory", "Memory in use", "\(PlainSize.memoryInUse(usage.memoryUsedBytes)) of \(PlainSize.memory(usage.memoryTotalBytes))"),
             // GiB like the Disk setting above ("100 GB"), not decimal bytes ("107.4 GB"): one size, one number (m3-rev-1-05).
             Row("use-disk", "Disk in use", "\(PlainSize.memory(usage.diskUsedBytes)) of \(PlainSize.memory(usage.diskTotalBytes))"),
             Row("use-uptime", "Up for", uptime(usage.uptimeSeconds)),
@@ -93,7 +97,7 @@ struct MachineInfoView: View {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 FormRow(row.label, divider: index < rows.count - 1, labelWidth: 150) {
                     HStack(spacing: CastleSpace.s) {
-                        Text(row.value).font(.castle(.body)).foregroundStyle(p.text2).multilineTextAlignment(.trailing)
+                        Text(row.value).font(.castle(.body)).foregroundStyle(row.value == MachineInfoRows.Row.empty ? p.text3 : p.text2).multilineTextAlignment(.trailing)
                             .lineLimit(3).truncationMode(.middle)
                             .accessibilityIdentifier("machines-info-\(row.id)")
                         if row.copyable {

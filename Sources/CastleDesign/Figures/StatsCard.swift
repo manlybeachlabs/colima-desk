@@ -47,6 +47,17 @@ public struct StatsCard: View {
         return minutes == 1 ? "last minute" : "last \(minutes) minutes"
     }
 
+    /// The time under a chart: "now" at the right edge, "5 min" before it.
+    public nonisolated static func timeLabel(_ seconds: Double) -> String { seconds == 0 ? "now" : "\(Int(-seconds / 60)) min" }
+
+    /// Where a time label hangs from its mark: the right edge's "now" ends at the edge and the left edge's label starts at it, so neither is
+    /// cut by the plot's edge (a centred "now" lost its "w" on the machine Stats tab); the ones between are centred.
+    public nonisolated static func timeLabelAnchor(_ seconds: Double, window: TimeInterval) -> UnitPoint {
+        if seconds >= 0 { return .topTrailing }
+        if seconds <= -window { return .topLeading }
+        return .top
+    }
+
     private func color(_ tone: StatsSeries.Tone) -> Color { tone == .accent ? p.accent : p.orange }
     private var newest: Date { series.flatMap { $0.values.map(\.0) }.max() ?? Date() }
     private var top: Double {
@@ -100,8 +111,11 @@ public struct StatsCard: View {
         .chartPlotStyle { $0.clipped() }
         .chartXAxis {
             AxisMarks(values: axisMarks) { value in
+                let v = value.as(Double.self) ?? 0
                 AxisGridLine().foregroundStyle(p.sep)
-                AxisValueLabel { if let v = value.as(Double.self) { Text(v == 0 ? "now" : "\(Int(-v / 60)) min").font(.castle(.caption)).foregroundStyle(p.text3) } }
+                AxisValueLabel(anchor: Self.timeLabelAnchor(v, window: windowSeconds)) {
+                    Text(Self.timeLabel(v)).font(.castle(.caption)).foregroundStyle(p.text3)
+                }
             }
         }
         .chartYAxis {

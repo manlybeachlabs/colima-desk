@@ -50,7 +50,7 @@ public struct NotInstalledScreen: View {
     public init(tool: String = "Colima", command: String = "brew install colima", id: String, checkAgain: @escaping () -> Void = {}) { self.tool = tool; self.command = command; self.id = id; self.checkAgain = checkAgain }
     public var body: some View {
         VStack(spacing: CastleSpace.m) {
-            Image(systemName: "shippingbox").font(.system(size: 28)).foregroundStyle(p.accentInk)
+            Image(systemName: "shippingbox").font(.system(size: 28)).foregroundStyle(p.link)
                 .frame(width: 56, height: 56).background(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous).fill(p.accentSoft)).accessibilityHidden(true)
             Text("\(tool) is not installed").font(.castle(.title, .semibold)).foregroundStyle(p.text).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
             Text("Install it with Homebrew, then check again.").font(.castle(.body)).foregroundStyle(p.text2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
