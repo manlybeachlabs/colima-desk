@@ -2,6 +2,8 @@ import Foundation
 
 public enum FakeScenario: String, CaseIterable {
     case empty, noColima = "no-colima", allStopped = "all-stopped", busy20 = "busy-20", compose3 = "compose-3", k8sOn = "k8s-on", error
+    /// The engine of `work` in the two-running scenario, and the 200-container list (A6 fixtures).
+    case twoRunning = "two-running", busy200 = "busy-200"
 }
 
 /// Result of a world operation: success or an engine error with an HTTP status.

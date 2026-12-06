@@ -62,6 +62,41 @@ extension FakeWorld {
         ]
     }
 
+    /// busy-200: 12 Compose projects of 14 services (168) and 32 loose containers, 200 in all; mostly running, some stopped, paused or unhealthy.
+    static let busy200Projects = ["shop", "blog", "metrics", "atlas", "billing", "cms", "docs", "edge", "mail", "queue", "search", "auth"]
+    private static var busy200Specs: [Spec] {
+        let services: [(String, String)] = [("web", "nginx:1.27"), ("api", "node:22-alpine"), ("db", "postgres:16"), ("redis", "redis:7"), ("worker", "python:3.12-slim"),
+                                            ("cron", "alpine:3.20"), ("proxy", "nginx:1.27"), ("queue", "redis:7"), ("search", "node:22-alpine"), ("mail", "alpine:3.20"),
+                                            ("auth", "node:22-alpine"), ("files", "nginx:1.27"), ("admin", "python:3.12-slim"), ("docs", "nginx:1.27")]
+        var out: [Spec] = []
+        for (p, project) in busy200Projects.enumerated() {
+            for (i, (service, image)) in services.enumerated() {
+                let n = p * 14 + i
+                let state = n % 17 == 5 ? "exited" : (n % 31 == 7 ? "paused" : "running")
+                var spec = Spec(name: "\(project)-\(service)-1", image: image, project: project, service: service, state: state, age: 86_400 + Double(n) * 600)
+                if service == "web" { spec.ports = [port(8000 + p, 80)] }
+                if service == "db" { spec.health = n % 3 == 0 ? "unhealthy" : "healthy" }
+                out.append(spec)
+            }
+        }
+        for i in 1...32 {
+            let image = ["alpine:3.20", "ubuntu:24.04", "redis:7", "nginx:1.27"][i % 4]
+            var spec = Spec(name: "loose-\(image.split(separator: ":")[0])-\(i)", image: image, state: i % 5 == 0 ? "exited" : "running", age: 600 + Double(i) * 300)
+            if i % 4 == 3 { spec.ports = [port(9100 + i, 80)] }
+            out.append(spec)
+        }
+        return out
+    }
+
+    /// The engine of `work` in two-running: five containers of its own, none of them Compose.
+    private static var workSpecs: [Spec] {
+        [Spec(name: "work-web", image: "nginx:1.27", state: "running", ports: [port(8085, 80)], age: 7_200),
+         Spec(name: "work-api", image: "node:22-alpine", state: "running", ports: [port(4000, 4000)], age: 7_100),
+         Spec(name: "work-db", image: "postgres:16", state: "running", health: "healthy", age: 7_300),
+         Spec(name: "work-queue", image: "redis:7", state: "running", age: 7_000),
+         Spec(name: "work-job", image: "alpine:3.20", state: "exited", age: 3_000)]
+    }
+
     /// The images of busy-20: eleven tagged ones (sizes of `DeskFakes`) and one dangling one.
     private static let imageSizes: [String: Int64] = [
         "nginx:1.27": 192 << 20, "node:22-alpine": 160 << 20, "postgres:16": 438 << 20, "redis:7": 117 << 20, "python:3.12-slim": 155 << 20,
@@ -108,6 +143,13 @@ extension FakeWorld {
             specs = Self.busySpecs.filter { $0.project == nil }
             dangling = false
             projectNetworks = []
+        case .busy200:
+            specs = Self.busy200Specs
+            projectNetworks = Self.busy200Projects
+        case .twoRunning:
+            specs = Self.workSpecs
+            dangling = false
+            projectNetworks = []
         }
         // Images: all eleven in busy-20 and all-stopped; only the used ones in compose-3 and k8s-on.
         let used = Set(specs.map(\.image))
@@ -121,7 +163,9 @@ extension FakeWorld {
             images.append(FakeImage(id: "sha256:" + FakeUtil.hash("image-dangling"), tags: [], digests: [], created: t.addingTimeInterval(-86400 * 40), size: 88 << 20))
         }
         for (offset, project) in projectNetworks.enumerated() { addNetwork("\(project)_default", project: project, subnet: 18 + offset) }
-        if scenario != .k8sOn {
+        if scenario == .twoRunning {
+            addVolume("work-pgdata", project: nil, size: 64 << 20, ageDays: 3)
+        } else if scenario != .k8sOn {
             for v in Self.busyVolumes where scenario != .compose3 || v.project != nil {
                 addVolume(v.name, project: v.project, size: v.size, ageDays: v.ageDays)
             }

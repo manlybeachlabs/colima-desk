@@ -136,6 +136,8 @@ private func kubeCalls(_ c: DeskClients) -> [(String, @Sendable () async throws 
                 let containers = try await world.clients.containers.list(machine: "default")
                 #expect(ComposeProject.group(containers).projects.count == 3)
             case .k8sOn: #expect(machines?.first?.kubernetes == true)
+            case .twoRunning: #expect(machines?.count == 2 && machines?.allSatisfy { $0.status == .running } == true)
+            case .busy200: #expect(try await world.clients.containers.list(machine: "default").count == 200)
             }
         }
     }
