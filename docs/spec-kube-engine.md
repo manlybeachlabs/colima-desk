@@ -110,3 +110,12 @@ Feature: Kubernetes of a machine
     Given the list of forwards is being read (the page's tick)
     When a forward starts before that read answers
     Then the forward stays in the list: a read drops only the forwards it knew before it asked
+
+  Scenario: kube-engine-S26 The figures of a pod
+    When `top` is asked for a pod
+    Then kubectl top pod <pod> -n <ns> --no-headers runs and "3m 12Mi" reads as 3 millicores and 12 MiB
+    And "Metrics API not available" (no metrics-server) answers noMetricsServer, "metrics not available yet" answers notYet, any other failure throws
+
+  Scenario: kube-engine-S27 A shell in a pod
+    When `exec` is asked for a pod
+    Then kubectl exec -it <pod> -n <ns> [-c <container>] -- sh -c "command -v bash >/dev/null 2>&1 && exec bash || exec sh" runs in a pseudo terminal (fake-kubectl: a small echo shell)

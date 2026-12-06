@@ -21,8 +21,8 @@ Folders: FeatureKubernetesTests
 | kubernetes-S13 | CASE-K8S-13 | Open forwards and opens URL | P0 | `CASE_K8S_13_openForwardsAndOpens` |
 | kubernetes-S14 | CASE-K8S-14 | Open reuses forward | P1 | `CASE_K8S_14_openReusesForward` |
 | kubernetes-S15 | CASE-K8S-15 | No port or failed forward | P2 | `CASE_K8S_15_openFailsOrNoPort` |
-| kubernetes-S16 | CASE-K8S-16 | Kubernetes off state | P0 | `CASE_K8S_16_kubernetesOffState` |
-| kubernetes-S17 | CASE-K8S-17 | Enable opens edit sheet via Navigator | P0 | `CASE_K8S_17_enableOpensEditSheet` |
+| kubernetes-S16 | CASE-K8S-16 | Kubernetes off state (words: it runs inside the machine, turned on per machine) | P0 | `CASE_K8S_16_kubernetesOffState` |
+| kubernetes-S17 | CASE-K8S-17 | Machine Settings… (kubernetes-enable) opens edit sheet via Navigator | P0 | `CASE_K8S_17_enableOpensEditSheet` |
 | kubernetes-S18 | CASE-K8S-18 | Loading, error, retry | P1 | `CASE_K8S_18_loadingErrorRetry` |
 | kubernetes-S19 | CASE-K8S-19 | Empty lists and machine change | P1 | `CASE_K8S_19_emptyAndMachineChange` |
 | kubernetes-S20 | CASE-K8S-20 | Page commands work from the menu | P0 | `CASE_K8S_20_menuCommandsAct` |
@@ -46,3 +46,8 @@ Folders: FeatureKubernetesTests
 | kubernetes-S36 | CASE-K8S-37 | Engine off: Pods and Services show the one engine-off state centred in the page, ask nothing while the machine is off, Start in place, read the cluster when the engine runs; a stopped machine is never an error screen | P0 | `CASE_K8S_37_engineOffStartInPlace` |
 | kubernetes-S37 | CASE-K8S-38 | The machines cannot be read (`.unavailable`): Pods and Services show that error with Try Again (it reads the machines again), never nothing | P0 | `CASE_K8S_38_unavailableShowsTheMachinesError`, smoke `kubernetes-error` |
 | kubernetes-S37 | CASE-K8S-39 | "Not running" from the page's own read is no answer while the shell says unknown (start on open deciding): nothing shown, never "Machine is stopped" (T12) | P0 | `KubernetesEngineUnavailableTests.CASE_K8S_39_notRunningWhileShellUnknownShowsNothing` |
+| kubernetes-S39 | CASE-K8S-40 | Pods Sort & Filter: name, status, age; all or running only | P1 | `KubernetesParityTests.CASE_K8S_40_sortAndFilterPods`, surfaces `kubernetes.sort-*`, `kubernetes.filter-running-empty`, smoke `kubernetes-pod-tabs` (the menu is there) |
+| kubernetes-S40 | CASE-K8S-41 | Pod Terminal tab opens kubectl exec; menu Open Pod Terminal | P0 | `KubernetesParityTests.CASE_K8S_41_terminalTabOpensAShellInThePod`, `KubeAdapterTests.S27_execOpensAShellInThePod`, surfaces `kubernetes.pod-terminal*`, smoke `kubernetes-pod-tabs` |
+| kubernetes-S41 | CASE-K8S-42 | Pod Stats tab: figures, or a calm line without metrics-server; read again every few ticks | P1 | `KubernetesParityTests.CASE_K8S_42_statsTabShowsFiguresOrSaysWhyNot`, `KubeAdapterTests.S26_*`, surfaces `kubernetes.pod-stats*`, smoke `kubernetes-pod-tabs` |
+| kubernetes-S38 | CASE-K8S-43 | Turn On Kubernetes asks, edits the machine in place, shows progress until the cluster answers | P0 | `KubernetesParityTests.CASE_K8S_43_turnOnAsksThenEditsTheMachineInPlace`, surfaces `kubernetes.turn-on-*`, smoke `kubernetes-turn-on` |
+| kubernetes-S38 | CASE-K8S-44 | A failed Turn On says why, with Try Again | P1 | `KubernetesParityTests.CASE_K8S_44_turnOnFailureSaysWhyWithTryAgain`, surface `kubernetes.turn-on-failed` |

@@ -745,9 +745,11 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         #expect(store.state.turnOn == .running(machine: "default"))
         await store.receive(\.turnOnFinished, timeout: .seconds(5))
         #expect(edits.value.count == 1 && edits.value.first?.kubernetes == true && edits.value.first?.name == "default")
-        #expect(store.state.turnOn == nil && store.state.toast == "Kubernetes is on for default")
+        // The progress stays until the cluster answers (no flash of the off state), then a toast.
+        #expect(store.state.turnOn == .reading(machine: "default"))
         await store.receive(\.loaded, timeout: .seconds(5))
         #expect(store.state.load == .loaded)
+        #expect(store.state.turnOn == nil && store.state.toast == "Kubernetes is on for default")
         await store.send(.onDisappear)
     }
 

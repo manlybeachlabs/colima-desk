@@ -31,3 +31,5 @@ Test names start with the case id. Unit tests run on golden kubectl output (`Tes
 | kube-engine-S23 | A dev or test run never reaches a real kubectl | P0 | `KubeAdapterTests.S23_pinnedRunNeverFindsHomebrewKubectl`, e2e `kube-engine-no-kubectl` |
 | kube-engine-S24 | A running kubectl `wait()` returns after another process runner's timeout task is cancelled | P1 | `KubeRunnerWaitTests.S24_*` |
 | kube-engine-S25 | A forward that starts during a read stays listed | P0 | `KubeForwardTests.kube_engine_S25_forwardStartedDuringAReadStaysListed`, smoke `kubernetes` (forwards still listed after the tick) |
+| kube-engine-S26 | `kubectl top pod`: figures, no metrics API, no sample yet | P1 | `KubeAdapterTests.S26_topReadsCpuAndMemory`, `KubeAdapterTests.S26_topWithoutMetricsServerIsCalm` |
+| kube-engine-S27 | `kubectl exec -it` opens a shell in the pod (bash, else sh) | P1 | `KubeAdapterTests.S27_execOpensAShellInThePod` |

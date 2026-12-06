@@ -59,7 +59,8 @@ import Testing
             logs: { _, _, _, _ in .finished() }, logsTail: { _, _, _, _, _, _ in .finished() },
             delete: { _, _, _, _ in }, portForward: { _, _, _, _, _ in forward }, stopPortForward: { _ in },
             portForwards: { [] }, // the forward is gone
-            portForwardFailure: { _ in "error: lost connection to pod" }, stopAllPortForwards: {})
+            portForwardFailure: { _ in "error: lost connection to pod" }, stopAllPortForwards: {},
+            exec: { _, _, _, _, _ in throw DeskError.notBuiltYet }, top: { _, _, _ in .noMetricsServer })
         await #expect {
             try await KubeCommand.Forward.hold(client, forward, poll: .milliseconds(10))
         } throws: {

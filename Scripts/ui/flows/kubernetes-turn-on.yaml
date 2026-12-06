@@ -1,0 +1,25 @@
+# K1 parity: Kubernetes is off on busy-20's default machine. Turn On Kubernetes asks first (Cancel changes nothing), then edits the
+# machine with Kubernetes on in place: the progress shows on the Pods page (never a trip to Machines), then the cluster's pods.
+# The words say plainly that Kubernetes runs inside the machine and is turned on per machine.
+name: kubernetes-turn-on
+scenario: busy-20
+live_scenario: busy-20
+live_isolated: "it turns Kubernetes on for default, which kubernetes-off after it needs off"
+timeout: 30
+steps:
+  - press: sidebar-pods
+  - expect: kubernetes-off
+  - expect: kubernetes-off-line
+  - expect: kubernetes-enable
+  - press: kubernetes-turn-on
+  - expect: kubernetes-turn-on-dialog
+  - press: kubernetes-turn-on-dialog-cancel
+  - expect_absent: kubernetes-turn-on-dialog
+  - expect: kubernetes-off
+  - press: kubernetes-turn-on
+  - press: kubernetes-turn-on-dialog-confirm
+  - expect_absent: kubernetes-turn-on-dialog
+  # One state at every moment: the progress, then the cluster (busy-20's default may have no pods: the empty list or the pods).
+  - expect_steady: {ids: [kubernetes-turn-on-progress, kubernetes-refresh], one_of: true, min: 0, seconds: 6, never: [kubernetes-off, kubernetes-error]}
+  - expect: kubernetes-refresh
+  - expect_absent: kubernetes-off

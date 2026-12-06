@@ -54,7 +54,8 @@ public struct KubernetesView: View {
     private var noun: String { store.section == .pods ? "pods" : "services" }
 
     @ViewBuilder private var content: some View {
-        if case let .running(machine) = store.turnOn {
+        if let turnOn = store.turnOn, turnOn.isBusy {
+            let machine = turnOn.machine
             // Turn On runs: the machine restarts with Kubernetes; its steps show here in place (never the plain engine-off "Starting…").
             VStack(alignment: .leading, spacing: 0) {
                 PageTitleRow(title, subtitle: machine)

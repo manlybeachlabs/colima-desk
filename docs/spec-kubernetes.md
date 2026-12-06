@@ -1,6 +1,6 @@
 # Spec: Kubernetes, Pods and Services (K8S-T1)
 
-The Kubernetes page: a Pods tab and a Services tab (the sidebar shows both as items of one page), a namespace filter, pod logs, delete pod, Open on a service, and the "Kubernetes is off" state. Ids `kubernetes-S01` to `S33` (docs/test-cases-kubernetes.md maps them to their CASE-K8S ids).
+The Kubernetes page: a Pods tab and a Services tab (the sidebar shows both as items of one page), a namespace filter, pod logs, delete pod, Open on a service, and the "Kubernetes is off" state. Ids `kubernetes-S01` to `S41` (docs/test-cases-kubernetes.md maps them to their CASE-K8S ids).
 
 Accessibility ids: page `page-kubernetes`; controls `kubernetes-<control>`: `tab-pods`, `tab-services`, `namespace`, `refresh`, `row-<ns>/<name>`, `open-<ns>/<name>`, `logs`, `delete`, `delete-dialog-confirm`, `delete-dialog-cancel`, `enable`, `retry`, `info`, `close`.
 
@@ -92,12 +92,13 @@ Feature: Services
 
 Feature: Page states
 
-  Scenario: kubernetes-S16 Kubernetes is off for this machine
+  Scenario: kubernetes-S16 Kubernetes is off for the machine
     Given the selected machine has Kubernetes off
-    Then the page says "Kubernetes is off for this machine" with one sentence and an Enable button
+    Then the page says "Kubernetes is off for <machine>" and "Kubernetes runs inside a Colima machine and is turned on for each machine. Turn it on and <machine> restarts with a small cluster."
+    And it offers [Turn On Kubernetes] (id kubernetes-turn-on, in place: kubernetes-S38) and the link Machine Settings… (id kubernetes-enable)
 
-  Scenario: kubernetes-S17 Enable opens the edit sheet with Kubernetes on
-    When the person presses Enable
+  Scenario: kubernetes-S17 Machine Settings… opens the edit sheet with Kubernetes on
+    When the person presses Machine Settings… (id kubernetes-enable)
     Then the Machines page opens with the edit sheet of the machine and Kubernetes switched on (through the Navigator)
 
   Scenario: kubernetes-S18 Loading and errors
@@ -191,4 +192,31 @@ Feature: Page states
     And a stopped machine offers [Start default] in place; no machine offers [Create Default Machine] and Customize…
     And nothing is read from the cluster while the engine is known to be off; when it runs, the cluster is read (Loading only after 300 ms)
     And Docker refusing while the machine stops keeps what is shown; "Kubernetes is off for this machine" is centred in the page too
+
+Feature: Pods parity with OrbStack (K1)
+
+  Scenario: kubernetes-S38 Turn On Kubernetes in place
+    Given Kubernetes is off for the selected machine
+    When the person presses Turn On Kubernetes
+    Then the page asks "Turn on Kubernetes for <machine>?" / "<machine> restarts with a small Kubernetes cluster inside it. Its containers stop while it restarts." [Cancel] [Turn On] (id kubernetes-turn-on-dialog); Cancel changes nothing
+    And Turn On edits the machine with its own settings and Kubernetes on (MachinesClient.config, then edit), never a trip to Machines
+    And the page shows "Turning on Kubernetes for <machine>…" with the operation's steps and the time so far (id kubernetes-turn-on-progress) until the cluster's first answer, then the pods and a toast "Kubernetes is on for <machine>"; no off state or error flashes in between
+    And a failed edit says "Couldn't turn on Kubernetes: <Colima's message>." (id kubernetes-turn-on-error) with [Try Again], which asks again
+
+  Scenario: kubernetes-S39 Sort & Filter the pods
+    Given the Pods list
+    Then a Sort & Filter menu (id kubernetes-sort-filter) sorts by Name (the default; then namespace), Status (problems first: failing, not ready, pending, running, completed) or Age (newest first)
+    And shows All Pods (the default, as OrbStack's lists open) or Running Only; a hidden selected pod is unselected; Running Only with none running says "No running pods" with [Show All Pods]
+
+  Scenario: kubernetes-S40 The pod's Terminal tab
+    Given a selected running pod
+    When the person opens the Terminal tab (or Container > Open Pod Terminal)
+    Then a shell opens in the pod's first container (kubectl exec -it, bash when the image has it, else sh) in the app's terminal pane; another pod or tab ends it
+    And a pod that is not running says it has no shell until it runs
+
+  Scenario: kubernetes-S41 The pod's Stats tab
+    Given a selected pod
+    When the person opens the Stats tab
+    Then CPU (percent of one CPU, with the millicores) and Memory show from metrics-server (kubectl top pod), read again every few seconds while the tab shows
+    And with no metrics API one calm line says "Stats need metrics-server, which this cluster doesn't run."; a pod with no sample yet says so; any other failure says "Stats could not be read: <why>."
 ```

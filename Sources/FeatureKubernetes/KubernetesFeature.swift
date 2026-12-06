@@ -37,10 +37,19 @@ public struct KubernetesFeature: Sendable {
     public enum TurnOn: Equatable, Sendable {
         case asking(machine: String)
         case running(machine: String)
+        /// The edit returned: the progress stays until the cluster's first answer (no flash of the off state in between).
+        case reading(machine: String)
         case failed(machine: String, message: String)
         public var machine: String {
             switch self {
-            case let .asking(machine), let .running(machine), let .failed(machine, _): machine
+            case let .asking(machine), let .running(machine), let .reading(machine), let .failed(machine, _): machine
+            }
+        }
+        /// The edit runs or the cluster is being read for the first time: the page shows the progress.
+        public var isBusy: Bool {
+            switch self {
+            case .running, .reading: true
+            case .asking, .failed: false
             }
         }
     }
@@ -260,7 +269,7 @@ public struct KubernetesFeature: Sendable {
                 state.previousLogs = false
                 state.terminalOpener = nil
                 state.podStats = nil
-                if case .running = state.turnOn {} else { state.turnOn = nil }
+                if state.turnOn?.isBusy != true { state.turnOn = nil }
                 state.pods = []; state.services = []; state.namespaces = []
                 return .merge(.cancel(id: CancelID.logs), events(machine), startLoad(&state, machine))
 
@@ -299,6 +308,10 @@ public struct KubernetesFeature: Sendable {
                 if let ns = state.namespace, !snapshot.namespaces.contains(ns) { state.namespace = nil }
                 if let id = state.selectedPod, !snapshot.pods.contains(where: { $0.id == id }) { state.selectedPod = nil; state.logs = nil; state.podTab = .info }
                 if let id = state.selectedService, !snapshot.services.contains(where: { $0.id == id }) { state.selectedService = nil }
+                if case let .reading(machine) = state.turnOn, machine == snapshot.machine ?? state.machine {
+                    state.turnOn = nil
+                    return .merge(reportEnded(ended), showToast(&state, "Kubernetes is on for \(machine)"))
+                }
                 return reportEnded(ended)
 
             case .tick:
@@ -348,8 +361,17 @@ public struct KubernetesFeature: Sendable {
                 if state.load == .loading { state.load = .idle }
                 return .none
 
+            case let .loaded(.failure(error)) where error.code == .kubernetesOff && state.turnOn?.isBusy == true:
+                // Turn On: a read while the machine restarts still says off (the progress stays); once the edit returned, off is a failure.
+                if case let .reading(machine) = state.turnOn {
+                    state.turnOn = .failed(machine: machine, message: "\(machine) restarted, but Kubernetes did not answer")
+                    state.load = .off
+                }
+                return .none
+
             case let .loaded(.failure(error)):
                 state.unreachableSince = nil
+                if case .reading = state.turnOn { state.turnOn = nil }
                 state.load = error.code == .kubernetesOff ? .off : .failed(error)
                 state.pods = []; state.services = []
                 guard error.code == .machineNotRunning, let machine = state.machine else { state.machineStopping = false; return .none }
@@ -541,7 +563,7 @@ public struct KubernetesFeature: Sendable {
 
             case .turnOnTapped:
                 guard let machine = state.machine else { return .none }
-                if case .running = state.turnOn { return .none }
+                if state.turnOn?.isBusy == true { return .none }
                 state.turnOn = .asking(machine: machine)
                 return .none
 
@@ -570,9 +592,10 @@ public struct KubernetesFeature: Sendable {
                     state.turnOn = .failed(machine: machine, message: error.message)
                     return .none
                 }
-                state.turnOn = nil
-                guard state.machine == machine else { return .none }
-                return .merge(showToast(&state, "Kubernetes is on for \(machine)"), startLoad(&state, machine))
+                guard state.machine == machine else { state.turnOn = nil; return .none }
+                // The machine runs with Kubernetes on: read the cluster; the progress stays until it answers.
+                state.turnOn = .reading(machine: machine)
+                return startLoad(&state, machine, quiet: true)
 
             case .enableTapped:
                 guard let machine = state.machine else { return .none }
