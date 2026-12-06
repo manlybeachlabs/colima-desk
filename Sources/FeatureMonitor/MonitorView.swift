@@ -14,12 +14,13 @@ public struct MonitorView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PageTitleRow("Activity Monitor", subtitle: subtitle) { controls }
-            content
-        }
+        // One toolbar row, as every other page (OrbStack's): the title and the picker's subtitle over the page, the buttons at the trailing
+        // end; no title row of its own under the toolbar.
+        content
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.page)
+        .pageToolbar("Activity Monitor", subtitle: subtitle, resource: "monitor", subtitleID: "monitor-subtitle", newItemWindow: false,
+                     actions: { controls })
         .confirmOverlay(isPresented: store.pendingStop != nil) {
             ConfirmDialog(MonitorWords.stopTitle(store.pendingStop), message: MonitorWords.stopMessage(store.pendingStop),
                           confirmTitle: "Stop", isDestructive: true, id: "monitor-stop-dialog",
@@ -56,16 +57,16 @@ public struct MonitorView: View {
         return "\(totals.machines) \(totals.machines == 1 ? "machine" : "machines") running · \(totals.containers) \(totals.containers == 1 ? "container" : "containers")"
     }
 
-    /// Round icon buttons, as on the other pages (OrbStack's Activity Monitor toolbar).
+    /// The toolbar's glass icon buttons, as on the other pages (OrbStack's Activity Monitor toolbar).
     @ViewBuilder private var controls: some View {
         Button { store.send(.openTapped) } label: { Image(systemName: "arrow.up.forward.app") }
-            .buttonStyle(.castle(.secondary, size: .controlIcon)).disabled(store.openRequest == nil)
+            .buttonStyle(ToolbarIconButtonStyle()).disabled(store.openRequest == nil)
             .help("Open (⌥⌘O)").accessibilityLabel("Open").accessibilityIdentifier("monitor-open")
         Button { store.send(.refreshTapped) } label: { Image(systemName: "arrow.clockwise") }
-            .buttonStyle(.castle(.secondary, size: .controlIcon))
+            .buttonStyle(ToolbarIconButtonStyle())
             .help("Refresh (⌥⌘R)").accessibilityLabel("Refresh").accessibilityIdentifier("monitor-refresh")
         Button { store.send(.pauseToggled) } label: { Image(systemName: store.paused ? "play.fill" : "pause.fill") }
-            .buttonStyle(.castle(store.paused ? .primary : .secondary, size: .controlIcon))
+            .buttonStyle(ToolbarIconButtonStyle(prominent: store.paused))
             .help(store.paused ? "Resume (⌥⌘P)" : "Pause (⌥⌘P)").accessibilityLabel(store.paused ? "Resume" : "Pause")
             .accessibilityValue(store.paused ? "Paused" : "Live").accessibilityIdentifier("monitor-pause")
         // OrbStack's two Activity Monitor buttons (parity A1): Update Frequency, then Stop for the selected row.
@@ -75,13 +76,13 @@ public struct MonitorView: View {
                     .accessibilityIdentifier("monitor-frequency-\(frequency.rawValue)")
             }
         } label: {
-            Image(systemName: "clock.arrow.circlepath")
+            ToolbarMenuLabel("clock.arrow.circlepath")
         }
-        .menuStyle(.button).menuIndicator(.visible).buttonStyle(.castle(.secondary, size: .controlIcon)).fixedSize()
+        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(ToolbarIconButtonStyle(menu: true)).fixedSize()
         .help("Update Frequency").accessibilityLabel("Update Frequency").accessibilityValue(store.frequency.title)
         .accessibilityIdentifier("monitor-frequency")
         Button { store.send(.stopTapped) } label: { Image(systemName: "xmark.circle") }
-            .buttonStyle(.castle(.secondary, size: .controlIcon)).disabled(store.stopTarget == nil || store.stopping != nil)
+            .buttonStyle(ToolbarIconButtonStyle()).disabled(store.stopTarget == nil || store.stopping != nil)
             .help(store.stopTarget.map { "Stop \($0.name)" } ?? "Stop").accessibilityLabel("Stop").accessibilityIdentifier("monitor-stop")
     }
 

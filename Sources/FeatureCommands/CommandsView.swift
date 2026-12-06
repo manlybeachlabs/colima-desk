@@ -13,22 +13,19 @@ public struct CommandsView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PageTitleRow("Commands", subtitle: subtitle)
-            content
-        }
+        // One toolbar row, as every other page: the title and "default ▾ · running" (the shell's picker) in the toolbar, no title row.
+        content
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.page)
+        .pageToolbar("Commands", subtitle: subtitle, resource: "commands", subtitleID: "commands-subtitle", newItemWindow: false)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-commands")
         .task { store.send(.onAppear) }
         .onChange(of: store.selected) { _, name in store.send(.selectedMachineChanged(name)) }
     }
 
-    private var subtitle: String? {
-        guard let machine = store.machine, store.phase == .loaded else { return nil }
-        return machine.status == .running ? "\(machine.name) · running" : "\(machine.name) · \(machine.status.rawValue)"
-    }
+    /// After the shell's picker (which names the machine): "running", "stopped".
+    private var subtitle: String? { CommandsFeature.subtitle(store.state) }
 
     @ViewBuilder private var content: some View {
         switch store.phase {

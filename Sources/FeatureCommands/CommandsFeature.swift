@@ -4,6 +4,12 @@ import DeskKit
 /// The Commands page: copyable terminal commands for the selected machine.
 @Reducer
 public struct CommandsFeature: Sendable {
+    /// The toolbar subtitle after the shell's machine picker: the machine's state ("running", "stopped"); nil before it is read.
+    public static func subtitle(_ state: State) -> String? {
+        guard let machine = state.machine, state.phase == .loaded else { return nil }
+        return machine.status.rawValue
+    }
+
     public enum Phase: Equatable, Sendable {
         case noMachine
         case loading

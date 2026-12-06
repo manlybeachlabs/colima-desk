@@ -655,8 +655,9 @@ struct ShellFeatureTests {
         #expect(DockerTargetPopover.sentence(target: DockerTarget(contextName: "desktop-linux"), picked: "default")
                 == "docker commands in Terminal use Docker Desktop, not default. This page shows what runs on default.")
         #expect(DockerTargetPopover.sentence(target: DockerTarget(contextName: "colima-work"), picked: "default").hasPrefix("docker commands in Terminal use the machine work"))
-        // Every list-and-detail page draws the one toolbar row; the others keep the shell's picker in the toolbar.
-        #expect(SidebarItem.allCases.filter(\.ownsToolbar) == [.containers, .volumes, .images, .networks, .pods, .services, .machines])
+        // Every page but Settings draws the one toolbar row (Activity Monitor and Commands too, POL-06); Settings keeps the shell's row.
+        #expect(SidebarItem.allCases.filter(\.ownsToolbar) == [.containers, .volumes, .images, .networks, .pods, .services, .machines, .monitor, .commands])
+        #expect(SidebarItem.allCases.filter(\.showsPickerInToolbar) == [.containers, .volumes, .images, .networks, .pods, .services, .monitor, .commands])
     }
 
     /// T12: start on open off (the setting, `--start-default off`, or first run showing): nothing starts, the engine says stopped.
