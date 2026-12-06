@@ -8,7 +8,7 @@ steps:
   - expect: page-containers
   - press: containers-new
   - expect: containers-new-sheet
-  - expect_value: {id: containers-new-message, value: "Runs on the Colima machine default."}
+  - expect_value: {id: sheet-message, value: "Runs on the Colima machine default."}
   - expect_width: {id: containers-new-sheet, value: 470, tolerance: 1}
   - set: {id: containers-new-image, value: "nginx:1.27"}
   # the image's exposed port fills the first port row (80 -> 80); change the host side to 8080
