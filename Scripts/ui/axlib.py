@@ -409,6 +409,18 @@ class Driver:
                 raise StepFailure(f"resize to {arg['w']}x{arg['h']}: the window is {node.get('w')}x{node.get('h')} (a minimum size?)")
         elif verb == "expect_steady":
             self.expect_steady(arg)
+        elif verb == "expect_changes":       # {id, seconds}: the element's value moves within the window (a download amount growing)
+            first = self.wait_for(arg["id"])
+            before = str(first.get("value", first.get("title", first.get("desc", ""))))
+            deadline = time.time() + float(arg.get("seconds", self.timeout))
+            while True:
+                node = self.find(arg["id"])
+                now = str(node.get("value", node.get("title", node.get("desc", ""))))
+                if node.get("found") and now != before:
+                    return
+                if time.time() > deadline:
+                    raise StepFailure(f"{arg['id']!r}: value stayed {before!r} for {arg.get('seconds', self.timeout)}s")
+                time.sleep(0.25)
         elif verb == "expect_never":         # id, or {id, seconds}: the element does not show at any moment of the window
             self.expect_steady({"ids": [], "never": [arg] if isinstance(arg, str) else [arg["id"]], "seconds": 1.5 if isinstance(arg, str) else arg.get("seconds", 1.5)})
         elif verb == "expect_frame":         # {id, x, y, w, h, tolerance: 1} (each key optional) or {id, same_as: other-id, keys: [x, w]} or {id, saved: name, keys} or {id, of: other-id, dx, dy, dw, dh}

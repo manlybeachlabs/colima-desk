@@ -38,6 +38,8 @@ public struct MachinesView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-machines")
+        // The header's line ("1 machine · creating default") for the flows: PageTitleRow's subtitle has no id of its own.
+        .accessibilityValue(store.subtitle)
         .onAppear { store.send(.onAppear); store.send(.startWatching) }
         .onDisappear { store.send(.onDisappear) }
     }
