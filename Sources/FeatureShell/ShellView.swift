@@ -76,6 +76,12 @@ private struct LiveShell<Detail: View>: View {
             ToolbarSpacer(.fixed, placement: .navigation)
             ToolbarItem(placement: .navigation) { MachinePicker(store: store) }
             ToolbarItem(placement: .navigation) { DockerTargetLine(store: store) }
+            // OrbStack's Open in New Window at the toolbar's trailing end, off with nothing selected (parity C11).
+            ToolbarItem(placement: .primaryAction) {
+                Button { store.send(.openInNewWindowTapped) } label: { Image(systemName: "macwindow.badge.plus") }
+                    .disabled(!store.canOpenInNewWindow)
+                    .help("Open in New Window (⌘I)").accessibilityLabel("Open in New Window").accessibilityIdentifier("shell-open-new-window")
+            }
         }
         .toolbar(removing: .title)
     }

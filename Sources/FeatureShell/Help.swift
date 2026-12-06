@@ -14,8 +14,8 @@ public enum HelpItem: String, CaseIterable, Equatable, Sendable {
         switch self {
         case .help: "Colima Desk Help"
         case .colimaDocs: "Colima Documentation"
-        case .reportBug: "Report a Bug…"
-        case .requestFeature: "Request a Feature…"
+        case .reportBug: "Report a Bug"
+        case .requestFeature: "Request a Feature"
         case .showLogs: "Show Logs"
         case .copyDiagnostics: "Copy Diagnostics"
         }

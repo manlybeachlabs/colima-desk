@@ -43,6 +43,7 @@ public struct ShellMenuCommands: Commands {
             ForEach(shown, id: \.self) { item in
                 if item == .showLogs { Divider() }
                 Button(item.title) { store.send(.helpTapped(item)) }
+                    .keyboardShortcut(item == .help ? KeyboardShortcut("?", modifiers: .command) : nil)
             }
         }
         CommandGroup(replacing: .sidebar) {

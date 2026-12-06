@@ -307,4 +307,39 @@ extension RootFeatureTests {
         #expect(store.state.containers.newContainer?.image == "")
         await store.skipInFlightEffects()
     }
+
+    /// Parity C11: Open in New Window opens the selected container, image, volume or machine in its own window; off with nothing selected,
+    /// and the toolbar button follows; ⌘I is no page command's key.
+    @Test func CASE_ROOT_45_openInNewWindow() async {
+        let web = Container(id: "c1", name: "web", image: "nginx", state: .running, status: "Up", created: Date(timeIntervalSince1970: 0))
+        var state = RootFeature.State()
+        state.shell.$selectedMachine.withLock { $0 = "default" }
+        state.containers.containers = [web]
+        let store = makeStore(state) {
+            $0.containersClient.inspect = { _, _ in throw DeskError(.commandFailed, "not in this test") }
+            $0.machinesClient.details = { _ in throw DeskError(.commandFailed, "not in this test") }
+        }
+        #expect(ItemWindows.ref(store.state) == nil)
+        await store.send(.openInNewWindow)
+        #expect(store.state.itemWindowRequests == 0)
+        // A container selected: the request names it, its machine and its name; the toolbar button turns on.
+        await store.send(.containers(.selected(.container("c1"))))
+        #expect(store.state.shell.canOpenInNewWindow)
+        await store.send(.shell(.openInNewWindowTapped))
+        #expect(store.state.itemWindowRequest == ItemWindowRef(kind: .container, id: "c1", machine: "default", title: "web"))
+        #expect(store.state.itemWindowRequests == 1)
+        await store.send(.openInNewWindow)
+        #expect(store.state.itemWindowRequests == 2)
+        // A project row is no item window.
+        await store.send(.containers(.selected(.group("shop"))))
+        #expect(ItemWindows.ref(store.state) == nil)
+        // A machine on Machines.
+        await store.send(.shell(.sidebarSelected(.machines)))
+        await store.send(.machines(.select("work")))
+        #expect(ItemWindows.ref(store.state) == ItemWindowRef(kind: .machine, id: "work", machine: "work", title: "work"))
+        #expect(ItemWindows.menuTitle(.machines) == "Open Machine in New Window")
+        #expect(ItemWindows.menuTitle(.containers) == "Open Container in New Window")
+        // ⌘I is free on every page (no page command takes it).
+        #expect(!RootCommands.all.contains { RootCommands.chord($0) == "command+i" })
+    }
 }

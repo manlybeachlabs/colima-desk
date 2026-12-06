@@ -66,6 +66,8 @@ public struct ShellFeature: Sendable {
         public var defaultMachine: String?
         /// How often the machines are read again, in seconds (the saved Settings choice; 0: not at all).
         public var refreshSeconds: Double
+        /// The page on show has an item selected that can open in its own window (the root keeps it in step; parity C11).
+        public var canOpenInNewWindow = false
         /// The project's home the build names (Help menu: Colima Desk Help, Report a Bug, Request a Feature show only with it).
         public var helpProject: URL?
 
@@ -182,6 +184,8 @@ public struct ShellFeature: Sendable {
         case menuCommand(String)
         case navigated(NavigationRequest)
         case operationsChanged([DeskOperation])
+        /// The toolbar's Open in New Window button (the root opens the window).
+        case openInNewWindowTapped
         /// An item of the Help menu (parity B4).
         case helpTapped(HelpItem)
         /// Copy Diagnostics read the versions: the text to copy.
@@ -380,6 +384,9 @@ public struct ShellFeature: Sendable {
                 guard states != state.operationStates else { return .none }
                 state.operationStates = states
                 return loadMachines(state)
+
+            case .openInNewWindowTapped:
+                return .none
 
             case let .helpTapped(item):
                 return help(item, state)

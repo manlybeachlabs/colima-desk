@@ -59,6 +59,7 @@ struct RootView: View {
         }
         .onChange(of: store.openWindowRequests) { RootWindows.front(openWindow) }
         .onChange(of: store.settingsWindowRequests) { RootWindows.settings(openWindow) }
+        .onChange(of: store.itemWindowRequests) { if let ref = store.itemWindowRequest { openWindow(id: "item", value: ref) } }
         .onChange(of: store.terminateRequested) { _, quit in if quit { NSApplication.shared.terminate(nil) } }
     }
 
@@ -191,6 +192,16 @@ struct ColimaDeskApp: App {
         .windowStyle(.hiddenTitleBar)       // 650 x 640 for the whole window; the pane name is drawn over the content column
         .windowResizability(.contentSize)
         .defaultPosition(.center)
+        // Open in New Window (parity C11): one window per item (opening it again fronts it), ⌘W closes it.
+        WindowGroup("Item", id: "item", for: ItemWindowRef.self) { $ref in
+            if let ref {
+                ItemWindowView(ref: ref, appearance: ColimaDeskApp.options.appearance ?? store.appSettings?.appearance, clients: ColimaDeskApp.clients)
+                    .environment(\.terminalExec, ColimaDeskApp.clients.exec)
+                    .onAppear { store.send(.windowAppeared) }
+                    .onDisappear { store.send(.windowDisappeared) }
+            }
+        }
+        .defaultSize(width: 760, height: 620)
         MenuBarExtra(isInserted: Binding(get: { store.appSettings?.showMenuBarIcon ?? true }, set: { _ in })) {
             MenuBarContent(store: store.scope(state: \.menuBar, action: \.menuBar))
                 .onAppear { store.send(.menuBar(.onAppear)) }

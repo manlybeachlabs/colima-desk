@@ -189,8 +189,8 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
 
   Scenario: shell-S46 The Help menu (parity B4)
     Given the build names the project's home (Info.plist `DeskProjectURL`, written by Scripts/build-app.sh from `DESK_PROJECT_URL`)
-    Then the Help menu lists Colima Desk Help, Colima Documentation, Report a Bug…, Request a Feature…, a line, Show Logs, Copy Diagnostics
-    And without it Colima Desk Help, Report a Bug… and Request a Feature… are hidden (not off); Colima Documentation and the rest stay
+    Then the Help menu lists Colima Desk Help, Colima Documentation, Report a Bug, Request a Feature (Colima Desk Help on ⌘?), a line, Show Logs, Copy Diagnostics
+    And without it Colima Desk Help, Report a Bug and Request a Feature are hidden (not off); Colima Documentation and the rest stay
     And the links open in the browser: the project's home, github.com/abiosoft/colima, a new issue labelled bug or enhancement
     And Show Logs shows the app's log folder (~/Library/Logs/Colima Desk of the run's home, made when missing) in Finder
     And Copy Diagnostics copies the versions of the app, macOS, Colima and each running machine's Docker, the machines' shape and where
@@ -200,6 +200,13 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
     Given the machine picker is open with at least one machine
     Then under "Show containers of" it says "Each machine has its own containers, images, volumes and networks. Docker Desktop and OrbStack have one set for everything." (id `shell-picker-own`)
     And first run's lead ends with "Each machine has its own containers, images, volumes and networks."
+
+  Scenario: shell-S48 Open in New Window (parity C11)
+    Given a container (not a project), image, volume or machine is selected on its page
+    Then the toolbar's trailing button "Open in New Window" (id `shell-open-new-window`, off with nothing selected) and File > Open Container
+    (Image, Volume, Machine) in New Window ⌘I open a window titled with the item's name that shows only its detail (tabs and actions as on the page)
+    And the window keeps the item's machine whatever the main window's picker shows; ⌘W closes it; opening the same item again fronts its window
+    And an item removed meanwhile shows "This item is gone." (images, volumes) or the page's own removed line (containers)
 ```
 
 ## Window rules

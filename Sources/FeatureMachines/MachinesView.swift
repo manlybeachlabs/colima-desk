@@ -7,6 +7,7 @@ import SwiftUI
 public struct MachinesView: View {
     let store: StoreOf<MachinesFeature>
     @Environment(\.palette) private var p
+    @Environment(\.detailWindow) private var detailWindow
 
     public init(store: StoreOf<MachinesFeature>) {
         self.store = store
@@ -65,12 +66,15 @@ public struct MachinesView: View {
         case .loaded where store.state.rows.isEmpty:
             emptyPage
         case .loaded:
-            if let line = store.state.useForDockerLine, let name = store.useForDocker {
+            if !detailWindow, let line = store.state.useForDockerLine, let name = store.useForDocker {
                 useForDockerBanner(line, name: name)
             }
             HStack(alignment: .top, spacing: 0) {
-                MachinesListView(store: store).frame(width: 352)
-                Rectangle().fill(p.sep).frame(width: 0.5)
+                // An item's own window (Open in New Window, parity C11): the detail alone.
+                if !detailWindow {
+                    MachinesListView(store: store).frame(width: 352)
+                    Rectangle().fill(p.sep).frame(width: 0.5)
+                }
                 if let name = store.selectedMachine, let facts = store.state.createFacts(name) {
                     // A create: its steps until the machine runs, never the Info table of a machine that does not exist yet (T4).
                     MachineCreatingView(store: store, name: name, facts: facts)

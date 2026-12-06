@@ -689,7 +689,7 @@ struct ShellFeatureTests {
         // Without the project's home: its three items are hidden, Colima Documentation and the Mac's two stay.
         #expect(HelpItem.shown(project: nil) == [.colimaDocs, .showLogs, .copyDiagnostics])
         #expect(HelpItem.shown(project: project) == HelpItem.allCases)
-        #expect(HelpItem.allCases.map(\.title) == ["Colima Desk Help", "Colima Documentation", "Report a Bug…", "Request a Feature…", "Show Logs", "Copy Diagnostics"])
+        #expect(HelpItem.allCases.map(\.title) == ["Colima Desk Help", "Colima Documentation", "Report a Bug", "Request a Feature", "Show Logs", "Copy Diagnostics"])
         #expect(HelpItem.colimaDocs.url(project: nil)?.absoluteString == "https://github.com/abiosoft/colima")
         #expect(HelpItem.reportBug.url(project: project)?.absoluteString == "https://example.com/desk/issues/new?labels=bug")
         #expect(HelpItem.requestFeature.url(project: project)?.absoluteString == "https://example.com/desk/issues/new?labels=enhancement")
