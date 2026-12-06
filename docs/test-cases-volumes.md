@@ -37,6 +37,11 @@ Test names start with the case id with underscores (`volumes_S01_...`). Reducer 
 | volumes-S24 | Start in place; New Volume words and row size (OrbStack) | P0 | `volumes_S24_startInPlaceAndNewVolumeWords` |
 | volumes-S25 | Engine off: no machine cleared or stopped asks nothing; a machine that starts loads | P0 | `volumes_S19_noMachineShowsTheSharedEmptyState`, `volumes_S19_noMachineLooksAgainUntilTheMachineRuns` |
 | volumes-S26 | The machines cannot be read (`.unavailable`): the page shows that error with Try Again (it reads the machines again), never nothing | P0 | `VolumesEngineUnavailableTests.volumes_S26_unavailableShowsTheMachinesError`, smoke `launch-error` |
+| volumes-S27 | Import from File… makes the volume with a .tar's files, the bytes sent under the name, then selects it with a toast (parity V2) | P0 | `volumes_S27_importFromFile`, smoke `volumes-import` |
+| volumes-S28 | A bad archive stays in the sheet in plain words; no volume is left | P1 | `volumes_S28_importFailureStaysInTheSheet` |
+| volumes-S29 | Info and Files tabs: Files browses /volume on a helper container, removed when the tab, row, machine or page changes (parity V4) | P1 | `volumes_S29_filesTabOnAHelperContainer`, smoke `volumes-import` |
+| volumes-S30 | Sort menu: Name, Size, Created; the same field again turns the direction round (parity V5) | P1 | `volumes_S26_sortMenu`, smoke `volumes` |
+| volumes-S31 | Between Colima running and Docker answering the page keeps the starting state (T12, EV-01) | P0 | `volumes_S25_dockerGapKeepsTheStartingState`, smoke `volumes-docker-gap` |
 
 ## Snapshot surfaces (`swift run CastleUIRender --surface volumes.<state> --scenario <name> --appearance both`)
 

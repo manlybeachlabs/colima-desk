@@ -35,3 +35,5 @@ Test names start with the case id. The lint `check-case-test-names` has no `Fold
 | images-engine-S27 | DESK_FAKE_HUB=canned serves a catalogue without the network (m3-rev-3-02) | P0 | `ImagesEngineTests.images_engine_S27_fakeHubCanned` |
 | images-engine-S28 | DESK_FAKE_HUB=offline fails like no network | P1 | `ImagesEngineTests.images_engine_S28_fakeHubOffline` |
 | images-engine-S29 | Image delete and prune get a long deadline (m3-rev-3-14) | P2 | `ImagesEngineTests.images_engine_S29_deleteAndPruneHaveLongDeadlines` |
+| images-engine-S30 | The architecture comes from each image's inspect, once per image id; a failed inspect leaves it empty (parity I3) | P1 | `ImagesEngineTests.images_engine_S30_architectureFromInspectOnce` |
+| images-engine-S31 | A load answer names the loaded images; its error line throws in plain words (parity I1) | P0 | `ImagesEngineTests.images_engine_S31_loadAnswer` |

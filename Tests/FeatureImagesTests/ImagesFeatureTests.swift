@@ -457,7 +457,7 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
 
     /// T12 (EV-01): between Colima saying running and Docker answering, the page keeps the starting state and asks again every second; the
     /// first list ends the wait (never blank).
-    @Test func images_T12_dockerGapKeepsTheStartingState() async {
+    @Test func CASE_IMAGES_33_docker_gap_keeps_the_starting_state() async {
         let clock = TestClock()
         let answers = LockIsolated(0)
         var state = ImagesFeature.State()
@@ -493,7 +493,7 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
 
     /// Parity I3: an image of another architecture than the machine's carries a badge on its row ("amd64"); the machine's own or an unknown
     /// architecture carries none; Colima's names count as Docker's.
-    @Test func images_I3_architectureBadge() {
+    @Test func CASE_IMAGES_34_architecture_badge() {
         #expect(ImageArch.badge("amd64", native: "arm64") == "amd64")
         #expect(ImageArch.badge("arm64", native: "arm64") == nil)
         #expect(ImageArch.badge("", native: "arm64") == nil)
@@ -504,7 +504,7 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
 
     /// Parity I1: Import asks for an archive, loads it with the bytes sent so far, names what Docker loaded and reads the list again; a bad
     /// archive says so in plain words with Choose Another File…; cancel in the open panel does nothing.
-    @Test func images_I1_importLoadsAnArchive() async {
+    @Test func CASE_IMAGES_35_import_loads_an_archive() async {
         let file = URL(fileURLWithPath: "/tmp/hello-import.tar")
         let chosen = LockIsolated<URL?>(file)
         let lists = LockIsolated(0)
@@ -540,7 +540,7 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         #expect(store.state.importing == nil)
     }
 
-    @Test func images_I1_importFailureInPlainWords() async {
+    @Test func CASE_IMAGES_36_import_failure_in_plain_words() async {
         let file = URL(fileURLWithPath: "/tmp/notes.txt")
         let store = TestStore(initialState: ImportFeature.State(machine: "default", file: file)) { ImportFeature() } withDependencies: {
             $0.imagesClient.load = { _, _ in
@@ -556,7 +556,7 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
 
     /// Parity I4: the detail pane's Terminal tab opens a shell in a temporary container of the image; leaving the tab (or the row, or the
     /// page) removes the container; a container that starts after its tab closed goes at once.
-    @Test func images_I4_terminalTabUsesATemporaryContainer() async {
+    @Test func CASE_IMAGES_37_terminal_tab_uses_a_temporary_container() async {
         let removed = LockIsolated<[String]>([])
         let store = loadedStore(sample, deps: { $0.imagesClient.removeScratch = { _, id in removed.withValue { $0.append(id) } } })
         store.exhaustivity = .off(showSkippedAssertions: false)
@@ -583,7 +583,7 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
 
     /// Parity I4: the Files tab opens the shared Files browser on a container of the image that is created and never started; leaving the
     /// tab removes it.
-    @Test func images_I4_filesTabOnACreatedContainer() async {
+    @Test func CASE_IMAGES_38_files_tab_on_a_created_container() async {
         let removed = LockIsolated<[String]>([])
         let store = loadedStore(sample, deps: {
             $0.imagesClient.createScratch = { machine, reference in #expect(machine == "default" && reference == "redis:7"); return "c1" }

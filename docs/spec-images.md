@@ -144,6 +144,27 @@ Feature: Engine off (T12, every Docker page)
   Scenario: images-S26 Run an image
     When the person chooses "Run…" on an image row's menu, or "Run…" in the image's detail (id `images-run`)
     Then the Containers page opens the New Container sheet with that image (`new?image=<ref>`)
+
+  Scenario: images-S28 The gap between Colima and Docker stays calm
+    Given the person started the machine and Colima says running
+    When Docker does not answer yet
+    Then the page keeps "Starting Docker…" and asks again each second, never a blank or an error
+    And after 60 s of refusals it says so in plain words
+
+  Scenario: images-S29 Architecture badge
+    Given an image built for another architecture than the machine's
+    Then its row carries a small badge with that architecture ("amd64")
+
+  Scenario: images-S30 Import an image
+    When the person chooses Import… (⇧⌘I) and picks a docker save archive
+    Then a sheet shows the bytes sent, then names what Docker loaded, and the list is read again
+    And a bad archive says why in plain words, with Choose Another File…
+
+  Scenario: images-S31 Image detail tabs
+    Given an image is selected
+    Then the detail has Info, Terminal and Files tabs
+    And Terminal opens a shell in a temporary container of the image; Files browses a created, never started one
+    And the temporary container is removed when the tab, the row or the page changes
 ```
 
 ## Keyboard

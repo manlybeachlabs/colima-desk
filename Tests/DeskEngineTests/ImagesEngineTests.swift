@@ -99,7 +99,7 @@ func collect(_ stream: AsyncThrowingStream<PullProgress, any Error>) async throw
 
     // Parity I3: the architecture comes from each image's inspect (the list does not carry it), once per image id; a failed inspect leaves
     // it empty. Its own image ids: the cache lives as long as the process.
-    @Test func images_engine_S27_architectureFromInspectOnce() async throws {
+    @Test func images_engine_S30_architectureFromInspectOnce() async throws {
         let http = ScriptedHTTP()
         let intel = "sha256:" + String(repeating: "e", count: 64), own = "sha256:" + String(repeating: "f", count: 64), broken = "sha256:" + String(repeating: "9", count: 64)
         http.on("GET /images/json", body: "[{\"Id\":\"\(intel)\",\"RepoTags\":[\"mysql:8.4\"],\"Created\":1,\"Size\":1},{\"Id\":\"\(own)\",\"RepoTags\":[\"redis:7\"],\"Created\":2,\"Size\":1},{\"Id\":\"\(broken)\",\"RepoTags\":[\"x:1\"],\"Created\":3,\"Size\":1}]")
@@ -118,7 +118,7 @@ func collect(_ stream: AsyncThrowingStream<PullProgress, any Error>) async throw
     }
 
     // Parity I1: a load answer names the loaded images; an error line inside the 200 answer throws in plain words.
-    @Test func images_engine_S28_loadAnswer() throws {
+    @Test func images_engine_S31_loadAnswer() throws {
         let body = Data("{\"stream\":\"Loaded image: redis:7\\n\"}\n{\"stream\":\"Loaded image ID: sha256:abc\\n\"}\n".utf8)
         #expect(try DockerImages.loaded(body) == ["redis:7", "sha256:abc"])
         let bad = Data("{\"errorDetail\":{\"message\":\"unexpected EOF\"},\"error\":\"unexpected EOF\"}\n".utf8)
