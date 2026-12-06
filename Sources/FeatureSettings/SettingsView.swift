@@ -89,6 +89,9 @@ struct SettingsGeneralPane: View {
             FormGroup("Startup") {
                 ToggleRow("Launch Colima Desk at login", isOn: Binding(get: { store.settings.launchAtLogin }, set: { store.send(.setLaunchAtLogin($0)) }),
                           help: "Starts Colima Desk when you log in", divider: false, id: "settings-launch-at-login")
+                ToggleRow("Start the default machine when Colima Desk opens",
+                          isOn: Binding(get: { store.settings.startDefaultMachineOnOpen }, set: { store.send(.setStartDefaultMachine($0)) }),
+                          help: "Like Docker Desktop and OrbStack start their engine. Turn off to start it yourself.", id: "settings-start-default")
             }
             FormGroup("Look") {
                 ChoiceRow("Appearance", options: ["System", "Light", "Dark"],
@@ -142,7 +145,7 @@ struct SettingsColimaPane: View {
                 }
             }
             FormGroup("Machines") {
-                FormControlRow("Default machine", help: "The machine the app opens on", divider: false) {
+                FormControlRow("Machine shown when the app opens", help: "Docker and Kubernetes pages show it first", divider: false) {
                     defaultMachinePicker
                 }
                 SliderRow("Refresh every", value: Binding(get: { store.settings.refreshSeconds }, set: { store.send(.setRefreshSeconds($0)) }),
@@ -154,16 +157,17 @@ struct SettingsColimaPane: View {
     private var defaultMachinePicker: some View {
         let names = store.machines
         let chosen = store.settings.defaultMachine
+        let dockers = SettingsFeature.dockersChoice
         return Menu {
-            Button("First running one") { store.send(.setDefaultMachine(nil)) }.accessibilityIdentifier("settings-default-machine-first")
+            Button(dockers) { store.send(.setDefaultMachine(nil)) }.accessibilityIdentifier("settings-default-machine-first")
             ForEach(names, id: \.self) { name in
                 Button(name) { store.send(.setDefaultMachine(name)) }.accessibilityIdentifier("settings-default-machine-\(name)")
             }
         } label: {
-            Text(chosen ?? "First running one").font(.castle(.body)).lineLimit(1).truncationMode(.middle).frame(maxWidth: 200, alignment: .trailing)
+            Text(chosen ?? dockers).font(.castle(.body)).lineLimit(1).truncationMode(.middle).frame(maxWidth: 220, alignment: .trailing)
         }
         .menuStyle(.button).buttonStyle(.castle(.secondary, size: .small)).fixedSize()
-        .accessibilityLabel("Default machine").accessibilityValue(chosen ?? "First running one")
+        .accessibilityLabel("Machine shown when the app opens").accessibilityValue(chosen ?? dockers)
         .accessibilityIdentifier("settings-default-machine")
     }
 }
@@ -176,28 +180,29 @@ struct SettingsDockerPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: CastleSpace.l) {
+            Text("docker commands in Terminal go to one place at a time.").font(.castle(.body)).foregroundStyle(p.text2)
+                .accessibilityIdentifier("settings-docker-header")
             if store.contexts.isEmpty {
-                QuietNote("There are no Docker contexts yet. Start a machine and Colima adds its own.").accessibilityIdentifier("settings-docker-empty")
+                QuietNote("Nothing to choose yet. Start a machine and Colima adds it here.").accessibilityIdentifier("settings-docker-empty")
             } else {
-                FormGroup("Docker context") {
+                FormGroup("docker commands go to") {
                     ForEach(Array(store.contexts.enumerated()), id: \.element.id) { index, context in
                         contextRow(context, divider: index > 0)
                     }
                 }
-                QuietNote("The Docker context is the machine your docker command talks to.")
             }
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("settings-docker-list")
     }
 
     private func contextRow(_ context: DeskContext, divider: Bool) -> some View {
-        let machine = DockerContextNaming.machine(of: context.name)
-        return FormControlRow(context.name, help: [machine.map { "Machine \($0)" }, context.endpoint].compactMap { $0 }.joined(separator: " · "), divider: divider) {
+        // The machine's name first, its socket second (M23); a context Colima did not make says what it is.
+        return FormControlRow(SettingsFeature.contextTitle(context.name), help: context.endpoint, divider: divider) {
             if context.isCurrent {
                 Badge("In use", tone: .green).accessibilityIdentifier("settings-docker-current")
             } else {
                 Button("Use") { store.send(.useDockerContext(context.name)) }.buttonStyle(.castle(.secondary, size: .small)).fixedSize()
-                    .accessibilityLabel("Use Docker context \(context.name)").accessibilityIdentifier("settings-docker-use-\(context.name)")
+                    .accessibilityLabel("Use \(SettingsFeature.contextTitle(context.name))").accessibilityIdentifier("settings-docker-use-\(context.name)")
             }
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("settings-docker-row-\(context.name)")

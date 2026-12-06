@@ -18,23 +18,26 @@ public enum SettingsSurfaces {
         state.detectedColimaPath = "/opt/homebrew/bin/colima"
         state.machines = machines
         state.contexts = contexts
-        state.settings = DeskSettings(launchAtLogin: true, defaultMachine: "default", firstRunDone: true)
+        state.settings = DeskSettings(launchAtLogin: true, firstRunDone: true)
         edit(&state)
         return state
     }
 
     @MainActor static func view(_ state: SettingsFeature.State) -> AnyView {
         let store = Store(initialState: state) { SettingsFeature() }
-        return AnyView(PaletteRoot { SettingsView(store: store) }.environment(\.isStaticRender, true))
+        // The Settings window (D-033, M43), not the old in-window page.
+        return AnyView(PaletteRoot { SettingsWindowView(store: store) }.environment(\.isStaticRender, true))
     }
 
-    static func surface(_ id: String, scenario: Scenario = .busy20, width: Double = 760, height: Double = 560, _ state: @escaping @Sendable () -> SettingsFeature.State) -> SnapshotSurface {
+    static func surface(_ id: String, scenario: Scenario = .busy20, width: Double = 650, height: Double = 640, _ state: @escaping @Sendable () -> SettingsFeature.State) -> SnapshotSurface {
         SnapshotSurface(id: "settings.\(id)", scenario: scenario, width: width, height: height) { view(state()) }
     }
 
     public static let surfaces: [SnapshotSurface] = [
         surface("general") { state(.general) },
         surface("general-dark-choice") { state(.general) { $0.settings.appearance = .dark; $0.settings.showMenuBarIcon = false; $0.settings.launchAtLogin = false } },
+        surface("general-start-default-off") { state(.general) { $0.settings.startDefaultMachineOnOpen = false } },
+        surface("colima-pinned") { state(.colima) { $0.settings.defaultMachine = "work" } },
         surface("general-toast") { state(.general) { $0.toast = "Could not change launch at login: Permission denied" } },
         surface("loading") { state(.general) { $0.load = .loading } },
         surface("error", scenario: .error) { state(.general) { $0.load = .failed(DeskError(.commandFailed, "The settings file could not be read", recovery: "Run with another scenario")) } },
@@ -49,13 +52,13 @@ public enum SettingsSurfaces {
             }
         },
         surface("docker") { state(.docker) },
-        surface("docker-switched") { state(.docker) { $0.contexts = contexts.map { var c = $0; c.isCurrent = c.name == "colima-work"; return c }; $0.toast = "Docker now uses colima-work" } },
+        surface("docker-switched") { state(.docker) { $0.contexts = contexts.map { var c = $0; c.isCurrent = c.name == "colima-work"; return c }; $0.toast = "docker commands now go to work." } },
         surface("docker-empty", scenario: .empty) { state(.docker) { $0.contexts = [] } },
         surface("docker-many") {
             state(.docker) { $0.contexts = (0..<30).map { DeskContext(name: "colima-machine-with-a-long-name-\($0)", endpoint: "unix:///tmp/colima-desk-fake/machine-with-a-long-name-\($0)/docker.sock", isCurrent: $0 == 4) } }
         },
         surface("about") { state(.about) },
-        surface("licences", height: 640) { state(.about) },
+        surface("licences") { state(.about) },
         SnapshotSurface(id: "settings.licences-sheet", scenario: .busy20, width: 600, height: 520) {
             var model = LicensesSheetModel(rows: SettingsLicences.rows)
             model.toggle("Lima")

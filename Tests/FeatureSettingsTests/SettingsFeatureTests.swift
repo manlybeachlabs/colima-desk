@@ -161,6 +161,24 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
         await store.receive(\.saved)
     }
 
+    /// T12, M02: "Start the default machine when Colima Desk opens" is on by default and saved when turned off.
+    @Test func CASE_SET_23_startDefaultMachineSwitch() async throws {
+        #expect(DeskSettings().startDefaultMachineOnOpen)
+        let (store, world) = store(state: SettingsSurfaces.state(.general))
+        await store.send(.setStartDefaultMachine(false)) { $0.settings.startDefaultMachineOnOpen = false }
+        await store.receive(\.saved)
+        #expect(try await world.clients.settings.load().startDefaultMachineOnOpen == false)
+    }
+
+    /// M09, M23, M24: the opening choice follows docker by default; the Docker pane names machines, not raw contexts.
+    @Test func CASE_SET_24_dockerWords() {
+        #expect(SettingsFeature.dockersChoice == "The one docker uses (recommended)")
+        #expect(SettingsFeature.contextTitle("colima") == "default")
+        #expect(SettingsFeature.contextTitle("colima-work") == "work")
+        #expect(SettingsFeature.contextTitle("default") == "Another Docker app (not Colima)")
+        #expect(SettingsFeature.contextTitle("desktop-linux") == "Docker Desktop")
+    }
+
     @Test func CASE_SET_11_refreshClamps() async throws {
         let (store, _) = store(state: SettingsSurfaces.state(.colima))
         await store.send(.setRefreshSeconds(10)) { $0.settings.refreshSeconds = 10 }
@@ -192,7 +210,7 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
         await store.send(.useDockerContext("default"))
         await store.receive(\.dockerContextsLoaded)
         #expect(store.state.contexts.first(where: \.isCurrent)?.name == "default")
-        #expect(store.state.toast == nil || store.state.toast == "Docker now uses default")
+        #expect(store.state.toast == nil || store.state.toast == "docker commands now go to another Docker app (not Colima).")
         #expect(try await world.clients.context.dockerContexts().first(where: \.isCurrent)?.name == "default")
         // the current context needs no switch
         await store.send(.useDockerContext("default"))
