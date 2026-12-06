@@ -45,6 +45,13 @@ steps:
   # the Commands page
   - press: sidebar-commands
   - expect: page-commands
-  - expect: commands-text-docker-context
+  # which machine docker uses (A2, synthesis §5 Commands): default is on show and docker's target, so "In use" and no
+  # "docker context use" item (it would be a no-op); pointing docker at the machine stays: one shell (DOCKER_HOST) and one command
+  - expect_value: {id: commands-docker-target, contains: "in Terminal use default."}
+  - expect: commands-docker-in-use
+  - expect_absent: commands-docker-use
+  - expect_absent: commands-text-docker-context
+  - expect_value: {id: commands-text-docker-host, contains: "export DOCKER_HOST=unix://"}
+  - expect_value: {id: commands-text-docker-once, contains: "docker --context colima ps"}
   - expect_value: {id: commands-text-colima-start, contains: "--activate=false"}
   - menu: "Machine>Copy Docker Context Command"

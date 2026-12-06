@@ -1,9 +1,10 @@
-# A running machine whose engine holds no containers (`work` after Start): the empty state, then back to default and its list.
+# A running machine whose engine holds no containers (`work` after Start): the empty state that says docker commands go to default,
+# Use work for docker, the plain empty state, then back to default and its list.
 name: containers-no-containers
 scenario: busy-20
 real: false
 real_note: "it needs a second, stopped machine with no containers (work); the real run has one VM at a time and the fake owns this case"
-live_isolated: "it starts the machine work, which the flows after it need stopped"
+live_isolated: "it starts the machine work and switches docker to it, which the flows after it need stopped and on default"
 steps:
   - press: sidebar-machines
   - press: machines-row-work
@@ -13,8 +14,16 @@ steps:
   - expect: page-containers
   - press: shell-machine-picker
   - press: shell-machine-work
-  - expect: containers-empty
+  # work runs with no containers, but docker commands still go to default (Start does not switch them): the empty state says so
+  # and offers Use work for docker (synthesis §5 "Containers empty, docker uses another"; T6, T7)
+  - expect: containers-empty-not-target
+  - expect: containers-empty-not-target-primary
+  - expect_absent: containers-empty
   - expect_absent: containers-list
+  # Use work for docker: docker now goes to work, so the plain empty state (docker run shows up here)
+  - press: containers-empty-not-target-primary
+  - expect: containers-empty
+  - expect_absent: containers-empty-not-target
   - press: shell-machine-picker
   - press: shell-machine-default
   - expect: containers-list

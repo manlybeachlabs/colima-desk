@@ -434,9 +434,11 @@ struct DockerTargetLine: View {
                 }
                 .foregroundStyle(p.orangeInk)
                 .help("docker commands in Terminal go to \(target.words), not \(picked).")
+                // A static element reads its label as AXValue (an accessibilityValue never shows there): the label is the target's
+                // words, so the value is "default" (spec shell-S41); the sentence is the hint.
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("docker commands use")
-                .accessibilityValue(target.words)
+                .accessibilityLabel(target.words)
+                .accessibilityHint("docker commands in Terminal use \(target.words).")
                 .accessibilityIdentifier("shell-machine-picker-docker")
                 Button("Use \(picked)") { store.send(.useForDockerTapped(picked)) }
                     .buttonStyle(.castle(.secondary, size: .small))
@@ -454,9 +456,11 @@ struct DockerTargetLine: View {
         } else if store.pickerTargetSame, let target = store.dockerTarget {
             DockerTag()
                 .help("docker commands in Terminal use \(target.words).")
+                // A static element reads its label as AXValue (an accessibilityValue never shows there): the label is the target's
+                // words, so the value is "default" (spec shell-S41); the sentence is the hint.
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("docker commands use")
-                .accessibilityValue(target.words)
+                .accessibilityLabel(target.words)
+                .accessibilityHint("docker commands in Terminal use \(target.words).")
                 .accessibilityIdentifier("shell-machine-picker-docker")
         }
     }
