@@ -60,6 +60,8 @@ public struct MachineSheetFeature: Sendable {
         public var dockerTarget: String?
         /// After a failed create: Colima left a partly made machine of this name (a retry must delete it first).
         public var leftover = false
+        /// The engines this Mac offers a new machine, and Install Krunkit (D-039). An edit shows the machine's engine read-only.
+        public var engine = DefaultEngineFeature.State()
 
         public init(mode: Mode = .create, config: MachineConfig = MachineConfig(name: "")) {
             self.mode = mode
@@ -67,8 +69,10 @@ public struct MachineSheetFeature: Sendable {
         }
 
         public var isNew: Bool { mode == .create }
-        /// virtiofs needs the vz VM type; qemu machines offer sshfs and 9p only.
-        public var mountTypes: [MountType] { config.vmType == .vz ? MountType.allCases : MountType.allCases.filter { $0 != .virtiofs } }
+        /// virtiofs needs vz or krunkit; qemu machines offer sshfs and 9p only.
+        public var mountTypes: [MountType] { config.vmType != .qemu ? MountType.allCases : MountType.allCases.filter { $0 != .virtiofs } }
+        /// Why an engine cannot be chosen for this new machine; nil when it can.
+        public func engineUnavailable(_ type: VMType) -> String? { engine.capability.flatMap { $0.unavailableReason(type) } }
         /// Edit only: what saving does to the machine, in plain words, shown before the person saves.
         public var startNote: String? {
             guard !isNew else { return nil }
@@ -115,7 +119,7 @@ public struct MachineSheetFeature: Sendable {
 
     public enum Action: Equatable, Sendable {
         case onAppear
-        case loaded(host: HostResources, names: [String], config: MachineConfig?, running: Bool = false)
+        case loaded(host: HostResources, names: [String], config: MachineConfig?, running: Bool = false, engine: EngineCapability = .notChecked)
         case loadFailed(String)
         case retryTapped
         case nameChanged(String)
@@ -151,6 +155,8 @@ public struct MachineSheetFeature: Sendable {
         case saveFailed(String)
         case cancelTapped
         case delegate(Delegate)
+        /// The Engine row's Install Krunkit, its output, the (i) (D-039).
+        case engine(DefaultEngineFeature.Action)
 
         @CasePathable
         public enum Delegate: Equatable, Sendable {
@@ -170,6 +176,7 @@ public struct MachineSheetFeature: Sendable {
 
     @Dependency(\.machinesClient) var machines
     @Dependency(\.systemClient) var system
+    @Dependency(\.engineClient) var engines
     @Dependency(\.continuousClock) var clock
     @Dependency(\.date) var date
 
@@ -178,6 +185,7 @@ public struct MachineSheetFeature: Sendable {
     public init() {}
 
     public var body: some ReducerOf<Self> {
+        Scope(state: \.engine, action: \.engine) { DefaultEngineFeature() }
         Reduce { state, action in
             switch action {
             case .onAppear, .retryTapped:
@@ -193,13 +201,21 @@ public struct MachineSheetFeature: Sendable {
                             config = try await machines.config(name)
                             running = list.first { $0.name == name }?.status == .running
                         }
-                        await send(.loaded(host: host, names: list.map(\.name), config: config, running: running))
+                        let engine = mode == .create ? await engines.capability(false) : .notChecked
+                        await send(.loaded(host: host, names: list.map(\.name), config: config, running: running, engine: engine))
                     } catch {
                         await send(.loadFailed(Self.words(error)))
                     }
                 }
-            case let .loaded(host, names, config, running):
+            case let .loaded(host, names, config, running, engine):
                 state.machineRunning = running
+                if state.isNew, engine.missing != .notChecked {
+                    let first = state.engine.capability == nil
+                    state.engine.capability = engine
+                    // A new machine starts on the engine the Mac offers; a Krunkit it cannot run yet waits behind Install Krunkit (D-039).
+                    if first, config == nil, state.engine.chosen == nil { state.config.setEngine(engine.defaultVMType, rosetta: engine.rosetta) }
+                    if state.config.vmType == .krunkit, !engine.isEligible { state.config.setEngine(.vz, rosetta: engine.rosetta) }
+                }
                 state.host = host
                 state.existingNames = names
                 if let config {
@@ -227,10 +243,23 @@ public struct MachineSheetFeature: Sendable {
                 state.config.runtime = runtime
                 return .none
             case let .vmTypeChanged(type):
-                guard state.isNew else { return .none }
-                state.config.vmType = type
-                if type == .qemu && state.config.mountType == .virtiofs { state.config.mountType = .sshfs }
+                // The engine is fixed once a machine exists; an engine the Mac cannot give is not chosen (D-039).
+                guard state.isNew, state.engineUnavailable(type) == nil else { return .none }
+                let rosetta = state.engine.capability?.rosetta ?? false
+                state.config.setEngine(type, rosetta: type == .vz && (rosetta || state.config.vzRosetta))
                 if !state.rosettaAllowed { state.config.vzRosetta = false }
+                return .none
+            case .engine(.useVZTapped):
+                return .send(.vmTypeChanged(.vz))
+            case .engine(.useKrunkitTapped):
+                return .send(.vmTypeChanged(.krunkit))
+            case let .engine(.loaded(capability)):
+                // After Install Krunkit: the new machine moves to Krunkit once the Mac can run it.
+                if state.isNew, capability.isEligible, state.engine.install != nil, state.config.vmType != .krunkit {
+                    return .send(.vmTypeChanged(.krunkit))
+                }
+                return .none
+            case .engine:
                 return .none
             case let .archChanged(arch):
                 guard state.isNew else { return .none }
