@@ -9,11 +9,11 @@ timeout: 20
 steps:
   - expect: first-run-tools
   - press: first-run-tools-install
-  - expect_value: {id: first-run-tool-docker, value: failed}
+  - expect_value: {id: first-run-tool-docker-state, contains: "Failed"}
   - expect_value: {id: first-run-tool-docker-error, contains: "brew install docker failed"}
-  - expect_value: {id: first-run-tool-colima, value: installed}
-  - expect_value: {id: first-run-tool-krunkit, value: installed}
+  - expect_value: {id: first-run-tool-colima-state, contains: "Installed"}
+  - expect_value: {id: first-run-tool-krunkit-state, contains: "Installed"}
   - expect_value: {id: first-run-tools-install, contains: "Try Again"}
   - press: first-run-tools-output-toggle
-  - expect_value: {id: first-run-tools-output, contains: "Failed to download resource"}
+  - expect_value: {id: first-run-tools-output, contains: "Error: docker:"}
   - expect_absent: first-run-create-default

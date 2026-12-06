@@ -10,19 +10,19 @@ timeout: 40
 steps:
   - expect: first-run-tools
   - expect_value: {id: first-run-tools-lead, contains: "Unlike Docker Desktop and OrbStack"}
-  - expect_value: {id: first-run-tool-colima, value: missing}
-  - expect_value: {id: first-run-tool-docker, value: missing}
-  - expect_value: {id: first-run-tool-krunkit, value: missing}
+  - expect_value: {id: first-run-tool-colima-state, contains: "Not installed"}
+  - expect_value: {id: first-run-tool-docker-state, contains: "Not installed"}
+  - expect_value: {id: first-run-tool-krunkit-state, contains: "Not installed"}
   - expect: first-run-tool-krunkit-use-vz
   - expect: first-run-tools-check
   - press: first-run-tools-install
   - expect: first-run-tools-cancel
-  - expect_value: {id: first-run-tool-colima, value: installing}
+  - expect_value: {id: first-run-tool-colima-state, contains: "Installing"}
   - expect_value: {id: first-run-tool-colima-line, contains: "Homebrew: ==>"}
-  - expect_value: {id: first-run-tool-docker, value: installing}
-  - expect_value: {id: first-run-tool-colima, value: installed}
-  - expect_value: {id: first-run-tool-krunkit, value: installing}
-  - expect_value: {id: first-run-tool-docker, value: installed}
+  - expect_value: {id: first-run-tool-docker-state, contains: "Installing"}
+  - expect_value: {id: first-run-tool-colima-state, contains: "Installed"}
+  - expect_value: {id: first-run-tool-krunkit-state, contains: "Installing"}
+  - expect_value: {id: first-run-tool-docker-state, contains: "Installed"}
   - expect: first-run-create-default
   - expect_absent: first-run-tools
   - expect: first-run-done-colima

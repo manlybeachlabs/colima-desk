@@ -41,9 +41,9 @@ struct FirstRunToolsView: View {
         }
         .padding(CastleSpace.pageMargin)
         .frame(maxWidth: .infinity)
-        .modifier(CenteredScroll())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("first-run-tools")
+        .modifier(CenteredScroll())
     }
 
     // MARK: Rows
@@ -84,32 +84,28 @@ struct FirstRunToolsView: View {
         switch state {
         case .installed:
             HStack(spacing: CastleSpace.xs) {
-                Text("Installed").font(.castle(.caption)).foregroundStyle(p.text2)
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(p.greenInk)
+                Text("Installed").font(.castle(.caption)).foregroundStyle(p.text2).accessibilityIdentifier(id)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(p.greenInk).accessibilityHidden(true)
             }
-            .accessibilityElement(children: .combine).accessibilityIdentifier(id)
         case .missing:
             Text("Not installed").font(.castle(.caption)).foregroundStyle(p.text2).accessibilityIdentifier(id)
         case .skipped:
             Text("Skipped").font(.castle(.caption)).foregroundStyle(p.text3).accessibilityIdentifier(id)
         case .waiting:
             HStack(spacing: CastleSpace.xs) {
-                Text("Waiting").font(.castle(.caption)).foregroundStyle(p.text3)
-                Circle().strokeBorder(p.text3, lineWidth: 1.5).frame(width: 14, height: 14)
+                Text("Waiting").font(.castle(.caption)).foregroundStyle(p.text3).accessibilityIdentifier(id)
+                Circle().strokeBorder(p.text3, lineWidth: 1.5).frame(width: 14, height: 14).accessibilityHidden(true)
             }
-            .accessibilityElement(children: .combine).accessibilityIdentifier(id)
         case .installing:
             HStack(spacing: CastleSpace.xs) {
-                Text("Installing…").font(.castle(.caption, .semibold)).foregroundStyle(p.text)
-                Spinner()
+                Text("Installing…").font(.castle(.caption, .semibold)).foregroundStyle(p.text).accessibilityIdentifier(id)
+                Spinner().accessibilityHidden(true)
             }
-            .accessibilityElement(children: .combine).accessibilityIdentifier(id)
         case .failed:
             HStack(spacing: CastleSpace.xs) {
-                Text("Failed").font(.castle(.caption, .semibold)).foregroundStyle(p.redInk)
-                Image(systemName: "xmark.circle.fill").foregroundStyle(p.red)
+                Text("Failed").font(.castle(.caption, .semibold)).foregroundStyle(p.redInk).accessibilityIdentifier(id)
+                Image(systemName: "xmark.circle.fill").foregroundStyle(p.red).accessibilityHidden(true)
             }
-            .accessibilityElement(children: .combine).accessibilityIdentifier(id)
         }
     }
 
