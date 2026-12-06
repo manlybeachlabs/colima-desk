@@ -78,7 +78,7 @@ Feature: Machines page
 
   Scenario: machines-S14 Info shows every configuration value
     Given "default" is selected and running
-    Then Info lists CPUs, memory, disk, root disk, VM type, runtime, architecture, Kubernetes and its version, mounts, mount type, network address, DNS, environment, hostname, SSH agent, port forwarder
+    Then Info lists CPUs, memory, disk, root disk, the engine ("Engine  Lightweight (Krunkit)", engine-S08), runtime, architecture, Kubernetes and its version, mounts, mount type, network address, DNS, environment, hostname, SSH agent, port forwarder
     And the Docker socket and the address each have a copy button
     And live use (CPU, memory, disk, uptime) shows while it runs
 
