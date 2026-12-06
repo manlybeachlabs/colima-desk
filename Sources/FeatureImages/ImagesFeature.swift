@@ -12,8 +12,6 @@ public struct ImagesFeature: Sendable {
             case idle
             case loading
             case loaded
-            /// No machine is selected, or the selected one is not running (images-S19 shares the empty state with Volumes and Networks).
-            case noMachine
             case failed(DeskError)
         }
 
@@ -46,6 +44,10 @@ public struct ImagesFeature: Sendable {
         }
 
         @Shared(.selectedMachine) public var machine: String?
+        /// Whether the picked machine's Docker is on: anything but `.running` shows the engine-off state instead of the list (T12).
+        @Shared(.engineState) public var engine: EngineState
+        /// The first `dockerUnreachable` of a run of them while the engine still reads as running (the grace of `ResourcePhase.quietAfterStop`).
+        public var unreachableSince: Date?
         public var phase: Phase = .idle
         public var images: [ContainerImage] = []
         public var loadedMachine: String?
@@ -86,7 +88,6 @@ public struct ImagesFeature: Sendable {
             switch phase {
             case .idle, .loading: return "Loading"
             case .failed: return "Unavailable"
-            case .noMachine: return "No machine"
             case .loaded:
                 if isFiltering { return "\(rows.count) of \(ImagesFormat.count(images.count, "image"))" }
                 return images.isEmpty ? "No images" : "\(ImagesFormat.count(images.count, "image")) · \(PlainSize.disk(totalBytes))"
@@ -121,8 +122,12 @@ public struct ImagesFeature: Sendable {
         case onAppear
         case machineChanged(String?)
         case refreshTapped
-        /// The page shows No machine: look again (the machine may have started meanwhile).
-        case recheckMachine
+        /// The shell's engine state changed (the view follows `engine`): a machine that starts under the page loads its list quietly.
+        case engineChanged
+        /// A button of the engine-off state.
+        case engineOff(EngineOffTap)
+        /// "Run…" on an image row or in its detail: the New Container sheet on the Containers page, with this image (T11).
+        case runTapped(String)
         /// The page is shown / hidden: follow the machine's Docker events while it shows (the same mechanism as the Containers page), so a machine
         /// that stops under an open page shows the stopped notice at once.
         case eventsStarted
@@ -157,7 +162,10 @@ public struct ImagesFeature: Sendable {
         case menuCommand(String)
     }
 
-    enum CancelID { case machine, toast, recheck, events, eventsReload }
+    enum CancelID { case machine, toast, events, eventsReload, load }
+
+    /// Docker's answers that mean the machine is not running: quiet, never an error screen while the machine stops.
+    static let quietCodes: Set<DeskError.Code> = [.dockerUnreachable, .machineNotRunning, .machineNotFound]
 
     /// Quiet time after the last event before the list reloads.
     static let eventsCoalesce = Duration.milliseconds(400)
@@ -177,12 +185,28 @@ public struct ImagesFeature: Sendable {
                 // Coming back to the page keeps the list on screen and refreshes it quietly (the machine may have stopped, or started, meanwhile);
                 // a page that showed no machine or an error tries again. An error of the same machine stays on screen while it tries (no loading flash).
                 let quiet = state.phase == .loaded || { if case .failed = state.phase { return true }; return false }()
-                let load: Effect<Action> = if let machine = state.machine, state.loadedMachine == machine, quiet { Self.fetch(machine) } else { Self.load(&state) }
                 let watch: Effect<Action> = .publisher {
                     state.$machine.publisher.dropFirst().removeDuplicates().map(Action.machineChanged)
                 }
                 .cancellable(id: CancelID.machine, cancelInFlight: true)
+                // A machine known to be off is not asked: the engine-off state speaks (no Loading, no "No machine" in between).
+                guard !state.engine.isKnownOff else { return watch }
+                let load: Effect<Action> = if let machine = state.machine, state.loadedMachine == machine, quiet { Self.fetch(machine) } else { Self.load(&state) }
                 return .merge(load, watch)
+
+            case .engineChanged:
+                guard state.engine.isRunning else {
+                    if state.phase == .loading { state.phase = .idle }
+                    return .cancel(id: CancelID.load)
+                }
+                if let machine = state.machine, state.loadedMachine == machine, state.phase != .idle, state.phase != .loading { return Self.fetch(machine) }
+                return Self.load(&state)
+
+            case let .engineOff(tap):
+                return EngineOffEffect.run(tap, engine: state.engine, page: .images)
+
+            case let .runTapped(reference):
+                return .run { [navigator] _ in navigator.open(NavigationRequest(page: .containers, selection: "new?image=\(reference)")) }
 
             case let .machineChanged(name):
                 guard name != state.loadedMachine else { return .none }
@@ -195,6 +219,8 @@ public struct ImagesFeature: Sendable {
                 return Self.load(&state, machine: name)
 
             case .refreshTapped:
+                // A shown list stays while it reads again; an error or nothing shows Loading.
+                if let machine = state.machine, state.loadedMachine == machine, state.phase == .loaded, !state.engine.isKnownOff { return Self.fetch(machine) }
                 return Self.load(&state)
 
             case let .loaded(machine, result):
@@ -202,21 +228,27 @@ public struct ImagesFeature: Sendable {
                 state.now = now
                 switch result {
                 case let .success(list):
+                    state.unreachableSince = nil
                     state.images = list
                     state.phase = .loaded
                     if let s = state.selection, !state.rows.contains(where: { $0.id == s }) { state.selection = nil }
                     return Self.loadUsers(&state)
                 case let .failure(error):
                     let wrapped = DeskError.wrap(error)
+                    if Self.quietCodes.contains(wrapped.code) {
+                        // The machine stopped (or is stopping): not an error. The engine-off state speaks once the shell sees the stop; within
+                        // `ResourcePhase.quietAfterStop` of the first refusal what is shown stays (no error screen in between, T12).
+                        if state.phase == .loading { state.phase = .idle }
+                        guard !state.engine.isKnownOff else { return .none }
+                        let since = state.unreachableSince ?? now
+                        state.unreachableSince = since
+                        guard now.timeIntervalSince(since) >= ResourcePhase<[ContainerImage]>.quietAfterStop else { return .none }
+                    }
+                    state.unreachableSince = nil
                     state.images = []
-                    state.phase = [.machineNotRunning, .machineNotFound].contains(wrapped.code) ? .noMachine : .failed(wrapped)
-                    if state.phase == .noMachine { return Self.scheduleRecheck(clock) }
+                    state.phase = .failed(wrapped)
                 }
                 return .none
-
-            case .recheckMachine:
-                guard state.phase == .noMachine, let machine = state.machine else { return .none }
-                return Self.fetch(machine)
 
             case .eventsStarted:
                 guard let machine = state.machine else { return .cancel(id: CancelID.events) }
@@ -234,7 +266,7 @@ public struct ImagesFeature: Sendable {
                 .cancellable(id: CancelID.eventsReload, cancelInFlight: true)
 
             case .eventsReloadDue:
-                guard let machine = state.machine, state.phase != .idle, state.phase != .loading else { return .none }
+                guard let machine = state.machine, state.phase != .idle, state.phase != .loading, !state.engine.isKnownOff else { return .none }
                 return Self.fetch(machine)
 
             case let .searchChanged(text):
@@ -399,10 +431,15 @@ public struct ImagesFeature: Sendable {
 
     static func load(_ state: inout State, machine named: String?? = nil) -> Effect<Action> {
         guard let machine = named ?? state.machine else {
-            state.phase = .noMachine
+            state.phase = .idle
             state.loadedMachine = nil
             state.images = []
-            return .none
+            return .cancel(id: CancelID.load)
+        }
+        guard !state.engine.isKnownOff else {
+            // Off: the engine-off state speaks; what was listed stays underneath for a quiet comeback.
+            if state.phase == .loading { state.phase = .idle }
+            return .cancel(id: CancelID.load)
         }
         state.phase = .loading
         state.loadedMachine = machine
@@ -421,15 +458,6 @@ public struct ImagesFeature: Sendable {
         }
     }
 
-    /// A page that says No machine looks again every few seconds, so a machine that starts under it shows its list.
-    static func scheduleRecheck(_ clock: any Clock<Duration>) -> Effect<Action> {
-        .run { send in
-            try await clock.sleep(for: .seconds(3))
-            await send(.recheckMachine)
-        }
-        .cancellable(id: CancelID.recheck, cancelInFlight: true)
-    }
-
     /// The machine's Docker events while the page shows; reconnects until hidden. The stream ending means the engine went away (the machine
     /// stopped, Docker restarted): reload at once, so the page shows the stopped notice, and again before each reconnect, so it shows the list
     /// when the machine is back.
@@ -446,6 +474,7 @@ public struct ImagesFeature: Sendable {
         return .run { send in
             await send(.loaded(machine: machine, TaskResult { try await images.list(machine) }))
         }
+        .cancellable(id: CancelID.load, cancelInFlight: true)
     }
 
     static func toast(_ state: inout State, _ text: String, clock: any Clock<Duration>) -> Effect<Action> {

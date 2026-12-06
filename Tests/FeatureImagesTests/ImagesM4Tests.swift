@@ -30,36 +30,35 @@ private let alpine = ContainerImage(id: "sha256:" + String(repeating: "a", count
     }
 
     @Test func CASE_IMAGES_23_machine_stops_under_the_open_page() async {
+        // r4-01: no "Cannot reach Docker" for 4 s before the stopped state: Docker's refusal keeps the list until the engine state says stopped;
+        // only a refusal that lasts 10 s while the engine still reads as running is an error.
         let clock = TestClock()
-        let running = LockIsolated(true)
+        let now = LockIsolated(t0)
+        let unreachable = DeskError(.dockerUnreachable, "Cannot reach Docker at /tmp/docker.sock")
         var state = ImagesFeature.State()
         state.$machine.withLock { $0 = "default" }
+        state.$engine.withLock { $0 = .running(machine: "default") }
         state.images = [alpine]
         state.phase = .loaded
         state.loadedMachine = "default"
         let store = TestStore(initialState: state) { ImagesFeature() } withDependencies: {
             $0.continuousClock = clock
-            $0.date.now = t0
-            $0.imagesClient.list = { _ in
-                if !running.value { throw DeskError.machineNotRunning("default") }
-                return [alpine]
-            }
+            $0.date = DateGenerator { now.value }
+            $0.imagesClient.list = { _ in throw unreachable }
             $0.containersClient.events = { _ in AsyncThrowingStream { $0.finish() } }
         }
-        store.exhaustivity = .off
-        running.setValue(false)
         await store.send(.eventsStarted)
         await store.receive(\.eventsReloadDue)
-        await store.receive(\.loaded)
-        #expect(store.state.phase == .noMachine && store.state.images.isEmpty)
-        #expect(store.state.subtitle == "No machine")
-        // The machine returns: the reconnect reloads and the list is back.
-        running.setValue(true)
-        await clock.advance(by: .seconds(5))
-        await store.receive(\.eventsReloadDue)
-        await store.receive(\.loaded)
+        await store.receive(\.loaded) { $0.now = t0; $0.unreachableSince = t0 }
         #expect(store.state.phase == .loaded && store.state.images == [alpine])
         await store.send(.eventsStopped)
+        store.state.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+        await store.send(.engineChanged)
+        #expect(store.state.engine.offKind == .stopped(machine: "default", otherRunning: nil))
+        store.state.$engine.withLock { $0 = .running(machine: "default") }
+        now.setValue(t0 + 11)
+        await store.send(.refreshTapped)
+        await store.receive(\.loaded) { $0.now = t0 + 11; $0.unreachableSince = nil; $0.images = []; $0.phase = .failed(unreachable) }
     }
 
     /// A burst of events reloads once, quietly (the list stays on screen).
