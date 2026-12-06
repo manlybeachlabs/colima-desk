@@ -17,7 +17,7 @@ public struct ContainersCommand: AsyncParsableCommand {
     public init() {}
 }
 
-/// The machine every `containers` subcommand works on: `--machine`, else the first running one (spec S16).
+/// The machine every `containers` subcommand works on: `--machine`, else docker's running machine, else the first running one (spec S16).
 typealias MachineOption = ResourceMachineOption
 
 /// What `ls` shows without `--all`: what `docker ps` shows (everything but created, exited and dead).

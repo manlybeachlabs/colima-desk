@@ -2,17 +2,23 @@ import ArgumentParser
 import DeskKit
 import Foundation
 
-/// The `--machine` option of images, volumes and networks: without it, the first running machine (spec S16).
+/// The `--machine` option of images, volumes and networks: without it, the machine docker commands use when it runs, else the first
+/// running machine (spec S16, M26).
 @available(macOS 26, *)
 public struct ResourceMachineOption: ParsableArguments, @unchecked Sendable {
-    @Option(name: [.short, .customLong("machine")], help: "Machine name (default: the first running machine).")
+    @Option(name: [.short, .customLong("machine")], help: "Machine name (default: the machine docker commands use; see cdesk context show).")
     public var machine: String?
     public init() {}
 
-    /// The machine to work on: the named one, else the first running one.
+    /// The machine to work on: the named one, else the running machine docker commands use, else the first running one.
     public func resolve() async throws -> String {
         if let machine { return machine }
-        let machines = try await CLIRuntime.make().machines.list()
+        let clients = CLIRuntime.make()
+        let machines = try await clients.machines.list()
+        if let current = (try? await clients.context.dockerContexts())?.first(where: \.isCurrent),
+           let docker = DockerContextNaming.machine(of: current.name), machines.contains(where: { $0.name == docker && $0.status == .running }) {
+            return docker
+        }
         if let running = machines.first(where: { $0.status == .running }) { return running.name }
         throw DeskError(.machineNotFound, "No machine is running", recovery: "Start a machine (cdesk machines start <name>) or pass --machine")
     }

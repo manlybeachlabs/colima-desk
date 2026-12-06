@@ -26,12 +26,29 @@ import Testing
     }
 
     // L-21: containers, stats and files default to the first running machine, like images, volumes and networks.
+    // M26: without --machine, the machine docker commands use (when it runs) wins over the first running one.
+    @Test func S20_machineDefaultsToDockersMachine() async throws {
+        var machinesClient = MachinesClient()
+        machinesClient.list = { [Machine(name: "default", status: .running), Machine(name: "work", status: .running), Machine(name: "old", status: .stopped)] }
+        func clients(_ current: String) -> DeskClients {
+            DeskClients(machines: machinesClient, containers: ContainersClient(), exec: ExecClient(), stats: StatsClient(),
+                        archive: ArchiveClient(), images: ImagesClient(), volumes: VolumesClient(), networks: NetworksClient(), kube: KubeClient(),
+                        context: { var c = ContextClient(); c.dockerContexts = { [DeskContext(name: current, endpoint: "unix:///x", isCurrent: true)] }; return c }(),
+                        settings: SettingsClient(), system: SystemClient(), operations: OperationsClient())
+        }
+        let list = try #require(try CDesk.parseAsRoot(["containers", "ls"]) as? ContainersCommand.List).machine
+        let toWork = try await RuntimeLock.shared.with(clients("colima-work")) { try await list.resolve() }
+        let toOld = try await RuntimeLock.shared.with(clients("colima-old")) { try await list.resolve() }        // stopped: first running
+        let toDesktop = try await RuntimeLock.shared.with(clients("desktop-linux")) { try await list.resolve() } // not Colima: first running
+        #expect([toWork, toOld, toDesktop] == ["work", "default", "default"])
+    }
+
     @Test func S20_machineDefaultsToFirstRunningMachine() async throws {
         var machinesClient = MachinesClient()
         machinesClient.list = { [Machine(name: "default", status: .stopped), Machine(name: "work", status: .running)] }
         let clients = DeskClients(machines: machinesClient, containers: ContainersClient(), exec: ExecClient(), stats: StatsClient(),
                                   archive: ArchiveClient(), images: ImagesClient(), volumes: VolumesClient(), networks: NetworksClient(), kube: KubeClient(),
-                                  context: ContextClient(), settings: SettingsClient(), system: SystemClient(), operations: OperationsClient())
+                                  context: { var c = ContextClient(); c.dockerContexts = { [] }; return c }(), settings: SettingsClient(), system: SystemClient(), operations: OperationsClient())
         let list = try #require(try CDesk.parseAsRoot(["containers", "ls"]) as? ContainersCommand.List).machine
         let stats = try #require(try CDesk.parseAsRoot(["stats"]) as? StatsCommand).target
         let files = try #require(try CDesk.parseAsRoot(["files", "ls", "web"]) as? FilesCommand.List).target

@@ -51,7 +51,7 @@ private func makeStore(_ initial: ShellFeature.State, _ dependencies: (inout Dep
 @Suite(.serialized)
 struct ShellFeatureTests {
     @Test func CASE_SHELL_01_sidebarGroups() {
-        #expect(SidebarGroup.allCases.map(\.title) == ["Docker", "Kubernetes", "Linux", "General"])
+        #expect(SidebarGroup.allCases.map(\.title) == ["Docker", "Kubernetes", "Colima", "General"])
         #expect(SidebarGroup.docker.items == [.containers, .volumes, .images, .networks])
         #expect(SidebarGroup.kubernetes.items == [.pods, .services])
         #expect(SidebarGroup.linux.items == [.machines])
@@ -74,8 +74,8 @@ struct ShellFeatureTests {
     @Test func CASE_SHELL_03_toggleSidebarChordMatchesTheList() throws {
         let listed = try #require(ShellCommands.commands.first { $0.id == ShellCommands.toggleSidebar })
         let menu = ShellCommands.toggleSidebarShortcut
-        #expect(menu.modifiers == [.command, .option])
-        #expect(listed.modifiers == ["command", "option"] && listed.key == String(menu.key.character))
+        #expect(menu.modifiers == [.command, .control])
+        #expect(listed.modifiers == ["command", "control"] && listed.key == String(menu.key.character))
     }
 
     @Test func CASE_SHELL_03_shortcuts() {

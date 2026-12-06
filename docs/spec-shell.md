@@ -9,7 +9,7 @@ Feature: Sidebar
     When the window opens
     Then the sidebar shows Docker with Containers, Volumes, Images and Networks
     And Kubernetes with Pods and Services
-    And Linux with Machines
+    And Colima with Machines (the heading names where Docker runs, D-038)
     And General with Activity Monitor and Commands
     And Settings at the foot
     And every item has a line icon in the accent
@@ -26,7 +26,7 @@ Feature: Sidebar
 
   Scenario: shell-S04 The hide-sidebar toggle folds and brings back the sidebar
     Given the sidebar is open
-    When the person presses the sidebar toggle in the toolbar next to the traffic lights (or View > Hide Sidebar, ⌘⌥S)
+    When the person presses the sidebar toggle in the toolbar next to the traffic lights (or View > Hide Sidebar, ⌃⌘S, as in macOS and the reference app)
     Then the sidebar folds and the page takes the whole window
     When the person presses the same toggle again
     Then the sidebar is back
