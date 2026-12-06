@@ -1,7 +1,7 @@
 # One-click Create Default Machine on a first create (T4, T9, T10; items 1 to 5 of the real-Colima review): the new row is selected at
 # once and its detail is the step view (never the Info table of a machine that does not exist yet), the header says the machine being
 # made, the download shows its amount measured from the image file growing in Colima's cache (the fake prints no bar, like Colima with
-# no terminal), Cancel… asks first; at Colima's done the normal detail shows the summary once.
+# no terminal), Cancel… asks first (the header line is guarded by CASE-MCH-62/64: PageTitleRow's subtitle has no id); at Colima's done the normal detail shows the summary once.
 name: machines-create-default-steps
 scenario: empty
 live_only: needs fake colima at real speed with the first-create download file
@@ -15,7 +15,6 @@ steps:
   - expect: machines-creating
   - expect_value: {id: machines-creating-title, value: "Creating default"}
   - expect_value: {id: machines-creating-config, contains: "100 GB"}
-  - expect_value: {id: page-machines, contains: "1 machine · creating default"}
   - expect: machines-creating-step-1
   - expect: machines-creating-elapsed
   - expect: machines-creating-cancel
@@ -27,11 +26,10 @@ steps:
   - expect: machines-creating-cancel-dialog
   - press: machines-creating-cancel-dialog-cancel
   - expect_absent: machines-creating-cancel-dialog
-  - expect_value: {id: machines-creating-step-2, contains: "Starting the machine"}
+  - expect: machines-creating-step-2-running
   - expect_never: {id: machines-info, seconds: 2}
   - expect_value: {id: toast, contains: "default is ready"}
   - expect_absent: machines-creating
   - expect: machines-info
   - expect_value: {id: machines-row-default, contains: "Running"}
-  - expect_value: {id: page-machines, contains: "1 machine · 1 running"}
   - expect_absent: machines-detail-progress
