@@ -141,9 +141,13 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
         await store.receive(\.saved)
         #expect(store.state.effectiveColimaPath == "/opt/tools/colima")
         #expect(try await world.clients.settings.load().colimaPath == "/opt/tools/colima")
+        // Saving and the new path check run at once, so .saved and .colimaChecked may arrive in either order.
         await store.send(.resetColimaPath) { $0.settings.colimaPath = nil; $0.isCheckingColima = true }
-        await store.receive(\.saved)
-        await store.receive(\.colimaChecked) { $0.isCheckingColima = false }
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await store.finish()
+        await store.skipReceivedActions()
+        store.exhaustivity = .on
+        #expect(store.state.isCheckingColima == false)
         #expect(store.state.effectiveColimaPath == "/opt/homebrew/bin/colima")
         await store.send(.setColimaPath("   "))   // blank means no override: nothing changes
     }
