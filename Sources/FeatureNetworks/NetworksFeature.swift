@@ -11,12 +11,14 @@ public struct NetworksFeature: Sendable {
             case idle
             case loading
             case loaded
-            /// No machine is selected, or the selected one is not running.
-            case noMachine
             case failed(DeskError)
         }
 
         @Shared(.selectedMachine) public var machine: String?
+        /// Whether the picked machine's Docker is on: anything but `.running` shows the engine-off state instead of the list (T12).
+        @Shared(.engineState) public var engine: EngineState
+        /// The first `dockerUnreachable` of a run of them while the engine still reads as running (the grace of `ResourcePhase.quietAfterStop`).
+        public var unreachableSince: Date?
         public var phase: Phase = .idle
         public var networks: [Network] = []
         /// The machine `networks` was loaded for.
@@ -58,8 +60,10 @@ public struct NetworksFeature: Sendable {
         case onAppear
         case machineChanged
         case refreshTapped
-        /// The page shows No machine: look again (the machine may have started meanwhile).
-        case recheckMachine
+        /// The shell's engine state changed (the view follows `engine`): a machine that starts under the page loads its list quietly.
+        case engineChanged
+        /// A button of the engine-off state.
+        case engineOff(EngineOffTap)
         /// The page is shown / hidden: follow the machine's Docker events while it shows (the same mechanism as the Containers page), so a machine
         /// that stops under an open page shows the stopped notice at once.
         case eventsStarted
@@ -94,7 +98,7 @@ public struct NetworksFeature: Sendable {
         case deleteSelectedTapped
     }
 
-    private enum CancelID { case toast, load, recheck, events, eventsReload }
+    private enum CancelID { case toast, load, events, eventsReload }
 
     /// Quiet time after the last event before the list reloads.
     static let eventsCoalesce = Duration.milliseconds(400)
@@ -104,6 +108,7 @@ public struct NetworksFeature: Sendable {
     @Dependency(\.hostClient) var hostClient
     @Dependency(\.navigator) var navigator
     @Dependency(\.continuousClock) var clock
+    @Dependency(\.date.now) var now
 
     public init() {}
 
@@ -113,7 +118,16 @@ public struct NetworksFeature: Sendable {
             case .onAppear:
                 // Coming back keeps the list (or the error of the same machine) on screen and refreshes it quietly (the machine may have stopped,
                 // or started, meanwhile).
-                return load(&state, keepShown: true)
+                return load(&state, quiet: true)
+            case .engineChanged:
+                guard state.engine.isRunning else {
+                    // Off: the engine-off state speaks; what was listed stays underneath for a quiet comeback.
+                    if state.phase == .loading { state.phase = .idle }
+                    return .cancel(id: CancelID.load)
+                }
+                return load(&state, quiet: true)
+            case let .engineOff(tap):
+                return EngineOffEffect.run(tap, engine: state.engine, page: .networks)
             case .machineChanged:
                 guard state.loadedMachine != state.machine else { return .none }
                 state.selection = nil
@@ -126,30 +140,30 @@ public struct NetworksFeature: Sendable {
                 guard machine == state.machine else { return .none }
                 switch result {
                 case let .success(networks):
+                    state.unreachableSince = nil
                     state.networks = networks
                     state.loadedMachine = machine
                     state.phase = .loaded
                     if let selection = state.selection, !networks.contains(where: { $0.id == selection }) { state.selection = nil }
+                case let .failure(error) where Self.quietCodes.contains(error.code):
+                    // The machine stopped (or is stopping): not an error. The engine-off state speaks once the shell sees the stop; within
+                    // `ResourcePhase.quietAfterStop` of the first refusal what is shown stays (no error screen in between, T12).
+                    if state.phase == .loading { state.phase = .idle }
+                    guard !state.engine.isKnownOff else { return .none }
+                    let since = state.unreachableSince ?? now
+                    state.unreachableSince = since
+                    if now.timeIntervalSince(since) >= ResourcePhase<[Network]>.quietAfterStop {
+                        state.networks = []
+                        state.loadedMachine = machine
+                        state.phase = .failed(error)
+                    }
+                    return .none
                 case let .failure(error):
                     state.networks = []
                     state.loadedMachine = machine
-                    state.phase = [.machineNotRunning, .machineNotFound].contains(error.code) ? .noMachine : .failed(error)
-                    if state.phase == .noMachine {
-                        // A page that says No machine looks again every few seconds, so a machine that starts under it shows its list.
-                        return .run { [clock] send in
-                            try await clock.sleep(for: .seconds(3))
-                            await send(.recheckMachine)
-                        }
-                        .cancellable(id: CancelID.recheck, cancelInFlight: true)
-                    }
+                    state.phase = .failed(error)
                 }
                 return .none
-            case .recheckMachine:
-                guard state.phase == .noMachine, let machine = state.machine else { return .none }
-                return .run { [networksClient] send in
-                    await send(.listResponse(machine: machine, Result { try await networksClient.list(machine) }.mapError(DeskError.wrap)))
-                }
-                .cancellable(id: CancelID.load, cancelInFlight: true)
             case .eventsStarted:
                 guard let machine = state.machine else { return .cancel(id: CancelID.events) }
                 return .run { [containersClient, clock] send in
@@ -170,7 +184,7 @@ public struct NetworksFeature: Sendable {
                 .cancellable(id: CancelID.eventsReload, cancelInFlight: true)
             case .eventsReloadDue:
                 guard state.machine != nil, state.phase != .idle, state.phase != .loading else { return .none }
-                return load(&state)
+                return load(&state, quiet: true)
             case let .select(id):
                 state.selection = state.selection == id ? nil : id
                 return .none
@@ -286,15 +300,23 @@ public struct NetworksFeature: Sendable {
         .ifLet(\.$create, action: \.create) { CreateNetworkFeature() }
     }
 
-    private func load(_ state: inout State, keepShown: Bool = false) -> Effect<Action> {
-        guard let machine = state.machine else {
-            state.phase = .noMachine
-            state.networks = []
-            state.loadedMachine = nil
+    /// Docker's answers that mean the machine is not running: quiet, never an error screen while the machine stops.
+    static let quietCodes: Set<DeskError.Code> = [.dockerUnreachable, .machineNotRunning, .machineNotFound]
+
+    /// Loads the list. A load from nothing (another machine, nothing loaded) shows Loading (the view shows it only after 300 ms); a quiet load
+    /// (appear, events, engine back) keeps what is shown, list or error. A machine known to be off is not asked.
+    private func load(_ state: inout State, quiet: Bool = false) -> Effect<Action> {
+        guard let machine = state.machine, !state.engine.isKnownOff else {
+            if state.machine == nil {
+                state.networks = []
+                state.loadedMachine = nil
+            }
+            if state.phase == .loading { state.phase = .idle }
             return .cancel(id: CancelID.load)
         }
-        let failed = { if case .failed = state.phase { return true }; return false }()
-        if state.loadedMachine != machine || (state.phase != .loaded && !(keepShown && failed)) { state.phase = .loading }
+        let fromNothing = state.loadedMachine != machine || state.phase == .idle || state.phase == .loading
+        // Refresh after an error shows Loading again; a refresh of a shown list keeps it.
+        if fromNothing || (!quiet && state.phase != .loaded) { state.phase = .loading }
         return .run { [networksClient] send in
             await send(.listResponse(machine: machine, Result { try await networksClient.list(machine) }.mapError(DeskError.wrap)))
         }

@@ -1,3 +1,4 @@
+import CastleDesign
 import ComposableArchitecture
 import DeskKit
 import Foundation
@@ -43,9 +44,9 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
             $0.networks = all
             $0.loadedMachine = "default"
         }
-        #expect(NetworksView.rowLine(shop) == "bridge · 172.20.0.0/16 · 2 containers")
-        #expect(NetworksView.rowLine(backup) == "bridge · 172.20.0.0/16 · no containers")
-        #expect(NetworksView.rowLine(net("x", containers: ["a"])) == "bridge · 172.20.0.0/16 · 1 container")
+        // The row says one fact, the subnet (OrbStack; driver and containers are in the detail); without a subnet, the driver.
+        #expect(NetworksView.rowLine(shop) == "172.20.0.0/16")
+        #expect(NetworksView.rowLine(Network(id: "h", name: "host", driver: "host", created: date)) == "host")
         #expect(NetworksView.subtitle(total: 4, shown: 4, filtering: false) == "4 networks")
         #expect(NetworksView.subtitle(total: 1, shown: 1, filtering: false) == "1 network")
         #expect(bridge.isBuiltIn && !shop.isBuiltIn)
@@ -64,24 +65,19 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
         await store.send(.refreshTapped)
         await store.receive(\.listResponse)
         #expect(calls.value == 2)
-        // The machine stopped while the page was away: appearing again says so; started again, the next appearance lists it.
-        let running = LockIsolated(false)
+        // The machine stopped while the page was away: appearing again asks nothing (the engine-off state speaks); started again, the
+        // list comes back quietly (no Loading in between, T12).
         var away = NetworksFeature.State(phase: .loaded, networks: [bridge], loadedMachine: "default")
         away.$machine.withLock { $0 = "default" }
+        away.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
         let stopped = TestStore(initialState: away) { NetworksFeature() } withDependencies: {
-            $0.networksClient.list = { _ in
-                if running.value { return all }
-                throw DeskError.machineNotRunning("default")
-            }
-            $0.continuousClock = TestClock()
+            $0.networksClient.list = { _ in all }
         }
         await stopped.send(.onAppear)
-        await stopped.receive(\.listResponse) { $0.phase = .noMachine; $0.networks = [] }
-        stopped.exhaustivity = .off
-        await stopped.skipInFlightEffects()
-        running.setValue(true)
-        await stopped.send(.onAppear) { $0.phase = .loading }
-        await stopped.receive(\.listResponse) { $0.phase = .loaded; $0.networks = all }
+        await stopped.send(.engineChanged)
+        stopped.state.$engine.withLock { $0 = .running(machine: "default") }
+        await stopped.send(.engineChanged)
+        await stopped.receive(\.listResponse) { $0.networks = all }
         // Loading shows while a first load runs.
         var first = NetworksFeature.State()
         first.$machine.withLock { $0 = "default" }
@@ -91,26 +87,38 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
     }
 
     @Test func S03_noMachine() async {
+        // No machine at all: the page asks Docker nothing and offers the default machine in place (D-037).
         var state = NetworksFeature.State()
         state.$machine.withLock { $0 = nil }
+        state.$engine.withLock { $0 = .noMachine }
         let opened = LockIsolated<[NavigationRequest]>([])
+        let created = LockIsolated<[MachineConfig]>([])
         let store = TestStore(initialState: state) { NetworksFeature() } withDependencies: {
             $0.navigator.open = { request in opened.withValue { $0.append(request) } }
+            $0.machinesClient.create = { config in created.withValue { $0.append(config) } }
+            $0.hostClient.memoryBytes = { 8 << 30 }
         }
-        await store.send(.onAppear) { $0.phase = .noMachine }
+        await store.send(.onAppear)
+        #expect(store.state.engine.offKind == .noMachine)
+        await store.send(.engineOff(.createDefault))
+        await store.finish()
+        #expect(created.value == [.recommended(hostMemoryBytes: 8 << 30, activate: true)])
+        await store.send(.engineOff(.customize))
+        await store.send(.engineOff(.machines))
         await store.send(.openMachinesTapped)
-        #expect(opened.value == [NavigationRequest(page: .machines)])
-        // A stopped machine answers machineNotRunning: the same state.
+        await store.finish()
+        #expect(opened.value == [NavigationRequest(page: .machines, selection: "new?name=default"), NavigationRequest(page: .machines), NavigationRequest(page: .machines)])
+        // A stopped machine with another running: Show work opens this page for work.
         var stopped = NetworksFeature.State()
-        stopped.$machine.withLock { $0 = "work" }
-        let second = TestStore(initialState: stopped) { NetworksFeature() } withDependencies: {
-            $0.networksClient.list = { _ in throw DeskError.machineNotRunning("work") }
-            $0.continuousClock = TestClock()
+        stopped.$machine.withLock { $0 = "default" }
+        stopped.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: "work") }
+        let other = TestStore(initialState: stopped) { NetworksFeature() } withDependencies: {
+            $0.navigator.open = { request in opened.withValue { $0.append(request) } }
         }
-        await second.send(.onAppear) { $0.phase = .loading }
-        await second.receive(\.listResponse) { $0.phase = .noMachine; $0.loadedMachine = "work" }
-        second.exhaustivity = .off
-        await second.skipInFlightEffects()
+        await other.send(.onAppear)
+        await other.send(.engineOff(.showOther))
+        await other.finish()
+        #expect(opened.value.last == NavigationRequest(page: .networks, machine: "work"))
     }
 
     @Test func S04_emptyList() async {
@@ -123,7 +131,7 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
     }
 
     @Test func S05_failureAndRetry() async {
-        let error = DeskError(.dockerUnreachable, "Docker is not answering", recovery: "Check the machine")
+        let error = DeskError(.commandFailed, "Docker refused the list", recovery: "Check the machine")
         let fail = LockIsolated(true)
         var state = NetworksFeature.State()
         state.$machine.withLock { $0 = "default" }
@@ -226,30 +234,71 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
         #expect(opened.value.first?.page == .containers && opened.value.first?.selection == "shop-db-1")
     }
 
-    /// m3-rev-3-01: the machine stops under the open Networks page: the stream ends, the list is read again and the page says No machine.
+    /// m3-rev-3-01, r4-01: the machine stops under the open Networks page: the stream ends and the list is read again; Docker's refusal is not
+    /// an error (no "Cannot reach Docker" for 4 s before the stopped state): the list stays until the shell's engine state says stopped, then the
+    /// engine-off state shows. Only a refusal that lasts `quietAfterStop` while the engine still reads as running is an error.
     @Test func networks_S23_machineStopsUnderTheOpenPage() async {
         let clock = TestClock()
-        let running = LockIsolated(true)
+        let now = LockIsolated(date)
         let store = loadedStore(selection: shop.id) {
             $0.continuousClock = clock
-            $0.networksClient.list = { _ in
-                if !running.value { throw DeskError.machineNotRunning("default") }
-                return all
-            }
+            $0.date = DateGenerator { now.value }
+            $0.networksClient.list = { _ in throw DeskError(.dockerUnreachable, "Cannot reach Docker at /tmp/docker.sock") }
             $0.containersClient.events = { _ in AsyncThrowingStream { $0.finish() } }
         }
-        store.exhaustivity = .off
-        running.setValue(false)
+        store.state.$engine.withLock { $0 = .running(machine: "default") }
         await store.send(.eventsStarted)
         await store.receive(\.eventsReloadDue)
-        await store.receive(\.listResponse)
-        #expect(store.state.phase == .noMachine && store.state.networks.isEmpty)
-        running.setValue(true)
-        await clock.advance(by: .seconds(3))
-        await store.receive(\.recheckMachine)
-        await store.receive(\.listResponse)
-        #expect(store.state.phase == .loaded)
+        await store.receive(\.listResponse) { $0.unreachableSince = date }
+        #expect(store.state.phase == .loaded && store.state.networks == all)
         await store.send(.eventsStopped)
+        // The shell sees the stop: the engine-off state speaks; nothing is asked of Docker while it is off.
+        store.state.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+        await store.send(.engineChanged)
+        await store.send(.eventsReloadDue)
+        #expect(store.state.engine.offKind == .stopped(machine: "default", otherRunning: nil))
+        // Engine still reads as running 10 s later: then it is an error.
+        store.state.$engine.withLock { $0 = .running(machine: "default") }
+        now.setValue(date + 11)
+        await store.send(.refreshTapped)
+        await store.receive(\.listResponse) { $0.phase = .failed(DeskError(.dockerUnreachable, "Cannot reach Docker at /tmp/docker.sock")); $0.networks = [] }
+    }
+
+    /// Start in place: the stopped machine's Start button starts it; the progress comes through the shell's engine state.
+    @Test func networks_S24_startInPlace() async {
+        let started = LockIsolated<[String]>([])
+        var state = NetworksFeature.State()
+        state.$machine.withLock { $0 = "default" }
+        state.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+        let store = TestStore(initialState: state) { NetworksFeature() } withDependencies: {
+            $0.machinesClient.start = { name in started.withValue { $0.append(name) } }
+        }
+        await store.send(.engineOff(.start))
+        await store.finish()
+        #expect(started.value == ["default"])
+        // Starting keeps the same calm layout: the step line, no buttons, no Loading.
+        var op = DeskOperation(kind: .start, machine: "default", state: .running, started: date)
+        op.steps = [OperationStep(step: .docker, status: .running, started: date)]
+        store.state.$engine.withLock { $0 = .starting(machine: "default", progress: OperationProgress(op, now: date + 12)) }
+        await store.send(.engineChanged)
+        #expect(store.state.engine.offKind == .starting(machine: "default", step: "Starting Docker…", elapsed: "0:12"))
+    }
+
+    /// A background reload (events, appear) never shows Loading, also over an error (r4: `eventsReloadDue` set .loading).
+    @Test func networks_S25_backgroundReloadNeverShowsLoading() async {
+        let error = DeskError(.commandFailed, "Docker refused the list")
+        var state = NetworksFeature.State(phase: .failed(error), networks: [], loadedMachine: "default")
+        state.$machine.withLock { $0 = "default" }
+        state.$engine.withLock { $0 = .running(machine: "default") }
+        let store = TestStore(initialState: state) { NetworksFeature() } withDependencies: {
+            $0.networksClient.list = { _ in throw error }
+        }
+        await store.send(.eventsReloadDue)
+        await store.receive(\.listResponse)
+        await store.send(.onAppear)
+        await store.receive(\.listResponse)
+        // Before the shell's first read, the page shows nothing (no Loading, no "No machine").
+        #expect(EngineState.unknown.offKind == nil && !EngineState.unknown.isKnownOff)
     }
 
     /// The sheet's networks.error surface drew "Loading networks…": back on the page, an error of the same machine stays on screen while
@@ -399,19 +448,18 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
     }
 
     @Test func S19_resourceEmptyStates() {
-        typealias E = ResourceEmptyState
-        #expect(E.title(.images, reason: .empty) == "No images")
-        #expect(E.title(.volumes, reason: .empty) == "No volumes")
-        #expect(E.title(.networks, reason: .empty) == "No networks")
-        #expect(E.button(.images, reason: .empty) == "Pull Image")
-        #expect(E.button(.volumes, reason: .empty) == "New Volume")
-        #expect(E.button(.networks, reason: .empty) == "New Network")
-        for resource in E.Resource.allCases {
-            #expect(E.title(resource, reason: .noMachine) == "No machine running")
-            #expect(E.button(resource, reason: .noMachine) == "Open Machines")
-            #expect(E.sentence(resource, reason: .noMachine) == "Start a machine to see its \(resource.rawValue).")
-            #expect(!E.sentence(resource, reason: .empty).hasSuffix("  "))
+        // One engine-off voice: every page says the same title and line but its noun (synthesis §5).
+        let kinds: [EngineState] = [.noColima, .noMachine, .stopped(machine: "default", otherRunning: "work")]
+        for engine in kinds {
+            let kind = engine.offKind!
+            let line = EngineOffWords.line(kind, noun: "networks")
+            for noun in ["containers", "images", "volumes", "pods", "services", "activity"] {
+                #expect(EngineOffWords.line(kind, noun: noun) == line.replacingOccurrences(of: "networks", with: noun))
+            }
         }
+        #expect(EngineOffWords.title(EngineState.stopped(machine: "default", otherRunning: nil).offKind!) == "default is stopped")
+        #expect(EngineOffWords.line(.stopped(machine: "default", otherRunning: nil), noun: "networks") == "Docker runs inside this machine. Start it to see your networks.")
+        #expect(NetworksView.emptyTitle == "No networks")
     }
 
     @Test func networks_S20_menuCommandsAndDeleteKeyReachThePage() async {
@@ -442,29 +490,18 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
 }
 
 @MainActor @Test func networks_S21_noMachineLooksAgainUntilTheMachineRuns() async {
-    // A machine that starts while the page says "No machine" shows its list without a tap: the page looks again every 3 seconds.
-    let running = LockIsolated(false)
-    let clock = TestClock()
+    // A machine that starts under the engine-off page shows its list without a tap: the shell's engine state turns running and the page loads.
+    let calls = LockIsolated(0)
     var state = NetworksFeature.State()
     state.$machine.withLock { $0 = "default" }
+    state.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
     let store = TestStore(initialState: state) { NetworksFeature() } withDependencies: {
-        $0.networksClient.list = { _ in
-            if running.value { return [] }
-            throw DeskError.machineNotRunning("default")
-        }
-        $0.continuousClock = clock
+        $0.networksClient.list = { _ in calls.withValue { $0 += 1 }; return all }
     }
-    store.exhaustivity = .off
     await store.send(.onAppear)
-    await store.receive(\.listResponse)
-    #expect(store.state.phase == .noMachine)
-    await clock.advance(by: .seconds(3))
-    await store.receive(\.recheckMachine)
-    await store.receive(\.listResponse)
-    #expect(store.state.phase == .noMachine)
-    running.setValue(true)
-    await clock.advance(by: .seconds(3))
-    await store.receive(\.recheckMachine)
-    await store.receive(\.listResponse)
-    #expect(store.state.phase == .loaded)
+    await store.send(.eventsReloadDue)
+    #expect(calls.value == 0)
+    store.state.$engine.withLock { $0 = .running(machine: "default") }
+    await store.send(.engineChanged) { $0.phase = .loading }
+    await store.receive(\.listResponse) { $0.phase = .loaded; $0.networks = all; $0.loadedMachine = "default" }
 }

@@ -21,7 +21,7 @@ public struct NetworksView: View {
         .background(p.page)
         .toast(store.toast)
         .confirmOverlay(isPresented: store.deleting != nil) {
-            ConfirmDialog("Delete \(store.deleting?.name ?? "network")?", message: "Containers can no longer use it. This cannot be undone.", confirmTitle: "Delete", isDestructive: true, id: "networks-delete-confirm",
+            ConfirmDialog("Delete \(store.deleting?.name ?? "network")?", message: Sentences.cannotUndo(consequence: "Containers can no longer use it"), confirmTitle: "Delete", isDestructive: true, id: "networks-delete-confirm",
                           confirm: { store.send(.deleteConfirmed) }, cancel: { store.send(.deleteCancelled) })
         }
         .confirmOverlay(isPresented: store.blocked != nil) {
@@ -41,6 +41,7 @@ public struct NetworksView: View {
         .onAppear { store.send(.onAppear); store.send(.eventsStarted) }
         .onDisappear { store.send(.eventsStopped) }
         .onChange(of: store.machine) { store.send(.machineChanged); store.send(.eventsStarted) }
+        .onChange(of: store.engine) { store.send(.engineChanged) }
     }
 
     /// Keys only the page can carry: Delete selected (off while Search has the keyboard, so ⌘⌫ there still deletes text) and Escape closes the panel.
@@ -70,14 +71,23 @@ public struct NetworksView: View {
     }
 
     @ViewBuilder private var content: some View {
+        if !store.engine.isRunning {
+            // The one engine-off state (T12), whatever the list did last; nothing while the shell does not know yet.
+            PageTitleRow("Networks")
+            EngineOffPage(engine: store.engine, noun: "networks", idPrefix: "networks") { store.send(.engineOff($0)) }
+        } else {
+            phaseContent
+        }
+    }
+
+    @ViewBuilder private var phaseContent: some View {
         switch store.phase {
-        case .idle, .loading:
+        case .idle:
             PageTitleRow("Networks")
-            Text("Loading networks…").font(.castle(.body)).foregroundStyle(p.text2)
-                .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("networks-loading")
-        case .noMachine:
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityHidden(true)
+        case .loading:
             PageTitleRow("Networks")
-            ResourceEmptyState(.networks, reason: .noMachine) { store.send(.openMachinesTapped) }
+            DelayedLoading(noun: "networks", id: "networks-loading")
         case let .failed(error):
             PageTitleRow("Networks") { refreshButton }
             ErrorScreen(title: "Networks are not available", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: ". "),
@@ -85,7 +95,8 @@ public struct NetworksView: View {
         case .loaded:
             if store.networks.isEmpty {
                 PageTitleRow("Networks", subtitle: "0 networks") { newButton }
-                ResourceEmptyState(.networks) { store.send(.newTapped) }
+                EmptyListView(symbol: "point.3.connected.trianglepath.dotted", title: Self.emptyTitle, line: Self.emptyLine,
+                              primary: ("New Network", { store.send(.newTapped) }), id: "networks-empty")
             } else {
                 loaded
             }
@@ -149,6 +160,11 @@ public struct NetworksView: View {
             ListRow(network.name, subtitle: Self.rowLine(network), symbol: "point.3.connected.trianglepath.dotted", selected: store.selection == network.id, middleTruncation: true,
                     trailing: { if network.isBuiltIn { Badge("Built-in") } }) { store.send(.select(network.id)) }
                 .accessibilityIdentifier("networks-row-\(network.name)")
+                .overlay(alignment: .leading) {
+                    // The row's one fact as its own element (the row combines its children): a flow reads the subnet here.
+                    Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel(Self.rowLine(network)).accessibilityValue(Self.rowLine(network))
+                        .accessibilityIdentifier("networks-row-\(network.name)-subtitle")
+                }
             Button { store.send(.deleteTapped(network.id)) } label: { Image(systemName: "trash").font(.castle(.body)).foregroundStyle(inUse || network.isBuiltIn ? p.text3.opacity(0.5) : p.text2) }
                 .buttonStyle(.castle(.plain, size: .icon)).disabled(network.isBuiltIn || store.isWorking)
                 .help(network.isBuiltIn ? "Built-in networks cannot be deleted" : inUse ? "\(network.name) is in use" : "Delete \(network.name)")
@@ -166,9 +182,11 @@ public struct NetworksView: View {
         .accessibilityElement(children: .contain).accessibilityIdentifier("networks-notice")
     }
 
+    static let emptyTitle = "No networks"
+    static let emptyLine = "Containers on the same network reach each other by name. Compose makes one for each project."
+
+    /// The row's one fact, as OrbStack: the subnet; a network without one (host, none) says its driver. Driver and containers are in the detail.
     static func rowLine(_ network: Network) -> String {
-        let count = network.containers.count
-        let attached = count == 0 ? "no containers" : count == 1 ? "1 container" : "\(count) containers"
-        return [network.driver, network.subnet ?? "no subnet", attached].joined(separator: " · ")
+        network.subnet ?? network.driver
     }
 }
