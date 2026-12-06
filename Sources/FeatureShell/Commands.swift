@@ -21,7 +21,7 @@ public enum ShellCommands {
     static let toggleSidebarShortcut: (key: KeyEquivalent, modifiers: EventModifiers) = ("s", [.command, .control])
 
     public static let commands: [DeskMenuCommand] =
-        SidebarItem.allCases.map { DeskMenuCommand(id: goCommand($0), title: $0.title, menu: .view, key: $0.shortcutKey) }
+        SidebarItem.allCases.map { DeskMenuCommand(id: goCommand($0), title: $0.title, menu: .view, key: $0.shortcutKey.isEmpty ? nil : $0.shortcutKey) }
         + [DeskMenuCommand(id: toggleSidebar, title: "Toggle Sidebar", menu: .view, key: "s", modifiers: ["command", "control"])]
 }
 
@@ -37,7 +37,7 @@ public struct ShellMenuCommands: Commands {
             Button("Settings…") { store.send(.menuCommand(ShellCommands.goCommand(.settings))) }
                 .keyboardShortcut(",", modifiers: .command)
         }
-        // The Help menu (parity B4): the project's items only when the build names its home, then Colima's documentation, the logs and the diagnostics.
+        // The Help menu (parity B4): the project's items (the shared Brand repo, D-041), Colima's documentation, the logs and the diagnostics.
         CommandGroup(replacing: .help) {
             let shown = HelpItem.shown(project: store.helpProject)
             ForEach(shown, id: \.self) { item in
@@ -50,7 +50,7 @@ public struct ShellMenuCommands: Commands {
             Button(store.sidebarVisible ? "Hide Sidebar" : "Show Sidebar") { store.send(.menuCommand(ShellCommands.toggleSidebar)) }
                 .keyboardShortcut(ShellCommands.toggleSidebarShortcut.key, modifiers: ShellCommands.toggleSidebarShortcut.modifiers)
             Divider()
-            ForEach(SidebarItem.allCases.filter { $0 != .settings }, id: \.self) { item in
+            ForEach(SidebarItem.allCases.filter { $0 != .settings && $0 != .about }, id: \.self) { item in
                 Button(item.title) { store.send(.menuCommand(ShellCommands.goCommand(item))) }
                     .keyboardShortcut(KeyEquivalent(Character(item.shortcutKey)), modifiers: .command)
             }

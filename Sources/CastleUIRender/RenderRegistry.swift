@@ -2,6 +2,7 @@ import CastleDesign
 import DeskKit
 import DeskTerminal
 import SwiftUI
+import FeatureAbout
 import FeatureCommands
 import FeatureContainers
 import FeatureFirstRun
@@ -23,7 +24,7 @@ enum RenderRegistry {
             ShellSurfaces.surfaces, ContainersSurfaces.surfaces, MachinesSurfaces.surfaces, ImagesSurfaces.surfaces,
             VolumesSurfaces.surfaces, NetworksSurfaces.surfaces, KubernetesSurfaces.surfaces, MonitorSurfaces.surfaces,
             CommandsSurfaces.surfaces, SettingsSurfaces.surfaces, FirstRunSurfaces.surfaces, MenuBarSurfaces.surfaces,
-            TerminalSurfaces.surfaces, NewContainerSurfaces.surfaces, CreateNetworkSurfaces.surfaces,
+            TerminalSurfaces.surfaces, NewContainerSurfaces.surfaces, CreateNetworkSurfaces.surfaces, AboutSurfaces.surfaces,
             // The machine-ux shared pieces of CastleDesign (CastleDesign cannot see SnapshotSurface, so they are wrapped here).
             SharedPiecesGallery.surfaces.map { s in
                 SnapshotSurface(id: "design.\(s.id)", width: s.width, height: s.height) { AnyView(PaletteRoot { s.make() }.environment(\.isStaticRender, true)) }

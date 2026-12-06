@@ -1,0 +1,17 @@
+# Test cases: the About page (D-041, T15)
+
+Folders: FeatureAboutTests
+
+Test names start with the case id (`CASE_ABOUT_<nn>_`); `CASE-ABOUT-<n>` covers spec scenario `about-S<n>` in `docs/spec-about.md`. Reducer
+tests use `TestStore`; the look is covered by the `about.*` snapshot surfaces (light and dark) and the live flows `about` and `about-menu`.
+
+| Id | Spec | Title | Priority | Test name |
+|---|---|---|---|---|
+| CASE-ABOUT-01 | about-S01 | The sidebar row and the app menu's About Colima Desk show the page in the main window | P1 | `RootFeatureTests.CASE_ROOT_47_aboutMenuOpensThePage`, flows `about`, `about-menu` |
+| CASE-ABOUT-02 | about-S02 | The versions load once: app, macOS, Colima, Krunkit; the version line | P1 | `CASE_ABOUT_02_versionsLoaded`, surface `about.about`, flow `about` |
+| CASE-ABOUT-03 | about-S03 | A missing tool reads "Not installed"; an unread one is left out | P1 | `CASE_ABOUT_03_missingTool`, surface `about.about-no-colima` |
+| CASE-ABOUT-04 | about-S04 | Copy version info copies three version lines and toasts | P2 | `CASE_ABOUT_04_copyVersionInfo`, surface `about.about-copied`, flow `about` |
+| CASE-ABOUT-05 | about-S05 | Each link opens its page: brand links tagged, Colima's and Lima's not | P1 | `CASE_ABOUT_05_linksOpen` |
+| CASE-ABOUT-06 | about-S06 | Every brand link, golden; Help menu links share it | P0 | `CASE_ABOUT_06_brandLinksGolden` |
+| CASE-ABOUT-07 | about-S07 | The words | P2 | `CASE_ABOUT_07_words` |
+| CASE-ABOUT-08 | about-S08 | The surfaces, light and dark | P2 | `CASE_ABOUT_08_surfaces` |

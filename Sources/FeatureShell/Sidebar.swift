@@ -1,7 +1,7 @@
 import CastleDesign
 import DeskKit
 
-/// A group of the sidebar (a small header over its rows). Settings sits under the groups, at the foot.
+/// A group of the sidebar (a small header over its rows). About and Settings sit under the groups, at the foot.
 public enum SidebarGroup: String, CaseIterable, Equatable, Sendable {
     case docker, kubernetes, linux, general
 
@@ -22,7 +22,7 @@ public enum SidebarGroup: String, CaseIterable, Equatable, Sendable {
 /// One row of the sidebar. Its raw value is the row's slug: the row's accessibility id is `sidebar-<slug>`.
 /// Pods and Services are two rows of one page (`Page.kubernetes`).
 public enum SidebarItem: String, CaseIterable, Equatable, Hashable, Codable, Sendable {
-    case containers, volumes, images, networks, pods, services, machines, monitor, commands, settings
+    case containers, volumes, images, networks, pods, services, machines, monitor, commands, about, settings
 
     public var title: String {
         switch self {
@@ -35,6 +35,7 @@ public enum SidebarItem: String, CaseIterable, Equatable, Hashable, Codable, Sen
         case .machines: "Machines"
         case .monitor: "Activity Monitor"
         case .commands: "Commands"
+        case .about: "About"
         case .settings: "Settings"
         }
     }
@@ -51,18 +52,19 @@ public enum SidebarItem: String, CaseIterable, Equatable, Hashable, Codable, Sen
         case .machines: "server.rack"
         case .monitor: "gauge.with.dots.needle.33percent"
         case .commands: "terminal"
+        case .about: "info.circle"
         case .settings: "gearshape"
         }
     }
 
-    /// The group the row sits in; nil for Settings (at the foot).
+    /// The group the row sits in; nil for About and Settings (at the foot, About just above Settings: D-041).
     public var group: SidebarGroup? {
         switch self {
         case .containers, .volumes, .images, .networks: .docker
         case .pods, .services: .kubernetes
         case .machines: .linux
         case .monitor, .commands: .general
-        case .settings: nil
+        case .about, .settings: nil
         }
     }
 
@@ -77,17 +79,23 @@ public enum SidebarItem: String, CaseIterable, Equatable, Hashable, Codable, Sen
         case .machines: .machines
         case .monitor: .monitor
         case .commands: .commands
+        case .about: .about
         case .settings: .settings
         }
     }
 
-    /// The key with Command that shows the row: 1 to 9 in sidebar order, comma for Settings.
+    /// The key with Command that shows the row: 1 to 9 in sidebar order, comma for Settings; none for About (the app menu's
+    /// About Colima Desk opens it, as in Calendar Desk).
     public var shortcutKey: String {
         switch self {
         case .settings: ","
+        case .about: ""
         default: String((SidebarItem.allCases.firstIndex(of: self) ?? 0) + 1)
         }
     }
+
+    /// The row's tooltip: its title and its key ("Images (⌘3)"), the title alone without a key.
+    public var helpText: String { shortcutKey.isEmpty ? title : "\(title) (⌘\(shortcutKey))" }
 
     /// Pages whose content depends on the chosen machine (they show the picker's machine).
     public var followsMachine: Bool { group == .docker || group == .kubernetes }
@@ -103,6 +111,7 @@ public enum SidebarItem: String, CaseIterable, Equatable, Hashable, Codable, Sen
         case .machines: .machines
         case .monitor: .monitor
         case .commands: .commands
+        case .about: .about
         case .settings: .settings
         }
     }

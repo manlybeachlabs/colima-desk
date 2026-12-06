@@ -1,0 +1,150 @@
+import CastleDesign
+import ComposableArchitecture
+import DeskKit
+import SwiftUI
+
+/// The About page (D-041, T15): one calm column, at most 560 pt wide and centred, like Calendar Desk's About. Header (icon, name, version,
+/// What's new, Copy version info), About Colima (plain words, what is installed, links), Made by Manly Beach Labs (three buttons).
+public struct AboutPageView: View {
+    @Bindable var store: StoreOf<AboutFeature>
+    @Environment(\.palette) private var p
+
+    public static let columnWidth: CGFloat = 560
+    public static let iconSize: CGFloat = 64
+
+    public init(store: StoreOf<AboutFeature>) { self.store = store }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PageTitleRow(AboutWords.title)
+            CastleScroll {
+                VStack(alignment: .leading, spacing: CastleSpace.xl) {
+                    header
+                    divider
+                    colima
+                    divider
+                    brand
+                }
+                .frame(maxWidth: Self.columnWidth, alignment: .leading)
+                .padding(.horizontal, CastleSpace.pageMargin)
+                .padding(.bottom, CastleSpace.xl)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(p.page)
+        .toast(store.toast)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("page-about")
+        .task { store.send(.onAppear) }
+    }
+
+    private var divider: some View { Rectangle().fill(p.sep).frame(height: 1) }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: CastleSpace.l) {
+            Image(systemName: "shippingbox").font(.system(size: 30)).foregroundStyle(p.accentInk)
+                .frame(width: Self.iconSize, height: Self.iconSize)
+                .background(RoundedRectangle(cornerRadius: CastleRadius.tile(Self.iconSize), style: .continuous).fill(p.accentSoft))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: CastleSpace.xs) {
+                Text(AboutWords.appName).font(.castle(.title, .semibold)).foregroundStyle(p.text).accessibilityAddTraits(.isHeader)
+                HStack(spacing: CastleSpace.s) {
+                    Text(store.versionLine).font(.castle(.body)).foregroundStyle(p.text2).textSelection(.enabled)
+                        .accessibilityIdentifier("about-version-line")
+                    link(.whatsNew)
+                }
+                Button(AboutWords.copyVersionInfo) { store.send(.copyVersionInfoTapped) }
+                    .buttonStyle(.castle(.secondary, size: .small)).fixedSize()
+                    .padding(.top, CastleSpace.xs)
+                    .accessibilityIdentifier("about-copy-version")
+            }
+        }
+    }
+
+    // MARK: About Colima
+
+    private var colima: some View {
+        VStack(alignment: .leading, spacing: CastleSpace.m) {
+            heading(AboutWords.colimaHeading, id: "about-colima-heading")
+            Text(AboutWords.colimaLead).font(.castle(.body)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("about-colima-lead")
+            VStack(alignment: .leading, spacing: CastleSpace.s) {
+                ForEach(Array(AboutWords.colimaPoints.enumerated()), id: \.offset) { _, point in
+                    HStack(alignment: .firstTextBaseline, spacing: CastleSpace.s) {
+                        Text("•").foregroundStyle(p.text2)
+                        Text(point).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .font(.castle(.body))
+                }
+            }
+            installed
+            HStack(spacing: CastleSpace.s) {
+                linkButton(.colimaGitHub)
+                linkButton(.colimaDocs)
+                linkButton(.lima)
+            }
+            Text(AboutWords.independent).font(.castle(.caption)).foregroundStyle(p.text2)
+                .accessibilityIdentifier("about-independent")
+        }
+    }
+
+    /// The quiet table of what is installed: a name and its version (or "Not installed") per row.
+    private var installed: some View {
+        FormGroup(AboutWords.installedHeading) {
+            if store.tools.isEmpty {
+                FormRow(AboutFeature.InstalledTool.Name.colima.title, divider: false, labelWidth: 160) {
+                    Text("…").font(.castle(.body)).foregroundStyle(p.text2)
+                }
+            }
+            ForEach(Array(store.tools.enumerated()), id: \.element.id) { index, tool in
+                FormRow(tool.name.title, divider: index < store.tools.count - 1, labelWidth: 160) {
+                    Text(tool.versionText).font(.castle(.body)).monospacedDigit()
+                        .foregroundStyle(tool.version == nil ? p.text2 : p.text).textSelection(.enabled)
+                        .accessibilityIdentifier("about-tool-\(tool.name.rawValue)")
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("about-installed")
+    }
+
+    // MARK: Made by Manly Beach Labs
+
+    private var brand: some View {
+        VStack(alignment: .leading, spacing: CastleSpace.s) {
+            heading(AboutWords.brandHeading, id: "about-brand-heading")
+            Text(AboutWords.brandLine).font(.castle(.body)).foregroundStyle(p.text2)
+            HStack(spacing: CastleSpace.s) {
+                linkButton(.website)
+                linkButton(.x)
+                linkButton(.github)
+            }
+            .padding(.top, CastleSpace.xs)
+        }
+    }
+
+    // MARK: Pieces
+
+    private func heading(_ text: String, id: String) -> some View {
+        Text(text).font(.castle(.callout, .semibold)).foregroundStyle(p.text).accessibilityAddTraits(.isHeader).accessibilityIdentifier(id)
+    }
+
+    /// A text link (What's new).
+    private func link(_ link: AboutFeature.Link) -> some View {
+        Button(link.title) { store.send(.linkTapped(link)) }
+            .buttonStyle(.castle(.plain, size: .small)).fixedSize()
+            .help(linkTooltip(link.url))
+            .accessibilityIdentifier(link.accessibilityID)
+    }
+
+    /// A small bordered button that opens a page (Colima on GitHub, Website ...).
+    private func linkButton(_ link: AboutFeature.Link) -> some View {
+        Button(link.title) { store.send(.linkTapped(link)) }
+            .buttonStyle(.castle(.secondary, size: .small)).fixedSize()
+            .help(linkTooltip(link.url))
+            .accessibilityIdentifier(link.accessibilityID)
+    }
+}

@@ -1,0 +1,32 @@
+import DeskKit
+import Foundation
+
+/// The About page's words (D-041, synthesis §5 voice: plain, short, sentence case, every sentence ends with a stop).
+/// CastleDesign has its own `AboutWords` (the About window's): outside this module name this one `FeatureAbout.AboutWords`.
+public enum AboutWords {
+    public static let title = "About"
+    public static let appName = "Colima Desk"
+    public static func versionLine(_ version: String) -> String {
+        "Version \(version.isEmpty ? "…" : version) · Free and open source (\(Brand.license))"
+    }
+    public static let whatsNew = "What's new"
+    public static let copyVersionInfo = "Copy version info"
+    public static let copied = "Copied version info: versions only, no file paths or names."
+
+    public static let colimaHeading = "About Colima"
+    public static let colimaLead = "Colima is a free, open-source program that runs Docker on your Mac inside small Linux machines. "
+        + "Colima Desk is a window on Colima: it runs the colima command for you, so the machines you see here are the same ones "
+        + "colima list shows in Terminal."
+    public static let colimaPoints = [
+        "Docker Desktop and OrbStack run one engine for everything. With Colima each machine has its own Docker, with its own "
+            + "containers, images and volumes; docker commands go to one machine at a time.",
+        "No account, no licence, no subscription.",
+        "Machines use Apple Virtualization or the lightweight Krunkit engine.",
+    ]
+    public static let installedHeading = "Installed"
+    public static let notInstalled = "Not installed"
+    public static let independent = "Colima Desk is an independent app, not made by the Colima project."
+
+    public static let brandHeading = "Made by \(Brand.name)"
+    public static let brandLine = "More free apps for your Mac."
+}

@@ -1,0 +1,14 @@
+# The app menu's About Colima Desk (D-041, T15) opens the main window on the About page, not the standard About panel; driven through the
+# menu by Accessibility. Command comma still opens Settings (its own window, D-033).
+name: about-menu
+scenario: busy-20
+live_scenario: busy-20
+app_args: ["--fake-delay", "0"]
+steps:
+  - expect: page-shell
+  - press: sidebar-machines
+  - expect: page-machines
+  - menu: "Colima Desk>About Colima Desk"
+  - expect: page-about
+  - expect: about-colima-heading
+  - expect_value: {id: about-version-line, contains: "Version"}

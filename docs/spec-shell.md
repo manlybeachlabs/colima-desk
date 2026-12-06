@@ -1,6 +1,6 @@
 # Spec: the main window (SHL-T1)
 
-The window around every page: the sidebar with its groups, the hide-sidebar toggle, the machine picker in the title row, the keyboard shortcuts to every page, the window minimum and the toast. Feature `FeatureShell` (`ShellFeature`, `ShellView`). Ids `shell-S01` to `shell-S22`, and `shell-S40` to `shell-S45`.
+The window around every page: the sidebar with its groups, the hide-sidebar toggle, the machine picker in the title row, the keyboard shortcuts to every page, the window minimum and the toast. Feature `FeatureShell` (`ShellFeature`, `ShellView`). Ids `shell-S01` to `shell-S22`, and `shell-S40` to `shell-S49`.
 
 ```gherkin
 Feature: Sidebar
@@ -11,7 +11,7 @@ Feature: Sidebar
     And Kubernetes with Pods and Services
     And Colima with Machines (the heading names where Docker runs, D-038)
     And General with Activity Monitor and Commands
-    And Settings at the foot
+    And About and Settings at the foot, About just above Settings (D-041)
     And every item has a line icon in the accent
 
   Scenario: shell-S02 Choosing a sidebar item shows its page
@@ -190,9 +190,10 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
     And with no machine the page shows the engine-off state with Create Default Machine and Customize…
 
   Scenario: shell-S46 The Help menu (parity B4)
-    Given the build names the project's home (Info.plist `DeskProjectURL`, written by Scripts/build-app.sh from `DESK_PROJECT_URL`)
     Then the Help menu lists Colima Desk Help, Colima Documentation, Report a Bug, Request a Feature (Colima Desk Help on ⌘?), a line, Show Logs, Copy Diagnostics
-    And without it Colima Desk Help, Report a Bug and Request a Feature are hidden (not off); Colima Documentation and the rest stay
+    And the project's items go to the shared `Brand.repo` (github.com/manlybeachlabs/colima-desk, D-041), tagged utm_source=colima-desk,
+    utm_medium=app, utm_campaign=help, utm_content=github; a test build's Info.plist `DeskProjectURL` (Scripts/build-app.sh, `DESK_PROJECT_URL`)
+    still overrides the repo; the items are never hidden
     And the links open in the browser: the project's home, github.com/abiosoft/colima, a new issue labelled bug or enhancement
     And Show Logs shows the app's log folder (~/Library/Logs/Colima Desk of the run's home, made when missing) in Finder; on the live backend
     every finished Colima operation is written there once (operations.log: time, kind, machine, result, Colima's lines)
@@ -210,6 +211,10 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
     (Image, Volume, Machine) in New Window ⌘I open a window titled with the item's name that shows only its detail (tabs and actions as on the page)
     And the window keeps the item's machine whatever the main window's picker shows; ⌘W closes it; opening the same item again fronts its window
     And an item removed meanwhile shows "This item is gone." (images, volumes) or the page's own removed line (containers)
+
+  Scenario: shell-S50 The About row (D-041, T15)
+    Then the sidebar's foot shows About (symbol info.circle, id `sidebar-about`) directly above Settings, the same row height and spacing
+    And it has no key (its tooltip is "About"); pressing it shows the About page in the main window (docs/spec-about.md)
 ```
 
   Scenario: shell-S49 One toolbar row (OrbStack's)
@@ -228,7 +233,7 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
 
 - Smallest window 1040 x 680 (the content minimum is 1040 x 628: the title row takes the rest).
 - The page column scrolls on its own; the sidebar scrolls when the window is short.
-- Ids: sidebar rows `sidebar-<item>` (`containers`, `volumes`, `images`, `networks`, `pods`, `services`, `machines`, `monitor`, `commands`, `settings`); `shell-hide-sidebar`, `shell-show-sidebar`, `shell-machine-picker`, `shell-machine-<name>`, `shell-manage-machines`, `shell-new-machine`, `shell-retry`, `shell-machine-list` (the open picker);
+- Ids: sidebar rows `sidebar-<item>` (`containers`, `volumes`, `images`, `networks`, `pods`, `services`, `machines`, `monitor`, `commands`, `about`, `settings`); `shell-hide-sidebar`, `shell-show-sidebar`, `shell-machine-picker`, `shell-machine-<name>`, `shell-manage-machines`, `shell-new-machine`, `shell-retry`, `shell-machine-list` (the open picker);
   where docker commands go: `shell-machine-picker-docker` (value: the target's words; the `>_` tag or the chip's words), `shell-docker-differs`
   (the chip), `shell-docker-popover`, `shell-docker-sentence`, `shell-docker-use` (in the popover), `shell-machine-<name>-use`, `shell-docker-other`, `shell-docker-other-use`, `shell-picker-new-machine`;
   Commands: `commands-get-started`, `commands-docker-target`, `commands-docker-in-use`, `commands-docker-use`, `commands-stopped-note`,

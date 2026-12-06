@@ -1,0 +1,27 @@
+# The About page (D-041, T15, docs/spec-about.md): the sidebar row just above Settings (same x, width and height, 2 pt apart: measured from
+# the accessibility tree, tolerance 1 pt), the page's version line, About Colima with the installed Colima, Made by Manly Beach Labs, and
+# Copy version info (the links open a browser: their effects are the reducer tests').
+name: about
+scenario: busy-20
+live_scenario: busy-20
+app_args: ["--fake-delay", "0"]
+steps:
+  - expect: page-shell
+  - expect: sidebar-about
+  - expect_label_fits: {id: sidebar-about}
+  - expect_frame: {id: sidebar-about, same_as: sidebar-settings, keys: [x, w, h]}
+  - expect_frame: {id: sidebar-settings, of: sidebar-about, dy: 32}
+  - press: sidebar-about
+  - expect: page-about
+  - expect: about-colima-heading
+  - expect: about-brand-website
+  - expect: about-brand-x
+  - expect: about-brand-github
+  - expect: about-colima-github
+  - expect: about-lima
+  - expect_value: {id: about-version-line, contains: "Free and open source (MIT)"}
+  - expect: about-tool-colima
+  - press: about-copy-version
+  - expect: toast
+  - press: sidebar-containers
+  - expect: page-containers

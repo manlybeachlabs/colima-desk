@@ -10,6 +10,10 @@ struct RootMenuCommands: Commands {
 
     var body: some Commands {
         // Quit (the app menu and Command Q) goes through the menu bar feature, which asks once when a machine runs.
+        // About Colima Desk opens the About page in the main window (D-041), not the standard About panel.
+        CommandGroup(replacing: .appInfo) {
+            Button("About Colima Desk") { store.send(.aboutMenuTapped) }
+        }
         CommandGroup(replacing: .appTermination) {
             Button("Quit Colima Desk") { store.send(.menuBar(.quitTapped)) }.keyboardShortcut("q")
         }

@@ -1,0 +1,62 @@
+# Spec: the About page (D-041, T15)
+
+The About page of the main window, like Calendar Desk's: the app, Colima in plain words, and the maker. Feature `FeatureAbout`
+(`AboutFeature`, `AboutPageView`, `AboutWords`); the brand facts and every brand link are in one place, `Brand` / `BrandLinks` in DeskKit
+(`Sources/DeskKit/Support/Brand.swift`), shared with the Help menu. Ids `about-S01` to `about-S08`.
+
+```gherkin
+Feature: About
+
+  Scenario: about-S01 Where it opens
+    When the person presses the sidebar's About row (just above Settings, shell-S49) or the app menu's About Colima Desk
+    Then the main window shows the About page (title "About", no toolbar actions); the app menu item brings the window to the front
+    And it is not the standard About panel; Command comma still opens Settings
+
+  Scenario: about-S02 The header
+    Then the page shows, in one centred column at most 560 pt wide, the app's icon tile (64 pt), "Colima Desk",
+    "Version <x> · Free and open source (MIT)" with a "What's new" link (the repo's releases) and a "Copy version info" button
+    And under "About Colima": what Colima is, that Colima Desk is a window on Colima (the machines are the ones `colima list` shows),
+    three points (each machine has its own Docker unlike Docker Desktop and OrbStack; no account, licence or subscription; Apple
+    Virtualization or Krunkit), then what is installed with its version
+
+  Scenario: about-S03 A missing tool
+    Given Colima (or Krunkit) is not installed
+    Then its row reads "Not installed", never a made-up version
+    And a tool the app does not read (yet) is left out of the table
+
+  Scenario: about-S04 Copy version info
+    When the person presses Copy version info
+    Then the app's, macOS's and Colima's versions are copied (the first three lines of the Help menu's Copy Diagnostics), with no path
+    or name, and the toast says "Copied version info: versions only, no file paths or names."
+
+  Scenario: about-S05 Links
+    Then "Colima on GitHub" (github.com/abiosoft/colima), "Colima documentation" (colima.run/docs) and "Lima" (lima-vm.io) open in
+    the browser without tags
+    And a quiet line says "Colima Desk is an independent app, not made by the Colima project."
+    And under "Made by Manly Beach Labs": "More free apps for your Mac." with Website, Follow on X and GitHub
+
+  Scenario: about-S06 Brand links in one place
+    Then every link to Manly Beach Labs or the project is built by `utmURL(base, medium:, campaign:, content:)` with
+    utm_source=colima-desk, utm_medium=app, utm_campaign about (this page) or help (the Help menu), utm_content website | x | github | whats_new
+    And the tags travel only in a link the person clicks: the app sends nothing by itself
+    And a golden list of every brand link guards the convention
+
+  Scenario: about-S07 Words
+    Then the words follow the app's voice (plain, short, every sentence ends with a stop) and name no company but Manly Beach Labs
+    (Docker Desktop and OrbStack are named as products to compare with, as elsewhere in the app)
+
+  Scenario: about-S08 Look
+    Then the page is drawn in light and dark with CastleDesign type (surfaces `about.about`, `about.about-large` at 1280 x 800,
+    `about.about-no-colima`, `about.about-loading`, `about.about-copied`)
+```
+
+## Ids
+
+`page-about` (the page root), `about-version-line`, `about-whats-new`, `about-copy-version`, `about-colima-heading`, `about-colima-lead`,
+`about-installed`, `about-tool-<colima|lima|docker|krunkit>`, `about-colima-github`, `about-colima-docs`, `about-lima`, `about-independent`,
+`about-brand-heading`, `about-brand-website`, `about-brand-x`, `about-brand-github`; the sidebar row `sidebar-about`.
+
+## Not yet
+
+- Lima and the docker command rows of the installed table: read when the tool report (D-040) is on the base; until then only Colima
+  (`colima version`) and Krunkit (the engine capability, D-039) are listed.

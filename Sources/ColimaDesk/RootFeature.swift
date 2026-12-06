@@ -1,5 +1,6 @@
 import ComposableArchitecture
 import DeskKit
+import FeatureAbout
 import FeatureCommands
 import FeatureContainers
 import FeatureFirstRun
@@ -30,6 +31,7 @@ struct RootFeature {
         var kubernetes = KubernetesFeature.State()
         var monitor = MonitorFeature.State()
         var commands = CommandsFeature.State()
+        var about = AboutFeature.State()
         var settings = SettingsFeature.State()
         var firstRun = FirstRunFeature.State()
         var menuBar = MenuBarFeature.State()
@@ -113,6 +115,9 @@ struct RootFeature {
         case kubernetes(KubernetesFeature.Action)
         case monitor(MonitorFeature.Action)
         case commands(CommandsFeature.Action)
+        case about(AboutFeature.Action)
+        /// The app menu's About Colima Desk (D-041): the main window, in front, on the About page.
+        case aboutMenuTapped
         case settings(SettingsFeature.Action)
         case firstRun(FirstRunFeature.Action)
         case menuBar(MenuBarFeature.Action)
@@ -132,6 +137,7 @@ struct RootFeature {
         Scope(state: \.kubernetes, action: \.kubernetes) { KubernetesFeature() }
         Scope(state: \.monitor, action: \.monitor) { MonitorFeature() }
         Scope(state: \.commands, action: \.commands) { CommandsFeature() }
+        Scope(state: \.about, action: \.about) { AboutFeature() }
         Scope(state: \.settings, action: \.settings) { SettingsFeature() }
         Scope(state: \.firstRun, action: \.firstRun) { FirstRunFeature() }
         Scope(state: \.menuBar, action: \.menuBar) { MenuBarFeature() }
@@ -203,6 +209,11 @@ struct RootFeature {
             case let .menuCommand(id):
                 guard let next = RootCommands.dispatch(id, state: state) else { return .none }
                 return .send(next)
+
+            case .aboutMenuTapped:
+                state.shell.selection = .about
+                state.openWindowRequests += 1
+                return .none
 
             case let .settingsWindowKeyChanged(isKey):
                 state.settingsWindowIsKey = isKey

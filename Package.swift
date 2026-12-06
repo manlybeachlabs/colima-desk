@@ -11,7 +11,7 @@ let argumentParser: Target.Dependency = .product(name: "ArgumentParser", package
 /// The page features: each is a TCA reducer and its views over DeskKit clients.
 let featureNames = [
     "FeatureShell", "FeatureContainers", "FeatureMachines", "FeatureImages", "FeatureVolumes", "FeatureNetworks",
-    "FeatureKubernetes", "FeatureMonitor", "FeatureCommands", "FeatureSettings", "FeatureFirstRun", "FeatureMenuBar",
+    "FeatureKubernetes", "FeatureMonitor", "FeatureCommands", "FeatureSettings", "FeatureFirstRun", "FeatureMenuBar", "FeatureAbout",
 ]
 let features: [Target.Dependency] = featureNames.map { .target(name: $0) }
 
