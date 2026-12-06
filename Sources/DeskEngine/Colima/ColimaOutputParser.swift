@@ -207,7 +207,9 @@ public enum ColimaOutputParser {
             let mark = String(m.output.3)
             if mark.contains("✅") { return "\(what) ready \(count)" }
             if mark.contains("❌") || mark.contains("⚠") { return "\(what) failed \(count)" }
-            return "Waiting for \(what.prefix(1).lowercased() + what.dropFirst()) \(count)"
+            // "SSH connection" keeps its capitals; "User session …" reads "user session …" mid-sentence.
+            let lowered = what.dropFirst().first?.isLowercase == true ? what.prefix(1).lowercased() + what.dropFirst() : what
+            return "Waiting for \(lowered) \(count)"
         }
         // Any other emoji or pictograph goes.
         line = String(String.UnicodeScalarView(line.unicodeScalars.filter { !($0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value >= 0x2000) || $0.value == 0xFE0F) }))

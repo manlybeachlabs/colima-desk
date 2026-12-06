@@ -238,4 +238,125 @@ import Testing
         #expect(store.state.now == nil)
         await store.skipReceivedActions(strict: false)
     }
+
+    /// The one-click create selects its row at once and the detail is the step view (download, machine, Docker, docker commands), with the
+    /// time from the press; the page header says "1 machine · creating default", never "No machines" (items 1, 3; T4, T9).
+    @Test func CASE_MCH_62_oneClickCreateShowsStepsInTheDetailAtOnce() async {
+        let store = store(machines: []) { $0.machinesClient.create = { _ in try await Task.never() } }
+        await store.send(.createDefaultTapped)
+        await store.receive(\.createDefault)
+        #expect(store.state.selectedMachine == "default")
+        #expect(store.state.detail == nil, "no Info table of a machine that does not exist yet")
+        let facts = store.state.createFacts("default")
+        #expect(facts?.rows.map(\.title) == ["Download Linux image", "Start the machine", "Start Docker", "Set up docker commands"])
+        #expect(facts?.total == "0:00")
+        #expect(store.state.subtitle == "1 machine · creating default")
+        #expect(store.state.now != nil, "the time ticks from the press")
+        // A list read during the create (Colima does not list it yet) keeps the row selected.
+        await store.send(.listLoaded(machines: [], dockerContextMachine: nil))
+        #expect(store.state.selectedMachine == "default" && store.state.createFacts("default") != nil)
+        await store.skipInFlightEffects(strict: false)
+    }
+
+    /// The download shows its amount, measured from Colima's cache: the step view "Downloading the Linux image · 120 of about 330 MB" with a
+    /// determinate bar, the row "Downloading 120 MB"; with no file growing the bar is a stripe (item 2; T10).
+    @Test func CASE_MCH_63_downloadAmountInTheStepsAndTheRow() async {
+        let t0 = Date(timeIntervalSince1970: 0)
+        let store = store(machines: []) { $0.machinesClient.create = { _ in try await Task.never() } }
+        await store.send(.createDefaultTapped)
+        await store.receive(\.createDefault)
+        var steps: [OperationStep] = .plan(.create, activate: true)
+        steps.begin(.download, at: t0)
+        var op = DeskOperation(kind: .create, machine: "default", state: .running, started: t0, steps: steps)
+        await store.send(.operationsUpdated([op]))
+        #expect(store.state.createFacts("default")?.fraction == nil, "no file grows: a stripe")
+        op.downloadedBytes = 120_000_000
+        op.fraction = DownloadAmount.fraction(120_000_000)
+        await store.send(.operationsUpdated([op]))
+        let facts = store.state.createFacts("default")
+        #expect(facts?.rows.first?.title == "Downloading the Linux image · 120 of about 330 MB")
+        #expect(abs((facts?.fraction ?? 0) - 0.361) < 0.001)
+        #expect(store.state.rowFacts(store.state.rows[0]).line == "Downloading 120 MB 0:00", "\(store.state.rowFacts(store.state.rows[0]).line)")
+        await store.skipInFlightEffects(strict: false)
+    }
+
+    /// At Colima's `done` the row reads Running with its facts once, the header counts it running and the detail is the normal one, while
+    /// the command still closes and the list still reads it starting; the edge ends once the list reads it running (item 5).
+    @Test func CASE_MCH_64_runningAtColimasDone() async {
+        let t0 = Date(timeIntervalSince1970: 0)
+        let starting = Machine(name: "default", status: .starting, cpus: 2, memoryBytes: 4 << 30, diskBytes: 100 << 30)
+        let store = store(machines: []) {
+            $0.machinesClient.create = { _ in try await Task.never() }
+            $0.machinesClient.list = { [starting] }
+        }
+        await store.send(.createDefaultTapped)
+        await store.receive(\.createDefault)
+        await store.send(.listLoaded(machines: [starting], dockerContextMachine: nil))
+        var steps: [OperationStep] = .plan(.create, activate: true)
+        steps.begin(.docker, at: t0)
+        var op = DeskOperation(kind: .create, machine: "default", state: .running, started: t0, steps: steps)
+        await store.send(.operationsUpdated([op]))
+        #expect(store.state.rowFacts(starting).word == "Creating…")
+        op.steps.finishAll(at: t0)
+        op.progress = ["Done"]
+        await store.send(.operationsUpdated([op]))
+        await store.send(.listLoaded(machines: [starting], dockerContextMachine: nil))
+        let row = store.state.rowFacts(starting)
+        #expect(row.word == "Running" && !row.isBusy)
+        #expect(row.line == "Docker · aarch64 · 2 CPU · 4 GB · 100 GB")
+        #expect(store.state.subtitle == "1 machine · 1 running")
+        #expect(store.state.createFacts("default") == nil, "the normal detail")
+        await store.skipReceivedActions(strict: false)
+        #expect(store.state.detail?.machine.status == .running)
+        var running = starting
+        running.status = .running
+        await store.send(.listLoaded(machines: [running], dockerContextMachine: nil))
+        #expect(store.state.doneEdge.isEmpty)
+        await store.skipInFlightEffects(strict: false)
+    }
+
+    /// While creating, the placeholder row and the step view show the config being created (100 GB), never Colima's early report (item 4).
+    @Test func CASE_MCH_65_whileCreatingTheConfigNotColimasEarlyReport() async {
+        let store = store(machines: []) { $0.machinesClient.create = { _ in try await Task.never() } }
+        await store.send(.createDefaultTapped)
+        await store.receive(\.createDefault)
+        #expect(store.state.rows.first?.diskBytes == 100 << 30, "\(store.state.rows)")
+        #expect(MachineRowFacts.facts(store.state.creatingConfig("default")) == "Docker · 2 CPU · 4 GB · 100 GB")
+        await store.skipInFlightEffects(strict: false)
+    }
+
+    /// Cancel… in the detail's step view asks first; Stop and Delete cancels the queued create (T4).
+    @Test func CASE_MCH_66_cancelFromTheDetailStepView() async {
+        let cancelled = LockIsolated<[UUID]>([])
+        let store = store(machines: []) {
+            $0.machinesClient.create = { _ in try await Task.never() }
+            $0.operationsClient.cancel = { id in cancelled.withValue { $0.append(id) } }
+        }
+        await store.send(.createDefaultTapped)
+        await store.receive(\.createDefault)
+        let op = DeskOperation(kind: .create, machine: "default", state: .running, steps: .plan(.create, activate: true))
+        await store.send(.operationsUpdated([op]))
+        await store.send(.createCancelTapped("default"))
+        #expect(store.state.cancelCreating == "default")
+        await store.send(.createCancelKept)
+        #expect(store.state.cancelCreating == nil)
+        await store.send(.createCancelTapped("default"))
+        await store.send(.createCancelConfirmed)
+        await store.skipReceivedActions(strict: false)
+        #expect(cancelled.value == [op.id])
+        await store.skipInFlightEffects(strict: false)
+    }
+
+    /// The row's step words are short (the column is 352 wide at 1280 px); the full sentence is in the step view (item 6).
+    @Test func CASE_MCH_67_rowStepWordsAreShort() {
+        let t0 = Date(timeIntervalSince1970: 0)
+        for step in MachineStep.allCases {
+            var steps: [OperationStep] = .plan(.create, kubernetes: true, activate: true)
+            steps.begin(step, at: t0)
+            var op = DeskOperation(kind: .create, machine: "default", state: .running, started: t0, steps: steps)
+            if step == .download { op.downloadedBytes = 329_000_000 }
+            let line = MachineRowFacts(Machine(name: "default", status: .starting), operation: op, dockerContext: false, now: t0.addingTimeInterval(599)).line
+            #expect(line.count <= 26, "\(line)")
+        }
+    }
 }

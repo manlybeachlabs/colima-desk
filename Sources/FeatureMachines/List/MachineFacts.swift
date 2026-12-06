@@ -104,7 +104,9 @@ extension MachinesFeature.State {
             operation = DeskOperation(kind: .create, machine: machine.name, state: .queued)
         }
         var facts = MachineRowFacts(machine, operation: operation, dockerContext: dockerContextMachine == machine.name, error: rowErrors[machine.name], now: now)
-        if isPlaceholder(machine.name), operation?.progress.isEmpty ?? true { facts.line = "Getting ready…" }
+        if isPlaceholder(machine.name), operation?.progress.isEmpty ?? true, !(operation?.steps.contains { $0.status == .running } ?? false) {
+            facts.line = "Getting ready…"
+        }
         return facts
     }
 

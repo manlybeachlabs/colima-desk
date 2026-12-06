@@ -120,4 +120,20 @@ Feature: Machines page
     Given the list has the focus
     When the person presses the Up or Down arrow
     Then the previous or next machine is selected and the detail follows (the ends stop)
+
+  Scenario: machines-S21 A create shows its steps in the detail from the press
+    Given the page has no machine (or the sheet's Create, then Hide)
+    When the person presses Create Default Machine
+    Then within a second the new row is selected and the detail is the step view: "Creating default", the config being created
+      ("Docker · 2 CPU · 4 GB · 100 GB"), the steps (Download Linux image, Start the machine, Start Docker, Set up docker commands)
+      with the current one moving, "step 1 of 4 · 0:07", "Colima: <latest line>" and Cancel… (the same StepProgressView and words as the sheet)
+    And the header says "1 machine · creating default", never "No machines"
+    And the download step reads "Downloading the Linux image · 120 of about 330 MB" with a determinate bar; the row "Downloading 120 MB 1:59"
+    And the row's step words are short ("Starting machine…", "Starting Docker…", "Setting up docker…")
+    And never the Info table of a machine that does not exist yet
+
+  Scenario: machines-S22 Running at Colima's done
+    Given a create or start whose Colima printed `done`
+    Then the row reads Running with its facts once, the header counts it running and the detail is the normal one,
+      even while the command closes and Colima's list still reads it starting
 ```

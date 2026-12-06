@@ -117,6 +117,38 @@ import Testing
         #expect(ColimaOutputParser.progress("   ") == nil)
     }
 
+    /// Colima's latest line in plain words (item 7): Lima's `( n/5) 🕐 SSH connection` lines, `[hostagent]`, `context=vm` with no emoji and
+    /// no `time=`; Lima's boot lines belong to the machine step, its image lines to the download (the raw no-terminal transcript of 0.10.3).
+    @Test func CASE_COLIMA_25_limaLinesInPlainWordsAndTheirSteps() {
+        let wait = ColimaOutputParser.progress(#"time="2026-12-06T11:10:52+07:00" level=info msg="( 1/5) 🕐 SSH connection (essential)""#)
+        #expect(wait == .init(text: "Waiting for SSH connection (1 of 5)", step: .vm), "\(String(describing: wait))")
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="( 2/5) ✅ User session to be ready for SSH""#)?.text == "User session to be ready for SSH ready (2 of 5)")
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="[hostagent] Guest agent is running""#) == .init(text: "Guest agent is running", step: .vm))
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="creating and starting ..." context=vm"#) == .init(text: "Creating and starting the machine…", step: .vm))
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="Starting the instance `colima-x` with internal VM driver `vz`""#)?.step == .vm)
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="Decompressing the image (b099)""#)?.step == .download)
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="READY. Run `limactl shell colima-x` to open the shell.""#)?.text == "Machine ready")
+        let raw = colimaGolden("first-start-no-tty.txt")
+        let texts = raw.split(separator: "\n").compactMap { ColimaOutputParser.progress(String($0))?.text }
+        #expect(texts.count > 20)
+        #expect(texts.allSatisfy { !$0.contains("time=") && !$0.contains("🕐") && !$0.contains("✅") && !$0.hasPrefix("[hostagent]") }, "\(texts)")
+        #expect(texts.last == "Done")
+    }
+
+    /// The download amount is read from the newest file growing in Colima's cache (read only); an old file that does not grow is not it.
+    @Test func CASE_COLIMA_26_imageCacheMeasuresTheGrowingFile() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cache-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data(count: 1000).write(to: dir.appendingPathComponent("old-image"))
+        let baseline = ColimaImageCache.sizes(in: dir)
+        #expect(ColimaImageCache.growing(in: dir, since: baseline) == nil)
+        try Data(count: 5000).write(to: dir.appendingPathComponent("b0992ab8"))
+        #expect(ColimaImageCache.growing(in: dir, since: baseline) == 5000)
+        #expect(ColimaImageCache.folder(environment: ["HOME": "/tmp/h"])?.path == "/tmp/h/Library/Caches/colima/caches")
+        #expect(ColimaImageCache.folder(environment: ["HOME": "/tmp/h", "DESK_COLIMA_CACHE_DIR": "/tmp/dk-x/cache"])?.path == "/tmp/dk-x/cache")
+    }
+
     /// A failed create's hint names every flag, so running it makes the machine of the sheet (ux-r1-create-09).
     @Test func CASE_COLIMA_21_createHintNamesEveryFlag() {
         let args = ColimaStartFlags.arguments(for: MachineConfig(name: "work"))

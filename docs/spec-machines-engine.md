@@ -127,6 +127,19 @@ Feature: Machines
     Given Colima redraws a download bar with carriage returns
     Then each redraw is a line, the percentage is the operation's fraction, and the redraw replaces the previous bar line (never hundreds of lines)
 
+  Scenario: S25 Colima's latest line in plain words
+    Given Colima (Lima) prints `( 1/5) 🕐 SSH connection (essential)`, `[hostagent] Guest agent is running` or `msg="creating and starting ..." context=vm`
+    Then the latest line reads "Waiting for SSH connection (1 of 5)", "Guest agent is running", "Creating and starting the machine…": no emoji, no `time=`, no `[hostagent]`
+    And Lima's boot lines (the instance, the host agent, the SSH waits) are the machine step; its image lines (download, decompress) the download step
+    And Colima's `done` finishes every step at once, before the command has closed (the page reads Running there)
+
+  Scenario: S26 The download amount comes from Colima's cache
+    Given a first create with no terminal, where Colima prints only `downloading disk image ...` until the image is in place
+    Then the app reads (never writes) the newest file growing in `$HOME/Library/Caches/colima/caches` every half second
+    And the download step reads "Downloading the Linux image · 120 of about 330 MB" with a determinate bar (the image is 332,354,401 bytes)
+    And when no file grows (a cached image) the bar is a stripe
+    And the fake's first create grows a sparse file in its private cache `DESK_COLIMA_CACHE_DIR` the same way
+
   Scenario: S19 A shell in the machine
     When I open a shell
     Then I can type, resize, read the output and see the exit code when it ends

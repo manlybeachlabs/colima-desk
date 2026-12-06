@@ -12,8 +12,42 @@ import Testing
         let start = try #require(operations.first)
         #expect(start.kind == .start && start.machine == "work" && start.state == .succeeded)
         // Colima's lines, read: tidy words with the step's subject (ux-r1-create-03).
-        #expect(start.progress == ["Starting colima", "Runtime: docker", "Starting vm…", "Provisioning docker…", "Starting docker…", "Done"])
+        #expect(start.progress == ["Starting colima", "Runtime: docker", "Starting the machine…", "Provisioning docker…", "Starting docker…", "Done"])
         #expect(await rig.backend.store.state[machine: "work"]?.machine.status == .running)
+    }
+
+    /// The download amount measured from Colima's cache moves the download step and its bar (no terminal: no bar line); a file growing
+    /// after a later step has finished is not the download; Colima's `done` finishes every step before the command ends (items 2, 5).
+    @Test
+    func CASE_BKD_25_downloadBytesAndTheDoneEdge() async throws {
+        let queue = DeskOperationQueue()
+        let id = UUID()
+        let seen = AsyncStream<[DeskOperation]>.makeStream()
+        try await queue.run(.create, machine: "default", id: id) { report in
+            report.plan(.plan(.create, activate: true))
+            report.colima(#"time="t" level=info msg="creating and starting ..." context=vm"#)
+            report.colima(#"time="t" level=info msg="downloading disk image ..." context=vm"#)
+            report.downloaded(120_000_000)
+            try await Task.sleep(for: .milliseconds(50))
+            let mid = await queue.current.first { $0.id == id }
+            seen.continuation.yield(mid.map { [$0] } ?? [])
+            report.colima(#"time="t" level=info msg="provisioning ..." context=docker"#)
+            report.downloaded(200_000_000)   // decompressing after the download: not the download
+            report.colima(#"time="t" level=info msg=done"#)
+            try await Task.sleep(for: .milliseconds(50))
+            let done = await queue.current.first { $0.id == id }
+            seen.continuation.yield(done.map { [$0] } ?? [])
+            seen.continuation.finish()
+        }
+        var snaps: [DeskOperation] = []
+        for await list in seen.stream { snaps += list }
+        let mid = try #require(snaps.first)
+        #expect(mid.downloadedBytes == 120_000_000)
+        #expect(mid.steps.first { $0.status == .running }?.step == .download)
+        #expect(abs((mid.fraction ?? 0) - 120_000_000 / 332_354_401.0) < 0.001)
+        let done = try #require(snaps.last)
+        #expect(done.downloadedBytes == 120_000_000)
+        #expect(done.state == .running && done.stepsDone, "every step done at Colima's done, before the command ends")
     }
 
     /// A download bar that redraws replaces its line and moves the fraction (ux-r1-create-04, -12).
