@@ -1,0 +1,10 @@
+# T11: "Run…" on an image row opens the New Container sheet on the Containers page with that image. Passes once the New Container sheet
+# (containers-new-sheet, containers-new-image) is merged.
+name: images-run
+scenario: busy-20
+steps:
+  - press: sidebar-images
+  - expect: images-list
+  - menu: {id: "images-row-*-1.27", item: "Run…"}
+  - expect: containers-new-sheet
+  - expect_value: {id: containers-new-image, contains: "nginx:1.27"}

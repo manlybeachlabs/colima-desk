@@ -1,0 +1,16 @@
+# T12 (r1-07, r2-07, r4-01): a stopped machine's Networks, Volumes and Images pages show the engine-off state and nothing else: no Loading,
+# no "No machine", no error, held 12 s while Colima answers slowly (FAKE_COLIMA_LIST_DELAY) and the pages' events reconnect.
+name: resources-engine-off-no-flash
+scenario: all-stopped
+live_env: {FAKE_COLIMA_LIST_DELAY: "1.5"}
+timeout: 20
+steps:
+  - press: sidebar-networks
+  - expect: networks-engine-off
+  - expect_steady: {ids: [networks-engine-off], seconds: 12, never: [networks-loading, networks-error, networks-empty, networks-list]}
+  - press: sidebar-volumes
+  - expect: volumes-engine-off
+  - expect_steady: {ids: [volumes-engine-off], seconds: 12, never: [volumes-loading, volumes-error, volumes-empty, volumes-list]}
+  - press: sidebar-images
+  - expect: images-engine-off
+  - expect_steady: {ids: [images-engine-off], seconds: 12, never: [images-loading, images-error, images-empty, images-list]}

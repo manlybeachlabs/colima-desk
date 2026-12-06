@@ -102,7 +102,8 @@ struct DelayedLoading: View {
             if shown || isStatic {
                 Text(ProgressWord.loading(noun)).font(.castle(.body)).foregroundStyle(p.text2).accessibilityIdentifier(id)
             } else {
-                Color.clear.accessibilityHidden(true)
+                // Not yet Loading: an empty mark, so a flow sees the page's state between engine-off and the list (`<page>-loading-pending`).
+                Color.clear.accessibilityElement().accessibilityIdentifier("\(id)-pending")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -1,27 +1,30 @@
-# The machine stops under an open Images, Volumes or Networks page (a terminal's `colima stop`): the page notices by itself and shows the
-# no-machine state instead of keeping the old list and live buttons (m3-rev-3-01). Started again, the list is back. Live only: it runs the fake colima.
+# The machine stops under an open Images, Volumes or Networks page (a terminal's `colima stop`): the list stays while Docker refuses, then the
+# engine-off state shows as soon as the shell sees the stop: never "Cannot reach Docker" in between (r4-01 measured 3.9 to 5.4 s of it).
+# Started again, the list is back without Loading. Live only: it runs the fake colima.
 name: resources-machine-stops
 scenario: busy-20
 live_only: it runs the fake colima of the env behind the app
+timeout: 20
 steps:
   - press: sidebar-images
   - expect: images-list
   - fake_colima: "stop"
-  - expect: images-empty
-  - expect_absent: images-list
+  - expect_steady: {ids: [images-list, images-engine-off], one_of: true, min: 0, seconds: 8, never: [images-error, images-loading]}
+  - expect: images-engine-off
+  - expect_steady: {ids: [images-engine-off], seconds: 3, never: [images-error]}
   - fake_colima: "start"
   - expect: images-list
   - press: sidebar-volumes
   - expect: volumes-list
   - fake_colima: "stop"
-  - expect: volumes-empty
-  - expect_absent: volumes-list
+  - expect_steady: {ids: [volumes-list, volumes-engine-off], one_of: true, min: 0, seconds: 8, never: [volumes-error, volumes-loading]}
+  - expect: volumes-engine-off
   - fake_colima: "start"
   - expect: volumes-list
   - press: sidebar-networks
   - expect: networks-list
   - fake_colima: "stop"
-  - expect: networks-empty
-  - expect_absent: networks-list
+  - expect_steady: {ids: [networks-list, networks-engine-off], one_of: true, min: 0, seconds: 8, never: [networks-error, networks-loading]}
+  - expect: networks-engine-off
   - fake_colima: "start"
   - expect: networks-list

@@ -1,8 +1,12 @@
-# Kubernetes page when the machine is stopped: it says the machine is not running (an error screen with Try Again), no pods.
+# Pods and Services when the machine is stopped: the one engine-off state centred in the page (Start default in place), no error screen (T12).
 name: kubernetes-all-stopped
 scenario: all-stopped
 live_scenario: all-stopped
 steps:
   - press: sidebar-pods
   - expect: page-kubernetes
-  - expect: kubernetes-machine-stopped
+  - expect: pods-engine-off
+  - expect: pods-engine-off-start
+  - expect_never: kubernetes-error
+  - press: sidebar-services
+  - expect: services-engine-off
