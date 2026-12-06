@@ -28,6 +28,9 @@ private func state(_ machines: [Machine] = [running, stopped], selected: String?
     return withDependencies { $0.defaultInMemoryStorage = storage.value } operation: {
         var state = ShellFeature.State(machines: machines, load: load)
         state.$selectedMachine.withLock { $0 = selected }
+        // The engine state the shell would have written for this state (unknown until the first read).
+        let engine = load == .loaded ? EngineState.derive(machines: machines, selected: selected, operations: [], now: .distantPast) : .unknown
+        state.$engineState.withLock { $0 = engine }
         return state
     }
 }
@@ -37,6 +40,7 @@ private func makeStore(_ initial: ShellFeature.State, _ dependencies: (inout Dep
     let shared = storage.value
     return TestStore(initialState: initial) { ShellFeature() } withDependencies: {
         $0.defaultInMemoryStorage = shared
+        $0.date = .constant(Date(timeIntervalSince1970: 1_000_000))
         dependencies(&$0)
     }
 }
@@ -113,6 +117,7 @@ struct ShellFeatureTests {
             $0.machines = [stopped, running]
             $0.load = .loaded
             $0.$selectedMachine.withLock { $0 = "default" }
+            $0.$engineState.withLock { $0 = .running(machine: "default") }
         }
         await store.receive(\.badgesLoaded) { $0.unhealthyContainers = 2 }
         #expect(store.state.pickerTitle == "default")
@@ -134,6 +139,7 @@ struct ShellFeatureTests {
         await store.send(.machinesLoaded(.success([running]))) {
             $0.machines = [running]
             $0.$selectedMachine.withLock { $0 = "default" }
+            $0.$engineState.withLock { $0 = .running(machine: "default") }
         }
         await store.receive(\.badgesLoaded)
     }
@@ -149,6 +155,7 @@ struct ShellFeatureTests {
         await store.send(.machinePicked("work")) {
             $0.pickerPresented = false
             $0.$selectedMachine.withLock { $0 = "work" }
+            $0.$engineState.withLock { $0 = .running(machine: "work") }
             $0.toast = "Showing work"
         }
         await store.receive(\.badgesLoaded) { $0.unhealthyContainers = 1 }
@@ -176,7 +183,10 @@ struct ShellFeatureTests {
     @Test func CASE_SHELL_10_noMachine() async {
         let store = makeStore(state([], selected: nil, load: .loading))
         #expect(store.state.pickerTitle == "Loading…")
-        await store.send(.machinesLoaded(.success([]))) { $0.load = .loaded }
+        await store.send(.machinesLoaded(.success([]))) {
+            $0.load = .loaded
+            $0.$engineState.withLock { $0 = .noMachine }
+        }
         await store.receive(\.badgesLoaded)
         #expect(store.state.pickerTitle == "No machine")
         await store.send(.pickerTapped) { $0.pickerPresented = true }
@@ -191,6 +201,7 @@ struct ShellFeatureTests {
         await store.send(.machinesLoaded(.failure(.colimaNotInstalled))) {
             $0.machines = []
             $0.load = .failed(.colimaNotInstalled)
+            $0.$engineState.withLock { $0 = .noColima }
         }
         #expect(store.state.pickerTitle == "Colima not installed")
     }
@@ -208,6 +219,7 @@ struct ShellFeatureTests {
             $0.machines = [running]
             $0.load = .loaded
             $0.$selectedMachine.withLock { $0 = "default" }
+            $0.$engineState.withLock { $0 = .running(machine: "default") }
         }
         await store.receive(\.badgesLoaded)
     }
@@ -223,6 +235,7 @@ struct ShellFeatureTests {
             $0.machines = []
             $0.load = .failed(.colimaNotInstalled)
             $0.unhealthyContainers = 0
+            $0.$engineState.withLock { $0 = .noColima }
         }
     }
 
@@ -253,6 +266,7 @@ struct ShellFeatureTests {
         let store = makeStore(state([running, stopped]))
         await store.send(.navigated(NavigationRequest(page: .containers, selection: "abc", machine: "work"))) {
             $0.$selectedMachine.withLock { $0 = "work" }
+            $0.$engineState.withLock { $0 = .stopped(machine: "work", otherRunning: "default") }
         }
         await store.receive(\.badgesLoaded)
         await store.send(.navigated(NavigationRequest(page: .volumes, machine: "work"))) { $0.selection = .volumes }
@@ -275,17 +289,63 @@ struct ShellFeatureTests {
             $0.machinesClient.list = { answers.withValue { $0.removeFirst() } }
             $0.containersClient.list = { _ in [] }
         }
-        await store.send(.operationsChanged([DeskOperation(id: id, kind: .start, machine: "work", state: .running)])) {
+        let t = Date(timeIntervalSince1970: 0)
+        let op1 = DeskOperation(id: id, kind: .start, machine: "work", state: .running, started: t)
+        await store.send(.operationsChanged([op1])) {
+            $0.operations = [op1]
             $0.operationStates = [id: .running]
         }
         await store.receive(\.machinesLoaded) { $0.machines = [running, starting] }
         await store.receive(\.badgesLoaded)
         // Progress only: no reload.
-        await store.send(.operationsChanged([DeskOperation(id: id, kind: .start, machine: "work", progress: ["booting"], state: .running)]))
-        await store.send(.operationsChanged([DeskOperation(id: id, kind: .start, machine: "work", state: .succeeded)])) {
+        let op2 = DeskOperation(id: id, kind: .start, machine: "work", progress: ["booting"], state: .running, started: t)
+        await store.send(.operationsChanged([op2])) { $0.operations = [op2] }
+        let op3 = DeskOperation(id: id, kind: .start, machine: "work", state: .succeeded, started: t)
+        await store.send(.operationsChanged([op3])) {
+            $0.operations = [op3]
             $0.operationStates = [id: .succeeded]
         }
         await store.receive(\.machinesLoaded) { $0.machines = [running, started] }
+        await store.receive(\.badgesLoaded)
+    }
+
+    /// A0 (machine-ux): the baseline producer of the shared engine state follows the machines, the picked machine and the operations.
+    @Test func engineStateFollowsMachines() async {
+        let store = makeStore(state([], selected: nil, load: .loading)) { $0.containersClient.list = { _ in [] } }
+        #expect(store.state.engineState == .unknown)
+        let off = Machine(name: "default", status: .stopped)
+        await store.send(.machinesLoaded(.success([off]))) {
+            $0.machines = [off]
+            $0.load = .loaded
+            $0.$selectedMachine.withLock { $0 = "default" }
+            $0.$engineState.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+        }
+        await store.receive(\.badgesLoaded)
+        let id = UUID(), started = Date(timeIntervalSince1970: 1_000_000 - 12)
+        let start = DeskOperation(id: id, kind: .start, machine: "default", state: .running, started: started, steps: [OperationStep(step: .docker, status: .running)])
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        store.dependencies.machinesClient.list = { [off] }
+        await store.send(.operationsChanged([start])) {
+            $0.operations = [start]
+            $0.operationStates = [id: .running]
+            $0.$engineState.withLock { $0 = .starting(machine: "default", progress: OperationProgress(start, now: now)) }
+        }
+        #expect(store.state.engineState.progress?.line == "Starting Docker… 0:12")
+        await store.receive(\.machinesLoaded)     // still stopped in Colima's list: still starting
+        await store.receive(\.badgesLoaded)
+        let on = Machine(name: "default", status: .running)
+        var done = start
+        done.state = .succeeded
+        store.dependencies.machinesClient.list = { [on] }
+        await store.send(.operationsChanged([done])) {
+            $0.operations = [done]
+            $0.operationStates = [id: .succeeded]
+            $0.$engineState.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+        }
+        await store.receive(\.machinesLoaded) {
+            $0.machines = [on]
+            $0.$engineState.withLock { $0 = .running(machine: "default") }
+        }
         await store.receive(\.badgesLoaded)
     }
 
@@ -350,6 +410,7 @@ struct ShellFeatureTests {
             $0.machines = [plain, work]
             $0.load = .loaded
             $0.$selectedMachine.withLock { $0 = "work" }
+            $0.$engineState.withLock { $0 = .running(machine: "work") }
         }
         await store.receive(\.badgesLoaded)
     }
