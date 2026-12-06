@@ -1,5 +1,6 @@
 import CastleDesign
 import ComposableArchitecture
+import DeskFiles
 import DeskKit
 import DeskTerminal
 import SwiftUI

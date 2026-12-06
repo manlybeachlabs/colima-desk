@@ -15,7 +15,7 @@ import sys
 root = pathlib.Path(__file__).resolve().parent.parent
 MIN_TCA = (1, 26, 0)
 ALLOWED_PREFIX = ("Feature",)
-ALLOWED = {"DeskKit", "DeskFakes", "DeskBackend", "ColimaDesk", "CastleUIRender"}
+ALLOWED = {"DeskKit", "DeskFakes", "DeskBackend", "DeskFiles", "ColimaDesk", "CastleUIRender"}
 SHIPPING = {"ColimaDesk", "DeskCLIMain"}
 TCA_IMPORT = re.compile(r"^\s*(?:@\w+\s+)*import\s+ComposableArchitecture\b", re.M)
 

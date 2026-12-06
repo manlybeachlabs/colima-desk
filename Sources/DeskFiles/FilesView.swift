@@ -6,16 +6,21 @@ import SwiftUI
 /// The Files tab: a path bar over a list (folders first, size, modified) with a preview of the selected text file beside it.
 public struct FilesView: View {
     let store: StoreOf<FilesFeature>
+    /// The accessibility ids start with it: the container tab keeps "containers-files"; volumes and images pass their own.
+    let idPrefix: String
     @Environment(\.palette) private var p
 
-    public init(store: StoreOf<FilesFeature>) { self.store = store }
+    public init(store: StoreOf<FilesFeature>, idPrefix: String = "containers-files") {
+        self.store = store
+        self.idPrefix = idPrefix
+    }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: CastleSpace.m) {
             toolbar
             HStack(alignment: .top, spacing: CastleSpace.m) {
                 listing.frame(maxWidth: .infinity, maxHeight: .infinity)
-                if store.selection != nil { FilesPreviewPane(store: store).frame(width: 300) }
+                if store.selection != nil { FilesPreviewPane(store: store, idPrefix: idPrefix).frame(width: 300) }
             }
         }
         .padding(CastleSpace.pageMargin)
@@ -23,7 +28,7 @@ public struct FilesView: View {
         .background(p.page)
         .toast(store.toast)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("containers-files")
+        .accessibilityIdentifier(idPrefix)
         .onAppear { store.send(.onAppear) }
         .onDisappear { store.send(.onDisappear) }
     }
@@ -34,14 +39,14 @@ public struct FilesView: View {
         HStack(spacing: CastleSpace.s) {
             Button { store.send(.up) } label: { Image(systemName: "chevron.up") }
                 .buttonStyle(.castle(.secondary)).disabled(!store.canGoUp).help("Up one folder")
-                .accessibilityLabel("Up").accessibilityIdentifier("containers-files-up")
+                .accessibilityLabel("Up").accessibilityIdentifier("\(idPrefix)-up")
             pathBar.frame(maxWidth: .infinity, alignment: .leading)
             Button { store.send(.refresh) } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(.castle(.secondary)).help("Reload").accessibilityLabel("Reload").accessibilityIdentifier("containers-files-refresh")
+                .buttonStyle(.castle(.secondary)).help("Reload").accessibilityLabel("Reload").accessibilityIdentifier("\(idPrefix)-refresh")
             Button("Copy Path") { store.send(.copyPath) }
-                .buttonStyle(.castle(.secondary)).accessibilityIdentifier("containers-files-copy-path")
+                .buttonStyle(.castle(.secondary)).accessibilityIdentifier("\(idPrefix)-copy-path")
             Button("Download") { store.send(.download) }
-                .buttonStyle(.castle(.primary)).disabled(store.selectedEntry?.kind != .file).accessibilityIdentifier("containers-files-download")
+                .buttonStyle(.castle(.primary)).disabled(store.selectedEntry?.kind != .file).accessibilityIdentifier("\(idPrefix)-download")
         }
     }
 
@@ -51,7 +56,7 @@ public struct FilesView: View {
         Group {
             if isStatic { crumbRow } else { ScrollView(.horizontal, showsIndicators: false) { crumbRow } }
         }
-        .accessibilityElement(children: .contain).accessibilityIdentifier("containers-files-path")
+        .accessibilityElement(children: .contain).accessibilityIdentifier("\(idPrefix)-path")
     }
 
     private var crumbRow: some View {
@@ -63,7 +68,7 @@ public struct FilesView: View {
                         Text(crumb.name).font(.castle(.body, last ? .semibold : .regular)).foregroundStyle(last ? p.text : p.link).lineLimit(1)
                             .padding(.horizontal, CastleSpace.xs).padding(.vertical, 3)
                     }
-                    .buttonStyle(.plain).accessibilityIdentifier("containers-files-crumb-\(index)")
+                    .buttonStyle(.plain).accessibilityIdentifier("\(idPrefix)-crumb-\(index)")
                 }
             }
     }
@@ -77,24 +82,24 @@ public struct FilesView: View {
                 IndeterminateMeter().frame(width: 160)
                 Text("Reading the folder").font(.castle(.body)).foregroundStyle(p.text2)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("containers-files-loading")
+            .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("\(idPrefix)-loading")
         case .failed(let message, let recovery):
-            ErrorScreen(title: "Could not open this folder", sentence: Sentences.join(message, recovery), id: "containers-files-error") { store.send(.refresh) }
+            ErrorScreen(title: "Could not open this folder", sentence: Sentences.join(message, recovery), id: "\(idPrefix)-error") { store.send(.refresh) }
         case .loaded:
             if store.entries.isEmpty {
-                EmptyListView(title: FilesText.emptyFolder, sentence: "Nothing is stored directly in \(store.path).").accessibilityIdentifier("containers-files-empty")
+                EmptyListView(title: FilesText.emptyFolder, sentence: "Nothing is stored directly in \(store.path).").accessibilityIdentifier("\(idPrefix)-empty")
             } else {
                 VStack(spacing: 0) {
                     header
                     Divider().overlay(p.sep)
                     if store.listingTruncated {
-                        QuietNote(FilesText.listingTruncated).padding(CastleSpace.s).accessibilityIdentifier("containers-files-truncated")
+                        QuietNote(FilesText.listingTruncated).padding(CastleSpace.s).accessibilityIdentifier("\(idPrefix)-truncated")
                         Divider().overlay(p.sep)
                     }
                     CastleScroll {
                         LazyVStack(spacing: 0) {
                             ForEach(store.entries) { entry in
-                                FilesRow(entry: entry, selected: store.selection == entry.path) {
+                                FilesRow(idPrefix: idPrefix, entry: entry, selected: store.selection == entry.path) {
                                     store.send(entry.kind == .file ? .select(entry.path) : .open(entry.path))
                                 }
                             }
@@ -103,7 +108,7 @@ public struct FilesView: View {
                 }
                 .background { CardBackground() }
                 .clipShape(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous))
-                .accessibilityElement(children: .contain).accessibilityIdentifier("containers-files-list")
+                .accessibilityElement(children: .contain).accessibilityIdentifier("\(idPrefix)-list")
             }
         }
     }
@@ -126,12 +131,13 @@ public struct FilesView: View {
             }
             .foregroundStyle(active ? p.text : p.text2)
         }
-        .buttonStyle(.plain).accessibilityIdentifier("containers-files-sort-\(column.rawValue)")
+        .buttonStyle(.plain).accessibilityIdentifier("\(idPrefix)-sort-\(column.rawValue)")
     }
 }
 
 struct FilesRow: View {
     @Environment(\.palette) private var p
+    let idPrefix: String
     let entry: FileEntry
     let selected: Bool
     let action: () -> Void
@@ -168,13 +174,14 @@ struct FilesRow: View {
         .onHover { hover = $0 }
         .accessibilityLabel("\(entry.name), \(entry.kind == .directory ? "folder" : FilesText.size(entry.size))")
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("containers-files-row-\(entry.name)")
+        .accessibilityIdentifier("\(idPrefix)-row-\(entry.name)")
     }
 }
 
 struct FilesPreviewPane: View {
     @Environment(\.palette) private var p
     let store: StoreOf<FilesFeature>
+    let idPrefix: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: CastleSpace.s) {
@@ -195,7 +202,7 @@ struct FilesPreviewPane: View {
                 if truncated { QuietNote("Only the start of the file is shown.") }
             case .unavailable(let why):
                 Text(why).font(.castle(.body)).foregroundStyle(p.text2).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("containers-files-no-preview")
+                    .accessibilityIdentifier("\(idPrefix)-no-preview")
             }
             Spacer(minLength: 0)
         }
@@ -203,6 +210,6 @@ struct FilesPreviewPane: View {
         .frame(maxHeight: .infinity, alignment: .topLeading)
         .background { CardBackground() }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("containers-files-preview")
+        .accessibilityIdentifier("\(idPrefix)-preview")
     }
 }

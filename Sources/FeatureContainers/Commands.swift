@@ -1,3 +1,4 @@
+import DeskFiles
 import DeskKit
 
 /// The menu commands the Containers page adds (the Container menu). The app root turns them into SwiftUI commands and forwards

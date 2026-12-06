@@ -3,7 +3,7 @@ import DeskFakes
 import DeskKit
 import Foundation
 import Testing
-@testable import FeatureContainers
+@testable import DeskFiles
 
 private let now = Date(timeIntervalSince1970: 1_800_000_000)
 private func file(_ path: String, size: Int64 = 10, age: Double = 0) -> FileEntry {
@@ -15,8 +15,7 @@ private func dir(_ path: String) -> FileEntry {
 
 private let rootEntries = [file("/zeta.txt", size: 5), dir("/var"), file("/alpha.txt", size: 6), dir("/etc")]
 
-extension ContainersListTests {
-@MainActor @Suite struct FilesFeatureTests {
+@MainActor @Suite(.serialized) struct FilesFeatureTests {
     func store(list: @escaping @Sendable (String) throws -> [FileEntry] = { _ in rootEntries },
                read: @escaping @Sendable (String) throws -> Data = { _ in Data("hello\n".utf8) },
                ids: LockIsolated<[String]>? = nil) -> TestStoreOf<FilesFeature> {
@@ -172,7 +171,5 @@ extension ContainersListTests {
         #expect(FilesMath.resolve(link: link) == "/usr/lib/busybox")
         #expect(FilesMath.resolve(link: FileEntry(path: "/bin", name: "bin", kind: .symlink, linkTarget: "/usr/bin")) == "/usr/bin")
         #expect(FilesCommands.commands.map(\.id) == ["containers-files-up", "containers-files-copy-path", "containers-files-download"])
-        #expect(StatsCommands.commands.map(\.id) == ["containers-stats-pause"])
     }
-}
 }
