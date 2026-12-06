@@ -399,9 +399,9 @@ public struct ContainersFeature: Sendable {
             case .deleteImmediatelyTapped:
                 let target: ContainersDeleteTarget? = if !state.selectedRows.isEmpty { manyTarget(state) }
                     else { state.selection.flatMap { deleteTarget($0, state) } }
-                guard let target else { return .none }
-                state.deleteTarget = target
-                return .send(.deleteConfirmed)
+                guard let target, let machine = state.machine else { return .none }
+                // No question, and the question's state is never set (no frame of the dialog).
+                return delete(target, machine: machine, &state)
 
             case .groupToggled(let name):
                 if state.collapsed.contains(name) {
@@ -477,43 +477,7 @@ public struct ContainersFeature: Sendable {
             case .deleteConfirmed:
                 guard let target = state.deleteTarget, let machine = state.machine else { return .none }
                 state.deleteTarget = nil
-                let ids: [String]
-                let removed: ContainersSelection
-                switch target {
-                case .container(let id, _, _): ids = [id]; removed = .container(id)
-                case .group(let name, let groupIDs, _): ids = groupIDs; removed = .group(name)
-                case .many(let projects, let looseIDs, _):
-                    return deleteMany(projects: projects, ids: looseIDs, machine: machine, &state)
-                }
-                // Move the selection to the next row that stays.
-                if let selection = state.selection, selection == removed || ids.contains(where: { selection == .container($0) }) {
-                    let order = state.visibleOrder.filter { row in
-                        if case .container(let id) = row { return !ids.contains(id) }
-                        return row != removed
-                    }
-                    let index = state.visibleOrder.firstIndex(of: selection) ?? 0
-                    let next = state.visibleOrder.dropFirst(index).first { order.contains($0) } ?? order.last
-                    state.selection = next
-                }
-                for id in ids { state.busy[id] = .stop }
-                if case .group(let name, _, _) = target {
-                    return .run { [containersClient] send in
-                        do {
-                            let results = try await containersClient.removeProject(machine, name, true)
-                            await send(.groupFinished(name: name, ids: ids, action: "remove", results))
-                        } catch {
-                            await send(.actionFailed(ids: ids, .wrap(error)))
-                        }
-                    }
-                }
-                return .run { [containersClient] send in
-                    do {
-                        for id in ids { try await containersClient.remove(machine, id, true) }
-                        await send(.actionSucceeded(ids: ids))
-                    } catch {
-                        await send(.actionFailed(ids: ids, .wrap(error)))
-                    }
-                }
+                return delete(target, machine: machine, &state)
 
             case .openPortTapped(let id):
                 guard let container = state.container(id), let url = ContainersListModel.portURL(container) else { return .none }
@@ -736,6 +700,47 @@ public struct ContainersFeature: Sendable {
             await send(.loadingDelayElapsed)
         }
         .cancellable(id: CancelID.loadingDelay, cancelInFlight: true))
+    }
+
+    /// Deletes what the question named (or what Delete Immediately chose): the selection moves to the next row that stays.
+    private func delete(_ target: ContainersDeleteTarget, machine: String, _ state: inout State) -> Effect<Action> {
+        let ids: [String]
+        let removed: ContainersSelection
+        switch target {
+        case .container(let id, _, _): ids = [id]; removed = .container(id)
+        case .group(let name, let groupIDs, _): ids = groupIDs; removed = .group(name)
+        case .many(let projects, let looseIDs, _):
+            return deleteMany(projects: projects, ids: looseIDs, machine: machine, &state)
+        }
+        // Move the selection to the next row that stays.
+        if let selection = state.selection, selection == removed || ids.contains(where: { selection == .container($0) }) {
+            let order = state.visibleOrder.filter { row in
+                if case .container(let id) = row { return !ids.contains(id) }
+                return row != removed
+            }
+            let index = state.visibleOrder.firstIndex(of: selection) ?? 0
+            let next = state.visibleOrder.dropFirst(index).first { order.contains($0) } ?? order.last
+            state.selection = next
+        }
+        for id in ids { state.busy[id] = .stop }
+        if case .group(let name, _, _) = target {
+            return .run { [containersClient] send in
+                do {
+                    let results = try await containersClient.removeProject(machine, name, true)
+                    await send(.groupFinished(name: name, ids: ids, action: "remove", results))
+                } catch {
+                    await send(.actionFailed(ids: ids, .wrap(error)))
+                }
+            }
+        }
+        return .run { [containersClient] send in
+            do {
+                for id in ids { try await containersClient.remove(machine, id, true) }
+                await send(.actionSucceeded(ids: ids))
+            } catch {
+                await send(.actionFailed(ids: ids, .wrap(error)))
+            }
+        }
     }
 
     /// The question for the selected rows: whole projects, and containers outside a selected project.
