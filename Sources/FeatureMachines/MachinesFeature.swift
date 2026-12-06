@@ -337,9 +337,12 @@ public struct MachinesFeature: Sendable {
                         await send(.createCleanedUp(name))
                     }
                 }
-                let leftover = state.machine(name) != nil
                 if sheetShowsIt {
-                    return .merge(reload(), .send(.sheet(.presented(.createFinished(error, leftover: leftover)))))
+                    // A fresh read says whether Colima left a partly made machine (the page's last read may be older than the failure).
+                    return .merge(reload(), .run { [machines] send in
+                        let leftover = (try? await machines.list())?.contains { $0.name == name } ?? false
+                        await send(.sheet(.presented(.createFinished(error, leftover: leftover))))
+                    })
                 }
                 state.rowErrors[name] = MachineFailureText.sentence(error)
                 state.toast = "Couldn't create \(name): \(MachineFailureText.sentence(error))"

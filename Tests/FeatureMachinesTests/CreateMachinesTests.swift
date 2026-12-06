@@ -137,7 +137,8 @@ import Testing
         await store.send(.sheet(.presented(.loaded(host: HostResources(cpuCount: 8, memoryBytes: 16 << 30, diskFreeBytes: 400 << 30), names: ["default"], config: nil))))
         await store.send(.sheet(.presented(.saveTapped)))
         await store.receive(\.createFinished)
-        await store.receive(\.sheet)
+        await store.receive(\.sheet.presented.createFinished)
+        #expect(store.state.sheet?.leftover == false)   // the list has no "work": nothing left behind
         await store.send(.sheet(.presented(.delegate(.tryAgain(MachineConfig(name: "work"), deleteFirst: true)))))
         await store.receive(\.createFinished)
         #expect(log.value == ["create work", "delete work true", "create work"])
