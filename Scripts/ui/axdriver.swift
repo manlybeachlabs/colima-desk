@@ -8,6 +8,13 @@
 //   axdriver get PID ID             (value, title, enabled, selected)
 //   axdriver select PID ID          (AXSelected = true)
 //   axdriver menu PID "Menu>Item"   (AXPress on a menu bar item by titles)
+//   axdriver resize PID W H         (the first window's size, through AXSize; the driver reads it back)
+//   axdriver windowid PID           (the CGWindow numbers of the app's windows: {"ids":[...]})
+//   axdriver showmenu PID ID        (AXShowMenu on the element: opens its context menu, no pointer)
+//   axdriver menuitems PID          (titles, enabled and ids of the open context menu: {"open":bool,"items":[...]})
+//   axdriver pressmenu PID TITLE    (AXPress on an item of the open context menu; "A>B" walks a submenu)
+//   axdriver cancelmenu PID         (AXCancel on the open context menu)
+//   axdriver press-label PID LABEL  (AXPress on the first element whose title, description or value is LABEL)
 import ApplicationServices
 import AppKit
 import Foundation
@@ -80,7 +87,30 @@ func target(_ app: AXUIElement) -> AXUIElement {
     return el
 }
 
-guard let command = args.first else { fail("usage: axdriver check|tree|find|press|set|get|select|menu") }
+/// The open context menu: an AXMenu that is not under the menu bar (found under the windows, then under the app itself).
+func openContextMenu(_ app: AXUIElement) -> AXUIElement? {
+    var budget = 20000
+    func visit(_ element: AXUIElement) -> AXUIElement? {
+        budget -= 1
+        if budget < 0 { return nil }
+        if text(attribute(element, kAXRoleAttribute)) == "AXMenu" { return element }
+        for child in children(element) { if let hit = visit(child) { return hit } }
+        return nil
+    }
+    for root in roots(app) { if let hit = visit(root) { return hit } }
+    for child in children(app) where text(attribute(child, kAXRoleAttribute)) != "AXMenuBar" && text(attribute(child, kAXRoleAttribute)) != "AXWindow" {
+        if let hit = visit(child) { return hit }
+    }
+    return nil
+}
+func waitForContextMenu(_ app: AXUIElement, seconds: Double = 3) -> AXUIElement? {
+    let deadline = Date().addingTimeInterval(seconds)
+    repeat { if let menu = openContextMenu(app) { return menu }; usleep(100_000) } while Date() < deadline
+    return nil
+}
+func menuItems(_ menu: AXUIElement) -> [AXUIElement] { children(menu).filter { text(attribute($0, kAXRoleAttribute)) == "AXMenuItem" } }
+
+guard let command = args.first else { fail("usage: axdriver check|tree|find|press|set|get|select|menu|resize|windowid|showmenu|menuitems|pressmenu|cancelmenu|press-label") }
 switch command {
 case "check":
     emit(["trusted": AXIsProcessTrusted()])
@@ -210,6 +240,76 @@ case "menu":
         let sub = children(hit)
         current = sub.first ?? hit
     }
+    emit(["ok": true])
+case "resize":
+    let app = appElement()
+    guard args.count > 3, let w = Double(args[2]), let h = Double(args[3]) else { fail("resize PID W H") }
+    guard let window = roots(app).first(where: { text(attribute($0, kAXRoleAttribute)) == "AXWindow" }) else { fail("the app has no window", code: 3) }
+    var size = CGSize(width: w, height: h)
+    guard let value = AXValueCreate(.cgSize, &size) else { fail("resize: bad size") }
+    let r = AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, value)
+    if r != .success { fail("resize failed: \(r.rawValue)", code: 4) }
+    usleep(300_000)
+    emit(describe(window))
+case "windowid":
+    guard args.count > 1, let pid = Int32(args[1]) else { fail("windowid PID") }
+    let list = (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]) ?? []
+    let ids = list.filter { ($0[kCGWindowOwnerPID as String] as? Int32) == pid && ($0[kCGWindowLayer as String] as? Int) == 0 }
+        .compactMap { $0[kCGWindowNumber as String] as? Int }
+    emit(["ids": ids])
+case "showmenu":
+    let app = appElement()
+    let el = target(app)
+    let r = AXUIElementPerformAction(el, "AXShowMenu" as CFString)
+    if r != .success { fail("AXShowMenu on \(args[2]) failed: \(r.rawValue)", code: 4) }
+    emit(["ok": true, "open": waitForContextMenu(app) != nil])
+case "menuitems":
+    let app = appElement()
+    guard let menu = waitForContextMenu(app, seconds: 1) else { emit(["open": false, "items": [Any]()]) }
+    emit(["open": true, "items": menuItems(menu).map { describe($0) }])
+case "pressmenu":
+    let app = appElement()
+    guard args.count > 2 else { fail("pressmenu PID TITLE") }
+    guard var menu = waitForContextMenu(app) else { fail("no context menu is open", code: 3) }
+    let titles = args[2].split(separator: ">").map { String($0).trimmingCharacters(in: .whitespaces) }
+    for (index, title) in titles.enumerated() {
+        guard let item = menuItems(menu).first(where: { text(attribute($0, kAXTitleAttribute)) == title }) else { fail("no context menu item \(title)", code: 3) }
+        if (attribute(item, kAXEnabledAttribute) as? Bool) == false { fail("context menu item \(title) is disabled", code: 3) }
+        let r = AXUIElementPerformAction(item, kAXPressAction as CFString)
+        if r != .success { fail("press context menu \(title) failed: \(r.rawValue)", code: 4) }
+        if index < titles.count - 1 {
+            usleep(300_000)
+            guard let sub = children(item).first(where: { text(attribute($0, kAXRoleAttribute)) == "AXMenu" }) else { fail("\(title) has no submenu", code: 3) }
+            menu = sub
+        }
+    }
+    emit(["ok": true])
+case "cancelmenu":
+    let app = appElement()
+    guard let menu = openContextMenu(app) else { emit(["ok": true, "was_open": false]) }
+    _ = AXUIElementPerformAction(menu, kAXCancelAction as CFString)
+    usleep(200_000)
+    emit(["ok": true, "was_open": true, "closed": openContextMenu(app) == nil])
+case "press-label":
+    let app = appElement()
+    guard args.count > 2 else { fail("press-label PID LABEL") }
+    var budget = 20000
+    func byLabel(_ element: AXUIElement) -> AXUIElement? {
+        budget -= 1
+        if budget < 0 { return nil }
+        for name in [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute] where text(attribute(element, name)) == args[2] {
+            var actions: CFArray?
+            AXUIElementCopyActionNames(element, &actions)
+            if ((actions as? [String]) ?? []).contains(kAXPressAction as String) { return element }
+        }
+        for child in children(element) { if let hit = byLabel(child) { return hit } }
+        return nil
+    }
+    var hit: AXUIElement?
+    for root in roots(app) { if let found = byLabel(root) { hit = found; break } }
+    guard let hit else { fail("no pressable element labelled \(args[2])", code: 3) }
+    let r = AXUIElementPerformAction(hit, kAXPressAction as CFString)
+    if r != .success { fail("AXPress on label \(args[2]) failed: \(r.rawValue)", code: 4) }
     emit(["ok": true])
 default:
     fail("unknown command \(command)")

@@ -1,0 +1,1 @@
+{"name": "bad-menu-items", "steps": [{"expect_menu": {"id": "ctx-btn", "items": ["Stop"]}}]}
