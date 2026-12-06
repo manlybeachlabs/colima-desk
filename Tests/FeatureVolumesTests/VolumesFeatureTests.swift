@@ -405,3 +405,51 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     #expect(s.state.visible.map(\.name) == ["scratch", "shop_db-data"])
     #expect(VolumeSort.allCases.map(\.title) == ["Name", "Size", "Created"])
 }
+
+/// Parity V2: Import from File… on the New Volume sheet asks for a .tar, makes the volume with its files (the bytes sent so far under the
+/// name), closes the sheet and selects the volume with a toast; a bad archive says so in the sheet in plain words and the sheet stays.
+@MainActor @Test func volumes_S27_importFromFile() async {
+    let file = URL(fileURLWithPath: "/tmp/notes-volume.tar")
+    var client = VolumesClient()
+    client.importArchive = { machine, name, url in
+        #expect(machine == "default" && name == "notes" && url == file)
+        return AsyncThrowingStream { c in
+            c.yield(UploadProgress(sentBytes: 5_000, totalBytes: 10_240))
+            c.yield(UploadProgress(sentBytes: 10_240, totalBytes: 10_240, made: ["notes"]))
+            c.finish()
+        }
+    }
+    var state = loaded([db])
+    state.create = NewVolumeFeature.State(machine: "default", existing: ["shop_db-data"], name: "notes")
+    let s = TestStore(initialState: state) { VolumesFeature() } withDependencies: {
+        $0.volumesClient = client
+        $0.importFileClient.choose = { title, extensions in #expect(title == "Import from File" && extensions == ["tar"]); return file }
+        $0.continuousClock = ImmediateClock()
+        $0.date = DateGenerator { epoch }
+    }
+    s.exhaustivity = .off(showSkippedAssertions: false)
+    await s.send(.create(.presented(.importTapped)))
+    await s.receive(\.create.presented.importFileChosen) { $0.create?.importFile = file; $0.create?.isCreating = true }
+    await s.receive(\.create.presented.importProgressed) { $0.create?.importProgress = UploadProgress(sentBytes: 5_000, totalBytes: 10_240) }
+    #expect(s.state.create?.importLine == "Importing notes-volume.tar… \(PlainSize.disk(5_000)) of \(PlainSize.disk(10_240))")
+    await s.receive(\.create.presented.importProgressed)
+    await s.receive(\.create.presented.delegate.imported) {
+        $0.create = nil
+        $0.volumes = [Volume(name: "notes", created: epoch, sizeBytes: 10_240), db]
+        $0.selection = "notes"
+        $0.toast = "Imported notes-volume.tar into notes"
+    }
+}
+
+@MainActor @Test func volumes_S28_importFailureStaysInTheSheet() async {
+    let s = TestStore(initialState: NewVolumeFeature.State(machine: "default")) { NewVolumeFeature() } withDependencies: {
+        $0.volumesClient.importArchive = { _, _, _ in
+            AsyncThrowingStream { $0.finish(throwing: DeskError(.invalidInput, "Docker could not unpack this file: unexpected EOF", recovery: "Choose a .tar archive")) }
+        }
+    }
+    let file = URL(fileURLWithPath: "/tmp/photo.png")
+    await s.send(.importFileChosen(file)) { $0.importFile = file; $0.isCreating = true }
+    await s.receive(\.createFailed) { $0.isCreating = false; $0.failure = "Docker could not unpack this file: unexpected EOF. Choose a .tar archive." }
+    #expect(s.state.importLine == nil && s.state.canCreate)
+    await s.send(.importFileChosen(nil))
+}

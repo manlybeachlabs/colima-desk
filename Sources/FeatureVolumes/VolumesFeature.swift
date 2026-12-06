@@ -369,6 +369,15 @@ public struct VolumesFeature: Sendable {
                 state.query = ""
                 return show("Created \(volume.name)", &state)
 
+            case let .create(.presented(.delegate(.imported(volume, file)))):
+                state.create = nil
+                state.volumes.remove(id: volume.id)
+                state.volumes.append(volume)
+                state.volumes.sort(by: State.byName)
+                state.selection = volume.id
+                state.query = ""
+                return show("Imported \(file) into \(volume.name)", &state)
+
             case .create(.presented(.delegate(.cancelled))):
                 state.create = nil
                 return .none

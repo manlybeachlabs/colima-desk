@@ -63,6 +63,7 @@ public enum NetworksSurfaces {
         SnapshotSurface(id: "networks.long-names") { page(longNames, selected: "a_remarkably_long_network_name_created_by_a_generator_for_the_integration_suite_2026_12_05") },
         SnapshotSurface(id: "networks.many-rows") { page(many) },
         SnapshotSurface(id: "networks.filtered") { page(many, filter: "project1") },
+        SnapshotSurface(id: "networks.sorted-driver") { page(busy) { $0.sort = .driver } },
         SnapshotSurface(id: "networks.filter-no-match") { page(busy, filter: "zzz") },
         SnapshotSurface(id: "networks.notice") { page(busy, selected: "shop_default") { $0.notice = DeskError(.inUse, "Network shop_default has containers attached", recovery: "Stop or disconnect them first") } },
         SnapshotSurface(id: "networks.delete-confirm") { page(withUnused, selected: "backup_net") { $0.confirmingDelete = $0.selection } },

@@ -275,6 +275,8 @@ public struct VolumesView: View {
 public struct NewVolumeSheet: View {
     @Bindable var store: StoreOf<NewVolumeFeature>
 
+    @Environment(\.palette) private var p
+
     public init(store: StoreOf<NewVolumeFeature>) { self.store = store }
 
     public var body: some View {
@@ -287,11 +289,21 @@ public struct NewVolumeSheet: View {
                     }
                     .accessibilityElement(children: .contain).accessibilityIdentifier("volumes-new-name")
                 }
+                if let line = store.importLine {
+                    VStack(alignment: .leading, spacing: CastleSpace.xs) {
+                        Meter(store.importProgress?.fraction ?? 0).accessibilityIdentifier("volumes-new-import-meter")
+                        Text(line).font(.castle(.caption)).foregroundStyle(p.text2).monospacedDigit().accessibilityIdentifier("volumes-new-import-progress")
+                    }
+                }
                 if let problem = store.problem {
                     ValidationMessage(problem).accessibilityIdentifier("volumes-new-problem")
                 }
             }
         }, footer: {
+            // OrbStack's foot: Import from File… beside Cancel and Create (a .tar archive's files go into the new volume).
+            Button("Import from File…") { store.send(.importTapped) }.buttonStyle(.castle(.secondary))
+                .disabled(!store.canCreate).help("Make the volume with the files of a .tar archive")
+                .accessibilityIdentifier("volumes-new-import")
             Spacer()
             Button("Cancel") { store.send(.cancelTapped) }.buttonStyle(.castle(.secondary)).keyboardShortcut(.cancelAction).accessibilityIdentifier("volumes-new-cancel")
             Button("Create") { store.send(.createTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction)

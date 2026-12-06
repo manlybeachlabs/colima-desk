@@ -199,12 +199,18 @@ public struct ImagesView: View {
                 if let arch = ImageArch.badge(row.image.architecture, native: store.nativeArch) {
                     // Not the machine's own architecture: it runs under emulation (OrbStack's amber "amd64").
                     Badge(arch, tone: .orange).help("Built for \(arch): runs under emulation on this machine")
-                        .accessibilityIdentifier("images-row-\(row.idSuffix)-arch")
                 }
                 Text(PlainSize.disk(row.image.sizeBytes)).font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1)
             }, action: { store.send(.rowTapped(row.id)) })
             .help(row.displayName)
             .accessibilityIdentifier("images-row-\(row.idSuffix)")
+            .overlay(alignment: .trailing) {
+                // The badge as its own element (the row combines its children): a flow finds it here.
+                if let arch = ImageArch.badge(row.image.architecture, native: store.nativeArch) {
+                    Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel(arch).accessibilityValue(arch)
+                        .accessibilityIdentifier("images-row-\(row.idSuffix)-arch")
+                }
+            }
             .contextMenu {
                 if let reference = row.reference {
                     Button("Run…") { store.send(.runTapped(reference)) }.accessibilityIdentifier("images-row-\(row.idSuffix)-run")

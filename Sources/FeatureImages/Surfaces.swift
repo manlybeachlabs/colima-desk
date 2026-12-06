@@ -70,6 +70,11 @@ public enum ImagesSurfaces {
         return AnyView(PaletteRoot { ImagesView(store: store).task {} }.environment(\.isStaticRender, isStatic))
     }
 
+    @MainActor static func importSheet(_ phase: ImportFeature.State.Phase) -> AnyView {
+        let store = Store(initialState: ImportFeature.State(machine: "default", file: URL(fileURLWithPath: "/Users/me/Downloads/redis-7.tar"), phase: phase)) { ImportFeature() }
+        return AnyView(PaletteRoot { ImportSheetView(store: store) })
+    }
+
     @MainActor static func sheet(_ state: PullFeature.State) -> AnyView {
         let store = Store(initialState: state) { PullFeature() }
         return AnyView(PaletteRoot { PullSheetView(store: store) })
@@ -105,6 +110,11 @@ public enum ImagesSurfaces {
             page({ var s = ImagesFeature.State(); s.$machine.withLock { $0 = "default" }; s.dockerWait = DockerWait(machine: "default", since: now); return s }(), isStatic: true)
         },
         surface("toast") { page(state(busy) { $0.toast = "Deleted redis:7" }) },
+        surface("import-sending", width: 520, height: 300) { importSheet(.sending(UploadProgress(sentBytes: 46 << 20, totalBytes: 117 << 20))) },
+        surface("import-done", width: 520, height: 300) { importSheet(.done(["redis:7"])) },
+        surface("import-failed", width: 520, height: 320) {
+            importSheet(.failed("Docker could not load this file: unexpected EOF. Choose an archive made by docker save."))
+        },
         surface("pull-form", width: 640, height: 520) { sheet(PullFeature.State(machine: "default")) },
         surface("pull-results", width: 640, height: 620) {
             sheet({
