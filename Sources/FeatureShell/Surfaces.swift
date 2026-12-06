@@ -48,6 +48,10 @@ public enum ShellSurfaces {
         surface("settings", .busy20) { state in
             state.selection = .settings
         },
+        // D-041 (T15): the About row selected, just above Settings at the foot.
+        surface("about", .busy20) { state in
+            state.selection = .about
+        },
         surface("stopped-machine", .allStopped, machines: [Machine(name: "default", status: .stopped), Machine(name: "work", status: .stopped)]) { state in
             state.selection = .volumes
         },
