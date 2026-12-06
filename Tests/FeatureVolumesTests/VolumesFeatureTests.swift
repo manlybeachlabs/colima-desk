@@ -353,3 +353,37 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     #expect(calls.value == 1)
     #expect(VolumesCommands.commands.contains { $0.id == VolumesCommands.refresh && $0.menu == .view && $0.key == "r" })
 }
+
+/// T12 (EV-01): between Colima saying running and Docker answering, the page keeps the starting state and asks again every second; the
+/// first list ends the wait (never blank).
+@MainActor @Test func volumes_S25_dockerGapKeepsTheStartingState() async {
+    let clock = TestClock()
+    let answers = LockIsolated(0)
+    var state = VolumesFeature.State(machine: "default")
+    state.$selectedMachine.withLock { $0 = "default" }
+    var op = DeskOperation(kind: .start, machine: "default", state: .running, started: epoch)
+    op.steps = [OperationStep(step: .docker, status: .running, started: epoch)]
+    state.$engine.withLock { $0 = .starting(machine: "default", progress: OperationProgress(op, now: epoch + 8)) }
+    var client = VolumesClient()
+    client.list = { _ in
+        answers.withValue { $0 += 1 }
+        if answers.value < 2 { throw DeskError(.dockerUnreachable, "Cannot reach Docker") }
+        return [db]
+    }
+    let s = TestStore(initialState: state) { VolumesFeature() } withDependencies: {
+        $0.volumesClient = client
+        $0.continuousClock = clock
+        $0.date = DateGenerator { epoch + 8 }
+    }
+    await s.send(.engineChanged) { $0.startSeen = DockerWait(machine: "default", since: epoch) }
+    s.state.$engine.withLock { $0 = .running(machine: "default") }
+    await s.send(.engineChanged) {
+        $0.startSeen = nil
+        $0.dockerWait = DockerWait(machine: "default", since: epoch)
+        $0.status = .loading
+    }
+    await s.receive(\.loadFailed) { $0.status = .idle; $0.dockerWait?.firstRefusal = epoch + 8 }
+    await clock.advance(by: .seconds(1))
+    await s.receive(\.dockerWaitRetryDue)
+    await s.receive(\.loaded) { $0.dockerWait = nil; $0.volumes = [db]; $0.status = .loaded }
+}

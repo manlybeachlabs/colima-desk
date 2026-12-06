@@ -272,6 +272,7 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
         state.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
         let store = TestStore(initialState: state) { NetworksFeature() } withDependencies: {
             $0.machinesClient.start = { name in started.withValue { $0.append(name) } }
+            $0.date = DateGenerator { date + 12 }
         }
         await store.send(.engineOff(.start))
         await store.finish()
@@ -280,8 +281,50 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
         var op = DeskOperation(kind: .start, machine: "default", state: .running, started: date)
         op.steps = [OperationStep(step: .docker, status: .running, started: date)]
         store.state.$engine.withLock { $0 = .starting(machine: "default", progress: OperationProgress(op, now: date + 12)) }
-        await store.send(.engineChanged)
+        await store.send(.engineChanged) { $0.startSeen = DockerWait(machine: "default", since: date) }
         #expect(store.state.engine.offKind == .starting(machine: "default", step: "Starting Docker…", elapsed: "0:12"))
+    }
+
+    /// T12 (EV-01): between Colima saying running and Docker answering, the page keeps the starting state ("Starting Docker…" with the time
+    /// since the start began) and asks again every second; never blank. The first list ends the wait.
+    @Test func networks_S27_dockerGapKeepsTheStartingState() async {
+        let clock = TestClock()
+        let answers = LockIsolated(0)
+        var state = NetworksFeature.State()
+        state.$machine.withLock { $0 = "default" }
+        var op = DeskOperation(kind: .start, machine: "default", state: .running, started: date)
+        op.steps = [OperationStep(step: .docker, status: .running, started: date)]
+        state.$engine.withLock { $0 = .starting(machine: "default", progress: OperationProgress(op, now: date + 8)) }
+        let unreachable = DeskError(.dockerUnreachable, "Cannot reach Docker")
+        let store = TestStore(initialState: state) { NetworksFeature() } withDependencies: {
+            $0.continuousClock = clock
+            $0.date = DateGenerator { date + 8 }
+            $0.networksClient.list = { _ in
+                answers.withValue { $0 += 1 }
+                if answers.value < 3 { throw unreachable }
+                return all
+            }
+        }
+        await store.send(.engineChanged) { $0.startSeen = DockerWait(machine: "default", since: date) }
+        store.state.$engine.withLock { $0 = .running(machine: "default") }
+        await store.send(.engineChanged) {
+            $0.startSeen = nil
+            $0.dockerWait = DockerWait(machine: "default", since: date)
+            $0.phase = .loading
+        }
+        #expect(store.state.dockerWait?.kind(now: date + 9) == .starting(machine: "default", step: "Starting Docker…", elapsed: "0:09"))
+        await store.receive(\.listResponse) { $0.phase = .idle; $0.dockerWait?.firstRefusal = date + 8 }
+        await clock.advance(by: .seconds(1))
+        await store.receive(\.dockerWaitRetryDue) { $0.phase = .loading }
+        await store.receive(\.listResponse) { $0.phase = .idle }
+        await clock.advance(by: .seconds(1))
+        await store.receive(\.dockerWaitRetryDue) { $0.phase = .loading }
+        await store.receive(\.listResponse) { $0.dockerWait = nil; $0.networks = all; $0.loadedMachine = "default"; $0.phase = .loaded }
+        // Docker refusing longer than the patience is an error, not an endless wait.
+        var wait = DockerWait(machine: "default", since: date, firstRefusal: date)
+        #expect(wait.refused(at: date + 59) != nil)
+        wait.firstRefusal = date
+        #expect(wait.refused(at: date + 61) == nil)
     }
 
     /// A background reload (events, appear) never shows Loading, also over an error (r4: `eventsReloadDue` set .loading).

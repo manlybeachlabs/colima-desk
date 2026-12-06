@@ -452,5 +452,40 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         #expect(asked.value == ["default", "work"])   // the quiet refresh on appear, then the new machine
         await page.skipInFlightEffects()
     }
-}
 
+    /// T12 (EV-01): between Colima saying running and Docker answering, the page keeps the starting state and asks again every second; the
+    /// first list ends the wait (never blank).
+    @Test func images_T12_dockerGapKeepsTheStartingState() async {
+        let clock = TestClock()
+        let answers = LockIsolated(0)
+        var state = ImagesFeature.State()
+        state.$machine.withLock { $0 = "default" }
+        var op = DeskOperation(kind: .start, machine: "default", state: .running, started: t0)
+        op.steps = [OperationStep(step: .docker, status: .running, started: t0)]
+        state.$engine.withLock { $0 = .starting(machine: "default", progress: OperationProgress(op, now: t0 + 8)) }
+        let store = TestStore(initialState: state) { ImagesFeature() } withDependencies: {
+            $0.continuousClock = clock
+            $0.date = DateGenerator { t0 + 8 }
+            $0.imagesClient.list = { _ in
+                answers.withValue { $0 += 1 }
+                if answers.value < 2 { throw DeskError(.dockerUnreachable, "Cannot reach Docker") }
+                return sample
+            }
+            $0.containersClient.list = { _ in [] }
+        }
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await store.send(.engineChanged) { $0.startSeen = DockerWait(machine: "default", since: t0) }
+        store.state.$engine.withLock { $0 = .running(machine: "default") }
+        await store.send(.engineChanged) {
+            $0.startSeen = nil
+            $0.dockerWait = DockerWait(machine: "default", since: t0)
+            $0.phase = .loading
+        }
+        await store.receive(\.loaded) { $0.phase = .idle; $0.dockerWait?.firstRefusal = t0 + 8 }
+        #expect(store.state.dockerWait != nil && !store.state.hasAnswer)
+        await clock.advance(by: .seconds(1))
+        await store.receive(\.dockerWaitRetryDue)
+        await store.receive(\.loaded) { $0.dockerWait = nil; $0.phase = .loaded }
+        #expect(store.state.images == sample)
+    }
+}

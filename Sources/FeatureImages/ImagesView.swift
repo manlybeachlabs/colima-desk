@@ -21,6 +21,12 @@ public struct ImagesView: View {
                     PageTitleRow("Images")
                     EngineOffPage(engine: store.engine, noun: "images", idPrefix: "images") { store.send(.engineOff($0)) }
                 }
+            } else if let wait = store.dockerWait, !store.hasAnswer {
+                // T12: Colima runs and Docker does not answer yet: the starting state stays (never blank, never Loading).
+                VStack(alignment: .leading, spacing: 0) {
+                    PageTitleRow("Images")
+                    DockerWaitPage(wait: wait, noun: "images", idPrefix: "images")
+                }
             } else if listing {
                 listAndDetail
             } else {
@@ -94,7 +100,8 @@ public struct ImagesView: View {
     @ViewBuilder private var content: some View {
         switch store.phase {
         case .idle:
-            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityHidden(true)
+            // Nothing to say yet; the mark lets a flow guard against this blank (`expect_never images-blank`, T12).
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityElement().accessibilityIdentifier("images-blank")
         case .loading:
             DelayedLoading(noun: "images", id: "images-loading")
         case let .failed(error):

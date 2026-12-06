@@ -75,6 +75,10 @@ public struct NetworksView: View {
             // The one engine-off state (T12), whatever the list did last; nothing while the shell does not know yet and the page has no answer.
             PageTitleRow("Networks")
             EngineOffPage(engine: store.engine, noun: "networks", idPrefix: "networks") { store.send(.engineOff($0)) }
+        } else if let wait = store.dockerWait, !store.hasAnswer {
+            // T12: Colima runs and Docker does not answer yet: the starting state stays (never blank, never Loading).
+            PageTitleRow("Networks")
+            DockerWaitPage(wait: wait, noun: "networks", idPrefix: "networks")
         } else {
             phaseContent
         }
@@ -84,7 +88,8 @@ public struct NetworksView: View {
         switch store.phase {
         case .idle:
             PageTitleRow("Networks")
-            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityHidden(true)
+            // Nothing to say yet; the mark lets a flow guard against this blank (`expect_never networks-blank`, T12).
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityElement().accessibilityIdentifier("networks-blank")
         case .loading:
             PageTitleRow("Networks")
             DelayedLoading(noun: "networks", id: "networks-loading")

@@ -48,6 +48,10 @@ public struct ImagesFeature: Sendable {
         @Shared(.engineState) public var engine: EngineState
         /// The first `dockerUnreachable` of a run of them while the engine still reads as running (the grace of `ResourcePhase.quietAfterStop`).
         public var unreachableSince: Date?
+        /// T12: the page waits for Docker after a start (the starting state shows until the first answer).
+        var dockerWait: DockerWait?
+        /// The start the page saw (a start that ends running begins `dockerWait`).
+        var startSeen: DockerWait?
         public var phase: Phase = .idle
         /// The page has an answer of its own (a list or an error), shown even while the shell's engine state is unknown.
         public var hasAnswer: Bool { if case .failed = phase { true } else { phase == .loaded } }
@@ -126,6 +130,8 @@ public struct ImagesFeature: Sendable {
         case refreshTapped
         /// The shell's engine state changed (the view follows `engine`): a machine that starts under the page loads its list quietly.
         case engineChanged
+        /// T12: ask Docker again while the page waits for it after a start.
+        case dockerWaitRetryDue
         /// A button of the engine-off state.
         case engineOff(EngineOffTap)
         /// Try Again's machines read while the shell could not read them (`EngineUnavailable`): its error, or nil.
@@ -166,7 +172,7 @@ public struct ImagesFeature: Sendable {
         case menuCommand(String)
     }
 
-    enum CancelID { case machine, toast, events, eventsReload, load }
+    enum CancelID { case machine, toast, events, eventsReload, load, dockerWait }
 
     /// Docker's answers that mean the machine is not running: quiet, never an error screen while the machine stops.
     static let quietCodes: Set<DeskError.Code> = [.dockerUnreachable, .machineNotRunning, .machineNotFound]
@@ -186,6 +192,7 @@ public struct ImagesFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
+                _ = DockerWait.follow(state.engine, seen: &state.startSeen, now: now)
                 // Coming back to the page keeps the list on screen and refreshes it quietly (the machine may have stopped, or started, meanwhile);
                 // a page that showed no machine or an error tries again. An error of the same machine stays on screen while it tries (no loading flash).
                 let quiet = state.phase == .loaded || { if case .failed = state.phase { return true }; return false }()
@@ -199,6 +206,11 @@ public struct ImagesFeature: Sendable {
                 return .merge(load, watch)
 
             case .engineChanged:
+                if let wait = DockerWait.follow(state.engine, seen: &state.startSeen, now: now) {
+                    state.dockerWait = wait
+                } else if let wait = state.dockerWait, !wait.holds(state.engine) {
+                    state.dockerWait = nil
+                }
                 if state.machine == nil, EngineUnavailable.error(state.engine) != nil { return Self.load(&state) }
                 guard state.engine.isRunning || EngineUnavailable.error(state.engine) != nil else {
                     if state.phase == .loading { state.phase = .idle }
@@ -206,6 +218,10 @@ public struct ImagesFeature: Sendable {
                 }
                 if let machine = state.machine, state.loadedMachine == machine, state.phase != .idle, state.phase != .loading { return Self.fetch(machine) }
                 return Self.load(&state)
+
+            case .dockerWaitRetryDue:
+                guard let wait = state.dockerWait, wait.holds(state.engine), state.machine == wait.machine else { return .none }
+                return Self.fetch(wait.machine)
 
             case let .engineOff(tap):
                 return EngineOffEffect.run(tap, engine: state.engine, page: .images)
@@ -221,6 +237,7 @@ public struct ImagesFeature: Sendable {
 
             case let .machineChanged(name):
                 guard name != state.loadedMachine else { return .none }
+                state.dockerWait = nil
                 state.selection = nil
                 state.users = []
                 state.dialog = nil
@@ -241,6 +258,7 @@ public struct ImagesFeature: Sendable {
                 switch result {
                 case let .success(list):
                     state.unreachableSince = nil
+                    state.dockerWait = nil
                     state.images = list
                     state.phase = .loaded
                     if let s = state.selection, !state.rows.contains(where: { $0.id == s }) { state.selection = nil }
@@ -251,11 +269,25 @@ public struct ImagesFeature: Sendable {
                         // The machine stopped (or is stopping): not an error. The engine-off state speaks once the shell sees the stop; within
                         // `ResourcePhase.quietAfterStop` of the first refusal what is shown stays (no error screen in between, T12).
                         if state.phase == .loading { state.phase = .idle }
-                        guard !state.engine.isKnownOff else { return .none }
-                        let since = state.unreachableSince ?? now
-                        state.unreachableSince = since
-                        guard now.timeIntervalSince(since) >= ResourcePhase<[ContainerImage]>.quietAfterStop else { return .none }
+                        guard !state.engine.isKnownOff else { state.dockerWait = nil; return .none }
+                        if state.engine.isRunning, state.dockerWait != nil || (state.images.isEmpty && state.phase != .loaded) {
+                            // T12: Colima says running and Docker does not answer yet (no list on screen): the starting state stays and the
+                            // page asks again, up to `DockerWait.patience`.
+                            if let wait = (state.dockerWait ?? DockerWait(machine: machine, since: now)).refused(at: now) {
+                                state.dockerWait = wait
+                                return .run { [clock] send in
+                                    try await clock.sleep(for: DockerWait.retryEvery)
+                                    await send(.dockerWaitRetryDue)
+                                }
+                                .cancellable(id: CancelID.dockerWait, cancelInFlight: true)
+                            }
+                        } else {
+                            let since = state.unreachableSince ?? now
+                            state.unreachableSince = since
+                            guard now.timeIntervalSince(since) >= ResourcePhase<[ContainerImage]>.quietAfterStop else { return .none }
+                        }
                     }
+                    state.dockerWait = nil
                     state.unreachableSince = nil
                     state.images = []
                     state.phase = .failed(wrapped)

@@ -19,6 +19,10 @@ public struct NetworksFeature: Sendable {
         @Shared(.engineState) public var engine: EngineState
         /// The first `dockerUnreachable` of a run of them while the engine still reads as running (the grace of `ResourcePhase.quietAfterStop`).
         public var unreachableSince: Date?
+        /// T12: the page waits for Docker after a start (the starting state shows until the first answer).
+        var dockerWait: DockerWait?
+        /// The start the page saw (a start that ends running begins `dockerWait`).
+        var startSeen: DockerWait?
         public var phase: Phase = .idle
         public var networks: [Network] = []
         /// The machine `networks` was loaded for.
@@ -64,6 +68,8 @@ public struct NetworksFeature: Sendable {
         case refreshTapped
         /// The shell's engine state changed (the view follows `engine`): a machine that starts under the page loads its list quietly.
         case engineChanged
+        /// T12: ask Docker again while the page waits for it after a start.
+        case dockerWaitRetryDue
         /// A button of the engine-off state.
         case engineOff(EngineOffTap)
         /// Try Again's machines read while the shell could not read them (`EngineUnavailable`): its error, or nil.
@@ -102,7 +108,7 @@ public struct NetworksFeature: Sendable {
         case deleteSelectedTapped
     }
 
-    private enum CancelID { case toast, load, events, eventsReload }
+    private enum CancelID { case toast, load, events, eventsReload, dockerWait }
 
     /// Quiet time after the last event before the list reloads.
     static let eventsCoalesce = Duration.milliseconds(400)
@@ -122,14 +128,23 @@ public struct NetworksFeature: Sendable {
             case .onAppear:
                 // Coming back keeps the list (or the error of the same machine) on screen and refreshes it quietly (the machine may have stopped,
                 // or started, meanwhile).
+                _ = DockerWait.follow(state.engine, seen: &state.startSeen, now: now)
                 return load(&state, quiet: true)
             case .engineChanged:
+                if let wait = DockerWait.follow(state.engine, seen: &state.startSeen, now: now) {
+                    state.dockerWait = wait
+                } else if let wait = state.dockerWait, !wait.holds(state.engine) {
+                    state.dockerWait = nil
+                }
                 if state.machine == nil, EngineUnavailable.error(state.engine) != nil { return load(&state) }
                 guard state.engine.isRunning || EngineUnavailable.error(state.engine) != nil else {
                     // Off: the engine-off state speaks; what was listed stays underneath for a quiet comeback.
                     if state.phase == .loading { state.phase = .idle }
                     return .cancel(id: CancelID.load)
                 }
+                return load(&state, quiet: true)
+            case .dockerWaitRetryDue:
+                guard let wait = state.dockerWait, wait.holds(state.engine), state.machine == wait.machine else { return .none }
                 return load(&state, quiet: true)
             case let .engineOff(tap):
                 return EngineOffEffect.run(tap, engine: state.engine, page: .networks)
@@ -140,6 +155,7 @@ public struct NetworksFeature: Sendable {
                 return .none
             case .machineChanged:
                 guard state.loadedMachine != state.machine else { return .none }
+                state.dockerWait = nil
                 state.selection = nil
                 state.filter = ""
                 state.notice = nil
@@ -152,6 +168,7 @@ public struct NetworksFeature: Sendable {
                 switch result {
                 case let .success(networks):
                     state.unreachableSince = nil
+                    state.dockerWait = nil
                     state.networks = networks
                     state.loadedMachine = machine
                     state.phase = .loaded
@@ -160,7 +177,25 @@ public struct NetworksFeature: Sendable {
                     // The machine stopped (or is stopping): not an error. The engine-off state speaks once the shell sees the stop; within
                     // `ResourcePhase.quietAfterStop` of the first refusal what is shown stays (no error screen in between, T12).
                     if state.phase == .loading { state.phase = .idle }
-                    guard !state.engine.isKnownOff else { return .none }
+                    guard !state.engine.isKnownOff else { state.dockerWait = nil; return .none }
+                    if state.engine.isRunning, state.dockerWait != nil || (state.networks.isEmpty && state.phase != .loaded) {
+                        // T12: Colima says running and Docker does not answer yet (no list on screen): the starting state stays and the page
+                        // asks again, up to `DockerWait.patience`.
+                        if let wait = (state.dockerWait ?? DockerWait(machine: machine, since: now)).refused(at: now) {
+                            state.dockerWait = wait
+                            return .run { [clock] send in
+                                try await clock.sleep(for: DockerWait.retryEvery)
+                                await send(.dockerWaitRetryDue)
+                            }
+                            .cancellable(id: CancelID.dockerWait, cancelInFlight: true)
+                        }
+                        state.dockerWait = nil
+                        state.unreachableSince = nil
+                        state.networks = []
+                        state.loadedMachine = machine
+                        state.phase = .failed(error)
+                        return .none
+                    }
                     let since = state.unreachableSince ?? now
                     state.unreachableSince = since
                     if now.timeIntervalSince(since) >= ResourcePhase<[Network]>.quietAfterStop {
@@ -170,6 +205,7 @@ public struct NetworksFeature: Sendable {
                     }
                     return .none
                 case let .failure(error):
+                    state.dockerWait = nil
                     state.networks = []
                     state.loadedMachine = machine
                     state.phase = .failed(error)

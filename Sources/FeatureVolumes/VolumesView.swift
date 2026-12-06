@@ -23,6 +23,12 @@ public struct VolumesView: View {
                     PageTitleRow("Volumes")
                     EngineOffPage(engine: store.engine, noun: "volumes", idPrefix: "volumes") { store.send(.engineOff($0)) }
                 }
+            } else if let wait = store.dockerWait, !store.hasAnswer {
+                // T12: Colima runs and Docker does not answer yet: the starting state stays (never blank, never Loading).
+                VStack(alignment: .leading, spacing: 0) {
+                    PageTitleRow("Volumes")
+                    DockerWaitPage(wait: wait, noun: "volumes", idPrefix: "volumes")
+                }
             } else if listing {
                 listAndDetail
             } else {
@@ -93,7 +99,8 @@ public struct VolumesView: View {
     @ViewBuilder private var content: some View {
         switch store.status {
         case .idle:
-            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityHidden(true)
+            // Nothing to say yet; the mark lets a flow guard against this blank (`expect_never volumes-blank`, T12).
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityElement().accessibilityIdentifier("volumes-blank")
         case .loading:
             DelayedLoading(noun: "volumes", id: "volumes-loading")
         case let .failed(error):

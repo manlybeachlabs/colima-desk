@@ -26,6 +26,10 @@ public struct VolumesFeature: Sendable {
         @Shared(.engineState) public var engine: EngineState
         /// The first `dockerUnreachable` of a run of them while the engine still reads as running (the grace of `ResourcePhase.quietAfterStop`).
         public var unreachableSince: Date?
+        /// T12: the page waits for Docker after a start (the starting state shows until the first answer).
+        var dockerWait: DockerWait?
+        /// The start the page saw (a start that ends running begins `dockerWait`).
+        var startSeen: DockerWait?
         /// The machine whose volumes are shown.
         public var machine: String?
         public var status: Status
@@ -84,6 +88,8 @@ public struct VolumesFeature: Sendable {
         case retryTapped
         /// The shell's engine state changed (the view follows `engine`): a machine that starts under the page loads its list quietly.
         case engineChanged
+        /// T12: ask Docker again while the page waits for it after a start.
+        case dockerWaitRetryDue
         /// A button of the engine-off state.
         case engineOff(EngineOffTap)
         /// Try Again's machines read while the shell could not read them (`EngineUnavailable`): its error, or nil.
@@ -118,7 +124,7 @@ public struct VolumesFeature: Sendable {
         case toastCleared
     }
 
-    enum CancelID { case load, toast, observe, events, eventsReload }
+    enum CancelID { case load, toast, observe, events, eventsReload, dockerWait }
 
     /// Docker's answers that mean the machine is not running: quiet, never an error screen while the machine stops.
     static let quietCodes: Set<DeskError.Code> = [.dockerUnreachable, .machineNotRunning, .machineNotFound]
@@ -156,6 +162,7 @@ public struct VolumesFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
+                _ = DockerWait.follow(state.engine, seen: &state.startSeen, now: now)
                 // Coming back to the page keeps the list on screen and refreshes it quietly.
                 let watch: Effect<Action> = .publisher { state.$selectedMachine.publisher.dropFirst().removeDuplicates().map(Action.machineChanged) }
                     .cancellable(id: CancelID.observe, cancelInFlight: true)
@@ -177,6 +184,11 @@ public struct VolumesFeature: Sendable {
                 return .merge(load(name), watch)
 
             case .engineChanged:
+                if let wait = DockerWait.follow(state.engine, seen: &state.startSeen, now: now) {
+                    state.dockerWait = wait
+                } else if let wait = state.dockerWait, !wait.holds(state.engine) {
+                    state.dockerWait = nil
+                }
                 if state.selectedMachine == nil, let error = EngineUnavailable.error(state.engine) {
                     state.status = .failed(error)
                     return .none
@@ -192,6 +204,10 @@ public struct VolumesFeature: Sendable {
                 }
                 return load(name)
 
+            case .dockerWaitRetryDue:
+                guard let wait = state.dockerWait, wait.holds(state.engine), state.machine == wait.machine else { return .none }
+                return load(wait.machine)
+
             case let .engineOff(tap):
                 return EngineOffEffect.run(tap, engine: state.engine, page: .volumes)
 
@@ -204,6 +220,7 @@ public struct VolumesFeature: Sendable {
             case let .machineChanged(name):
                 guard name != state.machine else { return .none }
                 state.machine = name
+                state.dockerWait = nil
                 state.selection = nil
                 state.create = nil
                 state.dialog = nil
@@ -221,6 +238,7 @@ public struct VolumesFeature: Sendable {
 
             case let .loaded(list):
                 state.unreachableSince = nil
+                state.dockerWait = nil
                 state.volumes = IdentifiedArray(uniqueElements: list.sorted(by: State.byName))
                 state.status = .loaded
                 if let id = state.selection, state.volumes[id: id] == nil { state.selection = nil }
@@ -231,11 +249,25 @@ public struct VolumesFeature: Sendable {
                     // The machine stopped (or is stopping): not an error. The engine-off state speaks once the shell sees the stop; within
                     // `ResourcePhase.quietAfterStop` of the first refusal what is shown stays (no error screen in between, T12).
                     if state.status == .loading { state.status = .idle }
-                    guard !state.engine.isKnownOff else { return .none }
-                    let since = state.unreachableSince ?? now
-                    state.unreachableSince = since
-                    guard now.timeIntervalSince(since) >= ResourcePhase<[Volume]>.quietAfterStop else { return .none }
+                    guard !state.engine.isKnownOff else { state.dockerWait = nil; return .none }
+                    if let machine = state.machine, state.engine.isRunning, state.dockerWait != nil || (state.volumes.isEmpty && state.status != .loaded) {
+                        // T12: Colima says running and Docker does not answer yet (no list on screen): the starting state stays and the page
+                        // asks again, up to `DockerWait.patience`.
+                        if let wait = (state.dockerWait ?? DockerWait(machine: machine, since: now)).refused(at: now) {
+                            state.dockerWait = wait
+                            return .run { [clock] send in
+                                try await clock.sleep(for: DockerWait.retryEvery)
+                                await send(.dockerWaitRetryDue)
+                            }
+                            .cancellable(id: CancelID.dockerWait, cancelInFlight: true)
+                        }
+                    } else {
+                        let since = state.unreachableSince ?? now
+                        state.unreachableSince = since
+                        guard now.timeIntervalSince(since) >= ResourcePhase<[Volume]>.quietAfterStop else { return .none }
+                    }
                 }
+                state.dockerWait = nil
                 state.unreachableSince = nil
                 state.status = .failed(error)
                 return .none
