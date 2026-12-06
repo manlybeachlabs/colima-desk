@@ -12,6 +12,7 @@ let argumentParser: Target.Dependency = .product(name: "ArgumentParser", package
 let featureNames = [
     "FeatureShell", "FeatureContainers", "FeatureMachines", "FeatureImages", "FeatureVolumes", "FeatureNetworks",
     "FeatureKubernetes", "FeatureMonitor", "FeatureCommands", "FeatureSettings", "FeatureFirstRun", "FeatureMenuBar", "FeatureAbout",
+    "FeatureMigrate",
 ]
 let features: [Target.Dependency] = featureNames.map { .target(name: $0) }
 
