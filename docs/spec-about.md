@@ -8,7 +8,7 @@ The About page of the main window, like Calendar Desk's: the app, Colima in plai
 Feature: About
 
   Scenario: about-S01 Where it opens
-    When the person presses the sidebar's About row (just above Settings, shell-S49) or the app menu's About Colima Desk
+    When the person presses the sidebar's About row (just above Settings, shell-S50) or the app menu's About Colima Desk
     Then the main window shows the About page (title "About", no toolbar actions); the app menu item brings the window to the front
     And it is not the standard About panel; Command comma still opens Settings
 

@@ -57,7 +57,7 @@ struct ShellFeatureTests {
         #expect(SidebarGroup.linux.items == [.machines])
         #expect(SidebarGroup.general.items == [.monitor, .commands])
         #expect(SidebarItem.settings.group == nil)
-        // About sits at the foot just above Settings (D-041, CASE-SHELL-53).
+        // About sits at the foot just above Settings (D-041, CASE-SHELL-54).
         #expect(SidebarItem.about.group == nil && SidebarItem.allCases.suffix(2) == [.about, .settings])
         #expect(SidebarItem.about.title == "About" && SidebarItem.about.symbol == "info.circle" && SidebarItem.about.page == .about)
         #expect(SidebarItem.allCases.allSatisfy { !$0.symbol.isEmpty && !$0.title.isEmpty })

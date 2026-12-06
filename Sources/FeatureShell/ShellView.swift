@@ -123,7 +123,7 @@ extension SidebarItem {
     public var ownsToolbar: Bool {
         switch self {
         case .containers, .images, .volumes, .networks, .machines, .pods, .services, .monitor, .commands: true
-        case .settings: false
+        case .about, .settings: false
         }
     }
 

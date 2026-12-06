@@ -25,6 +25,7 @@ public enum AboutWords {
     ]
     public static let installedHeading = "Installed"
     public static let notInstalled = "Not installed"
+    public static let installed = "Installed"
     public static let independent = "Colima Desk is an independent app, not made by the Colima project."
 
     public static let brandHeading = "Made by \(Brand.name)"

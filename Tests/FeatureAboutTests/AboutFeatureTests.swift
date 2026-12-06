@@ -17,14 +17,14 @@ private func makeStore(_ state: AboutFeature.State = AboutFeature.State(), _ con
 
 @MainActor
 struct AboutFeatureTests {
-    /// about-S02: the versions load once: the app's, macOS's, Colima's and Krunkit's (from the engine capability).
+    /// about-S02: the versions load once: the app's, macOS's, Colima's, the docker command's (tool report) and Krunkit's (engine capability).
     @Test func CASE_ABOUT_02_versionsLoaded() async {
         let store = makeStore {
             $0.machinesClient.version = { "0.10.3" }
             $0.engineClient = .constant(.eligible)
         }
         await store.send(.onAppear) { $0.load = .loading }
-        let tools: [AboutFeature.InstalledTool] = [.init(.colima, version: "0.10.3"), .init(.krunkit, version: "1.3.2")]
+        let tools: [AboutFeature.InstalledTool] = [.init(.colima, version: "0.10.3"), .init(.docker, version: "28.5.1"), .init(.krunkit, version: "1.3.2")]
         await store.receive(.versionsLoaded(app: "0.2.0 (12)", macOS: "26.1.0", tools: tools)) {
             $0.load = .loaded
             $0.appVersion = "0.2.0 (12)"
@@ -33,7 +33,7 @@ struct AboutFeatureTests {
             $0.tools = tools
         }
         #expect(store.state.versionLine == "Version 0.2.0 (12) · Free and open source (MIT)")
-        #expect(store.state.tools.map(\.versionText) == ["0.10.3", "1.3.2"])
+        #expect(store.state.tools.map(\.versionText) == ["0.10.3", "28.5.1", "1.3.2"])
         // Shown again: nothing is read twice.
         await store.send(.onAppear)
     }
@@ -42,17 +42,18 @@ struct AboutFeatureTests {
     @Test func CASE_ABOUT_03_missingTool() async {
         let store = makeStore {
             $0.machinesClient.version = { throw DeskError.colimaNotInstalled }
-            $0.engineClient = .constant(EngineCapability(missing: .colima))
+            $0.engineClient = EngineClient(capability: { _ in EngineCapability(missing: .colima) }, installKrunkit: { AsyncThrowingStream { $0.finish() } },
+                                           tools: { ToolReport(found: [:], krunkitEligible: true) })
         }
         await store.send(.onAppear) { $0.load = .loading }
-        let tools: [AboutFeature.InstalledTool] = [.init(.colima, version: nil), .init(.krunkit, version: nil)]
+        let tools: [AboutFeature.InstalledTool] = [.init(.colima, version: nil), .init(.docker, version: nil), .init(.krunkit, version: nil)]
         await store.receive(.versionsLoaded(app: "0.2.0 (12)", macOS: "26.1.0", tools: tools)) {
             $0.load = .loaded
             $0.appVersion = "0.2.0 (12)"
             $0.macOSVersion = "26.1.0"
             $0.tools = tools
         }
-        #expect(store.state.tools.map(\.versionText) == ["Not installed", "Not installed"])
+        #expect(store.state.tools.map(\.versionText) == ["Not installed", "Not installed", "Not installed"])
 
         let unchecked = makeStore {
             $0.machinesClient.version = { "0.10.3" }

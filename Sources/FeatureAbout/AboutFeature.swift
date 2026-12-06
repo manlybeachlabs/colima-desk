@@ -123,9 +123,13 @@ public struct AboutFeature: Sendable {
                     let colima = try? await machinesClient.version()
                     let capability = await engineClient.capability(false)
                     var tools = [InstalledTool(.colima, version: colima)]
-                    // Krunkit: the engine capability's reading (D-039); not listed while it was not checked (tests, previews).
-                    // TODO(r2-onboard ToolCheck): Lima and the docker command once the tool report is on the base.
-                    if capability.missing != .notChecked { tools.append(InstalledTool(.krunkit, version: capability.krunkitVersion)) }
+                    // The docker command from the tool report (D-040) and Krunkit from the engine capability (D-039); neither is listed
+                    // while the engine was not checked (tests, previews). A tool found without a readable version says "Installed".
+                    if capability.missing != .notChecked {
+                        let report = await engineClient.tools()
+                        tools.append(InstalledTool(.docker, version: report.found[.docker].map { $0.version ?? AboutWords.installed }))
+                        tools.append(InstalledTool(.krunkit, version: capability.krunkitVersion))
+                    }
                     await send(.versionsLoaded(app: diagnostics.appVersion(), macOS: diagnostics.macOSVersion(), tools: tools))
                 }
 
