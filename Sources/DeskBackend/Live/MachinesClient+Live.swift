@@ -101,6 +101,10 @@ extension MachinesClient {
             logs: { name in
                 // Read only, the folders the app's environment gives Colima (a private home on runs).
                 ColimaLogFiles.read(profile: canonical(name))
+            },
+            process: { name in
+                // Read only: the host agent's pid file in the folders the app's environment gives Colima, then its CPU time and memory.
+                try LimaHostAgent.sample(profile: canonical(name))
             }
         )
     }

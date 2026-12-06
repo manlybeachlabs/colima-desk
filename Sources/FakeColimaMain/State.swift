@@ -65,6 +65,18 @@ enum Paths {
     static func profileDir(_ p: String) -> String { home() + "/" + p }
     static func socket(_ p: String) -> String { profileDir(p) + "/docker.sock" }
     static func pidFile(_ p: String) -> String { profileDir(p) + "/dockerd.pid" }
+    /// Lima's home: LIMA_HOME, else `<COLIMA_HOME>/_lima` (private like COLIMA_HOME; never the real ~/.lima).
+    static func limaHome() -> String {
+        if let raw = env["LIMA_HOME"], !raw.isEmpty {
+            let std = URL(fileURLWithPath: raw).standardizedFileURL.resolvingSymlinksInPath().path
+            let real = URL(fileURLWithPath: realHome() + "/.lima").standardizedFileURL.resolvingSymlinksInPath().path
+            if std == real || std.hasPrefix(real + "/") { die("fake-colima refuses to run: LIMA_HOME is the real ~/.lima") }
+            return std
+        }
+        return home() + "/_lima"
+    }
+    /// The host agent's pid file Colima Desk reads for the machine Stats tab (`<LIMA_HOME>/colima[-<profile>]/ha.pid`).
+    static func hostAgentPidFile(_ p: String) -> String { limaHome() + "/" + (p == "default" ? "colima" : "colima-\(p)") + "/ha.pid" }
 }
 
 // MARK: Logging (logrus text format on stderr)
@@ -240,8 +252,19 @@ func daemonAlive(_ profile: String) -> Bool {
     return FileManager.default.fileExists(atPath: Paths.socket(profile))
 }
 
+/// The fake has no Lima host agent: fake-dockerd (a harmless process of the fake machine, alive while it runs) stands in, so the Stats tab has a
+/// real process to read.
+func writeHostAgentPid(_ profile: String, _ pid: Int32) {
+    let file = Paths.hostAgentPidFile(profile)
+    try? FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    FileManager.default.createFile(atPath: file, contents: Data("\(pid)\n".utf8))
+}
+
 func startDaemon(_ m: Machine) {
-    if daemonAlive(m.name) { return }
+    if daemonAlive(m.name) {
+        if let pid = readPid(m.name), !FileManager.default.fileExists(atPath: Paths.hostAgentPidFile(m.name)) { writeHostAgentPid(m.name, pid) }
+        return
+    }
     guard let bin = dockerdBinary() else { die("fake-dockerd not found next to fake-colima (set FAKE_DOCKERD_PATH)") }
     let dir = Paths.profileDir(m.name)
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
@@ -251,6 +274,7 @@ func startDaemon(_ m: Machine) {
                 "--cpus", String(m.cpus), "--memory", String(m.memory), "--state", dir + "/engine-state.json"]
     guard let pid = spawnDetached(args, log: logPath) else { die("could not start fake-dockerd") }
     FileManager.default.createFile(atPath: Paths.pidFile(m.name), contents: Data("\(pid)\n".utf8))
+    writeHostAgentPid(m.name, pid)
     for _ in 0..<100 {
         if FileManager.default.fileExists(atPath: Paths.socket(m.name)) { return }
         usleep(50_000)
@@ -264,6 +288,7 @@ func stopDaemon(_ profile: String) {
         for _ in 0..<60 { if kill(pid, 0) != 0 { break }; usleep(50_000) }
     }
     unlink(Paths.pidFile(profile))
+    unlink(Paths.hostAgentPidFile(profile))
     unlink(Paths.socket(profile))
 }
 

@@ -113,6 +113,16 @@ extension World {
                        memoryTotalBytes: machine.memoryBytes, diskUsedBytes: machine.diskBytes / 5, diskTotalBytes: machine.diskBytes, uptimeSeconds: 7_380)
     }
 
+    /// The machine's process on the Mac: CPU time grows with the running containers (about 4 % plus 3 % each), memory a little above the VM's use.
+    func machineProcess(_ name: String) throws -> MachineProcessSample {
+        let index = try running(name)
+        let load = Double(machines[index].containers.filter { $0.state.isRunning }.count)
+        let wall = DispatchTime.now().uptimeNanoseconds
+        let share = (4 + load * 3) / 100
+        let memory = min(machines[index].machine.memoryBytes, Int64(600 + load * 180) << 20) + (220 << 20)
+        return MachineProcessSample(pid: 4242 + Int32(index), cpuTimeNanos: UInt64(Double(wall) * share), memoryBytes: memory, wallNanos: wall)
+    }
+
     func engineInfo(_ name: String) throws -> EngineInfo {
         let index = try running(name)
         let m = machines[index]
@@ -153,7 +163,8 @@ extension MachinesClient {
             logs: { name in
                 _ = try await world.machineDetails(name)
                 return MachineLog.samples(name)
-            }
+            },
+            process: { try await world.machineProcess($0) }
         )
     }
 }

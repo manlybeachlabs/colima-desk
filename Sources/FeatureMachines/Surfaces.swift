@@ -40,6 +40,19 @@ public enum MachinesSamples {
         }
     }
 
+    /// The Stats tab with five minutes of readings (a fixed shape, so pictures compare).
+    public static func statsDetail(_ machine: Machine) -> MachineDetailFeature.State {
+        var state = detail(machine, tab: .stats)
+        let end = Date(timeIntervalSinceReferenceDate: 820_000_000)
+        state.statsPoints = (0..<150).map { i in
+            let x = Double(i)
+            return MachineStatsPoint(time: end.addingTimeInterval(-298 + x * 2), cpuPercent: 18 + 9 * sin(x / 9) + (i % 17 == 0 ? 25 : 0),
+                                     memoryBytes: Int64(1_610 + 60 * sin(x / 23) + x * 0.8) << 20)
+        }
+        state.lastProcess = MachineProcessSample(pid: 4242, cpuTimeNanos: 1, memoryBytes: state.statsPoints.last?.memoryBytes ?? 0, wallNanos: 1)
+        return state
+    }
+
     public static func detail(_ machine: Machine, tab: MachineDetailFeature.Tab = .info, picture: MachineTerminalPicture? = nil) -> MachineDetailFeature.State {
         var state = MachineDetailFeature.State(machine: machine, tab: tab)
         var config = Self.config
@@ -178,6 +191,8 @@ public enum MachinesSurfaces {
                 detail.logs = MachineLog.samples("default")
                 return MachinesSamples.store(detail: detail)
             },
+            surface("stats") { MachinesSamples.store(detail: MachinesSamples.statsDetail(d)) },
+            surface("stats-stopped") { MachinesSamples.store(selected: "work", detail: MachinesSamples.detail(MachinesSamples.work, tab: .stats)) },
             surface("terminal-stopped") { MachinesSamples.store(selected: "work", detail: MachinesSamples.detail(MachinesSamples.work, tab: .terminal)) },
             surface("terminal-ended") {
                 MachinesSamples.store(detail: MachinesSamples.detail(d, tab: .terminal, picture: MachineTerminalPicture(state: .exited(0), lines: ["colima:~$ exit", "logout"])))

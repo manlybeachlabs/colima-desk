@@ -34,6 +34,8 @@ public struct MachinesClient: Sendable {
     public var diskUsage: @Sendable (_ name: String) async throws -> DiskUsage
     /// The machine's log files, read only (Colima, Lima, boot console): the last lines of each.
     public var logs: @Sendable (_ name: String) async throws -> [MachineLog]
+    /// One reading of the machine's process on the Mac (Lima's host agent, pid in `ha.pid`): CPU time and memory, for the Stats tab.
+    public var process: @Sendable (_ name: String) async throws -> MachineProcessSample
 }
 
 extension MachinesClient: TestDependencyKey {

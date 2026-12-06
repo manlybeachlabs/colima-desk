@@ -18,15 +18,16 @@ public struct MachineTerminalPicture: Equatable, Sendable {
     public init(state: TerminalState, lines: [String]) { self.state = state; self.lines = lines }
 }
 
-/// Info and Terminal of one machine (child of the Machines page).
+/// Info, Terminal, Stats and Logs of one machine (child of the Machines page).
 @Reducer
 public struct MachineDetailFeature: Sendable {
     public enum Tab: Int, Equatable, Sendable, CaseIterable {
-        case info, terminal, logs
+        case info, terminal, stats, logs
         public var title: String {
             switch self {
             case .info: "Info"
             case .terminal: "Terminal"
+            case .stats: "Stats"
             case .logs: "Logs"
             }
         }
@@ -34,6 +35,7 @@ public struct MachineDetailFeature: Sendable {
             switch self {
             case .info: "info.circle"
             case .terminal: "terminal"
+            case .stats: "chart.xyaxis.line"
             case .logs: "doc.text"
             }
         }
@@ -57,6 +59,15 @@ public struct MachineDetailFeature: Sendable {
         /// The file the Logs tab shows (its title); the first one by default.
         public var logChoice: String?
         public var shownLog: MachineLog? { logs.first { $0.title == logChoice } ?? logs.first }
+        /// The Stats tab: the machine's process on the Mac (Lima's host agent) read every 2 s while the tab shows; CPU and memory over the window.
+        public var statsPoints: [MachineStatsPoint] = []
+        /// The last reading of the process (CPU needs two readings).
+        public var lastProcess: MachineProcessSample?
+        public var statsError: DeskError?
+        /// The machine's process memory now (from the first reading on).
+        public var processMemory: Int64? { lastProcess?.memoryBytes }
+        /// The CPU share now (from the second reading on).
+        public var processCPU: Double? { statsPoints.last?.cpuPercent }
 
         public init(machine: Machine, tab: Tab = .info) {
             self.machine = machine
@@ -73,13 +84,20 @@ public struct MachineDetailFeature: Sendable {
         case logsLoaded([MachineLog])
         case logsFailed(DeskError)
         case chooseLog(String)
+        case processSampled(MachineProcessSample, at: Date)
+        case processFailed(DeskError)
+        case insideSampled(VMUsage)
     }
 
-    enum CancelID { case info, logs }
+    enum CancelID { case info, logs, stats }
 
     /// How often the Logs tab reads the files again (it follows them).
     static let logsInterval: Duration = .seconds(2)
+    /// How often the Stats tab reads the machine's process, and every how many readings it reads the inside of the machine again (disk, memory in use).
+    static let statsInterval: Duration = .seconds(2)
+    static let insideEvery = 5
     @Dependency(\.continuousClock) var clock
+    @Dependency(\.date) var date
 
     @Dependency(\.machinesClient) var machines
     @Dependency(\.execClient) var exec
@@ -93,10 +111,11 @@ public struct MachineDetailFeature: Sendable {
                 state.terminalOpener = MachineTerminalOpener { [exec] name, size in try await exec.machine(name, size) }
                 return loadInfo(state)
             case .onDisappear:
-                return .merge(.cancel(id: CancelID.info), .cancel(id: CancelID.logs))
+                return .merge(.cancel(id: CancelID.info), .cancel(id: CancelID.logs), .cancel(id: CancelID.stats))
             case let .selectTab(tab):
                 state.tab = tab
-                guard tab == .logs else { return .cancel(id: CancelID.logs) }
+                if tab == .stats { return .merge(.cancel(id: CancelID.logs), readStats(&state)) }
+                guard tab == .logs else { return .merge(.cancel(id: CancelID.logs), .cancel(id: CancelID.stats)) }
                 let name = state.machine.name
                 return .run { [machines, clock] send in
                     while true {
@@ -105,6 +124,23 @@ public struct MachineDetailFeature: Sendable {
                     }
                 }
                 .cancellable(id: CancelID.logs, cancelInFlight: true)
+                .merge(with: .cancel(id: CancelID.stats))
+            case let .processSampled(sample, now):
+                if let last = state.lastProcess, let cpu = MachineStatsMath.cpuPercent(from: last, to: sample) {
+                    state.statsPoints = MachineStatsMath.appending(MachineStatsPoint(time: now, cpuPercent: cpu, memoryBytes: sample.memoryBytes), to: state.statsPoints)
+                } else if state.lastProcess?.pid != sample.pid {
+                    // Another process (the machine restarted): the old line does not continue.
+                    state.statsPoints = []
+                }
+                state.lastProcess = sample
+                state.statsError = nil
+                return .none
+            case let .processFailed(error):
+                state.statsError = error
+                return .none
+            case let .insideSampled(usage):
+                state.usage = usage
+                return .none
             case let .logsLoaded(logs):
                 state.logs = logs
                 state.logsError = nil
@@ -118,7 +154,8 @@ public struct MachineDetailFeature: Sendable {
             case let .machineUpdated(machine):
                 let changed = state.machine.status != machine.status
                 state.machine = machine
-                return changed ? loadInfo(state) : .none
+                guard changed else { return .none }
+                return state.tab == .stats ? .merge(loadInfo(state), readStats(&state)) : loadInfo(state)
             case let .infoLoaded(config, usage, engine, error):
                 state.config = config
                 state.usage = usage
@@ -127,6 +164,27 @@ public struct MachineDetailFeature: Sendable {
                 return .none
             }
         }
+    }
+
+    /// Reads the machine's process every `statsInterval` while the Stats tab shows and the machine runs; a stopped machine clears the charts.
+    private func readStats(_ state: inout State) -> Effect<Action> {
+        guard state.machine.status == .running else {
+            state.statsPoints = []
+            state.lastProcess = nil
+            state.statsError = nil
+            return .cancel(id: CancelID.stats)
+        }
+        let name = state.machine.name
+        return .run { [machines, clock, date] send in
+            var tick = 0
+            while true {
+                do { await send(.processSampled(try await machines.process(name), at: date.now)) } catch { await send(.processFailed(DeskError.wrap(error))) }
+                if tick % Self.insideEvery == 0, let usage = try? await machines.usage(name) { await send(.insideSampled(usage)) }
+                tick += 1
+                try await clock.sleep(for: Self.statsInterval)
+            }
+        }
+        .cancellable(id: CancelID.stats, cancelInFlight: true)
     }
 
     private func loadInfo(_ state: State) -> Effect<Action> {

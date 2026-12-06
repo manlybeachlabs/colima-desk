@@ -167,6 +167,27 @@ import Testing
         #expect(!logs[1].exists && logs[1].lines.isEmpty)
     }
 
+    /// The machine's process on the Mac: Lima's host agent pid in `<LIMA_HOME>/colima[-<profile>]/ha.pid` (default `<COLIMA_HOME>/_lima`), read
+    /// with its CPU time and memory; no pid file is a plain-words error (parity M2).
+    @Test func CASE_COLIMA_35_hostAgentProcessOfAProfile() throws {
+        #expect(LimaHostAgent.pidFile(profile: "default", environment: ["COLIMA_HOME": "/tmp/h/colima", "LIMA_HOME": "/tmp/h/lima"]).path == "/tmp/h/lima/colima/ha.pid")
+        #expect(LimaHostAgent.pidFile(profile: "work", environment: ["COLIMA_HOME": "/tmp/h/colima"]).path == "/tmp/h/colima/_lima/colima-work/ha.pid")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ha-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let env = ["COLIMA_HOME": dir.path]
+        #expect(throws: DeskError.self) { try LimaHostAgent.sample(profile: "default", environment: env) }
+        try FileManager.default.createDirectory(at: dir.appending(path: "_lima/colima"), withIntermediateDirectories: true)
+        try "\(getpid())\n".write(to: dir.appending(path: "_lima/colima/ha.pid"), atomically: true, encoding: .utf8)
+        let first = try LimaHostAgent.sample(profile: "default", environment: env)
+        #expect(first.pid == getpid() && first.memoryBytes > 0 && first.cpuTimeNanos > 0)
+        var x = 0.0
+        for i in 0..<2_000_000 { x += sin(Double(i)) }
+        let second = try LimaHostAgent.sample(profile: "default", environment: env)
+        #expect(x != 0.5 && second.cpuTimeNanos >= first.cpuTimeNanos && second.wallNanos > first.wallNanos)
+        let cpu = MachineStatsMath.cpuPercent(from: first, to: second) ?? -1
+        #expect(cpu >= 0 && cpu < 100 * Double(ProcessInfo.processInfo.activeProcessorCount) + 1)
+    }
+
     /// The image file that stops growing at about its size means Colima unpacks it: `stalled` is called once (item 11); one that stops far
     /// from the size (a slow network) is not.
     @Test func CASE_COLIMA_28_aStalledFullDownloadMeansUnpacking() async throws {

@@ -3,7 +3,7 @@ import ComposableArchitecture
 import DeskKit
 import SwiftUI
 
-/// The right column: the machine's head, its actions, and the Info and Terminal tabs.
+/// The right column: the machine's head, its actions, and the Info, Terminal, Stats and Logs tabs.
 struct MachineDetailView: View {
     let store: StoreOf<MachineDetailFeature>
     let page: StoreOf<MachinesFeature>
@@ -37,6 +37,7 @@ struct MachineDetailView: View {
                 switch store.tab {
                 case .info: MachineInfoView(state: store.state)
                 case .terminal: MachineTerminalView(store: store, page: page)
+                case .stats: MachineStatsView(store: store, page: page)
                 case .logs: MachineLogsView(store: store)
                 }
             }
