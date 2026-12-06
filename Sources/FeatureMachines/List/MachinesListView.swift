@@ -39,6 +39,9 @@ struct MachinesListView: View {
                 // ListRow combines its children for Accessibility (the badge's own id is not reachable): the row's value carries the facts.
                 .accessibilityValue(MachineRowFacts.accessibilityValue(facts))
                 .accessibilityIdentifier("machines-row-\(machine.name)")
+                // Double-click a stopped machine to start it (OrbStack's "double-click to start it").
+                .simultaneousGesture(TapGesture(count: 2).onEnded { store.send(.rowDoubleClicked(machine.name)) })
+                .help(machine.status == .stopped ? "Double-click to start \(machine.name)" : "")
             if facts.isBusy {
                 Group {
                     if let fraction = facts.fraction { Meter(fraction) } else { IndeterminateMeter() }

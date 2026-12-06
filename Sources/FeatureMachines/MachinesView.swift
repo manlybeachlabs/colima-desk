@@ -28,6 +28,7 @@ public struct MachinesView: View {
         .background(p.page)
         .confirmOverlay(isPresented: store.deleting != nil) { deleteDialog }
         .confirmOverlay(isPresented: store.cancelCreating != nil) { cancelCreatingDialog }
+        .confirmOverlay(isPresented: store.retryCreating != nil) { retryCreatingDialog }
         .sheet(item: sheetBinding) { sheet in MachineSheetView(store: sheet) }
         .toast(store.toast)
         .task(id: store.toast) {
@@ -129,6 +130,15 @@ public struct MachinesView: View {
             ConfirmDialog("Stop creating \(name)?", message: "The partly made machine is deleted.", confirmTitle: "Stop and Delete",
                           cancelTitle: "Keep Creating", isDestructive: true, id: "machines-creating-cancel-dialog",
                           confirm: { store.send(.createCancelConfirmed) }, cancel: { store.send(.createCancelKept) })
+        }
+    }
+
+    @ViewBuilder
+    private var retryCreatingDialog: some View {
+        if let name = store.retryCreating {
+            ConfirmDialog("Delete the partly made \(name) and try again?", message: "Colima left part of the machine behind; it is deleted first.",
+                          confirmTitle: "Delete and Try Again", isDestructive: true, id: "machines-creating-retry-dialog",
+                          confirm: { store.send(.createRetryConfirmed) }, cancel: { store.send(.createRetryKept) })
         }
     }
 

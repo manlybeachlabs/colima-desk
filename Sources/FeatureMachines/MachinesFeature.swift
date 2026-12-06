@@ -37,6 +37,24 @@ public struct MachinesFeature: Sendable {
         }
     }
 
+    /// A one-click create that failed: the detail keeps its steps with the failed one red, Colima's message, what to do and Try Again (T5).
+    public struct CreateFailure: Equatable, Sendable {
+        public var config: MachineConfig
+        public var error: DeskError
+        public var operation: DeskOperation?
+        /// Colima left a partly made machine (it is listed): Try Again asks to delete it first.
+        public var leftover: Bool
+        public init(config: MachineConfig, error: DeskError, operation: DeskOperation?, leftover: Bool) {
+            self.config = config
+            self.error = error
+            self.operation = operation
+            self.leftover = leftover
+        }
+
+        /// Colima's message in plain words, ended, without the long command hint (the sheet's words).
+        public var message: String { MachineFailureText.short(error) }
+    }
+
     @ObservableState
     public struct State: Equatable, Sendable {
         public var load: Load = .loading
@@ -81,6 +99,10 @@ public struct MachinesFeature: Sendable {
         /// Machines whose create or start printed Colima's `done` (every step done) while the command still closes or the list still
         /// reads them starting: they show Running at once (item 5). Cleared when the list reads them running, or after 15 s.
         public var doneEdge: [String: Date] = [:]
+        /// One-click creates that failed, by machine name (until Try Again or Close).
+        public var createFailures: [String: CreateFailure] = [:]
+        /// "Delete the partly made default and try again?" asked from the detail.
+        public var retryCreating: String?
 
         public init(load: Load = .loading, machines: [Machine] = [], operations: [String: DeskOperation] = [:], dockerContextMachine: String? = nil,
                     selected: String? = nil, detail: MachineDetailFeature.State? = nil) {
@@ -98,10 +120,11 @@ public struct MachinesFeature: Sendable {
         public var rows: [Machine] {
             let listed = Set(machines.map(\.name))
             let pending = Set(creating.keys).union(operations.values.filter { $0.kind == .create && !$0.state.isFinished }.map(\.machine))
+                .union(createFailures.keys)
             let placeholders = pending.subtracting(listed).sorted().map { name in
-                // The config being created, never Colima's early report (item 4).
-                var machine = Machine(name: name, status: .starting)
-                if let config = creating[name] {
+                // The config being created, never Colima's early report (item 4); a failed create reads Error until Try Again or Close.
+                var machine = Machine(name: name, status: creating[name] == nil && createFailures[name] != nil ? .error : .starting)
+                if let config = creating[name] ?? createFailures[name]?.config {
                     machine.cpus = config.cpus
                     machine.memoryBytes = Int64(config.memoryGiB * Double(1 << 30))
                     machine.diskBytes = Int64(config.diskGiB) << 30
@@ -128,6 +151,11 @@ public struct MachinesFeature: Sendable {
         public var creatingNames: [String] { rows.map(\.name).filter(isCreating) }
         /// The step view of a create in the detail: the same facts and words as the sheet's.
         public func createFacts(_ name: String) -> CreateProgressFacts? {
+            if let failure = createFailures[name] {
+                let started = failure.operation?.started ?? createStartedAt[name] ?? Date(timeIntervalSince1970: 0)
+                let ended = failure.operation?.steps.first { $0.status == .failed }?.finished ?? started
+                return CreateProgressFacts(operation: failure.operation, config: failure.config, firstMachine: failure.config.activate, now: ended, started: started)
+            }
             guard isCreating(name) else { return nil }
             let config = creatingConfig(name)
             let asked = createStartedAt[name]
@@ -137,7 +165,7 @@ public struct MachinesFeature: Sendable {
         }
         /// The config of a create the page runs (the recommended one when it came from elsewhere).
         public func creatingConfig(_ name: String) -> MachineConfig {
-            creating[name] ?? .recommended(name: name, hostMemoryBytes: hostMemoryBytes, activate: false)
+            creating[name] ?? createFailures[name]?.config ?? .recommended(name: name, hostMemoryBytes: hostMemoryBytes, activate: false)
         }
         /// The banner's line, e.g. "work is running. docker commands in Terminal still go to default."
         public var useForDockerLine: String? {
@@ -187,6 +215,15 @@ public struct MachinesFeature: Sendable {
         case createCancelTapped(String)
         case createCancelKept
         case createCancelConfirmed
+        /// The one-click create failed (no sheet shows it): `leftover` when Colima left a partly made machine.
+        case createFailed(String, DeskError, leftover: Bool)
+        /// Try Again in the detail's failed step view; Delete and Try Again; keep; Close.
+        case createRetryTapped(String)
+        case createRetryConfirmed
+        case createRetryKept
+        case createFailureClosed(String)
+        /// A double-click on a row: a stopped machine starts (like OrbStack), any other row is selected.
+        case rowDoubleClicked(String)
         case newMachineTapped
         /// Opens the New Machine sheet with a name (first run's and engine-off's Customize…, route `new?name=<n>`); the first machine is
         /// made docker's target (D-037).
@@ -383,6 +420,10 @@ public struct MachinesFeature: Sendable {
                     }
                 }
                 state.operations = latest
+                // A failed one-click create whose operation arrives after the failure keeps its steps (the failed one red).
+                for (name, op) in latest where op.kind == .create && op.state == .failed && state.createFailures[name] != nil {
+                    state.createFailures[name]?.operation = op
+                }
                 if let name = state.sheet?.config.name, let op = latest[name], op.kind == .create, state.sheet?.phase != .form {
                     state.sheet?.operation = op
                 }
@@ -433,9 +474,16 @@ public struct MachinesFeature: Sendable {
                         await send(.sheet(.presented(.createFinished(error, leftover: leftover))))
                     })
                 }
-                state.rowErrors[name] = MachineFailureText.sentence(error)
-                state.toast = "Couldn't create \(name): \(MachineFailureText.sentence(error))"
-                return reload()
+                // The detail keeps the steps with the failed one red, Colima's message in plain words, what to do and Try Again (T5);
+                // a fresh read says whether Colima left a partly made machine.
+                let failedOp = state.operations[name].flatMap { $0.kind == .create ? $0 : nil }
+                state.createFailures[name] = CreateFailure(config: config ?? state.creatingConfig(name), error: error, operation: failedOp, leftover: false)
+                state.toast = "Couldn't create \(name)."
+                state.rowErrors[name] = MachineFailureText.short(error)
+                return .merge(reload(), .run { [machines] send in
+                    let leftover = (try? await machines.list())?.contains { $0.name == name } ?? false
+                    await send(.createFailed(name, error, leftover: leftover))
+                })
             case .createDefaultTapped:
                 guard state.machines.isEmpty, state.creating.isEmpty else { return .none }
                 return .send(.createDefault(.recommended(hostMemoryBytes: state.hostMemoryBytes, activate: true)))
@@ -502,6 +550,35 @@ public struct MachinesFeature: Sendable {
                 guard state.isCreating(name) else { return .none }
                 state.cancelCreating = name
                 return .none
+            case let .createFailed(name, _, leftover):
+                state.createFailures[name]?.leftover = leftover
+                return .none
+            case let .createRetryTapped(name):
+                guard let failure = state.createFailures[name] else { return .none }
+                if failure.leftover {
+                    state.retryCreating = name
+                    return .none
+                }
+                state.createFailures[name] = nil
+                return runCreate(&state, failure.config, deleteFirst: false)
+            case .createRetryConfirmed:
+                guard let name = state.retryCreating, let failure = state.createFailures[name] else { return .none }
+                state.retryCreating = nil
+                state.createFailures[name] = nil
+                return runCreate(&state, failure.config, deleteFirst: true)
+            case .createRetryKept:
+                state.retryCreating = nil
+                return .none
+            case let .createFailureClosed(name):
+                state.createFailures[name] = nil
+                if state.machine(name) == nil { state.rowErrors[name] = nil }
+                return syncDetail(&state)
+            case let .rowDoubleClicked(name):
+                state.selectedMachine = name
+                let sync = syncDetail(&state)
+                guard let machine = state.machine(name).map(state.shown), machine.status == .stopped || machine.status == .error,
+                      !state.busy.contains(name), state.createFailures[name] == nil else { return sync }
+                return .merge(sync, .send(.lifecycle(.start, name)))
             case .createCancelKept:
                 state.cancelCreating = nil
                 return .none
@@ -547,6 +624,7 @@ public struct MachinesFeature: Sendable {
         state.creating[config.name] = config
         state.rowErrors[config.name] = nil
         state.doneEdge[config.name] = nil
+        state.createFailures[config.name] = nil
         state.createStartedAt[config.name] = date.now
         state.selectedMachine = config.name
         let sync = syncDetail(&state)

@@ -27,4 +27,11 @@ public enum MachineFailureText {
         if let last = text.last, !".!?".contains(last) { text += "." }
         return "\(text) \(error.recovery.map { $0.hasSuffix(".") ? $0 : $0 + "." } ?? nextStep)"
     }
+
+    /// Colima's message alone, ended, without the long command hint (the create sheet's words): "error starting vm: exit status 1."
+    public static func short(_ error: DeskError) -> String {
+        var text = message(error.message)
+        if let last = text.last, !".!?".contains(last) { text += "." }
+        return text
+    }
 }

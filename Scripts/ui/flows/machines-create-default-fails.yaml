@@ -1,0 +1,24 @@
+# The one-click Create Default Machine that fails at the machine step reads like the sheet (T5): the failed step in red, Colima's message
+# alone (not the long command), what to do, Copy Log, Try Again that asks first because Colima left a partly made machine.
+name: machines-create-default-fails
+scenario: empty
+live_only: the in-memory world has no scripted colima failures
+live_scenario: empty
+live_env: {FAKE_COLIMA_FAIL: "start:error starting vm: exit status 1", FAKE_COLIMA_FAIL_STEP: vm, FAKE_COLIMA_SPEED: real, FAKE_COLIMA_FIRST_CREATE: "3"}
+timeout: 30
+steps:
+  - press: sidebar-machines
+  - press: machines-empty-create
+  - expect: machines-creating
+  - expect: machines-creating-step-2-failed
+  - expect_value: {id: machines-creating-title, value: "Couldn't create default"}
+  - expect_value: {id: machines-creating-error, value: "error starting vm: exit status 1."}
+  - expect_value: {id: machines-creating-what-to-do, contains: "free disk space"}
+  - expect_value: {id: toast, value: "Couldn't create default."}
+  - expect: machines-creating-copy-log
+  - press: machines-creating-retry
+  - expect: machines-creating-retry-dialog
+  - press: machines-creating-retry-dialog-cancel
+  - expect_absent: machines-creating-retry-dialog
+  - press: machines-creating-close
+  - expect_absent: machines-creating

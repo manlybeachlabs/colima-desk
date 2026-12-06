@@ -359,4 +359,62 @@ import Testing
             #expect(line.count <= 26, "\(line)")
         }
     }
+
+    /// A one-click create that fails reads like the sheet: the step view keeps the failed step red, Colima's message alone (no 300-character
+    /// command), what to do and Try Again, which asks first about the partly made machine; the toast is short (T5, item 9).
+    @Test func CASE_MCH_68_oneClickCreateFailureLikeTheSheet() async {
+        let half = Machine(name: "default", status: .stopped)
+        let listed = LockIsolated<[Machine]>([])
+        let creates = LockIsolated<[MachineConfig]>([])
+        let deletes = LockIsolated<[String]>([])
+        let boom = DeskError(.commandFailed, "error starting vm: exit status 1",
+                             recovery: "Run colima start --profile default --cpus 2 --memory 4 --disk 100 --activate=true in a terminal for the full output")
+        let store = store(machines: []) {
+            $0.machinesClient.list = { listed.value }
+            $0.machinesClient.create = { config in
+                creates.withValue { $0.append(config) }
+                if creates.value.count == 1 { listed.setValue([half]); throw boom }
+                try await Task.never()
+            }
+            $0.machinesClient.delete = { name, _ in deletes.withValue { $0.append(name) } }
+        }
+        // The queue reports the failed operation before the create call throws.
+        var steps: [OperationStep] = .plan(.create, activate: true)
+        steps.begin(.vm, at: Date(timeIntervalSince1970: 0))
+        steps.fail(at: Date(timeIntervalSince1970: 50))
+        await store.send(.operationsUpdated([DeskOperation(kind: .create, machine: "default", state: .failed, error: boom, started: Date(timeIntervalSince1970: 0), steps: steps)]))
+        await store.send(.createDefaultTapped)
+        await store.receive(\.createDefault)
+        await store.receive(\.createFinished)
+        await store.receive(\.createFailed)
+        #expect(store.state.toast == "Couldn't create default.")
+        #expect(store.state.createFailures["default"]?.message == "error starting vm: exit status 1.")
+        #expect(store.state.createFailures["default"]?.leftover == true)
+        let facts = store.state.createFacts("default")
+        #expect(facts?.failedStep == .vm)
+        #expect(CreateProgressFacts.whatToDo(facts?.failedStep) == "Check free disk space and try again.")
+        #expect(store.state.selectedMachine == "default")
+        await store.send(.createRetryTapped("default"))
+        #expect(store.state.retryCreating == "default", "asks first: Colima left a partly made machine")
+        await store.send(.createRetryConfirmed)
+        await store.skipReceivedActions(strict: false)
+        #expect(deletes.value == ["default"] && creates.value.count == 2)
+        #expect(store.state.createFailures.isEmpty && store.state.createFacts("default") != nil)
+        await store.skipInFlightEffects(strict: false)
+    }
+
+    /// A double-click on a stopped machine's row starts it (like OrbStack); on a running one it only selects (parity M4, item 10).
+    @Test func CASE_MCH_69_doubleClickStartsAStoppedMachine() async {
+        let started = LockIsolated<[String]>([])
+        let store = store(machines: [Machine(name: "default", status: .running), Machine(name: "work", status: .stopped)]) {
+            $0.machinesClient.start = { name in started.withValue { $0.append(name) } }
+        }
+        await store.send(.rowDoubleClicked("default"))
+        await store.send(.rowDoubleClicked("work"))
+        await store.receive(\.lifecycle)
+        await store.skipReceivedActions(strict: false)
+        #expect(store.state.selectedMachine == "work")
+        #expect(started.value == ["work"])
+        await store.skipInFlightEffects(strict: false)
+    }
 }
