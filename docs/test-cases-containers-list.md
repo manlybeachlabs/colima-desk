@@ -54,3 +54,5 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-54 | containers-list-S35 | Combined lines merge by time with the service prefix; service filter | P1 | `OutlineTests.CASE_CTRLIST_54_combinedLinesMergeByTime` |
 | CASE-CTRLIST-55 | containers-list-S37 | A selected container removed outside: the detail says it was removed | P2 | `OutlineTests.CASE_CTRLIST_55_removedUnderYou` |
 | CASE-CTRLIST-56 | containers-list-S36 | Right-click Copy Name, Copy Image, docker run Command, Logs tab, Ports entries | P1 | `OutlineTests.CASE_CTRLIST_56_menuCopyAndTabs` |
+| CASE-CTRLIST-57 | containers-list-S38 | Empty while docker commands go elsewhere: not-target words, Use work switches the context, subtitle names the machine | P1 | `TargetTests.CASE_CTRLIST_57_emptyNotTarget` |
+| CASE-CTRLIST-58 | containers-list-S39 | Engine off: Start starts the named machine; Show work switches the page | P1 | `TargetTests.CASE_CTRLIST_58_engineOffStart` |

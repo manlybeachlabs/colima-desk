@@ -9,6 +9,10 @@ public struct ContainersFeature: Sendable {
     @ObservableState
     public struct State: Equatable, Sendable {
         @Shared(.selectedMachine) public var machine: String?
+        /// Whether the picked machine's Docker is on (the shell's one truth).
+        @Shared(.engineState) public var engine: EngineState
+        /// Where docker commands in Terminal go (nil: unknown, read as "this machine").
+        @Shared(.dockerTarget) public var dockerTarget: DockerTarget?
         public var containers: [Container] = []
         public var isLoading = false
         public var hasLoaded = false
@@ -45,6 +49,12 @@ public struct ContainersFeature: Sendable {
         }
         /// The machine is not running (the list call said so).
         public var machineStopped: Bool { error?.code == .machineNotRunning }
+
+        /// Which empty state the page shows: docker commands go here (or unknown), or they go elsewhere.
+        public var emptyVariant: ContainersEmptyVariant {
+            guard let machine, let target = dockerTarget, target.contextName != nil, !target.uses(machine) else { return .target }
+            return .notTarget(dockerUses: target.words)
+        }
 
         public func container(_ id: String) -> Container? { containers.first { $0.id == id } }
         public func project(_ name: String) -> ComposeProject? { ComposeProject.group(containers).projects.first { $0.name == name } }
@@ -86,6 +96,12 @@ public struct ContainersFeature: Sendable {
         case openURLTapped(URL)
         /// Mounts ▸ entry of a bind mount: show the folder in Finder.
         case revealMountTapped(String)
+        /// The not-target empty state's button: make docker commands use the picked machine.
+        case useForDockerTapped
+        case useForDockerFinished(DeskError?)
+        /// The engine-off state's buttons.
+        case engineOff(EngineOffAction)
+        case engineOffFailed(DeskError)
         case toastDismissed
         /// The stopped-machine state's button: show the machine on the Machines page.
         case openMachinesTapped
@@ -109,6 +125,7 @@ public struct ContainersFeature: Sendable {
     @Dependency(\.hostClient) var host
     @Dependency(\.continuousClock) var clock
     @Dependency(\.navigator) var navigator
+    @Dependency(\.contextClient) var contextClient
 
     public init() {}
 
@@ -372,6 +389,46 @@ public struct ContainersFeature: Sendable {
                 state.detail = nil
                 state.removedName = nil
                 return .send(.openDetail(.group(name), .logs))
+
+            case .useForDockerTapped:
+                guard let machine = state.machine else { return .none }
+                let context = DockerContextNaming.contextName(of: machine)
+                return .run { [contextClient] send in
+                    do { _ = try await contextClient.useMachineContext(context); await send(.useForDockerFinished(nil)) }
+                    catch { await send(.useForDockerFinished(.wrap(error))) }
+                }
+
+            case .useForDockerFinished(let error):
+                if let error { return showToast([error.message, error.recovery].compactMap { $0 }.joined(separator: ". "), &state) }
+                guard let machine = state.machine else { return .none }
+                // The shell reads the target again on its next poll; say it now so the empty state changes at once.
+                state.$dockerTarget.withLock { $0 = DockerTarget(contextName: DockerContextNaming.contextName(of: machine)) }
+                return showToast("docker commands now go to \(machine).", &state)
+
+            case .engineOff(let action):
+                switch action {
+                case .startTapped, .tryAgainTapped:
+                    guard let machine = state.engine.machine ?? state.machine else { return .none }
+                    return .run { [machinesClient] send in
+                        do { try await machinesClient.start(machine) } catch { await send(.engineOffFailed(.wrap(error))) }
+                    }
+                case .createDefaultTapped:
+                    return .run { [machinesClient, host] send in
+                        do { try await createDefaultMachine(machines: machinesClient, host: host) } catch { await send(.engineOffFailed(.wrap(error))) }
+                    }
+                case .customizeTapped:
+                    return .run { _ in navigator.open(NavigationRequest(page: .machines, selection: "new?name=default")) }
+                case .openMachinesTapped:
+                    return .send(.openMachinesTapped)
+                case .showOtherTapped(let other):
+                    state.$machine.withLock { $0 = other }
+                    return .send(.machineChanged)
+                case .checkAgainTapped:
+                    return .send(.refresh)
+                }
+
+            case .engineOffFailed(let error):
+                return showToast([error.message, error.recovery].compactMap { $0 }.joined(separator: ". "), &state)
 
             case .openURLTapped(let url):
                 return .run { _ in await host.openURL(url) }

@@ -141,8 +141,15 @@ public struct ContainersView: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("containers-loading")
         } else if store.containers.isEmpty {
-            EmptyListView(title: "No containers", sentence: "Run one with docker run or docker compose up and it shows up here.")
-                .accessibilityIdentifier("containers-empty")
+            let variant = store.emptyVariant
+            let words = ContainersListModel.emptyWords(machine: store.machine ?? "", variant)
+            if case .notTarget = variant {
+                EmptyListView(title: words.title, sentence: words.line, button: "Use \(store.machine ?? "") for docker") { store.send(.useForDockerTapped) }
+                    .accessibilityIdentifier("containers-empty-not-target")
+            } else {
+                EmptyListView(title: words.title, sentence: words.line)
+                    .accessibilityIdentifier("containers-empty")
+            }
         } else {
             rows
         }

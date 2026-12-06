@@ -181,3 +181,48 @@ extension ContainersListTests {
         }
     }
 }
+
+extension ContainersListTests {
+    @MainActor @Suite struct TargetTests {
+        /// M11: empty with docker commands going elsewhere: the not-target variant and its words; Use work switches the context.
+        @Test
+        func CASE_CTRLIST_57_emptyNotTarget() async {
+            let used = LockIsolated<[String]>([])
+            var client = ContainersClient.quiet
+            client.list = { _ in [] }
+            let store = makeListStore(machine: "work", containers: client)
+            store.dependencies.contextClient = ContextClient(dockerContexts: { [] }, useDocker: { name in used.withValue { $0.append(name) } },
+                                                             kubeContexts: { [] }, useKube: { _ in })
+            store.state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
+            await load(store)
+            #expect(store.state.emptyVariant == .notTarget(dockerUses: "default"))
+            #expect(ContainersListModel.emptyWords(machine: "work", store.state.emptyVariant).line
+                    == "docker commands in Terminal go to default, so docker run won't show up here.")
+            #expect(store.state.subtitle == "work · 0 running")
+            await store.send(.useForDockerTapped)
+            await store.receive(\.useForDockerFinished)
+            #expect(used.value == ["colima-work"])
+            #expect(store.state.emptyVariant == .target)
+            #expect(store.state.toast == "docker commands now go to work.")
+            store.state.$dockerTarget.withLock { $0 = nil }
+            store.state.$machine.withLock { $0 = "default" }
+        }
+
+        /// M02: engine off's Start starts the machine the engine state names; Show work switches the page.
+        @Test
+        func CASE_CTRLIST_58_engineOffStart() async {
+            let started = LockIsolated<[String]>([])
+            let store = makeListStore()
+            store.dependencies.machinesClient.start = { name in started.withValue { $0.append(name) } }
+            store.state.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: "work") }
+            await store.send(.engineOff(.startTapped))
+            await store.finish()
+            #expect(started.value == ["default"])
+            await store.send(.engineOff(.showOtherTapped("work")))
+            #expect(store.state.machine == "work")
+            await store.skipReceivedActions(strict: false)
+            store.state.$engine.withLock { $0 = .unknown }
+            store.state.$machine.withLock { $0 = "default" }
+        }
+    }
+}

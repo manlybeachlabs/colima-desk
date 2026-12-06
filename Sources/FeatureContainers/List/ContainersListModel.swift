@@ -24,6 +24,18 @@ public enum ContainersSelection: Hashable, Sendable {
     case group(String)
 }
 
+/// The empty page: docker commands in Terminal go to this machine (or it is not known), or to another place.
+public enum ContainersEmptyVariant: Equatable, Sendable {
+    case target
+    case notTarget(dockerUses: String)
+}
+
+/// The buttons of the engine-off state (EngineOffView).
+public enum EngineOffAction: Equatable, Sendable {
+    case startTapped, tryAgainTapped, createDefaultTapped, customizeTapped, openMachinesTapped, checkAgainTapped
+    case showOtherTapped(String)
+}
+
 /// What the right-click menu's Copy items put on the clipboard.
 public enum ContainersCopy: String, Equatable, Sendable {
     case id, name, image, inspectJSON, runCommand
@@ -103,6 +115,16 @@ public enum ContainersListModel {
     /// "16 running" (the page subtitle).
     public static func subtitle(_ containers: [Container]) -> String {
         "\(containers.filter { $0.state.isRunning }.count) running"
+    }
+
+    /// The empty page's title and line (synthesis §5 words).
+    public static func emptyWords(machine: String, _ variant: ContainersEmptyVariant) -> (title: String, line: String) {
+        switch variant {
+        case .target:
+            ("No containers on \(machine)", "Run one with docker run or docker compose up in Terminal and it shows up here.")
+        case .notTarget(let uses):
+            ("No containers on \(machine)", "docker commands in Terminal go to \(uses), so docker run won't show up here.")
+        }
     }
 
     /// "4 of 6 running" (a group row).

@@ -9,6 +9,11 @@ public enum ContainersSurfaces {
     public static let surfaces: [SnapshotSurface] = [
         surface("loading") { state in state.hasLoaded = false; state.containers = [] },
         surface("empty") { state in state.containers = [] },
+        surface("empty-not-target", machine: "work") { state in
+            state.containers = []
+            state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
+        },
+        surface("removed") { state in state.removedName = "shop-web-1" },
         surface("list") { _ in },
         surface("hover", hovered: ContainersSamples.busy[6].id) { _ in },
         surface("group-hover", hovered: "blog") { _ in },
@@ -74,6 +79,8 @@ public enum ContainersSurfaces {
     static func baseState(machine: String?) -> ContainersFeature.State {
         var state = ContainersFeature.State(containers: ContainersSamples.busy, hasLoaded: true)
         state.$machine.withLock { $0 = machine }
+        // Shared values live for the whole render: each surface starts from "target unknown".
+        state.$dockerTarget.withLock { $0 = nil }
         state.loadedMachine = machine
         return state
     }

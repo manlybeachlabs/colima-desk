@@ -181,6 +181,19 @@ Feature: Detail column and Info tab
     When the selected container disappears from the list
     Then the detail says "<name> was removed." in place, with no toast
     And the page subtitle names the machine: "default · 14 running"
+
+  Scenario: containers-list-S38 Whose containers: the empty page
+    Given the picked machine has no containers
+    When docker commands in Terminal go to it (or that is not known)
+    Then the page says "No containers on default" · "Run one with docker run or docker compose up in Terminal and it shows up here."
+    When docker commands go to another place (for example default while work is picked)
+    Then it says "No containers on work" · "docker commands in Terminal go to default, so docker run won't show up here." with [Use work for docker]
+    And Use work for docker switches the Docker context to work and says "docker commands now go to work."
+
+  Scenario: containers-list-S39 Engine off in place
+    Given the shell's engine state says the picked machine is stopped, starting, failed, missing, or Colima is not installed
+    Then the page shows the one engine-off state (EngineOffView) centred in the page: Start <machine> starts it in place,
+      Create Default Machine creates it, Customize… opens the New Machine sheet with the name default, Show work switches the page
 ```
 
 ## Accessibility ids
