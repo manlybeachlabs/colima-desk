@@ -88,6 +88,14 @@
     "w": 82,
     "tolerance": 1
    }
+  },
+  {
+   "expect_frame": {
+    "id": "steady-btn",
+    "of": "flash-btn",
+    "dx": 90,
+    "dy": 0
+   }
   }
  ]
 }

@@ -243,3 +243,20 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
         #expect(RootCommands.isEnabled(ContainersCommands.refresh, on: .containers, containersTab: .logs))
     }
 }
+
+extension RootFeatureTests {
+    /// ux A4 (M17): an image's Run… asks for `new?image=<ref>` on Containers: the New Container sheet opens with that image; `new` opens it empty.
+    @Test func CASE_ROOT_41_containersNewRoute() async {
+        let store = makeStore()
+        store.exhaustivity = .off
+        store.state.containers.$machine.withLock { $0 = "default" }
+        await store.send(.shell(.navigated(NavigationRequest(page: .containers, selection: "new?image=alpine%3Alatest"))))
+        await store.receive(\.containers.newContainerTapped)
+        #expect(store.state.containers.newContainer?.image == "alpine:latest")
+        await store.send(.containers(.newContainer(.dismiss)))
+        await store.send(.shell(.navigated(NavigationRequest(page: .containers, selection: "new"))))
+        await store.receive(\.containers.newContainerTapped)
+        #expect(store.state.containers.newContainer?.image == "")
+        await store.skipInFlightEffects()
+    }
+}

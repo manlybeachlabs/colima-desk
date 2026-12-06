@@ -9,7 +9,9 @@ steps:
   - press: containers-tab-logs
   - expect: logs-root
   - fake_colima: "stop"
-  - expect: containers-machine-stopped
+  # Docker's socket goes before the machine poll sees the stop: never the error screen in between (live review, M01).
+  - expect_never: {id: containers-error, seconds: 6}
+  - expect: containers-engine-off
   - expect_absent: containers-list
   - fake_colima: "start"
   - press: containers-refresh

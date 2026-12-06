@@ -9,6 +9,10 @@ public struct ContainersFeature: Sendable {
     @ObservableState
     public struct State: Equatable, Sendable {
         @Shared(.selectedMachine) public var machine: String?
+        /// Whether the picked machine's Docker is on (the shell's one truth).
+        @Shared(.engineState) public var engine: EngineState
+        /// Where docker commands in Terminal go (nil: unknown, read as "this machine").
+        @Shared(.dockerTarget) public var dockerTarget: DockerTarget?
         public var containers: [Container] = []
         public var isLoading = false
         public var hasLoaded = false
@@ -29,6 +33,22 @@ public struct ContainersFeature: Sendable {
         public var deleteTarget: ContainersDeleteTarget?
         public var detail: DetailFeature.State?
         public var toast: String?
+        /// The selected container went away under the person (removed outside): the detail says so in place, no toast.
+        public var removedName: String?
+        /// The New Container sheet.
+        @Presents public var newContainer: NewContainerFeature.State?
+        /// A container New Container just made: selected (and its toast shown) once the list has it.
+        public var pendingNew: PendingNew?
+        public struct PendingNew: Equatable, Sendable {
+            public var id: String
+            public var started: Bool
+        }
+        /// Loading shows only when a load from nothing takes longer than 300 ms (no flash on a quick answer).
+        public var loadingVisible = false
+        /// When Docker first stopped answering while the engine still read as running (the grace before the error screen).
+        public var unreachableSince: Date?
+        /// The line under Create Default Machine (from the Mac's memory).
+        public var defaultMachineCaption: String?
 
         public init(containers: [Container] = [], hasLoaded: Bool = false) {
             self.containers = containers
@@ -37,9 +57,18 @@ public struct ContainersFeature: Sendable {
 
         public var content: ContainersListContent { ContainersListModel.content(containers, search: search, filter: filter) }
         public var visibleOrder: [ContainersSelection] { ContainersListModel.visibleOrder(content, collapsed: collapsed) }
-        public var subtitle: String? { hasLoaded && error == nil ? ContainersListModel.subtitle(containers) : nil }
+        public var subtitle: String? {
+            guard hasLoaded, error == nil else { return nil }
+            return machine.map { "\($0) · \(ContainersListModel.subtitle(containers))" } ?? ContainersListModel.subtitle(containers)
+        }
         /// The machine is not running (the list call said so).
         public var machineStopped: Bool { error?.code == .machineNotRunning }
+
+        /// Which empty state the page shows: docker commands go here (or unknown), or they go elsewhere.
+        public var emptyVariant: ContainersEmptyVariant {
+            guard let machine, let target = dockerTarget, target.contextName != nil, !target.uses(machine) else { return .target }
+            return .notTarget(dockerUses: target.words)
+        }
 
         public func container(_ id: String) -> Container? { containers.first { $0.id == id } }
         public func project(_ name: String) -> ComposeProject? { ComposeProject.group(containers).projects.first { $0.name == name } }
@@ -69,6 +98,29 @@ public struct ContainersFeature: Sendable {
         case deleteCancelled
         case openPortTapped(String)
         case copyIDTapped(String)
+        /// The right-click menu's Copy items.
+        case copyTapped(String, ContainersCopy)
+        /// A copy that needed the engine ended: show "Copied" or the reason.
+        case copyFinished(DeskError?)
+        /// Logs, Terminal, Files from the right-click menu: select the container on that tab.
+        case openTabTapped(String, DetailFeature.Tab)
+        /// A project's right-click Logs: select the project on its Logs tab.
+        case groupLogsTapped(String)
+        /// Ports ▸ entry of a published port.
+        case openURLTapped(URL)
+        /// Mounts ▸ entry of a bind mount: show the folder in Finder.
+        case revealMountTapped(String)
+        /// The not-target empty state's button: make docker commands use the picked machine.
+        case useForDockerTapped
+        case useForDockerFinished(DeskError?)
+        /// The engine-off state's buttons.
+        case engineOff(EngineOffAction)
+        case engineOffFailed(DeskError)
+        case loadingDelayElapsed
+        case unreachableStatusChecked(MachineStatus?)
+        /// The + in the title row, File > New Container (⌘N), the empty state's button, an image's Run… (with its reference).
+        case newContainerTapped(image: String?)
+        case newContainer(PresentationAction<NewContainerFeature.Action>)
         case toastDismissed
         /// The stopped-machine state's button: show the machine on the Machines page.
         case openMachinesTapped
@@ -92,22 +144,28 @@ public struct ContainersFeature: Sendable {
     @Dependency(\.hostClient) var host
     @Dependency(\.continuousClock) var clock
     @Dependency(\.navigator) var navigator
+    @Dependency(\.contextClient) var contextClient
+    @Dependency(\.date) var date
 
     public init() {}
 
-    private enum CancelID: Hashable { case load, toast, events, eventsReload, machinesCheck }
+    private enum CancelID: Hashable { case load, toast, events, eventsReload, machinesCheck, loadingDelay, unreachableRetry }
 
     /// Quiet time after the last event before the list reloads.
     static let eventsCoalesce = Duration.milliseconds(400)
+    /// While Docker does not answer inside the grace, the list is asked again this often.
+    static let unreachableRetry = Duration.seconds(2)
 
     public var body: some ReducerOf<Self> {
         Reduce { state, action in
             switch action {
             case .onAppear:
+                state.defaultMachineCaption = DefaultMachine.caption(hostMemoryBytes: host.memoryBytes())
                 if state.hasLoaded, state.loadedMachine == state.machine {
                     // Back on the page: the machine may have stopped or changed its containers while it was hidden. Reload, the list stays.
                     return load(&state)
                 }
+                if !state.hasLoaded || state.loadedMachine != state.machine { state.collapsed = loadFolds(state.machine) }
                 if state.hasLoaded {
                     // The selected machine changed while the page was hidden (no onChange ran).
                     state.containers = []
@@ -155,6 +213,9 @@ public struct ContainersFeature: Sendable {
                 return load(&state)
 
             case .machineChanged:
+                state.loadingVisible = false
+                state.collapsed = loadFolds(state.machine)
+                state.removedName = nil
                 state.containers = []
                 state.hasLoaded = false
                 state.selection = nil
@@ -166,14 +227,53 @@ public struct ContainersFeature: Sendable {
                 return load(&state)
 
             case .listLoaded(.success(let containers)):
+                state.unreachableSince = nil
+                state.loadingVisible = false
                 state.isLoading = false
                 state.hasLoaded = true
                 state.error = nil
                 state.machineStopping = false
                 state.containers = containers
+                if let pending = state.pendingNew, let made = state.container(pending.id) {
+                    // New Container's result: the row selected, the toast, and Create & Start opens Logs.
+                    state.pendingNew = nil
+                    state.selection = .container(made.id)
+                    state.detail = nil
+                    state.removedName = nil
+                    return .merge(.send(.openDetail(.container(made.id), pending.started ? .logs : .info)),
+                                  showToast(NewContainerText.toast(made.name, started: pending.started), &state))
+                }
                 return syncSelection(&state)
 
+            case .listLoaded(.failure(let error)) where error.code == .dockerUnreachable && quietUnreachable(&state):
+                // Docker went away: the machine is stopping under the page, or the shell's poll has not seen the stop yet. Keep what is
+                // shown (or the engine-off state), ask Colima now, and try again shortly; never the error screen in this window (M01).
+                state.isLoading = false
+                guard let machine = state.machine else { return .none }
+                let ask: Effect<Action> = .run { [machinesClient] send in
+                    let status = try? await machinesClient.list().first { $0.name == machine }?.status
+                    await send(.unreachableStatusChecked(status))
+                }
+                // Retry only inside the grace (the engine still reads as running); once it is off, the engine-off state speaks.
+                guard state.unreachableSince != nil, state.error == nil else { return ask }
+                return .merge(
+                    ask,
+                    .run { [clock] send in
+                        try await clock.sleep(for: Self.unreachableRetry)
+                        await send(.refresh)
+                    }
+                    .cancellable(id: CancelID.unreachableRetry, cancelInFlight: true)
+                )
+
+            case .unreachableStatusChecked(let status):
+                // Colima says the machine is not running: the page's own read shows the stopped state at once.
+                guard let status, status != .running, let machine = state.machine else { return .none }
+                state.unreachableSince = nil
+                return .merge(.cancel(id: CancelID.unreachableRetry), .send(.listLoaded(.failure(.machineNotRunning(machine)))))
+
             case .listLoaded(.failure(let error)):
+                state.unreachableSince = nil
+                state.loadingVisible = false
                 state.isLoading = false
                 state.hasLoaded = true
                 state.error = error
@@ -204,7 +304,17 @@ public struct ContainersFeature: Sendable {
                 return .none
 
             case .groupToggled(let name):
-                if state.collapsed.contains(name) { state.collapsed.remove(name) } else { state.collapsed.insert(name) }
+                if state.collapsed.contains(name) {
+                    state.collapsed.remove(name)
+                } else {
+                    state.collapsed.insert(name)
+                    // Folding hides a selected member: the selection moves to its project (no ghost selection).
+                    if case .container(let id) = state.selection, state.container(id)?.composeProject == name {
+                        saveFolds(state)
+                        return select(.group(name), &state)
+                    }
+                }
+                saveFolds(state)
                 return .none
 
             case .selected(let selection):
@@ -303,6 +413,109 @@ public struct ContainersFeature: Sendable {
             case .copyIDTapped(let id):
                 return .merge(.run { _ in await host.copy(id) }, showToast("Copied", &state))
 
+            case .copyTapped(let id, let kind):
+                guard let container = state.container(id) else { return .none }
+                switch kind {
+                case .id: return .merge(.run { _ in await host.copy(id) }, showToast("Copied", &state))
+                case .name: return .merge(.run { _ in await host.copy(container.name) }, showToast("Copied", &state))
+                case .image: return .merge(.run { _ in await host.copy(container.image) }, showToast("Copied", &state))
+                case .inspectJSON, .runCommand:
+                    guard let machine = state.machine else { return .none }
+                    return .run { [containersClient] send in
+                        do {
+                            let details = try await containersClient.inspect(machine, id)
+                            await host.copy(kind == .runCommand ? ContainersListModel.runCommand(details) : try ContainersListModel.inspectJSON(details))
+                            await send(.copyFinished(nil))
+                        } catch {
+                            await send(.copyFinished(.wrap(error)))
+                        }
+                    }
+                }
+
+            case .copyFinished(let error):
+                return showToast(error.map { [$0.message, $0.recovery].compactMap { $0 }.joined(separator: ". ") } ?? "Copied", &state)
+
+            case .openTabTapped(let id, let tab):
+                guard state.container(id) != nil else { return .none }
+                if state.selection == .container(id), state.detail != nil { return .send(.detail(.tabSelected(tab))) }
+                state.selection = .container(id)
+                state.detail = nil
+                state.removedName = nil
+                return .send(.openDetail(.container(id), tab))
+
+            case .groupLogsTapped(let name):
+                guard state.project(name) != nil else { return .none }
+                if state.selection == .group(name), state.detail != nil {
+                    return .merge(.send(.detail(.tabSelected(.logs))), .send(.detail(.logs(.onAppear))))
+                }
+                state.selection = .group(name)
+                state.detail = nil
+                state.removedName = nil
+                return .send(.openDetail(.group(name), .logs))
+
+            case .useForDockerTapped:
+                guard let machine = state.machine else { return .none }
+                let context = DockerContextNaming.contextName(of: machine)
+                return .run { [contextClient] send in
+                    do { _ = try await contextClient.useMachineContext(context); await send(.useForDockerFinished(nil)) }
+                    catch { await send(.useForDockerFinished(.wrap(error))) }
+                }
+
+            case .useForDockerFinished(let error):
+                if let error { return showToast([error.message, error.recovery].compactMap { $0 }.joined(separator: ". "), &state) }
+                guard let machine = state.machine else { return .none }
+                // The shell reads the target again on its next poll; say it now so the empty state changes at once.
+                state.$dockerTarget.withLock { $0 = DockerTarget(contextName: DockerContextNaming.contextName(of: machine)) }
+                return showToast("docker commands now go to \(machine).", &state)
+
+            case .engineOff(let action):
+                switch action {
+                case .startTapped, .tryAgainTapped:
+                    guard let machine = state.engine.machine ?? state.machine else { return .none }
+                    return .run { [machinesClient] send in
+                        do { try await machinesClient.start(machine) } catch { await send(.engineOffFailed(.wrap(error))) }
+                    }
+                case .createDefaultTapped:
+                    return .run { [machinesClient, host] send in
+                        do { try await createDefaultMachine(machines: machinesClient, host: host) } catch { await send(.engineOffFailed(.wrap(error))) }
+                    }
+                case .customizeTapped:
+                    return .run { _ in navigator.open(NavigationRequest(page: .machines, selection: "new?name=default")) }
+                case .openMachinesTapped:
+                    return .send(.openMachinesTapped)
+                case .showOtherTapped(let other):
+                    state.$machine.withLock { $0 = other }
+                    return .send(.machineChanged)
+                case .checkAgainTapped:
+                    return .send(.refresh)
+                }
+
+            case .newContainerTapped(let image):
+                guard let machine = state.machine else { return .none }
+                state.newContainer = NewContainerFeature.State(machine: machine, image: image)
+                return .none
+
+            case .newContainer(.presented(.delegate(.finished(let id, let started)))):
+                state.newContainer = nil
+                state.pendingNew = State.PendingNew(id: id, started: started)
+                return load(&state)
+
+            case .newContainer:
+                return .none
+
+            case .loadingDelayElapsed:
+                if !state.hasLoaded { state.loadingVisible = true }
+                return .none
+
+            case .engineOffFailed(let error):
+                return showToast([error.message, error.recovery].compactMap { $0 }.joined(separator: ". "), &state)
+
+            case .openURLTapped(let url):
+                return .run { _ in await host.openURL(url) }
+
+            case .revealMountTapped(let path):
+                return .run { _ in await host.revealInFinder(path) }
+
             case .toastDismissed:
                 state.toast = nil
                 return .none
@@ -318,6 +531,7 @@ public struct ContainersFeature: Sendable {
                     if state.detail?.tab == .logs, state.detail?.logs != nil { return .send(.detail(.logs(.focusSearch))) }
                     return .send(.findTapped)
                 case ContainersCommands.refresh: return .send(.refresh)
+                case ContainersCommands.newContainer: return .send(.newContainerTapped(image: nil))
                 case ContainersCommands.delete: return .send(.deleteSelectedTapped)
                 case ContainersCommands.start, ContainersCommands.stop, ContainersCommands.restart:
                     let action: ContainerAction = id == ContainersCommands.start ? .start : id == ContainersCommands.stop ? .stop : .restart
@@ -368,8 +582,8 @@ public struct ContainersFeature: Sendable {
                     return .merge(.send(.detail(.info(.onAppear))), kept)
                 case .group(let name):
                     guard let project = state.project(name) else { return .none }
-                    state.detail = DetailFeature.State(machine: machine, target: .group(project))
-                    return .send(.detail(.info(.onAppear)))
+                    state.detail = DetailFeature.State(machine: machine, target: .group(project), tab: tab)
+                    return .merge(.send(.detail(.info(.onAppear))), state.detail?.tab == .logs ? .send(.detail(.logs(.onAppear))) : .none)
                 }
 
             case .detail:
@@ -377,6 +591,7 @@ public struct ContainersFeature: Sendable {
             }
         }
         .ifLet(\.detail, action: \.detail) { DetailFeature() }
+        .ifLet(\.$newContainer, action: \.newContainer) { NewContainerFeature() }
     }
 
     // MARK: Helpers
@@ -394,16 +609,24 @@ public struct ContainersFeature: Sendable {
         state.machinesError = nil
         state.isLoading = true
         state.loadedMachine = machine
-        return .run { [containersClient] send in
+        let fetch: Effect<Action> = .run { [containersClient] send in
             do { await send(.listLoaded(.success(try await containersClient.list(machine)))) }
             catch { await send(.listLoaded(.failure(.wrap(error)))) }
         }
         .cancellable(id: CancelID.load, cancelInFlight: true)
+        guard !state.hasLoaded else { return fetch }
+        // A load from nothing: Loading only if the answer takes longer than 300 ms.
+        return .merge(fetch, .run { [clock] send in
+            try await clock.sleep(for: ResourcePhase<[Container]>.showLoadingAfter)
+            await send(.loadingDelayElapsed)
+        }
+        .cancellable(id: CancelID.loadingDelay, cancelInFlight: true))
     }
 
     private func select(_ selection: ContainersSelection?, _ state: inout State) -> Effect<Action> {
         guard selection != state.selection || state.detail == nil else { return .none }
         state.selection = selection
+        state.removedName = nil
         guard let machine = state.machine, let selection else {
             state.detail = nil
             return .none
@@ -426,6 +649,8 @@ public struct ContainersFeature: Sendable {
         switch selection {
         case .container(let id):
             guard state.container(id) != nil else {
+                // Removed outside: the detail says "<name> was removed." where it stood.
+                state.removedName = state.detail?.logs?.containerName
                 state.selection = nil
                 state.detail = nil
                 return .none
@@ -474,6 +699,34 @@ public struct ContainersFeature: Sendable {
             guard let project = state.project(name) else { return nil }
             return .group(name: name, ids: project.containers.map(\.id), anyRunning: project.runningCount > 0)
         }
+    }
+
+    /// Whether a `dockerUnreachable` stays quiet (ResourcePhase's rule): always while the engine is not running (the engine-off state
+    /// speaks), and for `ResourcePhase.quietAfterStop` seconds from the first one while it still reads as running or unknown.
+    private func quietUnreachable(_ state: inout State) -> Bool {
+        if state.engine != .unknown, !state.engine.isRunning { state.unreachableSince = nil; return true }
+        let now = date.now
+        let since = state.unreachableSince ?? now
+        state.unreachableSince = since
+        return now.timeIntervalSince(since) < ResourcePhase<[Container]>.quietAfterStop
+    }
+
+    /// The folded projects of a machine, kept across launches (one key per machine).
+    private func loadFolds(_ machine: String?) -> Set<String> {
+        guard let machine else { return [] }
+        @Shared(.appStorage(Self.foldKey(machine))) var stored = ""
+        return Set(stored.split(separator: "\n").map(String.init))
+    }
+
+    private func saveFolds(_ state: State) {
+        guard let machine = state.machine else { return }
+        @Shared(.appStorage(Self.foldKey(machine))) var stored = ""
+        $stored.withLock { $0 = state.collapsed.sorted().joined(separator: "\n") }
+    }
+
+    static func foldKey(_ machine: String) -> String {
+        // Key-value observation refuses dots in a key: one key per machine, other characters as "_".
+        "containersCollapsed_" + String(machine.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" })
     }
 
     private func showToast(_ text: String, _ state: inout State) -> Effect<Action> {

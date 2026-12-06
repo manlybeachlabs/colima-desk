@@ -1,0 +1,19 @@
+# A project's state button keeps its slot (Stop All, then Start All in the same place), and the project's right-click Logs opens the
+# combined logs (ux A4: M16, M29).
+name: containers-group-actions
+scenario: busy-20
+live_isolated: "it stops and starts the blog project"
+steps:
+  - press: sidebar-containers
+  - expect: containers-group-blog-stop
+  - save_frame: {id: containers-group-blog-stop, as: blog-state-slot}
+  - press: containers-group-blog-stop
+  - expect: containers-group-blog-start
+  - expect_frame: {id: containers-group-blog-start, saved: blog-state-slot, keys: [x, w]}
+  - expect_value: {id: containers-group-blog-count, value: "0/4"}
+  - press: containers-group-blog-start
+  - expect: containers-group-blog-stop
+  - menu: {id: containers-group-blog, item: "Logs"}
+  - expect: containers-tab-logs
+  - expect: logs-service
+  - expect: logs-root

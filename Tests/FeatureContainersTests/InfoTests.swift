@@ -16,10 +16,12 @@ extension ContainersListTests {
 
             let project = ComposeProject(name: "shop", containers: [])
             let group = TestStore(initialState: DetailFeature.State(machine: "default", target: .group(project), tab: .logs)) { DetailFeature() }
-            #expect(group.state.tabs == [.info])
-            #expect(group.state.tab == .info)
-            #expect(group.state.logs == nil)
-            await group.send(.tabSelected(.logs))
+            // ux A4 (M16): a project has Info and Logs (its members' lines together).
+            #expect(group.state.tabs == [.info, .logs])
+            #expect(group.state.tab == .logs)
+            #expect(group.state.logs != nil)
+            await group.send(.tabSelected(.stats))
+            #expect(group.state.tab == .logs)
         }
 
         @Test

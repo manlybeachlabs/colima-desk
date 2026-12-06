@@ -4,6 +4,6 @@ scenario: no-colima
 steps:
   - press: sidebar-containers
   - expect: page-containers
-  - expect: containers-no-colima
-  - expect_absent: containers-no-machine
+  - expect: containers-engine-off
+  - expect: containers-engine-off-check
   - expect_absent: containers-list

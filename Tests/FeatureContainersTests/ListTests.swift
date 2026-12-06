@@ -16,7 +16,7 @@ extension ContainersListTests {
                 $0.hasLoaded = true
             }
             #expect(store.state.containers.count == 20)
-            #expect(store.state.subtitle == "14 running")
+            #expect(store.state.subtitle == "default · 14 running")
             #expect(store.state.error == nil)
             // A second appear does not load again.
             await store.send(.onAppear)
@@ -37,7 +37,7 @@ extension ContainersListTests {
             let empty = makeListStore(containers: none2)
             await load(empty)
             #expect(empty.state.hasLoaded && empty.state.containers.isEmpty && empty.state.error == nil)
-            #expect(empty.state.subtitle == "0 running")
+            #expect(empty.state.subtitle == "default · 0 running")
 
             // A stopped machine.
             let stopped = makeListStore(machine: "work")
@@ -113,7 +113,8 @@ extension ContainersListTests {
             await load(store)
             await store.send(.moveSelection(1)) { $0.selection = .group("blog") }
             await store.send(.moveSelection(-1)) { $0.selection = .group("blog") }
-            await store.send(.moveSelection(1)) { $0.selection = .container(id(store, "blog-wordpress-1")) }
+            // Members in service order (ux A4, M44): backup first.
+            await store.send(.moveSelection(1)) { $0.selection = .container(id(store, "blog-backup-1")) }
             let order = store.state.visibleOrder
             #expect(ContainersListModel.move(order.last, by: 1, in: order) == order.last)
             #expect(ContainersListModel.move(nil, by: -1, in: order) == order.last)

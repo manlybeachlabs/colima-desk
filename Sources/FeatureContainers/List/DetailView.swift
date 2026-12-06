@@ -15,12 +15,15 @@ struct DetailView: View {
             head
                 .padding(.horizontal, CastleSpace.l).padding(.top, CastleSpace.l).padding(.bottom, CastleSpace.m)
             let tabs = store.tabs
-            CastleTabBar(tabs.map { .init($0.title, id: "containers-tab-\($0.rawValue)") },
-                         selection: tabs.firstIndex(of: store.tab) ?? 0) { store.send(.tabSelected(tabs[$0])) }
-                .fixedSize()
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, CastleSpace.s)
-                .accessibilityIdentifier("containers-tabs")
+            // A bar with one segment says nothing: it shows only with two tabs or more.
+            if tabs.count > 1 {
+                CastleTabBar(tabs.map { .init($0.title, id: "containers-tab-\($0.rawValue)") },
+                             selection: tabs.firstIndex(of: store.tab) ?? 0) { store.send(.tabSelected(tabs[$0])) }
+                    .fixedSize()
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, CastleSpace.s)
+                    .accessibilityIdentifier("containers-tabs")
+            }
             tab
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -31,7 +34,7 @@ struct DetailView: View {
             switch store.info.target {
             case .container:
                 if let container {
-                    RowTile(symbol: ContainersListModel.imageSymbol(container.image), selected: false)
+                    RowTile(icon: ContainersListModel.icon(container))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(container.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(1).truncationMode(.tail)
                         HStack(spacing: CastleSpace.xs) {
@@ -41,7 +44,7 @@ struct DetailView: View {
                     }
                 }
             case .group(let project):
-                RowTile(symbol: "square.stack.3d.up", selected: false)
+                RowTile(icon: ContainersListModel.icon(project))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(project.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(1)
                     Text(ContainersListModel.groupSubtitle(project)).font(.castle(.caption)).foregroundStyle(p.text2)

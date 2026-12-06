@@ -45,11 +45,11 @@ extension ContainersListTests {
         /// m3-rev-2-02: a paused row offers Resume and Stop, never Start; a running one Stop; a stopped one Start.
         @Test
         func CASE_CTRLIST_41_pausedRowOffersResume() {
-            let paused = ContainersListModel.rowActions(container(.paused))
-            #expect(paused.map(\.action) == [.unpause, .stop])
-            #expect(paused.map(\.suffix) == ["resume", "stop"])
-            #expect(ContainersListModel.rowActions(container(.running)).map(\.action) == [.stop])
-            #expect(ContainersListModel.rowActions(container(.exited)).map(\.action) == [.start])
+            // One fixed state slot (ux A4, M29): Resume on a paused row (Stop is in the menus), Stop on a running one, Start on a stopped one.
+            let paused = ContainersListModel.stateAction(container(.paused))
+            #expect(paused.action == .unpause && paused.suffix == "resume")
+            #expect(ContainersListModel.stateAction(container(.running)).action == .stop)
+            #expect(ContainersListModel.stateAction(container(.exited)).action == .start)
         }
 
         /// m3-rev-2-02: Pause and Resume act on the selected container through the Container menu, and Resume brings a paused one back.

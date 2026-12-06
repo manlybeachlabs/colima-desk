@@ -5,7 +5,24 @@ import Foundation
 public struct LogEntry: Equatable, Identifiable, Sendable {
     public var id: Int
     public var line: LogLine
-    public init(id: Int, line: LogLine) { self.id = id; self.line = line }
+    /// In a project's combined logs: the service that wrote the line (`web`). nil for one container's logs.
+    public var source: String?
+    public init(id: Int, line: LogLine, source: String? = nil) { self.id = id; self.line = line; self.source = source }
+}
+
+/// A member of a project whose lines the combined logs show.
+public struct LogMember: Equatable, Hashable, Sendable {
+    public var id: String
+    /// The prefix of its lines: the service, with the replica when two share it (`web 2`).
+    public var name: String
+    public init(id: String, name: String) { self.id = id; self.name = name }
+}
+
+/// A line read from one member of a project.
+public struct SourcedLogLine: Equatable, Sendable {
+    public var source: String
+    public var line: LogLine
+    public init(source: String, line: LogLine) { self.source = source; self.line = line }
 }
 
 /// The words a log line is copied and saved as. Pure functions of the line and the two display switches.
@@ -16,9 +33,10 @@ public enum LogFormat {
     public static func timestamp(_ date: Date) -> String { date.formatted(time) }
 
     /// A line as text: optional time, `[stderr]` tag for stderr, text without colour codes.
-    public static func text(_ line: LogLine, timestamps: Bool) -> String {
+    public static func text(_ line: LogLine, timestamps: Bool, source: String? = nil) -> String {
         var parts: [String] = []
         if timestamps, let time = line.time { parts.append(timestamp(time)) }
+        if let source { parts.append("\(source) |") }
         if line.stream == .stderr { parts.append("[stderr]") }
         parts.append(AnsiText.strip(line.text))
         return parts.joined(separator: " ")

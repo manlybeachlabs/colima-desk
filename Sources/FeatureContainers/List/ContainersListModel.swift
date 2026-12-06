@@ -24,6 +24,23 @@ public enum ContainersSelection: Hashable, Sendable {
     case group(String)
 }
 
+/// The empty page: docker commands in Terminal go to this machine (or it is not known), or to another place.
+public enum ContainersEmptyVariant: Equatable, Sendable {
+    case target
+    case notTarget(dockerUses: String)
+}
+
+/// The buttons of the engine-off state (EngineOffView).
+public enum EngineOffAction: Equatable, Sendable {
+    case startTapped, tryAgainTapped, createDefaultTapped, customizeTapped, openMachinesTapped, checkAgainTapped
+    case showOtherTapped(String)
+}
+
+/// What the right-click menu's Copy items put on the clipboard.
+public enum ContainersCopy: String, Equatable, Sendable {
+    case id, name, image, inspectJSON, runCommand
+}
+
 /// What a delete confirm would remove.
 public enum ContainersDeleteTarget: Equatable, Sendable {
     case container(id: String, name: String, running: Bool)
@@ -39,9 +56,11 @@ public enum ContainersDeleteTarget: Equatable, Sendable {
     public var message: String {
         switch self {
         case .container(_, _, let running):
-            running ? "The container is running. It is stopped and removed; its volumes stay." : "The container is removed; its volumes stay."
+            // One way to say a delete is permanent (ux A4, M48).
+            Sentences.cannotUndo(consequence: running ? "The container is running. It is stopped and deleted; its volumes stay"
+                                                      : "The container is deleted; its volumes stay")
         case .group:
-            "Every container of the group is stopped and removed; its volumes stay."
+            Sentences.cannotUndo(consequence: "Every container of the project is stopped and deleted; its volumes stay")
         }
     }
 }
@@ -71,6 +90,7 @@ public enum ContainersListModel {
         let projects = grouped.projects.map { project in
             var project = project
             project.workingDir = all.first { $0.name == project.name }?.workingDir
+            project.containers = sortedMembers(project.containers)
             return project
         }
         return ContainersListContent(projects: projects, loose: grouped.loose)
@@ -97,6 +117,16 @@ public enum ContainersListModel {
     /// "16 running" (the page subtitle).
     public static func subtitle(_ containers: [Container]) -> String {
         "\(containers.filter { $0.state.isRunning }.count) running"
+    }
+
+    /// The empty page's title and line (synthesis §5 words).
+    public static func emptyWords(machine: String, _ variant: ContainersEmptyVariant) -> (title: String, line: String) {
+        switch variant {
+        case .target:
+            ("No containers on \(machine)", "Run one with docker run or docker compose up in Terminal and it shows up here.")
+        case .notTarget(let uses):
+            ("No containers on \(machine)", "docker commands in Terminal go to \(uses), so docker run won't show up here.")
+        }
     }
 
     /// "4 of 6 running" (a group row).
@@ -175,15 +205,108 @@ public enum ContainersListModel {
         public var suffix: String
     }
 
-    /// The state buttons of a row: Stop on a running container, Start on a stopped one, and on a paused one Resume (the engine refuses Start
-    /// on it) with Stop. Pause is in the context menu and the Container menu.
-    public static func rowActions(_ container: Container) -> [RowAction] {
-        let stop = RowAction(action: .stop, title: "Stop", symbol: "stop.fill", suffix: "stop")
+    /// The one state button of a row (its slot never moves): Stop on a running container, Start on a stopped one, Resume on a paused one
+    /// (the engine refuses Start on it; Stop and Pause are in the right-click menu and the Container menu).
+    public static func stateAction(_ container: Container) -> RowAction {
         switch container.state {
-        case .paused: return [RowAction(action: .unpause, title: "Resume", symbol: "play.fill", suffix: "resume"), stop]
-        case .running, .restarting: return [stop]
-        default: return [RowAction(action: .start, title: "Start", symbol: "play.fill", suffix: "start")]
+        case .paused: RowAction(action: .unpause, title: "Resume", symbol: "play.fill", suffix: "resume")
+        case .running, .restarting: RowAction(action: .stop, title: "Stop", symbol: "stop.fill", suffix: "stop")
+        default: RowAction(action: .start, title: "Start", symbol: "play.fill", suffix: "start")
         }
+    }
+
+    /// The state button of a project row: Stop All while any member runs, else Start All (same slot).
+    public static func groupStateAction(_ project: ComposeProject) -> RowAction {
+        project.runningCount > 0
+            ? RowAction(action: .stop, title: "Stop All", symbol: "stop.fill", suffix: "stop")
+            : RowAction(action: .start, title: "Start All", symbol: "play.fill", suffix: "start")
+    }
+
+    /// The trailing count of a project row: running of all, "3/4".
+    public static func projectCount(_ project: ComposeProject) -> String {
+        "\(project.runningCount)/\(project.containers.count)"
+    }
+
+    /// The line under a container's name: the image, with the state first when it is paused or unhealthy ("Paused · nginx:1.27").
+    public static func secondLine(_ container: Container) -> String {
+        switch container.state {
+        case .paused: return "Paused · \(container.image)"
+        case .running where container.health == .unhealthy: return "Unhealthy · \(container.image)"
+        default: return container.image
+        }
+    }
+
+    /// Members of a project in `docker compose ps` order: by service, then replica number, then name.
+    public static func sortedMembers(_ containers: [Container]) -> [Container] {
+        containers.sorted { a, b in
+            let sa = a.composeService ?? a.name, sb = b.composeService ?? b.name
+            if sa != sb { return sa.localizedStandardCompare(sb) == .orderedAscending }
+            let ra = replica(a), rb = replica(b)
+            if ra != rb { return ra < rb }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
+    }
+
+    /// The replica number: the compose label, else the name's last `-N`, else 0.
+    static func replica(_ container: Container) -> Int {
+        if let label = container.labels["com.docker.compose.container-number"], let n = Int(label) { return n }
+        if let last = container.name.split(separator: "-").last, let n = Int(last) { return n }
+        return 0
+    }
+
+    /// The colour of a container's icon: from its image name (so every postgres looks alike).
+    public static func imageHue(_ image: String) -> OutlineHue {
+        OutlineHue.of(image.split(separator: "/").last.map { String($0.split(separator: ":").first ?? "") } ?? image)
+    }
+
+    /// The Ports submenu entries: "8080 → 80" (published) or "5432/tcp" (not published), with the URL to open when published over TCP.
+    public static func portMenuItems(_ container: Container) -> [(title: String, url: URL?)] {
+        container.ports.map { port in
+            if let host = port.hostPort {
+                return ("\(host) → \(port.containerPort)" + (port.proto == "tcp" ? "" : "/\(port.proto)"), port.proto == "tcp" ? URL(string: "http://localhost:\(host)") : nil)
+            }
+            return ("\(port.containerPort)/\(port.proto)", nil)
+        }
+    }
+
+    /// The Mounts submenu entries: "/data ← pgdata" (destination, source).
+    public static func mountMenuTitle(_ mount: ContainerMount) -> String {
+        "\(mount.destination) ← \(mount.source)"
+    }
+
+    /// A `docker run` line that makes the container again (name, ports, env, mounts, restart policy, entrypoint, image, command).
+    public static func runCommand(_ details: ContainerDetails) -> String {
+        let c = details.container
+        var parts = ["docker", "run", "-d", "--name", shellQuote(c.name)]
+        for port in c.ports {
+            guard let host = port.hostPort else { continue }
+            parts += ["-p", "\(host):\(port.containerPort)" + (port.proto == "tcp" ? "" : "/\(port.proto)")]
+        }
+        for env in details.env { parts += ["-e", shellQuote(env)] }
+        for mount in c.mounts where mount.type == "bind" || mount.type == "volume" {
+            parts += ["-v", shellQuote("\(mount.source):\(mount.destination)" + (mount.readOnly ? ":ro" : ""))]
+        }
+        if !details.restartPolicy.isEmpty, details.restartPolicy != "no" { parts += ["--restart", details.restartPolicy] }
+        if details.workingDir != "/", !details.workingDir.isEmpty { parts += ["-w", shellQuote(details.workingDir)] }
+        if !details.entrypoint.isEmpty { parts += ["--entrypoint", shellQuote(details.entrypoint.joined(separator: " "))] }
+        parts.append(shellQuote(c.image))
+        parts += details.command.map(shellQuote)
+        return parts.joined(separator: " ")
+    }
+
+    /// The container's details as pretty JSON (sorted keys, ISO dates).
+    public static func inspectJSON(_ details: ContainerDetails) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        encoder.dateEncodingStrategy = .iso8601
+        return String(decoding: try encoder.encode(details), as: UTF8.self)
+    }
+
+    /// Single quotes around a word that has a character the shell would read.
+    static func shellQuote(_ word: String) -> String {
+        let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_./:=@%+,"))
+        if !word.isEmpty, word.unicodeScalars.allSatisfy({ safe.contains($0) }) { return word }
+        return "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// Progress words for a busy row ("Stopping").

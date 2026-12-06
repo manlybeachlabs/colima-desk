@@ -7,6 +7,6 @@ steps:
   - expect: page-containers
   - expect: containers-machines-error
   - expect: containers-machines-error-action
-  - expect_absent: containers-no-machine
+  - expect_absent: containers-engine-off
   - press: containers-machines-error-action
   - expect: containers-machines-error

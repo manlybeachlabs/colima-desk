@@ -1,0 +1,14 @@
+# Two running machines with their own containers: switching the picked machine changes whose containers show, the subtitle names the
+# machine, and no Loading flashes on a quick answer (ux A4: M11, T7).
+name: containers-two-machines
+scenario: two-running
+steps:
+  - press: sidebar-containers
+  - expect: containers-list
+  - expect_value: {id: containers-subtitle, contains: "default"}
+  - press: shell-machine-picker
+  - press: shell-machine-work
+  - expect_never: {id: containers-loading, seconds: 1.5}
+  - expect_value: {id: containers-subtitle, contains: "work"}
+  - expect: containers-list
+  - expect_absent: containers-row-shop-web-1

@@ -7,8 +7,37 @@ import SwiftUI
 /// starts from a filled state (`ContainersSamples`) with quiet clients instead of loading from the fake world.
 public enum ContainersSurfaces {
     public static let surfaces: [SnapshotSurface] = [
-        surface("loading") { state in state.hasLoaded = false; state.containers = [] },
+        surface("loading") { state in state.hasLoaded = false; state.containers = []; state.loadingVisible = true },
         surface("empty") { state in state.containers = [] },
+        surface("empty-not-target", machine: "work") { state in
+            state.containers = []
+            state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
+        },
+        surface("removed") { state in state.removedName = "shop-web-1" },
+        surface("engine-off.stopped") { state in
+            state.containers = []
+            state.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: "work") }
+        },
+        surface("engine-off.starting") { state in
+            state.containers = []
+            state.$engine.withLock { $0 = .starting(machine: "default", progress: ContainersSamples.startProgress) }
+        },
+        surface("engine-off.none", machine: nil) { state in state.containers = [] },
+        surface("engine-off.failed") { state in
+            state.containers = []
+            var progress = ContainersSamples.startProgress
+            progress.error = DeskError(.commandFailed, "the virtual machine could not start")
+            state.$engine.withLock { $0 = .startFailed(machine: "default", progress: progress) }
+        },
+        surface("group-logs") { state in
+            state.selection = .group("shop")
+            if let project = state.project("shop") {
+                var detail = DetailFeature.State(machine: "default", target: .group(project), tab: .logs)
+                detail.logs?.append(sourced: ContainersSamples.projectLogLines)
+                detail.logs?.stream = .streaming
+                state.detail = detail
+            }
+        },
         surface("list") { _ in },
         surface("hover", hovered: ContainersSamples.busy[6].id) { _ in },
         surface("group-hover", hovered: "blog") { _ in },
@@ -52,8 +81,10 @@ public enum ContainersSurfaces {
         surface("no-colima", machine: nil) { state in
             state.containers = []
             state.machinesError = .colimaNotInstalled
+            state.$engine.withLock { $0 = .noColima }
         },
         surface("machines-error", machine: nil) { state in
+            state.$engine.withLock { $0 = .unknown }
             state.containers = []
             state.machinesError = DeskError(.commandFailed, "fake colima fails every command (scenario error)", recovery: "Run colima list in a terminal for the full output")
         },
@@ -74,6 +105,9 @@ public enum ContainersSurfaces {
     static func baseState(machine: String?) -> ContainersFeature.State {
         var state = ContainersFeature.State(containers: ContainersSamples.busy, hasLoaded: true)
         state.$machine.withLock { $0 = machine }
+        // Shared values live for the whole render: each surface starts from "target unknown".
+        state.$dockerTarget.withLock { $0 = nil }
+        state.$engine.withLock { $0 = machine.map { .running(machine: $0) } ?? .noMachine }
         state.loadedMachine = machine
         return state
     }
