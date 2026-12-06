@@ -285,6 +285,24 @@ private func loadedStore(networks: [Network] = all, selection: String? = nil, ma
         #expect(store.state.engine.offKind == .starting(machine: "default", step: "Starting Docker…", elapsed: "0:12"))
     }
 
+    /// Parity N3: the Sort menu orders the rows by name or driver (A to Z first) or created (newest first); the same field again turns the
+    /// direction round; the search keeps the order.
+    @Test func networks_S28_sortMenu() async {
+        let mac = Network(id: "m", name: "lan", driver: "macvlan", created: date + 50)
+        let new = Network(id: "n", name: "zeta_net", created: date + 100)
+        let store = loadedStore(networks: all + [mac, new])
+        #expect(store.state.visibleNetworks.map(\.name) == ["backup_net", "bridge", "lan", "scratch_net", "shop_default", "zeta_net"])
+        await store.send(.sortTapped(.created)) { $0.sort = .created; $0.ascending = false }
+        #expect(store.state.visibleNetworks.prefix(2).map(\.name) == ["zeta_net", "lan"])
+        await store.send(.sortTapped(.driver)) { $0.sort = .driver; $0.ascending = true }
+        #expect(store.state.visibleNetworks.last?.name == "lan")
+        await store.send(.sortTapped(.driver)) { $0.ascending = false }
+        #expect(store.state.visibleNetworks.first?.name == "lan")
+        await store.send(.filterChanged("net")) { $0.filter = "net" }
+        #expect(store.state.visibleNetworks.map(\.name) == ["zeta_net", "scratch_net", "backup_net"])
+        #expect(NetworkSort.allCases.map(\.title) == ["Name", "Driver", "Created"])
+    }
+
     /// T12 (EV-01): between Colima saying running and Docker answering, the page keeps the starting state ("Starting Docker…" with the time
     /// since the start began) and asks again every second; never blank. The first list ends the wait.
     @Test func networks_S27_dockerGapKeepsTheStartingState() async {

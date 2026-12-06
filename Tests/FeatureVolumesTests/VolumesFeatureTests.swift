@@ -387,3 +387,21 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     await s.receive(\.dockerWaitRetryDue)
     await s.receive(\.loaded) { $0.dockerWait = nil; $0.volumes = [db]; $0.status = .loaded }
 }
+
+/// Parity V5: the Sort menu orders the rows by name (A to Z first), size or created (biggest / newest first); the same field again turns
+/// the direction round. The In Use and Unused sections keep the order.
+@MainActor @Test func volumes_S26_sortMenu() async {
+    let old = Volume(name: "b-old", created: epoch - 100, sizeBytes: 9)
+    let s = store(loaded([db, scratch, cache, old]))
+    #expect(s.state.visible.map(\.name) == ["b-old", "cache", "scratch", "shop_db-data"])
+    await s.send(.sortTapped(.size)) { $0.sort = .size; $0.ascending = false }
+    #expect(s.state.visible.map(\.name) == ["shop_db-data", "scratch", "cache", "b-old"])
+    await s.send(.sortTapped(.size)) { $0.ascending = true }
+    #expect(s.state.visible.map(\.name) == ["b-old", "cache", "scratch", "shop_db-data"])
+    await s.send(.sortTapped(.created)) { $0.sort = .created; $0.ascending = false }
+    #expect(s.state.visible.last?.name == "b-old")
+    await s.send(.sortTapped(.name)) { $0.sort = .name; $0.ascending = true }
+    await s.send(.queryChanged("s")) { $0.query = "s" }
+    #expect(s.state.visible.map(\.name) == ["scratch", "shop_db-data"])
+    #expect(VolumeSort.allCases.map(\.title) == ["Name", "Size", "Created"])
+}

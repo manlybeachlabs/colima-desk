@@ -3,6 +3,22 @@ import ComposableArchitecture
 import DeskKit
 import Foundation
 
+/// The Sort menu of the Volumes page (parity V5): names A to Z first, sizes and dates biggest or newest first.
+public enum VolumeSort: String, CaseIterable, Equatable, Sendable {
+    case name, size, created
+
+    public var title: String {
+        switch self {
+        case .name: "Name"
+        case .size: "Size"
+        case .created: "Created"
+        }
+    }
+
+    /// The direction a field starts in the first time it is picked.
+    public var startsAscending: Bool { self == .name }
+}
+
 /// The Volumes page: the volumes of the selected machine, a detail panel, the New Volume sheet, delete (blocked while in use) and Remove Unused.
 @Reducer
 public struct VolumesFeature: Sendable {
@@ -38,6 +54,8 @@ public struct VolumesFeature: Sendable {
         public var volumes: IdentifiedArrayOf<Volume>
         public var selection: Volume.ID?
         public var query: String
+        public var sort: VolumeSort = .name
+        public var ascending = true
         @Presents public var create: NewVolumeFeature.State?
         public var dialog: Dialog?
         public var toast: String?
@@ -58,10 +76,22 @@ public struct VolumesFeature: Sendable {
 
         static func byName(_ a: Volume, _ b: Volume) -> Bool { a.name.localizedStandardCompare(b.name) == .orderedAscending }
 
-        /// The rows after the search field.
+        /// The rows after the search field, in the Sort menu's order (the In Use and Unused sections keep it).
         public var visible: [Volume] {
             let q = query.trimmingCharacters(in: .whitespaces)
-            return q.isEmpty ? Array(volumes) : volumes.filter { $0.name.localizedCaseInsensitiveContains(q) }
+            let shown = q.isEmpty ? Array(volumes) : volumes.filter { $0.name.localizedCaseInsensitiveContains(q) }
+            return Self.sorted(shown, by: sort, ascending: ascending)
+        }
+
+        static func sorted(_ list: [Volume], by field: VolumeSort, ascending: Bool) -> [Volume] {
+            let ordered = list.sorted { a, b in
+                switch field {
+                case .name: return byName(a, b)
+                case .size: return (a.sizeBytes ?? -1, b.name) < (b.sizeBytes ?? -1, a.name)
+                case .created: return (a.created, b.name) < (b.created, a.name)
+                }
+            }
+            return ascending ? ordered : ordered.reversed()
         }
         public var selected: Volume? { selection.flatMap { volumes[id: $0] } }
         public var unused: [Volume] { volumes.filter { $0.usedBy.isEmpty } }
@@ -102,6 +132,8 @@ public struct VolumesFeature: Sendable {
         case eventsReloadDue
         case queryChanged(String)
         case clearQueryTapped
+        /// A field of the Sort menu: a new field starts in its own direction; the same field again turns the direction round.
+        case sortTapped(VolumeSort)
         case rowTapped(Volume.ID)
         case closeDetailTapped
         case newVolumeTapped
@@ -310,6 +342,10 @@ public struct VolumesFeature: Sendable {
 
             case .clearQueryTapped:
                 state.query = ""
+                return .none
+
+            case let .sortTapped(field):
+                if state.sort == field { state.ascending.toggle() } else { state.sort = field; state.ascending = field.startsAscending }
                 return .none
 
             case let .rowTapped(id):

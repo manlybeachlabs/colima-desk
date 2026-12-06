@@ -91,7 +91,24 @@ public struct VolumesView: View {
             CastleField("Search", label: "Search volumes", text: $store.query.sending(\.queryChanged))
                 .focused($searchFocused)
                 .accessibilityIdentifier("volumes-search")
+            sortMenu
         }
+    }
+
+    /// The Sort menu (OrbStack's list header has one; the same menu as the Images page).
+    private var sortMenu: some View {
+        Menu {
+            ForEach(VolumeSort.allCases, id: \.self) { field in
+                Button { store.send(.sortTapped(field)) } label: {
+                    if field == store.sort { Label("\(field.title) \(store.ascending ? "↑" : "↓")", systemImage: "checkmark") } else { Text(field.title) }
+                }
+                .accessibilityIdentifier("volumes-sort-\(field.rawValue)")
+            }
+        } label: { IconLabel(store.sort.title, symbol: "arrow.up.arrow.down") }
+            .menuStyle(.button).buttonStyle(.castle(.secondary, size: .small)).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Sort by \(store.sort.title)")
+            .accessibilityValue(store.sort.title)
+            .accessibilityIdentifier("volumes-sort")
     }
 
     // MARK: Body by state

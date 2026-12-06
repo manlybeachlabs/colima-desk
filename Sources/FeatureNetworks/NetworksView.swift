@@ -134,6 +134,7 @@ public struct NetworksView: View {
                 CastleField("Search", label: "Search networks", text: Binding(get: { store.filter }, set: { store.send(.filterChanged($0)) }))
                     .focused($filterFocused)
                     .accessibilityIdentifier("networks-filter")
+                sortMenu
             }
         }, list: {
             CastleScroll {
@@ -157,6 +158,22 @@ public struct NetworksView: View {
                     .padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.l)
             }
         })
+    }
+
+    /// The Sort menu (OrbStack's list header has one; the same menu as the Images page).
+    private var sortMenu: some View {
+        Menu {
+            ForEach(NetworkSort.allCases, id: \.self) { field in
+                Button { store.send(.sortTapped(field)) } label: {
+                    if field == store.sort { Label("\(field.title) \(store.ascending ? "↑" : "↓")", systemImage: "checkmark") } else { Text(field.title) }
+                }
+                .accessibilityIdentifier("networks-sort-\(field.rawValue)")
+            }
+        } label: { IconLabel(store.sort.title, symbol: "arrow.up.arrow.down") }
+            .menuStyle(.button).buttonStyle(.castle(.secondary, size: .small)).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Sort by \(store.sort.title)")
+            .accessibilityValue(store.sort.title)
+            .accessibilityIdentifier("networks-sort")
     }
 
     private func networkRow(_ network: Network) -> some View {

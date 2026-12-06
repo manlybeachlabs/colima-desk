@@ -2,6 +2,22 @@ import ComposableArchitecture
 import DeskKit
 import Foundation
 
+/// The Sort menu of the Networks page (parity N3): names and drivers A to Z first, dates newest first.
+public enum NetworkSort: String, CaseIterable, Equatable, Sendable {
+    case name, driver, created
+
+    public var title: String {
+        switch self {
+        case .name: "Name"
+        case .driver: "Driver"
+        case .created: "Created"
+        }
+    }
+
+    /// The direction a field starts in the first time it is picked.
+    public var startsAscending: Bool { self != .created }
+}
+
 /// The Networks page: the networks of the selected machine, an inspect panel, create, delete and prune.
 @Reducer
 public struct NetworksFeature: Sendable {
@@ -29,6 +45,8 @@ public struct NetworksFeature: Sendable {
         public var loadedMachine: String?
         public var selection: Network.ID?
         public var filter = ""
+        public var sort: NetworkSort = .name
+        public var ascending = true
         public var confirmingDelete: Network.ID?
         /// A network with containers cannot be deleted: the dialog names them (the same dialog as a volume in use).
         public var blockedDelete: Network.ID?
@@ -47,10 +65,23 @@ public struct NetworksFeature: Sendable {
             self.filter = filter
         }
 
+        /// The rows after the search field, in the Sort menu's order.
         public var visibleNetworks: [Network] {
             let text = filter.trimmingCharacters(in: .whitespaces).lowercased()
-            guard !text.isEmpty else { return networks }
-            return networks.filter { [$0.name, $0.driver, $0.subnet ?? ""].contains { $0.lowercased().contains(text) } }
+            let shown = text.isEmpty ? networks : networks.filter { [$0.name, $0.driver, $0.subnet ?? ""].contains { $0.lowercased().contains(text) } }
+            return Self.sorted(shown, by: sort, ascending: ascending)
+        }
+
+        static func sorted(_ list: [Network], by field: NetworkSort, ascending: Bool) -> [Network] {
+            func byName(_ a: Network, _ b: Network) -> Bool { a.name.localizedStandardCompare(b.name) == .orderedAscending }
+            let ordered = list.sorted { a, b in
+                switch field {
+                case .name: return byName(a, b)
+                case .driver: return a.driver == b.driver ? byName(a, b) : a.driver < b.driver
+                case .created: return a.created == b.created ? byName(b, a) : a.created < b.created
+                }
+            }
+            return ascending ? ordered : ordered.reversed()
         }
 
         public var selected: Network? { selection.flatMap { id in networks.first { $0.id == id } } }
@@ -84,6 +115,8 @@ public struct NetworksFeature: Sendable {
         case select(Network.ID?)
         case closeDetail
         case filterChanged(String)
+        /// A field of the Sort menu: a new field starts in its own direction; the same field again turns the direction round.
+        case sortTapped(NetworkSort)
         case newTapped
         case create(PresentationAction<CreateNetworkFeature.Action>)
         case deleteTapped(Network.ID)
@@ -240,6 +273,9 @@ public struct NetworksFeature: Sendable {
                 return .none
             case let .filterChanged(text):
                 state.filter = text
+                return .none
+            case let .sortTapped(field):
+                if state.sort == field { state.ascending.toggle() } else { state.sort = field; state.ascending = field.startsAscending }
                 return .none
             case .newTapped:
                 guard state.phase == .loaded, let machine = state.machine else { return .none }
