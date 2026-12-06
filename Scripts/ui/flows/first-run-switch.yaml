@@ -2,6 +2,7 @@
 name: first-run-switch
 # busy-20, not all-stopped: Colima removes a stopped machine's Docker context (seen on the real tools, M4r), so Switch needs the running machine.
 scenario: busy-20
+live_isolated: "it switches the Docker context of the private home"
 app_args: ["--fake-delay", "0", "--first-run", "show", "--docker-context", "default"]
 steps:
   - expect: page-first-run

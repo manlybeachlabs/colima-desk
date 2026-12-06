@@ -2,6 +2,7 @@
 # "Starting default…" in place and never the stopped state, then the list; Commands never offers Start.
 name: launch-start-default
 scenario: all-stopped
+live_isolated: "it starts default (start on open), which the all-stopped flows after it need stopped"
 app_args: ["--fake-delay", "1500", "--start-default", "on"]
 timeout: 20
 steps:

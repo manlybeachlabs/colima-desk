@@ -45,6 +45,9 @@ public struct ShellFeature: Sendable {
         public var openStartMachine: String?
         /// When start on open asked for the start.
         public var openStartAt: Date?
+        /// Start on open's start returned: the override ends with the next machines read (until then the machines read is the stale
+        /// stopped one, and an operations update in between must not show a stopped frame).
+        public var openStartReturned = false
         /// A "Use for docker" switch is running.
         public var dockerSwitching = false
         /// The backend operations last seen (running and recently finished), for the engine state.
@@ -233,8 +236,7 @@ public struct ShellFeature: Sendable {
 
             case let .openStartFinished(machine, _):
                 guard state.openStartMachine == machine else { return .none }
-                state.openStartMachine = nil
-                state.openStartAt = nil
+                state.openStartReturned = true
                 // A failed start shows through the operations (startFailed); read the machines for the result.
                 return loadMachines(state)
 
@@ -266,6 +268,7 @@ public struct ShellFeature: Sendable {
                 return .merge(show(&state, "Couldn't make docker commands use \(machine). \(error.message)"), loadDockerTarget(state))
 
             case let .machinesLoaded(.success(machines)):
+                endOpenStartIfReturned(&state)
                 state.machines = machines
                 state.load = .loaded
                 let picked = State.pick(machines, keeping: state.selectedMachine, defaultMachine: state.defaultMachine, dockerMachine: state.dockerTarget?.machine)
@@ -275,6 +278,7 @@ public struct ShellFeature: Sendable {
                 return loadBadges(state)
 
             case let .machinesLoaded(.failure(error)):
+                endOpenStartIfReturned(&state)
                 state.machines = []
                 state.load = .failed(error)
                 state.unhealthyContainers = 0
@@ -386,6 +390,14 @@ public struct ShellFeature: Sendable {
                 await send(.openStartFinished(machine: name, failure: DeskError.wrap(error)))
             }
         }
+    }
+
+    /// The first machines read after start on open's start returned ends the "starting" override (the read says running or stopped).
+    private func endOpenStartIfReturned(_ state: inout State) {
+        guard state.openStartReturned else { return }
+        state.openStartReturned = false
+        state.openStartMachine = nil
+        state.openStartAt = nil
     }
 
     /// The baseline engine-state producer: from the machines read, the picked machine and the operations (A2 refines it with start on open).

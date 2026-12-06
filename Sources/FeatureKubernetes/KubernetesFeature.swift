@@ -45,7 +45,12 @@ public struct KubernetesFeature: Sendable {
         public var loadedMachine: String?
         public var load: Load = .idle
         /// The page has an answer of its own (the cluster, Kubernetes off, or an error), shown even while the shell's engine state is unknown.
-        public var hasAnswer: Bool { load != .idle && load != .loading }
+        /// The page's own answer (a list or an error). "Not running" is no answer while the shell has not said (`.unknown`): start on open
+        /// may be about to start the machine, so the page shows nothing rather than a stopped frame (T12).
+        public var hasAnswer: Bool {
+            if case let .failed(error) = load, error.code == .machineNotRunning, engine == .unknown { return false }
+            return load != .idle && load != .loading
+        }
         /// The machine is still stopping (the read said it is not running, and Colima says `stopping`): the page says "Stopping…", not "stopped".
         public var machineStopping = false
         public var section: Section = .pods

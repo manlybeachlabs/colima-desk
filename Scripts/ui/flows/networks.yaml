@@ -1,6 +1,7 @@
 # Networks page on the busy-20 fake world: list, inspect, create, delete, prune.
 name: networks
 scenario: busy-20
+live_isolated: "it creates, deletes and prunes networks"
 steps:
   - press: sidebar-networks
   - expect: page-networks

@@ -2,6 +2,7 @@
 # list, with no Loading and no error in between (one state at every moment).
 name: resources-start-in-place
 scenario: all-stopped
+live_isolated: "it starts default from the Networks page, which the all-stopped flows after it need stopped"
 live_only: it starts the fake colima's machine behind the app
 timeout: 30
 steps:

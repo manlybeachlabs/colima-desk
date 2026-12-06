@@ -25,4 +25,18 @@ import Testing
         await store.receive(\.machinesChecked) { $0.load = .failed(again) }
         await store.skipInFlightEffects()
     }
+
+    /// T12: "not running" from the page's own read while the shell says `.unknown` (start on open deciding) is no answer: the page shows
+    /// the engine-off slot, which draws nothing while unknown, never "Machine is stopped"; once the shell knows, the read is an answer again.
+    @Test func CASE_K8S_39_notRunningWhileShellUnknownShowsNothing() {
+        var state = KubernetesFeature.State()
+        state.$machine.withLock { $0 = "default" }
+        state.$engine.withLock { $0 = .unknown }
+        state.load = .failed(.machineNotRunning("default"))
+        #expect(!state.hasAnswer)
+        #expect(EngineUnavailable.showsEngineOff(state.engine, hasAnswer: state.hasAnswer))
+        state.$engine.withLock { $0 = .running(machine: "default") }
+        #expect(state.hasAnswer)
+        state.$engine.withLock { $0 = .unknown }
+    }
 }

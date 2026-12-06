@@ -1,6 +1,7 @@
 # Volumes page: open it, look at a volume, create one, delete an unused one, remove unused ones.
 name: volumes
 scenario: busy-20
+live_isolated: "it creates, deletes and prunes volumes"
 steps:
   - press: sidebar-volumes
   - expect: page-volumes

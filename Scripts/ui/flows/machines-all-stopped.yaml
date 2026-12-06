@@ -1,6 +1,7 @@
 # Machines when every machine is stopped: no socket to copy, start brings the machine up, stop again.
 name: machines-all-stopped
 scenario: all-stopped
+live_isolated: "it starts and stops default"
 live_scenario: all-stopped
 steps:
   - press: sidebar-machines

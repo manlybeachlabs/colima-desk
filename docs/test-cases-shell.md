@@ -36,3 +36,4 @@ Folders: FeatureShellTests
 | CASE-SHELL-44 | shell-S42 | Start on open with the settings read first | P1 | `CASE_SHELL_44_startOnOpenSettingsFirst` |
 | CASE-SHELL-45 | shell-S42 | Start on open off: nothing starts; a running machine is never started again | P0 | `CASE_SHELL_45_startOnOpenOff` |
 | CASE-SHELL-46 | shell-S40 | A failed machines read leaves the engine state unknown for "unavailable" (Colima missing: not installed), so pages always show something | P0 | `CASE_SHELL_46_failedReadLeavesUnknown` |
+| CASE-SHELL-47 | shell-S42 | Start on open, live ordering (settings after the first read, an operations update between the start's return and the next read): never a stopped frame | P0 | `CASE_SHELL_47_startOnOpenLiveOrderingNeverStopped` |

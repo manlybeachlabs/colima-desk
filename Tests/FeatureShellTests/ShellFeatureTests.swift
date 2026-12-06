@@ -534,8 +534,13 @@ struct ShellFeatureTests {
         // The start returns, the machines are read: running (the reload follows at once, so the shared value is checked at the end).
         store.exhaustivity = .off(showSkippedAssertions: false)
         await clock.advance(by: .seconds(30))
-        await store.receive(\.openStartFinished) { $0.openStartMachine = nil }
-        await store.receive(\.machinesLoaded) { $0.machines = [on] }
+        await store.receive(\.openStartFinished) { $0.openStartReturned = true }
+        await store.receive(\.machinesLoaded) {
+            $0.machines = [on]
+            $0.openStartReturned = false
+            $0.openStartMachine = nil
+            $0.openStartAt = nil
+        }
         await store.receive(\.badgesLoaded)
         #expect(store.state.engineState == .running(machine: "default"))
         #expect(started.value == ["default"])
@@ -565,6 +570,46 @@ struct ShellFeatureTests {
         await clock.advance(by: .seconds(30))
         await store.receive(\.openStartFinished)
         #expect(started.value == ["default"])
+    }
+
+    /// T12, live ordering (gate eea0fe3, launch-start-default over the fake binaries): the settings come after the first read, the start
+    /// returns and an operations update (the finished start) arrives before the machines are read again. The engine stays starting with
+    /// the stale stopped read in every one of those steps; the read after the start ends it.
+    @Test func CASE_SHELL_47_startOnOpenLiveOrderingNeverStopped() async {
+        let off = Machine(name: "default", status: .stopped), on = Machine(name: "default", status: .running)
+        let clock = TestClock()
+        let startReturned = LockIsolated(false)
+        var initial = state([], selected: nil, load: .loading)
+        initial.openStart = .waitingForSettings
+        let store = makeStore(initial) {
+            $0.continuousClock = clock
+            // The read after the start takes a moment (the test clock), so updates can come in between; it then says running.
+            $0.machinesClient.list = {
+                guard startReturned.value else { return [off] }
+                try await clock.sleep(for: .seconds(1))
+                return [on]
+            }
+            $0.machinesClient.start = { _ in startReturned.setValue(true) }
+            $0.containersClient.list = { _ in [] }
+        }
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        var seen: [EngineState] = []
+        await store.send(.machinesLoaded(.success([off])))
+        seen.append(store.state.engineState)
+        await store.send(.startOnOpenDecided(true))
+        seen.append(store.state.engineState)
+        // The start returned; the machines read it asks for is still out (the last read said stopped).
+        await store.receive(\.openStartFinished)
+        seen.append(store.state.engineState)
+        let finished = DeskOperation(kind: .start, machine: "default", state: .succeeded, started: Date(timeIntervalSince1970: 1_000_000))
+        await store.send(.operationsChanged([finished]))
+        seen.append(store.state.engineState)
+        await clock.advance(by: .seconds(1))
+        await store.receive(\.machinesLoaded)
+        seen.append(store.state.engineState)
+        #expect(!seen.contains { if case .stopped = $0 { true } else { false } }, "a stopped frame: \(seen)")
+        #expect(store.state.engineState == .running(machine: "default"))
+        #expect(store.state.openStartMachine == nil)
     }
 
     /// T12: start on open off (the setting, `--start-default off`, or first run showing): nothing starts, the engine says stopped.

@@ -322,3 +322,31 @@ extension ContainersListTests {
         }
     }
 }
+
+extension ContainersListTests {
+    @MainActor @Suite struct ShellUnknownTests {
+        /// T12 (gate eea0fe3, launch-start-default live): the page's own read says the machine is not running while the shell still says
+        /// `.unknown` (start on open is deciding). The page shows nothing: no engine-off state, no error screen; the shell's answer speaks.
+        @Test
+        func CASE_CTRLIST_62_notRunningWhileShellUnknownShowsNothing() async {
+            var client = ContainersClient.quiet
+            client.list = { _ in throw DeskError.machineNotRunning("default") }
+            let store = makeListStore(containers: client)
+            store.state.$engine.withLock { $0 = .unknown }
+            await load(store)
+            #expect(store.state.error?.code == .machineNotRunning)
+            #expect(store.state.engineOffKind == nil)
+            #expect(store.state.errorIsQuiet)
+            // The shell says starting (start on open): the starting state, never stopped.
+            let now = Date(timeIntervalSince1970: 0)
+            store.state.$engine.withLock {
+                $0 = .starting(machine: "default", progress: OperationProgress(DeskOperation(kind: .start, machine: "default", state: .running, started: now), now: now))
+            }
+            if case .starting = store.state.engineOffKind {} else { Issue.record("expected starting, got \(String(describing: store.state.engineOffKind))") }
+            // The shell says running and the read still says not running: the page's own read shows the stop at once.
+            store.state.$engine.withLock { $0 = .running(machine: "default") }
+            #expect(store.state.engineOffKind == .stopped(machine: "default", otherRunning: nil))
+            store.state.$engine.withLock { $0 = .unknown }
+        }
+    }
+}

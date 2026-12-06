@@ -244,15 +244,21 @@ extension ContainersFeature.State {
         default: break
         }
         if machine == nil, machinesError?.code == .colimaNotInstalled { return .noColima }
-        if let machine, machineStopped, !machineStopping { return .stopped(machine: machine, otherRunning: nil) }
+        // The page's own "not running" read speaks only once the shell has said something (it is the faster witness of a stop under a
+        // running engine). While the shell says `.unknown` (before its first read, or while start on open is deciding) it shows nothing:
+        // start on open may be about to start this machine (T12, no stopped frame).
+        if let machine, machineStopped, !machineStopping, engine != .unknown { return .stopped(machine: machine, otherRunning: nil) }
         return nil
     }
 
     /// Docker not answering while the engine is not running (or the shell has not said) is the engine-off state's to tell, not an error.
     var errorIsQuiet: Bool {
-        guard let error, error.code == .dockerUnreachable else { return false }
+        guard let error else { return false }
+        // The shell has not said yet: a stopped or unreachable engine is not an error to show, the shell's answer comes next.
+        if engine == .unknown { return error.code == .dockerUnreachable || error.code == .machineNotRunning }
+        guard error.code == .dockerUnreachable else { return false }
         if case .running = engine { return false }
-        return engine != .unknown
+        return true
     }
 }
 
