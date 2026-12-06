@@ -7,7 +7,7 @@ import Testing
 /// The machines could not be read (the error world): the page shows that error with Try Again, never nothing (A3 live fix).
 @MainActor
 @Suite struct VolumesEngineUnavailableTests {
-    @Test func unavailableShowsTheMachinesErrorAndTryAgainReadsThemAgain() async {
+    @Test func volumes_S26_unavailableShowsTheMachinesError() async {
         let first = DeskError(.commandFailed, "colima list failed")
         let again = DeskError(.commandFailed, "colima list failed again")
         var state = VolumesFeature.State()

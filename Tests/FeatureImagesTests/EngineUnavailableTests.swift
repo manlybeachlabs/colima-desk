@@ -7,7 +7,7 @@ import Testing
 /// The machines could not be read (the error world): the page shows that error with Try Again, never nothing (A3 live fix).
 @MainActor
 @Suite struct ImagesEngineUnavailableTests {
-    @Test func unavailableShowsTheMachinesErrorAndTryAgainReadsThemAgain() async {
+    @Test func CASE_IMAGES_32_unavailable_shows_the_machines_error() async {
         let first = DeskError(.commandFailed, "colima list failed")
         let again = DeskError(.commandFailed, "colima list failed again")
         var state = ImagesFeature.State()

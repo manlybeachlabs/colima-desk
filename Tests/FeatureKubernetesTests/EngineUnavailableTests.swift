@@ -7,7 +7,7 @@ import Testing
 /// The machines could not be read (the error world): the page shows that error with Try Again, never nothing (A3 live fix).
 @MainActor
 @Suite struct KubernetesEngineUnavailableTests {
-    @Test func unavailableShowsTheMachinesErrorAndTryAgainReadsThemAgain() async {
+    @Test func CASE_K8S_38_unavailableShowsTheMachinesError() async {
         let first = DeskError(.commandFailed, "colima list failed")
         let again = DeskError(.commandFailed, "colima list failed again")
         var state = KubernetesFeature.State()

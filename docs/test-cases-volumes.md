@@ -36,6 +36,7 @@ Test names start with the case id with underscores (`volumes_S01_...`). Reducer 
 | volumes-S23 | Refresh Volumes: a View-menu command and a toolbar button (m3-rev-3-09) | P1 | `volumes_S23_refreshMenuCommandReloads` |
 | volumes-S24 | Start in place; New Volume words and row size (OrbStack) | P0 | `volumes_S24_startInPlaceAndNewVolumeWords` |
 | volumes-S25 | Engine off: no machine cleared or stopped asks nothing; a machine that starts loads | P0 | `volumes_S19_noMachineShowsTheSharedEmptyState`, `volumes_S19_noMachineLooksAgainUntilTheMachineRuns` |
+| volumes-S26 | The machines cannot be read (`.unavailable`): the page shows that error with Try Again (it reads the machines again), never nothing | P0 | `VolumesEngineUnavailableTests.volumes_S26_unavailableShowsTheMachinesError`, smoke `launch-error` |
 
 ## Snapshot surfaces (`swift run CastleUIRender --surface volumes.<state> --scenario <name> --appearance both`)
 

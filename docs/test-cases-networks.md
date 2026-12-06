@@ -30,3 +30,4 @@ Test names start with the case id. Reducer tests use `TestStore`; the empty-stat
 | networks-S05 | Back on the page, an error of the same machine stays shown while it reads again | P2 | `NetworksTests.networks_S05_errorStaysShownWhileItReadsAgainOnShow` |
 | networks-S24 | Start in place: Start default starts it; starting keeps the calm layout with the step line | P0 | `NetworksTests.networks_S24_startInPlace` |
 | networks-S25 | A background reload never shows Loading (also over an error); unknown engine shows nothing | P0 | `NetworksTests.networks_S25_backgroundReloadNeverShowsLoading` |
+| networks-S26 | The machines cannot be read (`.unavailable`): the page shows that error with Try Again (it reads the machines again), never nothing; while unknown an answer the page has shows | P0 | `NetworksEngineUnavailableTests.networks_S26_unavailableShowsTheMachinesError`, `networks_S26_unknownShowsNothingUntilThePageHasAnAnswer`, smoke `launch-error` |

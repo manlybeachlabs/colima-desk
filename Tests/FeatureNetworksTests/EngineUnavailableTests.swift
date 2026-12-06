@@ -7,7 +7,7 @@ import Testing
 /// The machines could not be read (the error world): the page shows that error with Try Again, never nothing (A3 live fix).
 @MainActor
 @Suite struct NetworksEngineUnavailableTests {
-    @Test func unavailableShowsTheMachinesErrorAndTryAgainReadsThemAgain() async {
+    @Test func networks_S26_unavailableShowsTheMachinesError() async {
         let first = DeskError(.commandFailed, "colima list failed")
         let again = DeskError(.commandFailed, "colima list failed again")
         let reads = LockIsolated(0)
@@ -25,7 +25,7 @@ import Testing
         #expect(reads.value == 1)
     }
 
-    @Test func unknownShowsNothingUntilThePageHasAnAnswer() {
+    @Test func networks_S26_unknownShowsNothingUntilThePageHasAnAnswer() {
         #expect(EngineUnavailable.showsEngineOff(.unknown, hasAnswer: false))
         #expect(!EngineUnavailable.showsEngineOff(.unknown, hasAnswer: true))
         #expect(EngineUnavailable.showsEngineOff(.stopped(machine: "default", otherRunning: nil), hasAnswer: true))
