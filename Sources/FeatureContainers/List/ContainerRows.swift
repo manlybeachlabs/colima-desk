@@ -67,9 +67,9 @@ struct ContainerRowView: View {
             level: level, icon: ContainersListModel.icon(container), stateDot: ContainersListModel.tone(container), title: title ?? container.name,
             subtitle: busy.map { ContainersListModel.progressText($0) + "…" } ?? ContainersListModel.secondLine(container),
             slotCount: 3, actions: actions, busy: busy != nil, selected: selected, hovered: forceHover, id: slug,
-            accessibilityLabel: "\(container.name), \(ContainersListModel.stateWord(container)), \(container.image)", help: container.name
+            accessibilityLabel: "\(container.name), \(ContainersListModel.stateWord(container)), \(container.image)", help: container.name,
+            menu: AnyView(ContainerMenu(container: container, send: send))
         ) { send(.selected(.container(container.id))) }
-        .contextMenu { ContainerMenu(container: container, send: send) }
     }
 }
 
@@ -166,8 +166,8 @@ struct GroupRowView: View {
                 OutlineRowAction(slot: 1, symbol: state.symbol, help: state.title, id: "\(slug)-\(state.suffix)") { send(.groupAction(project.name, state.action)) },
             ],
             selected: selected, hovered: forceHover, id: slug,
-            accessibilityLabel: "\(project.name), Compose project, \(ContainersListModel.groupSubtitle(project))"
+            accessibilityLabel: "\(project.name), Compose project, \(ContainersListModel.groupSubtitle(project))",
+            menu: AnyView(GroupMenu(project: project, send: send))
         ) { send(.selected(.group(project.name))) }
-        .contextMenu { GroupMenu(project: project, send: send) }
     }
 }

@@ -145,11 +145,12 @@ public struct OutlineRow: View {
     let accessibilityLabel: String
     let help: String?
     let onSelect: () -> Void
+    let menu: AnyView?
     @State private var hover = false
 
     public init(level: Int = 0, disclosure: OutlineDisclosure? = nil, icon: OutlineIcon, stateDot: Tone? = nil, title: String, subtitle: String? = nil,
                 trailing: String? = nil, trailingID: String? = nil, slotCount: Int = 2, actions: [OutlineRowAction] = [], busy: Bool = false,
-                selected: Bool = false, hovered: Bool = false, id: String, accessibilityLabel: String? = nil, help: String? = nil, onSelect: @escaping () -> Void) {
+                selected: Bool = false, hovered: Bool = false, id: String, accessibilityLabel: String? = nil, help: String? = nil, menu: AnyView? = nil, onSelect: @escaping () -> Void) {
         self.level = level
         self.disclosure = disclosure
         self.icon = icon
@@ -167,6 +168,7 @@ public struct OutlineRow: View {
         self.accessibilityLabel = accessibilityLabel ?? title
         self.help = help
         self.onSelect = onSelect
+        self.menu = menu
     }
 
     public var body: some View {
@@ -191,11 +193,13 @@ public struct OutlineRow: View {
             }
             .buttonStyle(.plain)
             .help(help ?? title)
-            .accessibilityElement(children: .ignore)
+            // The button itself is the row's element: AXPress selects (as VoiceOver's press does), and its right-click menu is on the
+            // same element, so AXShowMenu opens it.
             .accessibilityLabel(accessibilityLabel)
             .accessibilityValue(trailing ?? "")
-            .accessibilityAddTraits(selected ? [.isSelected, .isButton] : [.isButton])
+            .accessibilityAddTraits(selected ? [.isSelected] : [])
             .accessibilityIdentifier(id)
+            .modifier(OptionalContextMenu(menu: menu))
             if busy {
                 Group {
                     // ProgressView does not draw in an offscreen render.
@@ -219,6 +223,7 @@ public struct OutlineRow: View {
         .background(RoundedRectangle(cornerRadius: OutlineRowMetrics.selectionRadius, style: .continuous)
             .fill(selected ? p.listSelected : (hover || hovered) ? p.rowHover : .clear))
         .onHover { hover = $0 }
+        .modifier(OptionalContextMenu(menu: menu))
     }
 
     @ViewBuilder private var disclosureGutter: some View {
@@ -287,5 +292,13 @@ public struct OutlineRow: View {
                 }
             }
         }
+    }
+}
+
+/// A right-click menu when one is given.
+private struct OptionalContextMenu: ViewModifier {
+    let menu: AnyView?
+    func body(content: Content) -> some View {
+        if let menu { content.contextMenu { menu } } else { content }
     }
 }
