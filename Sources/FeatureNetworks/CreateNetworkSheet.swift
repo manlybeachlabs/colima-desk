@@ -12,15 +12,12 @@ struct CreateNetworkSheet: View {
 
     let store: StoreOf<CreateNetworkFeature>
     @Environment(\.palette) private var p
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
-        SheetSurface(title: "New Network", width: 470) {
+        SheetSurface(title: "New Network", message: Self.message, help: Self.helpURL) {
             VStack(alignment: .leading, spacing: CastleSpace.m) {
-                Text(Self.message).font(.castle(.body)).foregroundStyle(p.text2).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("networks-create-message")
-                FormGroup {
-                    FormControlRow("Name", divider: false) {
+                FormCard {
+                    SheetFormRow("Name", divider: false) {
                         CastleField("my-network", label: "Name", text: Binding(get: { store.name }, set: { store.send(.nameChanged($0)) }), width: 220)
                             .accessibilityIdentifier("networks-create-name-field")
                     }
@@ -37,14 +34,16 @@ struct CreateNetworkSheet: View {
                 }
                 .buttonStyle(.plain).accessibilityIdentifier("networks-create-advanced").accessibilityValue(store.showsAdvanced ? "open" : "closed")
                 if store.showsAdvanced {
-                    FormGroup {
-                        ToggleRow("IPv6", isOn: Binding(get: { store.ipv6 }, set: { store.send(.ipv6Changed($0)) }), divider: false, id: "networks-create-ipv6")
-                        FormControlRow("Subnet (IPv4)", help: store.subnetProblem == nil ? Self.subnetHelp : nil) {
+                    FormCard {
+                        SheetFormRow("IPv6", divider: false, height: SheetFormRow<EmptyView>.switchHeight) {
+                            CastleSwitch(isOn: store.ipv6, label: "IPv6") { store.send(.ipv6Changed(!store.ipv6)) }.accessibilityIdentifier("networks-create-ipv6")
+                        }
+                        SheetFormRow("Subnet (IPv4)", help: store.subnetProblem == nil ? Self.subnetHelp : nil) {
                             CastleField("172.30.30.0/24", label: "Subnet (IPv4)", text: Binding(get: { store.subnet }, set: { store.send(.subnetChanged($0)) }), width: 180)
                                 .overlay { if store.subnetProblem != nil { Capsule().strokeBorder(p.orange, lineWidth: 1) } }
                                 .accessibilityIdentifier("networks-create-subnet")
                         }
-                        FormControlRow("Driver", help: Self.driverHelp) {
+                        SheetFormRow("Driver", help: Self.driverHelp) {
                             DriverPopUp(options: CreateNetworkFeature.State.drivers, selection: store.driverIndex) { store.send(.driverSelected($0)) }
                         }
                     }
@@ -58,8 +57,6 @@ struct CreateNetworkSheet: View {
                 }
             }
         } footer: {
-            Button { openURL(Self.helpURL) } label: { Image(systemName: "questionmark.circle") }
-                .buttonStyle(.plain).foregroundStyle(p.text2).accessibilityLabel("Help").accessibilityIdentifier("networks-create-help")
             Spacer()
             Button("Cancel") { store.send(.cancel) }.buttonStyle(.castle(.secondary)).keyboardShortcut(.cancelAction).accessibilityIdentifier("networks-create-cancel")
             Button("Create") { store.send(.submit) }.buttonStyle(.castle(.primary)).disabled(!store.canSubmit).keyboardShortcut(.defaultAction).accessibilityIdentifier("networks-create-submit")

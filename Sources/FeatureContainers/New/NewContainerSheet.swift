@@ -7,22 +7,25 @@ import SwiftUI
 public struct NewContainerSheet: View {
     @Bindable var store: StoreOf<NewContainerFeature>
     @Environment(\.palette) private var p
-    @Environment(\.openURL) private var openURL
 
     public init(store: StoreOf<NewContainerFeature>) { self.store = store }
 
     static let fieldWidth: CGFloat = 220
 
     public var body: some View {
-        SheetSurface(title: NewContainerText.title, width: 470) {
+        SheetSurface(title: NewContainerText.title, message: NewContainerText.message(machine: store.machine), help: NewContainerText.helpURL) {
             VStack(alignment: .leading, spacing: CastleSpace.m) {
-                Text(NewContainerText.message(machine: store.machine)).font(.castle(.body)).foregroundStyle(p.text2)
-                    .accessibilityIdentifier("containers-new-message")
+                if let kind = store.engineOff {
+                    // The machine is not running: Start it here, then the fields (T12, r5 §5.2 row 0).
+                    EngineOffView(kind: kind, noun: "containers", idPrefix: "containers-new", onStart: { store.send(.startMachineTapped) })
+                        .frame(height: 300)
+                } else {
                 Group {
                     // The offscreen renderer cannot draw a scroll view: it gets the fields from the top, cut at the sheet's height.
                     if isStatic { fields.frame(height: 520, alignment: .top).clipped() } else { ScrollView { fields }.frame(maxHeight: 520) }
                 }
                 .disabled(store.phase != .editing)
+                }
                 if let failure = store.failure {
                     NoticeBox(tint: .orange) {
                         Text([failure.message, failure.recovery].compactMap { $0 }.joined(separator: ". ")).font(.castle(.body)).foregroundStyle(p.text)
@@ -51,11 +54,11 @@ public struct NewContainerSheet: View {
         VStack(alignment: .leading, spacing: CastleSpace.m) {
             imageCard
             nameCard
-            section("Ports") { portsCard }
-            section("Environment") { envCard }
-            section("Volumes") { volumesCard }
-            section("Payload") { payloadCard }
-            section("Advanced") { advancedCard }
+            portsCard
+            envCard
+            volumesCard
+            payloadCard
+            advancedCard
         }
         .padding(.bottom, CastleSpace.s)
     }
@@ -64,8 +67,8 @@ public struct NewContainerSheet: View {
 
     private var imageCard: some View {
         VStack(alignment: .leading, spacing: CastleSpace.xs) {
-            FormGroup {
-                FormControlRow("Image", divider: false) {
+            FormCard {
+                SheetFormRow("Image", divider: false) {
                     CastleField("nginx:latest", label: "Image", text: Binding(get: { store.image }, set: { store.send(.imageChanged($0)) }), width: Self.fieldWidth)
                         .overlay { if store.imageProblem != nil { Capsule().strokeBorder(p.orange, lineWidth: 1) } }
                         .accessibilityIdentifier("containers-new-image")
@@ -77,11 +80,11 @@ public struct NewContainerSheet: View {
                             if hub.official { Text("Official").font(.castle(.caption)).foregroundStyle(p.text2) }
                             Spacer()
                         }
-                        .padding(.horizontal, CastleSpace.groupPadding).frame(minHeight: 28).contentShape(Rectangle())
+                        .padding(.horizontal, CastleSpace.m).frame(minHeight: 28).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).accessibilityIdentifier("containers-new-suggestion-\(hub.name)")
                 }
-                FormControlRow("Platform", help: store.platform == "linux/amd64" && Self.isAppleSilicon ? NewContainerText.amd64Help : nil) {
+                SheetFormRow("Platform", help: store.platform == "linux/amd64" && Self.isAppleSilicon ? NewContainerText.amd64Help : nil) {
                     PopUp(options: NewContainerFeature.State.platforms, selection: store.platformIndex, label: "Platform", id: "containers-new-platform") {
                         store.send(.platformSelected($0))
                     }
@@ -93,28 +96,20 @@ public struct NewContainerSheet: View {
 
     private var nameCard: some View {
         VStack(alignment: .leading, spacing: CastleSpace.xs) {
-            FormGroup {
-                FormControlRow("Name", divider: false) {
+            FormCard {
+                SheetFormRow("Name", divider: false) {
                     CastleField(NewContainerText.namePlaceholder, label: "Name", text: Binding(get: { store.name }, set: { store.send(.nameChanged($0)) }), width: Self.fieldWidth)
                         .overlay { if store.nameProblem != nil { Capsule().strokeBorder(p.orange, lineWidth: 1) } }
                         .accessibilityIdentifier("containers-new-name")
                 }
-                ToggleRow("Remove after stop", isOn: Binding(get: { store.autoRemove }, set: { store.send(.autoRemoveChanged($0)) }),
-                          help: NewContainerText.removeAfterStopHelp, id: "containers-new-remove-after-stop")
-                VStack(spacing: 0) {
-                    Rectangle().fill(p.sep).frame(height: 0.5).padding(.leading, CastleSpace.groupPadding)
-                    HStack(alignment: .center, spacing: CastleSpace.m) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Restart policy").font(.castle(.body)).foregroundStyle(p.text)
-                            Text(NewContainerText.restartHelp).font(.castle(.caption)).foregroundStyle(p.text2).fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: CastleSpace.s)
-                        PopUp(options: NewContainerFeature.State.restartPolicies, selection: store.autoRemove ? 0 : store.restartIndex, label: "Restart policy",
-                              id: "containers-new-restart") { store.send(.restartSelected($0)) }
-                            .disabled(!store.restartEnabled).opacity(store.restartEnabled ? 1 : 0.5)
-                    }
-                    .padding(.horizontal, CastleSpace.groupPadding).padding(.vertical, CastleSpace.s)
-                    .fixedSize(horizontal: false, vertical: true)
+                SheetFormRow("Remove after stop", help: NewContainerText.removeAfterStopHelp, height: SheetFormRow<EmptyView>.switchHeight) {
+                    CastleSwitch(isOn: store.autoRemove, label: "Remove after stop") { store.send(.autoRemoveChanged(!store.autoRemove)) }
+                        .accessibilityIdentifier("containers-new-remove-after-stop")
+                }
+                SheetFormRow("Restart policy", help: NewContainerText.restartHelp) {
+                    PopUp(options: NewContainerFeature.State.restartPolicies, selection: store.autoRemove ? 0 : store.restartIndex, label: "Restart policy",
+                          id: "containers-new-restart") { store.send(.restartSelected($0)) }
+                        .disabled(!store.restartEnabled).opacity(store.restartEnabled ? 1 : 0.5)
                 }
             }
             if let problem = store.nameProblem { ValidationMessage(problem).accessibilityIdentifier("containers-new-name-problem") }
@@ -123,7 +118,7 @@ public struct NewContainerSheet: View {
 
     private var portsCard: some View {
         let problems = store.portProblems
-        return FormGroup {
+        return FormCard("Ports") {
             ForEach(Array(store.ports.enumerated()), id: \.element.id) { index, row in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: CastleSpace.s) {
@@ -141,7 +136,7 @@ public struct NewContainerSheet: View {
                     }
                     if let problem = problems[row.id] { ValidationMessage(problem).accessibilityIdentifier("containers-new-port-\(index)-problem") }
                 }
-                .padding(.horizontal, CastleSpace.groupPadding).padding(.vertical, CastleSpace.xs)
+                .padding(.horizontal, CastleSpace.m).padding(.vertical, CastleSpace.xs)
             }
             addButton("Add Port", id: "containers-new-port-add") { store.send(.addPortTapped) }
             helpLine(NewContainerText.portsHelp)
@@ -150,7 +145,7 @@ public struct NewContainerSheet: View {
 
     private var envCard: some View {
         let problems = store.envProblems
-        return FormGroup {
+        return FormCard("Environment") {
             ForEach(Array(store.env.enumerated()), id: \.element.id) { index, row in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: CastleSpace.s) {
@@ -163,7 +158,7 @@ public struct NewContainerSheet: View {
                     }
                     if let problem = problems[row.id] { ValidationMessage(problem).accessibilityIdentifier("containers-new-env-\(index)-problem") }
                 }
-                .padding(.horizontal, CastleSpace.groupPadding).padding(.vertical, CastleSpace.xs)
+                .padding(.horizontal, CastleSpace.m).padding(.vertical, CastleSpace.xs)
             }
             addButton("Add Variable", id: "containers-new-env-add") { store.send(.addVariableTapped) }
             helpLine(NewContainerText.environmentHelp)
@@ -172,7 +167,7 @@ public struct NewContainerSheet: View {
 
     private var volumesCard: some View {
         let problems = store.volumeProblems
-        return FormGroup {
+        return FormCard("Volumes") {
             ForEach(Array(store.volumes.enumerated()), id: \.element.id) { index, row in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: CastleSpace.s) {
@@ -185,7 +180,7 @@ public struct NewContainerSheet: View {
                     }
                     if let problem = problems[row.id] { ValidationMessage(problem).accessibilityIdentifier("containers-new-volume-\(index)-problem") }
                 }
-                .padding(.horizontal, CastleSpace.groupPadding).padding(.vertical, CastleSpace.xs)
+                .padding(.horizontal, CastleSpace.m).padding(.vertical, CastleSpace.xs)
             }
             addButton("Add Volume or Folder", id: "containers-new-volume-add") { store.send(.addVolumeTapped) }
             helpLine(NewContainerText.volumesHelp)
@@ -194,16 +189,16 @@ public struct NewContainerSheet: View {
 
     private var payloadCard: some View {
         VStack(alignment: .leading, spacing: CastleSpace.xs) {
-            FormGroup {
-                FormControlRow("Command", help: NewContainerText.commandHelp, divider: false) {
+            FormCard("Payload") {
+                SheetFormRow("Command", help: NewContainerText.commandHelp, divider: false) {
                     CastleField(NewContainerText.defaultPlaceholder, label: "Command", text: Binding(get: { store.command }, set: { store.send(.commandChanged($0)) }), width: Self.fieldWidth)
                         .accessibilityIdentifier("containers-new-command")
                 }
-                FormControlRow("Entrypoint", help: NewContainerText.entrypointHelp) {
+                SheetFormRow("Entrypoint", help: NewContainerText.entrypointHelp) {
                     CastleField(NewContainerText.defaultPlaceholder, label: "Entrypoint", text: Binding(get: { store.entrypoint }, set: { store.send(.entrypointChanged($0)) }), width: Self.fieldWidth)
                         .accessibilityIdentifier("containers-new-entrypoint")
                 }
-                FormControlRow("Working directory", help: NewContainerText.workingDirHelp) {
+                SheetFormRow("Working directory", help: NewContainerText.workingDirHelp) {
                     CastleField(NewContainerText.defaultPlaceholder, label: "Working directory", text: Binding(get: { store.workingDir }, set: { store.send(.workingDirChanged($0)) }), width: Self.fieldWidth)
                         .accessibilityIdentifier("containers-new-workdir")
                 }
@@ -213,17 +208,16 @@ public struct NewContainerSheet: View {
     }
 
     private var advancedCard: some View {
-        FormGroup {
-            ToggleRow("Privileged", isOn: Binding(get: { store.privileged }, set: { store.send(.privilegedChanged($0)) }),
-                      help: NewContainerText.privilegedHelp, divider: false, id: "containers-new-privileged")
+        FormCard("Advanced") {
+            SheetFormRow("Privileged", help: NewContainerText.privilegedHelp, divider: false, height: SheetFormRow<EmptyView>.switchHeight) {
+                CastleSwitch(isOn: store.privileged, label: "Privileged") { store.send(.privilegedChanged(!store.privileged)) }.accessibilityIdentifier("containers-new-privileged")
+            }
         }
     }
 
     // MARK: Footer
 
     @ViewBuilder private var footer: some View {
-        Button { openURL(NewContainerText.helpURL) } label: { Image(systemName: "questionmark.circle") }
-            .buttonStyle(.plain).foregroundStyle(p.text2).accessibilityLabel("Help").accessibilityIdentifier("containers-new-help")
         if let step = store.stepText {
             Text(step).font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1).truncationMode(.middle).accessibilityIdentifier("containers-new-step")
         }
@@ -244,13 +238,6 @@ public struct NewContainerSheet: View {
 
     // MARK: Parts
 
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: CastleSpace.xs) {
-            Text(title).font(.castle(.body, .semibold)).foregroundStyle(p.text).accessibilityAddTraits(.isHeader).padding(.top, CastleSpace.s)
-            content()
-        }
-    }
-
     private func addButton(_ title: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: CastleSpace.xs) {
@@ -258,7 +245,7 @@ public struct NewContainerSheet: View {
                 Text(title).font(.castle(.body))
                 Spacer()
             }
-            .foregroundStyle(p.accent).padding(.horizontal, CastleSpace.groupPadding).frame(minHeight: CastleSpace.rowMinHeight).contentShape(Rectangle())
+            .foregroundStyle(p.accent).padding(.horizontal, CastleSpace.m).frame(minHeight: CastleSpace.rowMinHeight).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityIdentifier(id)
     }
@@ -270,7 +257,7 @@ public struct NewContainerSheet: View {
 
     private func helpLine(_ text: String) -> some View {
         Text(text).font(.castle(.caption)).foregroundStyle(p.text2).fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, CastleSpace.groupPadding).padding(.bottom, CastleSpace.s).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, CastleSpace.m).padding(.bottom, CastleSpace.s).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     static var isAppleSilicon: Bool {

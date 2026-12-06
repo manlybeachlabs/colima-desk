@@ -1,3 +1,4 @@
+import CastleDesign
 import ComposableArchitecture
 import DeskKit
 import Foundation
@@ -84,6 +85,8 @@ public struct NewContainerFeature: Sendable {
         public var startsAfterCreate = true
         /// Bytes per layer of the pull in progress.
         var layers: [String: Progress] = [:]
+        /// Whether the picked machine's Docker is on (the shell keeps it); `.unknown` counts as on so the fields show.
+        @Shared(.engineState) public var engine
 
         struct Progress: Equatable, Sendable { var current: Int64; var total: Int64 }
 
@@ -170,12 +173,25 @@ public struct NewContainerFeature: Sendable {
             }
         }
 
+        /// The engine-off state to show instead of the fields, when this sheet's machine is not running (T12): Start in place.
+        public var engineOff: EngineOffKind? {
+            guard engine.machine == machine else { return nil }
+            switch engine {
+            case let .stopped(name, other): return .stopped(machine: name, otherRunning: other)
+            case let .starting(name, progress): return .starting(machine: name, step: progress.current?.step.runningTitle, elapsed: nil)
+            case let .creating(name, progress): return .creating(machine: name, step: progress.current?.step.runningTitle, elapsed: nil)
+            case let .startFailed(name, progress): return .failed(machine: name, message: progress.error?.message ?? "")
+            case .unknown, .noColima, .noMachine, .running: return nil
+            }
+        }
+
         /// The name the toast and the failure line use: the typed one, else the image.
         public var displayName: String { trimmedName.isEmpty ? trimmedImage : trimmedName }
     }
 
     public enum Action: Equatable, Sendable {
         case onAppear
+        case startMachineTapped
         case imageChanged(String)
         case suggestionPicked(String)
         case suggestionsLoaded(String, [HubImage])
@@ -220,6 +236,7 @@ public struct NewContainerFeature: Sendable {
     enum CancelID: Hashable { case ports, create }
 
     @Dependency(\.containersClient) var containersClient
+    @Dependency(\.machinesClient) var machinesClient
     @Dependency(\.imagesClient) var imagesClient
     @Dependency(\.continuousClock) var clock
     @Dependency(\.uuid) var uuid
@@ -232,6 +249,11 @@ public struct NewContainerFeature: Sendable {
             switch action {
             case .onAppear:
                 return state.trimmedImage.isEmpty ? .none : lookUp(&state, search: false)
+
+            case .startMachineTapped:
+                let machine = state.machine
+                // The shell's engine state follows the start (starting, then running or failed); the sheet shows the fields once it runs.
+                return .run { [machinesClient] _ in try? await machinesClient.start(machine) }
 
             case let .imageChanged(text):
                 state.image = text

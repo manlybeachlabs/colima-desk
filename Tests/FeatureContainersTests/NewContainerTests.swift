@@ -2,6 +2,7 @@ import ComposableArchitecture
 import DeskKit
 import Foundation
 import Testing
+import CastleDesign
 @testable import FeatureContainers
 
 /// containers-new S01 to S12: the New Container sheet's reducer (validation, request body, Create vs Create & Start, 409, pull, start failure).
@@ -215,5 +216,24 @@ import Testing
         #expect(NewContainerText.shellSplit(#"sh -c 'echo "hi there"' a\ b"#) == ["sh", "-c", #"echo "hi there""#, "a b"])
         #expect(NewContainerText.shellSplit("  ") == [])
         #expect(NewContainerText.envLines("A=1") == nil)
+    }
+
+    @Test func S14_stoppedMachineOffersStartInPlace() async {
+        @Shared(.engineState) var engine
+        $engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+        let started = LockIsolated<[String]>([])
+        let store = makeStore(NewContainerFeature.State(machine: "default", image: "nginx")) {
+            $0.machinesClient.start = { name in started.withValue { $0.append(name) } }
+        }
+        #expect(store.state.engineOff == .stopped(machine: "default", otherRunning: nil))
+        await store.send(.startMachineTapped)
+        await store.finish()
+        #expect(started.value == ["default"])
+        $engine.withLock { $0 = .running(machine: "default") }
+        #expect(store.state.engineOff == nil)
+        var other = NewContainerFeature.State(machine: "work")
+        $engine.withLock { $0 = .stopped(machine: "default", otherRunning: "work") }
+        #expect(other.engineOff == nil)   // the state is about another machine
+        other.name = ""
     }
 }
