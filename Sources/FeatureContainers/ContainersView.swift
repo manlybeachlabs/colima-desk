@@ -151,7 +151,8 @@ public struct ContainersView: View {
     private var rows: some View {
         let content = store.content
         return CastleScroll {
-            VStack(alignment: .leading, spacing: 2) {
+            // Lazy: a machine with hundreds of containers draws only the rows on screen. Rows touch (pitch 48, spacing 0).
+            LazyVStack(alignment: .leading, spacing: 0) {
                 if content.isEmpty {
                     QuietNote(store.search.isEmpty ? "No container is running." : "No container matches “\(store.search)”.")
                         .padding(.horizontal, CastleSpace.s).padding(.top, CastleSpace.m)
@@ -162,7 +163,7 @@ public struct ContainersView: View {
                     GroupRowView(project: store.state.project(project.name) ?? project, open: open, selected: store.selection == .group(project.name), forceHover: hovered == project.name) { store.send($0) }
                     if open {
                         ForEach(project.containers) { container in
-                            row(container, in: project).padding(.leading, CastleSpace.l)
+                            row(container, in: project)
                         }
                     }
                 }
@@ -171,14 +172,15 @@ public struct ContainersView: View {
                 }
                 ForEach(content.loose) { container in row(container) }
             }
-            .padding(.horizontal, CastleSpace.s).padding(.bottom, CastleSpace.l)
+            .padding(.horizontal, OutlineRowMetrics.inset).padding(.bottom, CastleSpace.l)
         }
         .accessibilityIdentifier("containers-list")
     }
 
     private func row(_ container: Container, in project: ComposeProject? = nil) -> some View {
         ContainerRowView(container: container, selected: store.selection == .container(container.id), busy: store.busy[container.id],
-                         forceHover: hovered == container.id, title: project.map { ContainersListModel.groupRowName(container, in: $0) }) { store.send($0) }
+                         forceHover: hovered == container.id, level: project == nil ? 0 : 1,
+                         title: project.map { ContainersListModel.groupRowName(container, in: $0) }) { store.send($0) }
     }
 
     // MARK: Detail column
@@ -187,6 +189,12 @@ public struct ContainersView: View {
         if let detail = store.scope(state: \.detail, action: \.detail) {
             let container: Container? = if case .container(let id) = store.selection { store.state.container(id) } else { nil }
             DetailView(store: detail, container: container)
+        } else if let removed = store.removedName {
+            QuietNote("\(removed) was removed.")
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(CastleSpace.xl)
+                .accessibilityIdentifier("containers-removed")
         } else {
             QuietNote(store.hasLoaded && !store.containers.isEmpty ? "Select a container or a project to see its details." : "")
                 .multilineTextAlignment(.center)

@@ -2,7 +2,7 @@ import ComposableArchitecture
 import DeskKit
 import Foundation
 
-/// The detail column: the tab bar (Info, Stats, Logs, Terminal, Files) and the chosen tab. A group has the Info tab only.
+/// The detail column: the tab bar (Info, Stats, Logs, Terminal, Files) and the chosen tab. A Compose project has Info and Logs (every member's lines).
 /// Info is this job's; Logs and Terminal belong to CTR-T2, Stats and Files to CTR-T3 (their features, scoped here by name).
 @Reducer
 public struct DetailFeature: Sendable {
@@ -39,6 +39,11 @@ public struct DetailFeature: Sendable {
                 if let container { stats?.isRunning = Self.streamsReadings(container) }
                 self.tab = tab
             }
+            if case .group(let project) = target {
+                let members = ContainersListModel.sortedMembers(project.containers).map { LogMember(id: $0.id, name: ContainersListModel.groupRowName($0, in: project)) }
+                logs = LogsFeature.State(machine: machine, project: project.name, members: members)
+                self.tab = tab == .logs ? .logs : .info
+            }
         }
 
         /// A running or paused container answers readings; a stopped one does not.
@@ -46,7 +51,7 @@ public struct DetailFeature: Sendable {
 
         /// The tabs the bar shows.
         public var tabs: [Tab] {
-            if case .group = info.target { return [.info] }
+            if case .group = info.target { return [.info, .logs] }
             return Tab.allCases
         }
     }
