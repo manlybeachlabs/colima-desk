@@ -119,6 +119,9 @@ private struct GetStartedView: View {
                         .accessibilityIdentifier("commands-docker-use")
                 }
             }
+            ForEach(CommandBuilder.getStarted) { item in
+                CommandItemView(store: store, item: item)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("commands-get-started")
@@ -139,6 +142,19 @@ private struct GroupView: View {
             .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
             Text(group.line).font(.castle(.body)).foregroundStyle(p.text2).accessibilityIdentifier("commands-group-\(group.id)-line")
             ForEach(group.items) { item in
+                CommandItemView(store: store, item: item)
+            }
+        }
+    }
+}
+
+/// One copyable command: its name, a line of help, the command and Copy.
+private struct CommandItemView: View {
+    let store: StoreOf<CommandsFeature>
+    let item: CommandItem
+    @Environment(\.palette) private var p
+
+    var body: some View {
                 VStack(alignment: .leading, spacing: CastleSpace.xs) {
                     Text(item.name).font(.castle(.body, .semibold)).foregroundStyle(p.text)
                     Text(item.line).font(.castle(.body)).foregroundStyle(p.text2)
@@ -156,7 +172,5 @@ private struct GroupView: View {
                     }
                 }
                 .padding(.top, CastleSpace.s)
-            }
-        }
     }
 }

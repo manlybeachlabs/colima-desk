@@ -175,6 +175,7 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
     Given the Commands page shows default
     When docker commands go to default
     Then "Get started" says "docker and docker compose in Terminal use default." with a green "In use" chip
+    And under it the first commands, as the reference app lists them: docker help, docker compose, docker run -it -p 80:80 docker/getting-started
     And the Docker group has no "Use this machine for Docker" item
     When docker commands go to work
     Then it says "docker commands in Terminal use work, not default." with [Use default for docker], which switches
