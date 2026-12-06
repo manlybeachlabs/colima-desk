@@ -7,7 +7,7 @@ steps:
   - expect: page-networks
   - press: networks-new
   - expect: networks-create
-  - expect: networks-create-message
+  - expect: sheet-message
   - set: {id: networks-create-name-field, value: lab}
   - press: networks-create-advanced
   - expect: networks-create-subnet
