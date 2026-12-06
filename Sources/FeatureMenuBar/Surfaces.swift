@@ -30,6 +30,27 @@ public enum MenuBarSurfaces {
         surface("action-failed", height: 420, State(phase: .loaded, machines: running, problems: ["work": "Colima could not start work"])),
         surface("machine-error", height: 380, State(phase: .loaded, machines: [machine("default", .error), machine("work", .stopped)])),
         surface("many-and-long", height: 640, State(phase: .loaded, machines: many)),
+        // machine-ux A2: docker's machine marked, the Context submenu drawn, a create running, the first machine offered.
+        surface("context", height: 460, {
+            var state = State(phase: .loaded, machines: [machine("default", .running), machine("work", .running), machine("old", .stopped)])
+            state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
+            return state
+        }()),
+        surface("context-other", height: 460, {
+            var state = State(phase: .loaded, machines: [machine("default", .running), machine("work", .stopped)])
+            state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "desktop-linux") }
+            return state
+        }()),
+        surface("creating", height: 380, {
+            var state = State(phase: .loaded, machines: [machine("default", .running)])
+            state.operations = [DeskOperation(kind: .create, machine: "work", state: .running, started: Date().addingTimeInterval(-72))]
+            return state
+        }()),
+        surface("creating-first", height: 340, {
+            var state = State(phase: .loaded)
+            state.operations = [DeskOperation(kind: .create, machine: "default", state: .running, started: Date().addingTimeInterval(-72))]
+            return state
+        }()),
         SnapshotSurface(id: "menubar.quit-question", scenario: .busy20, width: 520, height: 480, make: panel(State(phase: .loaded, machines: running, quitQuestion: true))),
         SnapshotSurface(id: "menubar.icons", scenario: .busy20, width: 360, height: 120) {
             AnyView(PaletteRoot { IconsBoard() })

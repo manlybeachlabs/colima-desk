@@ -14,6 +14,7 @@ private func makeStore(_ state: MenuBarFeature.State = .init(), _ setup: @Sendab
         $0.activationPolicy = ActivationPolicyClient(apply: { _ in })
         $0.continuousClock = TestClock()
         $0.operationsClient.updates = { .finished }
+        $0.contextClient.dockerContexts = { [] }
         setup(&$0)
     }
 }
@@ -169,7 +170,10 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
         list.setValue([machine("default", .running)])
         let op = DeskOperation(kind: .start, machine: "default", state: .running, started: Date(timeIntervalSince1970: 0))
         operations.continuation.yield([op])
-        await store.receive(\.operationsChanged) { $0.operationStates = [op.id: .running] }
+        await store.receive(\.operationsChanged) {
+            $0.operations = [op]
+            $0.operationStates = [op.id: .running]
+        }
         await store.receive(\.loaded) { $0.machines = [machine("default", .running)] }
         #expect(store.state.iconState == .running)
         operations.continuation.finish()
@@ -358,5 +362,73 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
         await store.send(.windowCountChanged(1)) { $0.windowCount = 1 }
         await store.send(.windowCountChanged(0)) { $0.windowCount = 0 }
         #expect(applied.value == [.regular, .accessory])
+    }
+
+    // MARK: machine-ux A2: header, where docker commands go, a create, the first machine
+
+    /// M40: the header says "Colima not installed" when it is missing, never "Colima stopped".
+    @Test func CASE_MBR_25_headerWords() {
+        #expect(MenuBarFeature.State(phase: .failed(.colimaNotInstalled)).header == "Colima not installed")
+        #expect(MenuBarFeature.State(phase: .loaded, machines: two).header == "Colima running")
+        #expect(MenuBarFeature.State(phase: .loaded, machines: [machine("a", .stopped)]).header == "Colima stopped")
+    }
+
+    /// M20: a create shows "work · Creating… 1:12" and turns the icon to changing; the operations come from the backend.
+    @Test func CASE_MBR_26_createShows() async {
+        let t = Date(timeIntervalSince1970: 0)
+        let create = DeskOperation(kind: .create, machine: "work", state: .running, started: t)
+        let store = makeStore(.init(phase: .loaded, machines: [machine("default", .running)])) {
+            $0.machinesClient = listOnly { [machine("default", .running)] }
+        }
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await store.send(.operationsChanged([create])) { $0.operations = [create] }
+        #expect(store.state.runningCreate == create)
+        #expect(store.state.iconState == .changing)
+        #expect(creatingTitle(create, now: t.addingTimeInterval(72)) == "work · Creating… 1:12")
+        await store.receive(\.loaded)
+    }
+
+    /// M27, T6: the Context submenu lists the running machines with docker's current one checked, "Another Docker app" when docker is
+    /// not on Colima; picking work switches the Docker context to colima-work and the target follows.
+    @Test func CASE_MBR_27_contextSubmenu() async {
+        let both = [machine("default", .running), machine("work", .running), machine("old", .stopped)]
+        var state = MenuBarFeature.State(phase: .loaded, machines: both)
+        state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
+        #expect(state.contextItems.map(\.title) == ["default", "work"])
+        #expect(state.contextItems.map(\.checked) == [true, false])
+        #expect(state.isDockerTarget("default") && !state.isDockerTarget("work"))
+        state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "desktop-linux") }
+        #expect(state.contextItems.map(\.title) == ["default", "work", "Another Docker app"])
+        #expect(state.contextItems.last?.machine == nil)
+        state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
+        let used = LockIsolated([String]())
+        let store = makeStore(state) {
+            $0.contextClient.useDocker = { name in used.withValue { $0.append(name) } }
+            $0.contextClient.dockerContexts = { [DeskContext(name: "colima", endpoint: "unix:///a", isCurrent: true)] }
+            $0.contextClient.kubeContexts = { [] }
+        }
+        await store.send(.contextPicked("default"))       // already docker's: nothing
+        await store.send(.contextPicked("work"))
+        await store.receive(\.contextSwitched) { $0.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima-work") } }
+        #expect(used.value == ["colima-work"])
+    }
+
+    /// M03: with no machine the menu offers Create Default Machine…: the recommended machine, activated (D-037), and the window opens.
+    @Test func CASE_MBR_28_createDefaultMachine() async {
+        let created = LockIsolated([MachineConfig]())
+        let store = makeStore(.init(phase: .loaded)) {
+            var client = MachinesClient()
+            client.list = { [] }
+            client.create = { config in created.withValue { $0.append(config) } }
+            $0.machinesClient = client
+            $0.hostClient.memoryBytes = { 16 << 30 }
+        }
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await store.send(.createDefaultTapped)
+        await store.receive(.delegate(.openWindow))
+        await store.receive(\.createDefaultFinished)
+        await store.receive(\.loaded)
+        #expect(created.value.count == 1)
+        #expect(created.value.first?.name == "default" && created.value.first?.activate == true && created.value.first?.memoryGiB == 4)
     }
 }

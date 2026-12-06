@@ -25,6 +25,7 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
         $0.activationPolicy = ActivationPolicyClient(apply: { _ in })
         $0.operationsClient.updates = { .finished }
         $0.continuousClock = TestClock()
+        $0.contextClient.dockerContexts = { [] }
         setup(&$0)
     }
     store.exhaustivity = .off
