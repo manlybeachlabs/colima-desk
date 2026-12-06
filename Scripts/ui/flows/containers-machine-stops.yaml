@@ -11,7 +11,8 @@ steps:
   - press: machines-stop
   - expect: machines-start
   - press: sidebar-containers
-  - expect: containers-machine-stopped
+  - expect_never: {id: containers-error, seconds: 6}
+  - expect: containers-engine-off
   - expect_absent: containers-list
   - press: sidebar-machines
   - press: machines-start

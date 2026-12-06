@@ -34,6 +34,7 @@ func makeListStore(_ scenario: Scenario = .busy20, machine: String? = "default",
         if let containers { $0.containersClient = containers }
         $0.hostClient = host.client
         $0.continuousClock = clock
+        $0.date = .constant(Date(timeIntervalSinceReferenceDate: 820_000_000))
         $0.navigator = NavigatorClient(open: { _ in }, requests: { .finished })
     }
     store.exhaustivity = .off(showSkippedAssertions: false)

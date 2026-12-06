@@ -68,6 +68,7 @@ public struct LogsView: View {
                 .keyboardShortcut("g", modifiers: .command).help("Next match")
                 .accessibilityLabel("Next match").accessibilityIdentifier("logs-next")
             Spacer(minLength: CastleSpace.s)
+            if store.isCombined { serviceMenu }
             switchButton("Time", on: store.showsTimestamps, id: "logs-timestamps", compact: compact) { store.send(.timestampsChanged(!store.showsTimestamps)) }
             switchButton("Colours", on: store.rendersColours, id: "logs-colours", compact: compact) { store.send(.coloursChanged(!store.rendersColours)) }
             Button { store.send(store.isFollowing ? .pausePressed : .followPressed) } label: {
@@ -88,6 +89,28 @@ public struct LogsView: View {
         .padding(.horizontal, CastleSpace.l).padding(.vertical, CastleSpace.s)
     }
 
+    /// Combined logs: which service's lines show.
+    @ViewBuilder private var serviceMenu: some View {
+        let title = store.serviceFilter ?? "All Services"
+        if isStatic {
+            Button {} label: { Text(title).lineLimit(1).fixedSize() }.buttonStyle(.castle(.secondary)).accessibilityIdentifier("logs-service")
+        } else {
+            Menu {
+                Button { store.send(.serviceFilterChanged(nil)) } label: {
+                    if store.serviceFilter == nil { Label("All Services", systemImage: "checkmark") } else { Text("All Services") }
+                }
+                Divider()
+                ForEach(store.members.map(\.name), id: \.self) { name in
+                    Button { store.send(.serviceFilterChanged(name)) } label: {
+                        if store.serviceFilter == name { Label(name, systemImage: "checkmark") } else { Text(name) }
+                    }
+                }
+            } label: { Text(title).lineLimit(1) }
+                .menuStyle(.button).buttonStyle(.castle(.secondary)).fixedSize()
+                .accessibilityLabel("Show \(title)").accessibilityIdentifier("logs-service")
+        }
+    }
+
     private func switchButton(_ title: String, on: Bool, id: String, compact: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) { toolLabel(title, on ? "checkmark.circle.fill" : "circle", compact: compact) }
             .buttonStyle(.castle(on ? .primary : .secondary, size: compact ? .controlIcon : .regular)).help(title)
@@ -103,7 +126,9 @@ public struct LogsView: View {
             VStack(spacing: CastleSpace.s) {
                 if store.stream == .connecting { ProgressView().controlSize(.small) }
                 Text(store.stream == .ended ? "No log output" : "No log output yet").font(.castle(.callout, .medium))
-                Text(store.stream == .ended ? "The container wrote nothing." : "Lines show here as the container writes them.").font(.castle(.body)).foregroundStyle(p.text2)
+                Text(store.isCombined
+                     ? (store.stream == .ended ? "The project's containers wrote nothing." : "Lines show here as the project's containers write them.")
+                     : (store.stream == .ended ? "The container wrote nothing." : "Lines show here as the container writes them.")).font(.castle(.body)).foregroundStyle(p.text2)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityElement(children: .combine).accessibilityIdentifier("logs-empty")
         } else {
@@ -116,11 +141,11 @@ public struct LogsView: View {
             Group {
                 if isStatic {
                     Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .overlay(alignment: .bottomLeading) { VStack(alignment: .leading, spacing: 0) { ForEach(store.lines.suffix(30)) { row($0) } } }
+                        .overlay(alignment: .bottomLeading) { VStack(alignment: .leading, spacing: 0) { ForEach(store.shownLines.suffix(30)) { row($0) } } }
                         .clipped()
                 } else {
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) { ForEach(store.lines) { row($0) } }
+                        LazyVStack(alignment: .leading, spacing: 0) { ForEach(store.shownLines) { row($0) } }
                             .padding(.vertical, CastleSpace.xs)
                     }
                     .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height >= $0.contentSize.height - 24 } action: { _, now in atBottom = now }
@@ -181,7 +206,7 @@ public struct LogsView: View {
 
     private var footerNotes: [(id: String, text: String)] {
         var notes: [(String, String)] = []
-        if store.stream == .ended { notes.append(("logs-ended-note", "The container stopped")) }
+        if store.stream == .ended { notes.append(("logs-ended-note", store.isCombined ? "Every container of the project stopped" : "The container stopped")) }
         if case let .failed(error) = store.stream, !store.lines.isEmpty { notes.append(("logs-failed-note", error.message)) }
         if !store.isFollowing, store.newLinesWhilePaused > 0 {
             notes.append(("logs-new-lines", "\(store.newLinesWhilePaused) new line\(store.newLinesWhilePaused == 1 ? "" : "s")"))
@@ -203,6 +228,12 @@ enum LogRowText {
             var stamp = AttributedString(LogFormat.timestamp(time) + "  ")
             stamp.foregroundColor = p.text3
             result += stamp
+        }
+        if let source = entry.source {
+            var prefix = AttributedString(source + " | ")
+            prefix.foregroundColor = OutlineHue.of(source).color
+            prefix.inlinePresentationIntent = .stronglyEmphasized
+            result += prefix
         }
         let runs = colours ? AnsiText.runs(entry.line.text) : [AnsiText.Run(AnsiText.strip(entry.line.text))]
         var body = AttributedString()

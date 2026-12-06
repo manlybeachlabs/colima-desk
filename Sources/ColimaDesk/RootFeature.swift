@@ -262,6 +262,9 @@ struct RootFeature {
             if let name = request.selection { return .send(.machines(.select(name))) }
             return .none
         case .containers:
+            // "new" or "new?image=<ref>": the New Container sheet (an image's Run…).
+            if request.selection == "new" { return .send(.containers(.newContainerTapped(image: nil))) }
+            if let image = Self.query(request.selection, path: "new", key: "image") { return .send(.containers(.newContainerTapped(image: image))) }
             if let id = request.selection { return .send(.containers(.selected(.container(id)))) }
             return .none
         default:

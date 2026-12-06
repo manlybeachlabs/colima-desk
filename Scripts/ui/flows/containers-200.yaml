@@ -1,0 +1,7 @@
+# 200 containers (12 projects of 14 and 32 loose): the lazy list shows at once (ux A4: M35).
+name: containers-200
+scenario: busy-200
+steps:
+  - press: sidebar-containers
+  - expect: containers-list
+  - expect_never: {id: containers-loading, seconds: 1}

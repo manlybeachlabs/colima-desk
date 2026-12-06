@@ -7,8 +7,8 @@ scenario: busy-20
 steps:
   - expect: containers-list
   - fake_colima: "stop -p default"
-  - expect: containers-machine-stopped
+  - expect: containers-engine-off
   - expect_absent: containers-list
   - fake_colima: "start -p default"
   - expect: containers-list
-  - expect_absent: containers-machine-stopped
+  - expect_absent: containers-engine-off

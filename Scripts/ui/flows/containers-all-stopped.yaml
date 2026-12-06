@@ -4,5 +4,5 @@ scenario: all-stopped
 steps:
   - press: sidebar-containers
   - expect: page-containers
-  - expect: containers-machine-stopped
+  - expect: containers-engine-off
   - expect_absent: containers-list

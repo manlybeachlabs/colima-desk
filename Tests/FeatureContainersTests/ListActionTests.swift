@@ -16,7 +16,7 @@ extension ContainersListTests {
             await store.receive(\.actionSucceeded) { $0.busy = [:] }
             await store.receive(\.listLoaded)
             #expect(store.state.container(web)?.state == .exited)
-            #expect(store.state.subtitle == "13 running")
+            #expect(store.state.subtitle == "default · 13 running")
             await store.send(.containerAction(id: web, .start)) { $0.busy[web] = .start }
             await store.receive(\.actionSucceeded) { $0.busy = [:] }
             await store.receive(\.listLoaded)
@@ -49,7 +49,7 @@ extension ContainersListTests {
         func CASE_CTRLIST_11_deleteConfirm() async {
             let store = makeListStore()
             await load(store)
-            let web = id(store, "shop-web-1"), api = id(store, "shop-api-1")
+            let web = id(store, "shop-web-1"), next = id(store, "shop-worker-1")   // members in service order: web, then worker
             await store.send(.selected(.container(web)))
             await store.skipReceivedActions(strict: false)
             await store.send(.deleteSelectedTapped) { $0.deleteTarget = .container(id: web, name: "shop-web-1", running: true) }
@@ -59,7 +59,7 @@ extension ContainersListTests {
             await store.send(.deleteTapped(.container(web))) { $0.deleteTarget = .container(id: web, name: "shop-web-1", running: true) }
             await store.send(.deleteConfirmed) {
                 $0.deleteTarget = nil
-                $0.selection = .container(api)
+                $0.selection = .container(next)
                 $0.busy[web] = .stop
             }
             await store.receive(\.actionSucceeded) { $0.busy = [:] }
