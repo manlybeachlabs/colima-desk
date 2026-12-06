@@ -167,9 +167,10 @@ public actor DeskOperationQueue {
             case .plan(let steps):
                 $0.steps = steps
             case .download(let bytes):
-                // Only while the download is the step (or nothing after it has started): a file growing later (decompressing) is not it.
+                // Only while no step after the download has started: a late read after the machine step began, or a file growing later
+                // (decompressing), must not take the download back.
                 guard let index = $0.steps.firstIndex(where: { $0.step == .download }),
-                      !$0.steps[(index + 1)...].contains(where: { $0.status == .done || $0.status == .failed }) else { return }
+                      $0.steps[(index + 1)...].allSatisfy({ $0.status == .waiting }) else { return }
                 if $0.steps[index].status != .running { $0.steps.begin(.download, at: Date()) }
                 $0.downloadedBytes = bytes
                 $0.fraction = DownloadAmount.fraction(bytes)

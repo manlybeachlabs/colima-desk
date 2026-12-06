@@ -31,6 +31,8 @@ import Testing
             try await Task.sleep(for: .milliseconds(50))
             let mid = await queue.current.first { $0.id == id }
             seen.continuation.yield(mid.map { [$0] } ?? [])
+            report.colima(#"time="t" level=info msg="Starting the instance `colima` with internal VM driver `vz`""#)
+            report.downloaded(332_354_401)   // a late read once the machine step runs: not the download any more
             report.colima(#"time="t" level=info msg="provisioning ..." context=docker"#)
             report.downloaded(200_000_000)   // decompressing after the download: not the download
             report.colima(#"time="t" level=info msg=done"#)
