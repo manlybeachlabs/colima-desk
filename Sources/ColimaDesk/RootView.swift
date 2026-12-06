@@ -59,7 +59,11 @@ struct RootView: View {
         }
         .onChange(of: store.openWindowRequests) { RootWindows.front(openWindow) }
         .onChange(of: store.settingsWindowRequests) { RootWindows.settings(openWindow) }
-        .onChange(of: store.itemWindowRequests) { if let ref = store.itemWindowRequest { openWindow(id: "item", value: ref) } }
+        .onChange(of: store.itemWindowRequests) {
+            guard let ref = store.itemWindowRequest else { return }
+            openWindow(id: "item", value: ref)
+            NSApplication.shared.activate()   // the new window is the key one, so ⌘W closes it
+        }
         .onChange(of: store.terminateRequested) { _, quit in if quit { NSApplication.shared.terminate(nil) } }
     }
 

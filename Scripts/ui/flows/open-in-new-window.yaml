@@ -1,5 +1,5 @@
 # Open in New Window (parity C11, shell-S48, CASE-ROOT-45): the selected container, image, volume or machine opens in a window of its own
-# showing its detail only; the toolbar button is off with nothing selected; File > Open <item> in New Window ⌘I; File > Close (⌘W) closes it.
+# showing its detail only; the toolbar button is off with nothing selected; File > Open <item> in New Window ⌘I; its close button (⌘W; File > Close is off for an Accessibility-only run, the app is never frontmost) closes it.
 name: open-in-new-window
 scenario: busy-20
 live_scenario: busy-20
@@ -8,10 +8,12 @@ steps:
   - expect: containers-row-shop-web-1
   - press: containers-row-shop-web-1
   - expect: containers-tab-logs
+  # OrbStack's button: 40 x 52 in the toolbar band, its right edge 4 pt in from the window's
+  - expect_frame: {id: shell-open-new-window, w: 40, h: 52, tolerance: 1}
   - press: shell-open-new-window
   - expect: item-window-container
   - expect_window: {id: item-window-container, w: 760, tolerance: 2}
-  - menu: "File>Close"
+  - close_window: item-window-container
   - expect_absent: item-window-container
   # a machine through the File menu
   - press: sidebar-machines
@@ -20,7 +22,7 @@ steps:
   - menu: "File>Open Machine in New Window"
   - expect: item-window-machine
   - expect: machines-detail-name
-  - menu: "File>Close"
+  - close_window: item-window-machine
   - expect_absent: item-window-machine
   # a volume
   - press: sidebar-volumes
@@ -29,5 +31,5 @@ steps:
   - menu: "File>Open Volume in New Window"
   - expect: item-window-volume
   - expect: volumes-detail
-  - menu: "File>Close"
+  - close_window: item-window-volume
   - expect_absent: item-window-volume

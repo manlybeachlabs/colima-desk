@@ -15,9 +15,8 @@ steps:
   - expect: monitor-stop-dialog
   - press: monitor-stop-dialog-cancel
   - expect_absent: monitor-stop-dialog
-  # asks again; Stop stops the machine (the row stays, without figures)
+  # asks again; Stop stops the machine: nothing runs any more, so the page shows the engine-off state with Start in place
   - press: monitor-stop
   - press: monitor-stop-dialog-confirm
   - expect_absent: monitor-stop-dialog
-  - wait: 2
-  - expect: monitor-row-machine-default
+  - expect: monitor-engine-off
