@@ -320,7 +320,8 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.send(.machineChanged("work"))
         #expect(store.state.namespace == nil && store.state.selectedPod == nil && store.state.pods.isEmpty)
         await store.receive(\.loaded)
-        if case .failed = store.state.load {} else { Issue.record("expected a failed load for a stopped machine, got \(store.state.load)") }
+        // A stopped machine is not an error (T12): the page stays quiet and the engine-off state speaks once the shell sees the stop.
+        #expect(store.state.load == .idle)
         await store.send(.setNamespace("none"))
         #expect(store.state.visiblePods.isEmpty && store.state.visibleServices.isEmpty)
         await store.send(.onDisappear)
@@ -480,9 +481,10 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.send(.onAppear)
         #expect(store.state.load == .loaded)   // the old list stays up while it is read again
         await store.receive(\.loaded)
-        if case .failed = store.state.load {} else { Issue.record("a stopped machine shows its error, not the old pods") }
-        #expect(store.state.pods.isEmpty)
-        // The machine is back: the error page reads again on return, without a press on Try Again.
+        // A machine stopped meanwhile is not an error screen (T12, r4-01): what is shown stays until the shell's engine state says stopped,
+        // then the engine-off state speaks.
+        #expect(store.state.load == .loaded && store.state.pods.count == 8)
+        // The machine is back: the page reads again on return, without a press on Try Again.
         await store.send(.onDisappear)
         await store.send(.onAppear)
         await store.receive(\.loaded)
@@ -554,8 +556,13 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.receive(\.eventsReloadDue, timeout: .seconds(2))
         await store.receive(\.reloadQuietly, timeout: .seconds(2))
         await store.receive(\.loaded, timeout: .seconds(2))
-        if case let .failed(error) = store.state.load { #expect(error.code == .machineNotRunning) } else { Issue.record("expected the stopped machine, got \(store.state.load)") }
-        #expect(store.state.pods.isEmpty)
+        // Docker's refusal is quiet (T12): the pods stay until the shell's engine state says stopped, then the engine-off state shows; nothing
+        // is read while the engine is known to be off.
+        #expect(store.state.load == .loaded && !store.state.pods.isEmpty)
+        store.state.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+        await store.send(.engineChanged)
+        await store.send(.reloadQuietly)
+        #expect(store.state.engine.offKind == .stopped(machine: "default", otherRunning: nil))
         await store.send(.onDisappear)
     }
 
@@ -564,7 +571,14 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         for (status, stopping) in [(MachineStatus.stopping, true), (.stopped, false)] {
             let store = makeStore(kube: { $0.pods = { machine, _ in throw DeskError.machineNotRunning(machine) } })
             store.dependencies.machinesClient.list = { [Machine(name: "default", status: status, cpus: 2, memoryBytes: 4 << 30, diskBytes: 60 << 30)] }
+            // Only a refusal that lasts 10 s while the engine still reads as running is shown (before that the page stays quiet).
+            let now = LockIsolated(Date(timeIntervalSince1970: 1_800_000_000))
+            store.dependencies.date = .init { now.value }
             await store.send(.onAppear)
+            await store.receive(\.loaded, timeout: .seconds(2))
+            #expect(store.state.load == .idle)
+            now.withValue { $0 += 11 }
+            await store.send(.reload)
             await store.receive(\.loaded, timeout: .seconds(2))
             await store.receive(\.machineStatusChecked, timeout: .seconds(2))
             #expect(store.state.machineStopping == stopping)
@@ -606,5 +620,30 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
     @Test func CASE_K8S_33_openOnTlsPortUsesHttps() {
         #expect(KubernetesFeature.url(5000, remotePort: 443).scheme == "https")
         #expect(KubernetesFeature.url(5000, remotePort: 80).scheme == "http")
+    }
+
+    // T12: the one engine-off state on Pods and Services: a machine known to be off is not asked; Start starts it in place; the cluster is read
+    // when the engine turns running.
+    @Test func CASE_K8S_37_engineOffStartInPlace() async {
+        let started = LockIsolated<[String]>([])
+        let reads = LockIsolated(0)
+        let store = makeStore(kube: { client in
+            let ok = client.pods
+            client.pods = { machine, namespace in reads.withValue { $0 += 1 }; return try await ok(machine, namespace) }
+        })
+        store.dependencies.machinesClient.start = { name in started.withValue { $0.append(name) } }
+        store.state.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+        await store.send(.onAppear)
+        await store.send(.reloadQuietly)
+        #expect(reads.value == 0 && store.state.load == .idle)
+        #expect(store.state.engine.offKind == .stopped(machine: "default", otherRunning: nil))
+        await store.send(.engineOff(.start))
+        await store.skipInFlightEffects()
+        #expect(started.value == ["default"])
+        store.state.$engine.withLock { $0 = .running(machine: "default") }
+        await store.send(.engineChanged)
+        await store.receive(\.loaded, timeout: .seconds(2))
+        #expect(store.state.load == .loaded && reads.value == 1)
+        await store.send(.onDisappear)
     }
 }
