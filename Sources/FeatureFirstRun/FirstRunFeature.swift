@@ -27,6 +27,13 @@ public struct FirstRunFeature: Sendable {
         public var toast: String?
         /// The person finished first run (the shell then shows the app).
         public var isFinished = false
+        /// Create Default Machine runs here, with its progress in place (no trip to Machines, D-037).
+        public var isCreating = false
+        public var createOperation: DeskOperation?
+        public var createError: DeskError?
+        public var now: Date?
+        /// The Mac's memory (the recommended machine's caption).
+        public var hostMemoryBytes: UInt64 = 16 << 30
 
         public init() {}
 
@@ -37,6 +44,27 @@ public struct FirstRunFeature: Sendable {
             case .docker: contexts.first(where: \.isCurrent).flatMap { DockerContextNaming.machine(of: $0.name) } != nil
             }
         }
+
+        /// Where docker commands go now.
+        public var dockerTarget: DockerTarget { DockerTarget(contextName: contexts.first(where: \.isCurrent)?.name) }
+
+        /// The machine step's line: "None yet." or "default is running."
+        public var machineLine: String {
+            guard let first = machines.first else { return "None yet." }
+            return machines.count == 1 ? "\(first) is ready." : "\(machines.joined(separator: ", ")) are ready."
+        }
+
+        /// The docker commands step's line: where they go, in words (never a raw context name).
+        public var dockerLine: String {
+            let target = dockerTarget
+            if let machine = target.machine { return "They go to \(machine)." }
+            guard target.contextName != nil else { return "They go nowhere yet." }
+            if target.words == "Docker Desktop" || target.words == "OrbStack" { return "They go to \(target.words), not Colima." }
+            return "They go to another Docker app, not Colima."
+        }
+
+        /// The progress of Create Default Machine.
+        public var createProgress: OperationProgress? { createOperation.map { OperationProgress($0, now: now ?? $0.started) } }
 
         /// The first step not done; nil when all are.
         public var currentStep: Step? { Step.allCases.first { !isDone($0) } }
@@ -53,8 +81,10 @@ public struct FirstRunFeature: Sendable {
         public var colimaPath: String?
         public var machines: [String]
         public var contexts: [DeskContext]
-        public init(settings: DeskSettings, colimaPath: String?, machines: [String], contexts: [DeskContext]) {
+        public var hostMemoryBytes: UInt64
+        public init(settings: DeskSettings, colimaPath: String?, machines: [String], contexts: [DeskContext], hostMemoryBytes: UInt64 = 16 << 30) {
             self.settings = settings; self.colimaPath = colimaPath; self.machines = machines; self.contexts = contexts
+            self.hostMemoryBytes = hostMemoryBytes
         }
     }
 
@@ -64,6 +94,10 @@ public struct FirstRunFeature: Sendable {
         case loaded(Snapshot)
         case loadFailed(DeskError)
         case createDefaultMachine
+        case customizeTapped
+        case createOperationUpdated(DeskOperation)
+        case createFinished(DeskError?)
+        case tick(Date)
         case switchToColima
         case contextsLoaded([DeskContext], ContextSwitch)
         case switchFailed(DeskError)
@@ -72,7 +106,7 @@ public struct FirstRunFeature: Sendable {
         case toastCleared
     }
 
-    private enum CancelID { case toast }
+    private enum CancelID { case toast, createWatch, tick }
 
     @Dependency(\.settingsClient) var settingsClient
     @Dependency(\.systemClient) var systemClient
@@ -80,11 +114,16 @@ public struct FirstRunFeature: Sendable {
     @Dependency(\.contextClient) var contextClient
     @Dependency(\.navigator) var navigator
     @Dependency(\.continuousClock) var clock
+    @Dependency(\.operationsClient) var operationsClient
+    @Dependency(\.hostClient) var hostClient
+    @Dependency(\.date) var date
 
     public init() {}
 
     /// The Machines page opens the new machine sheet when it is asked for this selection.
     public static let newMachineSelection = "new"
+    /// Customize…: the New Machine sheet with the name "default" filled in.
+    public static let customizeSelection = "new?name=default"
 
     public var body: some ReducerOf<Self> {
         Reduce { state, action in
@@ -102,13 +141,50 @@ public struct FirstRunFeature: Sendable {
                 state.colimaPath = snapshot.colimaPath
                 state.machines = snapshot.machines
                 state.contexts = snapshot.contexts
+                state.hostMemoryBytes = snapshot.hostMemoryBytes
                 return .none
             case let .loadFailed(error):
                 state.load = .failed(error)
                 state.isChecking = false
                 return .none
             case .createDefaultMachine:
-                return .run { _ in navigator.open(NavigationRequest(page: .machines, selection: Self.newMachineSelection)) }
+                // One click, recommended settings, progress in place; the first machine becomes docker's target (D-037).
+                guard !state.isCreating, state.machines.isEmpty else { return .none }
+                state.isCreating = true
+                state.createError = nil
+                state.createOperation = nil
+                state.now = date.now
+                return .merge(
+                    .run { send in
+                        for await list in operationsClient.updates() {
+                            if let op = list.last(where: { $0.kind == .create && $0.machine == DefaultMachine.name }) { await send(.createOperationUpdated(op)) }
+                        }
+                    }.cancellable(id: CancelID.createWatch, cancelInFlight: true),
+                    .run { send in
+                        for await _ in clock.timer(interval: .seconds(1)) { await send(.tick(date.now)) }
+                    }.cancellable(id: CancelID.tick, cancelInFlight: true),
+                    .run { send in
+                        do {
+                            try await DefaultMachine.create(machines: machinesClient, host: hostClient)
+                            await send(.createFinished(nil))
+                        } catch {
+                            await send(.createFinished(.wrap(error)))
+                        }
+                    })
+            case .customizeTapped:
+                return .run { _ in navigator.open(NavigationRequest(page: .machines, selection: Self.customizeSelection)) }
+            case let .createOperationUpdated(op):
+                guard state.isCreating else { return .none }
+                state.createOperation = op
+                return .none
+            case let .tick(now):
+                state.now = now
+                return .none
+            case let .createFinished(error):
+                state.isCreating = false
+                state.createError = error?.code == .cancelled ? nil : error
+                return .merge(.cancel(id: CancelID.createWatch), .cancel(id: CancelID.tick), load(),
+                              error == nil ? showToast(&state, "default is ready. docker commands now use it.") : .none)
             case .switchToColima:
                 guard let machine = state.contextMachine else { return .none }
                 let name = DockerContextNaming.contextName(of: machine)
@@ -149,7 +225,8 @@ public struct FirstRunFeature: Sendable {
                 let path = (try? await systemClient.colimaPath()) ?? nil
                 let machines = (try? await machinesClient.list().map(\.name)) ?? []
                 let contexts = (try? await contextClient.dockerContexts()) ?? []
-                await send(.loaded(Snapshot(settings: settings, colimaPath: path, machines: machines, contexts: contexts)))
+                await send(.loaded(Snapshot(settings: settings, colimaPath: path, machines: machines, contexts: contexts,
+                                            hostMemoryBytes: hostClient.memoryBytes())))
             } catch {
                 await send(.loadFailed(.wrap(error)))
             }
