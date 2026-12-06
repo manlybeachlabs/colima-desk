@@ -41,13 +41,13 @@ public enum MachinesSamples {
     }
 
     /// The Stats tab with five minutes of readings (a fixed shape, so pictures compare).
-    public static func statsDetail(_ machine: Machine) -> MachineDetailFeature.State {
+    public static func statsDetail(_ machine: Machine, memoryMB: Double = 1_610) -> MachineDetailFeature.State {
         var state = detail(machine, tab: .stats)
         let end = Date(timeIntervalSinceReferenceDate: 820_000_000)
         state.statsPoints = (0..<150).map { i in
             let x = Double(i)
             return MachineStatsPoint(time: end.addingTimeInterval(-298 + x * 2), cpuPercent: 18 + 9 * sin(x / 9),
-                                     memoryBytes: Int64(1_610 + 60 * sin(x / 23) + x * 0.8) << 20)
+                                     memoryBytes: Int64(memoryMB + memoryMB / 27 * sin(x / 23) + x * memoryMB / 2_000) << 20)
         }
         state.lastProcess = MachineProcessSample(pid: 4242, cpuTimeNanos: 1, memoryBytes: state.statsPoints.last?.memoryBytes ?? 0, wallNanos: 1)
         return state
@@ -210,6 +210,16 @@ public enum MachinesSurfaces {
                 return MachinesSamples.store(detail: detail)
             },
             surface("stats") { MachinesSamples.store(detail: MachinesSamples.statsDetail(d)) },
+            // The machine's process under 1 GB reads MB (it read "0 GB"); the chart's "now" ends at the right edge.
+            surface("stats-small-memory") { MachinesSamples.store(detail: MachinesSamples.statsDetail(d, memoryMB: 48)) },
+            // No address (Krunkit with no network address): "–" with no copy button.
+            surface("info-no-address") {
+                var machine = d
+                machine.address = nil
+                var detail = MachinesSamples.detail(machine)
+                detail.config?.networkAddress = false
+                return MachinesSamples.store(machines: [machine] + MachinesSamples.mixed.dropFirst(), detail: detail)
+            },
             surface("stats-stopped") { MachinesSamples.store(selected: "work", detail: MachinesSamples.detail(MachinesSamples.work, tab: .stats)) },
             surface("terminal-stopped") { MachinesSamples.store(selected: "work", detail: MachinesSamples.detail(MachinesSamples.work, tab: .terminal)) },
             surface("terminal-ended") {

@@ -98,6 +98,13 @@ public enum ImagesSurfaces {
         surface("empty") { page(state([])) },
         surface("list-busy") { page(state(busy)) },
         surface("list-selected") { page(state(busy) { $0.selection = $0.rows[3].id }) },
+        // "Used by" links in the link colour (never the white ink of a filled button: they vanished in light mode).
+        surface("info-used-by") {
+            page(state(busy) {
+                $0.selection = $0.rows.first { $0.repository == "nginx" }?.id
+                $0.users = [.init(id: "c1", name: "shop-web-1"), .init(id: "c2", name: "blog-proxy")]
+            })
+        },
         surface("list-sorted-size") { page(state(busy) { $0.sort = .size; $0.ascending = false }) },
         surface("list-search") { page(state(busy) { $0.search = "post" }) },
         surface("search-no-match") { page(state(busy) { $0.search = "zzz" }) },
