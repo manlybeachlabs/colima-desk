@@ -6,7 +6,44 @@ import Foundation
 @Reducer
 public struct KubernetesFeature: Sendable {
     public enum Section: String, CaseIterable, Equatable, Sendable { case pods, services }
-    public enum PodTab: String, CaseIterable, Equatable, Sendable { case info, logs }
+    public enum PodTab: String, CaseIterable, Equatable, Sendable { case info, logs, terminal, stats }
+    /// The order of the pods list (Sort & Filter menu): name, status (problems first), age (newest first).
+    public enum PodSort: String, CaseIterable, Equatable, Sendable {
+        case name, status, age
+        public var title: String {
+            switch self {
+            case .name: "Name"
+            case .status: "Status"
+            case .age: "Age"
+            }
+        }
+    }
+    /// Which pods the list shows: all of them (the default, as OrbStack's lists open) or the running ones only.
+    public enum PodFilter: String, CaseIterable, Equatable, Sendable {
+        case all, running
+        public var title: String { self == .all ? "All Pods" : "Running Only" }
+    }
+
+    /// The pod's Stats tab: `kubectl top pod`, read when the tab opens and every few ticks while it shows.
+    public enum PodStats: Equatable, Sendable {
+        case loading
+        case usage(cpuMillicores: Int, memoryBytes: Int64)
+        case noMetricsServer
+        case notYet
+        case failed(String)
+    }
+
+    /// Turn On Kubernetes in place (the page's off state): asked first, then the machine is edited with Kubernetes on.
+    public enum TurnOn: Equatable, Sendable {
+        case asking(machine: String)
+        case running(machine: String)
+        case failed(machine: String, message: String)
+        public var machine: String {
+            switch self {
+            case let .asking(machine), let .running(machine), let .failed(machine, _): machine
+            }
+        }
+    }
 
     public enum Load: Equatable, Sendable {
         case idle, loading, loaded, off
@@ -70,11 +107,23 @@ public struct KubernetesFeature: Sendable {
         public var now = Date(timeIntervalSince1970: 0)
         /// Previous logs of the pod (the one before its last restart).
         public var previousLogs = false
+        public var podSort: PodSort = .name
+        public var podFilter: PodFilter = .all
+        /// The Stats tab's last answer, for `selectedPod`.
+        public var podStats: PodStats?
+        /// Ticks while the Stats tab shows (it reads again every `statsEveryTicks`).
+        var statsTicks = 0
+        /// The Terminal tab's shell opener (`KubeClient.exec`), set when the tab opens (the pane owns the session).
+        public var terminalOpener: PodTerminalOpener?
+        /// Turn On Kubernetes: the question, the edit running, or its failure.
+        public var turnOn: TurnOn?
 
         /// `sidebar-pods` opens with `State(section: .pods)`, `sidebar-services` with `State(section: .services)`.
         public init(section: Section = .pods) { self.section = section }
 
-        public var visiblePods: [Pod] { pods.filter { namespace == nil || $0.namespace == namespace } }
+        public var visiblePods: [Pod] {
+            KubernetesPresentation.sorted(pods.filter { (namespace == nil || $0.namespace == namespace) && (podFilter == .all || $0.phase == "Running") }, by: podSort)
+        }
         public var visibleServices: [KubeService] { services.filter { namespace == nil || $0.namespace == namespace } }
         public var scopeWord: String { namespace.map { "in \($0)" } ?? "in all namespaces" }
         public var subtitle: String {
@@ -129,12 +178,22 @@ public struct KubernetesFeature: Sendable {
         case forwardEnded(PortForward, String)
         case enableTapped
         case openSelection(String)
+        case setPodSort(PodSort)
+        case setPodFilter(PodFilter)
+        case statsLoaded(podID: String, Result<PodMetrics, DeskError>)
+        case turnOnTapped
+        case turnOnConfirmed
+        case turnOnCancelled
+        case turnOnFinished(machine: String, DeskError?)
         case dismissToast
         /// A menu command of `KubernetesCommands` (the root forwards the id).
         case menuCommand(String)
     }
 
-    enum CancelID { case watch, logs, toast, load, tick, events }
+    enum CancelID { case watch, logs, toast, load, tick, events, stats, turnOn }
+
+    /// The Stats tab reads `kubectl top` every this many ticks (metrics-server samples every 15 s or so).
+    static let statsEveryTicks = 3
 
     public static let tickInterval: Duration = .seconds(2)
     /// A wait before the Docker events stream is asked for again after it ended.
@@ -182,10 +241,13 @@ public struct KubernetesFeature: Sendable {
             case .onDisappear:
                 state.logs = nil
                 state.podTab = .info
+                state.terminalOpener = nil
+                state.podStats = nil
                 state.toast = nil
                 // A load cut off here starts again when the page comes back.
                 if state.load == .loading { state.load = .idle }
-                return .merge(.cancel(id: CancelID.watch), .cancel(id: CancelID.tick), .cancel(id: CancelID.events), .cancel(id: CancelID.logs), .cancel(id: CancelID.toast), .cancel(id: CancelID.load))
+                return .merge(.cancel(id: CancelID.watch), .cancel(id: CancelID.tick), .cancel(id: CancelID.events), .cancel(id: CancelID.logs), .cancel(id: CancelID.toast), .cancel(id: CancelID.load),
+                              .cancel(id: CancelID.stats))
 
             case let .machineChanged(machine):
                 guard machine != state.loadedMachine else { return .none }
@@ -196,6 +258,9 @@ public struct KubernetesFeature: Sendable {
                 state.podTab = .info
                 state.logs = nil
                 state.previousLogs = false
+                state.terminalOpener = nil
+                state.podStats = nil
+                if case .running = state.turnOn {} else { state.turnOn = nil }
                 state.pods = []; state.services = []; state.namespaces = []
                 return .merge(.cancel(id: CancelID.logs), events(machine), startLoad(&state, machine))
 
@@ -241,9 +306,13 @@ public struct KubernetesFeature: Sendable {
                 guard state.load == .loaded else { return .none }
                 let kube = kube
                 let machine = state.machine
-                return .run { send in
+                let forwards = Effect<Action>.run { send in
                     if let live = try? await kube.portForwards() { await send(.forwardsChecked(live.filter { $0.machine == machine })) }
                 }
+                guard state.podTab == .stats else { return forwards }
+                state.statsTicks += 1
+                guard state.statsTicks % Self.statsEveryTicks == 0 else { return forwards }
+                return .merge(forwards, readStats(state))
 
             case .eventsReloadDue:
                 guard state.load != .loading, state.load != .idle, !state.engine.isKnownOff else { return .none }
@@ -316,9 +385,28 @@ public struct KubernetesFeature: Sendable {
 
             case let .setPodTab(tab):
                 guard tab != state.podTab, let pod = state.podDetail, let machine = state.machine else { return .none }
+                // Leave the old tab (its stream or reads end; the terminal pane closes its session when it goes), then open the new one.
+                let old = state.podTab
+                var leaving: [Effect<Action>] = []
+                if old == .logs { state.logs = nil; state.previousLogs = false; leaving.append(.cancel(id: CancelID.logs)) }
+                if old == .stats { state.podStats = nil; leaving.append(.cancel(id: CancelID.stats)) }
+                state.terminalOpener = nil
                 state.podTab = tab
-                guard tab == .logs else { return stopLogs(&state) }
-                return startLogs(&state, machine: machine, pod: pod)
+                switch tab {
+                case .info:
+                    return .merge(leaving)
+                case .logs:
+                    return .concatenate(.merge(leaving), startLogs(&state, machine: machine, pod: pod))
+                case .terminal:
+                    state.terminalOpener = PodTerminalOpener { [kube] size in
+                        try await kube.exec(machine, pod.namespace, pod.name, nil, size)
+                    }
+                    return .merge(leaving)
+                case .stats:
+                    state.podStats = .loading
+                    state.statsTicks = 0
+                    return .concatenate(.merge(leaving), readStats(state))
+                }
 
             case .retryLogs:
                 guard state.podTab == .logs, let pod = state.podDetail, let machine = state.machine else { return .none }
@@ -431,6 +519,61 @@ public struct KubernetesFeature: Sendable {
             case let .forwarded(.failure(error)):
                 return showToast(&state, "Could not open the service: \(error.message)")
 
+            case let .setPodSort(sort):
+                state.podSort = sort
+                return .none
+
+            case let .setPodFilter(filter):
+                state.podFilter = filter
+                guard let id = state.selectedPod, !state.visiblePods.contains(where: { $0.id == id }) else { return .none }
+                state.selectedPod = nil
+                return stopLogs(&state)
+
+            case let .statsLoaded(podID, result):
+                guard state.selectedPod == podID, state.podTab == .stats else { return .none }
+                switch result {
+                case let .success(.usage(cpu, memory)): state.podStats = .usage(cpuMillicores: cpu, memoryBytes: memory)
+                case .success(.noMetricsServer): state.podStats = .noMetricsServer
+                case .success(.notYet): state.podStats = .notYet
+                case let .failure(error): state.podStats = .failed(error.message)
+                }
+                return .none
+
+            case .turnOnTapped:
+                guard let machine = state.machine else { return .none }
+                if case .running = state.turnOn { return .none }
+                state.turnOn = .asking(machine: machine)
+                return .none
+
+            case .turnOnCancelled:
+                if case .asking = state.turnOn { state.turnOn = nil }
+                return .none
+
+            case .turnOnConfirmed:
+                guard case let .asking(machine) = state.turnOn else { return .none }
+                state.turnOn = .running(machine: machine)
+                return .run { [machines] send in
+                    do {
+                        var config = try await machines.config(machine)
+                        config.kubernetes = true
+                        try await machines.edit(config)
+                        await send(.turnOnFinished(machine: machine, nil))
+                    } catch {
+                        await send(.turnOnFinished(machine: machine, DeskError.wrap(error)))
+                    }
+                }
+                .cancellable(id: CancelID.turnOn, cancelInFlight: true)
+
+            case let .turnOnFinished(machine, error):
+                guard state.turnOn?.machine == machine else { return .none }
+                if let error {
+                    state.turnOn = .failed(machine: machine, message: error.message)
+                    return .none
+                }
+                state.turnOn = nil
+                guard state.machine == machine else { return .none }
+                return .merge(showToast(&state, "Kubernetes is on for \(machine)"), startLoad(&state, machine))
+
             case .enableTapped:
                 guard let machine = state.machine else { return .none }
                 let navigator = navigator
@@ -457,6 +600,7 @@ public struct KubernetesFeature: Sendable {
                 case "kubernetes-services": return .send(.selectSection(.services))
                 case "kubernetes-logs": return state.section == .pods && state.podDetail != nil ? .send(.setPodTab(.logs)) : .none
                 case "kubernetes-delete": return state.section == .pods && state.podDetail != nil ? .send(.deleteTapped) : .none
+                case "kubernetes-terminal": return state.section == .pods && state.podDetail != nil ? .send(.setPodTab(.terminal)) : .none
                 default: return .none
                 }
             }
@@ -562,11 +706,26 @@ public struct KubernetesFeature: Sendable {
         }.cancellable(id: CancelID.logs, cancelInFlight: true)
     }
 
+    /// Leaves the pod's Logs, Terminal and Stats tabs for Info (a new pod, the pod gone, the page left).
     private func stopLogs(_ state: inout State) -> Effect<Action> {
         state.logs = nil
         state.previousLogs = false
         state.podTab = .info
-        return .cancel(id: CancelID.logs)
+        state.terminalOpener = nil
+        state.podStats = nil
+        state.statsTicks = 0
+        return .merge(.cancel(id: CancelID.logs), .cancel(id: CancelID.stats))
+    }
+
+    /// Reads the selected pod's figures (`kubectl top pod`).
+    private func readStats(_ state: State) -> Effect<Action> {
+        guard let pod = state.podDetail, let machine = state.machine else { return .none }
+        let kube = kube
+        return .run { send in
+            do { await send(.statsLoaded(podID: pod.id, .success(try await kube.top(machine, pod.namespace, pod.name)))) }
+            catch { await send(.statsLoaded(podID: pod.id, .failure(DeskError.wrap(error)))) }
+        }
+        .cancellable(id: CancelID.stats, cancelInFlight: true)
     }
 
     private func showToast(_ state: inout State, _ text: String) -> Effect<Action> {
@@ -577,4 +736,11 @@ public struct KubernetesFeature: Sendable {
             await send(.dismissToast)
         }.cancellable(id: CancelID.toast, cancelInFlight: true)
     }
+}
+
+/// Opens the shell of the selected pod (`KubeClient.exec`) in the Terminal tab; the pane owns the session (view state).
+public struct PodTerminalOpener: Equatable, Sendable {
+    public var open: @Sendable (_ size: TerminalSize) async throws -> any TerminalSession
+    public init(open: @escaping @Sendable (TerminalSize) async throws -> any TerminalSession) { self.open = open }
+    public static func == (lhs: Self, rhs: Self) -> Bool { true }
 }

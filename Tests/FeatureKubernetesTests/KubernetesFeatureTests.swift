@@ -647,3 +647,121 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.send(.onDisappear)
     }
 }
+
+// MARK: K1 parity: Sort & Filter, Terminal and Stats tabs, Turn On Kubernetes in place
+
+@MainActor @Suite(.serialized) struct KubernetesParityTests {
+    @Test func CASE_K8S_40_sortAndFilterPods() async {
+        let store = makeStore()
+        await loaded(store)
+        // Name is the default order (then namespace); every pod shows (All Pods).
+        #expect(store.state.podSort == .name && store.state.podFilter == .all)
+        #expect(store.state.visiblePods.map(\.name) == store.state.pods.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        // Status: problems first (the crash-looping api).
+        await store.send(.setPodSort(.status))
+        #expect(store.state.visiblePods.first?.name.hasPrefix("api-") == true)
+        // Running only hides the crash-looping pod, and its selection.
+        await store.send(.selectPod("default/api-5f6c7b8d9-lm3np"))
+        await store.send(.setPodFilter(.running))
+        #expect(store.state.visiblePods.count == 7 && store.state.visiblePods.allSatisfy { $0.phase == "Running" })
+        #expect(store.state.selectedPod == nil)
+        // Age: newest first.
+        await store.send(.setPodSort(.age))
+        let ages = store.state.visiblePods.map(\.created)
+        #expect(ages == ages.sorted(by: >))
+        await store.send(.setPodFilter(.all))
+        #expect(store.state.visiblePods.count == 8)
+        await store.send(.onDisappear)
+    }
+
+    @Test func CASE_K8S_41_terminalTabOpensAShellInThePod() async throws {
+        let asked = LockIsolated<[String]>([])
+        let store = makeStore(kube: { client in
+            let ok = client.exec
+            client.exec = { machine, namespace, pod, container, size in asked.withValue { $0.append("\(machine) \(namespace)/\(pod)") }; return try await ok(machine, namespace, pod, container, size) }
+        })
+        await loaded(store)
+        await store.send(.selectPod("default/redis-0"))
+        await store.send(.setPodTab(.terminal))
+        #expect(store.state.podTab == .terminal)
+        let opener = try #require(store.state.terminalOpener)
+        let session = try await opener.open(TerminalSize(columns: 80, rows: 24))
+        #expect(asked.value == ["default default/redis-0"])
+        await session.close()
+        // Another pod closes the tab (Info), and the menu command opens it again.
+        await store.send(.selectPod("default/web-7d4b9c8f6d-2xkqj"))
+        #expect(store.state.podTab == .info && store.state.terminalOpener == nil)
+        await store.send(.menuCommand("kubernetes-terminal"))
+        await store.receive(\.setPodTab)
+        #expect(store.state.podTab == .terminal && store.state.terminalOpener != nil)
+        await store.send(.onDisappear)
+    }
+
+    @Test func CASE_K8S_42_statsTabShowsFiguresOrSaysWhyNot() async {
+        let answer = LockIsolated<PodMetrics>(.usage(cpuMillicores: 3, memoryBytes: 12 << 20))
+        let reads = LockIsolated(0)
+        let store = makeStore(kube: { client in
+            client.top = { _, _, _ in reads.withValue { $0 += 1 }; return answer.value }
+        })
+        await loaded(store)
+        await store.send(.selectPod("default/redis-0"))
+        await store.send(.setPodTab(.stats))
+        #expect(store.state.podStats == .loading)
+        await store.receive(\.statsLoaded)
+        #expect(store.state.podStats == .usage(cpuMillicores: 3, memoryBytes: 12 << 20))
+        #expect(KubernetesPresentation.cpu(millicores: 3) == "0.3%")
+        // No metrics-server: the calm line, read again every few ticks.
+        answer.setValue(.noMetricsServer)
+        for _ in 0..<KubernetesFeature.statsEveryTicks { await store.send(.tick) }
+        await store.receive(\.statsLoaded, timeout: .seconds(2))
+        #expect(store.state.podStats == .noMetricsServer && reads.value == 2)
+        // A failed read says so; leaving the tab forgets the figures.
+        store.dependencies.kubeClient.top = { _, _, _ in throw DeskError(.commandFailed, "kubectl failed") }
+        await store.send(.setPodTab(.info))
+        #expect(store.state.podStats == nil)
+        await store.send(.setPodTab(.stats))
+        await store.receive(\.statsLoaded)
+        #expect(store.state.podStats == .failed("kubectl failed"))
+        await store.send(.onDisappear)
+    }
+
+    @Test func CASE_K8S_43_turnOnAsksThenEditsTheMachineInPlace() async {
+        let edits = LockIsolated<[MachineConfig]>([])
+        let store = makeStore(.busy20)
+        let edit = store.dependencies.machinesClient.edit
+        store.dependencies.machinesClient.edit = { config in edits.withValue { $0.append(config) }; try await edit(config) }
+        await loaded(store)
+        #expect(store.state.load == .off)
+        #expect(KubernetesWords.offTitle("default") == "Kubernetes is off for default")
+        #expect(KubernetesWords.offLine("default").contains("Kubernetes runs inside a Colima machine and is turned on for each machine"))
+        // Asks first; Cancel changes nothing.
+        await store.send(.turnOnTapped)
+        #expect(store.state.turnOn == .asking(machine: "default"))
+        await store.send(.turnOnCancelled)
+        #expect(store.state.turnOn == nil && edits.value.isEmpty)
+        // Turn On: the machine is edited with Kubernetes on (its other settings kept), progress shows in place, then the cluster is read.
+        await store.send(.turnOnTapped)
+        await store.send(.turnOnConfirmed)
+        #expect(store.state.turnOn == .running(machine: "default"))
+        await store.receive(\.turnOnFinished, timeout: .seconds(5))
+        #expect(edits.value.count == 1 && edits.value.first?.kubernetes == true && edits.value.first?.name == "default")
+        #expect(store.state.turnOn == nil && store.state.toast == "Kubernetes is on for default")
+        await store.receive(\.loaded, timeout: .seconds(5))
+        #expect(store.state.load == .loaded)
+        await store.send(.onDisappear)
+    }
+
+    @Test func CASE_K8S_44_turnOnFailureSaysWhyWithTryAgain() async {
+        let store = makeStore(.busy20)
+        store.dependencies.machinesClient.edit = { _ in throw DeskError(.commandFailed, "error starting vm: exit status 1") }
+        await loaded(store)
+        await store.send(.turnOnTapped)
+        await store.send(.turnOnConfirmed)
+        await store.receive(\.turnOnFinished)
+        #expect(store.state.turnOn == .failed(machine: "default", message: "error starting vm: exit status 1"))
+        // Try Again asks again.
+        await store.send(.turnOnTapped)
+        #expect(store.state.turnOn == .asking(machine: "default"))
+        await store.send(.onDisappear)
+    }
+}

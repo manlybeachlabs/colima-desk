@@ -54,7 +54,15 @@ extension KubeClient {
                 guard let port = try? await backend.kubePort() else { return nil }
                 return await port.portForwardFailure(id)
             },
-            stopAllPortForwards: { await backend.stopAllPortForwards() }
+            stopAllPortForwards: { await backend.stopAllPortForwards() },
+            exec: { machine, namespace, pod, container, size in
+                let target = try await backend.kubeTarget(machine)
+                return try await deskErrors { try await target.port.exec(context: target.context, namespace: namespace, pod: pod, container: container, size: size) }
+            },
+            top: { machine, namespace, pod in
+                let target = try await backend.kubeTarget(machine)
+                return try await deskErrors { try await target.port.top(context: target.context, namespace: namespace, pod: pod) }
+            }
         )
     }
 }

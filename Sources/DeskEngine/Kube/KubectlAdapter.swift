@@ -217,6 +217,31 @@ public actor KubectlAdapter: KubePort {
         }
     }
 
+    // MARK: exec and top
+
+    /// The pod's shell: `kubectl exec -it <pod> -n <ns> [-c <container>] -- sh -c <bash, else sh>` in a pseudo terminal.
+    public func exec(context: String, namespace: String, pod: String, container: String?, size: TerminalSize) async throws -> any TerminalSession {
+        let call = try invocation(context: context, Self.execArguments(namespace: namespace, pod: pod, container: container))
+        return try PTYSession(executable: URL(fileURLWithPath: call.executable), arguments: call.arguments, environment: call.environment, size: size)
+    }
+
+    /// The arguments after the context of the pod's shell.
+    static func execArguments(namespace: String, pod: String, container: String?) -> [String] {
+        ["exec", "-it", pod, "-n", namespace] + (container.map { ["-c", $0] } ?? [])
+            + ["--", "sh", "-c", "command -v bash >/dev/null 2>&1 && exec bash || exec sh"]
+    }
+
+    /// `kubectl top pod <pod> -n <ns> --no-headers`: the figures, `.noMetricsServer` when the cluster has no metrics API, `.notYet` when
+    /// metrics-server has no sample of the pod yet.
+    public func top(context: String, namespace: String, pod: String) async throws -> PodMetrics {
+        do {
+            return KubeParsing.top(try await execute(context: context, ["top", "pod", pod, "-n", namespace, "--no-headers"])) ?? .notYet
+        } catch let failure as DeskError where failure.code == .commandFailed {
+            if let answer = KubeParsing.topFailure(failure.message) { return answer }
+            throw failure
+        }
+    }
+
     // MARK: port forward
 
     public func portForward(context: String, namespace: String, service: String, remotePort: Int, localPort: Int?) async throws -> PortForward {

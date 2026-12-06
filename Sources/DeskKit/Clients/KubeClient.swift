@@ -24,6 +24,22 @@ public struct KubeClient: Sendable {
     public var portForwardFailure: @Sendable (_ id: String) async -> String? = { _ in nil }
     /// Stops every forward (the app quitting).
     public var stopAllPortForwards: @Sendable () async -> Void = {}
+    /// A shell in a pod's container with a TTY (`kubectl exec -it <pod> -- sh`), for the pod's Terminal tab.
+    public var exec: @Sendable (_ machine: String, _ namespace: String, _ pod: String, _ container: String?, _ size: TerminalSize) async throws -> any TerminalSession = { _, _, _, _, _ in
+        throw DeskError.notBuiltYet
+    }
+    /// The pod's CPU and memory now (`kubectl top pod`), or why there are none (no metrics-server, or no sample yet).
+    public var top: @Sendable (_ machine: String, _ namespace: String, _ pod: String) async throws -> PodMetrics = { _, _, _ in .noMetricsServer }
+}
+
+/// The answer of `kubectl top pod`: the figures, or why there are none.
+public enum PodMetrics: Equatable, Sendable {
+    /// CPU in millicores (1000 is one CPU) and memory in bytes.
+    case usage(cpuMillicores: Int, memoryBytes: Int64)
+    /// The cluster has no metrics API (metrics-server is not installed or not answering).
+    case noMetricsServer
+    /// metrics-server runs but has no sample of this pod yet (it reads every 15 s or so).
+    case notYet
 }
 
 extension KubeClient: TestDependencyKey {
