@@ -57,9 +57,10 @@ public struct VolumeHelper: Sendable {
 
     /// An image the machine has: busybox or alpine first, else any tagged image; pulls busybox when there is none.
     func helperImage() async throws -> String {
+        // `getJSON` lowers the first letter of every key ("RepoTags" → "repoTags"): no CodingKeys, or no tag is ever read and busybox is
+        // pulled each time (on Docker Desktop, Migrate would leave an image behind).
         struct Row: Decodable {
             let repoTags: [String]?
-            enum CodingKeys: String, CodingKey { case repoTags = "RepoTags" }
         }
         let rows = (try? await engine.getJSON([Row].self, "/images/json")) ?? []
         let tags = rows.flatMap { $0.repoTags ?? [] }.filter { $0 != "<none>:<none>" }

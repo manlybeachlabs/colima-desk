@@ -309,6 +309,42 @@ func reconcile() {
         return s
     }
     if s.machines.contains(where: \.kubernetes), let k = kubeconfigPath(), !FileManager.default.fileExists(atPath: k) { writeKubeconfig(current: nil) }
+    reconcileDockerDesktop()
+}
+
+// MARK: Docker Desktop stand-in (Migrate from Docker Desktop, D-042)
+
+/// FAKE_DOCKER_DESKTOP=1: a second fake dockerd (scenario docker-desktop) stands for Docker Desktop, with its `desktop-linux` context in the
+/// private DOCKER_CONFIG; =stopped: the context only (Docker Desktop installed, not running). FAKE_DOCKER_DESKTOP_FAIL=<name>: that image,
+/// volume or container cannot be read from it. The real Docker Desktop is never used.
+func reconcileDockerDesktop() {
+    guard let mode = Paths.env["FAKE_DOCKER_DESKTOP"], !mode.isEmpty, mode != "0", let cfg = dockerConfigDir() else { return }
+    let dir = (cfg as NSString).deletingLastPathComponent + "/desktop"
+    let socket = dir + "/docker.sock"
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    let contextFolder = contextDir(cfg, "desktop-linux")
+    if !FileManager.default.fileExists(atPath: contextFolder + "/meta.json") {
+        try? FileManager.default.createDirectory(atPath: contextFolder, withIntermediateDirectories: true)
+        let meta: [String: Any] = ["Name": "desktop-linux", "Metadata": ["Description": "Docker Desktop"],
+                                   "Endpoints": ["docker": ["Host": "unix://" + socket, "SkipTLSVerify": false]]]
+        if let d = try? JSONSerialization.data(withJSONObject: meta, options: [.sortedKeys, .withoutEscapingSlashes]) {
+            FileManager.default.createFile(atPath: contextFolder + "/meta.json", contents: d)
+        }
+    }
+    guard mode != "stopped" else { return }
+    let pidFile = dir + "/dockerd.pid"
+    if let text = try? String(contentsOfFile: pidFile, encoding: .utf8), let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)),
+       kill(pid, 0) == 0, FileManager.default.fileExists(atPath: socket) { return }
+    guard let bin = dockerdBinary() else { return }
+    unlink(socket)
+    var args = [bin, "--socket", socket, "--scenario", "docker-desktop", "--profile", "docker-desktop"]
+    if let fail = Paths.env["FAKE_DOCKER_DESKTOP_FAIL"], !fail.isEmpty { args += ["--fail", fail] }
+    guard let pid = spawnDetached(args, log: dir + "/dockerd.log") else { return }
+    FileManager.default.createFile(atPath: pidFile, contents: Data("\(pid)\n".utf8))
+    for _ in 0..<100 {
+        if FileManager.default.fileExists(atPath: socket) { return }
+        usleep(50_000)
+    }
 }
 
 // MARK: Docker contexts (private DOCKER_CONFIG only)

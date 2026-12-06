@@ -209,4 +209,11 @@ extension FakeTar {
             return ["sha256:" + config]
         }
     }
+
+    /// The size and platform the fake's `docker save` wrote into manifest.json (`FakeSize`, `FakeArch`), so a load keeps them.
+    static func manifestFacts(_ bytes: [UInt8]) -> (size: Int64?, arch: String?) {
+        guard let manifest = read(bytes)["manifest.json"], let items = try? JSONSerialization.jsonObject(with: Data(manifest)) as? [[String: Any]],
+              let first = items.first else { return (nil, nil) }
+        return ((first["FakeSize"] as? NSNumber)?.int64Value, first["FakeArch"] as? String)
+    }
 }

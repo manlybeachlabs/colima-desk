@@ -10,6 +10,7 @@ import FeatureImages
 import FeatureKubernetes
 import FeatureMachines
 import FeatureMenuBar
+import FeatureMigrate
 import FeatureMonitor
 import FeatureNetworks
 import FeatureSettings
@@ -25,6 +26,7 @@ enum RenderRegistry {
             VolumesSurfaces.surfaces, NetworksSurfaces.surfaces, KubernetesSurfaces.surfaces, MonitorSurfaces.surfaces,
             CommandsSurfaces.surfaces, SettingsSurfaces.surfaces, FirstRunSurfaces.surfaces, MenuBarSurfaces.surfaces,
             TerminalSurfaces.surfaces, NewContainerSurfaces.surfaces, CreateNetworkSurfaces.surfaces, AboutSurfaces.surfaces,
+            MigrateSurfaces.surfaces,
             // The machine-ux shared pieces of CastleDesign (CastleDesign cannot see SnapshotSurface, so they are wrapped here).
             SharedPiecesGallery.surfaces.map { s in
                 SnapshotSurface(id: "design.\(s.id)", width: s.width, height: s.height) { AnyView(PaletteRoot { s.make() }.environment(\.isStaticRender, true)) }

@@ -12,6 +12,7 @@ import FeatureImages
 import FeatureKubernetes
 import FeatureMachines
 import FeatureMenuBar
+import FeatureMigrate
 import FeatureMonitor
 import FeatureNetworks
 import FeatureSettings
@@ -43,6 +44,7 @@ struct RootView: View {
                 MenuBarQuitQuestion(store: store.scope(state: \.menuBar, action: \.menuBar))
             }
         }
+        .sheet(item: $store.scope(state: \.migrate, action: \.migrate)) { migrateStore in PaletteRoot { MigrateSheet(store: migrateStore) } }
         .preferredColorScheme(RootAppearance.colorScheme(options.appearance ?? store.appSettings?.appearance))
         .onAppear {
             store.send(.onAppear)

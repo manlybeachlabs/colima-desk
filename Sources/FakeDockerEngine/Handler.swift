@@ -223,6 +223,22 @@ public final class FakeDockerHandler: @unchecked Sendable {
         let p = req.query["path"] ?? "/"
         var norm = FakeTree.normalize(p)
         // PUT into a volume's mount (Import from File… through a helper container): the volume grows by the archive's size.
+        // PUT at / whose entries sit under a volume mount (`volume/<files>`, Migrate's copy of a volume): each mount gets its part.
+        if method == "PUT", norm == "/", FakeTar.isArchive(req.body), c.mounts.contains(where: { $0.type == "volume" }) {
+            let files = FakeTar.read(req.body)
+            for mount in c.mounts where mount.type == "volume" {
+                guard let volume = mount.name else { continue }
+                let prefix = String(FakeTree.normalize(mount.destination).dropFirst()) + "/"
+                let inside = files.filter { $0.key.hasPrefix(prefix) && !$0.key.hasSuffix("/") && $0.key.count > prefix.count }
+                world.putFiles(volume, Dictionary(uniqueKeysWithValues: inside.map { (String($0.key.dropFirst(prefix.count)), $0.value) }), size: Int64(req.body.count))
+            }
+            conn.respond(200, contentType: "text/plain", body: Data())
+            return
+        }
+        if method == "GET", let fail = world.failName, c.mounts.contains(where: { $0.type == "volume" && $0.name == fail }) {
+            conn.respondError(500, "archive/tar: write too long")
+            return
+        }
         if method == "PUT", let mount = c.mounts.first(where: { $0.type == "volume" && FakeTree.normalize($0.destination) == norm }), let volume = mount.name {
             guard FakeTar.isArchive(req.body) else {
                 conn.respondError(400, "Error processing tar file(exit status 1): unexpected EOF")
@@ -324,7 +340,8 @@ public final class FakeDockerHandler: @unchecked Sendable {
                 conn.respond(200, contentType: "application/json", body: Data(#"{"errorDetail":{"message":"unexpected EOF"},"error":"unexpected EOF"}"#.utf8 + [10]))
                 return true
             }
-            let names = world.loadImages(tags: tags, size: Int64(req.body.count))
+            let saved = FakeTar.manifestFacts(req.body)
+            let names = world.loadImages(tags: tags, size: saved.size ?? Int64(req.body.count), arch: saved.arch)
             let lines = names.map { name in FakeJSON.data(["stream": (name.hasPrefix("sha256:") ? "Loaded image ID: " : "Loaded image: ") + name + "\n"]) + Data([10]) }
             conn.respond(200, contentType: "application/json", body: lines.reduce(Data(), +))
             return true
@@ -343,6 +360,30 @@ public final class FakeDockerHandler: @unchecked Sendable {
             conn.respondJSON(200, hits.enumerated().map { i, n in
                 ["name": n, "description": "Fake \(n) image", "is_official": !n.contains("/"), "is_automated": false, "star_count": 10_000 - i * 700] as [String: Any]
             })
+            return true
+        }
+        // /images/{name...}/get: `docker save` of one image, a tar with manifest.json (its tags, its size for the loader) and a layer of
+        // a thousandth of its size (Migrate from Docker Desktop streams it into the other engine's /images/load).
+        if method == "GET", seg.last == "get", seg.count >= 3 {
+            let name = seg[1..<(seg.count - 1)].joined(separator: "/")
+            guard let image = world.locked({ world.imageIndex(name).map { world.images[$0] } }) else {
+                conn.respondError(404, "reference does not exist")
+                return true
+            }
+            if let fail = world.failName, image.tags.contains(fail) || name == fail {
+                conn.respondError(500, "write /var/lib/docker/tmp/docker-export: input/output error")
+                return true
+            }
+            let config = image.id.replacingOccurrences(of: "sha256:", with: "")
+            let manifest: [[String: Any]] = [["Config": "blobs/sha256/\(config)", "RepoTags": image.tags, "Layers": ["blobs/sha256/layer"], "FakeSize": image.size,
+                                              "FakeArch": image.arch ?? "arm64"]]
+            let layer = [UInt8](repeating: 0x2e, count: Int(min(max(image.size / 1000, 4096), 8 << 20)))
+            let now = world.now()
+            let tar = FakeTar.archive([
+                FakeTar.Entry(path: "manifest.json", isDirectory: false, content: Array(FakeJSON.data(manifest)), mode: 0o644, mtime: now),
+                FakeTar.Entry(path: "blobs/sha256/layer", isDirectory: false, content: layer, mode: 0o644, mtime: now),
+            ])
+            conn.respond(200, contentType: "application/x-tar", body: Data(tar))
             return true
         }
         // /images/{name...}/json and DELETE /images/{name...}; names may contain slashes.

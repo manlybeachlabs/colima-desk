@@ -8,6 +8,7 @@ import FeatureImages
 import FeatureKubernetes
 import FeatureMachines
 import FeatureMenuBar
+import FeatureMigrate
 import FeatureMonitor
 import FeatureNetworks
 import FeatureSettings
@@ -35,6 +36,8 @@ struct RootFeature {
         var settings = SettingsFeature.State()
         var firstRun = FirstRunFeature.State()
         var menuBar = MenuBarFeature.State()
+        /// File > Migrate from Docker Desktop… (D-042): the sheet over the main window.
+        @Presents var migrate: MigrateFeature.State?
 
         /// The saved settings the app applies (appearance, menu bar icon, launch at login); nil until read.
         var appSettings: DeskSettings?
@@ -118,6 +121,9 @@ struct RootFeature {
         case about(AboutFeature.Action)
         /// The app menu's About Colima Desk (D-041): the main window, in front, on the About page.
         case aboutMenuTapped
+        /// File > Migrate from Docker Desktop… (D-042, parity C17): the main window, in front, with the Migrate sheet.
+        case migrateMenuTapped
+        case migrate(PresentationAction<MigrateFeature.Action>)
         case settings(SettingsFeature.Action)
         case firstRun(FirstRunFeature.Action)
         case menuBar(MenuBarFeature.Action)
@@ -215,6 +221,15 @@ struct RootFeature {
                 state.openWindowRequests += 1
                 return .none
 
+            case .migrateMenuTapped:
+                if state.migrate == nil { state.migrate = MigrateFeature.State() }
+                state.openWindowRequests += 1
+                return .none
+
+            case .migrate(.presented(.delegate(.close))):
+                state.migrate = nil
+                return .none
+
             case let .settingsWindowKeyChanged(isKey):
                 state.settingsWindowIsKey = isKey
                 return .none
@@ -266,6 +281,7 @@ struct RootFeature {
                 return .none
             }
         }
+        .ifLet(\.$migrate, action: \.migrate) { MigrateFeature() }
     }
 
     /// The shell's Open in New Window button is on while the page on show has an item selected.

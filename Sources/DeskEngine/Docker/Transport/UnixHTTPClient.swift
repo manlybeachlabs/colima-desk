@@ -23,7 +23,7 @@ public struct HijackedConnection: Sendable {
 
 /// Minimal HTTP/1.1 client. One connection per request, as the Docker CLI does for streams.
 public struct UnixHTTPClient: Sendable {
-    private let transport: any ByteStreamTransport
+    let transport: any ByteStreamTransport
     /// How long the engine may take to answer a request (or, for a stream, to send the head). Past it the call fails with `.timeout`.
     public let requestTimeout: Duration
 
@@ -104,7 +104,7 @@ public struct UnixHTTPClient: Sendable {
     }
 
     /// Reads the answer to `request` (already sent) and buffers its body.
-    private static func receive(_ request: HTTPRequest, on connection: any ByteStreamConnection, maxBodyBytes: Int) async throws -> HTTPResponse {
+    static func receive(_ request: HTTPRequest, on connection: any ByteStreamConnection, maxBodyBytes: Int) async throws -> HTTPResponse {
         var parser = HTTPResponseParser(requestMethod: request.method)
         var head: HTTPResponseHead?
         var body: [UInt8] = []
