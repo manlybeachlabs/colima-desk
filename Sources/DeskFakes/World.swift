@@ -198,6 +198,10 @@ extension World {
             return Seed(machines: [compose3Machine()])
         case .k8sOn:
             return Seed(machines: [k8sMachine()])
+        case .busy200:
+            return Seed(machines: busy200Machines())
+        case .twoRunning:
+            return Seed(machines: twoRunningMachines())
         case .error:
             return Seed(failing: true, machines: busyMachines())
         }

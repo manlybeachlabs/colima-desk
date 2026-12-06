@@ -12,6 +12,10 @@ public enum Scenario: String, CaseIterable, Codable, Sendable {
     case compose3 = "compose-3"
     /// One running machine with Kubernetes on: pods and services.
     case k8sOn = "k8s-on"
+    /// Two machines running at once, `default` (the busy-20 containers) and `work` (five containers of its own); Docker contexts `colima` and `colima-work`.
+    case twoRunning = "two-running"
+    /// One running machine with 200 containers: 12 Compose projects of 14 services and 32 loose ones.
+    case busy200 = "busy-200"
     /// Every call fails with a `DeskError`.
     case error
 }
