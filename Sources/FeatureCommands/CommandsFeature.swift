@@ -35,8 +35,17 @@ public struct CommandsFeature: Sendable {
         public var switching = false
         /// The sentence of a failed switch or start.
         public var problem: String?
+        /// Colima or the docker command gone after first run: "What Colima Desk needs" with Install with Homebrew, as first run (D-040).
+        public var tools = ToolsChecklistFeature.State()
 
         public init() {}
+
+        /// The page shows the tool list: Colima is not installed (the machine read says so, or the shell knows it with no machine picked).
+        public var showsTools: Bool {
+            if phase == .notInstalled || tools.readsMissing { return true }
+            if phase == .noMachine, engine == .noColima { return true }
+            return false
+        }
 
         /// The "Get started" line (T2, M13): where docker commands go, against the machine on show. nil until the target is known, or for a
         /// machine without Docker.
@@ -134,6 +143,8 @@ public struct CommandsFeature: Sendable {
         case retryTapped
         case copyTapped(id: String, command: String)
         case copyDone(id: String)
+        /// The not-installed page's tool list.
+        case tools(ToolsChecklistFeature.Action)
     }
 
     enum CancelID { case load }
@@ -146,9 +157,13 @@ public struct CommandsFeature: Sendable {
     public init() {}
 
     public var body: some ReducerOf<Self> {
+        Scope(state: \.tools, action: \.tools) { ToolsChecklistFeature() }
         Reduce { state, action in
             switch action {
-            case .onAppear, .retryTapped:
+            case .onAppear:
+                // The tools too: docker gone after first run shows the same list as Colima gone.
+                return .merge(load(state.selected, &state), .send(.tools(.onAppear)))
+            case .retryTapped:
                 return load(state.selected, &state)
             case let .selectedMachineChanged(name):
                 guard name != state.machine?.name || state.phase != .loaded else { return .none }
@@ -207,6 +222,11 @@ public struct CommandsFeature: Sendable {
                 return .run { [navigator] _ in navigator.open(NavigationRequest(page: .machines, selection: "new?name=\(DefaultMachine.name)")) }
             case let .createDefaultFinished(error):
                 if let error { state.problem = error.message }
+                return .none
+            case .tools(.delegate(.ready)):
+                // Everything is back: read the machine again (no machine yet: the shell's engine moves on to "No Colima machine yet").
+                return load(state.selected, &state)
+            case .tools:
                 return .none
             }
         }

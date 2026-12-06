@@ -28,6 +28,17 @@ public struct CommandsView: View {
     private var subtitle: String? { CommandsFeature.subtitle(store.state) }
 
     @ViewBuilder private var content: some View {
+        if store.state.showsTools {
+            // First run's list (D-040): what is missing, Install with Homebrew; when everything is back the page reads again.
+            let tools = store.scope(state: \.tools, action: \.tools)
+            ToolChecklistView(.page(tools.state), idPrefix: "commands", actions: .page(tools))
+                .task { tools.send(.onAppear) }
+        } else {
+            phaseContent
+        }
+    }
+
+    @ViewBuilder private var phaseContent: some View {
         switch store.phase {
         case .noMachine:
             // One calm state (M03): nothing before the shell's first read, else the engine-off words with Create Default Machine.
@@ -52,7 +63,7 @@ public struct CommandsView: View {
                 store.send(.retryTapped)
             }
         case .notInstalled:
-            NotInstalledScreen(id: "commands-not-installed") { store.send(.retryTapped) }
+            EmptyView()     // the tool list above
         case .loaded:
             CastleScroll {
                 VStack(alignment: .leading, spacing: CastleSpace.xl) {
