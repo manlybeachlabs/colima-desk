@@ -1,5 +1,5 @@
-# Step 4 "Set up docker commands" of a one-click create (EV3-01, CASE-MCH-91): it runs when Colima makes the Docker context
-# (`Successfully created context "colima"` while Docker provisions, as media of the real Colima shows) beside Start Docker, then reads
+# Step 4 "Set up docker commands" of a one-click create (EV3-01, EV4-01, CASE-MCH-91): it waits its turn while Docker starts (Colima
+# makes the context then, as media of the real Colima shows; one step runs at a time, never two spinners), then reads
 # done ("docker commands use default") for 0.6 s after Colima's done, before the detail switches to the running machine.
 name: machines-create-step4
 scenario: empty
@@ -12,10 +12,13 @@ steps:
   - expect: machines-empty
   - press: machines-empty-create
   - expect: machines-creating
-  - expect: machines-creating-step-4-running
-  - expect_value: {id: machines-creating-step-4, contains: "Setting up docker commands"}
+  - expect: machines-creating-step-3-running
+  - expect: machines-creating-step-4-waiting
+  - expect_value: {id: machines-creating-step-4, contains: "Set up docker commands"}
+  - expect_never: {id: machines-creating-step-4-running, seconds: 1}
   - expect: machines-creating-step-4-done
   - expect_value: {id: machines-creating-step-4, contains: "docker commands use default"}
+  - expect_absent: machines-creating-cancel
   - expect_absent: machines-creating
   - expect: machines-info
   - expect_value: {id: machines-info-state, contains: "Running"}

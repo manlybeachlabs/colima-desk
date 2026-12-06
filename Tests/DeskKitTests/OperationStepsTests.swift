@@ -30,22 +30,25 @@ import Testing
         #expect(early.first?.status == .failed)
     }
 
-    /// Colima makes the Docker context while Docker still provisions: "Set up docker commands" runs beside Docker, a later Docker or
-    /// Kubernetes line never takes it back, done comes with Colima's done; a plan without the step never gains it (EV3-01).
-    @Test func dockerCommandsRunsBesideDockerAndOnlyWhenPlanned() {
+    /// Colima makes the Docker context while Docker still provisions: "Set up docker commands" keeps its place and waits (one step
+    /// runs at a time), its time counts from the context line, a later Docker or Kubernetes line never runs it, done comes with
+    /// Colima's done; a plan without the step never gains it (EV3-01, EV4-01).
+    @Test func dockerCommandsWaitsItsTurnAndOnlyWhenPlanned() {
         var steps = [OperationStep].plan(.create, activate: true)
         steps.begin(.docker, at: t)
-        steps.begin(.dockerCommands, at: t)
-        #expect(steps.map(\.status) == [.done, .done, .running, .running])
+        steps.begin(.dockerCommands, at: t.addingTimeInterval(1))
+        #expect(steps.map(\.status) == [.done, .done, .running, .waiting])
+        #expect(steps.filter { $0.status == .running }.count == 1)
         steps.begin(.docker, at: t)
-        #expect(steps.map(\.status) == [.done, .done, .running, .running])
-        steps.finishAll(at: t)
+        #expect(steps.map(\.status) == [.done, .done, .running, .waiting])
+        steps.finishAll(at: t.addingTimeInterval(2))
         #expect(steps.allSatisfy { $0.status == .done })
+        #expect(steps.last?.started == t.addingTimeInterval(1) && steps.last?.finished == t.addingTimeInterval(2))
         var k8s = [OperationStep].plan(.create, kubernetes: true, activate: true)
         k8s.begin(.docker, at: t)
         k8s.begin(.dockerCommands, at: t)
         k8s.begin(.kubernetes, at: t)
-        #expect(k8s.map(\.status) == [.done, .done, .done, .running, .running])
+        #expect(k8s.map(\.status) == [.done, .done, .done, .running, .waiting])
         var start = [OperationStep].plan(.start)
         start.begin(.dockerCommands, at: t)
         #expect(start.map(\.step) == [.vm, .docker] && start.allSatisfy { $0.status == .waiting })

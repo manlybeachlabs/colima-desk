@@ -11,6 +11,8 @@ public struct CreateProgressFacts: Equatable, Sendable {
     /// "step 2 of 4 · 0:50"
     public var total: String
     public var failedStep: MachineStep?
+    /// Every step is done: Colima finished and the steps stay a moment (0.6 s) before the running machine shows; nothing left to cancel.
+    public var isDone: Bool { !rows.isEmpty && rows.allSatisfy { $0.status == .done } }
 
     public init(operation: DeskOperation?, config: MachineConfig, firstMachine: Bool, now: Date, started: Date) {
         var op = operation ?? DeskOperation(kind: .create, machine: config.name, state: .running, started: started)

@@ -370,7 +370,8 @@ import Testing
     /// The row's step words are short (the column is 352 wide at 1280 px); the full sentence is in the step view (item 6).
     @Test func CASE_MCH_67_rowStepWordsAreShort() {
         let t0 = Date(timeIntervalSince1970: 0)
-        for step in MachineStep.allCases {
+        // Step 4 never runs on its own: it waits its turn while Docker or Kubernetes runs (EV4-01), whose words the row shows.
+        for step in MachineStep.allCases where step != .dockerCommands {
             var steps: [OperationStep] = .plan(.create, kubernetes: true, activate: true)
             steps.begin(step, at: t0)
             var op = DeskOperation(kind: .create, machine: "default", state: .running, started: t0, steps: steps)
@@ -438,9 +439,9 @@ import Testing
         await store.skipInFlightEffects(strict: false)
     }
 
-    /// Step 4 "Set up docker commands" runs when Colima makes the Docker context and reads done ("docker commands use default") for
+    /// Step 4 "Set up docker commands" waits its turn while Docker starts (Colima makes the context then) and reads done ("docker commands use default") for
     /// `doneHold` (0.6 s) after Colima's done, then the detail is the running machine; a create that does not take docker switches at once (EV3-01).
-    @Test func CASE_MCH_91_dockerCommandsStepRunsThenDoneBeforeTheSwitch() async {
+    @Test func CASE_MCH_91_dockerCommandsStepWaitsThenDoneBeforeTheSwitch() async {
         let t0 = Date(timeIntervalSince1970: 0)
         let clock = TestClock()
         let starting = Machine(name: "default", status: .starting)
@@ -457,13 +458,15 @@ import Testing
         var op = DeskOperation(kind: .create, machine: "default", state: .running, started: t0, steps: steps)
         await store.send(.operationsUpdated([op]))
         let running = store.state.createFacts("default")?.rows.map(\.status)
-        #expect(running == [.done, .done, .running, .running], "\(String(describing: running))")
+        #expect(running == [.done, .done, .running, .waiting], "one step runs at a time: \(String(describing: running))")
+        #expect(store.state.createFacts("default")?.isDone == false, "Cancel… shows while Docker starts")
         op.steps.finishAll(at: t0)
         op.progress = ["Done"]
         await store.send(.operationsUpdated([op]))
         #expect(store.state.isCreating("default"))
         #expect(store.state.createFacts("default")?.rows.map(\.title).last == "docker commands use default")
         #expect(store.state.createFacts("default")?.rows.allSatisfy { $0.status == .done } == true)
+        #expect(store.state.createFacts("default")?.isDone == true, "no Cancel… once every step is done")
         await clock.advance(by: .milliseconds(500))
         #expect(store.state.createFacts("default") != nil, "still the done steps at 0.5 s")
         await clock.advance(by: .milliseconds(100))

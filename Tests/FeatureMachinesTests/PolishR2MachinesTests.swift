@@ -29,7 +29,8 @@ struct PolishR2MachinesTests {
         let t0 = Date(timeIntervalSince1970: 0)
         var rows: [MachineRowFacts] = []
         for kind in [DeskOperation.Kind.create, .start, .restart, .edit] {
-            for step in MachineStep.allCases {
+            // Step 4 never runs on its own: it waits its turn while Docker or Kubernetes runs (EV4-01), whose words the row shows.
+            for step in MachineStep.allCases where step != .dockerCommands {
                 var steps: [OperationStep] = .plan(.create, kubernetes: true, activate: true)
                 steps.begin(step, at: t0)
                 var op = DeskOperation(kind: kind, machine: "default", state: .running, started: t0, steps: steps)

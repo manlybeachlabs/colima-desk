@@ -157,11 +157,12 @@ Feature: Machines page
     And a create that makes the machine docker's target first shows every step done, "docker commands use default" last, for 0.6 s,
       then the normal detail (EV3-01)
 
-  Scenario: machines-S34 Step 4 "Set up docker commands" moves (EV3-01)
+  Scenario: machines-S34 Step 4 "Set up docker commands" moves (EV3-01, EV4-01)
     Given a create that makes the machine docker's target
     When Colima prints `Successfully created context "colima"` while it provisions Docker
-    Then "Setting up docker commands…" runs beside "Starting Docker…" (a later Docker line does not take it back)
+    Then "Set up docker commands" waits its turn while "Starting Docker…" runs: one step runs at a time, never two spinners
     And at Colima's done it reads "docker commands use default" with a check for 0.6 s before the running machine shows
+    And Cancel… is gone (its room kept) while the done steps stay
 
   Scenario: machines-S31 A busy row keeps its line (r2-polish)
     Given a machine is created, started, restarted or changed

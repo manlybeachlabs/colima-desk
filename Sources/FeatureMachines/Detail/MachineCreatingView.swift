@@ -49,8 +49,10 @@ struct MachineCreatingView: View {
                         .accessibilityIdentifier("machines-creating-note")
                     HStack {
                         Spacer()
+                        // Gone (its room kept, so nothing moves) while the done steps stay their moment: the machine exists, nothing to cancel.
                         Button("Cancel…") { store.send(.createCancelTapped(name)) }.buttonStyle(.castle(.secondary))
                             .accessibilityIdentifier("machines-creating-cancel")
+                            .opacity(facts.isDone ? 0 : 1).disabled(facts.isDone).accessibilityHidden(facts.isDone)
                     }
                 }
             }

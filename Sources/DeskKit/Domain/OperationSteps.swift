@@ -21,10 +21,10 @@ extension Array where Element == OperationStep {
     public mutating func begin(_ step: MachineStep, at date: Date) {
         if step == .dockerCommands {
             // Colima makes the Docker context while Docker still provisions (`Successfully created context "colima"` before `starting ...
-            // context=docker`): the step runs beside the running one, nothing after it is skipped, and only a planned step runs (a start
-            // or a create that does not become docker's target lists no such step) (EV3-01).
+            // context=docker`): the step keeps its place in the order and waits (one step runs at a time, never two spinners and
+            // "step 3 of 4" beside a running step 4); its time counts from here and it is done with Colima's done. Only a planned step
+            // takes the line (a start or a create that does not become docker's target lists no such step) (EV3-01, EV4-01).
             guard let target = firstIndex(where: { $0.step == .dockerCommands }), self[target].status == .waiting else { return }
-            self[target].status = .running
             self[target].started = self[target].started ?? date
             return
         }
