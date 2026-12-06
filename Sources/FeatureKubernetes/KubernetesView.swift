@@ -559,7 +559,7 @@ private struct TurnOnProgress: View {
                 StepProgressView(rows: progress.steps.map { step in
                     StepRow(title: step.status == .done ? step.step.doneTitle(machine: machine) : step.status == .running ? step.step.runningTitle : step.step.title,
                             status: StepRow.Status(rawValue: step.status.rawValue) ?? .waiting)
-                }, line: progress.lastLine.map { "Colima: \($0)" }, fraction: nil, total: progress.footer, idPrefix: "kubernetes-turn-on")
+                }, line: progress.lastLine, fraction: nil, total: progress.footer, idPrefix: "kubernetes-turn-on")
                 .frame(maxWidth: 440)
             } else {
                 StepProgressLine(text: progress?.current?.step.runningTitle ?? "Applying changes…", elapsed: progress.map { ElapsedText.format($0.elapsed) },
