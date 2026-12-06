@@ -64,3 +64,7 @@ steps:
   - expect_absent: machines-sheet
   - press: machines-refresh
   - expect: machines-list
+  # A machine with no address: Info has no copy button for it (r2-polish item 2: "–", never "None" with a copy button).
+  - press: machines-row-work
+  - expect: machines-info-address
+  - expect_absent: machines-copy-address
