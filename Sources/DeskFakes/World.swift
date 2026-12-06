@@ -31,6 +31,12 @@ public actor World {
     var nextLocalPort = 18080
     /// The engines new machines may use (D-039); not checked unless set, so tests that only create the default machine read as before.
     var engineCapability: EngineCapability = .notChecked
+    /// The docker command is installed (D-040); scenario no-colima has neither Colima nor docker until the fake brew installs them.
+    var dockerInstalled = true
+    /// Homebrew is installed (the tools step's Install); false: the commands to copy.
+    var brewInstalled = true
+    /// `brew install <formula>` fails for this tool (nil: every install works).
+    var failingInstall: DeskTool?
 
     /// `currentDockerContext` names the Docker context that starts as the current one (default: the first Colima one), so a run can start with
     /// Docker not on Colima (first run's "Switch to Colima" step).
@@ -40,6 +46,7 @@ public actor World {
         self.tick = tick
         let seed = World.seed(scenario)
         self.colimaInstalled = seed.colimaInstalled
+        self.dockerInstalled = seed.colimaInstalled
         self.failing = seed.failing
         self.machines = seed.machines
         // Colima writes a machine's Docker context when it starts and removes it when it stops (seen on the real tools, M4r): running machines only.

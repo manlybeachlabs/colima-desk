@@ -22,7 +22,7 @@ Test names start with the case id (`CASE_SET_<n>` is the lint form of `settings-
 | settings-S14 (CASE-SET-14) | Docker switch failure | P1 | `CASE_SET_14_dockerSwitchFails` |
 | settings-S15 (CASE-SET-15) | About and licences sheet (every package of Package.resolved listed) | P1 | `CASE_SET_15_aboutAndLicences`, `CASE_SET_15_aboutListsEveryPackage` |
 | settings-S16 (CASE-SET-16) | Pane shortcuts | P2 | `CASE_SET_16_paneShortcuts` (modifiers), root dispatch `CASE_SET_16_rootDispatchesPaneShortcuts` |
-| settings-S17 (CASE-SET-17) | First run: Colima missing, Check Again | P0 | `CASE_SET_17_firstRunColimaMissing` |
+| settings-S17 (CASE-SET-17) | First run: Colima missing shows What Colima Desk needs, Check Again moves on once found | P0 | `CASE_SET_17_firstRunColimaMissing`; flow `first-run-install` (rows missing) |
 | settings-S18 (CASE-SET-18) | First run: create default opens sheet | P0 | `CASE_SET_18_firstRunCreateDefault` |
 | settings-S19 (CASE-SET-19) | First run: switch context and finish | P0 | `CASE_SET_19_firstRunSwitchAndFinish` |
 | settings-S20 (CASE-SET-20) | Settings reads again every time it shows | P1 | `CASE_SET_20_reloadsOnEveryAppearance` |
@@ -30,3 +30,10 @@ Test names start with the case id (`CASE_SET_<n>` is the lint form of `settings-
 | settings-S13 (CASE-SET-22) | "Use this machine" in Settings and First run switches Docker and Kubernetes (rolls Docker back when Kubernetes fails), one sentence shared with cdesk | P1 | `UseMachineContextTests.CASE_SET_22_*` |
 | settings-S22 (CASE-SET-23) | "Start the default machine when Colima Desk opens" is on by default, saved when turned off (machine-ux A2, T12) | P0 | `CASE_SET_23_startDefaultMachineSwitch` |
 | settings-S23 (CASE-SET-24) | "Machine shown when the app opens" follows docker by default; the Docker pane names machines, never raw contexts | P1 | `CASE_SET_24_dockerWords` |
+| settings-S40 (CASE-SET-40) | Tools: all missing, Install with Homebrew installs the three one formula per call, then Create Default Machine | P0 | `FirstRunToolsTests.CASE_SET_40_toolsAllMissingInstallAll`; surfaces `first-run.colima-missing`, `first-run.tools-installing`, `first-run.tools-output`; live flow `first-run-install` |
+| settings-S41 (CASE-SET-41) | Tools: only Krunkit missing, only `brew install krunkit` runs | P0 | `FirstRunToolsTests.CASE_SET_41_toolsOnlyKrunkitMissing`; surface `first-run.tools-krunkit-only` |
+| settings-S42 (CASE-SET-42) | Tools: no Homebrew, commands to copy and Check Again, no Install | P0 | `FirstRunToolsTests.CASE_SET_42_toolsNoHomebrew`; surface `first-run.tools-no-brew`; live flow `first-run-no-brew` |
+| settings-S43 (CASE-SET-43) | Tools: one formula fails, the row says which, Try Again retries only it | P0 | `FirstRunToolsTests.CASE_SET_43_toolsOneFailsThenTryAgain`; surface `first-run.tools-failed`; live flow `first-run-install-fail` |
+| settings-S44 (CASE-SET-44) | Tools: Krunkit skipped for Apple Virtualization | P1 | `FirstRunToolsTests.CASE_SET_44_toolsKrunkitSkipped`; surface `first-run.tools-krunkit-skipped` |
+| settings-S45 (CASE-SET-45) | Tools: a Mac that cannot use Krunkit has no Krunkit row | P1 | `FirstRunToolsTests.CASE_SET_45_toolsNotEligibleNoKrunkitRow`; surface `first-run.tools-not-eligible` |
+| settings-S40 (CASE-SET-46) | Tools: Cancel ends the running brew | P1 | `FirstRunToolsTests.CASE_SET_46_toolsCancel` |

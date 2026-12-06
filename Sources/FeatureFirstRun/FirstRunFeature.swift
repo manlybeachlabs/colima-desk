@@ -3,7 +3,8 @@ import ComposableArchitecture
 import DeskKit
 import Foundation
 
-/// First run: Colima must be installed, a machine must exist and the Docker context must point at Colima.
+/// First run: the tools Colima Desk needs must be installed (D-040: Colima, the docker command, Krunkit on Macs that can use it, one
+/// Install with Homebrew), a machine must exist and the Docker context must point at Colima.
 /// The screen shows the first step that is not done; every step has one button.
 @Reducer
 public struct FirstRunFeature: Sendable {
@@ -37,6 +38,14 @@ public struct FirstRunFeature: Sendable {
         public var hostMemoryBytes: UInt64 = 16 << 30
         /// The engine of Create Default Machine, its line and Install Krunkit (D-039; the same as the empty Machines page).
         public var engine = DefaultEngineFeature.State()
+        /// The tools Colima Desk needs (D-040); nil until read.
+        public var tools: ToolReport?
+        /// Install with Homebrew: each tool's state, Homebrew's lines; nil before the first press.
+        public var toolInstall: ToolInstall?
+        /// Show Output: the full Homebrew log.
+        public var showsToolOutput = false
+        /// The command last copied (its Copy button says Copied).
+        public var copiedCommand: String?
 
         public init() {}
 
@@ -105,9 +114,11 @@ public struct FirstRunFeature: Sendable {
         public var machines: [String]
         public var contexts: [DeskContext]
         public var hostMemoryBytes: UInt64
-        public init(settings: DeskSettings, colimaPath: String?, machines: [String], contexts: [DeskContext], hostMemoryBytes: UInt64 = 16 << 30) {
+        public var tools: ToolReport?
+        public init(settings: DeskSettings, colimaPath: String?, machines: [String], contexts: [DeskContext], hostMemoryBytes: UInt64 = 16 << 30,
+                    tools: ToolReport? = nil) {
             self.settings = settings; self.colimaPath = colimaPath; self.machines = machines; self.contexts = contexts
-            self.hostMemoryBytes = hostMemoryBytes
+            self.hostMemoryBytes = hostMemoryBytes; self.tools = tools
         }
     }
 
@@ -129,9 +140,21 @@ public struct FirstRunFeature: Sendable {
         case toastCleared
         /// The create step's engine line (D-039).
         case engine(DefaultEngineFeature.Action)
+        /// The tools step (D-040): Install with Homebrew (also Try Again), one tool's start, lines and end, the run's end, Cancel.
+        case toolsInstallTapped
+        case toolStarted(DeskTool)
+        case toolLine(DeskTool, String)
+        case toolFinished(DeskTool, String?)
+        case toolsInstallEnded
+        case toolsCancelTapped
+        case toolsOutputToggled
+        case copyCommandTapped(String)
+        /// Krunkit's row: "Use Apple Virtualization instead" (drops it from the install) and back.
+        case toolsUseVZTapped
+        case toolsUseKrunkitTapped
     }
 
-    private enum CancelID { case toast, createWatch, tick }
+    private enum CancelID { case toast, createWatch, tick, toolInstall }
 
     @Dependency(\.settingsClient) var settingsClient
     @Dependency(\.systemClient) var systemClient
@@ -142,6 +165,7 @@ public struct FirstRunFeature: Sendable {
     @Dependency(\.operationsClient) var operationsClient
     @Dependency(\.hostClient) var hostClient
     @Dependency(\.date) var date
+    @Dependency(\.engineClient) var engines
 
     public init() {}
 
@@ -168,6 +192,7 @@ public struct FirstRunFeature: Sendable {
                 state.machines = snapshot.machines
                 state.contexts = snapshot.contexts
                 state.hostMemoryBytes = snapshot.hostMemoryBytes
+                state.tools = snapshot.tools
                 return .none
             case let .loadFailed(error):
                 state.load = .failed(error)
@@ -244,6 +269,69 @@ public struct FirstRunFeature: Sendable {
                 return .none
             case .engine:
                 return .none
+            case .toolsInstallTapped:
+                guard state.canInstallTools else { return .none }
+                let queue = state.toolsToInstall
+                var install = ToolInstall(queue: queue)
+                // Try Again: the others keep their state (an installed row stays installed).
+                if let previous = state.toolInstall {
+                    for (tool, status) in previous.status where !queue.contains(tool) { install.status[tool] = status }
+                    install.log = previous.log
+                }
+                state.toolInstall = install
+                state.showsToolOutput = state.showsToolOutput && !install.log.isEmpty
+                return .run { send in
+                    // One formula per brew call, so the failed tool is known; a failure does not stop the others.
+                    for tool in queue {
+                        await send(.toolStarted(tool))
+                        do {
+                            for try await line in engines.installTool(tool) { await send(.toolLine(tool, line)) }
+                            if Task.isCancelled { return }
+                            await send(.toolFinished(tool, nil))
+                        } catch {
+                            if Task.isCancelled { return }
+                            await send(.toolFinished(tool, (error as? DeskError)?.message ?? error.localizedDescription))
+                        }
+                    }
+                    await send(.toolsInstallEnded)
+                }
+                .cancellable(id: CancelID.toolInstall, cancelInFlight: true)
+            case let .toolStarted(tool):
+                state.toolInstall?.status[tool] = .installing
+                state.toolInstall?.log.append("$ brew install \(tool.formula)")
+                return .none
+            case let .toolLine(tool, line):
+                state.toolInstall?.lastLine[tool] = line
+                state.toolInstall?.log.append(line)
+                return .none
+            case let .toolFinished(tool, error):
+                state.toolInstall?.status[tool] = error == nil ? .installed : .failed
+                state.toolInstall?.errors[tool] = error
+                return .none
+            case .toolsInstallEnded:
+                state.toolInstall?.running = false
+                // Read everything again; with Colima there, first run goes straight on to the machine step. The engine is read again too
+                // (a new Krunkit makes the Mac eligible).
+                return .merge(load(), .send(.engine(.load(refresh: true))))
+            case .toolsCancelTapped:
+                guard var install = state.toolInstall, install.running else { return .none }
+                install.running = false
+                for (tool, status) in install.status where status == .installing || status == .waiting { install.status[tool] = nil }
+                install.log.append("Cancelled.")
+                state.toolInstall = install
+                return .merge(.cancel(id: CancelID.toolInstall), load())
+            case .toolsOutputToggled:
+                state.showsToolOutput.toggle()
+                return .none
+            case let .copyCommandTapped(command):
+                state.copiedCommand = command
+                return .run { _ in await hostClient.copy(command) }
+            case .toolsUseVZTapped:
+                guard !state.isInstallingTools else { return .none }
+                return .send(.engine(.useVZTapped))
+            case .toolsUseKrunkitTapped:
+                guard !state.isInstallingTools else { return .none }
+                return .send(.engine(.useKrunkitTapped))
             }
         }
     }
@@ -255,8 +343,9 @@ public struct FirstRunFeature: Sendable {
                 let path = (try? await systemClient.colimaPath()) ?? nil
                 let machines = (try? await machinesClient.list().map(\.name)) ?? []
                 let contexts = (try? await contextClient.dockerContexts()) ?? []
+                let tools = await engines.tools()
                 await send(.loaded(Snapshot(settings: settings, colimaPath: path, machines: machines, contexts: contexts,
-                                            hostMemoryBytes: hostClient.memoryBytes())))
+                                            hostMemoryBytes: hostClient.memoryBytes(), tools: tools)))
             } catch {
                 await send(.loadFailed(.wrap(error)))
             }

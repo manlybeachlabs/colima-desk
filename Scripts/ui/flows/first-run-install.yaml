@@ -1,0 +1,29 @@
+# D-040, T14: on a Mac without Colima, docker or Krunkit, first run lists the three in one place; nothing installs before the press.
+# Install with Homebrew runs the fake `brew install` once per missing formula (each row's state and Homebrew's last line), checks again,
+# and goes straight on to Create Default Machine.
+name: first-run-install
+scenario: no-colima
+live_only: "needs the fake brew (it installs colima, docker and krunkit into the private bin folder)"
+app_args: ["--first-run", "show"]
+live_env: {FAKE_KRUNKIT: missing, FAKE_BREW_SPEED: real}
+timeout: 40
+steps:
+  - expect: first-run-tools
+  - expect_value: {id: first-run-tools-lead, contains: "Unlike Docker Desktop and OrbStack"}
+  - expect_value: {id: first-run-tool-colima-state, contains: "Not installed"}
+  - expect_value: {id: first-run-tool-docker-state, contains: "Not installed"}
+  - expect_value: {id: first-run-tool-krunkit-state, contains: "Not installed"}
+  - expect: first-run-tool-krunkit-use-vz
+  - expect: first-run-tools-check
+  - press: first-run-tools-install
+  - expect: first-run-tools-cancel
+  - expect_value: {id: first-run-tool-colima-state, contains: "Installing"}
+  - expect_value: {id: first-run-tool-colima-line, contains: "Homebrew: ==>"}
+  - expect_value: {id: first-run-tool-docker-state, contains: "Installing"}
+  - expect_value: {id: first-run-tool-colima-state, contains: "Installed"}
+  - expect_value: {id: first-run-tool-krunkit-state, contains: "Installing"}
+  - expect_value: {id: first-run-tool-docker-state, contains: "Installed"}
+  - expect: first-run-create-default
+  - expect_absent: first-run-tools
+  - expect: first-run-done-colima
+  - expect_value: {id: first-run-create-caption, contains: "Lightweight engine (Krunkit)"}

@@ -55,7 +55,7 @@ public struct EngineCapabilityProbe: Sendable {
     public func detect() async -> EngineCapability {
         let host = host()
         let locator = await self.locator()
-        let brew = locator.locate("brew", override: nil)?.path(percentEncoded: false)
+        let brew = brewPath(locator)
         func missing(_ piece: EngineCapability.Missing) -> EngineCapability {
             EngineCapability(missing: piece, rosetta: host.appleSilicon, brewPath: brew)
         }
@@ -71,8 +71,21 @@ public struct EngineCapabilityProbe: Sendable {
         return EngineCapability(missing: nil, krunkitVersion: Self.version(in: printed.stdoutText + printed.stderrText), rosetta: true, brewPath: brew)
     }
 
+    /// Homebrew's `brew`; a private run with `FAKE_BREW=missing` has none (the fakes' no-Homebrew Mac).
+    func brewPath(_ locator: ExecutableLocator) -> String? {
+        if PrivateRun.isPrivate(environment), environment["FAKE_BREW"] == "missing" { return nil }
+        return locator.locate("brew", override: nil)?.path(percentEncoded: false)
+    }
+
+    /// The Mac itself (or the private run's stand-in).
+    public func currentHost() -> Host { host() }
+
     /// The PATH rules of colima: PATH, the colima program's own folder, and the Homebrew folders unless the run pins Colima (fakes, tests).
+    /// A private run with `DESK_TOOLS_DIR` looks only there (the fakes' bin folder), so a fake run never finds a real brew, docker or krunkit.
     func locator() async -> ExecutableLocator {
+        if PrivateRun.isPrivate(environment), let dir = environment["DESK_TOOLS_DIR"], !dir.isEmpty {
+            return ExecutableLocator(pathVariable: dir, useDefaultFolders: false)
+        }
         var path = environment["PATH"] ?? ""
         if let colima = await colimaExecutable() { path = colima.deletingLastPathComponent().path(percentEncoded: false) + ":" + path }
         return ExecutableLocator(pathVariable: path, useDefaultFolders: !ColimaPathLocator.noDefaultColima(environment))
@@ -105,41 +118,66 @@ public struct EngineCapabilityProbe: Sendable {
     }
 }
 
-/// Install Krunkit: `brew install krunkit`, only when pressed. Its output lines (stdout and stderr) as they come; throws when brew fails.
+/// Install Krunkit: `brew install krunkit`, only when pressed (the D-039 API; `HomebrewInstaller` does the work).
 public enum KrunkitInstaller {
     public static func run(brew: URL, environment: [String: String]) -> AsyncThrowingStream<String, any Error> {
+        HomebrewInstaller.run(brew: brew, formula: "krunkit", environment: environment)
+    }
+
+    typealias LineBuffer = HomebrewInstaller.LineBuffer
+}
+
+/// `brew install <formula>` for one formula (D-040: one formula per call, so the failed tool is known), only when the person pressed Install.
+/// Never `upgrade`, `reinstall` or `uninstall`. Its output lines (stdout and stderr) as they come; throws a DeskError naming the formula and
+/// Homebrew's last line when brew fails. Ending the stream (Cancel) terminates this brew by its own process.
+public enum HomebrewInstaller {
+    public static func run(brew: URL, formula: String, environment: [String: String]) -> AsyncThrowingStream<String, any Error> {
         AsyncThrowingStream { continuation in
             let process = Process()
             process.executableURL = brew
-            process.arguments = ["install", "krunkit"]
+            process.arguments = ["install", formula]
             var env = environment
             env["HOMEBREW_NO_AUTO_UPDATE"] = env["HOMEBREW_NO_AUTO_UPDATE"] ?? "1"
             env["HOMEBREW_NO_ENV_HINTS"] = "1"
             env["HOMEBREW_NO_COLOR"] = "1"
+            // Never upgrade what is already installed (a dependency's upgrade included).
+            env["HOMEBREW_NO_INSTALL_UPGRADE"] = "1"
             process.environment = env
             let pipe = Pipe()
             process.standardOutput = pipe
             process.standardError = pipe
             process.standardInput = FileHandle.nullDevice
             let buffer = LineBuffer()
+            let last = LastLine()
             pipe.fileHandleForReading.readabilityHandler = { handle in
                 let data = handle.availableData
                 if data.isEmpty { handle.readabilityHandler = nil; return }
-                for line in buffer.append(data) { continuation.yield(line) }
+                for line in buffer.append(data) { last.set(line); continuation.yield(line) }
             }
             process.terminationHandler = { process in
                 pipe.fileHandleForReading.readabilityHandler = nil
                 let rest = pipe.fileHandleForReading.readDataToEndOfFile()
-                for line in buffer.append(rest) + buffer.flush() { continuation.yield(line) }
+                for line in buffer.append(rest) + buffer.flush() { last.set(line); continuation.yield(line) }
                 if process.terminationStatus == 0 { continuation.finish() }
-                else { continuation.finish(throwing: DeskError(.commandFailed, "brew install krunkit failed (exit \(process.terminationStatus))",
-                                                              recovery: "Run brew install krunkit in a terminal for the full output")) }
+                else {
+                    let line = last.get().map { " (\($0))" } ?? ""
+                    continuation.finish(throwing: DeskError(.commandFailed, "brew install \(formula) failed\(line)",
+                                                            recovery: "Run brew install \(formula) in Terminal for the full output"))
+                }
             }
             continuation.onTermination = { _ in if process.isRunning { process.terminate() } }
             do { try process.run() } catch {
-                continuation.finish(throwing: DeskError(.commandFailed, "Homebrew could not be started", recovery: "Run brew install krunkit in a terminal"))
+                continuation.finish(throwing: DeskError(.commandFailed, "Homebrew could not be started", recovery: "Run brew install \(formula) in Terminal"))
             }
         }
+    }
+
+    /// The last output line (the failure's words).
+    final class LastLine: @unchecked Sendable {
+        private let lock = NSLock()
+        private var line: String?
+        func set(_ text: String) { lock.lock(); line = text; lock.unlock() }
+        func get() -> String? { lock.lock(); defer { lock.unlock() }; return line }
     }
 
     /// Splits output into lines across reads.

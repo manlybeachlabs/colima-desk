@@ -1,0 +1,19 @@
+# D-040, T14: one formula fails (the fake `brew install docker`): its row says which tool and why with Homebrew's words, the others are
+# installed, Show Output has the full log, and Try Again is offered (it retries only what is still missing: FirstRunToolsTests).
+name: first-run-install-fail
+scenario: no-colima
+live_only: "needs the fake brew with a scripted failure"
+app_args: ["--first-run", "show"]
+live_env: {FAKE_KRUNKIT: missing, FAKE_BREW_FAIL: docker}
+timeout: 20
+steps:
+  - expect: first-run-tools
+  - press: first-run-tools-install
+  - expect_value: {id: first-run-tool-docker-state, contains: "Failed"}
+  - expect_value: {id: first-run-tool-docker-error, contains: "brew install docker failed"}
+  - expect_value: {id: first-run-tool-colima-state, contains: "Installed"}
+  - expect_value: {id: first-run-tool-krunkit-state, contains: "Installed"}
+  - expect_value: {id: first-run-tools-install, contains: "Try Again"}
+  - press: first-run-tools-output-toggle
+  - expect_value: {id: first-run-tools-output, contains: "Error: docker:"}
+  - expect_absent: first-run-create-default

@@ -58,4 +58,12 @@ Feature: The engine of a new machine
   Scenario: engine-S09 First run says the same
     Given first run's machine step
     Then its caption and engine line are the empty page's, and Create Default Machine uses the engine it shows
+    And Krunkit is installed from first run's tools step (settings-S41, D-040), not from the engine line: "Use Krunkit instead" without
+      Krunkit goes back to that step, so first run has one install surface
+
+  Scenario: engine-S10 The tools check (D-040)
+    Then the app reads Colima (`colima version`), the docker command (`docker --version`), Krunkit (this capability) and brew by the same
+      PATH rules; a private run with DESK_TOOLS_DIR looks only there, FAKE_BREW=missing hides brew
+    And `brew install <formula>` runs one formula per call with HOMEBREW_NO_AUTO_UPDATE and HOMEBREW_NO_INSTALL_UPGRADE, and its failure names
+      the formula with Homebrew's last line
 ```

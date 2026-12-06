@@ -50,7 +50,7 @@ func usage() -> Never {
     exit(0)
 }
 
-if ["limactl", "krunkit", "brew"].contains(invokedAs) { runEngineTool(invokedAs, argv) }
+if ["limactl", "krunkit", "brew", "docker"].contains(invokedAs) { runEngineTool(invokedAs, argv) }
 
 guard let command = argv.first(where: { !$0.hasPrefix("-") }) ?? (argv.contains("--version") ? "version" : nil) else {
     _ = Paths.home()
