@@ -17,7 +17,7 @@ public struct VolumesView: View {
 
     public var body: some View {
         Group {
-            if !store.engine.isRunning {
+            if EngineUnavailable.showsEngineOff(store.engine, hasAnswer: store.hasAnswer) {
                 // The one engine-off state (T12), whatever the list did last; nothing while the shell does not know yet.
                 VStack(alignment: .leading, spacing: 0) {
                     PageTitleRow("Volumes")

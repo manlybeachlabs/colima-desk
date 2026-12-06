@@ -54,6 +54,8 @@ public struct NetworksFeature: Sendable {
         public var deleting: Network? { confirmingDelete.flatMap { id in networks.first { $0.id == id } } }
         /// Networks a prune would remove.
         public var unused: [Network] { networks.filter { !$0.isBuiltIn && $0.containers.isEmpty } }
+        /// The page has an answer of its own (a list or an error), shown even while the shell's engine state is unknown.
+        public var hasAnswer: Bool { if case .failed = phase { true } else { phase == .loaded } }
     }
 
     public enum Action: Equatable, Sendable {
@@ -64,6 +66,8 @@ public struct NetworksFeature: Sendable {
         case engineChanged
         /// A button of the engine-off state.
         case engineOff(EngineOffTap)
+        /// Try Again's machines read while the shell could not read them (`EngineUnavailable`): its error, or nil.
+        case machinesChecked(DeskError?)
         /// The page is shown / hidden: follow the machine's Docker events while it shows (the same mechanism as the Containers page), so a machine
         /// that stops under an open page shows the stopped notice at once.
         case eventsStarted
@@ -120,7 +124,8 @@ public struct NetworksFeature: Sendable {
                 // or started, meanwhile).
                 return load(&state, quiet: true)
             case .engineChanged:
-                guard state.engine.isRunning else {
+                if state.machine == nil, EngineUnavailable.error(state.engine) != nil { return load(&state) }
+                guard state.engine.isRunning || EngineUnavailable.error(state.engine) != nil else {
                     // Off: the engine-off state speaks; what was listed stays underneath for a quiet comeback.
                     if state.phase == .loading { state.phase = .idle }
                     return .cancel(id: CancelID.load)
@@ -128,6 +133,11 @@ public struct NetworksFeature: Sendable {
                 return load(&state, quiet: true)
             case let .engineOff(tap):
                 return EngineOffEffect.run(tap, engine: state.engine, page: .networks)
+            case let .machinesChecked(error):
+                guard let error, EngineUnavailable.error(state.engine) != nil, state.machine == nil else { return .none }
+                state.networks = []
+                state.phase = .failed(error)
+                return .none
             case .machineChanged:
                 guard state.loadedMachine != state.machine else { return .none }
                 state.selection = nil
@@ -135,6 +145,7 @@ public struct NetworksFeature: Sendable {
                 state.notice = nil
                 return load(&state)
             case .refreshTapped:
+                if state.machine == nil, EngineUnavailable.error(state.engine) != nil { return EngineUnavailable.retry(Action.machinesChecked) }
                 return load(&state)
             case let .listResponse(machine, result):
                 guard machine == state.machine else { return .none }
@@ -312,6 +323,8 @@ public struct NetworksFeature: Sendable {
                 state.loadedMachine = nil
             }
             if state.phase == .loading { state.phase = .idle }
+            // The shell could not read the machines: its error shows as the page's (never blank).
+            if state.machine == nil, let error = EngineUnavailable.error(state.engine) { state.phase = .failed(error) }
             return .cancel(id: CancelID.load)
         }
         let fromNothing = state.loadedMachine != machine || state.phase == .idle || state.phase == .loading

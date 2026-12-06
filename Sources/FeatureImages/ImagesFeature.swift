@@ -49,6 +49,8 @@ public struct ImagesFeature: Sendable {
         /// The first `dockerUnreachable` of a run of them while the engine still reads as running (the grace of `ResourcePhase.quietAfterStop`).
         public var unreachableSince: Date?
         public var phase: Phase = .idle
+        /// The page has an answer of its own (a list or an error), shown even while the shell's engine state is unknown.
+        public var hasAnswer: Bool { if case .failed = phase { true } else { phase == .loaded } }
         public var images: [ContainerImage] = []
         public var loadedMachine: String?
         public var search = ""
@@ -126,6 +128,8 @@ public struct ImagesFeature: Sendable {
         case engineChanged
         /// A button of the engine-off state.
         case engineOff(EngineOffTap)
+        /// Try Again's machines read while the shell could not read them (`EngineUnavailable`): its error, or nil.
+        case machinesChecked(DeskError?)
         /// "Run…" on an image row or in its detail: the New Container sheet on the Containers page, with this image (T11).
         case runTapped(String)
         /// The page is shown / hidden: follow the machine's Docker events while it shows (the same mechanism as the Containers page), so a machine
@@ -195,7 +199,8 @@ public struct ImagesFeature: Sendable {
                 return .merge(load, watch)
 
             case .engineChanged:
-                guard state.engine.isRunning else {
+                if state.machine == nil, EngineUnavailable.error(state.engine) != nil { return Self.load(&state) }
+                guard state.engine.isRunning || EngineUnavailable.error(state.engine) != nil else {
                     if state.phase == .loading { state.phase = .idle }
                     return .cancel(id: CancelID.load)
                 }
@@ -204,6 +209,12 @@ public struct ImagesFeature: Sendable {
 
             case let .engineOff(tap):
                 return EngineOffEffect.run(tap, engine: state.engine, page: .images)
+
+            case let .machinesChecked(error):
+                guard let error, EngineUnavailable.error(state.engine) != nil, state.machine == nil else { return .none }
+                state.images = []
+                state.phase = .failed(error)
+                return .none
 
             case let .runTapped(reference):
                 return .run { [navigator] _ in navigator.open(NavigationRequest(page: .containers, selection: "new?image=\(reference)")) }
@@ -219,6 +230,7 @@ public struct ImagesFeature: Sendable {
                 return Self.load(&state, machine: name)
 
             case .refreshTapped:
+                if state.machine == nil, EngineUnavailable.error(state.engine) != nil { return EngineUnavailable.retry(Action.machinesChecked) }
                 // A shown list stays while it reads again; an error or nothing shows Loading.
                 if let machine = state.machine, state.loadedMachine == machine, state.phase == .loaded, !state.engine.isKnownOff { return Self.fetch(machine) }
                 return Self.load(&state)
@@ -431,9 +443,10 @@ public struct ImagesFeature: Sendable {
 
     static func load(_ state: inout State, machine named: String?? = nil) -> Effect<Action> {
         guard let machine = named ?? state.machine else {
-            state.phase = .idle
             state.loadedMachine = nil
             state.images = []
+            // The shell could not read the machines: its error shows as the page's (never blank).
+            state.phase = EngineUnavailable.error(state.engine).map(State.Phase.failed) ?? .idle
             return .cancel(id: CancelID.load)
         }
         guard !state.engine.isKnownOff else {

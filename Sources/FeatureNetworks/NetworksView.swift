@@ -71,8 +71,8 @@ public struct NetworksView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if !store.engine.isRunning {
-            // The one engine-off state (T12), whatever the list did last; nothing while the shell does not know yet.
+        if EngineUnavailable.showsEngineOff(store.engine, hasAnswer: store.hasAnswer) {
+            // The one engine-off state (T12), whatever the list did last; nothing while the shell does not know yet and the page has no answer.
             PageTitleRow("Networks")
             EngineOffPage(engine: store.engine, noun: "networks", idPrefix: "networks") { store.send(.engineOff($0)) }
         } else {

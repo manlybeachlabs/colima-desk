@@ -23,10 +23,11 @@ public enum EngineOffTap: Equatable, Sendable {
 }
 
 extension EngineState {
-    /// What the page shows instead of its list; nil while Docker runs, and while the shell does not know yet (the page shows nothing then).
+    /// What the page shows instead of its list; nil while Docker runs, while the shell does not know yet (the page shows nothing then), and
+    /// when the machines could not be read (the page shows its error).
     var offKind: EngineOffKind? {
         switch self {
-        case .unknown, .running: nil
+        case .unknown, .running, .unavailable: nil
         case .noColima: .noColima
         case .noMachine: .noMachine
         case let .stopped(machine, other): .stopped(machine: machine, otherRunning: other)
@@ -36,8 +37,13 @@ extension EngineState {
         }
     }
 
-    /// Known to be off (not running and not unknown): the page does not ask Docker.
-    var isKnownOff: Bool { self != .unknown && !isRunning }
+    /// Known to be off (not running, not unknown, and the machines were read): the page does not ask Docker.
+    var isKnownOff: Bool {
+        switch self {
+        case .unknown, .running, .unavailable: false
+        default: true
+        }
+    }
 }
 
 enum EngineOffEffect {
@@ -132,4 +138,28 @@ enum EngineOffSamples {
             ("failed", .startFailed(machine: "default", progress: OperationProgress(failed, now: start + 30)), .allStopped),
         ]
     }()
+}
+
+/// The shell could not read the machines (`.unavailable`): a page with no machine shows that error as its own error screen, never nothing,
+/// and its Try Again reads the machines again. While `.unknown`, an answer the page already has shows.
+enum EngineUnavailable {
+    /// The shell's machines read error, if it failed.
+    static func error(_ engine: EngineState) -> DeskError? {
+        if case let .unavailable(error) = engine { return error }
+        return nil
+    }
+
+    /// Try Again on that error: reads the machines now and sends `done` with the read's error (nil: it answered; the shell's next read follows).
+    static func retry<Action: Sendable>(_ done: @escaping @Sendable (DeskError?) -> Action) -> Effect<Action> {
+        @Dependency(\.machinesClient) var machines
+        return .run { send in
+            do { _ = try await machines.list(); await send(done(nil)) } catch { await send(done(DeskError.wrap(error))) }
+        }
+    }
+
+    /// Whether the page shows the engine-off state (which draws nothing while `.unknown`) instead of its own content: known off, or unknown
+    /// while the page has no answer of its own yet (`hasAnswer`: a list or an error). `.unavailable` shows the page's content (its error).
+    static func showsEngineOff(_ engine: EngineState, hasAnswer: Bool) -> Bool {
+        engine.isKnownOff || (engine == .unknown && !hasAnswer)
+    }
 }

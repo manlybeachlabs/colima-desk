@@ -44,6 +44,8 @@ public struct KubernetesFeature: Sendable {
         public var unreachableSince: Date?
         public var loadedMachine: String?
         public var load: Load = .idle
+        /// The page has an answer of its own (the cluster, Kubernetes off, or an error), shown even while the shell's engine state is unknown.
+        public var hasAnswer: Bool { load != .idle && load != .loading }
         /// The machine is still stopping (the read said it is not running, and Colima says `stopping`): the page says "Stopping…", not "stopped".
         public var machineStopping = false
         public var section: Section = .pods
@@ -88,6 +90,8 @@ public struct KubernetesFeature: Sendable {
         case engineChanged
         /// A button of the engine-off state.
         case engineOff(EngineOffTap)
+        /// Try Again's machines read while the shell could not read them (`EngineUnavailable`): its error, or nil.
+        case machinesChecked(DeskError?)
         case reload
         case loaded(Result<Snapshot, DeskError>)
         case machineStatusChecked(MachineStatus?)
@@ -191,10 +195,12 @@ public struct KubernetesFeature: Sendable {
                 return .merge(.cancel(id: CancelID.logs), events(machine), startLoad(&state, machine))
 
             case .reload:
+                if state.machine == nil, EngineUnavailable.error(state.engine) != nil { return EngineUnavailable.retry(Action.machinesChecked) }
                 return startLoad(&state, state.machine)
 
             case .engineChanged:
-                guard state.engine.isRunning else {
+                if state.machine == nil, EngineUnavailable.error(state.engine) != nil { return startLoad(&state, nil) }
+                guard state.engine.isRunning || EngineUnavailable.error(state.engine) != nil else {
                     if state.load == .loading { state.load = .idle }
                     return .cancel(id: CancelID.load)
                 }
@@ -203,6 +209,11 @@ public struct KubernetesFeature: Sendable {
 
             case let .engineOff(tap):
                 return EngineOffEffect.run(tap, engine: state.engine, page: .kubernetes)
+
+            case let .machinesChecked(error):
+                guard let error, EngineUnavailable.error(state.engine) != nil, state.machine == nil else { return .none }
+                state.load = .failed(error)
+                return .none
 
             case let .loaded(.success(snapshot)):
                 state.unreachableSince = nil
@@ -504,8 +515,9 @@ public struct KubernetesFeature: Sendable {
     private func startLoad(_ state: inout State, _ machine: String?, quiet: Bool = false) -> Effect<Action> {
         state.loadedMachine = machine
         guard let machine else {
-            // No machine: the engine-off state speaks ("No Colima machine yet"); nothing to read.
-            state.load = .idle
+            // No machine: the engine-off state speaks ("No Colima machine yet"); nothing to read. When the shell could not read the machines,
+            // its error shows as the page's (never blank).
+            state.load = EngineUnavailable.error(state.engine).map(Load.failed) ?? .idle
             return .cancel(id: CancelID.load)
         }
         guard !state.engine.isKnownOff else {

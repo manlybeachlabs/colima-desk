@@ -40,7 +40,7 @@ public struct KubernetesView: View {
     private var noun: String { store.section == .pods ? "pods" : "services" }
 
     @ViewBuilder private var content: some View {
-        if !store.engine.isRunning {
+        if EngineUnavailable.showsEngineOff(store.engine, hasAnswer: store.hasAnswer) {
             // The one engine-off state (T12), centred in the page; nothing while the shell does not know yet.
             VStack(alignment: .leading, spacing: 0) {
                 PageTitleRow(title)

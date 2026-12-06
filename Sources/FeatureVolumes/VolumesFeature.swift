@@ -29,6 +29,8 @@ public struct VolumesFeature: Sendable {
         /// The machine whose volumes are shown.
         public var machine: String?
         public var status: Status
+        /// The page has an answer of its own (a list or an error), shown even while the shell's engine state is unknown.
+        public var hasAnswer: Bool { if case .failed = status { true } else { status == .loaded } }
         public var volumes: IdentifiedArrayOf<Volume>
         public var selection: Volume.ID?
         public var query: String
@@ -84,6 +86,8 @@ public struct VolumesFeature: Sendable {
         case engineChanged
         /// A button of the engine-off state.
         case engineOff(EngineOffTap)
+        /// Try Again's machines read while the shell could not read them (`EngineUnavailable`): its error, or nil.
+        case machinesChecked(DeskError?)
         /// The page is shown / hidden: follow the machine's Docker events while it shows (the same mechanism as the Containers page), so a machine
         /// that stops under an open page shows the stopped notice at once.
         case eventsStarted
@@ -159,7 +163,8 @@ public struct VolumesFeature: Sendable {
                     state.machine = nil
                     state.volumes = []
                     state.selection = nil
-                    state.status = .idle
+                    // The shell could not read the machines: its error shows as the page's (never blank).
+                    state.status = EngineUnavailable.error(state.engine).map(Status.failed) ?? .idle
                     return .merge(.cancel(id: CancelID.load), watch)
                 }
                 // A machine known to be off is not asked: the engine-off state speaks (no Loading, no "No machine" in between).
@@ -172,7 +177,11 @@ public struct VolumesFeature: Sendable {
                 return .merge(load(name), watch)
 
             case .engineChanged:
-                guard state.engine.isRunning else {
+                if state.selectedMachine == nil, let error = EngineUnavailable.error(state.engine) {
+                    state.status = .failed(error)
+                    return .none
+                }
+                guard state.engine.isRunning || EngineUnavailable.error(state.engine) != nil else {
                     if state.status == .loading { state.status = .idle }
                     return .cancel(id: CancelID.load)
                 }
@@ -185,6 +194,12 @@ public struct VolumesFeature: Sendable {
 
             case let .engineOff(tap):
                 return EngineOffEffect.run(tap, engine: state.engine, page: .volumes)
+
+            case let .machinesChecked(error):
+                guard let error, EngineUnavailable.error(state.engine) != nil, state.selectedMachine == nil else { return .none }
+                state.volumes = []
+                state.status = .failed(error)
+                return .none
 
             case let .machineChanged(name):
                 guard name != state.machine else { return .none }
@@ -251,7 +266,9 @@ public struct VolumesFeature: Sendable {
                 return load(machine)
 
             case .retryTapped:
-                guard let machine = state.machine else { return .none }
+                guard let machine = state.machine else {
+                    return EngineUnavailable.error(state.engine) != nil && state.selectedMachine == nil ? EngineUnavailable.retry(Action.machinesChecked) : .none
+                }
                 state.status = .loading
                 return load(machine)
 
