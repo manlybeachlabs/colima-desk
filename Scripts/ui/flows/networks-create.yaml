@@ -17,4 +17,5 @@ steps:
   - press: networks-create-submit
   - expect_absent: networks-create
   - expect: networks-row-lab
-  - expect_value: {id: networks-row-lab-subtitle, contains: "172.30.30.0/24"}
+  # the row line reads "bridge · 172.30.30.0/24 · …" (A3 has no subtitle id; the row element carries its text)
+  - expect_value: {id: networks-row-lab, contains: "172.30.30.0/24"}
