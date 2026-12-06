@@ -53,7 +53,8 @@ public struct StepProgressView: View {
             HStack(alignment: .firstTextBaseline, spacing: CastleSpace.s) {
                 Text(line.map { "Colima: \($0)" } ?? " ").font(.system(size: CastleScale.caption, design: .monospaced)).foregroundStyle(p.text2)
                     .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("\(idPrefix)-line")
+                    // No live line (a failed create, EV2-10): the blank keeps the layout, under its own id.
+                    .accessibilityIdentifier(line == nil ? "\(idPrefix)-line-none" : "\(idPrefix)-line")
                 Text(total).font(.castle(.caption).monospacedDigit()).foregroundStyle(p.text2).fixedSize()
                     .accessibilityIdentifier("\(idPrefix)-elapsed")
             }
@@ -122,5 +123,43 @@ public struct StepProgressLine: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([text, elapsed].compactMap { $0 }.joined(separator: " "))
         .accessibilityIdentifier(id)
+    }
+}
+
+/// The step line whose time ticks each second between the updates it is given (EV2-10: the engine-starting time moved in jumps, 0:00 -> 0:03,
+/// because the state is read only when an operation changes). Each new `elapsed` restarts the count from that value; an offscreen render
+/// shows the value as given.
+public struct TickingStepLine: View {
+    let text: String
+    let elapsed: String?
+    let id: String
+    @State private var received = Date()
+    @Environment(\.isStaticRender) private var isStatic
+
+    public init(text: String, elapsed: String?, id: String = "step-line") { self.text = text; self.elapsed = elapsed; self.id = id }
+
+    public var body: some View {
+        if isStatic || Self.seconds(elapsed) == nil {
+            StepProgressLine(text: text, elapsed: elapsed, id: id)
+        } else {
+            TimelineView(.periodic(from: received, by: 1)) { context in
+                StepProgressLine(text: text, elapsed: Self.ticked(elapsed, since: received, now: context.date), id: id)
+            }
+            .onChange(of: elapsed) { received = Date() }
+        }
+    }
+
+    /// "0:12" read as seconds ("1:02:03" too); nil for anything else.
+    public static func seconds(_ text: String?) -> Int? {
+        guard let parts = text?.split(separator: ":").map({ Int($0) }), (2...3).contains(parts.count), !parts.contains(nil) else { return nil }
+        return parts.compactMap { $0 }.reduce(0) { $0 * 60 + $1 }
+    }
+
+    /// The given time plus the whole seconds since it came, in the same form ("0:12" two seconds later is "0:14").
+    public static func ticked(_ text: String?, since received: Date, now: Date) -> String? {
+        guard let base = seconds(text) else { return text }
+        let total = base + max(0, Int(now.timeIntervalSince(received).rounded(.down)))
+        let h = total / 3600, m = (total % 3600) / 60, s = total % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 }

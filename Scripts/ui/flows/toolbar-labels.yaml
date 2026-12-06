@@ -1,0 +1,23 @@
+# EV2-07 (T12): VoiceOver reads each toolbar icon button by its action and each page heading by its own title. Before, AppKit gave every
+# button of a toolbar item the item's first label ("Volumes", "Open") and the Services heading kept "Pods".
+name: toolbar-labels
+scenario: k8s-on
+live_scenario: k8s-on
+app_args: ["--fake-delay", "0"]
+steps:
+  - press: sidebar-volumes
+  - expect_value: {id: volumes-new, value: "New Volume"}
+  - expect_value: {id: volumes-refresh, value: "Refresh"}
+  - press: sidebar-networks
+  - expect_value: {id: networks-prune, value: "Prune Unused…"}
+  - press: sidebar-images
+  - expect_value: {id: images-import, contains: "Import"}
+  - press: sidebar-machines
+  - expect_value: {id: machines-new, value: "New Machine"}
+  - press: sidebar-monitor
+  - expect_value: {id: monitor-refresh, value: "Refresh"}
+  - expect_value: {id: monitor-stop, value: "Stop"}
+  - press: sidebar-pods
+  - expect_value: {id: pods-title, value: "Pods"}
+  - press: sidebar-services
+  - expect_value: {id: services-title, value: "Services"}

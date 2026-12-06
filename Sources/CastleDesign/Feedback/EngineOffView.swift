@@ -174,7 +174,7 @@ public struct EngineOffView: View {
     @ViewBuilder private var lineView: some View {
         switch kind {
         case let .starting(_, step, elapsed), let .creating(_, step, elapsed):
-            StepProgressLine(text: step ?? "", elapsed: elapsed, id: "\(idPrefix)-engine-step")
+            TickingStepLine(text: step ?? "", elapsed: elapsed, id: "\(idPrefix)-engine-step")
                 .opacity(step == nil && elapsed == nil ? 0 : 1)
         case .noColima:
             VStack(spacing: CastleSpace.s) {
