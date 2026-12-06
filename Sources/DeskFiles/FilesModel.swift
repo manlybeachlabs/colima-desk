@@ -27,6 +27,17 @@ public enum FilesMath {
         return result
     }
 
+    /// The path bar from a root: the root first (a volume's "/volume"), then one part per folder under it.
+    public static func crumbs(_ path: String, root: String) -> [Crumb] {
+        guard root != "/" else { return crumbs(path) }
+        return crumbs(path).filter { isInside($0.path, root: root) }
+    }
+
+    /// Whether `path` is `root` or under it.
+    public static func isInside(_ path: String, root: String) -> Bool {
+        root == "/" || path == root || path.hasPrefix(root.hasSuffix("/") ? root : root + "/")
+    }
+
     public static func parent(of path: String) -> String {
         let parts = path.split(separator: "/").dropLast()
         return parts.isEmpty ? "/" : "/" + parts.joined(separator: "/")

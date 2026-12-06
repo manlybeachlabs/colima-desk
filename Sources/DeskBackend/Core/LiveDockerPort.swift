@@ -35,7 +35,11 @@ public struct LiveDockerPort: DockerPort {
     }
 
     // Containers, logs, events, exec: DockerContainers (ENG-T3). Engine facts and disk use: EngineFacts.swift.
-    public func containers() async throws -> [Container] { try await containerAdapter.containers() }
+    /// The containers of the machine without Colima Desk's own helpers (a volume's Files tab and import, an image's Terminal and Files
+    /// tabs: label `VolumeHelper.label`): every list, count, Compose group and the menu bar read through here.
+    public func containers() async throws -> [Container] {
+        try await containerAdapter.containers().filter { $0.labels[VolumeHelper.label] == nil }
+    }
     public func inspect(_ id: String) async throws -> ContainerDetails { try await containerAdapter.inspect(id) }
     public func kill(_ id: String, signal: String?) async throws { try await containerAdapter.kill(id, signal: signal) }
     public func perform(_ action: ContainerAction, on id: String) async throws { try await containerAdapter.perform(action, on: id) }

@@ -114,4 +114,8 @@ Feature: Container files
   Scenario: containers-stats-files-S60 The sample Disk I/O series is plausible
     Given the invented Stats readings of the snapshot surfaces
     Then the read and write speeds move smoothly from second to second and never drop to zero in a plateau
+
+  Scenario: containers-stats-files-S61 The browser's root
+    Given a Files browser with a root ("/" for a container or an image, "/volume" for a volume's helper)
+    Then Up is off at the root, the path bar starts at the root, and a path above it opens the root
 ```

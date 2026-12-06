@@ -27,3 +27,4 @@ Folders: none (FeatureContainersTests is already covered by docs/test-cases-cont
 | containers-stats-files-S58 | Listing error and Try Again | P1 | `FilesFeatureTests.S58_listingError` |
 | containers-stats-files-S59 | Long names, many rows, links, commands | P2 | `FilesFeatureTests.S59_longNamesManyRowsCommands` |
 | containers-stats-files-S60 | Sample Disk I/O series is plausible (not a square wave) | P2 | `StatsFeatureTests.S60_sampleDiskSeriesIsSmooth` |
+| containers-stats-files-S61 | Up and the path bar stop at the browser's root (/volume for a volume, / for a container) | P1 | `FilesFeatureTests.S61_upStopsAtTheRoot` |

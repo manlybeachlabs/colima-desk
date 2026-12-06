@@ -293,7 +293,7 @@ public struct ContainersFeature: Sendable {
                 state.machineStopping = false
                 state.machineStatusSeen = nil
                 state.dockerStarting = nil
-                state.containers = containers
+                state.containers = ContainersListModel.withoutHelpers(containers)
                 if let pending = state.pendingNew, let made = state.container(pending.id) {
                     // New Container's result: the row selected, the toast, and Create & Start opens Logs.
                     state.pendingNew = nil

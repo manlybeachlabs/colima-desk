@@ -234,6 +234,11 @@ Feature: Detail column and Info tab
   Scenario: containers-list-S45 Folds in the app's settings suite (EV-05)
     Then the folded projects of a machine are kept in the app's settings suite (the private suite of a private run,
       `DESK_SETTINGS_SUITE`), never in the app's standard defaults domain
+
+  Scenario: containers-list-S46 The app's own helper containers stay out
+    Given a volume's Files tab, volume import or an image's Terminal or Files tab has a helper container (label cx.castle.colima-desk.helper)
+    Then the Containers list, its "N running" count, the Compose groups and the menu bar never show it (the backend's list leaves it
+      out, and the page leaves out any it is given)
 ```
 
 ## Accessibility ids

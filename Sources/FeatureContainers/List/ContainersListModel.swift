@@ -196,6 +196,14 @@ public enum ContainersListModel {
         return order[min(max(index + step, 0), order.count - 1)]
     }
 
+    /// The label of Colima Desk's own helper containers (DeskEngine's `VolumeHelper.label`): never a row, a count or a group member.
+    public static let helperLabel = "cx.castle.colima-desk.helper"
+
+    /// The list without the app's helper containers.
+    public static func withoutHelpers(_ containers: [Container]) -> [Container] {
+        containers.filter { $0.labels[helperLabel] == nil }
+    }
+
     /// The detail column while several rows are selected: "2 projects and 3 containers selected".
     public static func multiSelectionText(_ rows: Set<ContainersSelection>) -> String {
         let projects = rows.filter { if case .group = $0 { true } else { false } }.count

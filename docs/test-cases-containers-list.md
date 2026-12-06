@@ -68,3 +68,4 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-68 | containers-list-S43 | The menu's sort and filter reach the page's order | P1 | `RoundTwoTests.CASE_CTRLIST_68_sortChangesTheOrder` |
 | CASE-CTRLIST-69 | containers-list-S44 | Select All selects every row; Delete asks once for all; the list empties | P1 | `RoundTwoTests.CASE_CTRLIST_69_selectAllDeleteAsksOnce` |
 | CASE-CTRLIST-70 | containers-list-S44 | ⌘-click adds and removes rows; Delete Immediately asks nothing; a click selects one row | P1 | `RoundTwoTests.CASE_CTRLIST_70_commandClickAndDeleteImmediately` |
+| CASE-CTRLIST-71 | containers-list-S46 | The app's helper containers (label cx.castle.colima-desk.helper) are never a row, a count or a group member | P0 | `RoundTwoTests.CASE_CTRLIST_71_helperContainersHidden` |

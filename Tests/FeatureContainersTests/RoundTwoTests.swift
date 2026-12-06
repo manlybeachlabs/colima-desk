@@ -205,5 +205,27 @@ extension ContainersListTests {
             let edit = ContainersCommands.commands.filter { $0.menu == .edit }.map(\.id)
             #expect(edit.contains(ContainersCommands.selectAll) && edit.contains(ContainersCommands.delete) && edit.contains(ContainersCommands.deleteImmediately))
         }
+    
+        /// Helper containers (a volume's Files tab, an image's Terminal and Files tabs, volume import: label cx.castle.colima-desk.helper)
+        /// are never a row, never counted, never in a Compose group.
+        @Test
+        func CASE_CTRLIST_71_helperContainersHidden() async {
+            var helper = ContainersSamples.busy.last!
+            helper.id = "helper0001"; helper.name = "fake_container_9"; helper.state = .running
+            helper.labels = [ContainersListModel.helperLabel: "volume"]
+            var groupedHelper = helper
+            groupedHelper.id = "helper0002"; groupedHelper.composeProject = "shop"
+            groupedHelper.labels["com.docker.compose.project"] = "shop"
+            var client = ContainersClient.quiet
+            let extra = [helper, groupedHelper]
+            client.list = { _ in ContainersSamples.busy + extra }
+            let store = makeListStore(containers: client)
+            await load(store)
+            #expect(store.state.containers.count == ContainersSamples.busy.count)
+            #expect(store.state.container("helper0001") == nil && store.state.container("helper0002") == nil)
+            #expect(store.state.subtitle == "default · \(ContainersSamples.busy.filter { $0.state.isRunning }.count) running")
+            #expect(store.state.project("shop")?.containers.count == ContainersSamples.busy.filter { $0.composeProject == "shop" }.count)
+            #expect(ContainersListModel.helperLabel == "cx.castle.colima-desk.helper")
+        }
     }
 }

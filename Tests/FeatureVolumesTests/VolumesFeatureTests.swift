@@ -468,7 +468,7 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     await s.send(.detailTabSelected(.files)) { $0.detailTab = .files }
     await s.receive(\.helperOpened) {
         $0.helper = "helper1"
-        $0.files = FilesFeature.State(machine: "default", containerID: "helper1", name: "scratch", path: "/volume")
+        $0.files = FilesFeature.State(machine: "default", containerID: "helper1", name: "scratch", path: "/volume", root: "/volume")
     }
     await s.send(.detailTabSelected(.info)) { $0.detailTab = .info; $0.files = nil; $0.helper = nil }
     await s.finish()
