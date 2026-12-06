@@ -252,7 +252,14 @@ public struct SegmentedChoice: View {
     let options: [String]
     let selection: Int
     let onSelect: (Int) -> Void
-    public init(_ options: [String], selection: Int, onSelect: @escaping (Int) -> Void = { _ in }) { self.options = options; self.selection = selection; self.onSelect = onSelect }
+    /// One accessibility id per segment (nil: none), so a flow can press a side by id.
+    let ids: [String]?
+    public init(_ options: [String], selection: Int, ids: [String]? = nil, onSelect: @escaping (Int) -> Void = { _ in }) {
+        self.options = options; self.selection = selection; self.ids = ids; self.onSelect = onSelect
+    }
+
+    /// The id of a segment, if ids were given.
+    public func segmentID(_ index: Int) -> String? { ids.flatMap { index < $0.count ? $0[index] : nil } }
     public var body: some View {
         HStack(spacing: 1) {
             ForEach(options.indices, id: \.self) { index in
@@ -264,11 +271,20 @@ public struct SegmentedChoice: View {
                 }
                 .buttonStyle(.plain).focusEffectDisabled()   // no keyboard ring on a side that is not chosen
                 .accessibilityLabel(options[index]).accessibilityAddTraits(index == selection ? .isSelected : [])   // each segment is named by its own title, never by the group's label
+                .modifier(OptionalIdentifier(id: segmentID(index)))
             }
         }
         .padding(2)
         .background(Capsule().fill(p.fill))
         .accessibilityElement(children: .contain)   // a label given to the choice names the group, not every segment
+    }
+}
+
+/// Sets an accessibility id only when there is one.
+struct OptionalIdentifier: ViewModifier {
+    let id: String?
+    func body(content: Content) -> some View {
+        if let id { content.accessibilityIdentifier(id) } else { content }
     }
 }
 

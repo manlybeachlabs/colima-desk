@@ -97,7 +97,8 @@ struct SettingsGeneralPane: View {
                 ChoiceRow("Appearance", options: ["System", "Light", "Dark"],
                           selection: Binding(get: { DeskSettings.Appearance.allCases.firstIndex(of: store.settings.appearance) ?? 0 },
                                              set: { store.send(.setAppearance(DeskSettings.Appearance.allCases[$0])) }),
-                          divider: false, id: "settings-appearance")
+                          divider: false, id: "settings-appearance",
+                          segmentIDs: DeskSettings.Appearance.allCases.map { "settings-appearance-\($0.rawValue)" })
                 ToggleRow("Show the menu bar icon", isOn: Binding(get: { store.settings.showMenuBarIcon }, set: { store.send(.setMenuBarIcon($0)) }),
                           help: "Machines and containers one click away", id: "settings-menu-bar-icon")
             }
