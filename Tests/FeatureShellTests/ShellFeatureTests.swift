@@ -727,7 +727,7 @@ struct ShellFeatureTests {
 
     @Test func CASE_SHELL_50_copyDiagnosticsHasVersionsAndNoPaths() async {
         let copied = LockIsolated<[String]>([])
-        let docker = Machine(name: "default", status: .running, cpus: 2, memoryBytes: 4 << 30, dockerSocket: "/Users/someone/.colima/default/docker.sock")
+        let docker = Machine(name: "default", status: .running, cpus: 2, memoryBytes: 4 << 30, dockerSocket: "/Users/name/.colima/default/docker.sock")
         let store = makeStore(state([docker, stopped])) {
             $0.hostClient.copy = { text in copied.withValue { $0.append(text) } }
             $0.diagnosticsClient.appVersion = { "0.2.0" }
@@ -746,7 +746,7 @@ struct ShellFeatureTests {
         #expect(text.contains("2 CPUs, 4 GB, Docker 28.3.2"))
         #expect(text.contains("Machine work: stopped"))
         #expect(!text.contains("/"))
-        #expect(!text.contains("someone"))
+        #expect(!text.contains(".colima"))
         #expect(store.state.toast == "Copied diagnostics: versions only, no file paths or names.")
     }
 
