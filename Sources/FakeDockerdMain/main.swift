@@ -37,6 +37,8 @@ func shutdown() -> Never {
     if let statePath { world.save(to: statePath) }
     exit(0)
 }
+// FAKE_DOCKER_WARMUP=<seconds>: Docker refuses every connection for that long after it starts (the gap between Colima running and Docker answering).
+if let warmup = env["FAKE_DOCKER_WARMUP"].flatMap(Double.init), warmup > 0 { server.warm(for: warmup) }
 do { try server.start() } catch {
     FileHandle.standardError.write(Data("fake-dockerd: \(error.localizedDescription)\n".utf8))
     exit(1)

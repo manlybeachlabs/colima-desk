@@ -499,6 +499,9 @@ public final class FakeDockerServer: @unchecked Sendable {
 
     private let runTicker: Bool
 
+    /// FAKE_DOCKER_WARMUP: for this many seconds after start every connection is closed unanswered (Docker not answering yet).
+    public func warm(for seconds: TimeInterval) { server.warmUntil = Date().addingTimeInterval(seconds) }
+
     public func start() throws {
         try server.start()
         running = true

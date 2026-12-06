@@ -101,6 +101,9 @@ public enum ImagesSurfaces {
         surface("delete-blocked") { page(state(busy) { $0.dialog = .blocked($0.rows.first { $0.repository == "nginx" }!) }) },
         surface("prune-confirm") { page(state(busy) { $0.dialog = .prune }) },
         surface("prune-result") { page(state(busy.filter { !$0.isDangling }) { $0.pruneNote = .init(reclaimedBytes: 88 << 20, removed: 1) }) },
+        surface("waiting-docker") {
+            page({ var s = ImagesFeature.State(); s.$machine.withLock { $0 = "default" }; s.dockerWait = DockerWait(machine: "default", since: now); return s }(), isStatic: true)
+        },
         surface("toast") { page(state(busy) { $0.toast = "Deleted redis:7" }) },
         surface("pull-form", width: 640, height: 520) { sheet(PullFeature.State(machine: "default")) },
         surface("pull-results", width: 640, height: 620) {

@@ -103,7 +103,8 @@ private struct NWByteStreamConnection: ByteStreamConnection {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             connection.send(content: Data(bytes), completion: .contentProcessed { error in
                 if let error {
-                    continuation.resume(throwing: error)
+                    // The engine closed or reset the connection (a socket forwarder whose Docker is not up yet does that): Docker is unreachable.
+                    continuation.resume(throwing: DeskError.connectionClosed)
                 } else {
                     continuation.resume()
                 }
@@ -120,6 +121,8 @@ private struct NWByteStreamConnection: ByteStreamConnection {
                     } else if let error {
                         if case .posix(let code) = error, code == .ECANCELED {
                             continuation.resume(throwing: CancellationError())
+                        } else if case .posix(let code) = error, [.ECONNRESET, .EPIPE, .ENOTCONN, .ECONNABORTED].contains(code) {
+                            continuation.resume(throwing: DeskError.connectionClosed)
                         } else {
                             continuation.resume(throwing: error)
                         }

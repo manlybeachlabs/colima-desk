@@ -77,6 +77,9 @@ public enum VolumesSurfaces {
         },
         SnapshotSurface(id: "volumes.confirm-prune") { page(loaded(VolumesSamples.six, dialog: .confirmPrune(count: 1, bytes: 4 << 20))) },
         SnapshotSurface(id: "volumes.prune-none") { page(loaded(VolumesSamples.six.filter { !$0.usedBy.isEmpty })) },
+        SnapshotSurface(id: "volumes.waiting-docker", scenario: .allStopped) {
+            page({ var s = VolumesFeature.State(machine: "default"); s.dockerWait = DockerWait(machine: "default", since: VolumesSamples.epoch); return s }())
+        },
         SnapshotSurface(id: "volumes.toast") { page(loaded(VolumesSamples.six.dropLast(), toast: "Removed 1 volume · freed 4.2 MB")) },
     ] + EngineOffSamples.states.map { item in
         SnapshotSurface(id: "volumes.engine-off.\(item.name)", scenario: item.scenario) { page(loaded(VolumesSamples.six), engine: item.state) }

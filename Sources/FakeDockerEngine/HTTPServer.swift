@@ -260,10 +260,14 @@ public final class FakeUnixHTTPServer: @unchecked Sendable {
         unlink(socketPath)
     }
 
+    /// Until this moment every connection is closed unanswered (Docker still warming up after the machine says running; T12's gap).
+    public var warmUntil: Date?
+
     private func acceptLoop() {
         while !stopped {
             let fd = accept(listenFD, nil, nil)
             if fd < 0 { if stopped || errno != EINTR { break } else { continue } }
+            if let until = warmUntil, Date() < until { Darwin.close(fd); continue }
             var one: Int32 = 1
             setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
             let conn = FakeConnection(fd: fd)

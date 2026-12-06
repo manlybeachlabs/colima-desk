@@ -1,0 +1,14 @@
+# T12 (EV-01): Start default from the Networks page while Docker warms up for 4 s after Colima says running: the stopped state, then "Starting default…", and the same starting state
+# ("Starting Docker…") between Colima saying running and Docker answering, then the list. Never a blank page, never Loading, never an error.
+name: networks-docker-gap
+scenario: all-stopped
+live_isolated: "it starts default, which the all-stopped flows after it need stopped"
+live_only: it needs fake-dockerd to refuse for a while after the start (FAKE_DOCKER_WARMUP)
+live_env: {FAKE_DOCKER_WARMUP: "4"}
+timeout: 45
+steps:
+  - press: sidebar-networks
+  - expect: networks-engine-off
+  - press: networks-engine-off-start
+  - expect_steady: {ids: [networks-engine-off, networks-engine-starting, networks-list], one_of: true, min: 0, seconds: 10, never: [networks-blank, networks-loading-pending, networks-loading, networks-error]}
+  - expect: networks-list
