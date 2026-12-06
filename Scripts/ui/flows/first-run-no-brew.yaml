@@ -1,0 +1,17 @@
+# D-040, T14: without Homebrew the step says so in one line and shows Homebrew's own install command and the `brew install` line of the
+# missing tools, both selectable with Copy, and Check Again; no Install button (the app never downloads or runs a script).
+name: first-run-no-brew
+scenario: no-colima
+live_only: "needs the fake tool folder without brew"
+app_args: ["--first-run", "show"]
+live_env: {FAKE_KRUNKIT: missing, FAKE_BREW: missing}
+steps:
+  - expect: first-run-tools
+  - expect: first-run-tools-no-brew
+  - expect_value: {id: first-run-tools-brew-command, contains: "Homebrew/install/HEAD/install.sh"}
+  - expect_value: {id: first-run-tools-install-command, contains: "brew install colima docker krunkit"}
+  - expect: first-run-tools-copy-brew
+  - expect: first-run-tools-copy-install
+  - expect_absent: first-run-tools-install
+  - press: first-run-tools-check
+  - expect: first-run-tools-no-brew

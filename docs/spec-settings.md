@@ -1,6 +1,6 @@
 # Spec: Settings and First run (SET-T1)
 
-Settings is its own window (D-033, as in OrbStack: 650 x 640, a 150-wide pane sidebar, the window titled with the pane; the sidebar row, ⌘, and the menu bar's Settings… open it, the main window keeps its page) with four panes (General, Colima, Docker, About). First run is the screen a person sees when Colima, a machine or the Docker context is not ready. Ids `settings-S01` to `settings-S20`. Control ids are `settings-<control>` and `first-run-<control>`; page roots are `page-settings` and `page-first-run`.
+Settings is its own window (D-033, as in OrbStack: 650 x 640, a 150-wide pane sidebar, the window titled with the pane; the sidebar row, ⌘, and the menu bar's Settings… open it, the main window keeps its page) with four panes (General, Colima, Docker, About). First run is the screen a person sees when Colima, a machine or the Docker context is not ready. Ids `settings-S01` to `settings-S24` and `settings-S40` to `settings-S46` (first run's tools, D-040). Control ids are `settings-<control>` and `first-run-<control>`; page roots are `page-settings` and `page-first-run`.
 
 ```gherkin
 Feature: Settings window
@@ -102,11 +102,56 @@ Feature: Settings window
 
 Feature: First run
 
-  Scenario: settings-S17 Colima is not installed
-    Given Colima is not installed
+  Scenario: settings-S17 What Colima Desk needs (D-040, T14)
+    Given Colima, the docker command or (on a Mac that can use it) Krunkit is not installed
     When the app starts for the first time
-    Then the person sees the command "brew install colima" to copy and a Check Again button
-    And Check Again looks again, and moves on to the next step once Colima is found
+    Then first run shows "What Colima Desk needs" with the lead "Unlike Docker Desktop and OrbStack, Colima Desk uses free command-line
+      tools you install once with Homebrew." and one row per tool, each with one plain line on why it is needed:
+      Colima "Runs the Linux machines that hold your containers." (without it there is no machine at all),
+      Docker command "The docker command Colima uses, and the one you type in Terminal." (Colima's docker runtime refuses to start without it),
+      Krunkit · Optional "The lightweight engine: memory goes back to your Mac." (only on Apple silicon with macOS 14 or later and, once
+      Colima is there, Lima's krunkit driver: engine-S01)
+    And an installed tool reads "Installed" with its version and path, quiet; a missing one "Not installed"
+    And nothing is installed until the person presses Install with Homebrew
+    And Check Again looks again, and moves on to the machine step once Colima and docker are found (Krunkit installed or skipped)
+
+  Scenario: settings-S40 Install with Homebrew
+    Given something is missing and Homebrew's brew is found
+    When the person presses Install with Homebrew
+    Then brew runs once per missing formula ("brew install colima", "brew install docker", "brew install krunkit"), in that order, never for an
+      installed tool and never as upgrade, reinstall or uninstall (HOMEBREW_NO_INSTALL_UPGRADE)
+    And each row says Waiting, Installing… (with Homebrew's last line under it), Installed or Failed; Show Output opens the full log (selectable)
+    And Cancel ends the running brew by its own process; the tool reads Not installed again
+    And when every run ends the app looks again and, with Colima and docker there, goes straight on to Create Default Machine
+
+  Scenario: settings-S41 Krunkit already the only one missing
+    Given Colima and docker are installed and Krunkit is missing on a Mac that can use it
+    Then the list shows Krunkit as optional with Install with Homebrew (the one install surface: the machine step's engine line no longer installs)
+    And the (i) says what Krunkit gives and costs (engine-S03), "Use Apple Virtualization instead" is one click
+
+  Scenario: settings-S42 No Homebrew
+    Given brew is not found
+    Then one line says "Homebrew isn't installed. Install it first, then the tools, in Terminal:"
+    And Homebrew's own install command (as brew.sh shows it) and "brew install <the missing tools>" are shown, selectable, each with Copy
+    And Check Again; there is no Install button: the app never downloads or runs a script itself
+
+  Scenario: settings-S43 A tool fails to install
+    When brew fails for one formula
+    Then its row reads Failed with "Couldn't install <tool>: brew install <formula> failed (<Homebrew's last line>)."
+    And the other tools keep their state, and Try Again retries only what is still missing
+
+  Scenario: settings-S44 Krunkit skipped
+    When the person presses "Use Apple Virtualization instead" on the Krunkit row
+    Then Krunkit is dropped from the install ("Skipped: new machines use Apple Virtualization."), the default machine's engine is Apple
+      Virtualization (the same choice as the engine line), and "Use Krunkit instead" brings the row back
+
+  Scenario: settings-S45 A Mac that cannot use Krunkit
+    Given an Intel Mac or macOS 13
+    Then the list has only Colima and the docker command
+
+  Scenario: settings-S46 Past first run
+    Given first run is done and Colima disappears
+    Then the Machines and Commands pages keep their "Colima is not installed" screen with the command and Check Again
 
   Scenario: settings-S18 There is no machine yet
     Given Colima is installed and there is no machine

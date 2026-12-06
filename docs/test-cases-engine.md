@@ -23,3 +23,4 @@ Test names start with the case id. Spec: [spec-engine.md](spec-engine.md). Reduc
 | CASE-ENG-23 | S07: edit keeps the engine, read-only | P0 | `SheetEngineTests.CASE_ENG_23_editKeepsTheEngine`, surface `machines-sheet.edit-engine`, flow `engine-sheet` |
 | CASE-ENG-30 | S09: first run creates on the engine it shows | P1 | `FirstRunEngineTests.CASE_ENG_30_firstRunCreatesOnTheEngineItShows` |
 | CASE-ENG-31 | S09: first run waits for Krunkit | P1 | `FirstRunEngineTests.CASE_ENG_31_firstRunWaitsForKrunkit` |
+| CASE-ENG-32 | S10: the tools check (Colima, docker, Krunkit, brew) and `brew install <formula>` one per call over the fakes | P0 | `ToolCheckTests.CASE_ENG_32_toolCheckAndInstallOverTheFakes` |
