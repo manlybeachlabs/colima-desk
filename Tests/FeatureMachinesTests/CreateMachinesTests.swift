@@ -277,6 +277,13 @@ import Testing
         #expect(facts?.rows.first?.title == "Downloading the Linux image · 120 of about 330 MB")
         #expect(abs((facts?.fraction ?? 0) - 0.361) < 0.001)
         #expect(store.state.rowFacts(store.state.rows[0]).line == "Downloading 120 MB 0:00", "\(store.state.rowFacts(store.state.rows[0]).line)")
+        // The file stopped growing at its size: Colima unpacks it (item 11).
+        op.unpacking = true
+        op.fraction = nil
+        await store.send(.operationsUpdated([op]))
+        #expect(store.state.createFacts("default")?.rows.first?.title == "Unpacking the Linux image…")
+        #expect(store.state.createFacts("default")?.fraction == nil)
+        #expect(store.state.rowFacts(store.state.rows[0]).line == "Unpacking image… 0:00")
         await store.skipInFlightEffects(strict: false)
     }
 
@@ -285,9 +292,10 @@ import Testing
     @Test func CASE_MCH_64_runningAtColimasDone() async {
         let t0 = Date(timeIntervalSince1970: 0)
         let starting = Machine(name: "default", status: .starting, cpus: 2, memoryBytes: 4 << 30, diskBytes: 100 << 30)
+        let lists = LockIsolated(0)
         let store = store(machines: []) {
             $0.machinesClient.create = { _ in try await Task.never() }
-            $0.machinesClient.list = { [starting] }
+            $0.machinesClient.list = { lists.withValue { $0 += 1 }; return [starting] }
         }
         await store.send(.createDefaultTapped)
         await store.receive(\.createDefault)
@@ -297,9 +305,16 @@ import Testing
         var op = DeskOperation(kind: .create, machine: "default", state: .running, started: t0, steps: steps)
         await store.send(.operationsUpdated([op]))
         #expect(store.state.rowFacts(starting).word == "Creating…")
+        await store.skipReceivedActions(strict: false)
+        let listsBefore = lists.value
         op.steps.finishAll(at: t0)
         op.progress = ["Done"]
         await store.send(.operationsUpdated([op]))
+        // At done: the detail is told Running at once (before any list read), and one list read follows now (item 12).
+        await store.receive(\.detail.machineUpdated)
+        #expect(store.state.detail?.machine.status == .running)
+        await store.skipReceivedActions(strict: false)
+        #expect(lists.value == listsBefore + 1)
         await store.send(.listLoaded(machines: [starting], dockerContextMachine: nil))
         let row = store.state.rowFacts(starting)
         #expect(row.word == "Running" && !row.isBusy)

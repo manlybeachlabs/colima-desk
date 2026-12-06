@@ -410,6 +410,7 @@ public struct MachinesFeature: Sendable {
                 // Only a new operation or a changed state reads the list again; a progress line does not (one `colima list` per line
                 // was hundreds once the download bar arrived, ux-r1-create-12).
                 let changed = latest.mapValues { [$0.id.uuidString, $0.state.rawValue] } != state.operations.mapValues { [$0.id.uuidString, $0.state.rawValue] }
+                var edge = false
                 for (name, op) in latest where [.create, .start, .restart, .edit].contains(op.kind) {
                     let before = state.operations[name]
                     if op.state == .failed || op.state == .cancelled || (before?.id != op.id && !op.stepsDone) {
@@ -417,6 +418,7 @@ public struct MachinesFeature: Sendable {
                     } else if op.stepsDone, state.doneEdge[name] == nil, !op.state.isFinished || (before?.id == op.id && before?.stepsDone == false) {
                         // Colima printed `done`: Running now, not when the command has closed and the list caught up (item 5).
                         state.doneEdge[name] = date.now
+                        edge = true
                     }
                 }
                 state.operations = latest
@@ -441,7 +443,9 @@ public struct MachinesFeature: Sendable {
                 } else {
                     ticker = .none
                 }
-                return .merge(changed ? reload() : .none, ticker)
+                // At Colima's done: the detail reads Running at once (State, Stop and Restart) and one list read follows now, not at the next poll.
+                let sync = edge ? syncDetail(&state) : .none
+                return .merge(changed || edge ? reload() : .none, ticker, sync)
             case let .tick(now):
                 state.now = now
                 return .none

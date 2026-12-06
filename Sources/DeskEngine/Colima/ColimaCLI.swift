@@ -182,7 +182,14 @@ public struct ColimaCLI: ColimaPort {
     }
 
     /// Fills VM type, mount type and Kubernetes from the profile's colima.yaml when the list does not carry them.
-    private func enrich(_ machine: Machine, environment: [String: String]) -> Machine {
+    /// The Docker socket of a running machine from its profile folder when the list does not carry it (`colima status` is read later):
+    /// right after Colima's done the detail showed "Not available" for 5 s on the real tools.
+    func enrich(_ machine: Machine, environment: [String: String]) -> Machine {
+        var machine = machine
+        if machine.dockerSocket == nil, machine.status == .running {
+            let socket = URL(filePath: ColimaConfigFile.stateFolder(environment: environment)).appending(path: machine.name).appending(path: "docker.sock").path
+            if FileManager.default.fileExists(atPath: socket) { machine.dockerSocket = socket }
+        }
         let url = ColimaConfigFile.url(profile: machine.name, environment: environment)
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return machine }
         let config = ColimaConfigFile.parse(text, name: machine.name)

@@ -167,6 +167,37 @@ import Testing
         #expect(!logs[1].exists && logs[1].lines.isEmpty)
     }
 
+    /// The image file that stops growing at about its size means Colima unpacks it: `stalled` is called once (item 11); one that stops far
+    /// from the size (a slow network) is not.
+    @Test func CASE_COLIMA_28_aStalledFullDownloadMeansUnpacking() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("stall-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let stalls = LockIsolatedCount()
+        let task = Task {
+            await ColimaImageCache.watch(dir, interval: .milliseconds(20), stallAfter: .milliseconds(150), expectedBytes: 10_000,
+                                         report: { _ in }, stalled: { stalls.add() })
+        }
+        try Data(count: 5_000).write(to: dir.appendingPathComponent("img"))
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(stalls.value == 0, "half the size: still downloading")
+        try Data(count: 9_800).write(to: dir.appendingPathComponent("img"))
+        try await Task.sleep(for: .milliseconds(500))
+        task.cancel()
+        #expect(stalls.value == 1)
+    }
+
+    /// A running machine the list gives without a socket gets the one in its profile folder (item 12: no "Not available" after done).
+    @Test func CASE_COLIMA_29_runningMachineSocketFromItsFolder() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sock-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir.appending(path: "default"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        FileManager.default.createFile(atPath: dir.appending(path: "default/docker.sock").path, contents: nil)
+        let cli = ColimaCLI(locate: { nil }, environment: ["COLIMA_HOME": dir.path])
+        #expect(cli.enrich(Machine(name: "default", status: .running), environment: ["COLIMA_HOME": dir.path]).dockerSocket == dir.appending(path: "default/docker.sock").path)
+        #expect(cli.enrich(Machine(name: "default", status: .stopped), environment: ["COLIMA_HOME": dir.path]).dockerSocket == nil)
+    }
+
     /// A failed create's hint names every flag, so running it makes the machine of the sheet (ux-r1-create-09).
     @Test func CASE_COLIMA_21_createHintNamesEveryFlag() {
         let args = ColimaStartFlags.arguments(for: MachineConfig(name: "work"))
@@ -401,4 +432,12 @@ import Testing
         #expect(await session.exitCode() == 7)
         await session.close()
     }
+}
+
+/// A thread-safe counter for the watch's callbacks.
+final class LockIsolatedCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func add() { lock.lock(); count += 1; lock.unlock() }
+    var value: Int { lock.lock(); defer { lock.unlock() }; return count }
 }
