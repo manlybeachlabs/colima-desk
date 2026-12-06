@@ -101,19 +101,20 @@ public enum EngineWords {
     /// What each engine is for, one line.
     public static func purpose(_ type: VMType) -> String {
         switch type {
-        case .krunkit: "Unused memory goes back to your Mac. Best for arm64 images."
-        case .vz: "Runs Intel (amd64) images with Rosetta. Enforces read-only shares."
+        case .krunkit: "Gives unused memory back to your Mac. Best for arm64 images."
+        case .vz: "Runs Intel (amd64) images with Rosetta. Faster folder sharing."
         case .qemu: "Other architectures and older setups. Slower."
         }
     }
 
     /// The explanation line under the caption, before create.
-    public static let krunkitLine = "Unused memory goes back to your Mac while the machine runs."
-    /// The popover behind the (i): what Krunkit gives and what it costs.
+    public static let krunkitLine = "Gives unused memory back to your Mac. Intel-only images and folder sharing are slower."
+    /// The popover behind the (i): what Krunkit gives and what it costs (no reclaim number: none is measured).
     public static let krunkitDetails = [
         "Unused memory goes back to your Mac while the machine keeps running.",
-        "Intel-only (amd64) images run slower or not at all, because Rosetta is not available with this engine.",
-        "Read-only folder shares are not enforced.",
+        "Intel-only (amd64) images run through emulation: slower, and some may not work. Rosetta is not available with this engine.",
+        "Sharing folders from your Mac is slower than with Apple Virtualization (big source trees, file watching).",
+        "Read-only folder shares are not a security boundary.",
     ]
     public static let useVZ = "Use Apple Virtualization instead"
     public static let useKrunkit = "Use Krunkit instead"

@@ -224,7 +224,7 @@ public struct HostResources: Equatable, Hashable, Codable, Sendable {
 }
 
 extension MachineConfig {
-    /// The recommended settings of a one-click machine: Colima's defaults (2 CPUs, 100 GB disk, virtiofs, Docker) with 4 GB memory on a Mac
+    /// The recommended settings of a one-click machine: Colima's defaults (2 CPUs, 100 GB disk, Docker; virtiofs on vz, sshfs on krunkit) with 4 GB memory on a Mac
     /// with 16 GB or more, else 2 GB (`DefaultMachine.memoryGiB`). The engine follows the capability (D-039): Krunkit on an eligible Mac
     /// (no Rosetta: Krunkit has none), else Apple Virtualization with Rosetta when the Mac has it.
     public static func recommended(name: String = DefaultMachine.name, hostMemoryBytes: UInt64, activate: Bool = true,
@@ -241,11 +241,16 @@ extension MachineConfig {
         return config
     }
 
-    /// Switches a new machine's engine and the fields that go with it: virtiofs needs vz or krunkit (qemu gets sshfs); Rosetta only with vz.
+    /// Switches a new machine's engine and the fields that go with it: vz gets virtiofs; krunkit gets sshfs (Colima 0.10.3 passes 9p to Lima
+    /// for any engine but vz, and Lima's krunkit driver refuses 9p: only `--mount-type sshfs` starts, seen on the real tools); qemu keeps a
+    /// non-virtiofs type. Rosetta only with vz.
     public mutating func setEngine(_ type: VMType, rosetta: Bool) {
         vmType = type
-        if type == .qemu, mountType == .virtiofs { mountType = .sshfs }
-        if type != .qemu, mountType != .virtiofs { mountType = .virtiofs }
+        switch type {
+        case .vz: mountType = .virtiofs
+        case .krunkit: mountType = .sshfs
+        case .qemu: if mountType == .virtiofs { mountType = .sshfs }
+        }
         vzRosetta = type == .vz && rosetta && arch != .x86_64
     }
 }

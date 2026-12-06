@@ -69,8 +69,14 @@ public struct MachineSheetFeature: Sendable {
         }
 
         public var isNew: Bool { mode == .create }
-        /// virtiofs needs vz or krunkit; qemu machines offer sshfs and 9p only.
-        public var mountTypes: [MountType] { config.vmType != .qemu ? MountType.allCases : MountType.allCases.filter { $0 != .virtiofs } }
+        /// virtiofs needs vz; krunkit starts only with sshfs (Colima 0.10.3 with Lima's krunkit driver); qemu offers sshfs and 9p.
+        public var mountTypes: [MountType] {
+            switch config.vmType {
+            case .vz: MountType.allCases
+            case .krunkit: [.sshfs]
+            case .qemu: MountType.allCases.filter { $0 != .virtiofs }
+            }
+        }
         /// Why an engine cannot be chosen for this new machine; nil when it can.
         public func engineUnavailable(_ type: VMType) -> String? { engine.capability.flatMap { $0.unavailableReason(type) } }
         /// Edit only: what saving does to the machine, in plain words, shown before the person saves.

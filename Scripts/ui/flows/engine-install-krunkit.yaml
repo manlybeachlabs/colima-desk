@@ -14,8 +14,8 @@ steps:
   - expect_absent: machines-row-default
   - press: machines-empty-engine-install
   - expect: machines-empty-engine-install-steps
-  - expect_value: {id: machines-empty-engine-line, contains: "Unused memory goes back to your Mac"}
-  - expect_value: {id: machines-empty-engine-install-line, contains: "krunkit/1.3.2"}
+  - expect_value: {id: machines-empty-engine-line, contains: "Gives unused memory back to your Mac"}
+  - expect_value: {id: machines-empty-engine-install-output, contains: "krunkit/1.3.2"}
   - press: machines-empty-create
   - expect: machines-row-default
   - expect_value: {id: machines-row-default, contains: "Krunkit engine"}

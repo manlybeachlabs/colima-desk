@@ -16,10 +16,11 @@ Feature: The engine of a new machine
   Scenario: engine-S02 The default machine on an eligible Mac is a Krunkit machine
     Given no machine and an eligible Mac
     Then the caption says "2 CPUs · 4 GB memory limit · 100 GB disk limit · Lightweight engine (Krunkit) · about 300 MB to download"
-    And one line under it says "Unused memory goes back to your Mac while the machine runs." with an (i) whose popover says what Krunkit gives and costs: unused memory goes back to the Mac; Intel-only (amd64) images run slower or not at all, because Rosetta is not available with this engine; read-only folder shares are not enforced
+    And one line under it says "Gives unused memory back to your Mac. Intel-only images and folder sharing are slower." with an (i) whose popover says: unused memory goes back to your Mac while the machine keeps running; Intel-only (amd64) images run through emulation: slower, and some may not work (no Rosetta with this engine); sharing folders from your Mac is slower than with Apple Virtualization; read-only folder shares are not a security boundary
+    And no reclaim number is shown anywhere (none is measured)
     And "Use Apple Virtualization instead" is a link on the same line
     When I press Create Default Machine
-    Then Colima gets `--vm-type krunkit --mount-type virtiofs` and no `--vz-rosetta`
+    Then Colima gets `--vm-type krunkit --mount-type sshfs` and no `--vz-rosetta` (Colima 0.10.3 passes 9p to Lima for any engine but vz, and Lima's krunkit driver refuses it: "field `mountType` must be `virtiofs` or `reverse-sshfs` for krunkit driver, got `9p`"; the fake refuses the same way)
 
   Scenario: engine-S03 Use Apple Virtualization instead
     When I press "Use Apple Virtualization instead"
@@ -42,7 +43,7 @@ Feature: The engine of a new machine
     When I open New Machine (or Customize…)
     Then the Engine group lists "Lightweight (Krunkit) · recommended", "Compatibility (Apple Virtualization)" and "Advanced (QEMU)", each with one line of what it is for
     And an engine the Mac cannot give is off with the reason; Krunkit missing shows Install Krunkit under it
-    And the Rosetta toggle shows only under Compatibility; virtiofs is offered with Krunkit and Apple Virtualization, not QEMU
+    And the Rosetta toggle shows only under Compatibility; the mount type is virtiofs with Apple Virtualization, sshfs only with Krunkit, sshfs or 9p with QEMU
     And Customize… opens on the engine the empty page shows
 
   Scenario: engine-S07 Edit keeps the engine

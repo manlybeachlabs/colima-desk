@@ -95,6 +95,10 @@ func apply(_ f: Flags, to m: inout Machine, creating: Bool) {
         if !fixed("vm-type") {
             m.vmType = v
             if !f.has("mount-type") { m.mountType = v == "qemu" ? "sshfs" : "virtiofs" }
+            // Colima 0.10.3 passes 9p to Lima for any engine but vz unless sshfs is asked; Lima's krunkit driver refuses it (real tools, 2026-12-06).
+            if v == "krunkit", creating, f.string("mount-type") != "sshfs" {
+                die("field `mountType` must be `virtiofs` or `reverse-sshfs` for krunkit driver, got `9p`")
+            }
         }
     }
     if let v = f.string("runtime") {

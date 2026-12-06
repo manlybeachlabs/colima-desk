@@ -82,7 +82,7 @@ public struct EngineLineView: View {
             Text(install.error ?? install.lines.last.map { "Homebrew: \($0)" } ?? "Homebrew: starting…")
                 .font(.system(size: CastleScale.caption, design: install.error == nil ? .monospaced : .default))
                 .foregroundStyle(install.error == nil ? p.text2 : p.redInk).lineLimit(2).truncationMode(.tail)
-                .frame(maxWidth: 420, alignment: .leading).accessibilityIdentifier("\(idPrefix)-install-line")
+                .frame(maxWidth: 420, alignment: .leading).accessibilityIdentifier("\(idPrefix)-install-output")
         }
         .frame(maxWidth: 420, alignment: .leading)
     }

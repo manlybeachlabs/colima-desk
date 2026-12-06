@@ -37,14 +37,16 @@ import Testing
         let (store, created) = await emptyPage(.eligible)
         #expect(store.state.engine.caption(hostMemoryBytes: 16 << 30)
                 == "2 CPUs · 4 GB memory limit · 100 GB disk limit · Lightweight engine (Krunkit) · about 300 MB to download")
-        #expect(store.state.engine.line == "Unused memory goes back to your Mac while the machine runs.")
+        #expect(store.state.engine.line == "Gives unused memory back to your Mac. Intel-only images and folder sharing are slower.")
+        #expect(EngineWords.krunkitDetails.contains { $0.hasPrefix("Intel-only (amd64) images run through emulation: slower, and some may not work") })
+        #expect(EngineWords.krunkitDetails.contains("Read-only folder shares are not a security boundary.") && !(store.state.engine.line ?? "").contains("Read-only"))
         #expect(store.state.engine.showsInfo && store.state.engine.showsUseVZ && !store.state.engine.blocked)
         await store.send(.engine(.infoTapped)) { $0.engine.infoShown = true }
         await store.send(.createDefaultTapped)
         await store.receive(\.createDefault)
         await store.receive(\.createFinished)
         #expect(created.value.map(\.vmType) == [.krunkit])
-        #expect(created.value.first?.vzRosetta == false && created.value.first?.mountType == .virtiofs && created.value.first?.activate == true)
+        #expect(created.value.first?.vzRosetta == false && created.value.first?.mountType == .sshfs && created.value.first?.activate == true)
         await store.skipInFlightEffects(strict: false)
     }
 
@@ -169,7 +171,9 @@ import Testing
         await store.send(.vmTypeChanged(.qemu))
         #expect(store.state.config.mountType == .sshfs && !store.state.config.vzRosetta)
         await store.send(.vmTypeChanged(.krunkit))
-        #expect(store.state.config.mountType == .virtiofs && store.state.mountTypes.contains(.virtiofs))
+        #expect(store.state.config.mountType == .sshfs && store.state.mountTypes == [.sshfs], "krunkit starts only with sshfs")
+        await store.send(.vmTypeChanged(.vz))
+        #expect(store.state.config.mountType == .virtiofs)
     }
 
     /// Krunkit missing: the Krunkit choice is off with "Krunkit isn't installed", the machine starts on vz, Install Krunkit makes it

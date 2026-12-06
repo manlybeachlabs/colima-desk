@@ -9,7 +9,7 @@ steps:
   - press: sidebar-machines
   - expect: machines-empty
   - expect_value: {id: machines-empty-caption, contains: "4 GB memory limit · 100 GB disk limit · Lightweight engine (Krunkit)"}
-  - expect_value: {id: machines-empty-engine-line, contains: "Unused memory goes back to your Mac"}
+  - expect_value: {id: machines-empty-engine-line, contains: "Gives unused memory back to your Mac"}
   - expect: machines-empty-engine-info
   - expect: machines-empty-engine-use-vz
   - press: machines-empty-create

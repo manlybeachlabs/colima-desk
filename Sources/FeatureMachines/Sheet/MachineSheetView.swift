@@ -181,7 +181,7 @@ public struct MachineSheetView: View {
         FormGroup("Mounts") {
             if store.isNew {
                 PopUpRow("Mount type", options: store.mountTypes.map(MachineWords.mountType), selection: index(store.config.mountType, store.mountTypes) { .mountTypeChanged($0) },
-                         help: store.config.vmType == .qemu ? "virtiofs needs Apple Virtualization or Krunkit." : nil, divider: false, id: "machines-sheet-mounttype")
+                         help: store.config.vmType == .krunkit ? "Krunkit shares folders with sshfs." : (store.config.vmType == .qemu ? "virtiofs needs Apple Virtualization." : nil), divider: false, id: "machines-sheet-mounttype")
             } else {
                 readOnly("Mount type", MachineWords.mountType(store.config.mountType), id: "machines-sheet-mounttype", divider: false)
             }

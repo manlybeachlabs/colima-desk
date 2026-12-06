@@ -76,12 +76,12 @@ import Testing
         #expect(real.macOSMajor == ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
     }
 
-    /// `--vm-type krunkit` without `--vz-rosetta`; Apple Virtualization keeps it.
+    /// `--vm-type krunkit --mount-type sshfs` without `--vz-rosetta` (the only mount type Colima 0.10.3 starts krunkit with); vz keeps Rosetta.
     @Test func CASE_ENG_05_krunkitStartFlagsDropRosetta() {
         let krunkit = MachineConfig.recommended(hostMemoryBytes: 16 << 30, engine: .eligible)
         let args = ColimaStartFlags.arguments(for: krunkit)
         #expect(args.contains("krunkit") && args[args.firstIndex(of: "--vm-type")! + 1] == "krunkit")
-        #expect(!args.contains { $0.hasPrefix("--vz-rosetta") } && args[args.firstIndex(of: "--mount-type")! + 1] == "virtiofs")
+        #expect(!args.contains { $0.hasPrefix("--vz-rosetta") } && args[args.firstIndex(of: "--mount-type")! + 1] == "sshfs")
         let vz = MachineConfig.recommended(hostMemoryBytes: 16 << 30, vmType: .vz, engine: .eligible)
         #expect(ColimaStartFlags.arguments(for: vz).contains("--vz-rosetta=true"))
     }
@@ -113,6 +113,9 @@ import Testing
         #expect(lines.first == "==> Tapping slp/krunkit" && lines.last?.contains("krunkit/1.3.2") == true)
         #expect(await probe().detect().isEligible)
         let cli = ColimaCLI(override: bin + "/colima", environment: env)
+        var virtiofs = MachineConfig(name: "lite9p", vmType: .krunkit, mountType: .virtiofs)
+        virtiofs.memoryGiB = 2
+        await #expect(throws: DeskError.self) { try await cli.start(config: virtiofs) { _ in } }
         try await cli.start(config: MachineConfig.recommended(name: "lite", hostMemoryBytes: 16 << 30, activate: false, engine: .eligible)) { _ in }
         #expect(try await cli.list().first { $0.name == "lite" }?.vmType == .krunkit)
         try await cli.delete("lite", withData: true) { _ in }
