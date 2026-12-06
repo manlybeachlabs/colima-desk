@@ -124,3 +124,12 @@ private let alpine = ContainerImage(id: "sha256:" + String(repeating: "a", count
         #expect(alpine.architecture == "")
     }
 }
+
+@Test func CASE_IMAGES_31_pull_failure_says_it_plainly() {
+    // M50: a missing image says "Can't find …" with the next step; Docker's raw text goes under Details.
+    let missing = PullSheetView.failureWords(reference: "acme/does-not-exist", message: "pull access denied for acme/does-not-exist, repository does not exist or may require authorization")
+    #expect(missing.title == "Can't find acme/does-not-exist")
+    #expect(missing.line == "Check the name, or sign in with docker login for a private image.")
+    #expect(PullSheetView.failureWords(reference: "redis:7", message: "dial tcp: lookup registry-1.docker.io: no such host").line == "Check your internet connection and try again.")
+    #expect(PullSheetView.failureWords(reference: "redis:7", message: "something else").title == "Couldn't pull redis:7")
+}

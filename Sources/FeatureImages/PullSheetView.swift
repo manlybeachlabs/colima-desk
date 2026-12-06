@@ -151,13 +151,39 @@ public struct PullSheetView: View {
     }
 
     private func failed(_ message: String) -> some View {
-        VStack(alignment: .leading, spacing: CastleSpace.m) {
-            Text(store.reference).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(1).truncationMode(.middle)
+        let words = Self.failureWords(reference: store.reference, message: message)
+        return VStack(alignment: .leading, spacing: CastleSpace.m) {
             NoticeBox(tint: .red) {
-                Text(message).font(.castle(.body)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                VStack(alignment: .leading, spacing: CastleSpace.xs) {
+                    Text(words.title).font(.castle(.body, .semibold)).foregroundStyle(p.text).lineLimit(2).truncationMode(.middle)
+                        .accessibilityIdentifier("images-pull-error-title")
+                    Text(words.line).font(.castle(.body)).foregroundStyle(p.text2).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("images-pull-error-line")
+                }
             }
-            .accessibilityIdentifier("images-pull-error")
+            .accessibilityElement(children: .contain).accessibilityIdentifier("images-pull-error")
+            // Docker's own words, for whoever needs them.
+            DisclosureGroup("Details") {
+                Text(message).font(.castle(.caption)).foregroundStyle(p.text2).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("images-pull-error-details")
+            }
+            .font(.castle(.caption)).foregroundStyle(p.text2)
         }
+    }
+
+    /// Plain words for a failed pull (synthesis §5): a missing or private image says "Can't find <ref>" with the next step; anything else
+    /// "Couldn't pull <ref>"; Docker's raw text goes under Details.
+    static func failureWords(reference: String, message: String) -> (title: String, line: String) {
+        let text = message.lowercased()
+        let missing = ["repository does not exist", "pull access denied", "manifest unknown", "not found", "requested access to the resource is denied"]
+        if missing.contains(where: text.contains) {
+            return ("Can't find \(reference)", "Check the name, or sign in with docker login for a private image.")
+        }
+        let offline = ["no such host", "timeout", "timed out", "connection refused", "network is unreachable", "i/o timeout", "tls handshake"]
+        if offline.contains(where: text.contains) {
+            return ("Couldn't pull \(reference)", "Check your internet connection and try again.")
+        }
+        return ("Couldn't pull \(reference)", "Open Details for Docker's message, then try again.")
     }
 
     // MARK: Footer
@@ -166,14 +192,14 @@ public struct PullSheetView: View {
         Spacer()
         switch store.phase {
         case .form:
-            Button("Close") { store.send(.closeTapped) }.buttonStyle(.castle(.secondary)).keyboardShortcut(.cancelAction).accessibilityIdentifier("images-pull-close")
+            Button("Cancel") { store.send(.closeTapped) }.buttonStyle(.castle(.secondary)).keyboardShortcut(.cancelAction).accessibilityIdentifier("images-pull-close")
             Button("Pull") { store.send(.pullTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction).disabled(!store.canPull).accessibilityIdentifier("images-pull-start")
         case .pulling:
             Button("Cancel") { store.send(.cancelTapped) }.buttonStyle(.castle(.secondary)).keyboardShortcut(.cancelAction).accessibilityIdentifier("images-pull-cancel")
         case .done:
             Button("Done") { store.send(.closeTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction).accessibilityIdentifier("images-pull-close")
         case .failed:
-            Button("Close") { store.send(.closeTapped) }.buttonStyle(.castle(.secondary)).keyboardShortcut(.cancelAction).accessibilityIdentifier("images-pull-close")
+            Button("Cancel") { store.send(.closeTapped) }.buttonStyle(.castle(.secondary)).keyboardShortcut(.cancelAction).accessibilityIdentifier("images-pull-close")
             Button("Try Again") { store.send(.retryTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction).accessibilityIdentifier("images-pull-retry")
         }
     }

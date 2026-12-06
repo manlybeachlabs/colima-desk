@@ -36,3 +36,4 @@ Case ids are `CASE-IMAGES-nn`; each belongs to the scenario `images-Snn` of `doc
 | CASE-IMAGES-28 | images-S03 | Back on the page, an error of the same machine stays on screen while it tries again (no loading flash) | P2 | `ImagesM4Tests.CASE_IMAGES_28_error_stays_shown_while_it_tries_again` |
 | CASE-IMAGES-29 | images-S26 | Run… opens New Container on the Containers page with the image | P0 | `ImagesTests.CASE_IMAGES_29_run_opens_new_container_with_the_image` |
 | CASE-IMAGES-30 | images-S24 | Start in place from the Images page | P0 | `ImagesTests.CASE_IMAGES_30_start_in_place` |
+| CASE-IMAGES-31 | images-S18 | A failed pull says it plainly ("Can't find acme/does-not-exist", the next step), Docker's text under Details; the sheet's buttons say Cancel | P1 | `ImagesM4Tests.CASE_IMAGES_31_pull_failure_says_it_plainly` |

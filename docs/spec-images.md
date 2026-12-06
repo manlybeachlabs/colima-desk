@@ -102,7 +102,8 @@ Feature: Pull image
 
   Scenario: images-S18 A failed pull says why and can be retried
     Given the repository does not exist
-    Then the sheet shows the engine's sentence in red, keeps the reference, and "Try again" restarts
+    Then the sheet says "Can't find acme/does-not-exist" and "Check the name, or sign in with docker login for a private image." (a network failure: "Check your internet connection and try again."), with Docker's own text under Details; it keeps the reference, and "Try Again" restarts
+    And the sheet's dismiss button says Cancel (never Close) before and after a failure
 
   Scenario: images-S19 Cancel a pull, and the list follows the machine
     When the person presses Cancel while pulling
