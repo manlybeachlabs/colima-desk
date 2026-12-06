@@ -56,9 +56,11 @@ public enum ContainersDeleteTarget: Equatable, Sendable {
     public var message: String {
         switch self {
         case .container(_, _, let running):
-            running ? "The container is running. It is stopped and removed; its volumes stay." : "The container is removed; its volumes stay."
+            // One way to say a delete is permanent (ux A4, M48).
+            Sentences.cannotUndo(consequence: running ? "The container is running. It is stopped and deleted; its volumes stay"
+                                                      : "The container is deleted; its volumes stay")
         case .group:
-            "Every container of the group is stopped and removed; its volumes stay."
+            Sentences.cannotUndo(consequence: "Every container of the project is stopped and deleted; its volumes stay")
         }
     }
 }

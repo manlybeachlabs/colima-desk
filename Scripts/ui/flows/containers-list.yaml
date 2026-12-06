@@ -6,8 +6,14 @@ steps:
   - press: sidebar-containers
   - expect: page-containers
   - expect: containers-row-shop-web-1
-  # The project row ends with running/all (ux A4, Q1); the 13 pt member indent (M14) is measured from the accessibility tree in the evidence pass.
+  # The project row ends with running/all (ux A4, Q1); a member's icon sits 13 pt right of its project's, a loose container's at the
+  # project icon column (M14); the slots are 24 pt apart (M30); rows touch at 48 (M32).
   - expect_value: {id: containers-group-shop-count, value: "5/6"}
+  - expect_frame: {id: containers-row-shop-db-1, of: containers-group-shop, dx: 13}
+  - expect_frame: {id: containers-row-temp-alpine, of: containers-group-shop, dx: 0}
+  - expect_frame: {id: containers-row-shop-web-1-stop, of: containers-row-shop-web-1-delete, dx: -24, dy: 0}
+  - expect_frame: {id: containers-row-shop-db-1, of: containers-row-shop-api-1, dy: 48}
+  - expect_frame: {id: containers-row-shop-db-1, h: 48}
   # Fold and unfold a Compose group.
   - press: containers-group-shop-toggle
   - expect_absent: containers-row-shop-web-1

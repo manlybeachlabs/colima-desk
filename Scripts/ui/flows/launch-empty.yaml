@@ -2,7 +2,7 @@
 name: launch-empty
 scenario: empty
 steps:
-  - expect: containers-no-machine
+  - expect: containers-engine-off
   - press: sidebar-machines
   - expect: machines-empty
   - expect_absent: machines-error

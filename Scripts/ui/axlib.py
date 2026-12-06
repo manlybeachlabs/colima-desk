@@ -305,6 +305,17 @@ class Driver:
     def expect_frame(self, arg):
         node = self.wait_for(arg["id"])
         tolerance = float(arg.get("tolerance", 1))
+        if "of" in arg:                      # {id, of: other-id, dx: 13, dy: 0}: the element sits this far from the other (x/y/w/h differences)
+            other = self.wait_for(arg["of"])
+            for key, field in (("dx", "x"), ("dy", "y"), ("dw", "w"), ("dh", "h")):
+                if key not in arg:
+                    continue
+                if node.get(field) is None or other.get(field) is None:
+                    raise StepFailure(f"expect_frame: no {field} on {arg['id']!r} or {arg['of']!r}")
+                actual = node[field] - other[field]
+                if abs(actual - float(arg[key])) > tolerance:
+                    raise StepFailure(f"{arg['id']!r}: {field} is {actual:g} from {arg['of']!r}, expected {float(arg[key]):g} (±{tolerance:g})")
+            return
         if "same_as" in arg or "saved" in arg:
             other = self.wait_for(arg["same_as"]) if "same_as" in arg else self.frames.get(arg["saved"])
             if other is None:
@@ -386,7 +397,7 @@ class Driver:
             self.expect_steady(arg)
         elif verb == "expect_never":         # id, or {id, seconds}: the element does not show at any moment of the window
             self.expect_steady({"ids": [], "never": [arg] if isinstance(arg, str) else [arg["id"]], "seconds": 1.5 if isinstance(arg, str) else arg.get("seconds", 1.5)})
-        elif verb == "expect_frame":         # {id, x, y, w, h, tolerance: 1} (each key optional) or {id, same_as: other-id, keys: [x, w]} or {id, saved: name, keys}
+        elif verb == "expect_frame":         # {id, x, y, w, h, tolerance: 1} (each key optional) or {id, same_as: other-id, keys: [x, w]} or {id, saved: name, keys} or {id, of: other-id, dx, dy, dw, dh}
             self.expect_frame(arg)
         elif verb == "save_frame":           # {id, as: name}: remembers the frame for a later expect_frame {saved: name}
             self.frames[arg["as"]] = self.wait_for(arg["id"])
