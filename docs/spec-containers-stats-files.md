@@ -62,14 +62,16 @@ Feature: Container files
   Scenario: containers-stats-files-S50 Files opens at the top folder with folders first
     Given a running container
     When the person opens the Files tab
-    Then the path bar shows "/" and the list shows folders first, then files, each in name order
-    And each row shows its name, size and modified time
+    Then the table shows directly under the toolbar row (OrbStack's: no action bar, no path bar at the top), folders first, then files,
+      each in name order
+    And the columns are Name · Date Modified · Size · Kind; a folder has a disclosure triangle and no size
 
-  Scenario: containers-stats-files-S51 Opening a folder moves the path bar
-    Given the list of "/"
-    When the person opens the folder "etc"
-    Then the path bar reads "/ > etc" and the list shows what is inside
-    And pressing a part of the path bar or Up goes back to that folder
+  Scenario: containers-stats-files-S51 A folder opens in place
+    Given the table of "/"
+    When the person presses the triangle of "etc" (or double-clicks it)
+    Then what is inside shows under it, one level in, read from the container the first time it opens ("Reading…" meanwhile)
+    And pressing the triangle again closes it (a selection inside it goes); a link to a folder takes the table into that folder and a slim
+      path line with Up leads back
 
   Scenario: containers-stats-files-S52 The list sorts by name, size or modified
     Given a list of files
@@ -114,6 +116,21 @@ Feature: Container files
   Scenario: containers-stats-files-S60 The sample Disk I/O series is plausible
     Given the invented Stats readings of the snapshot surfaces
     Then the read and write speeds move smoothly from second to second and never drop to zero in a plateau
+
+  Scenario: containers-stats-files-S62 Dates are absolute
+    Given files modified in the past, now, or with a clock ahead of the Mac
+    Then Date Modified reads like "Nov 16, 2026 at 12:22 AM", never "in 0 sec." or any "in …"
+
+  Scenario: containers-stats-files-S63 Copy Path, Download and Open in Terminal are in the menus
+    Given the Files tab
+    Then a row's right-click menu offers Copy Path, Download (a file) and Open in Terminal; the toolbar's ⋯ menu offers the same for the
+      selection, and Refresh
+    And Open in Terminal shows the page's Terminal tab (a volume has none: the item is not offered)
+
+  Scenario: containers-stats-files-S64 An image's and a volume's Files on the in-memory world
+    Given the in-memory fake backend
+    Then an image's temporary container and a volume's helper list their trees as over the fake Docker daemon (/etc for an image, README.txt
+      and data under /volume for a volume)
 
   Scenario: containers-stats-files-S61 The browser's root
     Given a Files browser with a root ("/" for a container or an image, "/volume" for a volume's helper)

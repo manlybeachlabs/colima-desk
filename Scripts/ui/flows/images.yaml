@@ -34,7 +34,9 @@ steps:
   - expect: images-info
   - expect_absent: images-terminal
   - expect_absent: images-files-list
-  - press: images-detail-close
+  # r2-layout: no close button; a click on the list's empty space (or Esc) clears the selection
+  - press: images-clear-selection
+  - expect: images-detail-empty
   # the menu items act on the page (they did nothing before the root forwarded them)
   - menu: "File>Prune Unused Images…"
   - expect: images-prune-confirm

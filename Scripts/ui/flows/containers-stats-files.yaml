@@ -16,12 +16,21 @@ steps:
   - press: containers-tab-files
   - expect: containers-files
   - expect: containers-files-list
+  # r2-layout: OrbStack's Files table: no action bar; folders open in place (a disclosure triangle), absolute dates, a Kind column
+  - expect: containers-files-header
   - press: containers-files-sort-size
   - press: containers-files-row-etc
-  - expect: containers-files-crumb-1
+  - expect_value: {id: containers-files-row-etc, value: open}
+  - expect: containers-files-row-hostname
   - press: containers-files-row-hostname
   - expect: containers-files-preview
-  - press: containers-files-copy-path
-  - press: containers-files-download
-  - press: containers-files-up
-  - press: containers-files-crumb-0
+  # Copy Path and Download moved to the row's right-click menu and the toolbar's ⋯ menu
+  - menu: {id: containers-files-row-hostname, item: "Copy Path"}
+  - menu: {id: containers-files-more, item: "Download"}
+  # a second press closes the folder in place; the selection inside it goes with it
+  - press: containers-files-row-etc
+  - expect_absent: containers-files-row-hostname
+  - expect_absent: containers-files-preview
+  # Open in Terminal (⋯) shows the Terminal tab
+  - menu: {id: containers-files-more, item: "Open in Terminal"}
+  - expect_absent: containers-files-list

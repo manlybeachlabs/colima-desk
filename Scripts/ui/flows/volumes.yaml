@@ -27,7 +27,9 @@ steps:
   - expect: volumes-blocked-dialog
   - press: volumes-blocked-dialog-cancel
   - expect_absent: volumes-blocked-dialog
-  - press: volumes-detail-close
+  # r2-layout: no close button; a click on the list's empty space (or Esc) clears the selection
+  - press: volumes-clear-selection
+  - expect: volumes-detail-empty
   - press: volumes-new
   - expect: volumes-new-sheet
   - set: {id: volumes-new-name-field, value: cache-data}

@@ -17,7 +17,7 @@ Folders: none (FeatureContainersTests is already covered by docs/test-cases-cont
 | containers-stats-files-S48 | Leaving stops the stream | P1 | `StatsFeatureTests.S48_leavingStops` |
 | containers-stats-files-S49 | Long names and big groups | P2 | `StatsFeatureTests.S49_longNamesAndBigGroups` |
 | containers-stats-files-S50 | Top folder, folders first; listed through ArchiveClient.listing, a truncated scan shows a note | P0 | `FilesFeatureTests.S50_topFolderFoldersFirst`, `FilesFeatureTests.S50_listingFromArchiveListingWithTruncatedNote` |
-| containers-stats-files-S51 | Open folder, path bar, Up | P0 | `FilesFeatureTests.S51_openFolderPathBarUp` |
+| containers-stats-files-S51 | A folder opens in place (read once), closes, a link navigates and Up leads back | P0 | `FilesFeatureTests.S51_folderOpensInPlace`, flow `containers-stats-files` |
 | containers-stats-files-S52 | Sort by name, size, modified | P1 | `FilesFeatureTests.S52_sorting` |
 | containers-stats-files-S53 | Empty folder | P1 | `FilesFeatureTests.S53_emptyFolder` |
 | containers-stats-files-S54 | Text preview | P0 | `FilesFeatureTests.S54_textPreview` |
@@ -28,3 +28,6 @@ Folders: none (FeatureContainersTests is already covered by docs/test-cases-cont
 | containers-stats-files-S59 | Long names, many rows, links, commands | P2 | `FilesFeatureTests.S59_longNamesManyRowsCommands` |
 | containers-stats-files-S60 | Sample Disk I/O series is plausible (not a square wave) | P2 | `StatsFeatureTests.S60_sampleDiskSeriesIsSmooth` |
 | containers-stats-files-S61 | Up and the path bar stop at the browser's root (/volume for a volume, / for a container) | P1 | `FilesFeatureTests.S61_upStopsAtTheRoot` |
+| containers-stats-files-S62 | Date Modified is absolute, never "in …" (a date at or after now included) | P1 | `FilesFeatureTests.S62_datesAreAbsolute` |
+| containers-stats-files-S63 | Copy Path, Download, Open in Terminal in the row menu and the toolbar's ⋯ | P1 | `FilesFeatureTests.S63_openInTerminalAsksThePage`, flow `containers-stats-files` |
+| containers-stats-files-S64 | Image and volume Files trees on the in-memory world | P1 | `FilesFeatureTests.S64_fakeWorldServesScratchAndHelperTrees`, flows `images`, `volumes-import` (`--backend fake`) |

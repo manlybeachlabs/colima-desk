@@ -146,11 +146,13 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
     When the picker shows default
     Then a `>_` tag sits beside the picker (help "docker commands in Terminal use default.")
     When the person picks work
-    Then beside the picker an amber "docker uses default" shows with a [Use work] button: the two never look the same
-    When the person presses Use work
+    Then right after the picker a quiet chip shows where docker points (an amber dot, `>_` and "default"; id `shell-docker-differs`):
+      the two never look the same. Pressing it opens a popover with the sentence ("docker commands in Terminal use the machine default,
+      not work. …", id `shell-docker-sentence`) and [Use work for docker commands] (id `shell-docker-use`); no button in the toolbar itself
+    When the person presses Use work for docker commands
     Then the Docker context becomes `colima-work` (and the Kubernetes context when it exists), the amber line goes, the `>_` tag shows
     And a toast says "docker commands now go to work."
-    And when docker commands go to another Docker app, the amber line says "docker uses Docker Desktop" (or "another Docker app (not Colima)")
+    And when docker commands go to another Docker app, the chip says ">_ Docker Desktop" (or ">_ another Docker app"), the popover the whole sentence
       and the picker's list shows a row "Docker Desktop (not Colima)" with [Use <machine>]
     And while the target is unknown nothing is said
     And the open picker is headed "Show containers of"; docker's machine carries ">_ docker"; a running machine docker does not use offers
@@ -210,12 +212,24 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
     And an item removed meanwhile shows "This item is gone." (images, volumes) or the page's own removed line (containers)
 ```
 
+  Scenario: shell-S49 One toolbar row (OrbStack's)
+    Given a list-and-detail page (Containers, Images, Volumes, Networks, Machines)
+    Then the window has one toolbar row: the sidebar toggle; over the list column the page's title, a subtitle that starts with the
+      machine picker ("default ▾ · 12 images · 3.5 GB", the same menu, ids `shell-machine-picker*`) and the docker chip, and the list's icon
+      buttons; at the detail column's start the New button; the selected item's tabs as one segmented control centred between New and the
+      item's actions; the actions as icon buttons (Run… ▷, Start / Stop / Restart, the Files ⋯) then Open in New Window at the trailing end
+    And the detail has no title row and no close button: Esc and a click on the list's empty space clear the selection
+      (`<resource>-clear-selection` is that click for Accessibility); the whole name is the first Info row
+    And the other pages (Pods, Services, Activity Monitor, Commands, Settings) keep the picker and the chip in the shell's toolbar
+    And the places match the reference at 1280 x 800: toggle 92, title 172, the list's last button ending 513, New 525 to 565,
+      tabs 36 high at y 8 (`PageToolbarMetrics`)
+
 ## Window rules
 
 - Smallest window 1040 x 680 (the content minimum is 1040 x 628: the title row takes the rest).
 - The page column scrolls on its own; the sidebar scrolls when the window is short.
 - Ids: sidebar rows `sidebar-<item>` (`containers`, `volumes`, `images`, `networks`, `pods`, `services`, `machines`, `monitor`, `commands`, `settings`); `shell-hide-sidebar`, `shell-show-sidebar`, `shell-machine-picker`, `shell-machine-<name>`, `shell-manage-machines`, `shell-new-machine`, `shell-retry`, `shell-machine-list` (the open picker);
-  where docker commands go: `shell-machine-picker-docker` (value: the target's words; the `>_` tag or the amber text), `shell-docker-differs`,
-  `shell-docker-use`, `shell-machine-<name>-use`, `shell-docker-other`, `shell-docker-other-use`, `shell-picker-new-machine`;
+  where docker commands go: `shell-machine-picker-docker` (value: the target's words; the `>_` tag or the chip's words), `shell-docker-differs`
+  (the chip), `shell-docker-popover`, `shell-docker-sentence`, `shell-docker-use` (in the popover), `shell-machine-<name>-use`, `shell-docker-other`, `shell-docker-other-use`, `shell-picker-new-machine`;
   Commands: `commands-get-started`, `commands-docker-target`, `commands-docker-in-use`, `commands-docker-use`, `commands-stopped-note`,
   `commands-start`; the shell root `page-shell`. The toast is the CastleDesign `.toast` (no id).
