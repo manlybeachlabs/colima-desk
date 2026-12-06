@@ -3,7 +3,8 @@ import ComposableArchitecture
 import DeskKit
 import SwiftUI
 
-/// The right column: the machine's head, its actions, and the Info, Terminal, Stats and Logs tabs.
+/// The right column under the toolbar row (which has the tabs and Start / Stop / Restart): the chosen tab; on Info first the whole name with
+/// the machine's state, then Edit, Containers and Delete. No head row (OrbStack's detail has none).
 struct MachineDetailView: View {
     let store: StoreOf<MachineDetailFeature>
     let page: StoreOf<MachinesFeature>
@@ -16,32 +17,26 @@ struct MachineDetailView: View {
         let running = machine.status == .running
         CastleScroll {
             VStack(alignment: .leading, spacing: CastleSpace.l) {
-                HStack(alignment: .center, spacing: CastleSpace.m) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(machine.name).font(.castle(.title, .semibold)).foregroundStyle(p.text).lineLimit(1).truncationMode(.middle)
-                            .accessibilityIdentifier("machines-detail-name")
-                        Text(MachineRowFacts.facts(machine)).font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1)
-                    }
-                    Spacer(minLength: CastleSpace.s)
-                    StatusView(facts.shape, word: facts.word, size: .head).accessibilityIdentifier("machines-detail-state")
-                }
                 // Never the summary line twice (item 5): the progress line only when it says something else.
                 if (facts.isBusy || facts.warns), facts.line != MachineRowFacts.facts(machine) {
                     Text(facts.line).font(.castle(.body)).foregroundStyle(facts.warns ? p.orangeInk : p.text2).accessibilityIdentifier("machines-detail-progress")
                 }
-                actions(machine: machine, running: running, busy: busy)
-                CastleTabBar(MachineDetailFeature.Tab.allCases.map { .init($0.title, symbol: $0.symbol, id: "machines-tab-\($0.title.lowercased())") }, selection: store.tab.rawValue) {
-                    store.send(.selectTab(MachineDetailFeature.Tab(rawValue: $0) ?? .info))
-                }
-                .accessibilityIdentifier("machines-tabs")
                 switch store.tab {
-                case .info: MachineInfoView(state: store.state)
+                case .info:
+                    HStack(alignment: .firstTextBaseline, spacing: CastleSpace.m) {
+                        Text(machine.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                            .accessibilityIdentifier("machines-detail-name")
+                        Spacer(minLength: CastleSpace.s)
+                        StatusView(facts.shape, word: facts.word).accessibilityIdentifier("machines-detail-state")
+                    }
+                    actions(machine: machine, running: running, busy: busy)
+                    MachineInfoView(state: store.state)
                 case .terminal: MachineTerminalView(store: store, page: page)
                 case .stats: MachineStatsView(store: store, page: page)
                 case .logs: MachineLogsView(store: store)
                 }
             }
-            .padding(.horizontal, CastleSpace.l).padding(.bottom, CastleSpace.xl)
+            .padding(.horizontal, CastleSpace.l).padding(.top, CastleSpace.m).padding(.bottom, CastleSpace.xl)
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("machines-detail")
     }
@@ -61,20 +56,6 @@ struct MachineDetailView: View {
 
     private func actionRow(machine: Machine, running: Bool, busy: Bool, compact: Bool) -> some View {
         HStack(spacing: CastleSpace.s) {
-            if running {
-                Button { page.send(.lifecycle(.stop, machine.name)) } label: { label("Stop", "stop.fill", compact: compact) }
-                    .buttonStyle(.castle(.secondary)).disabled(busy).accessibilityIdentifier("machines-stop")
-                if page.forceStopOffered.contains(machine.name) {
-                    Button { page.send(.lifecycle(.forceStop, machine.name)) } label: { label("Force Stop", "xmark.octagon", compact: compact) }
-                        .buttonStyle(.castle(.destructive)).disabled(busy).accessibilityIdentifier("machines-force-stop")
-                }
-                Button { page.send(.lifecycle(.restart, machine.name)) } label: { label("Restart", "arrow.clockwise", compact: compact) }
-                    .buttonStyle(.castle(.secondary)).disabled(busy).accessibilityIdentifier("machines-restart")
-            } else {
-                // While a stop runs, Start stays pressable: it is queued and runs when the stop ends.
-                Button { page.send(.lifecycle(.start, machine.name)) } label: { label("Start", "play.fill", compact: compact) }
-                    .buttonStyle(.castle(.primary)).disabled(busy && !page.state.canQueueStart(machine.name) && page.state.queued[machine.name] == nil).accessibilityIdentifier("machines-start")
-            }
             Button { page.send(.editTapped(machine.name)) } label: { label("Edit", "slider.horizontal.3", compact: compact) }
                 .buttonStyle(.castle(.secondary)).disabled(busy).accessibilityIdentifier("machines-edit")
             Button { page.send(.showContainers(machine.name)) } label: { label("Containers", "shippingbox", compact: compact) }

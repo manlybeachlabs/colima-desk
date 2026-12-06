@@ -11,50 +11,10 @@ struct DetailView: View {
     let store: StoreOf<DetailFeature>
     let container: Container?
 
+    /// The chosen tab directly under the toolbar row: the name, state and tabs are in the list row and the toolbar (OrbStack's detail has no head).
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            head
-                .padding(.horizontal, CastleSpace.l).padding(.top, CastleSpace.l).padding(.bottom, CastleSpace.m)
-            let tabs = store.tabs
-            // A bar with one segment says nothing: it shows only with two tabs or more.
-            if tabs.count > 1 {
-                CastleTabBar(tabs.map { .init($0.title, id: "containers-tab-\($0.rawValue)") },
-                             selection: tabs.firstIndex(of: store.tab) ?? 0) { store.send(.tabSelected(tabs[$0])) }
-                    .fixedSize()
-                    .frame(maxWidth: .infinity)
-                    .padding(.bottom, CastleSpace.s)
-                    .accessibilityIdentifier("containers-tabs")
-            }
-            tab
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
-    }
-
-    @ViewBuilder private var head: some View {
-        HStack(spacing: CastleSpace.s) {
-            switch store.info.target {
-            case .container:
-                if let container {
-                    RowTile(icon: ContainersListModel.icon(container))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(container.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(1).truncationMode(.tail)
-                        HStack(spacing: CastleSpace.xs) {
-                            StatusDot(ContainersListModel.tone(container))
-                            Text(ContainersListModel.stateWord(container)).font(.castle(.caption)).foregroundStyle(p.text2)
-                        }
-                    }
-                }
-            case .group(let project):
-                RowTile(icon: ContainersListModel.icon(project))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(project.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(1)
-                    Text(ContainersListModel.groupSubtitle(project)).font(.castle(.caption)).foregroundStyle(p.text2)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("containers-detail-head")
+        tab
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     @ViewBuilder private var tab: some View {
