@@ -343,8 +343,14 @@ extension ContainersListTests {
                 $0 = .starting(machine: "default", progress: OperationProgress(DeskOperation(kind: .start, machine: "default", state: .running, started: now), now: now))
             }
             if case .starting = store.state.engineOffKind {} else { Issue.record("expected starting, got \(String(describing: store.state.engineOffKind))") }
-            // The shell says running and the read still says not running: the page's own read shows the stop at once.
+            // The shell says running and the read still says not running while Colima says running (Docker coming up after a
+            // start, live gate): nothing yet, no error screen; the list follows.
             store.state.$engine.withLock { $0 = .running(machine: "default") }
+            await store.send(.machineStatusChecked(.running))
+            #expect(store.state.engineOffKind == nil)
+            #expect(store.state.errorIsQuiet)
+            // Colima says stopped (a stop under a running engine): the page's own read shows the stop at once.
+            await store.send(.machineStatusChecked(.stopped))
             #expect(store.state.engineOffKind == .stopped(machine: "default", otherRunning: nil))
             store.state.$engine.withLock { $0 = .unknown }
         }

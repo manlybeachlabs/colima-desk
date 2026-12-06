@@ -71,6 +71,7 @@ public enum ContainersSurfaces {
         surface("machine-stopped") { state in
             state.containers = []
             state.error = .machineNotRunning("default")
+            state.machineStatusSeen = .stopped
         },
         surface("machine-stopping") { state in
             state.containers = []

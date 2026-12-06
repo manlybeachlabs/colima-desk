@@ -23,6 +23,10 @@ public struct ContainersFeature: Sendable {
         public var machinesError: DeskError?
         /// The machine is still stopping (the list said it is not running, and Colima says `stopping`): the page says "Stopping…", not "stopped".
         public var machineStopping = false
+        /// What Colima said of the machine after the list said "not running" (nil: not asked yet, or the list answered since).
+        /// Only Colima's "stopped" makes the page's own read a stopped state: right after a start Colima says running while Docker is
+        /// not up yet, and the list says "not running" for a few seconds (live gate, launch-start-default).
+        public var machineStatusSeen: MachineStatus?
         public var search = ""
         public var isSearchFocused = false
         public var filter: ContainersFilter = .all
@@ -205,6 +209,7 @@ public struct ContainersFeature: Sendable {
                 return .none
 
             case .machineStatusChecked(let status):
+                state.machineStatusSeen = state.machineStopped ? status : nil
                 state.machineStopping = status == .stopping && state.machineStopped
                 return .none
 
@@ -214,6 +219,7 @@ public struct ContainersFeature: Sendable {
 
             case .machineChanged:
                 state.loadingVisible = false
+                state.machineStatusSeen = nil
                 state.collapsed = loadFolds(state.machine)
                 state.removedName = nil
                 state.containers = []
@@ -233,6 +239,7 @@ public struct ContainersFeature: Sendable {
                 state.hasLoaded = true
                 state.error = nil
                 state.machineStopping = false
+                state.machineStatusSeen = nil
                 state.containers = containers
                 if let pending = state.pendingNew, let made = state.container(pending.id) {
                     // New Container's result: the row selected, the toast, and Create & Start opens Logs.
@@ -269,6 +276,7 @@ public struct ContainersFeature: Sendable {
                 // Colima says the machine is not running: the page's own read shows the stopped state at once.
                 guard let status, status != .running, let machine = state.machine else { return .none }
                 state.unreachableSince = nil
+                state.machineStatusSeen = status
                 return .merge(.cancel(id: CancelID.unreachableRetry), .send(.listLoaded(.failure(.machineNotRunning(machine)))))
 
             case .listLoaded(.failure(let error)):

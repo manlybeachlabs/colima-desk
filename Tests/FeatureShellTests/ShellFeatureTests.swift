@@ -604,8 +604,12 @@ struct ShellFeatureTests {
         let finished = DeskOperation(kind: .start, machine: "default", state: .succeeded, started: Date(timeIntervalSince1970: 1_000_000))
         await store.send(.operationsChanged([finished]))
         seen.append(store.state.engineState)
+        // The live start can return before Colima lists the machine as starting: a read that still says stopped keeps "starting".
+        await store.send(.machinesLoaded(.success([off])))
+        seen.append(store.state.engineState)
+        await store.send(.refreshTick)
         await clock.advance(by: .seconds(1))
-        await store.receive(\.machinesLoaded)
+        await store.skipReceivedActions()
         seen.append(store.state.engineState)
         #expect(!seen.contains { if case .stopped = $0 { true } else { false } }, "a stopped frame: \(seen)")
         #expect(store.state.engineState == .running(machine: "default"))

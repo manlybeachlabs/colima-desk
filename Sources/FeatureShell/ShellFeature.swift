@@ -241,9 +241,15 @@ public struct ShellFeature: Sendable {
                 updateEngineState(&state)
                 return .none
 
-            case let .openStartFinished(machine, _):
+            case let .openStartFinished(machine, failure):
                 guard state.openStartMachine == machine else { return .none }
                 state.openStartReturned = true
+                if failure != nil {
+                    // The start failed: the override ends now (the failure shows through the operations or the next read).
+                    state.openStartReturned = false
+                    state.openStartMachine = nil
+                    state.openStartAt = nil
+                }
                 // A failed start shows through the operations (startFailed); read the machines for the result.
                 return loadMachines(state)
 
@@ -275,9 +281,9 @@ public struct ShellFeature: Sendable {
                 return .merge(show(&state, "Couldn't make docker commands use \(machine). \(error.message)"), loadDockerTarget(state))
 
             case let .machinesLoaded(.success(machines)):
-                endOpenStartIfReturned(&state)
                 state.machines = machines
                 state.load = .loaded
+                endOpenStartIfReturned(&state)
                 let picked = State.pick(machines, keeping: state.selectedMachine, defaultMachine: state.defaultMachine, dockerMachine: state.dockerTarget?.machine)
                 if picked != state.selectedMachine { state.$selectedMachine.withLock { $0 = picked } }
                 if state.openStart == .armed { return .merge(startOnOpen(&state), loadBadges(state)) }
@@ -285,9 +291,9 @@ public struct ShellFeature: Sendable {
                 return loadBadges(state)
 
             case let .machinesLoaded(.failure(error)):
-                endOpenStartIfReturned(&state)
                 state.machines = []
                 state.load = .failed(error)
+                endOpenStartIfReturned(&state)
                 state.unhealthyContainers = 0
                 state.podsNotRunning = 0
                 updateEngineState(&state)
@@ -400,8 +406,13 @@ public struct ShellFeature: Sendable {
     }
 
     /// The first machines read after start on open's start returned ends the "starting" override (the read says running or stopped).
+    /// The live backend's start can return before Colima lists the machine as starting (seen on the live gate: a stopped frame at
+    /// 1.3 s): a read that still says stopped keeps the override; a failed start op shows through `derive` (startFailed) anyway.
     private func endOpenStartIfReturned(_ state: inout State) {
         guard state.openStartReturned else { return }
+        if case .loaded = state.load, let name = state.openStartMachine,
+           state.machines.first(where: { $0.name == name })?.status == .stopped,
+           !state.operations.contains(where: { $0.machine == name && $0.state == .failed }) { return }
         state.openStartReturned = false
         state.openStartMachine = nil
         state.openStartAt = nil
