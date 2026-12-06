@@ -353,8 +353,7 @@ public struct MachinesFeature: Sendable {
             case let .createDefault(config):
                 return runCreate(&state, config, deleteFirst: false)
             case .customizeDefaultTapped:
-                state.sheet = MachineSheetFeature.State(mode: .create, config: .recommended(hostMemoryBytes: state.hostMemoryBytes, activate: state.machines.isEmpty))
-                return .none
+                return .send(.newMachinePrefilled(name: DefaultMachine.name))
             case .useForDockerTapped:
                 guard let name = state.useForDocker else { return .none }
                 state.useForDocker = nil
@@ -382,7 +381,10 @@ public struct MachinesFeature: Sendable {
                 state.sheet?.dockerTarget = target
                 return .none
             case let .newMachinePrefilled(name):
-                state.sheet = MachineSheetFeature.State(mode: .create, config: MachineConfig(name: name, activate: state.machines.isEmpty))
+                // Customize…: the recommended settings with the name filled in (D-037).
+                state.sheet = MachineSheetFeature.State(mode: .create, config: .recommended(name: name, hostMemoryBytes: state.hostMemoryBytes, activate: state.machines.isEmpty))
+                let target = state.dockerContextMachine
+                state.sheet?.dockerTarget = target
                 return .none
             case let .editTapped(name):
                 state.sheet = MachineSheetFeature.State(mode: .edit(name))

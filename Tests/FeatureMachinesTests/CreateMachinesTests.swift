@@ -188,7 +188,8 @@ import Testing
         await store.receive(\.createFinished)
         #expect(created.value == [.recommended(hostMemoryBytes: 8 << 30, activate: true)])
         await store.send(.customizeDefaultTapped)
-        #expect(store.state.sheet?.config.name == "default")
+        await store.receive(\.newMachinePrefilled)
+        #expect(store.state.sheet?.config == .recommended(hostMemoryBytes: 8 << 30, activate: true))   // the fake list stays empty
         await store.skipReceivedActions(strict: false)
         await store.skipInFlightEffects(strict: false)
     }
