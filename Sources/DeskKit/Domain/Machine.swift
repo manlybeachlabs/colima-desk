@@ -222,3 +222,12 @@ public struct HostResources: Equatable, Hashable, Codable, Sendable {
         self.diskFreeBytes = diskFreeBytes
     }
 }
+
+extension MachineConfig {
+    /// The recommended settings of a one-click machine: Colima's defaults (2 CPUs, 100 GB disk, vz, virtiofs, Docker) with 4 GB memory on a Mac
+    /// with 16 GB or more, else 2 GB (`DefaultMachine.memoryGiB`).
+    public static func recommended(name: String = DefaultMachine.name, hostMemoryBytes: UInt64, activate: Bool = true) -> MachineConfig {
+        MachineConfig(name: name, cpus: 2, memoryGiB: DefaultMachine.memoryGiB(hostMemoryBytes: hostMemoryBytes), diskGiB: 100, vmType: .vz,
+                      runtime: .docker, mountType: .virtiofs, activate: activate)
+    }
+}
