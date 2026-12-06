@@ -43,6 +43,12 @@ public struct Palette: Sendable {
     public var scrim: Color
     public var cardRing: Color
     public var isDark: Bool
+    /// The fill of a sheet: raised above the window in dark (OrbStack's #2A2B30 over a #1C1D22 window), the page grey in light.
+    public var sheet: Color = .hex(0xf3f3f6)
+    /// A card inside a sheet: white in light, a step above the sheet in dark.
+    public var sheetCard: Color = .hex(0xffffff)
+    /// The hairline at a sheet's edge (visible in dark, where the system shadow is weak).
+    public var sheetEdge: Color = .clear
     public var reduceTransparency: Bool
     public var increaseContrast: Bool
 
@@ -72,7 +78,7 @@ public struct Palette: Sendable {
         let text2 = pick(0x5c5c63, 0xa9a9b1, ic: 0x3d3d43, icDark: 0xd0d0d6)
         let sep: Color = ic ? (dark ? .rgba(255, 255, 255, 0.5) : .rgba(0, 0, 0, 0.45)) : (dark ? .rgba(255, 255, 255, 0.1) : .rgba(0, 0, 0, 0.09))
         let sep2: Color = ic ? (dark ? .rgba(255, 255, 255, 0.8) : .rgba(0, 0, 0, 0.7)) : (dark ? .rgba(255, 255, 255, 0.2) : .rgba(0, 0, 0, 0.16))
-        return Palette(
+        var palette = Palette(
             accent: accents.accent, accentSoft: accents.soft,
             rowSelected: ic ? .clear : accents.soft, listSelected: dark ? .rgba(245, 245, 247, 0.09) : .rgba(29, 29, 31, 0.09), rowSelectedOutline: ic ? accents.accent : .clear, rowHover: dark ? .rgba(245, 245, 247, 0.05) : .rgba(29, 29, 31, 0.05), rowRedInk: pick(0xb0261b, 0xff8a82, ic: 0xa8140a, icDark: 0xff8a82),
             accentFill: accents.fill, link: accents.link, accentInk: .white,
@@ -91,6 +97,10 @@ public struct Palette: Sendable {
             glass: glass, glassRim: rim, glassRimWidth: rimWidth, glassOpaque: glassOpaque,
             scrim: dark ? .rgba(0, 0, 0, 0.4) : .rgba(20, 20, 30, 0.22), cardRing: sep,
             isDark: dark, reduceTransparency: reduceTransparency, increaseContrast: ic)
+        palette.sheet = pick(0xf3f3f6, 0x2a2b30, icDark: 0x2e2f34)
+        palette.sheetCard = pick(0xffffff, 0x35363b, icDark: 0x3a3b40)
+        palette.sheetEdge = dark ? (ic ? .rgba(255, 255, 255, 0.5) : .rgba(255, 255, 255, 0.12)) : (ic ? .rgba(0, 0, 0, 0.45) : .clear)
+        return palette
     }
 
     func color(_ tone: Tone) -> Color {

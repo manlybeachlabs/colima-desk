@@ -97,22 +97,68 @@ public enum EmptyList {
 
 public struct EmptyListView: View {
     @Environment(\.palette) private var p
+    let symbol: String?
     let title: String
     let sentence: String
-    let button: String?
-    let action: () -> Void
+    let primary: (title: String, action: () -> Void)?
+    let secondary: (title: String, action: () -> Void)?
+    let id: String?
+
+    /// The side of the symbol tile.
+    public static var tileSide: CGFloat { 44 }
+    /// The symbol an empty list shows when its page names none.
+    public static let defaultSymbol = "tray"
+
     public init(title: String = EmptyList.title, sentence: String = EmptyList.sentence, button: String? = nil, action: @escaping () -> Void = {}) {
-        self.title = title; self.sentence = sentence; self.button = button; self.action = action
+        self.init(symbol: Self.defaultSymbol, title: title, line: sentence, primary: button.map { ($0, action) })
     }
+
+    /// The contract's empty state (docs/contracts/lists.md): a symbol tile, a title, one line, an optional filled button and an optional link.
+    /// AX ids, when `id` is given: `<id>`, `<id>-primary`, `<id>-secondary`.
+    public init(symbol: String?, title: String, line: String, primary: (String, () -> Void)? = nil, secondary: (String, () -> Void)? = nil, id: String? = nil) {
+        self.symbol = symbol
+        self.title = title
+        self.sentence = line
+        self.primary = primary.map { (title: $0.0, action: $0.1) }
+        self.secondary = secondary.map { (title: $0.0, action: $0.1) }
+        self.id = id
+    }
+
     public var body: some View {
         VStack(spacing: CastleSpace.m) {
+            if let symbol {
+                Image(systemName: symbol).font(.system(size: 20, weight: .medium)).foregroundStyle(p.text2)
+                    .frame(width: Self.tileSide, height: Self.tileSide)
+                    .background(RoundedRectangle(cornerRadius: CastleRadius.tile(Self.tileSide) + 1, style: .continuous).fill(p.fill))
+                    .accessibilityHidden(true)
+            }
             Text(title).font(.castle(.title, .semibold)).foregroundStyle(p.text).accessibilityAddTraits(.isHeader)
             Text(sentence).font(.castle(.body)).foregroundStyle(p.text2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            if let button { Button(button, action: action).buttonStyle(.castle(.primary, size: .big)).fixedSize().padding(.top, CastleSpace.xs) }
+            if primary != nil || secondary != nil {
+                HStack(spacing: CastleSpace.m) {
+                    if let primary {
+                        Button(primary.title, action: primary.action).buttonStyle(.castle(.primary, size: .big)).fixedSize()
+                            .optionalAccessibilityID(id.map { "\($0)-primary" })
+                    }
+                    if let secondary {
+                        Button(secondary.title, action: secondary.action).buttonStyle(.castle(.plain)).fixedSize()
+                            .optionalAccessibilityID(id.map { "\($0)-secondary" })
+                    }
+                }
+                .padding(.top, CastleSpace.xs)
+            }
         }
         .padding(CastleSpace.pageMargin)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(p.page)
         .accessibilityElement(children: .contain)
+        .optionalAccessibilityID(id)
+    }
+}
+
+extension View {
+    /// Sets the accessibility identifier only when there is one (an empty one would hide the caller's).
+    @ViewBuilder func optionalAccessibilityID(_ id: String?) -> some View {
+        if let id { accessibilityIdentifier(id) } else { self }
     }
 }

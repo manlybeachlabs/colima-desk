@@ -29,3 +29,4 @@ Folders: FeatureShellTests
 | CASE-SHELL-21 | shell-S20 | Requests reach the shell without its page on screen (first run) | P0 | `CASE_SHELL_21_listensWithoutThePage` |
 | CASE-SHELL-22 | shell-S21 | The saved default machine is the picker's first choice | P1 | `CASE_SHELL_22_savedDefaultMachine` |
 | CASE-SHELL-23 | shell-S22 | The saved refresh interval reads the machines again | P1 | `CASE_SHELL_23_refreshInterval` |
+| CASE-SHELL-40 | shell-S40 | The engine state is unknown before the first read, then follows the machines and a start operation (machine-ux A0) | P0 | `CASE_SHELL_40_engineStateFollowsMachines` |

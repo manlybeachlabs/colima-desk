@@ -31,3 +31,5 @@ Folders: Sources/FeatureMachines/List Sources/FeatureMachines/Detail Tests/Featu
 | CASE-MCH-23 | Arrow keys move the selection | P1 | `MachinesListTests.CASE_MCH_23_S06_keyboardSelection` |
 | CASE-MCH-24 | The open page re-reads the list: an outside stop shows, a failed read keeps the list, leaving stops it | P1 | `MachinesListTests.CASE_MCH_24_S03_watchFollowsOutsideChanges` |
 | CASE-MCH-25 | A failed start shows colima's message and a next step, never the raw logfmt line (L-30) | P1 | `MachinesListTests.CASE_MCH_25_S13_failedStartShowsMessageNotLogfmt` |
+| CASE-MCH-60 | The sheet opened with a name (`new?name=default`) when there is no machine makes the machine docker's target (D-037) | P0 | `PrefilledSheetTests.CASE_MCH_60_firstMachineActivates` |
+| CASE-MCH-61 | The sheet opened with a name when a machine exists leaves docker's target alone | P1 | `PrefilledSheetTests.CASE_MCH_61_laterMachineAsksLater` |

@@ -1,6 +1,6 @@
 # Spec: the main window (SHL-T1)
 
-The window around every page: the sidebar with its groups, the hide-sidebar toggle, the machine picker in the title row, the keyboard shortcuts to every page, the window minimum and the toast. Feature `FeatureShell` (`ShellFeature`, `ShellView`). Ids `shell-S01` to `shell-S22`.
+The window around every page: the sidebar with its groups, the hide-sidebar toggle, the machine picker in the title row, the keyboard shortcuts to every page, the window minimum and the toast. Feature `FeatureShell` (`ShellFeature`, `ShellView`). Ids `shell-S01` to `shell-S22`, and `shell-S40`.
 
 ```gherkin
 Feature: Sidebar
@@ -127,6 +127,12 @@ Feature: Moving between pages and keeping up to date
   Scenario: shell-S22 The machines are read again on the saved interval
     Given Settings chose a refresh interval
     Then the picker and the badges read the machines again that often
+
+  Scenario: shell-S40 The shell keeps the engine state of the picked machine
+    Given the shared engine state every page reads
+    Then it is unknown until the first machines read answers (pages show nothing, never "No machine running")
+    And it follows the read, the picked machine and the operations: no machine, Colima not installed, stopped (naming another machine
+      that runs), starting or creating with the current step and time, start failed with Colima's message, running
 ```
 
 ## Window rules

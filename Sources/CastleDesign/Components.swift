@@ -85,6 +85,8 @@ public enum CastleButtonSize: Sendable { case regular, small, big, bigIcon, icon
 public struct CastleButtonStyle: ButtonStyle {
     @Environment(\.palette) private var p
     @Environment(\.isEnabled) private var enabled
+    /// Inside a sheet's footer a regular button is 24 pt high (`SheetSurface`, docs/contracts/sheets.md).
+    @Environment(\.inSheetFooter) private var inSheetFooter
     let kind: CastleButtonKind
     let size: CastleButtonSize
     /// Draws the pressed look without a press (the gallery).
@@ -92,7 +94,7 @@ public struct CastleButtonStyle: ButtonStyle {
     public init(_ kind: CastleButtonKind = .secondary, size: CastleButtonSize = .regular, forcePressed: Bool = false) { self.kind = kind; self.size = size; self.forcePressed = forcePressed }
 
     public func makeBody(configuration: Configuration) -> some View {
-        let metrics = Self.metrics(size)
+        let metrics = inSheetFooter && (size == .regular || size == .small) ? Self.sheetFooterMetrics : Self.metrics(size)
         let (background, foreground) = colors()
         let shape = Self.shape(size)
         configuration.label

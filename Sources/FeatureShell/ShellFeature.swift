@@ -23,6 +23,10 @@ public struct ShellFeature: Sendable {
         public var load: MachinesLoad
         /// The machine every Docker and Kubernetes page shows.
         @Shared(.selectedMachine) public var selectedMachine: String?
+        /// The picked machine's engine state, for every page (the shell is its only writer).
+        @Shared(.engineState) public var engineState: EngineState
+        /// The backend operations last seen (running and recently finished), for the engine state.
+        var operations: [DeskOperation] = []
         /// Containers of the chosen machine whose health check fails.
         public var unhealthyContainers: Int
         /// Pods of the chosen machine that are not running and ready.
@@ -132,6 +136,7 @@ public struct ShellFeature: Sendable {
     @Dependency(\.operationsClient) var operationsClient
     @Dependency(\.navigator) var navigator
     @Dependency(\.continuousClock) var clock
+    @Dependency(\.date) var date
 
     public init() {}
 
@@ -172,6 +177,7 @@ public struct ShellFeature: Sendable {
                 state.load = .loaded
                 let picked = State.pick(machines, keeping: state.selectedMachine, defaultMachine: state.defaultMachine)
                 if picked != state.selectedMachine { state.$selectedMachine.withLock { $0 = picked } }
+                updateEngineState(&state)
                 return loadBadges(state)
 
             case let .machinesLoaded(.failure(error)):
@@ -179,6 +185,7 @@ public struct ShellFeature: Sendable {
                 state.load = .failed(error)
                 state.unhealthyContainers = 0
                 state.podsNotRunning = 0
+                updateEngineState(&state)
                 return .cancel(id: CancelID.badges)
 
             case let .badgesLoaded(unhealthy, pods):
@@ -216,6 +223,7 @@ public struct ShellFeature: Sendable {
                 state.$selectedMachine.withLock { $0 = name }
                 state.unhealthyContainers = 0
                 state.podsNotRunning = 0
+                updateEngineState(&state)
                 return .merge(loadBadges(state), show(&state, "Showing \(name)"))
 
             case .manageMachinesTapped, .newMachineTapped:
@@ -241,9 +249,12 @@ public struct ShellFeature: Sendable {
                 state.$selectedMachine.withLock { $0 = machine }
                 state.unhealthyContainers = 0
                 state.podsNotRunning = 0
+                updateEngineState(&state)
                 return loadBadges(state)
 
             case let .operationsChanged(operations):
+                state.operations = operations
+                updateEngineState(&state)
                 let states = Dictionary(operations.map { ($0.id, $0.state) }, uniquingKeysWith: { _, last in last })
                 guard states != state.operationStates else { return .none }
                 state.operationStates = states
@@ -257,6 +268,25 @@ public struct ShellFeature: Sendable {
                 return .none
             }
         }
+    }
+
+    /// The baseline engine-state producer: from the machines read, the picked machine and the operations (A2 refines it with start on open).
+    /// Stays `.unknown` until the first read answers. Reads the clock only when an operation or a starting machine needs the time so far.
+    private func updateEngineState(_ state: inout State) {
+        let machines: [Machine]?, error: DeskError?
+        switch state.load {
+        case .loading:
+            // Before the first answer (or during a retry) keep what is known: no flash of "no machine".
+            guard !state.machines.isEmpty else { return }
+            (machines, error) = (state.machines, nil)
+        case .loaded: (machines, error) = (state.machines, nil)
+        case let .failed(e): (machines, error) = (nil, e)
+        }
+        let needsTime = state.operations.contains { !$0.state.isFinished || $0.state == .failed }
+            || state.machines.contains { $0.status == .starting }
+        let now = needsTime ? date.now : Date(timeIntervalSince1970: 0)
+        let engine = EngineState.derive(machines: machines, loadError: error, selected: state.selectedMachine, operations: state.operations, now: now)
+        if engine != state.engineState { state.$engineState.withLock { $0 = engine } }
     }
 
     private func loadMachines() -> Effect<Action> {
