@@ -201,6 +201,8 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
         }
         .frame(height: M.band)
         .frame(maxWidth: .infinity)
+        // The hairline the live window draws under its toolbar row (over the page's columns).
+        .overlay(alignment: .bottom) { Rectangle().fill(p.sep).frame(height: 1).offset(y: 1) }
     }
 }
 

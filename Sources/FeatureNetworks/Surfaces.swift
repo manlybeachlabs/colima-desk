@@ -57,7 +57,7 @@ public enum NetworksSurfaces {
         SnapshotSurface(id: "networks.selected") { page(busy, selected: "shop_default") },
         SnapshotSurface(id: "networks.selected-no-containers") { page(withUnused, selected: "backup_net") },
         SnapshotSurface(id: "networks.selected-builtin") { page(busy, selected: "bridge") },
-        SnapshotSurface(id: "networks.loading", scenario: .busy20) { page([], phase: .loading, machine: nil) },
+        SnapshotSurface(id: "networks.loading", scenario: .busy20) { page([], phase: .loading) },
         SnapshotSurface(id: "networks.empty-list", scenario: .busy20) { page([]) },
         SnapshotSurface(id: "networks.error", scenario: .error) { page([], phase: .failed(DeskError(.dockerUnreachable, "Docker is not answering on this machine", recovery: "Check that the machine is running"))) },
         SnapshotSurface(id: "networks.long-names") { page(longNames, selected: "a_remarkably_long_network_name_created_by_a_generator_for_the_integration_suite_2026_12_05") },
