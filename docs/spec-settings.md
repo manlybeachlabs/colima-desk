@@ -76,14 +76,14 @@ Feature: Settings window
     When the person presses Use
     Then the current context stays and a toast gives the reason
 
-  Scenario: settings-S15 About shows the version and the licences
-    When the person opens the About pane
-    Then the version and build are shown
-    And Licences opens the licences sheet, and Done closes it
+  Scenario: settings-S15 Settings has no About pane (one About, EV2-11)
+    When the person opens Settings
+    Then the panes are General, Colima and Docker
+    And the version and Licences are on the About page (about-S09); the toolbar of Settings shows no machine picker or docker chip (EV2-12)
 
   Scenario: settings-S16 Panes have keyboard shortcuts
-    When the person presses Command-Option-1 to Command-Option-4 while Settings shows (Command-1 to Command-4 are the sidebar pages)
-    Then General, Colima, Docker and About are shown in turn
+    When the person presses Command-Option-1 to Command-Option-3 while Settings shows (Command-1 to Command-3 are the sidebar pages)
+    Then General, Colima and Docker are shown in turn
 
   Scenario: settings-S20 Settings reads again every time it shows
     Given a machine was made or the Docker context was switched elsewhere

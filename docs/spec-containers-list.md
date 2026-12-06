@@ -241,6 +241,13 @@ Feature: Detail column and Info tab
       out, and the page leaves out any it is given)
 ```
 
+  Scenario: containers-list-S47 Migrate from Docker Desktop in the empty state (D-042, parity C17)
+    Given the machine runs with no containers and Docker Desktop is on this Mac (its desktop-linux context, running or not)
+    Then the empty state shows "Migrate from Docker Desktop…" under New Container
+    When the person presses it
+    Then the main window shows the Migrate from Docker Desktop sheet, the same as File > Migrate from Docker Desktop…
+    And without Docker Desktop there is no link
+
 ## Accessibility ids
 
 | Control | Id |

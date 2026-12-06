@@ -13,6 +13,10 @@ steps:
   - expect_frame: {id: sidebar-settings, of: sidebar-about, dy: 32}
   - press: sidebar-about
   - expect: page-about
+  # EV2-12: no machine picker, docker chip or Open in New Window in the About toolbar
+  - expect_absent: shell-machine-picker
+  - expect_absent: shell-docker-differs
+  - expect_absent: shell-open-new-window
   - expect: about-colima-heading
   - expect: about-brand-website
   - expect: about-brand-x
@@ -23,5 +27,10 @@ steps:
   - expect: about-tool-colima
   - press: about-copy-version
   - expect: toast
+  # EV2-11: Licences under the header (moved from the Settings About tab)
+  - press: about-licences
+  - expect: licences-done
+  - press: licences-done
+  - expect_absent: licences-done
   - press: sidebar-containers
   - expect: page-containers

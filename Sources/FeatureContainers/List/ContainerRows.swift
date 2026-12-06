@@ -34,7 +34,16 @@ struct RowTile: View {
 extension ContainersListModel {
     /// A click on a row: ⌘-click adds it to the selection (or takes it out), a plain click selects only it.
     @MainActor static func click(_ row: ContainersSelection) -> ContainersFeature.Action {
-        NSEvent.modifierFlags.contains(.command) ? .selectionToggled(row) : .selected(row)
+        let event = NSApp.currentEvent
+        return isCommandClick(eventType: event?.type, flags: event?.modifierFlags ?? []) ? .selectionToggled(row) : .selected(row)
+    }
+
+    /// ⌘ counts only on the click's own mouse event. The global modifier state (`NSEvent.modifierFlags`) made an Accessibility press
+    /// (VoiceOver, the UI flows) a ⌘-click on a Mac where ⌘ read as held, so the second row joined a multi-selection with no detail
+    /// (containers-list step 20 on two Macs: no Logs after switching rows).
+    static func isCommandClick(eventType: NSEvent.EventType?, flags: NSEvent.ModifierFlags) -> Bool {
+        guard let eventType, [.leftMouseDown, .leftMouseUp].contains(eventType) else { return false }
+        return flags.contains(.command)
     }
 
     /// The icon of a container row: the image's glyph on a tile in the image's colour.

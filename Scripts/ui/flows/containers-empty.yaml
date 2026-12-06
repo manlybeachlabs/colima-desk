@@ -6,4 +6,5 @@ steps:
   - expect: page-containers
   - expect: containers-engine-off
   - expect: containers-engine-off-create
+  - expect_value: {id: containers-engine-off-caption, contains: "about 300 MB to download, 1 to 5 minutes"}   # EV2-01, EV2-05: the Machines page's caption
   - expect_absent: containers-tabs

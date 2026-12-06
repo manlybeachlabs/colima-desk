@@ -116,3 +116,16 @@ private func lightness(_ c: NSColor) -> Double {
         #expect(Sentences.notInstalledHeader == "Colima not installed")
     }
 }
+
+/// EV2-10: the engine-starting time ticks each second between state updates, in the same "m:ss" form.
+@MainActor @Suite struct TickingStepLineTests {
+    @Test func ticksEachSecondFromTheGivenTime() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        #expect(TickingStepLine.seconds("0:12") == 12 && TickingStepLine.seconds("1:02:03") == 3723 && TickingStepLine.seconds("soon") == nil)
+        #expect(TickingStepLine.ticked("0:03", since: start, now: start) == "0:03")
+        #expect(TickingStepLine.ticked("0:03", since: start, now: start + 1.4) == "0:04")
+        #expect(TickingStepLine.ticked("0:59", since: start, now: start + 2) == "1:01")
+        #expect(TickingStepLine.ticked("59:59", since: start, now: start + 1) == "1:00:00")
+        #expect(TickingStepLine.ticked(nil, since: start, now: start + 5) == nil)
+    }
+}

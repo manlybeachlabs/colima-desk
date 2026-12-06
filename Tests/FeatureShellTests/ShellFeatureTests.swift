@@ -1,3 +1,4 @@
+import CastleDesign
 import ComposableArchitecture
 import DeskFakes
 import DeskKit
@@ -73,7 +74,7 @@ struct ShellFeatureTests {
         #expect(store.state.page == .kubernetes)
     }
 
-    /// m3-rev-4-09: the menu item binds the chord the shared command list names (Option-Command-S, shell-S03).
+    /// m3-rev-4-09: the menu item binds the chord the shared command list names (Control-Command-S as OrbStack and macOS, D-042 B3, shell-S03; live: flow sidebar-shortcut).
     @Test func CASE_SHELL_03_toggleSidebarChordMatchesTheList() throws {
         let listed = try #require(ShellCommands.commands.first { $0.id == ShellCommands.toggleSidebar })
         let menu = ShellCommands.toggleSidebarShortcut
@@ -655,7 +656,9 @@ struct ShellFeatureTests {
         await store.send(.useForDockerTapped("default")) { $0.dockerPopoverPresented = false }
         // The chip's words are short: where docker points; the popover says the whole sentence.
         #expect(DockerTargetLine.short("Docker Desktop") == "Docker Desktop")
-        #expect(DockerTargetLine.short("another Docker app (not Colima)") == "another Docker app")
+        // EV2-03: short enough that the page's count after it is never cut ("● >_ other app · 11 running").
+        #expect(DockerTargetLine.short("another Docker app (not Colima)") == "other app")
+        #expect(DockerTargetLine.short("work") == "work")
         #expect(DockerTargetPopover.sentence(target: DockerTarget(contextName: "desktop-linux"), picked: "default")
                 == "docker commands in Terminal use Docker Desktop, not default. This page shows what runs on default.")
         #expect(DockerTargetPopover.sentence(target: DockerTarget(contextName: "colima-work"), picked: "default").hasPrefix("docker commands in Terminal use the machine work"))
@@ -803,5 +806,26 @@ struct ShellFeatureTests {
         #expect(written.value.count == 1)
         let entry = written.value.first ?? ""
         #expect(entry.contains(" start work: failed (error starting vm)\n  starting colima\n  provisioning docker\n"))
+    }
+
+    /// EV2-05, EV2-06, EV2-08 (spec shell-S51): every Docker page's engine-off state gets the Machines empty page's blocks from the shell: the
+    /// caption with the time, the engine block (Use Apple Virtualization instead, Install Krunkit) and why Create is off; the tool list's
+    /// "everything is back" reads the machines again.
+    @Test func CASE_SHELL_55_engineOffBlocksLikeMachines() async {
+        let listed = LockIsolated(0)
+        let store = makeStore(state([], selected: nil)) { $0.machinesClient.list = { listed.withValue { $0 += 1 }; return [] } }
+        store.exhaustivity = .off
+        await store.send(.engine(.loaded(.krunkitMissing)))
+        #expect(store.state.engine.blockedReason == "Install Krunkit or use Apple Virtualization to create the machine.")
+        #expect(store.state.engine.caption(hostMemoryBytes: 16 << 30).hasSuffix("\nabout 300 MB to download, 1 to 5 minutes"))
+        var model = EngineChoiceModel.engine(store.state.engine)
+        #expect(model.blocked && model.showsUseVZ && model.words.useVZ == "Use Apple Virtualization instead" && model.words.installKrunkit == "Install Krunkit")
+        await store.send(.engine(.useVZTapped))
+        #expect(store.state.engine.blockedReason == nil && store.state.engine.vmType == .vz)
+        model = EngineChoiceModel.engine(store.state.engine)
+        #expect(!model.blocked && model.showsUseKrunkit)
+        await store.send(.tools(.delegate(.ready))) { $0.load = .loading }
+        await store.receive(\.machinesLoaded)
+        #expect(listed.value >= 1)
     }
 }

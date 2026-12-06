@@ -117,6 +117,8 @@ public enum EngineWords {
         "Read-only folder shares are not a security boundary.",
     ]
     public static let useVZ = "Use Apple Virtualization instead"
+    /// Next to the disabled Create while Krunkit is the choice but not installed (EV2-08).
+    public static let blockedReason = "Install Krunkit or use Apple Virtualization to create the machine."
     public static let useKrunkit = "Use Krunkit instead"
     public static let vzLine = "Runs Intel (amd64) images with Rosetta."
     /// Edit of an existing machine.

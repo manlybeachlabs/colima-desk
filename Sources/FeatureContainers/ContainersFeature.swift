@@ -70,6 +70,8 @@ public struct ContainersFeature: Sendable {
         }
         /// The line under Create Default Machine (from the Mac's memory).
         public var defaultMachineCaption: String?
+        /// Docker Desktop is on this Mac (`MigrationClient.find`, read when the empty list shows): the empty state offers Migrate (D-042, C17).
+        public var dockerDesktopFound = false
 
         public init(containers: [Container] = [], hasLoaded: Bool = false) {
             self.containers = containers
@@ -95,6 +97,12 @@ public struct ContainersFeature: Sendable {
 
         public func container(_ id: String) -> Container? { containers.first { $0.id == id } }
         public func project(_ name: String) -> ComposeProject? { ComposeProject.group(containers).projects.first { $0.name == name } }
+    }
+
+    /// What the page asks of the app root.
+    public enum Delegate: Equatable, Sendable {
+        /// Open the Migrate from Docker Desktop sheet.
+        case migrate
     }
 
     public enum Action: Equatable, Sendable {
@@ -138,6 +146,12 @@ public struct ContainersFeature: Sendable {
         case openTabTapped(String, DetailFeature.Tab)
         /// A project's right-click Logs: select the project on its Logs tab.
         case groupLogsTapped(String)
+        /// The empty list showed: look for Docker Desktop once (Migrate from Docker Desktop… in the empty state).
+        case emptyShown
+        case dockerDesktopChecked(Bool)
+        /// "Migrate from Docker Desktop…" in the empty state: the app root opens the Migrate sheet (File > Migrate from Docker Desktop…).
+        case migrateTapped
+        case delegate(Delegate)
         /// Ports ▸ entry of a published port.
         case openURLTapped(URL)
         /// Mounts ▸ entry of a bind mount: show the folder in Finder.
@@ -174,6 +188,7 @@ public struct ContainersFeature: Sendable {
     }
 
     @Dependency(\.containersClient) var containersClient
+    @Dependency(\.migrationClient) var migrationClient
     @Dependency(\.machinesClient) var machinesClient
     @Dependency(\.hostClient) var host
     @Dependency(\.continuousClock) var clock
@@ -667,6 +682,22 @@ public struct ContainersFeature: Sendable {
                 }
 
             case .detail:
+                return .none
+
+            case .emptyShown:
+                return .run { [migrationClient] send in
+                    let status = await migrationClient.find()
+                    if case .notInstalled = status { await send(.dockerDesktopChecked(false)) } else { await send(.dockerDesktopChecked(true)) }
+                }
+
+            case .dockerDesktopChecked(let found):
+                state.dockerDesktopFound = found
+                return .none
+
+            case .migrateTapped:
+                return .send(.delegate(.migrate))
+
+            case .delegate:
                 return .none
             }
         }

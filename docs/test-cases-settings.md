@@ -20,7 +20,7 @@ Test names start with the case id (`CASE_SET_<n>` is the lint form of `settings-
 | settings-S12 (CASE-SET-12) | Docker pane lists contexts | P0 | `CASE_SET_12_dockerContextsListed` |
 | settings-S13 (CASE-SET-13) | Docker context switched | P0 | `CASE_SET_13_dockerSwitch` |
 | settings-S14 (CASE-SET-14) | Docker switch failure | P1 | `CASE_SET_14_dockerSwitchFails` |
-| settings-S15 (CASE-SET-15) | About and licences sheet (every package of Package.resolved listed) | P1 | `CASE_SET_15_aboutAndLicences`, `CASE_SET_15_aboutListsEveryPackage` |
+| settings-S15 (CASE-SET-15) | No About pane: one About (the page has the version and Licences, EV2-11) | P1 | `CASE_SET_15_noAboutPane`; Licences: `CASE_ABOUT_09_licences` |
 | settings-S16 (CASE-SET-16) | Pane shortcuts | P2 | `CASE_SET_16_paneShortcuts` (modifiers), root dispatch `CASE_SET_16_rootDispatchesPaneShortcuts` |
 | settings-S17 (CASE-SET-17) | First run: Colima missing shows What Colima Desk needs, Check Again moves on once found | P0 | `CASE_SET_17_firstRunColimaMissing`; flow `first-run-install` (rows missing) |
 | settings-S18 (CASE-SET-18) | First run: create default opens sheet | P0 | `CASE_SET_18_firstRunCreateDefault` |

@@ -1,4 +1,5 @@
 import CastleDesign
+import AppKit
 import ComposableArchitecture
 import ConcurrencyExtras
 import DeskFakes
@@ -176,6 +177,32 @@ extension ContainersListTests {
             await store.skipReceivedActions(strict: false)
             #expect(store.state.containers.isEmpty)
             #expect(store.state.selectedRows.isEmpty)
+        }
+
+        /// D-042 (parity C17): the empty list looks for Docker Desktop; found (running or not), the empty state offers "Migrate from Docker
+        /// Desktop…", which asks the app root for the Migrate sheet; not installed, no link.
+        @Test
+        func CASE_CTRLIST_72_emptyStateOffersMigrate() async {
+            let store = makeListStore()
+            store.dependencies.migrationClient.find = { .notRunning(socket: "/tmp/docker.sock") }
+            await store.send(.emptyShown)
+            await store.receive(\.dockerDesktopChecked) { $0.dockerDesktopFound = true }
+            await store.send(.migrateTapped)
+            await store.receive(.delegate(.migrate))
+            store.dependencies.migrationClient.find = { .notInstalled }
+            await store.send(.emptyShown)
+            await store.receive(\.dockerDesktopChecked) { $0.dockerDesktopFound = false }
+        }
+
+        /// ⌘ counts only on a real mouse click: an Accessibility press (no mouse event) with ⌘ read as held selects one row, as a plain
+        /// click does (containers-list step 20 failed on two Macs: the second row joined a multi-selection with no detail).
+        @Test
+        func CASE_CTRLIST_70_accessibilityPressNeverCommandClicks() {
+            #expect(ContainersListModel.isCommandClick(eventType: .leftMouseUp, flags: .command))
+            #expect(!ContainersListModel.isCommandClick(eventType: .leftMouseUp, flags: []))
+            #expect(!ContainersListModel.isCommandClick(eventType: nil, flags: .command))
+            #expect(!ContainersListModel.isCommandClick(eventType: .keyDown, flags: .command))
+            #expect(!ContainersListModel.isCommandClick(eventType: .appKitDefined, flags: .command))
         }
 
         /// C13: ⌘-click adds and removes rows; Delete Immediately (⌥⌘⌫) deletes the selected rows with no question; a plain click

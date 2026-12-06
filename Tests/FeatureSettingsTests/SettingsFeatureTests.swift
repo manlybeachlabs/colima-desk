@@ -226,25 +226,11 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
         #expect(store.state.contexts.first(where: \.isCurrent)?.name == "colima")
     }
 
-    @Test func CASE_SET_15_aboutListsEveryPackage() throws {
-        // Every SwiftPM package the app is built with has its row in About > Licences.
-        let resolved = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Package.resolved")
-        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: resolved)) as? [String: Any]
-        let pins = (json?["pins"] as? [[String: Any]] ?? []).compactMap { $0["identity"] as? String }
-        let names = Set(SettingsLicences.rows.map { $0.name.lowercased() })
-        let aliases = ["swift-composable-architecture": "the composable architecture"]
-        #expect(!pins.isEmpty)
-        for pin in pins { #expect(names.contains(aliases[pin] ?? pin), "missing \(pin)") }
-    }
-
-    @Test func CASE_SET_15_aboutAndLicences() async throws {
-        let (store, _) = store(state: SettingsSurfaces.state(.about))
-        #expect(store.state.release == "0.1.0")
-        await store.send(.showLicences(true)) { $0.showsLicences = true }
-        await store.send(.toggleLicence("Lima")) { $0.licences.expanded = ["Lima"] }
-        await store.send(.toggleLicence("Lima")) { $0.licences.expanded = [] }
-        await store.send(.showLicences(false)) { $0.showsLicences = false }
+    /// EV2-11: one About. Settings has no About pane (the About page has the version and Licences); its shortcuts are Command-Option-1 to 3.
+    @Test func CASE_SET_15_noAboutPane() {
+        #expect(SettingsFeature.State.Pane.allCases == [.general, .colima, .docker])
+        #expect(SettingsFeature.State.Pane.allCases.map(\.title) == ["General", "Colima", "Docker"])
+        #expect(SettingsCommands.pane(forCommand: "settings.pane.about") == nil)
     }
 
     /// a-rev-4-14: the page reads again every time it shows, so a machine made elsewhere is in the Default machine list.
@@ -264,12 +250,12 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
 
     @Test func CASE_SET_16_paneShortcuts() async throws {
         let (store, _) = store(state: SettingsSurfaces.state(.general))
-        for pane in [SettingsFeature.State.Pane.colima, .docker, .about, .general] {
+        for pane in [SettingsFeature.State.Pane.colima, .docker, .general] {
             await store.send(.selectPane(pane)) { $0.pane = pane }
         }
         let ids = SettingsCommands.commands
-        #expect(ids.map(\.id) == ["settings.pane.general", "settings.pane.colima", "settings.pane.docker", "settings.pane.about"])
-        #expect(ids.map(\.key) == ["1", "2", "3", "4"])
+        #expect(ids.map(\.id) == ["settings.pane.general", "settings.pane.colima", "settings.pane.docker"])
+        #expect(ids.map(\.key) == ["1", "2", "3"])
         // a-rev-4-08: Command-Option-1 to 4 (Command-1 to 4 are the shell's pages)
         #expect(ids.allSatisfy { Set($0.modifiers) == ["command", "option"] })
         #expect(SettingsCommands.pane(forCommand: "settings.pane.docker") == .docker)

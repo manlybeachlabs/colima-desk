@@ -216,12 +216,22 @@ public struct ContainersView: View {
                               primary: ("Use \(machine) for docker", { store.send(.useForDockerTapped) }),
                               secondary: ("New Container", { store.send(.newContainerTapped(image: nil)) }), id: "containers-empty-not-target")
             } else {
+                // Docker Desktop is on this Mac: its containers, images and volumes can come over (D-042, parity C17): the contract's link,
+                // `containers-empty-secondary`.
                 EmptyListView(symbol: "shippingbox", title: words.title, line: words.line,
-                              primary: ("New Container", { store.send(.newContainerTapped(image: nil)) }), id: "containers-empty")
+                              primary: ("New Container", { store.send(.newContainerTapped(image: nil)) }), secondary: migrateLink, id: "containers-empty")
+                    .task { store.send(.emptyShown) }
             }
         } else {
             rows
         }
+    }
+
+    /// "Migrate from Docker Desktop…" under New Container while Docker Desktop is on this Mac (D-042, parity C17).
+    private var migrateLink: (String, () -> Void)? {
+        guard store.dockerDesktopFound else { return nil }
+        let send: () -> Void = { store.send(.migrateTapped) }
+        return ("Migrate from Docker Desktop…", send)
     }
 
     /// The one engine-off state of every page, centred, with Start (or Create) in place; the starting state keeps the layout.

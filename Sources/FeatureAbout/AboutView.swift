@@ -37,6 +37,11 @@ public struct AboutPageView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-about")
         .task { store.send(.onAppear) }
+        .sheet(isPresented: Binding(get: { store.showsLicences }, set: { store.send(.showLicences($0)) })) {
+            PaletteRoot {
+                LicensesSheetView(store.licences, toggle: { store.send(.toggleLicence($0)) }, close: { store.send(.showLicences(false)) })
+            }
+        }
     }
 
     private var divider: some View { Rectangle().fill(p.sep).frame(height: 1) }
@@ -56,10 +61,16 @@ public struct AboutPageView: View {
                         .accessibilityIdentifier("about-version-line")
                     link(.whatsNew)
                 }
-                Button(AboutWords.copyVersionInfo) { store.send(.copyVersionInfoTapped) }
-                    .buttonStyle(.castle(.secondary, size: .small)).fixedSize()
-                    .padding(.top, CastleSpace.xs)
-                    .accessibilityIdentifier("about-copy-version")
+                // Under the header: Copy version info and Licences (EV2-11: the one About; the app has no updater, so no Check for Updates).
+                HStack(spacing: CastleSpace.s) {
+                    Button(AboutWords.copyVersionInfo) { store.send(.copyVersionInfoTapped) }
+                        .buttonStyle(.castle(.secondary, size: .small)).fixedSize()
+                        .accessibilityIdentifier("about-copy-version")
+                    Button(AboutWords.licences) { store.send(.showLicences(true)) }
+                        .buttonStyle(.castle(.secondary, size: .small)).fixedSize()
+                        .accessibilityIdentifier("about-licences")
+                }
+                .padding(.top, CastleSpace.xs)
             }
         }
     }

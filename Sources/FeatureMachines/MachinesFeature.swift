@@ -251,7 +251,7 @@ public struct MachinesFeature: Sendable {
     enum CancelID: Hashable { case operations, watch, create(String), tick }
 
     /// The empty page's line: what a Colima machine is, against Docker Desktop and OrbStack (words §5).
-    public static let emptyLine = "Colima runs Docker inside a small Linux machine on your Mac. Docker Desktop and OrbStack hide theirs; here the machine has a name, and docker works only while it runs."
+    public static let emptyLine = "Colima runs Docker inside a small Linux machine on your Mac. Docker Desktop and OrbStack hide theirs; here the machine has a name, each machine has its own containers, and docker works only while it runs."
 
     /// How often the open page re-reads `colima list`, so a machine stopped or started outside the app shows without a manual refresh.
     static let watchInterval: Duration = .seconds(3)

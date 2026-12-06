@@ -23,6 +23,7 @@ Feature: Sidebar
     When the person presses Command 1 to Command 9
     Then Containers, Volumes, Images, Networks, Pods, Services, Machines, Activity Monitor and Commands show in that order
     And Command comma shows Settings
+    And View > Hide Sidebar (Show Sidebar while folded) is Control-Command-S (⌃⌘S), as OrbStack and the macOS default (D-042 B3; flow sidebar-shortcut reads the menu item's key)
 
   Scenario: shell-S04 The hide-sidebar toggle folds and brings back the sidebar
     Given the sidebar is open
@@ -228,6 +229,20 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
     And the other pages (Activity Monitor, Commands, Settings) keep the picker and the chip in the shell's toolbar
     And the places match the reference at 1280 x 800: toggle 92, title 172, the list's last button ending 513, New 525 to 565,
       tabs 36 high at y 8 (`PageToolbarMetrics`)
+    And when docker uses the machine shown the chip says ">_ docker" with the tooltip "docker commands use default" (EV2-04); when it goes
+    elsewhere the chip is short (">_ other app", ">_ Docker Desktop", ">_ work") and is cut before the page's count, which is never cut,
+    at 1280 x 800 and 1040 x 680 (EV2-03, flow shell-docker-chip-fits); About and Settings show no picker or chip (EV2-12)
+
+  Scenario: shell-S51 Every Docker page's engine-off state is the Machines page's (EV2-05, EV2-06, EV2-08)
+    Given no machine exists
+    Then Containers, Volumes, Images, Networks, Pods, Services, Activity Monitor and Commands show Create Default Machine with the Machines
+    empty page's caption ("2 CPUs · 4 GB memory limit · 100 GB disk limit · Lightweight engine (Krunkit)", then "about 300 MB to download,
+    1 to 5 minutes"), its engine block (the line, (i), Use Apple Virtualization instead, Install Krunkit) and, while Krunkit is chosen but
+    missing, Create off with "Install Krunkit or use Apple Virtualization to create the machine."
+    And the one-click create there uses the engine chosen on the page
+    Given Colima (or the docker command) is not installed
+    Then every Docker and Kubernetes page shows the same tool list with Install with Homebrew as Machines and Commands; when everything is
+    back the machines are read again
 
 ## Window rules
 

@@ -36,7 +36,7 @@ import Testing
     @Test func CASE_ENG_10_eligibleCreateMakesKrunkit() async {
         let (store, created) = await emptyPage(.eligible)
         #expect(store.state.engine.caption(hostMemoryBytes: 16 << 30)
-                == "2 CPUs · 4 GB memory limit · 100 GB disk limit · Lightweight engine (Krunkit) · about 300 MB to download")
+                == "2 CPUs · 4 GB memory limit · 100 GB disk limit · Lightweight engine (Krunkit)\nabout 300 MB to download, 1 to 5 minutes")
         #expect(store.state.engine.line == "Gives unused memory back to your Mac. Intel-only images and folder sharing are slower.")
         #expect(EngineWords.krunkitDetails.contains { $0.hasPrefix("Intel-only (amd64) images run through emulation: slower, and some may not work") })
         #expect(EngineWords.krunkitDetails.contains("Read-only folder shares are not a security boundary.") && !(store.state.engine.line ?? "").contains("Read-only"))
@@ -54,7 +54,7 @@ import Testing
     @Test func CASE_ENG_11_useAppleVirtualizationInstead() async {
         let (store, created) = await emptyPage(.eligible)
         await store.send(.engine(.useVZTapped)) { $0.engine.chosen = .vz }
-        #expect(store.state.engine.caption(hostMemoryBytes: 16 << 30).contains("· Apple Virtualization engine ·"))
+        #expect(store.state.engine.caption(hostMemoryBytes: 16 << 30).contains("· Apple Virtualization engine\n"))
         #expect(store.state.engine.line == "Runs Intel (amd64) images with Rosetta." && store.state.engine.showsUseKrunkit && !store.state.engine.showsInfo)
         await store.send(.createDefaultTapped)
         await store.receive(\.createFinished)

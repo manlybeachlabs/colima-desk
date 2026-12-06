@@ -9,3 +9,4 @@ steps:
   - expect_value: {id: monitor-engine-off-title, contains: "No Colima machine yet"}
   - expect: monitor-engine-off-create
   - expect: monitor-engine-off-customize
+  - expect_value: {id: monitor-engine-off-caption, contains: "about 300 MB to download, 1 to 5 minutes"}   # EV2-01, EV2-05

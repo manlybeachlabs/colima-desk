@@ -47,14 +47,21 @@ Feature: About
 
   Scenario: about-S08 Look
     Then the page is drawn in light and dark with CastleDesign type (surfaces `about.about`, `about.about-large` at 1280 x 800,
-    `about.about-no-colima`, `about.about-loading`, `about.about-copied`)
+    `about.about-no-colima`, `about.about-loading`, `about.about-copied`, `about.licences-sheet`)
+    And the toolbar shows only the sidebar toggle: no machine picker, docker chip or Open in New Window (EV2-12)
+
+  Scenario: about-S09 One About with the Licences (EV2-11)
+    Given Settings has no About tab
+    When the person presses Licences… under the header (next to Copy version info)
+    Then the Licences sheet lists every package of Package.resolved with its licence, Show text opens a row, and Done closes it
+    And there is no Check for Updates (the app has no updater)
 ```
 
 ## Ids
 
 `page-about` (the page root), `about-version-line`, `about-whats-new`, `about-copy-version`, `about-colima-heading`, `about-colima-lead`,
 `about-installed`, `about-tool-<colima|lima|docker|krunkit>`, `about-colima-github`, `about-colima-docs`, `about-lima`, `about-independent`,
-`about-brand-heading`, `about-brand-website`, `about-brand-x`, `about-brand-github`; the sidebar row `sidebar-about`.
+`about-brand-heading`, `about-brand-website`, `about-brand-x`, `about-brand-github`, `about-licences` (then `licences-done`); the sidebar row `sidebar-about`.
 
 ## Not yet
 

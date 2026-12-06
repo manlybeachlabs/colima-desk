@@ -14,4 +14,5 @@ tests use `TestStore`; the look is covered by the `about.*` snapshot surfaces (l
 | CASE-ABOUT-05 | about-S05 | Each link opens its page: brand links tagged, Colima's and Lima's not | P1 | `CASE_ABOUT_05_linksOpen` |
 | CASE-ABOUT-06 | about-S06 | Every brand link, golden; Help menu links share it | P0 | `CASE_ABOUT_06_brandLinksGolden` |
 | CASE-ABOUT-07 | about-S07 | The words | P2 | `CASE_ABOUT_07_words` |
-| CASE-ABOUT-08 | about-S08 | The surfaces, light and dark | P2 | `CASE_ABOUT_08_surfaces` |
+| CASE-ABOUT-08 | about-S08 | The surfaces, light and dark; no picker or docker chip in the toolbar | P2 | `CASE_ABOUT_08_surfaces`, flow `about` (`expect_absent: shell-machine-picker`) |
+| CASE-ABOUT-09 | about-S09 | One About: Licences under the header, every package listed (EV2-11) | P1 | `CASE_ABOUT_09_licences`, `CASE_ABOUT_09_licencesListEveryPackage`, surface `about.licences-sheet`, flow `about` |

@@ -1,9 +1,17 @@
-# Containers when Colima is not installed: the page says so with the install hint, as cdesk does (m3-rev-2-07), not "No machine".
+# Containers when Colima is not installed: the same tool list with Install with Homebrew as Machines and Commands (EV2-06, T14; the shell
+# lends it to every Docker page), not "No machine" and not the old one-line install hint.
 name: containers-no-colima
 scenario: no-colima
 steps:
   - press: sidebar-containers
   - expect: page-containers
   - expect: containers-engine-off
-  - expect: containers-engine-off-check
+  - expect: containers-tools
+  - expect_value: {id: containers-tools-title, value: "What Colima Desk needs"}
+  - expect_value: {id: containers-tool-colima-state, contains: "Not installed"}
+  - expect_absent: containers-engine-off-check
   - expect_absent: containers-list
+  - press: sidebar-images
+  - expect: images-tools
+  - press: sidebar-pods
+  - expect: pods-tools

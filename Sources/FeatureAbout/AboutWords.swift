@@ -12,6 +12,8 @@ public enum AboutWords {
     public static let whatsNew = "What's new"
     public static let copyVersionInfo = "Copy version info"
     public static let copied = "Copied version info: versions only, no file paths or names."
+    /// The button under the header that opens the open source parts (moved from the Settings About tab, EV2-11: one About).
+    public static let licences = "Licences…"
 
     public static let colimaHeading = "About Colima"
     public static let colimaLead = "Colima is a free, open-source program that runs Docker on your Mac inside small Linux machines. "

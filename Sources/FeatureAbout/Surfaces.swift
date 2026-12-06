@@ -32,5 +32,11 @@ public enum AboutSurfaces {
         surface("about-no-colima", scenario: .noColima) { AboutFixtures.loaded(colima: nil, krunkit: nil) },
         surface("about-loading") { AboutFeature.State() },
         surface("about-copied") { AboutFixtures.loaded(colima: "0.10.3", krunkit: "1.3.2", toast: AboutWords.copied) },
+        // The Licences sheet the page opens (EV2-11, moved from the Settings About tab).
+        SnapshotSurface(id: "about.licences-sheet", scenario: .busy20, width: 600, height: 520) {
+            var model = LicensesSheetModel(rows: AboutLicences.rows)
+            model.toggle("Lima")
+            return AnyView(PaletteRoot { LicensesSheetView(model) }.environment(\.isStaticRender, true))
+        },
     ]
 }

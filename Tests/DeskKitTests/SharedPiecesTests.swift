@@ -1,3 +1,4 @@
+import ComposableArchitecture
 import DeskKit
 import Foundation
 import Testing
@@ -181,9 +182,9 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
         #expect(big.cpus == 2 && big.diskGiB == 100 && big.vmType == .vz && big.mountType == .virtiofs && big.runtime == .docker)
         #expect(big.activate)
         #expect(MachineConfig.recommended(hostMemoryBytes: 8 << 30).memoryGiB == 2)
-        #expect(DefaultMachine.caption(hostMemoryBytes: 32 << 30) == "2 CPUs · 4 GB memory limit · 100 GB disk limit · about 300 MB to download")
+        #expect(DefaultMachine.caption(hostMemoryBytes: 32 << 30) == "2 CPUs · 4 GB memory limit · 100 GB disk limit\nabout 300 MB to download, 1 to 5 minutes")
         #expect(DefaultMachine.caption(hostMemoryBytes: 32 << 30, engine: .eligible)
-                == "2 CPUs · 4 GB memory limit · 100 GB disk limit · Lightweight engine (Krunkit) · about 300 MB to download")
+                == "2 CPUs · 4 GB memory limit · 100 GB disk limit · Lightweight engine (Krunkit)\nabout 300 MB to download, 1 to 5 minutes")
         let krunkit = MachineConfig.recommended(hostMemoryBytes: 16 << 30, engine: .eligible)
         #expect(krunkit.vmType == .krunkit && !krunkit.vzRosetta && krunkit.mountType == .sshfs)
         let vz = MachineConfig.recommended(hostMemoryBytes: 16 << 30, engine: .krunkitMissing)
@@ -199,6 +200,26 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
         host.memoryBytes = { 8 << 30 }
         try await createDefaultMachine(machines: machines, host: host)
         #expect(created.get() == .recommended(hostMemoryBytes: 8 << 30, activate: true))
+    }
+
+    /// EV2-05: a Docker page's one-click create uses the engine chosen on the page ("Use Apple Virtualization instead"), as the Machines page.
+    @Test func createDefaultMachineUsesTheChosenEngine() async throws {
+        let created = LockedBox<MachineConfig?>(nil)
+        var machines = MachinesClient()
+        machines.create = { config in created.set(config) }
+        var host = HostClient(openURL: { _ in }, revealInFinder: { _ in }, copy: { _ in })
+        host.memoryBytes = { 16 << 30 }
+        try await withDependencies {
+            $0.engineClient = EngineClient(capability: { _ in .eligible }, installKrunkit: { AsyncThrowingStream { $0.finish() } })
+        } operation: {
+            try await createDefaultMachine(machines: machines, host: host)
+            #expect(created.get()?.vmType == .krunkit)
+            @Shared(.engineChoice) var choice
+            $choice.withLock { $0 = .vz }
+            try await createDefaultMachine(machines: machines, host: host)
+            #expect(created.get()?.vmType == .vz)
+            $choice.withLock { $0 = nil }
+        }
     }
 
     @Test func oldSettingsStartTheDefaultMachine() throws {

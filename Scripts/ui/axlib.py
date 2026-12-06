@@ -395,6 +395,10 @@ class Driver:
                 self.context_menu(arg["id"], arg["item"])
             else:
                 call("menu", self.pid, arg)
+        elif verb == "expect_menu_key":      # {path: "View>Hide Sidebar", key: S, modifiers: "ctrl cmd"}: the app menu item's key equivalent
+            shown = call("menukey", self.pid, arg["path"])[1]
+            if str(shown.get("key", "")).lower() != str(arg["key"]).lower() or shown.get("modifiers") != arg["modifiers"]:
+                raise StepFailure(f"menu {arg['path']!r}: key {shown.get('key')!r} with {shown.get('modifiers')!r}, expected {arg['key']!r} with {arg['modifiers']!r}")
         elif verb == "expect_menu":          # {id: row-x, items: [Stop, Restart]}: the element's context menu offers exactly these titles, in order
             self.wait_for(arg["id"])
             titles = self.menu_titles(arg["id"])
@@ -445,7 +449,7 @@ class Driver:
                 raise StepFailure(f"{arg['id']!r}: height {height}, expected {wanted:g} (±{tolerance:g})")
         elif verb == "expect_label_fits":   # {id: sidebar-monitor, chrome: 48, scale: 0.9}: the row's text is whole, not cut ("Cont…")
             node = self.wait_for(arg["id"])
-            measured = call("measure", self.pid, arg["id"], arg.get("size", 13))[1]
+            measured = call("measure", self.pid, arg["id"], arg.get("size", 13), arg.get("weight", "medium"))[1]
             room = float(measured["w"]) - float(arg.get("chrome", 48))
             needed = float(measured["textWidth"]) * float(arg.get("scale", 0.9))
             if not measured["text"] or needed > room:

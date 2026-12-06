@@ -15,7 +15,7 @@ Feature: The engine of a new machine
 
   Scenario: engine-S02 The default machine on an eligible Mac is a Krunkit machine
     Given no machine and an eligible Mac
-    Then the caption says "2 CPUs · 4 GB memory limit · 100 GB disk limit · Lightweight engine (Krunkit) · about 300 MB to download"
+    Then the caption says "2 CPUs · 4 GB memory limit · 100 GB disk limit · Lightweight engine (Krunkit)" and on a second line "about 300 MB to download, 1 to 5 minutes" (T10: the one-click create is always the first, the image is not cached)
     And one line under it says "Gives unused memory back to your Mac. Intel-only images and folder sharing are slower." with an (i) whose popover says: unused memory goes back to your Mac while the machine keeps running; Intel-only (amd64) images run through emulation: slower, and some may not work (no Rosetta with this engine); sharing folders from your Mac is slower than with Apple Virtualization; read-only folder shares are not a security boundary
     And no reclaim number is shown anywhere (none is measured)
     And "Use Apple Virtualization instead" is a link on the same line

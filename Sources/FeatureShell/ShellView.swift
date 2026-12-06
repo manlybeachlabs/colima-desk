@@ -62,7 +62,6 @@ private struct LiveShell<Detail: View>: View {
     @Environment(\.palette) private var p
 
     var body: some View {
-        let owns = store.selection.ownsToolbar
         HStack(spacing: 0) {
             if store.sidebarVisible {
                 ShellSidebar(store: store)
@@ -74,19 +73,13 @@ private struct LiveShell<Detail: View>: View {
             detail(store.selection)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .environment(\.shellToolbar, ShellToolbarParts.of(store))
+                .environment(\.engineOffExtras, EngineOffExtras.of(store))
                 .overlay(alignment: .bottomTrailing) { DockerTargetMarker(store: store) }
         }
         .toolbar {
             ToolbarItem(placement: .navigation) { SidebarToggleButton(store: store) }
-            if !owns {
-                ToolbarSpacer(.fixed, placement: .navigation)
-                ToolbarItem(placement: .navigation) { MachinePicker(store: store) }
-                ToolbarItem(placement: .navigation) { DockerTargetLine(store: store) }
-                    .sharedBackgroundVisibility(.hidden)
-                // OrbStack's Open in New Window at the toolbar's trailing end, off with nothing selected (parity C11).
-                ToolbarSpacer(.flexible)
-                ToolbarItem(placement: .automatic) { OpenInNewWindowButton(store: store, glass: false) }
-            }
+            // About and Settings (the pages that do not draw their own row) show only the toggle: no machine picker, docker chip or
+            // Open in New Window, which mean nothing there (EV2-12).
         }
         .toolbar(removing: .title)
     }
@@ -98,10 +91,31 @@ extension ShellToolbarParts {
     @MainActor static func of(_ store: StoreOf<ShellFeature>) -> ShellToolbarParts {
         ShellToolbarParts(
             machine: store.selection.showsPickerInToolbar
-                ? AnyView(HStack(spacing: CastleSpace.xs) { MachinePicker(store: store, compact: true); DockerTargetLine(store: store, compact: true) })
+                ? AnyView(HStack(spacing: CastleSpace.xs) { MachinePicker(store: store, compact: true).fixedSize(); DockerTargetLine(store: store, compact: true) })
                 : nil,
             openInNewWindow: AnyView(OpenInNewWindowButton(store: store, glass: true)),
             pageX: store.sidebarVisible ? ShellWindow.sidebarWidth + 1 : 0)
+    }
+}
+
+extension EngineOffExtras {
+    /// The shell's blocks for every page's engine-off state: the Machines empty page's caption, engine block and why Create is off (EV2-05,
+    /// EV2-08), and the not-installed tool list with Install with Homebrew (EV2-06).
+    @MainActor static func of(_ store: StoreOf<ShellFeature>) -> EngineOffExtras {
+        @Dependency(\.hostClient) var host
+        let engine = store.scope(state: \.engine, action: \.engine)
+        let tools = store.scope(state: \.tools, action: \.tools)
+        return EngineOffExtras(
+            engineBlock: { prefix in
+                AnyView(EngineChoiceView(.engine(engine.state), idPrefix: prefix, actions: .engine(engine))
+                    .frame(minWidth: 1, minHeight: 1)
+                    .task { if engine.capability == nil { engine.send(.load(refresh: false)) } })
+            },
+            caption: engine.capability == nil ? nil : engine.state.caption(hostMemoryBytes: host.memoryBytes()),
+            createBlockedReason: engine.state.blockedReason,
+            toolList: { prefix in
+                AnyView(ToolChecklistView(.page(tools.state), idPrefix: prefix, actions: .page(tools)).task { tools.send(.onAppear) })
+            })
     }
 }
 
@@ -166,15 +180,12 @@ private struct StaticShell<Detail: View>: View {
                     detail(store.selection)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .environment(\.shellToolbar, ShellToolbarParts.of(store))
+                .environment(\.engineOffExtras, EngineOffExtras.of(store))
                         .overlay(alignment: .bottomTrailing) { DockerTargetMarker(store: store) }
                 }
             }
             HStack(spacing: CastleSpace.s) {
-                SidebarToggleButton(store: store)
-                if !owns {
-                    MachinePicker(store: store)
-                    DockerTargetLine(store: store)
-                }
+                SidebarToggleButton(store: store)   // About and Settings: no picker or docker chip (EV2-12)
             }
             .padding(.leading, trafficLights + CastleSpace.m)
             .frame(height: ShellWindow.titleBand)
@@ -539,8 +550,9 @@ struct DockerTargetLine: View {
             let chip = Button { store.send(.dockerChipTapped) } label: {
                 HStack(spacing: CastleSpace.xs) {
                     Circle().fill(p.orange).frame(width: 6, height: 6).accessibilityHidden(true)
-                    Text(">_").font(.system(size: CastleScale.caption, weight: .semibold, design: .monospaced))
-                    Text(Self.short(target.words)).font(.castle(.caption, .medium)).lineLimit(1).fixedSize()
+                    Text(">_").font(.system(size: CastleScale.caption, weight: .semibold, design: .monospaced)).fixedSize()
+                    // The chip gives way first (EV2-03): the page's count after it keeps its words, the chip's end is cut.
+                    Text(Self.short(target.words)).font(.castle(.caption, .medium)).lineLimit(1).truncationMode(.tail)
                 }
                 .foregroundStyle(p.text2)
                 .padding(.horizontal, CastleSpace.s - 2)
@@ -549,7 +561,8 @@ struct DockerTargetLine: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .fixedSize()
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(-1)
             .help("docker commands in Terminal go to \(target.words), not \(picked).")
             .accessibilityLabel("docker uses \(target.words)")
             .accessibilityHint("Shows where docker commands go and how to use \(picked) for them.")
@@ -562,8 +575,9 @@ struct DockerTargetLine: View {
                 }
             }
         } else if store.pickerTargetSame, let target = store.dockerTarget {
-            DockerTag()
-                .help("docker commands in Terminal use \(target.words).")
+            // Same machine: the chip says it in words (">_ docker", EV2-04, as before r2-layout), the tooltip whose.
+            DockerTag(withWord: true)
+                .help("docker commands use \(target.words)")
                 // A static element reads its label as AXValue (an accessibilityValue never shows there): the label is the target's
                 // words, so the value is "default" (spec shell-S41); the sentence is the hint.
                 .accessibilityElement(children: .ignore)
@@ -572,9 +586,10 @@ struct DockerTargetLine: View {
         }
     }
 
-    /// The chip's words: where docker points, short ("another Docker app (not Colima)" becomes "another Docker app").
+    /// The chip's words: where docker points, short ("another Docker app (not Colima)" becomes "other app"; "Docker Desktop" and a
+    /// machine's name stay), so the page's count after it is never cut (EV2-03).
     static func short(_ words: String) -> String {
-        words.replacingOccurrences(of: " (not Colima)", with: "")
+        words == DockerTargetWords.words(context: "default") ? "other app" : words.replacingOccurrences(of: " (not Colima)", with: "")
     }
 }
 

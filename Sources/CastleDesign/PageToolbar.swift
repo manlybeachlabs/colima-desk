@@ -132,7 +132,8 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
 
     @ToolbarContentBuilder private var live: some ToolbarContent {
         if !detailWindow {
-            ToolbarItem(placement: .navigation) { cluster(start: M.toggleEnd + M.itemInset) }
+            // A container per item (EV2-07): without it AppKit gives every button of the item the item's first label ("Volumes", "Open").
+            ToolbarItem(placement: .navigation) { cluster(start: M.toggleEnd + M.itemInset).accessibilityElement(children: .contain) }
                 .sharedBackgroundVisibility(.hidden)
         }
         ToolbarSpacer(.flexible)
@@ -141,7 +142,7 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
                 .sharedBackgroundVisibility(.hidden)
         }
         ToolbarSpacer(.flexible)
-        ToolbarItem(placement: .automatic) { trailing }
+        ToolbarItem(placement: .automatic) { trailing.accessibilityElement(children: .contain) }
             .sharedBackgroundVisibility(.hidden)
     }
 
@@ -172,9 +173,10 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
                     if subtitle != nil { Text("·").foregroundStyle(p.text3).accessibilityHidden(true) }
                 }
                 if let subtitle {
-                    Text(subtitle).foregroundStyle(p.text2).lineLimit(1).truncationMode(.tail)
+                    // The count keeps priority over the machine part (EV2-03): the shell's docker chip is cut first.
+                    Text(subtitle).foregroundStyle(p.text2).lineLimit(1).truncationMode(.tail).layoutPriority(1)
                         .accessibilityLabel(subtitle).accessibilityValue(subtitle)
-                        .optionalAccessibilityID(subtitleID)
+                        .optionalAccessibilityID(subtitleID ?? "\(resource)-toolbar-subtitle")
                 }
             }
             .font(.castle(.caption))

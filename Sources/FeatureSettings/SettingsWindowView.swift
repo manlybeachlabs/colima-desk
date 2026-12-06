@@ -45,11 +45,6 @@ public struct SettingsWindowView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-settings")
         .onAppear { store.send(.onAppear) }
-        .sheet(isPresented: Binding(get: { store.showsLicences }, set: { store.send(.showLicences($0)) })) {
-            PaletteRoot {
-                LicensesSheetView(store.licences, toggle: { store.send(.toggleLicence($0)) }, close: { store.send(.showLicences(false)) })
-            }
-        }
         .preferredColorScheme(scheme)
         .toast(store.toast)
         .navigationTitle(store.pane.title)
@@ -81,8 +76,7 @@ public struct SettingsWindowView: View {
                     case .general: SettingsGeneralPane(store: store)
                     case .colima: SettingsColimaPane(store: store)
                     case .docker: SettingsDockerPane(store: store)
-                    case .about: SettingsAboutPane(store: store)
-                    }
+                            }
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 

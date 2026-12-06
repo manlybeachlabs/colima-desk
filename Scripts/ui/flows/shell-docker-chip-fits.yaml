@@ -1,0 +1,22 @@
+# The page's count is never cut by the docker chip (EV2-03, T7) and the same-state chip says ">_ docker" (EV2-04, T2): at 1280 x 800 and
+# 1040 x 680 the toolbar subtitle ("14 running") is whole. On the in-memory world docker uses default (same state); picking work shows the
+# differs chip (">_ default"); live, docker points at another app (">_ other app") from the start.
+name: shell-docker-chip-fits
+scenario: two-running
+live_scenario: two-running
+app_args: ["--fake-delay", "0", "--start-default", "off"]
+steps:
+  - expect: page-shell
+  - press: sidebar-containers
+  - expect: containers-toolbar-subtitle
+  - resize: {w: 1280, h: 800}
+  - expect_label_fits: {id: containers-toolbar-subtitle, chrome: 0, scale: 0.97, size: 11, weight: regular}
+  - resize: {w: 1040, h: 680}
+  - expect_label_fits: {id: containers-toolbar-subtitle, chrome: 0, scale: 0.97, size: 11, weight: regular}
+  - press: shell-machine-picker
+  - expect: shell-machine-work
+  - press: shell-machine-work
+  - expect: containers-toolbar-subtitle
+  - expect_label_fits: {id: containers-toolbar-subtitle, chrome: 0, scale: 0.97, size: 11, weight: regular}
+  - resize: {w: 1280, h: 800}
+  - expect_label_fits: {id: containers-toolbar-subtitle, chrome: 0, scale: 0.97, size: 11, weight: regular}

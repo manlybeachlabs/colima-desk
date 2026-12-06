@@ -1,0 +1,17 @@
+# EV2-08 (T13): with Krunkit chosen but missing, Create Default Machine is off and says why, on the Machines empty page and on every Docker
+# page (with Install Krunkit and Use Apple Virtualization instead next to it); choosing Apple Virtualization turns Create on.
+name: engine-off-krunkit-missing
+scenario: empty
+live_only: "needs the fake engine tools (krunkit missing)"
+live_scenario: empty
+live_env: {FAKE_KRUNKIT: missing}
+app_args: ["--first-run", "skip"]
+steps:
+  - press: sidebar-machines
+  - expect_value: {id: machines-empty-create-reason, value: "Install Krunkit or use Apple Virtualization to create the machine."}
+  - press: sidebar-containers
+  - expect_value: {id: containers-engine-off-create-reason, value: "Install Krunkit or use Apple Virtualization to create the machine."}
+  - expect: containers-engine-off-engine-install
+  - press: containers-engine-off-engine-use-vz
+  - expect_absent: containers-engine-off-create-reason
+  - expect_value: {id: containers-engine-off-caption, contains: "Apple Virtualization engine"}

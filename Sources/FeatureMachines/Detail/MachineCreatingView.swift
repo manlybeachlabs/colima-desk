@@ -23,7 +23,9 @@ struct MachineCreatingView: View {
                     Text(MachineRowFacts.facts(config)).font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1)
                         .accessibilityIdentifier("machines-creating-config")
                 }
-                StepProgressView(rows: facts.rows, line: facts.line, fraction: facts.fraction, total: facts.total, idPrefix: "machines-creating")
+                // A failed create shows no live line ("Colima: Creating and starting the machine…" read as still working, EV2-10): the
+                // failed step and Colima's message below say what happened.
+                StepProgressView(rows: facts.rows, line: failure == nil ? facts.line : nil, fraction: facts.fraction, total: facts.total, idPrefix: "machines-creating")
                 if let failure {
                     // The sheet's words: Colima's message in plain words, what to do next, Try Again (T5).
                     VStack(alignment: .leading, spacing: CastleSpace.xs) {
