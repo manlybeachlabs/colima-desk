@@ -35,6 +35,8 @@ public struct FirstRunFeature: Sendable {
         public var now: Date?
         /// The Mac's memory (the recommended machine's caption).
         public var hostMemoryBytes: UInt64 = 16 << 30
+        /// The engine of Create Default Machine, its line and Install Krunkit (D-039; the same as the empty Machines page).
+        public var engine = DefaultEngineFeature.State()
 
         public init() {}
 
@@ -125,6 +127,8 @@ public struct FirstRunFeature: Sendable {
         case finish
         case finishFailed(DeskError)
         case toastCleared
+        /// The create step's engine line (D-039).
+        case engine(DefaultEngineFeature.Action)
     }
 
     private enum CancelID { case toast, createWatch, tick }
@@ -147,6 +151,7 @@ public struct FirstRunFeature: Sendable {
     public static let customizeSelection = "new?name=default"
 
     public var body: some ReducerOf<Self> {
+        Scope(state: \.engine, action: \.engine) { DefaultEngineFeature() }
         Reduce { state, action in
             switch action {
             case .onAppear:
@@ -170,7 +175,9 @@ public struct FirstRunFeature: Sendable {
                 return .none
             case .createDefaultMachine:
                 // One click, recommended settings, progress in place; the first machine becomes docker's target (D-037).
-                guard !state.isCreating, state.machines.isEmpty else { return .none }
+                guard !state.isCreating, state.machines.isEmpty, !state.engine.blocked else { return .none }
+                // The engine the line shows (a "Use Apple Virtualization instead" holds); not read yet: the Mac's default (D-039).
+                let chosen = state.engine.capability == nil ? nil : state.engine.config(hostMemoryBytes: state.hostMemoryBytes, activate: true)
                 state.isCreating = true
                 state.createError = nil
                 state.createOperation = nil
@@ -186,7 +193,7 @@ public struct FirstRunFeature: Sendable {
                     }.cancellable(id: CancelID.tick, cancelInFlight: true),
                     .run { send in
                         do {
-                            try await DefaultMachine.create(machines: machinesClient, host: hostClient)
+                            if let chosen { try await machinesClient.create(chosen) } else { try await DefaultMachine.create(machines: machinesClient, host: hostClient) }
                             await send(.createFinished(nil))
                         } catch {
                             await send(.createFinished(.wrap(error)))
@@ -234,6 +241,8 @@ public struct FirstRunFeature: Sendable {
                 return showToast(&state, "Could not save: \(error.message)")
             case .toastCleared:
                 state.toast = nil
+                return .none
+            case .engine:
                 return .none
             }
         }
