@@ -7,6 +7,10 @@
 //   ColimaDesk ... --first-run show|skip|auto            (auto: until the saved settings say first run is done; the fake backend skips by default)
 //   ColimaDesk ... --docker-context default              (development: the fake world starts with that Docker context current)
 //   ColimaDesk ... --menu-bar-panel                      (development: the window shows the drawn copy of the menu bar menu, for the smoke flow)
+//   ColimaDesk ... --start-default on|off                (start the machine the app opens on; without it: the saved setting for a person's
+//                                                         run, off for the fake backend and private runs, so a test launch never starts one)
+//   ColimaDesk ... --appearance system|light|dark        (the appearance for this run, over the saved setting; not saved)
+//   ColimaDesk ... --window-size 1040x680                (the main window's content size for this run)
 import CastleDesign
 import ComposableArchitecture
 import DeskBackend
@@ -44,11 +48,31 @@ struct LaunchOptions: Equatable, Sendable {
     var dockerContext: String?
     /// The window shows `MenuBarPanel` (the menu bar menu is the system's and has no accessibility tree in the window).
     var menuBarPanel = false
+    /// `--start-default on|off`; nil: the saved setting (person's run) or off (fake backend, private run).
+    var startDefault: Bool?
+    /// `--appearance`: this run's appearance over the saved one.
+    var appearance: DeskSettings.Appearance?
+    /// `--window-size WxH`: the main window's size for this run.
+    var windowSize: CGSize?
 
     enum FirstRunMode: String, Sendable { case show, skip, auto }
 
     /// The first-run rule in force.
     var firstRunMode: FirstRunMode { firstRun ?? (backend == .fake ? .skip : .auto) }
+
+    /// Start on open in force: the flag, else off for a fake backend or a private run (tests and smoke flows never start a machine they
+    /// did not ask for), else nil (the saved setting decides).
+    func startDefaultRule(privateRun: Bool) -> Bool? {
+        if let startDefault { return startDefault }
+        return backend == .fake || privateRun ? false : nil
+    }
+
+    /// `1040x680` → 1040 x 680 (each side at least 200).
+    static func size(_ text: String) -> CGSize? {
+        let parts = text.lowercased().split(separator: "x").compactMap { Double($0) }
+        guard parts.count == 2, parts[0] >= 200, parts[1] >= 200 else { return nil }
+        return CGSize(width: parts[0], height: parts[1])
+    }
 
     /// The bundle id of the build handed to a person (D-036). Only that build talks to the person's own Colima when started with no
     /// `--backend` (from Finder, the Dock, Login Items); every other build (the test id `cx.castle.colima-desk.test`, `swift run`)
@@ -86,6 +110,19 @@ struct LaunchOptions: Equatable, Sendable {
                 index += 1
             case "--menu-bar-panel":
                 options.menuBarPanel = true
+            case "--start-default":
+                switch next {
+                case "on": options.startDefault = true
+                case "off": options.startDefault = false
+                default: warn("--start-default takes on or off")
+                }
+                index += 1
+            case "--appearance":
+                if let value = next.flatMap(DeskSettings.Appearance.init(rawValue:)) { options.appearance = value } else { warn("--appearance takes system, light or dark") }
+                index += 1
+            case "--window-size":
+                if let value = next.flatMap(size) { options.windowSize = value } else { warn("--window-size takes WIDTHxHEIGHT, e.g. 1040x680") }
+                index += 1
             case "--fake-delay":
                 if let value = next.flatMap(Int.init) { options.fakeDelayMilliseconds = max(0, value) }
                 index += 1

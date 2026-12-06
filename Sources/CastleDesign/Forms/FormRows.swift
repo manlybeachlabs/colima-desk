@@ -193,12 +193,13 @@ public struct ChoiceRow: View {
     @Binding var selection: Int
     let divider: Bool
     let id: String
-    public init(_ term: String, options: [String], selection: Binding<Int>, help: String? = nil, divider: Bool = true, id: String) {
-        self.term = term; self.options = options; self._selection = selection; self.help = help; self.divider = divider; self.id = id
+    let segmentIDs: [String]?
+    public init(_ term: String, options: [String], selection: Binding<Int>, help: String? = nil, divider: Bool = true, id: String, segmentIDs: [String]? = nil) {
+        self.term = term; self.options = options; self._selection = selection; self.help = help; self.divider = divider; self.id = id; self.segmentIDs = segmentIDs
     }
     public var body: some View {
         FormControlRow(term, help: help, divider: divider) {
-            SegmentedChoice(options, selection: selection) { selection = $0 }.accessibilityLabel(term).accessibilityIdentifier(id)
+            SegmentedChoice(options, selection: selection, ids: segmentIDs) { selection = $0 }.accessibilityLabel(term).accessibilityIdentifier(id)
         }
     }
 }

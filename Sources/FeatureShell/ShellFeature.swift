@@ -14,6 +14,18 @@ public struct ShellFeature: Sendable {
         case failed(DeskError)
     }
 
+    /// Start on open (T12, D-038): the machine the app opens on starts by itself when the setting is on, like Docker Desktop and OrbStack
+    /// start their engine. The root sends the decision once the settings are read; until then a stopped machine is not shown as stopped
+    /// (no stopped frame before the start).
+    public enum OpenStart: Equatable, Sendable {
+        /// The settings are not read yet.
+        case waitingForSettings
+        /// On: the first machines read starts the opening machine when it is stopped.
+        case armed
+        /// Decided (started, not needed, or off).
+        case done
+    }
+
     @ObservableState
     public struct State: Equatable, Sendable {
         /// The sidebar row on show.
@@ -25,6 +37,16 @@ public struct ShellFeature: Sendable {
         @Shared(.selectedMachine) public var selectedMachine: String?
         /// The picked machine's engine state, for every page (the shell is its only writer).
         @Shared(.engineState) public var engineState: EngineState
+        /// Where docker commands in Terminal go (the shell is its only writer: read with every machines read and after every switch).
+        @Shared(.dockerTarget) public var dockerTarget: DockerTarget?
+        /// Start on open; `.done` unless the app root arms it.
+        public var openStart: OpenStart = .done
+        /// The machine start on open is starting (until its start returns): the engine shows it starting, never stopped.
+        public var openStartMachine: String?
+        /// When start on open asked for the start.
+        public var openStartAt: Date?
+        /// A "Use for docker" switch is running.
+        public var dockerSwitching = false
         /// The backend operations last seen (running and recently finished), for the engine state.
         var operations: [DeskOperation] = []
         /// Containers of the chosen machine whose health check fails.
@@ -82,13 +104,32 @@ public struct ShellFeature: Sendable {
             }
         }
 
-        /// The machine the rules pick: the one chosen before while it exists, else the saved default machine while it exists, else `default`,
-        /// else the first running one, else the first.
-        public static func pick(_ machines: [Machine], keeping current: String?, defaultMachine: String? = nil) -> String? {
+        /// The machine the rules pick (the opening rule, shell-S05/S06, M24): the one chosen before while it exists, else the saved
+        /// Settings choice while it exists, else the machine docker commands use, else `default`, else the first running one, else the first.
+        public static func pick(_ machines: [Machine], keeping current: String?, defaultMachine: String? = nil, dockerMachine: String? = nil) -> String? {
             if let current, machines.contains(where: { $0.name == current }) { return current }
             if let defaultMachine, machines.contains(where: { $0.name == defaultMachine }) { return defaultMachine }
+            if let dockerMachine, machines.contains(where: { $0.name == dockerMachine }) { return dockerMachine }
             if machines.contains(where: { $0.name == "default" }) { return "default" }
             return (machines.first { $0.status == .running } ?? machines.first)?.name
+        }
+
+        /// docker commands go to another place than the machine on show (T2, M10): the toolbar says so with a Use button.
+        /// False while the target is unknown, or with no machine on show.
+        public var pickerTargetDiffers: Bool {
+            guard let target = dockerTarget, target.contextName != nil, let picked = currentMachine?.name else { return false }
+            return !target.uses(picked)
+        }
+
+        /// docker commands go to the machine on show: the picker carries the `>_` tag.
+        public var pickerTargetSame: Bool {
+            guard let target = dockerTarget, let picked = currentMachine?.name else { return false }
+            return target.uses(picked)
+        }
+
+        /// A create that runs now (the picker and the menu bar show it: "work · Creating… 1:12").
+        public var runningCreate: DeskOperation? {
+            operations.last { $0.kind == .create && !$0.state.isFinished }
         }
     }
 
@@ -100,6 +141,15 @@ public struct ShellFeature: Sendable {
         case startListening
         /// The Settings choices the shell applies (the root sends them once read and after each change).
         case settingsApplied(defaultMachine: String?, refreshSeconds: Double)
+        /// The root decided start on open once the settings were read (setting or launch flag, never while first run shows).
+        case startOnOpenDecided(Bool)
+        /// The start that start on open asked for returned.
+        case openStartFinished(machine: String, failure: DeskError?)
+        /// The current Docker context was read (nil: unknown).
+        case dockerTargetLoaded(DockerTarget?)
+        /// "Use work" in the toolbar or "Use for docker" in the picker: docker commands in Terminal go to that machine.
+        case useForDockerTapped(String)
+        case dockerSwitched(machine: String, Result<ContextSwitch, DeskError>)
         /// The refresh timer fired: read the machines again.
         case refreshTick
         case machinesLoaded(Result<[Machine], DeskError>)
@@ -125,7 +175,7 @@ public struct ShellFeature: Sendable {
         case toastExpired
     }
 
-    enum CancelID { case listeners, load, badges, toast, refresh }
+    enum CancelID { case listeners, load, badges, toast, refresh, target }
 
     /// How long a toast stays.
     public static let toastDuration: Duration = .seconds(3)
@@ -135,6 +185,7 @@ public struct ShellFeature: Sendable {
     @Dependency(\.kubeClient) var kubeClient
     @Dependency(\.operationsClient) var operationsClient
     @Dependency(\.navigator) var navigator
+    @Dependency(\.contextClient) var contextClient
     @Dependency(\.continuousClock) var clock
     @Dependency(\.date) var date
 
@@ -145,7 +196,7 @@ public struct ShellFeature: Sendable {
             switch action {
             case .onAppear:
                 state.load = .loading
-                return loadMachines()
+                return loadMachines(state)
 
             case .startListening:
                 let navigator = navigator, operationsClient = operationsClient
@@ -170,13 +221,56 @@ public struct ShellFeature: Sendable {
                 .cancellable(id: CancelID.refresh, cancelInFlight: true)
 
             case .refreshTick:
-                return loadMachines()
+                return loadMachines(state)
+
+            case let .startOnOpenDecided(on):
+                guard state.openStart == .waitingForSettings else { return .none }
+                state.openStart = on ? .armed : .done
+                // The machines were read before the settings: decide now.
+                if state.load == .loaded { return startOnOpen(&state) }
+                updateEngineState(&state)
+                return .none
+
+            case let .openStartFinished(machine, _):
+                guard state.openStartMachine == machine else { return .none }
+                state.openStartMachine = nil
+                state.openStartAt = nil
+                // A failed start shows through the operations (startFailed); read the machines for the result.
+                return loadMachines(state)
+
+            case let .dockerTargetLoaded(target):
+                if target != state.dockerTarget { state.$dockerTarget.withLock { $0 = target } }
+                return .none
+
+            case let .useForDockerTapped(machine):
+                state.pickerPresented = false
+                guard !state.dockerSwitching, !(state.dockerTarget?.uses(machine) ?? false) else { return .none }
+                state.dockerSwitching = true
+                let contextClient = contextClient
+                return .run { send in
+                    do {
+                        let result = try await contextClient.useMachineContext(DockerContextNaming.contextName(of: machine))
+                        await send(.dockerSwitched(machine: machine, .success(result)))
+                    } catch {
+                        await send(.dockerSwitched(machine: machine, .failure(DeskError.wrap(error))))
+                    }
+                }
+
+            case let .dockerSwitched(machine, .success):
+                state.dockerSwitching = false
+                state.$dockerTarget.withLock { $0 = DockerTarget(contextName: DockerContextNaming.contextName(of: machine)) }
+                return .merge(show(&state, "docker commands now go to \(machine)."), loadDockerTarget(state))
+
+            case let .dockerSwitched(machine, .failure(error)):
+                state.dockerSwitching = false
+                return .merge(show(&state, "Couldn't make docker commands use \(machine). \(error.message)"), loadDockerTarget(state))
 
             case let .machinesLoaded(.success(machines)):
                 state.machines = machines
                 state.load = .loaded
-                let picked = State.pick(machines, keeping: state.selectedMachine, defaultMachine: state.defaultMachine)
+                let picked = State.pick(machines, keeping: state.selectedMachine, defaultMachine: state.defaultMachine, dockerMachine: state.dockerTarget?.machine)
                 if picked != state.selectedMachine { state.$selectedMachine.withLock { $0 = picked } }
+                if state.openStart == .armed { return .merge(startOnOpen(&state), loadBadges(state)) }
                 updateEngineState(&state)
                 return loadBadges(state)
 
@@ -233,7 +327,7 @@ public struct ShellFeature: Sendable {
 
             case .retryTapped:
                 state.load = .loading
-                return loadMachines()
+                return loadMachines(state)
 
             case let .menuCommand(id):
                 if id == ShellCommands.toggleSidebar {
@@ -258,7 +352,7 @@ public struct ShellFeature: Sendable {
                 let states = Dictionary(operations.map { ($0.id, $0.state) }, uniquingKeysWith: { _, last in last })
                 guard states != state.operationStates else { return .none }
                 state.operationStates = states
-                return loadMachines()
+                return loadMachines(state)
 
             case let .showToast(text):
                 return show(&state, text)
@@ -266,6 +360,30 @@ public struct ShellFeature: Sendable {
             case .toastExpired:
                 state.toast = nil
                 return .none
+            }
+        }
+    }
+
+    /// Start on open: the opening machine starts when it is stopped (never while a start or create runs), and the engine says
+    /// "Starting default…" in this same step (no stopped frame).
+    private func startOnOpen(_ state: inout State) -> Effect<Action> {
+        state.openStart = .done
+        guard let machine = state.currentMachine, machine.status == .stopped,
+              !state.operations.contains(where: { !$0.state.isFinished && $0.machine == machine.name }) else {
+            updateEngineState(&state)
+            return .none
+        }
+        let name = machine.name
+        state.openStartMachine = name
+        state.openStartAt = date.now
+        updateEngineState(&state)
+        let machinesClient = machinesClient
+        return .run { send in
+            do {
+                try await machinesClient.start(name)
+                await send(.openStartFinished(machine: name, failure: nil))
+            } catch {
+                await send(.openStartFinished(machine: name, failure: DeskError.wrap(error)))
             }
         }
     }
@@ -285,17 +403,47 @@ public struct ShellFeature: Sendable {
         let needsTime = state.operations.contains { !$0.state.isFinished || $0.state == .failed }
             || state.machines.contains { $0.status == .starting }
         let now = needsTime ? date.now : Date(timeIntervalSince1970: 0)
-        let engine = EngineState.derive(machines: machines, loadError: error, selected: state.selectedMachine, operations: state.operations, now: now)
+        var engine = EngineState.derive(machines: machines, loadError: error, selected: state.selectedMachine, operations: state.operations, now: now)
+        if case let .stopped(name, _) = engine {
+            if name == state.openStartMachine {
+                // Start on open asked for it and its operation is not seen yet: starting, not stopped.
+                let started = state.openStartAt ?? Date(timeIntervalSince1970: 0)
+                engine = .starting(machine: name, progress: OperationProgress(DeskOperation(kind: .start, machine: name, state: .running, started: started), now: started))
+            } else if state.openStart != .done {
+                // The settings decide whether it starts: show nothing yet rather than a stopped frame.
+                engine = .unknown
+            }
+        }
         if engine != state.engineState { state.$engineState.withLock { $0 = engine } }
     }
 
-    private func loadMachines() -> Effect<Action> {
-        let machinesClient = machinesClient
+    /// Reads the machines and where docker commands go, together: the target arrives first, so the opening rule can use it.
+    private func loadMachines(_ state: State) -> Effect<Action> {
+        let machinesClient = machinesClient, contextClient = contextClient, known = state.dockerTarget
         return .run { send in
-            do { await send(.machinesLoaded(.success(try await machinesClient.list()))) }
-            catch { await send(.machinesLoaded(.failure(DeskError.wrap(error)))) }
+            async let target = Self.readDockerTarget(contextClient)
+            let machines: Result<[Machine], DeskError>
+            do { machines = .success(try await machinesClient.list()) } catch { machines = .failure(DeskError.wrap(error)) }
+            let read = await target
+            if let read, read != known { await send(.dockerTargetLoaded(read)) }
+            await send(.machinesLoaded(machines))
         }
         .cancellable(id: CancelID.load, cancelInFlight: true)
+    }
+
+    /// Reads where docker commands go again (after a switch).
+    private func loadDockerTarget(_ state: State) -> Effect<Action> {
+        let contextClient = contextClient, known = state.dockerTarget
+        return .run { send in
+            if let read = await Self.readDockerTarget(contextClient), read != known { await send(.dockerTargetLoaded(read)) }
+        }
+        .cancellable(id: CancelID.target, cancelInFlight: true)
+    }
+
+    /// The current Docker context as a target; nil when it cannot be read or none is current (unknown: nothing is said).
+    static func readDockerTarget(_ contextClient: ContextClient) async -> DockerTarget? {
+        guard let contexts = try? await contextClient.dockerContexts(), let current = contexts.first(where: \.isCurrent) else { return nil }
+        return DockerTarget(contextName: current.name)
     }
 
     /// Counts the unhealthy containers and the pods that need a look on the chosen machine (a running one only; a failed call counts 0).

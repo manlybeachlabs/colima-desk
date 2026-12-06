@@ -1,0 +1,13 @@
+# Start on open (machine-ux A2, T12; shell-S42): every machine stopped, start on open on: default starts by itself. Containers shows
+# "Starting default…" in place and never the stopped state, then the list; Commands never offers Start.
+name: launch-start-default
+scenario: all-stopped
+app_args: ["--fake-delay", "1500", "--start-default", "on"]
+timeout: 20
+steps:
+  - expect_never: {id: containers-engine-off, seconds: 2}
+  - expect: containers-list
+  - expect_value: {id: shell-machine-picker, value: default}
+  - press: sidebar-commands
+  - expect_absent: commands-stopped-note
+  - expect_absent: commands-start

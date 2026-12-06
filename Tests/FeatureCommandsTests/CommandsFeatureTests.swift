@@ -126,3 +126,78 @@ private func store(selected: String?, configure: (inout DependencyValues) -> Voi
     #expect(!(command.key == "d" && Set(command.modifiers) == ["command", "option"]))
     #expect(command.modifiers.contains("command"))
 }
+
+// MARK: machine-ux A2: Get started, where docker commands go, Start in place
+
+@MainActor
+private func loadedState(_ machine: Machine, target: String?, engine: EngineState = .unknown) -> CommandsFeature.State {
+    var state = CommandsFeature.State()
+    state.$selected.withLock { $0 = machine.name }
+    state.$dockerTarget.withLock { $0 = target.map { DockerTarget(contextName: $0) } }
+    state.$engine.withLock { $0 = engine }
+    state.machine = machine
+    state.groups = CommandBuilder.groups(machine: machine, config: MachineConfig(name: machine.name))
+    state.phase = .loaded
+    return state
+}
+
+/// M13, T2: docker's current context is the machine on show: "Get started" says so ("In use") and "Use this machine for Docker" is gone.
+@MainActor
+@Test func CASE_CMD_01_getStartedInUse() {
+    let state = loadedState(running, target: "colima")
+    #expect(state.getStarted == .inUse("default"))
+    #expect(state.getStarted?.sentence == "docker and docker compose in Terminal use default.")
+    #expect(!state.visibleGroups.flatMap(\.items).contains { $0.id == "docker-context" })
+    #expect(state.groups.flatMap(\.items).contains { $0.id == "docker-context" })
+    // Unknown target: no Get started, the item stays.
+    let unknown = loadedState(running, target: nil)
+    #expect(unknown.getStarted == nil && unknown.visibleGroups == unknown.groups)
+}
+
+/// M13, T6: docker goes elsewhere: the sentence names both, and Use switches the context to the machine on show.
+@MainActor
+@Test func CASE_CMD_02_getStartedDiffersAndUse() async {
+    let other = Machine(name: "work", status: .running)
+    let state = loadedState(other, target: "colima")
+    #expect(state.getStarted == .differs(target: "default", machine: "work"))
+    #expect(state.getStarted?.sentence == "docker commands in Terminal use default, not work.")
+    #expect(loadedState(other, target: "desktop-linux").getStarted?.sentence == "docker commands in Terminal use Docker Desktop, not work.")
+    let used = LockIsolated([String]())
+    let store = TestStore(initialState: state) { CommandsFeature() } withDependencies: {
+        $0.contextClient.dockerContexts = { [DeskContext(name: "colima", endpoint: "unix:///a", isCurrent: true)] }
+        $0.contextClient.useDocker = { name in used.withValue { $0.append(name) } }
+        $0.contextClient.kubeContexts = { [] }
+    }
+    await store.send(.useForDockerTapped) { $0.switching = true }
+    await store.receive(\.dockerSwitched) {
+        $0.switching = false
+        $0.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima-work") }
+    }
+    #expect(used.value == ["colima-work"])
+    #expect(store.state.getStarted == .inUse("work"))
+}
+
+/// T12, M03: the machine on show is stopped: the banner says so with Start default, which starts it in place.
+@MainActor
+@Test func CASE_CMD_03_stoppedBannerStarts() async {
+    let off = Machine(name: "default", status: .stopped)
+    let state = loadedState(off, target: "colima", engine: .stopped(machine: "default", otherRunning: nil))
+    #expect(state.stoppedBanner == .stopped("default"))
+    #expect(state.stoppedBanner?.sentence == "default is stopped. Start it to use these commands.")
+    #expect(state.stoppedBanner?.button == "Start default")
+    let started = LockIsolated([String]())
+    let store = TestStore(initialState: state) { CommandsFeature() } withDependencies: {
+        $0.machinesClient.start = { name in started.withValue { $0.append(name) } }
+        $0.machinesClient.details = { _ in Machine(name: "default", status: .running) }
+        $0.machinesClient.config = { _ in MachineConfig() }
+    }
+    store.exhaustivity = .off
+    await store.send(.startTapped)
+    await store.receive(\.startFinished)
+    await store.receive(\.loaded)
+    #expect(started.value == ["default"])
+    // Starting: the words, no button.
+    let starting = loadedState(off, target: "colima", engine: .starting(machine: "default", progress: OperationProgress(DeskOperation(kind: .start, machine: "default", state: .running, started: .distantPast), now: .distantPast)))
+    #expect(starting.stoppedBanner == .starting("default") && starting.stoppedBanner?.button == nil)
+    #expect(loadedState(running, target: "colima", engine: .running(machine: "default")).stoppedBanner == nil)
+}

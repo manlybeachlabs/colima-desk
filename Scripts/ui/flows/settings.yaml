@@ -38,3 +38,7 @@ steps:
   - expect: settings-appearance
   - press: settings-show-general
   - expect: settings-appearance
+  # machine-ux A2 (T12, settings-S22): the start-on-open switch, and the Docker pane header
+  - expect: settings-start-default
+  - press: settings-show-docker
+  - expect: settings-docker-header

@@ -13,8 +13,8 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
     @Test func notInstalled() {
         let error = DeskError(.colimaNotInstalled, "no colima")
         #expect(EngineState.derive(machines: nil, loadError: error, selected: nil, operations: [], now: t0) == .noColima)
-        // Another failure says nothing yet.
-        #expect(EngineState.derive(machines: nil, loadError: DeskError(.unknown, "x"), selected: nil, operations: [], now: t0) == .unknown)
+        // Another failure is said (live finding: pages drew nothing while it stayed unknown).
+        #expect(EngineState.derive(machines: nil, loadError: DeskError(.unknown, "x"), selected: nil, operations: [], now: t0) == .unavailable(DeskError(.unknown, "x")))
     }
 
     @Test func noMachine() {

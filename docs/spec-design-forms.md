@@ -96,4 +96,8 @@ Feature: Windows
   Scenario: design-forms-S19 A licence row opens its text
     When the person presses Show text on a row
     Then the licence text shows under it and Hide text folds it
+
+  Scenario: design-forms-S20 A segmented choice can name each side
+    Given a segmented choice (or ChoiceRow) given one id per side
+    Then each side carries its id (Settings > Appearance: `settings-appearance-system`, `-light`, `-dark`); without ids nothing changes
 ```

@@ -30,8 +30,10 @@ public struct ContextSwitch: Equatable, Sendable {
     public var docker: String
     public var kube: String?
 
+    /// "docker commands now go to work." (never a raw context name, M23); with Kubernetes "docker and kubectl commands now go to work."
     public var sentence: String {
-        kube == nil ? "Docker now uses \(docker)" : "Docker and Kubernetes now use \(docker)"
+        let words = DockerTargetWords.words(context: docker)
+        return kube == nil ? "docker commands now go to \(words)." : "docker and kubectl commands now go to \(words)."
     }
 }
 

@@ -19,11 +19,11 @@ struct CommandChordTests {
         }
     }
 
-    /// m3-rev-2-06: the shell's own items (declared in the command list) never share a chord, and Toggle Sidebar stays on Option-Command-S.
+    /// m3-rev-2-06: the shell's own items (declared in the command list) never share a chord, and Toggle Sidebar is Control-Command-S (M51).
     @Test func CASE_ROOT_11_shellChordsAreUnique() {
         let chords = ShellCommandsChords.all
         #expect(Set(chords).count == chords.count)
-        #expect(chords.contains("command+option+s"))
+        #expect(chords.contains("command+control+s"))
     }
 }
 

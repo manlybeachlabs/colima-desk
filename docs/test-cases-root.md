@@ -20,7 +20,9 @@ Test names start with the case id (`CASE_ROOT_<nn>_`). The root composes the she
 | CASE-ROOT-33 | root | Started with no `--backend`, the release build (`cx.castle.colima-desk.app`) uses the live backend on the person's Colima; every other bundle id uses the fake world; `--backend` always wins | P0 | `LaunchDefaultBackendTests.CASE_ROOT_33_releaseBuildDefaultsToLiveEveryOtherBuildToFake` |
 | CASE-ROOT-21 | menubar-S17 | A stop that fails keeps the question open with the sentence; Quit Anyway ends the app | P0 | `CASE_ROOT_21_quitStaysWhenAStopFails` |
 | CASE-ROOT-10 | containers-list-S25 | Every keyed command has its key on its page (no two share a chord) | P1 | `CASE_ROOT_10_everyKeyedCommandHasItsKeyOnItsPage` |
-| CASE-ROOT-11 | containers-list-S25 | The shell's chords are unique; Toggle Sidebar stays on Option-Command-S | P2 | `CASE_ROOT_11_shellChordsAreUnique` |
+| CASE-ROOT-11 | containers-list-S25 | The shell's chords are unique; Toggle Sidebar is Control-Command-S (M51) | P2 | `CASE_ROOT_11_shellChordsAreUnique` |
 | CASE-ROOT-31 | root | Every menu item of Images, Volumes and Networks reaches its page; Volumes has Refresh (m3-rev-3-13, 09) | P1 | `RootFeatureTests.CASE_ROOT_31_everyResourceMenuItemDispatchesToItsPage` |
 | CASE-ROOT-40 | root | A route's selection query is read and decoded (`new?name=<n>`) (machine-ux A0) | P2 | `RootFeatureTests.CASE_ROOT_40_routeQuery` |
 | CASE-ROOT-41 | root | Containers `new` / `new?image=<ref>` opens New Container with the image (machine-ux A4) | P1 | `RootFeatureTests.CASE_ROOT_41_containersNewRoute` |
+| CASE-ROOT-43 | root | Launch flags `--start-default on` or `off`, `--appearance`, `--window-size WxH`; without the start flag a person's run follows the setting, a fake or private run is off (machine-ux A2, M55) | P0 | `RootFeatureTests.CASE_ROOT_43_launchFlags` |
+| CASE-ROOT-44 | shell-S42 | The root decides start on open once the settings are read: setting on by default, the flag wins, never while first run shows | P0 | `RootFeatureTests.CASE_ROOT_44_startOnOpenDecision` |

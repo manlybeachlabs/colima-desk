@@ -25,6 +25,7 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
         $0.activationPolicy = ActivationPolicyClient(apply: { _ in })
         $0.operationsClient.updates = { .finished }
         $0.continuousClock = TestClock()
+        $0.contextClient.dockerContexts = { [] }
         setup(&$0)
     }
     store.exhaustivity = .off
@@ -241,6 +242,53 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
         #expect(!RootCommands.isEnabled("containers-stats-pause", on: .images, containersTab: .stats))
         // Commands of the whole page stay on whatever the tab.
         #expect(RootCommands.isEnabled(ContainersCommands.refresh, on: .containers, containersTab: .logs))
+    }
+
+    // MARK: machine-ux A2: launch flags and start on open
+
+    /// M55, T12: `--start-default on|off`, `--appearance light|dark|system`, `--window-size WxH`; without the start flag a person's run
+    /// follows the saved setting (nil) and a fake or private run never starts a machine (off).
+    @Test func CASE_ROOT_43_launchFlags() {
+        let release = "cx.castle.colima-desk.app"
+        var options = LaunchOptions.parse(["--start-default", "off", "--appearance", "dark", "--window-size", "1040x680"], bundleIdentifier: release)
+        #expect(options.startDefault == false && options.appearance == .dark && options.windowSize == CGSize(width: 1040, height: 680))
+        #expect(options.startDefaultRule(privateRun: false) == false)
+        options = LaunchOptions.parse(["--start-default", "on", "--backend", "fake"], bundleIdentifier: release)
+        #expect(options.startDefaultRule(privateRun: true) == true)
+        options = LaunchOptions.parse([], bundleIdentifier: release)
+        #expect(options.startDefault == nil && options.appearance == nil && options.windowSize == nil)
+        #expect(options.startDefaultRule(privateRun: false) == nil)     // the saved setting decides
+        #expect(options.startDefaultRule(privateRun: true) == false)
+        #expect(LaunchOptions.parse(["--backend", "fake"], bundleIdentifier: release).startDefaultRule(privateRun: false) == false)
+        options = LaunchOptions.parse(["--start-default", "maybe", "--appearance", "pink", "--window-size", "10x10"], bundleIdentifier: release)
+        #expect(options.startDefault == nil && options.appearance == nil && options.windowSize == nil)
+        #expect(LaunchOptions.size("1280X800") == CGSize(width: 1280, height: 800))
+    }
+
+    /// T12: once the settings are read the root tells the shell whether to start the opening machine: the setting (on by default), the
+    /// launch flag over it, and never while first run shows.
+    @Test func CASE_ROOT_44_startOnOpenDecision() async {
+        #expect(RootFeature.State().shell.openStart == .waitingForSettings)
+        var state = RootFeature.State(firstRunMode: .skip)
+        state.appSettings = DeskSettings(firstRunDone: true)
+        #expect(state.startsDefaultOnOpen)                         // the saved default: on
+        state.appSettings?.startDefaultMachineOnOpen = false
+        #expect(!state.startsDefaultOnOpen)
+        state.startDefaultRule = true
+        #expect(state.startsDefaultOnOpen)                         // the flag wins
+        var firstRun = RootFeature.State(firstRunMode: .show, startDefaultRule: true)
+        firstRun.appSettings = DeskSettings()
+        #expect(!firstRun.startsDefaultOnOpen)                     // first run has its own steps
+        let store = makeStore(RootFeature.State(firstRunMode: .skip, startDefaultRule: false)) {
+            $0.settingsClient.load = { DeskSettings(firstRunDone: true) }
+            $0.settingsClient.launchAtLogin = { false }
+            $0.machinesClient.list = { [] }
+            $0.contextClient.dockerContexts = { [] }
+        }
+        await store.send(.settingsLoaded(DeskSettings(firstRunDone: true)))
+        await store.receive(\.shell.startOnOpenDecided, timeout: .seconds(5))
+        #expect(store.state.shell.openStart == .done)
+        await store.finish()
     }
 }
 

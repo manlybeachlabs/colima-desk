@@ -1,4 +1,5 @@
 import DeskKit
+import Foundation
 
 /// The four states of the status icon.
 public enum IconState: String, Equatable, Sendable, CaseIterable {
@@ -13,6 +14,20 @@ public enum IconState: String, Equatable, Sendable, CaseIterable {
         case .error: "Colima error"
         }
     }
+}
+
+/// One item of the Context submenu: a running machine (or "Another Docker app"), the current one checked.
+public struct ContextItem: Equatable, Identifiable, Sendable {
+    public var id: String
+    public var title: String
+    public var checked: Bool
+    /// The machine to switch to; nil for "Another Docker app" (shown, not chosen here).
+    public var machine: String?
+}
+
+/// "work · Creating… 1:12".
+public func creatingTitle(_ create: DeskOperation, now: Date) -> String {
+    "\(shortened(create.machine)) · Creating… \(ElapsedText.format(now.timeIntervalSince(create.started)))"
 }
 
 /// The word a machine row shows for its state.

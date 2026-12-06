@@ -27,6 +27,10 @@ public struct MenuBarFeature: Sendable {
         public var windowCount = 0
         /// The last state seen of each backend operation (a change reloads the machines).
         var operationStates: [UUID: DeskOperation.State] = [:]
+        /// The backend operations last seen (a create shows as "work · Creating… 1:12" and turns the icon to changing).
+        public var operations: [DeskOperation] = []
+        /// Where docker commands in Terminal go (the shell reads it; the menu's Context switch writes it too).
+        @Shared(.dockerTarget) public var dockerTarget: DockerTarget?
 
         public init(phase: Phase = .idle, machines: [Machine] = [], busy: Set<String> = [], problems: [String: String] = [:], quitQuestion: Bool = false, windowCount: Int = 0) {
             self.phase = phase; self.machines = machines; self.busy = busy; self.problems = problems; self.quitQuestion = quitQuestion; self.windowCount = windowCount
@@ -37,11 +41,32 @@ public struct MenuBarFeature: Sendable {
         public var iconState: IconState {
             if case .failed(let error) = phase, error.code != .colimaNotInstalled { return .error }
             if !problems.isEmpty || machines.contains(where: { $0.status == .error }) { return .error }
-            if !busy.isEmpty || machines.contains(where: { $0.status.isBusy }) { return .changing }
+            if !busy.isEmpty || machines.contains(where: { $0.status.isBusy }) || runningCreate != nil { return .changing }
             if machines.contains(where: { $0.status == .running }) { return .running }
             return .stopped
         }
         public var visibleMachines: ArraySlice<Machine> { machines.prefix(Self.rowLimit) }
+
+        /// The header line: "Colima running", "Colima stopped", "Colima not installed" (M40: never "stopped" when it is missing).
+        public var header: String {
+            notInstalled ? "Colima not installed" : iconState.accessibilityText
+        }
+
+        /// A create that runs now (M20): its machine may not be listed yet.
+        public var runningCreate: DeskOperation? { operations.last { $0.kind == .create && !$0.state.isFinished } }
+
+        /// docker commands go to this machine: its row carries `>_`.
+        public func isDockerTarget(_ name: String) -> Bool { dockerTarget?.uses(name) ?? false }
+
+        /// The items of the Context submenu: the running machines (docker's current one checked), and "Another Docker app" when docker
+        /// commands go elsewhere than Colima.
+        public var contextItems: [ContextItem] {
+            var items = machines.filter { $0.status == .running }.map { ContextItem(id: $0.name, title: $0.name, checked: isDockerTarget($0.name), machine: $0.name) }
+            if let target = dockerTarget, target.contextName != nil, !target.isColima {
+                items.append(ContextItem(id: "other", title: "Another Docker app", checked: true, machine: nil))
+            }
+            return items
+        }
         public var hiddenCount: Int { max(0, machines.count - Self.rowLimit) }
         public var anyRunning: Bool { machines.contains { $0.status == .running } }
         /// A machine is starting or stopping (from here, from the window or from outside): quitting would cut it half way.
@@ -75,6 +100,13 @@ public struct MenuBarFeature: Sendable {
         case pollTick
         case quitCancelled
         case windowCountChanged(Int)
+        /// Context ▸ <machine>: docker commands in Terminal go to that machine.
+        case contextPicked(String)
+        case contextSwitched(machine: String, Result<ContextSwitch, DeskError>)
+        case dockerTargetRead(DockerTarget?)
+        /// "Create Default Machine…" when there is no machine: the recommended machine, then the window shows its progress.
+        case createDefaultTapped
+        case createDefaultFinished(DeskError?)
         case delegate(Delegate)
     }
 
@@ -92,6 +124,8 @@ public struct MenuBarFeature: Sendable {
     @Dependency(\.operationsClient) var operationsClient
     @Dependency(\.activationPolicy) var activation
     @Dependency(\.continuousClock) var clock
+    @Dependency(\.contextClient) var contextClient
+    @Dependency(\.hostClient) var host
 
     /// How long "Also stop the machines" waits before it says so (the operation limit is much longer).
     public static let quitStopLimit: Duration = .seconds(60)
@@ -121,6 +155,7 @@ public struct MenuBarFeature: Sendable {
                 guard state.busy.isEmpty, !state.quitStopping else { return .none }
                 return load(&state)
             case let .operationsChanged(operations):
+                state.operations = operations
                 let states = Dictionary(operations.map { ($0.id, $0.state) }, uniquingKeysWith: { _, last in last })
                 guard states != state.operationStates else { return .none }
                 state.operationStates = states
@@ -133,6 +168,34 @@ public struct MenuBarFeature: Sendable {
                 state.machines = list
                 state.phase = .loaded
                 return .none
+            case let .contextPicked(machine):
+                guard !state.isDockerTarget(machine) else { return .none }
+                return .run { [contextClient] send in
+                    do { await send(.contextSwitched(machine: machine, .success(try await contextClient.useMachineContext(DockerContextNaming.contextName(of: machine))))) }
+                    catch { await send(.contextSwitched(machine: machine, .failure(DeskError.wrap(error)))) }
+                }
+            case let .contextSwitched(machine, .success):
+                state.problems[machine] = nil
+                state.$dockerTarget.withLock { $0 = DockerTarget(contextName: DockerContextNaming.contextName(of: machine)) }
+                return .none
+            case let .contextSwitched(machine, .failure(error)):
+                state.problems[machine] = "Couldn't make docker commands use \(machine). \(error.message)"
+                return .run { [contextClient] send in await send(.dockerTargetRead(await Self.readTarget(contextClient))) }
+            case let .dockerTargetRead(target):
+                if let target, target != state.dockerTarget { state.$dockerTarget.withLock { $0 = target } }
+                return .none
+            case .createDefaultTapped:
+                guard state.machines.isEmpty, state.runningCreate == nil else { return .none }
+                return .merge(
+                    .send(.delegate(.openWindow)),
+                    .run { [machines, host] send in
+                        do { try await createDefaultMachine(machines: machines, host: host); await send(.createDefaultFinished(nil)) }
+                        catch { await send(.createDefaultFinished(DeskError.wrap(error))) }
+                    }
+                )
+            case .createDefaultFinished:
+                // The window and the Machines page show the result (and a failure with its step); read the machines again.
+                return load(&state)
             case let .loaded(.failure(error)):
                 state.phase = .failed(error as? DeskError ?? .wrap(error))
                 return .none
@@ -256,10 +319,21 @@ public struct MenuBarFeature: Sendable {
         }
     }
 
-    /// Reads the machines; the rows already on show stay until the answer comes.
+    /// Reads the machines (and where docker commands go); the rows already on show stay until the answer comes.
     private func load(_ state: inout State, keepShown: Bool = false) -> Effect<Action> {
         if state.phase != .loaded, !keepShown { state.phase = .loading }
-        return .run { [machines] send in await send(.loaded(TaskResult { try await machines.list() })) }
-            .cancellable(id: CancelID.load, cancelInFlight: true)
+        return .run { [machines, contextClient] send in
+            async let target = Self.readTarget(contextClient)
+            let list = await TaskResult { try await machines.list() }
+            if let read = await target { await send(.dockerTargetRead(read)) }
+            await send(.loaded(list))
+        }
+        .cancellable(id: CancelID.load, cancelInFlight: true)
+    }
+
+    /// The current Docker context as a target; nil when it cannot be read.
+    static func readTarget(_ contextClient: ContextClient) async -> DockerTarget? {
+        guard let contexts = try? await contextClient.dockerContexts(), let current = contexts.first(where: \.isCurrent) else { return nil }
+        return DockerTarget(contextName: current.name)
     }
 }

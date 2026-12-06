@@ -58,7 +58,7 @@ import Testing
             machinesClient.list = { machines }
             let clients = DeskClients(machines: machinesClient, containers: ContainersClient(), exec: ExecClient(), stats: StatsClient(),
                                       archive: ArchiveClient(), images: ImagesClient(), volumes: VolumesClient(), networks: NetworksClient(), kube: KubeClient(),
-                                      context: ContextClient(), settings: SettingsClient(), system: SystemClient(), operations: OperationsClient())
+                                      context: { var c = ContextClient(); c.dockerContexts = { [] }; return c }(), settings: SettingsClient(), system: SystemClient(), operations: OperationsClient())
             return clients
         }
         let option = try #require(try CDesk.parseAsRoot(["volumes", "ls"]) as? VolumesCommand.List).target

@@ -41,6 +41,8 @@ private func makeStore(_ initial: ShellFeature.State, _ dependencies: (inout Dep
     return TestStore(initialState: initial) { ShellFeature() } withDependencies: {
         $0.defaultInMemoryStorage = shared
         $0.date = .constant(Date(timeIntervalSince1970: 1_000_000))
+        // No current Docker context by default: the target stays unknown (nil) and nothing is sent for it.
+        $0.contextClient.dockerContexts = { [] }
         dependencies(&$0)
     }
 }
@@ -49,7 +51,7 @@ private func makeStore(_ initial: ShellFeature.State, _ dependencies: (inout Dep
 @Suite(.serialized)
 struct ShellFeatureTests {
     @Test func CASE_SHELL_01_sidebarGroups() {
-        #expect(SidebarGroup.allCases.map(\.title) == ["Docker", "Kubernetes", "Linux", "General"])
+        #expect(SidebarGroup.allCases.map(\.title) == ["Docker", "Kubernetes", "Colima", "General"])
         #expect(SidebarGroup.docker.items == [.containers, .volumes, .images, .networks])
         #expect(SidebarGroup.kubernetes.items == [.pods, .services])
         #expect(SidebarGroup.linux.items == [.machines])
@@ -72,8 +74,8 @@ struct ShellFeatureTests {
     @Test func CASE_SHELL_03_toggleSidebarChordMatchesTheList() throws {
         let listed = try #require(ShellCommands.commands.first { $0.id == ShellCommands.toggleSidebar })
         let menu = ShellCommands.toggleSidebarShortcut
-        #expect(menu.modifiers == [.command, .option])
-        #expect(listed.modifiers == ["command", "option"] && listed.key == String(menu.key.character))
+        #expect(menu.modifiers == [.command, .control])
+        #expect(listed.modifiers == ["command", "control"] && listed.key == String(menu.key.character))
     }
 
     @Test func CASE_SHELL_03_shortcuts() {
@@ -212,7 +214,10 @@ struct ShellFeatureTests {
             $0.machinesClient.list = { [running] }
             $0.containersClient.list = { _ in [] }
         }
-        await store.send(.machinesLoaded(.failure(failure))) { $0.load = .failed(failure) }
+        await store.send(.machinesLoaded(.failure(failure))) {
+            $0.load = .failed(failure)
+            $0.$engineState.withLock { $0 = .unavailable(failure) }
+        }
         #expect(store.state.pickerTitle == "Machines unavailable")
         await store.send(.retryTapped) { $0.load = .loading }
         await store.receive(\.machinesLoaded) {
@@ -433,5 +438,176 @@ struct ShellFeatureTests {
         await store.send(.settingsApplied(defaultMachine: nil, refreshSeconds: 0)) { $0.refreshSeconds = 0 }      // off: the timer ends
         await clock.advance(by: .seconds(30))
         #expect(reads.value == 1)
+    }
+
+    // MARK: machine-ux A2: where docker commands go, the opening rule, start on open
+
+    /// T2, M10: docker uses `default`, the picker shows `work`: the toolbar says they differ; Use work switches the Docker context to
+    /// `colima-work`, the target follows and the toast says it in plain words.
+    @Test func CASE_SHELL_41_dockerTargetDiffersAndUse() async {
+        let clock = TestClock()
+        let work = Machine(name: "work", status: .running)
+        let current = LockIsolated("colima")
+        let used = LockIsolated([String]())
+        let store = makeStore(state([running, work], selected: "work")) {
+            $0.continuousClock = clock
+            $0.contextClient.dockerContexts = { [DeskContext(name: "colima", endpoint: "unix:///a", isCurrent: current.value == "colima"),
+                                                 DeskContext(name: "colima-work", endpoint: "unix:///b", isCurrent: current.value == "colima-work")] }
+            $0.contextClient.useDocker = { name in used.withValue { $0.append(name) }; current.setValue(name) }
+            $0.contextClient.kubeContexts = { [] }
+            $0.containersClient.list = { _ in [] }
+        }
+        #expect(!store.state.pickerTargetDiffers)      // unknown: nothing said
+        await store.send(.dockerTargetLoaded(DockerTarget(contextName: "colima"))) {
+            $0.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
+        }
+        #expect(store.state.pickerTargetDiffers && !store.state.pickerTargetSame)
+        #expect(store.state.dockerTarget?.words == "default")
+        await store.send(.useForDockerTapped("work")) { $0.dockerSwitching = true }
+        await store.receive(\.dockerSwitched) {
+            $0.dockerSwitching = false
+            $0.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima-work") }
+            $0.toast = "docker commands now go to work."
+        }
+        #expect(used.value == ["colima-work"])
+        #expect(store.state.pickerTargetSame && !store.state.pickerTargetDiffers)
+        await store.send(.useForDockerTapped("work"))       // already the target: nothing
+        await clock.advance(by: ShellFeature.toastDuration)
+        await store.receive(\.toastExpired) { $0.toast = nil }
+    }
+
+    /// M24, shell-S05: with nothing chosen before and no saved choice, the app opens on the machine docker uses (a running `work`), not
+    /// on a stopped `default`; the target is read before the machines so the first read can use it.
+    @Test func CASE_SHELL_42_opensOnDockersMachine() async {
+        let off = Machine(name: "default", status: .stopped), work = Machine(name: "work", status: .running)
+        #expect(ShellFeature.State.pick([off, work], keeping: nil, dockerMachine: "work") == "work")
+        #expect(ShellFeature.State.pick([off, work], keeping: nil, defaultMachine: "default", dockerMachine: "work") == "default")
+        #expect(ShellFeature.State.pick([off, work], keeping: nil, dockerMachine: "gone") == "default")
+        let store = makeStore(state([], selected: nil, load: .loading)) {
+            $0.machinesClient.list = { [off, work] }
+            $0.contextClient.dockerContexts = { [DeskContext(name: "colima-work", endpoint: "unix:///b", isCurrent: true)] }
+            $0.containersClient.list = { _ in [] }
+        }
+        // Both answers come from one effect, back to back: the shared values are checked at the end.
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await store.send(.onAppear)
+        await store.receive(\.dockerTargetLoaded)
+        await store.receive(\.machinesLoaded)
+        await store.receive(\.badgesLoaded)
+        #expect(store.state.dockerTarget == DockerTarget(contextName: "colima-work"))
+        #expect(store.state.selectedMachine == "work")
+        #expect(store.state.engineState == .running(machine: "work"))
+    }
+
+    /// T12, M02: start on open on; the opening machine `default` is stopped: the first read starts it and the engine says starting in the
+    /// same step (never a stopped frame, also before the settings are read).
+    @Test func CASE_SHELL_43_startOnOpen() async {
+        let off = Machine(name: "default", status: .stopped), on = Machine(name: "default", status: .running)
+        let started = LockIsolated([String]())
+        let clock = TestClock()
+        var initial = state([], selected: nil, load: .loading)
+        initial.openStart = .waitingForSettings
+        let store = makeStore(initial) {
+            $0.continuousClock = clock
+            $0.machinesClient.list = { [on] }
+            // The start takes a while (the test clock): the starting state is seen before it returns.
+            $0.machinesClient.start = { name in started.withValue { $0.append(name) }; try await clock.sleep(for: .seconds(30)) }
+            $0.containersClient.list = { _ in [] }
+        }
+        // The machines come before the settings: stopped is not shown yet.
+        await store.send(.machinesLoaded(.success([off]))) {
+            $0.machines = [off]
+            $0.load = .loaded
+            $0.$selectedMachine.withLock { $0 = "default" }
+        }
+        #expect(store.state.engineState == .unknown)
+        await store.receive(\.badgesLoaded)
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        await store.send(.startOnOpenDecided(true)) {
+            $0.openStart = .done
+            $0.openStartMachine = "default"
+            $0.openStartAt = now
+            $0.$engineState.withLock {
+                $0 = .starting(machine: "default", progress: OperationProgress(DeskOperation(kind: .start, machine: "default", state: .running, started: now), now: now))
+            }
+        }
+        // The start returns, the machines are read: running (the reload follows at once, so the shared value is checked at the end).
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await clock.advance(by: .seconds(30))
+        await store.receive(\.openStartFinished) { $0.openStartMachine = nil }
+        await store.receive(\.machinesLoaded) { $0.machines = [on] }
+        await store.receive(\.badgesLoaded)
+        #expect(store.state.engineState == .running(machine: "default"))
+        #expect(started.value == ["default"])
+    }
+
+    /// T12: the settings come first (the usual order): the machines read that finds `default` stopped starts it in that same step.
+    @Test func CASE_SHELL_44_startOnOpenSettingsFirst() async {
+        let off = Machine(name: "default", status: .stopped)
+        let started = LockIsolated([String]())
+        let clock = TestClock()
+        var initial = state([], selected: nil, load: .loading)
+        initial.openStart = .waitingForSettings
+        let store = makeStore(initial) {
+            $0.continuousClock = clock
+            $0.machinesClient.list = { [Machine(name: "default", status: .running)] }
+            $0.machinesClient.start = { name in started.withValue { $0.append(name) }; try await clock.sleep(for: .seconds(30)) }
+            $0.containersClient.list = { _ in [] }
+        }
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await store.send(.startOnOpenDecided(true)) { $0.openStart = .armed }
+        #expect(store.state.engineState == .unknown)
+        await store.send(.machinesLoaded(.success([off]))) {
+            $0.openStart = .done
+            $0.openStartMachine = "default"
+        }
+        #expect(store.state.engineState.isBusy && store.state.engineState.machine == "default")
+        await clock.advance(by: .seconds(30))
+        await store.receive(\.openStartFinished)
+        #expect(started.value == ["default"])
+    }
+
+    /// T12: start on open off (the setting, `--start-default off`, or first run showing): nothing starts, the engine says stopped.
+    @Test func CASE_SHELL_45_startOnOpenOff() async {
+        let off = Machine(name: "default", status: .stopped)
+        var initial = state([], selected: nil, load: .loading)
+        initial.openStart = .waitingForSettings
+        let store = makeStore(initial) {
+            $0.machinesClient.start = { _ in Issue.record("start on open is off: nothing may start") }
+            $0.containersClient.list = { _ in [] }
+        }
+        await store.send(.startOnOpenDecided(false)) { $0.openStart = .done }
+        await store.send(.machinesLoaded(.success([off]))) {
+            $0.machines = [off]
+            $0.load = .loaded
+            $0.$selectedMachine.withLock { $0 = "default" }
+            $0.$engineState.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+        }
+        await store.receive(\.badgesLoaded)
+        // A running machine is never started again.
+        let store2 = makeStore({ var s = state([], selected: nil, load: .loading); s.openStart = .armed; return s }()) {
+            $0.machinesClient.start = { _ in Issue.record("already running: nothing may start") }
+            $0.containersClient.list = { _ in [] }
+        }
+        store2.exhaustivity = .off(showSkippedAssertions: false)
+        await store2.send(.machinesLoaded(.success([running]))) { $0.openStart = .done }
+        #expect(store2.state.engineState == .running(machine: "default"))
+    }
+
+    /// Live finding (scenario error): a failed machines read never leaves the engine unknown, so pages have something to show;
+    /// Colima missing is its own state.
+    @Test func CASE_SHELL_46_failedReadLeavesUnknown() async {
+        let failure = DeskError(.commandFailed, "colima list failed")
+        let store = makeStore(state([], selected: nil, load: .loading)) { $0.containersClient.list = { _ in [] } }
+        #expect(store.state.engineState == .unknown)
+        await store.send(.machinesLoaded(.failure(failure))) {
+            $0.load = .failed(failure)
+            $0.$engineState.withLock { $0 = .unavailable(failure) }
+        }
+        await store.send(.machinesLoaded(.failure(.colimaNotInstalled))) {
+            $0.load = .failed(.colimaNotInstalled)
+            $0.$engineState.withLock { $0 = .noColima }
+        }
+        #expect(EngineState.derive(machines: nil, loadError: failure, selected: "default", operations: [], now: .distantPast) == .unavailable(failure))
     }
 }

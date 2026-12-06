@@ -15,11 +15,13 @@ public enum EngineState: Equatable, Hashable, Sendable {
     case creating(machine: String, progress: OperationProgress)
     case startFailed(machine: String, progress: OperationProgress)
     case running(machine: String)
+    /// The machines could not be read (Colima answered with an error): pages show the error, never nothing.
+    case unavailable(DeskError)
 
     /// The machine the state is about.
     public var machine: String? {
         switch self {
-        case .unknown, .noColima, .noMachine: nil
+        case .unknown, .noColima, .noMachine, .unavailable: nil
         case let .stopped(machine, _), let .starting(machine, _), let .creating(machine, _), let .startFailed(machine, _), let .running(machine): machine
         }
     }
@@ -53,7 +55,7 @@ public enum EngineState: Equatable, Hashable, Sendable {
     ///   - operations: the backend operations (running and recently finished).
     ///   - now: for the progress's time so far.
     public static func derive(machines: [Machine]?, loadError: DeskError? = nil, selected: String?, operations: [DeskOperation], now: Date) -> EngineState {
-        if loadError?.code == .colimaNotInstalled { return .noColima }
+        if let loadError { return loadError.code == .colimaNotInstalled ? .noColima : .unavailable(loadError) }
         guard let machines else { return .unknown }
         let active = operations.filter { !$0.state.isFinished }
         // A create of the picked machine, or of any machine while none is listed (the first machine, before Colima lists it).

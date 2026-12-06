@@ -9,7 +9,8 @@ public enum SidebarGroup: String, CaseIterable, Equatable, Sendable {
         switch self {
         case .docker: "Docker"
         case .kubernetes: "Kubernetes"
-        case .linux: "Linux"
+        // "Colima", not OrbStack's "Linux": the machines are where Docker runs (D-038, T1).
+        case .linux: "Colima"
         case .general: "General"
         }
     }

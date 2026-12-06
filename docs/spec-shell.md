@@ -1,6 +1,6 @@
 # Spec: the main window (SHL-T1)
 
-The window around every page: the sidebar with its groups, the hide-sidebar toggle, the machine picker in the title row, the keyboard shortcuts to every page, the window minimum and the toast. Feature `FeatureShell` (`ShellFeature`, `ShellView`). Ids `shell-S01` to `shell-S22`, and `shell-S40`.
+The window around every page: the sidebar with its groups, the hide-sidebar toggle, the machine picker in the title row, the keyboard shortcuts to every page, the window minimum and the toast. Feature `FeatureShell` (`ShellFeature`, `ShellView`). Ids `shell-S01` to `shell-S22`, and `shell-S40` to `shell-S45`.
 
 ```gherkin
 Feature: Sidebar
@@ -9,7 +9,7 @@ Feature: Sidebar
     When the window opens
     Then the sidebar shows Docker with Containers, Volumes, Images and Networks
     And Kubernetes with Pods and Services
-    And Linux with Machines
+    And Colima with Machines (the heading names where Docker runs, D-038)
     And General with Activity Monitor and Commands
     And Settings at the foot
     And every item has a line icon in the accent
@@ -26,7 +26,7 @@ Feature: Sidebar
 
   Scenario: shell-S04 The hide-sidebar toggle folds and brings back the sidebar
     Given the sidebar is open
-    When the person presses the sidebar toggle in the toolbar next to the traffic lights (or View > Hide Sidebar, ⌘⌥S)
+    When the person presses the sidebar toggle in the toolbar next to the traffic lights (or View > Hide Sidebar, ⌃⌘S, as in macOS and the reference app)
     Then the sidebar folds and the page takes the whole window
     When the person presses the same toggle again
     Then the sidebar is back
@@ -34,11 +34,14 @@ Feature: Sidebar
 
 Feature: Machine picker
 
-  Scenario: shell-S05 The picker chooses the default machine first
+  Scenario: shell-S05 The picker opens on the machine docker uses, else default (machine-ux M24)
     Given the machines default (running) and work (stopped)
-    And no machine was chosen before
+    And no machine was chosen before, Settings keeps "The one docker uses (recommended)" and docker commands go to default
     When the window opens
     Then the picker shows default with a green dot
+    And when docker commands go to a running work and default is stopped, the picker opens on work, not on the stopped default
+    And when docker commands go to no Colima machine, the picker takes default, else the rule of shell-S06
+    And the Docker context is read with the machines, before them, so the first read can use it
 
   Scenario: shell-S06 Without a default machine the picker takes the first running one
     Given the machines alpha (stopped) and beta (running)
@@ -131,12 +134,66 @@ Feature: Moving between pages and keeping up to date
   Scenario: shell-S40 The shell keeps the engine state of the picked machine
     Given the shared engine state every page reads
     Then it is unknown until the first machines read answers (pages show nothing, never "No machine running")
+    And while start on open waits for the settings, a stopped machine stays unknown (never a stopped frame before the start)
+    And a failed read is never unknown: "unavailable" with the error (Colima missing: not installed), so every page shows something
     And it follows the read, the picked machine and the operations: no machine, Colima not installed, stopped (naming another machine
       that runs), starting or creating with the current step and time, start failed with Colima's message, running
+
+Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
+
+  Scenario: shell-S41 The toolbar says which machine docker commands use
+    Given docker commands in Terminal go to default (the Docker context `colima`)
+    When the picker shows default
+    Then a `>_` tag sits beside the picker (help "docker commands in Terminal use default.")
+    When the person picks work
+    Then beside the picker an amber "docker uses default" shows with a [Use work] button: the two never look the same
+    When the person presses Use work
+    Then the Docker context becomes `colima-work` (and the Kubernetes context when it exists), the amber line goes, the `>_` tag shows
+    And a toast says "docker commands now go to work."
+    And when docker commands go to another Docker app, the amber line says "docker uses Docker Desktop" (or "another Docker app (not Colima)")
+      and the picker's list shows a row "Docker Desktop (not Colima)" with [Use <machine>]
+    And while the target is unknown nothing is said
+    And the open picker is headed "Show containers of"; docker's machine carries ">_ docker"; a running machine docker does not use offers
+      "Use for docker"; "New Machine…" and "Manage Machines…" close the list
+    And while a create runs the picker says "work · Creating… 1:12", the time ticking, with an orange dot (when another machine is on
+      show its name stays first: "default · work · Creating… 1:12")
+    And the picker's dot follows the engine state of the picked machine (orange at once when a stop starts, grey when stopped)
+
+  Scenario: shell-S42 Start the default machine when the app opens (T12, D-038)
+    Given Settings "Start the default machine when Colima Desk opens" is on (the default)
+    And the machine the app opens on (shell-S05) is stopped, and first run is not showing
+    When the machines are first read
+    Then that machine starts, and in the same step the engine state says "Starting default…" (no stopped frame)
+    And a running machine, a machine already starting, or the setting off starts nothing
+    And the launch flag `--start-default on|off` wins over the setting; without it a fake backend or a private run (tests, smoke flows)
+      never starts a machine, and a person's run follows the setting
+
+  Scenario: shell-S43 Launch flags for the review tools (M55)
+    Given the app is started with `--appearance light|dark|system` and `--window-size WIDTHxHEIGHT`
+    Then this run uses that appearance over the saved one (nothing is saved) and the main window has that size (title bar included)
+
+  Scenario: shell-S44 Commands says where docker commands go (M13)
+    Given the Commands page shows default
+    When docker commands go to default
+    Then "Get started" says "docker and docker compose in Terminal use default." with a green "In use" chip
+    And under it the first commands, as the reference app lists them: docker help, docker compose, docker run -it -p 80:80 docker/getting-started
+    And the Docker group has no "Use this machine for Docker" item
+    When docker commands go to work
+    Then it says "docker commands in Terminal use work, not default." with [Use default for docker], which switches
+
+  Scenario: shell-S45 Commands starts a stopped machine in place
+    Given the machine on show is stopped
+    Then a banner says "default is stopped. Start it to use these commands." with [Start default], which starts it on the page
+    And while it starts the banner says "Starting default…" with no button; a failed start says "default didn't start." with Try Again
+    And with no machine the page shows the engine-off state with Create Default Machine and Customize…
 ```
 
 ## Window rules
 
 - Smallest window 1040 x 680 (the content minimum is 1040 x 628: the title row takes the rest).
 - The page column scrolls on its own; the sidebar scrolls when the window is short.
-- Ids: sidebar rows `sidebar-<item>` (`containers`, `volumes`, `images`, `networks`, `pods`, `services`, `machines`, `monitor`, `commands`, `settings`); `shell-hide-sidebar`, `shell-show-sidebar`, `shell-machine-picker`, `shell-machine-<name>`, `shell-manage-machines`, `shell-new-machine`, `shell-retry`, `shell-machine-list` (the open picker); the shell root `page-shell`. The toast is the CastleDesign `.toast` (no id).
+- Ids: sidebar rows `sidebar-<item>` (`containers`, `volumes`, `images`, `networks`, `pods`, `services`, `machines`, `monitor`, `commands`, `settings`); `shell-hide-sidebar`, `shell-show-sidebar`, `shell-machine-picker`, `shell-machine-<name>`, `shell-manage-machines`, `shell-new-machine`, `shell-retry`, `shell-machine-list` (the open picker);
+  where docker commands go: `shell-machine-picker-docker` (value: the target's words; the `>_` tag or the amber text), `shell-docker-differs`,
+  `shell-docker-use`, `shell-machine-<name>-use`, `shell-docker-other`, `shell-docker-other-use`, `shell-picker-new-machine`;
+  Commands: `commands-get-started`, `commands-docker-target`, `commands-docker-in-use`, `commands-docker-use`, `commands-stopped-note`,
+  `commands-start`; the shell root `page-shell`. The toast is the CastleDesign `.toast` (no id).
