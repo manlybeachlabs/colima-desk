@@ -1,6 +1,7 @@
 # Launch on a machine with no Colima machine at all (live: `colima list` prints nothing): every page shows its empty state, never an error.
 name: launch-empty
 scenario: empty
+app_args: ["--start-default", "off"]      # these flows expect the engine as the scenario left it (shell-S42)
 steps:
   - expect: containers-engine-off
   - press: sidebar-machines

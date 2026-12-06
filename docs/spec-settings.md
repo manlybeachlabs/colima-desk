@@ -49,10 +49,10 @@ Feature: Settings window
     Then the path is saved and shown instead of the detected one
     And Use Detected Path clears it and finds Colima again
 
-  Scenario: settings-S10 The default machine is chosen
+  Scenario: settings-S10 The machine shown when the app opens is chosen
     Given there are machines default and work
-    When the person chooses "work" as the default machine
-    Then it is saved, and "First running one" clears it
+    When the person chooses "work" under "Machine shown when the app opens"
+    Then it is saved, and "The one docker uses (recommended)" clears it (the opening rule of shell-S05: docker's machine, else default)
     And the next time the app opens, the machine picker starts on "work" while it exists
 
   Scenario: settings-S11 The refresh interval is changed
@@ -60,15 +60,16 @@ Feature: Settings window
     Then it is saved; a value outside 1 to 60 seconds snaps into range
     And the app reads the machines again that often
 
-  Scenario: settings-S12 The Docker pane lists the contexts
+  Scenario: settings-S12 The Docker pane lists where docker commands can go
     When the person opens the Docker pane
-    Then every Docker context is listed with its endpoint and the current one is marked
-    And the machine a Colima context belongs to is named
+    Then it says "docker commands in Terminal go to one place at a time."
+    And every Docker context is a row titled by its machine's name (`colima` → "default", `colima-work` → "work"), its socket under it,
+      the current one marked "In use"; Docker's own `default` context reads "Another Docker app (not Colima)" (never a raw context name)
 
   Scenario: settings-S13 The Docker context is switched to a machine
     Given the current context is not the one of "work"
     When the person presses Use for that context
-    Then it becomes the current context and a toast says so
+    Then it becomes the current context and a toast says "docker commands now go to work."
 
   Scenario: settings-S14 A Docker switch that fails says why
     Given the switch fails
@@ -88,6 +89,16 @@ Feature: Settings window
     Given a machine was made or the Docker context was switched elsewhere
     When the person opens Settings again
     Then the Default machine list and the Docker contexts show the change, and the values on show stay while they load
+
+  Scenario: settings-S22 Start the default machine when Colima Desk opens (T12, machine-ux A2)
+    Given the General pane
+    Then the switch "Start the default machine when Colima Desk opens" is on by default, with the help "Like Docker Desktop and OrbStack
+      start their engine. Turn off to start it yourself."
+    When the person turns it off
+    Then it is saved and the next opening starts nothing (shell-S42)
+
+  Scenario: settings-S23 Docker words
+    Then the opening choice reads "The one docker uses (recommended)" and the Docker pane names machines (settings-S12)
 
 Feature: First run
 

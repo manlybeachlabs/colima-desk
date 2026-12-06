@@ -1,0 +1,17 @@
+# The menu bar's header, docker's machine and the Context submenu (machine-ux A2, M27, M40; menubar-S21, S22), on the drawn copy of the menu.
+name: menubar-context
+scenario: two-running
+live: false
+live_note: "the real tools run one VM at a time"
+app_args: ["--menu-bar-panel", "--fake-delay", "0", "--start-default", "off"]
+steps:
+  - expect: page-menu-bar
+  - expect_value: {id: menubar-header, value: Colima running}
+  - expect: menubar-context
+  - expect: menubar-context-default
+  - expect: menubar-context-work
+  - expect: menubar-docker-default
+  - expect_absent: menubar-docker-work
+  - press: menubar-context-work
+  - expect: menubar-docker-work
+  - expect_absent: menubar-docker-default

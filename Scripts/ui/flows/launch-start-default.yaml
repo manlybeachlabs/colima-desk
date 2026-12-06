@@ -1,0 +1,10 @@
+# Start on open (machine-ux A2, T12; shell-S42): every machine stopped, start on open on: default starts by itself; the Commands page never
+# offers Start (the stopped banner never shows) and says "Starting default…" until it runs.
+name: launch-start-default
+scenario: all-stopped
+app_args: ["--fake-delay", "1500", "--start-default", "on"]
+steps:
+  - press: sidebar-commands
+  - expect_never: {id: commands-start, seconds: 2}
+  - expect_absent: commands-stopped-note
+  - expect_value: {id: shell-machine-picker, value: default}
