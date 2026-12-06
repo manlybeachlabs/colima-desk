@@ -7,6 +7,7 @@ steps:
   - press: sidebar-machines
   - expect: page-machines
   - expect: machines-empty
+  - expect_value: {id: machines-empty-caption, contains: "about 300 MB to download, 1 to 5 minutes"}   # T10, EV2-01: the time before the press
   - press: machines-new
   - expect: machines-sheet
   - set: {id: machines-sheet-name-field, value: default}

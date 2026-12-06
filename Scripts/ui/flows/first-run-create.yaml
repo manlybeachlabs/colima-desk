@@ -10,6 +10,7 @@ steps:
   - expect: page-first-run
   - expect_value: {id: first-run-lead, contains: "Unlike Docker Desktop and OrbStack"}
   - expect: first-run-create-caption
+  - expect_value: {id: first-run-create-caption, contains: "about 300 MB to download, 1 to 5 minutes"}   # T10, EV2-01: the time before the press
   - expect: first-run-customize
   - press: first-run-create-default
   - expect: first-run-progress
