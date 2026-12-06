@@ -1,5 +1,6 @@
 import CastleDesign
 import ComposableArchitecture
+import DeskFiles
 import DeskKit
 import SwiftUI
 
@@ -43,7 +44,7 @@ public struct ContainersView: View {
         .background(p.page)
         // OrbStack's one toolbar row: title and "default ▾ · 14 running", Sort & Filter and Refresh over the list, New, the tabs, Open in New Window.
         .pageToolbar("Containers", subtitle: toolbarSubtitle, resource: "containers", tabs: detailTabs, newItemWindow: store.detail != nil,
-                     listButtons: { if showsToolbar { filterMenu }; refreshButton }, new: { newButton })
+                     listButtons: { if showsToolbar { filterMenu }; refreshButton }, new: { newButton }, actions: { filesMenu })
         .background { shortcuts }
         .focusable()
         .focusEffectDisabled()
@@ -98,7 +99,6 @@ public struct ContainersView: View {
                             .focused($searchFocused)
                             .accessibilityIdentifier("containers-search")
                     }
-                    filterMenu
                 }
                 .padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.s - 1).padding(.bottom, CastleSpace.s)
             }
@@ -122,6 +122,13 @@ public struct ContainersView: View {
         guard tabs.count > 1 else { return nil }
         return ToolbarTabs(tabs.map { .init($0.title, id: "containers-tab-\($0.rawValue)") }, selection: tabs.firstIndex(of: detail.tab) ?? 0,
                            id: "containers-tabs") { store.send(.detail(.tabSelected(tabs[$0]))) }
+    }
+
+    /// The Files tab's ⋯ menu (Copy Path, Download, Open in Terminal) at the toolbar's trailing end while that tab shows.
+    @ViewBuilder private var filesMenu: some View {
+        if showsToolbar, store.detail?.tab == .files, let files = store.scope(state: \.detail?.files, action: \.detail.files) {
+            FilesMoreMenu(store: files)
+        }
     }
 
     private var newButton: some View {

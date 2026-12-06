@@ -2,7 +2,8 @@ import ComposableArchitecture
 import DeskKit
 import Foundation
 
-/// The Files tab of a container: browse the filesystem, preview small text files, download to Downloads, copy a path.
+/// The Files tab of a container: browse the filesystem as an outline (folders open in place, each read when first opened), preview small text
+/// files, download to Downloads, copy a path, open a folder in the Terminal tab (the host page does that: `delegate(.openInTerminal)`).
 @Reducer
 public struct FilesFeature: Sendable {
     @ObservableState
@@ -33,6 +34,9 @@ public struct FilesFeature: Sendable {
         public var sortColumn: FilesMath.Column = .name
         public var sortAscending = true
         public var selection: String?
+        /// Folders open in place (OrbStack's disclosure triangles), by path, and what each one holds once read.
+        public var expanded: Set<String> = []
+        public var children: [String: Listing] = [:]
         public var preview: Preview = .none
         public var toast: String?
 
@@ -48,7 +52,43 @@ public struct FilesFeature: Sendable {
             if case .loaded(let entries) = listing { return FilesMath.sorted(entries, by: sortColumn, ascending: sortAscending) }
             return []
         }
-        public var selectedEntry: FileEntry? { selection.flatMap { path in entries.first { $0.path == path } } }
+        public var selectedEntry: FileEntry? { selection.flatMap { path in loadedEntries.first { $0.path == path } } }
+
+        /// Every entry read so far: the folder's own and those of the folders open in it.
+        public var loadedEntries: [FileEntry] {
+            var all = entries
+            for listing in children.values { if case .loaded(let more) = listing { all += more } }
+            return all
+        }
+
+        /// One line of the outline: an entry, how deep it sits, and the state of its folder when it is one.
+        public struct Row: Equatable, Identifiable, Sendable {
+            public enum Folder: Equatable, Sendable { case closed, loading, open, failed(String), empty }
+            public var entry: FileEntry
+            public var depth: Int
+            public var folder: Folder?
+            public var id: String { entry.path }
+        }
+
+        /// The outline as shown: each open folder's entries under it, sorted like the top (folders first).
+        public var rows: [Row] {
+            var result: [Row] = []
+            func add(_ entries: [FileEntry], depth: Int) {
+                for entry in entries {
+                    guard entry.kind == .directory else { result.append(Row(entry: entry, depth: depth, folder: nil)); continue }
+                    guard expanded.contains(entry.path) else { result.append(Row(entry: entry, depth: depth, folder: .closed)); continue }
+                    switch children[entry.path] ?? .idle {
+                    case .idle, .loading: result.append(Row(entry: entry, depth: depth, folder: .loading))
+                    case .failed(let message, _): result.append(Row(entry: entry, depth: depth, folder: .failed(message)))
+                    case .loaded(let inner):
+                        result.append(Row(entry: entry, depth: depth, folder: inner.isEmpty ? .empty : .open))
+                        add(FilesMath.sorted(inner, by: sortColumn, ascending: sortAscending), depth: depth + 1)
+                    }
+                }
+            }
+            add(entries, depth: 0)
+            return result
+        }
         public var crumbs: [FilesMath.Crumb] { FilesMath.crumbs(path, root: root) }
         public var canGoUp: Bool { path != "/" && path != root }
     }
@@ -71,9 +111,21 @@ public struct FilesFeature: Sendable {
         case downloadFailed(String)
         case copyPath
         case dismissToast
+        /// The disclosure triangle of a folder (or a double click on it): open it in place, reading it the first time; or close it.
+        case toggle(String)
+        case childrenListed(folder: String, [FileEntry])
+        case childrenFailed(folder: String, DeskError)
+        /// Open in Terminal (the row's menu, the toolbar's ⋯): the folder of the selection, or the folder shown.
+        case openInTerminal
+        case delegate(Delegate)
+
+        public enum Delegate: Equatable, Sendable {
+            /// Show the Terminal tab in this folder (the host page owns the tab).
+            case openInTerminal(String)
+        }
     }
 
-    enum CancelID { case list, preview, toast }
+    enum CancelID { case list, preview, toast, children }
 
     @Dependency(\.archiveClient) var archiveClient
     @Dependency(\.hostClient) var hostClient
@@ -91,7 +143,7 @@ public struct FilesFeature: Sendable {
 
             case .onDisappear:
                 if state.listing == .loading { state.listing = .idle }
-                return .merge(.cancel(id: CancelID.list), .cancel(id: CancelID.preview), .cancel(id: CancelID.toast))
+                return .merge(.cancel(id: CancelID.list), .cancel(id: CancelID.preview), .cancel(id: CancelID.toast), .cancel(id: CancelID.children))
 
             case .navigate(let path):
                 // Never above the root (a volume's files are under /volume; the helper's own system is not the volume).
@@ -99,14 +151,56 @@ public struct FilesFeature: Sendable {
                 state.path = FilesMath.isInside(wanted, root: state.root) ? wanted : state.root
                 state.selection = nil
                 state.preview = .none
-                return load(&state)
+                state.expanded = []
+                state.children = [:]
+                return .merge(.cancel(id: CancelID.children), load(&state))
 
             case .up:
                 guard state.canGoUp else { return .none }
                 return .send(.navigate(FilesMath.parent(of: state.path)))
 
             case .refresh:
-                return load(&state)
+                // Every folder read again: the top now, the open ones when they show again.
+                state.children = [:]
+                state.expanded = []
+                return .merge(.cancel(id: CancelID.children), load(&state))
+
+            case .toggle(let folder):
+                if state.expanded.contains(folder) {
+                    state.expanded.remove(folder)
+                    // A selection inside the closed folder goes (it is no longer on screen).
+                    if let selection = state.selection, selection.hasPrefix(folder + "/") { state.selection = nil; state.preview = .none }
+                    return .none
+                }
+                guard FilesMath.isInside(folder, root: state.root) else { return .none }
+                state.expanded.insert(folder)
+                if case .loaded = state.children[folder] { return .none }
+                state.children[folder] = .loading
+                let (machine, id) = (state.machine, state.containerID)
+                return .run { send in
+                    do { await send(.childrenListed(folder: folder, try await archiveClient.listing(machine, id, folder).entries)) }
+                    catch is CancellationError {}
+                    catch { await send(.childrenFailed(folder: folder, DeskError.wrap(error))) }
+                }
+                .cancellable(id: CancelID.children)
+
+            case .childrenListed(let folder, let entries):
+                guard state.expanded.contains(folder) else { return .none }
+                state.children[folder] = .loaded(entries)
+                return .none
+
+            case .childrenFailed(let folder, let error):
+                guard state.expanded.contains(folder) else { return .none }
+                state.children[folder] = .failed(message: error.message, recovery: error.recovery)
+                return .none
+
+            case .openInTerminal:
+                let folder: String
+                if let entry = state.selectedEntry { folder = entry.kind == .directory ? entry.path : FilesMath.parent(of: entry.path) } else { folder = state.path }
+                return .send(.delegate(.openInTerminal(folder)))
+
+            case .delegate:
+                return .none
 
             case .listed(let path, let entries, let truncated):
                 guard path == state.path else { return .none }
@@ -145,9 +239,9 @@ public struct FilesFeature: Sendable {
                 }
 
             case .open(let path):
-                guard let entry = state.entries.first(where: { $0.path == path }) else { return .none }
+                guard let entry = state.loadedEntries.first(where: { $0.path == path }) else { return .none }
                 switch entry.kind {
-                case .directory: return .send(.navigate(entry.path))
+                case .directory: return .send(.toggle(entry.path))
                 case .symlink:
                     if let target = FilesMath.resolve(link: entry) { return .send(.navigate(target)) }
                     return .send(.select(path))

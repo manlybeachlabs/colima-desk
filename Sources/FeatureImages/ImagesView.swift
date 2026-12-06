@@ -99,6 +99,9 @@ public struct ImagesView: View {
                 .accessibilityLabel("Run…")
                 .accessibilityIdentifier("images-run")
         }
+        if store.detailTab == .files, let files = store.scope(state: \.files, action: \.files) {
+            FilesMoreMenu(store: files, idPrefix: "images-files")
+        }
     }
 
     private var detailTabs: ToolbarTabs {

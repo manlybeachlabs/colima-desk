@@ -85,6 +85,13 @@ public struct VolumesView: View {
             .accessibilityIdentifier("volumes-new")
     }
 
+    /// The Files tab's ⋯ menu (Copy Path, Download) at the toolbar's trailing end while that tab shows.
+    @ViewBuilder private var filesMenu: some View {
+        if store.detailTab == .files, let files = store.scope(state: \.files, action: \.files) {
+            FilesMoreMenu(store: files, idPrefix: "volumes-files", terminal: false)
+        }
+    }
+
     private var detailTabs: ToolbarTabs {
         let tabs = VolumesFeature.DetailTab.allCases
         return ToolbarTabs(tabs.map { .init($0.title, id: "volumes-tab-\($0.id)") }, selection: tabs.firstIndex(of: store.detailTab) ?? 0, id: "volumes-tabs") {
@@ -142,7 +149,7 @@ public struct VolumesView: View {
         let inUse = store.visible.filter { !$0.usedBy.isEmpty }
         let unused = store.visible.filter { $0.usedBy.isEmpty }
         return ListDetailPage("Volumes", subtitle: store.subtitle, resource: "volumes", hasDetail: store.selected != nil, tabs: detailTabs,
-                              controls: { toolbar }, new: { newButton }, onClearSelection: { store.send(.closeDetailTapped) },
+                              controls: { toolbar }, new: { newButton }, actions: { filesMenu }, onClearSelection: { store.send(.closeDetailTapped) },
                               toolbar: { searchRow }, list: {
             if store.visible.isEmpty {
                 EmptyListView(title: "No volume matches", sentence: "Nothing is named “\(store.query)”.", button: "Clear Search") { store.send(.clearQueryTapped) }
@@ -200,7 +207,7 @@ public struct VolumesView: View {
         Group {
             if store.detailTab == .files {
                 if let child = store.scope(state: \.files, action: \.files) {
-                    FilesView(store: child, idPrefix: "volumes-files")
+                    FilesView(store: child, idPrefix: "volumes-files", terminal: false)
                 } else {
                     Text(ProgressWord.loading("files")).font(.castle(.body)).foregroundStyle(p.text2).padding(CastleSpace.pageMargin)
                         .accessibilityIdentifier("volumes-files-opening")

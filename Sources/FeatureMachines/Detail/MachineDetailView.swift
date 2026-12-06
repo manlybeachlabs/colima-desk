@@ -27,7 +27,7 @@ struct MachineDetailView: View {
                         Text(machine.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                             .accessibilityIdentifier("machines-detail-name")
                         Spacer(minLength: CastleSpace.s)
-                        StatusView(facts.shape, word: facts.word).accessibilityIdentifier("machines-detail-state")
+                        StatusView(facts.shape, word: facts.word, size: .row).accessibilityIdentifier("machines-detail-state")
                     }
                     actions(machine: machine, running: running, busy: busy)
                     MachineInfoView(state: store.state)

@@ -254,7 +254,7 @@ private struct ToolbarIconBody<Label: View>: View {
         let shape = Capsule()
         let face = label
             .font(.system(size: 15, weight: .regular))
-            .foregroundStyle(prominent ? p.accentInk : p.text)
+            .foregroundStyle(prominent ? p.accent : p.text)
             .frame(width: menu ? M.menuSlot - 6 : M.button, height: M.button)
             .contentShape(shape)
             .opacity(enabled ? (pressed ? 0.6 : 1) : 0.35)
