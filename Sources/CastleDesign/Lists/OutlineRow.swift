@@ -67,9 +67,22 @@ public enum OutlineHue: Int, CaseIterable, Sendable {
 
     /// FNV-1a over the name's bytes (Swift's `Hasher` changes per launch).
     public static func of(_ name: String) -> OutlineHue {
+        allCases[Int(fnv(name) % UInt64(allCases.count))]
+    }
+
+    /// The colours of Compose project stacks: seven hues far apart (the reference app draws each project in its own colour, so two
+    /// projects side by side rarely share one; ten hues with purple next to indigo made blog, metrics and shop look alike).
+    public static let projectHues: [OutlineHue] = [.blue, .purple, .pink, .orange, .green, .yellow, .teal]
+
+    /// A project's colour from its name, stable across launches.
+    public static func project(_ name: String) -> OutlineHue {
+        projectHues[Int(fnv(name) % UInt64(projectHues.count))]
+    }
+
+    private static func fnv(_ name: String) -> UInt64 {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in name.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
-        return allCases[Int(hash % UInt64(allCases.count))]
+        return hash
     }
 }
 
@@ -176,6 +189,7 @@ public struct OutlineRow: View {
             disclosureGutter
             // Outside the button, so the row element's x is the icon's x (the smoke measures the 13 pt indent on it).
             Color.clear.frame(width: OutlineRowMetrics.iconLeading(level: level) - OutlineRowMetrics.disclosureCentre - OutlineRowMetrics.disclosureWidth / 2)
+            ZStack(alignment: .leading) {
             Button(action: onSelect) {
                 HStack(spacing: 0) {
                     iconView
@@ -200,6 +214,14 @@ public struct OutlineRow: View {
             .accessibilityAddTraits(selected ? [.isSelected] : [])
             .accessibilityIdentifier(id)
             .modifier(OptionalContextMenu(menu: menu))
+                // The icon's own element (the row button merges its children): its frame can be measured (`<id>-icon`).
+                Color.clear.frame(width: icon.size, height: icon.size)
+                    .allowsHitTesting(false)
+                    .accessibilityElement()
+                    .accessibilityLabel(iconLabel)
+                    .accessibilityAddTraits(.isImage)
+                    .accessibilityIdentifier("\(id)-icon")
+            }
             if busy {
                 Group {
                     // ProgressView does not draw in an offscreen render.
@@ -226,6 +248,13 @@ public struct OutlineRow: View {
         .modifier(OptionalContextMenu(menu: menu))
     }
 
+    private var iconLabel: String {
+        switch icon {
+        case .projectStack: "Compose project icon"
+        case .symbol: "Container icon"
+        }
+    }
+
     @ViewBuilder private var disclosureGutter: some View {
         let leading = OutlineRowMetrics.disclosureCentre - OutlineRowMetrics.disclosureWidth / 2
         Color.clear.frame(width: leading)
@@ -250,7 +279,8 @@ public struct OutlineRow: View {
         ZStack(alignment: .bottomTrailing) {
             switch icon {
             case .projectStack(let hue):
-                Image(systemName: "square.stack.3d.up.fill").font(.system(size: 19, weight: .regular)).foregroundStyle(hue.color)
+                Image(systemName: "square.stack.3d.up.fill").font(.system(size: 19, weight: .regular))
+                    .symbolRenderingMode(.hierarchical).foregroundStyle(hue.color)
                     .frame(width: OutlineRowMetrics.projectIcon, height: OutlineRowMetrics.projectIcon)
             case .symbol(let symbol, let hue):
                 RoundedRectangle(cornerRadius: 7, style: .continuous)

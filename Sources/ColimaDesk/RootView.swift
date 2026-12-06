@@ -1,5 +1,6 @@
 import AppKit
 import CastleDesign
+import DeskBackend
 import ComposableArchitecture
 import DeskKit
 import DeskTerminal
@@ -158,6 +159,8 @@ struct ColimaDeskApp: App {
     } withDependencies: {
         ColimaDeskApp.clients.install(into: &$0)
         $0.liveViewer = ColimaDeskApp.made.liveViewer
+        // Small UI memory (Containers folds) lives in the app's settings suite: a private run's own suite, never the standard domain.
+        $0.defaultAppStorage = Backend.settingsDefaults(fake: ColimaDeskApp.options.backend == .fake)
     }
 
     var body: some Scene {

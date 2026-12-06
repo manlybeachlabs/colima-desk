@@ -51,6 +51,18 @@ public struct ContainersFeature: Sendable {
         public var loadingVisible = false
         /// When Docker first stopped answering while the engine still read as running (the grace before the error screen).
         public var unreachableSince: Date?
+        /// Colima says the machine runs and Docker has not answered yet (right after a start): the page keeps the starting state, never a
+        /// blank page, until the first list (T12). nil once the list came, the machine stopped or another machine was picked.
+        public var dockerStarting: DockerStarting?
+        public struct DockerStarting: Equatable, Sendable {
+            public var since: Date
+            /// The start's time so far when Colima said running (nil: the page did not see the start; no time shown).
+            public var elapsedBefore: TimeInterval?
+            public init(since: Date, elapsedBefore: TimeInterval?) {
+                self.since = since
+                self.elapsedBefore = elapsedBefore
+            }
+        }
         /// The line under Create Default Machine (from the Mac's memory).
         public var defaultMachineCaption: String?
 
@@ -141,6 +153,8 @@ public struct ContainersFeature: Sendable {
         /// With no machine chosen the page asks Colima why: nil when the machine list answered, else the reason.
         case machinesChecked(DeskError?)
         case machineStatusChecked(MachineStatus?)
+        /// The shell's engine state changed (from the view): a start that reached running keeps the starting state until Docker answers.
+        case engineChanged(from: EngineState)
     }
 
     @Dependency(\.containersClient) var containersClient
@@ -150,10 +164,15 @@ public struct ContainersFeature: Sendable {
     @Dependency(\.navigator) var navigator
     @Dependency(\.contextClient) var contextClient
     @Dependency(\.date) var date
+    /// Where the folds are kept: the app's settings suite (set by the app root; a private run's suite), never the standard domain.
+    @Dependency(\.defaultAppStorage) var foldStore
 
     public init() {}
 
-    private enum CancelID: Hashable { case load, toast, events, eventsReload, machinesCheck, loadingDelay, unreachableRetry }
+    private enum CancelID: Hashable { case load, toast, events, eventsReload, machinesCheck, loadingDelay, unreachableRetry, dockerStartingRetry }
+
+    /// While Docker comes up after a start, the list is asked this often.
+    static let dockerStartingRetry = Duration.seconds(1)
 
     /// Quiet time after the last event before the list reloads.
     static let eventsCoalesce = Duration.milliseconds(400)
@@ -211,6 +230,22 @@ public struct ContainersFeature: Sendable {
             case .machineStatusChecked(let status):
                 state.machineStatusSeen = state.machineStopped ? status : nil
                 state.machineStopping = status == .stopping && state.machineStopped
+                if status == .running || status == .starting, state.machineStopped, state.engine.isRunning, state.engine.machine == state.machine {
+                    // Colima says running, Docker says not running: Docker is still coming up (the page did not see the start). Keep asking.
+                    if state.dockerStarting == nil { state.dockerStarting = State.DockerStarting(since: date.now, elapsedBefore: nil) }
+                    return retryWhileDockerStarts(state)
+                }
+                if status == .stopped || status == .error || status == .stopping { state.dockerStarting = nil }
+                return .none
+
+            case .engineChanged(let old):
+                guard let machine = state.machine else { state.dockerStarting = nil; return .none }
+                if old.isBusy, old.machine == machine, state.engine == .running(machine: machine), !(state.hasLoaded && state.error == nil) {
+                    // Colima says running; Docker answers a few seconds later. The starting state stays, and the list is asked now and every second.
+                    state.dockerStarting = State.DockerStarting(since: date.now, elapsedBefore: old.progress?.elapsed)
+                    return load(&state)
+                }
+                if !state.engine.isRunning, state.engine != .unknown { state.dockerStarting = nil }
                 return .none
 
             case .eventsReloadDue:
@@ -219,6 +254,7 @@ public struct ContainersFeature: Sendable {
 
             case .machineChanged:
                 state.loadingVisible = false
+                state.dockerStarting = nil
                 state.machineStatusSeen = nil
                 state.collapsed = loadFolds(state.machine)
                 state.removedName = nil
@@ -240,6 +276,7 @@ public struct ContainersFeature: Sendable {
                 state.error = nil
                 state.machineStopping = false
                 state.machineStatusSeen = nil
+                state.dockerStarting = nil
                 state.containers = containers
                 if let pending = state.pendingNew, let made = state.container(pending.id) {
                     // New Container's result: the row selected, the toast, and Create & Start opens Logs.
@@ -257,6 +294,7 @@ public struct ContainersFeature: Sendable {
                 // shown (or the engine-off state), ask Colima now, and try again shortly; never the error screen in this window (M01).
                 state.isLoading = false
                 guard let machine = state.machine else { return .none }
+                if state.dockerStarting != nil { return retryWhileDockerStarts(state) }
                 let ask: Effect<Action> = .run { [machinesClient] send in
                     let status = try? await machinesClient.list().first { $0.name == machine }?.status
                     await send(.unreachableStatusChecked(status))
@@ -288,7 +326,11 @@ public struct ContainersFeature: Sendable {
                 state.containers = []
                 state.selection = nil
                 state.detail = nil
-                guard error.code == .machineNotRunning, let machine = state.machine else { state.machineStopping = false; return .none }
+                guard error.code == .machineNotRunning, let machine = state.machine else {
+                    state.machineStopping = false
+                    // Docker still coming up after a start: a failure other than "not running" is asked again too (no error screen).
+                    return state.dockerStarting != nil && error.code == .dockerUnreachable ? retryWhileDockerStarts(state) : .none
+                }
                 // Not running is "stopped" only once it is: a machine on its way down says "Stopping…".
                 return .run { [machinesClient] send in
                     let status = try? await machinesClient.list().first { $0.name == machine }?.status
@@ -631,6 +673,16 @@ public struct ContainersFeature: Sendable {
         .cancellable(id: CancelID.loadingDelay, cancelInFlight: true))
     }
 
+    /// Asks the list again in a second while Docker comes up after a start.
+    private func retryWhileDockerStarts(_ state: State) -> Effect<Action> {
+        guard state.dockerStarting != nil else { return .none }
+        return .run { [clock] send in
+            try await clock.sleep(for: Self.dockerStartingRetry)
+            await send(.refresh)
+        }
+        .cancellable(id: CancelID.dockerStartingRetry, cancelInFlight: true)
+    }
+
     private func select(_ selection: ContainersSelection?, _ state: inout State) -> Effect<Action> {
         guard selection != state.selection || state.detail == nil else { return .none }
         state.selection = selection
@@ -722,13 +774,13 @@ public struct ContainersFeature: Sendable {
     /// The folded projects of a machine, kept across launches (one key per machine).
     private func loadFolds(_ machine: String?) -> Set<String> {
         guard let machine else { return [] }
-        @Shared(.appStorage(Self.foldKey(machine))) var stored = ""
+        @Shared(.appStorage(Self.foldKey(machine), store: foldStore)) var stored = ""
         return Set(stored.split(separator: "\n").map(String.init))
     }
 
     private func saveFolds(_ state: State) {
         guard let machine = state.machine else { return }
-        @Shared(.appStorage(Self.foldKey(machine))) var stored = ""
+        @Shared(.appStorage(Self.foldKey(machine), store: foldStore)) var stored = ""
         $stored.withLock { $0 = state.collapsed.sorted().joined(separator: "\n") }
     }
 

@@ -50,6 +50,7 @@ public struct ContainersView: View {
         .sheet(item: $store.scope(state: \.newContainer, action: \.newContainer)) { NewContainerSheet(store: $0) }
         .bind($store.isSearchFocused.sending(\.searchFocusChanged), to: $searchFocused)
         .onChange(of: store.machine) { store.send(.machineChanged) }
+        .onChange(of: store.engine) { old, _ in store.send(.engineChanged(from: old)) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-containers")
         .onAppear { store.send(.onAppear); store.send(.eventsStarted) }
@@ -120,15 +121,14 @@ public struct ContainersView: View {
     }
 
     @ViewBuilder private var listBody: some View {
-        if let kind = store.state.engineOffKind {
-            // The one engine-off state of every page, centred, with Start (or Create) in place; the starting state keeps the layout.
-            EngineOffView(kind: kind, noun: "containers", idPrefix: "containers", caption: store.defaultMachineCaption,
-                          onStart: { store.send(.engineOff(kind.isFailed ? .tryAgainTapped : .startTapped)) },
-                          onCreateDefault: { store.send(.engineOff(.createDefaultTapped)) },
-                          onCustomize: { store.send(.engineOff(.customizeTapped)) },
-                          onOpenMachines: { store.send(.engineOff(.openMachinesTapped)) },
-                          onShowOther: { if case let .stopped(_, other?) = kind { store.send(.engineOff(.showOtherTapped(other))) } },
-                          onCheckAgain: { store.send(.engineOff(.checkAgainTapped)) })
+        if let kind = store.state.engineOffKind, case .starting = kind, store.engine.isRunning, let starting = store.dockerStarting, let base = starting.elapsedBefore, !isStatic {
+            // Docker coming up after a start: the starting state keeps counting the start's time until the list comes.
+            TimelineView(.periodic(from: starting.since, by: 1)) { context in
+                engineOff(.starting(machine: store.machine ?? "", step: ContainersListModel.dockerStartingStep,
+                                    elapsed: ElapsedText.format(base + context.date.timeIntervalSince(starting.since))))
+            }
+        } else if let kind = store.state.engineOffKind {
+            engineOff(kind)
         } else if store.machine == nil, let error = store.machinesError {
             ErrorScreen(title: "Could not read the machines", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: " "),
                         id: "containers-machines-error") { store.send(.refresh) }
@@ -168,6 +168,17 @@ public struct ContainersView: View {
         } else {
             rows
         }
+    }
+
+    /// The one engine-off state of every page, centred, with Start (or Create) in place; the starting state keeps the layout.
+    private func engineOff(_ kind: EngineOffKind) -> some View {
+        EngineOffView(kind: kind, noun: "containers", idPrefix: "containers", caption: store.defaultMachineCaption,
+                      onStart: { store.send(.engineOff(kind.isFailed ? .tryAgainTapped : .startTapped)) },
+                      onCreateDefault: { store.send(.engineOff(.createDefaultTapped)) },
+                      onCustomize: { store.send(.engineOff(.customizeTapped)) },
+                      onOpenMachines: { store.send(.engineOff(.openMachinesTapped)) },
+                      onShowOther: { if case let .stopped(_, other?) = kind { store.send(.engineOff(.showOtherTapped(other))) } },
+                      onCheckAgain: { store.send(.engineOff(.checkAgainTapped)) })
     }
 
     private var rows: some View {
@@ -244,6 +255,10 @@ extension ContainersFeature.State {
         default: break
         }
         if machine == nil, machinesError?.code == .colimaNotInstalled { return .noColima }
+        // Colima says running, Docker has not answered since the start: still starting, never a blank page (T12).
+        if let machine, let starting = dockerStarting, engine == .running(machine: machine), !(hasLoaded && error == nil) {
+            return .starting(machine: machine, step: ContainersListModel.dockerStartingStep, elapsed: starting.elapsedBefore.map(ElapsedText.format))
+        }
         // The page's own "not running" read speaks only once the shell has said something (it is the faster witness of a stop under a
         // running engine). While the shell says `.unknown` (before its first read, or while start on open is deciding) it shows nothing:
         // start on open may be about to start this machine (T12, no stopped frame).

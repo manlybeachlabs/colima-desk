@@ -115,6 +115,9 @@ public enum ContainersListModel {
     }
 
     /// "16 running" (the page subtitle).
+    /// The step line while Docker comes up after a start (the starting state of T12).
+    public static let dockerStartingStep = MachineStep.docker.runningTitle
+
     public static func subtitle(_ containers: [Container]) -> String {
         "\(containers.filter { $0.state.isRunning }.count) running"
     }

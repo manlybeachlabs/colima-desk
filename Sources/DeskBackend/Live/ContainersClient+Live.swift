@@ -1,3 +1,4 @@
+import DeskEngine
 import DeskKit
 import Foundation
 
@@ -53,5 +54,18 @@ extension ContainersClient {
             return try await deskErrors { try await port.exposedPorts(image) }
         }
         return client
+    }
+}
+
+extension Backend {
+    /// The defaults store of the app's own small UI memory (the Containers page's folded projects): the app's settings suite, so a private run
+    /// (a fake backend, a test, a smoke run) keeps it in its private suite (`DESK_SETTINGS_SUITE`) and never in the app's standard domain.
+    /// A fake backend without a private suite keeps it in a throwaway file under the temporary folder (the fake world is in memory too).
+    public static func settingsDefaults(environment: [String: String] = ProcessInfo.processInfo.environment, fake: Bool) -> UserDefaults {
+        if fake, (environment[PrivateRun.suiteVariable] ?? "").isEmpty {
+            let path = NSTemporaryDirectory() + "colima-desk-fake-\(ProcessInfo.processInfo.processIdentifier)"
+            return UserDefaults(suiteName: path) ?? .standard
+        }
+        return UserDefaults(suiteName: PrivateRun.settingsSuite(environment)) ?? .standard
     }
 }

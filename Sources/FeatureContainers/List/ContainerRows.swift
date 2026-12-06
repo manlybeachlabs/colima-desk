@@ -19,7 +19,7 @@ struct RowTile: View {
         Group {
             switch icon {
             case .projectStack(let hue):
-                Image(systemName: "square.stack.3d.up.fill").font(.system(size: 19)).foregroundStyle(hue.color)
+                Image(systemName: "square.stack.3d.up.fill").font(.system(size: 19)).symbolRenderingMode(.hierarchical).foregroundStyle(hue.color)
             case .symbol(let symbol, let hue):
                 RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hue.color)
                     .overlay { Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white) }
@@ -34,7 +34,7 @@ extension ContainersListModel {
     /// The icon of a container row: the image's glyph on a tile in the image's colour.
     static func icon(_ container: Container) -> OutlineIcon { .symbol(imageSymbol(container.image), imageHue(container.image)) }
     /// The icon of a project row: a stack in the project's colour.
-    static func icon(_ project: ComposeProject) -> OutlineIcon { .projectStack(OutlineHue.of(project.name)) }
+    static func icon(_ project: ComposeProject) -> OutlineIcon { .projectStack(OutlineHue.project(project.name)) }
 }
 
 /// One container row.
