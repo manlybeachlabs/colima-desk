@@ -1,0 +1,43 @@
+# Parity C8, C12, C13 (machine-ux round 2): Sort & Filter, Edit > Select All Containers with one question for every row and Delete
+# Immediately, and the Logs tab's Wrap Log Lines and text size from the View menu.
+name: containers-sort-select
+scenario: busy-20
+live_isolated: "it deletes containers"
+steps:
+  - press: sidebar-containers
+  - expect: containers-list
+  # Sort & Filter: Show Stopped keeps only stopped rows; Sort By Status; back to All and Name.
+  - menu: {id: containers-filter, item: "Stopped"}
+  - expect_value: {id: containers-filter, contains: "Show Stopped"}
+  - expect: containers-row-temp-alpine
+  - expect_absent: containers-row-blog-wordpress-1
+  - menu: {id: containers-filter, item: "Status"}
+  - expect_value: {id: containers-filter, contains: "sort by Status"}
+  - menu: {id: containers-filter, item: "All"}
+  - expect_value: {id: containers-filter, contains: "Show All, sort by Status"}
+  - menu: {id: containers-filter, item: "Name"}
+  - expect_value: {id: containers-filter, contains: "Show All, sort by Name"}
+  - expect: containers-row-blog-wordpress-1
+  # Logs: Wrap Log Lines off and on (the tab's switch and View menu), text one step bigger and back.
+  - press: containers-row-blog-wordpress-1
+  - press: containers-tab-logs
+  - expect: logs-list
+  - expect_value: {id: logs-wrap, value: "On"}
+  - menu: "View>Wrap Log Lines"
+  - expect_value: {id: logs-wrap, value: "Off"}
+  - press: logs-wrap
+  - expect_value: {id: logs-wrap, value: "On"}
+  - menu: "View>Bigger Log Text"
+  - menu: "View>Actual Log Text Size"
+  # Select All: every row selected, the detail says how many; Delete asks once for all of them; Cancel keeps them.
+  - menu: "Edit>Select All Containers"
+  - expect_value: {id: containers-detail-multi, contains: "3 projects and 20 containers selected"}
+  - menu: "Edit>Delete Container…"
+  - expect: containers-delete-confirm
+  - press: containers-delete-confirm-cancel
+  - expect: containers-row-blog-wordpress-1
+  # Delete Immediately: every selected row goes with no question; the page says it is empty.
+  - menu: "Edit>Delete Container Immediately"
+  - expect_never: {id: containers-delete-confirm, seconds: 1.5}
+  - expect_absent: containers-list
+  - expect_absent: containers-group-blog

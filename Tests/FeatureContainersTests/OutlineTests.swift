@@ -14,13 +14,19 @@ extension ContainersListTests {
         @Test
         func CASE_CTRLIST_47_outlineMetrics() {
             #expect(OutlineRowMetrics.iconLeading(level: 1) - OutlineRowMetrics.iconLeading(level: 0) == 13)
-            #expect(OutlineRowMetrics.inset + OutlineRowMetrics.iconLeading(level: 0) == 44)
-            #expect(OutlineRowMetrics.inset + OutlineRowMetrics.disclosureCentre == 22)
+            // The reference's numbers from the list's left edge (refs/orbstack/ax/containers-1280x800.txt): stack at 29, member at 42,
+            // disclosure 11 to 26, names at 65 and 78, Link / Stop / Trash centres 276 / 300 / 324.
+            #expect(OutlineRowMetrics.inset + OutlineRowMetrics.iconLeading(level: 0) == 29)
+            #expect(OutlineRowMetrics.inset + OutlineRowMetrics.iconLeading(level: 1) == 42)
+            #expect(OutlineRowMetrics.inset + OutlineRowMetrics.disclosureCentre - OutlineRowMetrics.disclosureWidth / 2 == 11)
+            #expect(OutlineRowMetrics.inset + OutlineRowMetrics.iconLeading(level: 0) + OutlineRowMetrics.projectIcon + OutlineRowMetrics.iconGap == 65)
             #expect(OutlineRowMetrics.pitch == 48)
             let cell = ContainersView.listWidth - 2 * OutlineRowMetrics.inset
             #expect(OutlineRowMetrics.slotCentre(0, cellWidth: cell) - OutlineRowMetrics.slotCentre(1, cellWidth: cell) == 24)
             let lastEnd = OutlineRowMetrics.inset + OutlineRowMetrics.slotCentre(0, cellWidth: cell) + OutlineRowMetrics.slot / 2
-            #expect(ContainersView.listWidth - lastEnd == 20)
+            #expect(ContainersView.listWidth - lastEnd == 16)
+            #expect(OutlineRowMetrics.inset + OutlineRowMetrics.slotCentre(0, cellWidth: cell) == 324)
+            #expect(OutlineRowMetrics.inset + OutlineRowMetrics.slotCentre(2, cellWidth: cell) == 276)
             #expect(OutlineRowMetrics.titleSize == 15 && OutlineRowMetrics.subtitleSize == 13)
         }
 

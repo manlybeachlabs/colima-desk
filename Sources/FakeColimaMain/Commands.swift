@@ -201,6 +201,9 @@ func cmdStart(_ f: Flags, restarting: Bool) {
     }
     // Colima 0.10.3 `--save-config` (default true) persists the flags, `--activate` included, into the profile's colima.yaml.
     if f.bool("save-config") ?? true { writeColimaYAML(m, autoActivate: f.bool("activate") ?? true) }
+    // FAKE_COLIMA_DOCKER_DELAY=<seconds>: the machine lists as Running this long before Docker answers (the real Colima's window between
+    // the VM up and dockerd ready; T12's starting state must cover it).
+    if let delay = Paths.env["FAKE_COLIMA_DOCKER_DELAY"].flatMap(Double.init), delay > 0 { usleep(useconds_t(delay * 1_000_000)) }
     startDaemon(m)
     writeContext(p, activate: f.bool("activate") ?? true)
     if m.kubernetes { writeKubeconfig(current: (f.bool("activate") ?? true) ? p : nil) }

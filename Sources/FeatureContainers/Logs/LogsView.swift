@@ -10,6 +10,7 @@ public struct LogsView: View {
     @Environment(\.isStaticRender) private var isStatic
     @FocusState private var searchFocused: Bool
     @State private var atBottom = true
+    @State private var listWidth: CGFloat = 0
 
     public init(store: StoreOf<LogsFeature>) { self.store = store }
 
@@ -149,7 +150,10 @@ public struct LogsView: View {
                     ScrollView(store.wrapsLines ? .vertical : [.vertical, .horizontal]) {
                         LazyVStack(alignment: .leading, spacing: 0) { ForEach(store.shownLines) { row($0) } }
                             .padding(.vertical, CastleSpace.xs)
+                            // Wrap off: the lines start at the left edge however short they are (a sideways scroll view centres narrow content).
+                            .frame(minWidth: store.wrapsLines ? nil : listWidth, alignment: .leading)
                     }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
                     .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height >= $0.contentSize.height - 24 } action: { _, now in atBottom = now }
                     .onScrollPhaseChange { _, phase in
                         if phase == .interacting, store.isFollowing, !atBottom { store.send(.userScrolledUp) }

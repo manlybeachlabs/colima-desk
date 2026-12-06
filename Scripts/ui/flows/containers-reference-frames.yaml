@@ -1,0 +1,22 @@
+# T3 (machine-ux round 2): the Compose rows on the reference's numbers, measured from the list's left edge in the accessibility tree
+# (refs/orbstack/ax/containers-1280x800.txt): disclosure at 11, project stack at 29, member icon at 42 (13 in), Link / Stop / Trash centres
+# 276 / 300 / 324 (slots 24 wide: x 264 / 288 / 312). Every icon has its own element (`<row>-icon`), 28 pt square. Both window sizes.
+name: containers-reference-frames
+scenario: compose-3
+steps:
+  - press: sidebar-containers
+  - expect: containers-list
+  - expect: containers-group-blog-icon
+  - expect_frame: {id: containers-group-blog-toggle, of: containers-list, dx: 11}
+  - expect_frame: {id: containers-group-blog-icon, of: containers-list, dx: 29}
+  - expect_frame: {id: containers-group-blog-icon, w: 28, h: 28}
+  - expect_frame: {id: containers-row-blog-wordpress-1-icon, of: containers-list, dx: 42}
+  - expect_frame: {id: containers-row-blog-wordpress-1-icon, of: containers-group-blog-icon, dx: 13}
+  - expect_frame: {id: containers-row-blog-wordpress-1-open, of: containers-list, dx: 264}
+  - expect_frame: {id: containers-row-blog-wordpress-1-stop, of: containers-list, dx: 288}
+  - expect_frame: {id: containers-row-blog-wordpress-1-delete, of: containers-list, dx: 312}
+  - expect_frame: {id: containers-group-blog-delete, of: containers-list, dx: 312}
+  - resize: {w: 1040, h: 680}
+  - expect_frame: {id: containers-group-blog-icon, of: containers-list, dx: 29}
+  - expect_frame: {id: containers-row-blog-wordpress-1-icon, of: containers-list, dx: 42}
+  - expect_frame: {id: containers-row-blog-wordpress-1-delete, of: containers-list, dx: 312}
