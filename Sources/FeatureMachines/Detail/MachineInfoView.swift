@@ -18,7 +18,7 @@ public enum MachineInfoRows {
             Row("state", "State", machine.status.rawValue.capitalized),
             Row("runtime", "Runtime", MachineWords.runtime(machine.runtime)),
             Row("arch", "Architecture", machine.arch),
-            Row("vm", "VM type", MachineWords.vmType(machine.vmType)),
+            Row("engine", "Engine", EngineWords.name(machine.vmType)),
             Row("cpus", "CPUs", "\(machine.cpus)"),
             Row("memory", "Memory", PlainSize.memory(machine.memoryBytes)),
             Row("disk", "Disk", PlainSize.wholeDisk(Int(machine.diskBytes >> 30))),

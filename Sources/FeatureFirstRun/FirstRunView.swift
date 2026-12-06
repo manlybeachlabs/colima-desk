@@ -81,7 +81,7 @@ public struct FirstRunView: View {
                         Button("Customize…") { store.send(.customizeTapped) }.buttonStyle(.castle(.secondary, size: .small)).fixedSize()
                             .disabled(!isOpen).accessibilityIdentifier("first-run-customize")
                         Button(store.createError == nil ? "Create Default Machine" : "Try Again") { store.send(.createDefaultMachine) }
-                            .buttonStyle(.castle(isOpen ? .primary : .secondary, size: .small)).fixedSize().disabled(!isOpen)
+                            .buttonStyle(.castle(isOpen ? .primary : .secondary, size: .small)).fixedSize().disabled(!isOpen || store.engine.blocked)
                             .accessibilityIdentifier("first-run-create-default")
                     }
                 }
@@ -94,8 +94,12 @@ public struct FirstRunView: View {
                         Text("Couldn't create default: \(error.message).").font(.castle(.caption)).foregroundStyle(p.redInk)
                             .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("first-run-create-failed")
                     } else {
-                        Text(DefaultMachine.caption(hostMemoryBytes: store.hostMemoryBytes)).font(.castle(.caption)).foregroundStyle(p.text2)
-                            .accessibilityIdentifier("first-run-create-caption")
+                        VStack(alignment: .leading, spacing: CastleSpace.xs) {
+                            Text(store.engine.caption(hostMemoryBytes: store.hostMemoryBytes)).font(.castle(.caption)).foregroundStyle(p.text2)
+                                .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("first-run-create-caption")
+                            FirstRunEngineLine(store: store.scope(state: \.engine, action: \.engine))
+                        }
+                        .task { if store.engine.capability == nil { store.send(.engine(.load(refresh: false))) } }
                     }
                 }
                 .padding(CastleSpace.groupPadding).padding(.top, -CastleSpace.s)

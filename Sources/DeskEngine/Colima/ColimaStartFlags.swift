@@ -16,7 +16,9 @@ public enum ColimaStartFlags {
                     "--arch", config.arch.rawValue,
                     "--kubernetes=\(config.kubernetes)"]
         if config.kubernetes, let version = config.kubernetesVersion, !version.isEmpty { args += ["--kubernetes-version", version] }
-        args += ["--vz-rosetta=\(config.vzRosetta)", "--mount-type", config.mountType.rawValue,
+        // `--vz-rosetta` belongs to Apple Virtualization only: a krunkit or qemu machine never gets it (D-039).
+        if config.vmType == .vz { args.append("--vz-rosetta=\(config.vzRosetta)") }
+        args += ["--mount-type", config.mountType.rawValue,
                  "--network-address=\(config.networkAddress)", "--ssh-agent=\(config.sshAgent)",
                  "--port-forwarder", config.portForwarder.rawValue]
         if let current, config.mounts.isEmpty, !current.mounts.isEmpty { args += ["--mount", "none"] }

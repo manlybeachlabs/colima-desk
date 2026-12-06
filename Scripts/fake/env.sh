@@ -27,6 +27,11 @@ mkdir -p "$_fake_dir/settings" "$_fake_dir/colima" "$_fake_dir/docker" "$_fake_d
 # no-colima: no colima on PATH and COLIMA_PATH names a missing file, so the app and cdesk find Colima not installed.
 if [[ "$_fake_scenario" == "no-colima" ]]; then rm -f "$_fake_dir/bin/colima"; else ln -sf "$_fake_bin_src/fake-colima" "$_fake_dir/bin/colima"; fi
 ln -sf "$_fake_bin_src/fake-kubectl" "$_fake_dir/bin/kubectl"
+# The engine tools of D-039 (fake-colima answers as each): `limactl info`, `krunkit --version`, `brew install krunkit`.
+# FAKE_KRUNKIT=missing (on the app) makes krunkit answer as not installed until the fake brew installs it; FAKE_LIMA_KRUNKIT=0 drops Lima's
+# krunkit driver; FAKE_HOST_ARCH=x86_64 and FAKE_HOST_MACOS=13 stand in for the Mac (private runs only); FAKE_BREW_FAIL=1 fails the install.
+for _t in limactl krunkit brew; do ln -sf "$_fake_bin_src/fake-colima" "$_fake_dir/bin/$_t"; done
+rm -f "$_fake_dir/bin/.krunkit-installed"
 ln -sf "$_fake_bin_src/fake-dockerd" "$_fake_dir/bin/fake-dockerd"
 _fake_exports="export COLIMA_HOME='$_fake_dir/colima'
 export DOCKER_CONFIG='$_fake_dir/docker'
@@ -44,4 +49,4 @@ export DESK_FAKE_HUB=\"\${DESK_FAKE_HUB:-canned}\"
 export FAKE_COLIMA_SPEED=\"\${FAKE_COLIMA_SPEED:-fast}\"
 export PATH='$_fake_dir/bin':\"\$PATH\""
 if (return 0 2>/dev/null); then eval "$_fake_exports"; else echo "$_fake_exports"; fi
-unset _fake_src _fake_root _fake_id _fake_scenario _fake_dir _fake_bin_src _p _fake_exports
+unset _fake_src _fake_root _fake_id _fake_scenario _fake_dir _fake_bin_src _p _t _fake_exports

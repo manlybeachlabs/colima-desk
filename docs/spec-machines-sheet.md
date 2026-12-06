@@ -10,8 +10,9 @@ Feature: New and Edit Machine sheet
     When I open New Machine
     Then the name is empty and Create is dimmed
     And the sheet shows the name, CPUs, memory and disk first, then "Use this machine for docker commands in Terminal", how long it takes, and a folded "Advanced"
-    And the runtime is Docker, the VM type is "Apple Virtualization (vz)", CPUs are 2, memory is 2 GB and disk is 100 GB
-    And Kubernetes is off and Rosetta is off
+    And the runtime is Docker, CPUs are 2, memory is 2 GB and disk is 100 GB
+    And the Engine group shows the engine this Mac offers: "Lightweight (Krunkit) · recommended" on an eligible Mac, else "Compatibility (Apple Virtualization)" (spec-engine.md, engine-S06)
+    And Kubernetes is off; Rosetta shows only under Compatibility
     And with a machine already there the docker commands toggle is off, help "Off: Terminal keeps using <machine>.", and the time line says "Usually takes under a minute."
     And with no machine yet the toggle is on, help "On for your first machine.", and the time line says "The first machine downloads about 300 MB and takes 1 to 5 minutes." (D-037)
 
@@ -88,7 +89,8 @@ Feature: New and Edit Machine sheet
   @machines-sheet-S31
   Scenario: Fields that cannot change are read-only on edit
     When I edit a machine
-    Then the name, runtime, VM type, architecture and mount type are shown as text with the hint "Fixed when the machine was created."
+    Then the name, runtime, architecture and mount type are shown as text with the hint "Fixed when the machine was created."
+    And the engine is shown read-only with "The engine is chosen when a machine is created. Make a new machine to use another." (engine-S07)
 
   @machines-sheet-S32
   Scenario: The summary shows the colima start command for a new machine

@@ -103,6 +103,8 @@ public struct MachinesFeature: Sendable {
         public var createFailures: [String: CreateFailure] = [:]
         /// "Delete the partly made default and try again?" asked from the detail.
         public var retryCreating: String?
+        /// The engine of Create Default Machine (D-039): read when the empty page shows, the one-click choice, Install Krunkit.
+        public var engine = DefaultEngineFeature.State()
 
         public init(load: Load = .loading, machines: [Machine] = [], operations: [String: DeskOperation] = [:], dockerContextMachine: String? = nil,
                     selected: String? = nil, detail: MachineDetailFeature.State? = nil) {
@@ -129,6 +131,8 @@ public struct MachinesFeature: Sendable {
                     machine.memoryBytes = Int64(config.memoryGiB * Double(1 << 30))
                     machine.diskBytes = Int64(config.diskGiB) << 30
                     machine.runtime = config.runtime
+                    machine.vmType = config.vmType
+                    machine.mountType = config.mountType
                 }
                 return machine
             }
@@ -233,6 +237,8 @@ public struct MachinesFeature: Sendable {
         case showContainers(String)
         case dismissToast
         case detail(MachineDetailFeature.Action)
+        /// The empty page's engine line (D-039).
+        case engine(DefaultEngineFeature.Action)
     }
 
     enum CancelID: Hashable { case operations, watch, create(String), tick }
@@ -254,6 +260,7 @@ public struct MachinesFeature: Sendable {
     public init() {}
 
     public var body: some ReducerOf<Self> {
+        Scope(state: \.engine, action: \.engine) { DefaultEngineFeature() }
         Reduce { state, action in
             switch action {
             case .onAppear:
@@ -489,8 +496,9 @@ public struct MachinesFeature: Sendable {
                     await send(.createFailed(name, error, leftover: leftover))
                 })
             case .createDefaultTapped:
-                guard state.machines.isEmpty, state.creating.isEmpty else { return .none }
-                return .send(.createDefault(.recommended(hostMemoryBytes: state.hostMemoryBytes, activate: true)))
+                // Krunkit chosen but not installed: the line offers Install Krunkit or Apple Virtualization first (D-039).
+                guard state.machines.isEmpty, state.creating.isEmpty, !state.engine.blocked else { return .none }
+                return .send(.createDefault(state.engine.config(hostMemoryBytes: state.hostMemoryBytes, activate: true)))
             case let .createDefault(config):
                 return runCreate(&state, config, deleteFirst: false)
             case .customizeDefaultTapped:
@@ -522,8 +530,10 @@ public struct MachinesFeature: Sendable {
                 state.sheet?.dockerTarget = target
                 return .none
             case let .newMachinePrefilled(name):
-                // Customize…: the recommended settings with the name filled in (D-037).
-                state.sheet = MachineSheetFeature.State(mode: .create, config: .recommended(name: name, hostMemoryBytes: state.hostMemoryBytes, activate: state.machines.isEmpty))
+                // Customize…: the recommended settings with the name filled in (D-037), on the engine the page shows (D-039).
+                state.sheet = MachineSheetFeature.State(mode: .create, config: state.engine.config(name: name, hostMemoryBytes: state.hostMemoryBytes, activate: state.machines.isEmpty))
+                let engine = state.engine
+                state.sheet?.engine = engine
                 let target = state.dockerContextMachine
                 state.sheet?.dockerTarget = target
                 return .none
@@ -597,7 +607,7 @@ public struct MachinesFeature: Sendable {
             case .dismissToast:
                 state.toast = nil
                 return .none
-            case .detail:
+            case .detail, .engine:
                 return .none
             }
         }

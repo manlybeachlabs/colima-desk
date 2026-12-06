@@ -14,12 +14,15 @@ public struct MachineRowFacts: Equatable, Sendable {
     public var isBusy: Bool
     public var kubernetes: Bool
     public var dockerContext: Bool
+    /// The engine badge: "Krunkit", "VZ", "QEMU" (D-039).
+    public var engine: String
 
     public init(_ machine: Machine, operation: DeskOperation?, dockerContext: Bool, error: String? = nil, now: Date? = nil) {
         name = machine.name
         let working = machine.status.isBusy || (operation.map { !$0.state.isFinished } ?? false)
         isBusy = working
         kubernetes = machine.kubernetes
+        engine = EngineWords.badge(machine.vmType)
         self.dockerContext = dockerContext
         switch machine.status {
         case .running: (word, shape) = ("Running", .dot)
@@ -58,10 +61,15 @@ public struct MachineRowFacts: Equatable, Sendable {
         }
     }
 
-    /// The row's accessibility value: its status word, "docker commands use this machine" on docker's machine, "Kubernetes" when on.
+    /// The row's accessibility value: its status word, "docker commands use this machine" on docker's machine, "Kubernetes" when on, then the
+    /// engine ("Krunkit engine").
     public static func accessibilityValue(_ facts: MachineRowFacts) -> String {
-        ([facts.word] + (facts.dockerContext ? ["docker commands use this machine"] : []) + (facts.kubernetes ? ["Kubernetes"] : [])).joined(separator: ", ")
+        ([facts.word] + (facts.dockerContext ? ["docker commands use this machine"] : []) + (facts.kubernetes ? ["Kubernetes"] : [])
+            + ["\(facts.engine) engine"]).joined(separator: ", ")
     }
+
+    /// The engine of a badge word.
+    public static func vmType(_ badge: String) -> VMType { VMType.allCases.first { EngineWords.badge($0) == badge } ?? .vz }
 
     /// The word of a running operation: "Creating…", "Starting…", "Stopping…", "Restarting…", "Applying changes…", "Deleting…".
     public static func busyWord(_ kind: DeskOperation.Kind) -> String {

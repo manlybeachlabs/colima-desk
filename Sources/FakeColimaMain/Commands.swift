@@ -88,9 +88,17 @@ func apply(_ f: Flags, to m: inout Machine, creating: Bool) {
     if let v = f.string("root-disk") { m.rootDisk = parseGiB(v, flag: "root-disk") }
     if let v = f.string("vm-type") {
         guard ["qemu", "vz", "krunkit"].contains(v) else { die("invalid vm-type \(v): must be qemu, vz or krunkit") }
+        if v == "krunkit", f.bool("vz-rosetta") == true { die("--vz-rosetta is only for the vz VM type") }
+        if v == "krunkit", creating, !krunkitOnPath() {
+            die("error starting vm: krunkit not found in PATH: install it with 'brew install krunkit'")
+        }
         if !fixed("vm-type") {
             m.vmType = v
-            if !f.has("mount-type") { m.mountType = v == "vz" ? "virtiofs" : "sshfs" }
+            if !f.has("mount-type") { m.mountType = v == "qemu" ? "sshfs" : "virtiofs" }
+            // Colima 0.10.3 passes 9p to Lima for any engine but vz unless sshfs is asked; Lima's krunkit driver refuses it (real tools, 2026-12-06).
+            if v == "krunkit", creating, f.string("mount-type") != "sshfs" {
+                die("field `mountType` must be `virtiofs` or `reverse-sshfs` for krunkit driver, got `9p`")
+            }
         }
     }
     if let v = f.string("runtime") {

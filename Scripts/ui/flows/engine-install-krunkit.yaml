@@ -1,0 +1,21 @@
+# T13, D-039: without Krunkit the page says so and offers Install Krunkit or Apple Virtualization; nothing installs by itself. Install Krunkit
+# runs the fake `brew install krunkit` (its steps and lines), the Mac is read again, and the create makes a Krunkit machine.
+name: engine-install-krunkit
+scenario: empty
+live_only: "needs the fake engine tools (krunkit missing, fake brew)"
+live_scenario: empty
+live_env: {FAKE_KRUNKIT: missing}
+timeout: 15
+steps:
+  - press: sidebar-machines
+  - expect_value: {id: machines-empty-engine-line, contains: "Krunkit isn't installed."}
+  - expect: machines-empty-engine-use-vz
+  - expect: machines-empty-engine-install
+  - expect_absent: machines-row-default
+  - press: machines-empty-engine-install
+  - expect: machines-empty-engine-install-steps
+  - expect_value: {id: machines-empty-engine-line, contains: "Gives unused memory back to your Mac"}
+  - expect_value: {id: machines-empty-engine-install-output, contains: "krunkit/1.3.2"}
+  - press: machines-empty-create
+  - expect: machines-row-default
+  - expect_value: {id: machines-row-default, contains: "Krunkit engine"}

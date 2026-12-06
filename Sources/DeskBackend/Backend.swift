@@ -43,6 +43,8 @@ public actor Backend {
     public nonisolated let kube: (any KubePort)?
     public nonisolated let system: (any SystemPort)?
     public nonisolated let policy: PollPolicy
+    /// Which engines new machines may use (D-039): read once per run, again on a Retry or after Install Krunkit.
+    public nonisolated let engines: EngineCapabilityCache?
 
     /// Everything the backend knows; listen with `store.updates()`.
     public nonisolated let store = StateStore()
@@ -67,7 +69,8 @@ public actor Backend {
     public private(set) var pollCount = 0
 
     public init(colima: (any ColimaPort)? = nil, docker: (@Sendable (_ socketPath: String) -> any DockerPort)? = nil, kube: (any KubePort)? = nil,
-                system: (any SystemPort)? = nil, policy: PollPolicy = .standard) {
+                system: (any SystemPort)? = nil, policy: PollPolicy = .standard, engines: EngineCapabilityCache? = nil) {
+        self.engines = engines
         self.colima = colima
         self.docker = docker
         self.kube = kube
@@ -83,7 +86,7 @@ public actor Backend {
         DeskClients(machines: .live(backend: self), containers: .live(backend: self), exec: .live(backend: self), stats: .live(backend: self),
                     archive: .live(backend: self), images: .live(backend: self), volumes: .live(backend: self), networks: .live(backend: self),
                     kube: .live(backend: self), context: .live(backend: self), settings: .live(backend: self), system: .live(backend: self),
-                    operations: .live(backend: self))
+                    operations: .live(backend: self), engine: .live(backend: self))
     }
 
     // MARK: Ports

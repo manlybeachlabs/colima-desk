@@ -29,6 +29,8 @@ public actor World {
     var kubeContexts: [DeskContext] = []
     var portForwards: [PortForward] = []
     var nextLocalPort = 18080
+    /// The engines new machines may use (D-039); not checked unless set, so tests that only create the default machine read as before.
+    var engineCapability: EngineCapability = .notChecked
 
     /// `currentDockerContext` names the Docker context that starts as the current one (default: the first Colima one), so a run can start with
     /// Docker not on Colima (first run's "Switch to Colima" step).
@@ -52,7 +54,7 @@ public actor World {
     public nonisolated var clients: DeskClients {
         DeskClients(machines: .fake(self), containers: .fakeWithCreate(self), exec: .fake(self), stats: .fake(self), archive: .fake(self), images: .fake(self),
                     volumes: .fake(self), networks: .fake(self), kube: .fake(self), context: .fake(self), settings: .fake(self), system: .fake(self),
-                    operations: .fake(self))
+                    operations: .fake(self), engine: .fake(self))
     }
 
     /// Makes this world the `previewValue` of every client.

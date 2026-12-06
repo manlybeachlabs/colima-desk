@@ -8,7 +8,7 @@ import SwiftUI
 public enum MachinesSamples {
     public static let gib: Int64 = 1 << 30
 
-    public static let defaultMachine = Machine(name: "default", status: .running, cpus: 4, memoryBytes: 8 * gib, diskBytes: 100 * gib, kubernetes: false,
+    public static let defaultMachine = Machine(name: "default", status: .running, cpus: 4, memoryBytes: 8 * gib, diskBytes: 100 * gib, vmType: .krunkit, kubernetes: false,
                                                dockerSocket: "~/.colima/default/docker.sock", address: "192.168.106.2")
     public static let work = Machine(name: "work", status: .stopped, cpus: 2, memoryBytes: 4 * gib, diskBytes: 60 * gib, runtime: .containerd)
     public static let cluster = Machine(name: "cluster", status: .running, cpus: 6, memoryBytes: 12 * gib, diskBytes: 120 * gib, kubernetes: true,
@@ -74,6 +74,15 @@ public enum MachinesSamples {
         state.deleting = deleting
         state.rowErrors = rowErrors
         state.toast = toast
+        return Store(initialState: state) { MachinesFeature() }
+    }
+
+    /// The empty page with the engine read (D-039).
+    @MainActor
+    public static func emptyStore(_ capability: EngineCapability, chosen: VMType? = nil, install: DefaultEngineFeature.Install? = nil) -> StoreOf<MachinesFeature> {
+        var state = MachinesFeature.State(load: .loaded, machines: [])
+        state.engine = DefaultEngineFeature.State(capability: capability, chosen: chosen)
+        state.engine.install = install
         return Store(initialState: state) { MachinesFeature() }
     }
 
@@ -168,6 +177,15 @@ public enum MachinesSurfaces {
             surface("row-error") { MachinesSamples.store(selected: "cluster", detail: MachinesSamples.detail(MachinesSamples.cluster),
                                                          rowErrors: ["cluster": "Cannot stop cluster: the VM did not answer"], toast: "Stop of cluster failed: the VM did not answer") },
             surface("empty", scenario: .empty) { MachinesSamples.store(machines: [], selected: nil) },
+            // The engine before create (D-039): eligible, Apple Virtualization chosen, Krunkit missing, installing, not eligible, (i) open.
+            surface("empty-krunkit", scenario: .empty) { MachinesSamples.emptyStore(.eligible) },
+            surface("empty-vz-chosen", scenario: .empty) { MachinesSamples.emptyStore(.eligible, chosen: .vz) },
+            surface("empty-krunkit-missing", scenario: .empty) { MachinesSamples.emptyStore(.krunkitMissing) },
+            surface("empty-krunkit-installing", scenario: .empty) {
+                MachinesSamples.emptyStore(.krunkitMissing, install: .init(lines: Array(EngineWords.sampleBrewLines.prefix(3))))
+            },
+            surface("empty-no-brew", scenario: .empty) { MachinesSamples.emptyStore(EngineCapability(missing: .krunkit, rosetta: true)) },
+            surface("empty-not-eligible", scenario: .empty) { MachinesSamples.emptyStore(EngineCapability(missing: .macOS, rosetta: true)) },
             surface("creating-download", scenario: .empty) { MachinesSamples.creatingStore(step: .download) },
             surface("creating-vm", scenario: .empty) { MachinesSamples.creatingStore(step: .vm) },
             surface("creating-done-edge", scenario: .empty) { MachinesSamples.creatingStore(step: nil) },

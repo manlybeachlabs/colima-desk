@@ -81,6 +81,9 @@ struct MachinesListView: View {
                     .accessibilityElement(children: .ignore).accessibilityLabel("Docker")
                     .accessibilityIdentifier("machines-context-\(facts.name)")
             }
+            // The engine, like the Docker badge (D-039): "Krunkit", "VZ", "QEMU".
+            Badge(facts.engine, tone: .gray).help(EngineWords.name(MachineRowFacts.vmType(facts.engine)))
+                .accessibilityLabel("\(facts.engine) engine").accessibilityIdentifier("machines-engine-\(facts.name)")
             if facts.kubernetes { Badge("K8s", tone: .gray).accessibilityLabel("Kubernetes").accessibilityIdentifier("machines-k8s-\(facts.name)") }
             StatusView(facts.shape, word: facts.word, size: .row)
         }

@@ -1,3 +1,4 @@
+import Dependencies
 import Foundation
 
 /// The one-click default machine (D-037): Colima's defaults with memory by the Mac's size, activated for docker commands.
@@ -14,15 +15,22 @@ public enum DefaultMachine {
         hostMemoryBytes >= largeMacBytes ? largeMemoryGiB : smallMemoryGiB
     }
 
-    /// The line under Create Default Machine: "2 CPUs · 4 GB memory · 100 GB disk · about 300 MB to download, 1 to 5 minutes".
-    public static func caption(hostMemoryBytes: UInt64) -> String {
-        let config = MachineConfig.recommended(hostMemoryBytes: hostMemoryBytes)
-        return "\(config.cpus) CPUs · \(Int(config.memoryGiB)) GB memory · \(config.diskGiB) GB disk · about 300 MB to download, 1 to 5 minutes"
+    /// The line under Create Default Machine, sizes as limits and the engine (D-039, §6):
+    /// "2 CPUs · 4 GB memory limit · 100 GB disk limit · Lightweight engine (Krunkit) · about 300 MB to download".
+    /// No engine part while the capability is not checked.
+    public static func caption(hostMemoryBytes: UInt64, engine: EngineCapability = .notChecked, vmType: VMType? = nil) -> String {
+        let config = MachineConfig.recommended(hostMemoryBytes: hostMemoryBytes, engine: engine)
+        let type = vmType ?? config.vmType
+        let engineWords = engine.missing == .notChecked ? "" : " · \(EngineWords.caption(type))"
+        return "\(config.cpus) CPUs · \(Int(config.memoryGiB)) GB memory limit · \(config.diskGiB) GB disk limit\(engineWords) · about 300 MB to download"
     }
 
-    /// Creates the recommended default machine. Used only when no machine exists, so it always becomes docker's target (D-037).
+    /// Creates the recommended default machine on the engine this Mac offers (`EngineClient`, D-039). Used only when no machine exists, so it
+    /// always becomes docker's target (D-037).
     public static func create(machines: MachinesClient, host: HostClient) async throws {
-        try await machines.create(.recommended(hostMemoryBytes: host.memoryBytes(), activate: true))
+        @Dependency(\.engineClient) var engines
+        let engine = await engines.capability(false)
+        try await machines.create(.recommended(hostMemoryBytes: host.memoryBytes(), activate: true, engine: engine))
     }
 }
 

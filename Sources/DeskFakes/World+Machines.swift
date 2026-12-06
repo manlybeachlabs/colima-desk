@@ -71,6 +71,12 @@ extension World {
         guard !machines.contains(where: { $0.machine.name == config.name }) else {
             throw DeskError(.machineExists, "A machine named \(config.name) exists", recovery: "Choose another name")
         }
+        if config.vmType == .krunkit, engineCapability.missing == .krunkit {
+            throw DeskError(.commandFailed, "krunkit not found in PATH", recovery: "Install Krunkit (brew install krunkit) or use Apple Virtualization")
+        }
+        if config.vmType == .krunkit, config.mountType != .sshfs {
+            throw DeskError(.commandFailed, "field `mountType` must be `virtiofs` or `reverse-sshfs` for krunkit driver, got `9p`")
+        }
         let machine = Machine(name: config.name, status: .stopped, arch: config.arch == .x86_64 ? "x86_64" : "aarch64", cpus: config.cpus,
                               memoryBytes: Int64(config.memoryGiB * Double(1 << 30)), diskBytes: Int64(config.diskGiB) << 30, runtime: config.runtime,
                               vmType: config.vmType, mountType: config.mountType, kubernetes: config.kubernetes,
