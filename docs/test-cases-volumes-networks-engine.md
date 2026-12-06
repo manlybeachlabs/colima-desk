@@ -36,3 +36,7 @@ Folders: Tests/DeskEngineTests/Volumes*, Tests/DeskEngineTests/Networks*, Tests/
 | volumes-networks-engine-S30 | `volumes create` shares the GUI's name rule; a taken name changes nothing (m3-rev-3-07) | P1 | `VolumesCommandTests.S30_volumeNameRuleIsShared` |
 
 Integration (fakes): `VolumesNetworksIntegrationTests`; CLI flow: `Scripts/e2e/flows/volumes-networks-engine.yaml`.
+| volumes-networks-engine-S31 | Network create body with IPv6 and subnet | P0 | `DockerNetworkCreateTests.S31_bodyWithIPv6AndSubnet`, `NewContainerEngineTests.networkKeepsSubnetAndIPv6` |
+| volumes-networks-engine-S32 | A plain network leaves IPAM to Docker | P1 | `DockerNetworkCreateTests.S32_plainBodyLeavesIPAMToDocker` |
+| volumes-networks-engine-S33 | IPv4 CIDR check | P1 | `DockerNetworkCreateTests.S33_cidrCheck` |
+| volumes-networks-engine-S34 | Create with the spec posts then inspects | P1 | `DockerNetworkCreateTests.S34_createWithSpecPostsThenInspects` |

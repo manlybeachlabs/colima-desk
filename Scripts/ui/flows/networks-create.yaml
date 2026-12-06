@@ -1,0 +1,21 @@
+# New Network with the Advanced fields (r5 §5.3, T11): IPv6 and an IPv4 subnet; the new row shows the subnet.
+name: networks-create
+scenario: busy-20
+live_isolated: "it creates a network"
+steps:
+  - press: sidebar-networks
+  - expect: page-networks
+  - press: networks-new
+  - expect: networks-create
+  - expect: networks-create-message
+  - set: {id: networks-create-name-field, value: lab}
+  - press: networks-create-advanced
+  - expect: networks-create-subnet
+  - set: {id: networks-create-subnet, value: "172.30.30.0/24"}
+  - press: networks-create-ipv6
+  - expect_value: {id: networks-create-ipv6, value: "on"}
+  - press: networks-create-submit
+  - expect_absent: networks-create
+  - expect: networks-row-lab
+  # the row line reads "bridge · 172.30.30.0/24 · …" (A3 has no subtitle id; the row element carries its text)
+  - expect_value: {id: networks-row-lab, contains: "172.30.30.0/24"}

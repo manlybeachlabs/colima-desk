@@ -46,6 +46,9 @@ public struct LiveDockerPort: DockerPort {
         try await containerAdapter.exec(id, command: command, size: size)
     }
 
+    public func createContainer(_ spec: ContainerCreateSpec) -> AsyncThrowingStream<ContainerCreateStep, any Error> { containerAdapter.create(spec) }
+    public func exposedPorts(_ image: String) async throws -> [ContainerCreateSpec.PortMapping] { try await containerAdapter.exposedPorts(image) }
+
     // Stats and files: DockerStats, DockerArchive (ENG-T4a).
     public func stats(_ id: String) -> AsyncThrowingStream<ContainerStats, any Error> { statsAdapter.stats(id) }
     public func listDirectory(_ id: String, path: String) async throws -> [FileEntry] { try await archiveAdapter.listDirectory(id, path: path) }
@@ -67,6 +70,7 @@ public struct LiveDockerPort: DockerPort {
     public func pruneVolumes() async throws -> PruneResult { try await volumeAdapter.pruneVolumes() }
     public func networks() async throws -> [Network] { try await networkAdapter.networks() }
     public func createNetwork(_ name: String, driver: String) async throws -> Network { try await networkAdapter.createNetwork(name, driver: driver) }
+    public func createNetwork(_ spec: NetworkCreateSpec) async throws -> Network { try await networkAdapter.createNetwork(spec) }
     public func removeNetwork(_ id: String) async throws { try await networkAdapter.removeNetwork(id) }
     public func pruneNetworks() async throws -> PruneResult { try await networkAdapter.pruneNetworks() }
 }

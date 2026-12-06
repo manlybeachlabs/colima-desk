@@ -15,7 +15,7 @@ extension ContainersClient {
             await backend.refreshContainers(machine)
             return result
         }
-        return ContainersClient(
+        var client = ContainersClient(
             list: { machine in
                 let port = try await backend.dockerPort(machine)
                 let containers = try await deskErrors { try await port.containers() }
@@ -39,5 +39,19 @@ extension ContainersClient {
             logs: { machine, id, options in relay { try await backend.dockerPort(machine).logs(id, options: options) } },
             events: { machine in relay { try await backend.dockerPort(machine).events() } }
         )
+        client.create = { machine, spec in
+                relay { continuation in
+                    let port = try await backend.dockerPort(machine)
+                    for try await step in port.createContainer(spec) {
+                        if case .created = step { await backend.refreshContainers(machine) }
+                        continuation.yield(step)
+                    }
+                }
+        }
+        client.exposedPorts = { machine, image in
+            let port = try await backend.dockerPort(machine)
+            return try await deskErrors { try await port.exposedPorts(image) }
+        }
+        return client
     }
 }

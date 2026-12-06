@@ -1,0 +1,21 @@
+# New Container (r5 §5.2, T11) on busy-20: open from the toolbar +, fill image and a port, Create & Start; the row is selected on Logs.
+# Needs A4's toolbar + (containers-new) and A0's sheet route; on --live the fake engine creates and starts it (8080 -> 80).
+name: containers-new
+scenario: busy-20
+live_isolated: "it creates and starts a container"
+steps:
+  - press: sidebar-containers
+  - expect: page-containers
+  - press: containers-new
+  - expect: containers-new-sheet
+  - expect_value: {id: containers-new-message, value: "Runs on the Colima machine default."}
+  - expect_width: {id: containers-new-sheet, value: 470, tolerance: 1}
+  - set: {id: containers-new-image, value: "nginx:1.27"}
+  # the image's exposed port fills the first port row (80 -> 80); change the host side to 8080
+  - expect: containers-new-port-0-host
+  - set: {id: containers-new-port-0-host, value: "8080"}
+  - set: {id: containers-new-name, value: smoke-web}
+  - press: containers-new-create-start
+  - expect_absent: containers-new-sheet
+  - expect: containers-row-smoke-web
+  - expect: containers-tab-logs
