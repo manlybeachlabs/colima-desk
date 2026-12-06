@@ -365,6 +365,8 @@ private struct PodDetail: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // An element of its own beside the tab (the head row used to be the other child): a container with one child hands its id to it.
+        .overlay(alignment: .topLeading) { Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("Details") }
         .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-pod-detail")
     }
 
@@ -451,6 +453,8 @@ private struct ServiceDetail: View {
         }
         .padding(CastleSpace.m).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background { CardBackground() }.clipShape(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous))
+        // An element of its own beside the tab (the head row used to be the other child): a container with one child hands its id to it.
+        .overlay(alignment: .topLeading) { Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("Details") }
         .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-service-detail")
     }
 }
