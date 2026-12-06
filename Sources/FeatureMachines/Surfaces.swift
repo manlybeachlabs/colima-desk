@@ -104,6 +104,23 @@ public enum MachinesSamples {
         return Store(initialState: state) { MachinesFeature() }
     }
 
+    /// A one-click create of `default` that failed at the machine step and left a partly made machine (T5).
+    @MainActor
+    public static func createFailedStore() -> StoreOf<MachinesFeature> {
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        var steps: [OperationStep] = .plan(.create, activate: true)
+        steps.begin(.vm, at: t0.addingTimeInterval(150))
+        steps.fail(at: t0.addingTimeInterval(158))
+        let error = DeskError(.commandFailed, "error starting vm: exit status 1", recovery: "Run colima start --profile default in a terminal for the full output")
+        let op = DeskOperation(kind: .create, machine: "default", progress: ["Starting colima [profile=default]", "Creating and starting the machine…"], state: .failed,
+                               error: error, started: t0, steps: steps)
+        var state = MachinesFeature.State(load: .loaded, machines: [Machine(name: "default", status: .stopped, cpus: 2, memoryBytes: 4 << 30, diskBytes: 20 << 30)],
+                                          operations: ["default": op], selected: "default")
+        state.createFailures["default"] = .init(config: .recommended(hostMemoryBytes: 16 << 30, activate: true), error: error, operation: op, leftover: true)
+        state.rowErrors["default"] = MachineFailureText.short(error)
+        return Store(initialState: state) { MachinesFeature() }
+    }
+
     /// A create of `work` at its machine step, 0:50 in (fixed times, so pictures do not move).
     public static func createOperation(_ machine: String = "work", step: MachineStep = .vm, failed: Bool = false) -> DeskOperation {
         let t0 = Date(timeIntervalSince1970: 1_000_000)
@@ -141,6 +158,7 @@ public enum MachinesSurfaces {
             surface("creating-download", scenario: .empty) { MachinesSamples.creatingStore(step: .download) },
             surface("creating-vm", scenario: .empty) { MachinesSamples.creatingStore(step: .vm) },
             surface("creating-done-edge", scenario: .empty) { MachinesSamples.creatingStore(step: nil) },
+            surface("creating-failed", scenario: .empty) { MachinesSamples.createFailedStore() },
             surface("placeholder-row") { MachinesSamples.store(operations: ["work": MachinesSamples.createOperation()], detail: MachinesSamples.detail(d)) },
             surface("use-for-docker") {
                 var state = MachinesFeature.State(load: .loaded, machines: MachinesSamples.mixed, dockerContextMachine: "default", selected: "default", detail: MachinesSamples.detail(d))
