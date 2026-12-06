@@ -14,6 +14,7 @@ steps:
   - expect_value: {id: machines-creating-title, value: "Couldn't create default"}
   - expect_value: {id: machines-creating-error, value: "error starting vm: exit status 1."}
   - expect_value: {id: machines-creating-what-to-do, contains: "free disk space"}
+  - expect_absent: machines-creating-line   # EV2-10: no live "Colima: …" line with an ellipsis once it failed
   - expect_value: {id: toast, value: "Couldn't create default."}
   - expect: machines-creating-copy-log
   - press: machines-creating-retry

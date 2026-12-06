@@ -1,0 +1,25 @@
+# EV2-05 (T13, T1): Create Default Machine on the Docker pages says what the Machines empty page says: the caption with the engine and the
+# time, the engine line with (i) and Use Apple Virtualization instead (the shell lends one engine block to every page); choosing Apple
+# Virtualization on a page changes its caption.
+name: engine-off-docker-pages
+scenario: empty
+live_only: "needs the fake engine tools (the fake Mac's Krunkit)"
+live_scenario: empty
+app_args: ["--first-run", "skip"]
+steps:
+  - press: sidebar-containers
+  - expect: containers-engine-off-create
+  - expect_value: {id: containers-engine-off-caption, contains: "Lightweight engine (Krunkit)"}
+  - expect_value: {id: containers-engine-off-caption, contains: "about 300 MB to download, 1 to 5 minutes"}
+  - expect: containers-engine-off-engine-line
+  - expect: containers-engine-off-engine-info
+  - expect: containers-engine-off-engine-use-vz
+  - press: sidebar-commands
+  - expect: commands-engine-off-create
+  - expect_value: {id: commands-engine-off-caption, contains: "Lightweight engine (Krunkit)"}
+  - expect: commands-engine-off-engine-use-vz
+  - press: commands-engine-off-engine-use-vz
+  - expect_value: {id: commands-engine-off-caption, contains: "Apple Virtualization engine"}
+  - expect: commands-engine-off-engine-use-krunkit
+  - press: sidebar-images
+  - expect_value: {id: images-engine-off-caption, contains: "Apple Virtualization engine"}
