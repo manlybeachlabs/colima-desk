@@ -42,7 +42,7 @@ class Runners(unittest.TestCase):
         self.assertEqual(run_smoke("flows-bad"), 1)   # both bad flows run; the run fails
 
     def test_each_defect_fails_alone(self):
-        for name in ("bad-missing-id", "bad-wrong-value", "bad-press-clears-stays", "bad-press-clears-nothing"):
+        for name in ("bad-missing-id", "bad-wrong-value", "bad-press-clears-stays", "bad-press-clears-nothing", "bad-flash", "bad-never", "bad-menu-items"):
             with tempfile.TemporaryDirectory() as logs:
                 code = smoke.main(["--app", str(BIN), "--flows", str(HERE / "flows-bad"), "--only", name, "--timeout", "2", "--log-dir", logs])
             self.assertEqual(code, 1, name)
@@ -114,6 +114,20 @@ class LiveKeys(unittest.TestCase):
     def test_fake_colima_step_refuses_outside_the_private_env(self):
         with self.assertRaises(axlib.StepFailure):
             axlib.fake_colima("stop default", {"COLIMA_PATH": "/opt/homebrew/bin/colima"})
+
+
+class RenderHelp(unittest.TestCase):
+    def test_help_prints_usage_and_does_not_render(self):
+        binary = axlib.REPO / ".build" / "debug" / "CastleUIRender"
+        if not binary.exists():
+            self.skipTest("CastleUIRender is not built")
+        with tempfile.TemporaryDirectory() as out:
+            done = subprocess.run([str(binary), "--help", "--out", out], capture_output=True, text=True, timeout=60)
+            self.assertEqual(done.returncode, 0)
+            self.assertIn("Usage:", done.stdout)
+            for option in ("--surface", "--scenario", "--appearance", "--size", "--out", "--list"):
+                self.assertIn(option, done.stdout)
+            self.assertEqual(list(pathlib.Path(out).iterdir()), [], "--help renders nothing")
 
 
 class TestBundleId(unittest.TestCase):

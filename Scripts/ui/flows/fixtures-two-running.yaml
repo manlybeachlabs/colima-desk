@@ -1,0 +1,17 @@
+# The two-running fixture (T7): default and work both run, each with containers of its own; the picker switches between them.
+name: fixtures-two-running
+scenario: two-running
+live_note: "the real tools run one VM at a time"
+live: false
+steps:
+  - press: sidebar-containers
+  - expect: page-containers
+  - expect: containers-row-shop-web-1
+  - expect_absent: containers-row-work-web
+  - press: shell-machine-picker
+  - press: shell-machine-work
+  - expect: containers-row-work-web
+  - expect_absent: containers-row-shop-web-1
+  - press: shell-machine-picker
+  - press: shell-machine-default
+  - expect: containers-row-shop-web-1

@@ -228,6 +228,11 @@ def run(args, mode="fake"):
         home = tempfile.mkdtemp(prefix="dk-", dir="/tmp")
         env = dict(os.environ, HOME=home, COLIMA_HOME=f"{home}/c", DOCKER_CONFIG=f"{home}/d", KUBECONFIG=f"{home}/k")
         arguments = list(flow.get("app_args", []))
+        # `appearance: dark` and `window_size: 1040x680` in a flow become the launch flags of the app (M55).
+        if flow.get("appearance") and "--appearance" not in arguments:
+            arguments += ["--appearance", str(flow["appearance"])]
+        if flow.get("window_size") and "--window-size" not in arguments:
+            arguments += ["--window-size", str(flow["window_size"])]
         if mode == "fake" and getattr(args, "backend", "fake") == "live":
             # The live backend over the fake env of this shell (Scripts/fake/env.sh): its colima, dockerd and kubectl, a private HOME.
             env = dict(os.environ, HOME=home, **{key: str(value) for key, value in (flow.get("live_env") or {}).items()})
