@@ -209,4 +209,28 @@ import Testing
         await store.skipInFlightEffects(strict: false)
         #expect(opened.value == [NavigationRequest(page: .containers, machine: "work")])
     }
+
+    /// While an operation runs the row says the step and the time so far, ticking each second; the tick stops with the last operation.
+    @Test func CASE_MCH_39_rowTimeTicks() async {
+        let clock = TestClock()
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        let now = LockIsolated(t0.addingTimeInterval(41))
+        let store = store {
+            $0.continuousClock = clock
+            $0.date = DateGenerator { now.value }
+        }
+        var steps: [OperationStep] = .plan(.start)
+        steps.begin(.docker, at: t0)
+        var op = DeskOperation(kind: .start, machine: "default", state: .running, started: t0, steps: steps)
+        await store.send(.operationsUpdated([op]))
+        #expect(store.state.rowFacts(store.state.machines[0]).line == "Starting Docker… 0:41")
+        now.setValue(t0.addingTimeInterval(42))
+        await clock.advance(by: .seconds(1))
+        await store.receive(\.tick)
+        #expect(store.state.rowFacts(store.state.machines[0]).line == "Starting Docker… 0:42")
+        op.state = .succeeded
+        await store.send(.operationsUpdated([op]))
+        #expect(store.state.now == nil)
+        await store.skipReceivedActions(strict: false)
+    }
 }

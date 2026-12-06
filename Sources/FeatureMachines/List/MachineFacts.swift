@@ -15,7 +15,7 @@ public struct MachineRowFacts: Equatable, Sendable {
     public var kubernetes: Bool
     public var dockerContext: Bool
 
-    public init(_ machine: Machine, operation: DeskOperation?, dockerContext: Bool, error: String? = nil) {
+    public init(_ machine: Machine, operation: DeskOperation?, dockerContext: Bool, error: String? = nil, now: Date? = nil) {
         name = machine.name
         let working = machine.status.isBusy || (operation.map { !$0.state.isFinished } ?? false)
         isBusy = working
@@ -38,8 +38,10 @@ public struct MachineRowFacts: Equatable, Sendable {
             warns = true
         } else if working, let current = operation?.steps.first(where: { $0.status == .running }) {
             // The step in words (§5), e.g. "Starting Docker…"; Colima's own line stays in the sheet.
-            line = current.step == .download && operation?.fraction != nil
+            let words = current.step == .download && operation?.fraction != nil
                 ? "\(current.step.runningTitle) \(Int(((operation?.fraction ?? 0) * 100).rounded()))%" : current.step.runningTitle
+            // With a ticking clock the time so far: "Starting Docker… 0:42".
+            line = now.flatMap { now in operation.map { "\(words) \(ElapsedText.format(now.timeIntervalSince($0.started)))" } } ?? words
             warns = false
         } else if working, let last = operation?.progress.last {
             line = Self.cleanProgress(last)
@@ -86,7 +88,7 @@ extension MachinesFeature.State {
         if creating[machine.name] != nil, operation == nil || operation?.state.isFinished == true {
             operation = DeskOperation(kind: .create, machine: machine.name, state: .queued)
         }
-        var facts = MachineRowFacts(machine, operation: operation, dockerContext: dockerContextMachine == machine.name, error: rowErrors[machine.name])
+        var facts = MachineRowFacts(machine, operation: operation, dockerContext: dockerContextMachine == machine.name, error: rowErrors[machine.name], now: now)
         if isPlaceholder(machine.name), operation?.progress.isEmpty ?? true { facts.line = "Getting ready…" }
         return facts
     }

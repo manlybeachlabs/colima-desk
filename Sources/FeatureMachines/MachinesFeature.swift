@@ -72,6 +72,8 @@ public struct MachinesFeature: Sendable {
         public var useForDocker: String?
         /// The Mac's memory (the recommended default machine's caption).
         public var hostMemoryBytes: UInt64 = 16 << 30
+        /// The time now, ticking each second while an operation runs (the row says "Starting Docker… 0:42").
+        public var now: Date?
 
         public init(load: Load = .loading, machines: [Machine] = [], operations: [String: DeskOperation] = [:], dockerContextMachine: String? = nil,
                     selected: String? = nil, detail: MachineDetailFeature.State? = nil) {
@@ -126,6 +128,7 @@ public struct MachinesFeature: Sendable {
         case deleteFinished(String, DeskError?)
         case operationsUpdated([DeskOperation])
         case createFinished(String, DeskError?)
+        case tick(Date)
         case createDefaultTapped
         case createDefault(MachineConfig)
         case customizeDefaultTapped
@@ -144,7 +147,7 @@ public struct MachinesFeature: Sendable {
         case detail(MachineDetailFeature.Action)
     }
 
-    enum CancelID: Hashable { case operations, watch, create(String) }
+    enum CancelID: Hashable { case operations, watch, create(String), tick }
 
     /// The empty page's line: what a Colima machine is, against Docker Desktop and OrbStack (words §5).
     public static let emptyLine = "Colima runs Docker inside a small Linux machine on your Mac. Docker Desktop and OrbStack hide theirs; here the machine has a name, and docker works only while it runs."
@@ -158,6 +161,7 @@ public struct MachinesFeature: Sendable {
     @Dependency(\.navigator) var navigator
     @Dependency(\.continuousClock) var clock
     @Dependency(\.hostClient) var host
+    @Dependency(\.date) var date
 
     public init() {}
 
@@ -183,7 +187,7 @@ public struct MachinesFeature: Sendable {
                 }
             case .onDisappear:
                 // Leaving the page ends the update stream, the watch and the detail's reads.
-                return .merge(.cancel(id: CancelID.operations), .cancel(id: CancelID.watch), .send(.detail(.onDisappear)))
+                return .merge(.cancel(id: CancelID.operations), .cancel(id: CancelID.watch), .cancel(id: CancelID.tick), .send(.detail(.onDisappear)))
             case let .moveSelection(offset):
                 guard !state.machines.isEmpty else { return .none }
                 let current = state.machines.firstIndex { $0.name == state.selectedMachine }
@@ -317,7 +321,24 @@ public struct MachinesFeature: Sendable {
                 if let name = state.sheet?.config.name, let op = latest[name], op.kind == .create, state.sheet?.phase != .form {
                     state.sheet?.operation = op
                 }
-                return changed ? reload() : .none
+                // The row's time ticks while an operation runs, and stops with the last one.
+                let running = latest.values.contains { !$0.state.isFinished }
+                let ticker: Effect<Action>
+                if running, state.now == nil {
+                    state.now = date.now
+                    ticker = .run { [clock, date] send in
+                        for await _ in clock.timer(interval: .seconds(1)) { await send(.tick(date.now)) }
+                    }.cancellable(id: CancelID.tick, cancelInFlight: true)
+                } else if !running, state.now != nil {
+                    state.now = nil
+                    ticker = .cancel(id: CancelID.tick)
+                } else {
+                    ticker = .none
+                }
+                return .merge(changed ? reload() : .none, ticker)
+            case let .tick(now):
+                state.now = now
+                return .none
             case let .createFinished(name, error):
                 let config = state.creating.removeValue(forKey: name)
                 let sheetShowsIt = state.sheet?.config.name == name && state.sheet?.phase != .form

@@ -41,4 +41,5 @@ Folders: Sources/FeatureMachines/List Sources/FeatureMachines/Detail Tests/Featu
 | CASE-MCH-35 | A failed create goes to the sheet with the leftover fact; Try Again deletes first | P0 | `CreateMachinesTests.CASE_MCH_35_failureAndTryAgain`, flow `machines-create-fails` |
 | CASE-MCH-36 | A later machine asks before docker commands move: "work is running. docker commands in Terminal still go to default." [Use work] [Keep default] | P0 | `CreateMachinesTests.CASE_MCH_36_laterMachineAsksBeforeDockerMoves`, flow `machines-use-for-docker` |
 | CASE-MCH-37 | The empty page explains Colima against Docker Desktop and OrbStack; Create Default Machine is one click with the recommended settings | P0 | `CreateMachinesTests.CASE_MCH_37_emptyPageCreatesTheDefaultMachine`, flow `machines-create-default` |
+| CASE-MCH-39 | While an operation runs the row says the step and the time so far ("Starting Docker… 0:42"), ticking each second | P1 | `CreateMachinesTests.CASE_MCH_39_rowTimeTicks` |
 | CASE-MCH-38 | The row selection stays on the page; Show Containers changes the machine other pages show | P1 | `CreateMachinesTests.CASE_MCH_38_selectionStaysOnThePage` |
