@@ -20,7 +20,9 @@ public struct ColimaPathLocator: Sendable {
 
     public func findColima(chosen: String?) -> String? {
         var candidates: [String] = []
-        if let override = environment.variables["COLIMA_PATH"], !override.isEmpty { candidates.append(override) }
+        // COLIMA_PATH pins Colima to that one file (dev and test runs): a missing file means "not installed", never a colima
+        // found on PATH (PATH of a developer's shell holds Homebrew's real colima).
+        if let override = environment.variables["COLIMA_PATH"], !override.isEmpty { return isExecutable(override) ? override : nil }
         if let chosen, !chosen.isEmpty { candidates.append((chosen as NSString).expandingTildeInPath) }
         let pinned = Self.noDefaultColima(environment.variables)
         for folder in environment.pathFolders + (pinned ? [] : Self.homebrewFolders) { candidates.append(folder + "/colima") }

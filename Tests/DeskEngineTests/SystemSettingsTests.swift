@@ -68,6 +68,8 @@ import Testing
         #expect(locator(existing: []).findColima(chosen: nil) == nil)
         // Pinned (COLIMA_PATH set, even to a missing file, or DESK_NO_DEFAULT_COLIMA=1): Homebrew's folders are never tried.
         #expect(locator(existing: ["/opt/homebrew/bin/colima"], extra: ["COLIMA_PATH": "/missing/colima"]).findColima(chosen: nil) == nil)
+        // A missing COLIMA_PATH never falls back to a colima on PATH or the chosen path (a fake run on a Mac with Homebrew's colima).
+        #expect(locator(existing: ["/a/colima", "/chosen/colima"], extra: ["COLIMA_PATH": "/missing/colima"]).findColima(chosen: "/chosen/colima") == nil)
         #expect(locator(existing: ["/opt/homebrew/bin/colima"], extra: ["DESK_NO_DEFAULT_COLIMA": "1"]).findColima(chosen: nil) == nil)
         #expect(locator(existing: ["/b/colima", "/opt/homebrew/bin/colima"], extra: ["DESK_NO_DEFAULT_COLIMA": "1"]).findColima(chosen: nil) == "/b/colima")
         // The adapter takes the path of the saved setting first.
