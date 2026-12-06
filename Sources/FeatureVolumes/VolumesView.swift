@@ -20,23 +20,17 @@ public struct VolumesView: View {
         Group {
             if EngineUnavailable.showsEngineOff(store.engine, hasAnswer: store.hasAnswer) {
                 // The one engine-off state (T12), whatever the list did last; nothing while the shell does not know yet.
-                VStack(alignment: .leading, spacing: 0) {
-                    PageTitleRow("Volumes")
-                    EngineOffPage(engine: store.engine, noun: "volumes", idPrefix: "volumes") { store.send(.engineOff($0)) }
-                }
+                EngineOffPage(engine: store.engine, noun: "volumes", idPrefix: "volumes") { store.send(.engineOff($0)) }
+                    .pageToolbar("Volumes", subtitle: nil, resource: "volumes")
             } else if let wait = store.dockerWait, !store.hasAnswer {
                 // T12: Colima runs and Docker does not answer yet: the starting state stays (never blank, never Loading).
-                VStack(alignment: .leading, spacing: 0) {
-                    PageTitleRow("Volumes")
-                    DockerWaitPage(wait: wait, noun: "volumes", idPrefix: "volumes")
-                }
+                DockerWaitPage(wait: wait, noun: "volumes", idPrefix: "volumes")
+                    .pageToolbar("Volumes", subtitle: nil, resource: "volumes")
             } else if listing {
                 listAndDetail
             } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    PageTitleRow("Volumes", subtitle: store.subtitle) { toolbar }
-                    content
-                }
+                content
+                    .pageToolbar("Volumes", subtitle: store.subtitle, resource: "volumes", listButtons: { toolbar }, new: { newButton })
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -62,27 +56,46 @@ public struct VolumesView: View {
     private var listing: Bool { store.status == .loaded && !store.volumes.isEmpty }
 
     /// Prune and New, as icons in the list column's title row (the column is 352 wide).
+    /// Refresh and Prune as icon buttons over the list column, in the window's toolbar row.
     private var toolbar: some View {
         let loaded = store.status == .loaded
-        return HStack(spacing: CastleSpace.s) {
+        return HStack(spacing: 0) {
             Button { store.send(.menuCommand(VolumesCommands.refresh)) } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(.castle(.secondary, size: .controlIcon))
+                .buttonStyle(ToolbarIconButtonStyle())
                 .disabled(store.machine == nil)
                 .help("Refresh (⌘R)")
                 .accessibilityLabel("Refresh")
                 .accessibilityIdentifier("volumes-refresh")
             Button { store.send(.pruneTapped) } label: { Image(systemName: "trash.slash") }
-                .buttonStyle(.castle(.secondary, size: .controlIcon))
+                .buttonStyle(ToolbarIconButtonStyle())
                 .disabled(!loaded || store.unused.isEmpty)
                 .help(loaded && store.unused.isEmpty ? "No volume is unused" : "Prune Unused… (⇧⌘K)")
                 .accessibilityLabel("Prune Unused…")
                 .accessibilityIdentifier("volumes-prune")
-            Button { store.send(.newVolumeTapped) } label: { Image(systemName: "plus") }
-                .buttonStyle(.castle(.primary, size: .controlIcon))
-                .disabled(!loaded)
-                .help("New Volume (⌘N)")
-                .accessibilityLabel("New Volume")
-                .accessibilityIdentifier("volumes-new")
+        }
+    }
+
+    /// New Volume at the New button's place (the start of the detail column).
+    private var newButton: some View {
+        Button { store.send(.newVolumeTapped) } label: { Image(systemName: "plus") }
+            .buttonStyle(ToolbarIconButtonStyle())
+            .disabled(store.status != .loaded)
+            .help("New Volume (⌘N)")
+            .accessibilityLabel("New Volume")
+            .accessibilityIdentifier("volumes-new")
+    }
+
+    /// The Files tab's ⋯ menu (Copy Path, Download) at the toolbar's trailing end while that tab shows.
+    @ViewBuilder private var filesMenu: some View {
+        if store.detailTab == .files, let files = store.scope(state: \.files, action: \.files) {
+            FilesMoreMenu(store: files, idPrefix: "volumes-files", terminal: false)
+        }
+    }
+
+    private var detailTabs: ToolbarTabs {
+        let tabs = VolumesFeature.DetailTab.allCases
+        return ToolbarTabs(tabs.map { .init($0.title, id: "volumes-tab-\($0.id)") }, selection: tabs.firstIndex(of: store.detailTab) ?? 0, id: "volumes-tabs") {
+            store.send(.detailTabSelected(tabs[$0]))
         }
     }
 
@@ -135,7 +148,9 @@ public struct VolumesView: View {
     private var listAndDetail: some View {
         let inUse = store.visible.filter { !$0.usedBy.isEmpty }
         let unused = store.visible.filter { $0.usedBy.isEmpty }
-        return ListDetailPage("Volumes", subtitle: store.subtitle, resource: "volumes", hasDetail: store.selected != nil, controls: { toolbar }, toolbar: { searchRow }, list: {
+        return ListDetailPage("Volumes", subtitle: store.subtitle, resource: "volumes", hasDetail: store.selected != nil, tabs: detailTabs,
+                              controls: { toolbar }, new: { newButton }, actions: { filesMenu }, onClearSelection: { store.send(.closeDetailTapped) },
+                              toolbar: { searchRow }, list: {
             if store.visible.isEmpty {
                 EmptyListView(title: "No volume matches", sentence: "Nothing is named “\(store.query)”.", button: "Clear Search") { store.send(.clearQueryTapped) }
                     .accessibilityIdentifier("volumes-no-match")
@@ -152,12 +167,13 @@ public struct VolumesView: View {
                         }
                     }
                     .padding(.horizontal, CastleSpace.s).padding(.bottom, CastleSpace.xl)
+                    .clearsSelectionBelowRows()
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("volumes-list")
             }
         }, detail: {
-            if let volume = store.selected { detail(volume).padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.l) }
+            if let volume = store.selected { detail(volume) }
         })
     }
 
@@ -185,31 +201,22 @@ public struct VolumesView: View {
 
     // MARK: Detail panel
 
+    /// The selected volume under the toolbar row: the chosen tab (the tabs are in the toolbar; no title row, no close button: Esc or a click
+    /// on the list's empty space clears the selection). Files fills the column; Info keeps the page margins.
     private func detail(_ volume: Volume) -> some View {
-        VStack(alignment: .leading, spacing: CastleSpace.m) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(volume.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
-                Spacer(minLength: CastleSpace.s)
-                Button { store.send(.closeDetailTapped) } label: { Image(systemName: "xmark").font(.castle(.body)) }
-                    .buttonStyle(.castle(.plain, size: .icon)).keyboardShortcut(.cancelAction)
-                    .accessibilityLabel("Close details").accessibilityIdentifier("volumes-detail-close")
-            }
-            // OrbStack's volume detail: Info and Files.
-            CastleTabBar(VolumesFeature.DetailTab.allCases.map { .init($0.title, symbol: $0.symbol, id: "volumes-tab-\($0.id)") }, selection: store.detailTab.rawValue) {
-                store.send(.detailTabSelected(VolumesFeature.DetailTab(rawValue: $0) ?? .info))
-            }
-            .accessibilityIdentifier("volumes-tabs")
+        VStack(alignment: .leading, spacing: 0) {
             if store.detailTab == .files {
                 if let child = store.scope(state: \.files, action: \.files) {
-                    FilesView(store: child, idPrefix: "volumes-files").padding(.bottom, CastleSpace.l)
+                    FilesView(store: child, idPrefix: "volumes-files", terminal: false)
                 } else {
-                    Text(ProgressWord.loading("files")).font(.castle(.body)).foregroundStyle(p.text2).accessibilityIdentifier("volumes-files-opening")
-                    Spacer()
+                    Text(ProgressWord.loading("files")).font(.castle(.body)).foregroundStyle(p.text2).padding(CastleSpace.pageMargin)
+                        .accessibilityIdentifier("volumes-files-opening")
                 }
             } else {
-                info(volume)
+                info(volume).padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.m)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("volumes-detail")
     }
@@ -218,6 +225,11 @@ public struct VolumesView: View {
         CastleScroll {
             VStack(alignment: .leading, spacing: CastleSpace.m) {
                 FormGroup {
+                    // The whole name first (the toolbar has no title): a long name wraps here instead of being cut.
+                    FormRow("Name", labelWidth: 90) {
+                        Text(volume.name).font(.castle(.body, .semibold)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                            .accessibilityIdentifier("volumes-info-name")
+                    }
                     FormRow("Driver", labelWidth: 90) { value(volume.driver) }
                     FormRow("Size", labelWidth: 90) { value(volume.sizeBytes.map { PlainSize.disk($0) } ?? "Unknown") }
                     FormRow("Created", labelWidth: 90) { value(volume.created.formatted(date: .abbreviated, time: .omitted)) }
@@ -256,9 +268,10 @@ public struct VolumesView: View {
                     .accessibilityIdentifier("volumes-delete")
             }
             .padding(.bottom, CastleSpace.xl)
+            // Inside the scroll view: the detail column's id goes on the scroll view itself (it is the column's one element).
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("volumes-info")
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("volumes-info")
     }
 
     private func value(_ text: String) -> some View {
@@ -270,6 +283,9 @@ public struct VolumesView: View {
         Group {
             if !searchFocused, store.selection != nil {
                 Button("Delete") { store.send(.menuCommand(VolumesCommands.delete)) }.keyboardShortcut(.delete, modifiers: .command).accessibilityIdentifier("volumes-delete-shortcut")
+            }
+            if store.selection != nil, store.dialog == nil {
+                Button("Clear selection") { store.send(.closeDetailTapped) }.keyboardShortcut(.cancelAction).accessibilityIdentifier("volumes-escape")
             }
         }
         .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)

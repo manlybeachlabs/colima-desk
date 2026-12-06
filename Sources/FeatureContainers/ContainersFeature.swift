@@ -199,7 +199,8 @@ public struct ContainersFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
-                state.defaultMachineCaption = DefaultMachine.caption(hostMemoryBytes: host.memoryBytes())
+                @Shared(.engineCapability) var capability
+                state.defaultMachineCaption = DefaultMachine.caption(hostMemoryBytes: host.memoryBytes(), capability: capability)
                 if state.hasLoaded, state.loadedMachine == state.machine {
                     // Back on the page: the machine may have stopped or changed its containers while it was hidden. Reload, the list stays.
                     return load(&state)

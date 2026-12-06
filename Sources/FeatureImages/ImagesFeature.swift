@@ -381,6 +381,10 @@ public struct ImagesFeature: Sendable {
                 state.detailTab = .info
                 return Self.toast(&state, "Cannot open the files: \(error.message)", clock: clock)
 
+            case .files(.delegate(.openInTerminal)):
+                // Open in Terminal (the Files tab's menus): the image's Terminal tab.
+                return .send(.detailTabSelected(.terminal))
+
             case .files:
                 return .none
 

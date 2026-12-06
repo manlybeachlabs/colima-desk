@@ -12,15 +12,17 @@ struct NetworkDetailView: View {
     var body: some View {
         CastleScroll {
             VStack(alignment: .leading, spacing: CastleSpace.l) {
-                HStack(alignment: .firstTextBaseline, spacing: CastleSpace.s) {
-                    Text(network.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(2).truncationMode(.middle).accessibilityAddTraits(.isHeader)
-                    if network.isBuiltIn { Badge("Built-in") }
-                    if network.internal { Badge("Internal", tone: .orange) }
-                    Spacer(minLength: 0)
-                    Button { send(.closeDetail) } label: { Image(systemName: "xmark") }
-                        .buttonStyle(.castle(.secondary, size: .controlIcon)).help("Close").accessibilityLabel("Close").accessibilityIdentifier("networks-detail-close")
-                }
+                // No title row (the toolbar row has the page's title; Esc or a click on the list's empty space clears the selection):
+                // the whole name is the first row, with its badges.
                 FormGroup("Details") {
+                    FormRow("Name", labelWidth: 80) {
+                        HStack(spacing: CastleSpace.s) {
+                            Text(network.name).font(.castle(.body, .semibold)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                                .accessibilityIdentifier("networks-info-name")
+                            if network.isBuiltIn { Badge("Built-in") }
+                            if network.internal { Badge("Internal", tone: .orange) }
+                        }
+                    }
                     row("ID", network.id, mono: true)
                     row("Driver", network.driver)
                     row("Scope", network.scope)

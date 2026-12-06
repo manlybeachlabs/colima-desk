@@ -15,18 +15,13 @@ public struct MachinesView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageTitleRow("Machines", subtitle: store.subtitle) {
-                Button { store.send(.newMachineTapped) } label: { Image(systemName: "plus") }
-                    .buttonStyle(.castle(.secondary, size: .icon)).keyboardShortcut("n", modifiers: .command).help("New Machine")
-                    .accessibilityLabel("New Machine").accessibilityIdentifier("machines-new")
-                Button { store.send(.retry) } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.castle(.secondary, size: .icon))
-                    .accessibilityLabel("Refresh").accessibilityIdentifier("machines-refresh")
-            }
             content
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.page)
+        // OrbStack's one toolbar row: title and count, Refresh over the list; New, the machine's tabs, Start / Stop / Restart, Open in New Window.
+        .pageToolbar("Machines", subtitle: store.subtitle, resource: "machines", tabs: detailTabs, newItemWindow: store.detail != nil,
+                     listButtons: { refreshButton }, new: { newButton }, actions: { lifecycleButtons })
         .confirmOverlay(isPresented: store.deleting != nil) { deleteDialog }
         .confirmOverlay(isPresented: store.cancelCreating != nil) { cancelCreatingDialog }
         .confirmOverlay(isPresented: store.retryCreating != nil) { retryCreatingDialog }
@@ -42,6 +37,52 @@ public struct MachinesView: View {
         .accessibilityIdentifier("page-machines")
         .onAppear { store.send(.onAppear); store.send(.startWatching) }
         .onDisappear { store.send(.onDisappear) }
+    }
+
+    private var newButton: some View {
+        Button { store.send(.newMachineTapped) } label: { Image(systemName: "plus") }
+            .buttonStyle(ToolbarIconButtonStyle()).keyboardShortcut("n", modifiers: .command).help("New Machine (⌘N)")
+            .accessibilityLabel("New Machine").accessibilityIdentifier("machines-new")
+    }
+
+    private var refreshButton: some View {
+        Button { store.send(.retry) } label: { Image(systemName: "arrow.clockwise") }
+            .buttonStyle(ToolbarIconButtonStyle()).help("Refresh")
+            .accessibilityLabel("Refresh").accessibilityIdentifier("machines-refresh")
+    }
+
+    /// The selected machine's tabs, centred over the detail column (none during a create: its steps show instead).
+    private var detailTabs: ToolbarTabs? {
+        guard let detail = store.detail, store.state.createFacts(detail.machine.name) == nil else { return nil }
+        let tabs = MachineDetailFeature.Tab.allCases
+        return ToolbarTabs(tabs.map { .init($0.title, id: "machines-tab-\($0.title.lowercased())") }, selection: tabs.firstIndex(of: detail.tab) ?? 0,
+                           id: "machines-tabs") { store.send(.detail(.selectTab(tabs[$0]))) }
+    }
+
+    /// Start, or Stop (Force Stop when offered) and Restart, as icon buttons at the toolbar's trailing end; the same ids as before.
+    @ViewBuilder private var lifecycleButtons: some View {
+        if let machine = store.detail?.machine, store.state.createFacts(machine.name) == nil {
+            let busy = store.busy.contains(machine.name) || machine.status.isBusy
+            if machine.status == .running {
+                if store.forceStopOffered.contains(machine.name) {
+                    Button { store.send(.lifecycle(.forceStop, machine.name)) } label: { Image(systemName: "xmark.octagon") }
+                        .buttonStyle(ToolbarIconButtonStyle()).disabled(busy).help("Force Stop \(machine.name)")
+                        .accessibilityLabel("Force Stop").accessibilityIdentifier("machines-force-stop")
+                }
+                Button { store.send(.lifecycle(.restart, machine.name)) } label: { Image(systemName: "arrow.clockwise.circle") }
+                    .buttonStyle(ToolbarIconButtonStyle()).disabled(busy).help("Restart \(machine.name)")
+                    .accessibilityLabel("Restart").accessibilityIdentifier("machines-restart")
+                Button { store.send(.lifecycle(.stop, machine.name)) } label: { Image(systemName: "stop.fill") }
+                    .buttonStyle(ToolbarIconButtonStyle()).disabled(busy).help("Stop \(machine.name)")
+                    .accessibilityLabel("Stop").accessibilityIdentifier("machines-stop")
+            } else {
+                // While a stop runs, Start stays pressable: it is queued and runs when the stop ends.
+                Button { store.send(.lifecycle(.start, machine.name)) } label: { Image(systemName: "play.fill") }
+                    .buttonStyle(ToolbarIconButtonStyle(prominent: true))
+                    .disabled(busy && !store.state.canQueueStart(machine.name) && store.state.queued[machine.name] == nil)
+                    .help("Start \(machine.name)").accessibilityLabel("Start").accessibilityIdentifier("machines-start")
+            }
+        }
     }
 
     private var sheetBinding: Binding<StoreOf<MachineSheetFeature>?> {

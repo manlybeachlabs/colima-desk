@@ -53,13 +53,16 @@ public struct ShellView<Detail: View>: View {
 }
 
 /// The live window: a fixed 168 sidebar (the split view of the system ignored its column widths: a live capture showed 144) and the page,
-/// under one toolbar of 52 that holds the sidebar toggle at the traffic lights and the machine picker; no window title.
+/// under one toolbar row of 52. The shell puts the sidebar toggle at the traffic lights; a page that draws its own toolbar row (`ownsToolbar`:
+/// title, buttons, tabs, actions, `pageToolbar`) gets the machine picker for its subtitle and Open in New Window through `shellToolbar`;
+/// any other page gets them from the shell's row.
 private struct LiveShell<Detail: View>: View {
     let store: StoreOf<ShellFeature>
     let detail: (SidebarItem) -> Detail
     @Environment(\.palette) private var p
 
     var body: some View {
+        let owns = store.selection.ownsToolbar
         HStack(spacing: 0) {
             if store.sidebarVisible {
                 ShellSidebar(store: store)
@@ -70,25 +73,63 @@ private struct LiveShell<Detail: View>: View {
             }
             detail(store.selection)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .environment(\.shellToolbar, ShellToolbarParts.of(store))
+                .overlay(alignment: .bottomTrailing) { DockerTargetMarker(store: store) }
         }
         .toolbar {
             ToolbarItem(placement: .navigation) { SidebarToggleButton(store: store) }
-            ToolbarSpacer(.fixed, placement: .navigation)
-            ToolbarItem(placement: .navigation) { MachinePicker(store: store) }
-            ToolbarItem(placement: .navigation) { DockerTargetLine(store: store) }
-            // OrbStack's Open in New Window at the toolbar's trailing end, off with nothing selected (parity C11).
-            ToolbarSpacer(.flexible)
-            ToolbarItem(placement: .automatic) {
-                Button { store.send(.openInNewWindowTapped) } label: { Image(systemName: "macwindow.badge.plus") }
-                    .disabled(!store.canOpenInNewWindow)
-                    .help("Open in New Window (⌘I)").accessibilityLabel("Open in New Window").accessibilityIdentifier("shell-open-new-window")
+            if !owns {
+                ToolbarSpacer(.fixed, placement: .navigation)
+                ToolbarItem(placement: .navigation) { MachinePicker(store: store) }
+                ToolbarItem(placement: .navigation) { DockerTargetLine(store: store) }
+                    .sharedBackgroundVisibility(.hidden)
+                // OrbStack's Open in New Window at the toolbar's trailing end, off with nothing selected (parity C11).
+                ToolbarSpacer(.flexible)
+                ToolbarItem(placement: .automatic) { OpenInNewWindowButton(store: store, glass: false) }
             }
         }
         .toolbar(removing: .title)
     }
 }
 
-/// The window drawn without AppKit (an offscreen render has no split view and no toolbar): the same sidebar, a title band with the picker, the page.
+extension ShellToolbarParts {
+    /// The shell's parts of a page's toolbar row: the compact picker and the docker chip (pages that follow a machine), Open in New Window,
+    /// where the page starts.
+    @MainActor static func of(_ store: StoreOf<ShellFeature>) -> ShellToolbarParts {
+        ShellToolbarParts(
+            machine: store.selection.followsMachine
+                ? AnyView(HStack(spacing: CastleSpace.xs) { MachinePicker(store: store, compact: true); DockerTargetLine(store: store, compact: true) })
+                : nil,
+            openInNewWindow: AnyView(OpenInNewWindowButton(store: store, glass: true)),
+            pageX: store.sidebarVisible ? ShellWindow.sidebarWidth + 1 : 0)
+    }
+}
+
+/// Open in New Window (⌘I): the selected item in its own window; off with nothing selected (parity C11).
+struct OpenInNewWindowButton: View {
+    let store: StoreOf<ShellFeature>
+    let glass: Bool
+    var body: some View {
+        let button = Button { store.send(.openInNewWindowTapped) } label: { Image(systemName: "macwindow.badge.plus") }
+            .disabled(!store.canOpenInNewWindow)
+            .help("Open in New Window (⌘I)").accessibilityLabel("Open in New Window").accessibilityIdentifier("shell-open-new-window")
+        if glass { button.buttonStyle(ToolbarIconButtonStyle()) } else { button }
+    }
+}
+
+extension SidebarItem {
+    /// The page draws the window's toolbar row itself (`pageToolbar`: OrbStack's one row with the title, the list's buttons, the item's tabs
+    /// and actions); the shell lends it the machine picker and Open in New Window.
+    public var ownsToolbar: Bool {
+        switch self {
+        case .containers, .images, .volumes, .networks, .machines, .pods, .services: true
+        case .monitor, .commands, .settings: false
+        }
+    }
+}
+
+/// The window drawn without AppKit (an offscreen render has no split view and no toolbar): the same sidebar under a band with the toggle, and
+/// the page; a page that does not draw its own toolbar row gets the shell's band (picker, docker chip) across the page.
 private struct StaticShell<Detail: View>: View {
     let store: StoreOf<ShellFeature>
     let detail: (SidebarItem) -> Detail
@@ -98,6 +139,7 @@ private struct StaticShell<Detail: View>: View {
     private let trafficLights: CGFloat = 80
 
     var body: some View {
+        let owns = store.selection.ownsToolbar
         ZStack(alignment: .topLeading) {
             HStack(spacing: 0) {
                 if store.sidebarVisible {
@@ -106,32 +148,47 @@ private struct StaticShell<Detail: View>: View {
                 }
                 p.page
             }
-            VStack(spacing: 0) {
-                HStack(spacing: CastleSpace.s) {
-                    SidebarToggleButton(store: store)
-                    MachinePicker(store: store)
-                    DockerTargetLine(store: store)
-                    Spacer(minLength: 0)
-                }
-                .padding(.leading, trafficLights + CastleSpace.m)
-                .padding(.trailing, CastleSpace.l)
-                .frame(height: ShellWindow.titleBand)
-                HStack(spacing: 0) {
-                    if store.sidebarVisible {
-                        ShellSidebar(store: store).frame(width: ShellWindow.sidebarWidth).frame(maxHeight: .infinity)
-                        Rectangle().fill(p.sep).frame(width: 1)
+            HStack(alignment: .top, spacing: 0) {
+                if store.sidebarVisible {
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: ShellWindow.titleBand)
+                        ShellSidebar(store: store).frame(maxHeight: .infinity)
                     }
+                    .frame(width: ShellWindow.sidebarWidth)
+                    Rectangle().fill(p.sep).frame(width: 1)
+                }
+                VStack(spacing: 0) {
+                    if !owns { Color.clear.frame(height: ShellWindow.titleBand) }
                     detail(store.selection)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .environment(\.shellToolbar, ShellToolbarParts.of(store))
+                        .overlay(alignment: .bottomTrailing) { DockerTargetMarker(store: store) }
                 }
             }
+            HStack(spacing: CastleSpace.s) {
+                SidebarToggleButton(store: store)
+                if !owns {
+                    MachinePicker(store: store)
+                    DockerTargetLine(store: store)
+                }
+            }
+            .padding(.leading, trafficLights + CastleSpace.m)
+            .frame(height: ShellWindow.titleBand)
             if store.pickerPresented {
                 MachinePickerList(store: store)
                     .background(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous).fill(p.card))
                     .overlay(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous).strokeBorder(p.sep))
                     .shadow(color: p.scrim, radius: CastleSpace.m, y: CastleSpace.xs)
                     .padding(.top, ShellWindow.titleBand - CastleSpace.xs)
-                    .padding(.leading, trafficLights + CastleSpace.m + 36)
+                    .padding(.leading, owns ? ShellWindow.sidebarWidth + 1 + PageToolbarMetrics.titleInset : trafficLights + CastleSpace.m + 36)
+            }
+            if store.dockerPopoverPresented {
+                DockerTargetPopover(store: store)
+                    .background(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous).fill(p.card))
+                    .overlay(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous).strokeBorder(p.sep))
+                    .shadow(color: p.scrim, radius: CastleSpace.m, y: CastleSpace.xs)
+                    .padding(.top, ShellWindow.titleBand - CastleSpace.xs)
+                    .padding(.leading, owns ? ShellWindow.sidebarWidth + 1 + 60 : trafficLights + CastleSpace.m + 150)
             }
         }
         .background(p.page)
@@ -190,12 +247,19 @@ private struct SidebarToggleButton: View {
 /// The machine picker in the title row: the chosen machine with its state dot; pressing it opens the list of machines.
 struct MachinePicker: View {
     @Bindable var store: StoreOf<ShellFeature>
+    /// In a page's subtitle ("default ▾ · 12 images"): the name and a chevron in the subtitle's words, no capsule.
+    var compact = false
     @Environment(\.isStaticRender) private var isStatic
     @Environment(\.palette) private var p
 
     var body: some View {
-        let button = Button { store.send(.pickerTapped) } label: { label }
-            .buttonStyle(.castle(.secondary, size: .small))
+        let button = Group {
+            if compact {
+                Button { store.send(.pickerTapped) } label: { compactLabel }.buttonStyle(.plain)
+            } else {
+                Button { store.send(.pickerTapped) } label: { label }.buttonStyle(.castle(.secondary, size: .small))
+            }
+        }
             .help("The machine the Docker and Kubernetes pages show")
             .accessibilityLabel("Machine")
             .accessibilityValue(store.runningCreate.map { "\(store.pickerTitle), \($0.machine) creating" } ?? store.pickerTitle)
@@ -251,6 +315,25 @@ struct MachinePicker: View {
             }
             Image(systemName: "chevron.down").font(.castle(.caption, .semibold))
         }
+    }
+
+    /// "default ▾" in the subtitle's size and colour; "work · Creating… 1:12" while a create runs.
+    private var compactLabel: some View {
+        let create = store.runningCreate
+        let own = create.map { $0.machine == store.currentMachine?.name || store.currentMachine == nil } ?? false
+        return HStack(spacing: 2) {
+            if let create, own {
+                TimelineView(.periodic(from: create.started, by: 1)) { context in
+                    Text(MachinePicker.creatingTitle(create, now: context.date)).monospacedDigit().lineLimit(1).fixedSize()
+                }
+            } else {
+                Text(store.pickerTitle).lineLimit(1).truncationMode(.tail).frame(maxWidth: ShellWindow.pickerLabelMaxWidth / 2, alignment: .leading).fixedSize()
+            }
+            Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(p.text3)
+        }
+        .font(.castle(.caption, .medium))
+        .foregroundStyle(p.text2)
+        .contentShape(Rectangle())
     }
 
     /// "work · Creating… 1:12".
@@ -438,40 +521,42 @@ struct DockerTag: View {
     }
 }
 
-/// Beside the picker: the `>_` tag when docker commands go to the machine on show; the amber "docker uses default" with [Use work] when
-/// they go elsewhere (T2, M10: the two never look the same); nothing while it is unknown.
+/// After the picker: the `>_` tag when docker commands go to the machine on show; when they go elsewhere, one quiet chip with an amber dot,
+/// `>_` and where docker points (">_ Docker Desktop", ">_ default"), which opens a popover with the full sentence and
+/// "Use <machine> for docker commands" (T2, M10: the two never look the same); nothing while it is unknown.
 struct DockerTargetLine: View {
-    let store: StoreOf<ShellFeature>
+    @Bindable var store: StoreOf<ShellFeature>
+    var compact = false
     @Environment(\.palette) private var p
+    @Environment(\.isStaticRender) private var isStatic
 
     var body: some View {
         if store.pickerTargetDiffers, let target = store.dockerTarget, let picked = store.currentMachine?.name {
-            HStack(spacing: CastleSpace.s) {
+            let chip = Button { store.send(.dockerChipTapped) } label: {
                 HStack(spacing: CastleSpace.xs) {
+                    Circle().fill(p.orange).frame(width: 6, height: 6).accessibilityHidden(true)
                     Text(">_").font(.system(size: CastleScale.caption, weight: .semibold, design: .monospaced))
-                    Text("docker uses \(target.words)").font(.castle(.caption, .semibold)).lineLimit(1).fixedSize()
+                    Text(Self.short(target.words)).font(.castle(.caption, .medium)).lineLimit(1).fixedSize()
                 }
-                .foregroundStyle(p.orangeInk)
-                .help("docker commands in Terminal go to \(target.words), not \(picked).")
-                // A static element reads its label as AXValue (an accessibilityValue never shows there): the label is the target's
-                // words, so the value is "default" (spec shell-S41); the sentence is the hint.
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(target.words)
-                .accessibilityHint("docker commands in Terminal use \(target.words).")
-                .accessibilityIdentifier("shell-machine-picker-docker")
-                Button("Use \(picked)") { store.send(.useForDockerTapped(picked)) }
-                    .buttonStyle(.castle(.secondary, size: .small))
-                    .disabled(store.dockerSwitching)
-                    .help("Make docker commands in Terminal use \(picked).")
-                    .accessibilityIdentifier("shell-docker-use")
+                .foregroundStyle(p.text2)
+                .padding(.horizontal, CastleSpace.s - 2)
+                .frame(minHeight: 18)
+                .background(Capsule().fill(p.fill))
+                .contentShape(Capsule())
             }
-            .padding(.leading, CastleSpace.s)
-            .padding(.trailing, 2)
-            .frame(minHeight: 24)
-            .background(Capsule().fill(p.orangeBg))
+            .buttonStyle(.plain)
             .fixedSize()
-            .accessibilityElement(children: .contain)
+            .help("docker commands in Terminal go to \(target.words), not \(picked).")
+            .accessibilityLabel("docker uses \(target.words)")
+            .accessibilityHint("Shows where docker commands go and how to use \(picked) for them.")
             .accessibilityIdentifier("shell-docker-differs")
+            if isStatic {
+                chip
+            } else {
+                chip.popover(isPresented: $store.dockerPopoverPresented.sending(\.dockerPopoverPresentationChanged), arrowEdge: .bottom) {
+                    PaletteRoot { DockerTargetPopover(store: store) }
+                }
+            }
         } else if store.pickerTargetSame, let target = store.dockerTarget {
             DockerTag()
                 .help("docker commands in Terminal use \(target.words).")
@@ -480,8 +565,57 @@ struct DockerTargetLine: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(target.words)
                 .accessibilityHint("docker commands in Terminal use \(target.words).")
+        }
+    }
+
+    /// The chip's words: where docker points, short ("another Docker app (not Colima)" becomes "another Docker app").
+    static func short(_ words: String) -> String {
+        words.replacingOccurrences(of: " (not Colima)", with: "")
+    }
+}
+
+/// Where docker commands go, readable by id (spec shell-S41: `shell-machine-picker-docker`, value "default"): a 1 pt element in the page
+/// area, because inside a toolbar item SwiftUI gives a plain element the item's title and no value. Present while the tag or the chip shows.
+struct DockerTargetMarker: View {
+    let store: StoreOf<ShellFeature>
+    var body: some View {
+        if store.pickerTargetDiffers || store.pickerTargetSame, let target = store.dockerTarget {
+            Color.clear.frame(width: 1, height: 1)
+                .accessibilityElement().accessibilityLabel(target.words).accessibilityValue(target.words)
+                .accessibilityHint("docker commands in Terminal use \(target.words).")
                 .accessibilityIdentifier("shell-machine-picker-docker")
         }
+    }
+}
+
+/// The docker chip's popover: the full sentence and "Use <machine> for docker commands".
+struct DockerTargetPopover: View {
+    let store: StoreOf<ShellFeature>
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: CastleSpace.m) {
+            if let target = store.dockerTarget, let picked = store.currentMachine?.name {
+                Text(Self.sentence(target: target, picked: picked))
+                    .font(.castle(.body)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("shell-docker-sentence")
+                Button("Use \(picked) for docker commands") { store.send(.useForDockerTapped(picked)) }
+                    .buttonStyle(.castle(.primary, size: .small))
+                    .disabled(store.dockerSwitching || !store.pickedCanServeDocker)
+                    .help("Make docker commands in Terminal use \(picked).")
+                    .accessibilityIdentifier("shell-docker-use")
+            }
+        }
+        .padding(CastleSpace.m)
+        .frame(width: 300, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("shell-docker-popover")
+    }
+
+    /// "docker commands in Terminal use Docker Desktop, not default. This page shows default's containers."
+    static func sentence(target: DockerTarget, picked: String) -> String {
+        let place = target.isColima ? "the machine \(target.words)" : target.words
+        return "docker commands in Terminal use \(place), not \(picked). This page shows what runs on \(picked)."
     }
 }
 

@@ -1,5 +1,6 @@
 import CastleDesign
 import ComposableArchitecture
+import DeskFiles
 import DeskKit
 import SwiftUI
 
@@ -11,6 +12,7 @@ public struct ContainersView: View {
     /// Draws one row (by container id or project name) with the hover look, for snapshots.
     let hovered: String?
     @FocusState private var searchFocused: Bool
+    @State private var listHeight: CGFloat = 0
 
     /// The width of the list column.
     static let listWidth: CGFloat = 352
@@ -40,6 +42,9 @@ public struct ContainersView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(p.page)
+        // OrbStack's one toolbar row: title and "default ▾ · 14 running", Sort & Filter and Refresh over the list, New, the tabs, Open in New Window.
+        .pageToolbar("Containers", subtitle: toolbarSubtitle, resource: "containers", tabs: detailTabs, newItemWindow: store.detail != nil,
+                     listButtons: { if showsToolbar { filterMenu }; refreshButton }, new: { newButton }, actions: { filesMenu })
         .background { shortcuts }
         .focusable()
         .focusEffectDisabled()
@@ -68,6 +73,10 @@ public struct ContainersView: View {
             Button("") { store.send(.findTapped) }.keyboardShortcut("f", modifiers: .command)
             Button("") { store.send(.deleteSelectedTapped) }.keyboardShortcut(.delete, modifiers: .command)
             Button("") { store.send(.deleteImmediatelyTapped) }.keyboardShortcut(.delete, modifiers: [.command, .option])
+            // Esc clears the selection (the detail has no close button), as a click on the list's empty space does.
+            if store.selection != nil, store.deleteTarget == nil, store.newContainer == nil {
+                Button("") { store.send(.selected(nil)) }.keyboardShortcut(.cancelAction)
+            }
             // ⌘A selects every row, except while the search is typed in (there it selects the search's text).
             Button("") { store.send(.selectAllTapped) }.keyboardShortcut("a", modifiers: .command).disabled(store.isSearchFocused || !showsToolbar)
         }
@@ -78,17 +87,10 @@ public struct ContainersView: View {
 
     private var listColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageTitleRow("Containers", subtitle: shownSubtitle) {
-                // Whose containers these are, readable by id for the smoke ("default · 14 running").
-                Color.clear.frame(width: 1, height: 1)
-                    .accessibilityElement().accessibilityLabel(shownSubtitle ?? "").accessibilityValue(shownSubtitle ?? "")
-                    .accessibilityIdentifier("containers-subtitle")
-                Button { store.send(.newContainerTapped(image: nil)) } label: { Image(systemName: "plus") }
-                    .buttonStyle(.castle(.plain, size: .icon)).help("New Container").accessibilityLabel("New Container")
-                    .accessibilityIdentifier("containers-new").disabled(store.machine == nil || store.state.engineOffKind != nil)
-                Button { store.send(.refresh) } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.castle(.plain, size: .icon)).help("Refresh").accessibilityLabel("Refresh").accessibilityIdentifier("containers-refresh")
-            }
+            // Whose containers these are, readable by id for the smoke ("default · 14 running"); the toolbar row shows "default ▾ · 14 running".
+            Color.clear.frame(width: 1, height: 1)
+                .accessibilityElement().accessibilityLabel(shownSubtitle ?? "").accessibilityValue(shownSubtitle ?? "")
+                .accessibilityIdentifier("containers-subtitle")
             if showsToolbar {
                 HStack(spacing: CastleSpace.s) {
                     HStack(spacing: CastleSpace.xs) {
@@ -97,9 +99,8 @@ public struct ContainersView: View {
                             .focused($searchFocused)
                             .accessibilityIdentifier("containers-search")
                     }
-                    filterMenu
                 }
-                .padding(.horizontal, CastleSpace.pageMargin).padding(.bottom, CastleSpace.s)
+                .padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.s - 1).padding(.bottom, CastleSpace.s)
             }
             listBody.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
@@ -108,13 +109,46 @@ public struct ContainersView: View {
     /// "default · 14 running", but nothing while the engine is off (no "0 running" over "default is stopped").
     private var shownSubtitle: String? { store.state.engineOffKind == nil ? store.subtitle : nil }
 
+    /// The toolbar's subtitle after the machine picker: "14 running" (the picker says whose).
+    private var toolbarSubtitle: String? {
+        guard store.state.engineOffKind == nil, store.hasLoaded, store.error == nil else { return nil }
+        return ContainersListModel.subtitle(store.containers)
+    }
+
+    /// The selected item's tabs (a project: Info and Logs), centred over the detail column.
+    private var detailTabs: ToolbarTabs? {
+        guard showsToolbar, let detail = store.detail else { return nil }
+        let tabs = detail.tabs
+        guard tabs.count > 1 else { return nil }
+        return ToolbarTabs(tabs.map { .init($0.title, id: "containers-tab-\($0.rawValue)") }, selection: tabs.firstIndex(of: detail.tab) ?? 0,
+                           id: "containers-tabs") { store.send(.detail(.tabSelected(tabs[$0]))) }
+    }
+
+    /// The Files tab's ⋯ menu (Copy Path, Download, Open in Terminal) at the toolbar's trailing end while that tab shows.
+    @ViewBuilder private var filesMenu: some View {
+        if showsToolbar, store.detail?.tab == .files, let files = store.scope(state: \.detail?.files, action: \.detail.files) {
+            FilesMoreMenu(store: files)
+        }
+    }
+
+    private var newButton: some View {
+        Button { store.send(.newContainerTapped(image: nil)) } label: { Image(systemName: "plus") }
+            .buttonStyle(ToolbarIconButtonStyle()).help("New Container (⌘N)").accessibilityLabel("New Container")
+            .accessibilityIdentifier("containers-new").disabled(store.machine == nil || store.state.engineOffKind != nil)
+    }
+
+    private var refreshButton: some View {
+        Button { store.send(.refresh) } label: { Image(systemName: "arrow.clockwise") }
+            .buttonStyle(ToolbarIconButtonStyle()).help("Refresh").accessibilityLabel("Refresh").accessibilityIdentifier("containers-refresh")
+    }
+
     private var showsToolbar: Bool { store.machine != nil && store.error == nil && !store.containers.isEmpty && store.state.engineOffKind == nil }
 
     /// Sort & Filter (the reference's one menu): Sort By Name, Status, Created; Show All, Running, Stopped.
     @ViewBuilder private var filterMenu: some View {
-        let label = IconLabel(store.filter.title, symbol: "line.3.horizontal.decrease")
+        let label = ToolbarMenuLabel(store.filter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
         if isStatic {
-            Button {} label: { label }.buttonStyle(.castle(.secondary, size: .small)).fixedSize().accessibilityIdentifier("containers-filter")
+            Button {} label: { label }.buttonStyle(ToolbarIconButtonStyle(menu: true)).accessibilityIdentifier("containers-filter")
         } else {
             Menu {
                 Section("Sort By") {
@@ -132,7 +166,7 @@ public struct ContainersView: View {
                     }
                 }
             } label: { label }
-                .menuStyle(.button).buttonStyle(.castle(.secondary, size: .small)).menuIndicator(.hidden).fixedSize()
+                .menuStyle(.button).buttonStyle(ToolbarIconButtonStyle(menu: true)).menuIndicator(.hidden).fixedSize()
                 .help("Sort & Filter")
                 .accessibilityLabel("Sort & Filter")
                 .accessibilityValue("Show \(store.filter.title), sort by \(store.sort.title)")
@@ -227,8 +261,20 @@ public struct ContainersView: View {
                 ForEach(content.loose) { container in row(container) }
             }
             .padding(.horizontal, OutlineRowMetrics.inset).padding(.bottom, CastleSpace.l)
+            .clearsSelectionBelowRows()
         }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { listHeight = $0 }
+        .environment(\.listViewportHeight, listHeight)
+        .environment(\.clearSelection, store.selection == nil ? nil : { store.send(.selected(nil)) })
         .accessibilityIdentifier("containers-list")
+        .overlay(alignment: .bottomTrailing) {
+            // A click on the list's empty space clears the selection (as Esc does); this element is that click for Accessibility.
+            if store.selection != nil {
+                Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("Clear selection")
+                    .accessibilityAddTraits(.isButton).accessibilityAction { store.send(.selected(nil)) }
+                    .accessibilityIdentifier("containers-clear-selection")
+            }
+        }
     }
 
     private func row(_ container: Container, in project: ComposeProject? = nil) -> some View {

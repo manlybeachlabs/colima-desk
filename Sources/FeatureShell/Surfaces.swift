@@ -119,19 +119,29 @@ public enum ShellSurfaces {
     }
 }
 
-/// The page column in a shell picture: the page's title row and a quiet line.
+/// The page column in a shell picture: a page that draws the one toolbar row (title, the picker and the docker chip in the subtitle, New)
+/// over stand-in rows, or the page's title row for a page that does not.
 struct StandInPage: View {
     let item: SidebarItem
     let machine: Machine?
 
     var body: some View {
-        PageFrame(item.title, subtitle: item.followsMachine ? machine.map { "\($0.name) · \($0.status.word.lowercased())" } ?? "No machine" : nil) {
-            Button {} label: { Image(systemName: "plus") }.buttonStyle(.castle(.secondary, size: .controlIcon))
-        } content: {
-            RowsCard {
-                ForEach(0..<4, id: \.self) { index in
-                    ListRow("\(item.title) row \(index + 1)", subtitle: "The \(item.title) page draws here", symbol: item.symbol)
-                }
+        if item.ownsToolbar {
+            CastleScroll { rows.padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.m) }
+                .pageToolbar(item.title, subtitle: "4 rows", resource: item.rawValue, new: {
+                    Button {} label: { Image(systemName: "plus") }.buttonStyle(ToolbarIconButtonStyle())
+                })
+        } else {
+            PageFrame(item.title, subtitle: item.followsMachine ? machine.map { "\($0.name) · \($0.status.word.lowercased())" } ?? "No machine" : nil) {
+                Button {} label: { Image(systemName: "plus") }.buttonStyle(.castle(.secondary, size: .controlIcon))
+            } content: { rows }
+        }
+    }
+
+    private var rows: some View {
+        RowsCard {
+            ForEach(0..<4, id: \.self) { index in
+                ListRow("\(item.title) row \(index + 1)", subtitle: "The \(item.title) page draws here", symbol: item.symbol)
             }
         }
     }

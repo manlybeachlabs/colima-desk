@@ -89,6 +89,10 @@ public struct DetailFeature: Sendable {
                 guard state.stats != nil else { return .none }
                 if running, !was, state.tab == .stats { return .merge(.send(.stats(.runningChanged(true))), .send(.stats(.onAppear))) }
                 return .send(.stats(.runningChanged(running)))
+            case .files(.delegate(.openInTerminal)):
+                // Open in Terminal (the Files tab's menus): the Terminal tab of this container.
+                if state.tabs.contains(.terminal) { state.tab = .terminal }
+                return .none
             case .info, .stats, .logs, .files, .delegate:
                 return .none
             }

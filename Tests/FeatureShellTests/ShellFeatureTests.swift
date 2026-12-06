@@ -638,6 +638,27 @@ struct ShellFeatureTests {
         #expect(s.pickerTargetDiffers && s.pickedCanServeDocker)
     }
 
+    /// r2-layout: the docker notice is one quiet chip after the picker (">_ Docker Desktop", an amber dot), which opens a popover with the
+    /// sentence and "Use <machine> for docker commands"; no inline Use button; using it closes the popover. The pages that draw the toolbar row.
+    @Test func CASE_SHELL_53_quietDockerChipAndPopover() async {
+        var initial = state([running], selected: "default")
+        initial.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }   // docker already uses default
+        let store = makeStore(initial)
+        await store.send(.dockerChipTapped) { $0.dockerPopoverPresented = true }
+        await store.send(.dockerPopoverPresentationChanged(false)) { $0.dockerPopoverPresented = false }
+        await store.send(.dockerChipTapped) { $0.dockerPopoverPresented = true }
+        // Use for the machine docker already uses: the popover closes, nothing switches.
+        await store.send(.useForDockerTapped("default")) { $0.dockerPopoverPresented = false }
+        // The chip's words are short: where docker points; the popover says the whole sentence.
+        #expect(DockerTargetLine.short("Docker Desktop") == "Docker Desktop")
+        #expect(DockerTargetLine.short("another Docker app (not Colima)") == "another Docker app")
+        #expect(DockerTargetPopover.sentence(target: DockerTarget(contextName: "desktop-linux"), picked: "default")
+                == "docker commands in Terminal use Docker Desktop, not default. This page shows what runs on default.")
+        #expect(DockerTargetPopover.sentence(target: DockerTarget(contextName: "colima-work"), picked: "default").hasPrefix("docker commands in Terminal use the machine work"))
+        // Every list-and-detail page draws the one toolbar row; the others keep the shell's picker in the toolbar.
+        #expect(SidebarItem.allCases.filter(\.ownsToolbar) == [.containers, .volumes, .images, .networks, .pods, .services, .machines])
+    }
+
     /// T12: start on open off (the setting, `--start-default off`, or first run showing): nothing starts, the engine says stopped.
     @Test func CASE_SHELL_45_startOnOpenOff() async {
         let off = Machine(name: "default", status: .stopped)

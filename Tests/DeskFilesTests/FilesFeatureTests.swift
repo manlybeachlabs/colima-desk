@@ -59,13 +59,27 @@ private let rootEntries = [file("/zeta.txt", size: 5), dir("/var"), file("/alpha
         #expect(store.state.crumbs.map(\.name) == ["/"])
     }
 
-    @Test func S51_openFolderPathBarUp() async {
+    @Test func S51_folderOpensInPlace() async {
         let inner = [file("/etc/hostname")]
         let store = store { $0 == "/" ? rootEntries : inner }
         await store.send(.onAppear) { $0.listing = .loading }
         await store.receive(.listed(path: "/", rootEntries)) { $0.listing = .loaded(rootEntries) }
+        // A folder opens in place: read the first time, its entries one level in under it.
         await store.send(.open("/etc"))
-        await store.receive(.navigate("/etc")) { $0.path = "/etc"; $0.listing = .loading }
+        await store.receive(.toggle("/etc")) { $0.expanded = ["/etc"]; $0.children["/etc"] = .loading }
+        #expect(store.state.rows.first { $0.entry.path == "/etc" }?.folder == .loading)
+        await store.receive(.childrenListed(folder: "/etc", inner)) { $0.children["/etc"] = .loaded(inner) }
+        #expect(store.state.rows.map(\.entry.name) == ["etc", "hostname", "var", "alpha.txt", "zeta.txt"])
+        #expect(store.state.rows.map(\.depth) == [0, 1, 0, 0, 0])
+        #expect(store.state.path == "/")
+        // Selecting inside, then closing the folder: the selection goes with it; opening again reads nothing.
+        await store.send(.select("/etc/hostname")) { $0.selection = "/etc/hostname"; $0.preview = .loading }
+        // (the file says 10 bytes, 6 came: the preview says only the start shows)
+        await store.receive(.previewLoaded(path: "/etc/hostname", Data("hello\n".utf8))) { $0.preview = .text("hello\n", truncated: true) }
+        await store.send(.toggle("/etc")) { $0.expanded = []; $0.selection = nil; $0.preview = .none }
+        await store.send(.toggle("/etc")) { $0.expanded = ["/etc"] }
+        // A link into another folder navigates there (the path line and Up lead back).
+        await store.send(.navigate("/etc")) { $0.path = "/etc"; $0.listing = .loading; $0.expanded = []; $0.children = [:] }
         await store.receive(.listed(path: "/etc", inner)) { $0.listing = .loaded(inner) }
         #expect(store.state.crumbs.map(\.name) == ["/", "etc"])
         await store.send(.up)
@@ -73,6 +87,45 @@ private let rootEntries = [file("/zeta.txt", size: 5), dir("/var"), file("/alpha
         await store.receive(.listed(path: "/", rootEntries)) { $0.listing = .loaded(rootEntries) }
         #expect(FilesMath.parent(of: "/a/b/c") == "/a/b")
         #expect(FilesMath.crumbs("/a/b").map(\.path) == ["/", "/a", "/a/b"])
+    }
+
+    @Test func S62_datesAreAbsolute() {
+        let utc = TimeZone(identifier: "UTC")!
+        let date = Date(timeIntervalSince1970: 1_794_788_520)   // Nov 16, 2026 at 12:22 AM UTC
+        // (the formatter puts a narrow no-break space before AM)
+        #expect(FilesText.modified(date, now: date, timeZone: utc).replacingOccurrences(of: "\u{202F}", with: " ") == "Nov 16, 2026 at 12:22 AM")
+        // A date ahead of now (a container's clock ahead of the Mac) is never "in 0 sec." or "in …".
+        let ahead = FilesText.modified(date.addingTimeInterval(30), now: date, timeZone: utc)
+        #expect(!ahead.hasPrefix("in ") && ahead.contains("2026"))
+        #expect(FilesText.modified(nil) == "–")
+        #expect(FilesText.kind(.directory) == "Folder" && FilesText.kind(.symlink) == "Symlink" && FilesText.kind(.file) == "File")
+    }
+
+    @Test func S63_openInTerminalAsksThePage() async {
+        let store = store { $0 == "/" ? rootEntries : [file("/etc/hostname")] }
+        await store.send(.onAppear) { $0.listing = .loading }
+        await store.receive(.listed(path: "/", rootEntries)) { $0.listing = .loaded(rootEntries) }
+        // Nothing selected: the folder shown; a file: its folder; a folder: itself.
+        await store.send(.openInTerminal)
+        await store.receive(.delegate(.openInTerminal("/")))
+        await store.send(.select("/etc")) { $0.selection = "/etc"; $0.preview = .unavailable("This is a folder") }
+        await store.send(.openInTerminal)
+        await store.receive(.delegate(.openInTerminal("/etc")))
+        await store.send(.select("/alpha.txt")) { $0.selection = "/alpha.txt"; $0.preview = .loading }
+        await store.receive(.previewLoaded(path: "/alpha.txt", Data("hello\n".utf8))) { $0.preview = .text("hello\n", truncated: false) }
+        await store.send(.openInTerminal)
+        await store.receive(.delegate(.openInTerminal("/")))
+    }
+
+    @Test func S64_fakeWorldServesScratchAndHelperTrees() async throws {
+        let world = World(scenario: .busy20, delay: .zero)
+        let archive = ArchiveClient.fake(world)
+        let image = try await archive.listing("default", "scratch-abc", "/").entries.map(\.name)
+        #expect(image.contains("etc"))
+        let volume = try await archive.listing("default", "helper-abc", "/volume").entries.map(\.name)
+        #expect(volume.contains("README.txt") && volume.contains("data"))
+        let readme = try await archive.read("default", "helper-abc", "/volume/README.txt", 1024)
+        #expect(!readme.isEmpty)
     }
 
     @Test func S52_sorting() async {

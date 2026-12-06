@@ -19,7 +19,8 @@ steps:
   - press: networks-row-bridge
   - expect: networks-detail
   - expect: networks-builtin-note
-  - press: networks-detail-close
+  # r2-layout: no close button; a click on the list's empty space (or Esc) clears the selection
+  - press: networks-clear-selection
   - expect_absent: networks-detail
   # networks-S07: an attached container opens on the Containers page (a real button, so Accessibility and the keyboard reach it)
   - press: networks-row-shop_default

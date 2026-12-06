@@ -15,6 +15,9 @@ steps:
   - press: shell-machine-work
   - expect: shell-docker-differs
   - expect_value: {id: shell-machine-picker-docker, value: default}
+  # r2-layout: the quiet chip (amber dot, ">_ default") opens a popover with the sentence and "Use work for docker commands"
+  - press: shell-docker-differs
+  - expect: shell-docker-sentence
   - press: shell-docker-use
   - expect_absent: shell-docker-differs
   - expect_value: {id: shell-machine-picker-docker, value: work}

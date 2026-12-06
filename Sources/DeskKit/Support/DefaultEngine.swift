@@ -119,6 +119,8 @@ public struct DefaultEngineFeature: Sendable {
                 return .run { send in await send(.loaded(await engines.capability(refresh))) }
             case let .loaded(capability):
                 state.capability = capability
+                @Shared(.engineCapability) var shared
+                $shared.withLock { $0 = capability }
                 // Installed: the Krunkit choice holds; a choice the Mac cannot give goes.
                 if state.chosen == .krunkit, !capability.isEligible, !capability.canInstallKrunkit { state.chosen = nil }
                 return .none
@@ -165,5 +167,21 @@ public struct DefaultEngineFeature: Sendable {
                 return .send(.load(refresh: true))
             }
         }
+    }
+}
+
+extension SharedKey where Self == InMemoryKey<EngineCapability?>.Default {
+    /// This Mac's engine capability as last read (the shell reads it at launch, the engine choice when it reads again); nil until read.
+    /// The engine-off pages name the default machine's engine from it, the same words as the empty Machines page.
+    public static var engineCapability: Self {
+        Self[.inMemory("engineCapability"), default: nil]
+    }
+}
+
+extension DefaultMachine {
+    /// The line under Create Default Machine for a capability read elsewhere (`engineCapability`), with the engine a one-click create uses:
+    /// the same words as the empty Machines page.
+    public static func caption(hostMemoryBytes: UInt64, capability: EngineCapability?) -> String {
+        DefaultEngineFeature.State(capability: capability).caption(hostMemoryBytes: hostMemoryBytes)
     }
 }

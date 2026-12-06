@@ -60,6 +60,8 @@ public struct ShellFeature: Sendable {
         public var toast: String?
         /// The machine picker's list is open.
         public var pickerPresented: Bool
+        /// The docker chip's popover is open (the full sentence and "Use <machine> for docker commands").
+        public var dockerPopoverPresented = false
         /// The last state seen of each backend operation (a change reloads the machines).
         var operationStates: [UUID: DeskOperation.State]
         /// The saved Settings choice of the machine the app opens on (nil: `default`).
@@ -176,6 +178,9 @@ public struct ShellFeature: Sendable {
         case pickerTapped
         /// The picker's list opened or closed (a click outside, Esc).
         case pickerPresentationChanged(Bool)
+        /// The quiet docker chip after the picker was pressed: its popover opens (or closes).
+        case dockerChipTapped
+        case dockerPopoverPresentationChanged(Bool)
         case machinePicked(String)
         case manageMachinesTapped
         case newMachineTapped
@@ -210,6 +215,7 @@ public struct ShellFeature: Sendable {
     @Dependency(\.date) var date
     @Dependency(\.hostClient) var host
     @Dependency(\.diagnosticsClient) var diagnostics
+    @Dependency(\.engineClient) var engineClient
 
     public init() {}
 
@@ -219,7 +225,13 @@ public struct ShellFeature: Sendable {
             case .onAppear:
                 state.helpProject = diagnostics.projectURL()
                 state.load = .loading
-                return loadMachines(state)
+                // The engine a one-click create would use, read once for the engine-off pages' captions (`engineCapability`).
+                let engines = engineClient
+                return .merge(loadMachines(state), .run { _ in
+                    let capability = await engines.capability(false)
+                    @Shared(.engineCapability) var shared
+                    $shared.withLock { $0 = capability }
+                })
 
             case .startListening:
                 let navigator = navigator, operationsClient = operationsClient
@@ -272,6 +284,7 @@ public struct ShellFeature: Sendable {
 
             case let .useForDockerTapped(machine):
                 state.pickerPresented = false
+                state.dockerPopoverPresented = false
                 guard !state.dockerSwitching, !(state.dockerTarget?.uses(machine) ?? false) else { return .none }
                 state.dockerSwitching = true
                 let contextClient = contextClient
@@ -339,6 +352,14 @@ public struct ShellFeature: Sendable {
 
             case let .pickerPresentationChanged(presented):
                 state.pickerPresented = presented
+                return .none
+
+            case .dockerChipTapped:
+                state.dockerPopoverPresented.toggle()
+                return .none
+
+            case let .dockerPopoverPresentationChanged(presented):
+                state.dockerPopoverPresented = presented
                 return .none
 
             case let .machinePicked(name):

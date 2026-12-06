@@ -73,12 +73,12 @@ public struct NetworksView: View {
     @ViewBuilder private var content: some View {
         if EngineUnavailable.showsEngineOff(store.engine, hasAnswer: store.hasAnswer) {
             // The one engine-off state (T12), whatever the list did last; nothing while the shell does not know yet and the page has no answer.
-            PageTitleRow("Networks")
             EngineOffPage(engine: store.engine, noun: "networks", idPrefix: "networks") { store.send(.engineOff($0)) }
+                .pageToolbar("Networks", subtitle: nil, resource: "networks")
         } else if let wait = store.dockerWait, !store.hasAnswer {
             // T12: Colima runs and Docker does not answer yet: the starting state stays (never blank, never Loading).
-            PageTitleRow("Networks")
             DockerWaitPage(wait: wait, noun: "networks", idPrefix: "networks")
+                .pageToolbar("Networks", subtitle: nil, resource: "networks")
         } else {
             phaseContent
         }
@@ -87,21 +87,21 @@ public struct NetworksView: View {
     @ViewBuilder private var phaseContent: some View {
         switch store.phase {
         case .idle:
-            PageTitleRow("Networks")
             // Nothing to say yet; the mark lets a flow guard against this blank (`expect_never networks-blank`, T12).
             Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityElement().accessibilityIdentifier("networks-blank")
+                .pageToolbar("Networks", subtitle: nil, resource: "networks")
         case .loading:
-            PageTitleRow("Networks")
             DelayedLoading(noun: "networks", id: "networks-loading")
+                .pageToolbar("Networks", subtitle: nil, resource: "networks")
         case let .failed(error):
-            PageTitleRow("Networks") { refreshButton }
             ErrorScreen(title: "Networks are not available", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: ". "),
                         details: "\(error.code.rawValue): \(error.message)", id: "networks-error") { store.send(.refreshTapped) }
+                .pageToolbar("Networks", subtitle: nil, resource: "networks", listButtons: { refreshButton })
         case .loaded:
             if store.networks.isEmpty {
-                PageTitleRow("Networks", subtitle: "0 networks") { newButton }
                 EmptyListView(symbol: "point.3.connected.trianglepath.dotted", title: Self.emptyTitle, line: Self.emptyLine,
                               primary: ("New Network", { store.send(.newTapped) }), id: "networks-empty")
+                    .pageToolbar("Networks", subtitle: "0 networks", resource: "networks", new: { newButton })
             } else {
                 loaded
             }
@@ -110,17 +110,17 @@ public struct NetworksView: View {
 
     private var refreshButton: some View {
         Button { store.send(.refreshTapped) } label: { Image(systemName: "arrow.clockwise") }
-            .buttonStyle(.castle(.secondary, size: .controlIcon)).help("Refresh").accessibilityLabel("Refresh").accessibilityIdentifier("networks-refresh")
+            .buttonStyle(ToolbarIconButtonStyle()).help("Refresh").accessibilityLabel("Refresh").accessibilityIdentifier("networks-refresh")
     }
 
     private var newButton: some View {
         Button { store.send(.newTapped) } label: { Image(systemName: "plus") }
-            .buttonStyle(.castle(.primary, size: .controlIcon)).help("New Network (⌘N)").accessibilityLabel("New Network").accessibilityIdentifier("networks-new")
+            .buttonStyle(ToolbarIconButtonStyle()).help("New Network (⌘N)").accessibilityLabel("New Network").accessibilityIdentifier("networks-new")
     }
 
     private var pruneButton: some View {
         Button { store.send(.pruneTapped) } label: { Image(systemName: "trash.slash") }
-            .buttonStyle(.castle(.secondary, size: .controlIcon)).disabled(store.isWorking || store.unused.isEmpty)
+            .buttonStyle(ToolbarIconButtonStyle()).disabled(store.isWorking || store.unused.isEmpty)
             .help(store.unused.isEmpty ? "No network is unused" : "Prune Unused… (⇧⌘K)").accessibilityLabel("Prune Unused…").accessibilityIdentifier("networks-prune")
     }
 
@@ -128,7 +128,8 @@ public struct NetworksView: View {
         let shown = store.visibleNetworks
         let filtering = !store.filter.trimmingCharacters(in: .whitespaces).isEmpty
         return ListDetailPage("Networks", subtitle: Self.subtitle(total: store.networks.count, shown: shown.count, filtering: filtering), resource: "networks", hasDetail: store.selected != nil,
-                              controls: { refreshButton; pruneButton; newButton }, toolbar: {
+                              controls: { HStack(spacing: 0) { refreshButton; pruneButton } }, new: { newButton },
+                              onClearSelection: { store.send(.closeDetail) }, toolbar: {
             HStack(spacing: CastleSpace.xs) {
                 Image(systemName: "magnifyingglass").font(.castle(.body)).foregroundStyle(p.text3).accessibilityHidden(true)
                 CastleField("Search", label: "Search networks", text: Binding(get: { store.filter }, set: { store.send(.filterChanged($0)) }))
@@ -151,11 +152,12 @@ public struct NetworksView: View {
                     }
                 }
                 .padding(.bottom, CastleSpace.xl)
+                .clearsSelectionBelowRows()
             }
         }, detail: {
             if let network = store.selected {
                 NetworkDetailView(network: network, isWorking: store.isWorking, send: { store.send($0) })
-                    .padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.l)
+                    .padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.m)
             }
         })
     }
