@@ -215,6 +215,7 @@ public struct ShellFeature: Sendable {
     @Dependency(\.date) var date
     @Dependency(\.hostClient) var host
     @Dependency(\.diagnosticsClient) var diagnostics
+    @Dependency(\.engineClient) var engineClient
 
     public init() {}
 
@@ -224,7 +225,13 @@ public struct ShellFeature: Sendable {
             case .onAppear:
                 state.helpProject = diagnostics.projectURL()
                 state.load = .loading
-                return loadMachines(state)
+                // The engine a one-click create would use, read once for the engine-off pages' captions (`engineCapability`).
+                let engines = engineClient
+                return .merge(loadMachines(state), .run { _ in
+                    let capability = await engines.capability(false)
+                    @Shared(.engineCapability) var shared
+                    $shared.withLock { $0 = capability }
+                })
 
             case .startListening:
                 let navigator = navigator, operationsClient = operationsClient

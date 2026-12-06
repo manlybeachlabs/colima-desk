@@ -228,19 +228,33 @@ extension ArchiveClient {
         "/etc/os-release": "NAME=\"Alpine Linux\"\nID=alpine\nVERSION_ID=3.20.3\nPRETTY_NAME=\"Alpine Linux v3.20\"\n",
     ]
 
+    /// A volume's helper container (`VolumesClient.openHelper`, "helper-<volume>"): the volume under /volume, as fake-dockerd serves it.
+    static let volumeTree: [String: [FileEntry]] = [
+        "/": [FileEntry(path: "/volume", name: "volume", kind: .directory, mode: "drwxr-xr-x")],
+        "/volume": [FileEntry(path: "/volume/data", name: "data", kind: .directory, modified: Fake.ago(3_600), mode: "drwxr-xr-x"),
+                    FileEntry(path: "/volume/README.txt", name: "README.txt", kind: .file, size: 42, modified: Fake.ago(3_600), mode: "-rw-r--r--")],
+        "/volume/data": [FileEntry(path: "/volume/data/db.sqlite", name: "db.sqlite", kind: .file, size: 24_576, modified: Fake.ago(7_200), mode: "-rw-r--r--")],
+    ]
+    static let volumeFiles: [String: String] = ["/volume/README.txt": "Files of this volume, as a container sees them.\n"]
+
     public static func fake(_ world: World) -> Self {
+        /// A container of the list, or a temporary one the app made (an image's "scratch-…", a volume's "helper-…": never listed, served
+        /// while their machine runs), so the Files tab of an image and of a volume works on the in-memory world as over fake-dockerd.
+        @Sendable func check(_ machine: String, _ id: String) async throws {
+            if id.hasPrefix("scratch-") || id.hasPrefix("helper-") { _ = try await world.listImages(machine) } else { _ = try await world.inspectContainer(machine, id) }
+        }
         @Sendable func entries(_ machine: String, _ id: String, _ path: String) async throws -> [FileEntry] {
-            _ = try await world.inspectContainer(machine, id)
+            try await check(machine, id)
             let key = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
-            guard let entries = tree[key] else { throw DeskError(.invalidInput, "No folder \(path) in the container") }
+            guard let entries = (id.hasPrefix("helper-") ? volumeTree : tree)[key] else { throw DeskError(.invalidInput, "No folder \(path) in the container") }
             return entries
         }
         return ArchiveClient(
             list: { try await entries($0, $1, $2) },
             listing: { FileListing(entries: try await entries($0, $1, $2)) },
             read: { machine, id, path, maxBytes in
-                _ = try await world.inspectContainer(machine, id)
-                guard let text = files[path] else { throw DeskError(.invalidInput, "No file \(path) in the container") }
+                try await check(machine, id)
+                guard let text = (id.hasPrefix("helper-") ? volumeFiles : files)[path] else { throw DeskError(.invalidInput, "No file \(path) in the container") }
                 return Data(text.utf8.prefix(maxBytes))
             }
         )

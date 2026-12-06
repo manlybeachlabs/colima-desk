@@ -78,12 +78,14 @@ struct EngineOffPage: View {
     let idPrefix: String
     let send: (EngineOffTap) -> Void
     @Dependency(\.hostClient) private var host
+    /// The engine a one-click create uses, named in the caption (the empty Machines page's words).
+    @Shared(.engineCapability) private var capability
     @Environment(\.palette) private var p
 
     var body: some View {
         if let kind = engine.offKind {
             EngineOffView(kind: kind, noun: noun, idPrefix: idPrefix,
-                          caption: kind == .noMachine ? DefaultMachine.caption(hostMemoryBytes: host.memoryBytes()) : nil,
+                          caption: kind == .noMachine ? DefaultMachine.caption(hostMemoryBytes: host.memoryBytes(), capability: capability) : nil,
                           onStart: { send(.start) }, onCreateDefault: { send(.createDefault) }, onCustomize: { send(.customize) },
                           onOpenMachines: { send(.machines) }, onShowOther: { send(.showOther) }, onCheckAgain: { send(.checkAgain) })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
