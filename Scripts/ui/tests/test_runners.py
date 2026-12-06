@@ -42,7 +42,7 @@ class Runners(unittest.TestCase):
         self.assertEqual(run_smoke("flows-bad"), 1)   # both bad flows run; the run fails
 
     def test_each_defect_fails_alone(self):
-        for name in ("bad-missing-id", "bad-wrong-value", "bad-press-clears-stays", "bad-press-clears-nothing"):
+        for name in ("bad-missing-id", "bad-wrong-value", "bad-press-clears-stays", "bad-press-clears-nothing", "bad-flash", "bad-never", "bad-menu-items"):
             with tempfile.TemporaryDirectory() as logs:
                 code = smoke.main(["--app", str(BIN), "--flows", str(HERE / "flows-bad"), "--only", name, "--timeout", "2", "--log-dir", logs])
             self.assertEqual(code, 1, name)

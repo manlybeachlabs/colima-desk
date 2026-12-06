@@ -26,6 +26,7 @@ Step file (JSON, or the small YAML subset parse_flow understands), one flow per 
       - fake_colima: "stop -p default"    # live backend only: the fake colima of the private env acts behind the app's back (a machine stops under it)
       - wait: 0.5
 """
+import fnmatch
 import json
 import os
 import pathlib
@@ -211,6 +212,7 @@ def expand(flow, environ=None):
 class Driver:
     def __init__(self, pid, timeout=8.0):
         self.pid, self.timeout = pid, timeout
+        self.frames = {}
 
     def find(self, element_id):
         return call("find", self.pid, element_id)[1] or {"found": False}
@@ -243,6 +245,76 @@ class Driver:
                 and (n.get("value") or n.get("title") or n.get("desc"))}
         words = "; ".join(f"{key}={str(text)[:120]!r}" for key, text in sorted(said.items()))
         return f"; on screen: {', '.join(ids)[:600] or '(none with ' + prefix + ')'}" + (f"; says: {words[:600]}" if words else "")
+
+    def menu_titles(self, element_id):
+        """Opens the element's context menu, reads the titles, closes it."""
+        shown = call("showmenu", self.pid, element_id)[1]
+        try:
+            if not shown.get("open"):
+                raise StepFailure(f"{element_id!r} opened no context menu")
+            items = call("menuitems", self.pid)[1]["items"]
+            return [i.get("title", "") for i in items]
+        finally:
+            call("cancelmenu", self.pid, check=False)
+
+    def context_menu(self, element_id, item):
+        self.wait_for(element_id)
+        shown = call("showmenu", self.pid, element_id)[1]
+        if not shown.get("open"):
+            raise StepFailure(f"{element_id!r} opened no context menu")
+        try:
+            call("pressmenu", self.pid, item)
+        except StepFailure:
+            call("cancelmenu", self.pid, check=False)
+            raise
+
+    def expect_steady(self, arg):
+        """{ids: [a, b], seconds: 3, min: 1.0}: polls every 100 ms for `seconds`. Each id that shows must stay shown for at least `min` seconds
+        (a state shown for less than that is a flash: it fails, even if it was gone by the end). `never`: ids that must not show at all.
+        Ids may be globs. With `one_of: true` the ids are the states of one page: at every poll one of them must show (no blank between)."""
+        ids, never = list(arg.get("ids", [])), list(arg.get("never", []))
+        seconds, minimum = float(arg.get("seconds", 3)), float(arg.get("min", 1.0))
+        started = time.time()
+        shown_since, flashes, seen_never, blank_polls = {}, [], set(), 0
+        while time.time() - started < seconds:
+            now = time.time()
+            nodes = (call("tree", self.pid, check=False)[1] or {}).get("nodes", [])
+            present = {n["id"] for n in nodes if n.get("id")}
+            def has(pattern):
+                return any(fnmatch.fnmatchcase(i, pattern) for i in present)
+            for pattern in ids:
+                if has(pattern):
+                    shown_since.setdefault(pattern, now)
+                elif pattern in shown_since:
+                    length = now - shown_since.pop(pattern)
+                    if length < minimum:
+                        flashes.append(f"{pattern!r} showed for {length:.2f}s")
+            for pattern in never:
+                if has(pattern):
+                    seen_never.add(pattern)
+            if arg.get("one_of") and ids and not any(has(p) for p in ids):
+                blank_polls += 1
+            time.sleep(0.1)
+        if flashes:
+            raise StepFailure("expect_steady: " + "; ".join(flashes) + f" (each state must hold {minimum:g}s)")
+        if seen_never:
+            raise StepFailure(f"expect_steady: {sorted(seen_never)} showed, it must never show")
+        if blank_polls > 1:
+            raise StepFailure(f"expect_steady: none of {ids} showed on {blank_polls} polls (a blank between states)")
+
+    def expect_frame(self, arg):
+        node = self.wait_for(arg["id"])
+        tolerance = float(arg.get("tolerance", 1))
+        if "same_as" in arg or "saved" in arg:
+            other = self.wait_for(arg["same_as"]) if "same_as" in arg else self.frames.get(arg["saved"])
+            if other is None:
+                raise StepFailure(f"expect_frame: nothing saved as {arg['saved']!r}")
+            checks = {k: other.get(k) for k in arg.get("keys", ["x", "y", "w", "h"])}
+        else:
+            checks = {k: float(arg[k]) for k in ("x", "y", "w", "h") if k in arg}
+        for key, wanted in checks.items():
+            if node.get(key) is None or wanted is None or abs(node[key] - wanted) > tolerance:
+                raise StepFailure(f"{arg['id']!r}: {key} {node.get(key)}, expected {wanted} (±{tolerance:g}); frame x{node.get('x')} y{node.get('y')} {node.get('w')}x{node.get('h')}")
 
     def window_of(self, element_id):
         """The app window whose frame contains the element (its top left corner)."""
@@ -293,7 +365,31 @@ class Driver:
                     raise StepFailure(f"{arg['id']!r}: value {actual!r}, expected {arg.get('value', arg.get('contains'))!r}")
                 time.sleep(0.25)
         elif verb == "menu":
-            call("menu", self.pid, arg)
+            if isinstance(arg, dict):        # {id: row-x, item: "Stop"} (item "A>B" walks a submenu): the right-click menu of an element
+                self.context_menu(arg["id"], arg["item"])
+            else:
+                call("menu", self.pid, arg)
+        elif verb == "expect_menu":          # {id: row-x, items: [Stop, Restart]}: the element's context menu offers exactly these titles, in order
+            self.wait_for(arg["id"])
+            titles = self.menu_titles(arg["id"])
+            wanted = [str(t) for t in arg["items"]]
+            shown = [t for t in titles if t]
+            if (shown if arg.get("exact", True) else [t for t in shown if t in wanted]) != wanted:
+                raise StepFailure(f"context menu of {arg['id']!r}: {shown}, expected {wanted}")
+        elif verb == "press_label":          # a button by its visible words, when it has no id
+            call("press-label", self.pid, arg)
+        elif verb == "resize":               # {w: 1040, h: 680}: the window is resized through AXSize
+            node = call("resize", self.pid, arg["w"], arg["h"])[1]
+            if abs(node.get("w", -999) - float(arg["w"])) > float(arg.get("tolerance", 1)) or abs(node.get("h", -999) - float(arg["h"])) > float(arg.get("tolerance", 1)):
+                raise StepFailure(f"resize to {arg['w']}x{arg['h']}: the window is {node.get('w')}x{node.get('h')} (a minimum size?)")
+        elif verb == "expect_steady":
+            self.expect_steady(arg)
+        elif verb == "expect_never":         # id, or {id, seconds}: the element does not show at any moment of the window
+            self.expect_steady({"ids": [], "never": [arg] if isinstance(arg, str) else [arg["id"]], "seconds": 1.5 if isinstance(arg, str) else arg.get("seconds", 1.5)})
+        elif verb == "expect_frame":         # {id, x, y, w, h, tolerance: 1} (each key optional) or {id, same_as: other-id, keys: [x, w]} or {id, saved: name, keys}
+            self.expect_frame(arg)
+        elif verb == "save_frame":           # {id, as: name}: remembers the frame for a later expect_frame {saved: name}
+            self.frames[arg["as"]] = self.wait_for(arg["id"])
         elif verb == "status_menu":      # an item of the status item's menu: "Settings…"
             call("menu", self.pid, arg, "--extras")
         elif verb == "expect_width":     # {id: sidebar, value: 168, tolerance: 2}
