@@ -37,7 +37,7 @@ public struct ShellMenuCommands: Commands {
             Button("Settings…") { store.send(.menuCommand(ShellCommands.goCommand(.settings))) }
                 .keyboardShortcut(",", modifiers: .command)
         }
-        // The Help menu (parity B4): the project's items only when the build names its home, then Colima's documentation, the logs and the diagnostics.
+        // The Help menu (parity B4): the project's items (the shared Brand repo, D-041), Colima's documentation, the logs and the diagnostics.
         CommandGroup(replacing: .help) {
             let shown = HelpItem.shown(project: store.helpProject)
             ForEach(shown, id: \.self) { item in
