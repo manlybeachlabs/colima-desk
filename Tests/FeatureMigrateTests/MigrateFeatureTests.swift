@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import ConcurrencyExtras
 import DeskKit
 import Foundation
 import Testing
@@ -164,6 +165,49 @@ struct MigrateFeatureTests {
         #expect(MigrateWords.failed("uploads", kind: .volumes, message: "Docker Desktop could not read it") == "uploads was not copied: Docker Desktop could not read it.")
     }
 
+    /// migrate-S06, EV3-05: a failed item in plain words with what to do; Docker's message under Details.
+    @Test func CASE_MIG_09_failureInPlainWords() {
+        let tar = MigrateWords.failure("uploads", kind: .volumes, message: "Error response from daemon: archive/tar: write too long", machine: "default")
+        #expect(tar.line == "uploads was not copied: a file in it is too large for the copy, or changed while it was copied.")
+        #expect(tar.whatToDo == "Stop the containers that use it in Docker Desktop, then Try Again.")
+        #expect(tar.details == "Error response from daemon: archive/tar: write too long")
+        let disk = MigrateWords.failure("redis:7", kind: .images, message: "write /var/lib/docker/tmp: no space left on device", machine: "work")
+        #expect(disk.line == "redis:7 was not copied: work's disk is full.")
+        #expect(disk.whatToDo.hasPrefix("Free space on work"))
+        let stopped = MigrateWords.failure("pgdata", kind: .volumes, message: "Cannot connect to the Docker daemon at unix:///desktop/docker.sock. Is the docker daemon running?", machine: "default")
+        #expect(stopped.line == "pgdata was not copied: Docker Desktop stopped during the copy." && stopped.whatToDo == "Open Docker Desktop, then Try Again.")
+        let taken = MigrateWords.failure("web", kind: .containers, message: "Conflict. The container name \"/web\" is already in use", machine: "default")
+        #expect(taken.line == "web was not created: default already has a container named web.")
+        #expect(taken.whatToDo == "Rename or delete it on default, then Try Again.")
+        let other = MigrateWords.failure("uploads", kind: .volumes, message: "Docker Desktop could not read it", machine: "default")
+        #expect(other.line == "uploads was not copied: Docker Desktop could not read it." && other.details == "Docker Desktop could not read it")
+    }
+
+    /// migrate-S09, EV3-05: Try Again copies the failed items only; the copied ones are not copied twice; a success clears the problems.
+    @Test func CASE_MIG_10_tryAgainCopiesOnlyTheFailed() async {
+        let calls = LockIsolated<[String]>([])
+        let store = makeStore(MigrateFixtures.ready()) {
+            $0.migrationClient.copy = { _, _, item in
+                AsyncThrowingStream { continuation in
+                    let first = calls.withValue { list in list.append(item.name); return list.filter { $0 == item.name }.count == 1 }
+                    if item.name == "uploads", first { continuation.finish(throwing: DeskError(.commandFailed, "archive/tar: write too long")) } else { continuation.finish() }
+                }
+            }
+        }
+        store.exhaustivity = .off
+        await store.send(.copyTapped)
+        await store.skipReceivedActions()
+        #expect(store.state.phase == .finished && store.state.failedCount == 1 && store.state.canRetry)
+        let total = store.state.items.count
+        let before = calls.value.count
+        #expect(before == total)
+        await store.send(.retryFailedTapped)
+        await store.skipReceivedActions()
+        #expect(Array(calls.value.dropFirst(before)) == ["uploads"], "only the failed item copies again: \(calls.value)")
+        #expect(store.state.phase == .finished && store.state.failedCount == 0 && store.state.copiedCount == total && !store.state.canRetry)
+        #expect(MigrateSheet.rows(store.state).allSatisfy { $0.status == .done })
+    }
+
     /// migrate-S07: the words: counts and sizes per kind, skips, steps.
     @Test func CASE_MIG_07_words() {
         let state = MigrateFixtures.ready()
@@ -179,6 +223,6 @@ struct MigrateFeatureTests {
     /// migrate-S08: the surfaces render in light and dark.
     @Test func CASE_MIG_08_surfaces() {
         #expect(MigrateSurfaces.surfaces.map(\.id) == ["migrate.not-installed", "migrate.not-running", "migrate.finding", "migrate.choose", "migrate.copying",
-                                                       "migrate.done", "migrate.failed-one", "migrate.cancelled"])
+                                                       "migrate.done", "migrate.failed-one", "migrate.failed-one-details", "migrate.cancelled"])
     }
 }

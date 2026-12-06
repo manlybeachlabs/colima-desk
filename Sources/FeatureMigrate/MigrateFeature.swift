@@ -64,6 +64,8 @@ public struct MigrateFeature {
         public var copiedCount: Int { outcomes.values.filter { $0 == .copied }.count }
         public var current: MigrationItem? { phase == .copying && index < items.count ? items[index] : nil }
         public var wasCancelled: Bool { outcomes.values.contains(.notCopied) }
+        /// Try Again in the result: only the failed items copy again (EV3-05).
+        public var canRetry: Bool { phase == .finished && failedCount > 0 }
     }
 
     public enum Action: Equatable {
@@ -79,6 +81,8 @@ public struct MigrateFeature {
         case progress(Int64)
         case itemFinished(Result<Bool, DeskError>)
         case cancelTapped
+        /// Try Again in the result: the failed items alone copy again; copied ones stay (EV3-05).
+        case retryFailedTapped
         case doneTapped
         case delegate(Delegate)
 
@@ -202,6 +206,19 @@ public struct MigrateFeature {
                     return .none
                 }
                 return .send(.delegate(.close(copied: false)))
+
+            case .retryFailedTapped:
+                guard state.canRetry else { return .none }
+                let failed = state.items.filter { if case .failed = state.outcomes[$0.id] { true } else { false } }
+                let failedIDs = Set(failed.map(\.id))
+                // The items already copied keep their place and outcome; the failed ones go last and copy again, in their order.
+                state.items = state.items.filter { !failedIDs.contains($0.id) } + failed
+                for item in failed { state.outcomes[item.id] = nil }
+                state.index = state.items.count - failed.count
+                state.bytes = 0
+                state.cancelRequested = false
+                state.phase = .copying
+                return copy(state)
 
             case .doneTapped:
                 return .send(.delegate(.close(copied: state.copiedCount > 0)))

@@ -576,18 +576,23 @@ struct DockerTargetLine: View {
             }
         } else if store.pickerTargetSame, let target = store.dockerTarget {
             // Same machine: the chip says it in words (">_ docker", EV2-04, as before r2-layout), the tooltip whose.
+            // Its own element (EV3-04): VoiceOver reads "docker commands use default", like the differs chip's "docker uses work"; the
+            // value "default" stays on `shell-machine-picker-docker` (spec shell-S41).
             DockerTag(withWord: true)
                 .help("docker commands use \(target.words)")
-                // A static element reads its label as AXValue (an accessibilityValue never shows there): the label is the target's
-                // words, so the value is "default" (spec shell-S41); the sentence is the hint.
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(target.words)
+                .accessibilityAddTraits(.isStaticText)
+                .accessibilityLabel(Self.sameLabel(target.words))
                 .accessibilityHint("docker commands in Terminal use \(target.words).")
+                .accessibilityIdentifier("shell-docker-same")
         }
     }
 
     /// The chip's words: where docker points, short ("another Docker app (not Colima)" becomes "other app"; "Docker Desktop" and a
     /// machine's name stay), so the page's count after it is never cut (EV2-03).
+    /// The same-state chip's accessibility label: "docker commands use default" (EV3-04).
+    static func sameLabel(_ words: String) -> String { "docker commands use \(words)" }
+
     static func short(_ words: String) -> String {
         words == DockerTargetWords.words(context: "default") ? "other app" : words.replacingOccurrences(of: " (not Colima)", with: "")
     }

@@ -8,8 +8,13 @@ import SwiftUI
 public struct MigrateSheet: View {
     let store: StoreOf<MigrateFeature>
     @Environment(\.palette) private var p
+    /// The failed items whose Details are open (by their number in the list).
+    @State private var shownDetails: Set<Int>
 
-    public init(store: StoreOf<MigrateFeature>) { self.store = store }
+    public init(store: StoreOf<MigrateFeature>, detailsOpen: Set<Int> = []) {
+        self.store = store
+        _shownDetails = State(initialValue: detailsOpen)
+    }
 
     public var body: some View {
         SheetSurface(title: MigrateWords.title, message: MigrateWords.message, help: MigrateWords.helpURL) {
@@ -115,10 +120,11 @@ public struct MigrateSheet: View {
             } else if state.current?.kind == kind {
                 status = .running
             } else {
-                status = state.index > first ? .failed : .waiting
+                // Not reached yet (or a failed item waiting for Try Again, EV3-05).
+                status = state.index > first && !items.contains { state.outcomes[$0.id] == nil } ? .failed : .waiting
             }
             let done = finished.filter { state.outcomes[$0.id] != .notCopied }.count
-            return StepRow(title: MigrateWords.stepTitle(kind, status: status, done: status == .running ? state.index - first : done, total: items.count,
+            return StepRow(title: MigrateWords.stepTitle(kind, status: status, done: done, total: items.count,
                                                          failed: items.count - items.filter { state.outcomes[$0.id] == .copied }.count, bytes: state.bytes),
                            status: status)
         }
@@ -140,8 +146,8 @@ public struct MigrateSheet: View {
 
     private var result: some View {
         let machine = store.machine ?? DefaultMachine.name
-        let failed = store.items.compactMap { item -> String? in
-            if case .failed(let message) = store.outcomes[item.id] { return MigrateWords.failed(item.name, kind: item.kind, message: message) }
+        let failed = store.items.compactMap { item -> MigrateWords.Failure? in
+            if case .failed(let message) = store.outcomes[item.id] { return MigrateWords.failure(item.name, kind: item.kind, message: message, machine: machine) }
             return nil
         }
         let notCopied = store.items.filter { store.outcomes[$0.id] == .notCopied }.map(\.name)
@@ -159,9 +165,8 @@ public struct MigrateSheet: View {
             if !failed.isEmpty {
                 NoticeBox(tint: .orange) {
                     VStack(alignment: .leading, spacing: CastleSpace.xs) {
-                        ForEach(Array(failed.enumerated()), id: \.offset) { index, line in
-                            Text(line).font(.castle(.caption)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("migrate-failed-\(index + 1)")
+                        ForEach(Array(failed.enumerated()), id: \.offset) { index, failure in
+                            failureView(failure, number: index + 1)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -179,6 +184,27 @@ public struct MigrateSheet: View {
         }
     }
 
+    /// One failed item: the cause in plain words, what to do, and Docker's own message under Details (EV3-05).
+    private func failureView(_ failure: MigrateWords.Failure, number: Int) -> some View {
+        let open = shownDetails.contains(number)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(failure.line).font(.castle(.caption, .medium)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("migrate-failed-\(number)")
+            Text(failure.whatToDo).font(.castle(.caption)).foregroundStyle(p.text2).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("migrate-failed-\(number)-what-to-do")
+            Button(open ? MigrateWords.hideDetails : MigrateWords.details) {
+                if open { shownDetails.remove(number) } else { shownDetails.insert(number) }
+            }
+            .buttonStyle(.plain).font(.castle(.caption)).foregroundStyle(p.link).fixedSize()
+            .accessibilityIdentifier("migrate-failed-\(number)-details-toggle")
+            if open {
+                Text(failure.details).font(.system(size: CastleScale.caption, design: .monospaced)).foregroundStyle(p.text2)
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("migrate-failed-\(number)-details")
+            }
+        }
+    }
+
     // MARK: Footer
 
     @ViewBuilder
@@ -186,6 +212,11 @@ public struct MigrateSheet: View {
         Spacer()
         switch store.phase {
         case .finished:
+            if store.canRetry {
+                Button(MigrateWords.tryAgain) { store.send(.retryFailedTapped) }.buttonStyle(.castle(.secondary))
+                    .help("Copy the items that failed again; the ones already copied are skipped.")
+                    .accessibilityIdentifier("migrate-try-again")
+            }
             Button(MigrateWords.done) { store.send(.doneTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction).accessibilityIdentifier("migrate-done")
         case .copying:
             Button(store.cancelRequested ? MigrateWords.stopping : MigrateWords.cancel) { store.send(.cancelTapped) }

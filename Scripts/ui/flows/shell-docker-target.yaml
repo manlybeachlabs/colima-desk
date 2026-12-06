@@ -10,6 +10,8 @@ steps:
   - expect_value: {id: shell-machine-picker, value: default}
   - expect_value: {id: shell-machine-picker-docker, value: default}
   - expect_absent: shell-docker-differs
+  # EV3-04: the same-state chip ">_ docker" is its own element with the words VoiceOver reads
+  - expect_value: {id: shell-docker-same, contains: "docker commands use default"}
   - press: shell-machine-picker
   - expect: shell-machine-work-use
   - press: shell-machine-work
@@ -21,6 +23,7 @@ steps:
   - press: shell-docker-use
   - expect_absent: shell-docker-differs
   - expect_value: {id: shell-machine-picker-docker, value: work}
+  - expect_value: {id: shell-docker-same, contains: "docker commands use work"}
   - press: sidebar-commands
   - expect: commands-docker-in-use
   - expect_absent: commands-docker-use

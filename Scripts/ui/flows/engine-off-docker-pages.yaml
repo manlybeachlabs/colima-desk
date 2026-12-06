@@ -9,6 +9,8 @@ app_args: ["--first-run", "skip"]
 steps:
   - press: sidebar-containers
   - expect: containers-engine-off-create
+  # EV3-03: one order of the create block everywhere: Customize… then Create Default Machine on the trailing side (as Machines)
+  - expect_right_of: {id: containers-engine-off-create, of: containers-engine-off-customize}
   - expect_value: {id: containers-engine-off-caption, contains: "Lightweight engine (Krunkit)"}
   - expect_value: {id: containers-engine-off-caption, contains: "about 300 MB to download, 1 to 5 minutes"}
   - expect: containers-engine-off-engine-line
@@ -16,6 +18,7 @@ steps:
   - expect: containers-engine-off-engine-use-vz
   - press: sidebar-commands
   - expect: commands-engine-off-create
+  - expect_right_of: {id: commands-engine-off-create, of: commands-engine-off-customize}
   - expect_value: {id: commands-engine-off-caption, contains: "Lightweight engine (Krunkit)"}
   - expect: commands-engine-off-engine-use-vz
   - press: commands-engine-off-engine-use-vz

@@ -11,6 +11,9 @@ public struct DefaultEngineFeature: Sendable {
         public var lines: [String] = []
         public var running = true
         public var error: String?
+        /// brew finished and the Mac is read again: the install still reads running until the read answers, so "Krunkit isn't installed."
+        /// never comes back for the moment between (EV3-02).
+        public var checking = false
         public init(lines: [String] = [], running: Bool = true, error: String? = nil) {
             self.lines = lines
             self.running = running
@@ -58,6 +61,7 @@ public struct DefaultEngineFeature: Sendable {
         /// The line under the caption; nil while not read.
         public var line: String? {
             guard capability != nil, known.missing != .notChecked else { return nil }
+            if install?.checking == true { return "Checking Krunkit…" }
             if install?.running == true { return "Installing Krunkit…" }
             if vmType == .krunkit { return known.isEligible ? EngineWords.krunkitLine : "Krunkit isn't installed." }
             if let reason = known.reason, !known.canInstallKrunkit { return Self.fallbackLine(reason, missing: known.missing) }
@@ -122,6 +126,11 @@ public struct DefaultEngineFeature: Sendable {
                 return .run { send in await send(.loaded(await engines.capability(refresh))) }
             case let .loaded(capability):
                 state.capability = capability
+                // The read after Install Krunkit answered: the install ends now, straight into the ready line (EV3-02).
+                if state.install?.checking == true {
+                    state.install?.checking = false
+                    state.install?.running = false
+                }
                 @Shared(.engineCapability) var shared
                 $shared.withLock { $0 = capability }
                 // Installed: the Krunkit choice holds; a choice the Mac cannot give goes.
@@ -161,8 +170,9 @@ public struct DefaultEngineFeature: Sendable {
                 state.install?.lines.append(line)
                 return .none
             case let .installFinished(error):
-                state.install?.running = false
                 state.install?.error = error
+                // Done: keep the install running until the read below answers (no flash of the old "isn't installed" line, EV3-02).
+                if error == nil { state.install?.checking = true } else { state.install?.running = false }
                 // Read the Mac again: the new krunkit makes it eligible (or says what is still missing).
                 return .send(.load(refresh: true))
             case .copyCommandTapped:
