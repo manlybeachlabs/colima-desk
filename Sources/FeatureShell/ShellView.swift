@@ -74,6 +74,7 @@ private struct LiveShell<Detail: View>: View {
             detail(store.selection)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .environment(\.shellToolbar, ShellToolbarParts.of(store))
+                .overlay(alignment: .bottomTrailing) { DockerTargetMarker(store: store) }
         }
         .toolbar {
             ToolbarItem(placement: .navigation) { SidebarToggleButton(store: store) }
@@ -161,6 +162,7 @@ private struct StaticShell<Detail: View>: View {
                     detail(store.selection)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .environment(\.shellToolbar, ShellToolbarParts.of(store))
+                        .overlay(alignment: .bottomTrailing) { DockerTargetMarker(store: store) }
                 }
             }
             HStack(spacing: CastleSpace.s) {
@@ -548,12 +550,6 @@ struct DockerTargetLine: View {
             .accessibilityLabel("docker uses \(target.words)")
             .accessibilityHint("Shows where docker commands go and how to use \(picked) for them.")
             .accessibilityIdentifier("shell-docker-differs")
-            // The target's words as their own element (spec shell-S41: its value is "default"), beside the chip.
-            .overlay(alignment: .leading) {
-                Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel(target.words).accessibilityValue(target.words)
-                    .accessibilityHint("docker commands in Terminal use \(target.words).")
-                    .accessibilityIdentifier("shell-machine-picker-docker")
-            }
             if isStatic {
                 chip
             } else {
@@ -569,13 +565,26 @@ struct DockerTargetLine: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(target.words)
                 .accessibilityHint("docker commands in Terminal use \(target.words).")
-                .accessibilityIdentifier("shell-machine-picker-docker")
         }
     }
 
     /// The chip's words: where docker points, short ("another Docker app (not Colima)" becomes "another Docker app").
     static func short(_ words: String) -> String {
         words.replacingOccurrences(of: " (not Colima)", with: "")
+    }
+}
+
+/// Where docker commands go, readable by id (spec shell-S41: `shell-machine-picker-docker`, value "default"): a 1 pt element in the page
+/// area, because inside a toolbar item SwiftUI gives a plain element the item's title and no value. Present while the tag or the chip shows.
+struct DockerTargetMarker: View {
+    let store: StoreOf<ShellFeature>
+    var body: some View {
+        if store.pickerTargetDiffers || store.pickerTargetSame, let target = store.dockerTarget {
+            Color.clear.frame(width: 1, height: 1)
+                .accessibilityElement().accessibilityLabel(target.words).accessibilityValue(target.words)
+                .accessibilityHint("docker commands in Terminal use \(target.words).")
+                .accessibilityIdentifier("shell-machine-picker-docker")
+        }
     }
 }
 

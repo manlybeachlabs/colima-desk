@@ -203,8 +203,8 @@ public struct VolumesView: View {
 
     /// The selected volume under the toolbar row: the chosen tab (the tabs are in the toolbar; no title row, no close button: Esc or a click
     /// on the list's empty space clears the selection). Files fills the column; Info keeps the page margins.
-    @ViewBuilder private func detail(_ volume: Volume) -> some View {
-        Group {
+    private func detail(_ volume: Volume) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             if store.detailTab == .files {
                 if let child = store.scope(state: \.files, action: \.files) {
                     FilesView(store: child, idPrefix: "volumes-files", terminal: false)
@@ -268,9 +268,10 @@ public struct VolumesView: View {
                     .accessibilityIdentifier("volumes-delete")
             }
             .padding(.bottom, CastleSpace.xl)
+            // Inside the scroll view: the detail column's id goes on the scroll view itself (it is the column's one element).
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("volumes-info")
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("volumes-info")
     }
 
     private func value(_ text: String) -> some View {

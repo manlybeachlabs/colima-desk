@@ -117,7 +117,11 @@ public struct FilesFeature: Sendable {
         case childrenFailed(folder: String, DeskError)
         /// Open in Terminal (the row's menu, the toolbar's ⋯): the folder of the selection, or the folder shown.
         case openInTerminal
+        /// A row's right-click menu: the same on that row, whatever is selected.
+        case rowMenu(String, RowCommand)
         case delegate(Delegate)
+
+        public enum RowCommand: Equatable, Sendable { case copyPath, download, openInTerminal }
 
         public enum Delegate: Equatable, Sendable {
             /// Show the Terminal tab in this folder (the host page owns the tab).
@@ -199,6 +203,17 @@ public struct FilesFeature: Sendable {
                 if let entry = state.selectedEntry { folder = entry.kind == .directory ? entry.path : FilesMath.parent(of: entry.path) } else { folder = state.path }
                 return .send(.delegate(.openInTerminal(folder)))
 
+            case let .rowMenu(path, command):
+                guard let entry = state.loadedEntries.first(where: { $0.path == path }) else { return .none }
+                switch command {
+                case .copyPath:
+                    return .merge(.run { _ in await hostClient.copy(path) }, toast(&state, FilesText.copied))
+                case .download:
+                    return download(entry, &state)
+                case .openInTerminal:
+                    return .send(.delegate(.openInTerminal(entry.kind == .directory ? entry.path : FilesMath.parent(of: entry.path))))
+                }
+
             case .delegate:
                 return .none
 
@@ -268,21 +283,8 @@ public struct FilesFeature: Sendable {
                 return .none
 
             case .download:
-                guard let entry = state.selectedEntry, entry.kind == .file else { return .none }
-                guard entry.size <= Int64(FilesMath.downloadLimit) else {
-                    return toast(&state, "\(entry.name) is too big to download here (\(FilesText.size(entry.size)))")
-                }
-                let (machine, id) = (state.machine, state.containerID)
-                return .run { send in
-                    do {
-                        let data = try await archiveClient.read(machine, id, entry.path, FilesMath.downloadLimit)
-                        _ = try await saveClient.saveToDownloads(entry.name, data)
-                        await send(.downloaded(entry.name))
-                    } catch is CancellationError {
-                    } catch {
-                        await send(.downloadFailed("Could not save \(entry.name): \(DeskError.wrap(error).message)"))
-                    }
-                }
+                guard let entry = state.selectedEntry else { return .none }
+                return download(entry, &state)
 
             case .downloaded(let name):
                 return toast(&state, FilesText.saved(name))
@@ -299,6 +301,25 @@ public struct FilesFeature: Sendable {
                 return .none
             }
         }
+    }
+
+    /// Download one file to Downloads (a folder or a link is not downloaded; a file over the limit says so).
+    private func download(_ entry: FileEntry, _ state: inout State) -> Effect<Action> {
+                guard entry.kind == .file else { return .none }
+                guard entry.size <= Int64(FilesMath.downloadLimit) else {
+                    return toast(&state, "\(entry.name) is too big to download here (\(FilesText.size(entry.size)))")
+                }
+                let (machine, id) = (state.machine, state.containerID)
+                return .run { send in
+                    do {
+                        let data = try await archiveClient.read(machine, id, entry.path, FilesMath.downloadLimit)
+                        _ = try await saveClient.saveToDownloads(entry.name, data)
+                        await send(.downloaded(entry.name))
+                    } catch is CancellationError {
+                    } catch {
+                        await send(.downloadFailed("Could not save \(entry.name): \(DeskError.wrap(error).message)"))
+                    }
+                }
     }
 
     private func load(_ state: inout State) -> Effect<Action> {

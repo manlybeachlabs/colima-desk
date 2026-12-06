@@ -95,9 +95,10 @@ public struct FilesView: View {
                         .padding(.top, FilesTable.firstRowGap)
                         .padding(.bottom, CastleSpace.l)
                     }
+                    // The rows' scroll view carries the list's id (a wrapper with one child would hand its id to the tab's root).
+                    .accessibilityIdentifier("\(idPrefix)-list")
                 }
             }
-            .accessibilityElement(children: .contain).accessibilityIdentifier("\(idPrefix)-list")
         }
     }
 
@@ -226,11 +227,6 @@ struct FilesRow: View {
         .onTapGesture(count: 2) { send(.open(entry.path)) }
         .onTapGesture { send(.select(entry.path)) }
         .onHover { hover = $0 }
-        .contextMenu {
-            Button("Copy Path") { send(.select(entry.path)); send(.copyPath) }
-            if entry.kind == .file { Button("Download") { send(.select(entry.path)); send(.download) } }
-            if terminal { Button("Open in Terminal") { send(.select(entry.path)); send(.openInTerminal) } }
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(entry.name), \(FilesText.kind(entry.kind))\(entry.kind == .file ? ", " + FilesText.size(entry.size) : "")")
         .accessibilityValue(row.folder == .open || row.folder == .empty ? "open" : "")
@@ -238,6 +234,12 @@ struct FilesRow: View {
         // AXPress is a click: a file is selected (its preview shows), a folder opens or closes in place, a link to a folder is followed.
         .accessibilityAction { send(entry.kind == .file ? .select(entry.path) : .open(entry.path)) }
         .accessibilityIdentifier("\(idPrefix)-row-\(entry.name)")
+        // After the element is built, so Accessibility's Show Menu reaches it.
+        .contextMenu {
+            Button("Copy Path") { send(.rowMenu(entry.path, .copyPath)) }
+            if entry.kind == .file { Button("Download") { send(.rowMenu(entry.path, .download)) } }
+            if terminal { Button("Open in Terminal") { send(.rowMenu(entry.path, .openInTerminal)) } }
+        }
     }
 
     @ViewBuilder private var disclosure: some View {

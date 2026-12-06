@@ -252,8 +252,8 @@ public struct ImagesView: View {
 
     /// The selected image under the toolbar row: the chosen tab (the tabs and Run… are in the toolbar; no title row, no close button:
     /// Esc or a click on the list's empty space clears the selection). Files fills the column; Info and Terminal keep the page margins.
-    @ViewBuilder private func details(_ row: ImageRow) -> some View {
-        Group {
+    private func details(_ row: ImageRow) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             switch store.detailTab {
             case .files: files
             case .terminal: CastleScroll { terminal(row).padding(.horizontal, CastleSpace.pageMargin).padding(.vertical, CastleSpace.m) }

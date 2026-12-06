@@ -106,7 +106,14 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
                 content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         } else {
-            content.toolbar { live }
+            content
+                // An element of its own beside the page's content: a page container with one child would hand its id to that child
+                // (the toolbar row took the title row out of the page, which was the other child).
+                .overlay(alignment: .topLeading) {
+                    Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel(title)
+                        .accessibilityIdentifier("\(resource)-toolbar-anchor")
+                }
+                .toolbar { live }
         }
     }
 
