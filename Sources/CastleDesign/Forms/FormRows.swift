@@ -259,3 +259,57 @@ struct PathPickerHost<Row: View>: View {
             }
     }
 }
+
+// MARK: Sheet cards (OrbStack's sheet shape)
+
+/// A grouped card inside a sheet (docs/contracts/sheets.md): radius 12, the sheet card fill, hairlines between rows.
+/// `FormCard { SheetFormRow("Name") { TextField(…) } }`.
+public struct FormCard<Content: View>: View {
+    @Environment(\.palette) private var p
+    let title: String?
+    let content: Content
+    public init(_ title: String? = nil, @ViewBuilder content: () -> Content) { self.title = title; self.content = content() }
+    public var body: some View {
+        VStack(alignment: .leading, spacing: CastleSpace.xs) {
+            if let title { Text(title).font(.castle(.body, .semibold)).foregroundStyle(p.text).padding(.top, CastleSpace.s).accessibilityAddTraits(.isHeader) }
+            VStack(spacing: 0) { content }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.sheetCard))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(p.cardRing, lineWidth: p.increaseContrast ? 1 : 0.5))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+}
+
+/// A row of a sheet card: the label at the left, the control at the right, 38 pt high (36 for a switch row); an optional grey help line under it.
+/// (`FormRow` is taken by the settings rows; this is the sheet's row.)
+public struct SheetFormRow<Control: View>: View {
+    @Environment(\.palette) private var p
+    let label: String
+    let help: String?
+    let divider: Bool
+    let height: CGFloat
+    let control: Control
+    /// The row heights of OrbStack's sheets.
+    public static var fieldHeight: CGFloat { 38 }
+    public static var switchHeight: CGFloat { 36 }
+    public init(_ label: String, help: String? = nil, divider: Bool = true, height: CGFloat = 38, @ViewBuilder control: () -> Control) {
+        self.label = label; self.help = help; self.divider = divider; self.height = height; self.control = control()
+    }
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if divider { Rectangle().fill(p.sep).frame(height: p.increaseContrast ? 1 : 0.5).padding(.leading, CastleSpace.m) }
+            HStack(spacing: CastleSpace.m) {
+                Text(label).font(.castle(.body)).foregroundStyle(p.text).lineLimit(1)
+                Spacer(minLength: CastleSpace.s)
+                control
+            }
+            .padding(.horizontal, CastleSpace.m)
+            .frame(minHeight: height)
+            if let help {
+                Text(help).font(.castle(.caption)).foregroundStyle(p.text2).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, CastleSpace.m).padding(.bottom, CastleSpace.s)
+            }
+        }
+    }
+}
