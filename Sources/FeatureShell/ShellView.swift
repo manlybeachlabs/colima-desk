@@ -17,7 +17,7 @@ public enum ShellWindow {
     /// is seen (a live capture of a 168 column shows 144).
     public static let sidebarColumn: CGFloat = sidebarWidth + 24
     /// The width of the machine picker's list.
-    public static let pickerWidth: CGFloat = 300
+    public static let pickerWidth: CGFloat = 380
     public static let pickerMaxListHeight: CGFloat = 360
     /// The longest machine name the picker's label shows before it cuts the end.
     public static let pickerLabelMaxWidth: CGFloat = 220
@@ -301,16 +301,26 @@ struct MachinePickerList: View {
             } else {
                 CastleScroll {
                     VStack(alignment: .leading, spacing: 2) {
+                        // One fixed slot for "Use for docker" on every row when any row offers it, so the state words line up.
+                        let offersUse = store.dockerTarget != nil && store.machines.contains { canUse($0) }
                         ForEach(store.machines) { machine in
                             let docker = store.dockerTarget?.uses(machine.name) ?? false
                             HStack(spacing: CastleSpace.xs) {
                                 MachineRow(machine: machine, chosen: machine.name == store.selectedMachine, docker: docker) { store.send(.machinePicked(machine.name)) }
                                     .accessibilityIdentifier("shell-machine-\(machine.name)")
-                                if !docker, store.dockerTarget != nil, machine.status == .running {
-                                    Button("Use for docker") { store.send(.useForDockerTapped(machine.name)) }
-                                        .buttonStyle(.castle(.plain, size: .small))
-                                        .help("Make docker commands in Terminal use \(machine.name).")
-                                        .accessibilityIdentifier("shell-machine-\(machine.name)-use")
+                                if offersUse {
+                                    Group {
+                                        if canUse(machine) {
+                                            Button("Use for docker") { store.send(.useForDockerTapped(machine.name)) }
+                                                .buttonStyle(.castle(.plain, size: .small))
+                                                .lineLimit(1).fixedSize()
+                                                .help("Make docker commands in Terminal use \(machine.name).")
+                                                .accessibilityIdentifier("shell-machine-\(machine.name)-use")
+                                        } else {
+                                            Color.clear.frame(height: 1).accessibilityHidden(true)
+                                        }
+                                    }
+                                    .frame(width: 112, alignment: .trailing)
                                 }
                             }
                         }
@@ -320,6 +330,13 @@ struct MachinePickerList: View {
                 .fixedSize(horizontal: false, vertical: store.machines.count <= 8)
             }
         }
+    }
+}
+
+extension MachinePickerList {
+    /// A running machine docker commands do not use offers "Use for docker".
+    func canUse(_ machine: Machine) -> Bool {
+        machine.status == .running && store.dockerTarget != nil && !(store.dockerTarget?.uses(machine.name) ?? false)
     }
 }
 
@@ -337,6 +354,8 @@ private struct MachineRow: View {
             HStack(spacing: CastleSpace.s) {
                 StatusDot(machine.status.tone)
                 Text(machine.name).font(.castle(.body, chosen ? .semibold : .regular)).foregroundStyle(p.text).lineLimit(1).truncationMode(.tail)
+                    .layoutPriority(1)
+                    .fixedSize(horizontal: machine.name.count <= 16, vertical: false)     // a short name is never cut
                 if docker { DockerTag(withWord: true).help("docker commands in Terminal use \(machine.name).") }
                 Spacer(minLength: CastleSpace.s)
                 Text(machine.status.word).font(.castle(.caption)).foregroundStyle(p.text2).fixedSize()
@@ -446,12 +465,13 @@ private struct OtherDockerRow: View {
         HStack(spacing: CastleSpace.s) {
             DockerTag()
             Text(words.contains("not Colima") ? words.prefix(1).uppercased() + words.dropFirst() : "\(words) (not Colima)")
-                .font(.castle(.body)).foregroundStyle(p.text).lineLimit(1).truncationMode(.tail)
+                .font(.castle(.body)).foregroundStyle(p.text).lineLimit(1).truncationMode(.tail).layoutPriority(1)
             Spacer(minLength: CastleSpace.s)
             if let picked = store.currentMachine?.name {
-                Button("Use \(picked)") { store.send(.useForDockerTapped(picked)) }
-                    .buttonStyle(.castle(.secondary, size: .small))
+                Button("Use") { store.send(.useForDockerTapped(picked)) }
+                    .buttonStyle(.castle(.secondary, size: .small)).fixedSize()
                     .help("Make docker commands in Terminal use \(picked).")
+                    .accessibilityLabel("Use \(picked) for docker")
                     .accessibilityIdentifier("shell-docker-other-use")
             }
         }
