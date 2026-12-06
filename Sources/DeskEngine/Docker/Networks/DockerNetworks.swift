@@ -37,7 +37,12 @@ public struct DockerNetworks: Sendable {
     }
 
     public func createNetwork(_ name: String, driver: String) async throws -> Network {
-        let response = try await engine.postJSON("/networks/create", body: CreateBody(name: name, driver: driver), allowed: [201])
+        try await createNetwork(NetworkCreateSpec(name: name, driver: driver))
+    }
+
+    /// New Network: `EnableIPv6` always sent; `IPAM.Config[0].Subnet` only when a subnet is given (else Docker picks one).
+    public func createNetwork(_ spec: NetworkCreateSpec) async throws -> Network {
+        let response = try await engine.postJSON("/networks/create", body: CreateBody(spec), allowed: [201])
         let created = try JSONDecoder().decode(CreatedBody.self, from: Data(response.body))
         return try await inspect(created.id)
     }
@@ -89,9 +94,26 @@ public struct DockerNetworks: Sendable {
     // MARK: Payloads
 
     struct CreateBody: Encodable {
+        struct IPAM: Encodable {
+            struct Config: Encodable {
+                let subnet: String
+                enum CodingKeys: String, CodingKey { case subnet = "Subnet" }
+            }
+            let config: [Config]
+            enum CodingKeys: String, CodingKey { case config = "Config" }
+        }
         let name: String
         let driver: String
-        enum CodingKeys: String, CodingKey { case name = "Name", driver = "Driver" }
+        let enableIPv6: Bool
+        let ipam: IPAM?
+        enum CodingKeys: String, CodingKey { case name = "Name", driver = "Driver", enableIPv6 = "EnableIPv6", ipam = "IPAM" }
+
+        init(_ spec: NetworkCreateSpec) {
+            name = spec.name
+            driver = spec.driver.isEmpty ? "bridge" : spec.driver
+            enableIPv6 = spec.ipv6
+            ipam = spec.subnet.map { IPAM(config: [IPAM.Config(subnet: $0)]) }
+        }
     }
 
     struct CreatedBody: Decodable {
