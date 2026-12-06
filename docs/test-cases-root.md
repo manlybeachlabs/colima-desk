@@ -22,4 +22,4 @@ Test names start with the case id (`CASE_ROOT_<nn>_`). The root composes the she
 | CASE-ROOT-10 | containers-list-S25 | Every keyed command has its key on its page (no two share a chord) | P1 | `CASE_ROOT_10_everyKeyedCommandHasItsKeyOnItsPage` |
 | CASE-ROOT-11 | containers-list-S25 | The shell's chords are unique; Toggle Sidebar stays on Option-Command-S | P2 | `CASE_ROOT_11_shellChordsAreUnique` |
 | CASE-ROOT-31 | root | Every menu item of Images, Volumes and Networks reaches its page; Volumes has Refresh (m3-rev-3-13, 09) | P1 | `RootFeatureTests.CASE_ROOT_31_everyResourceMenuItemDispatchesToItsPage` |
-| CASE-ROOT-40 | root | Containers routes `new` and `new?image=<ref>` open New Container on the picked machine with the decoded image (machine-ux A0) | P1 | `RootFeatureTests.CASE_ROOT_40_newContainerRoutes` |
+| CASE-ROOT-40 | root | A route's selection query is read and decoded (`new?name=<n>`) (machine-ux A0) | P2 | `RootFeatureTests.CASE_ROOT_40_routeQuery` |

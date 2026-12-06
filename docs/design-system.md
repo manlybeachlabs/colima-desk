@@ -55,5 +55,5 @@ Built once, used by every page; the words live inside the components so every pa
 - **Words**: `ProgressWord.loading("containers")` → "Loading containers…", `ProgressWord.busy(.starting, "default")` → "Starting default…" (never "Working…"); `Sentences.cannotUndo(consequence:)` → "Its data is deleted. This can't be undone."
 - **Recommended default machine** (`MachineConfig.recommended`, `DefaultMachine.create`): Colima's defaults (2 CPUs, 100 GB disk, vz, virtiofs, Docker) with 4 GB memory on a Mac with 16 GB or more, else 2 GB; made docker's target, as it is the first machine (D-037).
 - **Settings**: `DeskSettings.startDefaultMachineOnOpen`, on by default (also for settings saved by an older version).
-- **Routes**: Machines `new?name=<n>` opens the New Machine sheet with the name (the first machine activates); Containers `new` and `new?image=<ref>` open New Container on the picked machine.
+- **Routes**: Machines `new?name=<n>` opens the New Machine sheet with the name (the first machine activates).
 - Pictures: `design.engine-off.{stopped,starting,none,no-colima,failed}`, `design.step-progress.{running,failed,download}`, `design.sheet-surface`.

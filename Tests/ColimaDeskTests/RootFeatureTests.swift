@@ -55,20 +55,10 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
         await listening.cancel()
     }
 
-    /// machine-ux A0: the Containers routes "new" and "new?image=<ref>" open New Container on the picked machine; the query is decoded.
-    @Test func CASE_ROOT_40_newContainerRoutes() async {
-        var state = RootFeature.State()
-        withDependencies { $0.defaultInMemoryStorage = InMemoryStorage() } operation: { state.containers.$machine.withLock { $0 = "default" } }
-        let store = makeStore(state)
-        await store.send(.shell(.navigated(NavigationRequest(page: .containers, selection: "new?image=ghcr.io%2Facme%2Fweb%3A1.2"))))
-        await store.receive(\.containers.newContainerTapped)
-        #expect(store.state.containers.newContainer?.image == "ghcr.io/acme/web:1.2")
-        #expect(store.state.containers.newContainer?.machine == "default")
-        await store.send(.containers(.newContainer(.dismiss)))
-        await store.send(.shell(.navigated(NavigationRequest(page: .containers, selection: "new"))))
-        await store.receive(\.containers.newContainerTapped)
-        #expect(store.state.containers.newContainer?.image == "")
+    /// machine-ux A0: the selection query of a route ("new?name=work").
+    @Test func CASE_ROOT_40_routeQuery() {
         #expect(RootFeature.query("new?name=work", path: "new", key: "name") == "work")
+        #expect(RootFeature.query("new?name=my%20box", path: "new", key: "name") == "my box")
         #expect(RootFeature.query("new", path: "new", key: "name") == nil)
         #expect(RootFeature.query("edit/work", path: "new", key: "name") == nil)
     }
