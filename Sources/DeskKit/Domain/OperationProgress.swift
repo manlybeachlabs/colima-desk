@@ -27,6 +27,17 @@ public enum MachineStep: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// Short words for a Machines row (the list column is narrow; the full sentence is in the step view).
+    public var shortTitle: String {
+        switch self {
+        case .download: "Downloading image…"
+        case .vm: "Starting machine…"
+        case .docker: "Starting Docker…"
+        case .kubernetes: "Starting Kubernetes…"
+        case .dockerCommands: "Setting up docker…"
+        }
+    }
+
     /// The step once done; the docker commands step names the machine they now use.
     public func doneTitle(machine: String) -> String {
         switch self {
@@ -139,6 +150,28 @@ public struct OperationProgress: Equatable, Hashable, Sendable {
         case .prune: "Cleaning up…"
         }
     }
+}
+
+/// The Linux image download measured from Colima's cache: "120 of about 330 MB" (Colima 0.10.3's image is 332,354,401 bytes).
+public enum DownloadAmount {
+    public static let expectedBytes: Int64 = 332_354_401
+
+    /// Whole megabytes (10^6), as the words say "MB".
+    public static func megabytes(_ bytes: Int64) -> Int { Int((Double(max(0, bytes)) / 1_000_000).rounded(.down)) }
+
+    /// "120 of about 330 MB"
+    public static func text(_ bytes: Int64) -> String {
+        "\(megabytes(bytes)) of about \(Int((Double(expectedBytes) / 10_000_000).rounded()) * 10) MB"
+    }
+
+    /// The step view's running sentence: "Downloading the Linux image · 120 of about 330 MB".
+    public static func sentence(_ bytes: Int64) -> String { "Downloading the Linux image · \(text(bytes))" }
+
+    /// The row's short words: "Downloading 120 MB".
+    public static func short(_ bytes: Int64) -> String { "Downloading \(megabytes(bytes)) MB" }
+
+    /// 0...0.99 of the expected size (the bar never reads full before Colima moves on).
+    public static func fraction(_ bytes: Int64) -> Double { min(0.99, max(0, Double(bytes) / Double(expectedBytes))) }
 }
 
 /// Times as the app shows them: "0:07", "1:12", "1:02:05".

@@ -24,8 +24,14 @@ public struct CreateProgressFacts: Equatable, Sendable {
             switch step.status {
             case .waiting: title = step.step.title
             case .running:
-                title = step.step == .download && downloading && progress.fraction != nil
-                    ? "\(step.step.runningTitle) \(Int(((progress.fraction ?? 0) * 100).rounded()))%" : step.step.runningTitle
+                if step.step == .download, let bytes = op.downloadedBytes {
+                    // Measured from the file growing in Colima's cache: "Downloading the Linux image · 120 of about 330 MB".
+                    title = DownloadAmount.sentence(bytes)
+                } else if step.step == .download, downloading, let fraction = progress.fraction {
+                    title = "\(step.step.runningTitle) \(Int((fraction * 100).rounded()))%"
+                } else {
+                    title = step.step.runningTitle
+                }
             case .done: title = step.step.doneTitle(machine: config.name)
             case .failed: title = step.step.title
             }

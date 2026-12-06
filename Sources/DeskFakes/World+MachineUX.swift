@@ -15,16 +15,16 @@ extension World {
         setSteps(op, .plan(kind, kubernetes: kubernetes, activate: activate))
         var lines: [(String, MachineStep?, Double?)] = [("Starting colima [profile=\(name)]", nil, nil), ("Runtime: \(runtime)", nil, nil)]
         if kind == .create {
+            // No terminal: one download line, the amount measured from the image file growing (DownloadAmount), no bar line.
             lines.append(("Downloading disk image…", .download, nil))
-            lines += [0.25, 0.5, 0.75, 1].map { ("\(Int($0 * 100))% of 300 MiB", .download, $0) }
-            lines.append(("Creating and starting vm…", .vm, nil))
+            lines += [0.25, 0.5, 0.75, 0.99].map { ("", MachineStep?.some(.download), Double?.some($0)) }
+            lines.append(("Creating and starting the machine…", .vm, nil))
         } else {
-            lines.append(("Starting vm…", .vm, nil))
+            lines.append(("Starting the machine…", .vm, nil))
         }
         lines += [("Provisioning \(runtime)…", .docker, nil), ("Starting \(runtime)…", .docker, nil)]
         if kubernetes { lines += [("Provisioning kubernetes…", .kubernetes, nil), ("Starting kubernetes…", .kubernetes, nil)] }
         lines.append(("Done", nil, nil))
-        var lastWasBar = false
         for (text, step, fraction) in lines {
             await pause()
             if isCancelled(op) {
@@ -32,11 +32,16 @@ extension World {
                 throw DeskError(.cancelled, "Start of \(name) was cancelled")
             }
             guard let i = operations.firstIndex(where: { $0.id == op }) else { continue }
-            if fraction != nil, lastWasBar, !operations[i].progress.isEmpty { operations[i].progress[operations[i].progress.count - 1] = text }
-            else { operations[i].progress.append(text) }
-            lastWasBar = fraction != nil
-            if let fraction { operations[i].fraction = fraction }
+            if let fraction {
+                let bytes = Int64(Double(DownloadAmount.expectedBytes) * fraction)
+                operations[i].downloadedBytes = bytes
+                operations[i].fraction = DownloadAmount.fraction(bytes)
+            } else {
+                operations[i].progress.append(text)
+            }
             if let step { operations[i].steps.begin(step, at: Date()) }
+            // Colima's `done`: every step is done before the command ends (the live queue does the same).
+            if step == nil, text == "Done" { operations[i].steps.finishAll(at: Date()) }
             publishOperations()
         }
         if activate {

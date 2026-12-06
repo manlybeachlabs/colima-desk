@@ -27,6 +27,7 @@ public struct MachinesView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.page)
         .confirmOverlay(isPresented: store.deleting != nil) { deleteDialog }
+        .confirmOverlay(isPresented: store.cancelCreating != nil) { cancelCreatingDialog }
         .sheet(item: sheetBinding) { sheet in MachineSheetView(store: sheet) }
         .toast(store.toast)
         .task(id: store.toast) {
@@ -69,7 +70,10 @@ public struct MachinesView: View {
             HStack(alignment: .top, spacing: 0) {
                 MachinesListView(store: store).frame(width: 352)
                 Rectangle().fill(p.sep).frame(width: 0.5)
-                if let detail = store.scope(state: \.detail, action: \.detail) {
+                if let name = store.selectedMachine, let facts = store.state.createFacts(name) {
+                    // A create: its steps until the machine runs, never the Info table of a machine that does not exist yet (T4).
+                    MachineCreatingView(store: store, name: name, facts: facts)
+                } else if let detail = store.scope(state: \.detail, action: \.detail) {
                     MachineDetailView(store: detail, page: store)
                 } else {
                     Text("Select a machine").font(.castle(.body)).foregroundStyle(p.text2).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -117,6 +121,15 @@ public struct MachinesView: View {
         .padding(.horizontal, CastleSpace.m).padding(.vertical, CastleSpace.s)
         .background(p.accentSoft)
         .accessibilityElement(children: .contain).accessibilityIdentifier("machines-use-for-docker")
+    }
+
+    @ViewBuilder
+    private var cancelCreatingDialog: some View {
+        if let name = store.cancelCreating {
+            ConfirmDialog("Stop creating \(name)?", message: "The partly made machine is deleted.", confirmTitle: "Stop and Delete",
+                          cancelTitle: "Keep Creating", isDestructive: true, id: "machines-creating-cancel-dialog",
+                          confirm: { store.send(.createCancelConfirmed) }, cancel: { store.send(.createCancelKept) })
+        }
     }
 
     @ViewBuilder

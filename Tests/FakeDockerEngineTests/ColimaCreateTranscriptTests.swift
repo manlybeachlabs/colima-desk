@@ -30,7 +30,7 @@ import Testing
         return (p.terminationStatus, chunks)
     }
 
-    static let real = ["FAKE_COLIMA_SPEED": "real", "FAKE_COLIMA_FIRST_CREATE": "2"]
+    static let real = ["FAKE_COLIMA_SPEED": "real", "FAKE_COLIMA_FIRST_CREATE": "2", "FAKE_COLIMA_TTY": "1"]
 
     @Test func firstCreateDownloadsWithABarAndListsTheProfileFromTheVmStep() {
         let env = FakeEnv(scenario: "no-colima"); defer { env.cleanup() }
@@ -56,6 +56,25 @@ import Testing
         #expect(listDuringDownload.isEmpty, "no profile during the download")
         #expect(listDuringVm.contains("\"name\":\"work\"") && listDuringVm.contains("\"status\":\"Stopped\""))
         #expect(env.colima("list", "--json").out.contains("\"status\":\"Running\""))
+    }
+
+    /// Colima with no terminal prints only `downloading disk image ...` while the image file grows in its cache (raw transcript of the real
+    /// 0.10.3): the fake does the same, a sparse file in the private cache that reaches the real image's size.
+    @Test func withNoTerminalTheDownloadPrintsNoBarAndGrowsAFileInThePrivateCache() {
+        let env = FakeEnv(scenario: "no-colima"); defer { env.cleanup() }
+        let cache = env.dir + "/cache/colima/caches"
+        nonisolated(unsafe) var during: Int64 = -1
+        let r = Self.run(env, ["start", "-p", "work", "--activate=false"],
+                         extra: ["FAKE_COLIMA_SPEED": "real", "FAKE_COLIMA_FIRST_CREATE": "2", "DESK_COLIMA_CACHE_DIR": cache]) {
+            usleep(1_000_000)
+            during = (try? FileManager.default.attributesOfItem(atPath: cache + "/fake-image-work.tmp")[.size] as? Int64) ?? -1
+        }
+        #expect(r.code == 0)
+        let text = r.chunks.map(\.1).joined()
+        #expect(text.contains("downloading disk image ...") && !text.contains("MiB /"), "no bar without a terminal")
+        let end = (try? FileManager.default.attributesOfItem(atPath: cache + "/fake-image-work.tmp")[.size] as? Int64) ?? -1
+        #expect(during > 0 && during < end, "grew: \(during) then \(end)")
+        #expect(end == 332_354_401)
     }
 
     @Test func aSecondCreateOfARetainedProfileSkipsTheDownload() {

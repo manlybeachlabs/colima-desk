@@ -1,3 +1,4 @@
+import DeskEngine
 import DeskKit
 import Foundation
 
@@ -59,6 +60,9 @@ extension MachinesClient {
                 }
                 try await backend.machineOperation(.create, config.name) { colima, report in
                     report.plan(.plan(.create, kubernetes: config.kubernetes, activate: config.activate))
+                    // The download amount: the newest file growing in Colima's cache (read only), while the create runs.
+                    let watch = ColimaImageCache.folder().map { folder in Task { await ColimaImageCache.watch(folder) { report.downloaded($0) } } }
+                    defer { watch?.cancel() }
                     try await colima.start(config: config, progress: report.colimaLine)
                 }
             },

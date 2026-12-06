@@ -6,6 +6,7 @@
 # (busy-20: `default` running with 20 containers, 12 images, 6 volumes, 4 networks; `work` stopped).
 # Env: FAKE_COLIMA_ENGINE_SCENARIO=<scenario> (the engines of the machines run another scenario than Colima: busy-20 with `error` gives machines that list and an engine that answers 500), FAKE_COLIMA_SPEED=fast|real (default fast), FAKE_COLIMA_FAIL=<command>:<message> (with FAKE_COLIMA_FAIL_STEP=download|vm|docker: the start fails at that step and leaves a half-made profile), FAKE_COLIMA_FIRST_CREATE=<seconds> (real speed: a profile's first create downloads the image for this long, default 60), FAKE_COLIMA_LIST_DELAY=<seconds>, FAKE_DOCKER_TICK=<seconds>, FAKE_DOCKER_BULK=<n> (n extra volumes and 3n/8 extra networks, for the long-list smoke).
 # DESK_FAKE_HUB=canned|offline (default canned): the pull sheet's and `cdesk images search|tags` Docker Hub answers come from a small built-in catalogue (offline: the network is down), never the real Hub.
+# DESK_COLIMA_CACHE_DIR is the private image cache: fake-colima's first create grows a (sparse) image file there and the app measures the download from it, as from $HOME/Library/Caches/colima/caches on the real tools.
 # DESK_FAKE_DOCKER_SOCKET is the default machine's docker.sock (it exists once that machine runs: `colima list` or `colima start` brings it up).
 # DESK_SETTINGS_SUITE is a plist PATH inside the private folder (<folder>/settings/desk.plist): UserDefaults writes there, never to ~/Library/Preferences (a named suite leaks an empty plist that cfprefsd rewrites after `defaults delete`). down.sh removes it with the folder.
 # Stop the fake daemons and remove the folder with Scripts/fake/down.sh <id>.
@@ -29,6 +30,7 @@ ln -sf "$_fake_bin_src/fake-kubectl" "$_fake_dir/bin/kubectl"
 ln -sf "$_fake_bin_src/fake-dockerd" "$_fake_dir/bin/fake-dockerd"
 _fake_exports="export COLIMA_HOME='$_fake_dir/colima'
 export DOCKER_CONFIG='$_fake_dir/docker'
+export DESK_COLIMA_CACHE_DIR='$_fake_dir/cache/colima/caches'
 export KUBECONFIG='$_fake_dir/kube/config'
 export COLIMA_PATH='$_fake_dir/bin/colima'
 export DESK_NO_DEFAULT_COLIMA=1

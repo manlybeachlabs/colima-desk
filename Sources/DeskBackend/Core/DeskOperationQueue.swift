@@ -25,6 +25,9 @@ public struct OperationReporter: Sendable {
         send(.colima(read))
     }
 
+    /// Bytes of the Linux image downloaded so far (the file growing in Colima's cache): the download step's amount and its bar.
+    public func downloaded(_ bytes: Int64) { send(.download(bytes)) }
+
     /// The steps the operation is expected to go through (a machine create or start); Colima's step lines move them.
     public func plan(_ steps: [OperationStep]) { send(.plan(steps)) }
 
@@ -41,6 +44,7 @@ public actor DeskOperationQueue {
         case fraction(Double)
         case colima(ColimaOutputParser.Progress)
         case plan([OperationStep])
+        case download(Int64)
     }
 
     /// Finished operations kept in the list.
@@ -158,8 +162,17 @@ public actor DeskOperationQueue {
                 if let fraction = read.fraction { $0.fraction = min(max(fraction, 0), 1) }
                 if isBar { barLast.insert(id) } else { barLast.remove(id) }
                 if let step = read.step.flatMap({ MachineStep(rawValue: $0.rawValue) }) { $0.steps.begin(step, at: Date()) }
+                // Colima's `done`: every step is done now, while the command still closes (the page flips to Running here, item 5).
+                if read.step == nil, read.text == "Done", !$0.steps.isEmpty { $0.steps.finishAll(at: Date()) }
             case .plan(let steps):
                 $0.steps = steps
+            case .download(let bytes):
+                // Only while the download is the step (or nothing after it has started): a file growing later (decompressing) is not it.
+                guard let index = $0.steps.firstIndex(where: { $0.step == .download }),
+                      !$0.steps[(index + 1)...].contains(where: { $0.status == .done || $0.status == .failed }) else { return }
+                if $0.steps[index].status != .running { $0.steps.begin(.download, at: Date()) }
+                $0.downloadedBytes = bytes
+                $0.fraction = DownloadAmount.fraction(bytes)
             }
         }
     }

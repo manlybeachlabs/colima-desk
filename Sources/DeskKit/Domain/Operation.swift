@@ -29,9 +29,12 @@ public struct DeskOperation: Identifiable, Equatable, Hashable, Codable, Sendabl
     /// The steps of a machine create or start (download, machine, Docker, …) as the progress lines show them; empty until the queue fills them,
     /// and for operations without steps (pull, prune). See `OperationProgress`.
     public var steps: [OperationStep]
+    /// Bytes of the Linux image downloaded so far, measured from the file growing in Colima's cache (Colima prints no amount without a
+    /// terminal); nil when no file grows (the bar falls back to a stripe).
+    public var downloadedBytes: Int64?
 
     public init(id: UUID = UUID(), kind: Kind, machine: String, subject: String? = nil, progress: [String] = [], fraction: Double? = nil, state: State = .queued,
-                error: DeskError? = nil, started: Date = Date(), steps: [OperationStep] = []) {
+                error: DeskError? = nil, started: Date = Date(), steps: [OperationStep] = [], downloadedBytes: Int64? = nil) {
         self.id = id
         self.kind = kind
         self.machine = machine
@@ -42,9 +45,10 @@ public struct DeskOperation: Identifiable, Equatable, Hashable, Codable, Sendabl
         self.error = error
         self.started = started
         self.steps = steps
+        self.downloadedBytes = downloadedBytes
     }
 
-    private enum CodingKeys: String, CodingKey { case id, kind, machine, subject, progress, fraction, state, error, started, steps }
+    private enum CodingKeys: String, CodingKey { case id, kind, machine, subject, progress, fraction, state, error, started, steps, downloadedBytes }
 
     /// Older saved operations have no `steps`: they decode with none.
     public init(from decoder: any Decoder) throws {
@@ -59,7 +63,11 @@ public struct DeskOperation: Identifiable, Equatable, Hashable, Codable, Sendabl
         error = try c.decodeIfPresent(DeskError.self, forKey: .error)
         started = try c.decode(Date.self, forKey: .started)
         steps = try c.decodeIfPresent([OperationStep].self, forKey: .steps) ?? []
+        downloadedBytes = try c.decodeIfPresent(Int64.self, forKey: .downloadedBytes)
     }
+
+    /// Colima printed `done`: every step is done, though the command may still be closing (the page flips to Running here, not seconds later).
+    public var stepsDone: Bool { !steps.isEmpty && steps.allSatisfy { $0.status == .done } }
 }
 
 /// The app's settings (Settings page; stored by SettingsClient).

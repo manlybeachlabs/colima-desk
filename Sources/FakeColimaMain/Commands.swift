@@ -153,7 +153,8 @@ func cmdStart(_ f: Flags, restarting: Bool) {
     let firstCreate = creating && !withStateLock { loadState().retained.contains(p) }
     if creating && firstCreate && speed() > 0 {
         info("downloading disk image ...", context: "vm")
-        downloadBar(seconds: Double(Paths.env["FAKE_COLIMA_FIRST_CREATE"] ?? "") ?? 60, failAtPercent: failure != nil && failStep == "download" ? 40 : nil)
+        downloadBar(seconds: Double(Paths.env["FAKE_COLIMA_FIRST_CREATE"] ?? "") ?? 60, failAtPercent: failure != nil && failStep == "download" ? 40 : nil,
+                    cacheFile: imageCacheFile(p))
         if let msg = failure, failStep == "download" {
             writeColimaYAML(m, autoActivate: f.bool("activate") ?? true)
             die(msg)
@@ -204,14 +205,35 @@ func cmdStart(_ f: Flags, restarting: Bool) {
     info("done")
 }
 
+/// The image file the first create grows, like Colima's download into `$HOME/Library/Caches/colima/caches`: only in the private cache
+/// `DESK_COLIMA_CACHE_DIR` of Scripts/fake/env.sh (inside /tmp/dk-, or a test's /tmp/dkt-), never a real cache; nil without one.
+func imageCacheFile(_ profile: String) -> String? {
+    guard let dir = Paths.env["DESK_COLIMA_CACHE_DIR"], dir.hasPrefix("/tmp/dk-") || dir.hasPrefix("/tmp/dkt-"), !dir.contains("..") else { return nil }
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    return dir + "/fake-image-\(profile).tmp"
+}
+
+/// The real image's size (Colima 0.10.3, aarch64): the fake's file grows to it, sparse (no disk used).
+let imageBytes: UInt64 = 332_354_401
+
 /// The image download as Lima prints it: carriage-return frames on stderr, no newline until the end ("12.00 MiB / 300.00 MiB [...] 4.00%").
-func downloadBar(seconds: Double, failAtPercent: Int? = nil) {
+/// With `cacheFile` the file grows with the bar, the way Colima's partial download grows in its cache.
+func downloadBar(seconds: Double, failAtPercent: Int? = nil, cacheFile: String? = nil) {
     let total = 300.0, frames = max(2, Int(seconds * 5)), width = 30
+    if let cacheFile { FileManager.default.createFile(atPath: cacheFile, contents: nil) }
+    let handle = cacheFile.flatMap { FileHandle(forWritingAtPath: $0) }
+    defer { try? handle?.close() }
     for i in 1...frames {
         let percent = Double(i) / Double(frames) * 100
+        try? handle?.truncate(atOffset: UInt64(Double(imageBytes) * percent / 100))
         if let stop = failAtPercent, percent > Double(stop) {
             FileHandle.standardError.write(Data("\n".utf8))
             return
+        }
+        // Colima with no terminal (what the app gets) prints no bar at all; FAKE_COLIMA_TTY=1 prints Lima's terminal bar.
+        guard Paths.env["FAKE_COLIMA_TTY"] == "1" else {
+            usleep(UInt32(seconds / Double(frames) * 1_000_000))
+            continue
         }
         let filled = Int(percent / 100 * Double(width))
         let bar = String(repeating: "=", count: max(0, filled - 1)) + (filled > 0 ? ">" : "") + String(repeating: " ", count: width - filled)

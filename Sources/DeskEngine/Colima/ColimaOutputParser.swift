@@ -168,10 +168,13 @@ public enum ColimaOutputParser {
         let fraction = percentage(in: message)
         let lower = message.lowercased()
         let step: Step?
-        if lower.contains("download") || (fraction != nil && context == nil) {
+        if lower.contains("download") || lower.hasPrefix("decompressing") || (fraction != nil && context == nil) {
             step = .download
         } else if lower.contains("docker context") || lower.contains("setting up context") {
             step = .dockerCommands
+        } else if context == nil, isLimaBootLine(lower) {
+            // Lima's own lines while the VM boots carry no `context=`: the machine step (it ran silent for 20 s on a first create).
+            step = .vm
         } else {
             switch context {
             case "vm": step = .vm
@@ -180,7 +183,37 @@ public enum ColimaOutputParser {
             default: step = nil
             }
         }
-        return Progress(text: tidy(message, subject: step == .download ? nil : context), step: step, fraction: fraction)
+        let subject = step == .download ? nil : (context == "vm" ? "the machine" : context)
+        return Progress(text: plainWords(tidy(message, subject: subject)), step: step, fraction: fraction)
+    }
+
+    /// Lima's boot lines: `Starting the instance …`, `[hostagent] …`, `( 1/5) 🕐 SSH connection`, `SSH Local Port`, `Resize instance …`, `READY.`
+    static func isLimaBootLine(_ lower: String) -> Bool {
+        lower.hasPrefix("starting the instance") || lower.hasPrefix("[hostagent]") || lower.hasPrefix("(") || lower.hasPrefix("ssh local port")
+            || lower.hasPrefix("resize instance") || lower.hasPrefix("ready.")
+    }
+
+    /// Colima's and Lima's lines in plain words for "Colima: <latest line>" (no emoji, no `[hostagent]`, no "(essential)"):
+    /// `( 1/5) 🕐 SSH connection (essential)` → `Waiting for SSH connection (1 of 5)`; `( 1/5) ✅ SSH connection` → `SSH connection ready (1 of 5)`;
+    /// `[hostagent] Guest agent is running` → `Guest agent is running`; `READY. Run `limactl shell …`` → `Machine ready`.
+    public static func plainWords(_ text: String) -> String {
+        var line = text.trimmingCharacters(in: .whitespaces)
+        if line.lowercased().hasPrefix("[hostagent] ") { line = String(line.dropFirst("[hostagent] ".count)) }
+        if line.hasPrefix("READY.") { return "Machine ready" }
+        if let m = line.wholeMatch(of: #/\(\s*(\d+)\s*/\s*(\d+)\)\s*(\S+)\s+(.*)/#) {
+            var what = String(m.output.4).replacingOccurrences(of: "(essential)", with: "").trimmingCharacters(in: .whitespaces)
+            if let first = what.first { what = first.uppercased() + what.dropFirst() }
+            let count = "(\(m.output.1) of \(m.output.2))"
+            let mark = String(m.output.3)
+            if mark.contains("✅") { return "\(what) ready \(count)" }
+            if mark.contains("❌") || mark.contains("⚠") { return "\(what) failed \(count)" }
+            return "Waiting for \(what.prefix(1).lowercased() + what.dropFirst()) \(count)"
+        }
+        // Any other emoji or pictograph goes.
+        line = String(String.UnicodeScalarView(line.unicodeScalars.filter { !($0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value >= 0x2000) || $0.value == 0xFE0F) }))
+        line = line.replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespaces)
+        guard let first = line.first else { return line }
+        return first.uppercased() + line.dropFirst()
     }
 
     /// The `context=` value of a logrus line, nil when it has none.

@@ -25,7 +25,8 @@ struct MachineDetailView: View {
                     Spacer(minLength: CastleSpace.s)
                     StatusView(facts.shape, word: facts.word, size: .head).accessibilityIdentifier("machines-detail-state")
                 }
-                if facts.isBusy || facts.warns {
+                // Never the summary line twice (item 5): the progress line only when it says something else.
+                if (facts.isBusy || facts.warns), facts.line != MachineRowFacts.facts(machine) {
                     Text(facts.line).font(.castle(.body)).foregroundStyle(facts.warns ? p.orangeInk : p.text2).accessibilityIdentifier("machines-detail-progress")
                 }
                 actions(machine: machine, running: running, busy: busy)

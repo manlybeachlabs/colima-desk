@@ -74,6 +74,13 @@ public struct MachinesFeature: Sendable {
         public var hostMemoryBytes: UInt64 = 16 << 30
         /// The time now, ticking each second while an operation runs (the row says "Starting Docker… 0:42").
         public var now: Date?
+        /// When the page asked each create (the step view's time runs from the press, before the queue reports it).
+        public var createStartedAt: [String: Date] = [:]
+        /// "Stop creating default?" asked from the step view in the detail.
+        public var cancelCreating: String?
+        /// Machines whose create or start printed Colima's `done` (every step done) while the command still closes or the list still
+        /// reads them starting: they show Running at once (item 5). Cleared when the list reads them running, or after 15 s.
+        public var doneEdge: [String: Date] = [:]
 
         public init(load: Load = .loading, machines: [Machine] = [], operations: [String: DeskOperation] = [:], dockerContextMachine: String? = nil,
                     selected: String? = nil, detail: MachineDetailFeature.State? = nil) {
@@ -85,12 +92,52 @@ public struct MachinesFeature: Sendable {
             self.selectedMachine = selected
         }
 
-        public var runningCount: Int { machines.filter { $0.status == .running }.count }
-        /// The rows: the listed machines, then a placeholder for each create Colima does not list yet ("work · Creating…").
+        public var runningCount: Int { rows.filter { $0.status == .running }.count }
+        /// The rows: the listed machines, then a placeholder for each create Colima does not list yet ("work · Creating…"), each as the page
+        /// shows it (a machine past Colima's `done` reads Running).
         public var rows: [Machine] {
             let listed = Set(machines.map(\.name))
             let pending = Set(creating.keys).union(operations.values.filter { $0.kind == .create && !$0.state.isFinished }.map(\.machine))
-            return machines + pending.subtracting(listed).sorted().map { Machine(name: $0, status: .starting) }
+            let placeholders = pending.subtracting(listed).sorted().map { name in
+                // The config being created, never Colima's early report (item 4).
+                var machine = Machine(name: name, status: .starting)
+                if let config = creating[name] {
+                    machine.cpus = config.cpus
+                    machine.memoryBytes = Int64(config.memoryGiB * Double(1 << 30))
+                    machine.diskBytes = Int64(config.diskGiB) << 30
+                    machine.runtime = config.runtime
+                }
+                return machine
+            }
+            return (machines + placeholders).map(shown)
+        }
+        /// A machine as the page shows it: Running from Colima's `done` on, before the list reads it so.
+        public func shown(_ machine: Machine) -> Machine {
+            guard doneEdge[machine.name] != nil, machine.status != .running else { return machine }
+            var machine = machine
+            machine.status = .running
+            return machine
+        }
+        /// The create the detail shows as steps (the row selected at once on Create), until the machine is running (T4).
+        public func isCreating(_ name: String) -> Bool {
+            guard doneEdge[name] == nil else { return false }
+            if let op = operations[name], op.kind == .create, !op.state.isFinished { return !op.stepsDone }
+            return creating[name] != nil
+        }
+        /// The names being created, in row order ("1 machine · creating default").
+        public var creatingNames: [String] { rows.map(\.name).filter(isCreating) }
+        /// The step view of a create in the detail: the same facts and words as the sheet's.
+        public func createFacts(_ name: String) -> CreateProgressFacts? {
+            guard isCreating(name) else { return nil }
+            let config = creatingConfig(name)
+            let asked = createStartedAt[name]
+            let op = operations[name].flatMap { op in op.kind == .create && (!op.state.isFinished || asked.map { op.started >= $0 } ?? true) ? op : nil }
+            let started = op?.started ?? asked ?? now ?? Date(timeIntervalSince1970: 0)
+            return CreateProgressFacts(operation: op, config: config, firstMachine: config.activate, now: max(now ?? started, started), started: started)
+        }
+        /// The config of a create the page runs (the recommended one when it came from elsewhere).
+        public func creatingConfig(_ name: String) -> MachineConfig {
+            creating[name] ?? .recommended(name: name, hostMemoryBytes: hostMemoryBytes, activate: false)
         }
         /// The banner's line, e.g. "work is running. docker commands in Terminal still go to default."
         public var useForDockerLine: String? {
@@ -136,6 +183,10 @@ public struct MachinesFeature: Sendable {
         case keepDockerTapped
         case useForDockerFinished(String, DeskError?)
         case createCleanedUp(String)
+        /// Cancel… in the detail's step view; Keep Creating; Stop and Delete.
+        case createCancelTapped(String)
+        case createCancelKept
+        case createCancelConfirmed
         case newMachineTapped
         /// Opens the New Machine sheet with a name (first run's and engine-off's Customize…, route `new?name=<n>`); the first machine is
         /// made docker's target (D-037).
@@ -199,6 +250,10 @@ public struct MachinesFeature: Sendable {
             case let .listLoaded(list, contextMachine):
                 state.load = .loaded
                 state.machines = list
+                // The `done` edge ends once Colima's list reads the machine running (or after 15 s: a list that never does is believed).
+                for (name, at) in state.doneEdge where list.first(where: { $0.name == name })?.status == .running || date.now.timeIntervalSince(at) > 15 {
+                    state.doneEdge[name] = nil
+                }
                 state.dockerContextMachine = contextMachine
                 // The banner goes once docker uses the machine, or the machine stopped or went away.
                 if let name = state.useForDocker {
@@ -215,7 +270,8 @@ public struct MachinesFeature: Sendable {
                     // Running again, starting, or gone: nothing left to start.
                     if status == .stopped || status == .error { due.append(name) }
                 }
-                if state.selectedMachine == nil || !(list.contains { $0.name == state.selectedMachine }) {
+                // A create's placeholder row stays selected (its detail is the step view).
+                if state.selectedMachine == nil || !(state.rows.contains { $0.name == state.selectedMachine }) {
                     let shown = state.shownMachine.flatMap { name in list.first { $0.name == name }?.name }
                     let pick = shown ?? list.first { $0.name == "default" }?.name ?? list.first?.name
                     state.selectedMachine = pick
@@ -317,12 +373,21 @@ public struct MachinesFeature: Sendable {
                 // Only a new operation or a changed state reads the list again; a progress line does not (one `colima list` per line
                 // was hundreds once the download bar arrived, ux-r1-create-12).
                 let changed = latest.mapValues { [$0.id.uuidString, $0.state.rawValue] } != state.operations.mapValues { [$0.id.uuidString, $0.state.rawValue] }
+                for (name, op) in latest where [.create, .start, .restart, .edit].contains(op.kind) {
+                    let before = state.operations[name]
+                    if op.state == .failed || op.state == .cancelled || (before?.id != op.id && !op.stepsDone) {
+                        state.doneEdge[name] = nil
+                    } else if op.stepsDone, state.doneEdge[name] == nil, !op.state.isFinished || (before?.id == op.id && before?.stepsDone == false) {
+                        // Colima printed `done`: Running now, not when the command has closed and the list caught up (item 5).
+                        state.doneEdge[name] = date.now
+                    }
+                }
                 state.operations = latest
                 if let name = state.sheet?.config.name, let op = latest[name], op.kind == .create, state.sheet?.phase != .form {
                     state.sheet?.operation = op
                 }
                 // The row's time ticks while an operation runs, and stops with the last one.
-                let running = latest.values.contains { !$0.state.isFinished }
+                let running = latest.values.contains { !$0.state.isFinished } || !state.creating.isEmpty
                 let ticker: Effect<Action>
                 if running, state.now == nil {
                     state.now = date.now
@@ -341,8 +406,11 @@ public struct MachinesFeature: Sendable {
                 return .none
             case let .createFinished(name, error):
                 let config = state.creating.removeValue(forKey: name)
+                state.createStartedAt[name] = nil
+                if state.cancelCreating == name { state.cancelCreating = nil }
                 let sheetShowsIt = state.sheet?.config.name == name && state.sheet?.phase != .form
                 guard let error else {
+                    state.doneEdge[name] = state.doneEdge[name] ?? date.now
                     state.toast = config?.activate == true ? "\(name) is ready. docker commands now use it." : "\(name) is ready"
                     if sheetShowsIt { state.sheet = nil }
                     if config?.activate != true { offerDocker(&state, name) }
@@ -429,11 +497,18 @@ public struct MachinesFeature: Sendable {
                 state.selectedMachine = name
                 return .none
             case let .sheet(.presented(.delegate(.stopCreating(name)))):
-                guard let id = state.operations[name].flatMap({ $0.kind == .create && !$0.state.isFinished ? $0.id : nil }) else {
-                    // Not in the queue yet: stopping the effect stops the create.
-                    return .merge(.cancel(id: CancelID.create(name)), .send(.createFinished(name, DeskError(.cancelled, "Cancelled"))))
-                }
-                return .run { [operations] _ in try? await operations.cancel(id) }
+                return stopCreating(state, name)
+            case let .createCancelTapped(name):
+                guard state.isCreating(name) else { return .none }
+                state.cancelCreating = name
+                return .none
+            case .createCancelKept:
+                state.cancelCreating = nil
+                return .none
+            case .createCancelConfirmed:
+                guard let name = state.cancelCreating else { return .none }
+                state.cancelCreating = nil
+                return stopCreating(state, name)
             case .sheet:
                 return .none
             case let .showContainers(name):
@@ -455,14 +530,36 @@ public struct MachinesFeature: Sendable {
         state.useForDocker = name
     }
 
-    /// Runs a create in the page, so it outlives the sheet. Try Again over a partly made machine deletes it first.
+    /// Stop and Delete: cancels the queued or running create (a create not in the queue yet stops with its effect).
+    private func stopCreating(_ state: State, _ name: String) -> Effect<Action> {
+        guard let id = state.operations[name].flatMap({ $0.kind == .create && !$0.state.isFinished ? $0.id : nil }) else {
+            return .merge(.cancel(id: CancelID.create(name)), .send(.createFinished(name, DeskError(.cancelled, "Cancelled"))))
+        }
+        return .run { [operations] _ in try? await operations.cancel(id) }
+    }
+
+    /// Runs a create in the page, so it outlives the sheet. Try Again over a partly made machine deletes it first. The new row is selected
+    /// at once and its detail is the step view, ticking from the press (T4, T9).
     private func runCreate(_ state: inout State, _ config: MachineConfig, deleteFirst: Bool) -> Effect<Action> {
         var config = config
         // The first machine becomes the target of docker commands (D-037).
         if state.machines.isEmpty && state.creating.isEmpty { config.activate = true }
         state.creating[config.name] = config
         state.rowErrors[config.name] = nil
-        return .run { [machines, config] send in
+        state.doneEdge[config.name] = nil
+        state.createStartedAt[config.name] = date.now
+        state.selectedMachine = config.name
+        let sync = syncDetail(&state)
+        var ticker: Effect<Action> = .none
+        if state.now == nil {
+            state.now = date.now
+            ticker = .run { [clock, date] send in
+                for await _ in clock.timer(interval: .seconds(1)) { await send(.tick(date.now)) }
+            }.cancellable(id: CancelID.tick, cancelInFlight: true)
+        } else {
+            state.now = date.now
+        }
+        return .merge(sync, ticker, .run { [machines, config] send in
             do {
                 if deleteFirst { try await machines.delete(config.name, true) }
                 try await machines.create(config)
@@ -471,7 +568,7 @@ public struct MachinesFeature: Sendable {
                 await send(.createFinished(config.name, DeskError.wrap(error)))
             }
         }
-        .cancellable(id: CancelID.create(config.name))
+        .cancellable(id: CancelID.create(config.name)))
     }
 
     private func reload() -> Effect<Action> {
@@ -494,7 +591,7 @@ public struct MachinesFeature: Sendable {
 
     /// Keeps the detail on the selected machine: created on a new selection, told about the new facts of the same one, dropped when nothing is selected.
     private func syncDetail(_ state: inout State) -> Effect<Action> {
-        guard let name = state.selectedMachine, let machine = state.machine(name) else {
+        guard let name = state.selectedMachine, let machine = state.machine(name).map(state.shown) else {
             state.detail = nil
             return .none
         }

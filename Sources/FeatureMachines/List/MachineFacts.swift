@@ -37,9 +37,11 @@ public struct MachineRowFacts: Equatable, Sendable {
             line = error
             warns = true
         } else if working, let current = operation?.steps.first(where: { $0.status == .running }) {
-            // The step in words (§5), e.g. "Starting Docker…"; Colima's own line stays in the sheet.
-            let words = current.step == .download && operation?.fraction != nil
-                ? "\(current.step.runningTitle) \(Int(((operation?.fraction ?? 0) * 100).rounded()))%" : current.step.runningTitle
+            // Short words (the column is narrow; the full sentence is in the step view), e.g. "Starting Docker…", "Downloading 120 MB".
+            let words: String
+            if current.step == .download, let bytes = operation?.downloadedBytes { words = DownloadAmount.short(bytes) }
+            else if current.step == .download, let fraction = operation?.fraction { words = "Downloading \(Int((fraction * 100).rounded()))%" }
+            else { words = current.step.shortTitle }
             // With a ticking clock the time so far: "Starting Docker… 0:42".
             line = now.flatMap { now in operation.map { "\(words) \(ElapsedText.format(now.timeIntervalSince($0.started)))" } } ?? words
             warns = false
@@ -74,6 +76,12 @@ public struct MachineRowFacts: Equatable, Sendable {
         }
     }
 
+    /// The config being created: "Docker · 2 CPU · 4 GB · 100 GB" (never Colima's early report, item 4).
+    public static func facts(_ config: MachineConfig) -> String {
+        [config.runtime.rawValue.capitalized, "\(config.cpus) CPU", PlainSize.memory(Int64(config.memoryGiB * Double(1 << 30))), PlainSize.wholeDisk(config.diskGiB)]
+            .joined(separator: " · ")
+    }
+
     /// "Docker · aarch64 · 2 CPU · 4 GB · 100 GB"
     public static func facts(_ machine: Machine) -> String {
         [machine.runtime.rawValue.capitalized, machine.arch, "\(machine.cpus) CPU", PlainSize.memory(machine.memoryBytes), PlainSize.wholeDisk(Int(machine.diskBytes >> 30))].joined(separator: " · ")
@@ -88,9 +96,11 @@ public struct MachineRowFacts: Equatable, Sendable {
 
 extension MachinesFeature.State {
     public func rowFacts(_ machine: Machine) -> MachineRowFacts {
-        var operation = operations[machine.name]
+        let machine = shown(machine)
+        // Past Colima's `done` the operation is over for the page: the row reads Running with its facts (item 5).
+        var operation = doneEdge[machine.name] == nil ? operations[machine.name] : nil
         // A create the page runs that the queue has not reported yet still reads "Creating…" (placeholder row, T9).
-        if creating[machine.name] != nil, operation == nil || operation?.state.isFinished == true {
+        if doneEdge[machine.name] == nil, creating[machine.name] != nil, operation == nil || operation?.state.isFinished == true {
             operation = DeskOperation(kind: .create, machine: machine.name, state: .queued)
         }
         var facts = MachineRowFacts(machine, operation: operation, dockerContext: dockerContextMachine == machine.name, error: rowErrors[machine.name], now: now)
@@ -104,8 +114,13 @@ extension MachinesFeature.State {
         case .notInstalled: return "Colima is not installed"
         case .failed: return "Cannot read the machines"
         case .loaded:
-            if machines.isEmpty { return "No machines" }
-            return "\(machines.count) \(machines.count == 1 ? "machine" : "machines") · \(runningCount) running"
+            let all = rows
+            if all.isEmpty { return "No machines" }
+            let count = "\(all.count) \(all.count == 1 ? "machine" : "machines")"
+            // A create shows from the press: "1 machine · creating default" (never "No machines" for the 2 minutes of a first create).
+            let creating = creatingNames
+            guard creating.isEmpty else { return count + (runningCount > 0 ? " · \(runningCount) running" : "") + " · creating " + creating.joined(separator: ", ") }
+            return "\(count) · \(runningCount) running"
         }
     }
 }
