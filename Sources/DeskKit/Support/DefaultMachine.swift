@@ -1,4 +1,4 @@
-import Dependencies
+import ComposableArchitecture
 import Foundation
 
 /// The one-click default machine (D-037): Colima's defaults with memory by the Mac's size, activated for docker commands.
@@ -34,7 +34,13 @@ public enum DefaultMachine {
     public static func create(machines: MachinesClient, host: HostClient) async throws {
         @Dependency(\.engineClient) var engines
         let engine = await engines.capability(false)
-        try await machines.create(.recommended(hostMemoryBytes: host.memoryBytes(), activate: true, engine: engine))
+        // The engine chosen on the page ("Use Apple Virtualization instead"), else the Mac's default: the same as the Machines page's create.
+        @Shared(.engineChoice) var choice
+        let state = DefaultEngineFeature.State(capability: engine, chosen: choice)
+        // Krunkit chosen but missing: the pages keep Create off with the reason; a caller without that check gets the Mac's working engine.
+        let config = state.blocked ? MachineConfig.recommended(hostMemoryBytes: host.memoryBytes(), activate: true, engine: engine)
+            : state.config(hostMemoryBytes: host.memoryBytes(), activate: true)
+        try await machines.create(config)
     }
 }
 

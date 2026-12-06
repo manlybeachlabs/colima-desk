@@ -72,6 +72,8 @@ public enum EngineOffWords {
 /// `-engine-off-copy`.
 public struct EngineOffView: View {
     @Environment(\.palette) private var p
+    /// The shell's blocks (EV2-05, EV2-06): the engine block and the tool list of the Machines page.
+    @Environment(\.engineOffExtras) private var extras
     let kind: EngineOffKind
     let noun: String
     let idPrefix: String
@@ -106,6 +108,21 @@ public struct EngineOffView: View {
     private var rootID: String { kind.isBusy ? "\(idPrefix)-engine-starting" : "\(idPrefix)-engine-off" }
 
     public var body: some View {
+        if case .noColima = kind, let toolList = extras.toolList {
+            // Not installed: the tool list with Install with Homebrew, the same as Machines and Commands (EV2-06).
+            toolList(idPrefix)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(p.page)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier(rootID)
+        } else {
+            state
+        }
+    }
+
+    private var shownCaption: String? { extras.caption ?? caption }
+
+    private var state: some View {
         VStack(spacing: CastleSpace.m) {
             tile
             Text(EngineOffWords.title(kind)).font(.castle(.callout, .semibold)).foregroundStyle(p.text).multilineTextAlignment(.center)
@@ -119,9 +136,17 @@ public struct EngineOffView: View {
                 }
             }
             buttons.frame(minHeight: CastleSpace.primaryHeight).padding(.top, CastleSpace.xs)
-            if case .noMachine = kind, let caption {
-                Text(caption).font(.castle(.caption)).foregroundStyle(p.text3).multilineTextAlignment(.center)
-                    .accessibilityIdentifier("\(idPrefix)-engine-off-caption")
+            if case .noMachine = kind {
+                // The Machines empty page's block (EV2-05): the caption with sizes, engine and time, why Create is off, the engine block.
+                if let caption = shownCaption {
+                    Text(caption).font(.castle(.caption)).foregroundStyle(p.text2).multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("\(idPrefix)-engine-off-caption")
+                }
+                if let reason = extras.createBlockedReason {
+                    Text(reason).font(.castle(.caption)).foregroundStyle(p.text).multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("\(idPrefix)-engine-off-create-reason")
+                }
+                if let engineBlock = extras.engineBlock { engineBlock("\(idPrefix)-engine-off-engine") }
             }
         }
         .frame(maxWidth: 480)
@@ -175,6 +200,8 @@ public struct EngineOffView: View {
         case .noMachine:
             HStack(spacing: CastleSpace.m) {
                 Button("Create Default Machine", action: onCreateDefault).buttonStyle(.castle(.primary, size: .big)).fixedSize()
+                    .disabled(extras.createBlockedReason != nil)
+                    .help(extras.createBlockedReason ?? "Create the recommended machine")
                     .accessibilityIdentifier("\(idPrefix)-engine-off-create")
                 Button("Customize…", action: onCustomize).buttonStyle(.castle(.plain)).fixedSize()
                     .accessibilityIdentifier("\(idPrefix)-engine-off-customize")

@@ -58,6 +58,10 @@ public struct ShellFeature: Sendable {
         public var podsNotRunning: Int
         /// The one-line toast at the foot of the window.
         public var toast: String?
+        /// The engine block every Docker page's no-machine state shows (EV2-05): the Machines empty page's caption engine, (i) and links.
+        public var engine = DefaultEngineFeature.State()
+        /// The tool list every Docker page's not-installed state shows (EV2-06), with Install with Homebrew.
+        public var tools = ToolsChecklistFeature.State()
         /// The machine picker's list is open.
         public var pickerPresented: Bool
         /// The docker chip's popover is open (the full sentence and "Use <machine> for docker commands").
@@ -198,6 +202,10 @@ public struct ShellFeature: Sendable {
         /// Shows a toast (the root and the pages may send it).
         case showToast(String)
         case toastExpired
+        /// The engine block of the engine-off pages (EV2-05).
+        case engine(DefaultEngineFeature.Action)
+        /// The tool list of the not-installed pages (EV2-06); everything back: the machines are read again.
+        case tools(ToolsChecklistFeature.Action)
     }
 
     enum CancelID { case listeners, load, badges, toast, refresh, target }
@@ -220,8 +228,15 @@ public struct ShellFeature: Sendable {
     public init() {}
 
     public var body: some ReducerOf<Self> {
+        Scope(state: \.engine, action: \.engine) { DefaultEngineFeature() }
+        Scope(state: \.tools, action: \.tools) { ToolsChecklistFeature() }
         Reduce { state, action in
             switch action {
+            case .tools(.delegate(.ready)):
+                state.load = .loading
+                return loadMachines(state)
+            case .engine, .tools:
+                return .none
             case .onAppear:
                 state.helpProject = diagnostics.projectURL()
                 state.load = .loading

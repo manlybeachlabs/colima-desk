@@ -73,6 +73,7 @@ private struct LiveShell<Detail: View>: View {
             detail(store.selection)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .environment(\.shellToolbar, ShellToolbarParts.of(store))
+                .environment(\.engineOffExtras, EngineOffExtras.of(store))
                 .overlay(alignment: .bottomTrailing) { DockerTargetMarker(store: store) }
         }
         .toolbar {
@@ -94,6 +95,27 @@ extension ShellToolbarParts {
                 : nil,
             openInNewWindow: AnyView(OpenInNewWindowButton(store: store, glass: true)),
             pageX: store.sidebarVisible ? ShellWindow.sidebarWidth + 1 : 0)
+    }
+}
+
+extension EngineOffExtras {
+    /// The shell's blocks for every page's engine-off state: the Machines empty page's caption, engine block and why Create is off (EV2-05,
+    /// EV2-08), and the not-installed tool list with Install with Homebrew (EV2-06).
+    @MainActor static func of(_ store: StoreOf<ShellFeature>) -> EngineOffExtras {
+        @Dependency(\.hostClient) var host
+        let engine = store.scope(state: \.engine, action: \.engine)
+        let tools = store.scope(state: \.tools, action: \.tools)
+        return EngineOffExtras(
+            engineBlock: { prefix in
+                AnyView(EngineChoiceView(.engine(engine.state), idPrefix: prefix, actions: .engine(engine))
+                    .frame(minWidth: 1, minHeight: 1)
+                    .task { if engine.capability == nil { engine.send(.load(refresh: false)) } })
+            },
+            caption: engine.capability == nil ? nil : engine.state.caption(hostMemoryBytes: host.memoryBytes()),
+            createBlockedReason: engine.state.blockedReason,
+            toolList: { prefix in
+                AnyView(ToolChecklistView(.page(tools.state), idPrefix: prefix, actions: .page(tools)).task { tools.send(.onAppear) })
+            })
     }
 }
 
@@ -158,6 +180,7 @@ private struct StaticShell<Detail: View>: View {
                     detail(store.selection)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .environment(\.shellToolbar, ShellToolbarParts.of(store))
+                .environment(\.engineOffExtras, EngineOffExtras.of(store))
                         .overlay(alignment: .bottomTrailing) { DockerTargetMarker(store: store) }
                 }
             }

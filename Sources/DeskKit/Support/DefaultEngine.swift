@@ -47,6 +47,9 @@ public struct DefaultEngineFeature: Sendable {
         /// Create waits: Krunkit is the choice but not installed.
         public var blocked: Bool { vmType == .krunkit && !known.isEligible }
 
+        /// Why Create is off, said next to it (EV2-08); nil when it is on.
+        public var blockedReason: String? { blocked ? EngineWords.blockedReason : nil }
+
         /// "2 CPUs · 4 GB memory limit · 100 GB disk limit · Lightweight engine (Krunkit) · about 300 MB to download".
         public func caption(hostMemoryBytes: UInt64) -> String {
             DefaultMachine.caption(hostMemoryBytes: hostMemoryBytes, engine: known, vmType: vmType)
@@ -132,11 +135,13 @@ public struct DefaultEngineFeature: Sendable {
                 return .none
             case .useVZTapped:
                 state.chosen = .vz
+                Self.share(.vz)
                 state.infoShown = false
                 state.install = state.install?.running == true ? state.install : nil
                 return .none
             case .useKrunkitTapped:
                 state.chosen = .krunkit
+                Self.share(.krunkit)
                 return .none
             case .installTapped:
                 guard state.showsInstall else { return .none }
@@ -167,6 +172,21 @@ public struct DefaultEngineFeature: Sendable {
                 return .send(.load(refresh: true))
             }
         }
+    }
+}
+
+extension DefaultEngineFeature {
+    /// The one-click choice made on any page, for the one-click creates that have no engine store of their own (`DefaultMachine.create`).
+    static func share(_ choice: VMType?) {
+        @Shared(.engineChoice) var shared
+        $shared.withLock { $0 = choice }
+    }
+}
+
+extension SharedKey where Self == InMemoryKey<VMType?>.Default {
+    /// The engine last chosen with "Use Apple Virtualization instead" / "Use Krunkit instead" (nil: the Mac's default), this run only.
+    public static var engineChoice: Self {
+        Self[.inMemory("engineChoice"), default: nil]
     }
 }
 

@@ -1,3 +1,4 @@
+import CastleDesign
 import ComposableArchitecture
 import DeskFakes
 import DeskKit
@@ -805,5 +806,26 @@ struct ShellFeatureTests {
         #expect(written.value.count == 1)
         let entry = written.value.first ?? ""
         #expect(entry.contains(" start work: failed (error starting vm)\n  starting colima\n  provisioning docker\n"))
+    }
+
+    /// EV2-05, EV2-06, EV2-08 (spec shell-S51): every Docker page's engine-off state gets the Machines empty page's blocks from the shell: the
+    /// caption with the time, the engine block (Use Apple Virtualization instead, Install Krunkit) and why Create is off; the tool list's
+    /// "everything is back" reads the machines again.
+    @Test func CASE_SHELL_55_engineOffBlocksLikeMachines() async {
+        let listed = LockIsolated(0)
+        let store = makeStore(state([], selected: nil)) { $0.machinesClient.list = { listed.withValue { $0 += 1 }; return [] } }
+        store.exhaustivity = .off
+        await store.send(.engine(.loaded(.krunkitMissing)))
+        #expect(store.state.engine.blockedReason == "Install Krunkit or use Apple Virtualization to create the machine.")
+        #expect(store.state.engine.caption(hostMemoryBytes: 16 << 30).hasSuffix("\nabout 300 MB to download, 1 to 5 minutes"))
+        var model = EngineChoiceModel.engine(store.state.engine)
+        #expect(model.blocked && model.showsUseVZ && model.words.useVZ == "Use Apple Virtualization instead" && model.words.installKrunkit == "Install Krunkit")
+        await store.send(.engine(.useVZTapped))
+        #expect(store.state.engine.blockedReason == nil && store.state.engine.vmType == .vz)
+        model = EngineChoiceModel.engine(store.state.engine)
+        #expect(!model.blocked && model.showsUseKrunkit)
+        await store.send(.tools(.delegate(.ready))) { $0.load = .loading }
+        await store.receive(\.machinesLoaded)
+        #expect(listed.value >= 1)
     }
 }

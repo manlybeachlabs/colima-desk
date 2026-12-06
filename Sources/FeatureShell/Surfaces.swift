@@ -78,6 +78,28 @@ public enum ShellSurfaces {
             state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
             state.operations = [DeskOperation(kind: .create, machine: "work", state: .running, started: Date().addingTimeInterval(-72))]
         },
+        // EV2-03, EV2-04: the chip in words beside the page's count ("default ▾ >_ docker · 4 rows"; "● >_ other app · 4 rows").
+        surface("chip-same", .twoRunning, machines: twoRunning) { state in
+            state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
+            state.selection = .containers
+        },
+        surface("chip-other-app", .busy20) { state in
+            state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "default") }
+            state.selection = .containers
+        },
+        // EV2-05, EV2-06, EV2-08: a Docker page's engine-off state with the shell's blocks (the Machines empty page's caption, engine block,
+        // why Create is off; the tool list).
+        surface("engine-off-none", .empty, machines: [], select: nil, page: .noMachine) { state in
+            state.engine = DefaultEngineFeature.State(capability: .eligible)
+            state.selection = .containers
+        },
+        surface("engine-off-krunkit-missing", .empty, machines: [], select: nil, page: .noMachine) { state in
+            state.engine = DefaultEngineFeature.State(capability: .krunkitMissing)
+            state.selection = .containers
+        },
+        surface("engine-off-no-colima", .noColima, machines: [], select: nil, page: .noColima) { state in
+            state.selection = .containers
+        },
     ]
 
     static let twoRunning = [
@@ -108,7 +130,7 @@ public enum ShellSurfaces {
     ]
 
     static func surface(_ name: String, _ scenario: Scenario, machines: [Machine] = busyMachines, select: String? = "default",
-                        _ adjust: @escaping @MainActor @Sendable (inout ShellFeature.State) -> Void) -> SnapshotSurface {
+                        page engineOff: EngineOffKind? = nil, _ adjust: @escaping @MainActor @Sendable (inout ShellFeature.State) -> Void) -> SnapshotSurface {
         SnapshotSurface(id: "shell.\(name)", scenario: scenario) {
             var state = ShellFeature.State(machines: machines, load: .loaded)
             state.$selectedMachine.withLock { $0 = select }
@@ -118,7 +140,7 @@ public enum ShellSurfaces {
             let engine = EngineState.derive(machines: state.machines, selected: state.selectedMachine, operations: state.operations, now: Date())
             state.$engineState.withLock { $0 = engine }
             let store = Store(initialState: state) { EmptyReducer<ShellFeature.State, ShellFeature.Action>() }
-            return AnyView(ShellView(store: store) { item in StandInPage(item: item, machine: state.currentMachine) }.environment(\.isStaticRender, true))
+            return AnyView(ShellView(store: store) { item in StandInPage(item: item, machine: state.currentMachine, engineOff: engineOff) }.environment(\.isStaticRender, true))
         }
     }
 }
@@ -128,9 +150,14 @@ public enum ShellSurfaces {
 struct StandInPage: View {
     let item: SidebarItem
     let machine: Machine?
+    /// The page's engine-off state instead of its rows (the shell lends it its blocks).
+    var engineOff: EngineOffKind?
 
     var body: some View {
-        if item.ownsToolbar {
+        if let engineOff {
+            EngineOffView(kind: engineOff, noun: "containers", idPrefix: item.rawValue)
+                .pageToolbar(item.title, subtitle: nil, resource: item.rawValue)
+        } else if item.ownsToolbar {
             CastleScroll { rows.padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.m) }
                 .pageToolbar(item.title, subtitle: "4 rows", resource: item.rawValue, new: {
                     Button {} label: { Image(systemName: "plus") }.buttonStyle(ToolbarIconButtonStyle())

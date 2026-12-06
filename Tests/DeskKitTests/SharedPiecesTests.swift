@@ -1,3 +1,4 @@
+import ComposableArchitecture
 import DeskKit
 import Foundation
 import Testing
@@ -199,6 +200,26 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
         host.memoryBytes = { 8 << 30 }
         try await createDefaultMachine(machines: machines, host: host)
         #expect(created.get() == .recommended(hostMemoryBytes: 8 << 30, activate: true))
+    }
+
+    /// EV2-05: a Docker page's one-click create uses the engine chosen on the page ("Use Apple Virtualization instead"), as the Machines page.
+    @Test func createDefaultMachineUsesTheChosenEngine() async throws {
+        let created = LockedBox<MachineConfig?>(nil)
+        var machines = MachinesClient()
+        machines.create = { config in created.set(config) }
+        var host = HostClient(openURL: { _ in }, revealInFinder: { _ in }, copy: { _ in })
+        host.memoryBytes = { 16 << 30 }
+        try await withDependencies {
+            $0.engineClient = EngineClient(capability: { _ in .eligible }, installKrunkit: { AsyncThrowingStream { $0.finish() } })
+        } operation: {
+            try await createDefaultMachine(machines: machines, host: host)
+            #expect(created.get()?.vmType == .krunkit)
+            @Shared(.engineChoice) var choice
+            $choice.withLock { $0 = .vz }
+            try await createDefaultMachine(machines: machines, host: host)
+            #expect(created.get()?.vmType == .vz)
+            $choice.withLock { $0 = nil }
+        }
     }
 
     @Test func oldSettingsStartTheDefaultMachine() throws {
