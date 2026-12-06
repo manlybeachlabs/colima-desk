@@ -1,3 +1,4 @@
+import DeskEngine
 import DeskKit
 import Foundation
 
@@ -16,6 +17,16 @@ public struct OperationReporter: Sendable {
 
     /// A ProgressLine for the ports.
     public var progressLine: ProgressLine { { line($0) } }
+
+    /// Reads one line Colima printed: its tidy words become the progress line, its step the operation's current step, its percentage the
+    /// fraction. A download bar that redraws (`\r`) replaces its previous line instead of adding hundreds (ux-r1-create-03, -04, -12).
+    public func colima(_ raw: String) {
+        guard let read = ColimaOutputParser.progress(raw) else { return }
+        send(.colima(read))
+    }
+
+    /// A ProgressLine that reads Colima's lines (machine operations).
+    public var colimaLine: ProgressLine { { colima($0) } }
 }
 
 /// The operation queue: start, stop, restart, create, edit, delete, pull and prune run here, one at a time per machine, in the order
@@ -25,6 +36,7 @@ public actor DeskOperationQueue {
     enum Report: Sendable {
         case line(String)
         case fraction(Double)
+        case colima(ColimaOutputParser.Progress)
     }
 
     /// Finished operations kept in the list.
@@ -34,6 +46,10 @@ public actor DeskOperationQueue {
     private var busy: Set<String> = []
     private var waiters: [String: [(id: UUID, continuation: CheckedContinuation<Void, any Error>)]] = [:]
     private var listeners: [UUID: AsyncStream<[DeskOperation]>.Continuation] = [:]
+    /// Operations whose last progress line is a download bar (the next bar line replaces it).
+    private var barLast: Set<UUID> = []
+    /// The Colima step each running operation is on.
+    private var currentStep: [UUID: ColimaOutputParser.Step] = [:]
 
     public init(keepFinished: Int = 20) {
         self.keepFinished = keepFinished
@@ -134,12 +150,23 @@ public actor DeskOperationQueue {
             switch report {
             case .line(let text): $0.progress.append(text)
             case .fraction(let value): $0.fraction = value
+            case .colima(let read):
+                let isBar = read.fraction != nil && read.step == .download
+                if isBar, barLast.contains(id), !$0.progress.isEmpty { $0.progress[$0.progress.count - 1] = read.text } else { $0.progress.append(read.text) }
+                if let fraction = read.fraction { $0.fraction = min(max(fraction, 0), 1) }
+                if isBar { barLast.insert(id) } else { barLast.remove(id) }
+                if let step = read.step { currentStep[id] = step }
             }
         }
     }
 
+    /// The Colima step a running operation is on (nil before its first step line or once finished).
+    public func step(of id: UUID) -> ColimaOutputParser.Step? { currentStep[id] }
+
     private func finish(_ id: UUID, _ state: DeskOperation.State, error: DeskError?) {
         cancellers[id] = nil
+        barLast.remove(id)
+        currentStep[id] = nil
         update(id) {
             $0.state = state
             $0.error = error

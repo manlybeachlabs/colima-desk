@@ -24,23 +24,23 @@ extension MachinesClient {
             },
             start: { name in
                 let name = canonical(name)
-                try await backend.machineOperation(.start, name) { colima, report in try await colima.start(name, progress: report.progressLine) }
+                try await backend.machineOperation(.start, name) { colima, report in try await colima.start(name, progress: report.colimaLine) }
             },
             stop: { name in
                 let name = canonical(name)
                 try await backend.machineOperation(.stop, name) { colima, report in
-                    try await colima.stop(name, force: false, progress: report.progressLine)
+                    try await colima.stop(name, force: false, progress: report.colimaLine)
                 }
             },
             forceStop: { name in
                 let name = canonical(name)
                 try await backend.machineOperation(.stop, name) { colima, report in
-                    try await colima.stop(name, force: true, progress: report.progressLine)
+                    try await colima.stop(name, force: true, progress: report.colimaLine)
                 }
             },
             restart: { name in
                 let name = canonical(name)
-                try await backend.machineOperation(.restart, name) { colima, report in try await colima.restart(name, progress: report.progressLine) }
+                try await backend.machineOperation(.restart, name) { colima, report in try await colima.restart(name, progress: report.colimaLine) }
             },
             create: { config in
                 try validate(config, isNew: true)
@@ -50,19 +50,19 @@ extension MachinesClient {
                     throw DeskError(.machineExists, "A machine named \(config.name) already exists", recovery: "Choose another name")
                 }
                 try await backend.machineOperation(.create, config.name) { colima, report in
-                    try await colima.start(config: config, progress: report.progressLine)
+                    try await colima.start(config: config, progress: report.colimaLine)
                 }
             },
             edit: { config in
                 try validate(config)
                 try await backend.machineOperation(.edit, config.name) { colima, report in
-                    try await colima.start(config: config, progress: report.progressLine)
+                    try await colima.start(config: config, progress: report.colimaLine)
                 }
             },
             delete: { name, withData in
                 let name = canonical(name)
                 try await backend.machineOperation(.delete, name) { colima, report in
-                    try await colima.delete(name, withData: withData, progress: report.progressLine)
+                    try await colima.delete(name, withData: withData, progress: report.colimaLine)
                 }
             },
             usage: { name in

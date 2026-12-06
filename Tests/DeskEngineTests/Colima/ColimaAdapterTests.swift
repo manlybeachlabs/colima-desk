@@ -92,7 +92,38 @@ import Testing
         try await ColimaCLI.scripted(runner).start("work") { lines.add($0) }
         // --save-config=false: a start from Desk never writes `autoActivate: false` into the person's colima.yaml (m3-rev-1-02).
         #expect(runner.recorded == [["start", "--profile", "work", "--activate=false", "--save-config=false"]])
-        #expect(lines.all == ["starting colima [profile=work]", "starting ...", "done"])
+        // Colima's lines as printed: the queue reads the step from `context=` (ux-r1-create-03).
+        #expect(lines.all.compactMap(ColimaOutputParser.logMessage) == ["starting colima [profile=work]", "starting ...", "done"])
+        #expect(lines.all[1].hasSuffix("context=vm"))
+    }
+
+    /// The step of a line comes from its `context=` and its words; the words are tidied; a percentage is a fraction (ux-r1-create-03, -04).
+    @Test func CASE_COLIMA_23_progressLineStepAndWords() {
+        let docker = ColimaOutputParser.progress(#"time="t" level=info msg="starting ..." context=docker"#)
+        #expect(docker == .init(text: "Starting docker…", step: .docker, fraction: nil))
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="creating and starting ..." context=vm"#)?.step == .vm)
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="provisioning ..." context=containerd"#)?.step == .docker)
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="starting ..." context=kubernetes"#)?.step == .kubernetes)
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="downloading disk image ..." context=vm"#)?.step == .download)
+        let bar = ColimaOutputParser.progress("  126.00 MiB / 300.00 MiB [=====>------] 42.00% 12.1 MiB/s")
+        #expect(bar?.step == .download)
+        #expect(bar?.fraction == 0.42)
+        #expect(ColimaOutputParser.progress("10%")?.fraction == 0.1)
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="starting colima [profile=work]""#) == .init(text: "Starting colima [profile=work]"))
+        #expect(ColimaOutputParser.progress("INFO[0000] runtime: docker")?.text == "Runtime: docker")
+        #expect(ColimaOutputParser.progress("INFO[0012] provisioning ...                               context=docker")
+            == .init(text: "Provisioning docker…", step: .docker))
+        #expect(ColimaOutputParser.progress(#"time="t" level=fatal msg="boom""#) == nil)
+        #expect(ColimaOutputParser.progress("   ") == nil)
+    }
+
+    /// A failed create's hint names every flag, so running it makes the machine of the sheet (ux-r1-create-09).
+    @Test func CASE_COLIMA_21_createHintNamesEveryFlag() {
+        let args = ColimaStartFlags.arguments(for: MachineConfig(name: "work"))
+        let hint = ColimaCLI.hintCommand(args, verb: "start")
+        #expect(hint.hasPrefix("colima start --profile work --cpus "))
+        #expect(hint.contains("--vm-type"))
+        #expect(hint.hasSuffix("--activate=false"))
     }
 
     @Test func CASE_COLIMA_09_stopForce() async throws {
@@ -117,7 +148,7 @@ import Testing
         }
         let lines = Lines()
         await #expect(throws: DeskError.self) { try await ColimaCLI.scripted(runner).stop("work", force: false) { lines.add($0) } }
-        #expect(lines.all == ["stopping colima"])
+        #expect(lines.all.compactMap(ColimaOutputParser.logMessage) == ["stopping colima"])
     }
 
     /// The hint names the real command with the machine's profile, never a bare `colima start` (m3-rev-1-03).
