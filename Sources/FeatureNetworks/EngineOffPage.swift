@@ -112,3 +112,23 @@ struct DelayedLoading: View {
         }
     }
 }
+
+/// The engine states every Docker page draws as a surface (`<page>.engine-off.<name>`).
+enum EngineOffSamples {
+    /// The engine states every Docker page draws (`<page>.engine-off.<name>`).
+    static let states: [(name: String, state: EngineState, scenario: Scenario)] = {
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        var op = DeskOperation(kind: .start, machine: "default", state: .running, started: start)
+        op.steps = [OperationStep(step: .vm, status: .done, started: start, finished: start + 5), OperationStep(step: .docker, status: .running, started: start + 5)]
+        var failed = DeskOperation(kind: .start, machine: "default", state: .failed, started: start)
+        failed.error = DeskError(.commandFailed, "The virtual machine could not start: not enough free disk space")
+        return [
+            ("stopped", .stopped(machine: "default", otherRunning: nil), .allStopped),
+            ("stopped-other", .stopped(machine: "default", otherRunning: "work"), .allStopped),
+            ("starting", .starting(machine: "default", progress: OperationProgress(op, now: start + 12)), .allStopped),
+            ("none", .noMachine, .empty),
+            ("no-colima", .noColima, .empty),
+            ("failed", .startFailed(machine: "default", progress: OperationProgress(failed, now: start + 30)), .allStopped),
+        ]
+    }()
+}

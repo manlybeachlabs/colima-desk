@@ -51,22 +51,6 @@ public enum NetworksSurfaces {
         return AnyView(PaletteRoot { CreateNetworkSheet(store: store) }.environment(\.isStaticRender, true))
     }
 
-    /// The engine states every Docker page draws (`<page>.engine-off.<name>`).
-    static let engineOff: [(name: String, state: EngineState, scenario: Scenario)] = {
-        let start = Date(timeIntervalSince1970: 1_780_000_000)
-        var op = DeskOperation(kind: .start, machine: "default", state: .running, started: start)
-        op.steps = [OperationStep(step: .vm, status: .done, started: start, finished: start + 5), OperationStep(step: .docker, status: .running, started: start + 5)]
-        var failed = DeskOperation(kind: .start, machine: "default", state: .failed, started: start)
-        failed.error = DeskError(.commandFailed, "The virtual machine could not start: not enough free disk space")
-        return [
-            ("stopped", .stopped(machine: "default", otherRunning: nil), .allStopped),
-            ("stopped-other", .stopped(machine: "default", otherRunning: "work"), .allStopped),
-            ("starting", .starting(machine: "default", progress: OperationProgress(op, now: start + 12)), .allStopped),
-            ("none", .noMachine, .empty),
-            ("no-colima", .noColima, .empty),
-            ("failed", .startFailed(machine: "default", progress: OperationProgress(failed, now: start + 30)), .allStopped),
-        ]
-    }()
 
     public static let surfaces: [SnapshotSurface] = [
         SnapshotSurface(id: "networks.list") { page(busy) },
@@ -89,7 +73,7 @@ public enum NetworksSurfaces {
         SnapshotSurface(id: "networks.create-sheet-failed", width: 480, height: 440) {
             sheet(.init(machine: "default", name: "backend", driverIndex: 1, failure: DeskError(.commandFailed, "The engine refused the network", recovery: "Try another subnet")))
         },
-    ] + engineOff.map { item in
+    ] + EngineOffSamples.states.map { item in
         SnapshotSurface(id: "networks.engine-off.\(item.name)", scenario: item.scenario) { page(busy, engine: item.state) }
     }
 }

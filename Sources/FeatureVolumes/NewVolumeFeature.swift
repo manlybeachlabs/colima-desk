@@ -1,7 +1,7 @@
 import ComposableArchitecture
 import DeskKit
 
-/// The New Volume sheet: one name field, checked while typing; Create asks the engine.
+/// The New Volume sheet: one name field (empty: Docker picks a name), checked while typing; Create asks the engine.
 @Reducer
 public struct NewVolumeFeature: Sendable {
     @ObservableState
@@ -23,7 +23,8 @@ public struct NewVolumeFeature: Sendable {
 
         /// One plain sentence when the typed name is not allowed; nil for an empty or allowed name.
         public var problem: String? { failure ?? NewVolumeFeature.problem(for: name, existing: existing) }
-        public var canCreate: Bool { !name.isEmpty && NewVolumeFeature.problem(for: name, existing: existing) == nil && !isCreating }
+        /// An empty name is allowed: Docker picks one (OrbStack's sheet).
+        public var canCreate: Bool { (name.isEmpty || NewVolumeFeature.problem(for: name, existing: existing) == nil) && !isCreating }
     }
 
     public enum Action: Equatable, Sendable {

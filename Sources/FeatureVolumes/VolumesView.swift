@@ -17,7 +17,13 @@ public struct VolumesView: View {
 
     public var body: some View {
         Group {
-            if listing {
+            if !store.engine.isRunning {
+                // The one engine-off state (T12), whatever the list did last; nothing while the shell does not know yet.
+                VStack(alignment: .leading, spacing: 0) {
+                    PageTitleRow("Volumes")
+                    EngineOffPage(engine: store.engine, noun: "volumes", idPrefix: "volumes") { store.send(.engineOff($0)) }
+                }
+            } else if listing {
                 listAndDetail
             } else {
                 VStack(alignment: .leading, spacing: 0) {
@@ -41,6 +47,7 @@ public struct VolumesView: View {
         .onDisappear { store.send(.eventsStopped) }
         // The events follow the machine the page shows.
         .onChange(of: store.selectedMachine) { if autoload { store.send(.eventsStarted) } }
+        .onChange(of: store.engine) { if autoload { store.send(.engineChanged) } }
     }
 
     // MARK: Toolbar
@@ -85,22 +92,17 @@ public struct VolumesView: View {
 
     @ViewBuilder private var content: some View {
         switch store.status {
-        case .idle, .loading:
-            VStack(spacing: CastleSpace.m) {
-                IndeterminateMeter().frame(width: 160)
-                Text("Loading volumes").font(.castle(.body)).foregroundStyle(p.text2)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("volumes-loading")
-        case .noMachine:
-            ResourceEmptyState(.volumes, reason: .noMachine) { store.send(.openMachinesTapped) }
+        case .idle:
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityHidden(true)
+        case .loading:
+            DelayedLoading(noun: "volumes", id: "volumes-loading")
         case let .failed(error):
             ErrorScreen(title: "Volumes are not available", sentence: error.message + (error.recovery.map { ". \($0)" } ?? ""), details: "\(error.code.rawValue): \(error.message)",
                         id: "volumes-error") { store.send(.retryTapped) }
         case .loaded:
             if store.volumes.isEmpty {
-                ResourceEmptyState(.volumes) { store.send(.newVolumeTapped) }
+                EmptyListView(symbol: "externaldrive", title: "No volumes", line: "A volume keeps a container's data after the container is gone.",
+                              primary: ("New Volume", { store.send(.newVolumeTapped) }), id: "volumes-empty")
             }
         }
     }
@@ -136,12 +138,11 @@ public struct VolumesView: View {
 
     private func row(_ volume: Volume) -> some View {
         let users = volume.usedBy
-        let usage = users.isEmpty ? "Not in use" : "In use by \(users.joined(separator: ", "))"
         let isSelected = store.selection == volume.id
         return HStack(spacing: CastleSpace.xs) {
-            ListRow(volume.name, subtitle: "\(volume.driver) · \(usage)", symbol: "externaldrive", selected: isSelected, middleTruncation: true, trailing: {
-                Text(volume.sizeBytes.map { PlainSize.disk($0) } ?? "–").font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1)
-            }, action: { store.send(.rowTapped(volume.id)) })
+            // One fact under the name, as OrbStack: the size (driver and users are in the detail; the In Use / Unused sections say the rest).
+            ListRow(volume.name, subtitle: Self.rowLine(volume), symbol: "externaldrive", selected: isSelected, middleTruncation: true,
+                    action: { store.send(.rowTapped(volume.id)) })
             .help(volume.name)
             .accessibilityIdentifier("volumes-row-\(volume.name)")
             Button { store.send(.deleteTapped(volume.id)) } label: { Image(systemName: "trash").font(.castle(.body)).foregroundStyle(users.isEmpty ? p.text2 : p.text3.opacity(0.5)) }
@@ -150,6 +151,11 @@ public struct VolumesView: View {
                 .accessibilityLabel("Delete \(volume.name)")
                 .accessibilityIdentifier("volumes-delete-\(volume.name)")
         }
+    }
+
+    /// The row's one fact: the size ("1.2 GB"), "Size unknown" before Docker measured it.
+    static func rowLine(_ volume: Volume) -> String {
+        volume.sizeBytes.map { PlainSize.disk($0) } ?? "Size unknown"
     }
 
     // MARK: Detail panel
@@ -227,7 +233,7 @@ public struct VolumesView: View {
     @ViewBuilder private var dialogView: some View {
         switch store.dialog {
         case let .confirmDelete(name):
-            ConfirmDialog("Delete \(name)?", message: "Its data is lost and cannot be brought back.", confirmTitle: "Delete", isDestructive: true, id: "volumes-delete-dialog",
+            ConfirmDialog("Delete \(name)?", message: Sentences.cannotUndo(consequence: "Its data is deleted"), confirmTitle: "Delete", isDestructive: true, id: "volumes-delete-dialog",
                           confirm: { store.send(.confirmDeleteTapped) }, cancel: { store.send(.dialogDismissed) })
         case let .blocked(name, users):
             ConfirmDialog("\(name) is in use", message: "\(users.joined(separator: ", ")) uses it. Remove that container first, then delete the volume.", confirmTitle: "Show Container", cancelTitle: "OK",
@@ -248,8 +254,18 @@ public struct NewVolumeSheet: View {
     public init(store: StoreOf<NewVolumeFeature>) { self.store = store }
 
     public var body: some View {
-        SheetSurface(title: "New Volume", width: 440, content: {
-            LabelledField("Name", text: $store.name.sending(\.nameChanged), placeholder: "my-data", help: "Letters, digits, dot, dash and underscore.", problem: store.problem, id: "volumes-new-name")
+        SheetSurface(title: "New Volume", message: Self.message(machine: store.machine), content: {
+            VStack(alignment: .leading, spacing: CastleSpace.xs) {
+                FormCard {
+                    SheetFormRow("Name", divider: false) {
+                        CastleField("my-data", label: "Name", text: $store.name.sending(\.nameChanged), width: 260)
+                            .accessibilityIdentifier("volumes-new-name")
+                    }
+                }
+                if let problem = store.problem {
+                    ValidationMessage(problem).accessibilityIdentifier("volumes-new-problem")
+                }
+            }
         }, footer: {
             Spacer()
             Button("Cancel") { store.send(.cancelTapped) }.buttonStyle(.castle(.secondary)).keyboardShortcut(.cancelAction).accessibilityIdentifier("volumes-new-cancel")
@@ -258,5 +274,10 @@ public struct NewVolumeSheet: View {
         })
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("volumes-new-sheet")
+    }
+
+    /// The line under the title (OrbStack's sheet explains what a volume is for).
+    static func message(machine: String) -> String {
+        "A volume keeps container data inside the machine \(machine), apart from any container, so it survives when the container is deleted."
     }
 }
