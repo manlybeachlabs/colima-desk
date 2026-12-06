@@ -99,7 +99,7 @@ public struct FirstRunView: View {
                                 .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("first-run-create-caption")
                             FirstRunEngineLine(store: store.scope(state: \.engine, action: \.engine))
                         }
-                        .task { store.send(.engine(.load(refresh: false))) }
+                        .task { if store.engine.capability == nil { store.send(.engine(.load(refresh: false))) } }
                     }
                 }
                 .padding(CastleSpace.groupPadding).padding(.top, -CastleSpace.s)

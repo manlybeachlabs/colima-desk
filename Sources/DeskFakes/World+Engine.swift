@@ -10,14 +10,7 @@ extension World {
     }
 
     /// The lines of the fake `brew install krunkit` (the same shape as Homebrew 4's).
-    public static let brewInstallKrunkitLines = [
-        "==> Tapping slp/krunkit",
-        "==> Fetching downloads for: krunkit",
-        "==> Fetching dependencies for slp/krunkit/krunkit: libkrun-efi, virglrenderer",
-        "==> Pouring libkrun-efi--1.19.4.arm64_sequoia.bottle.tar.gz",
-        "==> Pouring krunkit--1.3.2.arm64_sequoia.bottle.tar.gz",
-        "🍺  /opt/homebrew/Cellar/krunkit/1.3.2: 9 files, 1.4MB",
-    ]
+    public static var brewInstallKrunkitLines: [String] { EngineWords.sampleBrewLines }
 
     func installKrunkit(_ line: @Sendable (String) -> Void) async throws {
         try check()

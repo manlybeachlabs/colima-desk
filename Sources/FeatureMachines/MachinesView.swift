@@ -105,7 +105,7 @@ public struct MachinesView: View {
             // The engine before create, one line with an (i); Apple Virtualization one click away (D-039).
             EngineLineView(store: store.scope(state: \.engine, action: \.engine), idPrefix: "machines-empty-engine")
         }
-        .task { store.send(.engine(.load(refresh: false))) }
+        .task { if store.engine.capability == nil { store.send(.engine(.load(refresh: false))) } }
         .padding(CastleSpace.pageMargin)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain).accessibilityIdentifier("machines-empty")

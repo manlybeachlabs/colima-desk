@@ -121,4 +121,13 @@ public enum EngineWords {
     /// Edit of an existing machine.
     public static let fixedNote = "The engine is chosen when a machine is created. Make a new machine to use another."
     public static let installKrunkit = "Install Krunkit"
+    /// The lines of a `brew install krunkit` (Homebrew 4's shape), for the fakes and the pictures.
+    public static let sampleBrewLines = [
+        "==> Tapping slp/krunkit",
+        "==> Fetching downloads for: krunkit",
+        "==> Fetching dependencies for slp/krunkit/krunkit: libkrun-efi, virglrenderer",
+        "==> Pouring libkrun-efi--1.19.4.arm64_sequoia.bottle.tar.gz",
+        "==> Pouring krunkit--1.3.2.arm64_sequoia.bottle.tar.gz",
+        "🍺  /opt/homebrew/Cellar/krunkit/1.3.2: 9 files, 1.4MB",
+    ]
 }

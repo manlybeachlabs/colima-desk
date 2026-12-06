@@ -45,6 +45,14 @@ public enum MachineSheetSurfaces {
         return s
     }
 
+    static func engineReady(_ capability: EngineCapability, vmType: VMType) -> MachineSheetFeature.State {
+        var config = MachineConfig.recommended(name: "work-2", hostMemoryBytes: 16 << 30, activate: false, vmType: vmType, engine: capability)
+        config.name = "work-2"
+        var s = ready(.create, config)
+        s.engine = DefaultEngineFeature.State(capability: capability)
+        return s
+    }
+
     public static let surfaces: [SnapshotSurface] = {
         let edited = MachineConfig(name: "default", cpus: 2, memoryGiB: 4, diskGiB: 100, mounts: [MachineMount(location: "/Users/me", writable: true)])
         var longNames = MachineConfig(name: "an-extremely-long-machine-name-that-keeps-going-and-going", kubernetes: true, kubernetesVersion: "v1.33.4+k3s1")
@@ -69,6 +77,17 @@ public enum MachineSheetSurfaces {
             progressSheet("new-create-failed") { creating(failed: true) },
             progressSheet("new-cancel-confirm") { creating(confirm: .stopCreating) },
             progressSheet("new-retry-confirm") { creating(failed: true, confirm: .deleteAndTryAgain) },
+            // The Engine row (D-039).
+            sheet("new-engine-krunkit") { engineReady(.eligible, vmType: .krunkit) },
+            sheet("new-engine-vz") { engineReady(.eligible, vmType: .vz) },
+            sheet("new-engine-krunkit-missing") { engineReady(.krunkitMissing, vmType: .vz) },
+            sheet("new-engine-installing") {
+                var s = engineReady(.krunkitMissing, vmType: .vz)
+                s.engine.install = .init(lines: Array(EngineWords.sampleBrewLines.prefix(4)))
+                return s
+            },
+            sheet("new-engine-not-eligible") { engineReady(EngineCapability(missing: .appleSilicon), vmType: .vz) },
+            sheet("edit-engine") { var c = edited; c.vmType = .krunkit; return ready(.edit("default"), c, original: c) },
             sheet("edit-unchanged") { ready(.edit("default"), edited, original: edited) },
             sheet("edit-changed") { ready(.edit("default"), changed, original: edited) },
         ] }
