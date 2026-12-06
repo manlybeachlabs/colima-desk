@@ -37,6 +37,8 @@ public struct ContainersFeature: Sendable {
         public var removedName: String?
         /// Loading shows only when a load from nothing takes longer than 300 ms (no flash on a quick answer).
         public var loadingVisible = false
+        /// When Docker first stopped answering while the engine still read as running (the grace before the error screen).
+        public var unreachableSince: Date?
         /// The line under Create Default Machine (from the Mac's memory).
         public var defaultMachineCaption: String?
 
@@ -107,6 +109,7 @@ public struct ContainersFeature: Sendable {
         case engineOff(EngineOffAction)
         case engineOffFailed(DeskError)
         case loadingDelayElapsed
+        case unreachableStatusChecked(MachineStatus?)
         case toastDismissed
         /// The stopped-machine state's button: show the machine on the Machines page.
         case openMachinesTapped
@@ -131,13 +134,16 @@ public struct ContainersFeature: Sendable {
     @Dependency(\.continuousClock) var clock
     @Dependency(\.navigator) var navigator
     @Dependency(\.contextClient) var contextClient
+    @Dependency(\.date) var date
 
     public init() {}
 
-    private enum CancelID: Hashable { case load, toast, events, eventsReload, machinesCheck, loadingDelay }
+    private enum CancelID: Hashable { case load, toast, events, eventsReload, machinesCheck, loadingDelay, unreachableRetry }
 
     /// Quiet time after the last event before the list reloads.
     static let eventsCoalesce = Duration.milliseconds(400)
+    /// While Docker does not answer inside the grace, the list is asked again this often.
+    static let unreachableRetry = Duration.seconds(2)
 
     public var body: some ReducerOf<Self> {
         Reduce { state, action in
@@ -210,6 +216,7 @@ public struct ContainersFeature: Sendable {
                 return load(&state)
 
             case .listLoaded(.success(let containers)):
+                state.unreachableSince = nil
                 state.loadingVisible = false
                 state.isLoading = false
                 state.hasLoaded = true
@@ -218,7 +225,34 @@ public struct ContainersFeature: Sendable {
                 state.containers = containers
                 return syncSelection(&state)
 
+            case .listLoaded(.failure(let error)) where error.code == .dockerUnreachable && quietUnreachable(&state):
+                // Docker went away: the machine is stopping under the page, or the shell's poll has not seen the stop yet. Keep what is
+                // shown (or the engine-off state), ask Colima now, and try again shortly; never the error screen in this window (M01).
+                state.isLoading = false
+                guard let machine = state.machine else { return .none }
+                let ask: Effect<Action> = .run { [machinesClient] send in
+                    let status = try? await machinesClient.list().first { $0.name == machine }?.status
+                    await send(.unreachableStatusChecked(status))
+                }
+                // Retry only inside the grace (the engine still reads as running); once it is off, the engine-off state speaks.
+                guard state.unreachableSince != nil, state.error == nil else { return ask }
+                return .merge(
+                    ask,
+                    .run { [clock] send in
+                        try await clock.sleep(for: Self.unreachableRetry)
+                        await send(.refresh)
+                    }
+                    .cancellable(id: CancelID.unreachableRetry, cancelInFlight: true)
+                )
+
+            case .unreachableStatusChecked(let status):
+                // Colima says the machine is not running: the page's own read shows the stopped state at once.
+                guard let status, status != .running, let machine = state.machine else { return .none }
+                state.unreachableSince = nil
+                return .merge(.cancel(id: CancelID.unreachableRetry), .send(.listLoaded(.failure(.machineNotRunning(machine)))))
+
             case .listLoaded(.failure(let error)):
+                state.unreachableSince = nil
                 state.loadingVisible = false
                 state.isLoading = false
                 state.hasLoaded = true
@@ -630,6 +664,16 @@ public struct ContainersFeature: Sendable {
             guard let project = state.project(name) else { return nil }
             return .group(name: name, ids: project.containers.map(\.id), anyRunning: project.runningCount > 0)
         }
+    }
+
+    /// Whether a `dockerUnreachable` stays quiet (ResourcePhase's rule): always while the engine is not running (the engine-off state
+    /// speaks), and for `ResourcePhase.quietAfterStop` seconds from the first one while it still reads as running or unknown.
+    private func quietUnreachable(_ state: inout State) -> Bool {
+        if state.engine != .unknown, !state.engine.isRunning { state.unreachableSince = nil; return true }
+        let now = date.now
+        let since = state.unreachableSince ?? now
+        state.unreachableSince = since
+        return now.timeIntervalSince(since) < ResourcePhase<[Container]>.quietAfterStop
     }
 
     /// The folded projects of a machine, kept across launches (one key per machine).

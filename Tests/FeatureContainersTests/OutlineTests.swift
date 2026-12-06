@@ -257,3 +257,41 @@ extension ContainersListTests {
         }
     }
 }
+
+extension ContainersListTests {
+    @MainActor @Suite struct UnreachableTests {
+        /// M01 (live review): the machine stops under the page; Docker's socket is gone before the shell's poll sees it. The page keeps what
+        /// it showed (no error screen) inside the 10 s grace, asks Colima, and shows the stopped state as soon as Colima says so.
+        @Test
+        func CASE_CTRLIST_60_unreachableWhileStoppingIsQuiet() async {
+            let answer = LockIsolated<Result<[Container], DeskError>>(.success(ContainersSamples.busy))
+            var client = ContainersClient.quiet
+            client.list = { _ in try answer.value.get() }
+            let status = LockIsolated<MachineStatus>(.running)
+            let clock = TestClock()
+            let store = makeListStore(containers: client, clock: clock)
+            store.dependencies.machinesClient.list = {
+                [Machine(name: "default", status: status.value)]
+            }
+            store.state.$engine.withLock { $0 = .running(machine: "default") }
+            await load(store)
+            answer.setValue(.failure(DeskError(.dockerUnreachable, "Cannot reach Docker at docker.sock: no such file")))
+            await store.send(.refresh)
+            await store.receive(\.listLoaded)
+            #expect(store.state.error == nil)
+            #expect(!store.state.containers.isEmpty)
+            await store.receive(\.unreachableStatusChecked)
+            #expect(store.state.error == nil)
+            // Colima now says stopped: the stopped state, never the error screen.
+            status.setValue(.stopped)
+            await store.send(.refresh)
+            await store.receive(\.listLoaded)
+            await store.receive(\.unreachableStatusChecked)
+            await store.receive(\.listLoaded)
+            #expect(store.state.error?.code == .machineNotRunning)
+            #expect(store.state.engineOffKind == .stopped(machine: "default", otherRunning: nil))
+            store.state.$engine.withLock { $0 = .unknown }
+            await store.skipInFlightEffects()
+        }
+    }
+}
