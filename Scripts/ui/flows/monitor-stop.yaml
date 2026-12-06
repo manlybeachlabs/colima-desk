@@ -1,0 +1,23 @@
+# Activity Monitor parity A1 (monitor-S26, monitor-S27): Update Frequency menu and Stop for the selected row, which asks first.
+name: monitor-stop
+scenario: busy-20
+live_scenario: busy-20
+live_isolated: "it stops a container"
+steps:
+  - press: sidebar-monitor
+  - expect: page-monitor
+  - expect: monitor-frequency
+  - expect_value: {id: monitor-frequency, contains: "Every Second"}
+  - expect: monitor-stop
+  - expect: monitor-row-machine-default
+  - press: monitor-row-machine-default
+  - press: monitor-stop
+  - expect: monitor-stop-dialog
+  - press: monitor-stop-dialog-cancel
+  - expect_absent: monitor-stop-dialog
+  # asks again; Stop stops the machine (the row stays, without figures)
+  - press: monitor-stop
+  - press: monitor-stop-dialog-confirm
+  - expect_absent: monitor-stop-dialog
+  - wait: 2
+  - expect: monitor-row-machine-default

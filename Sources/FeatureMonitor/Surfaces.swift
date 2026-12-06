@@ -26,6 +26,9 @@ public enum MonitorSurfaces {
         surface("error", scenario: .error) { MonitorFixtures.failed() },
         surface("long-names") { MonitorFixtures.longNames() },
         surface("many-rows") { MonitorFixtures.many() },
+        // Parity A1: Stop asks for the selected row; the toast after it.
+        surface("stop-dialog") { var s = MonitorFixtures.selected(); s.pendingStop = s.stopTarget; return s },
+        surface("stopped-toast") { var s = MonitorFixtures.selected(); s.frequency = .everyFiveSeconds; s.toast = "Stopped \(s.stopTarget?.name ?? "")"; return s },
     ] + EngineOffSamples.states.map { item in
         surface("engine-off.\(item.name)", scenario: item.scenario, engine: item.state) { item.name == "none" ? MonitorFixtures.empty() : MonitorFixtures.allStopped() }
     }
