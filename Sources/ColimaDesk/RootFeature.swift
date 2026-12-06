@@ -69,6 +69,8 @@ struct RootFeature {
             self.startDefaultRule = startDefaultRule
             // The shell waits for the settings before it says a machine is stopped: start on open may start it.
             shell.openStart = .waitingForSettings
+            // The status menu's Help submenu before the build's project home is read (`syncItemWindow` keeps it in step).
+            menuBar.helpItems = HelpItem.shown(project: nil).map { MenuBarHelpItem(id: $0.commandID, title: $0.title) }
         }
 
         /// Start on open in force once the settings are read: the flag, else the setting; never while first run shows (it has its own steps).
