@@ -26,8 +26,63 @@ public enum FirstRunSurfaces {
     }
 
     public static let surfaces: [SnapshotSurface] = [
-        surface("colima-missing", scenario: .noColima) { state(colima: nil, machines: [], current: "default") },
-        surface("checking", scenario: .noColima) { state(colima: nil, machines: [], current: "default") { $0.isChecking = true } },
+        // What Colima Desk needs (D-040, T14): all missing, installing with progress, one failed, no Homebrew, only Krunkit, Krunkit skipped.
+        surface("colima-missing", scenario: .noColima) { state(colima: nil, machines: [], current: "default") { $0.tools = .nothingInstalled } },
+        surface("checking", scenario: .noColima) { state(colima: nil, machines: [], current: "default") { $0.tools = .nothingInstalled; $0.isChecking = true } },
+        surface("tools-installing", scenario: .noColima) {
+            state(colima: nil, machines: [], current: "default") { s in
+                s.tools = .nothingInstalled
+                var install = ToolInstall(queue: [.colima, .docker, .krunkit])
+                install.status[.colima] = .installed
+                install.status[.docker] = .installing
+                install.lastLine[.docker] = ToolWords.sampleBrewLines(.docker)[2]
+                install.log = ["$ brew install colima"] + ToolWords.sampleBrewLines(.colima) + ["$ brew install docker"] + ToolWords.sampleBrewLines(.docker).prefix(3)
+                s.toolInstall = install
+            }
+        },
+        surface("tools-output", scenario: .noColima, height: 680) {
+            state(colima: nil, machines: [], current: "default") { s in
+                s.tools = .nothingInstalled
+                var install = ToolInstall(queue: [.colima, .docker, .krunkit])
+                install.status[.colima] = .installing
+                install.lastLine[.colima] = ToolWords.sampleBrewLines(.colima)[1]
+                install.log = ["$ brew install colima"] + ToolWords.sampleBrewLines(.colima).prefix(2)
+                s.toolInstall = install
+                s.showsToolOutput = true
+            }
+        },
+        surface("tools-failed", scenario: .noColima) {
+            state(colima: "/opt/homebrew/bin/colima", machines: [], current: "default") { s in
+                var report = ToolReport.nothingInstalled
+                report.found[.colima] = ToolReport.Found(path: "/opt/homebrew/bin/colima", version: "0.10.3")
+                report.found[.krunkit] = ToolReport.Found(path: "/opt/homebrew/bin/krunkit", version: "1.3.2")
+                s.tools = report
+                var install = ToolInstall(queue: [.colima, .docker, .krunkit])
+                install.status = [.colima: .installed, .docker: .failed, .krunkit: .installed]
+                install.errors[.docker] = "brew install docker failed (Error: docker: Failed to download resource)"
+                install.running = false
+                install.log = ["$ brew install docker", "==> Fetching downloads for: docker", "Error: docker: Failed to download resource"]
+                s.toolInstall = install
+            }
+        },
+        surface("tools-no-brew", scenario: .noColima) {
+            state(colima: nil, machines: [], current: "default") { s in
+                var report = ToolReport.nothingInstalled
+                report.brewPath = nil
+                s.tools = report
+            }
+        },
+        surface("tools-krunkit-only", scenario: .empty) { state(machines: [], current: "default") { $0.tools = .krunkitMissing } },
+        surface("tools-krunkit-skipped", scenario: .noColima) {
+            state(colima: nil, machines: [], current: "default") { $0.tools = .nothingInstalled; $0.engine.chosen = .vz }
+        },
+        surface("tools-not-eligible", scenario: .noColima) {
+            state(colima: nil, machines: [], current: "default") { s in
+                var report = ToolReport.nothingInstalled
+                report.krunkitEligible = false
+                s.tools = report
+            }
+        },
         surface("no-machine", scenario: .empty) { state(machines: [], current: "default") },
         surface("creating", scenario: .empty) {
             state(machines: [], current: "default") { s in

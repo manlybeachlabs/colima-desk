@@ -13,6 +13,7 @@ struct FirstRunToolsView: View {
     @Environment(\.palette) private var p
     let store: StoreOf<FirstRunFeature>
     @State private var infoShown = false
+    @Environment(\.isStaticRender) private var isStatic
 
     var body: some View {
         let state = store.state
@@ -220,12 +221,16 @@ struct FirstRunToolsView: View {
             }
             .buttonStyle(.plain).accessibilityIdentifier("first-run-tools-output-toggle")
             if store.showsToolOutput {
-                ScrollView {
-                    Text(install.log.joined(separator: "\n")).font(.system(size: CastleScale.caption, design: .monospaced)).foregroundStyle(p.text)
-                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(CastleSpace.s)
-                        .accessibilityIdentifier("first-run-tools-output")
+                let text = Text(install.log.joined(separator: "\n")).font(.system(size: CastleScale.caption, design: .monospaced)).foregroundStyle(p.text)
+                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(CastleSpace.s)
+                    .accessibilityIdentifier("first-run-tools-output")
+                Group {
+                    if isStatic {
+                        text.frame(maxHeight: .infinity, alignment: .bottom).clipped()
+                    } else {
+                        ScrollView { text }.defaultScrollAnchor(.bottom)
+                    }
                 }
-                .defaultScrollAnchor(.bottom)
                 .frame(height: 120).background { CardBackground() }
             }
         }
@@ -238,8 +243,18 @@ struct FirstRunToolsView: View {
 }
 
 /// Centred in the page like the checklist; scrolls when the window is too short (the output open at 1040x680).
+/// An offscreen render (the sheet) draws no scroll view: the content centred as is.
 private struct CenteredScroll: ViewModifier {
+    @Environment(\.isStaticRender) private var isStatic
     func body(content: Content) -> some View {
+        if isStatic {
+            content.frame(maxHeight: .infinity)
+        } else {
+            scrolling(content)
+        }
+    }
+
+    private func scrolling(_ content: Content) -> some View {
         GeometryReader { geo in
             ScrollView(.vertical) {
                 content.frame(minHeight: geo.size.height)

@@ -24,13 +24,18 @@ for _p in fake-colima fake-dockerd fake-kubectl; do
   fi
 done
 mkdir -p "$_fake_dir/settings" "$_fake_dir/colima" "$_fake_dir/docker" "$_fake_dir/kube" "$_fake_dir/bin"
-# no-colima: no colima on PATH and COLIMA_PATH names a missing file, so the app and cdesk find Colima not installed.
-if [[ "$_fake_scenario" == "no-colima" ]]; then rm -f "$_fake_dir/bin/colima"; else ln -sf "$_fake_bin_src/fake-colima" "$_fake_dir/bin/colima"; fi
+# no-colima: no colima and no docker on PATH and COLIMA_PATH names a missing file, so the app and cdesk find Colima (and the docker command)
+# not installed, until the fake brew installs them (first run's Install with Homebrew, D-040: it links them here).
+if [[ "$_fake_scenario" == "no-colima" ]]; then rm -f "$_fake_dir/bin/colima" "$_fake_dir/bin/docker"
+else ln -sf "$_fake_bin_src/fake-colima" "$_fake_dir/bin/colima"; ln -sf "$_fake_bin_src/fake-colima" "$_fake_dir/bin/docker"; fi
 ln -sf "$_fake_bin_src/fake-kubectl" "$_fake_dir/bin/kubectl"
 # The engine tools of D-039 (fake-colima answers as each): `limactl info`, `krunkit --version`, `brew install krunkit`.
 # FAKE_KRUNKIT=missing (on the app) makes krunkit answer as not installed until the fake brew installs it; FAKE_LIMA_KRUNKIT=0 drops Lima's
-# krunkit driver; FAKE_HOST_ARCH=x86_64 and FAKE_HOST_MACOS=13 stand in for the Mac (private runs only); FAKE_BREW_FAIL=1 fails the install.
-for _t in limactl krunkit brew; do ln -sf "$_fake_bin_src/fake-colima" "$_fake_dir/bin/$_t"; done
+# krunkit driver; FAKE_HOST_ARCH=x86_64 and FAKE_HOST_MACOS=13 stand in for the Mac (private runs only); FAKE_BREW_FAIL=1 fails every
+# install, FAKE_BREW_FAIL=<formula> only that one; FAKE_BREW_SPEED=real takes a few seconds per formula; FAKE_BREW=missing hides brew.
+# DESK_TOOLS_DIR: the app looks for brew, docker, limactl and krunkit only in this bin folder (never a real one on PATH).
+for _t in limactl krunkit; do ln -sf "$_fake_bin_src/fake-colima" "$_fake_dir/bin/$_t"; done
+if [[ "${FAKE_BREW:-}" == "missing" ]]; then rm -f "$_fake_dir/bin/brew"; else ln -sf "$_fake_bin_src/fake-colima" "$_fake_dir/bin/brew"; fi
 rm -f "$_fake_dir/bin/.krunkit-installed"
 ln -sf "$_fake_bin_src/fake-dockerd" "$_fake_dir/bin/fake-dockerd"
 _fake_exports="export COLIMA_HOME='$_fake_dir/colima'
@@ -39,6 +44,7 @@ export DESK_COLIMA_CACHE_DIR='$_fake_dir/cache/colima/caches'
 export KUBECONFIG='$_fake_dir/kube/config'
 export COLIMA_PATH='$_fake_dir/bin/colima'
 export DESK_NO_DEFAULT_COLIMA=1
+export DESK_TOOLS_DIR='$_fake_dir/bin'
 export DESK_SETTINGS_SUITE='$_fake_dir/settings/desk'
 export DESK_FAKE_DOCKER_SOCKET='$_fake_dir/colima/default/docker.sock'
 export FAKE_DOCKERD_PATH='$_fake_dir/bin/fake-dockerd'
