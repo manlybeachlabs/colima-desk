@@ -47,9 +47,10 @@ public enum KubernetesSurfaces {
 
     @MainActor
     static func page(_ section: KubernetesFeature.Section = .pods, pods: [Pod] = KubernetesSurfaces.pods, services: [KubeService] = KubernetesSurfaces.services, load: KubernetesFeature.Load = .loaded,
-                     machine: String? = "default", edit: (inout KubernetesFeature.State) -> Void = { _ in }) -> AnyView {
+                     machine: String? = "default", engine: EngineState? = nil, edit: (inout KubernetesFeature.State) -> Void = { _ in }) -> AnyView {
         var state = KubernetesFeature.State(section: section)
         state.$machine.withLock { $0 = machine }
+        state.$engine.withLock { $0 = engine ?? .running(machine: machine ?? "default") }
         state.loadedMachine = machine
         state.load = load
         state.namespaces = namespaces
@@ -91,5 +92,8 @@ public enum KubernetesSurfaces {
         },
         SnapshotSurface(id: "kubernetes.long-names", scenario: .k8sOn) { page(pods: longPods) { $0.selectedPod = longPods.last?.id } },
         SnapshotSurface(id: "kubernetes.many-rows", scenario: .k8sOn) { page(pods: manyPods) },
-    ]
+    ] + EngineOffSamples.states.flatMap { item in
+        [SnapshotSurface(id: "pods.engine-off.\(item.name)", scenario: item.scenario) { page(engine: item.state) },
+         SnapshotSurface(id: "services.engine-off.\(item.name)", scenario: item.scenario) { page(.services, engine: item.state) }]
+    }
 }

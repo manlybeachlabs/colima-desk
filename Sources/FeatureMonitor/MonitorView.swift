@@ -50,23 +50,33 @@ public struct MonitorView: View {
         return "\(totals.machines) \(totals.machines == 1 ? "machine" : "machines") running · \(totals.containers) \(totals.containers == 1 ? "container" : "containers")"
     }
 
+    /// Round icon buttons, as on the other pages (OrbStack's Activity Monitor toolbar).
     @ViewBuilder private var controls: some View {
-        Button { store.send(.openTapped) } label: { Text("Open") }
-            .buttonStyle(.castle(.secondary, size: .small)).disabled(store.openRequest == nil).accessibilityIdentifier("monitor-open")
-        Button { store.send(.refreshTapped) } label: { Text("Refresh") }
-            .buttonStyle(.castle(.secondary, size: .small)).accessibilityIdentifier("monitor-refresh")
-        Button { store.send(.pauseToggled) } label: { Text(store.paused ? "Resume" : "Pause") }
-            .buttonStyle(.castle(store.paused ? .primary : .secondary, size: .small)).accessibilityValue(store.paused ? "Paused" : "Live").accessibilityIdentifier("monitor-pause")
+        Button { store.send(.openTapped) } label: { Image(systemName: "arrow.up.forward.app") }
+            .buttonStyle(.castle(.secondary, size: .controlIcon)).disabled(store.openRequest == nil)
+            .help("Open (⌥⌘O)").accessibilityLabel("Open").accessibilityIdentifier("monitor-open")
+        Button { store.send(.refreshTapped) } label: { Image(systemName: "arrow.clockwise") }
+            .buttonStyle(.castle(.secondary, size: .controlIcon))
+            .help("Refresh (⌥⌘R)").accessibilityLabel("Refresh").accessibilityIdentifier("monitor-refresh")
+        Button { store.send(.pauseToggled) } label: { Image(systemName: store.paused ? "play.fill" : "pause.fill") }
+            .buttonStyle(.castle(store.paused ? .primary : .secondary, size: .controlIcon))
+            .help(store.paused ? "Resume (⌥⌘P)" : "Pause (⌥⌘P)").accessibilityLabel(store.paused ? "Resume" : "Pause")
+            .accessibilityValue(store.paused ? "Paused" : "Live").accessibilityIdentifier("monitor-pause")
     }
 
     @ViewBuilder private var content: some View {
+        if store.showsEngineOff {
+            // Nothing runs: the one engine-off state, centred in the page (T12, T1).
+            EngineOffPage(engine: store.engine, noun: "activity", idPrefix: "monitor") { store.send(.engineOff($0)) }
+        } else {
+            phaseContent
+        }
+    }
+
+    @ViewBuilder private var phaseContent: some View {
         switch store.phase {
         case .loading:
-            VStack(spacing: CastleSpace.m) {
-                IndeterminateMeter().frame(width: 160)
-                Text("Loading machines").font(.castle(.body)).foregroundStyle(p.text2)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("monitor-loading")
+            DelayedLoading(noun: "machines", id: "monitor-loading")
         case let .failed(error):
             ErrorScreen(title: "Can't read the machines", sentence: Sentences.ended(error.message), details: error.recovery.map { "\(error.message). \($0)" } ?? error.message, id: "monitor-error") {
                 store.send(.retryTapped)

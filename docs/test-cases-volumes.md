@@ -32,11 +32,14 @@ Test names start with the case id with underscores (`volumes_S01_...`). Reducer 
 | volumes-S12 | Delete failure toasts the reason | P1 | `VolumesFeatureTests.volumes_S12_deleteFailureShowsReason` |
 | volumes-S15 | Prune failure toasts the reason | P1 | `VolumesFeatureTests.volumes_S15_pruneFailureShowsReason` |
 | volumes-S10 | Toast clears itself | P2 | `VolumesFeatureTests.volumes_S10_toastClears` |
-| volumes-S22 | The machine stops under the open page: No machine at once, the list returns with the machine (m3-rev-3-01) | P0 | `volumes_S22_machineStopsUnderTheOpenPage` |
+| volumes-S22 | The machine stops under the open page: no error while Docker refuses, engine-off state once the shell sees the stop (m3-rev-3-01, r4-01) | P0 | `volumes_S22_machineStopsUnderTheOpenPage` |
 | volumes-S23 | Refresh Volumes: a View-menu command and a toolbar button (m3-rev-3-09) | P1 | `volumes_S23_refreshMenuCommandReloads` |
+| volumes-S24 | Start in place; New Volume words and row size (OrbStack) | P0 | `volumes_S24_startInPlaceAndNewVolumeWords` |
+| volumes-S25 | Engine off: no machine cleared or stopped asks nothing; a machine that starts loads | P0 | `volumes_S19_noMachineShowsTheSharedEmptyState`, `volumes_S19_noMachineLooksAgainUntilTheMachineRuns` |
+| volumes-S26 | The machines cannot be read (`.unavailable`): the page shows that error with Try Again (it reads the machines again), never nothing | P0 | `VolumesEngineUnavailableTests.volumes_S26_unavailableShowsTheMachinesError`, smoke `launch-error` |
 
 ## Snapshot surfaces (`swift run CastleUIRender --surface volumes.<state> --scenario <name> --appearance both`)
 
-`volumes.list`, `volumes.loading`, `volumes.empty`, `volumes.selected`, `volumes.error`, `volumes.long-names`, `volumes.many`, `volumes.search-none`, `volumes.sheet-new`, `volumes.sheet-invalid`, `volumes.confirm-delete`, `volumes.blocked-in-use`, `volumes.confirm-prune`, `volumes.prune-none`, `volumes.toast`.
+`volumes.list`, `volumes.loading`, `volumes.empty`, `volumes.selected`, `volumes.error`, `volumes.long-names`, `volumes.many`, `volumes.search-none`, `volumes.sheet-new`, `volumes.sheet-invalid`, `volumes.confirm-delete`, `volumes.blocked-in-use`, `volumes.confirm-prune`, `volumes.prune-none`, `volumes.toast`, `volumes.new`, `volumes.engine-off.{stopped,stopped-other,starting,none,no-colima,failed}`.
 
 UI smoke: `Scripts/ui/flows/volumes.yaml` (open the page, select, open the sheet, create, delete, prune).

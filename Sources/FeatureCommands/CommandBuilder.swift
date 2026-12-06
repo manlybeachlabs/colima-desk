@@ -80,6 +80,13 @@ public enum CommandBuilder {
         return parts.joined(separator: " ")
     }
 
+    /// The commands of "Get started" (as the reference app lists them): docker help, docker compose, a first container.
+    public static let getStarted: [CommandItem] = [
+        CommandItem(id: "start-docker", name: "Main command", line: "Build and run containers, and more.", command: "docker help"),
+        CommandItem(id: "start-compose", name: "Compose", line: "Build and run multiple containers at once.", command: "docker compose"),
+        CommandItem(id: "start-run", name: "Run a container", line: "Start an example server and open it at localhost.", command: "docker run -it -p 80:80 docker/getting-started"),
+    ]
+
     public static func groups(machine: Machine, config: MachineConfig) -> [CommandGroup] {
         let name = machine.name
         let flag = profileFlag(name)

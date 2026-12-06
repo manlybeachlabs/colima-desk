@@ -63,9 +63,11 @@ public enum ImagesSurfaces {
         return state
     }
 
-    @MainActor static func page(_ state: ImagesFeature.State) -> AnyView {
+    @MainActor static func page(_ state: ImagesFeature.State, engine: EngineState? = nil, isStatic: Bool = false) -> AnyView {
+        var state = state
+        state.$engine.withLock { $0 = engine ?? .running(machine: state.machine ?? "default") }
         let store = Store(initialState: state) { ImagesFeature() }
-        return AnyView(PaletteRoot { ImagesView(store: store).task {} })
+        return AnyView(PaletteRoot { ImagesView(store: store).task {} }.environment(\.isStaticRender, isStatic))
     }
 
     @MainActor static func sheet(_ state: PullFeature.State) -> AnyView {
@@ -85,7 +87,7 @@ public enum ImagesSurfaces {
     ]
 
     public static let surfaces: [SnapshotSurface] = [
-        surface("loading") { page({ var s = ImagesFeature.State(); s.$machine.withLock { $0 = "default" }; s.phase = .loading; s.loadedMachine = "default"; return s }()) },
+        surface("loading") { page({ var s = ImagesFeature.State(); s.$machine.withLock { $0 = "default" }; s.phase = .loading; s.loadedMachine = "default"; return s }(), isStatic: true) },
         surface("empty") { page(state([])) },
         surface("list-busy") { page(state(busy)) },
         surface("list-selected") { page(state(busy) { $0.selection = $0.rows[3].id }) },
@@ -94,7 +96,7 @@ public enum ImagesSurfaces {
         surface("search-no-match") { page(state(busy) { $0.search = "zzz" }) },
         surface("list-long-names") { page(state(longNames) { $0.selection = $0.rows.last?.id }) },
         surface("list-many") { page(state(many)) },
-        surface("error") { page({ var s = ImagesFeature.State(); s.$machine.withLock { $0 = "work" }; s.phase = .failed(.machineNotRunning("work")); s.loadedMachine = "work"; return s }()) },
+        surface("error") { page({ var s = ImagesFeature.State(); s.$machine.withLock { $0 = "work" }; s.phase = .failed(DeskError(.commandFailed, "Docker refused the list of images")); s.loadedMachine = "work"; return s }()) },
         surface("delete-confirm") { page(state(busy) { $0.dialog = .delete($0.rows.first { $0.repository == "redis" }!) }) },
         surface("delete-blocked") { page(state(busy) { $0.dialog = .blocked($0.rows.first { $0.repository == "nginx" }!) }) },
         surface("prune-confirm") { page(state(busy) { $0.dialog = .prune }) },
@@ -121,5 +123,7 @@ public enum ImagesSurfaces {
         surface("pull-failed", width: 640, height: 420) {
             sheet({ var s = PullFeature.State(machine: "default", reference: "acme/does-not-exist"); s.phase = .failed("pull access denied for acme/does-not-exist, repository does not exist or may require authorization"); return s }())
         },
-    ]
+    ] + EngineOffSamples.states.map { item in
+        SnapshotSurface(id: "images.engine-off.\(item.name)", scenario: item.scenario) { page(state(busy), engine: item.state) }
+    }
 }

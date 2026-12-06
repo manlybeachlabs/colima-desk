@@ -1,6 +1,6 @@
 # Spec: menu bar launcher (MBR-T1)
 
-A small menu in the menu bar that opens the app. A status icon with four states, one row per machine with a Start or Stop item, Open Colima Desk, Settings… and Quit. The Dock icon shows only while a window is open. Ids `menubar-S01` to `S19`.
+A small menu in the menu bar that opens the app. A status icon with four states, one row per machine with a Start or Stop item, Open Colima Desk, Settings… and Quit. The Dock icon shows only while a window is open. Ids `menubar-S01` to `S22`.
 
 ```gherkin
 Feature: The status icon
@@ -54,11 +54,14 @@ Feature: Machines in the menu
 
   Scenario: menubar-S11 No machines yet
     Given Colima has no machines
-    Then the menu says "No machines yet" and Open Colima Desk is the way to make one
+    Then the menu says "No machines yet" with "Create Default Machine…" (machine-ux M03)
+    When the person chooses it
+    Then the recommended default machine is created and activated for docker commands (D-037) and the main window opens on its progress
 
   Scenario: menubar-S12 Colima is not installed
     Given Colima is not installed
-    Then the menu says "Colima is not installed" and the icon is stopped
+    Then the header says "Colima not installed" (never "Colima stopped", M40), the line says "Install it with Homebrew: brew install colima",
+      Check Again reads again, and the icon is stopped
 
   Scenario: menubar-S13 The list could not be read
     Given reading the machines fails
@@ -99,4 +102,21 @@ Feature: The Dock icon
     Then the app lives in the menu bar only
     When a window opens
     Then the Dock icon shows, and it goes away when the last window closes
+
+Feature: Where docker commands go and a create (machine-ux A2)
+
+  Scenario: menubar-S20 A create shows in the menu
+    Given a machine is being created (from the window, the menu or cdesk)
+    Then its row says "work · Creating… 1:12" (a row of its own while Colima does not list it yet) and the icon shows changing
+
+  Scenario: menubar-S21 docker's machine and the Context submenu
+    Given docker commands go to default
+    Then default's row carries `>_`
+    And "Context ▸" lists the running machines with default checked; choosing work makes docker commands use work
+    And when docker commands go to another Docker app, the submenu ends with a checked "Another Docker app"
+
+  Scenario: menubar-S22 The header says what Colima is doing
+    Then the menu starts with "Colima running", "Colima stopped" or "Colima not installed"
 ```
+Ids: `menubar-header`, `menubar-creating`, `menubar-create-default`, `menubar-context`, `menubar-context-<machine>` (`menubar-context-other`),
+`menubar-docker-<machine>` (the drawn menu's `>_`).

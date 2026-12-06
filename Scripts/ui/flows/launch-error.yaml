@@ -1,6 +1,7 @@
-# Launch when every colima command fails (the error world, with the tool's own wording): the pages say so and Try Again asks again, no crash, no hang.
+# Launch when every colima command fails (the error world, with the tool's own wording): every page says so (the resource pages show the machines error, never nothing) and Try Again asks again, no crash, no hang.
 name: launch-error
 scenario: error
+app_args: ["--start-default", "off"]      # these flows expect the engine as the scenario left it (shell-S42)
 steps:
   - expect: containers-machines-error
   - press: sidebar-machines
@@ -13,4 +14,10 @@ steps:
   - press: monitor-error-action
   - expect: monitor-error
   - press: sidebar-images
-  - expect: images-empty
+  - expect: images-error
+  - press: images-error-action
+  - expect: images-error
+  - press: sidebar-volumes
+  - expect: volumes-error
+  - press: sidebar-networks
+  - expect: networks-error

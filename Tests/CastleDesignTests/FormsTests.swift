@@ -96,6 +96,16 @@ import Testing
         let m = LicensesSheetModel(rows: GalleryWindows.rows)
         #expect(m.rows.count == 6 && Set(m.rows.map(\.id)).count == 6)
     }
+    /// machine-ux A2 (M55): a segmented choice can name each side, so a flow presses "Dark" by id; without ids nothing is named.
+    @Test func S20_segmentIDs() {
+        let named = SegmentedChoice(["System", "Light", "Dark"], selection: 0, ids: ["a-system", "a-light", "a-dark"])
+        #expect((0..<3).map(named.segmentID) == ["a-system", "a-light", "a-dark"])
+        #expect(named.segmentID(3) == nil)
+        let plain = SegmentedChoice(["Cable", "Wi-Fi"], selection: 1)
+        #expect(plain.segmentID(0) == nil)
+        _ = ChoiceRow("Appearance", options: ["System", "Light", "Dark"], selection: .constant(0), id: "a", segmentIDs: ["a-system", "a-light", "a-dark"])
+    }
+
     @Test func S19_licenceTextToggles() {
         var m = LicensesSheetModel(rows: GalleryWindows.rows)
         m.toggle("Lima"); #expect(m.isExpanded("Lima"))

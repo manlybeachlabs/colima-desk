@@ -22,9 +22,9 @@ import Testing
         let log = Log()
         let result = try await client(log, kube: ["colima-work"]).useMachineContext("colima-work")
         #expect(log.docker == ["colima-work"] && log.kube == ["colima-work"])
-        #expect(result.sentence == "Docker and Kubernetes now use colima-work")
+        #expect(result.sentence == "docker and kubectl commands now go to work.")
         let dockerOnly = try await client(Log(), kube: []).useMachineContext("colima")
-        #expect(dockerOnly.sentence == "Docker now uses colima")
+        #expect(dockerOnly.sentence == "docker commands now go to default.")
     }
 
     @Test func CASE_SET_22_kubeFailurePutsDockerBack() async {

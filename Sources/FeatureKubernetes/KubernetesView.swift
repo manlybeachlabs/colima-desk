@@ -27,6 +27,7 @@ public struct KubernetesView: View {
             .accessibilityIdentifier("page-kubernetes")
             .onAppear { store.send(.onAppear) }
             .onDisappear { store.send(.onDisappear) }
+            .onChange(of: store.engine) { store.send(.engineChanged) }
     }
 
     static func name(of id: String) -> String { id.split(separator: "/", maxSplits: 1).last.map(String.init) ?? id }
@@ -35,16 +36,35 @@ public struct KubernetesView: View {
     private var title: String { store.section == .pods ? "Pods" : "Services" }
     static let listWidth: CGFloat = 352
 
+    /// What the engine-off line names: "pods" or "services".
+    private var noun: String { store.section == .pods ? "pods" : "services" }
+
     @ViewBuilder private var content: some View {
+        if EngineUnavailable.showsEngineOff(store.engine, hasAnswer: store.hasAnswer) {
+            // The one engine-off state (T12), centred in the page; nothing while the shell does not know yet.
+            VStack(alignment: .leading, spacing: 0) {
+                PageTitleRow(title)
+                EngineOffPage(engine: store.engine, noun: noun, idPrefix: store.section.rawValue) { store.send(.engineOff($0)) }
+            }
+        } else {
+            loadContent
+        }
+    }
+
+    @ViewBuilder private var loadContent: some View {
         switch store.load {
-        case .idle, .loading:
+        case .idle:
             VStack(alignment: .leading, spacing: 0) {
                 PageTitleRow(title, subtitle: store.machine)
-                Text("Loading pods and services…").font(.castle(.body)).foregroundStyle(p.text2)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("kubernetes-loading")
+                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityHidden(true)
+            }
+        case .loading:
+            VStack(alignment: .leading, spacing: 0) {
+                PageTitleRow(title, subtitle: store.machine)
+                DelayedLoading(noun: noun, id: "kubernetes-loading")
             }
         case .off:
-            HStack(spacing: 0) {
+            // Centred in the page (never in the list column), like the engine-off state.
             VStack(alignment: .leading, spacing: 0) {
                 PageTitleRow(title, subtitle: store.machine)
                 // DS-REQUEST: EmptyListView's button carries no accessibility id; same look here, with the id.
@@ -58,10 +78,6 @@ public struct KubernetesView: View {
                 }
                 .padding(CastleSpace.pageMargin).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-off")
-            }
-            .frame(width: Self.listWidth)
-            Rectangle().fill(p.sep).frame(width: 0.5)
-            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         case let .failed(error) where error.code == .machineNotRunning:
             VStack(alignment: .leading, spacing: 0) {

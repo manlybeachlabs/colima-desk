@@ -181,7 +181,7 @@ public struct NewContainerFeature: Sendable {
             case let .starting(name, progress): return .starting(machine: name, step: progress.current?.step.runningTitle, elapsed: nil)
             case let .creating(name, progress): return .creating(machine: name, step: progress.current?.step.runningTitle, elapsed: nil)
             case let .startFailed(name, progress): return .failed(machine: name, message: progress.error?.message ?? "")
-            case .unknown, .noColima, .noMachine, .running: return nil
+            case .unknown, .noColima, .noMachine, .running, .unavailable: return nil
             }
         }
 

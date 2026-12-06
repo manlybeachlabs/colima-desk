@@ -16,7 +16,7 @@ steps:
   - set: {id: images-pull-reference-field, value: "doesnotexist:1"}
   - press: images-pull-start
   - expect: images-pull-error
-  - expect_value: {id: images-pull-error, contains: "repository does not exist"}
+  - expect_value: {id: images-pull-error-title, contains: "Can't find doesnotexist:1"}
   - press: images-pull-retry
   - expect: images-pull-error
   - press: images-pull-close
@@ -29,7 +29,7 @@ steps:
     real: skip   # flaky:1 is fake-dockerd's injected EOF; the real tools fail on demand only for a missing repository
   - expect: images-pull-error
     real: skip   # flaky:1 is fake-dockerd's injected EOF; the real tools fail on demand only for a missing repository
-  - expect_value: {id: images-pull-error, contains: "unexpected EOF"}
+  - expect_value: {id: images-pull-error-title, contains: "Couldn't pull flaky:1"}
     real: skip   # flaky:1 is fake-dockerd's injected EOF; the real tools fail on demand only for a missing repository
   - press: images-pull-close
     real: skip   # flaky:1 is fake-dockerd's injected EOF; the real tools fail on demand only for a missing repository

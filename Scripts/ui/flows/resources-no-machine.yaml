@@ -1,19 +1,26 @@
-# Images, Volumes and Networks while every machine is stopped: each page says no machine is running and its button leads to Machines.
+# Images, Volumes and Networks while every machine is stopped: each page shows the one engine-off state ("default is stopped", Start default
+# in place, Machines…) and never the old "No machine running" or an error; Machines… leads to the Machines page (T12).
 name: resources-no-machine
 scenario: all-stopped
 steps:
   - press: sidebar-images
   - expect: page-images
-  - expect: images-empty
-  - press: images-empty-action
+  - expect: images-engine-off
+  - expect_value: {id: images-engine-off-title, contains: "is stopped"}
+  - expect: images-engine-off-start
+  - press: images-engine-off-machines
   - expect: page-machines
   - press: sidebar-volumes
   - expect: page-volumes
-  - expect: volumes-empty
-  - press: volumes-empty-action
+  - expect: volumes-engine-off
+  - expect: volumes-engine-off-start
+  - press: volumes-engine-off-machines
   - expect: page-machines
   - press: sidebar-networks
   - expect: page-networks
-  - expect: networks-empty
-  - press: networks-empty-action
+  - expect: networks-engine-off
+  - expect: networks-engine-off-start
+  - press: networks-engine-off-machines
   - expect: page-machines
+  - press: sidebar-monitor
+  - expect: monitor-engine-off

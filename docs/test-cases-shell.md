@@ -30,3 +30,9 @@ Folders: FeatureShellTests
 | CASE-SHELL-22 | shell-S21 | The saved default machine is the picker's first choice | P1 | `CASE_SHELL_22_savedDefaultMachine` |
 | CASE-SHELL-23 | shell-S22 | The saved refresh interval reads the machines again | P1 | `CASE_SHELL_23_refreshInterval` |
 | CASE-SHELL-40 | shell-S40 | The engine state is unknown before the first read, then follows the machines and a start operation (machine-ux A0) | P0 | `CASE_SHELL_40_engineStateFollowsMachines` |
+| CASE-SHELL-41 | shell-S41 | docker uses another machine than the one on show: the toolbar says so; Use switches the context, the target and toast follow (machine-ux A2, T2) | P0 | `CASE_SHELL_41_dockerTargetDiffersAndUse` |
+| CASE-SHELL-42 | shell-S05 | The app opens on the machine docker uses (M24); the target is read before the machines | P0 | `CASE_SHELL_42_opensOnDockersMachine` |
+| CASE-SHELL-43 | shell-S42 | Start on open: the stopped opening machine starts, the engine says starting in the same step, never stopped (T12) | P0 | `CASE_SHELL_43_startOnOpen` |
+| CASE-SHELL-44 | shell-S42 | Start on open with the settings read first | P1 | `CASE_SHELL_44_startOnOpenSettingsFirst` |
+| CASE-SHELL-45 | shell-S42 | Start on open off: nothing starts; a running machine is never started again | P0 | `CASE_SHELL_45_startOnOpenOff` |
+| CASE-SHELL-46 | shell-S40 | A failed machines read leaves the engine state unknown for "unavailable" (Colima missing: not installed), so pages always show something | P0 | `CASE_SHELL_46_failedReadLeavesUnknown` |

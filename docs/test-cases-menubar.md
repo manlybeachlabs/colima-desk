@@ -30,3 +30,7 @@ Test names start with the case id (`CASE_MBR_<nn>_`, the lint's form of `menubar
 | CASE-MBR-22 (menubar-S17) | The menu reads the machines on a timer; the icon follows | P1 | `CASE_MBR_22_pollsTheMachines` |
 | CASE-MBR-23 (menubar-S17) | A stop that never ends is cut at a minute and says so | P1 | `CASE_MBR_23_quitStopTimesOut` |
 | CASE-MBR-24 (menubar-S10) | Opening the menu on a failure keeps it shown while the machines are read again | P2 | `CASE_MBR_24_openingOnAFailureKeepsItShown` |
+| CASE-MBR-25 (menubar-S03) | The header says "Colima not installed" when it is missing (machine-ux A2, M40) | P1 | `CASE_MBR_25_headerWords` |
+| CASE-MBR-26 (menubar-S20) | A create shows "work · Creating… 1:12" and the changing icon (M20) | P0 | `CASE_MBR_26_createShows` |
+| CASE-MBR-27 (menubar-S21) | Context ▸ lists the running machines, docker's checked, "Another Docker app" when not Colima; picking one switches (M27) | P0 | `CASE_MBR_27_contextSubmenu` |
+| CASE-MBR-28 (menubar-S22) | No machine: Create Default Machine… makes the recommended machine, activated, and opens the window (M03) | P1 | `CASE_MBR_28_createDefaultMachine` |

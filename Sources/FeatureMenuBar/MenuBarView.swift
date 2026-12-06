@@ -18,15 +18,22 @@ public struct MenuBarContent: View {
     public init(store: StoreOf<MenuBarFeature>) { self.store = store }
 
     public var body: some View {
+        Text(store.header).disabled(true).accessibilityIdentifier("menubar-header")
+        Divider()
         switch store.phase {
         case .idle, .loading:
             Text("Looking for machines…").disabled(true)
         case .failed(let error):
-            Text(store.notInstalled ? "Colima is not installed" : error.message).disabled(true)
-            if !store.notInstalled { Button("Try Again") { store.send(.refreshTapped) }.accessibilityIdentifier("menubar-retry") }
+            Text(store.notInstalled ? "Install it with Homebrew: brew install colima" : error.message).disabled(true)
+            Button(store.notInstalled ? "Check Again" : "Try Again") { store.send(.refreshTapped) }.accessibilityIdentifier("menubar-retry")
         case .loaded:
-            if store.machines.isEmpty {
+            let create = store.runningCreate
+            if let create, !store.machines.contains(where: { $0.name == create.machine }) {
+                // The first machine (or one Colima does not list yet) is being created.
+                Text(creatingTitle(create, now: Date())).disabled(true).accessibilityIdentifier("menubar-creating")
+            } else if store.machines.isEmpty {
                 Text("No machines yet").disabled(true)
+                Button("Create Default Machine…") { store.send(.createDefaultTapped) }.accessibilityIdentifier("menubar-create-default")
             }
             ForEach(store.visibleMachines) { machine in
                 let item = store.state.item(for: machine)
@@ -35,12 +42,25 @@ public struct MenuBarContent: View {
                 } label: {
                     Text(rowTitle(machine, item: item))
                 }
-                .disabled(item == .none)
+                .disabled(item == .none || create?.machine == machine.name)
                 .accessibilityIdentifier("menubar-machine-\(machine.name)")
                 if let problem = store.problems[machine.name] { Text(problem).disabled(true) }
             }
             if store.hiddenCount > 0 {
                 Button("\(store.hiddenCount) more in Colima Desk…") { store.send(.moreTapped) }.accessibilityIdentifier("menubar-more")
+            }
+            let contexts = store.state.contextItems
+            if !contexts.isEmpty {
+                Divider()
+                Menu("Context") {
+                    ForEach(contexts) { item in
+                        Toggle(item.title, isOn: Binding(get: { item.checked }, set: { on in if on, let machine = item.machine { store.send(.contextPicked(machine)) } }))
+                            .disabled(item.machine == nil)
+                            .accessibilityIdentifier("menubar-context-\(item.id)")
+                    }
+                }
+                .help("Where docker commands in Terminal go.")
+                .accessibilityIdentifier("menubar-context")
             }
         }
         Divider()
@@ -51,7 +71,9 @@ public struct MenuBarContent: View {
     }
 
     private func rowTitle(_ machine: Machine, item: RowItem) -> String {
-        let base = "\(shortened(machine.name))  ·  \(stateWord(machine.status))"
+        if let create = store.runningCreate, create.machine == machine.name { return creatingTitle(create, now: Date()) }
+        let mark = store.state.isDockerTarget(machine.name) ? ">_ " : ""
+        let base = "\(mark)\(shortened(machine.name))  ·  \(stateWord(machine.status))"
         return item.title.map { "\(base)  —  \($0)" } ?? base
     }
 }
@@ -121,22 +143,32 @@ public struct MenuBarPanel: View {
             HStack(spacing: CastleSpace.s) {
                 Image(nsImage: StatusIcon.image(for: store.iconState, frame: 2)).renderingMode(.template).foregroundStyle(p.text)
                     .accessibilityLabel(store.iconState.accessibilityText).accessibilityIdentifier("menubar-icon")
-                Text(store.iconState.accessibilityText).font(.castle(.caption)).foregroundStyle(p.text2)
+                Text(store.header).font(.castle(.caption)).foregroundStyle(p.text2).accessibilityIdentifier("menubar-header")
             }
             VStack(alignment: .leading, spacing: 0) {
                 switch store.phase {
                 case .idle, .loading:
                     line("Looking for machines…")
                 case .failed(let error):
-                    line(store.notInstalled ? "Colima is not installed" : error.message, tone: store.notInstalled ? .gray : .red)
-                    if !store.notInstalled { action("Try Again", id: "menubar-retry") { store.send(.refreshTapped) } }
+                    line(store.notInstalled ? "Install it with Homebrew: brew install colima" : error.message, tone: store.notInstalled ? .gray : .red)
+                    action(store.notInstalled ? "Check Again" : "Try Again", id: "menubar-retry") { store.send(.refreshTapped) }
                 case .loaded:
-                    if store.machines.isEmpty { line("No machines yet") }
+                    if let create = store.runningCreate, !store.machines.contains(where: { $0.name == create.machine }) {
+                        creatingLine(create).accessibilityIdentifier("menubar-creating")
+                    } else if store.machines.isEmpty {
+                        line("No machines yet")
+                        action("Create Default Machine…", id: "menubar-create-default") { store.send(.createDefaultTapped) }
+                    }
                     ForEach(store.visibleMachines) { machine in
                         row(machine)
                         if let problem = store.problems[machine.name] { line(problem, tone: .red) }
                     }
                     if store.hiddenCount > 0 { action("\(store.hiddenCount) more in Colima Desk…", id: "menubar-more") { store.send(.moreTapped) } }
+                    let contexts = store.state.contextItems
+                    if !contexts.isEmpty {
+                        Divider().padding(.vertical, CastleSpace.xs)
+                        contextSection(contexts)
+                    }
                 }
                 Divider().padding(.vertical, CastleSpace.xs)
                 action("Open Colima Desk", shortcut: "⌘O", id: "menubar-open") { store.send(.openTapped) }
@@ -166,13 +198,70 @@ public struct MenuBarPanel: View {
         }
     }
 
+    /// "work · Creating… 1:12", the time ticking.
+    private func creatingLine(_ create: DeskOperation) -> some View {
+        TimelineView(.periodic(from: create.started, by: 1)) { context in
+            HStack(spacing: CastleSpace.s) {
+                StatusShapeView(.arc)
+                Text(creatingTitle(create, now: context.date)).font(.castle(.body)).monospacedDigit().foregroundStyle(p.text).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, CastleSpace.s).frame(height: CastleSpace.controlHeight)
+        }
+    }
+
+    /// The drawn Context submenu: a heading and its items, docker's current one checked.
+    private func contextSection(_ items: [ContextItem]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Context").font(.castle(.body)).foregroundStyle(p.text)
+                Spacer()
+                Image(systemName: "chevron.right").font(.castle(.caption, .semibold)).foregroundStyle(p.text3)
+            }
+            .padding(.horizontal, CastleSpace.s).frame(height: CastleSpace.controlHeight)
+            ForEach(items) { item in
+                Button { if let machine = item.machine { store.send(.contextPicked(machine)) } } label: {
+                    HStack(spacing: CastleSpace.s) {
+                        Image(systemName: "checkmark").font(.castle(.caption, .semibold)).foregroundStyle(p.text).opacity(item.checked ? 1 : 0)
+                        Text(item.title).font(.castle(.body)).foregroundStyle(item.machine == nil ? p.text2 : p.text).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.leading, CastleSpace.l).padding(.trailing, CastleSpace.s).frame(height: CastleSpace.controlHeight).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(item.machine == nil)
+                .accessibilityLabel(item.title)
+                .accessibilityAddTraits(item.checked ? .isSelected : [])
+                .accessibilityIdentifier("menubar-context-\(item.id)")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("menubar-context")
+    }
+
     private func row(_ machine: Machine) -> some View {
-        let item = store.state.item(for: machine)
+        let create = store.runningCreate.flatMap { $0.machine == machine.name ? $0 : nil }
+        let item = create == nil ? store.state.item(for: machine) : .none
         return HStack(spacing: CastleSpace.s) {
-            StatusShapeView(shape(machine.status))
+            StatusShapeView(create == nil ? shape(machine.status) : .arc)
             Text(shortened(machine.name)).font(.castle(.body)).foregroundStyle(p.text).lineLimit(1).truncationMode(.middle)
+            if store.state.isDockerTarget(machine.name) {
+                Text(">_").font(.system(size: CastleScale.caption, weight: .semibold, design: .monospaced)).foregroundStyle(p.text2)
+                    .help("docker commands in Terminal use \(machine.name).")
+                    .accessibilityLabel("docker commands use it")
+                    .accessibilityIdentifier("menubar-docker-\(machine.name)")
+            }
             Spacer(minLength: CastleSpace.s)
-            Text(stateWord(machine.status)).font(.castle(.caption)).foregroundStyle(p.text2).frame(width: 64, alignment: .trailing)
+            Group {
+                if let create {
+                    TimelineView(.periodic(from: create.started, by: 1)) { context in
+                        Text("Creating… \(ElapsedText.format(context.date.timeIntervalSince(create.started)))").monospacedDigit()
+                    }
+                } else {
+                    Text(stateWord(machine.status))
+                }
+            }
+            .font(.castle(.caption)).foregroundStyle(p.text2).fixedSize().frame(minWidth: 64, alignment: .trailing)
             Group {
                 if let title = item.title {
                     Button(title) { store.send(.itemTapped(machine.name)) }.buttonStyle(.castle(.plain)).fixedSize().accessibilityIdentifier("menubar-machine-\(machine.name)")

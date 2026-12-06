@@ -54,6 +54,31 @@ public enum ShellSurfaces {
         surface("toast", .busy20, select: "work") { state in
             state.toast = "Showing work"
         },
+        // machine-ux A2 (T2, M10, M20): where docker commands go, beside the picker; a create in the picker.
+        surface("picker-same", .twoRunning, machines: twoRunning) { state in
+            state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
+            state.pickerPresented = true
+        },
+        surface("picker-differs", .twoRunning, machines: twoRunning, select: "work") { state in
+            state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
+        },
+        surface("picker-differs-open", .twoRunning, machines: twoRunning, select: "work") { state in
+            state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
+            state.pickerPresented = true
+        },
+        surface("picker-other-app", .busy20) { state in
+            state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "desktop-linux") }
+            state.pickerPresented = true
+        },
+        surface("picker-creating", .busy20) { state in
+            state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
+            state.operations = [DeskOperation(kind: .create, machine: "work", state: .running, started: Date().addingTimeInterval(-72))]
+        },
+    ]
+
+    static let twoRunning = [
+        Machine(name: "default", status: .running, dockerSocket: "~/.colima/default/docker.sock"),
+        Machine(name: "work", status: .running, dockerSocket: "~/.colima/work/docker.sock"),
     ]
 
     static let busyMachines = [
@@ -83,7 +108,11 @@ public enum ShellSurfaces {
         SnapshotSurface(id: "shell.\(name)", scenario: scenario) {
             var state = ShellFeature.State(machines: machines, load: .loaded)
             state.$selectedMachine.withLock { $0 = select }
+            // Shared values are app-wide: each picture sets its own (unknown target unless the surface says).
+            state.$dockerTarget.withLock { $0 = nil }
             adjust(&state)
+            let engine = EngineState.derive(machines: state.machines, selected: state.selectedMachine, operations: state.operations, now: Date())
+            state.$engineState.withLock { $0 = engine }
             let store = Store(initialState: state) { EmptyReducer<ShellFeature.State, ShellFeature.Action>() }
             return AnyView(ShellView(store: store) { item in StandInPage(item: item, machine: state.currentMachine) }.environment(\.isStaticRender, true))
         }

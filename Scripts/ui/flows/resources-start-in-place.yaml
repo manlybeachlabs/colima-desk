@@ -1,0 +1,12 @@
+# T12: Start default from the Networks page itself: the engine-off state turns into the starting state (same layout, step line), then the
+# list, with no Loading and no error in between (one state at every moment).
+name: resources-start-in-place
+scenario: all-stopped
+live_only: it starts the fake colima's machine behind the app
+timeout: 30
+steps:
+  - press: sidebar-networks
+  - expect: networks-engine-off
+  - press: networks-engine-off-start
+  - expect_steady: {ids: [networks-engine-off, networks-engine-starting, networks-loading-pending, networks-list], one_of: true, min: 0, seconds: 10, never: [networks-loading, networks-error]}
+  - expect: networks-list

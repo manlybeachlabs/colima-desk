@@ -33,8 +33,17 @@ public struct CommandsView: View {
     @ViewBuilder private var content: some View {
         switch store.phase {
         case .noMachine:
-            EmptyListView(title: "No machine selected", sentence: "Choose a machine at the top of the window and its commands show here.")
-                .accessibilityIdentifier("commands-no-machine")
+            // One calm state (M03): nothing before the shell's first read, else the engine-off words with Create Default Machine.
+            switch store.engine {
+            case .unknown:
+                Color.clear.accessibilityIdentifier("commands-no-machine")
+            case let .creating(machine, progress):
+                EngineOffView(kind: .creating(machine: machine, step: progress.current?.step.runningTitle, elapsed: ElapsedText.format(progress.elapsed)), noun: "commands", idPrefix: "commands")
+            default:
+                EngineOffView(kind: .noMachine, noun: "commands", idPrefix: "commands",
+                              onCreateDefault: { store.send(.createDefaultTapped) }, onCustomize: { store.send(.customizeTapped) })
+                    .accessibilityIdentifier("commands-no-machine")
+            }
         case .loading:
             VStack(spacing: CastleSpace.m) {
                 IndeterminateMeter().frame(width: 160)
@@ -50,11 +59,29 @@ public struct CommandsView: View {
         case .loaded:
             CastleScroll {
                 VStack(alignment: .leading, spacing: CastleSpace.xl) {
-                    if let machine = store.machine, machine.status != .running {
-                        NoticeBox(tint: .orange) { Text("\(machine.name) is \(machine.status.rawValue). Start it before you use the Docker or Kubernetes commands.") }
-                            .accessibilityIdentifier("commands-stopped-note")
+                    if let banner = store.stoppedBanner {
+                        NoticeBox(tint: banner == .failed(store.machine?.name ?? "") ? .red : .orange) {
+                            HStack(spacing: CastleSpace.m) {
+                                Text(banner.sentence).font(.castle(.body)).fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("commands-stopped-line")
+                                Spacer(minLength: CastleSpace.s)
+                                if let title = banner.button {
+                                    Button(title) { store.send(.startTapped) }
+                                        .buttonStyle(.castle(.primary, size: .small))
+                                        .accessibilityIdentifier("commands-start")
+                                }
+                            }
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("commands-stopped-note")
                     }
-                    ForEach(store.groups) { group in
+                    if let getStarted = store.getStarted {
+                        GetStartedView(store: store, getStarted: getStarted)
+                    }
+                    if let problem = store.problem {
+                        Text(problem).font(.castle(.body)).foregroundStyle(p.redInk).accessibilityIdentifier("commands-problem")
+                    }
+                    ForEach(store.visibleGroups) { group in
                         GroupView(store: store, group: group)
                     }
                 }
@@ -63,6 +90,41 @@ public struct CommandsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+    }
+}
+
+/// "Get started": where docker commands in Terminal go; a Use button only when it is not the machine on show (M13).
+private struct GetStartedView: View {
+    let store: StoreOf<CommandsFeature>
+    let getStarted: CommandsFeature.GetStarted
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: CastleSpace.s) {
+            HStack(spacing: CastleSpace.s) {
+                Image(systemName: "sparkles").font(.system(size: CastleScale.callout)).foregroundStyle(p.text2)
+                Text("Get started").font(.castle(.title, .semibold)).foregroundStyle(p.text)
+            }
+            .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+            HStack(spacing: CastleSpace.s) {
+                Text(getStarted.sentence).font(.castle(.body)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("commands-docker-target")
+                switch getStarted {
+                case .inUse:
+                    Badge("In use", tone: .green).accessibilityIdentifier("commands-docker-in-use")
+                case let .differs(_, machine):
+                    Button("Use \(machine) for docker") { store.send(.useForDockerTapped) }
+                        .buttonStyle(.castle(.secondary, size: .small))
+                        .disabled(store.switching)
+                        .accessibilityIdentifier("commands-docker-use")
+                }
+            }
+            ForEach(CommandBuilder.getStarted) { item in
+                CommandItemView(store: store, item: item)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("commands-get-started")
     }
 }
 
@@ -80,6 +142,19 @@ private struct GroupView: View {
             .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
             Text(group.line).font(.castle(.body)).foregroundStyle(p.text2).accessibilityIdentifier("commands-group-\(group.id)-line")
             ForEach(group.items) { item in
+                CommandItemView(store: store, item: item)
+            }
+        }
+    }
+}
+
+/// One copyable command: its name, a line of help, the command and Copy.
+private struct CommandItemView: View {
+    let store: StoreOf<CommandsFeature>
+    let item: CommandItem
+    @Environment(\.palette) private var p
+
+    var body: some View {
                 VStack(alignment: .leading, spacing: CastleSpace.xs) {
                     Text(item.name).font(.castle(.body, .semibold)).foregroundStyle(p.text)
                     Text(item.line).font(.castle(.body)).foregroundStyle(p.text2)
@@ -97,7 +172,5 @@ private struct GroupView: View {
                     }
                 }
                 .padding(.top, CastleSpace.s)
-            }
-        }
     }
 }

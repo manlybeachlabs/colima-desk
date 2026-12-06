@@ -59,6 +59,15 @@ class Runners(unittest.TestCase):
             axlib.fake_colima("list", {})
 
 
+class FlowFiles(unittest.TestCase):
+    def test_every_step_reads_as_one_verb(self):
+        # The step parser is line based: a step map written over two lines becomes a second key and the runner cannot run it.
+        for path in sorted((axlib.REPO / "Scripts" / "ui" / "flows").glob("*.yaml")):
+            for index, step in enumerate(axlib.load_flow(path)["steps"], 1):
+                verbs = [key for key in step if key != "real"]
+                self.assertEqual(len(verbs), 1, f"{path.name} step {index}: {sorted(step)} (write the step on one line)")
+
+
 class LiveKeys(unittest.TestCase):
     """The one design of the live flow keys (no window needed)."""
 

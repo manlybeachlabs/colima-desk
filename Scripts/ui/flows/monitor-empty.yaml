@@ -1,10 +1,11 @@
-# Activity Monitor with no machine at all: the empty list, and Refresh keeps it.
+# Activity Monitor with no machine at all: the engine-off state offers Create Default Machine and Customize… (T1, T12).
 name: monitor-empty
 scenario: empty
 live_scenario: empty
 steps:
   - press: sidebar-monitor
   - expect: page-monitor
-  - expect: monitor-empty
-  - press: monitor-refresh
-  - expect: monitor-empty
+  - expect: monitor-engine-off
+  - expect_value: {id: monitor-engine-off-title, contains: "No Colima machine yet"}
+  - expect: monitor-engine-off-create
+  - expect: monitor-engine-off-customize

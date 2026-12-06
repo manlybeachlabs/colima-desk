@@ -36,6 +36,15 @@ enum CommandsFixtures {
         state.phase = .failed(DeskError(.commandFailed, "Colima did not answer", recovery: "Check that Colima runs, then try again"))
         return state
     }
+    /// Where docker commands go (and the engine), for the machine-ux surfaces.
+    static func target(_ state: CommandsFeature.State, _ context: String?, engine: EngineState? = nil) -> CommandsFeature.State {
+        let state = state
+        state.$dockerTarget.withLock { $0 = context.map { DockerTarget(contextName: $0) } }
+        state.$selected.withLock { $0 = state.machine?.name }
+        let engine = engine ?? state.machine.map { $0.status == .running ? .running(machine: $0.name) : .stopped(machine: $0.name, otherRunning: nil) } ?? .unknown
+        state.$engine.withLock { $0 = engine }
+        return state
+    }
     static func phase(_ phase: CommandsFeature.Phase) -> CommandsFeature.State {
         var state = CommandsFeature.State()
         state.phase = phase
@@ -61,7 +70,23 @@ public enum CommandsSurfaces {
         surface("long-command") { CommandsFixtures.longCommand() },
         surface("error", scenario: .error) { CommandsFixtures.failed() },
         surface("not-installed", scenario: .noColima) { CommandsFixtures.phase(.notInstalled) },
+        // machine-ux A2 (M13, T12): Get started in use and differing, the stopped banner with Start, no machine with Create.
+        surface("in-use") { CommandsFixtures.target(CommandsFixtures.defaultMachine(), "colima") },
+        surface("differs") { CommandsFixtures.target(CommandsFixtures.containerd().with(machine: CommandsFixtures.stopped.with(status: .running)), "colima") },
+        surface("differs-other-app") { CommandsFixtures.target(CommandsFixtures.defaultMachine(), "desktop-linux") },
+        surface("stopped-start", scenario: .allStopped) { CommandsFixtures.target(CommandsFixtures.stoppedMachine(), "colima-work") },
+        surface("none-create", scenario: .empty) { CommandsFixtures.target(CommandsFixtures.phase(.noMachine), nil, engine: .noMachine) },
     ]
+}
+
+extension CommandsFeature.State {
+    /// The same page for another machine with Docker (the differs surface).
+    func with(machine: Machine) -> CommandsFeature.State {
+        var copy = self
+        copy.machine = machine
+        copy.groups = CommandBuilder.groups(machine: machine, config: MachineConfig(name: machine.name))
+        return copy
+    }
 }
 
 extension Machine {

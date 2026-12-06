@@ -34,9 +34,10 @@ public enum NetworksSurfaces {
 
     @MainActor
     static func page(_ networks: [Network], scenario: Scenario = .busy20, selected: String? = nil, phase: NetworksFeature.State.Phase = .loaded, machine: String? = "default",
-                     filter: String = "", edit: (inout NetworksFeature.State) -> Void = { _ in }) -> AnyView {
+                     engine: EngineState? = nil, filter: String = "", edit: (inout NetworksFeature.State) -> Void = { _ in }) -> AnyView {
         var state = NetworksFeature.State(phase: phase, networks: networks, loadedMachine: machine, selection: networks.first { $0.name == selected }?.id, filter: filter)
         state.$machine.withLock { $0 = machine }
+        state.$engine.withLock { $0 = engine ?? .running(machine: machine ?? "default") }
         edit(&state)
         let store = Store(initialState: state) { NetworksFeature() } withDependencies: {
             $0.networksClient.list = { _ in try await Task.sleep(for: .seconds(3600)); return [] }
@@ -50,10 +51,6 @@ public enum NetworksSurfaces {
         return AnyView(PaletteRoot { CreateNetworkSheet(store: store) }.environment(\.isStaticRender, true))
     }
 
-    @MainActor
-    static func emptyState(_ resource: ResourceEmptyState.Resource, _ reason: ResourceEmptyState.Reason) -> AnyView {
-        AnyView(PaletteRoot { VStack(spacing: 0) { PageTitleRow(resource.rawValue.capitalized); ResourceEmptyState(resource, reason: reason) } }.environment(\.isStaticRender, true))
-    }
 
     public static let surfaces: [SnapshotSurface] = [
         SnapshotSurface(id: "networks.list") { page(busy) },
@@ -62,7 +59,6 @@ public enum NetworksSurfaces {
         SnapshotSurface(id: "networks.selected-builtin") { page(busy, selected: "bridge") },
         SnapshotSurface(id: "networks.loading", scenario: .busy20) { page([], phase: .loading, machine: nil) },
         SnapshotSurface(id: "networks.empty-list", scenario: .busy20) { page([]) },
-        SnapshotSurface(id: "networks.no-machine", scenario: .allStopped) { page([], phase: .noMachine, machine: nil) },
         SnapshotSurface(id: "networks.error", scenario: .error) { page([], phase: .failed(DeskError(.dockerUnreachable, "Docker is not answering on this machine", recovery: "Check that the machine is running"))) },
         SnapshotSurface(id: "networks.long-names") { page(longNames, selected: "a_remarkably_long_network_name_created_by_a_generator_for_the_integration_suite_2026_12_05") },
         SnapshotSurface(id: "networks.many-rows") { page(many) },
@@ -77,9 +73,7 @@ public enum NetworksSurfaces {
         SnapshotSurface(id: "networks.create-sheet-failed", width: 480, height: 440) {
             sheet(.init(machine: "default", name: "backend", driverIndex: 1, failure: DeskError(.commandFailed, "The engine refused the network", recovery: "Try another subnet")))
         },
-        SnapshotSurface(id: "networks.resource-empty-images", scenario: .empty) { emptyState(.images, .empty) },
-        SnapshotSurface(id: "networks.resource-empty-volumes", scenario: .empty) { emptyState(.volumes, .empty) },
-        SnapshotSurface(id: "networks.resource-empty-networks", scenario: .empty) { emptyState(.networks, .empty) },
-        SnapshotSurface(id: "networks.resource-no-machine-images", scenario: .allStopped) { emptyState(.images, .noMachine) },
-    ]
+    ] + EngineOffSamples.states.map { item in
+        SnapshotSurface(id: "networks.engine-off.\(item.name)", scenario: item.scenario) { page(busy, engine: item.state) }
+    }
 }

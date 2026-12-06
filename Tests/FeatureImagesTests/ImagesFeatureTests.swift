@@ -95,35 +95,56 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
             $0.date.now = t0
             $0.imagesClient.list = { _ in
                 calls.withValue { $0 += 1 }
-                if calls.value == 1 { throw DeskError(.dockerUnreachable, "Docker is not answering", recovery: "Check the machine") }
+                if calls.value == 1 { throw DeskError(.commandFailed, "Docker is not answering", recovery: "Check the machine") }
                 return sample
             }
         }
         await store.send(.refreshTapped) { $0.phase = .loading }
-        await store.receive(\.loaded) { $0.phase = .failed(DeskError(.dockerUnreachable, "Docker is not answering", recovery: "Check the machine")); $0.now = t0 }
+        await store.receive(\.loaded) { $0.phase = .failed(DeskError(.commandFailed, "Docker is not answering", recovery: "Check the machine")); $0.now = t0 }
         await store.send(.refreshTapped) { $0.phase = .loading }
         await store.receive(\.loaded) { $0.phase = .loaded; $0.images = sample }
         #expect(store.state.subtitle.hasPrefix("4 images"))
     }
 
     @Test func CASE_IMAGES_21_no_machine_or_stopped_machine_shows_the_shared_empty_state() async {
-        // images-S19: no machine selected, or one that is not running, gives the same state as Volumes and Networks (not an error screen).
+        // images-S19: no machine, or one known to be off, asks Docker nothing: the engine-off state speaks (the same on every page), no error screen.
         var state = ImagesFeature.State()
         state.$machine.withLock { $0 = nil }
         let none = TestStore(initialState: state) { ImagesFeature() } withDependencies: { $0.date.now = t0 }
-        none.exhaustivity = .off
-        await none.send(.refreshTapped) { $0.phase = .noMachine }
-        #expect(none.state.subtitle == "No machine")
-        #expect(ResourceEmptyState.title(.images, reason: .noMachine) == "No machine running")
+        await none.send(.refreshTapped)
+        #expect(none.state.phase == .idle)
 
-        let stopped = loadedStore(deps: {
-            $0.imagesClient.list = { _ in throw DeskError.machineNotRunning("default") }
-            $0.continuousClock = TestClock()
-        })
-        await stopped.send(.refreshTapped) { $0.phase = .loading }
-        await stopped.receive(\.loaded) { $0.phase = .noMachine; $0.images = []; $0.now = t0 }
-        stopped.exhaustivity = .off
-        await stopped.skipInFlightEffects()
+        let calls = LockIsolated(0)
+        let stopped = loadedStore(deps: { $0.imagesClient.list = { _ in calls.withValue { $0 += 1 }; return sample } })
+        stopped.state.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+        await stopped.send(.refreshTapped)
+        await stopped.send(.eventsReloadDue)
+        #expect(calls.value == 0)
+        #expect(stopped.state.engine.offKind == .stopped(machine: "default", otherRunning: nil))
+        // The machine starts under the page: the list reads again quietly (the list shown stays, no Loading in between).
+        stopped.state.$engine.withLock { $0 = .running(machine: "default") }
+        await stopped.send(.engineChanged)
+        await stopped.receive(\.loaded) { $0.now = t0 }
+        #expect(calls.value == 1)
+    }
+
+    @Test func CASE_IMAGES_29_run_opens_new_container_with_the_image() async {
+        // "Run…" on an image row or in its detail opens the New Container sheet on the Containers page with the image (T11).
+        let opened = LockIsolated<[NavigationRequest]>([])
+        let store = loadedStore(deps: { $0.navigator.open = { request in opened.withValue { $0.append(request) } } })
+        await store.send(.runTapped("alpine:latest"))
+        await store.finish()
+        #expect(opened.value == [NavigationRequest(page: .containers, selection: "new?image=alpine:latest")])
+    }
+
+    @Test func CASE_IMAGES_30_start_in_place() async {
+        // The stopped machine's Start button starts it from the Images page.
+        let started = LockIsolated<[String]>([])
+        let store = loadedStore(deps: { $0.machinesClient.start = { name in started.withValue { $0.append(name) } } })
+        store.state.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+        await store.send(.engineOff(.start))
+        await store.finish()
+        #expect(started.value == ["default"])
     }
 
     @Test func CASE_IMAGES_22_every_menu_command_reaches_the_page() async {
@@ -406,45 +427,16 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         await store.send(.closeTapped)
         await store.send(.cancelTapped) { $0.phase = .form; $0.overall = "" }
 
-        // Coming back refreshes quietly; a machine that stopped meanwhile turns the page into No machine, and a start brings the list back.
-        let running = LockIsolated(false)
+        // Coming back refreshes quietly; Docker refusing (the machine stopping) keeps what is shown, the engine-off state speaks.
         let away = loadedStore(deps: {
-            $0.imagesClient.list = { _ in
-                if running.value { return sample }
-                throw DeskError.machineNotRunning("default")
-            }
+            $0.imagesClient.list = { _ in throw DeskError.machineNotRunning("default") }
         })
         away.exhaustivity = .off
+        away.state.$engine.withLock { $0 = .running(machine: "default") }
         await away.send(.onAppear)
-        #expect(away.state.phase == .loaded)
         await away.receive(\.loaded)
-        #expect(away.state.phase == .noMachine)
-        running.setValue(true)
-        await away.send(.onAppear)
-        #expect(away.state.phase == .loading)
-        await away.receive(\.loaded)
-        #expect(away.state.phase == .loaded)
+        #expect(away.state.phase == .loaded && away.state.images == sample)
         await away.skipInFlightEffects()
-
-        // A page that says No machine looks again every 3 seconds: a machine that starts under it shows its list.
-        let up = LockIsolated(false)
-        let clock = TestClock()
-        let waiting = loadedStore(deps: {
-            $0.imagesClient.list = { _ in
-                if up.value { return sample }
-                throw DeskError.machineNotRunning("default")
-            }
-            $0.continuousClock = clock
-        })
-        waiting.exhaustivity = .off
-        await waiting.send(.refreshTapped)
-        await waiting.receive(\.loaded)
-        #expect(waiting.state.phase == .noMachine)
-        up.setValue(true)
-        await clock.advance(by: .seconds(3))
-        await waiting.receive(\.recheckMachine)
-        await waiting.receive(\.loaded)
-        #expect(waiting.state.phase == .loaded)
 
         // The page reloads when the selected machine changes.
         let asked = LockIsolated<[String]>([])

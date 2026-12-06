@@ -1,5 +1,5 @@
-# The resource pages follow the machine: a stopped machine shows the no-machine states, a machine that starts under an open page fills it,
-# and the pages list again once the machine runs.
+# The resource pages follow the machine: a stopped machine shows the engine-off state (T12), a machine that starts under an open page
+# fills it, and the pages list again once the machine runs.
 name: resources-machine-changes
 scenario: busy-20
 live_isolated: "a stop and start leaves the containers of the fake machine exited, which the flows after it need running"
@@ -9,15 +9,15 @@ steps:
   - press: machines-stop
   - expect: machines-start
   - press: sidebar-images
-  - expect: images-empty
+  - expect: images-engine-off
   - press: sidebar-volumes
-  - expect: volumes-empty
+  - expect: volumes-engine-off
   - press: sidebar-networks
-  - expect: networks-empty
+  - expect: networks-engine-off
   - press: sidebar-machines
   - press: machines-row-default
   - press: machines-start
-  # the pages are opened while the machine still starts: each says no machine, then lists by itself (they look again every 3 s)
+  # the pages are opened while the machine still starts: each shows the starting state, then lists by itself
   - press: sidebar-images
   - expect: images-list
   - press: sidebar-volumes

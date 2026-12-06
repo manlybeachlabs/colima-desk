@@ -5,9 +5,12 @@ import SwiftUI
 
 /// The snapshot surfaces of the Activity Monitor page (rendered by CastleUIRender), one per state.
 public enum MonitorSurfaces {
-    static func surface(_ name: String, scenario: Scenario = .busy20, state: @escaping @MainActor @Sendable () -> MonitorFeature.State) -> SnapshotSurface {
+    static func surface(_ name: String, scenario: Scenario = .busy20, engine: EngineState = .running(machine: "default"),
+                        state: @escaping @MainActor @Sendable () -> MonitorFeature.State) -> SnapshotSurface {
         SnapshotSurface(id: "monitor.\(name)", scenario: scenario) {
-            AnyView(PaletteRootPage { MonitorView(store: Store(initialState: state()) { MonitorFeature() }) })
+            var initial = state()
+            initial.$engine.withLock { $0 = engine }
+            return AnyView(PaletteRootPage { MonitorView(store: Store(initialState: initial) { MonitorFeature() }) })
         }
     }
 
@@ -23,7 +26,9 @@ public enum MonitorSurfaces {
         surface("error", scenario: .error) { MonitorFixtures.failed() },
         surface("long-names") { MonitorFixtures.longNames() },
         surface("many-rows") { MonitorFixtures.many() },
-    ]
+    ] + EngineOffSamples.states.map { item in
+        surface("engine-off.\(item.name)", scenario: item.scenario, engine: item.state) { item.name == "none" ? MonitorFixtures.empty() : MonitorFixtures.allStopped() }
+    }
 }
 
 /// The palette root a page is drawn in.

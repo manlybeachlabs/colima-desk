@@ -38,8 +38,14 @@ public struct KubernetesFeature: Sendable {
     @ObservableState
     public struct State: Equatable, Sendable {
         @Shared(.selectedMachine) public var machine: String?
+        /// Whether the picked machine's Docker is on: anything but `.running` shows the engine-off state instead of the lists (T12).
+        @Shared(.engineState) public var engine: EngineState
+        /// The first "not running" answer of a run of them while the engine still reads as running (the grace of `ResourcePhase.quietAfterStop`).
+        public var unreachableSince: Date?
         public var loadedMachine: String?
         public var load: Load = .idle
+        /// The page has an answer of its own (the cluster, Kubernetes off, or an error), shown even while the shell's engine state is unknown.
+        public var hasAnswer: Bool { load != .idle && load != .loading }
         /// The machine is still stopping (the read said it is not running, and Colima says `stopping`): the page says "Stopping…", not "stopped".
         public var machineStopping = false
         public var section: Section = .pods
@@ -80,6 +86,12 @@ public struct KubernetesFeature: Sendable {
         case onAppear
         case onDisappear
         case machineChanged(String?)
+        /// The shell's engine state changed (the view follows `engine`): a machine that starts under the page reads its cluster.
+        case engineChanged
+        /// A button of the engine-off state.
+        case engineOff(EngineOffTap)
+        /// Try Again's machines read while the shell could not read them (`EngineUnavailable`): its error, or nil.
+        case machinesChecked(DeskError?)
         case reload
         case loaded(Result<Snapshot, DeskError>)
         case machineStatusChecked(MachineStatus?)
@@ -154,6 +166,8 @@ public struct KubernetesFeature: Sendable {
                     for await _ in clock.timer(interval: Self.tickInterval) { await send(.tick) }
                 }.cancellable(id: CancelID.tick, cancelInFlight: true)
                 let watch = Effect<Action>.merge(machineWatch, ticker, events(state.machine))
+                // A machine known to be off is not asked: the engine-off state speaks (no Loading, no "Machine is stopped" in between).
+                if state.engine.isKnownOff { return watch }
                 // Back on a page that was read before: show what it had (or its error) and read again without the loading screen, so a machine that
                 // stopped or came back meanwhile shows its new state instead of the old one.
                 if state.loadedMachine == state.machine, state.load != .idle, state.load != .loading { return .merge(watch, startLoad(&state, state.machine, quiet: true)) }
@@ -181,9 +195,28 @@ public struct KubernetesFeature: Sendable {
                 return .merge(.cancel(id: CancelID.logs), events(machine), startLoad(&state, machine))
 
             case .reload:
+                if state.machine == nil, EngineUnavailable.error(state.engine) != nil { return EngineUnavailable.retry(Action.machinesChecked) }
                 return startLoad(&state, state.machine)
 
+            case .engineChanged:
+                if state.machine == nil, EngineUnavailable.error(state.engine) != nil { return startLoad(&state, nil) }
+                guard state.engine.isRunning || EngineUnavailable.error(state.engine) != nil else {
+                    if state.load == .loading { state.load = .idle }
+                    return .cancel(id: CancelID.load)
+                }
+                let shown = state.loadedMachine == state.machine && state.load != .idle && state.load != .loading
+                return startLoad(&state, state.machine, quiet: shown)
+
+            case let .engineOff(tap):
+                return EngineOffEffect.run(tap, engine: state.engine, page: .kubernetes)
+
+            case let .machinesChecked(error):
+                guard let error, EngineUnavailable.error(state.engine) != nil, state.machine == nil else { return .none }
+                state.load = .failed(error)
+                return .none
+
             case let .loaded(.success(snapshot)):
+                state.unreachableSince = nil
                 state.machineStopping = false
                 if let machine = snapshot.machine, machine != state.loadedMachine { return .none }
                 // Forwards that ended by themselves since the last read: say why (the person did not stop them).
@@ -208,7 +241,7 @@ public struct KubernetesFeature: Sendable {
                 }
 
             case .eventsReloadDue:
-                guard state.load != .loading, state.load != .idle else { return .none }
+                guard state.load != .loading, state.load != .idle, !state.engine.isKnownOff else { return .none }
                 // Read the machine list first: that is what tells the backend the machine stopped (it keeps the last answer for a few seconds).
                 return .run { [machines] send in
                     _ = try? await machines.list()
@@ -216,7 +249,7 @@ public struct KubernetesFeature: Sendable {
                 }
 
             case .reloadQuietly:
-                guard state.load != .loading, state.load != .idle else { return .none }
+                guard state.load != .loading, state.load != .idle, !state.engine.isKnownOff else { return .none }
                 return startLoad(&state, state.machine, quiet: true)
 
             case let .forwardsChecked(live):
@@ -235,7 +268,14 @@ public struct KubernetesFeature: Sendable {
             case let .forwardEnded(forward, reason):
                 return showToast(&state, "Forwarding localhost:\(forward.localPort) to \(forward.service):\(forward.remotePort) ended: \(reason)")
 
+            case let .loaded(.failure(error)) where Self.quietCodes.contains(error.code) && Self.withinGrace(&state, now: date.now):
+                // The machine stopped (or is stopping): not an error. The engine-off state speaks once the shell sees the stop; within
+                // `ResourcePhase.quietAfterStop` of the first refusal what is shown stays (no "Machine is stopped" or error in between, T12).
+                if state.load == .loading { state.load = .idle }
+                return .none
+
             case let .loaded(.failure(error)):
+                state.unreachableSince = nil
                 state.load = error.code == .kubernetesOff ? .off : .failed(error)
                 state.pods = []; state.services = []
                 guard error.code == .machineNotRunning, let machine = state.machine else { state.machineStopping = false; return .none }
@@ -461,10 +501,27 @@ public struct KubernetesFeature: Sendable {
         .cancellable(id: CancelID.events, cancelInFlight: true)
     }
 
+    /// Docker's answers that mean the machine is not running.
+    static let quietCodes: Set<DeskError.Code> = [.dockerUnreachable, .machineNotRunning, .machineNotFound]
+
+    /// True while a "not running" answer is quiet: the engine is known off, or the first such answer came less than 10 s ago.
+    static func withinGrace(_ state: inout State, now: Date) -> Bool {
+        if state.engine.isKnownOff { return true }
+        let since = state.unreachableSince ?? now
+        state.unreachableSince = since
+        return now.timeIntervalSince(since) < ResourcePhase<Int>.quietAfterStop
+    }
+
     private func startLoad(_ state: inout State, _ machine: String?, quiet: Bool = false) -> Effect<Action> {
         state.loadedMachine = machine
         guard let machine else {
-            state.load = .failed(DeskError(.machineNotFound, "No machine is selected", recovery: "Choose a machine in the title row"))
+            // No machine: the engine-off state speaks ("No Colima machine yet"); nothing to read. When the shell could not read the machines,
+            // its error shows as the page's (never blank).
+            state.load = EngineUnavailable.error(state.engine).map(Load.failed) ?? .idle
+            return .cancel(id: CancelID.load)
+        }
+        guard !state.engine.isKnownOff else {
+            if state.load == .loading { state.load = .idle }
             return .cancel(id: CancelID.load)
         }
         if !quiet { state.load = .loading }

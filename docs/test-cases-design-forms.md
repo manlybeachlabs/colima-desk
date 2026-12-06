@@ -23,3 +23,4 @@ Test names start with the case id. Reducer-free: these are views and value model
 | design-forms-S17 | About actions | P1 | `FormsTests.S17_aboutActions` |
 | design-forms-S18 | Licences rows | P1 | `FormsTests.S18_licencesRows` |
 | design-forms-S19 | Licence text toggles | P1 | `FormsTests.S19_licenceTextToggles` |
+| design-forms-S20 | A segmented choice names each side by id when asked (machine-ux A2, M55) | P2 | `FormsTests.S20_segmentIDs` |

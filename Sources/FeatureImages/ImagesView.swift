@@ -15,7 +15,13 @@ public struct ImagesView: View {
 
     public var body: some View {
         Group {
-            if listing {
+            if EngineUnavailable.showsEngineOff(store.engine, hasAnswer: store.hasAnswer) {
+                // The one engine-off state (T12), whatever the list did last; nothing while the shell does not know yet.
+                VStack(alignment: .leading, spacing: 0) {
+                    PageTitleRow("Images")
+                    EngineOffPage(engine: store.engine, noun: "images", idPrefix: "images") { store.send(.engineOff($0)) }
+                }
+            } else if listing {
                 listAndDetail
             } else {
                 VStack(alignment: .leading, spacing: 0) {
@@ -40,6 +46,7 @@ public struct ImagesView: View {
         .onDisappear { store.send(.eventsStopped) }
         // The events follow the machine the page shows.
         .onChange(of: store.machine) { store.send(.eventsStarted) }
+        .onChange(of: store.engine) { store.send(.engineChanged) }
     }
 
     // MARK: Toolbar
@@ -86,20 +93,16 @@ public struct ImagesView: View {
 
     @ViewBuilder private var content: some View {
         switch store.phase {
-        case .idle, .loading:
-            VStack(spacing: CastleSpace.m) {
-                IndeterminateMeter().frame(width: 160)
-                Text("Loading images…").font(.castle(.body)).foregroundStyle(p.text2)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityElement(children: .combine).accessibilityIdentifier("images-loading")
-        case .noMachine:
-            ResourceEmptyState(.images, reason: .noMachine) { store.send(.openMachinesTapped) }
+        case .idle:
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityHidden(true)
+        case .loading:
+            DelayedLoading(noun: "images", id: "images-loading")
         case let .failed(error):
             ErrorScreen(title: "Images are not available", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: ". "),
                         actionTitle: "Try Again", details: "\(error.code.rawValue): \(error.message)", id: "images-error") { store.send(.refreshTapped) }
         case .loaded:
-            ResourceEmptyState(.images) { store.send(.pullTapped) }
+            EmptyListView(symbol: "shippingbox", title: "No images", line: "Pull an image and it shows up here.",
+                          primary: ("Pull Image", { store.send(.pullTapped) }), id: "images-empty")
         }
     }
 
@@ -181,6 +184,13 @@ public struct ImagesView: View {
             }, action: { store.send(.rowTapped(row.id)) })
             .help(row.displayName)
             .accessibilityIdentifier("images-row-\(row.idSuffix)")
+            .contextMenu {
+                if let reference = row.reference {
+                    Button("Run…") { store.send(.runTapped(reference)) }.accessibilityIdentifier("images-row-\(row.idSuffix)-run")
+                    Divider()
+                }
+                Button("Delete…") { store.send(.deleteTapped(row.id)) }
+            }
             Button { store.send(.deleteTapped(row.id)) } label: { Image(systemName: "trash").font(.castle(.body)).foregroundStyle(inUse ? p.text3.opacity(0.5) : p.text2) }
                 .buttonStyle(.castle(.plain, size: .icon))
                 .accessibilityLabel("Delete \(row.displayName)")
@@ -198,6 +208,12 @@ public struct ImagesView: View {
                     Spacer(minLength: CastleSpace.s)
                     Button { store.send(.escapePressed) } label: { Image(systemName: "xmark").font(.castle(.body)) }
                         .buttonStyle(.castle(.plain, size: .icon)).accessibilityLabel("Close details").accessibilityIdentifier("images-detail-close")
+                }
+                if let reference = row.reference {
+                    Button { store.send(.runTapped(reference)) } label: { IconLabel("Run…", symbol: "play") }
+                        .buttonStyle(.castle(.secondary, size: .small)).help("New container from \(reference)")
+                        .accessibilityIdentifier("images-run")
+                        .padding(.bottom, CastleSpace.xs)
                 }
                 detail("Image ID", image.id)
                 detail("Tags", image.tags.isEmpty ? "None" : image.tags.joined(separator: ", "))

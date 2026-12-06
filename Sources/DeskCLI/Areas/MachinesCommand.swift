@@ -200,7 +200,7 @@ struct ConfigOptions: ParsableArguments {
     @Option(help: "The machine's host name.") var hostname: String?
     @Flag(name: .customLong("ssh-agent"), inversion: .prefixedNo, help: "Forward the host's SSH agent.") var sshAgent: Bool?
     @Option(name: .customLong("port-forwarder"), help: "ssh, grpc or none.") var portForwarder: PortForwarder?
-    @Flag(inversion: .prefixedNo, help: "Make this machine the current Docker context (off unless asked).") var activate: Bool?
+    @Flag(inversion: .prefixedNo, help: "Make docker commands use this machine (on for your first machine, off after; colima itself always switches).") var activate: Bool?
 
     func apply(to base: MachineConfig) throws -> MachineConfig {
         var c = base

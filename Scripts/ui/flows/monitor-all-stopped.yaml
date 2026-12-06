@@ -1,12 +1,11 @@
-# Activity Monitor when every machine is stopped (live: the real list over the fake Colima): the machines show, with the quiet note, and no stats are asked.
+# Activity Monitor when every machine is stopped: the one engine-off state (Start default in place) instead of an empty table (T12).
 name: monitor-all-stopped
 scenario: all-stopped
 live_scenario: all-stopped
 steps:
   - press: sidebar-monitor
   - expect: page-monitor
-  - expect: monitor-row-machine-default
-  - expect: monitor-all-stopped
-  - press: monitor-row-machine-default
-  - press: monitor-open
+  - expect: monitor-engine-off
+  - expect: monitor-engine-off-start
+  - press: monitor-engine-off-machines
   - expect: page-machines

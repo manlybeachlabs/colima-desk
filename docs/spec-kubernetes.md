@@ -184,4 +184,11 @@ Feature: Page states
     When the person presses Open
     Then a toast says why and what to do next (Refresh, the Machines page, install kubectl), and no forward is listed
     And a forward that did start stays listed while the page reads the forwards again (kube-engine-S25)
+
+  Scenario: kubernetes-S36 Engine off: one calm state centred in the page (T12)
+    Given the shell's engine state for the picked machine is not running
+    Then Pods and Services show the engine-off state centred in the page (ids `pods-engine-off` or `services-engine-off`, `-engine-starting` while starting), with the same words as every Docker page and the noun "pods" or "services"
+    And a stopped machine offers [Start default] in place; no machine offers [Create Default Machine] and Customize…
+    And nothing is read from the cluster while the engine is known to be off; when it runs, the cluster is read (Loading only after 300 ms)
+    And Docker refusing while the machine stops keeps what is shown; "Kubernetes is off for this machine" is centred in the page too
 ```

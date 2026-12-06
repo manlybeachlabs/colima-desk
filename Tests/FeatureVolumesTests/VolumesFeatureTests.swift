@@ -1,3 +1,4 @@
+import CastleDesign
 import ComposableArchitecture
 import DeskKit
 import Foundation
@@ -8,7 +9,7 @@ private let epoch = Date(timeIntervalSince1970: 1_780_000_000)
 private let db = Volume(name: "shop_db-data", created: epoch, sizeBytes: 412_000_000, usedBy: ["shop-db-1"])
 private let scratch = Volume(name: "scratch", created: epoch, sizeBytes: 4_000_000)
 private let cache = Volume(name: "cache", created: epoch, sizeBytes: 1_000_000)
-private let boom = DeskError(.dockerUnreachable, "Docker does not answer")
+private let boom = DeskError(.commandFailed, "Docker refused the list")
 
 @MainActor
 private func store(_ state: VolumesFeature.State = VolumesFeature.State(machine: "default"), _ volumes: VolumesClient = VolumesClient(), containers: ContainersClient = ContainersClient(),
@@ -105,7 +106,8 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     let s = store(loaded([scratch]))
     await s.send(.newVolumeTapped)
     #expect(s.state.create?.name == "")
-    #expect(s.state.create?.canCreate == false)
+    // An empty name is allowed: Docker picks one (OrbStack's sheet).
+    #expect(s.state.create?.canCreate == true)
     #expect(s.state.create?.existing == ["scratch"])
     await s.send(.create(.presented(.cancelTapped)))
     await s.receive(\.create.presented.delegate)
@@ -154,8 +156,8 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     await s.send(.create(.presented(.nameChanged("cache"))))
     await s.send(.create(.presented(.createTapped)))
     await s.receive(\.create.presented.createFailed)
-    #expect(s.state.create?.failure == "Docker does not answer")
-    #expect(s.state.create?.problem == "Docker does not answer")
+    #expect(s.state.create?.failure == "Docker refused the list")
+    #expect(s.state.create?.problem == "Docker refused the list")
     #expect(s.state.create?.name == "cache")
     #expect(s.state.create?.isCreating == false)
 }
@@ -262,84 +264,81 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
 }
 
 @MainActor @Test func volumes_S19_noMachineShowsTheSharedEmptyState() async {
-    // A cleared machine empties the page (it keeps nothing of the old machine); a stopped one says the same.
-    var stopped = VolumesClient()
-    stopped.list = { _ in throw DeskError(.machineNotRunning, "Machine work is not running") }
-    let s = store(loaded([db], selection: "shop_db-data"), stopped)
-    await s.send(.machineChanged(nil)) { $0.machine = nil; $0.volumes = []; $0.selection = nil; $0.status = .noMachine }
-    #expect(s.state.subtitle == "No machine")
-    await s.send(.machineChanged("work")) { $0.machine = "work"; $0.status = .loading }
-    await s.receive(\.loadFailed) { $0.status = .noMachine }
-    // With no machine selected at all, appearing does not invent one named "default".
-    var state = VolumesFeature.State()
-    state.$selectedMachine.withLock { $0 = nil }
-    let fresh = store(state)
-    await fresh.send(.onAppear) { $0.status = .noMachine }
-    await fresh.finish()
-}
-
-@MainActor @Test func volumes_S19_noMachineLooksAgainUntilTheMachineRuns() async {
-    // A machine that starts while the page says "No machine" shows its list without a tap: the page looks again every 3 seconds.
-    let running = LockIsolated(false)
+    // A cleared machine empties the page (it keeps nothing of the old machine); a machine known to be off is not asked: the engine-off state speaks.
+    let calls = LockIsolated(0)
     var client = VolumesClient()
-    client.list = { _ in
-        if running.value { return [db] }
-        throw DeskError.machineNotRunning("default")
-    }
-    let clock = TestClock()
-    var state = VolumesFeature.State(machine: "default")
-    state.$selectedMachine.withLock { $0 = "default" }
-    let s = TestStore(initialState: state) { VolumesFeature() } withDependencies: {
-        $0.volumesClient = client
-        $0.continuousClock = clock
-    }
-    s.exhaustivity = .off
+    client.list = { _ in calls.withValue { $0 += 1 }; return [db] }
+    let s = store(loaded([db], selection: "shop_db-data"), client)
+    await s.send(.machineChanged(nil)) { $0.machine = nil; $0.volumes = []; $0.selection = nil; $0.status = .idle }
+    s.state.$engine.withLock { $0 = .stopped(machine: "work", otherRunning: nil) }
+    await s.send(.machineChanged("work")) { $0.machine = "work"; $0.status = .idle }
     await s.send(.onAppear)
-    await s.receive(\.loadFailed)
-    #expect(s.state.status == .noMachine)
-    await clock.advance(by: .seconds(3))
-    await s.receive(\.recheckMachine)
-    await s.receive(\.loadFailed)
-    #expect(s.state.status == .noMachine)
-    running.setValue(true)
-    await clock.advance(by: .seconds(3))
-    await s.receive(\.recheckMachine)
-    await s.receive(\.loaded)
-    #expect(s.state.status == .loaded)
-    #expect(s.state.volumes.map(\.name) == ["shop_db-data"])
+    await s.send(.eventsReloadDue)
+    #expect(calls.value == 0)
+    #expect(s.state.engine.offKind == .stopped(machine: "work", otherRunning: nil))
     await s.skipInFlightEffects()
 }
 
-/// m3-rev-3-01: the machine stops under the open Volumes page: the event stream ends, the list is read again and the page says No machine.
+@MainActor @Test func volumes_S19_noMachineLooksAgainUntilTheMachineRuns() async {
+    // A machine that starts under the engine-off page shows its list without a tap: the engine state turns running and the page loads.
+    var state = VolumesFeature.State(machine: "default")
+    state.$selectedMachine.withLock { $0 = "default" }
+    state.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+    let s = TestStore(initialState: state) { VolumesFeature() } withDependencies: {
+        $0.volumesClient.list = { _ in [db] }
+    }
+    s.state.$engine.withLock { $0 = .running(machine: "default") }
+    await s.send(.engineChanged) { $0.status = .loading }
+    await s.receive(\.loaded) { $0.status = .loaded; $0.volumes = [db] }
+}
+
+/// m3-rev-3-01, r4-01: the machine stops under the open Volumes page: the stream ends and the list is read again; Docker's refusal is not an
+/// error (no "Cannot reach Docker" before the stopped state): the list stays until the engine state says stopped. Only a refusal that lasts
+/// `quietAfterStop` while the engine still reads as running is an error.
 @MainActor @Test func volumes_S22_machineStopsUnderTheOpenPage() async {
     let clock = TestClock()
-    let running = LockIsolated(true)
+    let now = LockIsolated(epoch)
+    let unreachable = DeskError(.dockerUnreachable, "Cannot reach Docker at /tmp/docker.sock")
     var client = VolumesClient()
-    client.list = { _ in
-        if !running.value { throw DeskError.machineNotRunning("default") }
-        return [db, scratch]
-    }
+    client.list = { _ in throw unreachable }
     var containers = ContainersClient()
     containers.events = { _ in AsyncThrowingStream { $0.finish() } }
     var state = loaded([db, scratch])
     state.$selectedMachine.withLock { $0 = "default" }
+    state.$engine.withLock { $0 = .running(machine: "default") }
     let s = TestStore(initialState: state) { VolumesFeature() } withDependencies: {
         $0.volumesClient = client
         $0.containersClient = containers
         $0.continuousClock = clock
+        $0.date = DateGenerator { now.value }
     }
-    s.exhaustivity = .off
-    running.setValue(false)
     await s.send(.eventsStarted)
     await s.receive(\.eventsReloadDue)
-    await s.receive(\.loadFailed)
-    #expect(s.state.status == .noMachine && s.state.volumes.isEmpty)
-    running.setValue(true)
-    await clock.advance(by: .seconds(5))
-    await s.receive(\.eventsReloadDue)
-    await s.receive(\.loaded)
+    await s.receive(\.loadFailed) { $0.unreachableSince = epoch }
     #expect(s.state.status == .loaded && s.state.volumes.count == 2)
     await s.send(.eventsStopped)
+    s.state.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+    await s.send(.engineChanged)
+    s.state.$engine.withLock { $0 = .running(machine: "default") }
+    now.setValue(epoch + 11)
+    await s.send(.retryTapped) { $0.status = .loading }
+    await s.receive(\.loadFailed) { $0.status = .failed(unreachable); $0.unreachableSince = nil }
+}
+
+/// Start in place, and the New Volume sheet's words (OrbStack's shape: message under the title, the name in a card).
+@MainActor @Test func volumes_S24_startInPlaceAndNewVolumeWords() async {
+    let started = LockIsolated<[String]>([])
+    var state = VolumesFeature.State(machine: "default")
+    state.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+    let s = TestStore(initialState: state) { VolumesFeature() } withDependencies: {
+        $0.machinesClient.start = { name in started.withValue { $0.append(name) } }
+    }
+    await s.send(.engineOff(.start))
+    await s.finish()
+    #expect(started.value == ["default"])
+    #expect(NewVolumeSheet.message(machine: "default") == "A volume keeps container data inside the machine default, apart from any container, so it survives when the container is deleted.")
+    #expect(VolumesView.rowLine(db) == PlainSize.disk(412_000_000))
+    #expect(VolumesView.rowLine(Volume(name: "x", created: epoch)) == "Size unknown")
 }
 
 /// m3-rev-3-09: Volumes has a Refresh menu command (⌘R) that reads the list again.

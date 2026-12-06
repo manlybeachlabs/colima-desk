@@ -1,0 +1,23 @@
+# Where docker commands go (machine-ux A2, T2, T6; docs/spec-shell.md shell-S41): with two running machines the toolbar shows docker's machine;
+# picking the other one shows the amber "docker uses default" with Use work; Use switches the Docker context and the line goes.
+name: shell-docker-target
+scenario: two-running
+live_note: "the real tools run one VM at a time"
+live: false
+app_args: ["--fake-delay", "0", "--start-default", "off"]
+steps:
+  - expect: page-shell
+  - expect_value: {id: shell-machine-picker, value: default}
+  - expect_value: {id: shell-machine-picker-docker, value: default}
+  - expect_absent: shell-docker-differs
+  - press: shell-machine-picker
+  - expect: shell-machine-work-use
+  - press: shell-machine-work
+  - expect: shell-docker-differs
+  - expect_value: {id: shell-machine-picker-docker, value: default}
+  - press: shell-docker-use
+  - expect_absent: shell-docker-differs
+  - expect_value: {id: shell-machine-picker-docker, value: work}
+  - press: sidebar-commands
+  - expect: commands-docker-in-use
+  - expect_absent: commands-docker-use

@@ -58,7 +58,21 @@ struct RootFeature {
         /// Set when the app should end now (after the machines were stopped, when that was asked).
         var terminateRequested = false
 
-        init(firstRunMode: LaunchOptions.FirstRunMode = .auto) { self.firstRunMode = firstRunMode }
+        /// Start on open from the launch flag (`--start-default`), or nil: the saved setting decides (`LaunchOptions.startDefaultRule`).
+        var startDefaultRule: Bool?
+
+        init(firstRunMode: LaunchOptions.FirstRunMode = .auto, startDefaultRule: Bool? = nil) {
+            self.firstRunMode = firstRunMode
+            self.startDefaultRule = startDefaultRule
+            // The shell waits for the settings before it says a machine is stopped: start on open may start it.
+            shell.openStart = .waitingForSettings
+        }
+
+        /// Start on open in force once the settings are read: the flag, else the setting; never while first run shows (it has its own steps).
+        var startsDefaultOnOpen: Bool {
+            guard !showsFirstRun else { return false }
+            return startDefaultRule ?? appSettings?.startDefaultMachineOnOpen ?? false
+        }
 
         /// The window shows the first-run screen instead of the shell.
         var showsFirstRun: Bool {
@@ -139,6 +153,7 @@ struct RootFeature {
                 // Launch at login follows the saved switch (the system may have been changed behind the app's back).
                 return .merge(
                     .send(.shell(.settingsApplied(defaultMachine: settings.defaultMachine, refreshSeconds: settings.refreshSeconds))),
+                    .send(.shell(.startOnOpenDecided(state.startsDefaultOnOpen))),
                     .run { _ in
                         if let current = try? await settingsClient.launchAtLogin(), current != settings.launchAtLogin {
                             try? await settingsClient.setLaunchAtLogin(settings.launchAtLogin)

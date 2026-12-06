@@ -23,7 +23,8 @@ extension World {
 
     func createVolume(_ machine: String, _ name: String) throws -> Volume {
         let m = try running(machine)
-        guard !name.isEmpty else { throw DeskError(.invalidInput, "A volume needs a name") }
+        // An empty name: Docker picks one (a 64-hex id), as the engine does for `docker volume create` without a name.
+        let name = name.isEmpty ? String(format: "%064x", machines[m].volumes.count + 1) : name
         if let existing = machines[m].volumes.first(where: { $0.name == name }) { return existing }
         let volume = Volume(name: name, created: Fake.epoch, sizeBytes: 0)
         machines[m].volumes.append(volume)

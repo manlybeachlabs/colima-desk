@@ -90,6 +90,8 @@ public struct SettingsFeature: Sendable {
         case copyInstallCommand
         case colimaChecked(String?)
         case setDefaultMachine(String?)
+        /// "Start the default machine when Colima Desk opens" (T12).
+        case setStartDefaultMachine(Bool)
         case setRefreshSeconds(Double)
         // Docker
         case useDockerContext(String)
@@ -108,6 +110,16 @@ public struct SettingsFeature: Sendable {
 
     public static let installCommand = "brew install colima"
     public static let refreshRange: ClosedRange<Double> = 1...60
+
+    /// The Settings choice that follows docker (nil: the machine docker commands use).
+    public static let dockersChoice = "The one docker uses (recommended)"
+
+    /// A Docker pane row's title: the machine's name for a Colima context, else what it is ("Another Docker app (not Colima)").
+    public static func contextTitle(_ context: String) -> String {
+        if let machine = DockerContextNaming.machine(of: context) { return machine }
+        let words = DockerTargetWords.words(context: context)
+        return words.prefix(1).uppercased() + words.dropFirst()
+    }
 
     @Dependency(\.settingsClient) var settingsClient
     @Dependency(\.systemClient) var systemClient
@@ -178,6 +190,8 @@ public struct SettingsFeature: Sendable {
                 return .none
             case let .setDefaultMachine(name):
                 return change(&state) { $0.defaultMachine = name }
+            case let .setStartDefaultMachine(on):
+                return change(&state) { $0.startDefaultMachineOnOpen = on }
             case let .setRefreshSeconds(seconds):
                 let clamped = min(max(seconds.rounded(), Self.refreshRange.lowerBound), Self.refreshRange.upperBound)
                 return change(&state) { $0.refreshSeconds = clamped }
