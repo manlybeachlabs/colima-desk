@@ -488,4 +488,15 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         await store.receive(\.loaded) { $0.dockerWait = nil; $0.phase = .loaded }
         #expect(store.state.images == sample)
     }
+
+    /// Parity I3: an image of another architecture than the machine's carries a badge on its row ("amd64"); the machine's own or an unknown
+    /// architecture carries none; Colima's names count as Docker's.
+    @Test func images_I3_architectureBadge() {
+        #expect(ImageArch.badge("amd64", native: "arm64") == "amd64")
+        #expect(ImageArch.badge("arm64", native: "arm64") == nil)
+        #expect(ImageArch.badge("", native: "arm64") == nil)
+        #expect(ImageArch.badge("x86_64", native: "arm64") == "amd64")
+        #expect(ImageArch.badge("arm64", native: "aarch64") == nil)
+        #expect(ImageArch.badge("arm64", native: "amd64") == "arm64")
+    }
 }

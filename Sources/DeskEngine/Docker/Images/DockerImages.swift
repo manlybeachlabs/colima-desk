@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Miro Hudak (MIT), adapted from colima-desktop. See THIRD-PARTY-NOTICES.md.
 import DeskKit
 import Foundation
+import Synchronization
 
 /// The little of an engine connection that images need. b-docker's `DockerTransport` provides the real one (a unix socket per
 /// profile); tests script it with golden files. `target` is path and query, e.g. `/images/json`.
@@ -37,6 +38,7 @@ public struct DockerImages: Sendable {
         let users = try Self.decode([APIContainerRef].self, containers.body, decoder)
         var counts: [String: Int] = [:]
         for user in users { if let id = user.imageID { counts[id, default: 0] += 1 } }
+        let architectures = await architectures(of: rows.map(\.id))
         return rows
             .map { row in
                 ContainerImage(
@@ -44,10 +46,41 @@ public struct DockerImages: Sendable {
                     tags: (row.repoTags ?? []).filter { $0 != "<none>:<none>" },
                     sizeBytes: row.size ?? 0,
                     created: Date(timeIntervalSince1970: TimeInterval(row.created ?? 0)),
-                    containers: counts[row.id] ?? 0)
+                    containers: counts[row.id] ?? 0,
+                    architecture: architectures[row.id] ?? "")
             }
             .sorted { $0.created > $1.created }
     }
+
+    /// The architecture of each image (the row's badge, parity I3). `/images/json` does not carry it, so each image is inspected once:
+    /// an image id names its content, so the answer is kept for good. A failed inspect leaves the architecture empty (no badge).
+    func architectures(of ids: [String]) async -> [String: String] {
+        var known = Self.architectureCache.withLock { cache in ids.reduce(into: [String: String]()) { if let a = cache[$1] { $0[$1] = a } } }
+        let missing = ids.filter { known[$0] == nil }
+        guard !missing.isEmpty else { return known }
+        let http = http
+        await withTaskGroup(of: (String, String?).self) { group in
+            var next = missing.makeIterator()
+            func add() -> Bool {
+                guard let id = next.next() else { return false }
+                group.addTask {
+                    guard let answer = try? await http.send("GET", "/images/\(Self.path(id))/json"), (200..<300).contains(answer.status),
+                          let inspect = try? JSONDecoder().decode(APIImageArch.self, from: answer.body) else { return (id, nil) }
+                    return (id, inspect.architecture)
+                }
+                return true
+            }
+            for _ in 0..<8 where add() {}
+            while let (id, arch) = await group.next() {
+                if let arch, !arch.isEmpty { known[id] = arch }
+                _ = add()
+            }
+        }
+        Self.architectureCache.withLock { cache in for (id, arch) in known { cache[id] = arch } }
+        return known
+    }
+
+    private static let architectureCache = Mutex<[String: String]>([:])
 
     // MARK: Pull
 
@@ -172,6 +205,11 @@ struct APIImage: Decodable {
     let created: Int64?
     let size: Int64?
     enum CodingKeys: String, CodingKey { case id = "Id", repoTags = "RepoTags", created = "Created", size = "Size" }
+}
+
+struct APIImageArch: Decodable {
+    let architecture: String?
+    enum CodingKeys: String, CodingKey { case architecture = "Architecture" }
 }
 
 struct APIContainerRef: Decodable {

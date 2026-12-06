@@ -97,3 +97,31 @@ public enum ImagesFormat {
 
     public static func count(_ n: Int, _ noun: String) -> String { n == 1 ? "1 \(noun)" : "\(n) \(noun)s" }
 }
+
+/// The architecture badge of an image row (parity I3: OrbStack marks an image that is not the machine's own, "amd64").
+public enum ImageArch {
+    /// The architecture of the Mac, which a Colima machine runs by default (Docker's names).
+    public static var native: String {
+        #if arch(arm64)
+        "arm64"
+        #else
+        "amd64"
+        #endif
+    }
+
+    /// Docker's name for an architecture ("aarch64" is "arm64", "x86_64" is "amd64").
+    public static func dockerName(_ architecture: String) -> String {
+        switch architecture.lowercased() {
+        case "aarch64", "arm64/v8": "arm64"
+        case "x86_64", "x86-64": "amd64"
+        default: architecture.lowercased()
+        }
+    }
+
+    /// The badge words, or nil when the image is the machine's own architecture or its architecture is unknown.
+    public static func badge(_ architecture: String, native: String = ImageArch.native) -> String? {
+        guard !architecture.isEmpty else { return nil }
+        let name = dockerName(architecture)
+        return name == dockerName(native) ? nil : name
+    }
+}

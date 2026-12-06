@@ -104,6 +104,9 @@ extension FakeWorld {
         "grafana/grafana:11.3.0": 473 << 20, "ubuntu:24.04": 101 << 20,
     ]
 
+    /// Images built for Intel (the row's "amd64" badge, parity I3).
+    static let amd64Images: Set<String> = ["mysql:8.4"]
+
     /// The volumes of busy-20: five of Compose projects and one unused.
     private static let busyVolumes: [(name: String, project: String?, size: Int64, ageDays: Double)] = [
         ("shop_db-data", "shop", 412 << 20, 7), ("shop_redis-data", "shop", 18 << 20, 7), ("blog_wp-content", "blog", 96 << 20, 7),
@@ -157,7 +160,8 @@ extension FakeWorld {
         for (offset, tag) in Self.imageSizes.keys.sorted().enumerated() where tags.contains(tag) {
             let repo = tag.split(separator: ":").dropLast().joined(separator: ":")
             images.append(FakeImage(id: "sha256:" + FakeUtil.hash("image-" + tag), tags: [tag], digests: ["\(repo)@sha256:" + FakeUtil.hash("digest-" + tag)],
-                                    created: t.addingTimeInterval(-86400 * 3 * Double(offset + 1)), size: Self.imageSizes[tag] ?? 0))
+                                    created: t.addingTimeInterval(-86400 * 3 * Double(offset + 1)), size: Self.imageSizes[tag] ?? 0,
+                                    arch: Self.amd64Images.contains(tag) ? "amd64" : nil))
         }
         if dangling {
             images.append(FakeImage(id: "sha256:" + FakeUtil.hash("image-dangling"), tags: [], digests: [], created: t.addingTimeInterval(-86400 * 40), size: 88 << 20))

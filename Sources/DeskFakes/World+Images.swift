@@ -12,7 +12,7 @@ extension World {
     static func busyImages(_ containers: [Container]) -> [ContainerImage] {
         var images = imageSizes.keys.sorted().enumerated().map { offset, tag in
             ContainerImage(id: "sha256:" + Fake.id(tag), tags: [tag], sizeBytes: imageSizes[tag] ?? 0, created: Fake.ago(Double(offset + 1) * 86_400 * 3),
-                           containers: containers.filter { $0.image == tag }.count)
+                           containers: containers.filter { $0.image == tag }.count, architecture: tag == "mysql:8.4" ? "amd64" : "arm64")
         }
         images.append(ContainerImage(id: "sha256:" + Fake.id("dangling"), tags: [], sizeBytes: 88 << 20, created: Fake.ago(86_400 * 40)))
         return images

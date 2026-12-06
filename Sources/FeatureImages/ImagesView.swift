@@ -187,6 +187,11 @@ public struct ImagesView: View {
         let subtitle = [row.reference == nil ? row.image.shortID : row.tag, ImagesFormat.created(row.image.created, now: store.now)].joined(separator: " · ")
         return HStack(spacing: CastleSpace.xs) {
             ListRow(row.repository, subtitle: subtitle, symbol: "shippingbox", selected: selected, middleTruncation: true, trailing: {
+                if let arch = ImageArch.badge(row.image.architecture, native: store.nativeArch) {
+                    // Not the machine's own architecture: it runs under emulation (OrbStack's amber "amd64").
+                    Badge(arch, tone: .orange).help("Built for \(arch): runs under emulation on this machine")
+                        .accessibilityIdentifier("images-row-\(row.idSuffix)-arch")
+                }
                 Text(PlainSize.disk(row.image.sizeBytes)).font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1)
             }, action: { store.send(.rowTapped(row.id)) })
             .help(row.displayName)

@@ -64,6 +64,8 @@ public struct FakeImage: Codable {
     public var created: Date
     public var size: Int64
     public var labels: [String: String] = [:]
+    /// The image's architecture; nil: the machine's own (arm64).
+    public var arch: String?
 }
 
 public struct FakeVolume: Codable {

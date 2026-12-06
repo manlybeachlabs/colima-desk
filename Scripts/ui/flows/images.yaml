@@ -12,6 +12,9 @@ steps:
   - set: {images-search: "postgres"}
   - set: {images-search: ""}
   - expect: images-sort
+  # parity I3: an Intel image carries the amber "amd64" badge on its row; the machine's own images carry none
+  - expect: images-row-*-8.4-arch
+  - expect_absent: images-row-*-1.27-arch
   # the menu items act on the page (they did nothing before the root forwarded them)
   - menu: "File>Prune Unused Images…"
   - expect: images-prune-confirm

@@ -58,6 +58,8 @@ public struct ImagesFeature: Sendable {
         public var images: [ContainerImage] = []
         public var loadedMachine: String?
         public var search = ""
+        /// The machine's own architecture: an image of another one carries a badge on its row (parity I3).
+        public var nativeArch = ImageArch.native
         public var sort: SortField = .repository
         public var ascending = true
         public var selection: String?
