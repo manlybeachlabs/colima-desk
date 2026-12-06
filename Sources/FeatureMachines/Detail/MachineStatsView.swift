@@ -60,8 +60,8 @@ struct MachineStatsView: View {
     private var process: some View {
         let points = store.statsPoints
         let columns = [GridItem(.flexible(), spacing: CastleSpace.m), GridItem(.flexible(), spacing: CastleSpace.m)]
-        return VStack(alignment: .leading, spacing: CastleSpace.s) {
-            Text(MachineStatsText.processHeading).font(.castle(.body, .semibold)).foregroundStyle(p.text2)
+        return VStack(alignment: .leading, spacing: CastleSpace.xs) {
+            Text(MachineStatsText.processHeading).font(.castle(.caption, .semibold)).foregroundStyle(p.text2).padding(.leading, CastleSpace.xs)
                 .accessibilityIdentifier("machines-stats-process-heading")
             LazyVGrid(columns: columns, spacing: CastleSpace.m) {
                 StatsCard(idPrefix: "machines-stats", id: "cpu", title: "CPU", value: MachineStatsText.cpu(store.processCPU),
@@ -83,8 +83,7 @@ struct MachineStatsView: View {
 
     private func meter(_ id: String, _ used: Int64, _ total: Int64) -> some View {
         HStack(spacing: CastleSpace.s) {
-            ProgressView(value: MachineStatsText.share(used, of: total)).progressViewStyle(.linear).tint(p.accent).frame(maxWidth: 160)
-                .accessibilityHidden(true)
+            Meter(MachineStatsText.share(used, of: total)).frame(width: 160).accessibilityHidden(true)
             Text(MachineStatsText.used(used, of: total)).font(.castle(.body)).monospacedDigit().foregroundStyle(p.text2)
                 .accessibilityIdentifier("machines-stats-inside-\(id)")
         }

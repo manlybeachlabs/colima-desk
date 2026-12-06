@@ -46,7 +46,7 @@ public enum MachinesSamples {
         let end = Date(timeIntervalSinceReferenceDate: 820_000_000)
         state.statsPoints = (0..<150).map { i in
             let x = Double(i)
-            return MachineStatsPoint(time: end.addingTimeInterval(-298 + x * 2), cpuPercent: 18 + 9 * sin(x / 9) + (i % 17 == 0 ? 25 : 0),
+            return MachineStatsPoint(time: end.addingTimeInterval(-298 + x * 2), cpuPercent: 18 + 9 * sin(x / 9),
                                      memoryBytes: Int64(1_610 + 60 * sin(x / 23) + x * 0.8) << 20)
         }
         state.lastProcess = MachineProcessSample(pid: 4242, cpuTimeNanos: 1, memoryBytes: state.statsPoints.last?.memoryBytes ?? 0, wallNanos: 1)
