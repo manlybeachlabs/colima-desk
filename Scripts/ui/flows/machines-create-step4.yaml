@@ -13,9 +13,9 @@ steps:
   - press: machines-empty-create
   - expect: machines-creating
   - expect: machines-creating-step-4-running
-  - expect_value: {id: machines-creating-step-4-running, contains: "Setting up docker commands"}
+  - expect_value: {id: machines-creating-step-4, contains: "Setting up docker commands"}
   - expect: machines-creating-step-4-done
-  - expect_value: {id: machines-creating-step-4-done, contains: "docker commands use default"}
+  - expect_value: {id: machines-creating-step-4, contains: "docker commands use default"}
   - expect_absent: machines-creating
   - expect: machines-info
   - expect_value: {id: machines-info-state, contains: "Running"}
