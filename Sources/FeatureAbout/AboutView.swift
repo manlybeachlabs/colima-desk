@@ -45,7 +45,7 @@ public struct AboutPageView: View {
 
     private var header: some View {
         HStack(alignment: .top, spacing: CastleSpace.l) {
-            Image(systemName: "shippingbox").font(.system(size: 30)).foregroundStyle(p.accentInk)
+            Image(systemName: "shippingbox").font(.system(size: 30)).foregroundStyle(p.link)
                 .frame(width: Self.iconSize, height: Self.iconSize)
                 .background(RoundedRectangle(cornerRadius: CastleRadius.tile(Self.iconSize), style: .continuous).fill(p.accentSoft))
                 .accessibilityHidden(true)
