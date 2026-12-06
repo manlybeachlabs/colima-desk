@@ -112,7 +112,7 @@ Feature: Pull image
   Scenario: images-S21 The machine stops under the open page
     Given the page lists images
     When the machine stops
-    Then the page shows the no-machine state at once (it follows the machine's Docker events, as the Containers page does), and lists again when the machine runs
+    Then the list stays while Docker refuses, and the engine-off state shows as soon as the shell sees the stop (never "Cannot reach Docker" in between); the list comes back quietly when the machine runs
 
   Scenario: images-S22 Docker Hub cannot be reached
     Given the pull sheet searches Docker Hub as the person types
@@ -123,6 +123,26 @@ Feature: Pull image
   Scenario: images-S20 Every menu item of the page does something
     When the person chooses Pull Image, Prune Unused Images, Delete Image, Refresh Images or Search Images
     Then the page pulls, prunes, deletes the selected image, refreshes, or puts the cursor in Search
+Feature: Engine off (T12, every Docker page)
+
+  Scenario: images-S24 The page shows the one engine-off state, never a flash
+    Given the shell's engine state for the picked machine is not running
+    Then the page shows the engine-off state centred under its title row, whatever the list did last (ids `images-engine-off`, or `images-engine-starting` while starting or creating)
+    And a stopped machine says "default is stopped" · "Docker runs inside this machine. Start it to see your images." with [Start default] and "Machines…" (and "work is running." [Show work] when another runs)
+    And no machine says "No Colima machine yet" with [Create Default Machine] (the recommended machine, D-037) and "Customize…" (New Machine with the name default)
+    And Colima not installed says so with `brew install colima` and [Check Again]; a failed start says "default didn't start" with Colima's message and [Try Again]
+    And while starting or creating the same layout shows the step line ("Starting Docker… 0:12") and no buttons
+    And before the shell's first machines read the page shows nothing (no Loading, no "No machine")
+    And a machine known to be off is not asked for its images
+
+  Scenario: images-S25 Quiet loads
+    Then Loading ("Loading images…") shows only for a load from nothing that takes longer than 300 ms
+    And appearing again, Docker events, the engine coming back and a refresh of a shown list keep what is shown while they read again
+    And Docker refusing (unreachable, machine not running) while the machine stops keeps what is shown: the engine-off state speaks once the shell sees the stop; only a refusal that lasts 10 s while the engine still reads as running is an error screen
+
+  Scenario: images-S26 Run an image
+    When the person chooses "Run…" on an image row's menu, or "Run…" in the image's detail (id `images-run`)
+    Then the Containers page opens the New Container sheet with that image (`new?image=<ref>`)
 ```
 
 ## Keyboard

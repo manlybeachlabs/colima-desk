@@ -119,7 +119,7 @@ Feature: Machines
   Scenario: volumes-S22 The machine stops under the open page
     Given the page lists volumes
     When the machine stops
-    Then the page shows the no-machine state at once (it follows the machine's Docker events, as the Containers page does), and lists again when the machine runs
+    Then the list stays while Docker refuses, and the engine-off state shows as soon as the shell sees the stop (never "Cannot reach Docker" in between); the list comes back quietly when the machine runs
 
   Scenario: volumes-S23 Refresh
     When the person presses the Refresh button or chooses View > Refresh Volumes (Command-R)
@@ -129,4 +129,30 @@ Feature: Machines
     Given the page shows the volumes of "default"
     When the selected machine becomes "work"
     Then the page reads the volumes of "work", drops the selection and shows them
+
+Feature: Engine off (T12, every Docker page)
+
+  Scenario: volumes-S24 The page shows the one engine-off state, never a flash
+    Given the shell's engine state for the picked machine is not running
+    Then the page shows the engine-off state centred under its title row, whatever the list did last (ids `volumes-engine-off`, or `volumes-engine-starting` while starting or creating)
+    And a stopped machine says "default is stopped" · "Docker runs inside this machine. Start it to see your volumes." with [Start default] and "Machines…" (and "work is running." [Show work] when another runs)
+    And no machine says "No Colima machine yet" with [Create Default Machine] (the recommended machine, D-037) and "Customize…" (New Machine with the name default)
+    And Colima not installed says so with `brew install colima` and [Check Again]; a failed start says "default didn't start" with Colima's message and [Try Again]
+    And while starting or creating the same layout shows the step line ("Starting Docker… 0:12") and no buttons
+    And before the shell's first machines read the page shows nothing (no Loading, no "No machine")
+    And a machine known to be off is not asked for its volumes
+
+  Scenario: volumes-S25 Quiet loads
+    Then Loading ("Loading volumes…") shows only for a load from nothing that takes longer than 300 ms
+    And appearing again, Docker events, the engine coming back and a refresh of a shown list keep what is shown while they read again
+    And Docker refusing (unreachable, machine not running) while the machine stops keeps what is shown: the engine-off state speaks once the shell sees the stop; only a refusal that lasts 10 s while the engine still reads as running is an error screen
+
+Feature: New Volume like OrbStack
+
+  Scenario: volumes-S26 The New Volume sheet explains itself
+    When the person opens New Volume
+    Then the sheet is 470 wide with the title "New Volume" and the line "A volume keeps container data inside the machine default, apart from any container, so it survives when the container is deleted."
+    And the name sits in a card with its label at the left (placeholder "my-data"); an empty name is allowed (Docker picks one)
+    And each row says one fact under the name, the size; driver and users are in the detail
+    And deleting says "Its data is deleted. This can't be undone."
 ```

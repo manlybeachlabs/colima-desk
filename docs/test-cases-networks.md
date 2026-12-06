@@ -6,7 +6,7 @@ Test names start with the case id. Reducer tests use `TestStore`; the empty-stat
 |---|---|---|---|
 | networks-S01 | List shows name, driver, subnet, attached count | P0 | `NetworksTests.S01_listRows` |
 | networks-S02 | Loading state and refresh | P1 | `NetworksTests.S02_loadingAndRefresh` |
-| networks-S03 | No machine running | P1 | `NetworksTests.S03_noMachine` |
+| networks-S03 | No machine or a stopped one: the engine-off state with Create or Start in place | P1 | `NetworksTests.S03_noMachine` |
 | networks-S04 | Empty list | P1 | `NetworksTests.S04_emptyList` |
 | networks-S05 | Load failure and retry | P0 | `NetworksTests.S05_failureAndRetry` |
 | networks-S06 | Select shows details, select again hides | P0 | `NetworksTests.S06_selectShowsDetail` |
@@ -22,9 +22,11 @@ Test names start with the case id. Reducer tests use `TestStore`; the empty-stat
 | networks-S16 | Prune with nothing | P1 | `NetworksTests.S16_pruneNothing` |
 | networks-S17 | Copy id | P2 | `NetworksTests.S17_copyID` |
 | networks-S18 | Filter the list | P1 | `NetworksTests.S18_filter` |
-| networks-S19 | Shared resource empty states | P1 | `NetworksTests.S19_resourceEmptyStates` |
+| networks-S19 | One engine-off voice on every page; shared empty state | P1 | `NetworksTests.S19_resourceEmptyStates` |
 | networks-S20 | Menu items and the Delete key act on the page | P0 | `NetworksTests.networks_S20_menuCommandsAndDeleteKeyReachThePage` |
-| networks-S21 | A machine that starts under the No machine page fills it | P1 | `NetworksTests.networks_S21_noMachineLooksAgainUntilTheMachineRuns` |
+| networks-S21 | A machine that starts under the engine-off page fills it (engine state turns running) | P1 | `NetworksTests.networks_S21_noMachineLooksAgainUntilTheMachineRuns` |
 | networks-S22 | Deleting a network with containers is blocked first; Show Container opens it (m3-rev-3-05) | P0 | `NetworksTests.networks_S22_blockedShowContainerOpensTheContainersPage` |
-| networks-S23 | The machine stops under the open page: No machine at once (m3-rev-3-01) | P0 | `NetworksTests.networks_S23_machineStopsUnderTheOpenPage` |
+| networks-S23 | The machine stops under the open page: no error while Docker refuses, engine-off state once the shell sees the stop (m3-rev-3-01, r4-01) | P0 | `NetworksTests.networks_S23_machineStopsUnderTheOpenPage` |
 | networks-S05 | Back on the page, an error of the same machine stays shown while it reads again | P2 | `NetworksTests.networks_S05_errorStaysShownWhileItReadsAgainOnShow` |
+| networks-S24 | Start in place: Start default starts it; starting keeps the calm layout with the step line | P0 | `NetworksTests.networks_S24_startInPlace` |
+| networks-S25 | A background reload never shows Loading (also over an error); unknown engine shows nothing | P0 | `NetworksTests.networks_S25_backgroundReloadNeverShowsLoading` |

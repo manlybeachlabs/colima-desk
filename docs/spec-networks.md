@@ -9,7 +9,7 @@ Feature: Networks list
     Given the selected machine is running and has four networks
     When the person opens Networks
     Then the title says "Networks" with the subtitle "4 networks"
-    And each row shows the name, the driver, the subnet and how many containers are attached
+    And each row shows the name and one fact under it, the subnet (the driver for a network without one, as `host`); driver and containers are in the detail; the fact has its own id `networks-row-<name>-subtitle`
     And built-in networks carry a "Built-in" badge
 
   Scenario: networks-S02 The page shows that it is loading
@@ -18,9 +18,9 @@ Feature: Networks list
     And Refresh loads the list again
 
   Scenario: networks-S03 No machine to show
-    Given no machine is selected, or the selected machine is stopped
-    Then the page says "No machine running" and offers "Open Machines"
-    And pressing it opens the Machines page
+    Given Colima has no machine, or the picked machine is stopped
+    Then the page shows the engine-off state (networks-S24) with Create Default Machine or Start in place
+    And "Machines…" opens the Machines page
 
   Scenario: networks-S04 A machine with no networks
     Given the machine answers with an empty list
@@ -123,19 +123,35 @@ Feature: Small actions
 Feature: Resource empty states
 
   Scenario: networks-S19 Images, Volumes and Networks share one empty state
-    Given the list of a resource page is empty, or no machine is running
-    Then the page shows one title, one sentence and one button in the same layout on all three pages
-    And the ids are `<page>-empty` and `<page>-empty-action`
-    And no machine selected, or a machine that is not running, shows the same state with "Open Machines" on all three pages (never an error screen)
+    Given the list of a resource page is empty
+    Then the page shows an icon tile, one title, one sentence and one button in the same layout on all three pages (`EmptyListView`)
+    And the ids are `<page>-empty` and `<page>-empty-primary`
+    And the engine-off state says the same title and line on every page but the noun
 
   Scenario: networks-S20 Menu items and the Delete key act on the page
     When the person chooses New Network, Prune Unused Networks or Refresh Networks, or presses Command-Delete on a selected network
     Then the page opens the sheet, the prune dialog, reloads, or asks to delete (a built-in network is refused)
+Feature: Engine off (T12, every Docker page)
+
+  Scenario: networks-S24 The page shows the one engine-off state, never a flash
+    Given the shell's engine state for the picked machine is not running
+    Then the page shows the engine-off state centred under its title row, whatever the list did last (ids `networks-engine-off`, or `networks-engine-starting` while starting or creating)
+    And a stopped machine says "default is stopped" · "Docker runs inside this machine. Start it to see your networks." with [Start default] and "Machines…" (and "work is running." [Show work] when another runs)
+    And no machine says "No Colima machine yet" with [Create Default Machine] (the recommended machine, D-037) and "Customize…" (New Machine with the name default)
+    And Colima not installed says so with `brew install colima` and [Check Again]; a failed start says "default didn't start" with Colima's message and [Try Again]
+    And while starting or creating the same layout shows the step line ("Starting Docker… 0:12") and no buttons
+    And before the shell's first machines read the page shows nothing (no Loading, no "No machine")
+    And a machine known to be off is not asked for its networks
+
+  Scenario: networks-S25 Quiet loads
+    Then Loading ("Loading networks…") shows only for a load from nothing that takes longer than 300 ms
+    And appearing again, Docker events, the engine coming back and a refresh of a shown list keep what is shown while they read again
+    And Docker refusing (unreachable, machine not running) while the machine stops keeps what is shown: the engine-off state speaks once the shell sees the stop; only a refusal that lasts 10 s while the engine still reads as running is an error screen
 ```
 
 ## Accessibility ids
 
-Page `page-networks`; `networks-list`, `networks-row-<name>`, `networks-filter`, `networks-new`, `networks-prune`, `networks-refresh`, `networks-error` (button `networks-error-action`), `networks-loading`, `networks-no-match`, `networks-notice-dismiss`, `networks-empty` and `networks-empty-action`, `networks-detail`, `networks-detail-close`, `networks-copy-id`, `networks-delete`, `networks-container-<name>`, `networks-notice`; `networks-blocked-dialog`; confirmations `networks-delete-confirm` and `networks-prune-confirm` (with `-confirm`, `-cancel`); sheet `networks-create`, `networks-create-name`, `networks-create-driver`, `networks-create-submit`, `networks-create-cancel`.
+Page `page-networks`; `networks-list`, `networks-row-<name>`, `networks-filter`, `networks-new`, `networks-prune`, `networks-refresh`, `networks-error` (button `networks-error-action`), `networks-loading`, `networks-no-match`, `networks-notice-dismiss`, `networks-empty` and `networks-empty-primary`, `networks-row-<name>-subtitle`, `networks-engine-off` (`-title`, `-line`, `-start`, `-create`, `-customize`, `-machines`, `-show-other`, `-check`), `networks-engine-starting`, `networks-detail`, `networks-detail-close`, `networks-copy-id`, `networks-delete`, `networks-container-<name>`, `networks-notice`; `networks-blocked-dialog`; confirmations `networks-delete-confirm` and `networks-prune-confirm` (with `-confirm`, `-cancel`); sheet `networks-create`, `networks-create-name`, `networks-create-driver`, `networks-create-submit`, `networks-create-cancel`.
 
 ## Menu commands
 
