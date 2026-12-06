@@ -214,7 +214,10 @@ struct ShellFeatureTests {
             $0.machinesClient.list = { [running] }
             $0.containersClient.list = { _ in [] }
         }
-        await store.send(.machinesLoaded(.failure(failure))) { $0.load = .failed(failure) }
+        await store.send(.machinesLoaded(.failure(failure))) {
+            $0.load = .failed(failure)
+            $0.$engineState.withLock { $0 = .unavailable(failure) }
+        }
         #expect(store.state.pickerTitle == "Machines unavailable")
         await store.send(.retryTapped) { $0.load = .loading }
         await store.receive(\.machinesLoaded) {
@@ -589,5 +592,22 @@ struct ShellFeatureTests {
         store2.exhaustivity = .off(showSkippedAssertions: false)
         await store2.send(.machinesLoaded(.success([running]))) { $0.openStart = .done }
         #expect(store2.state.engineState == .running(machine: "default"))
+    }
+
+    /// Live finding (scenario error): a failed machines read never leaves the engine unknown, so pages have something to show;
+    /// Colima missing is its own state.
+    @Test func CASE_SHELL_46_failedReadLeavesUnknown() async {
+        let failure = DeskError(.commandFailed, "colima list failed")
+        let store = makeStore(state([], selected: nil, load: .loading)) { $0.containersClient.list = { _ in [] } }
+        #expect(store.state.engineState == .unknown)
+        await store.send(.machinesLoaded(.failure(failure))) {
+            $0.load = .failed(failure)
+            $0.$engineState.withLock { $0 = .unavailable(failure) }
+        }
+        await store.send(.machinesLoaded(.failure(.colimaNotInstalled))) {
+            $0.load = .failed(.colimaNotInstalled)
+            $0.$engineState.withLock { $0 = .noColima }
+        }
+        #expect(EngineState.derive(machines: nil, loadError: failure, selected: "default", operations: [], now: .distantPast) == .unavailable(failure))
     }
 }

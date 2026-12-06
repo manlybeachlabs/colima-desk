@@ -135,6 +135,7 @@ Feature: Moving between pages and keeping up to date
     Given the shared engine state every page reads
     Then it is unknown until the first machines read answers (pages show nothing, never "No machine running")
     And while start on open waits for the settings, a stopped machine stays unknown (never a stopped frame before the start)
+    And a failed read is never unknown: "unavailable" with the error (Colima missing: not installed), so every page shows something
     And it follows the read, the picked machine and the operations: no machine, Colima not installed, stopped (naming another machine
       that runs), starting or creating with the current step and time, start failed with Colima's message, running
 

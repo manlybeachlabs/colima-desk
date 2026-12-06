@@ -35,3 +35,4 @@ Folders: FeatureShellTests
 | CASE-SHELL-43 | shell-S42 | Start on open: the stopped opening machine starts, the engine says starting in the same step, never stopped (T12) | P0 | `CASE_SHELL_43_startOnOpen` |
 | CASE-SHELL-44 | shell-S42 | Start on open with the settings read first | P1 | `CASE_SHELL_44_startOnOpenSettingsFirst` |
 | CASE-SHELL-45 | shell-S42 | Start on open off: nothing starts; a running machine is never started again | P0 | `CASE_SHELL_45_startOnOpenOff` |
+| CASE-SHELL-46 | shell-S40 | A failed machines read leaves the engine state unknown for "unavailable" (Colima missing: not installed), so pages always show something | P0 | `CASE_SHELL_46_failedReadLeavesUnknown` |

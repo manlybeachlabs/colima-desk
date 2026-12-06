@@ -222,6 +222,7 @@ struct MachinePicker: View {
         case .startFailed: return .red
         case .stopped: return machine.status == .error ? .red : .gray
         case .unknown, .noColima, .noMachine: return machine.status.tone
+        case .unavailable: return .red
         }
     }
 
