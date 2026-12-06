@@ -1,5 +1,7 @@
 import ComposableArchitecture
 import ConcurrencyExtras
+import CastleDesign
+import DeskFakes
 import DeskKit
 import Foundation
 import Testing
@@ -200,4 +202,48 @@ private func loadedState(_ machine: Machine, target: String?, engine: EngineStat
     let starting = loadedState(off, target: "colima", engine: .starting(machine: "default", progress: OperationProgress(DeskOperation(kind: .start, machine: "default", state: .running, started: .distantPast), now: .distantPast)))
     #expect(starting.stoppedBanner == .starting("default") && starting.stoppedBanner?.button == nil)
     #expect(loadedState(running, target: "colima", engine: .running(machine: "default")).stoppedBanner == nil)
+}
+
+/// Colima or the docker command gone after first run (D-040): Commands shows first run's list (Install with Homebrew), with no machine picked
+/// too; when they are back the page reads again. Docker gone alone shows it as well.
+@MainActor @Test func CASE_CMD_04_notInstalledShowsToolList() async {
+    let world = World(scenario: .noColima, delay: .zero, tick: .milliseconds(10))
+    let s = store(selected: "default") { world.clients.install(into: &$0) }
+    await s.send(.onAppear)
+    // The machine read and the tools read run side by side (either may land first).
+    await s.skipReceivedActions(strict: false)
+    #expect(s.state.phase == .notInstalled)
+    #expect(s.state.showsTools)
+    #expect(s.state.tools.row(.colima) == .missing)
+    let model = ToolChecklistModel.page(s.state.tools)
+    #expect(model.installTitle == "Install with Homebrew")
+    #expect(model.rows.map(\.id).prefix(2) == ["colima", "docker"])
+    await s.send(.tools(.installTapped))
+    await s.receive(\.tools.installEnded, timeout: .seconds(5))
+    await s.receive(\.tools.delegate, timeout: .seconds(5))
+    #expect(!s.state.tools.readsMissing)
+    await s.skipInFlightEffects(strict: false)
+
+    // No machine picked and the shell knows Colima is gone: the list, not "No Colima machine yet".
+    var noMachine = CommandsFeature.State()
+    noMachine.$engine.withLock { $0 = .noColima }
+    #expect(noMachine.showsTools)
+
+    // The docker command gone alone (Colima there): the list too.
+    var dockerGone = CommandsFeature.State()
+    dockerGone.tools.tools = ToolReport(found: [.colima: ToolReport.Found(path: "/opt/homebrew/bin/colima")], brewPath: "/opt/homebrew/bin/brew")
+    #expect(dockerGone.showsTools)
+    #expect(dockerGone.tools.toolsToInstall == [.docker])
+}
+
+/// Commands draws the one toolbar row (POL-06): the subtitle after the shell's picker is the machine's state alone ("running"), never the
+/// name again; nothing before the machine is read.
+@Test func CASE_CMD_05_toolbarSubtitleAfterPicker() {
+    var state = CommandsFeature.State()
+    #expect(CommandsFeature.subtitle(state) == nil)
+    state.machine = running
+    state.phase = .loaded
+    #expect(CommandsFeature.subtitle(state) == "running")
+    state.machine = work
+    #expect(CommandsFeature.subtitle(state) == "stopped")
 }

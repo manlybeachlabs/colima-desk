@@ -1,5 +1,7 @@
 import AppKit
 import CastleDesign
+import ComposableArchitecture
+import DeskFakes
 import DeskKit
 import Foundation
 import Testing
@@ -101,5 +103,43 @@ struct PolishR2MachinesTests {
         #expect(MachineStatsText.used(700 << 20, of: 4 << 30) == "700 MB of 4 GB")
         let usage = VMUsage(cpuPercent: 1, memoryUsedBytes: 300 << 20, memoryTotalBytes: 4 << 30, diskUsedBytes: 20 << 30, diskTotalBytes: 100 << 30, uptimeSeconds: 1)
         #expect(MachineInfoRows.live(usage).first { $0.id == "use-memory" }?.value == "300 MB of 4 GB")
+    }
+}
+
+/// Colima gone after first run (D-040): the Machines page shows first run's list; Install with Homebrew installs it, and the page reads again
+/// into the empty Machines page (Create Default Machine).
+@MainActor
+struct PolishR2MachinesToolsTests {
+    @Test func CASE_MCH_90_notInstalledShowsToolListAndInstalls() async {
+        let world = World(scenario: .noColima, delay: .zero, tick: .milliseconds(10))
+        let store = TestStore(initialState: MachinesFeature.State()) { MachinesFeature() } withDependencies: {
+            world.clients.install(into: &$0)
+            $0.hostClient.memoryBytes = { 16 << 30 }
+            $0.continuousClock = TestClock()
+            $0.date.now = Date(timeIntervalSince1970: 1_000_000)
+        }
+        store.exhaustivity = .off
+        await store.send(.retry)
+        await store.receive(\.listFailed)
+        #expect(store.state.load == .notInstalled)
+        #expect(store.state.showsTools)
+        await store.send(.tools(.onAppear))
+        await store.receive(\.tools.toolsRead)
+        #expect(store.state.tools.row(.colima) == .missing)
+        #expect(store.state.tools.canInstall)
+        #expect(store.state.tools.toolsToInstall.contains(.colima))
+        // The list's words are first run's.
+        let model = ToolChecklistModel.page(store.state.tools)
+        #expect(model.title == "What Colima Desk needs")
+        #expect(model.installTitle == "Install with Homebrew")
+        #expect(model.rows.first?.id == "colima")
+        await store.send(.tools(.installTapped))
+        await store.receive(\.tools.installEnded, timeout: .seconds(5))
+        await store.receive(\.tools.delegate, timeout: .seconds(5))
+        await store.receive(\.listLoaded, timeout: .seconds(5))
+        #expect(store.state.load == .loaded)
+        #expect(store.state.rows.isEmpty)
+        #expect(!store.state.showsTools)
+        await store.skipInFlightEffects(strict: false)
     }
 }
