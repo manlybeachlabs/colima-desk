@@ -1,0 +1,183 @@
+import CastleDesign
+import ComposableArchitecture
+import ConcurrencyExtras
+import DeskFakes
+import DeskKit
+import Foundation
+import Testing
+@testable import FeatureContainers
+
+// ux mission A4: the list on the reference numbers, projects first-class, the full right-click menu.
+extension ContainersListTests {
+    @MainActor @Suite struct OutlineTests {
+        /// M14, M30, M32: child icon 13 pt right of its project's, rows touch at 48, slots 24 apart ending 20 from the list's edge.
+        @Test
+        func CASE_CTRLIST_47_outlineMetrics() {
+            #expect(OutlineRowMetrics.iconLeading(level: 1) - OutlineRowMetrics.iconLeading(level: 0) == 13)
+            #expect(OutlineRowMetrics.inset + OutlineRowMetrics.iconLeading(level: 0) == 44)
+            #expect(OutlineRowMetrics.inset + OutlineRowMetrics.disclosureCentre == 22)
+            #expect(OutlineRowMetrics.pitch == 48)
+            let cell = ContainersView.listWidth - 2 * OutlineRowMetrics.inset
+            #expect(OutlineRowMetrics.slotCentre(0, cellWidth: cell) - OutlineRowMetrics.slotCentre(1, cellWidth: cell) == 24)
+            let lastEnd = OutlineRowMetrics.inset + OutlineRowMetrics.slotCentre(0, cellWidth: cell) + OutlineRowMetrics.slot / 2
+            #expect(ContainersView.listWidth - lastEnd == 20)
+            #expect(OutlineRowMetrics.titleSize == 15 && OutlineRowMetrics.subtitleSize == 13)
+        }
+
+        /// M29, Q1: a project's state button keeps its slot (Stop All while any runs, else Start All); the trailing count is "running/all".
+        @Test
+        func CASE_CTRLIST_48_projectSlotAndCount() {
+            let shop = ComposeProject.group(ContainersSamples.busy).projects.first { $0.name == "shop" }!
+            #expect(ContainersListModel.groupStateAction(shop).action == .stop)
+            #expect(ContainersListModel.projectCount(shop) == "\(shop.runningCount)/\(shop.containers.count)")
+            var stopped = shop
+            stopped.containers = shop.containers.map { var c = $0; c.state = .exited; return c }
+            #expect(ContainersListModel.groupStateAction(stopped).action == .start)
+            #expect(ContainersListModel.projectCount(stopped) == "0/\(shop.containers.count)")
+        }
+
+        /// M44: members sort by service, then replica number.
+        @Test
+        func CASE_CTRLIST_49_membersSorted() {
+            func member(_ service: String, _ n: Int) -> Container {
+                Container(id: "\(service)\(n)", name: "p-\(service)-\(n)", image: "x", state: .running, status: "", created: Date(timeIntervalSince1970: 0),
+                          ports: [], labels: ["com.docker.compose.container-number": "\(n)"], composeProject: "p", composeService: service)
+            }
+            let sorted = ContainersListModel.sortedMembers([member("web", 10), member("db", 1), member("web", 2), member("api", 1)])
+            #expect(sorted.map(\.name) == ["p-api-1", "p-db-1", "p-web-2", "p-web-10"])
+            let content = ContainersListModel.content([member("web", 2), member("db", 1)], search: "", filter: .all)
+            #expect(content.projects[0].containers.map(\.name) == ["p-db-1", "p-web-2"])
+        }
+
+        /// M46, M15: paused and unhealthy say so in the second line; icon colours are stable per name.
+        @Test
+        func CASE_CTRLIST_50_secondLineAndHue() {
+            var c = ContainersSamples.busy[0]
+            c.state = .paused
+            #expect(ContainersListModel.secondLine(c) == "Paused · \(c.image)")
+            c.state = .running; c.health = .unhealthy
+            #expect(ContainersListModel.secondLine(c) == "Unhealthy · \(c.image)")
+            c.health = .healthy
+            #expect(ContainersListModel.secondLine(c) == c.image)
+            #expect(OutlineHue.of("shop") == OutlineHue.of("shop"))
+            #expect(ContainersListModel.imageHue("postgres:16") == ContainersListModel.imageHue("library/postgres:17"))
+        }
+
+        /// M45: folding a project whose member is selected selects the project.
+        @Test
+        func CASE_CTRLIST_51_foldSelectsParent() async {
+            let store = makeListStore()
+            await load(store)
+            let web = id(store, "shop-web-1")
+            await store.send(.selected(.container(web)))
+            await store.skipReceivedActions(strict: false)
+            await store.send(.groupToggled("shop"))
+            await store.skipReceivedActions(strict: false)
+            #expect(store.state.selection == .group("shop"))
+            #expect(store.state.collapsed == ["shop"])
+        }
+
+        /// M34: folds are kept per machine and come back.
+        @Test
+        func CASE_CTRLIST_52_foldKeptPerMachine() async {
+            let store = makeListStore()
+            await load(store)
+            await store.send(.groupToggled("blog"))
+            store.state.$machine.withLock { $0 = "work" }
+            await store.send(.machineChanged)
+            #expect(store.state.collapsed.isEmpty)
+            await store.skipReceivedActions(strict: false)
+            store.state.$machine.withLock { $0 = "default" }
+            await store.send(.machineChanged)
+            #expect(store.state.collapsed == ["blog"])
+            store.state.$machine.withLock { $0 = "default" }
+        }
+
+        /// M16: a selected project has Info and Logs; its Logs read every member; the project menu's Logs opens that tab.
+        @Test
+        func CASE_CTRLIST_53_projectLogsReadEveryMember() async {
+            let asked = LockIsolated<[String]>([])
+            var client = ContainersClient.quiet
+            client.list = { _ in ContainersSamples.busy }
+            client.logs = { _, id, _ in
+                asked.withValue { $0.append(id) }
+                return AsyncThrowingStream { $0.yield(LogLine(time: Date(timeIntervalSince1970: 1), text: "hello \(id)")); $0.finish() }
+            }
+            let store = makeListStore(containers: client)
+            await load(store)
+            await store.send(.groupLogsTapped("blog"))
+            await store.receive(\.openDetail)
+            #expect(store.state.selection == .group("blog"))
+            #expect(store.state.detail?.tabs == [.info, .logs])
+            #expect(store.state.detail?.tab == .logs)
+            await store.receive(\.detail.logs.sourcedLines, timeout: .seconds(2))
+            let members = store.state.project("blog")!.containers.map(\.id)
+            #expect(Set(asked.value) == Set(members))
+            let lines = store.state.detail?.logs?.lines ?? []
+            #expect(lines.count == members.count)
+            #expect(lines.allSatisfy { $0.source != nil })
+        }
+
+        /// M16: combined lines go in time order with the service prefix; the service filter shows one service.
+        @Test
+        func CASE_CTRLIST_54_combinedLinesMergeByTime() {
+            var state = LogsFeature.State(machine: "default", project: "shop", members: [LogMember(id: "a", name: "web"), LogMember(id: "b", name: "db")])
+            state.append(sourced: [
+                SourcedLogLine(source: "web", line: LogLine(time: Date(timeIntervalSince1970: 3), text: "third")),
+                SourcedLogLine(source: "db", line: LogLine(time: Date(timeIntervalSince1970: 1), text: "first")),
+                SourcedLogLine(source: "web", line: LogLine(time: Date(timeIntervalSince1970: 2), text: "second")),
+            ])
+            #expect(state.lines.map(\.line.text) == ["first", "second", "third"])
+            state.showsTimestamps = false
+            #expect(state.exportText(selectionOnly: false) == "db | first\nweb | second\nweb | third")
+            state.serviceFilter = "web"
+            #expect(state.shownLines.map(\.line.text) == ["second", "third"])
+        }
+
+        /// Q2: a selected container removed outside: the detail says "<name> was removed." in place.
+        @Test
+        func CASE_CTRLIST_55_removedUnderYou() async {
+            let containers = LockIsolated(ContainersSamples.busy)
+            var client = ContainersClient.quiet
+            client.list = { _ in containers.value }
+            let store = makeListStore(containers: client)
+            await load(store)
+            let target = ContainersSamples.busy[0]
+            await store.send(.selected(.container(target.id)))
+            await store.skipReceivedActions(strict: false)
+            containers.withValue { $0.removeAll { $0.id == target.id } }
+            await store.send(.refresh)
+            await store.receive(\.listLoaded)
+            #expect(store.state.removedName == target.name)
+            #expect(store.state.detail == nil)
+            await store.send(.selected(.container(ContainersSamples.busy[1].id)))
+            #expect(store.state.removedName == nil)
+        }
+
+        /// M33: the menu's Copy items and Logs, Terminal, Files; Ports and Mounts entries.
+        @Test
+        func CASE_CTRLIST_56_menuCopyAndTabs() async {
+            let host = HostSpy()
+            var client = ContainersClient.quiet
+            client.list = { _ in ContainersSamples.busy }
+            let target = ContainersSamples.busy.first { !$0.ports.isEmpty }!
+            client.inspect = { _, _ in ContainerDetails(container: target, env: ["A=1"], restartPolicy: "always") }
+            let store = makeListStore(containers: client, host: host)
+            await load(store)
+            await store.send(.copyTapped(target.id, .name))
+            await store.send(.copyTapped(target.id, .image))
+            await store.send(.copyTapped(target.id, .runCommand))
+            await store.receive(\.copyFinished)
+            #expect(host.copied.value.prefix(2) == [target.name, target.image])
+            let run = host.copied.value.last ?? ""
+            #expect(run.hasPrefix("docker run -d --name \(target.name)"))
+            #expect(run.contains("-e A=1") && run.contains("--restart always") && run.hasSuffix(target.image))
+            await store.send(.openTabTapped(target.id, .logs))
+            await store.receive(\.openDetail)
+            #expect(store.state.selection == .container(target.id))
+            #expect(store.state.detail?.tab == .logs)
+            #expect(!ContainersListModel.portMenuItems(target).isEmpty)
+            #expect(ContainersListModel.portMenuItems(target)[0].title.contains(" → "))
+        }
+    }
+}

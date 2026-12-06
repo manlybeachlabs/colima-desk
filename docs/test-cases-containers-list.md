@@ -44,3 +44,13 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-44 | containers-list-S31 | With no machine the page says why (Colima missing or failing), with Try Again | P1 | `NoMachineTests.CASE_CTRLIST_44_noMachineSaysWhy` |
 | CASE-CTRLIST-45 | containers-list-S31 | The no-colima and machines-error surfaces exist | P2 | `NoMachineTests.CASE_CTRLIST_45_noMachineSurfacesExist` |
 | CASE-CTRLIST-46 | containers-list-S32 | A machine that is still stopping shows Stopping…, a stopped one Machine is stopped | P1 | `NoMachineTests.CASE_CTRLIST_46_stoppingMachineSaysStopping` |
+| CASE-CTRLIST-47 | containers-list-S33 | Outline numbers: child icon +13, pitch 48, slots 24 apart ending 20 from the edge, 15/13 pt type | P1 | `OutlineTests.CASE_CTRLIST_47_outlineMetrics` |
+| CASE-CTRLIST-48 | containers-list-S33 | A project's state button keeps its slot; trailing count running/all | P1 | `OutlineTests.CASE_CTRLIST_48_projectSlotAndCount` |
+| CASE-CTRLIST-49 | containers-list-S34 | Members sorted by service then replica | P2 | `OutlineTests.CASE_CTRLIST_49_membersSorted` |
+| CASE-CTRLIST-50 | containers-list-S33 | Paused and Unhealthy in the second line; icon colours stable per name | P2 | `OutlineTests.CASE_CTRLIST_50_secondLineAndHue` |
+| CASE-CTRLIST-51 | containers-list-S34 | Folding a project with a selected member selects the project | P2 | `OutlineTests.CASE_CTRLIST_51_foldSelectsParent` |
+| CASE-CTRLIST-52 | containers-list-S34 | Folds kept per machine | P2 | `OutlineTests.CASE_CTRLIST_52_foldKeptPerMachine` |
+| CASE-CTRLIST-53 | containers-list-S35 | A project's Logs read every member; the project menu's Logs opens the tab | P1 | `OutlineTests.CASE_CTRLIST_53_projectLogsReadEveryMember` |
+| CASE-CTRLIST-54 | containers-list-S35 | Combined lines merge by time with the service prefix; service filter | P1 | `OutlineTests.CASE_CTRLIST_54_combinedLinesMergeByTime` |
+| CASE-CTRLIST-55 | containers-list-S37 | A selected container removed outside: the detail says it was removed | P2 | `OutlineTests.CASE_CTRLIST_55_removedUnderYou` |
+| CASE-CTRLIST-56 | containers-list-S36 | Right-click Copy Name, Copy Image, docker run Command, Logs tab, Ports entries | P1 | `OutlineTests.CASE_CTRLIST_56_menuCopyAndTabs` |

@@ -568,7 +568,10 @@ public struct ContainersFeature: Sendable {
         $stored.withLock { $0 = state.collapsed.sorted().joined(separator: "\n") }
     }
 
-    static func foldKey(_ machine: String) -> String { "containers.collapsed.\(machine)" }
+    static func foldKey(_ machine: String) -> String {
+        // Key-value observation refuses dots in a key: one key per machine, other characters as "_".
+        "containersCollapsed_" + String(machine.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" })
+    }
 
     private func showToast(_ text: String, _ state: inout State) -> Effect<Action> {
         state.toast = text

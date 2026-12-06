@@ -137,7 +137,7 @@ Feature: Detail column and Info tab
 
   Scenario: containers-list-S29 A paused container
     Given a paused container
-    Then its row shows Resume and Stop (no Start, which the engine refuses), and its menu has Resume, Stop and Restart
+    Then its row's state slot shows Resume (no Start, which the engine refuses; Stop is in the menus), and its menu has Stop, Restart, Kill and Resume
     And the Container menu has Pause (a running container) and Resume (a paused one)
 
   Scenario: containers-list-S31 No machine, and why
@@ -151,6 +151,36 @@ Feature: Detail column and Info tab
   Scenario: containers-list-S32 A machine that is still stopping says Stopping
     Given the list fails because the machine is not running, and Colima says the machine is stopping
     Then the page says "Stopping…" with Open Machines, not "Machine is stopped", and says "Machine is stopped" once Colima says stopped
+
+  Scenario: containers-list-S33 Rows on the reference numbers (ux A4)
+    Then every row is 48 pt and rows touch; the disclosure arrow is centred 22 pt from the list's edge, a project's icon starts at 44 pt
+    And a member's icon sits 13 pt right of its project's, a loose container's at the project icon column
+    And a project shows a coloured stack (colour from its name), a container a coloured tile (colour from its image) with the state dot on the tile
+    And names are 15 pt regular, the line under them 13 pt secondary: the image, or "Paused · <image>" / "Unhealthy · <image>"
+    And a project row ends with "<running>/<all>" (for example "3/4")
+    And the action slots are fixed, 24 pt apart, the last ending 20 pt from the list's edge: Delete, then the state button
+      (Stop or Start on a project, Stop, Start or Resume on a container), then Link on a container with a published port; buttons are grey
+
+  Scenario: containers-list-S34 Members in order, folds kept
+    Then a project's members are sorted by service, then replica number
+    And folding a project whose member is selected selects the project
+    And the folded projects are kept per machine across launches; the list draws only the rows on screen (lazy)
+
+  Scenario: containers-list-S35 A project's logs
+    When a project is selected
+    Then the detail has Info and Logs; Logs shows every member's lines in time order, each prefixed "<service> |" in the service's colour
+    And a service menu shows one service's lines; the project's right-click menu has Logs, which opens that tab
+    And a detail with one tab shows no tab bar
+
+  Scenario: containers-list-S36 The container right-click menu
+    Then it lists, in order: Stop or Start, Restart, Kill, Pause or Resume, Delete… | Logs, Terminal, Files, Open in Browser (with a published port)
+      | Ports ▸ ("8080 → 80"), Mounts ▸ | Copy ID, Copy Name, Copy Image, Copy… ▸ (Inspect JSON, docker run Command)
+    And the project menu lists Start All, Stop All, Restart All | Logs | Delete Project…
+
+  Scenario: containers-list-S37 A container removed under you, whose containers
+    When the selected container disappears from the list
+    Then the detail says "<name> was removed." in place, with no toast
+    And the page subtitle names the machine: "default · 14 running"
 ```
 
 ## Accessibility ids
