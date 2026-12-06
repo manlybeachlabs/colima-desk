@@ -102,6 +102,9 @@ public struct MachinesFeature: Sendable {
         case deleteFinished(String, DeskError?)
         case operationsUpdated([DeskOperation])
         case newMachineTapped
+        /// Opens the New Machine sheet with a name (first run's and engine-off's Customize…, route `new?name=<n>`); the first machine is
+        /// made docker's target (D-037).
+        case newMachinePrefilled(name: String)
         case editTapped(String)
         case sheet(PresentationAction<MachineSheetFeature.Action>)
         case showContainers(String)
@@ -268,6 +271,9 @@ public struct MachinesFeature: Sendable {
                 return changed ? reload() : .none
             case .newMachineTapped:
                 state.sheet = MachineSheetFeature.State(mode: .create)
+                return .none
+            case let .newMachinePrefilled(name):
+                state.sheet = MachineSheetFeature.State(mode: .create, config: MachineConfig(name: name, activate: state.machines.isEmpty))
                 return .none
             case let .editTapped(name):
                 state.sheet = MachineSheetFeature.State(mode: .edit(name))

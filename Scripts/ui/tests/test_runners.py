@@ -116,6 +116,20 @@ class LiveKeys(unittest.TestCase):
             axlib.fake_colima("stop default", {"COLIMA_PATH": "/opt/homebrew/bin/colima"})
 
 
+class RenderHelp(unittest.TestCase):
+    def test_help_prints_usage_and_does_not_render(self):
+        binary = axlib.REPO / ".build" / "debug" / "CastleUIRender"
+        if not binary.exists():
+            self.skipTest("CastleUIRender is not built")
+        with tempfile.TemporaryDirectory() as out:
+            done = subprocess.run([str(binary), "--help", "--out", out], capture_output=True, text=True, timeout=60)
+            self.assertEqual(done.returncode, 0)
+            self.assertIn("Usage:", done.stdout)
+            for option in ("--surface", "--scenario", "--appearance", "--size", "--out", "--list"):
+                self.assertIn(option, done.stdout)
+            self.assertEqual(list(pathlib.Path(out).iterdir()), [], "--help renders nothing")
+
+
 class TestBundleId(unittest.TestCase):
     """D-036: a run launches only an .app with the test id of build-app.sh; the real id (--release-id) is refused before any launch."""
 

@@ -39,3 +39,21 @@ The accent is one token, `Brand` in `Theme.swift` (`#1FA88A` light, `#3CC4A4` da
 | `DesignGallery` | `Gallery/DesignGallery.swift` | Every component in every state, for review and snapshots |
 
 Environment keys: `palette`, `isStaticRender` (true in an offscreen render, where AppKit-backed controls draw plain equivalents), `accessibilityForce`, `popoverHosted`.
+
+## Shared pieces of the machines and containers UX
+
+Built once, used by every page; the words live inside the components so every page says the same thing.
+
+- **Engine state** (`DeskKit/Support/EngineState.swift`, `@Shared(.engineState)`): `unknown` until the shell's first machines read (pages show nothing then: no Loading, no "No machine running"), then `noColima`, `noMachine`, `stopped(machine, otherRunning)`, `starting`, `creating`, `startFailed` (with an `OperationProgress`) or `running`. The shell is the only writer (`EngineState.derive` from the machines, the picked machine and the operations).
+- **Docker target** (`DockerTarget`, `@Shared(.dockerTarget)`): where docker commands in Terminal go. Never print a raw context name: `DockerTargetWords` says `colima` → "default", `colima-work` → "work", `desktop-linux` → "Docker Desktop", `orbstack` → "OrbStack", `default` → "another Docker app (not Colima)".
+- **Operation progress** (`DeskOperation.steps`, `OperationProgress`, `MachineStep`): the steps of a create or start (download, machine, Docker, Kubernetes, docker commands), the current one, Colima's latest line and the time so far ("step 2 of 4 · 0:50", "Starting Docker… 0:42").
+- **Quiet reloads** (`ResourcePhase`): only a machine change from nothing shows Loading, and only after 300 ms; an events reload, a recheck or an appear keeps what is shown; Docker unreachable while the machine is not running, or within 10 s of the first such failure, is not an error.
+- **EngineOffView**: icon tile (44 pt), title, one line, one main button and a link, centred in the page. Stopped: "default is stopped" · "Docker runs inside this machine. Start it to see your containers." · [Start default] · Machines…; starting and creating keep the same layout with the step line and no buttons; failed: "default didn't start" · Colima's message · [Try Again]; no machine: "No Colima machine yet" · [Create Default Machine] Customize…; not installed: "Colima is not installed" · `brew install colima` · [Check Again]. AX ids `<page>-engine-off`, `<page>-engine-starting`, `<page>-engine-off-start`, `-create`, `-customize`, `-machines`, `-show-other`, `-check`.
+- **StepProgressView** and **StepProgressLine**: a mark per step (circle, spinner, check, cross), the current step in semibold, each step's time, an optional bar, "Colima: <line>" and the total. AX ids `<prefix>-step-<n>` (value: the status) with a marker `<prefix>-step-<n>-<status>`, `<prefix>-line`, `<prefix>-elapsed`, `<prefix>-fraction`.
+- **Sheets** (`SheetSurface`, docs/contracts/sheets.md): 470 wide (a sheet with a results list may be wider), a 15 pt semibold title, an optional grey message, inset 20, the foot with a ? on the left and the buttons on the right; regular buttons in the foot are 24 pt high. In dark the sheet is raised (#2A2B30) with a hairline edge. Cards inside: `FormCard` with `SheetFormRow` (label left, 38 pt; 36 for a switch).
+- **Empty lists**: `EmptyListView(symbol:title:line:primary:secondary:id:)`, a symbol tile above the title.
+- **Words**: `ProgressWord.loading("containers")` → "Loading containers…", `ProgressWord.busy(.starting, "default")` → "Starting default…" (never "Working…"); `Sentences.cannotUndo(consequence:)` → "Its data is deleted. This can't be undone."
+- **Recommended default machine** (`MachineConfig.recommended`, `DefaultMachine.create`): Colima's defaults (2 CPUs, 100 GB disk, vz, virtiofs, Docker) with 4 GB memory on a Mac with 16 GB or more, else 2 GB; made docker's target, as it is the first machine (D-037).
+- **Settings**: `DeskSettings.startDefaultMachineOnOpen`, on by default (also for settings saved by an older version).
+- **Routes**: Machines `new?name=<n>` opens the New Machine sheet with the name (the first machine activates).
+- Pictures: `design.engine-off.{stopped,starting,none,no-colima,failed}`, `design.step-progress.{running,failed,download}`, `design.sheet-surface`.

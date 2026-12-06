@@ -122,7 +122,7 @@ public struct EngineOffView: View {
                     .accessibilityIdentifier("\(idPrefix)-engine-off-caption")
             }
         }
-        .frame(maxWidth: 420)
+        .frame(maxWidth: 480)
         .padding(.horizontal, CastleSpace.pageMargin).padding(.bottom, CastleSpace.xxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(p.page)

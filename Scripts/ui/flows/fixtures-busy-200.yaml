@@ -1,0 +1,17 @@
+# The busy-200 fixture (M35, T2): 200 containers in 12 projects and 32 loose ones; the list shows, a group folds, the window resizes
+# to the small size and the first row stays whole.
+name: fixtures-busy-200
+scenario: busy-200
+live: false
+live_note: "the real machine does not hold 200 containers"
+steps:
+  - press: sidebar-containers
+  - expect: page-containers
+  - expect: containers-row-shop-web-1
+  - press: containers-group-shop-toggle
+  - expect_absent: containers-row-shop-web-1
+  - press: containers-group-shop-toggle
+  - expect: containers-row-shop-web-1
+  - resize: {w: 1040, h: 680}
+  - expect_window: {id: page-containers, w: 1040, h: 680, tolerance: 1}
+  - expect: containers-row-shop-web-1
