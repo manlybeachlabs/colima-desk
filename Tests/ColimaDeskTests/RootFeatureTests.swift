@@ -64,6 +64,20 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
         #expect(RootFeature.query("edit/work", path: "new", key: "name") == nil)
     }
 
+    /// D-041 (T15): the app menu's About Colima Desk opens the main window, in front, on the About page (not the standard panel); the
+    /// sidebar row shows the page in the main window (it is not its own window, unlike Settings).
+    @Test func CASE_ROOT_47_aboutMenuOpensThePage() async {
+        let store = makeStore(RootFeature.State())
+        await store.send(.shell(.sidebarSelected(.machines)))
+        await store.send(.aboutMenuTapped)
+        #expect(store.state.shell.selection == .about)
+        #expect(store.state.openWindowRequests == 1)
+        #expect(store.state.settingsWindowRequests == 0)
+        await store.send(.shell(.sidebarSelected(.containers)))
+        await store.send(.shell(.sidebarSelected(.about)))
+        #expect(store.state.shell.selection == .about && store.state.settingsWindowRequests == 0)
+    }
+
     /// a-rev-4-01: the menu bar's Settings… while first run shows. D-033: Settings is its own window, the main window keeps its page.
     @Test func CASE_ROOT_02_settingsRequestDuringFirstRun() async {
         let store = makeStore(RootFeature.State(firstRunMode: .show))
@@ -348,7 +362,8 @@ extension RootFeatureTests {
         let opened = LockIsolated<[URL]>([])
         let store = makeStore { $0.hostClient.openURL = { url in opened.withValue { $0.append(url) } } }
         await store.send(.settingsWindowKeyChanged(false))
-        #expect(store.state.menuBar.helpItems.map(\.title) == ["Colima Documentation", "Show Logs", "Copy Diagnostics"])
+        // Every item shows: the project's links go to the shared Brand repo (D-041).
+        #expect(store.state.menuBar.helpItems.map(\.title) == HelpItem.allCases.map(\.title))
         await store.send(.menuBar(.helpTapped(HelpItem.colimaDocs.commandID)))
         await store.receive(\.menuBar.delegate)
         await store.receive(\.shell.helpTapped)

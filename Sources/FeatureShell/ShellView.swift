@@ -156,7 +156,7 @@ struct ShellSidebar: View {
                 }
                 .padding(.horizontal, CastleSpace.s)
             }
-            row(.settings)
+            VStack(alignment: .leading, spacing: 2) { row(.about); row(.settings) }   // About just above Settings, same rows (D-041)
                 .padding(CastleSpace.s)
         }
         .accessibilityElement(children: .contain)
@@ -167,7 +167,7 @@ struct ShellSidebar: View {
         SidebarRow(item.title, symbol: item.symbol, badge: store.state.badge(item), selected: store.selection == item) {
             store.send(.sidebarSelected(item))
         }
-        .help("\(item.title) (⌘\(item.shortcutKey))")
+        .help(item.helpText)
         .accessibilityIdentifier("sidebar-\(item.rawValue)")
     }
 }

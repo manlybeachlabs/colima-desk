@@ -4,6 +4,7 @@ import DeskBackend
 import ComposableArchitecture
 import DeskKit
 import DeskTerminal
+import FeatureAbout
 import FeatureCommands
 import FeatureContainers
 import FeatureFirstRun
@@ -79,6 +80,7 @@ struct RootView: View {
         case .kubernetes: KubernetesView(store: store.scope(state: \.kubernetes, action: \.kubernetes))
         case .monitor: MonitorView(store: store.scope(state: \.monitor, action: \.monitor))
         case .commands: CommandsView(store: store.scope(state: \.commands, action: \.commands))
+        case .about: AboutPageView(store: store.scope(state: \.about, action: \.about))
         case .settings: SettingsView(store: store.scope(state: \.settings, action: \.settings))
         }
     }

@@ -1,0 +1,164 @@
+import ComposableArchitecture
+import DeskKit
+import Foundation
+
+/// The About page (D-041, T15): the app (version, free and open source, What's new, Copy version info), Colima in plain words with the
+/// versions installed and links to Colima and Lima, and Manly Beach Labs (Website, Follow on X, GitHub). Links open in the browser through
+/// `HostClient`; the brand links carry the utm_ tags of `BrandLinks` (campaign about), Colima's and Lima's none. The app sends nothing.
+@Reducer
+public struct AboutFeature: Sendable {
+    /// One program the page lists with its version.
+    public struct InstalledTool: Equatable, Sendable, Identifiable {
+        public enum Name: String, Equatable, Sendable, CaseIterable {
+            case colima, lima, docker, krunkit
+            public var title: String {
+                switch self {
+                case .colima: "Colima"
+                case .lima: "Lima"
+                case .docker: "Docker command"
+                case .krunkit: "Krunkit"
+                }
+            }
+        }
+
+        public var name: Name
+        /// The version; nil: not installed.
+        public var version: String?
+        public var id: Name { name }
+        public init(_ name: Name, version: String?) { self.name = name; self.version = version }
+
+        /// "0.10.3", or "Not installed".
+        public var versionText: String { version ?? AboutWords.notInstalled }
+    }
+
+    /// The links the page opens.
+    public enum Link: String, CaseIterable, Equatable, Sendable {
+        case whatsNew, colimaGitHub, colimaDocs, lima, website, x, github
+
+        public var url: URL {
+            switch self {
+            case .whatsNew: BrandLinks.aboutWhatsNew
+            case .colimaGitHub: ColimaLinks.github
+            case .colimaDocs: ColimaLinks.docs
+            case .lima: ColimaLinks.lima
+            case .website: BrandLinks.aboutWebsite
+            case .x: BrandLinks.aboutX
+            case .github: BrandLinks.aboutGitHub
+            }
+        }
+
+        public var title: String {
+            switch self {
+            case .whatsNew: AboutWords.whatsNew
+            case .colimaGitHub: "Colima on GitHub"
+            case .colimaDocs: "Colima documentation"
+            case .lima: "Lima"
+            case .website: "Website"
+            case .x: "Follow on X"
+            case .github: "GitHub"
+            }
+        }
+
+        /// The accessibility id: `about-colima-github`, `about-brand-website` ...
+        public var accessibilityID: String {
+            switch self {
+            case .whatsNew: "about-whats-new"
+            case .colimaGitHub: "about-colima-github"
+            case .colimaDocs: "about-colima-docs"
+            case .lima: "about-lima"
+            case .website: "about-brand-website"
+            case .x: "about-brand-x"
+            case .github: "about-brand-github"
+            }
+        }
+    }
+
+    @ObservableState
+    public struct State: Equatable, Sendable {
+        public enum Load: Equatable, Sendable { case idle, loading, loaded }
+
+        public var load: Load = .idle
+        /// "0.2.0 (12)"; empty until read.
+        public var appVersion: String = ""
+        public var macOSVersion: String = ""
+        /// The Colima version; nil: not installed (or not read yet).
+        public var colimaVersion: String?
+        /// The programs the app has read, in the order of `InstalledTool.Name` (only those read: a program the app cannot read yet is
+        /// left out rather than shown with a made-up value).
+        public var tools: [InstalledTool] = []
+        public var toast: String?
+
+        public init() {}
+
+        /// "Version 0.2.0 (12) · Free and open source (MIT)".
+        public var versionLine: String { AboutWords.versionLine(appVersion) }
+    }
+
+    public enum Action: Equatable, Sendable {
+        case onAppear
+        case versionsLoaded(app: String, macOS: String, tools: [InstalledTool])
+        case linkTapped(Link)
+        case copyVersionInfoTapped
+        case toastCleared
+    }
+
+    private enum CancelID { case toast }
+
+    @Dependency(\.diagnosticsClient) var diagnostics
+    @Dependency(\.machinesClient) var machinesClient
+    @Dependency(\.engineClient) var engineClient
+    @Dependency(\.hostClient) var host
+    @Dependency(\.continuousClock) var clock
+
+    public init() {}
+
+    public var body: some ReducerOf<Self> {
+        Reduce { state, action in
+            switch action {
+            case .onAppear:
+                guard state.load == .idle else { return .none }
+                state.load = .loading
+                let diagnostics = diagnostics, machinesClient = machinesClient, engineClient = engineClient
+                return .run { send in
+                    let colima = try? await machinesClient.version()
+                    let capability = await engineClient.capability(false)
+                    var tools = [InstalledTool(.colima, version: colima)]
+                    // Krunkit: the engine capability's reading (D-039); not listed while it was not checked (tests, previews).
+                    // TODO(r2-onboard ToolCheck): Lima and the docker command once the tool report is on the base.
+                    if capability.missing != .notChecked { tools.append(InstalledTool(.krunkit, version: capability.krunkitVersion)) }
+                    await send(.versionsLoaded(app: diagnostics.appVersion(), macOS: diagnostics.macOSVersion(), tools: tools))
+                }
+
+            case let .versionsLoaded(app, macOS, tools):
+                state.load = .loaded
+                state.appVersion = app
+                state.macOSVersion = macOS
+                state.tools = tools
+                state.colimaVersion = tools.first { $0.name == .colima }?.version
+                return .none
+
+            case let .linkTapped(link):
+                let host = host, url = link.url
+                return .run { _ in await host.openURL(url) }
+
+            case .copyVersionInfoTapped:
+                let text = Diagnostics.versionLines(app: state.appVersion, macOS: state.macOSVersion, colima: state.colimaVersion)
+                    .joined(separator: "\n") + "\n"
+                let host = host
+                state.toast = AboutWords.copied
+                return .merge(
+                    .run { _ in await host.copy(text) },
+                    .run { [clock] send in
+                        try await clock.sleep(for: .seconds(3))
+                        await send(.toastCleared)
+                    }
+                    .cancellable(id: CancelID.toast, cancelInFlight: true)
+                )
+
+            case .toastCleared:
+                state.toast = nil
+                return .none
+            }
+        }
+    }
+}

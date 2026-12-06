@@ -6,7 +6,7 @@ import Sharing
 
 /// The pages of the main window (the sidebar items). The raw value is the page's slug: the page root's accessibility id is `page-<slug>`.
 public enum Page: String, CaseIterable, Codable, Sendable {
-    case containers, machines, images, volumes, networks, kubernetes, monitor, commands, settings
+    case containers, machines, images, volumes, networks, kubernetes, monitor, commands, about, settings
 }
 
 /// A request to show a page, optionally with an item selected (a container id, a machine name, an image id, `pods/<ns>/<name>` or `services/<ns>/<name>` on the kubernetes page ...).

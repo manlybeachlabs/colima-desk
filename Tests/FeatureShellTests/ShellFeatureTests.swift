@@ -57,6 +57,9 @@ struct ShellFeatureTests {
         #expect(SidebarGroup.linux.items == [.machines])
         #expect(SidebarGroup.general.items == [.monitor, .commands])
         #expect(SidebarItem.settings.group == nil)
+        // About sits at the foot just above Settings (D-041, CASE-SHELL-53).
+        #expect(SidebarItem.about.group == nil && SidebarItem.allCases.suffix(2) == [.about, .settings])
+        #expect(SidebarItem.about.title == "About" && SidebarItem.about.symbol == "info.circle" && SidebarItem.about.page == .about)
         #expect(SidebarItem.allCases.allSatisfy { !$0.symbol.isEmpty && !$0.title.isEmpty })
         #expect(SidebarItem.monitor.title == "Activity Monitor")
         #expect(Set(SidebarItem.allCases.map(\.page)) == Set(Page.allCases))
@@ -79,10 +82,11 @@ struct ShellFeatureTests {
     }
 
     @Test func CASE_SHELL_03_shortcuts() {
-        #expect(SidebarItem.allCases.map(\.shortcutKey) == ["1", "2", "3", "4", "5", "6", "7", "8", "9", ","])
+        #expect(SidebarItem.allCases.map(\.shortcutKey) == ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", ","])
+        #expect(SidebarItem.about.helpText == "About" && SidebarItem.images.helpText == "Images (⌘3)")
         #expect(ShellCommands.commands.count == SidebarItem.allCases.count + 1)
         #expect(ShellCommands.commands.first?.id == "shell-go-containers")
-        #expect(ShellCommands.commands.allSatisfy { $0.menu == .view && $0.key != nil })
+        #expect(ShellCommands.commands.allSatisfy { $0.menu == .view && ($0.key != nil) == ($0.id != ShellCommands.goCommand(.about)) })
         #expect(Set(ShellCommands.commands.map(\.id)).count == ShellCommands.commands.count)
         #expect(ShellCommands.item(forCommand: "shell-go-pods") == .pods)
         #expect(ShellCommands.item(forCommand: "shell-go-nothing") == nil)
@@ -686,14 +690,16 @@ struct ShellFeatureTests {
 
     @Test func CASE_SHELL_49_helpMenuItemsAndLinks() async throws {
         let project = try #require(URL(string: "https://example.com/desk"))
-        // Without the project's home: its three items are hidden, Colima Documentation and the Mac's two stay.
-        #expect(HelpItem.shown(project: nil) == [.colimaDocs, .showLogs, .copyDiagnostics])
+        // Every item shows: the project's home is the shared Brand's repo (D-041); a test build's DeskProjectURL only overrides it.
+        #expect(HelpItem.shown(project: nil) == HelpItem.allCases)
         #expect(HelpItem.shown(project: project) == HelpItem.allCases)
+        let tags = "utm_source=colima-desk&utm_medium=app&utm_campaign=help&utm_content=github"
+        #expect(HelpItem.help.url(project: nil)?.absoluteString == "https://github.com/manlybeachlabs/colima-desk?\(tags)")
+        #expect(HelpItem.reportBug.url(project: nil)?.absoluteString == "https://github.com/manlybeachlabs/colima-desk/issues/new?labels=bug&\(tags)")
         #expect(HelpItem.allCases.map(\.title) == ["Colima Desk Help", "Colima Documentation", "Report a Bug", "Request a Feature", "Show Logs", "Copy Diagnostics"])
         #expect(HelpItem.colimaDocs.url(project: nil)?.absoluteString == "https://github.com/abiosoft/colima")
-        #expect(HelpItem.reportBug.url(project: project)?.absoluteString == "https://example.com/desk/issues/new?labels=bug")
-        #expect(HelpItem.requestFeature.url(project: project)?.absoluteString == "https://example.com/desk/issues/new?labels=enhancement")
-        #expect(HelpItem.help.url(project: nil) == nil)
+        #expect(HelpItem.reportBug.url(project: project)?.absoluteString == "https://example.com/desk/issues/new?labels=bug&\(tags)")
+        #expect(HelpItem.requestFeature.url(project: project)?.absoluteString == "https://example.com/desk/issues/new?labels=enhancement&\(tags)")
         // The build's Info.plist key: empty or not a web address is no project.
         #expect(HelpLinks.project(info: [HelpLinks.infoKey: ""]) == nil)
         #expect(HelpLinks.project(info: [HelpLinks.infoKey: "file:///etc"]) == nil)
@@ -721,7 +727,7 @@ struct ShellFeatureTests {
         await store.receive(\.helpTapped)
         await store.send(.helpTapped(.showLogs))
         await store.finish()
-        #expect(opened.value.map(\.absoluteString) == ["https://example.com/desk/issues/new?labels=bug", "https://github.com/abiosoft/colima"])
+        #expect(opened.value.map(\.absoluteString) == ["https://example.com/desk/issues/new?labels=bug&\(tags)", "https://github.com/abiosoft/colima"])
         #expect(revealed.value == ["/private/run/Library/Logs/Colima Desk"])
     }
 
