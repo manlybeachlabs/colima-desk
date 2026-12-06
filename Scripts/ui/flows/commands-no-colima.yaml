@@ -1,0 +1,17 @@
+# D-040 on a page (r2-polish item 5): Commands with Colima gone shows first run's list with Install with Homebrew, then reads again.
+name: commands-no-colima
+scenario: no-colima
+live_scenario: no-colima
+live_isolated: "it installs Colima with the fake brew"
+live_env: {FAKE_BREW_SPEED: real}
+app_args: ["--first-run", "skip"]
+timeout: 40
+steps:
+  - press: sidebar-commands
+  - expect: page-commands
+  - expect: commands-tools
+  - expect_value: {id: commands-tools-title, value: "What Colima Desk needs"}
+  - expect_value: {id: commands-tool-colima-state, contains: "Not installed"}
+  - press: commands-tools-install
+  - expect_absent: commands-tools
+  - expect: commands-no-machine

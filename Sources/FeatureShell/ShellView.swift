@@ -97,7 +97,7 @@ extension ShellToolbarParts {
     /// where the page starts.
     @MainActor static func of(_ store: StoreOf<ShellFeature>) -> ShellToolbarParts {
         ShellToolbarParts(
-            machine: store.selection.followsMachine
+            machine: store.selection.showsPickerInToolbar
                 ? AnyView(HStack(spacing: CastleSpace.xs) { MachinePicker(store: store, compact: true); DockerTargetLine(store: store, compact: true) })
                 : nil,
             openInNewWindow: AnyView(OpenInNewWindowButton(store: store, glass: true)),
@@ -122,10 +122,14 @@ extension SidebarItem {
     /// and actions); the shell lends it the machine picker and Open in New Window.
     public var ownsToolbar: Bool {
         switch self {
-        case .containers, .images, .volumes, .networks, .machines, .pods, .services: true
-        case .monitor, .commands, .settings: false
+        case .containers, .images, .volumes, .networks, .machines, .pods, .services, .monitor, .commands: true
+        case .settings: false
         }
     }
+
+    /// The machine picker (and the docker chip) starts the page's toolbar subtitle: the Docker and Kubernetes pages, and Activity Monitor and
+    /// Commands, which had it in the shell's row before they drew their own (one toolbar row on every page).
+    public var showsPickerInToolbar: Bool { followsMachine || self == .monitor || self == .commands }
 }
 
 /// The window drawn without AppKit (an offscreen render has no split view and no toolbar): the same sidebar under a band with the toggle, and

@@ -135,4 +135,14 @@ Feature: Commands
     When Stop is pressed
     Then the question "Stop <name>?" shows (machine: "Its containers stop too, and docker commands that use it stop working until you start it again."; container: "The container stops; start it again from Containers."), Cancel / Stop (id `monitor-stop-dialog`)
     And Stop stops it through the machines or containers client, the table is read again and the toast says "Stopped <name>" (or "Couldn't stop <name>: <why>")
+
+  Scenario: monitor-S28 One toolbar row (r2-polish)
+    Then Activity Monitor and Commands draw the one toolbar row of every other page: the title and the subtitle after the machine picker
+      ("default ▾ · 1 machine running · 20 containers", "default ▾ · running") where Containers' title sits (1 pt), the Activity Monitor
+      buttons (Open, Refresh, Pause, Update Frequency, Stop) as glass icon buttons at the trailing end, and no title row under the toolbar
+
+  Scenario: monitor-S29 Commands without Colima or docker (D-040)
+    Given Colima or the docker command is gone after first run (also with no machine picked)
+    Then Commands shows first run's list "What Colima Desk needs" with "Install with Homebrew" (ids `commands-tools`, …); once everything
+      is back the page reads again
 ```

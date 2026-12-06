@@ -22,8 +22,13 @@ Feature: Machines page
     Then the page says "No machines yet" and offers "New Machine"
 
   Scenario: machines-S04 Colima is not installed
-    Given Colima is not installed
-    Then the page shows the install command with a copy button and "Check Again"
+    Given Colima (or the docker command) is gone after first run
+    Then the page shows first run's list "What Colima Desk needs" (D-040): Colima, Docker command, Krunkit on Macs that can use it, each
+      Installed or Not installed, with "Check Again" and "Install with Homebrew" (ids `machines-tools`, `machines-tool-<tool>-state`,
+      `machines-tools-install`; first run keeps its `first-run-…` ids); without Homebrew the two commands to copy
+    When the person presses "Install with Homebrew"
+    Then each missing tool installs in turn (Installing…, Homebrew's last line), and once Colima is back the page reads again: the empty
+      page with "Create Default Machine"
 
   Scenario: machines-S05 The list cannot be read
     Given Colima fails with "The fake world fails every call"
@@ -149,4 +154,20 @@ Feature: Machines page
     Given a create or start whose Colima printed `done`
     Then the row reads Running with its facts once, the header counts it running and the detail is the normal one,
       even while the command closes and Colima's list still reads it starting
+
+  Scenario: machines-S31 A busy row keeps its line (r2-polish)
+    Given a machine is created, started, restarted or changed
+    Then its row shows no Docker, engine or K8s badge, only the status word ("Creating…", "Applying…") and the line under the name with the
+      step and its time ("Starting machine… 1:38"), which fits the 352-wide list column at 1040 and 1280 wide windows
+    And no row line or step label ever ends in two ellipses
+    When it is done the badges come back
+
+  Scenario: machines-S32 No address
+    Given a machine without an address (Krunkit, or Apple Virtualization without a network address; Colima may print an empty one)
+    Then Info's Address reads "–" (the app's empty value, quieter) with no copy button; an address keeps its copy button
+
+  Scenario: machines-S33 Memory in use reads MB under 1 GB
+    Then the Stats tab's Memory value, its chart axis, "Inside the machine" and Info's "Memory in use" say whole MB under 1 GB
+      ("48 MB", "512 MB") and GB with one decimal from 1 GB ("1.5 GB"), never "0 GB"
+    And the chart's "now" ends at the plot's right edge (never cut)
 ```

@@ -10,9 +10,10 @@ public enum MachineStatsText {
     public static let processHeading = "Machine process on your Mac"
     public static let insideHeading = "Inside the machine"
     public static func cpu(_ percent: Double?) -> String { percent.map { "\(PlainSize.number($0, fractionDigits: 1)) %" } ?? "–" }
-    public static func memory(_ bytes: Int64?) -> String { bytes.map { PlainSize.memory($0) } ?? "–" }
-    public static func used(_ used: Int64, of total: Int64) -> String { "\(PlainSize.memory(used)) of \(PlainSize.memory(total))" }
-    public static func memoryAxis(_ bytes: Double) -> String { PlainSize.memory(Int64(max(0, bytes))) }
+    /// Memory in use: "48 MB", "1.5 GB" (never "0 GB" for the machine's process, PlainSize.memoryInUse).
+    public static func memory(_ bytes: Int64?) -> String { bytes.map { PlainSize.memoryInUse($0) } ?? "–" }
+    public static func used(_ used: Int64, of total: Int64) -> String { "\(PlainSize.memoryInUse(used)) of \(PlainSize.memory(total))" }
+    public static func memoryAxis(_ bytes: Double) -> String { PlainSize.memoryInUse(Int64(max(0, bytes))) }
     public static func share(_ used: Int64, of total: Int64) -> Double { total > 0 ? min(1, max(0, Double(used) / Double(total))) : 0 }
 }
 

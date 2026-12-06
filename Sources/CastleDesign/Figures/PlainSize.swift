@@ -24,6 +24,15 @@ public enum PlainSize {
         "\(number(Double(max(0, bytes)) / Double(1 << 30), fractionDigits: 1, locale: locale)) GB"
     }
 
+    /// Memory in use (a process, a machine's memory now, a chart's axis), the way Activity Monitor and ByteCountFormatter's memory style say it:
+    /// whole MB under 1 GB ("0 MB", "48 MB", "512 MB"), GB with one decimal from 1 GB ("1 GB", "1.5 GB"); binary units, like `memory`.
+    /// A small use never reads "0 GB".
+    public static func memoryInUse(_ bytes: Int64, locale: Locale = outputLocale) -> String {
+        let bytes = max(0, bytes)
+        if bytes < 1 << 30 { return "\(number((Double(bytes) / Double(1 << 20)).rounded(), fractionDigits: 0, locale: locale)) MB" }
+        return memory(bytes, locale: locale)
+    }
+
     /// Memory from mebibytes, the unit a setting is kept in ("4 GB", "0.5 GB").
     public static func memory(mebibytes: Int, locale: Locale = outputLocale) -> String { memory(Int64(max(0, mebibytes)) << 20, locale: locale) }
 

@@ -91,6 +91,18 @@ public struct MachinesView: View {
 
     @ViewBuilder
     private var content: some View {
+        if store.state.showsTools {
+            // First run's list (D-040): what is missing, Install with Homebrew; when Colima is back the page reads again.
+            let tools = store.scope(state: \.tools, action: \.tools)
+            ToolChecklistView(.page(tools.state), idPrefix: "machines", actions: .page(tools))
+                .task { tools.send(.onAppear) }
+        } else {
+            loadContent
+        }
+    }
+
+    @ViewBuilder
+    private var loadContent: some View {
         switch store.load {
         case .loading:
             VStack(spacing: CastleSpace.m) {
@@ -100,7 +112,7 @@ public struct MachinesView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityIdentifier("machines-loading")
         case .notInstalled:
-            NotInstalledScreen(id: "machines-not-installed") { store.send(.retry) }
+            EmptyView()     // the tool list above
         case let .failed(error):
             ErrorScreen(title: "Machines cannot be read", sentence: Sentences.ended(error.message + (error.recovery.map { ". \($0)" } ?? "")),
                         details: error.message, id: "machines-error") { store.send(.retry) }

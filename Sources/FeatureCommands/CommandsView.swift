@@ -13,24 +13,32 @@ public struct CommandsView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PageTitleRow("Commands", subtitle: subtitle)
-            content
-        }
+        // One toolbar row, as every other page: the title and "default ▾ · running" (the shell's picker) in the toolbar, no title row.
+        content
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.page)
+        .pageToolbar("Commands", subtitle: subtitle, resource: "commands", subtitleID: "commands-subtitle", newItemWindow: false)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-commands")
         .task { store.send(.onAppear) }
         .onChange(of: store.selected) { _, name in store.send(.selectedMachineChanged(name)) }
     }
 
-    private var subtitle: String? {
-        guard let machine = store.machine, store.phase == .loaded else { return nil }
-        return machine.status == .running ? "\(machine.name) · running" : "\(machine.name) · \(machine.status.rawValue)"
-    }
+    /// After the shell's picker (which names the machine): "running", "stopped".
+    private var subtitle: String? { CommandsFeature.subtitle(store.state) }
 
     @ViewBuilder private var content: some View {
+        if store.state.showsTools {
+            // First run's list (D-040): what is missing, Install with Homebrew; when everything is back the page reads again.
+            let tools = store.scope(state: \.tools, action: \.tools)
+            ToolChecklistView(.page(tools.state), idPrefix: "commands", actions: .page(tools))
+                .task { tools.send(.onAppear) }
+        } else {
+            phaseContent
+        }
+    }
+
+    @ViewBuilder private var phaseContent: some View {
         switch store.phase {
         case .noMachine:
             // One calm state (M03): nothing before the shell's first read, else the engine-off words with Create Default Machine.
@@ -55,7 +63,7 @@ public struct CommandsView: View {
                 store.send(.retryTapped)
             }
         case .notInstalled:
-            NotInstalledScreen(id: "commands-not-installed") { store.send(.retryTapped) }
+            EmptyView()     // the tool list above
         case .loaded:
             CastleScroll {
                 VStack(alignment: .leading, spacing: CastleSpace.xl) {

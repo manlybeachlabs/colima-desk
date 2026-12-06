@@ -318,7 +318,7 @@ public struct ImagesView: View {
                         HStack(alignment: .firstTextBaseline, spacing: CastleSpace.m) {
                             Text(index == 0 ? "Used by" : "").font(.castle(.caption)).foregroundStyle(p.text2).frame(width: 90, alignment: .leading)
                             Button { store.send(.showUserTapped(user.id)) } label: {
-                                Text(user.name).font(.castle(.body)).foregroundStyle(p.accentInk).lineLimit(1).truncationMode(.middle)
+                                Text(user.name).font(.castle(.body)).foregroundStyle(p.link).lineLimit(1).truncationMode(.middle)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Show container \(user.name)").accessibilityIdentifier("images-container-\(user.name)")

@@ -2,39 +2,8 @@ import ComposableArchitecture
 import DeskKit
 import Foundation
 
-/// First run's "What Colima Desk needs" step (D-040, T14): Colima, the docker command and Krunkit (eligible Macs) in one list; Install with
-/// Homebrew installs exactly the missing ones, one formula per brew call, only when pressed.
-public struct ToolInstall: Equatable, Sendable {
-    public enum Status: String, Equatable, Sendable { case waiting, installing, installed, failed }
-
-    /// The tools this press installs, in order.
-    public var queue: [DeskTool]
-    public var status: [DeskTool: Status] = [:]
-    /// Homebrew's last line per tool (under its row).
-    public var lastLine: [DeskTool: String] = [:]
-    /// What failed, in plain words, per tool.
-    public var errors: [DeskTool: String] = [:]
-    /// Every Homebrew line of this run (Show Output).
-    public var log: [String] = []
-    public var running = true
-
-    public init(queue: [DeskTool]) {
-        self.queue = queue
-        for tool in queue { status[tool] = .waiting }
-    }
-}
-
-/// How a tool's row reads.
-public enum ToolRowState: Equatable, Sendable {
-    /// nil: installed by this run, not read again yet.
-    case installed(ToolReport.Found?)
-    case missing
-    /// Krunkit skipped for Apple Virtualization.
-    case skipped
-    case waiting
-    case installing(String?)
-    case failed(String)
-}
+// First run's "What Colima Desk needs" step (D-040, T14): `ToolInstall` and `ToolRowState` live in DeskKit (ToolsChecklist.swift), shared
+// with the not-installed pages.
 
 extension FirstRunFeature.State {
     /// The tools as this run knows them: the read report, with Colima as the app finds it (Settings' path included). Not read yet (tests,
@@ -67,16 +36,6 @@ extension FirstRunFeature.State {
     public var toolsFailed: Bool { !(toolInstall?.errors.isEmpty ?? true) }
 
     public func toolRow(_ tool: DeskTool) -> ToolRowState {
-        if let install = toolInstall, let status = install.status[tool] {
-            switch status {
-            case .waiting: if install.running { return .waiting }
-            case .installing: return .installing(install.lastLine[tool])
-            case .failed: if !toolReport.isInstalled(tool) { return .failed(install.errors[tool] ?? "Homebrew failed") }
-            case .installed: return .installed(toolReport.found[tool])
-            }
-        }
-        if let found = toolReport.found[tool] { return .installed(found) }
-        if tool == .krunkit, krunkitSkipped { return .skipped }
-        return .missing
+        ToolRowState.of(tool, report: toolReport, install: toolInstall, krunkitSkipped: krunkitSkipped)
     }
 }

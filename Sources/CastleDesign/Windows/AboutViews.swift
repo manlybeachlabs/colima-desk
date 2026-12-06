@@ -46,7 +46,7 @@ public struct AboutView: View {
     public init(_ model: AboutModel, actions: AboutActions = AboutActions()) { self.model = model; self.actions = actions }
     public var body: some View {
         VStack(spacing: 0) {
-            Image(systemName: model.symbol).font(.system(size: 44)).foregroundStyle(p.accentInk)
+            Image(systemName: model.symbol).font(.system(size: 44)).foregroundStyle(p.link)
                 .frame(width: 96, height: 96).background(RoundedRectangle(cornerRadius: CastleRadius.tile(96), style: .continuous).fill(p.accentSoft)).accessibilityHidden(true)
             Text(model.name).font(.castle(.largeTitle, .semibold)).foregroundStyle(p.text).padding(.top, CastleSpace.s).accessibilityAddTraits(.isHeader)
             Text(model.tagline).font(.castle(.body)).foregroundStyle(p.text).lineLimit(1).padding(.top, CastleSpace.xs)

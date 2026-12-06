@@ -1,0 +1,24 @@
+# r2-polish item 6: Activity Monitor and Commands draw the same one toolbar row as the other pages: their title sits where Containers'
+# title sits (1 pt), and no title row of their own under the toolbar; at 1280x800 and 1040x680.
+name: pages-one-toolbar-row
+scenario: busy-20
+steps:
+  - press: sidebar-containers
+  - expect: containers-title
+  - save_frame: {id: containers-title, as: title}
+  - press: sidebar-monitor
+  - expect: monitor-title
+  - expect_frame: {id: monitor-title, saved: title, keys: [x, y, h]}
+  - expect_value: {id: monitor-subtitle, contains: "running"}
+  - expect: monitor-pause
+  - press: sidebar-commands
+  - expect: commands-title
+  - expect_frame: {id: commands-title, saved: title, keys: [x, y, h]}
+  - expect_value: {id: commands-subtitle, value: "running"}
+  - resize: {w: 1040, h: 680}
+  - press: sidebar-containers
+  - save_frame: {id: containers-title, as: small}
+  - press: sidebar-monitor
+  - expect_frame: {id: monitor-title, saved: small, keys: [x, y, h]}
+  - press: sidebar-commands
+  - expect_frame: {id: commands-title, saved: small, keys: [x, y, h]}

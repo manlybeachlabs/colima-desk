@@ -165,6 +165,11 @@ Feature: Engine off (T12, every Docker page)
     Then the detail has Info, Terminal and Files tabs
     And Terminal opens a shell in a temporary container of the image; Files browses a created, never started one
     And the temporary container is removed when the tab, the row or the page changes
+
+  Scenario: images-S32 Used by links read in light and dark (r2-polish)
+    Given an image used by containers is selected
+    Then Info's "Used by" names each container as a link in the link colour (the accent with 4.5:1 on the page), never the white ink of a
+      filled button; pressing one shows the container
 ```
 
 ## Keyboard

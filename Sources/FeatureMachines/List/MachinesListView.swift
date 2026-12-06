@@ -73,7 +73,7 @@ struct MachinesListView: View {
     private func trailing(_ facts: MachineRowFacts) -> some View {
         HStack(spacing: CastleSpace.xs) {
             // Short words: the list column is 352 wide (the contract), and the name must keep its room. The selected row is grey, so the badges and the status keep their own colours.
-            if facts.dockerContext {
+            if facts.showsBadges, facts.dockerContext {
                 Label("Docker", systemImage: "apple.terminal").labelStyle(.titleAndIcon).lineLimit(1).fixedSize()
                     .font(.castle(.caption, .semibold)).foregroundStyle(p.accent)
                     .padding(.horizontal, 6).padding(.vertical, 2).background(p.accentSoft, in: Capsule())
@@ -82,9 +82,11 @@ struct MachinesListView: View {
                     .accessibilityIdentifier("machines-context-\(facts.name)")
             }
             // The engine, like the Docker badge (D-039): "Krunkit", "VZ", "QEMU".
-            Badge(facts.engine, tone: .gray).help(EngineWords.name(MachineRowFacts.vmType(facts.engine)))
-                .accessibilityLabel("\(facts.engine) engine").accessibilityIdentifier("machines-engine-\(facts.name)")
-            if facts.kubernetes { Badge("K8s", tone: .gray).accessibilityLabel("Kubernetes").accessibilityIdentifier("machines-k8s-\(facts.name)") }
+            if facts.showsBadges {
+                Badge(facts.engine, tone: .gray).help(EngineWords.name(MachineRowFacts.vmType(facts.engine)))
+                    .accessibilityLabel("\(facts.engine) engine").accessibilityIdentifier("machines-engine-\(facts.name)")
+            }
+            if facts.showsBadges, facts.kubernetes { Badge("K8s", tone: .gray).accessibilityLabel("Kubernetes").accessibilityIdentifier("machines-k8s-\(facts.name)") }
             StatusView(facts.shape, word: facts.word, size: .row)
         }
     }

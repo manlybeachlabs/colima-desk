@@ -105,6 +105,11 @@ public struct MachinesFeature: Sendable {
         public var retryCreating: String?
         /// The engine of Create Default Machine (D-039): read when the empty page shows, the one-click choice, Install Krunkit.
         public var engine = DefaultEngineFeature.State()
+        /// Colima gone after first run: "What Colima Desk needs" with Install with Homebrew, as first run (D-040).
+        public var tools = ToolsChecklistFeature.State()
+
+        /// The page shows the tool list: Colima is not installed, or a read of the tools found Colima or docker gone (D-040).
+        public var showsTools: Bool { load == .notInstalled || tools.readsMissing }
 
         public init(load: Load = .loading, machines: [Machine] = [], operations: [String: DeskOperation] = [:], dockerContextMachine: String? = nil,
                     selected: String? = nil, detail: MachineDetailFeature.State? = nil) {
@@ -239,6 +244,8 @@ public struct MachinesFeature: Sendable {
         case detail(MachineDetailFeature.Action)
         /// The empty page's engine line (D-039).
         case engine(DefaultEngineFeature.Action)
+        /// The not-installed page's tool list.
+        case tools(ToolsChecklistFeature.Action)
     }
 
     enum CancelID: Hashable { case operations, watch, create(String), tick }
@@ -261,11 +268,13 @@ public struct MachinesFeature: Sendable {
 
     public var body: some ReducerOf<Self> {
         Scope(state: \.engine, action: \.engine) { DefaultEngineFeature() }
+        Scope(state: \.tools, action: \.tools) { ToolsChecklistFeature() }
         Reduce { state, action in
             switch action {
             case .onAppear:
                 state.hostMemoryBytes = host.memoryBytes()
-                return .merge(reload(), .run { [operations] send in
+                // The tools too: docker gone after first run shows the same list as Colima gone.
+                return .merge(reload(), .send(.tools(.onAppear)), .run { [operations] send in
                     for await list in operations.updates() { await send(.operationsUpdated(list)) }
                 }.cancellable(id: CancelID.operations, cancelInFlight: true))
             case .startWatching:
@@ -607,7 +616,11 @@ public struct MachinesFeature: Sendable {
             case .dismissToast:
                 state.toast = nil
                 return .none
-            case .detail, .engine:
+            case .tools(.delegate(.ready)):
+                // Colima is back (installed from the list or in Terminal): read the machines again (the empty page with Create Default Machine).
+                state.load = .loading
+                return reload()
+            case .detail, .engine, .tools:
                 return .none
             }
         }

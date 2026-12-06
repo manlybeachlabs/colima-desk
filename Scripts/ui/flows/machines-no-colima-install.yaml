@@ -1,0 +1,23 @@
+# D-040 on a page (r2-polish item 5): Colima gone after first run (no-colima, first run skipped). The Machines page shows first run's
+# "What Colima Desk needs" list, not a bare "Colima is not installed"; Install with Homebrew installs it and the page reads again into the
+# empty Machines page with Create Default Machine.
+name: machines-no-colima-install
+scenario: no-colima
+live_scenario: no-colima
+live_isolated: "it installs Colima with the fake brew"
+live_env: {FAKE_BREW_SPEED: real}
+app_args: ["--first-run", "skip"]
+timeout: 40
+steps:
+  - press: sidebar-machines
+  - expect: page-machines
+  - expect: machines-tools
+  - expect_value: {id: machines-tools-title, value: "What Colima Desk needs"}
+  - expect_value: {id: machines-tools-lead, contains: "Unlike Docker Desktop and OrbStack"}
+  - expect_value: {id: machines-tool-colima-state, contains: "Not installed"}
+  - expect: machines-tools-check
+  - press: machines-tools-install
+  - expect_value: {id: machines-tool-colima-state, contains: "Installing"}
+  - expect: machines-empty
+  - expect: machines-empty-create
+  - expect_absent: machines-tools

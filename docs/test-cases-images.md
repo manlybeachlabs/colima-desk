@@ -44,3 +44,4 @@ Case ids are `CASE-IMAGES-nn`; each belongs to the scenario `images-Snn` of `doc
 | CASE-IMAGES-36 | images-S30 | A bad archive says so in plain words, with Choose Another File… | P1 | `ImagesTests.CASE_IMAGES_36_import_failure_in_plain_words` |
 | CASE-IMAGES-37 | images-S31 | The Terminal tab opens a shell in a temporary container of the image, removed when the tab, row or page closes | P1 | `ImagesTests.CASE_IMAGES_37_terminal_tab_uses_a_temporary_container`, smoke `images` |
 | CASE-IMAGES-38 | images-S31 | The Files tab browses a created (never started) container of the image, removed when the tab closes | P1 | `ImagesTests.CASE_IMAGES_38_files_tab_on_a_created_container`, smoke `images` |
+| CASE-IMAGES-39 | images-S32 | "Used by" links use the link colour; `accentInk` only on a filled button (source scan) | P1 | `PolishR2Tests.accentInkOnlyOnFilledButtons`, `PolishR2Tests.linkIsNotTheInk`, surface `images.info-used-by` |
