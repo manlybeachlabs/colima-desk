@@ -380,10 +380,11 @@ public struct ShellFeature: Sendable {
             case let .operationsChanged(operations):
                 state.operations = operations
                 updateEngineState(&state)
+                let log = logFinished(operations, state)
                 let states = Dictionary(operations.map { ($0.id, $0.state) }, uniquingKeysWith: { _, last in last })
-                guard states != state.operationStates else { return .none }
+                guard states != state.operationStates else { return log }
                 state.operationStates = states
-                return loadMachines(state)
+                return .merge(log, loadMachines(state))
 
             case .openInNewWindowTapped:
                 return .none
@@ -403,6 +404,17 @@ public struct ShellFeature: Sendable {
                 return .none
             }
         }
+    }
+
+    /// Writes each operation that finished since the last update to the log file once (Help > Show Logs).
+    /// (Read before `operationStates` takes the new update: an operation seen finished before is not written again.)
+    private func logFinished(_ operations: [DeskOperation], _ state: State) -> Effect<Action> {
+        let finished = operations.filter { $0.state.isFinished && state.operationStates[$0.id]?.isFinished != true }
+        guard !finished.isEmpty else { return .none }
+        let now = date.now
+        let text = finished.map { OperationLogText.entry($0, finished: now) }.joined()
+        let diagnostics = diagnostics
+        return .run { _ in diagnostics.appendLog(text) }
     }
 
     /// The Help menu: links open in the browser, Show Logs reveals the app's log folder, Copy Diagnostics reads the versions of Colima and

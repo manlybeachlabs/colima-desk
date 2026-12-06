@@ -41,3 +41,4 @@ Folders: FeatureShellTests
 | CASE-SHELL-49 | shell-S46 | Help menu: items with and without the project's home (hidden, not off), links open through the host client, Show Logs reveals the log folder, menu command ids | P1 | `CASE_SHELL_49_helpMenuItemsAndLinks`, flow `help-menu` |
 | CASE-SHELL-50 | shell-S46 | Copy Diagnostics: versions of the app, macOS, Colima and each running machine's Docker, no path or user name, a toast | P1 | `CASE_SHELL_50_copyDiagnosticsHasVersionsAndNoPaths`, flow `help-menu` |
 | CASE-SHELL-51 | shell-S47 | The picker and first run say each machine has its own containers, images, volumes and networks | P2 | `CASE_SHELL_51_eachMachineIsItsOwnEngine`, surface `shell.picker-open`, flow `help-menu` |
+| CASE-SHELL-52 | shell-S46 | Each finished Colima operation is written once to operations.log in the app's log folder (live backend only), so Show Logs has something to show | P2 | `CASE_SHELL_52_finishedOperationsGoToTheLogOnce` |

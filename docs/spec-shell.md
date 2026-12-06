@@ -192,7 +192,8 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
     Then the Help menu lists Colima Desk Help, Colima Documentation, Report a Bug, Request a Feature (Colima Desk Help on ⌘?), a line, Show Logs, Copy Diagnostics
     And without it Colima Desk Help, Report a Bug and Request a Feature are hidden (not off); Colima Documentation and the rest stay
     And the links open in the browser: the project's home, github.com/abiosoft/colima, a new issue labelled bug or enhancement
-    And Show Logs shows the app's log folder (~/Library/Logs/Colima Desk of the run's home, made when missing) in Finder
+    And Show Logs shows the app's log folder (~/Library/Logs/Colima Desk of the run's home, made when missing) in Finder; on the live backend
+    every finished Colima operation is written there once (operations.log: time, kind, machine, result, Colima's lines)
     And Copy Diagnostics copies the versions of the app, macOS, Colima and each running machine's Docker, the machines' shape and where
     docker commands go, with no file path and no user name, and the toast says "Copied diagnostics: versions only, no file paths or names."
 

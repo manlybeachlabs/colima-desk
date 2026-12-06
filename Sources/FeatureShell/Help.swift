@@ -82,6 +82,8 @@ public struct DiagnosticsClient: Sendable {
     public var projectURL: @Sendable () -> URL? = { nil }
     /// The app's log folder, made when missing: `~/Library/Logs/Colima Desk` of the run's home (a private run's own home).
     public var logFolder: @Sendable () -> String = { "" }
+    /// Appends text to `operations.log` in the log folder (each finished Colima operation with Colima's lines).
+    public var appendLog: @Sendable (_ text: String) -> Void = { _ in }
 }
 
 extension DiagnosticsClient: DependencyKey {
@@ -102,16 +104,39 @@ extension DiagnosticsClient: DependencyKey {
             let folder = URL(fileURLWithPath: home).appending(path: "Library/Logs/Colima Desk")
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             return folder.path
+        },
+        appendLog: { text in
+            let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
+            let folder = URL(fileURLWithPath: home).appending(path: "Library/Logs/Colima Desk")
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appending(path: "operations.log")
+            if !FileManager.default.fileExists(atPath: file.path) { FileManager.default.createFile(atPath: file.path, contents: nil) }
+            guard let handle = try? FileHandle(forWritingTo: file) else { return }
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data(text.utf8))
         }
     )
     public static let testValue = previewValue
-    public static let previewValue = DiagnosticsClient(appVersion: { "0.2.0 (1)" }, macOSVersion: { "26.1.0" }, projectURL: { nil }, logFolder: { "/tmp" })
+    public static let previewValue = DiagnosticsClient(appVersion: { "0.2.0 (1)" }, macOSVersion: { "26.1.0" }, projectURL: { nil }, logFolder: { "/tmp" }, appendLog: { _ in })
 }
 
 extension DependencyValues {
     public var diagnosticsClient: DiagnosticsClient {
         get { self[DiagnosticsClient.self] }
         set { self[DiagnosticsClient.self] = newValue }
+    }
+}
+
+/// One finished operation as the log file keeps it: a header line, then Colima's lines indented.
+public enum OperationLogText {
+    public static func entry(_ op: DeskOperation, finished: Date) -> String {
+        let stamp = ISO8601DateFormatter.string(from: finished, timeZone: .current, formatOptions: [.withInternetDateTime])
+        var text = "\(stamp) \(op.kind.rawValue) \(op.machine): \(op.state.rawValue)"
+        if let error = op.error { text += " (\(error.message))" }
+        text += "\n"
+        for line in op.progress { text += "  \(line)\n" }
+        return text
     }
 }
 

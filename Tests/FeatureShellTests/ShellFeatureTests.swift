@@ -753,4 +753,27 @@ struct ShellFeatureTests {
     @Test func CASE_SHELL_51_eachMachineIsItsOwnEngine() {
         #expect(ShellWords.ownThings == "Each machine has its own containers, images, volumes and networks. Docker Desktop and OrbStack have one set for everything.")
     }
+
+    @Test func CASE_SHELL_52_finishedOperationsGoToTheLogOnce() async {
+        let written = LockIsolated<[String]>([])
+        let store = makeStore(state()) {
+            $0.diagnosticsClient.appendLog = { text in written.withValue { $0.append(text) } }
+            $0.machinesClient.list = { [running, stopped] }
+            $0.containersClient.list = { _ in [] }
+            $0.kubeClient.pods = { _, _ in [] }
+        }
+        store.exhaustivity = .off
+        var op = DeskOperation(kind: .start, machine: "work", state: .running, started: Date(timeIntervalSince1970: 999_000))
+        op.progress = ["starting colima", "provisioning docker"]
+        await store.send(.operationsChanged([op]))
+        #expect(written.value.isEmpty)
+        op.state = .failed
+        op.error = DeskError(.commandFailed, "error starting vm")
+        await store.send(.operationsChanged([op]))
+        await store.send(.operationsChanged([op]))
+        await store.finish()
+        #expect(written.value.count == 1)
+        let entry = written.value.first ?? ""
+        #expect(entry.contains(" start work: failed (error starting vm)\n  starting colima\n  provisioning docker\n"))
+    }
 }

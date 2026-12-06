@@ -159,6 +159,8 @@ struct ColimaDeskApp: App {
     } withDependencies: {
         ColimaDeskApp.clients.install(into: &$0)
         $0.liveViewer = ColimaDeskApp.made.liveViewer
+        // The in-memory fake world writes no operations log into the person's Logs folder.
+        if ColimaDeskApp.options.backend == .fake { $0.diagnosticsClient.appendLog = { _ in } }
     }
 
     var body: some Scene {
