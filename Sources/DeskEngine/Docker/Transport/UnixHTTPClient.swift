@@ -42,6 +42,36 @@ public struct UnixHTTPClient: Sendable {
         }
     }
 
+    /// Sends a request whose body is a file, read and sent in pieces of 1 MB (an image or an archive can be gigabytes), calling `progress`
+    /// with the bytes sent so far; then buffers the answer, which may take `timeout` (Docker unpacks the file before it answers).
+    public func upload(_ request: HTTPRequest, file: URL, timeout: Duration = .seconds(600), maxBodyBytes: Int = 32 * 1024 * 1024,
+                       progress: @escaping @Sendable (_ sent: Int64, _ total: Int64) -> Void) async throws -> HTTPResponse {
+        let total = Int64((try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value ?? 0)
+        guard let handle = FileHandle(forReadingAtPath: file.path) else {
+            throw DeskError(.invalidInput, "Cannot read \(file.lastPathComponent)", recovery: "Choose another file")
+        }
+        defer { try? handle.close() }
+        var head = request
+        head.body = nil
+        head.headers.add("Content-Length", String(total))
+        let connection = try await transport.connect()
+        defer { connection.close() }
+        try await connection.send(head.encoded())
+        var sent: Int64 = 0
+        progress(0, total)
+        while sent < total {
+            try Task.checkCancellation()
+            guard let data = try handle.read(upToCount: 1 << 20), !data.isEmpty else { break }
+            try await connection.send([UInt8](data))
+            sent += Int64(data.count)
+            progress(sent, total)
+        }
+        let answer = HTTPRequest(method: request.method, target: request.target)
+        return try await Self.withDeadline(timeout, connection: connection) {
+            try await Self.receive(answer, on: connection, maxBodyBytes: maxBodyBytes)
+        }
+    }
+
     /// Runs `body`; when it takes longer than `limit` the connection is closed (which ends any pending read) and `.timeout` is thrown.
     static func withDeadline<T: Sendable>(_ limit: Duration, connection: any ByteStreamConnection,
                                           _ body: @escaping @Sendable () async throws -> T) async throws -> T {
@@ -70,7 +100,11 @@ public struct UnixHTTPClient: Sendable {
 
     private static func exchange(_ request: HTTPRequest, on connection: any ByteStreamConnection, maxBodyBytes: Int) async throws -> HTTPResponse {
         try await connection.send(request.encoded())
+        return try await receive(request, on: connection, maxBodyBytes: maxBodyBytes)
+    }
 
+    /// Reads the answer to `request` (already sent) and buffers its body.
+    private static func receive(_ request: HTTPRequest, on connection: any ByteStreamConnection, maxBodyBytes: Int) async throws -> HTTPResponse {
         var parser = HTTPResponseParser(requestMethod: request.method)
         var head: HTTPResponseHead?
         var body: [UInt8] = []

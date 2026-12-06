@@ -74,6 +74,8 @@ public struct ImagesFeature: Sendable {
         public var searchFocused = false
         public var pruneNote: PruneNote?
         @Presents public var pull: PullFeature.State?
+        /// The Import Image sheet (parity I1).
+        @Presents public var importing: ImportFeature.State?
 
         public init() {}
 
@@ -166,6 +168,10 @@ public struct ImagesFeature: Sendable {
         case toastCleared
         case pullTapped
         case pull(PresentationAction<PullFeature.Action>)
+        /// Import in the toolbar (parity I1): asks for a `docker save` archive, then loads it in the Import Image sheet.
+        case importTapped
+        case importFileChosen(URL?)
+        case importing(PresentationAction<ImportFeature.Action>)
         case usersLoaded(String, [State.User])
         case openMachinesTapped
         case showUserTapped(String)
@@ -185,6 +191,7 @@ public struct ImagesFeature: Sendable {
     @Dependency(\.imagesClient) var images
     @Dependency(\.containersClient) var containers
     @Dependency(\.navigator) var navigator
+    @Dependency(\.importFileClient) var importFile
     @Dependency(\.date.now) var now
     @Dependency(\.continuousClock) var clock
 
@@ -349,6 +356,7 @@ public struct ImagesFeature: Sendable {
             case let .menuCommand(id):
                 switch id {
                 case ImagesCommands.pull: return .send(.pullTapped)
+                case ImagesCommands.importImage: return .send(.importTapped)
                 case ImagesCommands.prune: return .send(.pruneTapped)
                 case ImagesCommands.delete: return .send(.deleteSelectedTapped)
                 case ImagesCommands.refresh: return .send(.refreshTapped)
@@ -470,9 +478,37 @@ public struct ImagesFeature: Sendable {
 
             case .pull:
                 return .none
+
+            case .importTapped:
+                guard state.machine != nil, state.phase == .loaded, state.importing == nil else { return .none }
+                return .run { [importFile] send in
+                    await send(.importFileChosen(await importFile.choose("Import Image", ["tar"])))
+                }
+
+            case let .importFileChosen(file):
+                guard let file, let machine = state.machine else { return .none }
+                state.importing = ImportFeature.State(machine: machine, file: file)
+                return .send(.importing(.presented(.start)))
+
+            case .importing(.presented(.delegate(.loaded))):
+                // Reload quietly: the list stays on screen while the new image is fetched.
+                guard let machine = state.machine else { return .none }
+                return Self.fetch(machine)
+
+            case .importing(.presented(.delegate(.close))):
+                state.importing = nil
+                return .none
+
+            case .importing(.presented(.delegate(.chooseAnother))):
+                state.importing = nil
+                return .send(.importTapped)
+
+            case .importing:
+                return .none
             }
         }
         .ifLet(\.$pull, action: \.pull) { PullFeature() }
+        .ifLet(\.$importing, action: \.importing) { ImportFeature() }
     }
 
     static func load(_ state: inout State, machine named: String?? = nil) -> Effect<Action> {

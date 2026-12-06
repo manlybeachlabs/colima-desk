@@ -102,7 +102,7 @@ private struct NWByteStreamConnection: ByteStreamConnection {
     func send(_ bytes: [UInt8]) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             connection.send(content: Data(bytes), completion: .contentProcessed { error in
-                if let error {
+                if error != nil {
                     // The engine closed or reset the connection (a socket forwarder whose Docker is not up yet does that): Docker is unreachable.
                     continuation.resume(throwing: DeskError.connectionClosed)
                 } else {

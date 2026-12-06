@@ -86,6 +86,15 @@ public final class DockerEngine: Sendable {
         return response
     }
 
+    /// Sends a file as the request body (`Content-Type: application/x-tar`), with the bytes sent so far; the answer's status is checked.
+    public func upload(_ method: String, _ suffix: String, file: URL, allowed: Set<Int> = [200, 201, 204],
+                       progress: @escaping @Sendable (_ sent: Int64, _ total: Int64) -> Void) async throws -> HTTPResponse {
+        let request = HTTPRequest(method: method, target: try await path(suffix), headers: ["Content-Type": "application/x-tar"])
+        let response = try await http.upload(request, file: file, progress: progress)
+        try check(response, allowed: allowed)
+        return response
+    }
+
     public func getJSON<T: Decodable>(_ type: T.Type, _ suffix: String) async throws -> T {
         let response = try await send("GET", suffix, allowed: [200])
         return try DockerJSON.decode(type, from: response.body, endpoint: suffix)

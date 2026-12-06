@@ -117,6 +117,15 @@ func collect(_ stream: AsyncThrowingStream<PullProgress, any Error>) async throw
         #expect(http.requests.filter { $0 == "GET /images/\(broken)/json" }.count == 2)
     }
 
+    // Parity I1: a load answer names the loaded images; an error line inside the 200 answer throws in plain words.
+    @Test func images_engine_S28_loadAnswer() throws {
+        let body = Data("{\"stream\":\"Loaded image: redis:7\\n\"}\n{\"stream\":\"Loaded image ID: sha256:abc\\n\"}\n".utf8)
+        #expect(try DockerImages.loaded(body) == ["redis:7", "sha256:abc"])
+        let bad = Data("{\"errorDetail\":{\"message\":\"unexpected EOF\"},\"error\":\"unexpected EOF\"}\n".utf8)
+        #expect(throws: DeskError.self) { try DockerImages.loaded(bad) }
+        do { _ = try DockerImages.loaded(bad) } catch { #expect((error as? DeskError)?.message == "Docker could not load this file: unexpected EOF") }
+    }
+
     // m3-rev-3-02: DESK_FAKE_HUB gives a catalogue that never reaches the network (D-029); offline fails like no network.
     @Test func images_engine_S27_fakeHubCanned() async throws {
         let catalog = FakeHubFetcher.catalog(environment: ["DESK_FAKE_HUB": "canned"])

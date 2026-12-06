@@ -31,6 +31,13 @@ extension VolumesClient {
                 }
                 await backend.refreshVolumes(machine)
                 return result
+            },
+            importArchive: { machine, name, file in
+                relay { continuation in
+                    let port = try await backend.dockerPort(machine)
+                    for try await progress in port.importVolume(name, from: file) { continuation.yield(progress) }
+                    await backend.refreshVolumes(machine)
+                }
             }
         )
     }

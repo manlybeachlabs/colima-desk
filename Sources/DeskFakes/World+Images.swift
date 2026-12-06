@@ -93,6 +93,7 @@ extension ImagesClient {
                 let wanted = term.lowercased()
                 return Array(World.hubCatalog.filter { wanted.isEmpty || $0.name.contains(wanted) || $0.description.lowercased().contains(wanted) }.prefix(limit))
             },
+            load: { machine, file in world.stream { try await world.loadImage(machine, file, $0) } },
             tags: { repository in
                 try await world.check()
                 let name = repository.split(separator: ":").first.map(String.init) ?? repository
@@ -116,4 +117,25 @@ extension World {
         HubImage(name: "grafana/grafana", description: "The open-source platform for monitoring and observability.", stars: 3_400),
         HubImage(name: "bitnami/nginx", description: "Bitnami container image for NGINX.", stars: 190),
     ]
+}
+
+extension World {
+    /// Import (load): the file's name names the image ("hello-import.tar" loads "hello-import:latest"); a file that is not a .tar is refused
+    /// as Docker refuses an archive it cannot read.
+    func loadImage(_ machine: String, _ file: URL, _ continuation: AsyncThrowingStream<UploadProgress, any Error>.Continuation) async throws {
+        let m = try running(machine)
+        let total = Int64((try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value ?? (4 << 20))
+        for step in 0...4 {
+            await pause()
+            continuation.yield(UploadProgress(sentBytes: total * Int64(step) / 4, totalBytes: total))
+        }
+        guard file.pathExtension.lowercased() == "tar" else {
+            throw DeskError(.invalidInput, "Docker could not load this file: unexpected EOF", recovery: "Choose an archive made by docker save")
+        }
+        let reference = file.deletingPathExtension().lastPathComponent + ":latest"
+        if !machines[m].images.contains(where: { $0.tags.contains(reference) }) {
+            machines[m].images.append(ContainerImage(id: "sha256:" + Fake.id(reference), tags: [reference], sizeBytes: max(total, 1 << 20), created: Fake.epoch, architecture: "arm64"))
+        }
+        continuation.yield(UploadProgress(sentBytes: total, totalBytes: total, made: [reference]))
+    }
 }

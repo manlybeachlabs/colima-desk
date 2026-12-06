@@ -11,6 +11,9 @@ public struct VolumesClient: Sendable {
     public var remove: @Sendable (_ machine: String, _ name: String, _ force: Bool) async throws -> Void
     /// Removes unused volumes.
     public var prune: @Sendable (_ machine: String) async throws -> PruneResult
+    /// Import from File…: a new volume (`name`; empty: Docker picks one) with the files of a .tar archive; streams the bytes sent, the last
+    /// event names the volume. A failed import leaves no volume.
+    public var importArchive: @Sendable (_ machine: String, _ name: String, _ file: URL) -> AsyncThrowingStream<UploadProgress, any Error> = { _, _, _ in .finished() }
 }
 
 extension VolumesClient: TestDependencyKey {

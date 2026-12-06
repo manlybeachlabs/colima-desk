@@ -14,6 +14,8 @@ public struct ImagesClient: Sendable {
     public var prune: @Sendable (_ machine: String, _ all: Bool) async throws -> PruneResult
     /// Docker Hub repositories matching a term, best first (needs no running machine).
     public var search: @Sendable (_ term: String, _ limit: Int) async throws -> [HubImage] = { _, _ in [] }
+    /// Import: loads the images of a `docker save` archive; streams the bytes sent, the last event names the loaded images.
+    public var load: @Sendable (_ machine: String, _ file: URL) -> AsyncThrowingStream<UploadProgress, any Error> = { _, _ in .finished() }
     /// Recent tags of a Docker Hub repository (`nginx`, `grafana/grafana`), newest first; empty for another registry.
     public var tags: @Sendable (_ repository: String) async throws -> [HubTag] = { _ in [] }
 }

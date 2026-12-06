@@ -44,6 +44,9 @@ public struct ImagesView: View {
         .sheet(item: $store.scope(state: \.pull, action: \.pull)) { pullStore in
             PullSheetView(store: pullStore)
         }
+        .sheet(item: $store.scope(state: \.importing, action: \.importing)) { importStore in
+            ImportSheetView(store: importStore)
+        }
         .background { shortcuts }
         .bind($store.searchFocused.sending(\.setSearchFocused), to: $searchFocused)
         .accessibilityElement(children: .contain)
@@ -72,6 +75,12 @@ public struct ImagesView: View {
                 .help(store.phase == .loaded && store.state.prunable(all: true).isEmpty ? "No image is unused" : "Prune Unused… (⇧⌘K)")
                 .accessibilityLabel("Prune Unused…")
                 .accessibilityIdentifier("images-prune")
+            Button { store.send(.importTapped) } label: { Image(systemName: "square.and.arrow.down") }
+                .buttonStyle(.castle(.secondary, size: .controlIcon))
+                .disabled(store.phase != .loaded)
+                .help("Import Image… (⇧⌘I): load an archive made by docker save")
+                .accessibilityLabel("Import")
+                .accessibilityIdentifier("images-import")
             Button { store.send(.pullTapped) } label: { Image(systemName: "arrow.down.circle") }
                 .buttonStyle(.castle(.primary, size: .controlIcon))
                 .disabled(store.phase != .loaded)
@@ -88,7 +97,7 @@ public struct ImagesView: View {
             if !searchFocused {
                 Button("Delete") { store.send(.deleteSelectedTapped) }.keyboardShortcut(.delete, modifiers: .command).accessibilityIdentifier("images-delete-shortcut")
             }
-            if store.dialog == nil, store.pull == nil {
+            if store.dialog == nil, store.pull == nil, store.importing == nil {
                 Button("Clear selection") { store.send(.escapePressed) }.keyboardShortcut(.cancelAction).accessibilityIdentifier("images-escape")
             }
         }

@@ -1,3 +1,4 @@
+import CastleDesign
 import ComposableArchitecture
 import DeskFakes
 import DeskKit
@@ -151,11 +152,11 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         // images-S20: each item of the Images menus does something on the page (the root forwards its id to `menuCommand`).
         let expected: [String: ImagesFeature.Action?] = [
             ImagesCommands.pull: .pullTapped, ImagesCommands.prune: .pruneTapped, ImagesCommands.delete: .deleteSelectedTapped,
-            ImagesCommands.refresh: .refreshTapped, ImagesCommands.search: nil,
+            ImagesCommands.refresh: .refreshTapped, ImagesCommands.search: nil, ImagesCommands.importImage: .importTapped,
         ]
         #expect(Set(expected.keys) == Set(ImagesCommands.commands.map(\.id)))
         for command in ImagesCommands.commands {
-            let store = loadedStore(deps: { $0.imagesClient.list = { _ in sample } })
+            let store = loadedStore(deps: { $0.imagesClient.list = { _ in sample }; $0.importFileClient.choose = { _, _ in nil } })
             store.exhaustivity = .off
             let row = store.state.rows.first { $0.repository == "redis" }!
             await store.send(.rowTapped(row.id))
@@ -498,5 +499,57 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         #expect(ImageArch.badge("x86_64", native: "arm64") == "amd64")
         #expect(ImageArch.badge("arm64", native: "aarch64") == nil)
         #expect(ImageArch.badge("arm64", native: "amd64") == "arm64")
+    }
+
+    /// Parity I1: Import asks for an archive, loads it with the bytes sent so far, names what Docker loaded and reads the list again; a bad
+    /// archive says so in plain words with Choose Another File…; cancel in the open panel does nothing.
+    @Test func images_I1_importLoadsAnArchive() async {
+        let file = URL(fileURLWithPath: "/tmp/hello-import.tar")
+        let chosen = LockIsolated<URL?>(file)
+        let lists = LockIsolated(0)
+        let store = loadedStore(sample, deps: { deps in
+            deps.importFileClient.choose = { _, extensions in #expect(extensions == ["tar"]); return chosen.value }
+            deps.imagesClient.load = { machine, url in
+                #expect(machine == "default" && url == file)
+                return AsyncThrowingStream { c in
+                    c.yield(UploadProgress(sentBytes: 2 << 20, totalBytes: 4 << 20))
+                    c.yield(UploadProgress(sentBytes: 4 << 20, totalBytes: 4 << 20, made: ["hello-import:latest"]))
+                    c.finish()
+                }
+            }
+            deps.imagesClient.list = { _ in lists.withValue { $0 += 1 }; return sample }
+        })
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await store.send(.importTapped)
+        await store.receive(\.importFileChosen) { $0.importing = ImportFeature.State(machine: "default", file: file) }
+        await store.receive(\.importing.presented.start)
+        await store.receive(\.importing.presented.progressed) { $0.importing?.phase = .sending(UploadProgress(sentBytes: 2 << 20, totalBytes: 4 << 20)) }
+        #expect(store.state.importing?.progressLine == "Sending hello-import.tar… \(PlainSize.disk(2 << 20)) of \(PlainSize.disk(4 << 20))")
+        await store.receive(\.importing.presented.progressed) { $0.importing?.phase = .done(["hello-import:latest"]) }
+        #expect(store.state.importing?.doneLine == "Loaded hello-import:latest.")
+        await store.receive(\.importing.presented.delegate.loaded)
+        await store.receive(\.loaded)
+        #expect(lists.value == 1)
+        await store.send(.importing(.presented(.closeTapped)))
+        await store.receive(\.importing.presented.delegate.close) { $0.importing = nil }
+        // Cancel in the open panel: nothing opens.
+        chosen.setValue(nil)
+        await store.send(.importTapped)
+        await store.receive(\.importFileChosen)
+        #expect(store.state.importing == nil)
+    }
+
+    @Test func images_I1_importFailureInPlainWords() async {
+        let file = URL(fileURLWithPath: "/tmp/notes.txt")
+        let store = TestStore(initialState: ImportFeature.State(machine: "default", file: file)) { ImportFeature() } withDependencies: {
+            $0.imagesClient.load = { _, _ in
+                AsyncThrowingStream { $0.finish(throwing: DeskError(.invalidInput, "Docker could not load this file: unexpected EOF", recovery: "Choose an archive made by docker save")) }
+            }
+        }
+        await store.send(.start)
+        await store.receive(\.failed) { $0.phase = .failed("Docker could not load this file: unexpected EOF. Choose an archive made by docker save.") }
+        await store.send(.chooseAnotherTapped)
+        await store.receive(\.delegate.chooseAnother)
+        #expect(ImportSheetView.message(machine: "default") == "Loads the images of an archive made by docker save into the machine default.")
     }
 }

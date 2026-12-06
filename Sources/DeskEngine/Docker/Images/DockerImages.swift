@@ -11,9 +11,17 @@ public protocol ImagesHTTP: Sendable {
     func send(_ method: String, _ target: String, timeout: Duration?) async throws -> (status: Int, body: Data)
     /// A streamed answer; cancelling the consuming task closes the connection.
     func stream(_ method: String, _ target: String) async throws -> (status: Int, body: AsyncThrowingStream<Data, any Error>)
+    /// Sends a file as the body, with the bytes sent so far (Import: `POST /images/load`).
+    func upload(_ method: String, _ target: String, file: URL, progress: @escaping @Sendable (Int64, Int64) -> Void) async throws -> (status: Int, body: Data)
 }
 
 extension ImagesHTTP {
+    public func upload(_ method: String, _ target: String, file: URL, progress: @escaping @Sendable (Int64, Int64) -> Void) async throws -> (status: Int, body: Data) {
+        let data = try Data(contentsOf: file)
+        progress(Int64(data.count), Int64(data.count))
+        return try await send(method, target)
+    }
+
     public func send(_ method: String, _ target: String, timeout: Duration?) async throws -> (status: Int, body: Data) {
         try await send(method, target)
     }
@@ -81,6 +89,51 @@ public struct DockerImages: Sendable {
     }
 
     private static let architectureCache = Mutex<[String: String]>([:])
+
+    // MARK: Load (Import)
+
+    /// Loads the images of a `docker save` archive (`POST /images/load?quiet=1`), with the bytes sent so far; the last event names what
+    /// Docker loaded ("redis:7", or the image id of an untagged one). Docker reports a bad archive inside a 200 answer: that ends the stream
+    /// with its message.
+    public func load(from file: URL) -> AsyncThrowingStream<UploadProgress, any Error> {
+        let http = http
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let total = Mutex<Int64>(0)
+                    let answer = try await http.upload("POST", "/images/load?quiet=1", file: file) { sent, all in
+                        total.withLock { $0 = all }
+                        continuation.yield(UploadProgress(sentBytes: sent, totalBytes: all))
+                    }
+                    try Self.check(answer.status, answer.body, subject: nil)
+                    let made = try Self.loaded(answer.body)
+                    let size = total.withLock { $0 }
+                    continuation.yield(UploadProgress(sentBytes: size, totalBytes: size, made: made))
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: DeskError.wrap(error))
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// The references in a load answer (`{"stream":"Loaded image: redis:7\n"}` lines); an `error` line throws its message in plain words.
+    static func loaded(_ body: Data) throws -> [String] {
+        var made: [String] = []
+        for line in body.split(separator: UInt8(ascii: "\n")) where !line.isEmpty {
+            guard let message = try? JSONDecoder().decode(LoadStreamLine.self, from: Data(line)) else { continue }
+            if let error = message.error ?? message.errorDetail?.message {
+                throw DeskError(.invalidInput, "Docker could not load this file: \(error)", recovery: "Choose an archive made by docker save")
+            }
+            for text in (message.stream ?? "").split(separator: "\n") {
+                for prefix in ["Loaded image: ", "Loaded image ID: "] where text.hasPrefix(prefix) {
+                    made.append(String(text.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces))
+                }
+            }
+        }
+        return made
+    }
 
     // MARK: Pull
 
@@ -207,6 +260,13 @@ struct APIImage: Decodable {
     enum CodingKeys: String, CodingKey { case id = "Id", repoTags = "RepoTags", created = "Created", size = "Size" }
 }
 
+struct LoadStreamLine: Decodable {
+    struct Detail: Decodable { let message: String? }
+    let stream: String?
+    let error: String?
+    let errorDetail: Detail?
+}
+
 struct APIImageArch: Decodable {
     let architecture: String?
     enum CodingKeys: String, CodingKey { case architecture = "Architecture" }
@@ -298,6 +358,12 @@ struct EngineImagesHTTP: ImagesHTTP {
 
     func send(_ method: String, _ target: String, timeout: Duration?) async throws -> (status: Int, body: Data) {
         let response = try await engine.http.send(HTTPRequest(method: method, target: try await engine.path(target)), timeout: timeout)
+        return (response.head.status, Data(response.body))
+    }
+
+    func upload(_ method: String, _ target: String, file: URL, progress: @escaping @Sendable (Int64, Int64) -> Void) async throws -> (status: Int, body: Data) {
+        let request = HTTPRequest(method: method, target: try await engine.path(target), headers: ["Content-Type": "application/x-tar"])
+        let response = try await engine.http.upload(request, file: file, progress: progress)
         return (response.head.status, Data(response.body))
     }
 

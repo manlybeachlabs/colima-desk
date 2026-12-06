@@ -135,3 +135,40 @@ enum FakeTree {
         return out
     }
 }
+
+extension FakeTar {
+    /// Whether the bytes start like a tar archive (a ustar header).
+    static func isArchive(_ bytes: [UInt8]) -> Bool {
+        bytes.count >= 512 && bytes[257..<262].elementsEqual("ustar".utf8)
+    }
+
+    /// The files of a tar archive by name (enough for `docker save` archives: plain files, no long names).
+    static func read(_ bytes: [UInt8]) -> [String: [UInt8]] {
+        var files: [String: [UInt8]] = [:]
+        var offset = 0
+        while offset + 512 <= bytes.count {
+            let header = bytes[offset..<offset + 512]
+            if header.allSatisfy({ $0 == 0 }) { break }
+            let name = String(decoding: header.prefix(100).prefix { $0 != 0 }, as: UTF8.self)
+            let sizeText = String(decoding: bytes[offset + 124..<offset + 136].prefix { $0 != 0 && $0 != 32 }, as: UTF8.self)
+            let size = Int(sizeText, radix: 8) ?? 0
+            let start = offset + 512
+            guard start + size <= bytes.count else { break }
+            files[name.hasPrefix("./") ? String(name.dropFirst(2)) : name] = Array(bytes[start..<start + size])
+            offset = start + (size + 511) / 512 * 512
+        }
+        return files
+    }
+
+    /// The `RepoTags` of a `docker save` archive's manifest.json (an untagged image gives its config's id); nil when it is not one.
+    static func manifestTags(_ bytes: [UInt8]) -> [String]? {
+        guard isArchive(bytes), let manifest = read(bytes)["manifest.json"],
+              let items = try? JSONSerialization.jsonObject(with: Data(manifest)) as? [[String: Any]], !items.isEmpty else { return nil }
+        return items.flatMap { item -> [String] in
+            let tags = item["RepoTags"] as? [String] ?? []
+            if !tags.isEmpty { return tags }
+            let config = (item["Config"] as? String ?? "").replacingOccurrences(of: ".json", with: "").split(separator: "/").last.map(String.init) ?? ""
+            return ["sha256:" + config]
+        }
+    }
+}

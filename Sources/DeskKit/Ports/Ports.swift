@@ -68,6 +68,16 @@ public protocol DockerPort: Sendable {
     func exposedPorts(_ image: String) async throws -> [ContainerCreateSpec.PortMapping]
     func removeNetwork(_ id: String) async throws
     func pruneNetworks() async throws -> PruneResult
+    /// Import on the Images page: `POST /images/load` with the file as the body; the last event names the loaded images.
+    func loadImage(from file: URL) -> AsyncThrowingStream<UploadProgress, any Error>
+    /// Import from File… on the New Volume sheet: creates the volume, puts the archive's files into it through a helper container
+    /// (`PUT /containers/{id}/archive`), removes the helper; the last event names the volume.
+    func importVolume(_ name: String, from file: URL) -> AsyncThrowingStream<UploadProgress, any Error>
+}
+
+extension DockerPort {
+    public func loadImage(from file: URL) -> AsyncThrowingStream<UploadProgress, any Error> { AsyncThrowingStream { $0.finish(throwing: DeskError.notBuiltYet) } }
+    public func importVolume(_ name: String, from file: URL) -> AsyncThrowingStream<UploadProgress, any Error> { AsyncThrowingStream { $0.finish(throwing: DeskError.notBuiltYet) } }
 }
 
 /// kubectl on one context (Colima's context of a machine: `colima` or `colima-<name>`).
