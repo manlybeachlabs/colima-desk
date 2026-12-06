@@ -60,7 +60,11 @@ public struct MachinesFeature: Sendable {
         public var queued: [String: LifecycleAction] = [:]
         /// Machines whose stop failed: Force Stop is offered until the next action on them.
         public var forceStopOffered: Set<String> = []
-        @Shared(.selectedMachine) public var selectedMachine: String?
+        /// The row selected on this page. Local: selecting a row never changes the machine the other pages show; Show Containers
+        /// does (ux-r2-13, like OrbStack).
+        public var selectedMachine: String?
+        /// The machine the other pages show (the toolbar picker): the first selection starts there.
+        @SharedReader(.selectedMachine) public var shownMachine: String?
         /// Creates the page runs, by machine name (they outlive the sheet: Hide never stops one).
         public var creating: [String: MachineConfig] = [:]
         /// "work is running. docker commands in Terminal still go to default." [Use work] [Keep default]: a later machine never takes
@@ -76,7 +80,7 @@ public struct MachinesFeature: Sendable {
             self.operations = operations
             self.dockerContextMachine = dockerContextMachine
             self.detail = detail
-            self.$selectedMachine.withLock { $0 = selected }
+            self.selectedMachine = selected
         }
 
         public var runningCount: Int { machines.filter { $0.status == .running }.count }
@@ -186,7 +190,7 @@ public struct MachinesFeature: Sendable {
                 let next = current.map { min(max($0 + offset, 0), state.machines.count - 1) } ?? (offset >= 0 ? 0 : state.machines.count - 1)
                 let name = state.machines[next].name
                 guard name != state.selectedMachine else { return .none }
-                state.$selectedMachine.withLock { $0 = name }
+                state.selectedMachine = name
                 return syncDetail(&state)
             case let .listLoaded(list, contextMachine):
                 state.load = .loaded
@@ -208,8 +212,9 @@ public struct MachinesFeature: Sendable {
                     if status == .stopped || status == .error { due.append(name) }
                 }
                 if state.selectedMachine == nil || !(list.contains { $0.name == state.selectedMachine }) {
-                    let pick = list.first { $0.name == "default" }?.name ?? list.first?.name
-                    state.$selectedMachine.withLock { $0 = pick }
+                    let shown = state.shownMachine.flatMap { name in list.first { $0.name == name }?.name }
+                    let pick = shown ?? list.first { $0.name == "default" }?.name ?? list.first?.name
+                    state.selectedMachine = pick
                 }
                 let sync = syncDetail(&state)
                 guard !due.isEmpty else { return sync }
@@ -223,7 +228,7 @@ public struct MachinesFeature: Sendable {
                 state.load = .loading
                 return reload()
             case let .select(name):
-                state.$selectedMachine.withLock { $0 = name }
+                state.selectedMachine = name
                 return syncDetail(&state)
             case let .lifecycle(kind, name):
                 guard let machine = state.machine(name) else { return .none }
@@ -320,7 +325,7 @@ public struct MachinesFeature: Sendable {
                     state.toast = config?.activate == true ? "\(name) is ready. docker commands now use it." : "\(name) is ready"
                     if sheetShowsIt { state.sheet = nil }
                     if config?.activate != true { offerDocker(&state, name) }
-                    state.$selectedMachine.withLock { $0 = name }
+                    state.selectedMachine = name
                     return .merge(reload(), .send(.select(name)))
                 }
                 if error.code == .cancelled {
@@ -383,7 +388,7 @@ public struct MachinesFeature: Sendable {
                 // The same words as `cdesk machines create` and `edit` (m3-rev-1-05).
                 state.toast = (state.sheet?.mode == .create ? "Created " : "Edited ") + name
                 state.sheet = nil
-                state.$selectedMachine.withLock { $0 = name }
+                state.selectedMachine = name
                 return .merge(reload(), .send(.select(name)))
             case .sheet(.presented(.delegate(.cancelled))):
                 state.sheet = nil
@@ -395,7 +400,7 @@ public struct MachinesFeature: Sendable {
             case let .sheet(.presented(.delegate(.hide(name)))):
                 // The create goes on; its row keeps the steps.
                 state.sheet = nil
-                state.$selectedMachine.withLock { $0 = name }
+                state.selectedMachine = name
                 return .none
             case let .sheet(.presented(.delegate(.stopCreating(name)))):
                 guard let id = state.operations[name].flatMap({ $0.kind == .create && !$0.state.isFinished ? $0.id : nil }) else {

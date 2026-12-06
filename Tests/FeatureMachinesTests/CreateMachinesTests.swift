@@ -191,4 +191,20 @@ import Testing
         await store.skipReceivedActions(strict: false)
         await store.skipInFlightEffects(strict: false)
     }
+
+    /// Selecting a row is local to the page: the machine the other pages show changes only by Show Containers (ux-r2-13).
+    @Test func CASE_MCH_38_selectionStaysOnThePage() async {
+        @Shared(.selectedMachine) var shown = "default"
+        let opened = LockIsolated<[NavigationRequest]>([])
+        let store = store(machines: [Machine(name: "default", status: .running), Machine(name: "work", status: .running)]) {
+            $0.navigator.open = { request in opened.withValue { $0.append(request) } }
+        }
+        await store.send(.select("work"))
+        #expect(store.state.selectedMachine == "work")
+        #expect(shown == "default")
+        await store.send(.showContainers("work"))
+        await store.skipReceivedActions(strict: false)
+        await store.skipInFlightEffects(strict: false)
+        #expect(opened.value == [NavigationRequest(page: .containers, machine: "work")])
+    }
 }
