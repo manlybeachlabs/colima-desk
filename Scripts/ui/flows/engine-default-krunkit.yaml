@@ -1,0 +1,19 @@
+# T13, D-039: on a Mac with Krunkit (the fakes link limactl, krunkit and brew), the empty page names the lightweight engine before Create,
+# says what it gives with an (i), keeps Apple Virtualization one click away, and Create Default Machine makes a Krunkit machine (badge, Info).
+name: engine-default-krunkit
+scenario: empty
+live_only: "needs the fake engine tools (limactl, krunkit)"
+live_isolated: "it creates the first machine"
+live_scenario: empty
+steps:
+  - press: sidebar-machines
+  - expect: machines-empty
+  - expect_value: {id: machines-empty-caption, contains: "4 GB memory limit · 100 GB disk limit · Lightweight engine (Krunkit)"}
+  - expect_value: {id: machines-empty-engine-line, contains: "Unused memory goes back to your Mac"}
+  - expect: machines-empty-engine-info
+  - expect: machines-empty-engine-use-vz
+  - press: machines-empty-create
+  - expect: machines-row-default
+  - expect_value: {id: toast, contains: "default is ready"}
+  - expect_value: {id: machines-row-default, contains: "Krunkit engine"}
+  - expect_value: {id: machines-info-engine, contains: "Lightweight (Krunkit)"}

@@ -1,0 +1,15 @@
+# T13, D-039: a Mac that cannot run Krunkit (macOS 13 on the fakes) makes Apple Virtualization machines and says why in one line.
+name: engine-not-eligible
+scenario: empty
+live_only: "needs the fake host knobs (FAKE_HOST_MACOS)"
+live_scenario: empty
+live_env: {FAKE_HOST_MACOS: "13"}
+steps:
+  - press: sidebar-machines
+  - expect_value: {id: machines-empty-engine-line, contains: "Krunkit needs macOS 14, so new machines use Apple Virtualization."}
+  - expect_value: {id: machines-empty-caption, contains: "Apple Virtualization engine"}
+  - expect_absent: machines-empty-engine-install
+  - expect: machines-empty-engine-check-again
+  - press: machines-empty-create
+  - expect: machines-row-default
+  - expect_value: {id: machines-row-default, contains: "VZ engine"}

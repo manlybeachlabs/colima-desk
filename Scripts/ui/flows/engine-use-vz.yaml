@@ -1,0 +1,17 @@
+# T13, D-039: "Use Apple Virtualization instead" switches this create to Apple Virtualization (with Rosetta); the row says VZ.
+name: engine-use-vz
+scenario: empty
+live_only: "needs the fake engine tools (limactl, krunkit)"
+live_isolated: "it creates the first machine"
+live_scenario: empty
+steps:
+  - press: sidebar-machines
+  - expect: machines-empty-engine-use-vz
+  - press: machines-empty-engine-use-vz
+  - expect_value: {id: machines-empty-caption, contains: "Apple Virtualization engine"}
+  - expect_value: {id: machines-empty-engine-line, contains: "Runs Intel (amd64) images with Rosetta."}
+  - expect: machines-empty-engine-use-krunkit
+  - press: machines-empty-create
+  - expect: machines-row-default
+  - expect_value: {id: machines-row-default, contains: "VZ engine"}
+  - expect_value: {id: machines-info-engine, contains: "Compatibility (Apple Virtualization)"}
