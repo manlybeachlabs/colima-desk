@@ -35,6 +35,10 @@ public struct LogsFeature: Sendable {
         public var toast: String?
         public var copied = false
         public var focusSearchTick = 0
+        /// A project's combined logs: the members read at once, each line prefixed with its service. Empty for one container.
+        public var members: [LogMember] = []
+        /// Only this service's lines (combined logs); nil shows every member.
+        public var serviceFilter: String?
 
         public enum StreamState: Equatable, Sendable {
             case connecting
@@ -49,6 +53,20 @@ public struct LogsFeature: Sendable {
             self.containerName = containerName ?? containerID
         }
 
+        /// A project's combined logs: `containerID` is the project name, the members stream together.
+        public init(machine: String, project: String, members: [LogMember]) {
+            self.init(machine: machine, containerID: project, containerName: project)
+            self.members = members
+        }
+
+        public var isCombined: Bool { !members.isEmpty }
+
+        /// The lines the view shows: every line, or one service's in combined logs.
+        public var shownLines: [LogEntry] {
+            guard let serviceFilter else { return lines }
+            return lines.filter { $0.source == serviceFilter }
+        }
+
         public var currentMatchID: Int? { currentMatch.flatMap { matchIDs.indices.contains($0) ? matchIDs[$0] : nil } }
 
         /// "3 of 12", "No matches" or nil when there is no search.
@@ -60,13 +78,29 @@ public struct LogsFeature: Sendable {
 
         /// The text of the lines (the selection, or every line when nothing is selected).
         public func exportText(selectionOnly: Bool) -> String {
-            let chosen = selectionOnly && !selection.isEmpty ? lines.filter { selection.contains($0.id) } : lines
-            return chosen.map { LogFormat.text($0.line, timestamps: showsTimestamps) }.joined(separator: "\n")
+            let shown = shownLines
+            let chosen = selectionOnly && !selection.isEmpty ? shown.filter { selection.contains($0.id) } : shown
+            return chosen.map { LogFormat.text($0.line, timestamps: showsTimestamps, source: $0.source) }.joined(separator: "\n")
         }
 
         mutating func append(_ batch: [LogLine]) {
-            for line in batch {
-                let entry = LogEntry(id: nextID, line: line)
+            append(batch.map { (nil, $0) })
+        }
+
+        /// Appends lines of several members, oldest first (a line without a time keeps its place after the timed ones of the batch).
+        mutating func append(sourced batch: [SourcedLogLine]) {
+            let ordered = batch.enumerated().sorted { a, b in
+                switch (a.element.line.time, b.element.line.time) {
+                case let (ta?, tb?) where ta != tb: ta < tb
+                default: a.offset < b.offset
+                }
+            }.map { ($0.element.source as String?, $0.element.line) }
+            append(ordered)
+        }
+
+        private mutating func append(_ batch: [(String?, LogLine)]) {
+            for (source, line) in batch {
+                let entry = LogEntry(id: nextID, line: line, source: source)
                 nextID += 1
                 lines.append(entry)
                 if !search.isEmpty, !LogFormat.ranges(of: search, in: AnsiText.strip(line.text)).isEmpty { matchIDs.append(entry.id) }
@@ -97,6 +131,10 @@ public struct LogsFeature: Sendable {
         case onAppear
         case onDisappear
         case lines([LogLine])
+        /// Combined logs: lines of several members.
+        case sourcedLines([SourcedLogLine])
+        /// Combined logs: show one service only (nil: all).
+        case serviceFilterChanged(String?)
         case streamEnded
         case streamFailed(DeskError)
         case reconnect
@@ -144,6 +182,16 @@ public struct LogsFeature: Sendable {
             case let .lines(batch):
                 state.stream = .streaming
                 state.append(batch)
+                return .none
+
+            case let .sourcedLines(batch):
+                state.stream = .streaming
+                state.append(sourced: batch)
+                return .none
+
+            case let .serviceFilterChanged(service):
+                state.serviceFilter = service
+                state.selection = []
                 return .none
 
             case .streamEnded:
@@ -258,6 +306,7 @@ public struct LogsFeature: Sendable {
 
     /// Streams lines into `.lines` batches every 100 ms; finishes with `.streamEnded` or `.streamFailed`.
     private func stream(_ state: State, _ options: LogOptions) -> Effect<Action> {
+        if state.isCombined { return combinedStream(state, options) }
         let machine = state.machine, id = state.containerID
         return .run { send in
             let pending = LockIsolated<[LogLine]>([])
@@ -287,6 +336,49 @@ public struct LogsFeature: Sendable {
                     }
                 }
             } onCancel: { reader.cancel() }
+        }
+        .cancellable(id: CancelID.stream, cancelInFlight: true)
+    }
+
+    /// Combined logs: one reader per member, merged into `.sourcedLines` batches every 100 ms (each batch in time order). Ends when every
+    /// member's stream ended; a member that fails ends the whole stream with its error.
+    private func combinedStream(_ state: State, _ options: LogOptions) -> Effect<Action> {
+        let machine = state.machine, members = state.members
+        return .run { send in
+            let pending = LockIsolated<[SourcedLogLine]>([])
+            let finished = LockIsolated(0)
+            let failure = LockIsolated<(any Error)?>(nil)
+            let readers = members.map { member in
+                Task {
+                    do {
+                        for try await line in containers.logs(machine, member.id, options) {
+                            pending.withValue { $0.append(SourcedLogLine(source: member.name, line: line)) }
+                        }
+                    } catch is CancellationError {
+                    } catch {
+                        failure.setValue(error)
+                    }
+                    finished.withValue { $0 += 1 }
+                }
+            }
+            await withTaskCancellationHandler {
+                while !Task.isCancelled {
+                    try? await clock.sleep(for: Self.flushInterval)
+                    let batch = pending.withValue { lines -> [SourcedLogLine] in defer { lines = [] }; return lines }
+                    if !batch.isEmpty { await send(.sourcedLines(batch)) }
+                    if let error = failure.value {
+                        await send(.streamFailed(DeskError.wrap(error)))
+                        readers.forEach { $0.cancel() }
+                        return
+                    }
+                    if finished.value == members.count {
+                        let rest = pending.withValue { lines -> [SourcedLogLine] in defer { lines = [] }; return lines }
+                        if !rest.isEmpty { await send(.sourcedLines(rest)) }
+                        await send(.streamEnded)
+                        return
+                    }
+                }
+            } onCancel: { readers.forEach { $0.cancel() } }
         }
         .cancellable(id: CancelID.stream, cancelInFlight: true)
     }

@@ -29,6 +29,8 @@ public struct ContainersFeature: Sendable {
         public var deleteTarget: ContainersDeleteTarget?
         public var detail: DetailFeature.State?
         public var toast: String?
+        /// The selected container went away under the person (removed outside): the detail says so in place, no toast.
+        public var removedName: String?
 
         public init(containers: [Container] = [], hasLoaded: Bool = false) {
             self.containers = containers
@@ -37,7 +39,10 @@ public struct ContainersFeature: Sendable {
 
         public var content: ContainersListContent { ContainersListModel.content(containers, search: search, filter: filter) }
         public var visibleOrder: [ContainersSelection] { ContainersListModel.visibleOrder(content, collapsed: collapsed) }
-        public var subtitle: String? { hasLoaded && error == nil ? ContainersListModel.subtitle(containers) : nil }
+        public var subtitle: String? {
+            guard hasLoaded, error == nil else { return nil }
+            return machine.map { "\($0) · \(ContainersListModel.subtitle(containers))" } ?? ContainersListModel.subtitle(containers)
+        }
         /// The machine is not running (the list call said so).
         public var machineStopped: Bool { error?.code == .machineNotRunning }
 
@@ -69,6 +74,18 @@ public struct ContainersFeature: Sendable {
         case deleteCancelled
         case openPortTapped(String)
         case copyIDTapped(String)
+        /// The right-click menu's Copy items.
+        case copyTapped(String, ContainersCopy)
+        /// A copy that needed the engine ended: show "Copied" or the reason.
+        case copyFinished(DeskError?)
+        /// Logs, Terminal, Files from the right-click menu: select the container on that tab.
+        case openTabTapped(String, DetailFeature.Tab)
+        /// A project's right-click Logs: select the project on its Logs tab.
+        case groupLogsTapped(String)
+        /// Ports ▸ entry of a published port.
+        case openURLTapped(URL)
+        /// Mounts ▸ entry of a bind mount: show the folder in Finder.
+        case revealMountTapped(String)
         case toastDismissed
         /// The stopped-machine state's button: show the machine on the Machines page.
         case openMachinesTapped
@@ -108,6 +125,7 @@ public struct ContainersFeature: Sendable {
                     // Back on the page: the machine may have stopped or changed its containers while it was hidden. Reload, the list stays.
                     return load(&state)
                 }
+                if !state.hasLoaded || state.loadedMachine != state.machine { state.collapsed = loadFolds(state.machine) }
                 if state.hasLoaded {
                     // The selected machine changed while the page was hidden (no onChange ran).
                     state.containers = []
@@ -155,6 +173,8 @@ public struct ContainersFeature: Sendable {
                 return load(&state)
 
             case .machineChanged:
+                state.collapsed = loadFolds(state.machine)
+                state.removedName = nil
                 state.containers = []
                 state.hasLoaded = false
                 state.selection = nil
@@ -204,7 +224,17 @@ public struct ContainersFeature: Sendable {
                 return .none
 
             case .groupToggled(let name):
-                if state.collapsed.contains(name) { state.collapsed.remove(name) } else { state.collapsed.insert(name) }
+                if state.collapsed.contains(name) {
+                    state.collapsed.remove(name)
+                } else {
+                    state.collapsed.insert(name)
+                    // Folding hides a selected member: the selection moves to its project (no ghost selection).
+                    if case .container(let id) = state.selection, state.container(id)?.composeProject == name {
+                        saveFolds(state)
+                        return select(.group(name), &state)
+                    }
+                }
+                saveFolds(state)
                 return .none
 
             case .selected(let selection):
@@ -303,6 +333,52 @@ public struct ContainersFeature: Sendable {
             case .copyIDTapped(let id):
                 return .merge(.run { _ in await host.copy(id) }, showToast("Copied", &state))
 
+            case .copyTapped(let id, let kind):
+                guard let container = state.container(id) else { return .none }
+                switch kind {
+                case .id: return .merge(.run { _ in await host.copy(id) }, showToast("Copied", &state))
+                case .name: return .merge(.run { _ in await host.copy(container.name) }, showToast("Copied", &state))
+                case .image: return .merge(.run { _ in await host.copy(container.image) }, showToast("Copied", &state))
+                case .inspectJSON, .runCommand:
+                    guard let machine = state.machine else { return .none }
+                    return .run { [containersClient] send in
+                        do {
+                            let details = try await containersClient.inspect(machine, id)
+                            await host.copy(kind == .runCommand ? ContainersListModel.runCommand(details) : try ContainersListModel.inspectJSON(details))
+                            await send(.copyFinished(nil))
+                        } catch {
+                            await send(.copyFinished(.wrap(error)))
+                        }
+                    }
+                }
+
+            case .copyFinished(let error):
+                return showToast(error.map { [$0.message, $0.recovery].compactMap { $0 }.joined(separator: ". ") } ?? "Copied", &state)
+
+            case .openTabTapped(let id, let tab):
+                guard state.container(id) != nil else { return .none }
+                if state.selection == .container(id), state.detail != nil { return .send(.detail(.tabSelected(tab))) }
+                state.selection = .container(id)
+                state.detail = nil
+                state.removedName = nil
+                return .send(.openDetail(.container(id), tab))
+
+            case .groupLogsTapped(let name):
+                guard state.project(name) != nil else { return .none }
+                if state.selection == .group(name), state.detail != nil {
+                    return .merge(.send(.detail(.tabSelected(.logs))), .send(.detail(.logs(.onAppear))))
+                }
+                state.selection = .group(name)
+                state.detail = nil
+                state.removedName = nil
+                return .send(.openDetail(.group(name), .logs))
+
+            case .openURLTapped(let url):
+                return .run { _ in await host.openURL(url) }
+
+            case .revealMountTapped(let path):
+                return .run { _ in await host.revealInFinder(path) }
+
             case .toastDismissed:
                 state.toast = nil
                 return .none
@@ -368,8 +444,8 @@ public struct ContainersFeature: Sendable {
                     return .merge(.send(.detail(.info(.onAppear))), kept)
                 case .group(let name):
                     guard let project = state.project(name) else { return .none }
-                    state.detail = DetailFeature.State(machine: machine, target: .group(project))
-                    return .send(.detail(.info(.onAppear)))
+                    state.detail = DetailFeature.State(machine: machine, target: .group(project), tab: tab)
+                    return .merge(.send(.detail(.info(.onAppear))), state.detail?.tab == .logs ? .send(.detail(.logs(.onAppear))) : .none)
                 }
 
             case .detail:
@@ -404,6 +480,7 @@ public struct ContainersFeature: Sendable {
     private func select(_ selection: ContainersSelection?, _ state: inout State) -> Effect<Action> {
         guard selection != state.selection || state.detail == nil else { return .none }
         state.selection = selection
+        state.removedName = nil
         guard let machine = state.machine, let selection else {
             state.detail = nil
             return .none
@@ -426,6 +503,8 @@ public struct ContainersFeature: Sendable {
         switch selection {
         case .container(let id):
             guard state.container(id) != nil else {
+                // Removed outside: the detail says "<name> was removed." where it stood.
+                state.removedName = state.detail?.logs?.containerName
                 state.selection = nil
                 state.detail = nil
                 return .none
@@ -475,6 +554,21 @@ public struct ContainersFeature: Sendable {
             return .group(name: name, ids: project.containers.map(\.id), anyRunning: project.runningCount > 0)
         }
     }
+
+    /// The folded projects of a machine, kept across launches (one key per machine).
+    private func loadFolds(_ machine: String?) -> Set<String> {
+        guard let machine else { return [] }
+        @Shared(.appStorage(Self.foldKey(machine))) var stored = ""
+        return Set(stored.split(separator: "\n").map(String.init))
+    }
+
+    private func saveFolds(_ state: State) {
+        guard let machine = state.machine else { return }
+        @Shared(.appStorage(Self.foldKey(machine))) var stored = ""
+        $stored.withLock { $0 = state.collapsed.sorted().joined(separator: "\n") }
+    }
+
+    static func foldKey(_ machine: String) -> String { "containers.collapsed.\(machine)" }
 
     private func showToast(_ text: String, _ state: inout State) -> Effect<Action> {
         state.toast = text

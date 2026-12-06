@@ -2,218 +2,172 @@ import CastleDesign
 import DeskKit
 import SwiftUI
 
-// The rows of the containers list. The look is Castle's `ListRow` (symbol tile, name, one line under it, trailing view; grey fill when selected,
-// hover fill under the pointer), copied here and split so the row's own actions are separate controls a screen reader and the smoke can press
-// (Castle's `ListRow` combines its children into one element).
+// The rows of the containers list, drawn on CastleDesign's `OutlineRow` (the reference list's numbers): a project row with its arrow,
+// coloured stack, name and trailing "3/4"; a container row with its coloured image tile, the state dot on the tile, name and image.
+// Every row has fixed action slots: slot 0 Delete, slot 1 the state button (Stop, Start or Resume), slot 2 Link on a container with a port.
 
-/// The contract's numbers: a row is 48 pt high and its icon tile 28 pt (docs/contracts, Containers).
+/// The contract's numbers (docs/contracts, Containers): a row is 48 pt high and an item tile 28 pt.
 enum ContainerRowMetrics {
-    static let rowHeight: CGFloat = 48
-    static let tile: CGFloat = 28
+    static let rowHeight: CGFloat = OutlineRowMetrics.pitch
+    static let tile: CGFloat = OutlineRowMetrics.itemIcon
 }
 
-/// The chrome of one row: padding, minimum height, selected and hover fills (copied from Castle `ListRow`).
-struct RowChrome: ViewModifier {
-    @Environment(\.palette) private var p
-    let selected: Bool
-    let hovered: Bool
-    func body(content: Content) -> some View {
-        content
-            .padding(.vertical, 6).padding(.horizontal, CastleSpace.s)
-            .frame(minHeight: ContainerRowMetrics.rowHeight)
-            .background(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).fill(selected ? p.listSelected : hovered ? p.rowHover : .clear))
-            .overlay { if selected { RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).strokeBorder(p.rowSelectedOutline, lineWidth: 2) } }
-    }
-}
-
-/// The symbol tile at the front of a row (copied from Castle `ListRow`).
+/// The symbol tile of the detail head (the same coloured tile as the row).
 struct RowTile: View {
-    @Environment(\.palette) private var p
-    let symbol: String
-    let selected: Bool
+    let icon: OutlineIcon
     var body: some View {
-        Image(systemName: symbol).font(.system(size: CastleScale.body)).foregroundStyle(p.text2)
-            .frame(width: ContainerRowMetrics.tile, height: ContainerRowMetrics.tile)
-            .background(RoundedRectangle(cornerRadius: CastleRadius.control, style: .continuous).fill(selected ? p.text.opacity(0.08) : p.fill))
-    }
-}
-
-/// A round icon button of a row (open, start, stop, delete).
-struct RowActionButton: View {
-    @Environment(\.palette) private var p
-    let title: String
-    let symbol: String
-    let id: String
-    let selected: Bool
-    var destructive = false
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: CastleScale.body, weight: .medium))
-                .foregroundStyle(destructive ? p.redInk : p.text2)
-                .frame(width: 26, height: 26)
-                .contentShape(Circle())
+        Group {
+            switch icon {
+            case .projectStack(let hue):
+                Image(systemName: "square.stack.3d.up.fill").font(.system(size: 19)).foregroundStyle(hue.color)
+            case .symbol(let symbol, let hue):
+                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hue.color)
+                    .overlay { Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white) }
+            }
         }
-        .buttonStyle(.plain)
-        .help(title)
-        .accessibilityLabel(title)
-        .accessibilityIdentifier(id)
+        .frame(width: ContainerRowMetrics.tile, height: ContainerRowMetrics.tile)
+        .accessibilityHidden(true)
     }
 }
 
-/// One container row: image tile, name, image:tag (or what it is doing), state dot; every row: open port, start or stop, delete.
+extension ContainersListModel {
+    /// The icon of a container row: the image's glyph on a tile in the image's colour.
+    static func icon(_ container: Container) -> OutlineIcon { .symbol(imageSymbol(container.image), imageHue(container.image)) }
+    /// The icon of a project row: a stack in the project's colour.
+    static func icon(_ project: ComposeProject) -> OutlineIcon { .projectStack(OutlineHue.of(project.name)) }
+}
+
+/// One container row.
 struct ContainerRowView: View {
-    @Environment(\.palette) private var p
-    @Environment(\.isStaticRender) private var isStatic
     let container: Container
     let selected: Bool
     let busy: ContainerAction?
     let forceHover: Bool
+    /// 0 for a loose container, 1 inside a project.
+    var level = 0
     /// The name the row shows: the full name, or inside a Compose group the service (the full name stays in the help tag and the detail).
     var title: String? = nil
     let send: (ContainersFeature.Action) -> Void
-    @State private var hover = false
 
     private var slug: String { "containers-row-\(ContainersListModel.slug(container.name))" }
 
     var body: some View {
-        let showsActions = busy == nil
-        let url = ContainersListModel.portURL(container)
-        HStack(spacing: CastleSpace.s) {
-            Button { send(.selected(.container(container.id))) } label: {
-                HStack(spacing: CastleSpace.s) {
-                    RowTile(symbol: ContainersListModel.imageSymbol(container.image), selected: selected)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(title ?? container.name).font(.castle(.body, .medium)).foregroundStyle(p.text).lineLimit(1).truncationMode(.tail)
-                        Text(busy.map { ContainersListModel.progressText($0) + "…" } ?? container.image)
-                            .font(.castle(.caption)).foregroundStyle(p.text2).lineLimit(1).truncationMode(.middle)
-                    }
-                    Spacer(minLength: CastleSpace.xs)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(container.name)
-            .accessibilityLabel("\(container.name), \(ContainersListModel.stateWord(container)), \(container.image)")
-            .accessibilityAddTraits(selected ? [.isSelected] : [])
-            .accessibilityIdentifier(slug)
-
-            if showsActions {
-                if url != nil {
-                    RowActionButton(title: "Open Port", symbol: "link", id: "\(slug)-open", selected: selected) { send(.openPortTapped(container.id)) }
-                }
-                ForEach(ContainersListModel.rowActions(container), id: \.self) { action in
-                    RowActionButton(title: action.title, symbol: action.symbol, id: "\(slug)-\(action.suffix)", selected: selected) {
-                        send(.containerAction(id: container.id, action.action))
-                    }
-                }
-                RowActionButton(title: "Delete", symbol: "trash", id: "\(slug)-delete", selected: selected, destructive: true) { send(.deleteTapped(.container(container.id))) }
-            }
-            if busy != nil {
-                Group {
-                    // ProgressView does not draw in an offscreen render.
-                    if isStatic { Image(systemName: "ellipsis").font(.castle(.body, .semibold)).foregroundStyle(p.text2) }
-                    else { ProgressView().controlSize(.small) }
-                }
-                .accessibilityLabel("Busy")
-            }
-            Group {
-                StatusDot(ContainersListModel.tone(container))
-            }
-            .accessibilityHidden(true)
+        let state = ContainersListModel.stateAction(container)
+        let idle = busy == nil
+        var actions = [
+            OutlineRowAction(slot: 0, symbol: "trash", help: "Delete", id: "\(slug)-delete", isEnabled: idle) { send(.deleteTapped(.container(container.id))) },
+            OutlineRowAction(slot: 1, symbol: state.symbol, help: state.title, id: "\(slug)-\(state.suffix)", isEnabled: idle) {
+                send(.containerAction(id: container.id, state.action))
+            },
+        ]
+        if ContainersListModel.portURL(container) != nil {
+            actions.append(OutlineRowAction(slot: 2, symbol: "link", help: "Open in Browser", id: "\(slug)-open") { send(.openPortTapped(container.id)) })
         }
-        .modifier(RowChrome(selected: selected, hovered: hover || forceHover))
-        .onHover { hover = $0 }
+        return OutlineRow(
+            level: level, icon: ContainersListModel.icon(container), stateDot: ContainersListModel.tone(container), title: title ?? container.name,
+            subtitle: busy.map { ContainersListModel.progressText($0) + "…" } ?? ContainersListModel.secondLine(container),
+            slotCount: 3, actions: actions, busy: busy != nil, selected: selected, hovered: forceHover, id: slug,
+            accessibilityLabel: "\(container.name), \(ContainersListModel.stateWord(container)), \(container.image)", help: container.name
+        ) { send(.selected(.container(container.id))) }
         .contextMenu { ContainerMenu(container: container, send: send) }
     }
 }
 
-/// The right-click menu of a container row.
+/// The right-click menu of a container row, in the contract's order (docs/contracts/context-menu.md).
 struct ContainerMenu: View {
     let container: Container
     let send: (ContainersFeature.Action) -> Void
+
     var body: some View {
-        Button("Start") { send(.containerAction(id: container.id, .start)) }.disabled(container.state.isRunning || container.state == .paused)
-        Button("Stop") { send(.containerAction(id: container.id, .stop)) }.disabled(!container.state.isRunning && container.state != .paused)
-        if container.state == .paused {
-            Button("Resume") { send(.containerAction(id: container.id, .unpause)) }
+        let id = container.id
+        let running = container.state.isRunning
+        if running || container.state == .paused {
+            Button("Stop") { send(.containerAction(id: id, .stop)) }
         } else {
-            Button("Pause") { send(.containerAction(id: container.id, .pause)) }.disabled(container.state != .running)
+            Button("Start") { send(.containerAction(id: id, .start)) }
         }
-        Button("Restart") { send(.containerAction(id: container.id, .restart)) }
+        Button("Restart") { send(.containerAction(id: id, .restart)) }
+        Button("Kill") { send(.containerAction(id: id, .kill)) }.disabled(!running && container.state != .paused)
+        if container.state == .paused {
+            Button("Resume") { send(.containerAction(id: id, .unpause)) }
+        } else {
+            Button("Pause") { send(.containerAction(id: id, .pause)) }.disabled(container.state != .running)
+        }
+        Button("Delete…") { send(.deleteTapped(.container(id))) }
         Divider()
-        Button("Open Port") { send(.openPortTapped(container.id)) }.disabled(ContainersListModel.portURL(container) == nil)
-        Button("Copy ID") { send(.copyIDTapped(container.id)) }
+        Button("Logs") { send(.openTabTapped(id, .logs)) }
+        Button("Terminal") { send(.openTabTapped(id, .terminal)) }.disabled(!running)
+        Button("Files") { send(.openTabTapped(id, .files)) }
+        if ContainersListModel.portURL(container) != nil {
+            Button("Open in Browser") { send(.openPortTapped(id)) }
+        }
         Divider()
-        Button("Delete…", role: .destructive) { send(.deleteTapped(.container(container.id))) }
+        Menu("Ports") {
+            let ports = ContainersListModel.portMenuItems(container)
+            if ports.isEmpty { Button("No Ports") {}.disabled(true) }
+            ForEach(Array(ports.enumerated()), id: \.offset) { _, port in
+                Button(port.title) { if let url = port.url { send(.openURLTapped(url)) } }.disabled(port.url == nil)
+            }
+        }
+        Menu("Mounts") {
+            if container.mounts.isEmpty { Button("No Mounts") {}.disabled(true) }
+            ForEach(Array(container.mounts.enumerated()), id: \.offset) { _, mount in
+                Button(ContainersListModel.mountMenuTitle(mount)) { send(.revealMountTapped(mount.source)) }.disabled(mount.type != "bind")
+            }
+        }
+        Divider()
+        Button("Copy ID") { send(.copyTapped(id, .id)) }
+        Button("Copy Name") { send(.copyTapped(id, .name)) }
+        Button("Copy Image") { send(.copyTapped(id, .image)) }
+        Menu("Copy…") {
+            Button("Inspect JSON") { send(.copyTapped(id, .inspectJSON)) }
+            Button("docker run Command") { send(.copyTapped(id, .runCommand)) }
+        }
     }
 }
 
-/// One Compose group row: fold arrow, project icon, name, "N of M running"; every row: start, stop, delete the group.
+/// The right-click menu of a project row.
+struct GroupMenu: View {
+    let project: ComposeProject
+    let send: (ContainersFeature.Action) -> Void
+
+    var body: some View {
+        Button("Start All") { send(.groupAction(project.name, .start)) }.disabled(project.runningCount == project.containers.count)
+        Button("Stop All") { send(.groupAction(project.name, .stop)) }.disabled(project.runningCount == 0)
+        Button("Restart All") { send(.groupAction(project.name, .restart)) }
+        Divider()
+        Button("Logs") { send(.groupLogsTapped(project.name)) }
+        Divider()
+        Button("Delete Project…") { send(.deleteTapped(.group(project.name))) }
+    }
+}
+
+/// One Compose project row.
 struct GroupRowView: View {
-    @Environment(\.palette) private var p
     let project: ComposeProject
     let open: Bool
     let selected: Bool
     let forceHover: Bool
     let send: (ContainersFeature.Action) -> Void
-    @State private var hover = false
 
     private var slug: String { "containers-group-\(ContainersListModel.slug(project.name))" }
 
     var body: some View {
-        let showsActions = true
-        HStack(spacing: CastleSpace.s) {
-            Button { send(.groupToggled(project.name)) } label: {
-                Image(systemName: "chevron.right").font(.system(size: CastleScale.caption, weight: .semibold))
-                    .foregroundStyle(p.text3)
-                    .rotationEffect(.degrees(open ? 90 : 0))
-                    .frame(width: 16, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(open ? "Fold \(project.name)" : "Unfold \(project.name)")
-            .accessibilityValue(open ? "Open" : "Folded")
-            .accessibilityIdentifier("\(slug)-toggle")
-
-            Button { send(.selected(.group(project.name))) } label: {
-                HStack(spacing: CastleSpace.s) {
-                    RowTile(symbol: "square.stack.3d.up", selected: selected)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(project.name).font(.castle(.body, .semibold)).foregroundStyle(p.text).lineLimit(1).truncationMode(.tail)
-                        Text(ContainersListModel.groupSubtitle(project)).font(.castle(.caption)).foregroundStyle(p.text2).lineLimit(1)
-                    }
-                    Spacer(minLength: CastleSpace.xs)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(project.name), Compose project, \(ContainersListModel.groupSubtitle(project))")
-            .accessibilityAddTraits(selected ? [.isSelected] : [])
-            .accessibilityIdentifier(slug)
-
-            if showsActions {
-                if project.runningCount < project.containers.count {
-                    RowActionButton(title: "Start All", symbol: "play.fill", id: "\(slug)-start", selected: selected) { send(.groupAction(project.name, .start)) }
-                }
-                if project.runningCount > 0 {
-                    RowActionButton(title: "Stop All", symbol: "stop.fill", id: "\(slug)-stop", selected: selected) { send(.groupAction(project.name, .stop)) }
-                }
-                RowActionButton(title: "Delete Group", symbol: "trash", id: "\(slug)-delete", selected: selected, destructive: true) { send(.deleteTapped(.group(project.name))) }
-            }
-            Group {
-                StatusDot(project.runningCount > 0 ? .green : .gray)
-            }
-            .accessibilityHidden(true)
-        }
-        .modifier(RowChrome(selected: selected, hovered: hover || forceHover))
-        .onHover { hover = $0 }
-        .contextMenu {
-            Button("Start All") { send(.groupAction(project.name, .start)) }.disabled(project.runningCount == project.containers.count)
-            Button("Stop All") { send(.groupAction(project.name, .stop)) }.disabled(project.runningCount == 0)
-            Button("Restart All") { send(.groupAction(project.name, .restart)) }
-            Divider()
-            Button("Delete Group…", role: .destructive) { send(.deleteTapped(.group(project.name))) }
-        }
+        let state = ContainersListModel.groupStateAction(project)
+        let count = ContainersListModel.projectCount(project)
+        OutlineRow(
+            level: 0,
+            disclosure: OutlineDisclosure(isOpen: open, id: "\(slug)-toggle", label: open ? "Fold \(project.name)" : "Unfold \(project.name)") {
+                send(.groupToggled(project.name))
+            },
+            icon: ContainersListModel.icon(project), title: project.name, trailing: count, trailingID: "\(slug)-count", slotCount: 2,
+            actions: [
+                OutlineRowAction(slot: 0, symbol: "trash", help: "Delete Project", id: "\(slug)-delete") { send(.deleteTapped(.group(project.name))) },
+                OutlineRowAction(slot: 1, symbol: state.symbol, help: state.title, id: "\(slug)-\(state.suffix)") { send(.groupAction(project.name, state.action)) },
+            ],
+            selected: selected, hovered: forceHover, id: slug,
+            accessibilityLabel: "\(project.name), Compose project, \(ContainersListModel.groupSubtitle(project))"
+        ) { send(.selected(.group(project.name))) }
+        .contextMenu { GroupMenu(project: project, send: send) }
     }
 }
