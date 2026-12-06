@@ -38,6 +38,29 @@ func render(arguments: [String]) -> Int32 {
         sizes = [(parts[0], parts[1])]
     }
 
+    if arguments.contains("--help") || arguments.contains("-h") {
+        print("""
+        CastleUIRender: renders registered surfaces offscreen to PNG files. Without options it renders every surface (use --list to see them first).
+
+        Usage:
+          CastleUIRender [--surface <id|prefix*|all>] [--scenario <name|all>] [--appearance light|dark|both]
+                         [--size own|<w>x<h>|all] [--scale <n>] [--out <folder>] [--list] [--selftest] [--help]
+
+        Options:
+          --surface     a surface id, a prefix ending in * (containers.*), or all (default all)
+          --scenario    the fake world a surface is drawn on (busy-20, two-running, busy-200, ...) or all (default all)
+          --appearance  light, dark or both (default both)
+          --size        the surface's own size, 1040x680, 1280x800, any <w>x<h>, or all (default own)
+          --scale       pixels per point (default 2)
+          --out         the folder for the pictures (default tmp/snaps): <out>/<surface id>/<scenario>-<appearance>-<w>x<h>.png
+          --list        print every surface (id, scenario, size) and exit
+          --selftest    add two surfaces that prove the renderer: one that draws, one that stays blank
+          --help, -h    this text
+
+        A blank picture (one flat colour) is an error: exit status 1 and the picture is named on stderr.
+        """)
+        return 0
+    }
     let all = RenderRegistry.surfaces
     let selected = all.filter { surface in
         let idMatches: Bool
