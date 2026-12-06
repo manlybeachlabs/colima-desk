@@ -83,7 +83,6 @@ Each file below names its origin in a comment. Files from colima-desktop are MIT
 - `Sources/CastleDesign/Forms/FormRows.swift`
 - `Sources/CastleDesign/Windows/AboutViews.swift`
 - `Sources/CastleDesign/Windows/LicensesSheet.swift`
-- `Sources/FeatureContainers/List/ContainerRows.swift`
 - `Sources/FeatureShell/ShellView.swift`
 
 ## Licence texts
