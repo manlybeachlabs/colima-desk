@@ -41,10 +41,11 @@ struct RootView: View {
                 MenuBarQuitQuestion(store: store.scope(state: \.menuBar, action: \.menuBar))
             }
         }
-        .preferredColorScheme(RootAppearance.colorScheme(store.appSettings?.appearance))
+        .preferredColorScheme(RootAppearance.colorScheme(options.appearance ?? store.appSettings?.appearance))
         .onAppear {
             store.send(.onAppear)
             store.send(.windowAppeared)
+            if let size = options.windowSize { RootWindows.resizeMain(to: size) }
         }
         .onDisappear { store.send(.windowDisappeared) }
         // Hidden or in the Dock, the window shows nothing: the backend polls slowly until it shows again.
@@ -121,6 +122,15 @@ enum RootWindows {
         (object as? NSWindow)?.identifier?.rawValue.hasPrefix("main") == true
     }
 
+    /// Sets the main window's whole frame (title bar included) to `size`, keeping its top-left corner (`--window-size`).
+    static func resizeMain(to size: CGSize) {
+        DispatchQueue.main.async {
+            guard let window = NSApplication.shared.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }) else { return }
+            let top = window.frame.maxY
+            window.setFrame(NSRect(x: window.frame.minX, y: top - size.height, width: size.width, height: size.height), display: true)
+        }
+    }
+
     /// Fronts the main window when it exists, else opens it; then brings the app forward.
     static func front(_ openWindow: OpenWindowAction) {
         if let window = NSApplication.shared.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }), window.isVisible {
@@ -140,7 +150,10 @@ struct ColimaDeskApp: App {
     static let made = RootClients.make(options)
     static var clients: DeskClients { made.clients }
 
-    @State private var store = Store(initialState: RootFeature.State(firstRunMode: ColimaDeskApp.options.firstRunMode)) {
+    @State private var store = Store(initialState: RootFeature.State(
+        firstRunMode: ColimaDeskApp.options.firstRunMode,
+        startDefaultRule: ColimaDeskApp.options.startDefaultRule(privateRun: RootClients.windowRestorationOff(ColimaDeskApp.options, environment: ProcessInfo.processInfo.environment))
+    )) {
         RootFeature()
     } withDependencies: {
         ColimaDeskApp.clients.install(into: &$0)
@@ -152,7 +165,7 @@ struct ColimaDeskApp: App {
             RootView(store: store, options: ColimaDeskApp.options)
                 .environment(\.terminalExec, ColimaDeskApp.clients.exec)
         }
-        .defaultSize(width: 1280, height: 800)
+        .defaultSize(width: ColimaDeskApp.options.windowSize?.width ?? 1280, height: ColimaDeskApp.options.windowSize?.height ?? 800)
         .commands {
             ShellMenuCommands(store: store.scope(state: \.shell, action: \.shell))
             RootMenuCommands(store: store)
@@ -166,7 +179,7 @@ struct ColimaDeskApp: App {
                 .frame(width: 650, height: 640)
                 .frame(width: 650, height: 640 - RootWindows.titleBarInset, alignment: .top)
                 .ignoresSafeArea(.container, edges: .top)
-                .preferredColorScheme(RootAppearance.colorScheme(store.appSettings?.appearance))
+                .preferredColorScheme(RootAppearance.colorScheme(ColimaDeskApp.options.appearance ?? store.appSettings?.appearance))
                 // Opened or fronted, the Settings window is the one the menus act for until the main window becomes key again (or it closes).
                 .onAppear { store.send(.settingsWindowKeyChanged(true)) }
                 .onDisappear { store.send(.settingsWindowKeyChanged(false)) }

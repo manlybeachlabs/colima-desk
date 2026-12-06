@@ -75,6 +75,7 @@ private struct LiveShell<Detail: View>: View {
             ToolbarItem(placement: .navigation) { SidebarToggleButton(store: store) }
             ToolbarSpacer(.fixed, placement: .navigation)
             ToolbarItem(placement: .navigation) { MachinePicker(store: store) }
+            ToolbarItem(placement: .navigation) { DockerTargetLine(store: store) }
         }
         .toolbar(removing: .title)
     }
@@ -102,6 +103,7 @@ private struct StaticShell<Detail: View>: View {
                 HStack(spacing: CastleSpace.s) {
                     SidebarToggleButton(store: store)
                     MachinePicker(store: store)
+                    DockerTargetLine(store: store)
                     Spacer(minLength: 0)
                 }
                 .padding(.leading, trafficLights + CastleSpace.m)
@@ -188,7 +190,7 @@ struct MachinePicker: View {
             .buttonStyle(.castle(.secondary, size: .small))
             .help("The machine the Docker and Kubernetes pages show")
             .accessibilityLabel("Machine")
-            .accessibilityValue(store.pickerTitle)
+            .accessibilityValue(store.runningCreate.map { "\(store.pickerTitle), \($0.machine) creating" } ?? store.pickerTitle)
             .accessibilityIdentifier("shell-machine-picker")
         if isStatic {
             button
@@ -203,16 +205,43 @@ struct MachinePicker: View {
         switch store.load {
         case .loading: .gray
         case let .failed(error): error.code == .colimaNotInstalled ? .gray : .red
-        case .loaded: store.currentMachine?.status.tone ?? .gray
+        case .loaded: Self.tone(store.currentMachine, engine: store.engineState, operations: store.operations)
+        }
+    }
+
+    /// The picked machine's dot: the engine state when it is about that machine (so the dot and the pages tell one story), a stop in
+    /// flight turns it orange at once (r4: it stayed green for seconds after Stop), else the machine's own state.
+    static func tone(_ machine: Machine?, engine: EngineState, operations: [DeskOperation]) -> Tone {
+        guard let machine else { return .gray }
+        if operations.contains(where: { !$0.state.isFinished && $0.machine == machine.name && ($0.kind == .stop || $0.kind == .delete) }) { return .orange }
+        guard engine.machine == machine.name else { return machine.status.tone }
+        switch engine {
+        case .running: return .green
+        case .starting, .creating: return .orange
+        case .startFailed: return .red
+        case .stopped: return machine.status == .error ? .red : .gray
+        case .unknown, .noColima, .noMachine: return machine.status.tone
         }
     }
 
     private var label: some View {
         HStack(spacing: CastleSpace.s) {
-            StatusDot(tone)
-            Text(store.pickerTitle).lineLimit(1).truncationMode(.tail).frame(maxWidth: ShellWindow.pickerLabelMaxWidth, alignment: .leading).fixedSize()
+            StatusDot(store.runningCreate == nil ? tone : .orange)
+            if let create = store.runningCreate {
+                // A create runs: "work · Creating… 1:12" (M20), the time ticking.
+                TimelineView(.periodic(from: create.started, by: 1)) { context in
+                    Text(MachinePicker.creatingTitle(create, now: context.date)).monospacedDigit().lineLimit(1).fixedSize()
+                }
+            } else {
+                Text(store.pickerTitle).lineLimit(1).truncationMode(.tail).frame(maxWidth: ShellWindow.pickerLabelMaxWidth, alignment: .leading).fixedSize()
+            }
             Image(systemName: "chevron.down").font(.castle(.caption, .semibold))
         }
+    }
+
+    /// "work · Creating… 1:12".
+    static func creatingTitle(_ create: DeskOperation, now: Date) -> String {
+        "\(create.machine) · Creating… \(ElapsedText.format(now.timeIntervalSince(create.started)))"
     }
 }
 
@@ -223,11 +252,19 @@ struct MachinePickerList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: CastleSpace.xs) {
-            Text("Machines").font(.castle(.caption, .semibold)).foregroundStyle(p.text2)
+            Text("Show containers of").font(.castle(.caption, .semibold)).foregroundStyle(p.text2)
                 .padding(.horizontal, CastleSpace.s).padding(.top, CastleSpace.xs)
                 .accessibilityAddTraits(.isHeader)
             content
+            if let target = store.dockerTarget, target.contextName != nil, !target.isColima {
+                // docker commands go to another Docker app: say so, with a Use for the machine on show (M10, §5 picker popover).
+                OtherDockerRow(store: store, words: target.words)
+            }
             Rectangle().fill(p.sep).frame(height: 1).padding(.vertical, CastleSpace.xs)
+            if !store.machines.isEmpty {
+                PickerRow(title: "New Machine…", symbol: "plus") { store.send(.newMachineTapped) }
+                    .accessibilityIdentifier("shell-picker-new-machine")
+            }
             PickerRow(title: "Manage Machines…", symbol: "server.rack") { store.send(.manageMachinesTapped) }
                 .accessibilityIdentifier("shell-manage-machines")
         }
@@ -265,8 +302,17 @@ struct MachinePickerList: View {
                 CastleScroll {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(store.machines) { machine in
-                            MachineRow(machine: machine, chosen: machine.name == store.selectedMachine) { store.send(.machinePicked(machine.name)) }
-                                .accessibilityIdentifier("shell-machine-\(machine.name)")
+                            let docker = store.dockerTarget?.uses(machine.name) ?? false
+                            HStack(spacing: CastleSpace.xs) {
+                                MachineRow(machine: machine, chosen: machine.name == store.selectedMachine, docker: docker) { store.send(.machinePicked(machine.name)) }
+                                    .accessibilityIdentifier("shell-machine-\(machine.name)")
+                                if !docker, store.dockerTarget != nil, machine.status == .running {
+                                    Button("Use for docker") { store.send(.useForDockerTapped(machine.name)) }
+                                        .buttonStyle(.castle(.plain, size: .small))
+                                        .help("Make docker commands in Terminal use \(machine.name).")
+                                        .accessibilityIdentifier("shell-machine-\(machine.name)-use")
+                                }
+                            }
                         }
                     }
                 }
@@ -277,10 +323,11 @@ struct MachinePickerList: View {
     }
 }
 
-/// One machine in the picker: state dot, name (cut at the end), state word, a check on the chosen one.
+/// One machine in the picker: state dot, name (cut at the end), the `>_ docker` tag on docker's machine, state word, a check on the chosen one.
 private struct MachineRow: View {
     let machine: Machine
     let chosen: Bool
+    var docker = false
     let action: () -> Void
     @Environment(\.palette) private var p
     @State private var hover = false
@@ -290,6 +337,7 @@ private struct MachineRow: View {
             HStack(spacing: CastleSpace.s) {
                 StatusDot(machine.status.tone)
                 Text(machine.name).font(.castle(.body, chosen ? .semibold : .regular)).foregroundStyle(p.text).lineLimit(1).truncationMode(.tail)
+                if docker { DockerTag(withWord: true).help("docker commands in Terminal use \(machine.name).") }
                 Spacer(minLength: CastleSpace.s)
                 Text(machine.status.word).font(.castle(.caption)).foregroundStyle(p.text2).fixedSize()
                 Image(systemName: "checkmark").font(.castle(.caption, .semibold)).foregroundStyle(p.accent).opacity(chosen ? 1 : 0)
@@ -301,7 +349,7 @@ private struct MachineRow: View {
         .buttonStyle(.plain)
         .onHover { hover = $0 }
         .accessibilityLabel(machine.name)
-        .accessibilityValue(machine.status.word)
+        .accessibilityValue(docker ? "\(machine.status.word), docker commands use it" : machine.status.word)
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
@@ -324,5 +372,91 @@ private struct PickerRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
+    }
+}
+
+// MARK: - Where docker commands go
+
+/// The `>_` tag: docker commands in Terminal go to this machine (with the word "docker" in the picker's list).
+struct DockerTag: View {
+    var withWord = false
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        Text(withWord ? ">_ docker" : ">_")
+            .font(.system(size: CastleScale.caption, weight: .semibold, design: .monospaced))
+            .foregroundStyle(p.text2)
+            .padding(.horizontal, CastleSpace.xs + 2)
+            .frame(minHeight: 18)
+            .background(Capsule().fill(p.fill))
+            .fixedSize()
+    }
+}
+
+/// Beside the picker: the `>_` tag when docker commands go to the machine on show; the amber "docker uses default" with [Use work] when
+/// they go elsewhere (T2, M10: the two never look the same); nothing while it is unknown.
+struct DockerTargetLine: View {
+    let store: StoreOf<ShellFeature>
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        if store.pickerTargetDiffers, let target = store.dockerTarget, let picked = store.currentMachine?.name {
+            HStack(spacing: CastleSpace.s) {
+                HStack(spacing: CastleSpace.xs) {
+                    Text(">_").font(.system(size: CastleScale.caption, weight: .semibold, design: .monospaced))
+                    Text("docker uses \(target.words)").font(.castle(.caption, .semibold)).lineLimit(1).fixedSize()
+                }
+                .foregroundStyle(p.orangeInk)
+                .help("docker commands in Terminal go to \(target.words), not \(picked).")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("docker commands use")
+                .accessibilityValue(target.words)
+                .accessibilityIdentifier("shell-machine-picker-docker")
+                Button("Use \(picked)") { store.send(.useForDockerTapped(picked)) }
+                    .buttonStyle(.castle(.secondary, size: .small))
+                    .disabled(store.dockerSwitching)
+                    .help("Make docker commands in Terminal use \(picked).")
+                    .accessibilityIdentifier("shell-docker-use")
+            }
+            .padding(.leading, CastleSpace.s)
+            .padding(.trailing, 2)
+            .frame(minHeight: 24)
+            .background(Capsule().fill(p.orangeBg))
+            .fixedSize()
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("shell-docker-differs")
+        } else if store.pickerTargetSame, let target = store.dockerTarget {
+            DockerTag()
+                .help("docker commands in Terminal use \(target.words).")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("docker commands use")
+                .accessibilityValue(target.words)
+                .accessibilityIdentifier("shell-machine-picker-docker")
+        }
+    }
+}
+
+/// The picker's row when docker commands go to another Docker app: "Docker Desktop (not Colima)" with [Use <machine>].
+private struct OtherDockerRow: View {
+    let store: StoreOf<ShellFeature>
+    let words: String
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        HStack(spacing: CastleSpace.s) {
+            DockerTag()
+            Text(words.contains("not Colima") ? words.prefix(1).uppercased() + words.dropFirst() : "\(words) (not Colima)")
+                .font(.castle(.body)).foregroundStyle(p.text).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: CastleSpace.s)
+            if let picked = store.currentMachine?.name {
+                Button("Use \(picked)") { store.send(.useForDockerTapped(picked)) }
+                    .buttonStyle(.castle(.secondary, size: .small))
+                    .help("Make docker commands in Terminal use \(picked).")
+                    .accessibilityIdentifier("shell-docker-other-use")
+            }
+        }
+        .padding(.horizontal, CastleSpace.s).frame(minHeight: CastleSpace.controlHeight)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("shell-docker-other")
     }
 }
