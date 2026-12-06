@@ -1,7 +1,20 @@
 import CastleDesign
 import ComposableArchitecture
 import DeskKit
+import DeskTerminal
 import Foundation
+
+/// Opens the Terminal tab of an image: starts a temporary container of it, then a shell in that container. The reducer takes both from its
+/// dependencies and keeps them in state for the view's terminal pane. Always equal to another, so it never makes state compare unequal.
+public struct ImageTerminalOpener: Equatable, Sendable {
+    public var start: @Sendable (_ machine: String, _ reference: String) async throws -> String
+    public var exec: @Sendable (_ machine: String, _ id: String, _ size: TerminalSize) async throws -> any TerminalSession
+    public init(start: @escaping @Sendable (String, String) async throws -> String, exec: @escaping @Sendable (String, String, TerminalSize) async throws -> any TerminalSession) {
+        self.start = start
+        self.exec = exec
+    }
+    public static func == (lhs: Self, rhs: Self) -> Bool { true }
+}
 
 /// The Images page: the images of the selected machine; search, sort, delete, prune and pull.
 @Reducer
@@ -74,6 +87,11 @@ public struct ImagesFeature: Sendable {
         public var searchFocused = false
         public var pruneNote: PruneNote?
         @Presents public var pull: PullFeature.State?
+        /// The tab of the detail pane (parity I4: Info and Terminal).
+        public var detailTab: DetailTab = .info
+        /// The temporary container of the Terminal tab, removed when the tab closes.
+        public var scratch: String?
+        public var terminalOpener: ImageTerminalOpener?
         /// The Import Image sheet (parity I1).
         @Presents public var importing: ImportFeature.State?
 
@@ -128,9 +146,20 @@ public struct ImagesFeature: Sendable {
         }
     }
 
+    /// The tabs of the image detail pane.
+    public enum DetailTab: Int, CaseIterable, Equatable, Sendable {
+        case info, terminal
+        public var title: String { self == .info ? "Info" : "Terminal" }
+        public var symbol: String { self == .info ? "info.circle" : "terminal" }
+        public var id: String { self == .info ? "info" : "terminal" }
+    }
+
     public enum Action: Equatable, Sendable {
         case onAppear
         case machineChanged(String?)
+        case detailTabSelected(DetailTab)
+        /// The Terminal tab's temporary container started (for the row it was opened on).
+        case scratchStarted(String, String)
         case refreshTapped
         /// The shell's engine state changed (the view follows `engine`): a machine that starts under the page loads its list quietly.
         case engineChanged
@@ -192,6 +221,7 @@ public struct ImagesFeature: Sendable {
     @Dependency(\.containersClient) var containers
     @Dependency(\.navigator) var navigator
     @Dependency(\.importFileClient) var importFile
+    @Dependency(\.execClient) var exec
     @Dependency(\.date.now) var now
     @Dependency(\.continuousClock) var clock
 
@@ -308,7 +338,27 @@ public struct ImagesFeature: Sendable {
                 return Self.watchEvents(machine, containers: containers, clock: clock)
 
             case .eventsStopped:
-                return .merge(.cancel(id: CancelID.events), .cancel(id: CancelID.eventsReload))
+                state.detailTab = .info
+                return .merge(.cancel(id: CancelID.events), .cancel(id: CancelID.eventsReload), Self.closeScratch(&state))
+
+            case let .detailTabSelected(tab):
+                state.detailTab = tab
+                if tab == .terminal {
+                    state.terminalOpener = ImageTerminalOpener(start: { [images] machine, reference in try await images.startScratch(machine, reference) },
+                                                               exec: { [exec] machine, id, size in try await exec.container(machine, id, ["/bin/sh"], size) })
+                    return .none
+                }
+                return Self.closeScratch(&state)
+
+            case let .scratchStarted(rowID, id):
+                // A container that starts after its tab closed (or its row changed) goes at once.
+                guard state.detailTab == .terminal, state.selection == rowID, let machine = state.machine else {
+                    guard let machine = state.machine else { return .none }
+                    return .run { [images] _ in await images.removeScratch(machine, id) }
+                }
+                let previous = Self.closeScratch(&state)
+                state.scratch = id
+                return previous
 
             case .eventReceived:
                 // Coalesce: a burst of events reloads once, after a quiet moment.
@@ -336,7 +386,8 @@ public struct ImagesFeature: Sendable {
 
             case let .rowTapped(id):
                 state.selection = state.selection == id ? nil : id
-                return Self.loadUsers(&state)
+                if state.selection != id || state.scratch != nil { state.detailTab = .info }
+                return .merge(Self.closeScratch(&state), Self.loadUsers(&state))
 
             case let .usersLoaded(rowID, users):
                 guard state.selection == rowID else { return .none }
@@ -367,7 +418,11 @@ public struct ImagesFeature: Sendable {
                 }
 
             case .escapePressed:
-                if state.dialog != nil { state.dialog = nil } else if state.pull != nil, state.pull?.isPulling == false { state.pull = nil } else { state.selection = nil }
+                if state.dialog != nil { state.dialog = nil } else if state.pull != nil, state.pull?.isPulling == false { state.pull = nil } else {
+                    state.selection = nil
+                    state.detailTab = .info
+                    return Self.closeScratch(&state)
+                }
                 return .none
 
             case let .deleteTapped(id):
@@ -527,6 +582,14 @@ public struct ImagesFeature: Sendable {
         state.phase = .loading
         state.loadedMachine = machine
         return fetch(machine)
+    }
+
+    /// Removes the Terminal tab's temporary container, if any.
+    static func closeScratch(_ state: inout State) -> Effect<Action> {
+        guard let id = state.scratch, let machine = state.machine ?? state.loadedMachine else { return .none }
+        state.scratch = nil
+        @Dependency(\.imagesClient) var images
+        return .run { _ in await images.removeScratch(machine, id) }
     }
 
     /// The containers that use the selected row's image, by their image reference.

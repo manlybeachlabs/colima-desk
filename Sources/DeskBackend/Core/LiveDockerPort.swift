@@ -64,6 +64,8 @@ public struct LiveDockerPort: DockerPort {
     public func pruneImages(all: Bool) async throws -> PruneResult { try await imageAdapter.prune(all: all) }
     public func loadImage(from file: URL) -> AsyncThrowingStream<UploadProgress, any Error> { imageAdapter.load(from: file) }
     public func importVolume(_ name: String, from file: URL) -> AsyncThrowingStream<UploadProgress, any Error> { volumeAdapter.importVolume(name, from: file) }
+    public func startScratch(image: String) async throws -> String { try await ImageScratch(engine: engine).start(image) }
+    public func removeScratch(_ id: String) async { await ImageScratch(engine: engine).remove(id) }
 
     // Volumes and networks: DockerVolumes, DockerNetworks (ENG-T4c).
     public func volumes() async throws -> [Volume] { try await volumeAdapter.volumes() }

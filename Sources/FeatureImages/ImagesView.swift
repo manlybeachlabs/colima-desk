@@ -1,6 +1,7 @@
 import CastleDesign
 import ComposableArchitecture
 import DeskKit
+import DeskTerminal
 import SwiftUI
 
 /// The Images page view.
@@ -242,6 +243,47 @@ public struct ImagesView: View {
                         .accessibilityIdentifier("images-run")
                         .padding(.bottom, CastleSpace.xs)
                 }
+                // OrbStack's image detail: Info and Terminal (Files waits for the shared Files tab).
+                CastleTabBar(ImagesFeature.DetailTab.allCases.map { .init($0.title, symbol: $0.symbol, id: "images-tab-\($0.id)") }, selection: store.detailTab.rawValue) {
+                    store.send(.detailTabSelected(ImagesFeature.DetailTab(rawValue: $0) ?? .info))
+                }
+                .accessibilityIdentifier("images-tabs")
+                .padding(.bottom, CastleSpace.xs)
+                if store.detailTab == .terminal {
+                    terminal(row)
+                } else {
+                    info(row)
+                }
+            }
+            .padding(.bottom, CastleSpace.xl)
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("images-details")
+    }
+
+    /// The Terminal tab: a shell in a temporary container of the image (removed when the tab closes), drawn by DeskTerminal's pane.
+    @ViewBuilder private func terminal(_ row: ImageRow) -> some View {
+        if let opener = store.terminalOpener, let machine = store.machine {
+            let reference = row.reference ?? row.image.id
+            let rowID = row.id
+            VStack(alignment: .leading, spacing: CastleSpace.xs) {
+                Text("A temporary container of \(row.displayName); it is removed when you leave this tab.").font(.castle(.caption)).foregroundStyle(p.text2)
+                    .accessibilityIdentifier("images-terminal-note")
+                OwnedTerminalPane(title: row.displayName) { [store] size in
+                    let id = try await opener.start(machine, reference)
+                    await MainActor.run { _ = store.send(.scratchStarted(rowID, id)) }
+                    return try await opener.exec(machine, id, size)
+                }
+                .id(rowID)
+                .frame(minHeight: 300)
+                .clipShape(RoundedRectangle(cornerRadius: CastleRadius.card))
+            }
+            .accessibilityElement(children: .contain).accessibilityIdentifier("images-terminal")
+        }
+    }
+
+    @ViewBuilder private func info(_ row: ImageRow) -> some View {
+        let image = row.image
+        VStack(alignment: .leading, spacing: CastleSpace.xs) {
                 detail("Image ID", image.id)
                 detail("Tags", image.tags.isEmpty ? "None" : image.tags.joined(separator: ", "))
                 if !image.architecture.isEmpty { detail("Architecture", image.architecture) }
@@ -263,10 +305,8 @@ public struct ImagesView: View {
                         }
                     }
                 }
-            }
-            .padding(.bottom, CastleSpace.xl)
         }
-        .accessibilityElement(children: .contain).accessibilityIdentifier("images-details")
+        .accessibilityElement(children: .contain).accessibilityIdentifier("images-info")
     }
 
     private func detail(_ term: String, _ value: String) -> some View {

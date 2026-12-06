@@ -58,6 +58,14 @@ extension ImagesClient {
                     await backend.refreshImages(machine)
                 }
             },
+            startScratch: { machine, reference in
+                let port = try await backend.dockerPort(machine)
+                return try await deskErrors { try await port.startScratch(image: reference) }
+            },
+            removeScratch: { machine, id in
+                guard let port = try? await backend.dockerPort(machine) else { return }
+                await port.removeScratch(id)
+            },
             tags: { repository in
                 guard let reference = ImageReference(repository.trimmingCharacters(in: .whitespaces)) else {
                     throw DeskError(.invalidInput, "\(repository) is not a valid image name")

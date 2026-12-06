@@ -23,6 +23,15 @@ steps:
   - press: images-import-close
   - expect_absent: images-import-sheet
   - expect: images-row-*-latest
+  # parity I4: the detail's Terminal tab, a shell in a temporary container of the image (removed when the tab closes)
+  - press: images-row-*-7
+  - expect: images-tabs
+  - press: images-tab-terminal
+  - expect: images-terminal
+  - press: images-tab-info
+  - expect: images-info
+  - expect_absent: images-terminal
+  - press: images-detail-close
   # the menu items act on the page (they did nothing before the root forwarded them)
   - menu: "File>Prune Unused Images…"
   - expect: images-prune-confirm

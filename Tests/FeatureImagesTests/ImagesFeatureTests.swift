@@ -552,4 +552,31 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         await store.receive(\.delegate.chooseAnother)
         #expect(ImportSheetView.message(machine: "default") == "Loads the images of an archive made by docker save into the machine default.")
     }
+
+    /// Parity I4: the detail pane's Terminal tab opens a shell in a temporary container of the image; leaving the tab (or the row, or the
+    /// page) removes the container; a container that starts after its tab closed goes at once.
+    @Test func images_I4_terminalTabUsesATemporaryContainer() async {
+        let removed = LockIsolated<[String]>([])
+        let store = loadedStore(sample, deps: { $0.imagesClient.removeScratch = { _, id in removed.withValue { $0.append(id) } } })
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        let row = store.state.rows.first { $0.repository == "redis" }!
+        await store.send(.rowTapped(row.id)) { $0.selection = row.id }
+        await store.send(.detailTabSelected(.terminal)) { $0.detailTab = .terminal }
+        #expect(store.state.terminalOpener != nil)
+        await store.send(.scratchStarted(row.id, "tmp1")) { $0.scratch = "tmp1" }
+        await store.send(.detailTabSelected(.info)) { $0.detailTab = .info; $0.scratch = nil }
+        await store.finish()
+        #expect(removed.value == ["tmp1"])
+        // Started after the tab closed: removed at once, never kept.
+        await store.send(.scratchStarted(row.id, "tmp2"))
+        await store.finish()
+        #expect(removed.value == ["tmp1", "tmp2"] && store.state.scratch == nil)
+        // Hiding the page closes the tab and removes its container.
+        await store.send(.detailTabSelected(.terminal))
+        await store.send(.scratchStarted(row.id, "tmp3")) { $0.scratch = "tmp3" }
+        await store.send(.eventsStopped) { $0.detailTab = .info; $0.scratch = nil }
+        await store.finish()
+        #expect(removed.value == ["tmp1", "tmp2", "tmp3"])
+        #expect(ImagesFeature.DetailTab.allCases.map(\.title) == ["Info", "Terminal"])
+    }
 }

@@ -94,6 +94,12 @@ extension ImagesClient {
                 return Array(World.hubCatalog.filter { wanted.isEmpty || $0.name.contains(wanted) || $0.description.lowercased().contains(wanted) }.prefix(limit))
             },
             load: { machine, file in world.stream { try await world.loadImage(machine, file, $0) } },
+            startScratch: { machine, reference in
+                // The fake world's terminals answer for any id: the temporary container is not listed.
+                _ = try await world.listImages(machine)
+                return "scratch-" + Fake.id(reference)
+            },
+            removeScratch: { _, _ in },
             tags: { repository in
                 try await world.check()
                 let name = repository.split(separator: ":").first.map(String.init) ?? repository
