@@ -73,7 +73,7 @@ struct ShellFeatureTests {
         #expect(store.state.page == .kubernetes)
     }
 
-    /// m3-rev-4-09: the menu item binds the chord the shared command list names (Option-Command-S, shell-S03).
+    /// m3-rev-4-09: the menu item binds the chord the shared command list names (Control-Command-S as OrbStack and macOS, D-042 B3, shell-S03; live: flow sidebar-shortcut).
     @Test func CASE_SHELL_03_toggleSidebarChordMatchesTheList() throws {
         let listed = try #require(ShellCommands.commands.first { $0.id == ShellCommands.toggleSidebar })
         let menu = ShellCommands.toggleSidebarShortcut
@@ -655,7 +655,9 @@ struct ShellFeatureTests {
         await store.send(.useForDockerTapped("default")) { $0.dockerPopoverPresented = false }
         // The chip's words are short: where docker points; the popover says the whole sentence.
         #expect(DockerTargetLine.short("Docker Desktop") == "Docker Desktop")
-        #expect(DockerTargetLine.short("another Docker app (not Colima)") == "another Docker app")
+        // EV2-03: short enough that the page's count after it is never cut ("● >_ other app · 11 running").
+        #expect(DockerTargetLine.short("another Docker app (not Colima)") == "other app")
+        #expect(DockerTargetLine.short("work") == "work")
         #expect(DockerTargetPopover.sentence(target: DockerTarget(contextName: "desktop-linux"), picked: "default")
                 == "docker commands in Terminal use Docker Desktop, not default. This page shows what runs on default.")
         #expect(DockerTargetPopover.sentence(target: DockerTarget(contextName: "colima-work"), picked: "default").hasPrefix("docker commands in Terminal use the machine work"))

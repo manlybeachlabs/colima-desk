@@ -8,7 +8,7 @@ Folders: FeatureShellTests
 |---|---|---|---|---|
 | CASE-SHELL-01 | shell-S01 | Sidebar groups and items in order | P0 | `CASE_SHELL_01_sidebarGroups` |
 | CASE-SHELL-02 | shell-S02 | Choosing an item selects its page | P0 | `CASE_SHELL_02_selectItem` |
-| CASE-SHELL-03 | shell-S03 | Command 1 to 9 and Command comma | P0 | `CASE_SHELL_03_shortcuts`, `CASE_SHELL_03_menuCommands` |
+| CASE-SHELL-03 | shell-S03 | Command 1 to 9 and Command comma | P0 | `CASE_SHELL_03_shortcuts`, `CASE_SHELL_03_menuCommands`, `CASE_SHELL_03_toggleSidebarChordMatchesTheList`; flow `sidebar-shortcut` (⌃⌘S in the View menu) |
 | CASE-SHELL-04 | shell-S04 | Hide and show the sidebar | P1 | `CASE_SHELL_04_hideSidebar` |
 | CASE-SHELL-05 | shell-S05 | Default machine first | P0 | `CASE_SHELL_05_defaultFirst` |
 | CASE-SHELL-06 | shell-S06 | First running, else first | P0 | `CASE_SHELL_06_firstRunning` |

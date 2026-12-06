@@ -1,0 +1,14 @@
+# View > Hide Sidebar is Control-Command-S, as OrbStack and the macOS default (D-042 B3, spec shell-S04, CASE-SHELL-03): read from the menu
+# item's key equivalent, then chosen once to fold the sidebar and once to bring it back.
+name: sidebar-shortcut
+scenario: two-running
+live_scenario: two-running
+steps:
+  - expect: page-shell
+  - expect: sidebar-containers
+  - expect_menu_key: {path: "View>Hide Sidebar", key: S, modifiers: "ctrl cmd"}
+  - menu: "View>Hide Sidebar"
+  - expect_absent: sidebar-containers
+  - expect_menu_key: {path: "View>Show Sidebar", key: S, modifiers: "ctrl cmd"}
+  - menu: "View>Show Sidebar"
+  - expect: sidebar-containers

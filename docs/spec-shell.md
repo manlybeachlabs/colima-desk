@@ -23,6 +23,7 @@ Feature: Sidebar
     When the person presses Command 1 to Command 9
     Then Containers, Volumes, Images, Networks, Pods, Services, Machines, Activity Monitor and Commands show in that order
     And Command comma shows Settings
+    And View > Hide Sidebar (Show Sidebar while folded) is Control-Command-S (⌃⌘S), as OrbStack and the macOS default (D-042 B3; flow sidebar-shortcut reads the menu item's key)
 
   Scenario: shell-S04 The hide-sidebar toggle folds and brings back the sidebar
     Given the sidebar is open

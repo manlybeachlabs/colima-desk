@@ -98,7 +98,7 @@ extension ShellToolbarParts {
     @MainActor static func of(_ store: StoreOf<ShellFeature>) -> ShellToolbarParts {
         ShellToolbarParts(
             machine: store.selection.showsPickerInToolbar
-                ? AnyView(HStack(spacing: CastleSpace.xs) { MachinePicker(store: store, compact: true); DockerTargetLine(store: store, compact: true) })
+                ? AnyView(HStack(spacing: CastleSpace.xs) { MachinePicker(store: store, compact: true).fixedSize(); DockerTargetLine(store: store, compact: true) })
                 : nil,
             openInNewWindow: AnyView(OpenInNewWindowButton(store: store, glass: true)),
             pageX: store.sidebarVisible ? ShellWindow.sidebarWidth + 1 : 0)
@@ -539,8 +539,9 @@ struct DockerTargetLine: View {
             let chip = Button { store.send(.dockerChipTapped) } label: {
                 HStack(spacing: CastleSpace.xs) {
                     Circle().fill(p.orange).frame(width: 6, height: 6).accessibilityHidden(true)
-                    Text(">_").font(.system(size: CastleScale.caption, weight: .semibold, design: .monospaced))
-                    Text(Self.short(target.words)).font(.castle(.caption, .medium)).lineLimit(1).fixedSize()
+                    Text(">_").font(.system(size: CastleScale.caption, weight: .semibold, design: .monospaced)).fixedSize()
+                    // The chip gives way first (EV2-03): the page's count after it keeps its words, the chip's end is cut.
+                    Text(Self.short(target.words)).font(.castle(.caption, .medium)).lineLimit(1).truncationMode(.tail)
                 }
                 .foregroundStyle(p.text2)
                 .padding(.horizontal, CastleSpace.s - 2)
@@ -549,7 +550,8 @@ struct DockerTargetLine: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .fixedSize()
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(-1)
             .help("docker commands in Terminal go to \(target.words), not \(picked).")
             .accessibilityLabel("docker uses \(target.words)")
             .accessibilityHint("Shows where docker commands go and how to use \(picked) for them.")
@@ -562,8 +564,9 @@ struct DockerTargetLine: View {
                 }
             }
         } else if store.pickerTargetSame, let target = store.dockerTarget {
-            DockerTag()
-                .help("docker commands in Terminal use \(target.words).")
+            // Same machine: the chip says it in words (">_ docker", EV2-04, as before r2-layout), the tooltip whose.
+            DockerTag(withWord: true)
+                .help("docker commands use \(target.words)")
                 // A static element reads its label as AXValue (an accessibilityValue never shows there): the label is the target's
                 // words, so the value is "default" (spec shell-S41); the sentence is the hint.
                 .accessibilityElement(children: .ignore)
@@ -572,9 +575,10 @@ struct DockerTargetLine: View {
         }
     }
 
-    /// The chip's words: where docker points, short ("another Docker app (not Colima)" becomes "another Docker app").
+    /// The chip's words: where docker points, short ("another Docker app (not Colima)" becomes "other app"; "Docker Desktop" and a
+    /// machine's name stay), so the page's count after it is never cut (EV2-03).
     static func short(_ words: String) -> String {
-        words.replacingOccurrences(of: " (not Colima)", with: "")
+        words == DockerTargetWords.words(context: "default") ? "other app" : words.replacingOccurrences(of: " (not Colima)", with: "")
     }
 }
 

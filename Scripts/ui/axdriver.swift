@@ -250,6 +250,29 @@ case "menu":
         current = sub.first ?? hit
     }
     emit(["ok": true])
+case "menukey":     // menukey PID Menu>Item: the item's key equivalent read without opening the menu (AXMenuItemCmdChar, AXMenuItemCmdModifiers)
+    let app = appElement()
+    guard args.count > 2, let bar = attribute(app, kAXMenuBarAttribute) else { fail("menukey PID Menu>Item", code: 3) }
+    var current = bar as! AXUIElement
+    var found: AXUIElement?
+    for title in args[2].split(separator: ">").map({ String($0).trimmingCharacters(in: .whitespaces) }) {
+        var stack = children(current)
+        found = nil
+        while let e = stack.popLast() {
+            if text(attribute(e, kAXTitleAttribute)) == title { found = e; break }
+            if text(attribute(e, kAXRoleAttribute)) == "AXMenu" { stack.append(contentsOf: children(e)) }
+        }
+        guard let hit = found else { fail("no menu item \(title) in \(args[2])", code: 3) }
+        current = hit
+    }
+    let modifiers = (attribute(current, kAXMenuItemCmdModifiersAttribute) as? Int) ?? 0
+    // kAXMenuItemModifier bits: 1 shift, 2 option, 4 control, 8 no command.
+    var names: [String] = []
+    if modifiers & 4 != 0 { names.append("ctrl") }
+    if modifiers & 2 != 0 { names.append("option") }
+    if modifiers & 1 != 0 { names.append("shift") }
+    if modifiers & 8 == 0 { names.append("cmd") }
+    emit(["key": text(attribute(current, kAXMenuItemCmdCharAttribute)) ?? "", "modifiers": names.joined(separator: " ")])
 case "resize":
     let app = appElement()
     guard args.count > 3, let w = Double(args[2]), let h = Double(args[3]) else { fail("resize PID W H") }
