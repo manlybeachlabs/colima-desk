@@ -4,7 +4,7 @@ import ComposableArchitecture
 import DeskKit
 import SwiftUI
 
-/// First run: Colima missing → the install command and Check Again; otherwise a short checklist (Colima, a machine, Docker) with one button on the step that is open.
+/// First run: a tool missing → "What Colima Desk needs" with Install with Homebrew (D-040); otherwise a short checklist (Colima, a machine, Docker) with one button on the step that is open.
 public struct FirstRunView: View {
     @Environment(\.palette) private var p
     let store: StoreOf<FirstRunFeature>
@@ -26,8 +26,8 @@ public struct FirstRunView: View {
             case let .failed(error):
                 ErrorScreen(title: "Colima Desk could not look at this Mac", sentence: error.message, details: error.recovery, id: "first-run-error") { store.send(.checkAgain) }
             case .loaded:
-                if !store.state.isDone(.colima) {
-                    NotInstalledScreen(id: "first-run-colima") { store.send(.checkAgain) }
+                if store.state.showsTools {
+                    FirstRunToolsView(store: store)
                 } else {
                     checklist
                 }

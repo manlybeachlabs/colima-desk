@@ -25,8 +25,9 @@ extension Backend {
         }
         let probe = EngineCapabilityProbe(environment: environment, colimaExecutable: colimaURL,
                                           colimaVersion: { try? await colima.version() })
-        let engines = EngineCapabilityCache(detect: { await probe.detect() }, install: { brew in
-            KrunkitInstaller.run(brew: URL(fileURLWithPath: brew), environment: await probe.childEnvironment())
+        let toolCheck = ToolCheck(probe: probe, colimaExecutable: colimaURL, colimaVersion: { try? await colima.version() })
+        let engines = EngineCapabilityCache(detect: { await probe.detect() }, tools: { await toolCheck.detect() }, install: { brew, formula in
+            HomebrewInstaller.run(brew: URL(fileURLWithPath: brew), formula: formula, environment: await probe.childEnvironment())
         })
         return Backend(colima: colima, docker: Backend.liveDocker,
                        kube: KubectlAdapter.discover(environment: environment, colimaPath: override),

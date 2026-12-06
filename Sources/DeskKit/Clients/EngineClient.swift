@@ -10,11 +10,28 @@ public struct EngineClient: Sendable {
     public var capability: @Sendable (_ refresh: Bool) async -> EngineCapability
     /// Runs `brew install krunkit` (only when the person pressed Install Krunkit): its output lines, then the end; throws on a failure.
     public var installKrunkit: @Sendable () -> AsyncThrowingStream<String, any Error>
+    /// What this Mac has of the tools Colima Desk needs (D-040), read fresh every call (first run, Check Again, after an install).
+    public var tools: @Sendable () async -> ToolReport
+    /// Runs `brew install <formula>` for one tool (only when the person pressed Install): its output lines, then the end; throws on a failure.
+    /// Ending the stream (Cancel) terminates that brew.
+    public var installTool: @Sendable (DeskTool) -> AsyncThrowingStream<String, any Error>
 
     public init(capability: @escaping @Sendable (_ refresh: Bool) async -> EngineCapability,
-                installKrunkit: @escaping @Sendable () -> AsyncThrowingStream<String, any Error>) {
+                installKrunkit: @escaping @Sendable () -> AsyncThrowingStream<String, any Error>,
+                tools: (@Sendable () async -> ToolReport)? = nil,
+                installTool: (@Sendable (DeskTool) -> AsyncThrowingStream<String, any Error>)? = nil) {
         self.capability = capability
         self.installKrunkit = installKrunkit
+        // Not given: every tool found, Krunkit listed as the capability says (so features that only read the capability need no change).
+        self.tools = tools ?? {
+            let known = await capability(false)
+            var report = ToolReport.allInstalled
+            report.krunkitEligible = known.isEligible || known.canInstallKrunkit
+            if known.isEligible { report.found[.krunkit] = ToolReport.Found(path: "/opt/homebrew/bin/krunkit", version: known.krunkitVersion) }
+            report.brewPath = known.brewPath ?? report.brewPath
+            return report
+        }
+        self.installTool = installTool ?? { tool in tool == .krunkit ? installKrunkit() : AsyncThrowingStream { $0.finish() } }
     }
 
     /// Always the same capability; Install Krunkit prints nothing and ends.

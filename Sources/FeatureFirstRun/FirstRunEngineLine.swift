@@ -4,7 +4,7 @@ import DeskKit
 import SwiftUI
 
 /// First run's engine line under the create caption (D-039), the same words as the empty Machines page: the line, an (i) with what Krunkit
-/// gives and costs, "Use Apple Virtualization instead" / "Use Krunkit instead", Install Krunkit (only when pressed) or the command to copy.
+/// gives and costs, "Use Apple Virtualization instead" / "Use Krunkit instead". Installing Krunkit is the tools step's (D-040).
 struct FirstRunEngineLine: View {
     @Bindable var store: StoreOf<DefaultEngineFeature>
     @Environment(\.palette) private var p
@@ -29,22 +29,11 @@ struct FirstRunEngineLine: View {
                             }
                     }
                 }
+                // Install Krunkit lives in the tools step (D-040: one install surface): "Use Krunkit instead" without Krunkit goes back there.
                 HStack(spacing: CastleSpace.m) {
-                    if state.showsInstall {
-                        Button(EngineWords.installKrunkit) { store.send(.installTapped) }.buttonStyle(.castle(.secondary, size: .small)).fixedSize()
-                            .accessibilityIdentifier("first-run-engine-install")
-                    }
-                    if state.showsCopyCommand {
-                        Text(EngineCapability.installCommand).font(.castle(.caption).monospaced()).textSelection(.enabled).accessibilityIdentifier("first-run-engine-command")
-                        link(store.copied ? "Copied" : "Copy Command", id: "copy") { store.send(.copyCommandTapped) }
-                    }
                     if state.showsUseVZ { link(EngineWords.useVZ, id: "use-vz") { store.send(.useVZTapped) } }
                     if state.showsUseKrunkit { link(EngineWords.useKrunkit, id: "use-krunkit") { store.send(.useKrunkitTapped) } }
                 }
-            }
-            if let install = state.install, install.running {
-                Text(install.lines.last.map { "Homebrew: \($0)" } ?? "Homebrew: starting…").font(.system(size: CastleScale.caption, design: .monospaced))
-                    .foregroundStyle(p.text2).lineLimit(1).accessibilityIdentifier("first-run-engine-install-line")
             }
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("first-run-engine")
