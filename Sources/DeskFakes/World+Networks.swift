@@ -55,7 +55,7 @@ extension NetworksClient {
     public static func fake(_ world: World) -> Self {
         NetworksClient(
             list: { try await world.listNetworks($0) },
-            create: { try await world.createNetwork($0, $1, driver: $2) },
+            create: { try await world.createNetwork($0, $1, driver: $2) }, createWithSpec: { try await world.createNetwork($0, spec: $1) },
             remove: { try await world.removeNetwork($0, $1) },
             prune: { try await world.pruneNetworks($0) }
         )

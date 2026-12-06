@@ -97,7 +97,7 @@ extension FakeWorld {
             "MountLabel": "", "ProcessLabel": "", "AppArmorProfile": "",
             "HostConfig": [
                 "NetworkMode": c.networks.first ?? "bridge", "PortBindings": bindings,
-                "RestartPolicy": ["Name": "no", "MaximumRetryCount": 0], "AutoRemove": false, "Privileged": false,
+                "RestartPolicy": ["Name": c.restartPolicy ?? "no", "MaximumRetryCount": 0], "AutoRemove": c.autoRemove ?? false, "Privileged": c.privileged ?? false,
                 "Memory": 0, "NanoCpus": 0,
             ] as [String: Any],
             "GraphDriver": ["Name": "overlay2", "Data": [String: String]()] as [String: Any],
@@ -105,7 +105,7 @@ extension FakeWorld {
             "Config": [
                 "Hostname": String(c.id.prefix(12)), "Domainname": "", "User": "", "AttachStdin": false, "AttachStdout": true,
                 "AttachStderr": true, "ExposedPorts": exposed, "Tty": c.tty, "OpenStdin": c.tty, "StdinOnce": false,
-                "Env": c.env, "Cmd": c.cmd, "Image": c.image, "Volumes": NSNull(), "WorkingDir": "/", "Entrypoint": NSNull(),
+                "Env": c.env, "Cmd": c.cmd, "Image": c.image, "Volumes": NSNull(), "WorkingDir": c.workingDir ?? "/", "Entrypoint": c.entrypoint.map { $0 as Any } ?? NSNull(),
                 "Labels": c.labels,
             ] as [String: Any],
             "NetworkSettings": ns,
@@ -125,7 +125,8 @@ extension FakeWorld {
         [
             "Id": img.id, "RepoTags": img.tags, "RepoDigests": img.digests, "Parent": "", "Comment": "",
             "Created": FakeUtil.iso(img.created), "Architecture": "arm64", "Os": "linux", "Size": img.size, "VirtualSize": img.size,
-            "Config": ["Env": ["PATH=/usr/local/bin:/usr/bin:/bin"], "Cmd": ["/bin/sh"], "Labels": NSNull()] as [String: Any],
+            "Config": ["Env": ["PATH=/usr/local/bin:/usr/bin:/bin"], "Cmd": ["/bin/sh"], "Labels": NSNull(),
+                       "ExposedPorts": FakeWorld.exposedPorts(img.tags.first ?? "")] as [String: Any],
             "RootFS": ["Type": "layers", "Layers": [img.id]] as [String: Any],
         ]
     }
@@ -148,7 +149,7 @@ extension FakeWorld {
         let config: [[String: Any]] = n.subnet.isEmpty ? [] : [["Subnet": n.subnet, "Gateway": n.gateway]]
         return [
             "Name": n.name, "Id": n.id, "Created": FakeUtil.iso(n.created), "Scope": "local", "Driver": n.driver,
-            "EnableIPv6": false, "IPAM": ["Driver": "default", "Options": NSNull(), "Config": config] as [String: Any],
+            "EnableIPv6": n.ipv6 ?? false, "IPAM": ["Driver": "default", "Options": NSNull(), "Config": config] as [String: Any],
             "Internal": false, "Attachable": false, "Ingress": false, "ConfigFrom": ["Network": ""], "ConfigOnly": false,
             "Containers": members, "Options": n.predefined && n.name == "bridge" ? ["com.docker.network.bridge.default_bridge": "true", "com.docker.network.bridge.name": "docker0"] : [String: String](),
             "Labels": n.labels,
@@ -209,5 +210,15 @@ extension FakeWorld {
             "LayersSize": layers, "Images": imgs, "Containers": conts,
             "Volumes": volumes.map { volumeJSON($0, usage: true) }, "BuilderSize": 0, "BuildCache": [Any](),
         ]
+    }
+}
+
+extension FakeWorld {
+    /// The ports an image of this repository exposes (`EXPOSE` of the official images); `[:]` for the rest.
+    static func exposedPorts(_ tag: String) -> [String: [String: String]] {
+        let repository = String(tag.split(separator: ":").first ?? "").split(separator: "/").last.map(String.init) ?? ""
+        let ports: [String: [String]] = ["nginx": ["80/tcp"], "postgres": ["5432/tcp"], "redis": ["6379/tcp"], "mysql": ["3306/tcp", "33060/tcp"],
+                                         "httpd": ["80/tcp"], "wordpress": ["80/tcp"], "grafana": ["3000/tcp"], "prometheus": ["9090/tcp"]]
+        return Dictionary(uniqueKeysWithValues: (ports[repository] ?? []).map { ($0, [String: String]()) })
     }
 }

@@ -17,6 +17,14 @@ extension NetworksClient {
                 await backend.refreshNetworks(machine)
                 return network
             },
+            createWithSpec: { machine, spec in
+                let port = try await backend.dockerPort(machine)
+                var spec = spec
+                if spec.driver.isEmpty { spec.driver = "bridge" }
+                let network = try await deskErrors { [spec] in try await port.createNetwork(spec) }
+                await backend.refreshNetworks(machine)
+                return network
+            },
             remove: { machine, id in
                 let port = try await backend.dockerPort(machine)
                 try await deskErrors { try await port.removeNetwork(id) }

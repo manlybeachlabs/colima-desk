@@ -60,6 +60,12 @@ public protocol DockerPort: Sendable {
     func pruneVolumes() async throws -> PruneResult
     func networks() async throws -> [Network]
     func createNetwork(_ name: String, driver: String) async throws -> Network
+    /// New Network with its Advanced fields: `EnableIPv6` and `IPAM.Config[0].Subnet`.
+    func createNetwork(_ spec: NetworkCreateSpec) async throws -> Network
+    /// New Container: pulls the image when missing (with the spec's platform), then `POST /containers/create?name=&platform=`.
+    func createContainer(_ spec: ContainerCreateSpec) -> AsyncThrowingStream<ContainerCreateStep, any Error>
+    /// The image's `ExposedPorts` as same-number mappings; empty when the image is not on the machine.
+    func exposedPorts(_ image: String) async throws -> [ContainerCreateSpec.PortMapping]
     func removeNetwork(_ id: String) async throws
     func pruneNetworks() async throws -> PruneResult
 }
@@ -109,5 +115,13 @@ public protocol SystemPort: Sendable {
 }
 
 extension DockerPort {
+    public func createNetwork(_ spec: NetworkCreateSpec) async throws -> Network {
+        guard spec.isPlain else { throw DeskError.notBuiltYet }
+        return try await createNetwork(spec.name, driver: spec.driver)
+    }
+    public func createContainer(_ spec: ContainerCreateSpec) -> AsyncThrowingStream<ContainerCreateStep, any Error> {
+        AsyncThrowingStream { $0.finish(throwing: DeskError.notBuiltYet) }
+    }
+    public func exposedPorts(_ image: String) async throws -> [ContainerCreateSpec.PortMapping] { [] }
     public func listing(_ id: String, path: String) async throws -> FileListing { FileListing(entries: try await listDirectory(id, path: path)) }
 }
