@@ -89,4 +89,26 @@ Feature: cdesk containers
 
   Scenario: containers-engine-S23 A folder listing shows each entry once
     Then `cdesk files ls <container> /` lists a symbolic link such as `bin` once, in the table and in the JSON
+  Scenario: containers-engine-S30 Create a container (New Container)
+    When the app creates from a spec (image, platform, name, Remove after stop, restart policy, ports, environment, volumes, command, entrypoint, working directory, privileged)
+    Then it sends `POST /containers/create?name=<name>&platform=<platform>` with Image, Env, Cmd, Entrypoint, WorkingDir, ExposedPorts and HostConfig (AutoRemove, RestartPolicy, Privileged, PortBindings, Binds), only the fields set
+
+  Scenario: containers-engine-S31 An empty form sends only the image
+    Then the body has Image and HostConfig (AutoRemove false, RestartPolicy no, Privileged false) and no query
+
+  Scenario: containers-engine-S32 Remove after stop wins
+    Then a spec with Remove after stop sends RestartPolicy "no" (the engine refuses both)
+
+  Scenario: containers-engine-S33 Pull when the image is missing
+    Given `GET /images/<ref>/json` answers 404
+    Then the image is pulled first (`POST /images/create?fromImage&tag&platform`), the progress streams as `.pulling`, then `.creating` and `.created(id)`
+
+  Scenario: containers-engine-S34 A taken name
+    Then a 409 is `.inUse` "A container named web already exists"
+
+  Scenario: containers-engine-S35 An unknown image
+    Then a pull that finds nothing is `.imageNotFound` with the pull recovery
+
+  Scenario: containers-engine-S36 Exposed ports
+    Then `exposedPorts(image)` reads the image's Config.ExposedPorts as same-number mappings, empty when the image is missing
 ```

@@ -27,3 +27,10 @@ Test names start with the case id (`S01_...`). Golden files: `Tests/DeskEngineTe
 | containers-engine-S21 | `containers kill --signal` | P1 | `ContainersCommandTests.S21_*`, flow `containers-engine` |
 | containers-engine-S22 | A signal that is not KILL is sent, not "killed"; HUP leaves the container running | P1 | `EngineGoldenTests.killSignalsOnlyEndTheContainerWhenTheyEndAProcess`, flow `containers-engine` |
 | containers-engine-S23 | A folder listing shows each entry once | P2 | `EngineStreamTests.archiveOfTheRootListsEachLinkOnce`, flow `stats-files-engine` |
+| containers-engine-S30 | Create sends every spec field (`?name=&platform=`, body) | P0 | `DockerContainerCreateTests.S30_filledFormSendsEveryField`, `NewContainerEngineTests.createKeepsEveryField` |
+| containers-engine-S31 | An empty form sends only the image | P1 | `DockerContainerCreateTests.S31_emptyFormSendsOnlyTheImage` |
+| containers-engine-S32 | Remove after stop wins over a restart policy | P1 | `DockerContainerCreateTests.S32_removeAfterStopWinsOverRestartPolicy`, `NewContainerEngineTests.autoRemoveWithRestartIsRefused`, `NewContainerEngineTests.autoRemoveDeletesOnStop` |
+| containers-engine-S33 | A missing image is pulled with the platform first | P0 | `DockerContainerCreateTests.S33_missingImageIsPulledWithThePlatformFirst` |
+| containers-engine-S34 | A taken name is `.inUse` | P0 | `DockerContainerCreateTests.S34_takenNameIsInUse`, `NewContainerEngineTests.takenNameIs409` |
+| containers-engine-S35 | An unknown image is `.imageNotFound` | P1 | `DockerContainerCreateTests.S35_unknownImageIsImageNotFound` |
+| containers-engine-S36 | Exposed ports come from the image | P1 | `DockerContainerCreateTests.S36_exposedPortsComeFromTheImage`, `NewContainerEngineTests.imageInspectListsExposedPorts` |

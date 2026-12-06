@@ -49,6 +49,11 @@ Feature: Networks
     When I create a network "backend" with driver bridge
     Then it exists and the list shows it
 
+  Scenario: volumes-networks-engine-S31 Create a network with IPv6 and a subnet (New Network, Advanced)
+    When I create "lab" with IPv6 on and subnet 172.30.30.0/24
+    Then the body has Name, Driver, EnableIPv6 true and IPAM.Config[0].Subnet; without a subnet IPAM is left out (Docker picks one) (S32)
+    And the subnet must be an IPv4 CIDR a.b.c.d/n (S33); the created network is read back by its id (S34)
+
   Scenario: volumes-networks-engine-S11 Remove a network
     When I remove an unused network
     Then it is gone

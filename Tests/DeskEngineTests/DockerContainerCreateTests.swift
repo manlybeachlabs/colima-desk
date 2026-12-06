@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import DeskEngine
 
-/// containers-new S01 to S07: New Container on the Engine API (golden request bodies, pull when missing, 409, exposed ports).
+/// containers-engine S30 to S36: New Container on the Engine API (golden request bodies, pull when missing, 409, exposed ports).
 @Suite struct DockerContainerCreateTests {
     typealias Route = DockerContainersTests.Route
 
@@ -28,7 +28,7 @@ import Testing
     static let imageFound: Route = ("GET", "/images/", { _ in ScriptedReply(chunks: [Wire.json(#"{"Id":"sha256:1","Config":{"ExposedPorts":{"80/tcp":{},"443/tcp":{}}}}"#)]) })
     static let created: Route = ("POST", "/containers/create", { _ in ScriptedReply(chunks: [Wire.json(#"{"Id":"c0ffee","Warnings":[]}"#, status: 201)]) })
 
-    @Test func S01_filledFormSendsEveryField() async throws {
+    @Test func S30_filledFormSendsEveryField() async throws {
         let (steps, transport) = try await Self.run(Self.filled, [Self.imageFound, Self.created])
         #expect(steps == [.creating, .created(id: "c0ffee")])
         #expect(DockerContainersTests.calls(transport) == ["GET /images/nginx:1.27/json", "POST /containers/create?name=web&platform=linux/amd64"])
@@ -48,7 +48,7 @@ import Testing
         #expect(bindings == ["80/tcp": [["HostPort": "8080"]], "53/udp": [["HostPort": "5353"]]])
     }
 
-    @Test func S02_emptyFormSendsOnlyTheImage() async throws {
+    @Test func S31_emptyFormSendsOnlyTheImage() async throws {
         let (_, transport) = try await Self.run(ContainerCreateSpec(image: "alpine"), [Self.imageFound, Self.created])
         #expect(DockerContainersTests.calls(transport).last == "POST /containers/create")
         let body = Self.body(transport, "/containers/create")
@@ -57,7 +57,7 @@ import Testing
         #expect(Set(host.keys) == ["AutoRemove", "RestartPolicy", "Privileged"])
     }
 
-    @Test func S03_removeAfterStopWinsOverRestartPolicy() async throws {
+    @Test func S32_removeAfterStopWinsOverRestartPolicy() async throws {
         var spec = ContainerCreateSpec(image: "alpine", autoRemove: true, restartPolicy: "always")
         spec.name = nil
         let (_, transport) = try await Self.run(spec, [Self.imageFound, Self.created])
@@ -66,7 +66,7 @@ import Testing
         #expect((host["RestartPolicy"] as? [String: Any])?["Name"] as? String == "no")
     }
 
-    @Test func S04_missingImageIsPulledWithThePlatformFirst() async throws {
+    @Test func S33_missingImageIsPulledWithThePlatformFirst() async throws {
         let pullLines = [#"{"status":"Pulling from library/postgres","id":"17"}"#, #"{"status":"Downloading","id":"a1","progressDetail":{"current":34,"total":120}}"#,
                          #"{"status":"Status: Downloaded newer image for postgres:17"}"#].map { Array(($0 + "\r\n").utf8) }
         let routes: [Route] = [
@@ -82,7 +82,7 @@ import Testing
         #expect(steps.suffix(2) == [.creating, .created(id: "c0ffee")])
     }
 
-    @Test func S05_takenNameIsInUse() async throws {
+    @Test func S34_takenNameIsInUse() async throws {
         let routes: [Route] = [Self.imageFound,
                                ("POST", "/containers/create", { _ in ScriptedReply(chunks: [Wire.json(#"{"message":"Conflict. The container name \"/web\" is already in use by container \"abc\"."}"#, status: 409)]) })]
         let error = await #expect(throws: DeskError.self) { _ = try await Self.run(ContainerCreateSpec(image: "nginx", name: "web"), routes) }
@@ -90,7 +90,7 @@ import Testing
         #expect(error?.message == "A container named web already exists")
     }
 
-    @Test func S06_unknownImageIsImageNotFound() async throws {
+    @Test func S35_unknownImageIsImageNotFound() async throws {
         let routes: [Route] = [
             ("GET", "/images/", { _ in ScriptedReply(chunks: [Wire.json(#"{"message":"No such image: acme/nope:latest"}"#, status: 404)]) }),
             ("POST", "/images/create", { _ in ScriptedReply(chunks: [Wire.json(#"{"message":"pull access denied for acme/nope, repository does not exist"}"#, status: 404)]) }),
@@ -99,7 +99,7 @@ import Testing
         #expect(error?.code == .imageNotFound)
     }
 
-    @Test func S07_exposedPortsComeFromTheImage() async throws {
+    @Test func S36_exposedPortsComeFromTheImage() async throws {
         let (docker, _) = DockerContainersTests.containers([Self.imageFound])
         #expect(try await docker.exposedPorts("nginx:1.27") == [.init(hostPort: 80, containerPort: 80), .init(hostPort: 443, containerPort: 443)])
         let (missing, _) = DockerContainersTests.containers([("GET", "/images/", { _ in ScriptedReply(chunks: [Wire.json(#"{"message":"No such image: x"}"#, status: 404)]) })])
