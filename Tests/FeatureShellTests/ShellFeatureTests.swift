@@ -656,7 +656,7 @@ struct ShellFeatureTests {
                 == "docker commands in Terminal use Docker Desktop, not default. This page shows what runs on default.")
         #expect(DockerTargetPopover.sentence(target: DockerTarget(contextName: "colima-work"), picked: "default").hasPrefix("docker commands in Terminal use the machine work"))
         // Every list-and-detail page draws the one toolbar row; the others keep the shell's picker in the toolbar.
-        #expect(SidebarItem.allCases.filter(\.ownsToolbar) == [.containers, .volumes, .images, .networks, .machines])
+        #expect(SidebarItem.allCases.filter(\.ownsToolbar) == [.containers, .volumes, .images, .networks, .pods, .services, .machines])
     }
 
     /// T12: start on open off (the setting, `--start-default off`, or first run showing): nothing starts, the engine says stopped.

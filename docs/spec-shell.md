@@ -213,14 +213,14 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
 ```
 
   Scenario: shell-S49 One toolbar row (OrbStack's)
-    Given a list-and-detail page (Containers, Images, Volumes, Networks, Machines)
+    Given a list-and-detail page (Containers, Images, Volumes, Networks, Pods, Services, Machines)
     Then the window has one toolbar row: the sidebar toggle; over the list column the page's title, a subtitle that starts with the
       machine picker ("default ▾ · 12 images · 3.5 GB", the same menu, ids `shell-machine-picker*`) and the docker chip, and the list's icon
       buttons; at the detail column's start the New button; the selected item's tabs as one segmented control centred between New and the
       item's actions; the actions as icon buttons (Run… ▷, Start / Stop / Restart, the Files ⋯) then Open in New Window at the trailing end
     And the detail has no title row and no close button: Esc and a click on the list's empty space clear the selection
       (`<resource>-clear-selection` is that click for Accessibility); the whole name is the first Info row
-    And the other pages (Pods, Services, Activity Monitor, Commands, Settings) keep the picker and the chip in the shell's toolbar
+    And the other pages (Activity Monitor, Commands, Settings) keep the picker and the chip in the shell's toolbar
     And the places match the reference at 1280 x 800: toggle 92, title 172, the list's last button ending 513, New 525 to 565,
       tabs 36 high at y 8 (`PageToolbarMetrics`)
 

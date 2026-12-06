@@ -122,8 +122,8 @@ extension SidebarItem {
     /// and actions); the shell lends it the machine picker and Open in New Window.
     public var ownsToolbar: Bool {
         switch self {
-        case .containers, .images, .volumes, .networks, .machines: true
-        case .pods, .services, .monitor, .commands, .settings: false
+        case .containers, .images, .volumes, .networks, .machines, .pods, .services: true
+        case .monitor, .commands, .settings: false
         }
     }
 }

@@ -57,16 +57,12 @@ public struct KubernetesView: View {
         if let turnOn = store.turnOn, turnOn.isBusy {
             let machine = turnOn.machine
             // Turn On runs: the machine restarts with Kubernetes; its steps show here in place (never the plain engine-off "Starting…").
-            VStack(alignment: .leading, spacing: 0) {
-                PageTitleRow(title, subtitle: machine)
-                TurnOnProgress(machine: machine, progress: store.engine.machine == machine ? store.engine.progress : nil)
-            }
+            TurnOnProgress(machine: machine, progress: store.engine.machine == machine ? store.engine.progress : nil)
+                .pageToolbar(title, subtitle: nil, resource: store.section.rawValue)
         } else if EngineUnavailable.showsEngineOff(store.engine, hasAnswer: store.hasAnswer) {
             // The one engine-off state (T12), centred in the page; nothing while the shell does not know yet.
-            VStack(alignment: .leading, spacing: 0) {
-                PageTitleRow(title)
-                EngineOffPage(engine: store.engine, noun: noun, idPrefix: store.section.rawValue) { store.send(.engineOff($0)) }
-            }
+            EngineOffPage(engine: store.engine, noun: noun, idPrefix: store.section.rawValue) { store.send(.engineOff($0)) }
+                .pageToolbar(title, subtitle: nil, resource: store.section.rawValue)
         } else {
             loadContent
         }
@@ -75,59 +71,86 @@ public struct KubernetesView: View {
     @ViewBuilder private var loadContent: some View {
         switch store.load {
         case .idle:
-            VStack(alignment: .leading, spacing: 0) {
-                PageTitleRow(title, subtitle: store.machine)
-                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityHidden(true)
-            }
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityHidden(true)
+                .pageToolbar(title, subtitle: nil, resource: store.section.rawValue)
         case .loading:
-            VStack(alignment: .leading, spacing: 0) {
-                PageTitleRow(title, subtitle: store.machine)
-                DelayedLoading(noun: noun, id: "kubernetes-loading")
-            }
+            DelayedLoading(noun: noun, id: "kubernetes-loading")
+                .pageToolbar(title, subtitle: nil, resource: store.section.rawValue)
         case .off:
             // Centred in the page (never in the list column), like the engine-off state. Turn On works in place (asks, then edits the machine).
-            VStack(alignment: .leading, spacing: 0) {
-                PageTitleRow(title, subtitle: store.machine)
-                KubernetesOffView(store: store)
-            }
+            KubernetesOffView(store: store)
+                .pageToolbar(title, subtitle: nil, resource: store.section.rawValue)
         case let .failed(error) where error.code == .machineNotRunning:
-            VStack(alignment: .leading, spacing: 0) {
-                PageTitleRow(title, subtitle: store.machine)
-                EmptyListView(title: store.machineStopping ? "Stopping…" : "Machine is stopped",
-                              sentence: store.machineStopping ? "\(store.machine ?? "The machine") is shutting down. Its pods and services show again when it is started."
-                                                              : "Start \(store.machine ?? "the machine") to see its pods and services.", button: "Open Machines") {
-                    store.send(.openMachinesTapped)
-                }
-                .accessibilityIdentifier(store.machineStopping ? "kubernetes-machine-stopping" : "kubernetes-machine-stopped")
+            EmptyListView(title: store.machineStopping ? "Stopping…" : "Machine is stopped",
+                          sentence: store.machineStopping ? "\(store.machine ?? "The machine") is shutting down. Its pods and services show again when it is started."
+                                                          : "Start \(store.machine ?? "the machine") to see its pods and services.", button: "Open Machines") {
+                store.send(.openMachinesTapped)
             }
+            .accessibilityIdentifier(store.machineStopping ? "kubernetes-machine-stopping" : "kubernetes-machine-stopped")
+                .pageToolbar(title, subtitle: nil, resource: store.section.rawValue)
         case let .failed(error):
-            VStack(alignment: .leading, spacing: 0) {
-                PageTitleRow(title, subtitle: store.machine)
-                ErrorScreen(title: "Kubernetes could not be read", sentence: error.message, details: error.recovery, id: "kubernetes-error") { store.send(.reload) }
-            }
+            ErrorScreen(title: "Kubernetes could not be read", sentence: error.message, details: error.recovery, id: "kubernetes-error") { store.send(.reload) }
+                .pageToolbar(title, subtitle: nil, resource: store.section.rawValue)
         case .loaded:
             loaded
         }
     }
 
+    /// The list and the detail under the one toolbar row: title and "3 in default" (after the machine picker), Sort & Filter and Refresh over
+    /// the list; the pod's tabs centred and Delete at the trailing end; the namespace menu above the list. No close button: Esc or a click on
+    /// the list's empty space clears the selection.
     private var loaded: some View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                PageTitleRow(title, subtitle: store.subtitle)
-                toolbar.padding(.horizontal, CastleSpace.pageMargin).padding(.bottom, CastleSpace.s)
+                namespaceRow.padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.s).padding(.bottom, CastleSpace.s)
                 list
             }
             .frame(width: Self.listWidth)
+            .overlay(alignment: .bottomTrailing) {
+                if hasSelection {
+                    Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("Clear selection")
+                        .accessibilityAddTraits(.isButton).accessibilityAction { clearSelection() }
+                        .accessibilityIdentifier("kubernetes-clear-selection")
+                }
+            }
+            .background {
+                if hasSelection {
+                    Button("") { clearSelection() }.keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+                }
+            }
             Rectangle().fill(p.sep).frame(width: 0.5)
             detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .pageToolbar(title, subtitle: toolbarSubtitle, resource: store.section.rawValue, tabs: podTabs, newItemWindow: false,
+                     listButtons: { toolbar }, actions: { podActions })
+    }
+
+    private var hasSelection: Bool { store.section == .pods ? store.podDetail != nil : store.serviceDetail != nil }
+    private func clearSelection() { store.send(store.section == .pods ? .selectPod(nil) : .selectService(nil)) }
+
+    /// "3 in default": the subtitle without the page's name (the title says it; the picker says the machine).
+    private var toolbarSubtitle: String { store.subtitle.components(separatedBy: " · ").dropFirst().joined(separator: " · ") }
+
+    private var podTabs: ToolbarTabs? {
+        guard store.section == .pods, store.podDetail != nil else { return nil }
+        let tabs = KubernetesFeature.PodTab.allCases
+        let ids = ["kubernetes-info", "kubernetes-logs", "kubernetes-terminal", "kubernetes-stats"]
+        return ToolbarTabs(tabs.indices.map { .init(["Info", "Logs", "Terminal", "Stats"][$0], id: ids[$0]) }, selection: tabs.firstIndex(of: store.podTab) ?? 0,
+                           id: "kubernetes-tabs") { store.send(.setPodTab(tabs[$0])) }
+    }
+
+    @ViewBuilder private var podActions: some View {
+        if store.section == .pods, store.podDetail != nil {
+            Button { store.send(.deleteTapped) } label: { Image(systemName: "trash") }
+                .buttonStyle(ToolbarIconButtonStyle()).help("Delete Pod…").accessibilityLabel("Delete").accessibilityIdentifier("kubernetes-delete")
         }
     }
 
     @ViewBuilder private var detail: some View {
         if let pod = store.podDetail, store.section == .pods {
-            PodDetail(store: store, pod: pod).padding(CastleSpace.l)
+            PodDetail(store: store, pod: pod).padding(.horizontal, CastleSpace.l).padding(.vertical, CastleSpace.m)
         } else if let service = store.serviceDetail, store.section == .services {
-            ServiceDetail(store: store, service: service).padding(CastleSpace.l)
+            ServiceDetail(store: store, service: service).padding(.horizontal, CastleSpace.l).padding(.vertical, CastleSpace.m)
         } else {
             Text("No Selection").font(.castle(.body)).foregroundStyle(p.text2).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityIdentifier("kubernetes-no-selection")
@@ -135,8 +158,15 @@ public struct KubernetesView: View {
     }
 
     private var toolbar: some View {
-        HStack(spacing: CastleSpace.s) {
+        HStack(spacing: 0) {
             if store.section == .pods { sortFilterMenu }
+            Button { store.send(.reload) } label: { Image(systemName: "arrow.clockwise") }
+                .buttonStyle(ToolbarIconButtonStyle()).help("Refresh").accessibilityLabel("Refresh").accessibilityIdentifier("kubernetes-refresh")
+        }
+    }
+
+    private var namespaceRow: some View {
+        HStack(spacing: CastleSpace.s) {
             Menu {
                 Button("All namespaces") { store.send(.setNamespace(nil)) }
                 Divider()
@@ -146,8 +176,7 @@ public struct KubernetesView: View {
             }
             .menuStyle(.button).buttonStyle(.castle(.secondary)).fixedSize()
             .accessibilityLabel("Namespace").accessibilityValue(store.namespace ?? "All namespaces").accessibilityIdentifier("kubernetes-namespace")
-            Button { store.send(.reload) } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(.castle(.secondary, size: .icon)).help("Refresh").accessibilityLabel("Refresh").accessibilityIdentifier("kubernetes-refresh")
+            Spacer(minLength: 0)
         }
     }
 
@@ -165,9 +194,9 @@ public struct KubernetesView: View {
                 }
             }
         } label: {
-            Image(systemName: store.podFilter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+            ToolbarMenuLabel(store.podFilter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
         }
-        .menuStyle(.button).buttonStyle(.castle(.secondary, size: .icon)).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(ToolbarIconButtonStyle(menu: true)).menuIndicator(.hidden).fixedSize()
         .help("Sort & Filter")
         .accessibilityLabel("Sort & Filter")
         .accessibilityValue("\(store.podSort.title), \(store.podFilter.title)")
@@ -310,23 +339,12 @@ private struct PodDetail: View {
     var body: some View {
         let status = KubernetesPresentation.status(of: pod)
         VStack(alignment: .leading, spacing: CastleSpace.m) {
-            HStack {
-                Text(pod.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(2).truncationMode(.middle)
-                Spacer(minLength: CastleSpace.s)
-                Button { store.send(.selectPod(nil)) } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.castle(.plain, size: .icon)).accessibilityLabel("Close").accessibilityIdentifier("kubernetes-close")
-            }
-            HStack {
-                KubeTabs(items: [("Info", "kubernetes-info"), ("Logs", "kubernetes-logs"), ("Terminal", "kubernetes-terminal"), ("Stats", "kubernetes-stats")],
-                         selection: KubernetesFeature.PodTab.allCases.firstIndex(of: store.podTab) ?? 0) {
-                    store.send(.setPodTab(KubernetesFeature.PodTab.allCases[$0]))
-                }
-                Button("Delete") { store.send(.deleteTapped) }.buttonStyle(.castle(.destructive, size: .small)).accessibilityIdentifier("kubernetes-delete")
-            }
+            // No head row: the tabs and Delete are in the toolbar row; the whole name is the first Info row.
             switch store.podTab {
             case .info:
                 CastleScroll {
                     FormGroup {
+                        FormRow("Name") { Text(pod.name).font(.castle(.body, .semibold)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
                         FormRow("Namespace") { Text(pod.namespace).foregroundStyle(p.text2).lineLimit(1).truncationMode(.middle).help(pod.namespace) }
                         FormRow("Status") { StatusView(status.shape, word: status.word, size: .row) }
                         FormRow("Ready") { Text("\(pod.ready)/\(pod.total)").foregroundStyle(p.text2) }
@@ -346,8 +364,7 @@ private struct PodDetail: View {
                 PodStatsPane(stats: store.podStats)
             }
         }
-        .padding(CastleSpace.m).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background { CardBackground() }.clipShape(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-pod-detail")
     }
 
@@ -391,15 +408,11 @@ private struct ServiceDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: CastleSpace.m) {
-            HStack {
-                Text(service.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(2).truncationMode(.middle)
-                Spacer(minLength: CastleSpace.s)
-                Button { store.send(.selectService(nil)) } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.castle(.plain, size: .icon)).accessibilityLabel("Close").accessibilityIdentifier("kubernetes-close")
-            }
+            // No head row: the whole name is the first row.
             CastleScroll {
                 VStack(alignment: .leading, spacing: CastleSpace.m) {
                     FormGroup {
+                        FormRow("Name") { Text(service.name).font(.castle(.body, .semibold)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
                         FormRow("Namespace") { Text(service.namespace).foregroundStyle(p.text2) }
                         FormRow("Type") { Badge(service.type) }
                         FormRow("Cluster IP") { Text(KubernetesPresentation.clusterIP(of: service)).foregroundStyle(p.text2) }
