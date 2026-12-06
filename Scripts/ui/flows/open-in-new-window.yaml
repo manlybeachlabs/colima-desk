@@ -8,8 +8,9 @@ steps:
   - expect: containers-row-shop-web-1
   - press: containers-row-shop-web-1
   - expect: containers-tab-logs
-  # OrbStack's button: 40 x 52 in the toolbar band, its right edge 4 pt in from the window's
-  - expect_frame: {id: shell-open-new-window, w: 40, h: 52, tolerance: 1}
+  # r2-layout: a glass icon at the one toolbar row's trailing end, after the item's actions (its right edge 4 pt in from the window's,
+  # measured in media/r2-layout); its frame is the toolbar item's when it is alone there, so only its presence is checked here
+  - expect: shell-open-new-window
   - press: shell-open-new-window
   - expect: item-window-container
   - expect_window: {id: item-window-container, w: 760, tolerance: 2}
