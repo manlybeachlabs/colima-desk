@@ -25,6 +25,8 @@ public struct FilesFeature: Sendable {
         public var containerID: String
         public var containerName: String
         public var path: String
+        /// The top the browser can reach: "/" for a container (and an image), "/volume" for a volume's helper. Up and the path bar stop here.
+        public var root: String
         public var listing: Listing = .idle
         /// The backend stopped the scan early (`FileListing.truncated`): the list may miss entries, the page says so.
         public var listingTruncated = false
@@ -34,11 +36,12 @@ public struct FilesFeature: Sendable {
         public var preview: Preview = .none
         public var toast: String?
 
-        public init(machine: String, containerID: String, name: String? = nil, path: String = "/") {
+        public init(machine: String, containerID: String, name: String? = nil, path: String = "/", root: String = "/") {
             self.machine = machine
             self.containerID = containerID
             self.containerName = name ?? String(containerID.prefix(12))
-            self.path = path
+            self.root = root
+            self.path = FilesMath.isInside(path, root: root) ? path : root
         }
 
         public var entries: [FileEntry] {
@@ -46,8 +49,8 @@ public struct FilesFeature: Sendable {
             return []
         }
         public var selectedEntry: FileEntry? { selection.flatMap { path in entries.first { $0.path == path } } }
-        public var crumbs: [FilesMath.Crumb] { FilesMath.crumbs(path) }
-        public var canGoUp: Bool { path != "/" }
+        public var crumbs: [FilesMath.Crumb] { FilesMath.crumbs(path, root: root) }
+        public var canGoUp: Bool { path != "/" && path != root }
     }
 
     public enum Action: Equatable, Sendable {
@@ -91,7 +94,9 @@ public struct FilesFeature: Sendable {
                 return .merge(.cancel(id: CancelID.list), .cancel(id: CancelID.preview), .cancel(id: CancelID.toast))
 
             case .navigate(let path):
-                state.path = path.isEmpty ? "/" : path
+                // Never above the root (a volume's files are under /volume; the helper's own system is not the volume).
+                let wanted = path.isEmpty ? "/" : path
+                state.path = FilesMath.isInside(wanted, root: state.root) ? wanted : state.root
                 state.selection = nil
                 state.preview = .none
                 return load(&state)

@@ -403,7 +403,7 @@ public struct VolumesFeature: Sendable {
                     return .run { [volumes] _ in await volumes.closeHelper(machine, id) }
                 }
                 state.helper = id
-                state.files = FilesFeature.State(machine: machine, containerID: id, name: volume, path: "/volume")
+                state.files = FilesFeature.State(machine: machine, containerID: id, name: volume, path: "/volume", root: "/volume")
                 return .none
 
             case let .helperFailed(error):

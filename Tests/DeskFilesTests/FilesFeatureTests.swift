@@ -172,4 +172,33 @@ private let rootEntries = [file("/zeta.txt", size: 5), dir("/var"), file("/alpha
         #expect(FilesMath.resolve(link: FileEntry(path: "/bin", name: "bin", kind: .symlink, linkTarget: "/usr/bin")) == "/usr/bin")
         #expect(FilesCommands.commands.map(\.id) == ["containers-files-up", "containers-files-copy-path", "containers-files-download"])
     }
+
+    /// A volume's Files tab browses from /volume: Up and the path bar stop there (the helper's own system above is not the volume);
+    /// a container's root stays "/".
+    @Test func S61_upStopsAtTheRoot() async {
+        let store = TestStore(initialState: FilesFeature.State(machine: "default", containerID: "helper", name: "data", path: "/volume", root: "/volume")) {
+            FilesFeature()
+        } withDependencies: {
+            $0.archiveClient.listing = { _, _, path in FileListing(entries: [dir(path + "/sub")]) }
+            $0.continuousClock = ImmediateClock()
+        }
+        store.exhaustivity = .off
+        #expect(!store.state.canGoUp)
+        #expect(store.state.crumbs.map(\.path) == ["/volume"])
+        await store.send(.up)
+        #expect(store.state.path == "/volume")
+        await store.send(.navigate("/volume/sub"))
+        #expect(store.state.canGoUp && store.state.crumbs.map(\.path) == ["/volume", "/volume/sub"])
+        await store.send(.up)
+        await store.skipReceivedActions(strict: false)
+        #expect(store.state.path == "/volume")
+        // A path above the root (an old link, a typed path) lands on the root.
+        await store.send(.navigate("/etc"))
+        #expect(store.state.path == "/volume")
+        await store.send(.navigate("/volumes-other"))
+        #expect(store.state.path == "/volume")
+        // A container's browser still reaches "/".
+        let container = FilesFeature.State(machine: "default", containerID: "web", path: "/etc")
+        #expect(container.root == "/" && container.canGoUp && container.crumbs.first?.path == "/")
+    }
 }

@@ -1,3 +1,4 @@
+import AppKit
 import CastleDesign
 import DeskKit
 import SwiftUI
@@ -19,7 +20,7 @@ struct RowTile: View {
         Group {
             switch icon {
             case .projectStack(let hue):
-                Image(systemName: "square.stack.3d.up.fill").font(.system(size: 19)).foregroundStyle(hue.color)
+                Image(systemName: "square.stack.3d.up.fill").font(.system(size: 19)).symbolRenderingMode(.hierarchical).foregroundStyle(hue.color)
             case .symbol(let symbol, let hue):
                 RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hue.color)
                     .overlay { Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white) }
@@ -31,10 +32,15 @@ struct RowTile: View {
 }
 
 extension ContainersListModel {
+    /// A click on a row: ⌘-click adds it to the selection (or takes it out), a plain click selects only it.
+    @MainActor static func click(_ row: ContainersSelection) -> ContainersFeature.Action {
+        NSEvent.modifierFlags.contains(.command) ? .selectionToggled(row) : .selected(row)
+    }
+
     /// The icon of a container row: the image's glyph on a tile in the image's colour.
     static func icon(_ container: Container) -> OutlineIcon { .symbol(imageSymbol(container.image), imageHue(container.image)) }
     /// The icon of a project row: a stack in the project's colour.
-    static func icon(_ project: ComposeProject) -> OutlineIcon { .projectStack(OutlineHue.of(project.name)) }
+    static func icon(_ project: ComposeProject) -> OutlineIcon { .projectStack(OutlineHue.project(project.name)) }
 }
 
 /// One container row.
@@ -69,7 +75,7 @@ struct ContainerRowView: View {
             slotCount: 3, actions: actions, busy: busy != nil, selected: selected, hovered: forceHover, id: slug,
             accessibilityLabel: "\(container.name), \(ContainersListModel.stateWord(container)), \(container.image)", help: container.name,
             menu: AnyView(ContainerMenu(container: container, send: send))
-        ) { send(.selected(.container(container.id))) }
+        ) { send(ContainersListModel.click(.container(container.id))) }
     }
 }
 
@@ -168,6 +174,6 @@ struct GroupRowView: View {
             selected: selected, hovered: forceHover, id: slug,
             accessibilityLabel: "\(project.name), Compose project, \(ContainersListModel.groupSubtitle(project))",
             menu: AnyView(GroupMenu(project: project, send: send))
-        ) { send(.selected(.group(project.name))) }
+        ) { send(ContainersListModel.click(.group(project.name))) }
     }
 }

@@ -1,0 +1,17 @@
+# T12 (machine-ux round 2): Start default from the Containers page itself at real speed. Colima says running seconds before Docker answers;
+# (FAKE_COLIMA_DOCKER_DELAY: 4 s, as the evidence measured) the page keeps "Starting default…" through that gap and then shows the list: never a blank page (title only), never Loading or an error.
+name: containers-start-in-place
+scenario: all-stopped
+live_isolated: "it starts default from the Containers page, which the all-stopped flows after it need stopped"
+live_only: it needs the fake colima at real speed (Colima says running before Docker answers)
+live_env: {FAKE_COLIMA_SPEED: real, FAKE_COLIMA_DOCKER_DELAY: 4}
+timeout: 40
+steps:
+  - press: sidebar-containers
+  - expect: containers-engine-off
+  - press: containers-engine-off-start
+  - expect: containers-engine-starting
+  # One state at every poll: starting, then the list; starting holds (no flash), and the blank page, Loading and errors never show.
+  - expect_steady: {ids: [containers-engine-starting, containers-list], one_of: true, min: 1.0, seconds: 25, never: [containers-loading, containers-error, containers-engine-off]}
+  - expect: containers-list
+  - expect_value: {id: containers-subtitle, contains: "default"}

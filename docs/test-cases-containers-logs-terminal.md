@@ -27,3 +27,4 @@ Folders: none (the case-id lint only knows ids of the form CASE-<AREA>-<n>; thes
 | containers-logs-terminal-S37 | Typing writes to the session (DeskTerminal's own tests) | P0 | `FixRoundTests.CASE_CTRLIST_24_terminalTab` |
 | containers-logs-terminal-S38 | Another container gets its own shell | P0 | `FixRoundTests.CASE_CTRLIST_21_switchKeepsTabAndStopsOldStreams` |
 | containers-logs-terminal-S39 | Not running: Start the container first, Try Again | P0 | `FixRoundTests.CASE_CTRLIST_24_terminalTab` |
+| containers-logs-terminal-S40 | View > Wrap Log Lines, Bigger / Smaller / Actual Log Text Size (⌘+ ⌘- ⌘0), kept across launches | P1 | `LogsFeatureTests.S40_wrapAndTextSize` |

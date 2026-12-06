@@ -22,6 +22,13 @@ public enum ContainersSurfaces {
             state.containers = []
             state.$engine.withLock { $0 = .starting(machine: "default", progress: ContainersSamples.startProgress) }
         },
+        // T12: Colima says running, Docker has not answered yet: still the starting state (never blank), the start's time going on.
+        surface("engine-off.docker-starting") { state in
+            state.containers = []
+            state.error = .machineNotRunning("default")
+            state.machineStatusSeen = .running
+            state.dockerStarting = ContainersFeature.State.DockerStarting(since: Date(timeIntervalSinceReferenceDate: 0), elapsedBefore: 9)
+        },
         surface("engine-off.none", machine: nil) { state in state.containers = [] },
         surface("engine-off.failed") { state in
             state.containers = []
@@ -50,6 +57,14 @@ public enum ContainersSurfaces {
         surface("search") { state in state.search = "nginx" },
         surface("search-none") { state in state.search = "zzz" },
         surface("running") { state in state.filter = .running },
+        // Parity C8 and C13: Show Stopped sorted by status; several rows selected; the one question for all of them.
+        surface("stopped-by-status") { state in state.filter = .stopped; state.sort = .status },
+        surface("sorted-created") { state in state.sort = .created },
+        surface("multi-selected") { state in state.selectedRows = Set(state.visibleOrder.prefix(4)).union([.container(ContainersSamples.busy[17].id)]) },
+        surface("multi-delete-confirm") { state in
+            state.selectedRows = [.group("blog"), .container(ContainersSamples.busy[16].id), .container(ContainersSamples.busy[17].id)]
+            state.deleteTarget = .many(projects: ["blog"], ids: [ContainersSamples.busy[16].id, ContainersSamples.busy[17].id], anyRunning: true)
+        },
         surface("busy-row") { state in
             select(ContainersSamples.busy[6], &state)
             state.busy[ContainersSamples.busy[6].id] = .stop

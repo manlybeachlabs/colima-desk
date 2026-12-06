@@ -28,6 +28,14 @@ import Testing
         #expect(entry.problem == nil)
         #expect(entry.containers.count == 20)
         #expect(!entry.images.isEmpty)
+        // containers-list-S46: a volume's helper container (label cx.castle.colima-desk.helper) is in Docker's list but never in ours.
+        let volume = try #require(try await clients.volumes.list("default").first)
+        let helper = try await clients.volumes.openHelper("default", volume.name)
+        #expect(try await clients.containers.list("default").count == 20)
+        #expect(try await !clients.containers.list("default").contains { $0.id == helper })
+        try await backend.refresh(machine: "default")
+        #expect(await backend.store.state[machine: "default"]?.containers.count == 20)
+        await clients.volumes.closeHelper("default", helper)
         // S10: stop and start with Colima's progress lines.
         if other.status == .running { try await clients.machines.stop(other.name) }
         // S03 and S17: a stopped machine says why.

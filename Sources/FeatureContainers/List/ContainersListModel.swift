@@ -8,12 +8,39 @@ import Foundation
 
 /// Which containers the list shows.
 public enum ContainersFilter: String, CaseIterable, Equatable, Sendable {
-    case all, running
+    case all, running, stopped
 
     public var title: String {
         switch self {
         case .all: "All"
         case .running: "Running"
+        case .stopped: "Stopped"
+        }
+    }
+
+    func keeps(_ container: Container) -> Bool {
+        switch self {
+        case .all: true
+        case .running: container.state.isRunning
+        case .stopped: !container.state.isRunning
+        }
+    }
+}
+
+/// The order of the list (the Sort & Filter menu): projects, their members and loose containers alike.
+public enum ContainersSort: String, CaseIterable, Equatable, Sendable {
+    /// By name (members by service, then replica): the default.
+    case name
+    /// Running first, then paused, then the rest; by name inside each.
+    case status
+    /// Newest first (a project by its newest member).
+    case created
+
+    public var title: String {
+        switch self {
+        case .name: "Name"
+        case .status: "Status"
+        case .created: "Created"
         }
     }
 }
@@ -45,11 +72,19 @@ public enum ContainersCopy: String, Equatable, Sendable {
 public enum ContainersDeleteTarget: Equatable, Sendable {
     case container(id: String, name: String, running: Bool)
     case group(name: String, ids: [String], anyRunning: Bool)
+    /// Several rows (Select All, ⌘-click): whole projects by name, and containers outside them by id. Asked once for all.
+    case many(projects: [String], ids: [String], anyRunning: Bool)
 
     public var title: String {
         switch self {
         case .container(_, let name, _): "Delete \(name)?"
         case .group(let name, let ids, _): "Delete \(name) and its \(ids.count) containers?"
+        case .many(let projects, let ids, _):
+            switch (projects.count, ids.count) {
+            case (0, let n): "Delete \(n) containers?"
+            case (let p, 0): "Delete \(p) project\(p == 1 ? "" : "s")?"
+            case (let p, let n): "Delete \(p) project\(p == 1 ? "" : "s") and \(n) container\(n == 1 ? "" : "s")?"
+            }
         }
     }
 
@@ -61,6 +96,9 @@ public enum ContainersDeleteTarget: Equatable, Sendable {
                                                       : "The container is deleted; its volumes stay")
         case .group:
             Sentences.cannotUndo(consequence: "Every container of the project is stopped and deleted; its volumes stay")
+        case .many(let projects, _, let anyRunning):
+            Sentences.cannotUndo(consequence: (anyRunning ? "Running containers are stopped and deleted" : "The containers are deleted")
+                                 + (projects.isEmpty ? "" : ", with every container of each project") + "; their volumes stay")
         }
     }
 }
@@ -82,18 +120,62 @@ public enum ContainersListModel {
     }
 
     /// The containers that pass the search and the filter, grouped.
-    public static func content(_ containers: [Container], search: String, filter: ContainersFilter) -> ContainersListContent {
-        let shown = containers.filter { matches($0, search: search) && (filter == .all || $0.state.isRunning) }
+    public static func content(_ containers: [Container], search: String, filter: ContainersFilter, sort: ContainersSort = .name) -> ContainersListContent {
+        let shown = containers.filter { matches($0, search: search) && filter.keeps($0) }
         let grouped = ComposeProject.group(shown)
         // The working folder comes from every member, not only the shown ones.
         let all = ComposeProject.group(containers).projects
         let projects = grouped.projects.map { project in
             var project = project
             project.workingDir = all.first { $0.name == project.name }?.workingDir
-            project.containers = sortedMembers(project.containers)
+            project.containers = sorted(project.containers, by: sort, members: true)
             return project
         }
-        return ContainersListContent(projects: projects, loose: grouped.loose)
+        return ContainersListContent(projects: sortedProjects(projects, by: sort), loose: sorted(grouped.loose, by: sort, members: false))
+    }
+
+    /// Containers in the chosen order; members of a project by service (and replica) when sorted by name.
+    static func sorted(_ containers: [Container], by sort: ContainersSort, members: Bool) -> [Container] {
+        switch sort {
+        case .name:
+            return members ? sortedMembers(containers) : containers.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .status:
+            let byName = sorted(containers, by: .name, members: members)
+            return byName.enumerated().sorted { a, b in
+                let ra = statusRank(a.element), rb = statusRank(b.element)
+                return ra != rb ? ra < rb : a.offset < b.offset
+            }.map(\.element)
+        case .created:
+            let byName = sorted(containers, by: .name, members: members)
+            return byName.enumerated().sorted { a, b in
+                a.element.created != b.element.created ? a.element.created > b.element.created : a.offset < b.offset
+            }.map(\.element)
+        }
+    }
+
+    /// Projects in the chosen order: by name, running ones first, or the newest member first.
+    static func sortedProjects(_ projects: [ComposeProject], by sort: ContainersSort) -> [ComposeProject] {
+        let byName = projects.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        switch sort {
+        case .name:
+            return byName
+        case .status:
+            func rank(_ p: ComposeProject) -> Int { p.containers.map(statusRank).min() ?? 3 }
+            return byName.enumerated().sorted { a, b in rank(a.element) != rank(b.element) ? rank(a.element) < rank(b.element) : a.offset < b.offset }.map(\.element)
+        case .created:
+            func newest(_ p: ComposeProject) -> Date { p.containers.map(\.created).max() ?? .distantPast }
+            return byName.enumerated().sorted { a, b in newest(a.element) != newest(b.element) ? newest(a.element) > newest(b.element) : a.offset < b.offset }.map(\.element)
+        }
+    }
+
+    /// 0 running, 1 paused, 2 created or restarting, 3 stopped.
+    static func statusRank(_ container: Container) -> Int {
+        switch container.state {
+        case .running: 0
+        case .paused: 1
+        case .restarting, .created: 2
+        default: 3
+        }
     }
 
     /// The selectable rows from top to bottom (group rows, then their members when open, then loose containers): the order of the arrow keys.
@@ -113,6 +195,26 @@ public enum ContainersListModel {
         guard let current, let index = order.firstIndex(of: current) else { return step >= 0 ? order.first : order.last }
         return order[min(max(index + step, 0), order.count - 1)]
     }
+
+    /// The label of Colima Desk's own helper containers (DeskEngine's `VolumeHelper.label`): never a row, a count or a group member.
+    public static let helperLabel = "cx.castle.colima-desk.helper"
+
+    /// The list without the app's helper containers.
+    public static func withoutHelpers(_ containers: [Container]) -> [Container] {
+        containers.filter { $0.labels[helperLabel] == nil }
+    }
+
+    /// The detail column while several rows are selected: "2 projects and 3 containers selected".
+    public static func multiSelectionText(_ rows: Set<ContainersSelection>) -> String {
+        let projects = rows.filter { if case .group = $0 { true } else { false } }.count
+        let containers = rows.count - projects
+        let parts = [projects > 0 ? "\(projects) project\(projects == 1 ? "" : "s")" : nil,
+                     containers > 0 ? "\(containers) container\(containers == 1 ? "" : "s")" : nil].compactMap { $0 }
+        return parts.joined(separator: " and ") + " selected"
+    }
+
+    /// The step line while Docker comes up after a start (the starting state of T12).
+    public static let dockerStartingStep = MachineStep.docker.runningTitle
 
     /// "16 running" (the page subtitle).
     public static func subtitle(_ containers: [Container]) -> String {

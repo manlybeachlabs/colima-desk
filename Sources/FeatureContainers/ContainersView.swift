@@ -50,6 +50,7 @@ public struct ContainersView: View {
         .sheet(item: $store.scope(state: \.newContainer, action: \.newContainer)) { NewContainerSheet(store: $0) }
         .bind($store.isSearchFocused.sending(\.searchFocusChanged), to: $searchFocused)
         .onChange(of: store.machine) { store.send(.machineChanged) }
+        .onChange(of: store.engine) { old, _ in store.send(.engineChanged(from: old)) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-containers")
         .onAppear { store.send(.onAppear); store.send(.eventsStarted) }
@@ -61,6 +62,9 @@ public struct ContainersView: View {
         ZStack {
             Button("") { store.send(.findTapped) }.keyboardShortcut("f", modifiers: .command)
             Button("") { store.send(.deleteSelectedTapped) }.keyboardShortcut(.delete, modifiers: .command)
+            Button("") { store.send(.deleteImmediatelyTapped) }.keyboardShortcut(.delete, modifiers: [.command, .option])
+            // ⌘A selects every row, except while the search is typed in (there it selects the search's text).
+            Button("") { store.send(.selectAllTapped) }.keyboardShortcut("a", modifiers: .command).disabled(store.isSearchFocused || !showsToolbar)
         }
         .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
     }
@@ -101,34 +105,45 @@ public struct ContainersView: View {
 
     private var showsToolbar: Bool { store.machine != nil && store.error == nil && !store.containers.isEmpty && store.state.engineOffKind == nil }
 
+    /// Sort & Filter (the reference's one menu): Sort By Name, Status, Created; Show All, Running, Stopped.
     @ViewBuilder private var filterMenu: some View {
         let label = IconLabel(store.filter.title, symbol: "line.3.horizontal.decrease")
         if isStatic {
             Button {} label: { label }.buttonStyle(.castle(.secondary, size: .small)).fixedSize().accessibilityIdentifier("containers-filter")
         } else {
             Menu {
-                ForEach(ContainersFilter.allCases, id: \.self) { filter in
-                    Button { store.send(.filterChanged(filter)) } label: {
-                        if filter == store.filter { Label(filter.title, systemImage: "checkmark") } else { Text(filter.title) }
+                Section("Sort By") {
+                    ForEach(ContainersSort.allCases, id: \.self) { sort in
+                        Button { store.send(.sortChanged(sort)) } label: {
+                            if sort == store.sort { Label(sort.title, systemImage: "checkmark") } else { Text(sort.title) }
+                        }
+                    }
+                }
+                Section("Show") {
+                    ForEach(ContainersFilter.allCases, id: \.self) { filter in
+                        Button { store.send(.filterChanged(filter)) } label: {
+                            if filter == store.filter { Label(filter.title, systemImage: "checkmark") } else { Text(filter.title) }
+                        }
                     }
                 }
             } label: { label }
                 .menuStyle(.button).buttonStyle(.castle(.secondary, size: .small)).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("Show \(store.filter.title)")
+                .help("Sort & Filter")
+                .accessibilityLabel("Sort & Filter")
+                .accessibilityValue("Show \(store.filter.title), sort by \(store.sort.title)")
                 .accessibilityIdentifier("containers-filter")
         }
     }
 
     @ViewBuilder private var listBody: some View {
-        if let kind = store.state.engineOffKind {
-            // The one engine-off state of every page, centred, with Start (or Create) in place; the starting state keeps the layout.
-            EngineOffView(kind: kind, noun: "containers", idPrefix: "containers", caption: store.defaultMachineCaption,
-                          onStart: { store.send(.engineOff(kind.isFailed ? .tryAgainTapped : .startTapped)) },
-                          onCreateDefault: { store.send(.engineOff(.createDefaultTapped)) },
-                          onCustomize: { store.send(.engineOff(.customizeTapped)) },
-                          onOpenMachines: { store.send(.engineOff(.openMachinesTapped)) },
-                          onShowOther: { if case let .stopped(_, other?) = kind { store.send(.engineOff(.showOtherTapped(other))) } },
-                          onCheckAgain: { store.send(.engineOff(.checkAgainTapped)) })
+        if let kind = store.state.engineOffKind, case .starting = kind, store.engine.isRunning, let starting = store.dockerStarting, let base = starting.elapsedBefore, !isStatic {
+            // Docker coming up after a start: the starting state keeps counting the start's time until the list comes.
+            TimelineView(.periodic(from: starting.since, by: 1)) { context in
+                engineOff(.starting(machine: store.machine ?? "", step: ContainersListModel.dockerStartingStep,
+                                    elapsed: ElapsedText.format(base + context.date.timeIntervalSince(starting.since))))
+            }
+        } else if let kind = store.state.engineOffKind {
+            engineOff(kind)
         } else if store.machine == nil, let error = store.machinesError {
             ErrorScreen(title: "Could not read the machines", sentence: [error.message, error.recovery].compactMap { $0 }.joined(separator: " "),
                         id: "containers-machines-error") { store.send(.refresh) }
@@ -170,19 +185,31 @@ public struct ContainersView: View {
         }
     }
 
+    /// The one engine-off state of every page, centred, with Start (or Create) in place; the starting state keeps the layout.
+    private func engineOff(_ kind: EngineOffKind) -> some View {
+        EngineOffView(kind: kind, noun: "containers", idPrefix: "containers", caption: store.defaultMachineCaption,
+                      onStart: { store.send(.engineOff(kind.isFailed ? .tryAgainTapped : .startTapped)) },
+                      onCreateDefault: { store.send(.engineOff(.createDefaultTapped)) },
+                      onCustomize: { store.send(.engineOff(.customizeTapped)) },
+                      onOpenMachines: { store.send(.engineOff(.openMachinesTapped)) },
+                      onShowOther: { if case let .stopped(_, other?) = kind { store.send(.engineOff(.showOtherTapped(other))) } },
+                      onCheckAgain: { store.send(.engineOff(.checkAgainTapped)) })
+    }
+
     private var rows: some View {
         let content = store.content
         return CastleScroll {
             // Lazy: a machine with hundreds of containers draws only the rows on screen. Rows touch (pitch 48, spacing 0).
             LazyVStack(alignment: .leading, spacing: 0) {
                 if content.isEmpty {
-                    QuietNote(store.search.isEmpty ? "No container is running." : "No container matches “\(store.search)”.")
+                    QuietNote(store.search.isEmpty ? (store.filter == .stopped ? "No container is stopped." : "No container is running.")
+                                                   : "No container matches “\(store.search)”.")
                         .padding(.horizontal, CastleSpace.s).padding(.top, CastleSpace.m)
                         .accessibilityIdentifier("containers-no-match")
                 }
                 ForEach(content.projects) { project in
                     let open = !store.collapsed.contains(project.name)
-                    GroupRowView(project: store.state.project(project.name) ?? project, open: open, selected: store.selection == .group(project.name), forceHover: hovered == project.name) { store.send($0) }
+                    GroupRowView(project: store.state.project(project.name) ?? project, open: open, selected: store.state.isSelected(.group(project.name)), forceHover: hovered == project.name) { store.send($0) }
                     if open {
                         ForEach(project.containers) { container in
                             row(container, in: project)
@@ -200,7 +227,7 @@ public struct ContainersView: View {
     }
 
     private func row(_ container: Container, in project: ComposeProject? = nil) -> some View {
-        ContainerRowView(container: container, selected: store.selection == .container(container.id), busy: store.busy[container.id],
+        ContainerRowView(container: container, selected: store.state.isSelected(.container(container.id)), busy: store.busy[container.id],
                          forceHover: hovered == container.id, level: project == nil ? 0 : 1,
                          title: project.map { ContainersListModel.groupRowName(container, in: $0) }) { store.send($0) }
     }
@@ -211,6 +238,12 @@ public struct ContainersView: View {
         if let detail = store.scope(state: \.detail, action: \.detail) {
             let container: Container? = if case .container(let id) = store.selection { store.state.container(id) } else { nil }
             DetailView(store: detail, container: container)
+        } else if !store.selectedRows.isEmpty {
+            QuietNote(ContainersListModel.multiSelectionText(store.selectedRows))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(CastleSpace.xl)
+                .accessibilityIdentifier("containers-detail-multi")
         } else if let removed = store.removedName {
             QuietNote("\(removed) was removed.")
                 .multilineTextAlignment(.center)
@@ -244,6 +277,10 @@ extension ContainersFeature.State {
         default: break
         }
         if machine == nil, machinesError?.code == .colimaNotInstalled { return .noColima }
+        // Colima says running, Docker has not answered since the start: still starting, never a blank page (T12).
+        if let machine, let starting = dockerStarting, engine == .running(machine: machine), !(hasLoaded && error == nil) {
+            return .starting(machine: machine, step: ContainersListModel.dockerStartingStep, elapsed: starting.elapsedBefore.map(ElapsedText.format))
+        }
         // The page's own "not running" read speaks only once the shell has said something (it is the faster witness of a stop under a
         // running engine). While the shell says `.unknown` (before its first read, or while start on open is deciding) it shows nothing:
         // start on open may be about to start this machine (T12, no stopped frame).

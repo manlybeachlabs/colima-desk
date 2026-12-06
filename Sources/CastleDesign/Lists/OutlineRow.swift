@@ -3,7 +3,7 @@ import SwiftUI
 // One row of an outline list (a project with its members, or a loose item) drawn on the reference app's numbers:
 // 48 pt pitch with no gap, the disclosure arrow in its own gutter, a coloured icon per item, the state dot on the icon,
 // a 15 pt name over a 13 pt secondary line, an optional trailing count ("3/4"), and fixed action slots on the right
-// (24 pt apart, the last one 20 pt from the list's edge), so a button never moves when another appears.
+// (24 pt apart, the last one 16 pt from the list's edge), so a button never moves when another appears.
 
 /// The numbers of an outline row, measured from the reference list (352 pt wide, 10 pt inset).
 public enum OutlineRowMetrics {
@@ -13,23 +13,24 @@ public enum OutlineRowMetrics {
     public static let inset: CGFloat = 10
     /// Corner of the selection rectangle.
     public static let selectionRadius: CGFloat = 10
-    /// Centre of the disclosure arrow, from the cell's leading edge (list x = 22).
-    public static let disclosureCentre: CGFloat = 12
+    /// Centre of the disclosure arrow, from the cell's leading edge (the reference's triangle: list x 11, 15 wide, centre 18.5).
+    public static let disclosureCentre: CGFloat = 8.5
     /// Width of the disclosure gutter.
-    public static let disclosureWidth: CGFloat = 16
-    /// Leading x of a level-0 icon, from the cell's leading edge (list x = 44).
-    public static let iconX: CGFloat = 34
+    public static let disclosureWidth: CGFloat = 15
+    /// Leading x of a level-0 icon, from the cell's leading edge (the reference's project stack at list x = 29).
+    public static let iconX: CGFloat = 19
     /// A level-1 icon sits this far right of its parent's icon (the reference: 13 pt).
     public static let childIndent: CGFloat = 13
-    /// Icon sizes: a project stack 24 pt, an item tile 28 pt.
-    public static let projectIcon: CGFloat = 24
+    /// Icon frames: a project stack and an item tile both 28 pt (the reference: 28 x 27 and 28 x 28).
+    public static let projectIcon: CGFloat = 28
     public static let itemIcon: CGFloat = 28
-    /// Space between the icon and the name.
-    public static let iconGap: CGFloat = 12
+    /// Space between the icon and the name (the reference: project name at list x 65, member name at 78).
+    public static let iconGap: CGFloat = 8
     /// Action slot: 24 pt square, slots touch, so centres are 24 apart.
     public static let slot: CGFloat = 24
-    /// The last slot ends this far from the cell's trailing edge (10 + 10 = 20 from the list's edge).
-    public static let trailingPadding: CGFloat = 10
+    /// The last slot ends this far from the cell's trailing edge (10 + 6 = 16 from the list's edge): slot centres at list x 276, 300, 324,
+    /// the reference's Link, Stop and Trash.
+    public static let trailingPadding: CGFloat = 6
     /// State dot on the icon's bottom-right corner, with a ring in the row's colour.
     public static let dot: CGFloat = 8
     public static let dotRing: CGFloat = 1.5
@@ -67,9 +68,22 @@ public enum OutlineHue: Int, CaseIterable, Sendable {
 
     /// FNV-1a over the name's bytes (Swift's `Hasher` changes per launch).
     public static func of(_ name: String) -> OutlineHue {
+        allCases[Int(fnv(name) % UInt64(allCases.count))]
+    }
+
+    /// The colours of Compose project stacks: seven hues far apart (the reference app draws each project in its own colour, so two
+    /// projects side by side rarely share one; ten hues with purple next to indigo made blog, metrics and shop look alike).
+    public static let projectHues: [OutlineHue] = [.blue, .purple, .pink, .orange, .green, .yellow, .teal]
+
+    /// A project's colour from its name, stable across launches.
+    public static func project(_ name: String) -> OutlineHue {
+        projectHues[Int(fnv(name) % UInt64(projectHues.count))]
+    }
+
+    private static func fnv(_ name: String) -> UInt64 {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in name.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
-        return allCases[Int(hash % UInt64(allCases.count))]
+        return hash
     }
 }
 
@@ -176,6 +190,7 @@ public struct OutlineRow: View {
             disclosureGutter
             // Outside the button, so the row element's x is the icon's x (the smoke measures the 13 pt indent on it).
             Color.clear.frame(width: OutlineRowMetrics.iconLeading(level: level) - OutlineRowMetrics.disclosureCentre - OutlineRowMetrics.disclosureWidth / 2)
+            ZStack(alignment: .leading) {
             Button(action: onSelect) {
                 HStack(spacing: 0) {
                     iconView
@@ -200,6 +215,14 @@ public struct OutlineRow: View {
             .accessibilityAddTraits(selected ? [.isSelected] : [])
             .accessibilityIdentifier(id)
             .modifier(OptionalContextMenu(menu: menu))
+                // The icon's own element (the row button merges its children): its frame can be measured (`<id>-icon`).
+                Color.clear.frame(width: icon.size, height: icon.size)
+                    .allowsHitTesting(false)
+                    .accessibilityElement()
+                    .accessibilityLabel(iconLabel)
+                    .accessibilityAddTraits(.isImage)
+                    .accessibilityIdentifier("\(id)-icon")
+            }
             if busy {
                 Group {
                     // ProgressView does not draw in an offscreen render.
@@ -226,6 +249,13 @@ public struct OutlineRow: View {
         .modifier(OptionalContextMenu(menu: menu))
     }
 
+    private var iconLabel: String {
+        switch icon {
+        case .projectStack: "Compose project icon"
+        case .symbol: "Container icon"
+        }
+    }
+
     @ViewBuilder private var disclosureGutter: some View {
         let leading = OutlineRowMetrics.disclosureCentre - OutlineRowMetrics.disclosureWidth / 2
         Color.clear.frame(width: leading)
@@ -250,7 +280,8 @@ public struct OutlineRow: View {
         ZStack(alignment: .bottomTrailing) {
             switch icon {
             case .projectStack(let hue):
-                Image(systemName: "square.stack.3d.up.fill").font(.system(size: 19, weight: .regular)).foregroundStyle(hue.color)
+                Image(systemName: "square.stack.3d.up.fill").font(.system(size: 19, weight: .regular))
+                    .symbolRenderingMode(.hierarchical).foregroundStyle(hue.color)
                     .frame(width: OutlineRowMetrics.projectIcon, height: OutlineRowMetrics.projectIcon)
             case .symbol(let symbol, let hue):
                 RoundedRectangle(cornerRadius: 7, style: .continuous)

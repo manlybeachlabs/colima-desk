@@ -12,6 +12,11 @@ public struct LogsFeature: Sendable {
     /// Lines asked for when the stream starts.
     public static let tailLines = 500
     static let flushInterval = Duration.milliseconds(100)
+    /// The log text size (points): View > Bigger / Smaller / Actual Log Text Size (⌘+ ⌘- ⌘0), kept across launches.
+    public static let defaultTextSize: Double = 12
+    public static let textSizes: ClosedRange<Double> = 9...24
+
+    public enum TextSizeStep: Equatable, Sendable { case bigger, smaller, actual }
 
     @ObservableState
     public struct State: Equatable, Sendable {
@@ -26,6 +31,9 @@ public struct LogsFeature: Sendable {
         public var droppedLines = 0
         public var showsTimestamps = true
         public var rendersColours = false
+        /// View > Wrap Log Lines: long lines wrap (on) or run on with a sideways scroll (off). Kept across launches (the app's settings suite).
+        @Shared(.appStorage("logsWrapLines")) public var wrapsLines = true
+        @Shared(.appStorage("logsTextSize")) public var textSize = LogsFeature.defaultTextSize
         public var search = ""
         /// Ids of the lines that match `search`, oldest first.
         public var matchIDs: [Int] = []
@@ -147,6 +155,10 @@ public struct LogsFeature: Sendable {
         case focusSearch
         case timestampsChanged(Bool)
         case coloursChanged(Bool)
+        /// View > Wrap Log Lines and the tab's Wrap switch.
+        case wrapToggled
+        /// View > Bigger, Smaller, Actual Log Text Size.
+        case textSizeChanged(TextSizeStep)
         case selectionChanged(Set<Int>)
         case copyPressed
         case copiedReset
@@ -240,6 +252,21 @@ public struct LogsFeature: Sendable {
 
             case let .timestampsChanged(on):
                 state.showsTimestamps = on
+                return .none
+
+            case .wrapToggled:
+                state.$wrapsLines.withLock { $0.toggle() }
+                return .none
+
+            case let .textSizeChanged(step):
+                let range = LogsFeature.textSizes
+                state.$textSize.withLock { size in
+                    switch step {
+                    case .bigger: size = min(range.upperBound, size + 1)
+                    case .smaller: size = max(range.lowerBound, size - 1)
+                    case .actual: size = LogsFeature.defaultTextSize
+                    }
+                }
                 return .none
 
             case let .coloursChanged(on):

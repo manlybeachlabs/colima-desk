@@ -60,3 +60,12 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-60 | containers-list-S39 | Docker unreachable while the machine stops under the page: no error screen in the 10 s grace, the stopped state once Colima says so | P1 | `UnreachableTests.CASE_CTRLIST_60_unreachableWhileStoppingIsQuiet` |
 | CASE-CTRLIST-61 | containers-list-S40 | New Container from +, ⌘N and the empty state on the picked machine; its result selects the row with the toast, Create & Start opens Logs | P1 | `NewContainerEntryTests.CASE_CTRLIST_61_newContainerEntryAndResult` |
 | CASE-CTRLIST-62 | containers-list-S39 | The page's own "not running" read shows nothing while the shell says unknown (start on open deciding); starting and running come from the shell (T12) | P0 | `ShellUnknownTests.CASE_CTRLIST_62_notRunningWhileShellUnknownShowsNothing` |
+| CASE-CTRLIST-63 | containers-list-S41 | Colima says running before Docker answers: the starting state with the step and time stays, the list follows (T12) | P0 | `RoundTwoTests.CASE_CTRLIST_63_dockerComingUpKeepsStarting` |
+| CASE-CTRLIST-64 | containers-list-S41 | Colima saying stopped ends the starting state at once | P1 | `RoundTwoTests.CASE_CTRLIST_64_stopEndsTheStartingState` |
+| CASE-CTRLIST-65 | containers-list-S42 | A colour per Compose project from its name (compose-3 all differ; the reference's two keep theirs) | P1 | `RoundTwoTests.CASE_CTRLIST_65_projectColoursDiffer` |
+| CASE-CTRLIST-66 | containers-list-S45 | Folds go to the app's settings suite, never the standard domain | P1 | `RoundTwoTests.CASE_CTRLIST_66_foldsInTheSettingsSuite` |
+| CASE-CTRLIST-67 | containers-list-S43 | Sort by name, status, created; show all, running, stopped | P1 | `RoundTwoTests.CASE_CTRLIST_67_sortAndFilter` |
+| CASE-CTRLIST-68 | containers-list-S43 | The menu's sort and filter reach the page's order | P1 | `RoundTwoTests.CASE_CTRLIST_68_sortChangesTheOrder` |
+| CASE-CTRLIST-69 | containers-list-S44 | Select All selects every row; Delete asks once for all; the list empties | P1 | `RoundTwoTests.CASE_CTRLIST_69_selectAllDeleteAsksOnce` |
+| CASE-CTRLIST-70 | containers-list-S44 | ⌘-click adds and removes rows; Delete Immediately asks nothing; a click selects one row | P1 | `RoundTwoTests.CASE_CTRLIST_70_commandClickAndDeleteImmediately` |
+| CASE-CTRLIST-71 | containers-list-S46 | The app's helper containers (label cx.castle.colima-desk.helper) are never a row, a count or a group member | P0 | `RoundTwoTests.CASE_CTRLIST_71_helperContainersHidden` |

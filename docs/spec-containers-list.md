@@ -153,12 +153,13 @@ Feature: Detail column and Info tab
     Then the page says "Stopping…" with Open Machines, not "Machine is stopped", and says "Machine is stopped" once Colima says stopped
 
   Scenario: containers-list-S33 Rows on the reference numbers (ux A4)
-    Then every row is 48 pt and rows touch; the disclosure arrow is centred 22 pt from the list's edge, a project's icon starts at 44 pt
+    Then every row is 48 pt and rows touch; the disclosure arrow sits 11 to 26 pt from the list's edge, a project's 28 pt icon starts at 29 pt
+      and its name at 65 pt (machine-ux round 2, measured against the reference's accessibility tree)
     And a member's icon sits 13 pt right of its project's, a loose container's at the project icon column
     And a project shows a coloured stack (colour from its name), a container a coloured tile (colour from its image) with the state dot on the tile
     And names are 15 pt regular, the line under them 13 pt secondary: the image, or "Paused · <image>" / "Unhealthy · <image>"
     And a project row ends with "<running>/<all>" (for example "3/4")
-    And the action slots are fixed, 24 pt apart, the last ending 20 pt from the list's edge: Delete, then the state button
+    And the action slots are fixed, 24 pt apart, centred 324, 300 and 276 pt from the list's left edge (the last ends 16 pt from its right edge): Delete, then the state button
       (Stop or Start on a project, Stop, Start or Resume on a container), then Link on a container with a published port; buttons are grey
 
   Scenario: containers-list-S34 Members in order, folds kept
@@ -200,6 +201,44 @@ Feature: Detail column and Info tab
     And each opens the New Container sheet on the picked machine (an image's Run… passes its reference)
     When the sheet finishes
     Then the new row is selected, the toast says "Created web" or "Started web", and Create & Start opens its Logs tab
+
+  Scenario: containers-list-S41 Docker coming up after a start (T12)
+    Given the picked machine was starting (Start in place, start on open) and Colima now says it runs
+    And Docker does not answer yet (the list says "not running" or Docker is unreachable)
+    Then the page keeps the starting state ("Starting default…", "Starting Docker… 0:09" with the start's time going on), never a blank page
+    And it asks for the list every second; the list replaces the starting state when it comes
+    When Colima says the machine is stopped instead
+    Then the stopped state shows at once (the starting memory ends)
+
+  Scenario: containers-list-S42 Compose project colours and icon frames (T3)
+    Then each Compose project's stack is drawn in a colour from its name out of seven far-apart hues (blog, metrics and shop differ;
+      manly-commerce purple and manly-discounts teal as the reference), with hierarchical layers
+    And every row icon has its own accessibility element `<row id>-icon` (its frame can be measured), the row actions sit where the
+      reference's do (centres 276, 300 and 324 from the list's left edge)
+
+  Scenario: containers-list-S43 Sort & Filter (parity C8)
+    Then the Sort & Filter menu (`containers-filter`) has Sort By Name (default), Status (running, paused, then the rest) and Created
+      (newest first; a project by its newest member), and Show All, Running and Stopped (not running: paused, exited, created)
+    And the order applies to projects, members and loose containers, and the arrow keys follow it
+
+  Scenario: containers-list-S44 Several rows selected (parity C13)
+    When the person chooses Edit > Select All Containers (⌘A while the search is not being typed in) or ⌘-clicks rows
+    Then every chosen row draws selected and the detail says "3 projects and 20 containers selected"
+    When the person chooses Edit > Delete Container… (⌘⌫)
+    Then one question asks for all of them ("Delete 3 projects and 6 containers?"); Delete removes each project in one call and the
+      other containers one by one, and one toast counts them
+    When the person chooses Edit > Delete Container Immediately (⌥⌘⌫)
+    Then the selected rows go with no question
+    And a plain click selects one row again
+
+  Scenario: containers-list-S45 Folds in the app's settings suite (EV-05)
+    Then the folded projects of a machine are kept in the app's settings suite (the private suite of a private run,
+      `DESK_SETTINGS_SUITE`), never in the app's standard defaults domain
+
+  Scenario: containers-list-S46 The app's own helper containers stay out
+    Given a volume's Files tab, volume import or an image's Terminal or Files tab has a helper container (label cx.castle.colima-desk.helper)
+    Then the Containers list, its "N running" count, the Compose groups and the menu bar never show it (the backend's list leaves it
+      out, and the page leaves out any it is given)
 ```
 
 ## Accessibility ids
@@ -208,7 +247,10 @@ Feature: Detail column and Info tab
 |---|---|
 | Page root | `page-containers` |
 | Search field | `containers-search` |
-| Filter menu | `containers-filter` |
+| Sort & Filter menu | `containers-filter` (value "Show All, sort by Name") |
+| Row icon | `containers-row-<name>-icon`, `containers-group-<project>-icon` |
+| Several selected | `containers-detail-multi` |
+| Starting while Docker comes up | `containers-engine-starting` |
 | Refresh | `containers-refresh` |
 | Group row / its fold arrow | `containers-group-<project>` / `containers-group-<project>-toggle` |
 | Group start, stop, delete | `containers-group-<project>-start`, `-stop`, `-delete` |
