@@ -149,6 +149,13 @@ Feature: Machines
       and the boot console (`serial.log`), the last 400 lines of each, read again every 2 s; the files are never written
     And a file that does not exist yet says so
 
+  Scenario: S30 The machine's process on the Mac
+    When the Stats tab reads a running machine
+    Then the pid comes from Lima's `<LIMA_HOME>/colima[-<profile>]/ha.pid` (LIMA_HOME default `<COLIMA_HOME>/_lima`; with the vz driver the VM runs
+      inside the host agent), and its CPU time and physical footprint from `proc_pid_rusage`; the file and the process are only read
+    And no pid file says "The machine's process was not found"
+    And fake-colima writes ha.pid in its private Lima home with the pid of the running fake machine's fake-dockerd, and removes it at stop
+
   Scenario: S19 A shell in the machine
     When I open a shell
     Then I can type, resize, read the output and see the exit code when it ends

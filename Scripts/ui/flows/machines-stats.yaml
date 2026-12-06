@@ -1,0 +1,26 @@
+# The Stats tab of a machine (parity M2, T11): stopped, one calm line "Start default to see its usage" with Start; running, CPU and memory
+# of the machine's process on the Mac (Lima's host agent from ha.pid; the fake writes its fake-dockerd's pid) as charts, and disk and memory
+# inside the machine; Stop brings the calm line back.
+name: machines-stats
+scenario: all-stopped
+live_scenario: all-stopped
+live_isolated: "it starts and stops default"
+timeout: 30
+steps:
+  - press: sidebar-machines
+  - expect: page-machines
+  - press: machines-row-default
+  - press: machines-tab-stats
+  - expect: machines-stats
+  - expect_value: {id: machines-stats-notrunning, value: "Start default to see its usage"}
+  - press: machines-stats-start
+  - expect: machines-stop
+  - expect: machines-stats-cpu
+  - expect: machines-stats-memory
+  - expect: machines-stats-process-heading
+  - expect: machines-stats-inside-disk
+  - expect_absent: machines-stats-notrunning
+  - expect_absent: machines-stats-error
+  - press: machines-stop
+  - expect: machines-stats-notrunning
+  - expect_absent: machines-stats-cpu

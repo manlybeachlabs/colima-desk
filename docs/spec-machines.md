@@ -99,6 +99,19 @@ Feature: Machines page
     When the person opens the Terminal tab
     Then it says the machine is not running and offers Start
 
+  Scenario: machines-S30 Stats shows the machine's usage over the last minutes (parity M2)
+    Given "default" is selected and running
+    When the person opens the Stats tab (Info, Terminal, Stats, Logs)
+    Then under "Machine process on your Mac" two cards CPU and Memory show the value now and a line chart of the last 5 minutes
+      (the container Stats card: same chart, axis "5 min · 3 min · now"), read every 2 s from the machine's process on the Mac
+      (Lima's host agent; CPU 100 % per core, memory as Activity Monitor counts it)
+    And "Inside the machine" shows Disk and Memory in use with a bar ("12 GB of 100 GB"), read every 10 s
+    And leaving the tab stops the reads; a machine that restarts starts a new line
+    And before the first reading it says "Reading the machine's usage…"; a process that cannot be read says so in plain words and keeps trying
+    Given "work" is selected and stopped
+    When the person opens the Stats tab
+    Then one calm line reads "Start work to see its usage" with Start, and nothing is read
+
   Scenario: machines-S18 New Machine and Edit open the sheet
     When the person presses "New Machine" (or Command-N)
     Then the new machine sheet is asked for
