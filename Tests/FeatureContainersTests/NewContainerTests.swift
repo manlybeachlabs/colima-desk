@@ -3,6 +3,7 @@ import DeskKit
 import Foundation
 import Testing
 import CastleDesign
+import DeskFakes
 @testable import FeatureContainers
 
 /// containers-new S01 to S12: the New Container sheet's reducer (validation, request body, Create vs Create & Start, 409, pull, start failure).
@@ -235,5 +236,18 @@ import CastleDesign
         $engine.withLock { $0 = .stopped(machine: "default", otherRunning: "work") }
         #expect(other.engineOff == nil)   // the state is about another machine
         other.name = ""
+    }
+
+    @Test func S15_inProcessWorldCreatesFromTheSheet() async throws {
+        let world = World(scenario: .busy20, delay: .zero, tick: .zero)
+        let client = world.clients.containers
+        let store = makeStore(NewContainerFeature.State(machine: "default", image: "httpd:2.4")) { $0.containersClient = client }
+        store.exhaustivity = .off
+        await store.send(.nameChanged("site"))
+        await store.send(.createAndStartTapped)
+        await store.receive(\.delegate, timeout: .seconds(5))
+        let made = try await client.list("default").first { $0.name == "site" }
+        #expect(made?.image == "httpd:2.4" && made?.state == .running)
+        #expect(try await client.exposedPorts("default", "nginx:1.27") == [.init(hostPort: 80, containerPort: 80)])
     }
 }

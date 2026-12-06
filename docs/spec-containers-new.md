@@ -63,6 +63,7 @@ AX ids added: `networks-create-message`, `networks-create-advanced`, `networks-c
 - S12 Cancel stops a pull and keeps the sheet.
 - S13 Words and shell split.
 - S14 A stopped machine offers Start in place.
+- S15 The in-process world creates and starts from the sheet.
 - S20 New Network's Advanced fields go in the spec.
 - S21 A bad subnet keeps Create off.
 - S22 A plain network uses the plain create.

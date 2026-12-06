@@ -50,7 +50,7 @@ public actor World {
 
     /// Every client, answered by this world.
     public nonisolated var clients: DeskClients {
-        DeskClients(machines: .fake(self), containers: .fake(self), exec: .fake(self), stats: .fake(self), archive: .fake(self), images: .fake(self),
+        DeskClients(machines: .fake(self), containers: .fakeWithCreate(self), exec: .fake(self), stats: .fake(self), archive: .fake(self), images: .fake(self),
                     volumes: .fake(self), networks: .fake(self), kube: .fake(self), context: .fake(self), settings: .fake(self), system: .fake(self),
                     operations: .fake(self))
     }

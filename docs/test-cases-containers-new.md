@@ -18,6 +18,7 @@ Folders: none (FeatureContainersTests and FeatureNetworksTests are covered by th
 | containers-new-S12 | Cancel stops a pull | P1 | `NewContainerTests.S12_cancelStopsAPullAndKeepsTheSheet` |
 | containers-new-S13 | Words and shell split | P2 | `NewContainerTests.S13_wordsAndShellSplit`, surfaces `containers.new-empty`, `containers.new-filled` |
 | containers-new-S14 | Stopped machine offers Start in place | P1 | `NewContainerTests.S14_stoppedMachineOffersStartInPlace` |
+| containers-new-S15 | The in-process world creates and starts from the sheet (World+NewContainer, World.clients) | P1 | `NewContainerTests.S15_inProcessWorldCreatesFromTheSheet` |
 | containers-new-S20 | New Network Advanced fields in the spec | P0 | `CreateNetworkTests.S20_advancedFieldsGoInTheSpec`, flow `networks-create`, surface `networks.create-sheet-advanced` |
 | containers-new-S21 | Bad subnet keeps Create off | P0 | `CreateNetworkTests.S21_badSubnetKeepsCreateOff`, surface `networks.create-sheet-bad-subnet` |
 | containers-new-S22 | Plain network uses the plain create | P1 | `CreateNetworkTests.S22_plainNetworkUsesThePlainCreate` |
