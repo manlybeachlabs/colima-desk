@@ -61,6 +61,8 @@ public struct MachinesFeature: Sendable {
         /// Machines whose stop failed: Force Stop is offered until the next action on them.
         public var forceStopOffered: Set<String> = []
         @Shared(.selectedMachine) public var selectedMachine: String?
+        /// Creates the page runs, by machine name (they outlive the sheet: Hide never stops one).
+        public var creating: [String: MachineConfig] = [:]
 
         public init(load: Load = .loading, machines: [Machine] = [], operations: [String: DeskOperation] = [:], dockerContextMachine: String? = nil,
                     selected: String? = nil, detail: MachineDetailFeature.State? = nil) {
@@ -73,6 +75,14 @@ public struct MachinesFeature: Sendable {
         }
 
         public var runningCount: Int { machines.filter { $0.status == .running }.count }
+        /// The rows: the listed machines, then a placeholder for each create Colima does not list yet ("work · Creating…").
+        public var rows: [Machine] {
+            let listed = Set(machines.map(\.name))
+            let pending = Set(creating.keys).union(operations.values.filter { $0.kind == .create && !$0.state.isFinished }.map(\.machine))
+            return machines + pending.subtracting(listed).sorted().map { Machine(name: $0, status: .starting) }
+        }
+        /// Whether a row is a create Colima does not list yet.
+        public func isPlaceholder(_ name: String) -> Bool { machine(name) == nil && rows.contains { $0.name == name } }
         public func machine(_ name: String) -> Machine? { machines.first { $0.name == name } }
         /// Start can be pressed while a stop runs: it is queued behind it. A stop the list still shows (Stopping) with nothing of the page in
         /// flight counts too: a late read of the page's own finished stop, or a stop from outside; the Start then waits for the list to read
@@ -101,6 +111,8 @@ public struct MachinesFeature: Sendable {
         case deleteCancelled
         case deleteFinished(String, DeskError?)
         case operationsUpdated([DeskOperation])
+        case createFinished(String, DeskError?)
+        case createCleanedUp(String)
         case newMachineTapped
         /// Opens the New Machine sheet with a name (first run's and engine-off's Customize…, route `new?name=<n>`); the first machine is
         /// made docker's target (D-037).
@@ -112,7 +124,7 @@ public struct MachinesFeature: Sendable {
         case detail(MachineDetailFeature.Action)
     }
 
-    enum CancelID { case operations, watch }
+    enum CancelID: Hashable { case operations, watch, create(String) }
 
     /// How often the open page re-reads `colima list`, so a machine stopped or started outside the app shows without a manual refresh.
     static let watchInterval: Duration = .seconds(3)
@@ -266,9 +278,43 @@ public struct MachinesFeature: Sendable {
             case let .operationsUpdated(list):
                 var latest: [String: DeskOperation] = [:]
                 for op in list.sorted(by: { $0.started < $1.started }) { latest[op.machine] = op }
-                let changed = latest != state.operations
+                // Only a new operation or a changed state reads the list again; a progress line does not (one `colima list` per line
+                // was hundreds once the download bar arrived, ux-r1-create-12).
+                let changed = latest.mapValues { [$0.id.uuidString, $0.state.rawValue] } != state.operations.mapValues { [$0.id.uuidString, $0.state.rawValue] }
                 state.operations = latest
+                if let name = state.sheet?.config.name, let op = latest[name], op.kind == .create, state.sheet?.phase != .form {
+                    state.sheet?.operation = op
+                }
                 return changed ? reload() : .none
+            case let .createFinished(name, error):
+                let config = state.creating.removeValue(forKey: name)
+                let sheetShowsIt = state.sheet?.config.name == name && state.sheet?.phase != .form
+                guard let error else {
+                    state.toast = config?.activate == true ? "\(name) is ready. docker commands now use it." : "\(name) is ready"
+                    if sheetShowsIt { state.sheet = nil }
+                    state.$selectedMachine.withLock { $0 = name }
+                    return .merge(reload(), .send(.select(name)))
+                }
+                if error.code == .cancelled {
+                    // Stop and Delete: the partly made machine is deleted (S40).
+                    if sheetShowsIt { state.sheet = nil }
+                    state.busy.insert(name)
+                    return .run { [machines] send in
+                        if (try? await machines.list())?.contains(where: { $0.name == name }) ?? true { try? await machines.delete(name, true) }
+                        await send(.createCleanedUp(name))
+                    }
+                }
+                let leftover = state.machine(name) != nil
+                if sheetShowsIt {
+                    return .merge(reload(), .send(.sheet(.presented(.createFinished(error, leftover: leftover)))))
+                }
+                state.rowErrors[name] = MachineFailureText.sentence(error)
+                state.toast = "Couldn't create \(name): \(MachineFailureText.sentence(error))"
+                return reload()
+            case let .createCleanedUp(name):
+                state.busy.remove(name)
+                state.operations[name] = nil
+                return reload()
             case .newMachineTapped:
                 state.sheet = MachineSheetFeature.State(mode: .create)
                 return .none
@@ -287,6 +333,21 @@ public struct MachinesFeature: Sendable {
             case .sheet(.presented(.delegate(.cancelled))):
                 state.sheet = nil
                 return .none
+            case let .sheet(.presented(.delegate(.create(config)))):
+                return runCreate(&state, config, deleteFirst: false)
+            case let .sheet(.presented(.delegate(.tryAgain(config, deleteFirst)))):
+                return runCreate(&state, config, deleteFirst: deleteFirst)
+            case let .sheet(.presented(.delegate(.hide(name)))):
+                // The create goes on; its row keeps the steps.
+                state.sheet = nil
+                state.$selectedMachine.withLock { $0 = name }
+                return .none
+            case let .sheet(.presented(.delegate(.stopCreating(name)))):
+                guard let id = state.operations[name].flatMap({ $0.kind == .create && !$0.state.isFinished ? $0.id : nil }) else {
+                    // Not in the queue yet: stopping the effect stops the create.
+                    return .merge(.cancel(id: CancelID.create(name)), .send(.createFinished(name, DeskError(.cancelled, "Cancelled"))))
+                }
+                return .run { [operations] _ in try? await operations.cancel(id) }
             case .sheet:
                 return .none
             case let .showContainers(name):
@@ -300,6 +361,25 @@ public struct MachinesFeature: Sendable {
         }
         .ifLet(\.detail, action: \.detail) { MachineDetailFeature() }
         .ifLet(\.$sheet, action: \.sheet) { MachineSheetFeature() }
+    }
+
+    /// Runs a create in the page, so it outlives the sheet. Try Again over a partly made machine deletes it first.
+    private func runCreate(_ state: inout State, _ config: MachineConfig, deleteFirst: Bool) -> Effect<Action> {
+        var config = config
+        // The first machine becomes the target of docker commands (D-037).
+        if state.machines.isEmpty && state.creating.isEmpty { config.activate = true }
+        state.creating[config.name] = config
+        state.rowErrors[config.name] = nil
+        return .run { [machines, config] send in
+            do {
+                if deleteFirst { try await machines.delete(config.name, true) }
+                try await machines.create(config)
+                await send(.createFinished(config.name, nil))
+            } catch {
+                await send(.createFinished(config.name, DeskError.wrap(error)))
+            }
+        }
+        .cancellable(id: CancelID.create(config.name))
     }
 
     private func reload() -> Effect<Action> {

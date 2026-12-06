@@ -28,7 +28,9 @@ public struct MachineRowFacts: Equatable, Sendable {
         case .stopping: (word, shape) = ("Stopping…", .arc)
         case .error: (word, shape) = ("Error", .triangle)
         }
-        if working, !machine.status.isBusy { (word, shape) = (operation?.kind == .delete ? "Deleting…" : "Working…", .arc) }
+        // The busy word names what runs (never a bare "Working…", T4).
+        if working, let operation, !operation.state.isFinished { (word, shape) = (Self.busyWord(operation.kind), .arc) }
+        else if working, !machine.status.isBusy { (word, shape) = ("Starting…", .arc) }
         fraction = working ? operation?.fraction : nil
         let facts = Self.facts(machine)
         if let error {
@@ -46,6 +48,20 @@ public struct MachineRowFacts: Equatable, Sendable {
         }
     }
 
+    /// The word of a running operation: "Creating…", "Starting…", "Stopping…", "Restarting…", "Applying changes…", "Deleting…".
+    public static func busyWord(_ kind: DeskOperation.Kind) -> String {
+        switch kind {
+        case .create: "Creating…"
+        case .start: "Starting…"
+        case .stop: "Stopping…"
+        case .restart: "Restarting…"
+        case .edit: "Applying changes…"
+        case .delete: "Deleting…"
+        case .pull: "Pulling…"
+        case .prune: "Cleaning up…"
+        }
+    }
+
     /// "Docker · aarch64 · 2 CPU · 4 GB · 100 GB"
     public static func facts(_ machine: Machine) -> String {
         [machine.runtime.rawValue.capitalized, machine.arch, "\(machine.cpus) CPU", PlainSize.memory(machine.memoryBytes), PlainSize.wholeDisk(Int(machine.diskBytes >> 30))].joined(separator: " · ")
@@ -60,7 +76,14 @@ public struct MachineRowFacts: Equatable, Sendable {
 
 extension MachinesFeature.State {
     public func rowFacts(_ machine: Machine) -> MachineRowFacts {
-        MachineRowFacts(machine, operation: operations[machine.name], dockerContext: dockerContextMachine == machine.name, error: rowErrors[machine.name])
+        var operation = operations[machine.name]
+        // A create the page runs that the queue has not reported yet still reads "Creating…" (placeholder row, T9).
+        if creating[machine.name] != nil, operation == nil || operation?.state.isFinished == true {
+            operation = DeskOperation(kind: .create, machine: machine.name, state: .queued)
+        }
+        var facts = MachineRowFacts(machine, operation: operation, dockerContext: dockerContextMachine == machine.name, error: rowErrors[machine.name])
+        if isPlaceholder(machine.name), operation?.progress.isEmpty ?? true { facts.line = "Getting ready…" }
+        return facts
     }
 
     public var subtitle: String {

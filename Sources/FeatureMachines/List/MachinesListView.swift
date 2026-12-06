@@ -11,7 +11,7 @@ struct MachinesListView: View {
     var body: some View {
         CastleScroll {
             VStack(spacing: CastleSpace.xs) {
-                ForEach(store.machines) { machine in
+                ForEach(store.state.rows) { machine in
                     row(machine)
                 }
             }
@@ -46,6 +46,13 @@ struct MachinesListView: View {
             }
         }
         .contextMenu {
+            if !store.state.isPlaceholder(machine.name) { menu(machine) }
+        }
+    }
+
+    @ViewBuilder
+    private func menu(_ machine: Machine) -> some View {
+        do {
             let running = machine.status == .running
             Button(running ? "Stop" : "Start") { store.send(.lifecycle(running ? .stop : .start, machine.name)) }.disabled(store.busy.contains(machine.name) || machine.status.isBusy)
             if store.forceStopOffered.contains(machine.name) {
@@ -61,7 +68,14 @@ struct MachinesListView: View {
     private func trailing(_ facts: MachineRowFacts) -> some View {
         HStack(spacing: CastleSpace.xs) {
             // Short words: the list column is 352 wide (the contract), and the name must keep its room. The selected row is grey, so the badges and the status keep their own colours.
-            if facts.dockerContext { Badge("Context", tone: .accent).accessibilityLabel("Docker context").accessibilityIdentifier("machines-context-\(facts.name)") }
+            if facts.dockerContext {
+                Label("Docker", systemImage: "apple.terminal").labelStyle(.titleAndIcon)
+                    .font(.castle(.caption, .semibold)).foregroundStyle(p.accent)
+                    .padding(.horizontal, 6).padding(.vertical, 2).background(p.accentSoft, in: Capsule())
+                    .help("docker commands in Terminal use this machine.")
+                    .accessibilityElement(children: .ignore).accessibilityLabel("Docker")
+                    .accessibilityIdentifier("machines-context-\(facts.name)")
+            }
             if facts.kubernetes { Badge("K8s", tone: .gray).accessibilityLabel("Kubernetes").accessibilityIdentifier("machines-k8s-\(facts.name)") }
             StatusView(facts.shape, word: facts.word, size: .row)
         }

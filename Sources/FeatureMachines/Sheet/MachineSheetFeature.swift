@@ -17,6 +17,22 @@ public struct MachineSheetFeature: Sendable {
         case failed(String)
     }
 
+    /// A create, once Create is pressed: the form becomes the progress of the create (the page runs it, so Hide never stops it).
+    public enum Phase: Equatable, Sendable {
+        case form
+        case creating
+        /// The create failed: Colima's message in plain words.
+        case failed(DeskError)
+    }
+
+    /// A question asked over the progress.
+    public enum Confirm: Equatable, Sendable {
+        /// "Stop creating work?" [Keep Creating] [Stop and Delete]
+        case stopCreating
+        /// "Delete the partly made work and try again?" [Delete and Try Again]
+        case deleteAndTryAgain
+    }
+
     @ObservableState
     public struct State: Equatable, Sendable {
         public var mode: Mode
@@ -32,6 +48,16 @@ public struct MachineSheetFeature: Sendable {
         /// restarts it and a save of a stopped machine starts it (Colima 0.10.3 has no way to save the settings without starting).
         public var machineRunning = false
         public var newMountPath = ""
+        /// Create only: the form, the progress of the create, or its failure.
+        public var phase: Phase = .form
+        /// The create's operation, as the queue reports it (steps, lines, fraction).
+        public var operation: DeskOperation?
+        /// When Create was pressed, and the time now (ticks each second while creating), for "0:50".
+        public var createStarted: Date?
+        public var now: Date?
+        public var confirm: Confirm?
+        /// After a failed create: Colima left a partly made machine of this name (a retry must delete it first).
+        public var leftover = false
 
         public init(mode: Mode = .create, config: MachineConfig = MachineConfig(name: "")) {
             self.mode = mode
@@ -48,7 +74,25 @@ public struct MachineSheetFeature: Sendable {
                 ? "\(config.name) is running. Saving restarts it, because Colima applies changes only by starting the machine."
                 : "\(config.name) is stopped. Saving starts it, because Colima applies changes only by starting the machine."
         }
-        public var title: String { isNew ? "New Machine" : "Edit Machine" }
+        public var title: String {
+            switch phase {
+            case .form: isNew ? "New Machine" : "Edit Machine"
+            case .creating: "Creating \(config.name)"
+            case .failed: "Couldn't create \(config.name)"
+            }
+        }
+        /// The first machine of this Mac: it downloads the Linux image and becomes the target of docker commands (D-037).
+        public var isFirstMachine: Bool { isNew && existingNames.isEmpty }
+        /// Said before Create (T10): how long it takes.
+        public var estimate: String? {
+            guard isNew else { return nil }
+            return isFirstMachine ? "The first machine downloads about 300 MB and takes 1 to 5 minutes." : "Usually takes under a minute."
+        }
+        /// Seconds since Create was pressed.
+        public var elapsed: TimeInterval {
+            guard let createStarted, let now else { return 0 }
+            return max(0, now.timeIntervalSince(createStarted))
+        }
         public var saveTitle: String { isNew ? "Create" : (machineRunning ? "Save and Restart" : "Save and Start") }
         public var nameProblem: String? { MachineFlags.nameProblem(config.name, existing: existingNames, isNew: isNew) }
         public var cpuRange: ClosedRange<Int> { MachineFlags.cpuRange(host ?? HostResources(cpuCount: 1, memoryBytes: 1 << 30, diskFreeBytes: 0)) }
@@ -88,6 +132,18 @@ public struct MachineSheetFeature: Sendable {
         case removeMountTapped(Int)
         case mountTypeChanged(MountType)
         case activateToggled(Bool)
+        /// The page reports the create's operation and its end.
+        case operationUpdated(DeskOperation)
+        /// `leftover`: the failed create left a partly made machine (it is listed).
+        case createFinished(DeskError?, leftover: Bool = false)
+        case tick(Date)
+        case hideTapped
+        case stopCreatingTapped
+        case keepCreatingTapped
+        case stopCreatingConfirmed
+        case tryAgainTapped
+        case deleteAndTryAgainConfirmed
+        case closeTapped
         case saveTapped
         case saved
         case saveFailed(String)
@@ -99,11 +155,23 @@ public struct MachineSheetFeature: Sendable {
             /// The machine was created or changed; the page closes the sheet and reloads.
             case saved(name: String)
             case cancelled
+            /// Create pressed: the page runs the create (it outlives the sheet).
+            case create(MachineConfig)
+            /// Hide: the sheet closes, the create goes on in the Machines row.
+            case hide(name: String)
+            /// Stop and Delete: the page cancels the create and deletes the partly made machine.
+            case stopCreating(name: String)
+            /// Try Again; `deleteFirst` when Colima left a partly made machine.
+            case tryAgain(MachineConfig, deleteFirst: Bool)
         }
     }
 
     @Dependency(\.machinesClient) var machines
     @Dependency(\.systemClient) var system
+    @Dependency(\.continuousClock) var clock
+    @Dependency(\.date) var date
+
+    enum CancelID { case tick }
 
     public init() {}
 
@@ -139,6 +207,8 @@ public struct MachineSheetFeature: Sendable {
                     state.config.cpus = min(max(state.config.cpus, 1), state.cpuRange.upperBound)
                     state.config.memoryGiB = Double(min(Int(state.config.memoryGiB), state.memoryRange.upperBound))
                     state.config.diskGiB = min(max(state.config.diskGiB, state.diskRange.lowerBound), state.diskRange.upperBound)
+                    // The first machine becomes the target of docker commands by itself; a later one never switches silently (D-037).
+                    if names.isEmpty { state.config.activate = true }
                 }
                 state.load = .ready
                 return .none
@@ -210,6 +280,55 @@ public struct MachineSheetFeature: Sendable {
             case let .activateToggled(on):
                 state.config.activate = on
                 return .none
+            case .saveTapped where state.isNew:
+                guard state.canSave else { return .none }
+                return beginCreate(&state, deleteFirst: nil)
+            case let .operationUpdated(operation):
+                guard operation.machine == state.config.name, state.phase != .form else { return .none }
+                state.operation = operation
+                return .none
+            case let .createFinished(error, leftover):
+                state.isSaving = false
+                state.confirm = nil
+                guard let error else {
+                    state.phase = .form
+                    return .merge(.cancel(id: CancelID.tick), .send(.delegate(.saved(name: state.config.name))))
+                }
+                if error.code == .cancelled { return .cancel(id: CancelID.tick) }
+                state.phase = .failed(error)
+                state.leftover = leftover
+                return .cancel(id: CancelID.tick)
+            case let .tick(date):
+                state.now = date
+                return .none
+            case .hideTapped:
+                guard state.phase == .creating else { return .none }
+                return .merge(.cancel(id: CancelID.tick), .send(.delegate(.hide(name: state.config.name))))
+            case .stopCreatingTapped:
+                guard state.phase == .creating else { return .none }
+                state.confirm = .stopCreating
+                return .none
+            case .keepCreatingTapped:
+                state.confirm = nil
+                return .none
+            case .stopCreatingConfirmed:
+                guard state.confirm == .stopCreating else { return .none }
+                state.confirm = nil
+                return .send(.delegate(.stopCreating(name: state.config.name)))
+            case .tryAgainTapped:
+                guard case .failed = state.phase else { return .none }
+                if state.leftover {
+                    state.confirm = .deleteAndTryAgain
+                    return .none
+                }
+                return beginCreate(&state, deleteFirst: false)
+            case .deleteAndTryAgainConfirmed:
+                guard state.confirm == .deleteAndTryAgain else { return .none }
+                state.confirm = nil
+                return beginCreate(&state, deleteFirst: true)
+            case .closeTapped:
+                guard case .failed = state.phase else { return .none }
+                return .send(.delegate(.cancelled))
             case .saveTapped:
                 guard state.canSave else { return .none }
                 state.isSaving = true
@@ -232,13 +351,33 @@ public struct MachineSheetFeature: Sendable {
                 state.saveError = words
                 return .none
             case .cancelTapped:
-                // Closing the sheet would cancel the running `colima start` and leave a half-made machine.
+                // Closing the sheet would cancel the running `colima start` and leave a half-made machine: a create offers Stop and Delete.
+                if state.phase == .creating { state.confirm = .stopCreating; return .none }
                 guard !state.isSaving else { return .none }
                 return .send(.delegate(.cancelled))
             case .delegate:
                 return .none
             }
         }
+    }
+
+    /// Create (or Try Again): the form becomes the progress at once (T9), the page runs the create.
+    private func beginCreate(_ state: inout State, deleteFirst: Bool?) -> Effect<Action> {
+        state.isSaving = true
+        state.saveError = nil
+        state.phase = .creating
+        state.operation = nil
+        state.leftover = false
+        let started = date.now
+        state.createStarted = started
+        state.now = started
+        let config = state.config
+        let delegate: Action.Delegate = deleteFirst.map { .tryAgain(config, deleteFirst: $0) } ?? .create(config)
+        return .merge(
+            .send(.delegate(delegate)),
+            .run { [clock, date] send in
+                for await _ in clock.timer(interval: .seconds(1)) { await send(.tick(date.now)) }
+            }.cancellable(id: CancelID.tick, cancelInFlight: true))
     }
 
     static func words(_ error: any Error) -> String {

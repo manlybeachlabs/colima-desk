@@ -168,13 +168,34 @@ private func ready(_ mode: MachineSheetFeature.Mode = .create, config: MachineCo
         #expect(store.state.summary == "colima start --profile default --cpus 4" && store.state.canSave)
     }
 
+    /// Create: the form becomes the progress at once (T9), the page runs the create (delegate), the operation's lines reach the sheet, the
+    /// elapsed time ticks, the page's end closes it (S34).
     @Test func S34_create() async {
-        let created = LockIsolated<[MachineConfig]>([])
-        let store = ready(config: MachineConfig(name: "work-2")) { $0.machinesClient.create = { c in created.withValue { $0.append(c) } } }
-        await store.send(.saveTapped) { $0.isSaving = true }
-        await store.receive(\.saved) { $0.isSaving = false }
+        let clock = TestClock()
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        let store = ready(config: MachineConfig(name: "work-2")) {
+            $0.continuousClock = clock
+            $0.date.now = t0
+        }
+        #expect(store.state.estimate == "Usually takes under a minute.")
+        await store.send(.saveTapped) {
+            $0.isSaving = true
+            $0.phase = .creating
+            $0.createStarted = t0
+            $0.now = t0
+        }
+        #expect(store.state.title == "Creating work-2")
+        await store.receive(\.delegate.create)
+        let op = DeskOperation(kind: .create, machine: "work-2", progress: ["Starting vm…"], state: .running, started: t0)
+        await store.send(.operationUpdated(op)) { $0.operation = op }
+        await store.send(.operationUpdated(DeskOperation(kind: .create, machine: "other", state: .running)))
+        await clock.advance(by: .seconds(1))
+        await store.receive(\.tick)
+        await store.send(.createFinished(nil)) {
+            $0.isSaving = false
+            $0.phase = .form
+        }
         await store.receive(\.delegate.saved)
-        #expect(created.value.map(\.name) == ["work-2"])
     }
 
     @Test func S35_save() async {
@@ -187,18 +208,38 @@ private func ready(_ mode: MachineSheetFeature.Mode = .create, config: MachineCo
         #expect(edited.value.first?.memoryGiB == 8)
     }
 
-    @Test func S36_saveFails() async {
-        let store = ready(config: MachineConfig(name: "work-2")) { $0.machinesClient.create = { _ in throw DeskError(.machineExists, "A machine named work-2 exists", recovery: "Choose another name") } }
-        await store.send(.saveTapped) { $0.isSaving = true }
-        await store.receive(\.saveFailed) {
+    /// A failed create shows the failure (Colima's message, Try Again); Try Again over a partly made machine asks to delete it first (S36, T5).
+    @Test func S36_createFails() async {
+        let clock = TestClock()
+        let store = ready(config: MachineConfig(name: "work-2")) {
+            $0.continuousClock = clock
+            $0.date.now = Date(timeIntervalSince1970: 0)
+        }
+        store.exhaustivity = .off
+        await store.send(.saveTapped)
+        await store.receive(\.delegate.create)
+        let boom = DeskError(.commandFailed, "error starting vm: exit status 1")
+        await store.send(.createFinished(boom, leftover: true)) {
             $0.isSaving = false
-            $0.saveError = "A machine named work-2 exists. Choose another name."
+            $0.phase = .failed(boom)
+            $0.leftover = true
         }
-        #expect(store.state.config.name == "work-2" && store.state.canSave)
-        await store.send(.nameChanged("work-3")) {
-            $0.config.name = "work-3"
-            $0.saveError = nil
+        #expect(store.state.title == "Couldn't create work-2")
+        await store.send(.tryAgainTapped) { $0.confirm = .deleteAndTryAgain }
+        await store.send(.deleteAndTryAgainConfirmed) {
+            $0.confirm = nil
+            $0.phase = .creating
+            $0.isSaving = true
+            $0.leftover = false
         }
+        await store.receive(\.delegate.tryAgain)
+        // No leftover: Try Again creates at once.
+        await store.send(.createFinished(boom, leftover: false)) { $0.phase = .failed(boom) }
+        await store.send(.tryAgainTapped) { $0.phase = .creating }
+        await store.receive(\.delegate.tryAgain)
+        await store.send(.createFinished(boom)) { $0.phase = .failed(boom) }
+        await store.send(.closeTapped)
+        await store.receive(\.delegate.cancelled)
     }
 
     @Test func S37_cancel() async {
@@ -224,6 +265,7 @@ private func ready(_ mode: MachineSheetFeature.Mode = .create, config: MachineCo
         await store.receive(\.loaded) {
             $0.host = host
             $0.load = .ready
+            $0.config.activate = true
         }
     }
 
@@ -239,6 +281,7 @@ private func ready(_ mode: MachineSheetFeature.Mode = .create, config: MachineCo
             $0.load = .ready
             $0.config.cpus = 1
             $0.config.memoryGiB = 1
+            $0.config.activate = true
         }
     }
 
@@ -253,22 +296,39 @@ private func ready(_ mode: MachineSheetFeature.Mode = .create, config: MachineCo
         #expect(!store.state.canSave)
     }
 
-    /// Cancel while Create runs does nothing: the sheet stays and the client call is not cancelled (a cancelled `colima start` leaves a half-made machine).
-    @Test func S40_cancelWhileSavingKeepsTheCall() async {
-        let (gate, release) = AsyncStream<Void>.makeStream()
-        let log = LockIsolated<[String]>([])
-        let store = ready { $0.machinesClient.create = { _ in
-            log.withValue { $0.append("started") }
-            for await _ in gate { break }
-            log.withValue { $0.append("finished") }
-        } }
-        await store.send(.nameChanged("work-2")) { $0.config.name = "work-2" }
-        await store.send(.saveTapped) { $0.isSaving = true }
-        await store.send(.cancelTapped)
-        release.yield()
-        await store.receive(\.saved) { $0.isSaving = false }
-        await store.receive(\.delegate)
-        #expect(log.value == ["started", "finished"])
+    /// Cancel while Create runs asks first; Stop and Delete hands the stop to the page; Hide closes the sheet and the create goes on (S40).
+    @Test func S40_cancelWhileCreatingAsks() async {
+        let clock = TestClock()
+        let store = ready(config: MachineConfig(name: "work-2")) {
+            $0.continuousClock = clock
+            $0.date.now = Date(timeIntervalSince1970: 0)
+        }
+        store.exhaustivity = .off
+        await store.send(.saveTapped)
+        await store.receive(\.delegate.create)
+        await store.send(.cancelTapped) { $0.confirm = .stopCreating }
+        await store.send(.keepCreatingTapped) { $0.confirm = nil }
+        await store.send(.stopCreatingTapped) { $0.confirm = .stopCreating }
+        await store.send(.stopCreatingConfirmed) { $0.confirm = nil }
+        await store.receive(\.delegate.stopCreating)
+        await store.send(.hideTapped)
+        await store.receive(\.delegate.hide)
+        await store.send(.createFinished(DeskError(.cancelled, "Cancelled")))
+    }
+
+    /// The first machine becomes docker's target by itself and says how long it takes (D-037, T10).
+    @Test func S20_firstMachineActivates() async {
+        let store = TestStore(initialState: MachineSheetFeature.State()) { MachineSheetFeature() } withDependencies: {
+            $0.systemClient.hostResources = { host }
+            $0.machinesClient.list = { [] }
+        }
+        await store.send(.onAppear)
+        await store.receive(\.loaded) {
+            $0.host = host
+            $0.load = .ready
+            $0.config.activate = true
+        }
+        #expect(store.state.estimate == "The first machine downloads about 300 MB and takes 1 to 5 minutes.")
     }
 
     /// virtiofs needs vz: a qemu machine does not offer it and ignores it; on edit the mount type is fixed.
