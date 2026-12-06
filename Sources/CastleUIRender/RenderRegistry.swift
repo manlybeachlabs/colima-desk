@@ -25,7 +25,9 @@ enum RenderRegistry {
             CommandsSurfaces.surfaces, SettingsSurfaces.surfaces, FirstRunSurfaces.surfaces, MenuBarSurfaces.surfaces,
             TerminalSurfaces.surfaces,
             // The machine-ux shared pieces of CastleDesign (CastleDesign cannot see SnapshotSurface, so they are wrapped here).
-            SharedPiecesGallery.surfaces.map { s in SnapshotSurface(id: "design.\(s.id)", width: s.width, height: s.height) { s.make() } },
+            SharedPiecesGallery.surfaces.map { s in
+                SnapshotSurface(id: "design.\(s.id)", width: s.width, height: s.height) { AnyView(PaletteRoot { s.make() }.environment(\.isStaticRender, true)) }
+            },
         ]
         // `--selftest` adds two surfaces that prove the renderer: one that draws, one that stays blank (the planted defect).
         let selftest: [SnapshotSurface] = CommandLine.arguments.contains("--selftest") ? [
