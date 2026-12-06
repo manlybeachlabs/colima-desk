@@ -86,7 +86,7 @@ public actor Backend {
         DeskClients(machines: .live(backend: self), containers: .live(backend: self), exec: .live(backend: self), stats: .live(backend: self),
                     archive: .live(backend: self), images: .live(backend: self), volumes: .live(backend: self), networks: .live(backend: self),
                     kube: .live(backend: self), context: .live(backend: self), settings: .live(backend: self), system: .live(backend: self),
-                    operations: .live(backend: self), engine: .live(backend: self))
+                    operations: .live(backend: self), engine: .live(backend: self), migration: .live(backend: self))
     }
 
     // MARK: Ports

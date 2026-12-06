@@ -4,6 +4,9 @@ public enum FakeScenario: String, CaseIterable {
     case empty, noColima = "no-colima", allStopped = "all-stopped", busy20 = "busy-20", compose3 = "compose-3", k8sOn = "k8s-on", error
     /// The engine of `work` in the two-running scenario, and the 200-container list (A6 fixtures).
     case twoRunning = "two-running", busy200 = "busy-200"
+    /// Docker Desktop's engine for Migrate from Docker Desktop (D-042): a Compose project `store` of two containers on its network, the volume
+    /// `uploads` with files, images of which two are also on busy-20's `default` (so the sheet lists them as already there).
+    case dockerDesktop = "docker-desktop"
 }
 
 /// Result of a world operation: success or an engine error with an HTTP status.
@@ -25,6 +28,8 @@ public struct MachineInfo {
 /// The in-memory state behind one fake Docker Engine.
 public final class FakeWorld: @unchecked Sendable {
     public let scenario: FakeScenario
+    /// FAKE_DOCKER_FAIL=<name>: reading the image, volume or container of this name fails (Migrate's fail-one knob).
+    public var failName: String?
     public let machine: MachineInfo
     /// Time source. Tests pass a fixed clock for golden files.
     public var now: () -> Date
@@ -569,13 +574,13 @@ public final class FakeWorld: @unchecked Sendable {
 
 extension FakeWorld {
     /// `POST /images/load`: each tag becomes an image (an untagged one is named by its id); returns what was loaded.
-    func loadImages(tags: [String], size: Int64) -> [String] {
+    func loadImages(tags: [String], size: Int64, arch: String? = nil) -> [String] {
         locked {
             for tag in tags where !tag.hasPrefix("sha256:") {
                 let id = "sha256:" + FakeUtil.hash("image-" + tag)
                 images.removeAll { $0.tags == [tag] && $0.id != id }
                 if !images.contains(where: { $0.id == id }) {
-                    images.append(FakeImage(id: id, tags: [tag], digests: [], created: now(), size: max(size, 1 << 20)))
+                    images.append(FakeImage(id: id, tags: [tag], digests: [], created: now(), size: max(size, 1 << 20), arch: arch == "arm64" ? nil : arch))
                 }
                 emit("image", "load", id: id, attributes: ["name": tag])
             }
@@ -588,6 +593,14 @@ extension FakeWorld {
         FakeTree.setVolumeFiles(name, FakeTar.read(archive))
         locked {
             if let i = volumes.firstIndex(where: { $0.name == name }) { volumes[i].size += Int64(archive.count) }
+        }
+    }
+
+    /// Files unpacked into a volume through a helper's root (Migrate's copy): the volume holds them and grows by the archive's size.
+    func putFiles(_ name: String, _ files: [String: [UInt8]], size: Int64) {
+        FakeTree.setVolumeFiles(name, files)
+        locked {
+            if let i = volumes.firstIndex(where: { $0.name == name }) { volumes[i].size += size }
         }
     }
 }
