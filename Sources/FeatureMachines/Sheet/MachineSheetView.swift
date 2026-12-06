@@ -136,8 +136,8 @@ public struct MachineSheetView: View {
             if store.isNew {
                 ForEach(Array([VMType.krunkit, .vz, .qemu].enumerated()), id: \.offset) { index, type in
                     engineOption(type, divider: index > 0)
-                    if type == .krunkit, store.engine.capability?.canInstallKrunkit == true || store.engine.install != nil {
-                        EngineLineView(store: store.scope(state: \.engine, action: \.engine), idPrefix: "machines-sheet-engine", alignment: .leading)
+                    if type == .krunkit, store.engine.showsInstall || store.engine.showsCopyCommand || store.engine.install != nil {
+                        EngineLineView(store: store.scope(state: \.engine, action: \.engine), idPrefix: "machines-sheet-engine", alignment: .leading, inForm: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.leading, CastleSpace.groupPadding + 22).padding(.trailing, CastleSpace.groupPadding).padding(.bottom, CastleSpace.s)
                     }

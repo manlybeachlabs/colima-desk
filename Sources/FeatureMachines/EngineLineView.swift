@@ -10,9 +10,12 @@ public struct EngineLineView: View {
     @Bindable var store: StoreOf<DefaultEngineFeature>
     let idPrefix: String
     let alignment: HorizontalAlignment
+    /// The sheet's form: the Engine row already says why Krunkit is off and has the choices, so only Install Krunkit and its steps show.
+    let inForm: Bool
     @Environment(\.palette) private var p
 
-    public init(store: StoreOf<DefaultEngineFeature>, idPrefix: String, alignment: HorizontalAlignment = .center) {
+    public init(store: StoreOf<DefaultEngineFeature>, idPrefix: String, alignment: HorizontalAlignment = .center, inForm: Bool = false) {
+        self.inForm = inForm
         self.store = store
         self.idPrefix = idPrefix
         self.alignment = alignment
@@ -21,13 +24,15 @@ public struct EngineLineView: View {
     public var body: some View {
         VStack(alignment: alignment, spacing: CastleSpace.xs) {
             if let line = store.state.line {
+                if !inForm {
                 HStack(spacing: CastleSpace.xs) {
-                    if store.state.blocked {
+                    if store.state.blocked, store.install?.running != true {
                         Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(p.orangeInk).accessibilityHidden(true)
                     }
                     Text(line).font(.castle(.caption)).foregroundStyle(store.state.blocked ? p.text : p.text2)
                         .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("\(idPrefix)-line")
                     if store.state.showsInfo { infoButton }
+                }
                 }
                 links
             }
@@ -51,7 +56,7 @@ public struct EngineLineView: View {
     @ViewBuilder
     private var links: some View {
         let state = store.state
-        if state.showsInstall || state.showsUseVZ || state.showsUseKrunkit || state.showsCopyCommand || state.showsCheckAgain {
+        if state.showsInstall || (state.showsUseVZ && !inForm) || state.showsUseKrunkit || state.showsCopyCommand || state.showsCheckAgain {
             HStack(spacing: CastleSpace.m) {
                 if state.showsInstall {
                     Button(EngineWords.installKrunkit) { store.send(.installTapped) }.buttonStyle(.castle(.secondary, size: .small)).fixedSize()
@@ -62,7 +67,7 @@ public struct EngineLineView: View {
                         .accessibilityIdentifier("\(idPrefix)-command")
                     link(store.copied ? "Copied" : "Copy Command", id: "copy") { store.send(.copyCommandTapped) }
                 }
-                if state.showsUseVZ { link(EngineWords.useVZ, id: "use-vz") { store.send(.useVZTapped) } }
+                if state.showsUseVZ, !inForm { link(EngineWords.useVZ, id: "use-vz") { store.send(.useVZTapped) } }
                 if state.showsUseKrunkit { link(EngineWords.useKrunkit, id: "use-krunkit") { store.send(.useKrunkitTapped) } }
                 if state.showsCheckAgain { link("Check Again", id: "check-again") { store.send(.checkAgainTapped) } }
             }
