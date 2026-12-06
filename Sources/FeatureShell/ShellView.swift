@@ -252,6 +252,12 @@ struct MachinePicker: View {
     }
 }
 
+/// The shell's sentences that other surfaces share (synthesis §5).
+public enum ShellWords {
+    /// Each Colima machine is its own Docker engine (Docker Desktop and OrbStack have one).
+    public static let ownThings = "Each machine has its own containers, images, volumes and networks. Docker Desktop and OrbStack have one set for everything."
+}
+
 /// The open picker: every machine with its state dot and state word, then Manage Machines; or what to do when there is none.
 struct MachinePickerList: View {
     let store: StoreOf<ShellFeature>
@@ -262,6 +268,12 @@ struct MachinePickerList: View {
             Text("Show containers of").font(.castle(.caption, .semibold)).foregroundStyle(p.text2)
                 .padding(.horizontal, CastleSpace.s).padding(.top, CastleSpace.xs)
                 .accessibilityAddTraits(.isHeader)
+            if !store.machines.isEmpty {
+                // What surprises a Docker Desktop or OrbStack user on a second machine: it starts empty (words, T7).
+                Text(ShellWords.ownThings).font(.castle(.caption)).foregroundStyle(p.text2).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, CastleSpace.s).padding(.bottom, 2)
+                    .accessibilityIdentifier("shell-picker-own")
+            }
             content
             if let target = store.dockerTarget, target.contextName != nil, !target.isColima {
                 // docker commands go to another Docker app: say so, with a Use for the machine on show (M10, §5 picker popover).

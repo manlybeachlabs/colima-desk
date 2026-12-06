@@ -66,6 +66,8 @@ public struct ShellFeature: Sendable {
         public var defaultMachine: String?
         /// How often the machines are read again, in seconds (the saved Settings choice; 0: not at all).
         public var refreshSeconds: Double
+        /// The project's home the build names (Help menu: Colima Desk Help, Report a Bug, Request a Feature show only with it).
+        public var helpProject: URL?
 
         public init(selection: SidebarItem = .containers, sidebarVisible: Bool = true, machines: [Machine] = [], load: MachinesLoad = .loading,
                     unhealthyContainers: Int = 0, podsNotRunning: Int = 0, toast: String? = nil, pickerPresented: Bool = false) {
@@ -180,6 +182,10 @@ public struct ShellFeature: Sendable {
         case menuCommand(String)
         case navigated(NavigationRequest)
         case operationsChanged([DeskOperation])
+        /// An item of the Help menu (parity B4).
+        case helpTapped(HelpItem)
+        /// Copy Diagnostics read the versions: the text to copy.
+        case diagnosticsReady(String)
         /// Shows a toast (the root and the pages may send it).
         case showToast(String)
         case toastExpired
@@ -198,6 +204,8 @@ public struct ShellFeature: Sendable {
     @Dependency(\.contextClient) var contextClient
     @Dependency(\.continuousClock) var clock
     @Dependency(\.date) var date
+    @Dependency(\.hostClient) var host
+    @Dependency(\.diagnosticsClient) var diagnostics
 
     public init() {}
 
@@ -205,6 +213,7 @@ public struct ShellFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
+                state.helpProject = diagnostics.projectURL()
                 state.load = .loading
                 return loadMachines(state)
 
@@ -347,6 +356,7 @@ public struct ShellFeature: Sendable {
                 return loadMachines(state)
 
             case let .menuCommand(id):
+                if let item = HelpCommands.item(forCommand: id) { return .send(.helpTapped(item)) }
                 if id == ShellCommands.toggleSidebar {
                     state.sidebarVisible.toggle()
                 } else if let item = ShellCommands.item(forCommand: id) {
@@ -371,6 +381,13 @@ public struct ShellFeature: Sendable {
                 state.operationStates = states
                 return loadMachines(state)
 
+            case let .helpTapped(item):
+                return help(item, state)
+
+            case let .diagnosticsReady(text):
+                let host = host
+                return .merge(.run { _ in await host.copy(text) }, show(&state, "Copied diagnostics: versions only, no file paths or names."))
+
             case let .showToast(text):
                 return show(&state, text)
 
@@ -378,6 +395,31 @@ public struct ShellFeature: Sendable {
                 state.toast = nil
                 return .none
             }
+        }
+    }
+
+    /// The Help menu: links open in the browser, Show Logs reveals the app's log folder, Copy Diagnostics reads the versions of Colima and
+    /// of each running machine's Docker, then copies them with the app's and macOS's.
+    private func help(_ item: HelpItem, _ state: State) -> Effect<Action> {
+        let host = host, diagnostics = diagnostics
+        if let url = item.url(project: state.helpProject) { return .run { _ in await host.openURL(url) } }
+        switch item {
+        case .showLogs:
+            return .run { _ in await host.revealInFinder(diagnostics.logFolder()) }
+        case .copyDiagnostics:
+            let machines = state.machines, target = state.dockerTarget, machinesClient = machinesClient
+            return .run { send in
+                let colima = try? await machinesClient.version()
+                var facts: [Diagnostics.MachineFacts] = []
+                for machine in machines {
+                    let docker = machine.status == .running ? (try? await machinesClient.engineInfo(machine.name))?.version : nil
+                    facts.append(.init(machine: machine, docker: docker))
+                }
+                await send(.diagnosticsReady(Diagnostics.text(app: diagnostics.appVersion(), macOS: diagnostics.macOSVersion(), colima: colima,
+                                                              docker: target, machines: facts)))
+            }
+        default:
+            return .none
         }
     }
 

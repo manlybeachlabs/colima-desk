@@ -24,6 +24,15 @@ public struct MonitorFeature: Sendable {
         /// A row id from `MonitorRowID`.
         public var selection: String?
         public var paused = false
+        /// Update Frequency (parity A1); not saved: every visit of the page starts at every second.
+        public var frequency: MonitorFrequency = .everySecond
+        /// When the last shown sample of each stream came (`u:<machine>` usage, `s:<machine>` containers).
+        var shownAt: [String: Date] = [:]
+        /// Stop asked for this row and waits for the answer (the question shows).
+        public var pendingStop: MonitorStopTarget?
+        /// The row Stop is stopping now.
+        public var stopping: MonitorStopTarget?
+        public var toast: String?
         /// Samples that came in; one number so a test can see the refresh.
         public var samples = 0
         var previous: [String: ContainerStats] = [:]
@@ -77,6 +86,21 @@ public struct MonitorFeature: Sendable {
             return phase == .loading || runningCount == 0
         }
 
+        /// What Stop acts on: the selected running machine or container; nil when nothing that runs is selected.
+        public var stopTarget: MonitorStopTarget? {
+            guard let selection else { return nil }
+            if selection.hasPrefix("m:") {
+                let name = String(selection.dropFirst(2))
+                guard machines.contains(where: { $0.machine.name == name && $0.machine.status == .running }) else { return nil }
+                return .machine(name)
+            }
+            guard selection.hasPrefix("c:") else { return nil }
+            let parts = selection.dropFirst(2).split(separator: "/", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let row = machines.first(where: { $0.machine.name == parts[0] }),
+                  let container = row.containers.first(where: { $0.id == parts[1] }) else { return nil }
+            return .container(machine: parts[0], id: parts[1], name: container.name)
+        }
+
         /// What Open does with the selected row.
         public var openRequest: NavigationRequest? {
             guard let selection else { return nil }
@@ -110,15 +134,24 @@ public struct MonitorFeature: Sendable {
         case pollTick
         /// A button of the engine-off state.
         case engineOff(EngineOffTap)
+        /// Update Frequency (parity A1).
+        case frequencyChosen(MonitorFrequency)
+        /// Stop the selected row (asks first).
+        case stopTapped
+        case stopConfirmed
+        case stopCancelled
+        case stopFinished(MonitorStopTarget, DeskError?)
+        case dismissToast
     }
 
-    enum CancelID: Hashable { case load, poll, machine(String) }
+    enum CancelID: Hashable { case load, poll, machine(String), toast }
 
     @Dependency(\.machinesClient) var machines
     @Dependency(\.containersClient) var containers
     @Dependency(\.statsClient) var stats
     @Dependency(\.navigator) var navigator
     @Dependency(\.continuousClock) var clock
+    @Dependency(\.date) var date
 
     public init() {}
 
@@ -177,6 +210,7 @@ public struct MonitorFeature: Sendable {
                 return .none
             case let .usageSampled(machine, usage):
                 guard !state.paused, let index = state.machines.firstIndex(where: { $0.machine.name == machine }) else { return .none }
+                guard Self.due("u:\(machine)", &state, now: { date.now }) else { return .none }
                 var figures = state.machines[index].figures ?? MonitorFigures()
                 figures.cpu = usage.cpuPercent
                 figures.memoryBytes = usage.memoryUsedBytes
@@ -186,6 +220,7 @@ public struct MonitorFeature: Sendable {
                 return .none
             case let .statsSampled(machine, list):
                 guard !state.paused, let index = state.machines.firstIndex(where: { $0.machine.name == machine }) else { return .none }
+                guard Self.due("s:\(machine)", &state, now: { date.now }) else { return .none }
                 var rows: [MonitorContainerRow] = []
                 var unknown = false
                 for sample in list {
@@ -248,6 +283,41 @@ public struct MonitorFeature: Sendable {
                 state.paused.toggle()
                 if state.paused { return stopAll(&state) }
                 return .merge(load(), poll())
+            case let .frequencyChosen(frequency):
+                state.frequency = frequency
+                state.shownAt = [:]
+                return .none
+            case .stopTapped:
+                state.pendingStop = state.stopTarget
+                return .none
+            case .stopCancelled:
+                state.pendingStop = nil
+                return .none
+            case .stopConfirmed:
+                guard let target = state.pendingStop else { return .none }
+                state.pendingStop = nil
+                state.stopping = target
+                return .run { [machines, containers] send in
+                    do {
+                        switch target {
+                        case let .machine(name): try await machines.stop(name)
+                        case let .container(machine, id, _): try await containers.stop(machine, id)
+                        }
+                        await send(.stopFinished(target, nil))
+                    } catch {
+                        await send(.stopFinished(target, .wrap(error)))
+                    }
+                }
+            case let .stopFinished(target, error):
+                if state.stopping == target { state.stopping = nil }
+                state.toast = error.map { "Couldn't stop \(target.name): \($0.message)" } ?? "Stopped \(target.name)"
+                return .merge(load(), .run { [clock] send in
+                    try await clock.sleep(for: .seconds(3))
+                    await send(.dismissToast)
+                }.cancellable(id: CancelID.toast, cancelInFlight: true))
+            case .dismissToast:
+                state.toast = nil
+                return .none
             case let .moveSelection(step):
                 let ids = state.rows.flatMap { row -> [String] in
                     [MonitorRowID.machine(row.id)] + (state.folded.contains(row.id) ? [] : row.containers.map { MonitorRowID.container(machine: row.id, id: $0.id) })
@@ -259,6 +329,16 @@ public struct MonitorFeature: Sendable {
                 return .none
             }
         }
+    }
+
+    /// The sample of stream `key` shows now under the chosen frequency (and is then the last shown).
+    /// Every second shows every sample without reading the clock.
+    static func due(_ key: String, _ state: inout State, now: () -> Date) -> Bool {
+        guard state.frequency != .everySecond else { return true }
+        let now = now()
+        guard state.frequency.shows(elapsed: state.shownAt[key].map { now.timeIntervalSince($0) }) else { return false }
+        state.shownAt[key] = now
+        return true
     }
 
     static func exists(_ selection: String, in machines: [MonitorMachineRow]) -> Bool {

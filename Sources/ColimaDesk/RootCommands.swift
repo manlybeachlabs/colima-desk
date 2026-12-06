@@ -15,13 +15,13 @@ import FeatureVolumes
 /// Every menu command the features declare, the page each one belongs to and the one dispatch that turns a chosen command into an action of
 /// that page's reducer. The shell's own items (`ShellMenuCommands`) and the menu bar's Open item are drawn by their owners.
 enum RootCommands {
-    static let all: [DeskMenuCommand] = ShellCommands.commands + ContainersCommands.commands + LogsCommands.commands + MachinesCommands.commands
+    static let all: [DeskMenuCommand] = ShellCommands.commands + HelpCommands.commands + ContainersCommands.commands + LogsCommands.commands + MachinesCommands.commands
         + ImagesCommands.commands + VolumesCommands.commands + NetworksCommands.commands + KubernetesCommands.commands + MonitorCommands.commands
         + CommandsCommands.commands + SettingsCommands.commands + FirstRunCommands.commands + MenuBarCommands.commands
 
     /// The commands the root draws in the menus (the shell and the menu bar draw theirs).
     static var menuItems: [DeskMenuCommand] {
-        let drawnElsewhere = Set(ShellCommands.commands.map(\.id) + MenuBarCommands.commands.map(\.id))
+        let drawnElsewhere = Set(ShellCommands.commands.map(\.id) + HelpCommands.commands.map(\.id) + MenuBarCommands.commands.map(\.id))
         return all.filter { !drawnElsewhere.contains($0.id) }
     }
 

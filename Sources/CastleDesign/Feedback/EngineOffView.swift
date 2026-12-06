@@ -38,6 +38,8 @@ public enum EngineOffWords {
         switch kind {
         case .noColima: Sentences.notInstalledLine
         case .noMachine: "Docker runs inside a Colima machine. Create the default one to start using docker."
+        case .stopped where noun == "pods" || noun == "services":
+            "Kubernetes runs inside this machine and is turned on for each machine. Start it to see your \(noun)."
         case .stopped: "Docker runs inside this machine. Start it to see your \(noun)."
         case let .starting(_, step, elapsed), let .creating(_, step, elapsed):
             [step, elapsed].compactMap { $0 }.joined(separator: " ")

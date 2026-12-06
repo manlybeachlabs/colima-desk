@@ -681,4 +681,76 @@ struct ShellFeatureTests {
         }
         #expect(EngineState.derive(machines: nil, loadError: failure, selected: "default", operations: [], now: .distantPast) == .unavailable(failure))
     }
+
+    // MARK: Help menu (parity B4) and words
+
+    @Test func CASE_SHELL_49_helpMenuItemsAndLinks() async throws {
+        let project = try #require(URL(string: "https://example.com/desk"))
+        // Without the project's home: its three items are hidden, Colima Documentation and the Mac's two stay.
+        #expect(HelpItem.shown(project: nil) == [.colimaDocs, .showLogs, .copyDiagnostics])
+        #expect(HelpItem.shown(project: project) == HelpItem.allCases)
+        #expect(HelpItem.allCases.map(\.title) == ["Colima Desk Help", "Colima Documentation", "Report a Bug…", "Request a Feature…", "Show Logs", "Copy Diagnostics"])
+        #expect(HelpItem.colimaDocs.url(project: nil)?.absoluteString == "https://github.com/abiosoft/colima")
+        #expect(HelpItem.reportBug.url(project: project)?.absoluteString == "https://example.com/desk/issues/new?labels=bug")
+        #expect(HelpItem.requestFeature.url(project: project)?.absoluteString == "https://example.com/desk/issues/new?labels=enhancement")
+        #expect(HelpItem.help.url(project: nil) == nil)
+        // The build's Info.plist key: empty or not a web address is no project.
+        #expect(HelpLinks.project(info: [HelpLinks.infoKey: ""]) == nil)
+        #expect(HelpLinks.project(info: [HelpLinks.infoKey: "file:///etc"]) == nil)
+        #expect(HelpLinks.project(info: nil) == nil)
+        #expect(HelpLinks.project(info: [HelpLinks.infoKey: " https://example.com/desk "]) == project)
+        #expect(HelpCommands.commands.allSatisfy { $0.menu == .help && $0.key == nil })
+        #expect(HelpCommands.item(forCommand: "shell-help-showLogs") == .showLogs)
+
+        let opened = LockIsolated<[URL]>([])
+        let revealed = LockIsolated<[String]>([])
+        let store = makeStore(state()) {
+            $0.hostClient.openURL = { url in opened.withValue { $0.append(url) } }
+            $0.hostClient.revealInFinder = { path in revealed.withValue { $0.append(path) } }
+            $0.diagnosticsClient.projectURL = { project }
+            $0.diagnosticsClient.logFolder = { "/private/run/Library/Logs/Colima Desk" }
+            $0.machinesClient.list = { [running, stopped] }
+            $0.containersClient.list = { _ in [] }
+            $0.kubeClient.pods = { _, _ in [] }
+        }
+        store.exhaustivity = .off
+        await store.send(.onAppear)
+        #expect(store.state.helpProject == project)
+        await store.send(.helpTapped(.reportBug))
+        await store.send(.menuCommand(HelpItem.colimaDocs.commandID))
+        await store.receive(\.helpTapped)
+        await store.send(.helpTapped(.showLogs))
+        await store.finish()
+        #expect(opened.value.map(\.absoluteString) == ["https://example.com/desk/issues/new?labels=bug", "https://github.com/abiosoft/colima"])
+        #expect(revealed.value == ["/private/run/Library/Logs/Colima Desk"])
+    }
+
+    @Test func CASE_SHELL_50_copyDiagnosticsHasVersionsAndNoPaths() async {
+        let copied = LockIsolated<[String]>([])
+        let docker = Machine(name: "default", status: .running, cpus: 2, memoryBytes: 4 << 30, dockerSocket: "/Users/someone/.colima/default/docker.sock")
+        let store = makeStore(state([docker, stopped])) {
+            $0.hostClient.copy = { text in copied.withValue { $0.append(text) } }
+            $0.diagnosticsClient.appVersion = { "0.2.0" }
+            $0.diagnosticsClient.macOSVersion = { "26.1.0" }
+            $0.machinesClient.version = { "0.10.3" }
+            $0.machinesClient.engineInfo = { _ in EngineInfo(version: "28.3.2", apiVersion: "1.51", os: "Ubuntu", kernel: "6.8") }
+            $0.continuousClock = ImmediateClock()
+        }
+        store.exhaustivity = .off
+        await store.send(.helpTapped(.copyDiagnostics))
+        await store.receive(\.diagnosticsReady)
+        await store.finish()
+        let text = copied.value.first ?? ""
+        #expect(text.contains("Colima Desk 0.2.0\nmacOS 26.1.0\nColima 0.10.3\n"))
+        #expect(text.contains("Machine default: running, vz, docker,"))
+        #expect(text.contains("2 CPUs, 4 GB, Docker 28.3.2"))
+        #expect(text.contains("Machine work: stopped"))
+        #expect(!text.contains("/"))
+        #expect(!text.contains("someone"))
+        #expect(store.state.toast == "Copied diagnostics: versions only, no file paths or names.")
+    }
+
+    @Test func CASE_SHELL_51_eachMachineIsItsOwnEngine() {
+        #expect(ShellWords.ownThings == "Each machine has its own containers, images, volumes and networks. Docker Desktop and OrbStack have one set for everything.")
+    }
 }

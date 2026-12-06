@@ -126,3 +126,39 @@ enum MonitorMath {
         }
     }
 }
+
+/// How often the figures change on screen (OrbStack's Update Frequency menu): the streams sample about once a second, the page shows
+/// one sample per machine each period.
+public enum MonitorFrequency: Int, CaseIterable, Equatable, Sendable {
+    case everySecond = 1, everyTwoSeconds = 2, everyFiveSeconds = 5
+
+    public var title: String {
+        switch self {
+        case .everySecond: "Every Second"
+        case .everyTwoSeconds: "Every 2 Seconds"
+        case .everyFiveSeconds: "Every 5 Seconds"
+        }
+    }
+
+    public var seconds: TimeInterval { TimeInterval(rawValue) }
+
+    /// A sample that comes `elapsed` seconds after the last one shown is shown (a quarter second early counts: the streams drift).
+    /// Every second shows every sample.
+    public func shows(elapsed: TimeInterval?) -> Bool {
+        guard self != .everySecond, let elapsed else { return true }
+        return elapsed >= seconds - 0.25
+    }
+}
+
+/// What Stop acts on: a running machine or a running container (the selected row).
+public enum MonitorStopTarget: Equatable, Sendable {
+    case machine(String)
+    case container(machine: String, id: String, name: String)
+
+    public var name: String {
+        switch self {
+        case let .machine(name): name
+        case let .container(_, _, name): name
+        }
+    }
+}

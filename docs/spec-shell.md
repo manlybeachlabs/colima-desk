@@ -186,6 +186,20 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
     Then a banner says "default is stopped. Start it to use these commands." with [Start default], which starts it on the page
     And while it starts the banner says "Starting default…" with no button; a failed start says "default didn't start." with Try Again
     And with no machine the page shows the engine-off state with Create Default Machine and Customize…
+
+  Scenario: shell-S46 The Help menu (parity B4)
+    Given the build names the project's home (Info.plist `DeskProjectURL`, written by Scripts/build-app.sh from `DESK_PROJECT_URL`)
+    Then the Help menu lists Colima Desk Help, Colima Documentation, Report a Bug…, Request a Feature…, a line, Show Logs, Copy Diagnostics
+    And without it Colima Desk Help, Report a Bug… and Request a Feature… are hidden (not off); Colima Documentation and the rest stay
+    And the links open in the browser: the project's home, github.com/abiosoft/colima, a new issue labelled bug or enhancement
+    And Show Logs shows the app's log folder (~/Library/Logs/Colima Desk of the run's home, made when missing) in Finder
+    And Copy Diagnostics copies the versions of the app, macOS, Colima and each running machine's Docker, the machines' shape and where
+    docker commands go, with no file path and no user name, and the toast says "Copied diagnostics: versions only, no file paths or names."
+
+  Scenario: shell-S47 Each machine is its own engine (words)
+    Given the machine picker is open with at least one machine
+    Then under "Show containers of" it says "Each machine has its own containers, images, volumes and networks. Docker Desktop and OrbStack have one set for everything." (id `shell-picker-own`)
+    And first run's lead ends with "Each machine has its own containers, images, volumes and networks."
 ```
 
 ## Window rules

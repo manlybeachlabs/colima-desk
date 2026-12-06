@@ -20,6 +20,12 @@ public struct MonitorView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.page)
+        .confirmOverlay(isPresented: store.pendingStop != nil) {
+            ConfirmDialog(MonitorWords.stopTitle(store.pendingStop), message: MonitorWords.stopMessage(store.pendingStop),
+                          confirmTitle: "Stop", isDestructive: true, id: "monitor-stop-dialog",
+                          confirm: { store.send(.stopConfirmed) }, cancel: { store.send(.stopCancelled) })
+        }
+        .toast(store.toast)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-monitor")
         .background {
@@ -62,6 +68,21 @@ public struct MonitorView: View {
             .buttonStyle(.castle(store.paused ? .primary : .secondary, size: .controlIcon))
             .help(store.paused ? "Resume (⌥⌘P)" : "Pause (⌥⌘P)").accessibilityLabel(store.paused ? "Resume" : "Pause")
             .accessibilityValue(store.paused ? "Paused" : "Live").accessibilityIdentifier("monitor-pause")
+        // OrbStack's two Activity Monitor buttons (parity A1): Update Frequency, then Stop for the selected row.
+        Menu {
+            ForEach(MonitorFrequency.allCases, id: \.self) { frequency in
+                Toggle(frequency.title, isOn: Binding(get: { store.frequency == frequency }, set: { _ in store.send(.frequencyChosen(frequency)) }))
+                    .accessibilityIdentifier("monitor-frequency-\(frequency.rawValue)")
+            }
+        } label: {
+            Image(systemName: "clock.arrow.circlepath")
+        }
+        .menuStyle(.button).menuIndicator(.visible).buttonStyle(.castle(.secondary, size: .controlIcon)).fixedSize()
+        .help("Update Frequency").accessibilityLabel("Update Frequency").accessibilityValue(store.frequency.title)
+        .accessibilityIdentifier("monitor-frequency")
+        Button { store.send(.stopTapped) } label: { Image(systemName: "xmark.circle") }
+            .buttonStyle(.castle(.secondary, size: .controlIcon)).disabled(store.stopTarget == nil || store.stopping != nil)
+            .help(store.stopTarget.map { "Stop \($0.name)" } ?? "Stop").accessibilityLabel("Stop").accessibilityIdentifier("monitor-stop")
     }
 
     @ViewBuilder private var content: some View {
@@ -144,6 +165,20 @@ public struct MonitorView: View {
     private func headerLabel(_ column: MonitorColumn) -> String {
         guard let sort = store.sort, sort.column == column else { return "Sort by \(column.title)" }
         return "\(column.title), sorted \(sort.ascending ? "ascending" : "descending")"
+    }
+}
+
+/// The Stop question's words (destructive actions ask, synthesis §5).
+enum MonitorWords {
+    static func stopTitle(_ target: MonitorStopTarget?) -> String {
+        "Stop \(target?.name ?? "")?"
+    }
+
+    static func stopMessage(_ target: MonitorStopTarget?) -> String {
+        switch target {
+        case .machine?: "Its containers stop too, and docker commands that use it stop working until you start it again."
+        case .container?, nil: "The container stops; start it again from Containers."
+        }
     }
 }
 
