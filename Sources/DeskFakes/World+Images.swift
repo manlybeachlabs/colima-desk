@@ -99,6 +99,10 @@ extension ImagesClient {
                 _ = try await world.listImages(machine)
                 return "scratch-" + Fake.id(reference)
             },
+            createScratch: { machine, reference in
+                _ = try await world.listImages(machine)
+                return "scratch-" + Fake.id(reference)
+            },
             removeScratch: { _, _ in },
             tags: { repository in
                 try await world.check()

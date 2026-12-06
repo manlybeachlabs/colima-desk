@@ -1,5 +1,6 @@
 import CastleDesign
 import ComposableArchitecture
+import DeskFiles
 import DeskKit
 import SwiftUI
 
@@ -185,15 +186,37 @@ public struct VolumesView: View {
     // MARK: Detail panel
 
     private func detail(_ volume: Volume) -> some View {
+        VStack(alignment: .leading, spacing: CastleSpace.m) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(volume.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
+                Spacer(minLength: CastleSpace.s)
+                Button { store.send(.closeDetailTapped) } label: { Image(systemName: "xmark").font(.castle(.body)) }
+                    .buttonStyle(.castle(.plain, size: .icon)).keyboardShortcut(.cancelAction)
+                    .accessibilityLabel("Close details").accessibilityIdentifier("volumes-detail-close")
+            }
+            // OrbStack's volume detail: Info and Files.
+            CastleTabBar(VolumesFeature.DetailTab.allCases.map { .init($0.title, symbol: $0.symbol, id: "volumes-tab-\($0.id)") }, selection: store.detailTab.rawValue) {
+                store.send(.detailTabSelected(VolumesFeature.DetailTab(rawValue: $0) ?? .info))
+            }
+            .accessibilityIdentifier("volumes-tabs")
+            if store.detailTab == .files {
+                if let child = store.scope(state: \.files, action: \.files) {
+                    FilesView(store: child, idPrefix: "volumes-files").padding(.bottom, CastleSpace.l)
+                } else {
+                    Text(ProgressWord.loading("files")).font(.castle(.body)).foregroundStyle(p.text2).accessibilityIdentifier("volumes-files-opening")
+                    Spacer()
+                }
+            } else {
+                info(volume)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("volumes-detail")
+    }
+
+    private func info(_ volume: Volume) -> some View {
         CastleScroll {
             VStack(alignment: .leading, spacing: CastleSpace.m) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(volume.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
-                    Spacer(minLength: CastleSpace.s)
-                    Button { store.send(.closeDetailTapped) } label: { Image(systemName: "xmark").font(.castle(.body)) }
-                        .buttonStyle(.castle(.plain, size: .icon)).keyboardShortcut(.cancelAction)
-                        .accessibilityLabel("Close details").accessibilityIdentifier("volumes-detail-close")
-                }
                 FormGroup {
                     FormRow("Driver", labelWidth: 90) { value(volume.driver) }
                     FormRow("Size", labelWidth: 90) { value(volume.sizeBytes.map { PlainSize.disk($0) } ?? "Unknown") }
@@ -235,7 +258,7 @@ public struct VolumesView: View {
             .padding(.bottom, CastleSpace.xl)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("volumes-detail")
+        .accessibilityIdentifier("volumes-info")
     }
 
     private func value(_ text: String) -> some View {

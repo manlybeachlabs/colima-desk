@@ -1,6 +1,7 @@
 import CastleDesign
 import ComposableArchitecture
 import DeskFakes
+import DeskFiles
 import DeskKit
 import Foundation
 import Testing
@@ -577,6 +578,27 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         await store.send(.eventsStopped) { $0.detailTab = .info; $0.scratch = nil }
         await store.finish()
         #expect(removed.value == ["tmp1", "tmp2", "tmp3"])
-        #expect(ImagesFeature.DetailTab.allCases.map(\.title) == ["Info", "Terminal"])
+        #expect(ImagesFeature.DetailTab.allCases.map(\.title) == ["Info", "Terminal", "Files"])
+    }
+
+    /// Parity I4: the Files tab opens the shared Files browser on a container of the image that is created and never started; leaving the
+    /// tab removes it.
+    @Test func images_I4_filesTabOnACreatedContainer() async {
+        let removed = LockIsolated<[String]>([])
+        let store = loadedStore(sample, deps: {
+            $0.imagesClient.createScratch = { machine, reference in #expect(machine == "default" && reference == "redis:7"); return "c1" }
+            $0.imagesClient.removeScratch = { _, id in removed.withValue { $0.append(id) } }
+        })
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        let row = store.state.rows.first { $0.reference == "redis:7" }!
+        await store.send(.rowTapped(row.id))
+        await store.send(.detailTabSelected(.files)) { $0.detailTab = .files }
+        await store.receive(\.filesContainerCreated) {
+            $0.scratch = "c1"
+            $0.files = FilesFeature.State(machine: "default", containerID: "c1", name: row.displayName, path: "/")
+        }
+        await store.send(.detailTabSelected(.info)) { $0.detailTab = .info; $0.scratch = nil; $0.files = nil }
+        await store.finish()
+        #expect(removed.value == ["c1"])
     }
 }

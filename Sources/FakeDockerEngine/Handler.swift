@@ -228,7 +228,7 @@ public final class FakeDockerHandler: @unchecked Sendable {
                 conn.respondError(400, "Error processing tar file(exit status 1): unexpected EOF")
                 return
             }
-            world.growVolume(volume, by: Int64(req.body.count))
+            world.putArchive(volume, req.body)
             conn.respond(200, contentType: "text/plain", body: Data())
             return
         }
@@ -240,7 +240,7 @@ public final class FakeDockerHandler: @unchecked Sendable {
             conn.respondError(404, "Could not find the file \(p) in container \(c.id)")
             return
         }
-        let isDir = FakeTree.directories.contains(norm)
+        let isDir = FakeTree.directories(for: c).contains(norm)
         let isLink = !followsLink && !linkTarget.isEmpty
         let size = isDir ? 4096 : isLink ? linkTarget.count : entries[0].content.count
         let stat: [String: Any] = ["name": norm == "/" ? "/" : String(norm.split(separator: "/").last!), "size": size, "mode": isLink ? 134218239 : isDir ? 2147484141 : 420, "mtime": FakeUtil.iso(c.created).replacingOccurrences(of: ".000000000Z", with: "Z"), "linkTarget": isLink ? linkTarget : ""]

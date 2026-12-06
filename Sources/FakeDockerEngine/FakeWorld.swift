@@ -583,10 +583,11 @@ extension FakeWorld {
         }
     }
 
-    /// A PUT archive into a volume's mount: the volume's size grows.
-    func growVolume(_ name: String, by bytes: Int64) {
+    /// A PUT archive into a volume's mount: the volume holds its files (the Files tab lists them) and grows by the archive's size.
+    func putArchive(_ name: String, _ archive: [UInt8]) {
+        FakeTree.setVolumeFiles(name, FakeTar.read(archive))
         locked {
-            if let i = volumes.firstIndex(where: { $0.name == name }) { volumes[i].size += bytes }
+            if let i = volumes.firstIndex(where: { $0.name == name }) { volumes[i].size += Int64(archive.count) }
         }
     }
 }

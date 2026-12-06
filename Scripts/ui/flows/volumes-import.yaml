@@ -1,5 +1,6 @@
 # Parity V2: Import from File… on the New Volume sheet: a .tar archive's files go into a new volume through a helper container
 # (PUT /containers/{id}/archive); the sheet shows the bytes sent, closes, and the new volume is selected with a toast.
+# Parity V4: its Files tab lists the archive's files at /volume through a helper container; Info comes back.
 name: volumes-import
 scenario: busy-20
 live_isolated: "it creates a volume"
@@ -15,3 +16,9 @@ steps:
   - expect_absent: volumes-new-sheet
   - expect: volumes-row-notes
   - expect: volumes-detail
+  - press: volumes-tab-files
+  - expect: volumes-files-row-README.txt
+  - expect: volumes-files-row-data
+  - press: volumes-tab-info
+  - expect: volumes-info
+  - expect_absent: volumes-files-list

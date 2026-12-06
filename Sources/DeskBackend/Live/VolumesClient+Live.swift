@@ -32,6 +32,14 @@ extension VolumesClient {
                 await backend.refreshVolumes(machine)
                 return result
             },
+            openHelper: { machine, volume in
+                let port = try await backend.dockerPort(machine)
+                return try await deskErrors { try await port.createVolumeHelper(volume) }
+            },
+            closeHelper: { machine, id in
+                guard let port = try? await backend.dockerPort(machine) else { return }
+                await port.removeScratch(id)
+            },
             importArchive: { machine, name, file in
                 relay { continuation in
                     let port = try await backend.dockerPort(machine)

@@ -1,5 +1,6 @@
 import CastleDesign
 import ComposableArchitecture
+import DeskFiles
 import DeskKit
 import DeskTerminal
 import SwiftUI
@@ -243,21 +244,30 @@ public struct ImagesView: View {
                         .accessibilityIdentifier("images-run")
                         .padding(.bottom, CastleSpace.xs)
                 }
-                // OrbStack's image detail: Info and Terminal (Files waits for the shared Files tab).
+                // OrbStack's image detail: Info, Terminal and Files.
                 CastleTabBar(ImagesFeature.DetailTab.allCases.map { .init($0.title, symbol: $0.symbol, id: "images-tab-\($0.id)") }, selection: store.detailTab.rawValue) {
                     store.send(.detailTabSelected(ImagesFeature.DetailTab(rawValue: $0) ?? .info))
                 }
                 .accessibilityIdentifier("images-tabs")
                 .padding(.bottom, CastleSpace.xs)
-                if store.detailTab == .terminal {
-                    terminal(row)
-                } else {
-                    info(row)
+                switch store.detailTab {
+                case .terminal: terminal(row)
+                case .files: files
+                case .info: info(row)
                 }
             }
             .padding(.bottom, CastleSpace.xl)
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("images-details")
+    }
+
+    /// The Files tab: the shared Files browser on a container of the image that is created and never started.
+    @ViewBuilder private var files: some View {
+        if let child = store.scope(state: \.files, action: \.files) {
+            FilesView(store: child, idPrefix: "images-files").frame(minHeight: 360)
+        } else {
+            Text(ProgressWord.loading("files")).font(.castle(.body)).foregroundStyle(p.text2).accessibilityIdentifier("images-files-opening")
+        }
     }
 
     /// The Terminal tab: a shell in a temporary container of the image (removed when the tab closes), drawn by DeskTerminal's pane.

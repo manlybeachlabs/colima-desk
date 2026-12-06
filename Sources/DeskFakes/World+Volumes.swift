@@ -55,6 +55,11 @@ extension VolumesClient {
             create: { try await world.createVolume($0, $1) },
             remove: { try await world.removeVolume($0, $1, force: $2) },
             prune: { try await world.pruneVolumes($0) },
+            openHelper: { machine, volume in
+                _ = try await world.listVolumes(machine)
+                return "helper-" + Fake.id(volume)
+            },
+            closeHelper: { _, _ in },
             importArchive: { machine, name, file in world.stream { try await world.importVolume(machine, name, file, $0) } }
         )
     }

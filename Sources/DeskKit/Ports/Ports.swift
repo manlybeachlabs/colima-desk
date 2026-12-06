@@ -75,8 +75,12 @@ public protocol DockerPort: Sendable {
     func importVolume(_ name: String, from file: URL) -> AsyncThrowingStream<UploadProgress, any Error>
     /// The image's Terminal tab: a temporary container of the image running a shell; its id.
     func startScratch(image: String) async throws -> String
-    /// Removes a temporary container (`startScratch`).
+    /// Removes a temporary container (`startScratch`, `createScratch`, `createVolumeHelper`).
     func removeScratch(_ id: String) async
+    /// The image's Files tab: a container of the image, created and never started; its id.
+    func createScratch(image: String) async throws -> String
+    /// The volume's Files tab: a helper container (created, never started) with the volume at /volume; its id.
+    func createVolumeHelper(_ volume: String) async throws -> String
 }
 
 extension DockerPort {
@@ -84,6 +88,8 @@ extension DockerPort {
     public func importVolume(_ name: String, from file: URL) -> AsyncThrowingStream<UploadProgress, any Error> { AsyncThrowingStream { $0.finish(throwing: DeskError.notBuiltYet) } }
     public func startScratch(image: String) async throws -> String { throw DeskError.notBuiltYet }
     public func removeScratch(_ id: String) async {}
+    public func createScratch(image: String) async throws -> String { throw DeskError.notBuiltYet }
+    public func createVolumeHelper(_ volume: String) async throws -> String { throw DeskError.notBuiltYet }
 }
 
 /// kubectl on one context (Colima's context of a machine: `colima` or `colima-<name>`).

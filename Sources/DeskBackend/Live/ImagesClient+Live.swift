@@ -62,6 +62,10 @@ extension ImagesClient {
                 let port = try await backend.dockerPort(machine)
                 return try await deskErrors { try await port.startScratch(image: reference) }
             },
+            createScratch: { machine, reference in
+                let port = try await backend.dockerPort(machine)
+                return try await deskErrors { try await port.createScratch(image: reference) }
+            },
             removeScratch: { machine, id in
                 guard let port = try? await backend.dockerPort(machine) else { return }
                 await port.removeScratch(id)

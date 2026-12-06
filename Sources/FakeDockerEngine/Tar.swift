@@ -54,9 +54,46 @@ enum FakeTar {
     }
 }
 
-/// The fake file tree every container shows.
+/// The fake file tree every container shows, plus the files of the volumes it mounts.
 enum FakeTree {
+    /// The files put into each volume (Import from File…), by volume name and path inside it; a volume without any shows a README.
+    private static let volumeLock = NSLock()
+    nonisolated(unsafe) private static var volumeContent: [String: [String: [UInt8]]] = [:]
+
+    static func setVolumeFiles(_ name: String, _ files: [String: [UInt8]]) {
+        volumeLock.lock(); defer { volumeLock.unlock() }
+        volumeContent[name, default: [:]].merge(files) { $1 }
+    }
+
+    static func volumeFiles(_ name: String) -> [String: [UInt8]] {
+        volumeLock.lock(); defer { volumeLock.unlock() }
+        return volumeContent[name] ?? ["README.txt": Array("The data of the volume \(name).\n".utf8)]
+    }
+
+    /// The directories of the tree for this container: the image's, the volume mounts and the folders inside the volumes.
+    static func directories(for c: FakeContainer) -> [String] {
+        var all = Set(directories)
+        for m in c.mounts where m.type == "volume" {
+            let root = normalize(m.destination)
+            all.insert(root)
+            for path in volumeFiles(m.name ?? "").keys {
+                var parts = path.split(separator: "/").dropLast()
+                while !parts.isEmpty { all.insert(root + "/" + parts.joined(separator: "/")); parts = parts.dropLast() }
+            }
+        }
+        return all.sorted()
+    }
+
     static func files(for c: FakeContainer) -> [String: [UInt8]] {
+        var all = imageFiles(for: c)
+        for m in c.mounts where m.type == "volume" {
+            let root = normalize(m.destination)
+            for (path, content) in volumeFiles(m.name ?? "") where !path.hasSuffix("/") { all[root + "/" + path] = content }
+        }
+        return all
+    }
+
+    static func imageFiles(for c: FakeContainer) -> [String: [UInt8]] {
         [
             "/etc/hostname": Array((String(c.id.prefix(12)) + "\n").utf8),
             "/etc/hosts": Array("127.0.0.1\tlocalhost\n\(c.ip)\t\(c.id.prefix(12))\n".utf8),
@@ -93,7 +130,7 @@ enum FakeTree {
     static func children(of dir: String, container c: FakeContainer) -> [(name: String, isDir: Bool)] {
         let prefix = dir == "/" ? "/" : dir + "/"
         var out: [String: Bool] = [:]
-        for d in directories where d != dir && d.hasPrefix(prefix) {
+        for d in directories(for: c) where d != dir && d.hasPrefix(prefix) {
             let rest = d.dropFirst(prefix.count)
             if !rest.contains("/") { out[String(rest)] = true }
         }
@@ -120,10 +157,11 @@ enum FakeTree {
         if let f = all[p] {
             return [FakeTar.Entry(path: base, isDirectory: false, content: f, mode: 0o644, mtime: mtime)]
         }
-        guard directories.contains(p) else { return nil }
+        let dirs = directories(for: c)
+        guard dirs.contains(p) else { return nil }
         let prefix = p == "/" ? "/" : p + "/"
         out.append(FakeTar.Entry(path: base.isEmpty ? "./" : base, isDirectory: true, content: [], mode: 0o755, mtime: mtime))
-        for d in directories.sorted() where d != p && d.hasPrefix(prefix) {
+        for d in dirs where d != p && d.hasPrefix(prefix) {
             out.append(FakeTar.Entry(path: (base.isEmpty ? "" : base + "/") + d.dropFirst(prefix.count), isDirectory: true, content: [], mode: 0o755, mtime: mtime))
         }
         for (f, content) in all.sorted(by: { $0.key < $1.key }) where f.hasPrefix(prefix) {

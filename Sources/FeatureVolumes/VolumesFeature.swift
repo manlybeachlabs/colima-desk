@@ -1,5 +1,6 @@
 import CastleDesign
 import ComposableArchitecture
+import DeskFiles
 import DeskKit
 import Foundation
 
@@ -25,6 +26,14 @@ public struct VolumesFeature: Sendable {
     public enum Status: Equatable, Sendable {
         case idle, loading, loaded
         case failed(DeskError)
+    }
+
+    /// The tabs of the volume detail pane (parity V4).
+    public enum DetailTab: Int, CaseIterable, Equatable, Sendable {
+        case info, files
+        public var title: String { self == .info ? "Info" : "Files" }
+        public var symbol: String { self == .info ? "info.circle" : "folder" }
+        public var id: String { self == .info ? "info" : "files" }
     }
 
     /// The dialog over the page, at most one.
@@ -56,6 +65,10 @@ public struct VolumesFeature: Sendable {
         public var query: String
         public var sort: VolumeSort = .name
         public var ascending = true
+        public var detailTab: DetailTab = .info
+        /// The Files tab: the shared Files browser on a helper container that mounts the volume at /volume (removed when the tab closes).
+        public var files: FilesFeature.State?
+        public var helper: String?
         @Presents public var create: NewVolumeFeature.State?
         public var dialog: Dialog?
         public var toast: String?
@@ -136,6 +149,11 @@ public struct VolumesFeature: Sendable {
         case sortTapped(VolumeSort)
         case rowTapped(Volume.ID)
         case closeDetailTapped
+        case detailTabSelected(DetailTab)
+        /// The Files tab's helper container is ready (for this volume).
+        case helperOpened(volume: String, id: String)
+        case helperFailed(DeskError)
+        case files(FilesFeature.Action)
         case newVolumeTapped
         case create(PresentationAction<NewVolumeFeature.Action>)
         case deleteTapped(Volume.ID)
@@ -179,6 +197,14 @@ public struct VolumesFeature: Sendable {
             catch { await send(.loadFailed(.wrap(error))) }
         }
         .cancellable(id: CancelID.load, cancelInFlight: true)
+    }
+
+    /// Closes the Files tab: removes its helper container.
+    private func closeFiles(_ state: inout State) -> Effect<Action> {
+        state.files = nil
+        guard let id = state.helper, let machine = state.machine else { state.helper = nil; return .none }
+        state.helper = nil
+        return .run { [volumes] _ in await volumes.closeHelper(machine, id) }
     }
 
     private func show(_ text: String, _ state: inout State) -> Effect<Action> {
@@ -251,6 +277,8 @@ public struct VolumesFeature: Sendable {
 
             case let .machineChanged(name):
                 guard name != state.machine else { return .none }
+                let closing = closeFiles(&state)
+                state.detailTab = .info
                 state.machine = name
                 state.dockerWait = nil
                 state.selection = nil
@@ -259,14 +287,14 @@ public struct VolumesFeature: Sendable {
                 state.volumes = []
                 guard let name else {
                     state.status = .idle
-                    return .cancel(id: CancelID.load)
+                    return .merge(closing, .cancel(id: CancelID.load))
                 }
                 guard !state.engine.isKnownOff else {
                     state.status = .idle
-                    return .cancel(id: CancelID.load)
+                    return .merge(closing, .cancel(id: CancelID.load))
                 }
                 state.status = .loading
-                return load(name)
+                return .merge(closing, load(name))
 
             case let .loaded(list):
                 state.unreachableSince = nil
@@ -315,7 +343,8 @@ public struct VolumesFeature: Sendable {
                 .cancellable(id: CancelID.events, cancelInFlight: true)
 
             case .eventsStopped:
-                return .merge(.cancel(id: CancelID.events), .cancel(id: CancelID.eventsReload))
+                state.detailTab = .info
+                return .merge(.cancel(id: CancelID.events), .cancel(id: CancelID.eventsReload), closeFiles(&state))
 
             case .eventReceived:
                 // Coalesce: a burst of events reloads once, after a quiet moment.
@@ -349,11 +378,39 @@ public struct VolumesFeature: Sendable {
                 return .none
 
             case let .rowTapped(id):
+                guard state.selection != id else { return .none }
                 state.selection = id
-                return .none
+                state.detailTab = .info
+                return closeFiles(&state)
 
             case .closeDetailTapped:
                 state.selection = nil
+                state.detailTab = .info
+                return closeFiles(&state)
+
+            case let .detailTabSelected(tab):
+                state.detailTab = tab
+                guard tab == .files, let volume = state.selection, let machine = state.machine else { return closeFiles(&state) }
+                guard state.files == nil else { return .none }
+                return .run { [volumes] send in
+                    do { await send(.helperOpened(volume: volume, id: try await volumes.openHelper(machine, volume))) }
+                    catch { await send(.helperFailed(.wrap(error))) }
+                }
+
+            case let .helperOpened(volume, id):
+                guard state.detailTab == .files, state.selection == volume, state.helper == nil, let machine = state.machine else {
+                    guard let machine = state.machine else { return .none }
+                    return .run { [volumes] _ in await volumes.closeHelper(machine, id) }
+                }
+                state.helper = id
+                state.files = FilesFeature.State(machine: machine, containerID: id, name: volume, path: "/volume")
+                return .none
+
+            case let .helperFailed(error):
+                state.detailTab = .info
+                return show("Cannot open the files: \(error.message)", &state)
+
+            case .files:
                 return .none
 
             case .newVolumeTapped:
@@ -473,5 +530,6 @@ public struct VolumesFeature: Sendable {
             }
         }
         .ifLet(\.$create, action: \.create) { NewVolumeFeature() }
+        .ifLet(\.files, action: \.files) { FilesFeature() }
     }
 }

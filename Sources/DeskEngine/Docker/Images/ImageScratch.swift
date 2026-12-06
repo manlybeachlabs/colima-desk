@@ -10,6 +10,23 @@ public struct ImageScratch: Sendable {
 
     public init(engine: DockerEngine) { self.engine = engine }
 
+    /// A container of the image that is created and never started: the archive API reads its files (the image's Files tab).
+    public func create(_ reference: String) async throws -> String {
+        struct Body: Encodable {
+            let image: String
+            let cmd: [String]
+            let labels: [String: String]
+            enum CodingKeys: String, CodingKey { case image = "Image", cmd = "Cmd", labels = "Labels" }
+        }
+        let response = try await engine.postJSON("/containers/create", body: Body(image: reference, cmd: ["true"], labels: [Self.label: "image-files"]), allowed: [201])
+        struct Created: Decodable {
+            let id: String
+            enum CodingKeys: String, CodingKey { case id = "Id" }
+        }
+        guard let id = (try? JSONDecoder().decode(Created.self, from: Data(response.body)))?.id else { throw DeskError.invalidResponse("/containers/create") }
+        return id
+    }
+
     public func start(_ reference: String) async throws -> String {
         struct Body: Encodable {
             struct Host: Encodable {

@@ -1,5 +1,6 @@
 import CastleDesign
 import ComposableArchitecture
+import DeskFiles
 import DeskKit
 import DeskTerminal
 import Foundation
@@ -92,6 +93,8 @@ public struct ImagesFeature: Sendable {
         /// The temporary container of the Terminal tab, removed when the tab closes.
         public var scratch: String?
         public var terminalOpener: ImageTerminalOpener?
+        /// The Files tab: the shared Files browser on a created (never started) container of the image, removed when the tab closes.
+        public var files: FilesFeature.State?
         /// The Import Image sheet (parity I1).
         @Presents public var importing: ImportFeature.State?
 
@@ -148,10 +151,10 @@ public struct ImagesFeature: Sendable {
 
     /// The tabs of the image detail pane.
     public enum DetailTab: Int, CaseIterable, Equatable, Sendable {
-        case info, terminal
-        public var title: String { self == .info ? "Info" : "Terminal" }
-        public var symbol: String { self == .info ? "info.circle" : "terminal" }
-        public var id: String { self == .info ? "info" : "terminal" }
+        case info, terminal, files
+        public var title: String { ["Info", "Terminal", "Files"][rawValue] }
+        public var symbol: String { ["info.circle", "terminal", "folder"][rawValue] }
+        public var id: String { ["info", "terminal", "files"][rawValue] }
     }
 
     public enum Action: Equatable, Sendable {
@@ -160,6 +163,10 @@ public struct ImagesFeature: Sendable {
         case detailTabSelected(DetailTab)
         /// The Terminal tab's temporary container started (for the row it was opened on).
         case scratchStarted(String, String)
+        /// The Files tab's container is created (for the row it was opened on).
+        case filesContainerCreated(String, String)
+        case filesContainerFailed(DeskError)
+        case files(FilesFeature.Action)
         case refreshTapped
         /// The shell's engine state changed (the view follows `engine`): a machine that starts under the page loads its list quietly.
         case engineChanged
@@ -342,13 +349,40 @@ public struct ImagesFeature: Sendable {
                 return .merge(.cancel(id: CancelID.events), .cancel(id: CancelID.eventsReload), Self.closeScratch(&state))
 
             case let .detailTabSelected(tab):
+                guard tab != state.detailTab else { return .none }
                 state.detailTab = tab
-                if tab == .terminal {
+                let closing = Self.closeScratch(&state)
+                switch tab {
+                case .info:
+                    return closing
+                case .terminal:
                     state.terminalOpener = ImageTerminalOpener(start: { [images] machine, reference in try await images.startScratch(machine, reference) },
                                                                exec: { [exec] machine, id, size in try await exec.container(machine, id, ["/bin/sh"], size) })
-                    return .none
+                    return closing
+                case .files:
+                    guard let row = state.selectedRow, let machine = state.machine else { return closing }
+                    let (rowID, reference) = (row.id, row.reference ?? row.image.id)
+                    return .merge(closing, .run { [images] send in
+                        do { await send(.filesContainerCreated(rowID, try await images.createScratch(machine, reference))) }
+                        catch { await send(.filesContainerFailed(.wrap(error))) }
+                    })
                 }
-                return Self.closeScratch(&state)
+
+            case let .filesContainerCreated(rowID, id):
+                guard state.detailTab == .files, state.selection == rowID, state.scratch == nil, let machine = state.machine else {
+                    guard let machine = state.machine else { return .none }
+                    return .run { [images] _ in await images.removeScratch(machine, id) }
+                }
+                state.scratch = id
+                state.files = FilesFeature.State(machine: machine, containerID: id, name: state.selectedRow?.displayName, path: "/")
+                return .none
+
+            case let .filesContainerFailed(error):
+                state.detailTab = .info
+                return Self.toast(&state, "Cannot open the files: \(error.message)", clock: clock)
+
+            case .files:
+                return .none
 
             case let .scratchStarted(rowID, id):
                 // A container that starts after its tab closed (or its row changed) goes at once.
@@ -564,6 +598,7 @@ public struct ImagesFeature: Sendable {
         }
         .ifLet(\.$pull, action: \.pull) { PullFeature() }
         .ifLet(\.$importing, action: \.importing) { ImportFeature() }
+        .ifLet(\.files, action: \.files) { FilesFeature() }
     }
 
     static func load(_ state: inout State, machine named: String?? = nil) -> Effect<Action> {
@@ -586,6 +621,7 @@ public struct ImagesFeature: Sendable {
 
     /// Removes the Terminal tab's temporary container, if any.
     static func closeScratch(_ state: inout State) -> Effect<Action> {
+        state.files = nil
         guard let id = state.scratch, let machine = state.machine ?? state.loadedMachine else { return .none }
         state.scratch = nil
         @Dependency(\.imagesClient) var images

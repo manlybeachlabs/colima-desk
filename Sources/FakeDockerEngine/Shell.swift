@@ -65,12 +65,12 @@ struct FakeShell {
         case "env": o.stdout = (container.env + ["HOSTNAME=" + container.id.prefix(12), "HOME=/root"]).joined(separator: "\n") + "\n"; lastExit = 0
         case "cd":
             let target = resolve(args.first ?? "/")
-            if FakeTree.directories.contains(target) { cwd = target; lastExit = 0 } else {
+            if FakeTree.directories(for: container).contains(target) { cwd = target; lastExit = 0 } else {
                 o.stderr = "sh: cd: can't cd to \(args.first ?? ""): No such file or directory\n"; lastExit = 1
             }
         case "ls":
             let target = resolve(args.filter { !$0.hasPrefix("-") }.first ?? ".")
-            if FakeTree.directories.contains(target) {
+            if FakeTree.directories(for: container).contains(target) {
                 let names = FakeTree.children(of: target, container: container).map { $0.name }
                 o.stdout = names.isEmpty ? "" : names.joined(separator: "\n") + "\n"
                 lastExit = 0

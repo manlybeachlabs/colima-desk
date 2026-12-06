@@ -26,7 +26,7 @@ public struct VolumeHelper: Sendable {
         }
     }
 
-    func create(_ volume: String) async throws -> String {
+    public func create(_ volume: String) async throws -> String {
         let image = try await helperImage()
         struct Body: Encodable {
             struct Host: Encodable {
@@ -51,7 +51,7 @@ public struct VolumeHelper: Sendable {
         return created.id
     }
 
-    func remove(_ id: String) async {
+    public func remove(_ id: String) async {
         _ = try? await engine.send("DELETE", "/containers/\(DockerEngine.escape(id))?force=1&v=0", allowed: [204, 404])
     }
 

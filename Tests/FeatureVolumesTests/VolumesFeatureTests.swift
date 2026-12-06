@@ -1,5 +1,6 @@
 import CastleDesign
 import ComposableArchitecture
+import DeskFiles
 import DeskKit
 import Foundation
 import Testing
@@ -452,4 +453,28 @@ private func loaded(_ list: [Volume], selection: String? = nil, dialog: VolumesF
     await s.receive(\.createFailed) { $0.isCreating = false; $0.failure = "Docker could not unpack this file: unexpected EOF. Choose a .tar archive." }
     #expect(s.state.importLine == nil && s.state.canCreate)
     await s.send(.importFileChosen(nil))
+}
+
+/// Parity V4: the volume detail has Info and Files; Files opens the shared Files browser at /volume on a helper container that mounts the
+/// volume, and leaving the tab, the row or the page removes the helper; a helper that arrives after the tab closed goes at once.
+@MainActor @Test func volumes_S29_filesTabOnAHelperContainer() async {
+    let closed = LockIsolated<[String]>([])
+    var client = VolumesClient()
+    client.openHelper = { machine, volume in #expect(machine == "default" && volume == "scratch"); return "helper1" }
+    client.closeHelper = { _, id in closed.withValue { $0.append(id) } }
+    var state = loaded([db, scratch], selection: "scratch")
+    state.machine = "default"
+    let s = TestStore(initialState: state) { VolumesFeature() } withDependencies: { $0.volumesClient = client }
+    await s.send(.detailTabSelected(.files)) { $0.detailTab = .files }
+    await s.receive(\.helperOpened) {
+        $0.helper = "helper1"
+        $0.files = FilesFeature.State(machine: "default", containerID: "helper1", name: "scratch", path: "/volume")
+    }
+    await s.send(.detailTabSelected(.info)) { $0.detailTab = .info; $0.files = nil; $0.helper = nil }
+    await s.finish()
+    #expect(closed.value == ["helper1"])
+    await s.send(.helperOpened(volume: "scratch", id: "late"))
+    await s.finish()
+    #expect(closed.value == ["helper1", "late"])
+    #expect(VolumesFeature.DetailTab.allCases.map(\.title) == ["Info", "Files"])
 }
