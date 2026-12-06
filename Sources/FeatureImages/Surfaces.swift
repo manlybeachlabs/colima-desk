@@ -20,7 +20,8 @@ public enum ImagesSurfaces {
     static func make(_ index: Int, _ seed: Seed) -> ContainerImage {
         let id: String = "sha256:" + String(format: "%064x", 0xA11CE + index * 7919)
         let created: Date = now.addingTimeInterval(-seed.days * 86_400)
-        return ContainerImage(id: id, tags: [seed.tag], sizeBytes: seed.mb << 20, created: created, containers: seed.containers)
+        return ContainerImage(id: id, tags: [seed.tag], sizeBytes: seed.mb << 20, created: created, containers: seed.containers,
+                              architecture: seed.tag == "mysql:8.4" ? "amd64" : "arm64")
     }
 
     static let dangling = ContainerImage(id: "sha256:" + String(format: "%064x", 0xDEAD), tags: [], sizeBytes: 88 << 20,
@@ -63,8 +64,9 @@ public enum ImagesSurfaces {
         return state
     }
 
-    @MainActor static func page(_ state: ImagesFeature.State, engine: EngineState? = nil, isStatic: Bool = false) -> AnyView {
+    @MainActor static func page(_ state: ImagesFeature.State, engine: EngineState? = nil, isStatic: Bool = true) -> AnyView {
         var state = state
+        state.nativeArch = "arm64"   // the picture does not depend on the Mac that renders it
         state.$engine.withLock { $0 = engine ?? .running(machine: state.machine ?? "default") }
         let store = Store(initialState: state) { ImagesFeature() }
         return AnyView(PaletteRoot { ImagesView(store: store).task {} }.environment(\.isStaticRender, isStatic))
