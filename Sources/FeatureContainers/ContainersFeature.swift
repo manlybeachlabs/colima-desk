@@ -35,6 +35,14 @@ public struct ContainersFeature: Sendable {
         public var toast: String?
         /// The selected container went away under the person (removed outside): the detail says so in place, no toast.
         public var removedName: String?
+        /// The New Container sheet.
+        @Presents public var newContainer: NewContainerFeature.State?
+        /// A container New Container just made: selected (and its toast shown) once the list has it.
+        public var pendingNew: PendingNew?
+        public struct PendingNew: Equatable, Sendable {
+            public var id: String
+            public var started: Bool
+        }
         /// Loading shows only when a load from nothing takes longer than 300 ms (no flash on a quick answer).
         public var loadingVisible = false
         /// When Docker first stopped answering while the engine still read as running (the grace before the error screen).
@@ -110,6 +118,9 @@ public struct ContainersFeature: Sendable {
         case engineOffFailed(DeskError)
         case loadingDelayElapsed
         case unreachableStatusChecked(MachineStatus?)
+        /// The + in the title row, File > New Container (⌘N), the empty state's button, an image's Run… (with its reference).
+        case newContainerTapped(image: String?)
+        case newContainer(PresentationAction<NewContainerFeature.Action>)
         case toastDismissed
         /// The stopped-machine state's button: show the machine on the Machines page.
         case openMachinesTapped
@@ -223,6 +234,15 @@ public struct ContainersFeature: Sendable {
                 state.error = nil
                 state.machineStopping = false
                 state.containers = containers
+                if let pending = state.pendingNew, let made = state.container(pending.id) {
+                    // New Container's result: the row selected, the toast, and Create & Start opens Logs.
+                    state.pendingNew = nil
+                    state.selection = .container(made.id)
+                    state.detail = nil
+                    state.removedName = nil
+                    return .merge(.send(.openDetail(.container(made.id), pending.started ? .logs : .info)),
+                                  showToast(NewContainerText.toast(made.name, started: pending.started), &state))
+                }
                 return syncSelection(&state)
 
             case .listLoaded(.failure(let error)) where error.code == .dockerUnreachable && quietUnreachable(&state):
@@ -470,6 +490,19 @@ public struct ContainersFeature: Sendable {
                     return .send(.refresh)
                 }
 
+            case .newContainerTapped(let image):
+                guard let machine = state.machine else { return .none }
+                state.newContainer = NewContainerFeature.State(machine: machine, image: image)
+                return .none
+
+            case .newContainer(.presented(.delegate(.finished(let id, let started)))):
+                state.newContainer = nil
+                state.pendingNew = State.PendingNew(id: id, started: started)
+                return load(&state)
+
+            case .newContainer:
+                return .none
+
             case .loadingDelayElapsed:
                 if !state.hasLoaded { state.loadingVisible = true }
                 return .none
@@ -498,6 +531,7 @@ public struct ContainersFeature: Sendable {
                     if state.detail?.tab == .logs, state.detail?.logs != nil { return .send(.detail(.logs(.focusSearch))) }
                     return .send(.findTapped)
                 case ContainersCommands.refresh: return .send(.refresh)
+                case ContainersCommands.newContainer: return .send(.newContainerTapped(image: nil))
                 case ContainersCommands.delete: return .send(.deleteSelectedTapped)
                 case ContainersCommands.start, ContainersCommands.stop, ContainersCommands.restart:
                     let action: ContainerAction = id == ContainersCommands.start ? .start : id == ContainersCommands.stop ? .stop : .restart
@@ -557,6 +591,7 @@ public struct ContainersFeature: Sendable {
             }
         }
         .ifLet(\.detail, action: \.detail) { DetailFeature() }
+        .ifLet(\.$newContainer, action: \.newContainer) { NewContainerFeature() }
     }
 
     // MARK: Helpers

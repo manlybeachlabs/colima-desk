@@ -47,6 +47,7 @@ public struct ContainersView: View {
             }
         }
         .toast(store.toast)
+        .sheet(item: $store.scope(state: \.newContainer, action: \.newContainer)) { NewContainerSheet(store: $0) }
         .bind($store.isSearchFocused.sending(\.searchFocusChanged), to: $searchFocused)
         .onChange(of: store.machine) { store.send(.machineChanged) }
         .accessibilityElement(children: .contain)
@@ -73,6 +74,9 @@ public struct ContainersView: View {
                 Color.clear.frame(width: 1, height: 1)
                     .accessibilityElement().accessibilityLabel(shownSubtitle ?? "").accessibilityValue(shownSubtitle ?? "")
                     .accessibilityIdentifier("containers-subtitle")
+                Button { store.send(.newContainerTapped(image: nil)) } label: { Image(systemName: "plus") }
+                    .buttonStyle(.castle(.plain, size: .icon)).help("New Container").accessibilityLabel("New Container")
+                    .accessibilityIdentifier("containers-new").disabled(store.machine == nil || store.state.engineOffKind != nil)
                 Button { store.send(.refresh) } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.castle(.plain, size: .icon)).help("Refresh").accessibilityLabel("Refresh").accessibilityIdentifier("containers-refresh")
             }
@@ -155,9 +159,11 @@ public struct ContainersView: View {
             let words = ContainersListModel.emptyWords(machine: machine, variant)
             if case .notTarget = variant {
                 EmptyListView(symbol: "shippingbox", title: words.title, line: words.line,
-                              primary: ("Use \(machine) for docker", { store.send(.useForDockerTapped) }), id: "containers-empty-not-target")
+                              primary: ("Use \(machine) for docker", { store.send(.useForDockerTapped) }),
+                              secondary: ("New Container", { store.send(.newContainerTapped(image: nil)) }), id: "containers-empty-not-target")
             } else {
-                EmptyListView(symbol: "shippingbox", title: words.title, line: words.line, id: "containers-empty")
+                EmptyListView(symbol: "shippingbox", title: words.title, line: words.line,
+                              primary: ("New Container", { store.send(.newContainerTapped(image: nil)) }), id: "containers-empty")
             }
         } else {
             rows

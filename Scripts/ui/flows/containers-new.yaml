@@ -2,8 +2,6 @@
 # Needs A4's toolbar + (containers-new) and A0's sheet route; on --live the fake engine creates and starts it (8080 -> 80).
 name: containers-new
 scenario: busy-20
-live: false
-live_note: "pending: the toolbar + (containers-new) lands with ux/a4-containers; A4 removes this key"
 live_isolated: "it creates and starts a container"
 steps:
   - press: sidebar-containers

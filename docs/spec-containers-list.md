@@ -194,6 +194,12 @@ Feature: Detail column and Info tab
     Given the shell's engine state says the picked machine is stopped, starting, failed, missing, or Colima is not installed
     Then the page shows the one engine-off state (EngineOffView) centred in the page: Start <machine> starts it in place,
       Create Default Machine creates it, Customize… opens the New Machine sheet with the name default, Show work switches the page
+
+  Scenario: containers-list-S40 New Container entry points
+    Then the title row has a + (New Container), File > New Container… is ⌘N while the page shows, and the empty states offer New Container
+    And each opens the New Container sheet on the picked machine (an image's Run… passes its reference)
+    When the sheet finishes
+    Then the new row is selected, the toast says "Created web" or "Started web", and Create & Start opens its Logs tab
 ```
 
 ## Accessibility ids

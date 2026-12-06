@@ -11,8 +11,10 @@ public enum ContainersCommands {
     public static let pause = "containers-pause"
     public static let unpause = "containers-unpause"
     public static let delete = "containers-delete"
+    public static let newContainer = "containers-new"
 
     public static let commands: [DeskMenuCommand] = [
+        DeskMenuCommand(id: newContainer, title: "New Container…", menu: .file, key: "n"),
         DeskMenuCommand(id: find, title: "Find Container", menu: .edit, key: "f"),
         DeskMenuCommand(id: refresh, title: "Refresh Containers", menu: .view, key: "r"),
         DeskMenuCommand(id: start, title: "Start Container", menu: .container, key: "s", modifiers: ["command", "shift"]),

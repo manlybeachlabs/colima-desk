@@ -295,3 +295,30 @@ extension ContainersListTests {
         }
     }
 }
+
+extension ContainersListTests {
+    @MainActor @Suite struct NewContainerEntryTests {
+        /// M17: + / ⌘N / the empty button present New Container on the picked machine; its result selects the new row with the toast,
+        /// and Create & Start opens Logs.
+        @Test
+        func CASE_CTRLIST_61_newContainerEntryAndResult() async {
+            let store = makeListStore()
+            await load(store)
+            await store.send(.menuCommand(ContainersCommands.newContainer))
+            await store.receive(\.newContainerTapped)
+            #expect(store.state.newContainer?.machine == "default")
+            await store.send(.newContainerTapped(image: "alpine:3.20"))
+            #expect(store.state.newContainer?.image == "alpine:3.20")
+            let made = ContainersSamples.busy.first { $0.composeProject == nil }!
+            let target = id(store, made.name)
+            await store.send(.newContainer(.presented(.delegate(.finished(containerID: target, started: true)))))
+            #expect(store.state.newContainer == nil)
+            await store.receive(\.listLoaded)
+            #expect(store.state.selection == .container(target))
+            #expect(store.state.toast == "Started \(made.name)")
+            await store.receive(\.openDetail)
+            #expect(store.state.detail?.tab == .logs)
+            #expect(ContainersCommands.commands.contains { $0.id == ContainersCommands.newContainer && $0.menu == .file && $0.key == "n" })
+        }
+    }
+}
