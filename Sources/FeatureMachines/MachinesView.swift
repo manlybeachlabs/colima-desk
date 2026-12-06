@@ -98,11 +98,14 @@ public struct MachinesView: View {
             HStack(spacing: CastleSpace.s) {
                 Button("Customize…") { store.send(.customizeDefaultTapped) }.buttonStyle(.castle(.secondary)).accessibilityIdentifier("machines-empty-customize")
                 Button("Create Default Machine") { store.send(.createDefaultTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("machines-empty-create")
+                    .disabled(store.engine.blocked).accessibilityIdentifier("machines-empty-create")
             }
-            Text(DefaultMachine.caption(hostMemoryBytes: store.hostMemoryBytes)).font(.castle(.caption)).foregroundStyle(p.text2)
-                .accessibilityIdentifier("machines-empty-caption")
+            Text(store.engine.caption(hostMemoryBytes: store.hostMemoryBytes)).font(.castle(.caption)).foregroundStyle(p.text2)
+                .multilineTextAlignment(.center).accessibilityIdentifier("machines-empty-caption")
+            // The engine before create, one line with an (i); Apple Virtualization one click away (D-039).
+            EngineLineView(store: store.scope(state: \.engine, action: \.engine), idPrefix: "machines-empty-engine")
         }
+        .task { store.send(.engine(.load(refresh: false))) }
         .padding(CastleSpace.pageMargin)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain).accessibilityIdentifier("machines-empty")

@@ -83,6 +83,7 @@ public struct MachineSheetView: View {
                           in: range(store.diskRange), step: 5,
                           help: store.diskWarning ?? (store.isNew ? "Space for images and volumes." : "A disk can grow but not shrink."), id: "machines-sheet-disk") { "\(Int($0)) GB" }
             }
+            engineGroup
             if store.isNew {
                 FormGroup {
                     ToggleRow("Use this machine for docker commands in Terminal", isOn: Binding(get: { store.config.activate }, set: { store.send(.activateToggled($0)) }),
@@ -110,33 +111,77 @@ public struct MachineSheetView: View {
         FormGroup {
             if store.isNew {
                 PopUpRow("Runtime", options: ContainerRuntime.allCases.map(MachineWords.runtime), selection: index(store.config.runtime, ContainerRuntime.allCases) { .runtimeChanged($0) }, divider: false, id: "machines-sheet-runtime")
-                PopUpRow("VM type", options: VMType.allCases.map(MachineWords.vmType), selection: index(store.config.vmType, VMType.allCases) { .vmTypeChanged($0) }, id: "machines-sheet-vmtype")
                 PopUpRow("Architecture", options: MachineArch.allCases.map(Self.archWord), selection: index(store.config.arch, MachineArch.allCases) { .archChanged($0) }, id: "machines-sheet-arch")
             } else {
                 readOnly("Runtime", MachineWords.runtime(store.config.runtime), id: "machines-sheet-runtime", divider: false)
-                readOnly("VM type", MachineWords.vmType(store.config.vmType), id: "machines-sheet-vmtype")
                 readOnly("Architecture", Self.archWord(store.config.arch), id: "machines-sheet-arch")
             }
         }
-        FormGroup("Kubernetes and Rosetta") {
+        FormGroup("Kubernetes") {
             ToggleRow("Kubernetes", isOn: Binding(get: { store.config.kubernetes }, set: { store.send(.kubernetesToggled($0)) }), divider: false, id: "machines-sheet-kubernetes")
             if store.config.kubernetes {
                 LabelledField("Kubernetes version", text: Binding(get: { store.config.kubernetesVersion ?? "" }, set: { store.send(.kubernetesVersionChanged($0)) }),
                               placeholder: "Colima's default", id: "machines-sheet-kubernetes-version").padding(CastleSpace.groupPadding)
             }
-            ToggleRow("Rosetta", isOn: Binding(get: { store.config.vzRosetta }, set: { store.send(.rosettaToggled($0)) }),
-                      help: store.rosettaAllowed ? "Run Intel programs faster." : "Needs the vz VM type and an Apple silicon guest.", id: "machines-sheet-rosetta")
-                .opacity(store.rosettaAllowed ? 1 : 0.5).disabled(!store.rosettaAllowed)
         }
         mounts
         summary
+    }
+
+    /// The engine (D-039): three choices with what each is for, an unavailable one off with the reason, Install Krunkit when only the program
+    /// is missing, Rosetta under Compatibility only. An existing machine shows its engine read-only.
+    @ViewBuilder
+    private var engineGroup: some View {
+        FormGroup("Engine") {
+            if store.isNew {
+                ForEach(Array([VMType.krunkit, .vz, .qemu].enumerated()), id: \.offset) { index, type in
+                    engineOption(type, divider: index > 0)
+                    if type == .krunkit, store.engine.capability?.canInstallKrunkit == true || store.engine.install != nil {
+                        EngineLineView(store: store.scope(state: \.engine, action: \.engine), idPrefix: "machines-sheet-engine", alignment: .leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.leading, CastleSpace.groupPadding + 22).padding(.trailing, CastleSpace.groupPadding).padding(.bottom, CastleSpace.s)
+                    }
+                    if type == .vz, store.config.vmType == .vz {
+                        ToggleRow("Rosetta", isOn: Binding(get: { store.config.vzRosetta }, set: { store.send(.rosettaToggled($0)) }),
+                                  help: store.rosettaAllowed ? "Runs Intel (amd64) images faster." : "Needs an Apple silicon guest.", id: "machines-sheet-rosetta")
+                            .opacity(store.rosettaAllowed ? 1 : 0.5).disabled(!store.rosettaAllowed)
+                    }
+                }
+            } else {
+                FormControlRow("Engine", help: EngineWords.fixedNote, divider: false) {
+                    Text(EngineWords.name(store.config.vmType)).font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1).fixedSize()
+                }
+                .accessibilityElement(children: .combine).accessibilityIdentifier("machines-sheet-engine-fixed")
+                if store.config.vmType == .vz {
+                    readOnly("Rosetta", store.config.vzRosetta ? "On" : "Off", id: "machines-sheet-rosetta")
+                }
+            }
+        }
+    }
+
+    private func engineOption(_ type: VMType, divider: Bool) -> some View {
+        let unavailable = store.state.engineUnavailable(type)
+        let selected = store.config.vmType == type
+        let recommended = type == .krunkit && (store.engine.capability.map { $0.isEligible || $0.canInstallKrunkit } ?? false)
+        return Button { store.send(.vmTypeChanged(type)) } label: {
+            FormControlRow(EngineWords.name(type) + (recommended ? " · recommended" : ""), help: unavailable ?? EngineWords.purpose(type), divider: divider) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle").font(.system(size: 15))
+                    .foregroundStyle(selected ? p.accent : p.text3)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(unavailable != nil).opacity(unavailable == nil ? 1 : 0.5)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityValue(selected ? "selected" : (unavailable ?? "not selected"))
+        .accessibilityIdentifier("machines-sheet-engine-\(type.rawValue)")
     }
 
     private var mounts: some View {
         FormGroup("Mounts") {
             if store.isNew {
                 PopUpRow("Mount type", options: store.mountTypes.map(MachineWords.mountType), selection: index(store.config.mountType, store.mountTypes) { .mountTypeChanged($0) },
-                         help: store.config.vmType == .vz ? nil : "virtiofs needs the vz VM type.", divider: false, id: "machines-sheet-mounttype")
+                         help: store.config.vmType == .qemu ? "virtiofs needs Apple Virtualization or Krunkit." : nil, divider: false, id: "machines-sheet-mounttype")
             } else {
                 readOnly("Mount type", MachineWords.mountType(store.config.mountType), id: "machines-sheet-mounttype", divider: false)
             }
