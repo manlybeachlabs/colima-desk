@@ -9,6 +9,8 @@ public enum ContainersSurfaces {
     public static let surfaces: [SnapshotSurface] = [
         surface("loading") { state in state.hasLoaded = false; state.containers = []; state.loadingVisible = true },
         surface("empty") { state in state.containers = [] },
+        // D-042, parity C17: Docker Desktop on the Mac, the empty state offers Migrate from Docker Desktop….
+        surface("empty-migrate") { state in state.containers = []; state.dockerDesktopFound = true },
         surface("empty-not-target", machine: "work") { state in
             state.containers = []
             state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
