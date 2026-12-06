@@ -1,6 +1,6 @@
 # Spec: container Logs and Terminal tabs (CTR-T2)
 
-The Logs tab and the Terminal tab of a container's detail page. Both work on the machine in `SelectedMachine` and one container. Ids `containers-logs-terminal-S20` to `S39`; control ids `logs-<control>` and `terminal-<control>`.
+The Logs tab and the Terminal tab of a container's detail page. Both work on the machine in `SelectedMachine` and one container. Ids `containers-logs-terminal-S20` to `S40`; control ids `logs-<control>` and `terminal-<control>`.
 
 ```gherkin
 Feature: Logs tab
@@ -110,4 +110,11 @@ Feature: Terminal tab
     Then the terminal says the process exited and offers Reconnect (DeskTerminal)
     And a container that is not running shows "Start the container first" with Try Again, which reloads the list
     And when the container runs again the shell opens by itself
+
+  Scenario: containers-logs-terminal-S40 Wrap and text size (parity C12)
+    When the person chooses View > Wrap Log Lines (or the tab's Wrap switch, `logs-wrap`)
+    Then long lines stop wrapping and the list scrolls sideways too; again, and they wrap
+    When the person chooses View > Bigger Log Text (⌘+), Smaller Log Text (⌘-) or Actual Log Text Size (⌘0) on the Logs tab
+    Then the log text grows or shrinks by 1 pt between 9 and 24, or goes back to 12
+    And both are kept across launches in the app's settings suite
 ```

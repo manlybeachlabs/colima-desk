@@ -32,6 +32,11 @@ public struct ContainersFeature: Sendable {
         public var filter: ContainersFilter = .all
         public var collapsed: Set<String> = []
         public var selection: ContainersSelection?
+        /// Several rows selected (Select All ⌘A, ⌘-click): every selected row; empty when one row (or none) is selected. The detail
+        /// then says how many are selected; Delete asks once for all of them.
+        public var selectedRows: Set<ContainersSelection> = []
+        /// The Sort & Filter menu's order.
+        public var sort: ContainersSort = .name
         /// Containers with an action in flight, and which.
         public var busy: [String: ContainerAction] = [:]
         public var deleteTarget: ContainersDeleteTarget?
@@ -71,7 +76,9 @@ public struct ContainersFeature: Sendable {
             self.hasLoaded = hasLoaded
         }
 
-        public var content: ContainersListContent { ContainersListModel.content(containers, search: search, filter: filter) }
+        public var content: ContainersListContent { ContainersListModel.content(containers, search: search, filter: filter, sort: sort) }
+        /// Whether a row draws selected (the one selection or one of several).
+        public func isSelected(_ row: ContainersSelection) -> Bool { selection == row || selectedRows.contains(row) }
         public var visibleOrder: [ContainersSelection] { ContainersListModel.visibleOrder(content, collapsed: collapsed) }
         public var subtitle: String? {
             guard hasLoaded, error == nil else { return nil }
@@ -99,12 +106,21 @@ public struct ContainersFeature: Sendable {
         case searchFocusChanged(Bool)
         case findTapped
         case filterChanged(ContainersFilter)
+        case sortChanged(ContainersSort)
+        /// Edit > Select All Containers (⌘A): every row on screen.
+        case selectAllTapped
+        /// ⌘-click: add the row to the selection, or take it out.
+        case selectionToggled(ContainersSelection)
+        /// Edit > Delete Immediately (⌥⌘⌫, the Option item): the selected rows go without the question.
+        case deleteImmediatelyTapped
         case groupToggled(String)
         case selected(ContainersSelection?)
         case moveSelection(Int)
         case containerAction(id: String, ContainerAction)
         case groupAction(String, ContainerAction)
         case actionSucceeded(ids: [String])
+        /// Several rows deleted at once: "Deleted 5 containers".
+        case manyDeleted(ids: [String], count: Int)
         /// A Compose group's action or removal ended: a result per member (`ContainersClient.projectAction` / `removeProject`).
         case groupFinished(name: String, ids: [String], action: String, [ProjectMemberResult])
         case actionFailed(ids: [String], DeskError)
@@ -351,7 +367,41 @@ public struct ContainersFeature: Sendable {
 
             case .filterChanged(let filter):
                 state.filter = filter
+                state.selectedRows = state.selectedRows.intersection(state.visibleOrder)
                 return .none
+
+            case .sortChanged(let sort):
+                state.sort = sort
+                return .none
+
+            case .selectAllTapped:
+                let rows = state.visibleOrder
+                guard rows.count > 1 else { return select(rows.first, &state) }
+                state.selectedRows = Set(rows)
+                state.selection = nil
+                state.detail = nil
+                state.removedName = nil
+                return .none
+
+            case .selectionToggled(let row):
+                var rows = state.selectedRows.isEmpty ? Set(state.selection.map { [$0] } ?? []) : state.selectedRows
+                if rows.contains(row) { rows.remove(row) } else { rows.insert(row) }
+                guard rows.count > 1 else {
+                    state.selectedRows = []
+                    return select(rows.first, &state)
+                }
+                state.selectedRows = rows
+                state.selection = nil
+                state.detail = nil
+                state.removedName = nil
+                return .none
+
+            case .deleteImmediatelyTapped:
+                let target: ContainersDeleteTarget? = if !state.selectedRows.isEmpty { manyTarget(state) }
+                    else { state.selection.flatMap { deleteTarget($0, state) } }
+                guard let target else { return .none }
+                state.deleteTarget = target
+                return .send(.deleteConfirmed)
 
             case .groupToggled(let name):
                 if state.collapsed.contains(name) {
@@ -368,9 +418,11 @@ public struct ContainersFeature: Sendable {
                 return .none
 
             case .selected(let selection):
+                state.selectedRows = []
                 return select(selection, &state)
 
             case .moveSelection(let step):
+                state.selectedRows = []
                 return select(ContainersListModel.move(state.selection, by: step, in: state.visibleOrder), &state)
 
             case .containerAction(let id, let action):
@@ -400,6 +452,10 @@ public struct ContainersFeature: Sendable {
                 for id in ids { state.busy[id] = nil }
                 return load(&state)
 
+            case .manyDeleted(let ids, let count):
+                for id in ids { state.busy[id] = nil }
+                return .merge(showToast("Deleted \(count) container\(count == 1 ? "" : "s")", &state), load(&state))
+
             case .actionFailed(let ids, let error):
                 for id in ids { state.busy[id] = nil }
                 return .merge(showToast([error.message, error.recovery].compactMap { $0 }.joined(separator: ". "), &state), load(&state))
@@ -409,6 +465,7 @@ public struct ContainersFeature: Sendable {
                 return .none
 
             case .deleteSelectedTapped:
+                if !state.selectedRows.isEmpty { state.deleteTarget = manyTarget(state); return .none }
                 guard let selection = state.selection else { return .none }
                 state.deleteTarget = deleteTarget(selection, state)
                 return .none
@@ -425,6 +482,8 @@ public struct ContainersFeature: Sendable {
                 switch target {
                 case .container(let id, _, _): ids = [id]; removed = .container(id)
                 case .group(let name, let groupIDs, _): ids = groupIDs; removed = .group(name)
+                case .many(let projects, let looseIDs, _):
+                    return deleteMany(projects: projects, ids: looseIDs, machine: machine, &state)
                 }
                 // Move the selection to the next row that stays.
                 if let selection = state.selection, selection == removed || ids.contains(where: { selection == .container($0) }) {
@@ -583,6 +642,8 @@ public struct ContainersFeature: Sendable {
                 case ContainersCommands.refresh: return .send(.refresh)
                 case ContainersCommands.newContainer: return .send(.newContainerTapped(image: nil))
                 case ContainersCommands.delete: return .send(.deleteSelectedTapped)
+                case ContainersCommands.deleteImmediately: return .send(.deleteImmediatelyTapped)
+                case ContainersCommands.selectAll: return .send(.selectAllTapped)
                 case ContainersCommands.start, ContainersCommands.stop, ContainersCommands.restart:
                     let action: ContainerAction = id == ContainersCommands.start ? .start : id == ContainersCommands.stop ? .stop : .restart
                     switch state.selection {
@@ -605,6 +666,10 @@ public struct ContainersFeature: Sendable {
                     case "logs-previous": .previousMatch
                     case "logs-save": .savePressed
                     case "logs-clear": .clearPressed
+                    case LogsCommands.wrap: .wrapToggled
+                    case LogsCommands.bigger: .textSizeChanged(.bigger)
+                    case LogsCommands.smaller: .textSizeChanged(.smaller)
+                    case LogsCommands.actualSize: .textSizeChanged(.actual)
                     default: nil
                     }
                     return logs.map { .send(.detail(.logs($0))) } ?? .none
@@ -673,6 +738,40 @@ public struct ContainersFeature: Sendable {
         .cancellable(id: CancelID.loadingDelay, cancelInFlight: true))
     }
 
+    /// The question for the selected rows: whole projects, and containers outside a selected project.
+    private func manyTarget(_ state: State) -> ContainersDeleteTarget? {
+        let projects = state.selectedRows.compactMap { row -> String? in if case .group(let name) = row { name } else { nil } }.sorted()
+        let ids = state.selectedRows.compactMap { row -> String? in
+            guard case .container(let id) = row, let container = state.container(id) else { return nil }
+            return container.composeProject.map { projects.contains($0) } == true ? nil : id
+        }.sorted()
+        guard !projects.isEmpty || !ids.isEmpty else { return nil }
+        let members = projects.flatMap { state.project($0)?.containers ?? [] }
+        let anyRunning = (members + ids.compactMap(state.container)).contains { $0.state.isRunning }
+        return .many(projects: projects, ids: ids, anyRunning: anyRunning)
+    }
+
+    /// Deletes several rows: each project in one call (dependencies first), then the containers one by one; one toast at the end.
+    private func deleteMany(projects: [String], ids: [String], machine: String, _ state: inout State) -> Effect<Action> {
+        let members = projects.flatMap { state.project($0)?.containers.map(\.id) ?? [] }
+        let all = members + ids
+        for id in all { state.busy[id] = .stop }
+        state.selectedRows = []
+        state.selection = nil
+        state.detail = nil
+        let count = all.count
+        return .run { [containersClient] send in
+            var failure: DeskError?
+            for project in projects {
+                do { _ = try await containersClient.removeProject(machine, project, true) } catch { failure = failure ?? .wrap(error) }
+            }
+            for id in ids {
+                do { try await containersClient.remove(machine, id, true) } catch { failure = failure ?? .wrap(error) }
+            }
+            if let failure { await send(.actionFailed(ids: all, failure)) } else { await send(.manyDeleted(ids: all, count: count)) }
+        }
+    }
+
     /// Asks the list again in a second while Docker comes up after a start.
     private func retryWhileDockerStarts(_ state: State) -> Effect<Action> {
         guard state.dockerStarting != nil else { return .none }
@@ -705,6 +804,15 @@ public struct ContainersFeature: Sendable {
 
     /// After a reload: drop a selection that is gone, refresh the detail of the one that stays.
     private func syncSelection(_ state: inout State) -> Effect<Action> {
+        if !state.selectedRows.isEmpty {
+            state.selectedRows = state.selectedRows.filter { row in
+                switch row {
+                case .container(let id): state.container(id) != nil
+                case .group(let name): state.project(name) != nil
+                }
+            }
+            if state.selectedRows.count < 2 { state.selectedRows = [] }
+        }
         guard let selection = state.selection else { return .none }
         switch selection {
         case .container(let id):

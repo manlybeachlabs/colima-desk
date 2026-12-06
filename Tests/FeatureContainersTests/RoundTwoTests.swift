@@ -111,5 +111,99 @@ extension ContainersListTests {
             #expect(defaults.string(forKey: key) == "")
             defaults.removePersistentDomain(forName: path)
         }
+    
+        /// C8: Sort & Filter sorts by name, status (running first) or created (newest first), and shows all, running or stopped.
+        @Test
+        func CASE_CTRLIST_67_sortAndFilter() {
+            let base = Date(timeIntervalSinceReferenceDate: 800_000_000)
+            func make(_ name: String, _ state: ContainerState, age: Double, project: String? = nil) -> Container {
+                var labels: [String: String] = [:]
+                if let project { labels["com.docker.compose.project"] = project; labels["com.docker.compose.service"] = name }
+                return Container(id: name, name: name, image: "alpine:3.20", state: state, status: "", created: base.addingTimeInterval(-age), labels: labels,
+                                 composeProject: project, composeService: project == nil ? nil : name)
+            }
+            let all = [make("beta", .exited, age: 10), make("alpha", .running, age: 30), make("gamma", .paused, age: 5),
+                       make("web", .exited, age: 1, project: "zed"), make("api", .running, age: 100, project: "abc")]
+            let byName = ContainersListModel.content(all, search: "", filter: .all, sort: .name)
+            #expect(byName.loose.map(\.name) == ["alpha", "beta", "gamma"])
+            #expect(byName.projects.map(\.name) == ["abc", "zed"])
+            let byStatus = ContainersListModel.content(all, search: "", filter: .all, sort: .status)
+            #expect(byStatus.loose.map(\.name) == ["alpha", "gamma", "beta"])
+            #expect(byStatus.projects.map(\.name) == ["abc", "zed"])
+            let byCreated = ContainersListModel.content(all, search: "", filter: .all, sort: .created)
+            #expect(byCreated.loose.map(\.name) == ["gamma", "beta", "alpha"])
+            #expect(byCreated.projects.map(\.name) == ["zed", "abc"])
+            #expect(ContainersListModel.content(all, search: "", filter: .running).loose.map(\.name) == ["alpha"])
+            #expect(ContainersListModel.content(all, search: "", filter: .stopped).loose.map(\.name) == ["beta", "gamma"])
+            #expect(ContainersListModel.content(all, search: "", filter: .stopped).projects.map(\.name) == ["zed"])
+            #expect(ContainersSort.allCases.map(\.title) == ["Name", "Status", "Created"])
+            #expect(ContainersFilter.allCases.map(\.title) == ["All", "Running", "Stopped"])
+        }
+
+        /// C8: the menu's choices reach the page's order (arrow keys follow it).
+        @Test
+        func CASE_CTRLIST_68_sortChangesTheOrder() async {
+            let store = makeListStore()
+            await load(store)
+            await store.send(.sortChanged(.status))
+            #expect(store.state.sort == .status)
+            let loose = store.state.content.loose
+            #expect(loose.first?.state == .running)
+            #expect(loose.last.map { !$0.state.isRunning } == true)
+            await store.send(.filterChanged(.stopped))
+            #expect(store.state.content.loose.allSatisfy { !$0.state.isRunning })
+            #expect(store.state.content.projects.map(\.name) == ["metrics", "blog", "shop"])   // metrics' paused member ranks before exited ones
+        }
+
+        /// C13: Select All (⌘A) selects every row; Delete asks once for all of them ("Delete 3 projects and 6 containers?"); after the
+        /// delete the list is empty and the toast counts what went.
+        @Test
+        func CASE_CTRLIST_69_selectAllDeleteAsksOnce() async {
+            let store = makeListStore()
+            await load(store)
+            await store.send(.menuCommand(ContainersCommands.selectAll))
+            await store.skipReceivedActions(strict: false)
+            #expect(store.state.selectedRows.count == store.state.visibleOrder.count)
+            #expect(store.state.selection == nil && store.state.detail == nil)
+            let total = store.state.containers.count
+            #expect(ContainersListModel.multiSelectionText(store.state.selectedRows) == "3 projects and \(total) containers selected")
+            await store.send(.menuCommand(ContainersCommands.delete))
+            await store.skipReceivedActions(strict: false)
+            #expect(store.state.deleteTarget == .many(projects: ["blog", "metrics", "shop"], ids: store.state.content.loose.map(\.id).sorted(), anyRunning: true))
+            #expect(store.state.deleteTarget?.title == "Delete 3 projects and 6 containers?")
+            await store.send(.deleteConfirmed)
+            await store.receive(\.manyDeleted)
+            await store.skipReceivedActions(strict: false)
+            #expect(store.state.containers.isEmpty)
+            #expect(store.state.selectedRows.isEmpty)
+        }
+
+        /// C13: ⌘-click adds and removes rows; Delete Immediately (⌥⌘⌫) deletes the selected rows with no question; a plain click
+        /// selects one row again.
+        @Test
+        func CASE_CTRLIST_70_commandClickAndDeleteImmediately() async {
+            let store = makeListStore()
+            await load(store)
+            let cache = id(store, "cache"), docs = id(store, "docs")
+            await store.send(.selected(.container(cache)))
+            await store.send(.selectionToggled(.container(docs)))
+            #expect(store.state.selectedRows == [.container(cache), .container(docs)])
+            await store.send(.selectionToggled(.container(docs)))
+            #expect(store.state.selectedRows.isEmpty && store.state.selection == .container(cache))
+            await store.send(.selectionToggled(.container(docs)))
+            await store.send(.selectionToggled(.group("blog")))
+            #expect(store.state.selectedRows.count == 3)
+            await store.send(.menuCommand(ContainersCommands.deleteImmediately))
+            await store.skipReceivedActions(strict: false)
+            #expect(store.state.deleteTarget == nil)
+            #expect(store.state.container(cache) == nil && store.state.container(docs) == nil)
+            #expect(store.state.project("blog") == nil)
+            #expect(store.state.containers.count == 20 - 2 - 4)
+            await store.send(.selected(.group("shop")))
+            #expect(store.state.selectedRows.isEmpty && store.state.selection == .group("shop"))
+            // The commands sit in the Edit menu: Select All Containers, Delete Container… ⌘⌫, Delete Container Immediately ⌥⌘⌫.
+            let edit = ContainersCommands.commands.filter { $0.menu == .edit }.map(\.id)
+            #expect(edit.contains(ContainersCommands.selectAll) && edit.contains(ContainersCommands.delete) && edit.contains(ContainersCommands.deleteImmediately))
+        }
     }
 }

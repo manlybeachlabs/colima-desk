@@ -62,6 +62,9 @@ public struct ContainersView: View {
         ZStack {
             Button("") { store.send(.findTapped) }.keyboardShortcut("f", modifiers: .command)
             Button("") { store.send(.deleteSelectedTapped) }.keyboardShortcut(.delete, modifiers: .command)
+            Button("") { store.send(.deleteImmediatelyTapped) }.keyboardShortcut(.delete, modifiers: [.command, .option])
+            // ⌘A selects every row, except while the search is typed in (there it selects the search's text).
+            Button("") { store.send(.selectAllTapped) }.keyboardShortcut("a", modifiers: .command).disabled(store.isSearchFocused || !showsToolbar)
         }
         .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
     }
@@ -102,20 +105,32 @@ public struct ContainersView: View {
 
     private var showsToolbar: Bool { store.machine != nil && store.error == nil && !store.containers.isEmpty && store.state.engineOffKind == nil }
 
+    /// Sort & Filter (the reference's one menu): Sort By Name, Status, Created; Show All, Running, Stopped.
     @ViewBuilder private var filterMenu: some View {
         let label = IconLabel(store.filter.title, symbol: "line.3.horizontal.decrease")
         if isStatic {
             Button {} label: { label }.buttonStyle(.castle(.secondary, size: .small)).fixedSize().accessibilityIdentifier("containers-filter")
         } else {
             Menu {
-                ForEach(ContainersFilter.allCases, id: \.self) { filter in
-                    Button { store.send(.filterChanged(filter)) } label: {
-                        if filter == store.filter { Label(filter.title, systemImage: "checkmark") } else { Text(filter.title) }
+                Section("Sort By") {
+                    ForEach(ContainersSort.allCases, id: \.self) { sort in
+                        Button { store.send(.sortChanged(sort)) } label: {
+                            if sort == store.sort { Label(sort.title, systemImage: "checkmark") } else { Text(sort.title) }
+                        }
+                    }
+                }
+                Section("Show") {
+                    ForEach(ContainersFilter.allCases, id: \.self) { filter in
+                        Button { store.send(.filterChanged(filter)) } label: {
+                            if filter == store.filter { Label(filter.title, systemImage: "checkmark") } else { Text(filter.title) }
+                        }
                     }
                 }
             } label: { label }
                 .menuStyle(.button).buttonStyle(.castle(.secondary, size: .small)).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("Show \(store.filter.title)")
+                .help("Sort & Filter")
+                .accessibilityLabel("Sort & Filter")
+                .accessibilityValue("Show \(store.filter.title), sort by \(store.sort.title)")
                 .accessibilityIdentifier("containers-filter")
         }
     }
@@ -187,13 +202,14 @@ public struct ContainersView: View {
             // Lazy: a machine with hundreds of containers draws only the rows on screen. Rows touch (pitch 48, spacing 0).
             LazyVStack(alignment: .leading, spacing: 0) {
                 if content.isEmpty {
-                    QuietNote(store.search.isEmpty ? "No container is running." : "No container matches “\(store.search)”.")
+                    QuietNote(store.search.isEmpty ? (store.filter == .stopped ? "No container is stopped." : "No container is running.")
+                                                   : "No container matches “\(store.search)”.")
                         .padding(.horizontal, CastleSpace.s).padding(.top, CastleSpace.m)
                         .accessibilityIdentifier("containers-no-match")
                 }
                 ForEach(content.projects) { project in
                     let open = !store.collapsed.contains(project.name)
-                    GroupRowView(project: store.state.project(project.name) ?? project, open: open, selected: store.selection == .group(project.name), forceHover: hovered == project.name) { store.send($0) }
+                    GroupRowView(project: store.state.project(project.name) ?? project, open: open, selected: store.state.isSelected(.group(project.name)), forceHover: hovered == project.name) { store.send($0) }
                     if open {
                         ForEach(project.containers) { container in
                             row(container, in: project)
@@ -211,7 +227,7 @@ public struct ContainersView: View {
     }
 
     private func row(_ container: Container, in project: ComposeProject? = nil) -> some View {
-        ContainerRowView(container: container, selected: store.selection == .container(container.id), busy: store.busy[container.id],
+        ContainerRowView(container: container, selected: store.state.isSelected(.container(container.id)), busy: store.busy[container.id],
                          forceHover: hovered == container.id, level: project == nil ? 0 : 1,
                          title: project.map { ContainersListModel.groupRowName(container, in: $0) }) { store.send($0) }
     }
@@ -222,6 +238,12 @@ public struct ContainersView: View {
         if let detail = store.scope(state: \.detail, action: \.detail) {
             let container: Container? = if case .container(let id) = store.selection { store.state.container(id) } else { nil }
             DetailView(store: detail, container: container)
+        } else if !store.selectedRows.isEmpty {
+            QuietNote(ContainersListModel.multiSelectionText(store.selectedRows))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(CastleSpace.xl)
+                .accessibilityIdentifier("containers-detail-multi")
         } else if let removed = store.removedName {
             QuietNote("\(removed) was removed.")
                 .multilineTextAlignment(.center)

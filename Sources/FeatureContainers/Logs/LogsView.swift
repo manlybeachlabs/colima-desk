@@ -71,6 +71,7 @@ public struct LogsView: View {
             if store.isCombined { serviceMenu }
             switchButton("Time", on: store.showsTimestamps, id: "logs-timestamps", compact: compact) { store.send(.timestampsChanged(!store.showsTimestamps)) }
             switchButton("Colours", on: store.rendersColours, id: "logs-colours", compact: compact) { store.send(.coloursChanged(!store.rendersColours)) }
+            switchButton("Wrap", on: store.wrapsLines, id: "logs-wrap", compact: compact) { store.send(.wrapToggled) }
             Button { store.send(store.isFollowing ? .pausePressed : .followPressed) } label: {
                 toolLabel(store.isFollowing ? "Pause" : "Follow", store.isFollowing ? "pause.fill" : "arrow.down.to.line", compact: compact)
             }
@@ -144,7 +145,8 @@ public struct LogsView: View {
                         .overlay(alignment: .bottomLeading) { VStack(alignment: .leading, spacing: 0) { ForEach(store.shownLines.suffix(30)) { row($0) } } }
                         .clipped()
                 } else {
-                    ScrollView {
+                    // Wrap off: a line runs on and the list scrolls sideways too.
+                    ScrollView(store.wrapsLines ? .vertical : [.vertical, .horizontal]) {
                         LazyVStack(alignment: .leading, spacing: 0) { ForEach(store.shownLines) { row($0) } }
                             .padding(.vertical, CastleSpace.xs)
                     }
@@ -164,6 +166,7 @@ public struct LogsView: View {
                 if on, let last = store.lines.last?.id { proxy.scrollTo(last, anchor: .bottom) }
             }
         }
+        .accessibilityValue("\(store.wrapsLines ? "Wrapped" : "Not wrapped"), \(Int(store.textSize)) pt")
         .accessibilityIdentifier("logs-list")
     }
 
@@ -171,8 +174,10 @@ public struct LogsView: View {
         let selected = store.selection.contains(entry.id)
         let current = store.currentMatchID == entry.id
         return Text(LogRowText.attributed(entry, timestamps: store.showsTimestamps, colours: store.rendersColours, search: store.search, current: current, palette: p))
-            .font(.system(size: CastleScale.caption + 1, design: .monospaced)).lineSpacing(2)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .font(.system(size: store.textSize, design: .monospaced)).lineSpacing(2)
+            .lineLimit(store.wrapsLines ? nil : 1)
+            .fixedSize(horizontal: !store.wrapsLines, vertical: false)
+            .frame(maxWidth: store.wrapsLines ? .infinity : nil, alignment: .leading)
             .padding(.horizontal, CastleSpace.l).padding(.vertical, 1)
             .background(selected ? p.rowSelected : (current ? p.accentSoft : .clear))
             .contentShape(Rectangle())

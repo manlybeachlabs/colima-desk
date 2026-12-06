@@ -222,8 +222,31 @@ struct LogsFeatureTests {
     }
 
     @Test func S35_commands() async {
-        #expect(LogsCommands.commands.map(\.id) == ["logs-find", "logs-next", "logs-previous", "logs-save", "logs-clear"])
+        #expect(LogsCommands.commands.map(\.id) == ["logs-find", "logs-next", "logs-previous", "logs-save", "logs-clear",
+                                                    "logs-wrap", "logs-bigger", "logs-smaller", "logs-actual-size"])
         let store = makeStore()
         await store.send(.focusSearch) { $0.focusSearchTick = 1 }
+    }
+
+    /// C12: View > Wrap Log Lines turns wrapping off and on (the tab's Wrap switch too), View > Bigger / Smaller / Actual Log Text Size
+    /// (⌘+ ⌘- ⌘0) step the text between 9 and 24 points; both are kept in the app's settings suite (a new Logs tab starts with them).
+    @Test func S40_wrapAndTextSize() async {
+        let defaults = UserDefaults(suiteName: NSTemporaryDirectory() + "logs-\(UUID().uuidString)")!
+        // The state is made where the app makes it: inside the store's dependencies (the app root sets the settings suite).
+        let store = withDependencies { $0.defaultAppStorage = defaults } operation: { makeStore { $0.defaultAppStorage = defaults } }
+        #expect(store.state.wrapsLines && store.state.textSize == 12)
+        await store.send(.wrapToggled) { $0.$wrapsLines.withLock { $0 = false } }
+        await store.send(.textSizeChanged(.bigger)) { $0.$textSize.withLock { $0 = 13 } }
+        await store.send(.textSizeChanged(.bigger)) { $0.$textSize.withLock { $0 = 14 } }
+        await store.send(.textSizeChanged(.actual)) { $0.$textSize.withLock { $0 = 12 } }
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        for _ in 0..<5 { await store.send(.textSizeChanged(.smaller)) }
+        #expect(store.state.textSize == 9)
+        #expect(defaults.bool(forKey: "logsWrapLines") == false)
+        #expect(defaults.double(forKey: "logsTextSize") == 9)
+        let menu = Set(LogsCommands.commands.filter { $0.menu == .view }.map { "\($0.title) \($0.key ?? "")" })
+        #expect(menu == ["Wrap Log Lines ", "Bigger Log Text +", "Smaller Log Text -", "Actual Log Text Size 0"])
+        await store.send(.wrapToggled) { $0.$wrapsLines.withLock { $0 = true } }
+        await store.send(.textSizeChanged(.actual)) { $0.$textSize.withLock { $0 = 12 } }
     }
 }
