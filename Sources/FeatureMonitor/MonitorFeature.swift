@@ -14,6 +14,8 @@ public struct MonitorFeature: Sendable {
     @ObservableState
     public struct State: Equatable, Sendable {
         public var phase: Phase = .loading
+        /// The picked machine's engine state: with nothing running, the page shows the engine-off state instead of an empty table (T12, T1).
+        @Shared(.engineState) public var engine: EngineState
         public var machines: [MonitorMachineRow] = []
         /// nil: the table's own order (names).
         public var sort: MonitorSort?
@@ -68,6 +70,13 @@ public struct MonitorFeature: Sendable {
 
         public var runningCount: Int { machines.filter { $0.machine.status == .running }.count }
 
+        /// The engine-off state replaces the table when nothing runs and the picked machine's engine is known to be off (no machine, stopped,
+        /// starting, failed, Colima missing); a machine that runs elsewhere keeps the table.
+        public var showsEngineOff: Bool {
+            guard engine.isKnownOff else { return false }
+            return phase == .loading || runningCount == 0
+        }
+
         /// What Open does with the selected row.
         public var openRequest: NavigationRequest? {
             guard let selection else { return nil }
@@ -99,6 +108,8 @@ public struct MonitorFeature: Sendable {
         case pauseToggled
         case moveSelection(Int)
         case pollTick
+        /// A button of the engine-off state.
+        case engineOff(EngineOffTap)
     }
 
     enum CancelID: Hashable { case load, poll, machine(String) }
@@ -128,6 +139,8 @@ public struct MonitorFeature: Sendable {
             case .pollTick:
                 guard !state.paused else { return .none }
                 return load()
+            case let .engineOff(tap):
+                return EngineOffEffect.run(tap, engine: state.engine, page: .monitor)
             case let .machinesLoaded(list):
                 state.phase = .loaded
                 let known = Dictionary(uniqueKeysWithValues: state.machines.map { ($0.machine.name, $0) })

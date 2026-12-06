@@ -118,4 +118,10 @@ Feature: Commands
   Scenario: monitor-S24 Memory reads the same on the page and in cdesk stats
     Then a memory figure is said one way by the Monitor page and `cdesk stats`: binary units written MB and GB, MB below a gigabyte ("39 MB", "99.5 MB", "2.4 GB"), one decimal at most, so a small container never reads "0 GB"
     And `cdesk stats` labels the total row "all containers", and the total's memory limit is the machine's memory (not the sum of the containers' limits)
+
+  Scenario: monitor-S25 Nothing runs: the engine-off state (T12, T1)
+    Given no machine runs and the picked machine's engine is off (no machine, stopped, starting, failed, Colima missing)
+    Then the page shows the one engine-off state centred in the page, with the noun "activity" (ids `monitor-engine-off`, `monitor-engine-starting`)
+    And no machine offers [Create Default Machine] and Customize…; a stopped machine [Start default]
+    And a machine that runs elsewhere keeps the table; the toolbar's Open, Refresh and Pause are round icon buttons as on the other pages
 ```

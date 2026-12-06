@@ -1,3 +1,4 @@
+import CastleDesign
 import ComposableArchitecture
 import ConcurrencyExtras
 import DeskKit
@@ -307,4 +308,29 @@ private func store(_ state: MonitorFeature.State = MonitorFeature.State(), confi
     await store.send(.openTapped)
     await store.finish()
     #expect(opened.value == [NavigationRequest(page: .containers, selection: "aaa", machine: "default")])
+}
+
+/// T12, T1: with nothing running and the picked machine's engine known to be off, the page shows the one engine-off state (no empty table,
+/// no "Nothing is running"); no machine at all offers Create Default Machine; a machine running elsewhere keeps the table. Start starts in place.
+@MainActor @Test func CASE_MONITOR_26_engineOffWhenNothingRuns() async {
+    var state = MonitorFixtures.allStopped()
+    state.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+    #expect(state.showsEngineOff)
+    #expect(state.engine.offKind == .stopped(machine: "default", otherRunning: nil))
+    state.$engine.withLock { $0 = .noMachine }
+    #expect(MonitorFixtures.empty().showsEngineOff)
+    state.$engine.withLock { $0 = .unknown }
+    #expect(!state.showsEngineOff)
+    var busy = MonitorFixtures.busy()
+    busy.$engine.withLock { $0 = .stopped(machine: "work", otherRunning: "default") }
+    #expect(!busy.showsEngineOff)
+    let started = LockIsolated<[String]>([])
+    var off = MonitorFixtures.allStopped()
+    off.$engine.withLock { $0 = .stopped(machine: "default", otherRunning: nil) }
+    let s = TestStore(initialState: off) { MonitorFeature() } withDependencies: {
+        $0.machinesClient.start = { name in started.withValue { $0.append(name) } }
+    }
+    await s.send(.engineOff(.start))
+    await s.finish()
+    #expect(started.value == ["default"])
 }
