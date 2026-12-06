@@ -57,12 +57,5 @@ public enum SettingsSurfaces {
         surface("docker-many") {
             state(.docker) { $0.contexts = (0..<30).map { DeskContext(name: "colima-machine-with-a-long-name-\($0)", endpoint: "unix:///tmp/colima-desk-fake/machine-with-a-long-name-\($0)/docker.sock", isCurrent: $0 == 4) } }
         },
-        surface("about") { state(.about) },
-        surface("licences") { state(.about) },
-        SnapshotSurface(id: "settings.licences-sheet", scenario: .busy20, width: 600, height: 520) {
-            var model = LicensesSheetModel(rows: SettingsLicences.rows)
-            model.toggle("Lima")
-            return AnyView(PaletteRoot { LicensesSheetView(model) }.environment(\.isStaticRender, true))
-        },
     ]
 }

@@ -4,7 +4,7 @@ import ComposableArchitecture
 import DeskKit
 import SwiftUI
 
-/// The Settings window: a title row, the pane tabs, and the pane under them (General, Colima, Docker, About).
+/// The Settings window: a title row, the pane tabs, and the pane under them (General, Colima, Docker).
 public struct SettingsView: View {
     @Environment(\.palette) private var p
     let store: StoreOf<SettingsFeature>
@@ -34,11 +34,6 @@ public struct SettingsView: View {
         .accessibilityIdentifier("page-settings")
         .onAppear { store.send(.onAppear) }
         .preferredColorScheme(scheme)
-        .sheet(isPresented: Binding(get: { store.showsLicences }, set: { store.send(.showLicences($0)) })) {
-            PaletteRoot {
-                LicensesSheetView(store.licences, toggle: { store.send(.toggleLicence($0)) }, close: { store.send(.showLicences(false)) })
-            }
-        }
         .toast(store.toast)
     }
 
@@ -70,7 +65,6 @@ public struct SettingsView: View {
             case .general: SettingsGeneralPane(store: store)
             case .colima: SettingsColimaPane(store: store)
             case .docker: SettingsDockerPane(store: store)
-            case .about: SettingsAboutPane(store: store)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -207,26 +201,6 @@ struct SettingsDockerPane: View {
             }
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("settings-docker-row-\(context.name)")
-    }
-}
-
-// MARK: About
-
-struct SettingsAboutPane: View {
-    let store: StoreOf<SettingsFeature>
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: CastleSpace.l) {
-            AboutView(AboutModel(release: store.release, build: store.build),
-                      actions: {
-                          var actions = AboutActions()
-                          actions.licences = { store.send(.showLicences(true)) }
-                          return actions
-                      }())
-                .clipShape(RoundedRectangle(cornerRadius: CastleRadius.card, style: .continuous))
-                .frame(maxWidth: .infinity)
-                .accessibilityIdentifier("settings-about")
-        }
     }
 }
 

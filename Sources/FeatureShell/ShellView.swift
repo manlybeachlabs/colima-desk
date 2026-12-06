@@ -62,7 +62,6 @@ private struct LiveShell<Detail: View>: View {
     @Environment(\.palette) private var p
 
     var body: some View {
-        let owns = store.selection.ownsToolbar
         HStack(spacing: 0) {
             if store.sidebarVisible {
                 ShellSidebar(store: store)
@@ -78,15 +77,8 @@ private struct LiveShell<Detail: View>: View {
         }
         .toolbar {
             ToolbarItem(placement: .navigation) { SidebarToggleButton(store: store) }
-            if !owns {
-                ToolbarSpacer(.fixed, placement: .navigation)
-                ToolbarItem(placement: .navigation) { MachinePicker(store: store) }
-                ToolbarItem(placement: .navigation) { DockerTargetLine(store: store) }
-                    .sharedBackgroundVisibility(.hidden)
-                // OrbStack's Open in New Window at the toolbar's trailing end, off with nothing selected (parity C11).
-                ToolbarSpacer(.flexible)
-                ToolbarItem(placement: .automatic) { OpenInNewWindowButton(store: store, glass: false) }
-            }
+            // About and Settings (the pages that do not draw their own row) show only the toggle: no machine picker, docker chip or
+            // Open in New Window, which mean nothing there (EV2-12).
         }
         .toolbar(removing: .title)
     }
@@ -170,11 +162,7 @@ private struct StaticShell<Detail: View>: View {
                 }
             }
             HStack(spacing: CastleSpace.s) {
-                SidebarToggleButton(store: store)
-                if !owns {
-                    MachinePicker(store: store)
-                    DockerTargetLine(store: store)
-                }
+                SidebarToggleButton(store: store)   // About and Settings: no picker or docker chip (EV2-12)
             }
             .padding(.leading, trafficLights + CastleSpace.m)
             .frame(height: ShellWindow.titleBand)

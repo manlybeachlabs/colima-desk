@@ -3,20 +3,19 @@ import ComposableArchitecture
 import DeskKit
 import Foundation
 
-/// The Settings window: panes General, Colima, Docker and About. Every change is saved at once through `SettingsClient`;
+/// The Settings window: panes General, Colima and Docker (one About: the About page has the version and Licences, EV2-11). Every change is saved at once through `SettingsClient`;
 /// a failed save puts the old value back and says why in a toast.
 @Reducer
 public struct SettingsFeature: Sendable {
     @ObservableState
     public struct State: Equatable, Sendable {
         public enum Pane: String, CaseIterable, Equatable, Sendable {
-            case general, colima, docker, about
+            case general, colima, docker
             public var title: String {
                 switch self {
                 case .general: "General"
                 case .colima: "Colima"
                 case .docker: "Docker"
-                case .about: "About"
                 }
             }
             public var symbol: String {
@@ -24,7 +23,6 @@ public struct SettingsFeature: Sendable {
                 case .general: "gearshape"
                 case .colima: "shippingbox"
                 case .docker: "externaldrive.connected.to.line.below"
-                case .about: "info.circle"
                 }
             }
         }
@@ -44,8 +42,6 @@ public struct SettingsFeature: Sendable {
         public var machines: [String] = []
         public var contexts: [DeskContext] = []
         public var toast: String?
-        public var showsLicences = false
-        public var licences = LicensesSheetModel(rows: SettingsLicences.rows)
         public var release: String
         public var build: String
 
@@ -97,9 +93,6 @@ public struct SettingsFeature: Sendable {
         case useDockerContext(String)
         case dockerContextsLoaded([DeskContext], ContextSwitch)
         case dockerSwitchFailed(DeskError)
-        // About
-        case showLicences(Bool)
-        case toggleLicence(String)
 
         case saved
         case saveFailed(DeskError, previous: DeskSettings)
@@ -210,13 +203,6 @@ public struct SettingsFeature: Sendable {
             case let .dockerSwitchFailed(error):
                 return showToast(&state, "Could not switch the Docker context: \(error.message)")
 
-            case let .showLicences(show):
-                state.showsLicences = show
-                return .none
-            case let .toggleLicence(name):
-                state.licences.toggle(name)
-                return .none
-
             case .saved:
                 return .none
             case let .saveFailed(error, previous):
@@ -276,16 +262,4 @@ public struct SettingsFeature: Sendable {
         }
         .cancellable(id: CancelID.toast, cancelInFlight: true)
     }
-}
-
-/// The parts the About pane lists under Licences (the full texts are in THIRD-PARTY-NOTICES).
-public enum SettingsLicences {
-    public static let rows: [LicensesRow] = [
-        ("Colima", "MIT"), ("Lima", "Apache-2.0"), ("The Composable Architecture", "MIT"), ("SwiftTerm", "MIT"),
-        ("swift-argument-parser", "Apache-2.0"), ("colima-desktop", "MIT"),
-        // The rest of Package.resolved (THIRD-PARTY-NOTICES lists the same packages with their copyright).
-        ("combine-schedulers", "MIT"), ("swift-case-paths", "MIT"), ("swift-clocks", "MIT"), ("swift-collections", "Apache-2.0"),
-        ("swift-concurrency-extras", "MIT"), ("swift-custom-dump", "MIT"), ("swift-dependencies", "MIT"), ("swift-identified-collections", "MIT"),
-        ("swift-issue-reporting", "MIT"), ("swift-navigation", "MIT"), ("swift-perception", "MIT"), ("swift-sharing", "MIT"), ("swift-syntax", "Apache-2.0"),
-    ].map { LicensesRow(name: $0.0, licence: $0.1, text: "Licensed under the \($0.1) licence. The full text is in the THIRD-PARTY-NOTICES file shipped with the app.") }
 }

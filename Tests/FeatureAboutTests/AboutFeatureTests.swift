@@ -138,6 +138,28 @@ struct AboutFeatureTests {
 
     /// about-S08: the surfaces exist (light and dark are drawn by the sheet), with the ids the gate reads.
     @Test func CASE_ABOUT_08_surfaces() {
-        #expect(AboutSurfaces.surfaces.map(\.id) == ["about.about", "about.about-large", "about.about-no-colima", "about.about-loading", "about.about-copied"])
+        #expect(AboutSurfaces.surfaces.map(\.id) == ["about.about", "about.about-large", "about.about-no-colima", "about.about-loading", "about.about-copied", "about.licences-sheet"])
+    }
+
+    /// EV2-11: the one About opens Licences under its header (moved from the Settings About tab); Done closes it.
+    @Test func CASE_ABOUT_09_licences() async {
+        let store = TestStore(initialState: AboutFeature.State()) { AboutFeature() }
+        await store.send(.showLicences(true)) { $0.showsLicences = true }
+        await store.send(.toggleLicence("Lima")) { $0.licences.expanded = ["Lima"] }
+        await store.send(.toggleLicence("Lima")) { $0.licences.expanded = [] }
+        await store.send(.showLicences(false)) { $0.showsLicences = false }
+        #expect(AboutWords.licences == "Licences…")
+    }
+
+    /// Every SwiftPM package the app is built with has its row in About > Licences.
+    @Test func CASE_ABOUT_09_licencesListEveryPackage() throws {
+        let resolved = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Package.resolved")
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: resolved)) as? [String: Any]
+        let pins = (json?["pins"] as? [[String: Any]] ?? []).compactMap { $0["identity"] as? String }
+        let names = Set(AboutLicences.rows.map { $0.name.lowercased() })
+        let aliases = ["swift-composable-architecture": "the composable architecture"]
+        #expect(!pins.isEmpty)
+        for pin in pins { #expect(names.contains(aliases[pin] ?? pin), "missing \(pin)") }
     }
 }
