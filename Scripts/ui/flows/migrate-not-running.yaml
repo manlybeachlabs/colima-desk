@@ -1,0 +1,17 @@
+# D-042: Docker Desktop is installed (its desktop-linux context exists) but not running: the sheet says so plainly ("Open Docker Desktop,
+# then Check Again."); Check Again asks again; Cancel closes. Nothing is copied.
+name: migrate-not-running
+scenario: busy-20
+live_env: {FAKE_DOCKER_DESKTOP: stopped}
+live_only: the in-memory world has no Docker Desktop context; the fake env writes one without a running engine
+steps:
+  - expect: page-shell
+  - menu: "File>Migrate from Docker Desktop…"
+  - expect: migrate
+  - expect: migrate-not-running
+  - expect_value: {id: migrate-not-running, contains: "Open Docker Desktop, then Check Again."}
+  - expect_absent: migrate-copy
+  - press: migrate-check-again
+  - expect: migrate-not-running
+  - press: migrate-cancel
+  - expect_absent: migrate

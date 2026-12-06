@@ -25,6 +25,8 @@ let machine = MachineInfo(
     memory: value("--memory").flatMap(Int64.init) ?? 6_442_450_944
 )
 let world = FakeWorld(scenario: scenario, machine: machine)
+// FAKE_DOCKER_FAIL=<name>: reading the image, volume or container of this name fails (Migrate from Docker Desktop's fail-one knob).
+world.failName = (value("--fail") ?? env["FAKE_DOCKER_FAIL"]).flatMap { $0.isEmpty ? nil : $0 }
 // FAKE_DOCKER_BULK=<n>: n extra volumes and 3n/8 extra networks, for the smoke of long lists.
 if let bulk = env["FAKE_DOCKER_BULK"].flatMap(Int.init), bulk > 0 { world.addBulk(volumes: bulk, networks: bulk * 3 / 8) }
 let statePath = value("--state")

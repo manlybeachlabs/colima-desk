@@ -1,0 +1,36 @@
+# D-042, parity C17, T11: File > Migrate from Docker Desktop… copies everything from Docker Desktop (a second fake dockerd with its
+# desktop-linux context, FAKE_DOCKER_DESKTOP=1) into default: the sheet lists what it copies and what is already there, copies with steps,
+# then the containers (the Compose group store), the images (amd64 kept) and the volumes show on the Colima machine.
+name: migrate
+scenario: busy-20
+live_env: {FAKE_DOCKER_DESKTOP: "1"}
+live_only: the in-memory world has no Docker Desktop; the fake env runs a second fake dockerd that stands for it
+timeout: 30
+steps:
+  - expect: page-shell
+  - menu: "File>Migrate from Docker Desktop…"
+  - expect: migrate
+  - expect: migrate-kind-images-row
+  - expect_value: {id: migrate-machine, value: default}
+  - expect_value: {id: migrate-skipped, contains: "nginx:1.27"}
+  - expect: migrate-warnings
+  - expect: migrate-untouched
+  - press: migrate-copy
+  - expect: migrate-done
+  - expect_value: {id: migrate-result-title, value: "Copied to default"}
+  - expect_absent: migrate-failed
+  - press: migrate-done
+  - expect_absent: migrate
+  - press: sidebar-containers
+  - expect: page-containers
+  - expect: containers-group-store
+  - expect_value: {id: containers-group-store-count, value: "0/2"}
+  - expect: containers-row-scratchpad
+  - press: sidebar-images
+  - expect: page-images
+  - expect: images-row-*-1.4
+  - expect: images-row-*-1.4-arch
+  - press: sidebar-volumes
+  - expect: page-volumes
+  - expect: volumes-row-uploads
+  - expect: volumes-row-store_db-data

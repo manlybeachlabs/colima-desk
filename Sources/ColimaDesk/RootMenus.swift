@@ -23,6 +23,10 @@ struct RootMenuCommands: Commands {
             Button(ItemWindows.menuTitle(store.shell.page)) { store.send(.openInNewWindow) }
                 .keyboardShortcut("i", modifiers: .command)
                 .disabled(store.settingsWindowIsKey || ItemWindows.ref(store.state) == nil)
+            // OrbStack's File > Migrate from Docker Desktop… (D-042, parity C17).
+            Divider()
+            Button("Migrate from Docker Desktop…") { store.send(.migrateMenuTapped) }
+                .disabled(store.showsFirstRun)
         }
         CommandGroup(after: .textEditing) { items(.edit) }
         CommandGroup(after: .toolbar) { items(.view) }

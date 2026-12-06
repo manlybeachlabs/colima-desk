@@ -153,6 +153,9 @@ extension FakeWorld {
             specs = Self.workSpecs
             dangling = false
             projectNetworks = []
+        case .dockerDesktop:
+            seedDockerDesktop()
+            return
         }
         // Images: all eleven in busy-20 and all-stopped; only the used ones in compose-3 and k8s-on.
         let used = Set(specs.map(\.image))
@@ -175,6 +178,31 @@ extension FakeWorld {
             }
         }
         for s in specs { addContainer(s) }
+    }
+
+    /// Docker Desktop (scenario docker-desktop): Compose `store` (web and db, stopped and running), a loose `scratchpad` with a folder of the Mac,
+    /// the volumes `store_db-data` and `uploads` (with files), the images they use and one more.
+    private func seedDockerDesktop() {
+        let t = now()
+        let tags: [(String, Int64, String?)] = [("nginx:1.27", 192 << 20, nil), ("postgres:16", 438 << 20, nil), ("acme/store-api:1.4", 96 << 20, "amd64"), ("alpine:3.20", 8 << 20, nil)]
+        for (offset, entry) in tags.enumerated() {
+            let repo = entry.0.split(separator: ":").dropLast().joined(separator: ":")
+            images.append(FakeImage(id: "sha256:" + FakeUtil.hash("image-" + entry.0), tags: [entry.0], digests: ["\(repo)@sha256:" + FakeUtil.hash("digest-" + entry.0)],
+                                    created: t.addingTimeInterval(-86400 * 5 * Double(offset + 1)), size: entry.1, arch: entry.2))
+        }
+        addNetwork("store_default", project: "store", subnet: 30)
+        addVolume("store_db-data", project: "store", size: 54 << 20, ageDays: 12)
+        addVolume("uploads", project: nil, size: 3 << 20, ageDays: 20)
+        FakeTree.setVolumeFiles("uploads", ["photos/cat.txt": Array("a cat\n".utf8), "notes.txt": Array("Copied from Docker Desktop.\n".utf8)])
+        FakeTree.setVolumeFiles("store_db-data", ["PG_VERSION": Array("16\n".utf8)])
+        addContainer(Spec(name: "store-web-1", image: "nginx:1.27", project: "store", service: "web", state: "running", ports: [Self.port(8088, 80)], age: 86_000))
+        addContainer(Spec(name: "store-db-1", image: "postgres:16", project: "store", service: "db", state: "exited",
+                          volume: (name: "store_db-data", destination: "/var/lib/postgresql/data"), age: 86_100))
+        addContainer(Spec(name: "scratchpad", image: "alpine:3.20", state: "exited", age: 4_000))
+        if let i = containers.firstIndex(where: { $0.name == "scratchpad" }) {
+            containers[i].mounts = [FakeMount(type: "bind", name: nil, source: "/Users/Shared/scratch", destination: "/work")]
+            containers[i].restartPolicy = "unless-stopped"
+        }
     }
 
     private func addNetwork(_ name: String, project: String?, subnet: Int) {

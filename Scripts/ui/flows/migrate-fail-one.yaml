@@ -1,0 +1,23 @@
+# D-042: one item cannot be read from Docker Desktop (FAKE_DOCKER_DESKTOP_FAIL=uploads): the copy goes on with the rest and the result
+# lists the volume with Docker's reason in plain words; the other volume is on the machine, the failed one is not (no half-made volume).
+name: migrate-fail-one
+scenario: busy-20
+live_env: {FAKE_DOCKER_DESKTOP: "1", FAKE_DOCKER_DESKTOP_FAIL: uploads}
+live_only: the in-memory world has no Docker Desktop; the fake env fails one item on demand
+timeout: 30
+steps:
+  - expect: page-shell
+  - menu: "File>Migrate from Docker Desktop…"
+  - expect: migrate
+  - expect: migrate-kind-volumes-row
+  - press: migrate-kind-images
+  - press: migrate-kind-containers
+  - press: migrate-copy
+  - expect: migrate-done
+  - expect_value: {id: migrate-result-title, value: "Copied to default, with problems"}
+  - expect_value: {id: migrate-failed-1, contains: "uploads was not copied"}
+  - press: migrate-done
+  - press: sidebar-volumes
+  - expect: page-volumes
+  - expect: volumes-row-store_db-data
+  - expect_absent: volumes-row-uploads
