@@ -97,6 +97,10 @@ extension MachinesClient {
             diskUsage: { name in
                 let port = try await backend.dockerPort(name)
                 return try await deskErrors { try await port.diskUsage() }
+            },
+            logs: { name in
+                // Read only, the folders the app's environment gives Colima (a private home on runs).
+                ColimaLogFiles.read(profile: canonical(name))
             }
         )
     }

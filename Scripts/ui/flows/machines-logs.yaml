@@ -1,0 +1,15 @@
+# The Logs tab of a machine (parity M2): Colima's, Lima's and the boot console's log files, read only, followed every 2 s; a file that
+# does not exist yet says so (the fakes write no Lima files).
+name: machines-logs
+scenario: busy-20
+live_scenario: busy-20
+steps:
+  - press: sidebar-machines
+  - expect: machines-detail
+  - press: machines-tab-logs
+  - expect: machines-logs
+  - expect: machines-logs-path
+  - press: machines-logs-file-boot-console
+  - expect: machines-logs-empty
+  - press: machines-tab-info
+  - expect_absent: machines-logs

@@ -22,8 +22,21 @@ public struct MachineTerminalPicture: Equatable, Sendable {
 @Reducer
 public struct MachineDetailFeature: Sendable {
     public enum Tab: Int, Equatable, Sendable, CaseIterable {
-        case info, terminal
-        public var title: String { self == .info ? "Info" : "Terminal" }
+        case info, terminal, logs
+        public var title: String {
+            switch self {
+            case .info: "Info"
+            case .terminal: "Terminal"
+            case .logs: "Logs"
+            }
+        }
+        public var symbol: String {
+            switch self {
+            case .info: "info.circle"
+            case .terminal: "terminal"
+            case .logs: "doc.text"
+            }
+        }
     }
 
     @ObservableState
@@ -38,6 +51,12 @@ public struct MachineDetailFeature: Sendable {
         public var terminalOpener: MachineTerminalOpener?
         /// Snapshots only: draws this instead of a live terminal.
         public var picture: MachineTerminalPicture?
+        /// The Logs tab: the machine's log files (Colima, Lima, boot console), read again every 2 s while the tab shows (follow).
+        public var logs: [MachineLog] = []
+        public var logsError: DeskError?
+        /// The file the Logs tab shows (its title); the first one by default.
+        public var logChoice: String?
+        public var shownLog: MachineLog? { logs.first { $0.title == logChoice } ?? logs.first }
 
         public init(machine: Machine, tab: Tab = .info) {
             self.machine = machine
@@ -51,9 +70,16 @@ public struct MachineDetailFeature: Sendable {
         case selectTab(Tab)
         case machineUpdated(Machine)
         case infoLoaded(config: MachineConfig?, usage: VMUsage?, engine: EngineInfo?, error: DeskError?)
+        case logsLoaded([MachineLog])
+        case logsFailed(DeskError)
+        case chooseLog(String)
     }
 
-    enum CancelID { case info }
+    enum CancelID { case info, logs }
+
+    /// How often the Logs tab reads the files again (it follows them).
+    static let logsInterval: Duration = .seconds(2)
+    @Dependency(\.continuousClock) var clock
 
     @Dependency(\.machinesClient) var machines
     @Dependency(\.execClient) var exec
@@ -67,9 +93,27 @@ public struct MachineDetailFeature: Sendable {
                 state.terminalOpener = MachineTerminalOpener { [exec] name, size in try await exec.machine(name, size) }
                 return loadInfo(state)
             case .onDisappear:
-                return .cancel(id: CancelID.info)
+                return .merge(.cancel(id: CancelID.info), .cancel(id: CancelID.logs))
             case let .selectTab(tab):
                 state.tab = tab
+                guard tab == .logs else { return .cancel(id: CancelID.logs) }
+                let name = state.machine.name
+                return .run { [machines, clock] send in
+                    while true {
+                        do { await send(.logsLoaded(try await machines.logs(name))) } catch { await send(.logsFailed(DeskError.wrap(error))) }
+                        try await clock.sleep(for: Self.logsInterval)
+                    }
+                }
+                .cancellable(id: CancelID.logs, cancelInFlight: true)
+            case let .logsLoaded(logs):
+                state.logs = logs
+                state.logsError = nil
+                return .none
+            case let .logsFailed(error):
+                state.logsError = error
+                return .none
+            case let .chooseLog(title):
+                state.logChoice = title
                 return .none
             case let .machineUpdated(machine):
                 let changed = state.machine.status != machine.status

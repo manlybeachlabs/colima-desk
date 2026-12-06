@@ -149,7 +149,11 @@ extension MachinesClient {
                 return "0.10.3"
             },
             engineInfo: { try await world.engineInfo($0) },
-            diskUsage: { try await world.diskUsage($0) }
+            diskUsage: { try await world.diskUsage($0) },
+            logs: { name in
+                _ = try await world.machineDetails(name)
+                return MachineLog.samples(name)
+            }
         )
     }
 }

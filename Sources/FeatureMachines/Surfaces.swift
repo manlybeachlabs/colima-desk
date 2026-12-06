@@ -173,6 +173,11 @@ public enum MachinesSurfaces {
                 MachinesSamples.store(detail: MachinesSamples.detail(d, tab: .terminal, picture: MachineTerminalPicture(state: .connected, lines: [
                     "Welcome to Ubuntu 24.04.3 LTS (colima default)", "", "colima:~$ uname -a", "Linux colima 6.8.0-79-generic aarch64 GNU/Linux", "colima:~$ "])))
             },
+            surface("logs") {
+                var detail = MachinesSamples.detail(d, tab: .logs)
+                detail.logs = MachineLog.samples("default")
+                return MachinesSamples.store(detail: detail)
+            },
             surface("terminal-stopped") { MachinesSamples.store(selected: "work", detail: MachinesSamples.detail(MachinesSamples.work, tab: .terminal)) },
             surface("terminal-ended") {
                 MachinesSamples.store(detail: MachinesSamples.detail(d, tab: .terminal, picture: MachineTerminalPicture(state: .exited(0), lines: ["colima:~$ exit", "logout"])))

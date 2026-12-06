@@ -20,6 +20,31 @@ struct MachinesDetailTests {
 
     private var running: Machine { Machine(name: "default", status: .running, cpus: 4, memoryBytes: 8 << 30, diskBytes: 100 << 30, dockerSocket: "/tmp/colima-desk-fake/default/docker.sock", address: "192.168.106.2") }
 
+    /// The Logs tab reads the machine's log files (Colima, Lima, boot console) and reads them again every 2 s while it shows; leaving the
+    /// tab stops the reads (parity M2).
+    @Test func CASE_MCH_70_logsTabFollowsTheFiles() async {
+        let reads = LockIsolated(0)
+        let clock = TestClock()
+        let store = TestStore(initialState: MachineDetailFeature.State(machine: running)) { MachineDetailFeature() } withDependencies: {
+            World(scenario: .busy20, delay: .zero, tick: .milliseconds(10)).clients.install(into: &$0)
+            $0.continuousClock = clock
+            $0.machinesClient.logs = { name in reads.withValue { $0 += 1 }; return MachineLog.samples(name) }
+        }
+        store.exhaustivity = .off
+        await store.send(.selectTab(.logs))
+        await store.receive(\.logsLoaded)
+        #expect(store.state.logs.map(\.title) == ["Colima", "Lima", "Boot console"])
+        #expect(store.state.shownLog?.title == "Colima")
+        await clock.advance(by: .seconds(2))
+        await store.receive(\.logsLoaded)
+        #expect(reads.value == 2)
+        await store.send(.chooseLog("Boot console"))
+        #expect(store.state.shownLog?.exists == false)
+        await store.send(.selectTab(.info))
+        await clock.advance(by: .seconds(6))
+        #expect(reads.value == 2, "no reads once the tab is left")
+    }
+
     @Test func CASE_MCH_14_S14_infoLoads() async {
         let store = detailStore(running)
         await store.send(.onAppear)

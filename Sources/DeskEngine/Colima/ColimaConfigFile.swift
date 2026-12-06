@@ -25,7 +25,7 @@ public enum ColimaConfigFile {
         URL(filePath: stateFolder(environment: environment)).appending(path: profile).appending(path: "colima.yaml")
     }
 
-    static func stateFolder(environment: [String: String]) -> String {
+    public static func stateFolder(environment: [String: String]) -> String {
         if let home = environment["COLIMA_HOME"], !home.isEmpty { return home }
         let user = environment["HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory()
         let dotColima = user + "/.colima"

@@ -32,6 +32,8 @@ public struct MachinesClient: Sendable {
     public var engineInfo: @Sendable (_ name: String) async throws -> EngineInfo
     /// The machine's Docker disk use.
     public var diskUsage: @Sendable (_ name: String) async throws -> DiskUsage
+    /// The machine's log files, read only (Colima, Lima, boot console): the last lines of each.
+    public var logs: @Sendable (_ name: String) async throws -> [MachineLog]
 }
 
 extension MachinesClient: TestDependencyKey {

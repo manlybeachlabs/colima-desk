@@ -149,6 +149,24 @@ import Testing
         #expect(ColimaImageCache.folder(environment: ["HOME": "/tmp/h", "DESK_COLIMA_CACHE_DIR": "/tmp/dk-x/cache"])?.path == "/tmp/dk-x/cache")
     }
 
+    /// The Logs tab's files of a profile: Colima's daemon log, Lima's host agent log and the boot console, in COLIMA_HOME and LIMA_HOME
+    /// (`colima` for `default`); the tail drops a cut first line; a missing file reads as not there (parity M2).
+    @Test func CASE_COLIMA_27_logFilesOfAProfile() throws {
+        let env = ["COLIMA_HOME": "/tmp/h/colima", "LIMA_HOME": "/tmp/h/lima"]
+        #expect(ColimaLogFiles.files(profile: "default", environment: env).map(\.url.path)
+            == ["/tmp/h/colima/default/daemon/daemon.log", "/tmp/h/lima/colima/ha.stderr.log", "/tmp/h/lima/colima/serial.log"])
+        #expect(ColimaLogFiles.files(profile: "work", environment: ["COLIMA_HOME": "/tmp/h/colima"])[1].url.path == "/tmp/h/colima/_lima/colima-work/ha.stderr.log")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("logs-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir.appending(path: "work/daemon"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let long = (1...5000).map { "line \($0) " + String(repeating: "x", count: 40) }.joined(separator: "\n") + "\n"
+        try long.write(to: dir.appending(path: "work/daemon/daemon.log"), atomically: true, encoding: .utf8)
+        let logs = ColimaLogFiles.read(profile: "work", environment: ["COLIMA_HOME": dir.path])
+        #expect(logs[0].exists && logs[0].lines.count == ColimaLogFiles.tailLines && logs[0].lines.last?.hasPrefix("line 5000 ") == true)
+        #expect(logs[0].lines.allSatisfy { $0.hasPrefix("line ") })
+        #expect(!logs[1].exists && logs[1].lines.isEmpty)
+    }
+
     /// A failed create's hint names every flag, so running it makes the machine of the sheet (ux-r1-create-09).
     @Test func CASE_COLIMA_21_createHintNamesEveryFlag() {
         let args = ColimaStartFlags.arguments(for: MachineConfig(name: "work"))

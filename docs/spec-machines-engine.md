@@ -140,6 +140,12 @@ Feature: Machines
     And when no file grows (a cached image) the bar is a stripe
     And the fake's first create grows a sparse file in its private cache `DESK_COLIMA_CACHE_DIR` the same way
 
+  Scenario: S27 The machine's log files
+    When I open the Logs tab of a machine
+    Then I see Colima's daemon log (`<COLIMA_HOME>/<profile>/daemon/daemon.log`), Lima's host agent log (`<LIMA_HOME>/colima[-<profile>]/ha.stderr.log`)
+      and the boot console (`serial.log`), the last 400 lines of each, read again every 2 s; the files are never written
+    And a file that does not exist yet says so
+
   Scenario: S19 A shell in the machine
     When I open a shell
     Then I can type, resize, read the output and see the exit code when it ends
