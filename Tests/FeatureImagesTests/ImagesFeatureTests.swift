@@ -1,5 +1,7 @@
+import CastleDesign
 import ComposableArchitecture
 import DeskFakes
+import DeskFiles
 import DeskKit
 import Foundation
 import Testing
@@ -151,11 +153,11 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         // images-S20: each item of the Images menus does something on the page (the root forwards its id to `menuCommand`).
         let expected: [String: ImagesFeature.Action?] = [
             ImagesCommands.pull: .pullTapped, ImagesCommands.prune: .pruneTapped, ImagesCommands.delete: .deleteSelectedTapped,
-            ImagesCommands.refresh: .refreshTapped, ImagesCommands.search: nil,
+            ImagesCommands.refresh: .refreshTapped, ImagesCommands.search: nil, ImagesCommands.importImage: .importTapped,
         ]
         #expect(Set(expected.keys) == Set(ImagesCommands.commands.map(\.id)))
         for command in ImagesCommands.commands {
-            let store = loadedStore(deps: { $0.imagesClient.list = { _ in sample } })
+            let store = loadedStore(deps: { $0.imagesClient.list = { _ in sample }; $0.importFileClient.choose = { _, _ in nil } })
             store.exhaustivity = .off
             let row = store.state.rows.first { $0.repository == "redis" }!
             await store.send(.rowTapped(row.id))
@@ -452,5 +454,151 @@ private func loadedStore(_ images: [ContainerImage] = sample, configure: (inout 
         #expect(asked.value == ["default", "work"])   // the quiet refresh on appear, then the new machine
         await page.skipInFlightEffects()
     }
-}
 
+    /// T12 (EV-01): between Colima saying running and Docker answering, the page keeps the starting state and asks again every second; the
+    /// first list ends the wait (never blank).
+    @Test func CASE_IMAGES_33_docker_gap_keeps_the_starting_state() async {
+        let clock = TestClock()
+        let answers = LockIsolated(0)
+        var state = ImagesFeature.State()
+        state.$machine.withLock { $0 = "default" }
+        var op = DeskOperation(kind: .start, machine: "default", state: .running, started: t0)
+        op.steps = [OperationStep(step: .docker, status: .running, started: t0)]
+        state.$engine.withLock { $0 = .starting(machine: "default", progress: OperationProgress(op, now: t0 + 8)) }
+        let store = TestStore(initialState: state) { ImagesFeature() } withDependencies: {
+            $0.continuousClock = clock
+            $0.date = DateGenerator { t0 + 8 }
+            $0.imagesClient.list = { _ in
+                answers.withValue { $0 += 1 }
+                if answers.value < 2 { throw DeskError(.dockerUnreachable, "Cannot reach Docker") }
+                return sample
+            }
+            $0.containersClient.list = { _ in [] }
+        }
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await store.send(.engineChanged) { $0.startSeen = DockerWait(machine: "default", since: t0) }
+        store.state.$engine.withLock { $0 = .running(machine: "default") }
+        await store.send(.engineChanged) {
+            $0.startSeen = nil
+            $0.dockerWait = DockerWait(machine: "default", since: t0)
+            $0.phase = .loading
+        }
+        await store.receive(\.loaded) { $0.phase = .idle; $0.dockerWait?.firstRefusal = t0 + 8 }
+        #expect(store.state.dockerWait != nil && !store.state.hasAnswer)
+        await clock.advance(by: .seconds(1))
+        await store.receive(\.dockerWaitRetryDue)
+        await store.receive(\.loaded) { $0.dockerWait = nil; $0.phase = .loaded }
+        #expect(store.state.images == sample)
+    }
+
+    /// Parity I3: an image of another architecture than the machine's carries a badge on its row ("amd64"); the machine's own or an unknown
+    /// architecture carries none; Colima's names count as Docker's.
+    @Test func CASE_IMAGES_34_architecture_badge() {
+        #expect(ImageArch.badge("amd64", native: "arm64") == "amd64")
+        #expect(ImageArch.badge("arm64", native: "arm64") == nil)
+        #expect(ImageArch.badge("", native: "arm64") == nil)
+        #expect(ImageArch.badge("x86_64", native: "arm64") == "amd64")
+        #expect(ImageArch.badge("arm64", native: "aarch64") == nil)
+        #expect(ImageArch.badge("arm64", native: "amd64") == "arm64")
+    }
+
+    /// Parity I1: Import asks for an archive, loads it with the bytes sent so far, names what Docker loaded and reads the list again; a bad
+    /// archive says so in plain words with Choose Another File…; cancel in the open panel does nothing.
+    @Test func CASE_IMAGES_35_import_loads_an_archive() async {
+        let file = URL(fileURLWithPath: "/tmp/hello-import.tar")
+        let chosen = LockIsolated<URL?>(file)
+        let lists = LockIsolated(0)
+        let store = loadedStore(sample, deps: { deps in
+            deps.importFileClient.choose = { _, extensions in #expect(extensions == ["tar"]); return chosen.value }
+            deps.imagesClient.load = { machine, url in
+                #expect(machine == "default" && url == file)
+                return AsyncThrowingStream { c in
+                    c.yield(UploadProgress(sentBytes: 2 << 20, totalBytes: 4 << 20))
+                    c.yield(UploadProgress(sentBytes: 4 << 20, totalBytes: 4 << 20, made: ["hello-import:latest"]))
+                    c.finish()
+                }
+            }
+            deps.imagesClient.list = { _ in lists.withValue { $0 += 1 }; return sample }
+        })
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await store.send(.importTapped)
+        await store.receive(\.importFileChosen) { $0.importing = ImportFeature.State(machine: "default", file: file) }
+        await store.receive(\.importing.presented.start)
+        await store.receive(\.importing.presented.progressed) { $0.importing?.phase = .sending(UploadProgress(sentBytes: 2 << 20, totalBytes: 4 << 20)) }
+        #expect(store.state.importing?.progressLine == "Sending hello-import.tar… \(PlainSize.disk(2 << 20)) of \(PlainSize.disk(4 << 20))")
+        await store.receive(\.importing.presented.progressed) { $0.importing?.phase = .done(["hello-import:latest"]) }
+        #expect(store.state.importing?.doneLine == "Loaded hello-import:latest.")
+        await store.receive(\.importing.presented.delegate.loaded)
+        await store.receive(\.loaded)
+        #expect(lists.value == 1)
+        await store.send(.importing(.presented(.closeTapped)))
+        await store.receive(\.importing.presented.delegate.close) { $0.importing = nil }
+        // Cancel in the open panel: nothing opens.
+        chosen.setValue(nil)
+        await store.send(.importTapped)
+        await store.receive(\.importFileChosen)
+        #expect(store.state.importing == nil)
+    }
+
+    @Test func CASE_IMAGES_36_import_failure_in_plain_words() async {
+        let file = URL(fileURLWithPath: "/tmp/notes.txt")
+        let store = TestStore(initialState: ImportFeature.State(machine: "default", file: file)) { ImportFeature() } withDependencies: {
+            $0.imagesClient.load = { _, _ in
+                AsyncThrowingStream { $0.finish(throwing: DeskError(.invalidInput, "Docker could not load this file: unexpected EOF", recovery: "Choose an archive made by docker save")) }
+            }
+        }
+        await store.send(.start)
+        await store.receive(\.failed) { $0.phase = .failed("Docker could not load this file: unexpected EOF. Choose an archive made by docker save.") }
+        await store.send(.chooseAnotherTapped)
+        await store.receive(\.delegate.chooseAnother)
+        #expect(ImportSheetView.message(machine: "default") == "Loads the images of an archive made by docker save into the machine default.")
+    }
+
+    /// Parity I4: the detail pane's Terminal tab opens a shell in a temporary container of the image; leaving the tab (or the row, or the
+    /// page) removes the container; a container that starts after its tab closed goes at once.
+    @Test func CASE_IMAGES_37_terminal_tab_uses_a_temporary_container() async {
+        let removed = LockIsolated<[String]>([])
+        let store = loadedStore(sample, deps: { $0.imagesClient.removeScratch = { _, id in removed.withValue { $0.append(id) } } })
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        let row = store.state.rows.first { $0.repository == "redis" }!
+        await store.send(.rowTapped(row.id)) { $0.selection = row.id }
+        await store.send(.detailTabSelected(.terminal)) { $0.detailTab = .terminal }
+        #expect(store.state.terminalOpener != nil)
+        await store.send(.scratchStarted(row.id, "tmp1")) { $0.scratch = "tmp1" }
+        await store.send(.detailTabSelected(.info)) { $0.detailTab = .info; $0.scratch = nil }
+        await store.finish()
+        #expect(removed.value == ["tmp1"])
+        // Started after the tab closed: removed at once, never kept.
+        await store.send(.scratchStarted(row.id, "tmp2"))
+        await store.finish()
+        #expect(removed.value == ["tmp1", "tmp2"] && store.state.scratch == nil)
+        // Hiding the page closes the tab and removes its container.
+        await store.send(.detailTabSelected(.terminal))
+        await store.send(.scratchStarted(row.id, "tmp3")) { $0.scratch = "tmp3" }
+        await store.send(.eventsStopped) { $0.detailTab = .info; $0.scratch = nil }
+        await store.finish()
+        #expect(removed.value == ["tmp1", "tmp2", "tmp3"])
+        #expect(ImagesFeature.DetailTab.allCases.map(\.title) == ["Info", "Terminal", "Files"])
+    }
+
+    /// Parity I4: the Files tab opens the shared Files browser on a container of the image that is created and never started; leaving the
+    /// tab removes it.
+    @Test func CASE_IMAGES_38_files_tab_on_a_created_container() async {
+        let removed = LockIsolated<[String]>([])
+        let store = loadedStore(sample, deps: {
+            $0.imagesClient.createScratch = { machine, reference in #expect(machine == "default" && reference == "redis:7"); return "c1" }
+            $0.imagesClient.removeScratch = { _, id in removed.withValue { $0.append(id) } }
+        })
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        let row = store.state.rows.first { $0.reference == "redis:7" }!
+        await store.send(.rowTapped(row.id))
+        await store.send(.detailTabSelected(.files)) { $0.detailTab = .files }
+        await store.receive(\.filesContainerCreated) {
+            $0.scratch = "c1"
+            $0.files = FilesFeature.State(machine: "default", containerID: "c1", name: row.displayName, path: "/")
+        }
+        await store.send(.detailTabSelected(.info)) { $0.detailTab = .info; $0.scratch = nil; $0.files = nil }
+        await store.finish()
+        #expect(removed.value == ["c1"])
+    }
+}

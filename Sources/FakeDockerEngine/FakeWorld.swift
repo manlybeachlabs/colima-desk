@@ -566,3 +566,28 @@ public final class FakeWorld: @unchecked Sendable {
 
     func exec(_ id: String) -> FakeExec? { locked { execs[id] } }
 }
+
+extension FakeWorld {
+    /// `POST /images/load`: each tag becomes an image (an untagged one is named by its id); returns what was loaded.
+    func loadImages(tags: [String], size: Int64) -> [String] {
+        locked {
+            for tag in tags where !tag.hasPrefix("sha256:") {
+                let id = "sha256:" + FakeUtil.hash("image-" + tag)
+                images.removeAll { $0.tags == [tag] && $0.id != id }
+                if !images.contains(where: { $0.id == id }) {
+                    images.append(FakeImage(id: id, tags: [tag], digests: [], created: now(), size: max(size, 1 << 20)))
+                }
+                emit("image", "load", id: id, attributes: ["name": tag])
+            }
+            return tags
+        }
+    }
+
+    /// A PUT archive into a volume's mount: the volume holds its files (the Files tab lists them) and grows by the archive's size.
+    func putArchive(_ name: String, _ archive: [UInt8]) {
+        FakeTree.setVolumeFiles(name, FakeTar.read(archive))
+        locked {
+            if let i = volumes.firstIndex(where: { $0.name == name }) { volumes[i].size += Int64(archive.count) }
+        }
+    }
+}

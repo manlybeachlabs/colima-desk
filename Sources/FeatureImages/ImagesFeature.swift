@@ -1,7 +1,21 @@
 import CastleDesign
 import ComposableArchitecture
+import DeskFiles
 import DeskKit
+import DeskTerminal
 import Foundation
+
+/// Opens the Terminal tab of an image: starts a temporary container of it, then a shell in that container. The reducer takes both from its
+/// dependencies and keeps them in state for the view's terminal pane. Always equal to another, so it never makes state compare unequal.
+public struct ImageTerminalOpener: Equatable, Sendable {
+    public var start: @Sendable (_ machine: String, _ reference: String) async throws -> String
+    public var exec: @Sendable (_ machine: String, _ id: String, _ size: TerminalSize) async throws -> any TerminalSession
+    public init(start: @escaping @Sendable (String, String) async throws -> String, exec: @escaping @Sendable (String, String, TerminalSize) async throws -> any TerminalSession) {
+        self.start = start
+        self.exec = exec
+    }
+    public static func == (lhs: Self, rhs: Self) -> Bool { true }
+}
 
 /// The Images page: the images of the selected machine; search, sort, delete, prune and pull.
 @Reducer
@@ -48,12 +62,18 @@ public struct ImagesFeature: Sendable {
         @Shared(.engineState) public var engine: EngineState
         /// The first `dockerUnreachable` of a run of them while the engine still reads as running (the grace of `ResourcePhase.quietAfterStop`).
         public var unreachableSince: Date?
+        /// T12: the page waits for Docker after a start (the starting state shows until the first answer).
+        var dockerWait: DockerWait?
+        /// The start the page saw (a start that ends running begins `dockerWait`).
+        var startSeen: DockerWait?
         public var phase: Phase = .idle
         /// The page has an answer of its own (a list or an error), shown even while the shell's engine state is unknown.
         public var hasAnswer: Bool { if case .failed = phase { true } else { phase == .loaded } }
         public var images: [ContainerImage] = []
         public var loadedMachine: String?
         public var search = ""
+        /// The machine's own architecture: an image of another one carries a badge on its row (parity I3).
+        public var nativeArch = ImageArch.native
         public var sort: SortField = .repository
         public var ascending = true
         public var selection: String?
@@ -68,6 +88,15 @@ public struct ImagesFeature: Sendable {
         public var searchFocused = false
         public var pruneNote: PruneNote?
         @Presents public var pull: PullFeature.State?
+        /// The tab of the detail pane (parity I4: Info and Terminal).
+        public var detailTab: DetailTab = .info
+        /// The temporary container of the Terminal tab, removed when the tab closes.
+        public var scratch: String?
+        public var terminalOpener: ImageTerminalOpener?
+        /// The Files tab: the shared Files browser on a created (never started) container of the image, removed when the tab closes.
+        public var files: FilesFeature.State?
+        /// The Import Image sheet (parity I1).
+        @Presents public var importing: ImportFeature.State?
 
         public init() {}
 
@@ -120,12 +149,29 @@ public struct ImagesFeature: Sendable {
         }
     }
 
+    /// The tabs of the image detail pane.
+    public enum DetailTab: Int, CaseIterable, Equatable, Sendable {
+        case info, terminal, files
+        public var title: String { ["Info", "Terminal", "Files"][rawValue] }
+        public var symbol: String { ["info.circle", "terminal", "folder"][rawValue] }
+        public var id: String { ["info", "terminal", "files"][rawValue] }
+    }
+
     public enum Action: Equatable, Sendable {
         case onAppear
         case machineChanged(String?)
+        case detailTabSelected(DetailTab)
+        /// The Terminal tab's temporary container started (for the row it was opened on).
+        case scratchStarted(String, String)
+        /// The Files tab's container is created (for the row it was opened on).
+        case filesContainerCreated(String, String)
+        case filesContainerFailed(DeskError)
+        case files(FilesFeature.Action)
         case refreshTapped
         /// The shell's engine state changed (the view follows `engine`): a machine that starts under the page loads its list quietly.
         case engineChanged
+        /// T12: ask Docker again while the page waits for it after a start.
+        case dockerWaitRetryDue
         /// A button of the engine-off state.
         case engineOff(EngineOffTap)
         /// Try Again's machines read while the shell could not read them (`EngineUnavailable`): its error, or nil.
@@ -158,6 +204,10 @@ public struct ImagesFeature: Sendable {
         case toastCleared
         case pullTapped
         case pull(PresentationAction<PullFeature.Action>)
+        /// Import in the toolbar (parity I1): asks for a `docker save` archive, then loads it in the Import Image sheet.
+        case importTapped
+        case importFileChosen(URL?)
+        case importing(PresentationAction<ImportFeature.Action>)
         case usersLoaded(String, [State.User])
         case openMachinesTapped
         case showUserTapped(String)
@@ -166,7 +216,7 @@ public struct ImagesFeature: Sendable {
         case menuCommand(String)
     }
 
-    enum CancelID { case machine, toast, events, eventsReload, load }
+    enum CancelID { case machine, toast, events, eventsReload, load, dockerWait }
 
     /// Docker's answers that mean the machine is not running: quiet, never an error screen while the machine stops.
     static let quietCodes: Set<DeskError.Code> = [.dockerUnreachable, .machineNotRunning, .machineNotFound]
@@ -177,6 +227,8 @@ public struct ImagesFeature: Sendable {
     @Dependency(\.imagesClient) var images
     @Dependency(\.containersClient) var containers
     @Dependency(\.navigator) var navigator
+    @Dependency(\.importFileClient) var importFile
+    @Dependency(\.execClient) var exec
     @Dependency(\.date.now) var now
     @Dependency(\.continuousClock) var clock
 
@@ -186,6 +238,7 @@ public struct ImagesFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
+                _ = DockerWait.follow(state.engine, seen: &state.startSeen, now: now)
                 // Coming back to the page keeps the list on screen and refreshes it quietly (the machine may have stopped, or started, meanwhile);
                 // a page that showed no machine or an error tries again. An error of the same machine stays on screen while it tries (no loading flash).
                 let quiet = state.phase == .loaded || { if case .failed = state.phase { return true }; return false }()
@@ -199,6 +252,11 @@ public struct ImagesFeature: Sendable {
                 return .merge(load, watch)
 
             case .engineChanged:
+                if let wait = DockerWait.follow(state.engine, seen: &state.startSeen, now: now) {
+                    state.dockerWait = wait
+                } else if let wait = state.dockerWait, !wait.holds(state.engine) {
+                    state.dockerWait = nil
+                }
                 if state.machine == nil, EngineUnavailable.error(state.engine) != nil { return Self.load(&state) }
                 guard state.engine.isRunning || EngineUnavailable.error(state.engine) != nil else {
                     if state.phase == .loading { state.phase = .idle }
@@ -206,6 +264,10 @@ public struct ImagesFeature: Sendable {
                 }
                 if let machine = state.machine, state.loadedMachine == machine, state.phase != .idle, state.phase != .loading { return Self.fetch(machine) }
                 return Self.load(&state)
+
+            case .dockerWaitRetryDue:
+                guard let wait = state.dockerWait, wait.holds(state.engine), state.machine == wait.machine else { return .none }
+                return Self.fetch(wait.machine)
 
             case let .engineOff(tap):
                 return EngineOffEffect.run(tap, engine: state.engine, page: .images)
@@ -221,6 +283,7 @@ public struct ImagesFeature: Sendable {
 
             case let .machineChanged(name):
                 guard name != state.loadedMachine else { return .none }
+                state.dockerWait = nil
                 state.selection = nil
                 state.users = []
                 state.dialog = nil
@@ -241,6 +304,7 @@ public struct ImagesFeature: Sendable {
                 switch result {
                 case let .success(list):
                     state.unreachableSince = nil
+                    state.dockerWait = nil
                     state.images = list
                     state.phase = .loaded
                     if let s = state.selection, !state.rows.contains(where: { $0.id == s }) { state.selection = nil }
@@ -251,11 +315,25 @@ public struct ImagesFeature: Sendable {
                         // The machine stopped (or is stopping): not an error. The engine-off state speaks once the shell sees the stop; within
                         // `ResourcePhase.quietAfterStop` of the first refusal what is shown stays (no error screen in between, T12).
                         if state.phase == .loading { state.phase = .idle }
-                        guard !state.engine.isKnownOff else { return .none }
-                        let since = state.unreachableSince ?? now
-                        state.unreachableSince = since
-                        guard now.timeIntervalSince(since) >= ResourcePhase<[ContainerImage]>.quietAfterStop else { return .none }
+                        guard !state.engine.isKnownOff else { state.dockerWait = nil; return .none }
+                        if state.engine.isRunning, state.dockerWait != nil || (state.images.isEmpty && state.phase != .loaded) {
+                            // T12: Colima says running and Docker does not answer yet (no list on screen): the starting state stays and the
+                            // page asks again, up to `DockerWait.patience`.
+                            if let wait = (state.dockerWait ?? DockerWait(machine: machine, since: now)).refused(at: now) {
+                                state.dockerWait = wait
+                                return .run { [clock] send in
+                                    try await clock.sleep(for: DockerWait.retryEvery)
+                                    await send(.dockerWaitRetryDue)
+                                }
+                                .cancellable(id: CancelID.dockerWait, cancelInFlight: true)
+                            }
+                        } else {
+                            let since = state.unreachableSince ?? now
+                            state.unreachableSince = since
+                            guard now.timeIntervalSince(since) >= ResourcePhase<[ContainerImage]>.quietAfterStop else { return .none }
+                        }
                     }
+                    state.dockerWait = nil
                     state.unreachableSince = nil
                     state.images = []
                     state.phase = .failed(wrapped)
@@ -267,7 +345,54 @@ public struct ImagesFeature: Sendable {
                 return Self.watchEvents(machine, containers: containers, clock: clock)
 
             case .eventsStopped:
-                return .merge(.cancel(id: CancelID.events), .cancel(id: CancelID.eventsReload))
+                state.detailTab = .info
+                return .merge(.cancel(id: CancelID.events), .cancel(id: CancelID.eventsReload), Self.closeScratch(&state))
+
+            case let .detailTabSelected(tab):
+                guard tab != state.detailTab else { return .none }
+                state.detailTab = tab
+                let closing = Self.closeScratch(&state)
+                switch tab {
+                case .info:
+                    return closing
+                case .terminal:
+                    state.terminalOpener = ImageTerminalOpener(start: { [images] machine, reference in try await images.startScratch(machine, reference) },
+                                                               exec: { [exec] machine, id, size in try await exec.container(machine, id, ["/bin/sh"], size) })
+                    return closing
+                case .files:
+                    guard let row = state.selectedRow, let machine = state.machine else { return closing }
+                    let (rowID, reference) = (row.id, row.reference ?? row.image.id)
+                    return .merge(closing, .run { [images] send in
+                        do { await send(.filesContainerCreated(rowID, try await images.createScratch(machine, reference))) }
+                        catch { await send(.filesContainerFailed(.wrap(error))) }
+                    })
+                }
+
+            case let .filesContainerCreated(rowID, id):
+                guard state.detailTab == .files, state.selection == rowID, state.scratch == nil, let machine = state.machine else {
+                    guard let machine = state.machine else { return .none }
+                    return .run { [images] _ in await images.removeScratch(machine, id) }
+                }
+                state.scratch = id
+                state.files = FilesFeature.State(machine: machine, containerID: id, name: state.selectedRow?.displayName, path: "/")
+                return .none
+
+            case let .filesContainerFailed(error):
+                state.detailTab = .info
+                return Self.toast(&state, "Cannot open the files: \(error.message)", clock: clock)
+
+            case .files:
+                return .none
+
+            case let .scratchStarted(rowID, id):
+                // A container that starts after its tab closed (or its row changed) goes at once.
+                guard state.detailTab == .terminal, state.selection == rowID, let machine = state.machine else {
+                    guard let machine = state.machine else { return .none }
+                    return .run { [images] _ in await images.removeScratch(machine, id) }
+                }
+                let previous = Self.closeScratch(&state)
+                state.scratch = id
+                return previous
 
             case .eventReceived:
                 // Coalesce: a burst of events reloads once, after a quiet moment.
@@ -295,7 +420,8 @@ public struct ImagesFeature: Sendable {
 
             case let .rowTapped(id):
                 state.selection = state.selection == id ? nil : id
-                return Self.loadUsers(&state)
+                if state.selection != id || state.scratch != nil { state.detailTab = .info }
+                return .merge(Self.closeScratch(&state), Self.loadUsers(&state))
 
             case let .usersLoaded(rowID, users):
                 guard state.selection == rowID else { return .none }
@@ -315,6 +441,7 @@ public struct ImagesFeature: Sendable {
             case let .menuCommand(id):
                 switch id {
                 case ImagesCommands.pull: return .send(.pullTapped)
+                case ImagesCommands.importImage: return .send(.importTapped)
                 case ImagesCommands.prune: return .send(.pruneTapped)
                 case ImagesCommands.delete: return .send(.deleteSelectedTapped)
                 case ImagesCommands.refresh: return .send(.refreshTapped)
@@ -325,7 +452,11 @@ public struct ImagesFeature: Sendable {
                 }
 
             case .escapePressed:
-                if state.dialog != nil { state.dialog = nil } else if state.pull != nil, state.pull?.isPulling == false { state.pull = nil } else { state.selection = nil }
+                if state.dialog != nil { state.dialog = nil } else if state.pull != nil, state.pull?.isPulling == false { state.pull = nil } else {
+                    state.selection = nil
+                    state.detailTab = .info
+                    return Self.closeScratch(&state)
+                }
                 return .none
 
             case let .deleteTapped(id):
@@ -436,9 +567,38 @@ public struct ImagesFeature: Sendable {
 
             case .pull:
                 return .none
+
+            case .importTapped:
+                guard state.machine != nil, state.phase == .loaded, state.importing == nil else { return .none }
+                return .run { [importFile] send in
+                    await send(.importFileChosen(await importFile.choose("Import Image", ["tar"])))
+                }
+
+            case let .importFileChosen(file):
+                guard let file, let machine = state.machine else { return .none }
+                state.importing = ImportFeature.State(machine: machine, file: file)
+                return .send(.importing(.presented(.start)))
+
+            case .importing(.presented(.delegate(.loaded))):
+                // Reload quietly: the list stays on screen while the new image is fetched.
+                guard let machine = state.machine else { return .none }
+                return Self.fetch(machine)
+
+            case .importing(.presented(.delegate(.close))):
+                state.importing = nil
+                return .none
+
+            case .importing(.presented(.delegate(.chooseAnother))):
+                state.importing = nil
+                return .send(.importTapped)
+
+            case .importing:
+                return .none
             }
         }
         .ifLet(\.$pull, action: \.pull) { PullFeature() }
+        .ifLet(\.$importing, action: \.importing) { ImportFeature() }
+        .ifLet(\.files, action: \.files) { FilesFeature() }
     }
 
     static func load(_ state: inout State, machine named: String?? = nil) -> Effect<Action> {
@@ -457,6 +617,15 @@ public struct ImagesFeature: Sendable {
         state.phase = .loading
         state.loadedMachine = machine
         return fetch(machine)
+    }
+
+    /// Removes the Terminal tab's temporary container, if any.
+    static func closeScratch(_ state: inout State) -> Effect<Action> {
+        state.files = nil
+        guard let id = state.scratch, let machine = state.machine ?? state.loadedMachine else { return .none }
+        state.scratch = nil
+        @Dependency(\.imagesClient) var images
+        return .run { _ in await images.removeScratch(machine, id) }
     }
 
     /// The containers that use the selected row's image, by their image reference.

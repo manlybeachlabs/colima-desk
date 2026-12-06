@@ -10,6 +10,12 @@ steps:
   - expect: volumes-detail-empty
   - expect: volumes-list
   - expect: volumes-row-shop_db-data
+  # parity V5: the Sort menu (Name, Size, Created)
+  - expect_value: {id: volumes-sort, value: Name}
+  - menu: {id: volumes-sort, item: Size}
+  - expect_value: {id: volumes-sort, value: Size}
+  - menu: {id: volumes-sort, item: Name}
+  - expect_value: {id: volumes-sort, value: Name}
   # m3-rev-3-09: Refresh in the toolbar, like Images and Networks
   - press: volumes-refresh
   - expect: volumes-list

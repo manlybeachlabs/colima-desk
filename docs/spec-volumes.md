@@ -155,4 +155,26 @@ Feature: New Volume like OrbStack
     And the name sits in a card with its label at the left (placeholder "my-data"); an empty name is allowed (Docker picks one)
     And each row says one fact under the name, the size; driver and users are in the detail
     And deleting says "Its data is deleted. This can't be undone."
+
+  Scenario: volumes-S27 Import from File…
+    When the person chooses Import from File… on the New Volume sheet and picks a .tar
+    Then the volume is made under the name, the files are copied in with "Importing x.tar… A of B"
+    And the volume is selected with the toast "Imported x.tar into name"
+
+  Scenario: volumes-S28 A bad archive stays in the sheet
+    When the archive is not a tar
+    Then the sheet says why in plain words and no volume is left behind
+
+  Scenario: volumes-S29 Volume detail tabs
+    Given a volume is selected
+    Then the detail has Info and Files tabs; Files browses /volume through a helper container that is never started
+    And the helper is removed when the tab, the row, the machine or the page changes
+
+  Scenario: volumes-S30 Sort menu
+    Then the search row has a Sort menu: Name, Size, Created; choosing the same field again turns the direction round
+
+  Scenario: volumes-S31 The gap between Colima and Docker stays calm
+    Given the person started the machine and Colima says running
+    When Docker does not answer yet
+    Then the page keeps "Starting Docker…" and asks again each second, never a blank or an error
 ```

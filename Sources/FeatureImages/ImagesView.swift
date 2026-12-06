@@ -1,6 +1,8 @@
 import CastleDesign
 import ComposableArchitecture
+import DeskFiles
 import DeskKit
+import DeskTerminal
 import SwiftUI
 
 /// The Images page view.
@@ -21,6 +23,12 @@ public struct ImagesView: View {
                     PageTitleRow("Images")
                     EngineOffPage(engine: store.engine, noun: "images", idPrefix: "images") { store.send(.engineOff($0)) }
                 }
+            } else if let wait = store.dockerWait, !store.hasAnswer {
+                // T12: Colima runs and Docker does not answer yet: the starting state stays (never blank, never Loading).
+                VStack(alignment: .leading, spacing: 0) {
+                    PageTitleRow("Images")
+                    DockerWaitPage(wait: wait, noun: "images", idPrefix: "images")
+                }
             } else if listing {
                 listAndDetail
             } else {
@@ -37,6 +45,9 @@ public struct ImagesView: View {
         .toast(store.toast)
         .sheet(item: $store.scope(state: \.pull, action: \.pull)) { pullStore in
             PullSheetView(store: pullStore)
+        }
+        .sheet(item: $store.scope(state: \.importing, action: \.importing)) { importStore in
+            ImportSheetView(store: importStore)
         }
         .background { shortcuts }
         .bind($store.searchFocused.sending(\.setSearchFocused), to: $searchFocused)
@@ -66,6 +77,12 @@ public struct ImagesView: View {
                 .help(store.phase == .loaded && store.state.prunable(all: true).isEmpty ? "No image is unused" : "Prune Unused… (⇧⌘K)")
                 .accessibilityLabel("Prune Unused…")
                 .accessibilityIdentifier("images-prune")
+            Button { store.send(.importTapped) } label: { Image(systemName: "square.and.arrow.down") }
+                .buttonStyle(.castle(.secondary, size: .controlIcon))
+                .disabled(store.phase != .loaded)
+                .help("Import Image… (⇧⌘I): load an archive made by docker save")
+                .accessibilityLabel("Import")
+                .accessibilityIdentifier("images-import")
             Button { store.send(.pullTapped) } label: { Image(systemName: "arrow.down.circle") }
                 .buttonStyle(.castle(.primary, size: .controlIcon))
                 .disabled(store.phase != .loaded)
@@ -82,7 +99,7 @@ public struct ImagesView: View {
             if !searchFocused {
                 Button("Delete") { store.send(.deleteSelectedTapped) }.keyboardShortcut(.delete, modifiers: .command).accessibilityIdentifier("images-delete-shortcut")
             }
-            if store.dialog == nil, store.pull == nil {
+            if store.dialog == nil, store.pull == nil, store.importing == nil {
                 Button("Clear selection") { store.send(.escapePressed) }.keyboardShortcut(.cancelAction).accessibilityIdentifier("images-escape")
             }
         }
@@ -94,7 +111,8 @@ public struct ImagesView: View {
     @ViewBuilder private var content: some View {
         switch store.phase {
         case .idle:
-            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityHidden(true)
+            // Nothing to say yet; the mark lets a flow guard against this blank (`expect_never images-blank`, T12).
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityElement().accessibilityIdentifier("images-blank")
         case .loading:
             DelayedLoading(noun: "images", id: "images-loading")
         case let .failed(error):
@@ -180,10 +198,21 @@ public struct ImagesView: View {
         let subtitle = [row.reference == nil ? row.image.shortID : row.tag, ImagesFormat.created(row.image.created, now: store.now)].joined(separator: " · ")
         return HStack(spacing: CastleSpace.xs) {
             ListRow(row.repository, subtitle: subtitle, symbol: "shippingbox", selected: selected, middleTruncation: true, trailing: {
+                if let arch = ImageArch.badge(row.image.architecture, native: store.nativeArch) {
+                    // Not the machine's own architecture: it runs under emulation (OrbStack's amber "amd64").
+                    Badge(arch, tone: .orange).help("Built for \(arch): runs under emulation on this machine")
+                }
                 Text(PlainSize.disk(row.image.sizeBytes)).font(.castle(.body)).foregroundStyle(p.text2).lineLimit(1)
             }, action: { store.send(.rowTapped(row.id)) })
             .help(row.displayName)
             .accessibilityIdentifier("images-row-\(row.idSuffix)")
+            .overlay(alignment: .trailing) {
+                // The badge as its own element (the row combines its children): a flow finds it here.
+                if let arch = ImageArch.badge(row.image.architecture, native: store.nativeArch) {
+                    Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel(arch).accessibilityValue(arch)
+                        .accessibilityIdentifier("images-row-\(row.idSuffix)-arch")
+                }
+            }
             .contextMenu {
                 if let reference = row.reference {
                     Button("Run…") { store.send(.runTapped(reference)) }.accessibilityIdentifier("images-row-\(row.idSuffix)-run")
@@ -215,6 +244,56 @@ public struct ImagesView: View {
                         .accessibilityIdentifier("images-run")
                         .padding(.bottom, CastleSpace.xs)
                 }
+                // OrbStack's image detail: Info, Terminal and Files.
+                CastleTabBar(ImagesFeature.DetailTab.allCases.map { .init($0.title, symbol: $0.symbol, id: "images-tab-\($0.id)") }, selection: store.detailTab.rawValue) {
+                    store.send(.detailTabSelected(ImagesFeature.DetailTab(rawValue: $0) ?? .info))
+                }
+                .accessibilityIdentifier("images-tabs")
+                .padding(.bottom, CastleSpace.xs)
+                switch store.detailTab {
+                case .terminal: terminal(row)
+                case .files: files
+                case .info: info(row)
+                }
+            }
+            .padding(.bottom, CastleSpace.xl)
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("images-details")
+    }
+
+    /// The Files tab: the shared Files browser on a container of the image that is created and never started.
+    @ViewBuilder private var files: some View {
+        if let child = store.scope(state: \.files, action: \.files) {
+            FilesView(store: child, idPrefix: "images-files").frame(minHeight: 360)
+        } else {
+            Text(ProgressWord.loading("files")).font(.castle(.body)).foregroundStyle(p.text2).accessibilityIdentifier("images-files-opening")
+        }
+    }
+
+    /// The Terminal tab: a shell in a temporary container of the image (removed when the tab closes), drawn by DeskTerminal's pane.
+    @ViewBuilder private func terminal(_ row: ImageRow) -> some View {
+        if let opener = store.terminalOpener, let machine = store.machine {
+            let reference = row.reference ?? row.image.id
+            let rowID = row.id
+            VStack(alignment: .leading, spacing: CastleSpace.xs) {
+                Text("A temporary container of \(row.displayName); it is removed when you leave this tab.").font(.castle(.caption)).foregroundStyle(p.text2)
+                    .accessibilityIdentifier("images-terminal-note")
+                OwnedTerminalPane(title: row.displayName) { [store] size in
+                    let id = try await opener.start(machine, reference)
+                    await MainActor.run { _ = store.send(.scratchStarted(rowID, id)) }
+                    return try await opener.exec(machine, id, size)
+                }
+                .id(rowID)
+                .frame(minHeight: 300)
+                .clipShape(RoundedRectangle(cornerRadius: CastleRadius.card))
+            }
+            .accessibilityElement(children: .contain).accessibilityIdentifier("images-terminal")
+        }
+    }
+
+    @ViewBuilder private func info(_ row: ImageRow) -> some View {
+        let image = row.image
+        VStack(alignment: .leading, spacing: CastleSpace.xs) {
                 detail("Image ID", image.id)
                 detail("Tags", image.tags.isEmpty ? "None" : image.tags.joined(separator: ", "))
                 if !image.architecture.isEmpty { detail("Architecture", image.architecture) }
@@ -236,10 +315,8 @@ public struct ImagesView: View {
                         }
                     }
                 }
-            }
-            .padding(.bottom, CastleSpace.xl)
         }
-        .accessibilityElement(children: .contain).accessibilityIdentifier("images-details")
+        .accessibilityElement(children: .contain).accessibilityIdentifier("images-info")
     }
 
     private func detail(_ term: String, _ value: String) -> some View {

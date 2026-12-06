@@ -124,7 +124,7 @@ extension FakeWorld {
     func imageInspect(_ img: FakeImage) -> [String: Any] {
         [
             "Id": img.id, "RepoTags": img.tags, "RepoDigests": img.digests, "Parent": "", "Comment": "",
-            "Created": FakeUtil.iso(img.created), "Architecture": "arm64", "Os": "linux", "Size": img.size, "VirtualSize": img.size,
+            "Created": FakeUtil.iso(img.created), "Architecture": img.arch ?? "arm64", "Os": "linux", "Size": img.size, "VirtualSize": img.size,
             "Config": ["Env": ["PATH=/usr/local/bin:/usr/bin:/bin"], "Cmd": ["/bin/sh"], "Labels": NSNull(),
                        "ExposedPorts": FakeWorld.exposedPorts(img.tags.first ?? "")] as [String: Any],
             "RootFS": ["Type": "layers", "Layers": [img.id]] as [String: Any],

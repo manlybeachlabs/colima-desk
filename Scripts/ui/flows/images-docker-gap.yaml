@@ -1,0 +1,14 @@
+# T12 (EV-01): Start default from the Images page while Docker warms up for 4 s after Colima says running: the stopped state, then "Starting default…", and the same starting state
+# ("Starting Docker…") between Colima saying running and Docker answering, then the list. Never a blank page, never Loading, never an error.
+name: images-docker-gap
+scenario: all-stopped
+live_isolated: "it starts default, which the all-stopped flows after it need stopped"
+live_only: it needs fake-dockerd to refuse for a while after the start (FAKE_DOCKER_WARMUP)
+live_env: {FAKE_DOCKER_WARMUP: "4"}
+timeout: 45
+steps:
+  - press: sidebar-images
+  - expect: images-engine-off
+  - press: images-engine-off-start
+  - expect_steady: {ids: [images-engine-off, images-engine-starting, images-list], one_of: true, min: 0, seconds: 10, never: [images-blank, images-loading-pending, images-loading, images-error]}
+  - expect: images-list

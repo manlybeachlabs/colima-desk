@@ -10,6 +10,12 @@ steps:
   - expect: networks-detail-empty
   - expect: networks-list
   - expect: networks-row-shop_default
+  # parity N3: the Sort menu (Name, Driver, Created)
+  - expect_value: {id: networks-sort, value: Name}
+  - menu: {id: networks-sort, item: Driver}
+  - expect_value: {id: networks-sort, value: Driver}
+  - menu: {id: networks-sort, item: Name}
+  - expect_value: {id: networks-sort, value: Name}
   - press: networks-row-bridge
   - expect: networks-detail
   - expect: networks-builtin-note

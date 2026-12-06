@@ -3,17 +3,18 @@
 
 Every target in Package.swift may depend on (in Package.swift) and import (in its sources) only the targets and products its rule allows:
 
-  Feature*          -> DeskKit, CastleDesign, DeskTerminal, ComposableArchitecture
+  Feature*          -> DeskKit, CastleDesign, DeskTerminal, DeskFiles, ComposableArchitecture
   DeskKit           -> ComposableArchitecture
   DeskFakes         -> DeskKit, ComposableArchitecture
   DeskEngine        -> DeskKit
   DeskBackend       -> DeskKit, DeskEngine, ComposableArchitecture
   DeskCLI           -> DeskKit, DeskBackend, ArgumentParser
   DeskTerminal      -> DeskKit, CastleDesign, SwiftTerm
+  DeskFiles         -> DeskKit, CastleDesign, ComposableArchitecture
   CastleDesign      -> nothing
   DeskCLIMain       -> DeskCLI (and what DeskCLI may use)
   ColimaDesk        -> every app-side target (never a Fake* target)
-  CastleUIRender    -> Feature*, CastleDesign, DeskTerminal, DeskFakes, DeskKit, ComposableArchitecture
+  CastleUIRender    -> Feature*, CastleDesign, DeskTerminal, DeskFiles, DeskFakes, DeskKit, ComposableArchitecture
   FakeDockerEngine, FakeColimaMain, FakeDockerdMain, FakeKubectlMain -> nothing app-side (FakeDockerdMain may use FakeDockerEngine)
   <Name>Tests       -> <Name> and what <Name> may use, plus DeskKit, DeskFakes and ComposableArchitecture
 
@@ -37,7 +38,7 @@ SYSTEM = {"Foundation", "CryptoKit", "Security", "ServiceManagement", "Network",
 # Modules that come with an allowed product (TCA re-exports its own packages).
 TCA_FAMILY = {TCA, "Dependencies", "DependenciesMacros", "CasePaths", "IdentifiedCollections", "Sharing", "CustomDump", "ConcurrencyExtras",
               "Clocks", "IssueReporting", "SwiftNavigation", "SwiftUINavigation", "Perception", "OrderedCollections", "ComposableArchitectureMacros"}
-APP_SIDE = {"CastleDesign", "DeskKit", "DeskFakes", "DeskEngine", "DeskBackend", "DeskCLI", "DeskTerminal"}
+APP_SIDE = {"CastleDesign", "DeskKit", "DeskFakes", "DeskEngine", "DeskBackend", "DeskCLI", "DeskTerminal", "DeskFiles"}
 FAKES = {"FakeDockerEngine", "FakeColimaMain", "FakeDockerdMain", "FakeKubectlMain"}
 
 
@@ -50,16 +51,17 @@ def rules(features):
         "DeskBackend": {"DeskKit", "DeskEngine", TCA},
         "DeskCLI": {"DeskKit", "DeskBackend", "ArgumentParser"},
         "DeskTerminal": {"DeskKit", "CastleDesign", "SwiftTerm"},
+        "DeskFiles": {"DeskKit", "CastleDesign", TCA},
         "DeskCLIMain": {"DeskCLI", "DeskKit", "DeskBackend", "ArgumentParser"},
         "ColimaDesk": APP_SIDE | set(features) | {TCA},
-        "CastleUIRender": set(features) | {"CastleDesign", "DeskTerminal", "DeskFakes", "DeskKit", TCA},
+        "CastleUIRender": set(features) | {"CastleDesign", "DeskTerminal", "DeskFiles", "DeskFakes", "DeskKit", TCA},
         "FakeDockerEngine": set(),
         "FakeColimaMain": {"FakeDockerEngine"},
         "FakeDockerdMain": {"FakeDockerEngine"},
         "FakeKubectlMain": set(),
     }
     for f in features:
-        r[f] = {"DeskKit", "CastleDesign", "DeskTerminal", TCA}
+        r[f] = {"DeskKit", "CastleDesign", "DeskTerminal", "DeskFiles", TCA}
     return r
 
 

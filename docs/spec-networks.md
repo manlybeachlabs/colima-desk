@@ -147,6 +147,15 @@ Feature: Engine off (T12, every Docker page)
     Then Loading ("Loading networks…") shows only for a load from nothing that takes longer than 300 ms
     And appearing again, Docker events, the engine coming back and a refresh of a shown list keep what is shown while they read again
     And Docker refusing (unreachable, machine not running) while the machine stops keeps what is shown: the engine-off state speaks once the shell sees the stop; only a refusal that lasts 10 s while the engine still reads as running is an error screen
+
+  Scenario: networks-S27 The gap between Colima and Docker stays calm
+    Given the person started the machine and Colima says running
+    When Docker does not answer yet
+    Then the page keeps "Starting Docker…" and asks again each second, never a blank or an error
+    And after 60 s of refusals it says so in plain words
+
+  Scenario: networks-S28 Sort menu
+    Then the search row has a Sort menu: Name, Driver, Created; choosing the same field again turns the direction round
 ```
 
 ## Accessibility ids

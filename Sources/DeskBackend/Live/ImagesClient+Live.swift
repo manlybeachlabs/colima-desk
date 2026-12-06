@@ -51,6 +51,25 @@ extension ImagesClient {
                 return try await deskErrors { try await FakeHubFetcher.catalog().search(trimmed, limit: limit) }
                     .map { HubImage(name: $0.name, description: $0.description, stars: $0.starCount, official: $0.isOfficial) }
             },
+            load: { machine, file in
+                relay { continuation in
+                    let port = try await backend.dockerPort(machine)
+                    for try await progress in port.loadImage(from: file) { continuation.yield(progress) }
+                    await backend.refreshImages(machine)
+                }
+            },
+            startScratch: { machine, reference in
+                let port = try await backend.dockerPort(machine)
+                return try await deskErrors { try await port.startScratch(image: reference) }
+            },
+            createScratch: { machine, reference in
+                let port = try await backend.dockerPort(machine)
+                return try await deskErrors { try await port.createScratch(image: reference) }
+            },
+            removeScratch: { machine, id in
+                guard let port = try? await backend.dockerPort(machine) else { return }
+                await port.removeScratch(id)
+            },
             tags: { repository in
                 guard let reference = ImageReference(repository.trimmingCharacters(in: .whitespaces)) else {
                     throw DeskError(.invalidInput, "\(repository) is not a valid image name")

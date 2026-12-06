@@ -20,7 +20,8 @@ public enum ImagesSurfaces {
     static func make(_ index: Int, _ seed: Seed) -> ContainerImage {
         let id: String = "sha256:" + String(format: "%064x", 0xA11CE + index * 7919)
         let created: Date = now.addingTimeInterval(-seed.days * 86_400)
-        return ContainerImage(id: id, tags: [seed.tag], sizeBytes: seed.mb << 20, created: created, containers: seed.containers)
+        return ContainerImage(id: id, tags: [seed.tag], sizeBytes: seed.mb << 20, created: created, containers: seed.containers,
+                              architecture: seed.tag == "mysql:8.4" ? "amd64" : "arm64")
     }
 
     static let dangling = ContainerImage(id: "sha256:" + String(format: "%064x", 0xDEAD), tags: [], sizeBytes: 88 << 20,
@@ -63,11 +64,17 @@ public enum ImagesSurfaces {
         return state
     }
 
-    @MainActor static func page(_ state: ImagesFeature.State, engine: EngineState? = nil, isStatic: Bool = false) -> AnyView {
+    @MainActor static func page(_ state: ImagesFeature.State, engine: EngineState? = nil, isStatic: Bool = true) -> AnyView {
         var state = state
+        state.nativeArch = "arm64"   // the picture does not depend on the Mac that renders it
         state.$engine.withLock { $0 = engine ?? .running(machine: state.machine ?? "default") }
         let store = Store(initialState: state) { ImagesFeature() }
         return AnyView(PaletteRoot { ImagesView(store: store).task {} }.environment(\.isStaticRender, isStatic))
+    }
+
+    @MainActor static func importSheet(_ phase: ImportFeature.State.Phase) -> AnyView {
+        let store = Store(initialState: ImportFeature.State(machine: "default", file: URL(fileURLWithPath: "/Users/me/Downloads/redis-7.tar"), phase: phase)) { ImportFeature() }
+        return AnyView(PaletteRoot { ImportSheetView(store: store) })
     }
 
     @MainActor static func sheet(_ state: PullFeature.State) -> AnyView {
@@ -101,7 +108,15 @@ public enum ImagesSurfaces {
         surface("delete-blocked") { page(state(busy) { $0.dialog = .blocked($0.rows.first { $0.repository == "nginx" }!) }) },
         surface("prune-confirm") { page(state(busy) { $0.dialog = .prune }) },
         surface("prune-result") { page(state(busy.filter { !$0.isDangling }) { $0.pruneNote = .init(reclaimedBytes: 88 << 20, removed: 1) }) },
+        surface("waiting-docker") {
+            page({ var s = ImagesFeature.State(); s.$machine.withLock { $0 = "default" }; s.dockerWait = DockerWait(machine: "default", since: now); return s }(), isStatic: true)
+        },
         surface("toast") { page(state(busy) { $0.toast = "Deleted redis:7" }) },
+        surface("import-sending", width: 520, height: 300) { importSheet(.sending(UploadProgress(sentBytes: 46 << 20, totalBytes: 117 << 20))) },
+        surface("import-done", width: 520, height: 300) { importSheet(.done(["redis:7"])) },
+        surface("import-failed", width: 520, height: 320) {
+            importSheet(.failed("Docker could not load this file: unexpected EOF. Choose an archive made by docker save."))
+        },
         surface("pull-form", width: 640, height: 520) { sheet(PullFeature.State(machine: "default")) },
         surface("pull-results", width: 640, height: 620) {
             sheet({

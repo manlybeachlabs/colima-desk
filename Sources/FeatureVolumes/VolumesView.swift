@@ -1,5 +1,6 @@
 import CastleDesign
 import ComposableArchitecture
+import DeskFiles
 import DeskKit
 import SwiftUI
 
@@ -22,6 +23,12 @@ public struct VolumesView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     PageTitleRow("Volumes")
                     EngineOffPage(engine: store.engine, noun: "volumes", idPrefix: "volumes") { store.send(.engineOff($0)) }
+                }
+            } else if let wait = store.dockerWait, !store.hasAnswer {
+                // T12: Colima runs and Docker does not answer yet: the starting state stays (never blank, never Loading).
+                VStack(alignment: .leading, spacing: 0) {
+                    PageTitleRow("Volumes")
+                    DockerWaitPage(wait: wait, noun: "volumes", idPrefix: "volumes")
                 }
             } else if listing {
                 listAndDetail
@@ -85,7 +92,24 @@ public struct VolumesView: View {
             CastleField("Search", label: "Search volumes", text: $store.query.sending(\.queryChanged))
                 .focused($searchFocused)
                 .accessibilityIdentifier("volumes-search")
+            sortMenu
         }
+    }
+
+    /// The Sort menu (OrbStack's list header has one; the same menu as the Images page).
+    private var sortMenu: some View {
+        Menu {
+            ForEach(VolumeSort.allCases, id: \.self) { field in
+                Button { store.send(.sortTapped(field)) } label: {
+                    if field == store.sort { Label("\(field.title) \(store.ascending ? "↑" : "↓")", systemImage: "checkmark") } else { Text(field.title) }
+                }
+                .accessibilityIdentifier("volumes-sort-\(field.rawValue)")
+            }
+        } label: { IconLabel(store.sort.title, symbol: "arrow.up.arrow.down") }
+            .menuStyle(.button).buttonStyle(.castle(.secondary, size: .small)).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Sort by \(store.sort.title)")
+            .accessibilityValue(store.sort.title)
+            .accessibilityIdentifier("volumes-sort")
     }
 
     // MARK: Body by state
@@ -93,7 +117,8 @@ public struct VolumesView: View {
     @ViewBuilder private var content: some View {
         switch store.status {
         case .idle:
-            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityHidden(true)
+            // Nothing to say yet; the mark lets a flow guard against this blank (`expect_never volumes-blank`, T12).
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityElement().accessibilityIdentifier("volumes-blank")
         case .loading:
             DelayedLoading(noun: "volumes", id: "volumes-loading")
         case let .failed(error):
@@ -161,15 +186,37 @@ public struct VolumesView: View {
     // MARK: Detail panel
 
     private func detail(_ volume: Volume) -> some View {
+        VStack(alignment: .leading, spacing: CastleSpace.m) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(volume.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
+                Spacer(minLength: CastleSpace.s)
+                Button { store.send(.closeDetailTapped) } label: { Image(systemName: "xmark").font(.castle(.body)) }
+                    .buttonStyle(.castle(.plain, size: .icon)).keyboardShortcut(.cancelAction)
+                    .accessibilityLabel("Close details").accessibilityIdentifier("volumes-detail-close")
+            }
+            // OrbStack's volume detail: Info and Files.
+            CastleTabBar(VolumesFeature.DetailTab.allCases.map { .init($0.title, symbol: $0.symbol, id: "volumes-tab-\($0.id)") }, selection: store.detailTab.rawValue) {
+                store.send(.detailTabSelected(VolumesFeature.DetailTab(rawValue: $0) ?? .info))
+            }
+            .accessibilityIdentifier("volumes-tabs")
+            if store.detailTab == .files {
+                if let child = store.scope(state: \.files, action: \.files) {
+                    FilesView(store: child, idPrefix: "volumes-files").padding(.bottom, CastleSpace.l)
+                } else {
+                    Text(ProgressWord.loading("files")).font(.castle(.body)).foregroundStyle(p.text2).accessibilityIdentifier("volumes-files-opening")
+                    Spacer()
+                }
+            } else {
+                info(volume)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("volumes-detail")
+    }
+
+    private func info(_ volume: Volume) -> some View {
         CastleScroll {
             VStack(alignment: .leading, spacing: CastleSpace.m) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(volume.name).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
-                    Spacer(minLength: CastleSpace.s)
-                    Button { store.send(.closeDetailTapped) } label: { Image(systemName: "xmark").font(.castle(.body)) }
-                        .buttonStyle(.castle(.plain, size: .icon)).keyboardShortcut(.cancelAction)
-                        .accessibilityLabel("Close details").accessibilityIdentifier("volumes-detail-close")
-                }
                 FormGroup {
                     FormRow("Driver", labelWidth: 90) { value(volume.driver) }
                     FormRow("Size", labelWidth: 90) { value(volume.sizeBytes.map { PlainSize.disk($0) } ?? "Unknown") }
@@ -211,7 +258,7 @@ public struct VolumesView: View {
             .padding(.bottom, CastleSpace.xl)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("volumes-detail")
+        .accessibilityIdentifier("volumes-info")
     }
 
     private func value(_ text: String) -> some View {
@@ -251,6 +298,8 @@ public struct VolumesView: View {
 public struct NewVolumeSheet: View {
     @Bindable var store: StoreOf<NewVolumeFeature>
 
+    @Environment(\.palette) private var p
+
     public init(store: StoreOf<NewVolumeFeature>) { self.store = store }
 
     public var body: some View {
@@ -263,11 +312,21 @@ public struct NewVolumeSheet: View {
                     }
                     .accessibilityElement(children: .contain).accessibilityIdentifier("volumes-new-name")
                 }
+                if let line = store.importLine {
+                    VStack(alignment: .leading, spacing: CastleSpace.xs) {
+                        Meter(store.importProgress?.fraction ?? 0).accessibilityIdentifier("volumes-new-import-meter")
+                        Text(line).font(.castle(.caption)).foregroundStyle(p.text2).monospacedDigit().accessibilityIdentifier("volumes-new-import-progress")
+                    }
+                }
                 if let problem = store.problem {
                     ValidationMessage(problem).accessibilityIdentifier("volumes-new-problem")
                 }
             }
         }, footer: {
+            // OrbStack's foot: Import from File… beside Cancel and Create (a .tar archive's files go into the new volume).
+            Button("Import from File…") { store.send(.importTapped) }.buttonStyle(.castle(.secondary))
+                .disabled(!store.canCreate).help("Make the volume with the files of a .tar archive")
+                .accessibilityIdentifier("volumes-new-import")
             Spacer()
             Button("Cancel") { store.send(.cancelTapped) }.buttonStyle(.castle(.secondary)).keyboardShortcut(.cancelAction).accessibilityIdentifier("volumes-new-cancel")
             Button("Create") { store.send(.createTapped) }.buttonStyle(.castle(.primary)).keyboardShortcut(.defaultAction)

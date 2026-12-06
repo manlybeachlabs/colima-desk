@@ -54,7 +54,33 @@ extension VolumesClient {
             list: { try await world.listVolumes($0) },
             create: { try await world.createVolume($0, $1) },
             remove: { try await world.removeVolume($0, $1, force: $2) },
-            prune: { try await world.pruneVolumes($0) }
+            prune: { try await world.pruneVolumes($0) },
+            openHelper: { machine, volume in
+                _ = try await world.listVolumes(machine)
+                return "helper-" + Fake.id(volume)
+            },
+            closeHelper: { _, _ in },
+            importArchive: { machine, name, file in world.stream { try await world.importVolume(machine, name, file, $0) } }
         )
+    }
+}
+
+extension World {
+    /// Import from File…: a new volume with the archive's size; a file that is not a .tar is refused (and leaves no volume).
+    func importVolume(_ machine: String, _ name: String, _ file: URL, _ continuation: AsyncThrowingStream<UploadProgress, any Error>.Continuation) async throws {
+        _ = try running(machine)
+        let total = Int64((try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value ?? (4 << 20))
+        guard file.pathExtension.lowercased() == "tar" else {
+            throw DeskError(.invalidInput, "Docker could not unpack this file: unexpected EOF", recovery: "Choose a .tar archive")
+        }
+        let volume = try createVolume(machine, name)
+        for step in 0...4 {
+            await pause()
+            continuation.yield(UploadProgress(sentBytes: total * Int64(step) / 4, totalBytes: total))
+        }
+        if let m = machines.firstIndex(where: { $0.machine.name == machine }), let i = machines[m].volumes.firstIndex(where: { $0.name == volume.name }) {
+            machines[m].volumes[i].sizeBytes = total
+        }
+        continuation.yield(UploadProgress(sentBytes: total, totalBytes: total, made: [volume.name]))
     }
 }

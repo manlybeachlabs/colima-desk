@@ -222,6 +222,16 @@ public final class FakeDockerHandler: @unchecked Sendable {
     func archive(_ c: FakeContainer, method: String, req: FakeHTTPRequest, conn: FakeConnection) {
         let p = req.query["path"] ?? "/"
         var norm = FakeTree.normalize(p)
+        // PUT into a volume's mount (Import from File… through a helper container): the volume grows by the archive's size.
+        if method == "PUT", let mount = c.mounts.first(where: { $0.type == "volume" && FakeTree.normalize($0.destination) == norm }), let volume = mount.name {
+            guard FakeTar.isArchive(req.body) else {
+                conn.respondError(400, "Error processing tar file(exit status 1): unexpected EOF")
+                return
+            }
+            world.putArchive(volume, req.body)
+            conn.respond(200, contentType: "text/plain", body: Data())
+            return
+        }
         // As the engine: a symbolic link is archived as the link itself, unless the path ends in `/.` (or `/`), which follows it.
         let followsLink = p.hasSuffix("/.") || (p.hasSuffix("/") && p.count > 1)
         let linkTarget = FakeTree.links[norm] ?? ""
@@ -230,7 +240,7 @@ public final class FakeDockerHandler: @unchecked Sendable {
             conn.respondError(404, "Could not find the file \(p) in container \(c.id)")
             return
         }
-        let isDir = FakeTree.directories.contains(norm)
+        let isDir = FakeTree.directories(for: c).contains(norm)
         let isLink = !followsLink && !linkTarget.isEmpty
         let size = isDir ? 4096 : isLink ? linkTarget.count : entries[0].content.count
         let stat: [String: Any] = ["name": norm == "/" ? "/" : String(norm.split(separator: "/").last!), "size": size, "mode": isLink ? 134218239 : isDir ? 2147484141 : 420, "mtime": FakeUtil.iso(c.created).replacingOccurrences(of: ".000000000Z", with: "Z"), "linkTarget": isLink ? linkTarget : ""]
@@ -307,6 +317,17 @@ public final class FakeDockerHandler: @unchecked Sendable {
         if seg.count == 2, seg[1] == "create", method == "POST" {
             pull(req, conn)
             return false
+        }
+        if seg.count == 2, seg[1] == "load", method == "POST" {
+            // As the engine: the answer is a JSON stream with a 200 status; a body that is not an image archive says so inside it.
+            guard let tags = FakeTar.manifestTags(req.body) else {
+                conn.respond(200, contentType: "application/json", body: Data(#"{"errorDetail":{"message":"unexpected EOF"},"error":"unexpected EOF"}"#.utf8 + [10]))
+                return true
+            }
+            let names = world.loadImages(tags: tags, size: Int64(req.body.count))
+            let lines = names.map { name in FakeJSON.data(["stream": (name.hasPrefix("sha256:") ? "Loaded image ID: " : "Loaded image: ") + name + "\n"]) + Data([10]) }
+            conn.respond(200, contentType: "application/json", body: lines.reduce(Data(), +))
+            return true
         }
         if seg.count == 2, seg[1] == "prune", method == "POST" {
             let dangling = filters(req)["dangling"].map { $0.contains("true") || $0.contains("1") } ?? true
@@ -498,6 +519,9 @@ public final class FakeDockerServer: @unchecked Sendable {
     }
 
     private let runTicker: Bool
+
+    /// FAKE_DOCKER_WARMUP: for this many seconds after start every connection is closed unanswered (Docker not answering yet).
+    public func warm(for seconds: TimeInterval) { server.warmUntil = Date().addingTimeInterval(seconds) }
 
     public func start() throws {
         try server.start()

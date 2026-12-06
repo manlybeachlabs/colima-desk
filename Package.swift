@@ -16,7 +16,7 @@ let featureNames = [
 let features: [Target.Dependency] = featureNames.map { .target(name: $0) }
 
 let featureTargets: [Target] = featureNames.map {
-    .target(name: $0, dependencies: ["DeskKit", "CastleDesign", "DeskTerminal", tca])
+    .target(name: $0, dependencies: ["DeskKit", "CastleDesign", "DeskTerminal", "DeskFiles", tca])
 }
 let featureTests: [Target] = featureNames.map {
     .testTarget(name: "\($0)Tests", dependencies: [.target(name: $0), "DeskKit", "DeskFakes", tca])
@@ -53,14 +53,16 @@ let package = Package(
         .target(name: "DeskCLI", dependencies: ["DeskKit", "DeskBackend", argumentParser]),
         // Terminal view over a DeskKit TerminalSession (SwiftTerm). No TCA.
         .target(name: "DeskTerminal", dependencies: ["DeskKit", "CastleDesign", swiftTerm]),
+        // The Files tab (a container's, a volume's through a helper container, an image's): a TCA feature over ArchiveClient, shared by the pages.
+        .target(name: "DeskFiles", dependencies: ["DeskKit", "CastleDesign", tca]),
         // A fake Docker Engine on a unix socket (development only; nothing app-side).
         .target(name: "FakeDockerEngine"),
     ]
     + featureTargets
     + [
-        .executableTarget(name: "ColimaDesk", dependencies: ["DeskKit", "DeskFakes", "DeskBackend", "DeskTerminal", "CastleDesign", tca] + features),
+        .executableTarget(name: "ColimaDesk", dependencies: ["DeskKit", "DeskFakes", "DeskBackend", "DeskTerminal", "DeskFiles", "CastleDesign", tca] + features),
         .executableTarget(name: "DeskCLIMain", dependencies: ["DeskCLI"]),
-        .executableTarget(name: "CastleUIRender", dependencies: ["DeskKit", "DeskFakes", "DeskTerminal", "CastleDesign", tca] + features),
+        .executableTarget(name: "CastleUIRender", dependencies: ["DeskKit", "DeskFakes", "DeskTerminal", "DeskFiles", "CastleDesign", tca] + features),
         .executableTarget(name: "FakeColimaMain"),
         .executableTarget(name: "FakeDockerdMain", dependencies: ["FakeDockerEngine"]),
         .executableTarget(name: "FakeKubectlMain"),
@@ -74,6 +76,7 @@ let package = Package(
         .testTarget(name: "DeskBackendTests", dependencies: ["DeskBackend", "DeskKit"]),
         .testTarget(name: "DeskCLITests", dependencies: ["DeskCLI", "DeskKit"]),
         .testTarget(name: "DeskTerminalTests", dependencies: ["DeskTerminal", "DeskKit"]),
+        .testTarget(name: "DeskFilesTests", dependencies: ["DeskFiles", "DeskKit", "DeskFakes", tca]),
         .testTarget(
             name: "FakeDockerEngineTests",
             dependencies: ["FakeDockerEngine"],

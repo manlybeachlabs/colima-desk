@@ -1,0 +1,14 @@
+# T12 (EV-01): Start default from the Volumes page while Docker warms up for 4 s after Colima says running: the stopped state, then "Starting default…", and the same starting state
+# ("Starting Docker…") between Colima saying running and Docker answering, then the list. Never a blank page, never Loading, never an error.
+name: volumes-docker-gap
+scenario: all-stopped
+live_isolated: "it starts default, which the all-stopped flows after it need stopped"
+live_only: it needs fake-dockerd to refuse for a while after the start (FAKE_DOCKER_WARMUP)
+live_env: {FAKE_DOCKER_WARMUP: "4"}
+timeout: 45
+steps:
+  - press: sidebar-volumes
+  - expect: volumes-engine-off
+  - press: volumes-engine-off-start
+  - expect_steady: {ids: [volumes-engine-off, volumes-engine-starting, volumes-list], one_of: true, min: 0, seconds: 10, never: [volumes-blank, volumes-loading-pending, volumes-loading, volumes-error]}
+  - expect: volumes-list

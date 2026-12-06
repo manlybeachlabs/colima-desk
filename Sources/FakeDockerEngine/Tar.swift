@@ -54,9 +54,46 @@ enum FakeTar {
     }
 }
 
-/// The fake file tree every container shows.
+/// The fake file tree every container shows, plus the files of the volumes it mounts.
 enum FakeTree {
+    /// The files put into each volume (Import from File…), by volume name and path inside it; a volume without any shows a README.
+    private static let volumeLock = NSLock()
+    nonisolated(unsafe) private static var volumeContent: [String: [String: [UInt8]]] = [:]
+
+    static func setVolumeFiles(_ name: String, _ files: [String: [UInt8]]) {
+        volumeLock.lock(); defer { volumeLock.unlock() }
+        volumeContent[name, default: [:]].merge(files) { $1 }
+    }
+
+    static func volumeFiles(_ name: String) -> [String: [UInt8]] {
+        volumeLock.lock(); defer { volumeLock.unlock() }
+        return volumeContent[name] ?? ["README.txt": Array("The data of the volume \(name).\n".utf8)]
+    }
+
+    /// The directories of the tree for this container: the image's, the volume mounts and the folders inside the volumes.
+    static func directories(for c: FakeContainer) -> [String] {
+        var all = Set(directories)
+        for m in c.mounts where m.type == "volume" {
+            let root = normalize(m.destination)
+            all.insert(root)
+            for path in volumeFiles(m.name ?? "").keys {
+                var parts = path.split(separator: "/").dropLast()
+                while !parts.isEmpty { all.insert(root + "/" + parts.joined(separator: "/")); parts = parts.dropLast() }
+            }
+        }
+        return all.sorted()
+    }
+
     static func files(for c: FakeContainer) -> [String: [UInt8]] {
+        var all = imageFiles(for: c)
+        for m in c.mounts where m.type == "volume" {
+            let root = normalize(m.destination)
+            for (path, content) in volumeFiles(m.name ?? "") where !path.hasSuffix("/") { all[root + "/" + path] = content }
+        }
+        return all
+    }
+
+    static func imageFiles(for c: FakeContainer) -> [String: [UInt8]] {
         [
             "/etc/hostname": Array((String(c.id.prefix(12)) + "\n").utf8),
             "/etc/hosts": Array("127.0.0.1\tlocalhost\n\(c.ip)\t\(c.id.prefix(12))\n".utf8),
@@ -93,7 +130,7 @@ enum FakeTree {
     static func children(of dir: String, container c: FakeContainer) -> [(name: String, isDir: Bool)] {
         let prefix = dir == "/" ? "/" : dir + "/"
         var out: [String: Bool] = [:]
-        for d in directories where d != dir && d.hasPrefix(prefix) {
+        for d in directories(for: c) where d != dir && d.hasPrefix(prefix) {
             let rest = d.dropFirst(prefix.count)
             if !rest.contains("/") { out[String(rest)] = true }
         }
@@ -120,10 +157,11 @@ enum FakeTree {
         if let f = all[p] {
             return [FakeTar.Entry(path: base, isDirectory: false, content: f, mode: 0o644, mtime: mtime)]
         }
-        guard directories.contains(p) else { return nil }
+        let dirs = directories(for: c)
+        guard dirs.contains(p) else { return nil }
         let prefix = p == "/" ? "/" : p + "/"
         out.append(FakeTar.Entry(path: base.isEmpty ? "./" : base, isDirectory: true, content: [], mode: 0o755, mtime: mtime))
-        for d in directories.sorted() where d != p && d.hasPrefix(prefix) {
+        for d in dirs where d != p && d.hasPrefix(prefix) {
             out.append(FakeTar.Entry(path: (base.isEmpty ? "" : base + "/") + d.dropFirst(prefix.count), isDirectory: true, content: [], mode: 0o755, mtime: mtime))
         }
         for (f, content) in all.sorted(by: { $0.key < $1.key }) where f.hasPrefix(prefix) {
@@ -133,5 +171,42 @@ enum FakeTree {
             out.append(FakeTar.Entry(path: (base.isEmpty ? "" : base + "/") + l.dropFirst(prefix.count), isDirectory: false, content: [], mode: 0o777, mtime: mtime, linkName: target))
         }
         return out
+    }
+}
+
+extension FakeTar {
+    /// Whether the bytes start like a tar archive (a ustar header).
+    static func isArchive(_ bytes: [UInt8]) -> Bool {
+        bytes.count >= 512 && bytes[257..<262].elementsEqual("ustar".utf8)
+    }
+
+    /// The files of a tar archive by name (enough for `docker save` archives: plain files, no long names).
+    static func read(_ bytes: [UInt8]) -> [String: [UInt8]] {
+        var files: [String: [UInt8]] = [:]
+        var offset = 0
+        while offset + 512 <= bytes.count {
+            let header = bytes[offset..<offset + 512]
+            if header.allSatisfy({ $0 == 0 }) { break }
+            let name = String(decoding: header.prefix(100).prefix { $0 != 0 }, as: UTF8.self)
+            let sizeText = String(decoding: bytes[offset + 124..<offset + 136].prefix { $0 != 0 && $0 != 32 }, as: UTF8.self)
+            let size = Int(sizeText, radix: 8) ?? 0
+            let start = offset + 512
+            guard start + size <= bytes.count else { break }
+            files[name.hasPrefix("./") ? String(name.dropFirst(2)) : name] = Array(bytes[start..<start + size])
+            offset = start + (size + 511) / 512 * 512
+        }
+        return files
+    }
+
+    /// The `RepoTags` of a `docker save` archive's manifest.json (an untagged image gives its config's id); nil when it is not one.
+    static func manifestTags(_ bytes: [UInt8]) -> [String]? {
+        guard isArchive(bytes), let manifest = read(bytes)["manifest.json"],
+              let items = try? JSONSerialization.jsonObject(with: Data(manifest)) as? [[String: Any]], !items.isEmpty else { return nil }
+        return items.flatMap { item -> [String] in
+            let tags = item["RepoTags"] as? [String] ?? []
+            if !tags.isEmpty { return tags }
+            let config = (item["Config"] as? String ?? "").replacingOccurrences(of: ".json", with: "").split(separator: "/").last.map(String.init) ?? ""
+            return ["sha256:" + config]
+        }
     }
 }
