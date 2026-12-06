@@ -25,6 +25,9 @@ public struct OperationReporter: Sendable {
         send(.colima(read))
     }
 
+    /// The steps the operation is expected to go through (a machine create or start); Colima's step lines move them.
+    public func plan(_ steps: [OperationStep]) { send(.plan(steps)) }
+
     /// A ProgressLine that reads Colima's lines (machine operations).
     public var colimaLine: ProgressLine { { colima($0) } }
 }
@@ -37,6 +40,7 @@ public actor DeskOperationQueue {
         case line(String)
         case fraction(Double)
         case colima(ColimaOutputParser.Progress)
+        case plan([OperationStep])
     }
 
     /// Finished operations kept in the list.
@@ -48,8 +52,6 @@ public actor DeskOperationQueue {
     private var listeners: [UUID: AsyncStream<[DeskOperation]>.Continuation] = [:]
     /// Operations whose last progress line is a download bar (the next bar line replaces it).
     private var barLast: Set<UUID> = []
-    /// The Colima step each running operation is on.
-    private var currentStep: [UUID: ColimaOutputParser.Step] = [:]
 
     public init(keepFinished: Int = 20) {
         self.keepFinished = keepFinished
@@ -155,22 +157,22 @@ public actor DeskOperationQueue {
                 if isBar, barLast.contains(id), !$0.progress.isEmpty { $0.progress[$0.progress.count - 1] = read.text } else { $0.progress.append(read.text) }
                 if let fraction = read.fraction { $0.fraction = min(max(fraction, 0), 1) }
                 if isBar { barLast.insert(id) } else { barLast.remove(id) }
-                if let step = read.step { currentStep[id] = step }
+                if let step = read.step.flatMap({ MachineStep(rawValue: $0.rawValue) }) { $0.steps.begin(step, at: Date()) }
+            case .plan(let steps):
+                $0.steps = steps
             }
         }
     }
 
-    /// The Colima step a running operation is on (nil before its first step line or once finished).
-    public func step(of id: UUID) -> ColimaOutputParser.Step? { currentStep[id] }
 
     private func finish(_ id: UUID, _ state: DeskOperation.State, error: DeskError?) {
         cancellers[id] = nil
         barLast.remove(id)
-        currentStep[id] = nil
         update(id) {
             $0.state = state
             $0.error = error
-            if state == .succeeded { $0.fraction = 1 }
+            if state == .succeeded { $0.fraction = 1; $0.steps.finishAll(at: Date()) }
+            if state == .failed { $0.steps.fail(at: Date()) }
         }
         trim()
         publish()

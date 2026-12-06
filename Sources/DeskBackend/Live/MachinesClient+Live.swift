@@ -24,7 +24,11 @@ extension MachinesClient {
             },
             start: { name in
                 let name = canonical(name)
-                try await backend.machineOperation(.start, name) { colima, report in try await colima.start(name, progress: report.colimaLine) }
+                let kubernetes = (try? await backend.machine(name))?.kubernetes ?? false
+                try await backend.machineOperation(.start, name) { colima, report in
+                    report.plan(.plan(.start, kubernetes: kubernetes))
+                    try await colima.start(name, progress: report.colimaLine)
+                }
             },
             stop: { name in
                 let name = canonical(name)
@@ -40,7 +44,11 @@ extension MachinesClient {
             },
             restart: { name in
                 let name = canonical(name)
-                try await backend.machineOperation(.restart, name) { colima, report in try await colima.restart(name, progress: report.colimaLine) }
+                let kubernetes = (try? await backend.machine(name))?.kubernetes ?? false
+                try await backend.machineOperation(.restart, name) { colima, report in
+                    report.plan(.plan(.restart, kubernetes: kubernetes))
+                    try await colima.restart(name, progress: report.colimaLine)
+                }
             },
             create: { config in
                 try validate(config, isNew: true)
@@ -50,12 +58,14 @@ extension MachinesClient {
                     throw DeskError(.machineExists, "A machine named \(config.name) already exists", recovery: "Choose another name")
                 }
                 try await backend.machineOperation(.create, config.name) { colima, report in
+                    report.plan(.plan(.create, kubernetes: config.kubernetes, activate: config.activate))
                     try await colima.start(config: config, progress: report.colimaLine)
                 }
             },
             edit: { config in
                 try validate(config)
                 try await backend.machineOperation(.edit, config.name) { colima, report in
+                    report.plan(.plan(.edit, kubernetes: config.kubernetes))
                     try await colima.start(config: config, progress: report.colimaLine)
                 }
             },
