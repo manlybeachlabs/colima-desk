@@ -1,5 +1,5 @@
 #!/bin/bash
-# Stops and deletes ONLY the private profile of <id>, checks nothing of it still runs, compares the owner's state, removes the private home.
+# Stops and deletes the private profile of <id> and every profile with a folder inside its private COLIMA_HOME (`default` made by the app included; never outside it), checks nothing of it still runs, compares the owner's state, removes the private home.
 #   Scripts/real/down.sh <id>      # idempotent; safe after a failure or a killed run; exit 0 clean, 1 when something is left or the owner's state changed
 # Owner's state (recorded by env.sh): ~/.docker/config.json currentContext and the mtime of ~/.kube/config.
 set -uo pipefail

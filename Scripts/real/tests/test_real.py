@@ -255,7 +255,9 @@ class Down(Base):
         self.assertEqual(down.returncode, 0, down.stderr)
         self.assertTrue(marker.exists())   # rm of the home never follows the link into the cache
 
-    def test_down_also_removes_a_profile_a_flow_made_inside_the_private_home_but_never_default(self):
+    def test_down_also_removes_every_profile_inside_the_private_home_default_included(self):
+        # The app creates `default` in the private home (one-click Create Default Machine, D-037): down.sh stops and deletes it too,
+        # with HOME, COLIMA_HOME and LIMA_HOME private on each call (never the owner's `default`).
         self.script("env.sh", self.id, "busy-20")
         for name in ("work-2", "default", "_lima"):
             (self.home / "colima" / name).mkdir(parents=True, exist_ok=True)
@@ -264,9 +266,11 @@ class Down(Base):
         self.assertEqual(down.returncode, 0, down.stderr)
         calls = [c for c in self.calls() if c["tool"] == "colima"]
         deleted = [c["argv"][c["argv"].index("--profile") + 1] for c in calls if c["argv"][0] == "delete"]
-        self.assertEqual(deleted, [PROFILE_PREFIX + self.id, "work-2"])
+        stopped = [c["argv"][c["argv"].index("--profile") + 1] for c in calls if c["argv"][0] == "stop"]
+        self.assertEqual(deleted, [PROFILE_PREFIX + self.id, "default", "work-2"])
+        self.assertEqual(stopped, deleted)
         for call in calls:
-            self.assertNotIn("default", call["argv"])
+            self.assertNotIn("_lima", call["argv"])
             self.assertEqual((call["vars"]["HOME"], call["vars"]["COLIMA_HOME"], call["vars"]["LIMA_HOME"]),
                              (f"{self.home}/home", f"{self.home}/colima", f"{self.home}/colima/_lima"))
 

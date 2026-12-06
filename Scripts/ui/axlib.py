@@ -176,14 +176,28 @@ def map_real(step, profile):
     return out
 
 
+# Buttons that make the machine `default` itself (one-click Create Default Machine, D-037): on the real tools the app rightly makes `default`
+# inside the private home, so a flow that presses one keeps `default` as it is (no mapping to the private profile).
+_CREATES_DEFAULT = {"machines-empty-create", "first-run-create-default", "resources-create-default", "menubar-create-default"}
+
+
+def creates_default(flow):
+    """Whether the flow makes the machine `default` itself (it presses a create-default button, or says `real_ids: keep-default`)."""
+    if str(flow.get("real_ids", "")).lower() == "keep-default":
+        return True
+    return any(isinstance(step, dict) and step.get("press") in _CREATES_DEFAULT for step in flow.get("steps", []))
+
+
 def expand(flow, environ=None):
     """The steps with `each` applied: [(label, step)]. On the real tools (real_run) a step with `real: skip` is left out (the real machine
-    cannot have it: the second machine `work`, an injected failure) and the machine `default` is the private profile."""
+    cannot have it: the second machine `work`, an injected failure) and the machine `default` is the private profile, unless the flow makes
+    `default` itself (creates_default: it is then the private home's own `default`, removed by Scripts/real/down.sh)."""
     environ = os.environ if environ is None else environ
     real, profile = real_run(environ), environ.get("DESK_REAL_PROFILE", "")
     # A machine the flow CREATES (a name set into the sheet, other than `default`) is `<profile>-<n>` on the real tools: inside the private home,
     # so Scripts/real/down.sh and seed.sh --reset remove it. Every element id, value and toast text naming it follows.
     created = {}
+    keep_default = real and creates_default(flow)
     if real:
         for step in flow["steps"]:
             arg = step.get("set")
@@ -196,7 +210,7 @@ def expand(flow, environ=None):
             marker = step.pop("real", None)
             if real and str(marker).lower() == "skip":
                 continue
-            if real:
+            if real and not keep_default:
                 step = map_real(step, profile)
             text = json.dumps(step)
             for name, real_machine in created.items():

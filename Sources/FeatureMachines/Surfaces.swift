@@ -64,6 +64,46 @@ public enum MachinesSamples {
         return Store(initialState: state) { MachinesFeature() }
     }
 
+    /// The page during a one-click create of `default` (the row selected, the detail the step view), fixed times: at the download (120 MB
+    /// measured), at the machine step, or just past Colima's `done` while the list still reads it starting.
+    @MainActor
+    public static func creatingStore(step: MachineStep?) -> StoreOf<MachinesFeature> {
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        let config = MachineConfig.recommended(hostMemoryBytes: 16 << 30, activate: true)
+        var steps: [OperationStep] = .plan(.create, activate: true)
+        steps.begin(step ?? .dockerCommands, at: t0.addingTimeInterval(step == .download ? 0 : 150))
+        if step == .download || step == .vm { steps[0].started = t0 }
+        if step == nil { steps.finishAll(at: t0.addingTimeInterval(170)) }
+        var op = DeskOperation(kind: .create, machine: "default", progress: ["Starting colima [profile=default]", "Runtime: docker", "Downloading disk image…"],
+                               state: .running, started: t0, steps: steps)
+        if step == .download {
+            op.downloadedBytes = 120_000_000
+            op.fraction = DownloadAmount.fraction(120_000_000)
+        } else {
+            op.downloadedBytes = 332_354_401
+            op.progress += ["Starting the instance `colima` with internal VM driver `vz`", "Waiting for SSH connection (1 of 5)"]
+            if step == nil { op.progress += ["Provisioning docker…", "Starting docker…", "Done"] }
+        }
+        var machines: [Machine] = []
+        if step != .download {
+            machines = [Machine(name: "default", status: step == nil ? .starting : .stopped, cpus: 2, memoryBytes: 4 << 30, diskBytes: step == nil ? 100 << 30 : 20 << 30)]
+        }
+        var state = MachinesFeature.State(load: .loaded, machines: machines, operations: ["default": op], selected: "default")
+        state.creating["default"] = config
+        state.createStartedAt["default"] = t0
+        state.now = t0.addingTimeInterval(step == .download ? 119 : step == .vm ? 158 : 171)
+        if step == nil {
+            state.creating = [:]
+            state.doneEdge["default"] = t0.addingTimeInterval(170)
+            var running = machines[0]
+            running.status = .running
+            state.dockerContextMachine = "default"
+            state.detail = detail(running)
+            state.toast = "default is ready. docker commands now use it."
+        }
+        return Store(initialState: state) { MachinesFeature() }
+    }
+
     /// A create of `work` at its machine step, 0:50 in (fixed times, so pictures do not move).
     public static func createOperation(_ machine: String = "work", step: MachineStep = .vm, failed: Bool = false) -> DeskOperation {
         let t0 = Date(timeIntervalSince1970: 1_000_000)
@@ -98,6 +138,9 @@ public enum MachinesSurfaces {
             surface("row-error") { MachinesSamples.store(selected: "cluster", detail: MachinesSamples.detail(MachinesSamples.cluster),
                                                          rowErrors: ["cluster": "Cannot stop cluster: the VM did not answer"], toast: "Stop of cluster failed: the VM did not answer") },
             surface("empty", scenario: .empty) { MachinesSamples.store(machines: [], selected: nil) },
+            surface("creating-download", scenario: .empty) { MachinesSamples.creatingStore(step: .download) },
+            surface("creating-vm", scenario: .empty) { MachinesSamples.creatingStore(step: .vm) },
+            surface("creating-done-edge", scenario: .empty) { MachinesSamples.creatingStore(step: nil) },
             surface("placeholder-row") { MachinesSamples.store(operations: ["work": MachinesSamples.createOperation()], detail: MachinesSamples.detail(d)) },
             surface("use-for-docker") {
                 var state = MachinesFeature.State(load: .loaded, machines: MachinesSamples.mixed, dockerContextMachine: "default", selected: "default", detail: MachinesSamples.detail(d))

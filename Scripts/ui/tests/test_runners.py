@@ -225,6 +225,23 @@ class RealEnv(unittest.TestCase):
         self.assertEqual(len(fake), 4)
         self.assertEqual(fake[2], {"press": "machines-row-work"})
 
+    def test_a_flow_that_creates_default_keeps_default_on_the_real_tools(self):
+        # machines-create-default presses Create Default Machine: the app makes `default` in the private home, so its ids stay `default`
+        # (mapping them to the private profile failed the flow on live-all.sh --real).
+        flow = {"name": "machines-create-default", "steps": [{"press": "machines-empty-create"}, {"expect": "machines-row-default"},
+                                                             {"expect_value": {"id": "machines-detail-name", "value": "default"}}]}
+        self.assertTrue(axlib.creates_default(flow))
+        self.assertEqual([s for _, s in axlib.expand(flow, self.good())], flow["steps"])
+        marked = {"name": "z", "real_ids": "keep-default", "steps": [{"expect": "machines-row-default"}]}
+        self.assertEqual([s for _, s in axlib.expand(marked, self.good())], [{"expect": "machines-row-default"}])
+        other = {"name": "w", "steps": [{"press": "machines-new"}, {"expect": "machines-row-default"}]}
+        self.assertFalse(axlib.creates_default(other))
+        self.assertEqual([s for _, s in axlib.expand(other, self.good())][1], {"expect": "machines-row-cdesk-m4r-zt1"})
+        # the flow file itself
+        real_flow = axlib.load_flow(axlib.REPO / "Scripts/ui/flows/machines-create-default.yaml")
+        self.assertTrue(axlib.creates_default(real_flow))
+        self.assertIn({"expect": "machines-row-default"}, [s for _, s in axlib.expand(real_flow, self.good())])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
