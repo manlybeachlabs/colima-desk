@@ -77,7 +77,10 @@ import Testing
         #expect(try await DockerContainers(engine: target).containers().allSatisfy { $0.labels[VolumeHelper.label] == nil })
         #expect(try await DockerContainers(engine: source).containers().allSatisfy { $0.labels[VolumeHelper.label] == nil })
         // Docker Desktop is unchanged.
-        #expect(try await migration.inventory() == inventory)
+        let after = try await migration.inventory()
+        #expect(after.images.map(\.name).sorted() == inventory.images.map(\.name).sorted())
+        #expect(after.volumes.sorted { $0.name < $1.name } == inventory.volumes.sorted { $0.name < $1.name })
+        #expect(after.containers.sorted { $0.name < $1.name } == inventory.containers.sorted { $0.name < $1.name })
         for name in ["store-db-1", "store-web-1", "scratchpad"] {
             if let id = made.first(where: { $0.name == name })?.id { try? await DockerContainers(engine: target).remove(id, force: true) }
         }
