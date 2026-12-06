@@ -55,6 +55,11 @@ public struct MachineRowFacts: Equatable, Sendable {
         }
     }
 
+    /// The row's accessibility value: its status word, "docker commands use this machine" on docker's machine, "Kubernetes" when on.
+    public static func accessibilityValue(_ facts: MachineRowFacts) -> String {
+        ([facts.word] + (facts.dockerContext ? ["docker commands use this machine"] : []) + (facts.kubernetes ? ["Kubernetes"] : [])).joined(separator: ", ")
+    }
+
     /// The word of a running operation: "Creating…", "Starting…", "Stopping…", "Restarting…", "Applying changes…", "Deleting…".
     public static func busyWord(_ kind: DeskOperation.Kind) -> String {
         switch kind {

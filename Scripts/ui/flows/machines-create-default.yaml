@@ -13,4 +13,5 @@ steps:
   - expect: machines-row-default
   - expect_absent: machines-empty
   - expect_value: {id: toast, contains: "default is ready. docker commands now use it."}
-  - expect: machines-context-default
+  # the row's value says docker's machine (ListRow combines its children, so the badge has no id of its own)
+  - expect_value: {id: machines-row-default, contains: "docker commands use this machine"}

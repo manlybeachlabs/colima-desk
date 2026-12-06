@@ -9,8 +9,9 @@ steps:
   - press: machines-row-work
   - press: machines-start
   - expect: machines-use-for-docker
-  - expect_value: {id: machines-use-for-docker-line, contains: "work is running. docker commands in Terminal still go to default."}
+  # the target's words follow the env: "default" on the in-memory world, "another Docker app" on the live fake env (no Colima context)
+  - expect_value: {id: machines-use-for-docker-line, contains: "work is running. docker commands in Terminal still go to "}
   - press: machines-use-for-docker-button
   - expect_absent: machines-use-for-docker
   - expect_value: {id: toast, contains: "docker commands now go to work."}
-  - expect: machines-context-work
+  - expect_value: {id: machines-row-work, contains: "docker commands use this machine"}

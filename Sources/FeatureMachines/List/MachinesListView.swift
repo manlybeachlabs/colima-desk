@@ -36,6 +36,8 @@ struct MachinesListView: View {
             let selected = store.selectedMachine == machine.name
             ListRow(machine.name, subtitle: facts.line, symbol: "server.rack", selected: selected, warns: facts.warns,
                     trailing: { trailing(facts) }, action: { store.send(.select(machine.name)) })
+                // ListRow combines its children for Accessibility (the badge's own id is not reachable): the row's value carries the facts.
+                .accessibilityValue(MachineRowFacts.accessibilityValue(facts))
                 .accessibilityIdentifier("machines-row-\(machine.name)")
             if facts.isBusy {
                 Group {
