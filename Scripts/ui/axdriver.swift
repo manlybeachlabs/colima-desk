@@ -261,8 +261,10 @@ case "showmenu":
     let app = appElement()
     let el = target(app)
     let r = AXUIElementPerformAction(el, "AXShowMenu" as CFString)
-    if r != .success { fail("AXShowMenu on \(args[2]) failed: \(r.rawValue)", code: 4) }
-    emit(["ok": true, "open": waitForContextMenu(app) != nil])
+    // A SwiftUI context menu opens a modal tracking loop, so the call can time out (cannotComplete, -25204) with the menu open.
+    let opened = waitForContextMenu(app)
+    if r != .success && !(r == .cannotComplete && opened != nil) { fail("AXShowMenu on \(args[2]) failed: \(r.rawValue)", code: 4) }
+    emit(["ok": true, "open": opened != nil])
 case "menuitems":
     let app = appElement()
     guard let menu = waitForContextMenu(app, seconds: 1) else { emit(["open": false, "items": [Any]()]) }
@@ -287,9 +289,14 @@ case "pressmenu":
 case "cancelmenu":
     let app = appElement()
     guard let menu = openContextMenu(app) else { emit(["ok": true, "was_open": false]) }
-    _ = AXUIElementPerformAction(menu, kAXCancelAction as CFString)
-    usleep(200_000)
-    emit(["ok": true, "was_open": true, "closed": openContextMenu(app) == nil])
+    // The first AXCancel right after a SwiftUI menu opens is sometimes ignored: retry a few times.
+    var closed = false
+    for _ in 0..<5 where !closed {
+        _ = AXUIElementPerformAction(openContextMenu(app) ?? menu, kAXCancelAction as CFString)
+        usleep(250_000)
+        closed = openContextMenu(app) == nil
+    }
+    emit(["ok": true, "was_open": true, "closed": closed])
 case "press-label":
     let app = appElement()
     guard args.count > 2 else { fail("press-label PID LABEL") }
