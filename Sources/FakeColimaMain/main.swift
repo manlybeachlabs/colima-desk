@@ -4,6 +4,7 @@ import Foundation
 setvbuf(stdout, nil, _IOLBF, 0)
 closeInheritedDescriptors()
 let argv = Array(CommandLine.arguments.dropFirst())
+let invokedAs = (CommandLine.arguments[0] as NSString).lastPathComponent
 
 func speed() -> Double { Paths.env["FAKE_COLIMA_SPEED"] == "real" ? 1.0 : 0.0 }
 func pause(_ seconds: Double, fast: Double = 0.03) {
@@ -48,6 +49,8 @@ func usage() -> Never {
     """)
     exit(0)
 }
+
+if ["limactl", "krunkit", "brew"].contains(invokedAs) { runEngineTool(invokedAs, argv) }
 
 guard let command = argv.first(where: { !$0.hasPrefix("-") }) ?? (argv.contains("--version") ? "version" : nil) else {
     _ = Paths.home()
