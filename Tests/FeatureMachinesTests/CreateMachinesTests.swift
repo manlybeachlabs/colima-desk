@@ -293,9 +293,11 @@ import Testing
         let t0 = Date(timeIntervalSince1970: 0)
         let starting = Machine(name: "default", status: .starting, cpus: 2, memoryBytes: 4 << 30, diskBytes: 100 << 30)
         let lists = LockIsolated(0)
+        let clock = TestClock()
         let store = store(machines: []) {
             $0.machinesClient.create = { _ in try await Task.never() }
             $0.machinesClient.list = { lists.withValue { $0 += 1 }; return [starting] }
+            $0.continuousClock = clock
         }
         await store.send(.createDefaultTapped)
         await store.receive(\.createDefault)
@@ -319,7 +321,10 @@ import Testing
         let row = store.state.rowFacts(starting)
         #expect(row.word == "Running" && !row.isBusy)
         #expect(row.line == "Docker · aarch64 · 2 CPU · 4 GB · 100 GB")
-        #expect(store.state.subtitle == "1 machine · 1 running")
+        // The done steps stay a moment ("docker commands use default" seen, EV3-01), then the normal detail.
+        #expect(store.state.createFacts("default")?.rows.last?.title == "docker commands use default")
+        await clock.advance(by: MachinesFeature.doneHold)
+        await store.receive(\.createDoneShownEnded)
         #expect(store.state.createFacts("default") == nil, "the normal detail")
         await store.skipReceivedActions(strict: false)
         #expect(store.state.detail?.machine.status == .running)
@@ -430,6 +435,45 @@ import Testing
         await store.skipReceivedActions(strict: false)
         #expect(store.state.selectedMachine == "work")
         #expect(started.value == ["work"])
+        await store.skipInFlightEffects(strict: false)
+    }
+
+    /// Step 4 "Set up docker commands" runs when Colima makes the Docker context and reads done ("docker commands use default") for
+    /// `doneHold` (0.6 s) after Colima's done, then the detail is the running machine; a create that does not take docker switches at once (EV3-01).
+    @Test func CASE_MCH_91_dockerCommandsStepRunsThenDoneBeforeTheSwitch() async {
+        let t0 = Date(timeIntervalSince1970: 0)
+        let clock = TestClock()
+        let starting = Machine(name: "default", status: .starting)
+        let store = store(machines: []) {
+            $0.machinesClient.create = { _ in try await Task.never() }
+            $0.machinesClient.list = { [starting] }
+            $0.continuousClock = clock
+        }
+        await store.send(.createDefaultTapped)
+        await store.receive(\.createDefault)
+        var steps: [OperationStep] = .plan(.create, activate: true)
+        steps.begin(.docker, at: t0)
+        steps.begin(.dockerCommands, at: t0)
+        var op = DeskOperation(kind: .create, machine: "default", state: .running, started: t0, steps: steps)
+        await store.send(.operationsUpdated([op]))
+        let running = store.state.createFacts("default")?.rows.map(\.status)
+        #expect(running == [.done, .done, .running, .running], "\(String(describing: running))")
+        op.steps.finishAll(at: t0)
+        op.progress = ["Done"]
+        await store.send(.operationsUpdated([op]))
+        #expect(store.state.isCreating("default"))
+        #expect(store.state.createFacts("default")?.rows.map(\.title).last == "docker commands use default")
+        #expect(store.state.createFacts("default")?.rows.allSatisfy { $0.status == .done } == true)
+        await clock.advance(by: .milliseconds(500))
+        #expect(store.state.createFacts("default") != nil, "still the done steps at 0.5 s")
+        await clock.advance(by: .milliseconds(100))
+        await store.receive(\.createDoneShownEnded)
+        #expect(store.state.createFacts("default") == nil && store.state.createDoneShown.isEmpty)
+        // Not docker's target (no step 4): the switch is at once.
+        var later: [OperationStep] = .plan(.create)
+        later.finishAll(at: t0)
+        await store.send(.operationsUpdated([DeskOperation(kind: .create, machine: "work", state: .running, started: t0, steps: later)]))
+        #expect(store.state.createDoneShown["work"] == nil)
         await store.skipInFlightEffects(strict: false)
     }
 }

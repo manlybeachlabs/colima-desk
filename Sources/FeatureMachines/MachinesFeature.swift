@@ -99,6 +99,9 @@ public struct MachinesFeature: Sendable {
         /// Machines whose create or start printed Colima's `done` (every step done) while the command still closes or the list still
         /// reads them starting: they show Running at once (item 5). Cleared when the list reads them running, or after 15 s.
         public var doneEdge: [String: Date] = [:]
+        /// A create whose last step set up docker commands keeps its steps, every one done, for a moment (`doneHold`) before the detail
+        /// switches to the running machine, so "docker commands use default" is seen (EV3-01). Its config, by machine name.
+        public var createDoneShown: [String: MachineConfig] = [:]
         /// One-click creates that failed, by machine name (until Try Again or Close).
         public var createFailures: [String: CreateFailure] = [:]
         /// "Delete the partly made default and try again?" asked from the detail.
@@ -152,6 +155,7 @@ public struct MachinesFeature: Sendable {
         }
         /// The create the detail shows as steps (the row selected at once on Create), until the machine is running (T4).
         public func isCreating(_ name: String) -> Bool {
+            if createDoneShown[name] != nil { return true }
             guard doneEdge[name] == nil else { return false }
             if let op = operations[name], op.kind == .create, !op.state.isFinished { return !op.stepsDone }
             return creating[name] != nil
@@ -174,7 +178,7 @@ public struct MachinesFeature: Sendable {
         }
         /// The config of a create the page runs (the recommended one when it came from elsewhere).
         public func creatingConfig(_ name: String) -> MachineConfig {
-            creating[name] ?? createFailures[name]?.config ?? .recommended(name: name, hostMemoryBytes: hostMemoryBytes, activate: false)
+            creating[name] ?? createDoneShown[name] ?? createFailures[name]?.config ?? .recommended(name: name, hostMemoryBytes: hostMemoryBytes, activate: false)
         }
         /// The banner's line, e.g. "work is running. docker commands in Terminal still go to default."
         public var useForDockerLine: String? {
@@ -212,6 +216,8 @@ public struct MachinesFeature: Sendable {
         case deleteFinished(String, DeskError?)
         case operationsUpdated([DeskOperation])
         case createFinished(String, DeskError?)
+        /// The done steps of a create were shown long enough (EV3-01): the detail switches to the running machine.
+        case createDoneShownEnded(String)
         case tick(Date)
         case createDefaultTapped
         case createDefault(MachineConfig)
@@ -248,7 +254,10 @@ public struct MachinesFeature: Sendable {
         case tools(ToolsChecklistFeature.Action)
     }
 
-    enum CancelID: Hashable { case operations, watch, create(String), tick }
+    enum CancelID: Hashable { case operations, watch, create(String), tick, doneShown(String) }
+
+    /// How long a create's done steps stay before the running machine shows (EV3-01: "docker commands use default" is seen).
+    public static let doneHold: Duration = .milliseconds(600)
 
     /// The empty page's line: what a Colima machine is, against Docker Desktop and OrbStack (words §5).
     public static let emptyLine = "Colima runs Docker inside a small Linux machine on your Mac. Docker Desktop and OrbStack hide theirs; here the machine has a name, each machine has its own containers, and docker works only while it runs."
@@ -427,6 +436,7 @@ public struct MachinesFeature: Sendable {
                 // was hundreds once the download bar arrived, ux-r1-create-12).
                 let changed = latest.mapValues { [$0.id.uuidString, $0.state.rawValue] } != state.operations.mapValues { [$0.id.uuidString, $0.state.rawValue] }
                 var edge = false
+                var holds: [String] = []
                 for (name, op) in latest where [.create, .start, .restart, .edit].contains(op.kind) {
                     let before = state.operations[name]
                     if op.state == .failed || op.state == .cancelled || (before?.id != op.id && !op.stepsDone) {
@@ -435,6 +445,10 @@ public struct MachinesFeature: Sendable {
                         // Colima printed `done`: Running now, not when the command has closed and the list caught up (item 5).
                         state.doneEdge[name] = date.now
                         edge = true
+                        if op.kind == .create, op.steps.contains(where: { $0.step == .dockerCommands }), state.createDoneShown[name] == nil {
+                            holds.append(name)
+                            state.createDoneShown[name] = state.creatingConfig(name)
+                        }
                     }
                 }
                 state.operations = latest
@@ -461,7 +475,16 @@ public struct MachinesFeature: Sendable {
                 }
                 // At Colima's done: the detail reads Running at once (State, Stop and Restart) and one list read follows now, not at the next poll.
                 let sync = edge ? syncDetail(&state) : .none
-                return .merge(changed || edge ? reload() : .none, ticker, sync)
+                let hold: [Effect<Action>] = holds.map { name in
+                    .run { [clock] send in
+                        try await clock.sleep(for: Self.doneHold)
+                        await send(.createDoneShownEnded(name))
+                    }.cancellable(id: CancelID.doneShown(name), cancelInFlight: true)
+                }
+                return .merge([changed || edge ? reload() : .none, ticker, sync] + hold)
+            case let .createDoneShownEnded(name):
+                state.createDoneShown[name] = nil
+                return syncDetail(&state)
             case let .tick(now):
                 state.now = now
                 return .none
@@ -651,6 +674,7 @@ public struct MachinesFeature: Sendable {
         state.creating[config.name] = config
         state.rowErrors[config.name] = nil
         state.doneEdge[config.name] = nil
+        state.createDoneShown[config.name] = nil
         state.createFailures[config.name] = nil
         state.createStartedAt[config.name] = date.now
         state.selectedMachine = config.name

@@ -29,4 +29,25 @@ import Testing
         early.fail(at: t)
         #expect(early.first?.status == .failed)
     }
+
+    /// Colima makes the Docker context while Docker still provisions: "Set up docker commands" runs beside Docker, a later Docker or
+    /// Kubernetes line never takes it back, done comes with Colima's done; a plan without the step never gains it (EV3-01).
+    @Test func dockerCommandsRunsBesideDockerAndOnlyWhenPlanned() {
+        var steps = [OperationStep].plan(.create, activate: true)
+        steps.begin(.docker, at: t)
+        steps.begin(.dockerCommands, at: t)
+        #expect(steps.map(\.status) == [.done, .done, .running, .running])
+        steps.begin(.docker, at: t)
+        #expect(steps.map(\.status) == [.done, .done, .running, .running])
+        steps.finishAll(at: t)
+        #expect(steps.allSatisfy { $0.status == .done })
+        var k8s = [OperationStep].plan(.create, kubernetes: true, activate: true)
+        k8s.begin(.docker, at: t)
+        k8s.begin(.dockerCommands, at: t)
+        k8s.begin(.kubernetes, at: t)
+        #expect(k8s.map(\.status) == [.done, .done, .done, .running, .running])
+        var start = [OperationStep].plan(.start)
+        start.begin(.dockerCommands, at: t)
+        #expect(start.map(\.step) == [.vm, .docker] && start.allSatisfy { $0.status == .waiting })
+    }
 }

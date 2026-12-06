@@ -19,6 +19,15 @@ extension Array where Element == OperationStep {
 
     /// `step` runs from `date`: every step before it is done, a step missing from the plan is added in its place.
     public mutating func begin(_ step: MachineStep, at date: Date) {
+        if step == .dockerCommands {
+            // Colima makes the Docker context while Docker still provisions (`Successfully created context "colima"` before `starting ...
+            // context=docker`): the step runs beside the running one, nothing after it is skipped, and only a planned step runs (a start
+            // or a create that does not become docker's target lists no such step) (EV3-01).
+            guard let target = firstIndex(where: { $0.step == .dockerCommands }), self[target].status == .waiting else { return }
+            self[target].status = .running
+            self[target].started = self[target].started ?? date
+            return
+        }
         if !contains(where: { $0.step == step }) {
             let order = MachineStep.allCases
             let rank = order.firstIndex(of: step) ?? order.count
@@ -31,7 +40,7 @@ extension Array where Element == OperationStep {
             self[i].started = self[i].started ?? date
             self[i].finished = date
         }
-        for i in indices where i > target && self[i].status == .running {
+        for i in indices where i > target && self[i].status == .running && self[i].step != .dockerCommands {
             self[i].status = .waiting
         }
         self[target].status = .running

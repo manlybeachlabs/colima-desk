@@ -154,6 +154,14 @@ Feature: Machines page
     Given a create or start whose Colima printed `done`
     Then the row reads Running with its facts once, the header counts it running and the detail is the normal one,
       even while the command closes and Colima's list still reads it starting
+    And a create that makes the machine docker's target first shows every step done, "docker commands use default" last, for 0.6 s,
+      then the normal detail (EV3-01)
+
+  Scenario: machines-S34 Step 4 "Set up docker commands" moves (EV3-01)
+    Given a create that makes the machine docker's target
+    When Colima prints `Successfully created context "colima"` while it provisions Docker
+    Then "Setting up docker commands…" runs beside "Starting Docker…" (a later Docker line does not take it back)
+    And at Colima's done it reads "docker commands use default" with a check for 0.6 s before the running machine shows
 
   Scenario: machines-S31 A busy row keeps its line (r2-polish)
     Given a machine is created, started, restarted or changed

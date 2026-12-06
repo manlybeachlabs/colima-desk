@@ -109,6 +109,10 @@ import Testing
         #expect(bar?.step == .download)
         #expect(bar?.fraction == 0.42)
         #expect(ColimaOutputParser.progress("10%")?.fraction == 0.1)
+        // `docker context create`'s two lines while Colima provisions Docker (media/real): the name alone is no words, the second is the
+        // "Set up docker commands" step (EV3-01).
+        #expect(ColimaOutputParser.progress("colima-work") == nil)
+        #expect(ColimaOutputParser.progress("Successfully created context \"colima-work\"")?.step == .dockerCommands)
         #expect(ColimaOutputParser.progress(#"time="t" level=info msg="starting colima [profile=work]""#) == .init(text: "Starting colima [profile=work]"))
         #expect(ColimaOutputParser.progress("INFO[0000] runtime: docker")?.text == "Runtime: docker")
         #expect(ColimaOutputParser.progress("INFO[0012] provisioning ...                               context=docker")
