@@ -1,0 +1,29 @@
+# README pictures (light), window only, 1280x800, on the in-memory fake world (busy-20): a container's Logs tab, the Images
+# page with a tag selected, the Activity Monitor and the Commands page. Saved as <DESK_SNAP_DIR or tmp/ui/snaps>/readme-*.png; the
+# README's copies in docs/images are these, optimised. Presses only (no changes to the world).
+name: readme-pictures-light
+scenario: busy-20
+appearance: light
+timeout: 20
+steps:
+  - expect: page-shell
+  - resize: {w: 1280, h: 800}
+  - press: sidebar-containers
+  - expect: page-containers
+  - press: containers-row-shop-web-1
+  - press: containers-tab-logs
+  - expect: logs-list
+  - wait: 3
+  - snap: readme-logs-light
+  - press: sidebar-images
+  - expect: page-images
+  - press: images-row-*-1.27
+  - wait: 1.5
+  - snap: readme-images-light
+  - press: sidebar-monitor
+  - expect: monitor-row-machine-default
+  - wait: 4
+  - snap: readme-monitor-light
+  - press: sidebar-commands
+  - wait: 1.5
+  - snap: readme-commands-light
