@@ -30,7 +30,7 @@ struct MachineDetailView: View {
                         StatusView(facts.shape, word: facts.word, size: .row).accessibilityIdentifier("machines-detail-state")
                     }
                     actions(machine: machine, running: running, busy: busy)
-                    MachineInfoView(state: store.state)
+                    MachineInfoView(state: store.state, onKubernetes: { page.send(.kubernetesSwitchTapped(machine.name, on: $0)) }, kubernetesBusy: busy)
                 case .terminal: MachineTerminalView(store: store, page: page)
                 case .stats: MachineStatsView(store: store, page: page)
                 case .logs: MachineLogsView(store: store)

@@ -71,6 +71,9 @@ public enum MachineInfoRows {
 /// The Info tab: every configuration value, the sockets and address with copy buttons, live use while the machine runs.
 struct MachineInfoView: View {
     let state: MachineDetailFeature.State
+    /// Turn Kubernetes on or off (the Kubernetes row's button; the page asks first for a running machine, T2, T4); nil hides it.
+    var onKubernetes: ((Bool) -> Void)? = nil
+    var kubernetesBusy = false
     @Environment(\.palette) private var p
 
     var body: some View {
@@ -100,6 +103,12 @@ struct MachineInfoView: View {
                         Text(row.value).font(.castle(.body)).foregroundStyle(row.value == MachineInfoRows.Row.empty ? p.text3 : p.text2).multilineTextAlignment(.trailing)
                             .lineLimit(3).truncationMode(.middle)
                             .accessibilityIdentifier("machines-info-\(row.id)")
+                        if row.id == "kubernetes", let onKubernetes {
+                            let on = state.machine.kubernetes
+                            Button(on ? "Turn Off…" : "Turn On…") { onKubernetes(!on) }.buttonStyle(.castle(.secondary, size: .small)).fixedSize()
+                                .disabled(kubernetesBusy).help(on ? "Turn off Kubernetes for \(state.machine.name)" : "Turn on Kubernetes for \(state.machine.name)")
+                                .accessibilityIdentifier("machines-kubernetes-switch")
+                        }
                         if row.copyable {
                             CopyButton("Copy \(row.label)", symbol: "doc.on.doc", iconOnly: true, id: "machines-copy-\(row.id)", size: .icon) { Pasteboard.copy(row.value) }
                         }

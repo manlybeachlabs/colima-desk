@@ -204,10 +204,23 @@ func cmdStart(_ f: Flags, restarting: Bool) {
     info("starting ...", context: m.runtime)
     pause(1)
     if m.kubernetes {
+        // Colima 0.10's k3s lines (environment/container/kubernetes): the first time in a machine it downloads the k3s program and its images
+        // into its cache (no amount printed without a terminal), loads the images, then starts k3s and writes the kubeconfig (T3).
         info("provisioning ...", context: "kubernetes")
-        pause(3)
+        pause(1)
+        let marker = Paths.profileDir(p) + "/k3s-installed"
+        if !FileManager.default.fileExists(atPath: marker) {
+            info("downloading and installing ...", context: "kubernetes")
+            k3sDownload(seconds: Double(Paths.env["FAKE_COLIMA_K3S_SECONDS"] ?? "") ?? 40)
+            info("loading oci images ...", context: "kubernetes")
+            pause(6)
+            try? FileManager.default.createDirectory(atPath: Paths.profileDir(p), withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: marker, contents: nil)
+        }
         info("starting ...", context: "kubernetes")
-        pause(2)
+        pause(4)
+        info("updating config ...", context: "kubernetes")
+        pause(1)
     }
     m.status = "Running"
     m.stopping = nil
@@ -232,6 +245,30 @@ func imageCacheFile(_ profile: String) -> String? {
     guard let dir = Paths.env["DESK_COLIMA_CACHE_DIR"], dir.hasPrefix("/tmp/dk-") || dir.hasPrefix("/tmp/dkt-"), !dir.contains("..") else { return nil }
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
     return dir + "/fake-image-\(profile).tmp"
+}
+
+/// k3s as Colima downloads it into its cache: the program (69,009,592 bytes) then the images (170,695,526 bytes), each growing as
+/// `<name>.downloading` and renamed when done, sparse, only in the fake's private cache (`imageCacheFile`'s rule). Real speed takes `seconds`.
+func k3sDownload(seconds: Double) {
+    let files: [(String, UInt64)] = [("fake-k3s-arm64", 69_009_592), ("fake-k3s-airgap-images-arm64.tar.gz", 170_695_526)]
+    let total = Double(files.reduce(0) { $0 + $1.1 })
+    let dir = imageCacheFile("k3s").map { URL(fileURLWithPath: $0).deletingLastPathComponent().path }
+    for (name, size) in files {
+        let share = speed() > 0 ? seconds * Double(size) / total : 0.02
+        guard let dir else { pause(share, fast: 0.02); continue }
+        let partial = dir + "/" + name + ".downloading", done = dir + "/" + name
+        try? FileManager.default.removeItem(atPath: done)
+        FileManager.default.createFile(atPath: partial, contents: nil)
+        let frames = max(2, Int(share * 4))
+        if let handle = FileHandle(forWritingAtPath: partial) {
+            for i in 1...frames {
+                try? handle.truncate(atOffset: size * UInt64(i) / UInt64(frames))
+                usleep(UInt32(share / Double(frames) * 1_000_000))
+            }
+            try? handle.close()
+        }
+        try? FileManager.default.moveItem(atPath: partial, toPath: done)
+    }
 }
 
 /// The real image's size (Colima 0.10.3, aarch64): the fake's file grows to it, sparse (no disk used).

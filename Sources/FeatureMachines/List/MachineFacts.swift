@@ -48,6 +48,8 @@ public struct MachineRowFacts: Equatable, Sendable {
             if current.step == .download, operation?.unpacking == true { words = "Unpacking image…" }
             else if current.step == .download, let bytes = operation?.downloadedBytes { words = DownloadAmount.short(bytes) }
             else if current.step == .download, let fraction = operation?.fraction { words = "Downloading \(Int((fraction * 100).rounded()))%" }
+            else if current.step == .kubernetesDownload, let bytes = operation?.downloadedBytes { words = KubernetesDownload.short(bytes) }
+            else if current.step == .vm, operation?.kind == .edit || operation?.kind == .restart { words = "Restarting machine…" }
             else { words = current.step.shortTitle }
             // With a ticking clock the time so far: "Starting Docker… 0:42".
             line = now.flatMap { now in operation.map { "\(words) \(ElapsedText.format(now.timeIntervalSince($0.started)))" } } ?? words

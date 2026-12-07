@@ -31,6 +31,8 @@ public struct MachineSheetFeature: Sendable {
         case stopCreating
         /// "Delete the partly made work and try again?" [Delete and Try Again]
         case deleteAndTryAgain
+        /// The one notice before Kubernetes turns on or off for a running machine (T2, T4).
+        case kubernetes(KubernetesNotice)
     }
 
     @ObservableState
@@ -157,6 +159,8 @@ public struct MachineSheetFeature: Sendable {
         case deleteAndTryAgainConfirmed
         case closeTapped
         case saveTapped
+        /// The Kubernetes notice's Turn On / Turn Off; its Cancel is `keepCreatingTapped` (the dialog goes, nothing changes).
+        case kubernetesConfirmed
         case saved
         case saveFailed(String)
         case cancelTapped
@@ -177,6 +181,8 @@ public struct MachineSheetFeature: Sendable {
             case stopCreating(name: String)
             /// Try Again; `deleteFirst` when Colima left a partly made machine.
             case tryAgain(MachineConfig, deleteFirst: Bool)
+            /// A running machine's Kubernetes changed and the notice was confirmed: the page runs the edit, its steps in the detail (T2, T3).
+            case applyEdit(MachineConfig)
         }
     }
 
@@ -368,6 +374,10 @@ public struct MachineSheetFeature: Sendable {
                 return .send(.delegate(.cancelled))
             case .saveTapped:
                 guard state.canSave else { return .none }
+                if !state.isNew, state.machineRunning, let original = state.original, original.kubernetes != state.config.kubernetes {
+                    state.confirm = .kubernetes(KubernetesNotice(machine: state.config.name, turningOn: state.config.kubernetes))
+                    return .none
+                }
                 state.isSaving = true
                 state.saveError = nil
                 let config = state.config
@@ -380,6 +390,10 @@ public struct MachineSheetFeature: Sendable {
                         await send(.saveFailed(Self.words(error)))
                     }
                 }
+            case .kubernetesConfirmed:
+                guard case .kubernetes = state.confirm else { return .none }
+                state.confirm = nil
+                return .send(.delegate(.applyEdit(state.config)))
             case .saved:
                 state.isSaving = false
                 return .send(.delegate(.saved(name: state.config.name)))

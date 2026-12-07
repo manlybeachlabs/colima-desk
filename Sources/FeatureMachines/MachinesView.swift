@@ -25,6 +25,7 @@ public struct MachinesView: View {
         .confirmOverlay(isPresented: store.deleting != nil) { deleteDialog }
         .confirmOverlay(isPresented: store.cancelCreating != nil) { cancelCreatingDialog }
         .confirmOverlay(isPresented: store.retryCreating != nil) { retryCreatingDialog }
+        .confirmOverlay(isPresented: store.kubernetesNotice != nil) { kubernetesDialog }
         .sheet(item: sheetBinding) { sheet in MachineSheetView(store: sheet) }
         .toast(store.toast)
         .task(id: store.toast) {
@@ -131,6 +132,9 @@ public struct MachinesView: View {
                 if let name = store.selectedMachine, let facts = store.state.createFacts(name) {
                     // A create: its steps until the machine runs, never the Info table of a machine that does not exist yet (T4).
                     MachineCreatingView(store: store, name: name, facts: facts)
+                } else if let name = store.selectedMachine, let progress = store.state.kubernetesRestart(name) {
+                    // Restarting to turn Kubernetes on or off: the real steps here; the other pages show one calm line (T3).
+                    MachineRestartingView(name: name, progress: progress)
                 } else if let detail = store.scope(state: \.detail, action: \.detail) {
                     MachineDetailView(store: detail, page: store)
                 } else {
@@ -174,13 +178,13 @@ public struct MachinesView: View {
         .accessibilityElement(children: .contain).accessibilityIdentifier("machines-empty")
     }
 
-    /// "work is running. docker commands in Terminal still go to default." [Keep default] [Use work]
+    /// "default is running. docker commands in Terminal still go to OrbStack." [Not now] [Use default] (T9)
     private func useForDockerBanner(_ line: String, name: String) -> some View {
         HStack(spacing: CastleSpace.s) {
             Image(systemName: "apple.terminal").foregroundStyle(p.accent).accessibilityHidden(true)
             Text(line).font(.castle(.body)).foregroundStyle(p.text).lineLimit(2).accessibilityIdentifier("machines-use-for-docker-line")
             Spacer(minLength: CastleSpace.s)
-            Button("Keep \(store.dockerContextMachine ?? "current")") { store.send(.keepDockerTapped) }.buttonStyle(.castle(.secondary, size: .small)).fixedSize()
+            Button("Not now") { store.send(.keepDockerTapped) }.help("Keep docker commands where they go. Settings or the toolbar can still switch.").buttonStyle(.castle(.secondary, size: .small)).fixedSize()
                 .accessibilityIdentifier("machines-keep-docker")
             Button("Use \(name)") { store.send(.useForDockerTapped) }.buttonStyle(.castle(.primary, size: .small)).fixedSize()
                 .accessibilityIdentifier("machines-use-for-docker-button")
@@ -196,6 +200,15 @@ public struct MachinesView: View {
             ConfirmDialog("Stop creating \(name)?", message: "The partly made machine is deleted.", confirmTitle: "Stop and Delete",
                           cancelTitle: "Keep Creating", isDestructive: true, id: "machines-creating-cancel-dialog",
                           confirm: { store.send(.createCancelConfirmed) }, cancel: { store.send(.createCancelKept) })
+        }
+    }
+
+    /// The one notice before Kubernetes turns on or off (T2, T4), from the Info row.
+    @ViewBuilder
+    private var kubernetesDialog: some View {
+        if let notice = store.kubernetesNotice {
+            ConfirmDialog(notice.title, message: notice.message, confirmTitle: notice.confirmTitle, id: notice.dialogID("machines"),
+                          confirm: { store.send(.kubernetesNoticeConfirmed) }, cancel: { store.send(.kubernetesNoticeCancelled) })
         }
     }
 

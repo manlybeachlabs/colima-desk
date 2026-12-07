@@ -88,6 +88,11 @@ public struct MachinesFeature: Sendable {
         /// "work is running. docker commands in Terminal still go to default." [Use work] [Keep default]: a later machine never takes
         /// docker commands silently (D-037).
         public var useForDocker: String?
+        /// Where docker commands go (the shell reads the Docker context): names the other app in the banner ("OrbStack", "Docker Desktop").
+        @SharedReader(.dockerTarget) public var dockerTarget: DockerTarget?
+        /// Machines whose "Use for docker" banner got Not now, one name per line: a restart or an app launch does not ask again (T9);
+        /// Settings and the toolbar chip can still switch.
+        @Shared(.appStorage("machines.dockerNotNow")) public var dockerNotNow = ""
         /// The Mac's memory (the recommended default machine's caption).
         public var hostMemoryBytes: UInt64 = 16 << 30
         /// The time now, ticking each second while an operation runs (the row says "Starting Docker… 0:42").
@@ -99,6 +104,8 @@ public struct MachinesFeature: Sendable {
         /// Machines whose create or start printed Colima's `done` (every step done) while the command still closes or the list still
         /// reads them starting: they show Running at once (item 5). Cleared when the list reads them running, or after 15 s.
         public var doneEdge: [String: Date] = [:]
+        /// The one notice before Kubernetes is turned on or off for a running machine (T2, T4), from the Info row or the Edit sheet.
+        public var kubernetesNotice: KubernetesNotice?
         /// A create whose last step set up docker commands keeps its steps, every one done, for a moment (`doneHold`) before the detail
         /// switches to the running machine, so "docker commands use default" is seen (EV3-01). Its config, by machine name.
         public var createDoneShown: [String: MachineConfig] = [:]
@@ -183,7 +190,23 @@ public struct MachinesFeature: Sendable {
         /// The banner's line, e.g. "work is running. docker commands in Terminal still go to default."
         public var useForDockerLine: String? {
             guard let name = useForDocker else { return nil }
-            return "\(name) is running. docker commands in Terminal still go to \(dockerContextMachine ?? "another Docker app")."
+            return "\(name) is running. docker commands in Terminal still go to \(dockerElsewhere)."
+        }
+
+        /// Where docker commands go when not to a Colima machine: the other app's name, else "another app" (never "current", T9).
+        public var dockerElsewhere: String {
+            if let machine = dockerContextMachine { return machine }
+            switch dockerTarget?.contextName {
+            case "orbstack": return "OrbStack"
+            case "desktop-linux": return "Docker Desktop"
+            case "rancher-desktop": return "Rancher Desktop"
+            default: return "another app"
+            }
+        }
+
+        /// Not now was said for this machine.
+        public func saidNotNow(_ machine: String) -> Bool {
+            dockerNotNow.split(separator: "\n").contains { $0 == machine }
         }
         /// Whether a row is a create Colima does not list yet.
         public func isPlaceholder(_ name: String) -> Bool { machine(name) == nil && rows.contains { $0.name == name } }
@@ -223,6 +246,13 @@ public struct MachinesFeature: Sendable {
         case createDefault(MachineConfig)
         case customizeDefaultTapped
         case useForDockerTapped
+        /// Turn Kubernetes on or off for a machine (the Info row): a running machine asks first.
+        case kubernetesSwitchTapped(String, on: Bool)
+        case kubernetesNoticeConfirmed
+        case kubernetesNoticeCancelled
+        /// Runs the edit as the page's operation: the sheet closes, the detail shows the steps (T3).
+        case applyEdit(MachineConfig)
+        case editFinished(String, kubernetes: Bool?, DeskError?)
         case keepDockerTapped
         case useForDockerFinished(String, DeskError?)
         case createCleanedUp(String)
@@ -547,6 +577,10 @@ public struct MachinesFeature: Sendable {
                     }
                 }
             case .keepDockerTapped:
+                // Not now: remembered for this machine, so a restart or the next launch does not ask again (T9).
+                if let name = state.useForDocker, !state.saidNotNow(name) {
+                    state.$dockerNotNow.withLock { $0 = ($0.isEmpty ? "" : $0 + "\n") + name }
+                }
                 state.useForDocker = nil
                 return .none
             case let .useForDockerFinished(name, error):
@@ -585,6 +619,49 @@ public struct MachinesFeature: Sendable {
                 return runCreate(&state, config, deleteFirst: false)
             case let .sheet(.presented(.delegate(.tryAgain(config, deleteFirst)))):
                 return runCreate(&state, config, deleteFirst: deleteFirst)
+            case let .kubernetesSwitchTapped(name, on):
+                guard let machine = state.machine(name), !state.busy.contains(name), machine.kubernetes != on else { return .none }
+                if machine.status == .running {
+                    state.kubernetesNotice = KubernetesNotice(machine: name, turningOn: on)
+                    return .none
+                }
+                return switchKubernetes(&state, name, on: on)
+            case .kubernetesNoticeCancelled:
+                // Cancel changes nothing (the Edit sheet stays as it was).
+                state.kubernetesNotice = nil
+                return .none
+            case .kubernetesNoticeConfirmed:
+                guard let notice = state.kubernetesNotice else { return .none }
+                state.kubernetesNotice = nil
+                return switchKubernetes(&state, notice.machine, on: notice.turningOn)
+            case let .applyEdit(config):
+                let name = config.name
+                guard !state.busy.contains(name) else { return .none }
+                state.sheet = nil
+                state.busy.insert(name)
+                state.rowErrors[name] = nil
+                state.selectedMachine = name
+                let kubernetes: Bool? = state.machine(name).map { $0.kubernetes != config.kubernetes ? config.kubernetes : nil } ?? nil
+                return .merge(syncDetail(&state), .run { [machines] send in
+                    do {
+                        try await machines.edit(config)
+                        await send(.editFinished(name, kubernetes: kubernetes, nil))
+                    } catch {
+                        await send(.editFinished(name, kubernetes: kubernetes, DeskError.wrap(error)))
+                    }
+                })
+            case let .editFinished(name, kubernetes, error):
+                state.busy.remove(name)
+                if let error {
+                    state.rowErrors[name] = MachineFailureText.sentence(error)
+                    state.toast = kubernetes.map { "Couldn't turn \($0 ? "on" : "off") Kubernetes for \(name): \(MachineFailureText.sentence(error))" }
+                        ?? "Edit of \(name) failed: \(MachineFailureText.sentence(error))"
+                } else {
+                    state.toast = kubernetes.map { "Kubernetes is \($0 ? "on" : "off") for \(name)" } ?? "Edited \(name)"
+                }
+                return reload()
+            case let .sheet(.presented(.delegate(.applyEdit(config)))):
+                return .send(.applyEdit(config))
             case let .sheet(.presented(.delegate(.hide(name)))):
                 // The create goes on; its row keeps the steps.
                 state.sheet = nil
@@ -651,9 +728,28 @@ public struct MachinesFeature: Sendable {
         .ifLet(\.$sheet, action: \.sheet) { MachineSheetFeature() }
     }
 
+    /// Kubernetes on or off with the machine's other settings as they are (Colima applies it by starting the machine).
+    private func switchKubernetes(_ state: inout State, _ name: String, on: Bool) -> Effect<Action> {
+        guard !state.busy.contains(name) else { return .none }
+        state.busy.insert(name)
+        state.rowErrors[name] = nil
+        return .run { [machines] send in
+            do {
+                var config = try await machines.config(name)
+                config.kubernetes = on
+                if !on { config.kubernetesVersion = nil }
+                try await machines.edit(config)
+                await send(.editFinished(name, kubernetes: on, nil))
+            } catch {
+                await send(.editFinished(name, kubernetes: on, DeskError.wrap(error)))
+            }
+        }
+    }
+
     /// After a later machine is created or started while docker commands go elsewhere: ask, never switch silently (D-037).
     private func offerDocker(_ state: inout State, _ name: String) {
-        guard state.dockerContextMachine != name else { return }
+        // Never when the machine is already docker's target, and never again after Not now for it (T9).
+        guard state.dockerContextMachine != name, state.dockerTarget?.machine != name, !state.saidNotNow(name) else { return }
         state.useForDocker = name
     }
 
