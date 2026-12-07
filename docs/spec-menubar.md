@@ -116,7 +116,9 @@ Feature: Where docker commands go and a create (machine-ux A2)
   Scenario: menubar-S21 docker's machine and "Use for docker commands"
     Given docker commands go to default
     Then default's submenu title starts with `>_` (">_ default · Running") and its "Use for docker commands" is checked
-    And choosing "Use for docker commands" in work's submenu makes docker commands use work
+    And choosing "Use for docker commands" in work's submenu has the app switch docker to work and keep it as the person's choice
+      (the shell's switch, with its toast; the menu never writes where docker goes from its own reads, T7)
+    And when the chosen machine is stopped its submenu says "default is stopped. docker commands wait for it." above Start (T7)
     And when docker commands go to another app no machine carries `>_` and no other app or context is listed (T8; there is no Context submenu)
 
   Scenario: menubar-S22 The header says what Colima is doing

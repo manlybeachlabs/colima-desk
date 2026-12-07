@@ -15,6 +15,7 @@ public enum MenuBarSurfaces {
         {
             let state = state
             state.$dockerTarget.withLock { $0 = target.map { DockerTarget(contextName: $0) } }
+            state.$dockerChoice.withLock { $0 = target.flatMap { DockerContextNaming.machine(of: $0) != nil ? $0 : nil } }
             return AnyView(PaletteRoot { MenuBarPanel(store: Store(initialState: state) { EmptyReducer() }, expanded: expanded) })
         }
     }
@@ -63,6 +64,9 @@ public enum MenuBarSurfaces {
             state.reading = ["default"]
             return state
         }(), target: "colima"),
+        // T7: the chosen machine is stopped: its submenu says docker commands wait for it, with Start.
+        surface("docker-waiting", height: 560, loaded([machine("default", .stopped), machine("work", .stopped)], [:]), target: "colima",
+                expanded: ["menubar-machine-default"]),
         surface("stop-question", height: 560, {
             var state = loaded(oneMachine, ["default": busyRunning])
             state.stopQuestion = "default"

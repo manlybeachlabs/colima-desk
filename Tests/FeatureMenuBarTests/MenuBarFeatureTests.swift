@@ -449,30 +449,35 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
         await store.receive(\.loaded)
     }
 
-    /// M27, T8, T9: each running machine's submenu offers "Use for docker commands" (docker's current one checked); no other app is ever
-    /// listed (there is no Context submenu); picking work switches the Docker context to colima-work and the target follows.
+    /// M27, T7, T8, T9: each running machine's submenu offers "Use for docker commands" (the chosen one checked, ">_" in its title); no
+    /// other app is ever listed (there is no Context submenu). Choosing work asks the shell to switch (it stores the choice): the menu
+    /// never writes the docker target or the choice itself. A stopped chosen machine says docker commands wait for it.
     @Test func CASE_MBR_27_useForDockerCommands() async {
         let both = [machine("default", .running), machine("work", .running), machine("old", .stopped)]
         var state = MenuBarFeature.State(phase: .loaded, machines: both)
         state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
+        state.$dockerChoice.withLock { $0 = "colima" }
         #expect(state.isDockerTarget("default") && !state.isDockerTarget("work"))
         #expect(state.machineTitle(both[0]) == ">_ default · Running" && state.machineTitle(both[1]) == "work · Running")
         #expect(state.machineItems(both[1]) == [.stop, .restart, .useForDocker, .open])
         #expect(state.machineItems(both[2]) == [.start, .open])      // a stopped machine cannot take docker commands
+        #expect(state.dockerWaiting(both[0]) == nil)
+        // docker pointing at another app: no machine marked, nothing named.
         state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "desktop-linux") }
+        state.$dockerChoice.withLock { $0 = nil }
         #expect(!both.contains { state.isDockerTarget($0.name) })
         #expect(!both.map { state.machineTitle($0) }.contains { $0.contains(">_") })
+        // The chosen machine is stopped: its submenu says docker commands wait for it (Start is there).
+        state.$dockerChoice.withLock { $0 = "colima-old" }
+        #expect(state.dockerWaiting(both[2]) == "old is stopped. docker commands wait for it.")
+        #expect(state.machineTitle(both[2]) == ">_ old · Stopped")
         state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
-        let used = LockIsolated([String]())
-        let store = makeStore(state) {
-            $0.contextClient.useDocker = { name in used.withValue { $0.append(name) } }
-            $0.contextClient.dockerContexts = { [DeskContext(name: "colima", endpoint: "unix:///a", isCurrent: true)] }
-            $0.contextClient.kubeContexts = { [] }
-        }
-        await store.send(.contextPicked("default"))       // already docker's: nothing
-        await store.send(.contextPicked("work"))
-        await store.receive(\.contextSwitched) { $0.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima-work") } }
-        #expect(used.value == ["colima-work"])
+        state.$dockerChoice.withLock { $0 = "colima" }
+        let store = makeStore(state)
+        await store.send(.useForDockerTapped("default"))       // docker commands go there already: nothing
+        await store.send(.useForDockerTapped("work"))
+        await store.receive(.delegate(.useForDocker("work")))
+        #expect(store.state.dockerChoice == "colima" && store.state.dockerTarget == DockerTarget(contextName: "colima"))   // untouched by the menu
     }
 
     /// M03: with no machine the menu offers Create Default Machine…: the recommended machine, activated (D-037), and the window opens.

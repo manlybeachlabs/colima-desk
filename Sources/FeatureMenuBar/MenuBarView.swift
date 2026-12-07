@@ -126,6 +126,7 @@ public struct MenuBarContent: View {
         }
         ForEach(store.visibleMachines) { machine in
             Menu(store.state.machineTitle(machine)) {
+                if let waiting = store.state.dockerWaiting(machine) { Text(waiting).disabled(true) }
                 let items = store.state.machineItems(machine)
                 ForEach(Array(items.enumerated()), id: \.element) { index, item in
                     if index > 0, item == .useForDocker || item == .open { Divider() }
@@ -148,7 +149,7 @@ public struct MenuBarContent: View {
             Button(item.title) { store.send(.restartTapped(machine.name)) }
         case .useForDocker:
             let on = store.state.isDockerTarget(machine.name)
-            Toggle(item.title, isOn: Binding(get: { on }, set: { if $0 { store.send(.contextPicked(machine.name)) } }))
+            Toggle(item.title, isOn: Binding(get: { on }, set: { if $0 { store.send(.useForDockerTapped(machine.name)) } }))
                 .help("docker commands in Terminal go to \(machine.name).")
         case .open:
             Button(item.title) { store.send(.machineOpenTapped(machine.name)) }
@@ -419,6 +420,7 @@ public struct MenuBarPanel: View {
         if expanded.contains(id) {
             let items = store.state.machineItems(machine)
             VStack(alignment: .leading, spacing: 0) {
+                if let waiting = store.state.dockerWaiting(machine) { line(waiting).accessibilityIdentifier("\(id)-waiting") }
                 ForEach(Array(items.enumerated()), id: \.element) { index, item in
                     if index > 0, item == .useForDocker || item == .open { Divider().padding(.vertical, 2) }
                     machineItem(item, machine, id: id)
@@ -436,7 +438,7 @@ public struct MenuBarPanel: View {
             action(item.title, id: "\(id)-restart") { store.send(.restartTapped(machine.name)) }
         case .useForDocker:
             let on = store.state.isDockerTarget(machine.name)
-            Button { store.send(.contextPicked(machine.name)) } label: {
+            Button { store.send(.useForDockerTapped(machine.name)) } label: {
                 HStack(spacing: CastleSpace.s) {
                     Image(systemName: "checkmark").font(.castle(.caption, .semibold)).foregroundStyle(p.text).opacity(on ? 1 : 0)
                     Text(item.title).font(.castle(.body)).foregroundStyle(p.text)

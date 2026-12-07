@@ -276,6 +276,10 @@ struct RootFeature {
                 guard let item = HelpCommands.item(forCommand: id) else { return .none }
                 return .send(.shell(.helpTapped(item)))
 
+            case let .menuBar(.delegate(.useForDocker(machine))):
+                // The shell switches docker, stores the person's choice and says so (T7: the menu never writes the target itself).
+                return .send(.shell(.useForDockerTapped(machine)))
+
             case .menuBar(.delegate(.openWindow)):
                 state.openWindowRequests += 1
                 return .none
