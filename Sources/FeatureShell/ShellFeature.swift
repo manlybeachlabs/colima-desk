@@ -610,7 +610,8 @@ public struct ShellFeature: Sendable {
     /// The current Docker context as a target, with the stored choice and the contexts that exist; nil when the contexts cannot be read
     /// (unknown: nothing is said). A current context that names a missing one reads as no current context.
     static func readDockerTarget(_ contextClient: ContextClient) async -> DockerTarget? {
-        guard let contexts = try? await contextClient.dockerContexts() else { return nil }
+        // docker always has its `default` context: an empty list is an unreadable store (unknown, nothing is said).
+        guard let contexts = try? await contextClient.dockerContexts(), !contexts.isEmpty else { return nil }
         let chosen = await contextClient.chosenDocker()
         return DockerTarget(contextName: contexts.first(where: \.isCurrent)?.name, chosen: chosen, contexts: contexts.map(\.name))
     }

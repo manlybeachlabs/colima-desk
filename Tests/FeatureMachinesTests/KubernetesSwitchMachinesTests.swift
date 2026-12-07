@@ -122,15 +122,15 @@ import Testing
         await store.send(.listLoaded(machines: [Machine(name: "default", status: .running)], dockerContextMachine: nil))
         await store.send(.lifecycleFinished(.restart, "default", nil))
         #expect(store.state.useForDocker == "default")
-        #expect(store.state.useForDockerLine == "default is running. docker commands in Terminal still go to OrbStack.")
+        #expect(store.state.useForDockerLine == "default is running. docker commands in Terminal don't use Colima.")
         await store.send(.keepDockerTapped)
         #expect(store.state.useForDocker == nil && store.state.saidNotNow("default"))
         // A restart (or the next launch, the choice is stored) does not ask again.
         await store.send(.lifecycleFinished(.restart, "default", nil))
         #expect(store.state.useForDocker == nil)
-        // An unknown app reads "another app".
+        // Any context that is not Colima's reads "not Colima" (owner's rule: never another app's name).
         $target.withLock { $0 = DockerTarget(contextName: "default") }
-        #expect(store.state.dockerElsewhere == "another app")
+        #expect(store.state.dockerElsewhere == "not Colima")
         // Already docker's target: never asked.
         $target.withLock { $0 = DockerTarget(contextName: "colima-work") }
         await store.send(.listLoaded(machines: [Machine(name: "default", status: .running), Machine(name: "work", status: .running)], dockerContextMachine: nil))

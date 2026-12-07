@@ -163,7 +163,7 @@ private func loadedState(_ machine: Machine, target: String?, engine: EngineStat
     let state = loadedState(other, target: "colima")
     #expect(state.getStarted == .differs(target: "default", machine: "work"))
     #expect(state.getStarted?.sentence == "docker commands in Terminal use default, not work.")
-    #expect(loadedState(other, target: "desktop-linux").getStarted?.sentence == "docker commands in Terminal use Docker Desktop, not work.")
+    #expect(loadedState(other, target: "desktop-linux").getStarted?.sentence == "docker commands in Terminal don't use Colima. Use work for them:")
     let used = LockIsolated([String]())
     let store = TestStore(initialState: state) { CommandsFeature() } withDependencies: {
         $0.contextClient.dockerContexts = { [DeskContext(name: "colima", endpoint: "unix:///a", isCurrent: true)] }

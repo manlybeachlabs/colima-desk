@@ -105,10 +105,8 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
     @Test func theMappings() {
         #expect(DockerTargetWords.words(context: "colima") == "default")
         #expect(DockerTargetWords.words(context: "colima-work") == "work")
-        #expect(DockerTargetWords.words(context: "desktop-linux") == "Docker Desktop")
-        #expect(DockerTargetWords.words(context: "orbstack") == "OrbStack")
-        #expect(DockerTargetWords.words(context: "default") == "another Docker app (not Colima)")
-        #expect(DockerTargetWords.words(context: "remote-box") == "remote-box")
+        // Owner's rule (T7): never another app's name, never a raw context name.
+        for other in ["desktop-linux", "orbstack", "default", "remote-box"] { #expect(DockerTargetWords.words(context: other) == "not Colima") }
     }
 
     @Test func target() {

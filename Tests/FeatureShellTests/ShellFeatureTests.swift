@@ -44,6 +44,10 @@ private func makeStore(_ initial: ShellFeature.State, _ dependencies: (inout Dep
         $0.date = .constant(Date(timeIntervalSince1970: 1_000_000))
         // No current Docker context by default: the target stays unknown (nil) and nothing is sent for it.
         $0.contextClient.dockerContexts = { [] }
+        // No stored docker choice (T7) unless a test sets one; nothing is written back or remembered unless asked.
+        $0.contextClient.chosenDocker = { nil }
+        $0.contextClient.rememberDocker = { _ in }
+        $0.diagnosticsClient.appendLog = { _ in }
         dependencies(&$0)
     }
 }
@@ -376,6 +380,8 @@ struct ShellFeatureTests {
         let store = TestStore(initialState: ShellFeature.State()) { ShellFeature() } withDependencies: {
             world.clients.install(into: &$0)
             $0.navigator = navigator.client
+            $0.date = .constant(Date(timeIntervalSince1970: 1_000_000))
+            $0.diagnosticsClient.appendLog = { _ in }
         }
         store.exhaustivity = .off
         let listening = await store.send(.startListening)
@@ -454,27 +460,34 @@ struct ShellFeatureTests {
         let work = Machine(name: "work", status: .running)
         let current = LockIsolated("colima")
         let used = LockIsolated([String]())
+        // As the live client: every switch stores the choice (T7), a seen context is remembered.
+        let chosen = LockIsolated<String?>(nil)
         let store = makeStore(state([running, work], selected: "work")) {
             $0.continuousClock = clock
             $0.contextClient.dockerContexts = { [DeskContext(name: "colima", endpoint: "unix:///a", isCurrent: current.value == "colima"),
                                                  DeskContext(name: "colima-work", endpoint: "unix:///b", isCurrent: current.value == "colima-work")] }
-            $0.contextClient.useDocker = { name in used.withValue { $0.append(name) }; current.setValue(name) }
+            $0.contextClient.useDocker = { name in used.withValue { $0.append(name) }; current.setValue(name); chosen.setValue(name) }
+            $0.contextClient.chosenDocker = { chosen.value }
+            $0.contextClient.rememberDocker = { chosen.setValue($0) }
             $0.contextClient.kubeContexts = { [] }
             $0.containersClient.list = { _ in [] }
         }
         #expect(!store.state.pickerTargetDiffers)      // unknown: nothing said
         await store.send(.dockerTargetLoaded(DockerTarget(contextName: "colima"))) {
-            $0.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
+            // No choice stored yet: the Colima machine docker uses is taken as the choice (T7).
+            $0.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima", chosen: "colima") }
         }
         #expect(store.state.pickerTargetDiffers && !store.state.pickerTargetSame)
         #expect(store.state.dockerTarget?.words == "default")
         await store.send(.useForDockerTapped("work")) { $0.dockerSwitching = true }
         await store.receive(\.dockerSwitched) {
             $0.dockerSwitching = false
-            $0.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima-work") }
+            // (the shared target already holds the read that follows: shared state is one value for the whole test)
+            $0.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima-work", chosen: "colima-work", contexts: ["colima", "colima-work"]) }
             $0.toast = "docker commands now go to work."
         }
-        #expect(used.value == ["colima-work"])
+        await store.receive(\.dockerTargetLoaded)
+        #expect(used.value == ["colima-work"] && chosen.value == "colima-work")
         #expect(store.state.pickerTargetSame && !store.state.pickerTargetDiffers)
         // The same-state chip's own element reads the sentence (EV3-04, id shell-docker-same).
         #expect(DockerTargetLine.sameLabel(store.state.dockerTarget?.words ?? "") == "docker commands use work")
@@ -501,7 +514,7 @@ struct ShellFeatureTests {
         await store.receive(\.dockerTargetLoaded)
         await store.receive(\.machinesLoaded)
         await store.receive(\.badgesLoaded)
-        #expect(store.state.dockerTarget == DockerTarget(contextName: "colima-work"))
+        #expect(store.state.dockerTarget == DockerTarget(contextName: "colima-work", chosen: "colima-work", contexts: ["colima-work"]))
         #expect(store.state.selectedMachine == "work")
         #expect(store.state.engineState == .running(machine: "work"))
     }
@@ -657,12 +670,13 @@ struct ShellFeatureTests {
         // Use for the machine docker already uses: the popover closes, nothing switches.
         await store.send(.useForDockerTapped("default")) { $0.dockerPopoverPresented = false }
         // The chip's words are short: where docker points; the popover says the whole sentence.
-        #expect(DockerTargetLine.short("Docker Desktop") == "Docker Desktop")
-        // EV2-03: short enough that the page's count after it is never cut ("● >_ other app · 11 running").
-        #expect(DockerTargetLine.short("another Docker app (not Colima)") == "other app")
+        // EV2-03 and the owner's rule (T7): a context that is not Colima's reads "not Colima", never another app's name.
+        #expect(DockerTarget(contextName: "desktop-linux").words == "not Colima")
+        #expect(DockerTarget(contextName: "orbstack").words == "not Colima")
+        #expect(DockerTargetLine.short(DockerTarget(contextName: "default").words) == "not Colima")
         #expect(DockerTargetLine.short("work") == "work")
         #expect(DockerTargetPopover.sentence(target: DockerTarget(contextName: "desktop-linux"), picked: "default")
-                == "docker commands in Terminal use Docker Desktop, not default. This page shows what runs on default.")
+                == "docker commands in Terminal don't use Colima. This page shows what runs on default.")
         #expect(DockerTargetPopover.sentence(target: DockerTarget(contextName: "colima-work"), picked: "default").hasPrefix("docker commands in Terminal use the machine work"))
         // Every page but Settings draws the one toolbar row (Activity Monitor and Commands too, POL-06); Settings keeps the shell's row.
         #expect(SidebarItem.allCases.filter(\.ownsToolbar) == [.containers, .volumes, .images, .networks, .pods, .services, .machines, .monitor, .commands, .about])
@@ -784,7 +798,7 @@ struct ShellFeatureTests {
     }
 
     @Test func CASE_SHELL_51_eachMachineIsItsOwnEngine() {
-        #expect(ShellWords.ownThings == "Each machine has its own containers, images, volumes and networks. Docker Desktop and OrbStack have one set for everything.")
+        #expect(ShellWords.ownThings == "Each machine has its own containers, images, volumes and networks.")
     }
 
     @Test func CASE_SHELL_52_finishedOperationsGoToTheLogOnce() async {
