@@ -1,0 +1,12 @@
+# README pictures (dark), window only, 1280x800, on the in-memory fake world (busy-20): the Activity Monitor. Presses only.
+name: readme-pictures-dark
+scenario: busy-20
+appearance: dark
+timeout: 20
+steps:
+  - expect: page-shell
+  - resize: {w: 1280, h: 800}
+  - press: sidebar-monitor
+  - expect: monitor-row-machine-default
+  - wait: 4
+  - snap: readme-monitor-dark
