@@ -493,6 +493,10 @@ class Driver:
             node, other = self.wait_for(arg["id"]), self.wait_for(arg["of"])
             if node.get("x") is None or other.get("x") is None or node["x"] < other["x"] + other["w"] - float(arg.get("tolerance", 1)):
                 raise StepFailure(f"{arg['id']!r} (x {node.get('x')}) overlaps {arg['of']!r} (x {other.get('x')}..{other.get('x', 0) + other.get('w', 0)})")
+        elif verb == "expect_below":        # {id: about-colima-heading, of: about-brand-github}: the first element starts at or below the second's bottom edge
+            node, other = self.wait_for(arg["id"]), self.wait_for(arg["of"])
+            if node.get("y") is None or other.get("y") is None or node["y"] < other["y"] + other["h"] - float(arg.get("tolerance", 1)):
+                raise StepFailure(f"{arg['id']!r} (y {node.get('y')}) is not below {arg['of']!r} (y {other.get('y')}..{other.get('y', 0) + other.get('h', 0)})")
         elif verb == "fake_colima":
             fake_colima(arg)
         elif verb == "snap":                 # name: the app's window only (screencapture -l <window id>) into $DESK_SNAP_DIR or tmp/ui/snaps

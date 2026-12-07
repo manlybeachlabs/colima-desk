@@ -5,8 +5,8 @@ import SwiftUI
 
 /// The About page (D-041, T15): one calm column, at most 560 pt wide and centred, like Calendar Desk's About. Colima Desk first (owner review 3:
 /// the brand kit's icon, name, version and build, What's new, Copy version info, Licences…, what the app is, independent, made by Manly Beach
-/// Labs, Website, Source on GitHub, MIT Licence, Report a Problem…), About Colima (plain words, what is installed, links), Made by Manly Beach
-/// Labs (three buttons).
+/// Labs, Website, Source on GitHub, MIT Licence, Report a Problem…), Made by Manly Beach Labs (three buttons), then About Colima (plain words,
+/// what is installed, links): the owner's last notes (T3).
 public struct AboutPageView: View {
     @Bindable var store: StoreOf<AboutFeature>
     @Environment(\.palette) private var p
@@ -24,9 +24,9 @@ public struct AboutPageView: View {
                     header
                     app
                     divider
-                    colima
+                    brand       // owner's last notes (T3): Made by Manly Beach Labs right under Colima Desk, above About Colima
                     divider
-                    brand
+                    colima
                 }
                 .frame(maxWidth: Self.columnWidth, alignment: .leading)
                 .padding(.horizontal, CastleSpace.pageMargin)
