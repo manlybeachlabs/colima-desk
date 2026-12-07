@@ -390,7 +390,7 @@ public struct ToolbarMenuLabel: View {
     }
 }
 
-/// Reports its own leading edge in window coordinates (AppKit's, top-left origin is irrelevant for x) whenever it moves: a toolbar item's
+/// Reports its own leading edge in window coordinates (AppKit's, top-left origin is irrelevant for x) whenever it or a view above it moves: a toolbar item's
 /// SwiftUI geometry is local to the item's hosting view, so only the NSView knows where the item sits in the window.
 struct WindowXProbe: NSViewRepresentable {
     let report: (CGFloat) -> Void
@@ -403,9 +403,27 @@ struct WindowXProbe: NSViewRepresentable {
         private var last: CGFloat?
         init(report: @escaping (CGFloat) -> Void) { self.report = report; super.init(frame: .zero) }
         required init?(coder: NSCoder) { nil }
-        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); measure() }
+        /// Frame-change observers on every view above this one: the toolbar places a new page's item view after the item is in the
+        /// window (and moves it again after a resize), which moves this view in the window without calling anything on it.
+        private var watched: [NSObjectProtocol] = []
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); watchAncestors(); measure() }
+        override func viewDidMoveToSuperview() { super.viewDidMoveToSuperview(); watchAncestors(); measure() }
         override func layout() { super.layout(); measure() }
         override func setFrameOrigin(_ origin: NSPoint) { super.setFrameOrigin(origin); measure() }
+        private func watchAncestors() {
+            let center = NotificationCenter.default
+            watched.forEach(center.removeObserver)
+            watched = []
+            guard window != nil else { return }
+            var view = superview
+            while let ancestor = view {
+                ancestor.postsFrameChangedNotifications = true
+                watched.append(center.addObserver(forName: NSView.frameDidChangeNotification, object: ancestor, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.measure() }
+                })
+                view = ancestor.superview
+            }
+        }
         func measure() {
             guard window != nil else { return }
             let x = (convert(bounds, to: nil).minX).rounded()
