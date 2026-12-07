@@ -321,6 +321,23 @@ class Driver:
     def expect_frame(self, arg):
         node = self.wait_for(arg["id"])
         tolerance = float(arg.get("tolerance", 1))
+        if arg.get("square"):                # {id, square: true}: as wide as high (a round button drawn as a true circle)
+            if node.get("w") is None or node.get("h") is None or abs(node["w"] - node["h"]) > tolerance:
+                raise StepFailure(f"{arg['id']!r}: {node.get('w')}x{node.get('h')}, expected as wide as high (±{tolerance:g})")
+        if arg.get("of") == "@zoom":         # {id, of: "@zoom", gap: 16, dcy: 0}: measured from the window's zoom button (the green one)
+            arg = dict(arg)
+            other = call("zoombutton", self.pid, arg["id"])[1]
+            if "gap" in arg:
+                actual = node["x"] - (other["x"] + other["w"])
+                if abs(actual - float(arg["gap"])) > tolerance:
+                    raise StepFailure(f"{arg['id']!r}: starts {actual:g} after the zoom button's right edge, expected {float(arg['gap']):g} (±{tolerance:g}); "
+                                      f"frame x{node.get('x')} w{node.get('w')}, zoom x{other.get('x')} w{other.get('w')}")
+            if "dcy" in arg:
+                actual = (node["y"] + node["h"] / 2) - (other["y"] + other["h"] / 2)
+                if abs(actual - float(arg["dcy"])) > tolerance:
+                    raise StepFailure(f"{arg['id']!r}: centre y is {actual:g} from the zoom button's, expected {float(arg['dcy']):g} (±{tolerance:g}); "
+                                      f"frames y{node.get('y')} h{node.get('h')} / y{other.get('y')} h{other.get('h')}")
+            return
         if "of" in arg:                      # {id, of: other-id, dx: 13, dy: 0}: the element sits this far from the other (x/y/w/h differences)
             other = self.wait_for(arg["of"])
             for key, field in (("dx", "x"), ("dy", "y"), ("dw", "w"), ("dh", "h")):
@@ -442,8 +459,18 @@ class Driver:
                 time.sleep(0.25)
         elif verb == "expect_never":         # id, or {id, seconds}: the element does not show at any moment of the window
             self.expect_steady({"ids": [], "never": [arg] if isinstance(arg, str) else [arg["id"]], "seconds": 1.5 if isinstance(arg, str) else arg.get("seconds", 1.5)})
-        elif verb == "expect_frame":         # {id, x, y, w, h, tolerance: 1} (each key optional) or {id, same_as: other-id, keys: [x, w]} or {id, saved: name, keys} or {id, of: other-id, dx, dy, dw, dh, dcx, dcy}
-            self.expect_frame(arg)
+        elif verb == "expect_frame":         # {id, x, y, w, h, tolerance: 1} (each key optional), {id, square: true}, {id, of: "@zoom", gap, dcy} or {id, same_as: other-id, keys: [x, w]} or {id, saved: name, keys} or {id, of: other-id, dx, dy, dw, dh, dcx, dcy}
+            # A frame is read once the layout settles: the toolbar places a new page's item after the page shows (a stale x for a moment
+            # under load). Up to 3 s of retries; a frame that stays wrong still fails.
+            deadline = time.time() + float(arg.get("settle", 3))
+            while True:
+                try:
+                    self.expect_frame(arg)
+                    break
+                except StepFailure:
+                    if time.time() > deadline:
+                        raise
+                    time.sleep(0.25)
         elif verb == "save_frame":           # {id, as: name}: remembers the frame for a later expect_frame {saved: name}
             self.frames[arg["as"]] = self.wait_for(arg["id"])
         elif verb == "status_menu":      # an item of the status item's menu: "Settings…"
@@ -476,6 +503,20 @@ class Driver:
             node, other = self.wait_for(arg["id"]), self.wait_for(arg["of"])
             if node.get("x") is None or other.get("x") is None or node["x"] < other["x"] + other["w"] - float(arg.get("tolerance", 1)):
                 raise StepFailure(f"{arg['id']!r} (x {node.get('x')}) overlaps {arg['of']!r} (x {other.get('x')}..{other.get('x', 0) + other.get('w', 0)})")
+        elif verb == "expect_label":        # {id, value | contains}: the element's label (its description, else its title), not its value
+            deadline = time.time() + self.timeout
+            while True:
+                node = self.wait_for(arg["id"])
+                actual = str(node.get("desc", node.get("title", "")))
+                if ("value" in arg and actual == str(arg["value"])) or ("contains" in arg and str(arg["contains"]) in actual):
+                    return
+                if time.time() > deadline:
+                    raise StepFailure(f"{arg['id']!r}: label {actual!r}, expected {arg.get('value', arg.get('contains'))!r}")
+                time.sleep(0.25)
+        elif verb == "expect_below":        # {id: about-colima-heading, of: about-brand-github}: the first element starts at or below the second's bottom edge
+            node, other = self.wait_for(arg["id"]), self.wait_for(arg["of"])
+            if node.get("y") is None or other.get("y") is None or node["y"] < other["y"] + other["h"] - float(arg.get("tolerance", 1)):
+                raise StepFailure(f"{arg['id']!r} (y {node.get('y')}) is not below {arg['of']!r} (y {other.get('y')}..{other.get('y', 0) + other.get('h', 0)})")
         elif verb == "fake_colima":
             fake_colima(arg)
         elif verb == "fake_docker":          # {args: "context show", out: colima} or {args: ps, fails: true, contains: "Cannot connect"} (T7)

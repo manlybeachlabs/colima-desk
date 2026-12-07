@@ -1,0 +1,46 @@
+# Owner's last notes T2 (volumes-S32, images-S33, networks-S29): the unused volumes, images and networks fold under "Unused" at the end of
+# their list, folded at first; one press shows them, the choice stays when the page comes back; a new network (unused, selected) shows in
+# the fold, and folding closes it. Docker's own networks (bridge, host, none) stay in the list. Over busy-20.
+name: resources-inactive-fold
+scenario: busy-20
+live_scenario: busy-20
+live_isolated: "it creates a network and keeps the folds' choices in the env's settings"
+steps:
+  - press: sidebar-volumes
+  - expect: volumes-row-shop_db-data
+  - expect_label: {id: volumes-inactive-toggle, value: "Unused, 1"}
+  - expect_value: {id: volumes-inactive-toggle, value: Folded}
+  - expect_absent: volumes-row-scratch
+  - press: volumes-inactive-toggle
+  - expect: volumes-row-scratch
+  - expect_below: {id: volumes-row-scratch, of: volumes-inactive-toggle}
+  - press: sidebar-images
+  - expect: images-list
+  - expect_label: {id: images-inactive-toggle, value: "Unused, 1"}
+  - expect_value: {id: images-inactive-toggle, value: Folded}
+  - press: images-inactive-toggle
+  - expect_value: {id: images-inactive-toggle, value: Open}
+  - press: images-inactive-toggle
+  - expect_value: {id: images-inactive-toggle, value: Folded}
+  # Volumes keeps its own choice (open), per page
+  - press: sidebar-volumes
+  - expect_value: {id: volumes-inactive-toggle, value: Open}
+  - expect: volumes-row-scratch
+  - press: sidebar-networks
+  - expect: networks-row-bridge
+  - expect: networks-row-host
+  - expect: networks-row-none
+  - expect_absent: networks-inactive-toggle
+  - press: networks-new
+  - expect: networks-create
+  - set: {id: networks-create-name-field, value: lab}
+  - press: networks-create-submit
+  - expect_absent: networks-create
+  - expect: networks-row-lab
+  - expect_label: {id: networks-inactive-toggle, value: "Unused, 1"}
+  - expect_below: {id: networks-row-lab, of: networks-inactive-toggle}
+  - press: networks-inactive-toggle
+  - expect_absent: networks-row-lab
+  - expect_value: {id: networks-inactive-toggle, value: Folded}
+  - press: networks-inactive-toggle
+  - expect: networks-row-lab

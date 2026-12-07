@@ -1,0 +1,60 @@
+# Owner's last notes T1 (docs/spec-shell.md shell-S53): the sidebar toggle is a true circle, as the other round toolbar buttons (38 pt), right after the
+# window buttons with OrbStack's gap (16 pt from the zoom button's right edge) on their centre line, with the sidebar shown and hidden (it does
+# not move), at 1280x800 and 1040x680, light. The page title stays at window x 188, centred with the toggle. Frames from the accessibility tree, 1 pt.
+name: shell-toggle-round
+scenario: busy-20
+appearance: light
+steps:
+  - expect: page-shell
+  - resize: {w: 1280, h: 800}
+  - press: sidebar-containers
+  - expect: containers-title
+  - expect_frame: {id: shell-hide-sidebar, square: true}
+  - expect_frame: {id: shell-hide-sidebar, w: 38}
+  - expect_frame: {id: shell-hide-sidebar, of: "@zoom", gap: 16, dcy: 0}
+  - expect_frame: {id: containers-title, of: page-shell, dx: 188}
+  - expect_frame: {id: containers-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-about
+  - expect: about-title
+  - expect_frame: {id: shell-hide-sidebar, square: true}
+  - expect_frame: {id: shell-hide-sidebar, w: 38}
+  - expect_frame: {id: shell-hide-sidebar, of: "@zoom", gap: 16, dcy: 0}
+  - expect_frame: {id: about-title, of: page-shell, dx: 188}
+  - expect_frame: {id: about-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-containers
+  - expect: containers-title
+  - save_frame: {id: shell-hide-sidebar, as: shown}
+  - press: shell-hide-sidebar
+  - expect: shell-show-sidebar
+  - expect_frame: {id: shell-show-sidebar, square: true}
+  - expect_frame: {id: shell-show-sidebar, of: "@zoom", gap: 16, dcy: 0}
+  - expect_frame: {id: shell-show-sidebar, saved: shown, keys: [x, y, w, h]}
+  - expect_frame: {id: containers-title-block, of: shell-show-sidebar, dcy: 0}
+  - press: shell-show-sidebar
+  - expect: shell-hide-sidebar
+  - resize: {w: 1040, h: 680}
+  - press: sidebar-containers
+  - expect: containers-title
+  - expect_frame: {id: shell-hide-sidebar, square: true}
+  - expect_frame: {id: shell-hide-sidebar, w: 38}
+  - expect_frame: {id: shell-hide-sidebar, of: "@zoom", gap: 16, dcy: 0}
+  - expect_frame: {id: containers-title, of: page-shell, dx: 188}
+  - expect_frame: {id: containers-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-about
+  - expect: about-title
+  - expect_frame: {id: shell-hide-sidebar, square: true}
+  - expect_frame: {id: shell-hide-sidebar, w: 38}
+  - expect_frame: {id: shell-hide-sidebar, of: "@zoom", gap: 16, dcy: 0}
+  - expect_frame: {id: about-title, of: page-shell, dx: 188}
+  - expect_frame: {id: about-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-containers
+  - expect: containers-title
+  - save_frame: {id: shell-hide-sidebar, as: shown}
+  - press: shell-hide-sidebar
+  - expect: shell-show-sidebar
+  - expect_frame: {id: shell-show-sidebar, square: true}
+  - expect_frame: {id: shell-show-sidebar, of: "@zoom", gap: 16, dcy: 0}
+  - expect_frame: {id: shell-show-sidebar, saved: shown, keys: [x, y, w, h]}
+  - expect_frame: {id: containers-title-block, of: shell-show-sidebar, dcy: 0}
+  - press: shell-show-sidebar
+  - expect: shell-hide-sidebar

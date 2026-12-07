@@ -15,6 +15,7 @@
 //   axdriver pressmenu PID TITLE    (AXPress on an item of the open context menu; "A>B" walks a submenu)
 //   axdriver cancelmenu PID         (AXCancel on the open context menu)
 //   axdriver press-label PID LABEL  (AXPress on the first element whose title, description or value is LABEL)
+//   axdriver zoombutton PID ID      (the frame of the zoom button, the green one, of the window that holds the element)
 import ApplicationServices
 import AppKit
 import Foundation
@@ -47,11 +48,12 @@ func describe(_ element: AXUIElement) -> [String: Any] {
     for (key, name) in keys { if let s = text(attribute(element, name)), !s.isEmpty { node[key] = String(s.prefix(400)) } }
     if let raw = attribute(element, kAXSizeAttribute), CFGetTypeID(raw) == AXValueGetTypeID() {
         var size = CGSize.zero
-        if AXValueGetValue(raw as! AXValue, .cgSize, &size) { node["w"] = Int(size.width.rounded()); node["h"] = Int(size.height.rounded()) }
+        // A view on its way out can report a NaN or infinite frame: Int() on it traps (the driver died with exit -5 under a shared env).
+        if AXValueGetValue(raw as! AXValue, .cgSize, &size), size.width.isFinite, size.height.isFinite { node["w"] = Int(size.width.rounded()); node["h"] = Int(size.height.rounded()) }
     }
     if let raw = attribute(element, kAXPositionAttribute), CFGetTypeID(raw) == AXValueGetTypeID() {
         var point = CGPoint.zero
-        if AXValueGetValue(raw as! AXValue, .cgPoint, &point) { node["x"] = Int(point.x.rounded()); node["y"] = Int(point.y.rounded()) }
+        if AXValueGetValue(raw as! AXValue, .cgPoint, &point), point.x.isFinite, point.y.isFinite { node["x"] = Int(point.x.rounded()); node["y"] = Int(point.y.rounded()) }
     }
     for (key, name) in [("enabled", kAXEnabledAttribute), ("selected", kAXSelectedAttribute), ("focused", kAXFocusedAttribute)] {
         if let b = attribute(element, name) as? Bool { node[key] = b }
@@ -188,6 +190,12 @@ case "closewindow": // closewindow PID ID: presses the close button of the windo
     let r = AXUIElementPerformAction(buttonValue as! AXUIElement, kAXPressAction as CFString)
     if r != .success { fail("closing the window of \(args[2]) failed: \(r.rawValue)", code: 4) }
     emit(["ok": true])
+case "zoombutton":  // zoombutton PID ID: the green window button's frame (AXZoomButton) of the window that holds the element
+    let app = appElement()
+    let el = target(app)
+    guard let windowValue = attribute(el, kAXWindowAttribute) else { fail("no window holds \(args[2])", code: 4) }
+    guard let zoom = attribute(windowValue as! AXUIElement, kAXZoomButtonAttribute) else { fail("the window of \(args[2]) has no zoom button", code: 4) }
+    emit(describe(zoom as! AXUIElement))
 case "windows":     // every window of the app: role, id, title, frame
     let app = appElement()
     emit(["nodes": roots(app).map { describe($0) }])

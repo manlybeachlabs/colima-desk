@@ -227,7 +227,7 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
     And the detail has no title row and no close button: Esc and a click on the list's empty space clear the selection
       (`<resource>-clear-selection` is that click for Accessibility); the whole name is the first Info row
     And the other pages (Activity Monitor, Commands, Settings) keep the picker and the chip in the shell's toolbar
-    And the places match the reference at 1280 x 800: toggle 92, title 188 (shell-S52), the list's last button ending 513, New 525 to 565,
+    And the places match the reference at 1280 x 800: toggle 92 (its circle 96 to 134, shell-S53), title 188 (shell-S52), the list's last button ending 513, New 525 to 565,
       tabs 36 high at y 8 (`PageToolbarMetrics`)
     And when docker uses the machine shown the chip says ">_ docker" with the tooltip "docker commands use default" (EV2-04); when it goes
     elsewhere the chip is short (">_ other app", ">_ Docker Desktop", ">_ work") and is cut before the page's count, which is never cut,
@@ -238,6 +238,13 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
       past the sidebar's edge (window x 188, OrbStack's at 1280 x 800 and 1040 x 680), never against it, and with the sidebar hidden 12 pt
       after the sidebar toggle
     And the title and its subtitle, as one block, are centred on the round toolbar buttons (1 pt), the list empty or full, light and dark
+
+  Scenario: shell-S53 The sidebar toggle is a round button beside the window buttons (owner's last notes, T1)
+    Then the sidebar toggle is a true circle (as wide as high, 1 pt) of the other round toolbar buttons' size and glass (38 pt: refresh,
+      Sort & Filter, New), not the toolbar's 44 x 52 capsule
+    And it starts 16 pt after the window's zoom button (OrbStack's gap: 33 px at 2x from the green button's right edge to the circle on its
+      pictures at 1280 x 800 and 1040 x 680) and shares the window buttons' centre line (1 pt)
+    And it stays in the same place with the sidebar hidden; the page title keeps its place (shell-S52), light and dark, 1280 x 800 and 1040 x 680
 
   Scenario: shell-S51 Every Docker page's engine-off state is the Machines page's (EV2-05, EV2-06, EV2-08)
     Given no machine exists

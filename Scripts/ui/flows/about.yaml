@@ -28,6 +28,10 @@ steps:
   - expect: about-app-report
   - expect_right_of: {id: about-app-source, of: about-app-website}
   - expect: about-colima-heading
+  # owner's last notes (T3): Colima Desk's header, then Made by Manly Beach Labs with its three buttons, then About Colima
+  - expect_below: {id: about-brand-heading, of: about-app}
+  - expect_below: {id: about-colima-heading, of: about-brand-github}
+  - expect_below: {id: about-installed, of: about-brand-github}
   - expect: about-brand-website
   - expect: about-brand-x
   - expect: about-brand-github

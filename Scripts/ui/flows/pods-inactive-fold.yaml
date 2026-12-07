@@ -1,0 +1,20 @@
+# Owner's last notes T2 (kubernetes-S45): on Pods the pods that finished (k3s's helm installs) fold under "Finished" at the end, folded at
+# first; one press shows them; the choice stays when the page comes back. Over k8s-on.
+name: pods-inactive-fold
+scenario: k8s-on
+live_scenario: k8s-on
+live_isolated: "it keeps the fold's choice in the env's settings"
+steps:
+  - press: sidebar-pods
+  - expect: kubernetes-row-default/redis-0
+  - expect_label: {id: pods-inactive-toggle, value: "Finished, 2"}
+  - expect_value: {id: pods-inactive-toggle, value: Folded}
+  - expect_absent: kubernetes-row-kube-system/helm-install-traefik-9xw2d
+  - press: pods-inactive-toggle
+  - expect: kubernetes-row-kube-system/helm-install-traefik-9xw2d
+  - expect_below: {id: kubernetes-row-kube-system/helm-install-traefik-9xw2d, of: pods-inactive-toggle}
+  - press: sidebar-containers
+  - expect: page-containers
+  - press: sidebar-pods
+  - expect_value: {id: pods-inactive-toggle, value: Open}
+  - expect: kubernetes-row-kube-system/helm-install-traefik-9xw2d

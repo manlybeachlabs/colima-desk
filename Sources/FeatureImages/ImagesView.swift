@@ -158,9 +158,13 @@ public struct ImagesView: View {
                             SectionHeader("In Use", count: inUse.count)
                             ForEach(inUse) { row in rowView(row) }
                         }
+                        // Owner's last notes (T2): the images no container uses folded under their header at the end.
                         if !unused.isEmpty {
-                            SectionHeader("Unused", count: unused.count)
-                            ForEach(unused) { row in rowView(row) }
+                            if inUse.isEmpty { InactiveFoldNoneActive(store.inactiveForced ? "No image in use matches." : "No image is in use.", resource: "images") }
+                            InactiveFoldHeader("Unused", count: unused.count, open: store.inactiveShown, forced: store.inactiveForced, resource: "images") {
+                                store.send(.inactiveFoldToggled)
+                            }
+                            if store.inactiveShown { ForEach(unused) { row in rowView(row) } }
                         }
                     }
                     .padding(.horizontal, CastleSpace.s).padding(.bottom, CastleSpace.xl)

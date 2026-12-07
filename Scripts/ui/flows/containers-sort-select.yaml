@@ -29,6 +29,9 @@ steps:
   - expect_value: {id: logs-wrap, value: "On"}
   - menu: "View>Bigger Log Text"
   - menu: "View>Actual Log Text Size"
+  # The stopped ones are folded (owner's last notes T2): open the fold, so every row shows.
+  - press: containers-inactive-toggle
+  - expect: containers-row-temp-alpine
   # Select All: every row selected, the detail says how many; Delete asks once for all of them; Cancel keeps them.
   - menu: "Edit>Select All Containers"
   - expect_value: {id: containers-detail-multi, contains: "3 projects and 20 containers selected"}

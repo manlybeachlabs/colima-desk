@@ -41,6 +41,24 @@ extension World {
         ]
     }
 
+    /// k8s-on: Kubernetes' own containers on the Docker runtime (k3s's pods: coredns running, the finished helm installs stopped), as the
+    /// fake engine's (`FakeWorld.k8sSystemSpecs`): the Containers page folds them with the stopped ones (owner's last notes T2).
+    static func k8sSystemContainers() -> [Container] {
+        func k8s(_ name: String, _ image: String, _ state: ContainerState) -> Container {
+            let pod = name.split(separator: "_").dropFirst(2).first.map(String.init) ?? name
+            return Container(id: Fake.id(name), name: name, image: image, state: state, status: statusText(state, health: .none), created: Fake.ago(5_400),
+                             labels: ["io.kubernetes.pod.name": pod, "io.kubernetes.pod.namespace": "kube-system"], networks: ["none"])
+        }
+        return [
+            k8s("k8s_POD_coredns-7f496c8d7d-x2k9p_kube-system_6d3f0a1e-2c4b-4f7a-9e1d-0b8c5a7d3e21_0", "rancher/mirrored-pause:3.6", .running),
+            k8s("k8s_coredns_coredns-7f496c8d7d-x2k9p_kube-system_6d3f0a1e-2c4b-4f7a-9e1d-0b8c5a7d3e21_0", "rancher/mirrored-coredns-coredns:1.12.0", .running),
+            k8s("k8s_POD_helm-install-traefik-crd-6kq7v_kube-system_1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d_0", "rancher/mirrored-pause:3.6", .exited),
+            k8s("k8s_helm_helm-install-traefik-crd-6kq7v_kube-system_1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d_0", "rancher/klipper-helm:v0.9.3", .exited),
+            k8s("k8s_POD_helm-install-traefik-9xw2d_kube-system_7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f_0", "rancher/mirrored-pause:3.6", .exited),
+            k8s("k8s_helm_helm-install-traefik-9xw2d_kube-system_7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f_1", "rancher/klipper-helm:v0.9.3", .exited),
+        ]
+    }
+
     static func statusText(_ state: ContainerState, health: ContainerHealth) -> String {
         switch state {
         case .running: return health == .none ? "Up 2 hours" : "Up 2 hours (\(health.rawValue))"

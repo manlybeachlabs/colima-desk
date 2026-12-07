@@ -8,6 +8,9 @@ steps:
   - expect: containers-group-blog-stop
   - save_frame: {id: containers-group-blog-stop, as: blog-state-slot}
   - press: containers-group-blog-stop
+  # Nothing of blog runs: it moves into the folded Stopped header (owner's last notes T2); open it, the button keeps its slot.
+  - expect_absent: containers-group-blog
+  - press: containers-inactive-toggle
   - expect: containers-group-blog-start
   - expect_frame: {id: containers-group-blog-start, saved: blog-state-slot, keys: [x, w]}
   - expect_value: {id: containers-group-blog-count, value: "0/4"}

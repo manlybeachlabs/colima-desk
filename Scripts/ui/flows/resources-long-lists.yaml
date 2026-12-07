@@ -7,7 +7,11 @@ scenario: busy-20
 steps:
   - press: sidebar-volumes
   - expect: volumes-list
+  # the bulk volumes and networks are unused: they are in the folded Unused header (owner's last notes T2)
+  - expect_label: {id: volumes-inactive-toggle, value: "Unused, 401"}
+  - press: volumes-inactive-toggle
   - expect: volumes-row-bulk-vol-1
   - press: sidebar-networks
   - expect: networks-list
+  - press: networks-inactive-toggle
   - expect: networks-row-bulk-net-1

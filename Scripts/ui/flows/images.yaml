@@ -22,6 +22,8 @@ steps:
   - expect: images-import-done
   - press: images-import-close
   - expect_absent: images-import-sheet
+  # the imported image is unused: it is in the folded Unused header (owner's last notes T2); open it (it stays open for the steps after)
+  - press: images-inactive-toggle
   - expect: images-row-*-latest
   # parity I4: the detail's Terminal tab, a shell in a temporary container of the image (removed when the tab closes)
   - press: images-row-*-7

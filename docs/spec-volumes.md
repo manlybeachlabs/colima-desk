@@ -177,4 +177,12 @@ Feature: New Volume like OrbStack
     Given the person started the machine and Colima says running
     When Docker does not answer yet
     Then the page keeps "Starting Docker…" and asks again each second, never a blank or an error
+
+  Scenario: volumes-S32 Unused volumes folded at the end (owner's last notes, T2)
+    Then the volumes a container uses come first under "In Use"; the unused ones sit under "Unused" with their count at the end, folded at
+      first (the disclosure arrow, as a Containers project row's); one press shows them, another folds them and closes a selected one's detail
+    And the choice is kept in the app's settings suite and read again when the page shows (a relaunch too)
+    And a search shows its matches inside the fold (it opens while the search has words); with no volume in use the page says
+      "No volume is in use." above the header
+
 ```

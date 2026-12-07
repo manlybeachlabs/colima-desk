@@ -854,4 +854,12 @@ struct ShellFeatureTests {
         #expect(PageToolbarMetrics.titleX(pageX: ShellWindow.sidebarWidth + 1) - ShellWindow.sidebarWidth >= 16)
         #expect(SidebarItem.allCases.filter { !$0.ownsToolbar } == [.settings])
     }
+
+    /// Owner's last notes (T1): the toggle's circle is the round buttons' 38 pt, 4 pt into its 44 pt item (AppKit puts the item at 92), so it
+    /// starts 16 pt after the zoom button (which ends at 80) as OrbStack's; the item keeps its width, so the hidden-sidebar title does not move.
+    @Test func CASE_SHELL_57_sidebarToggleRound() {
+        #expect(PageToolbarMetrics.button == 38)
+        #expect(92 + PageToolbarMetrics.toggleLead - 80 == 16)
+        #expect(92 + PageToolbarMetrics.buttonSlot == PageToolbarMetrics.toggleEnd)
+    }
 }

@@ -126,17 +126,17 @@ extension ContainersListTests {
             let all = [make("beta", .exited, age: 10), make("alpha", .running, age: 30), make("gamma", .paused, age: 5),
                        make("web", .exited, age: 1, project: "zed"), make("api", .running, age: 100, project: "abc")]
             let byName = ContainersListModel.content(all, search: "", filter: .all, sort: .name)
-            #expect(byName.loose.map(\.name) == ["alpha", "beta", "gamma"])
-            #expect(byName.projects.map(\.name) == ["abc", "zed"])
+            #expect(byName.allLoose.map(\.name) == ["alpha", "gamma", "beta"])   // active first (T2), by name in each part
+            #expect(byName.allProjects.map(\.name) == ["abc", "zed"])
             let byStatus = ContainersListModel.content(all, search: "", filter: .all, sort: .status)
-            #expect(byStatus.loose.map(\.name) == ["alpha", "gamma", "beta"])
-            #expect(byStatus.projects.map(\.name) == ["abc", "zed"])
+            #expect(byStatus.allLoose.map(\.name) == ["alpha", "gamma", "beta"])
+            #expect(byStatus.allProjects.map(\.name) == ["abc", "zed"])
             let byCreated = ContainersListModel.content(all, search: "", filter: .all, sort: .created)
-            #expect(byCreated.loose.map(\.name) == ["gamma", "beta", "alpha"])
-            #expect(byCreated.projects.map(\.name) == ["zed", "abc"])
-            #expect(ContainersListModel.content(all, search: "", filter: .running).loose.map(\.name) == ["alpha"])
-            #expect(ContainersListModel.content(all, search: "", filter: .stopped).loose.map(\.name) == ["beta", "gamma"])
-            #expect(ContainersListModel.content(all, search: "", filter: .stopped).projects.map(\.name) == ["zed"])
+            #expect(byCreated.allLoose.map(\.name) == ["gamma", "alpha", "beta"])
+            #expect(byCreated.allProjects.map(\.name) == ["abc", "zed"])
+            #expect(ContainersListModel.content(all, search: "", filter: .running).allLoose.map(\.name) == ["alpha"])
+            #expect(ContainersListModel.content(all, search: "", filter: .stopped).allLoose.map(\.name) == ["gamma", "beta"])
+            #expect(ContainersListModel.content(all, search: "", filter: .stopped).allProjects.map(\.name) == ["zed"])
             #expect(ContainersSort.allCases.map(\.title) == ["Name", "Status", "Created"])
             #expect(ContainersFilter.allCases.map(\.title) == ["All", "Running", "Stopped"])
         }
@@ -148,12 +148,12 @@ extension ContainersListTests {
             await load(store)
             await store.send(.sortChanged(.status))
             #expect(store.state.sort == .status)
-            let loose = store.state.content.loose
+            let loose = store.state.content.allLoose
             #expect(loose.first?.state == .running)
             #expect(loose.last.map { !$0.state.isRunning } == true)
             await store.send(.filterChanged(.stopped))
-            #expect(store.state.content.loose.allSatisfy { !$0.state.isRunning })
-            #expect(store.state.content.projects.map(\.name) == ["metrics", "blog", "shop"])   // metrics' paused member ranks before exited ones
+            #expect(store.state.content.allLoose.allSatisfy { !$0.state.isRunning })
+            #expect(store.state.content.allProjects.map(\.name) == ["metrics", "blog", "shop"])   // metrics' paused member ranks before exited ones
         }
 
         /// C13: Select All (⌘A) selects every row; Delete asks once for all of them ("Delete 3 projects and 6 containers?"); after the
@@ -162,6 +162,7 @@ extension ContainersListTests {
         func CASE_CTRLIST_69_selectAllDeleteAsksOnce() async {
             let store = makeListStore()
             await load(store)
+            await store.send(.inactiveFoldToggled)   // the fold open: every row shows, so every row is selected
             await store.send(.menuCommand(ContainersCommands.selectAll))
             await store.skipReceivedActions(strict: false)
             #expect(store.state.selectedRows.count == store.state.visibleOrder.count)
@@ -170,7 +171,7 @@ extension ContainersListTests {
             #expect(ContainersListModel.multiSelectionText(store.state.selectedRows) == "3 projects and \(total) containers selected")
             await store.send(.menuCommand(ContainersCommands.delete))
             await store.skipReceivedActions(strict: false)
-            #expect(store.state.deleteTarget == .many(projects: ["blog", "metrics", "shop"], ids: store.state.content.loose.map(\.id).sorted(), anyRunning: true))
+            #expect(store.state.deleteTarget == .many(projects: ["blog", "metrics", "shop"], ids: store.state.content.allLoose.map(\.id).sorted(), anyRunning: true))
             #expect(store.state.deleteTarget?.title == "Delete 3 projects and 6 containers?")
             await store.send(.deleteConfirmed)
             await store.receive(\.manyDeleted)

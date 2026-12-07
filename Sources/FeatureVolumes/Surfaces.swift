@@ -59,7 +59,10 @@ public enum VolumesSurfaces {
         SnapshotSurface(id: "volumes.loading") { page(VolumesFeature.State(status: .loading)) },
         SnapshotSurface(id: "volumes.empty", scenario: .empty) { page(loaded([])) },
         SnapshotSurface(id: "volumes.selected") { page(loaded(VolumesSamples.six, selection: "shop_db-data")) },
-        SnapshotSurface(id: "volumes.selected-unused") { page(loaded(VolumesSamples.six, selection: "scratch")) },
+        SnapshotSurface(id: "volumes.selected-unused") { page({ var s = loaded(VolumesSamples.six, selection: "scratch"); s.inactiveOpen = true; return s }()) },
+        // Owner's last notes (T2): the Unused fold open; nothing in use (the line above the folded header).
+        SnapshotSurface(id: "volumes.unused-open") { page({ var s = loaded(VolumesSamples.six); s.inactiveOpen = true; return s }()) },
+        SnapshotSurface(id: "volumes.none-in-use") { page(loaded(VolumesSamples.six.map { var v = $0; v.usedBy = []; return v })) },
         SnapshotSurface(id: "volumes.error", scenario: .error) {
             page(VolumesFeature.State(status: .failed(DeskError(.dockerUnreachable, "Docker does not answer on machine default", recovery: "Start the machine and try again"))))
         },

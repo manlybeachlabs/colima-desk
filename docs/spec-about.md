@@ -15,7 +15,7 @@ Feature: About
   Scenario: about-S02 The header
     Then the page shows, in one centred column at most 560 pt wide, the app's icon (the brand kit's llama tile, 64 pt), "Colima Desk",
     "Version <x> (<build>) · Free and open source (MIT)" with a "What's new" link (the repo's releases) and a "Copy version info" button
-    And then Colima Desk itself (about-S10), and under "About Colima": what Colima is, that Colima Desk is a window on Colima (the machines are the ones `colima list` shows),
+    And then Colima Desk itself (about-S10), then Made by Manly Beach Labs (about-S05, about-S11), and under "About Colima": what Colima is, that Colima Desk is a window on Colima (the machines are the ones `colima list` shows),
     three points (each machine has its own Docker unlike Docker Desktop and OrbStack; no account, licence or subscription; Apple
     Virtualization or Krunkit), then what is installed with its version
 
@@ -62,6 +62,10 @@ Feature: About
     And "Made by Manly Beach Labs." with Website (colima-desk.github.io), Source on GitHub (the repo), MIT Licence (the repo's LICENSE)
     and Report a Problem… (a new issue labelled bug), each tagged with utm campaign about
     And the build number follows the version ("Version 0.2.1 (642)": Scripts/build-app.sh sets CFBundleVersion to the commit count)
+
+  Scenario: about-S11 The maker before About Colima (owner's last notes, T3)
+    Then the page reads top to bottom: Colima Desk's header and what the app is, then "Made by Manly Beach Labs" with Website, Follow on X
+    and GitHub, then "About Colima" with what is installed and its links (as Calendar Desk's Settings & More ends its own part with the maker)
 ```
 
 ## Ids

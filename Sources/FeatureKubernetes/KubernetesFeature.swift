@@ -1,3 +1,4 @@
+import CastleDesign
 import ComposableArchitecture
 import DeskKit
 import Foundation
@@ -126,6 +127,12 @@ public struct KubernetesFeature: Sendable {
         public var previousLogs = false
         public var podSort: PodSort = .name
         public var podFilter: PodFilter = .all
+        /// The fold of the finished pods is open (owner's last notes T2): folded at first, kept in the app's settings suite.
+        public var inactiveOpen = false
+        public var inactiveShown: Bool { InactiveFold.isShown(open: inactiveOpen, forced: podDetail.map(KubernetesPresentation.isFinished) ?? false) }
+        /// The pods on show that have not finished, then the finished ones (Succeeded, Failed, Completed: a Job's pods) for the fold.
+        public var activePods: [Pod] { visiblePods.filter { !KubernetesPresentation.isFinished($0) } }
+        public var finishedPods: [Pod] { visiblePods.filter(KubernetesPresentation.isFinished) }
         /// The Stats tab's last answer, for `selectedPod`.
         public var podStats: PodStats?
         /// Ticks while the Stats tab shows (it reads again every `statsEveryTicks`).
@@ -203,6 +210,8 @@ public struct KubernetesFeature: Sendable {
         case openSelection(String)
         case setPodSort(PodSort)
         case setPodFilter(PodFilter)
+        /// The Finished header of Pods: shows or folds the finished pods (kept per page).
+        case inactiveFoldToggled
         case statsLoaded(podID: String, Result<PodMetrics, DeskError>)
         case turnOnTapped
         /// Turn Kubernetes off (the toolbar's power button): the same notice and progress, the other way (T4).
@@ -216,6 +225,9 @@ public struct KubernetesFeature: Sendable {
     }
 
     enum CancelID { case watch, logs, toast, load, tick, events, stats, turnOn }
+
+    /// The app setting that keeps the fold of the finished pods open.
+    public static let inactiveOpenKey = "podsInactiveOpen"
 
     /// The Stats tab reads `kubectl top` every this many ticks (metrics-server samples every 15 s or so).
     static let statsEveryTicks = 3
@@ -240,6 +252,7 @@ public struct KubernetesFeature: Sendable {
     @Dependency(\.date) var date
     @Dependency(\.containersClient) var containersClient
     @Dependency(\.machinesClient) var machines
+    @Dependency(\.defaultAppStorage) var settings
 
     public init() {}
 
@@ -247,6 +260,7 @@ public struct KubernetesFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
+                state.inactiveOpen = settings.bool(forKey: Self.inactiveOpenKey)
                 let machineWatch = Effect<Action>.run { [machine = state.$machine] send in
                     for await value in machine.publisher.values { await send(.machineChanged(value)) }
                 }.cancellable(id: CancelID.watch, cancelInFlight: true)
@@ -410,6 +424,13 @@ public struct KubernetesFeature: Sendable {
                 if let id = state.selectedPod, state.visiblePods.contains(where: { $0.id == id }) == false { state.selectedPod = nil; effects.append(stopLogs(&state)) }
                 if let id = state.selectedService, state.visibleServices.contains(where: { $0.id == id }) == false { state.selectedService = nil }
                 return .merge(effects)
+
+            case .inactiveFoldToggled:
+                state.inactiveOpen = !state.inactiveShown
+                settings.set(state.inactiveOpen, forKey: Self.inactiveOpenKey)
+                // Folding hides the selected pod: the detail closes (no ghost selection).
+                if !state.inactiveOpen, let pod = state.podDetail, KubernetesPresentation.isFinished(pod) { return .send(.selectPod(nil)) }
+                return .none
 
             case let .selectPod(id):
                 let id = id == state.selectedPod ? nil : id

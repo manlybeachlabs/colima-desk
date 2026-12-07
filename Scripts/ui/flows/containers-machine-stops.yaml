@@ -19,4 +19,7 @@ steps:
   - expect: machines-stop
   - press: sidebar-containers
   - expect: containers-list
+  # The fake machine's start leaves its containers exited: they are in the folded Stopped header (owner's last notes T2).
+  - press: containers-inactive-toggle
+  - press: containers-group-shop-toggle
   - expect: containers-row-shop-web-1

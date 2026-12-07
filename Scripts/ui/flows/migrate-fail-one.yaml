@@ -19,5 +19,6 @@ steps:
   - press: migrate-done
   - press: sidebar-volumes
   - expect: page-volumes
+  - press: volumes-inactive-toggle   # the migrated volumes no running container uses are in the folded Unused header (T2)
   - expect: volumes-row-store_db-data
   - expect_absent: volumes-row-uploads

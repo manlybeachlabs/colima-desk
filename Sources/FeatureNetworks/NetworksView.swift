@@ -144,8 +144,17 @@ public struct NetworksView: View {
                     if shown.isEmpty {
                         QuietNote("No networks match \u{201C}\(store.filter)\u{201D}").padding(.horizontal, CastleSpace.pageMargin).accessibilityIdentifier("networks-no-match")
                     } else {
+                        let active = shown.filter { !NetworksFeature.State.isUnused($0) }
+                        let unused = shown.filter(NetworksFeature.State.isUnused)
                         LazyVStack(spacing: 2) {
-                            ForEach(shown) { network in networkRow(network) }
+                            ForEach(active) { network in networkRow(network) }
+                            // Owner's last notes (T2): the networks with no container folded under their header at the end.
+                            if !unused.isEmpty {
+                                InactiveFoldHeader("Unused", count: unused.count, open: store.inactiveShown, forced: store.inactiveForced, resource: "networks") {
+                                    store.send(.inactiveFoldToggled)
+                                }
+                                if store.inactiveShown { ForEach(unused) { network in networkRow(network) } }
+                            }
                         }
                         .padding(.horizontal, CastleSpace.s)
                         .accessibilityElement(children: .contain).accessibilityIdentifier("networks-list")

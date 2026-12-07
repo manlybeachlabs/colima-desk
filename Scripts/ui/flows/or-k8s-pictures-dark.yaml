@@ -7,7 +7,7 @@ live_env: {FAKE_COLIMA_SPEED: real, FAKE_COLIMA_K3S_SECONDS: 40}
 live_only: pictures of the live app
 live_isolated: "it turns Kubernetes on for default"
 appearance: dark
-timeout: 60
+timeout: 120   # the fake restart with k3s took about 90 s under a loaded Mac (ps-ui run)
 steps:
   - resize: {w: 1280, h: 800}
   - press: sidebar-machines

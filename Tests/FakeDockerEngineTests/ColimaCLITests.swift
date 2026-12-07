@@ -221,7 +221,7 @@ import Testing
         let j = (try? JSONSerialization.jsonObject(with: Data(pods.out.utf8))) as? [String: Any]
         #expect(j?["kind"] as? String == "List")
         let items = j?["items"] as? [[String: Any]] ?? []
-        #expect(items.count == 8 && items.allSatisfy { $0["kind"] as? String == "Pod" })
+        #expect(items.count == 10 && items.allSatisfy { $0["kind"] as? String == "Pod" })
         let first = items[0]
         #expect((first["metadata"] as? [String: Any])?["namespace"] as? String == "kube-system")
         #expect((first["status"] as? [String: Any])?["phase"] as? String == "Running")

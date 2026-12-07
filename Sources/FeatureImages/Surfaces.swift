@@ -105,6 +105,8 @@ public enum ImagesSurfaces {
                 $0.users = [.init(id: "c1", name: "shop-web-1"), .init(id: "c2", name: "blog-proxy")]
             })
         },
+        // Owner's last notes (T2): the Unused fold open.
+        surface("unused-open") { page(state(busy) { $0.inactiveOpen = true }) },
         surface("list-sorted-size") { page(state(busy) { $0.sort = .size; $0.ascending = false }) },
         surface("list-search") { page(state(busy) { $0.search = "post" }) },
         surface("search-no-match") { page(state(busy) { $0.search = "zzz" }) },
