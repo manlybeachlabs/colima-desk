@@ -3,6 +3,11 @@ import Foundation
 /// A long-running backend operation (start, stop, create, delete, pull) with progress.
 /// Named DeskOperation, not Operation, so it never clashes with Foundation.Operation.
 public struct DeskOperation: Identifiable, Equatable, Hashable, Codable, Sendable {
+    /// What an edit is for, when the app knows more than "applying changes".
+    public enum Purpose: String, Codable, Sendable, CaseIterable {
+        case kubernetesOn, kubernetesOff
+    }
+
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case start, stop, restart, create, edit, delete, pull, prune
     }
@@ -32,6 +37,8 @@ public struct DeskOperation: Identifiable, Equatable, Hashable, Codable, Sendabl
     /// Bytes of the Linux image downloaded so far, measured from the file growing in Colima's cache (Colima prints no amount without a
     /// terminal); nil when no file grows (the bar falls back to a stripe).
     public var downloadedBytes: Int64?
+    /// Why an edit restarts the machine, when it turns Kubernetes on or off: the pages under it say so in one calm line (T3).
+    public var purpose: Purpose?
     /// The image file stopped growing at about its size while Colima unpacks and checks it (it prints nothing then): "Unpacking the Linux image…".
     public var unpacking: Bool = false
 
@@ -50,7 +57,7 @@ public struct DeskOperation: Identifiable, Equatable, Hashable, Codable, Sendabl
         self.downloadedBytes = downloadedBytes
     }
 
-    private enum CodingKeys: String, CodingKey { case id, kind, machine, subject, progress, fraction, state, error, started, steps, downloadedBytes, unpacking }
+    private enum CodingKeys: String, CodingKey { case id, kind, machine, subject, progress, fraction, state, error, started, steps, downloadedBytes, unpacking, purpose }
 
     /// Older saved operations have no `steps`: they decode with none.
     public init(from decoder: any Decoder) throws {
@@ -67,6 +74,7 @@ public struct DeskOperation: Identifiable, Equatable, Hashable, Codable, Sendabl
         steps = try c.decodeIfPresent([OperationStep].self, forKey: .steps) ?? []
         downloadedBytes = try c.decodeIfPresent(Int64.self, forKey: .downloadedBytes)
         unpacking = try c.decodeIfPresent(Bool.self, forKey: .unpacking) ?? false
+        purpose = try c.decodeIfPresent(Purpose.self, forKey: .purpose)
     }
 
     /// Colima printed `done`: every step is done, though the command may still be closing (the page flips to Running here, not seconds later).

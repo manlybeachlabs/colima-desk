@@ -5,13 +5,16 @@ import Foundation
 extension Array where Element == OperationStep {
     /// The steps an operation is expected to go through. A create always lists the download (a cached image makes it done at once);
     /// docker commands only when the machine becomes their target.
-    public static func plan(_ kind: DeskOperation.Kind, kubernetes: Bool = false, activate: Bool = false) -> [OperationStep] {
+    /// - Parameter turningKubernetesOn: an edit that turns Kubernetes on lists its download (Colima downloads and installs k3s the first time;
+    ///   when it is already there the step is done as soon as Kubernetes starts) (T3).
+    public static func plan(_ kind: DeskOperation.Kind, kubernetes: Bool = false, activate: Bool = false, turningKubernetesOn: Bool = false) -> [OperationStep] {
         var steps: [MachineStep]
         switch kind {
         case .create: steps = [.download, .vm, .docker]
         case .start, .restart, .edit: steps = [.vm, .docker]
         case .stop, .delete, .pull, .prune: return []
         }
+        if kubernetes && (turningKubernetesOn || kind == .create) { steps.append(.kubernetesDownload) }
         if kubernetes { steps.append(.kubernetes) }
         if activate && kind == .create { steps.append(.dockerCommands) }
         return steps.map { OperationStep(step: $0) }

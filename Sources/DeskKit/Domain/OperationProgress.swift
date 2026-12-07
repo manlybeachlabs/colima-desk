@@ -3,12 +3,14 @@ import Foundation
 /// One step of creating or starting a Colima machine, in the order `colima start` prints them.
 /// The words are the app's one voice for these steps (machine create sheet, Machines row, first run, menu bar, engine-off pages).
 public enum MachineStep: String, Codable, Sendable, CaseIterable {
-    case download, vm, docker, kubernetes, dockerCommands
+    /// `kubernetesDownload`: Colima downloads and installs Kubernetes (k3s) into the machine, the first time it is turned on (T3).
+    case download, vm, docker, kubernetesDownload, kubernetes, dockerCommands
 
     /// The step's label in a list of steps.
     public var title: String {
         switch self {
         case .download: "Download Linux image"
+        case .kubernetesDownload: "Download Kubernetes"
         case .vm: "Start the machine"
         case .docker: "Start Docker"
         case .kubernetes: "Start Kubernetes"
@@ -20,6 +22,7 @@ public enum MachineStep: String, Codable, Sendable, CaseIterable {
     public var runningTitle: String {
         switch self {
         case .download: "Downloading the Linux image (about 300 MB)…"
+        case .kubernetesDownload: "Downloading Kubernetes (about \(KubernetesDownload.aboutMegabytes) MB)…"
         case .vm: "Starting the machine…"
         case .docker: "Starting Docker…"
         case .kubernetes: "Starting Kubernetes…"
@@ -31,6 +34,7 @@ public enum MachineStep: String, Codable, Sendable, CaseIterable {
     public var shortTitle: String {
         switch self {
         case .download: "Downloading image…"
+        case .kubernetesDownload: "Downloading Kubernetes…"
         case .vm: "Starting machine…"
         case .docker: "Starting Docker…"
         case .kubernetes: "Starting Kubernetes…"
@@ -42,6 +46,7 @@ public enum MachineStep: String, Codable, Sendable, CaseIterable {
     public func doneTitle(machine: String) -> String {
         switch self {
         case .download: "Linux image ready"
+        case .kubernetesDownload: "Kubernetes installed"
         case .vm: "Machine started"
         case .docker: "Docker running"
         case .kubernetes: "Kubernetes running"
@@ -85,6 +90,11 @@ public struct OperationProgress: Equatable, Hashable, Sendable {
     /// Seconds from `started` to the moment the progress was built.
     public var elapsed: TimeInterval
     public var error: DeskError?
+    /// Why an edit restarts the machine (Kubernetes on or off).
+    public var purpose: DeskOperation.Purpose?
+    /// Bytes downloaded so far of the step that downloads (the Linux image or Kubernetes), measured from Colima's cache.
+    public var downloadedBytes: Int64?
+    public var unpacking: Bool
 
     public init(_ op: DeskOperation, now: Date) {
         kind = op.kind
@@ -96,6 +106,54 @@ public struct OperationProgress: Equatable, Hashable, Sendable {
         started = op.started
         elapsed = max(0, now.timeIntervalSince(op.started))
         error = op.error
+        purpose = op.purpose
+        downloadedBytes = op.downloadedBytes
+        unpacking = op.unpacking
+        if let purpose = op.purpose, op.kind == .edit { title = Self.purposeTitle(purpose, machine: op.machine) }
+    }
+
+    /// "Restarting default to turn on Kubernetes".
+    public static func purposeTitle(_ purpose: DeskOperation.Purpose, machine: String) -> String {
+        switch purpose {
+        case .kubernetesOn: "Restarting \(machine) to turn on Kubernetes"
+        case .kubernetesOff: "Restarting \(machine) to turn off Kubernetes"
+        }
+    }
+
+    /// The page headline while the machine restarts for Kubernetes: "default is restarting to turn on Kubernetes"; nil for other operations.
+    public var restartHeadline: String? {
+        guard kind == .edit, let purpose else { return nil }
+        switch purpose {
+        case .kubernetesOn: return "\(machine) is restarting to turn on Kubernetes"
+        case .kubernetesOff: return "\(machine) is restarting to turn off Kubernetes"
+        }
+    }
+
+    /// The words of a step at this moment: a machine that already exists restarts ("Restarting the machine…"), a download names its amount
+    /// ("Downloading Kubernetes · 42 of about 240 MB"), never a step that names what is not being downloaded.
+    public func words(_ step: OperationStep) -> String {
+        let restarts = kind == .edit || kind == .restart
+        switch step.status {
+        case .done:
+            return step.step.doneTitle(machine: machine)
+        case .running:
+            if step.step == .vm, restarts { return "Restarting the machine…" }
+            if step.step == .download, unpacking { return "Unpacking the Linux image…" }
+            if let bytes = downloadedBytes, step.step == .download { return DownloadAmount.sentence(bytes) }
+            if let bytes = downloadedBytes, step.step == .kubernetesDownload { return KubernetesDownload.sentence(bytes) }
+            return step.step.runningTitle
+        case .waiting, .failed:
+            if step.step == .vm, restarts { return "Restart the machine" }
+            return step.step.title
+        }
+    }
+
+    /// The running step in one line with the time: "Downloading Kubernetes · 42 of about 240 MB · 0:35"; without a step, the busy word.
+    public var stepLine: String {
+        let time = ElapsedText.format(elapsed)
+        guard let current else { return "\(Self.busyWord(kind)) \(time)" }
+        let words = self.words(current)
+        return words.hasSuffix("…") ? "\(words) \(time)" : "\(words) · \(time)"
     }
 
     /// The step that runs now.
@@ -171,6 +229,28 @@ public enum DownloadAmount {
     public static func short(_ bytes: Int64) -> String { "Downloading \(megabytes(bytes)) MB" }
 
     /// 0...0.99 of the expected size (the bar never reads full before Colima moves on).
+    public static func fraction(_ bytes: Int64) -> Double { min(0.99, max(0, Double(bytes) / Double(expectedBytes))) }
+}
+
+/// Kubernetes (k3s) as Colima downloads it the first time it is turned on: the k3s program and its images, into Colima's cache
+/// (`$HOME/Library/Caches/colima/caches/<sha256 of the URL>.downloading`, no progress line without a terminal). Sizes of k3s v1.35.0+k3s1
+/// for arm64, Colima 0.10's default: k3s-arm64 69,009,592 bytes, k3s-airgap-images-arm64.tar.gz 170,695,526 bytes.
+public enum KubernetesDownload {
+    public static let expectedBytes: Int64 = 69_009_592 + 170_695_526
+
+    /// "240": the size the notice and the step say.
+    public static var aboutMegabytes: Int { Int((Double(expectedBytes) / 10_000_000).rounded()) * 10 }
+
+    /// "42 of about 240 MB"
+    public static func text(_ bytes: Int64) -> String { "\(DownloadAmount.megabytes(bytes)) of about \(aboutMegabytes) MB" }
+
+    /// "Downloading Kubernetes · 42 of about 240 MB"
+    public static func sentence(_ bytes: Int64) -> String { "Downloading Kubernetes · \(text(bytes))" }
+
+    /// "Downloading 42 MB" (a Machines row).
+    public static func short(_ bytes: Int64) -> String { "Downloading \(DownloadAmount.megabytes(bytes)) MB" }
+
+    /// 0...0.99 of the expected size.
     public static func fraction(_ bytes: Int64) -> Double { min(0.99, max(0, Double(bytes) / Double(expectedBytes))) }
 }
 

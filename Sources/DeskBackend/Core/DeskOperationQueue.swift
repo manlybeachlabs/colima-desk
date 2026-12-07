@@ -31,6 +31,9 @@ public struct OperationReporter: Sendable {
     /// The image file stopped growing at about its size: Colima unpacks and checks it ("Unpacking the Linux image…", no bar).
     public func unpacking() { send(.unpacking) }
 
+    /// Why an edit restarts the machine (Kubernetes on or off): the pages say so.
+    public func purpose(_ value: DeskOperation.Purpose) { send(.purpose(value)) }
+
     /// The steps the operation is expected to go through (a machine create or start); Colima's step lines move them.
     public func plan(_ steps: [OperationStep]) { send(.plan(steps)) }
 
@@ -49,6 +52,7 @@ public actor DeskOperationQueue {
         case plan([OperationStep])
         case download(Int64)
         case unpacking
+        case purpose(DeskOperation.Purpose)
     }
 
     /// Finished operations kept in the list.
@@ -165,20 +169,34 @@ public actor DeskOperationQueue {
                 if isBar, barLast.contains(id), !$0.progress.isEmpty { $0.progress[$0.progress.count - 1] = read.text } else { $0.progress.append(read.text) }
                 if let fraction = read.fraction { $0.fraction = min(max(fraction, 0), 1) }
                 if isBar { barLast.insert(id) } else { barLast.remove(id) }
-                if let step = read.step.flatMap({ MachineStep(rawValue: $0.rawValue) }) { $0.steps.begin(step, at: Date()) }
+                if let step = read.step.flatMap({ MachineStep(rawValue: $0.rawValue) }) {
+                    let wasDownloading = $0.steps.first(where: { $0.status == .running })?.step == .kubernetesDownload
+                    $0.steps.begin(step, at: Date())
+                    // Kubernetes is downloaded once its start begins: the amount and the bar go (the Linux image keeps its own rule).
+                    if wasDownloading, step != .kubernetesDownload { $0.downloadedBytes = nil; $0.fraction = nil }
+                }
                 // Colima's `done`: every step is done now, while the command still closes (the page flips to Running here, item 5).
                 if read.step == nil, read.text == "Done", !$0.steps.isEmpty { $0.steps.finishAll(at: Date()) }
             case .plan(let steps):
                 $0.steps = steps
+            case .purpose(let value):
+                $0.purpose = value
             case .download(let bytes):
-                // Only while no step after the download has started: a late read after the machine step began, or a file growing later
-                // (decompressing), must not take the download back.
-                guard let index = $0.steps.firstIndex(where: { $0.step == .download }),
-                      $0.steps[(index + 1)...].allSatisfy({ $0.status == .waiting }) else { return }
-                if $0.steps[index].status != .running { $0.steps.begin(.download, at: Date()) }
+                // The Linux image: only while no step after the download has started (a late read after the machine step began, or a file
+                // growing later, must not take the download back).
+                if let index = $0.steps.firstIndex(where: { $0.step == .download }),
+                   $0.steps[(index + 1)...].allSatisfy({ $0.status == .waiting }) {
+                    if $0.steps[index].status != .running { $0.steps.begin(.download, at: Date()) }
+                    $0.downloadedBytes = bytes
+                    $0.fraction = DownloadAmount.fraction(bytes)
+                    $0.unpacking = false
+                    return
+                }
+                // Kubernetes (k3s): only while its download step runs (Colima's `downloading and installing ... context=kubernetes` began
+                // it); a file growing at any other time is not counted (T3).
+                guard $0.steps.first(where: { $0.status == .running })?.step == .kubernetesDownload else { return }
                 $0.downloadedBytes = bytes
-                $0.fraction = DownloadAmount.fraction(bytes)
-                $0.unpacking = false
+                $0.fraction = KubernetesDownload.fraction(bytes)
             case .unpacking:
                 // Only while the download is still the step.
                 guard $0.downloadedBytes != nil, $0.steps.first(where: { $0.status == .running })?.step == .download else { return }
