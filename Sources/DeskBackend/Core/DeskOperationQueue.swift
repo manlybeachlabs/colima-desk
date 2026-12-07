@@ -176,7 +176,8 @@ public actor DeskOperationQueue {
                     if wasDownloading, step != .kubernetesDownload { $0.downloadedBytes = nil; $0.fraction = nil }
                 }
                 // Colima's `done`: every step is done now, while the command still closes (the page flips to Running here, item 5).
-                if read.step == nil, read.text == "Done", !$0.steps.isEmpty { $0.steps.finishAll(at: Date()) }
+                // The stop an edit or restart runs first also prints `done`: that is not the end while no step has begun.
+                if read.step == nil, read.text == "Done", $0.steps.contains(where: { $0.status != .waiting }) { $0.steps.finishAll(at: Date()) }
             case .plan(let steps):
                 $0.steps = steps
             case .purpose(let value):

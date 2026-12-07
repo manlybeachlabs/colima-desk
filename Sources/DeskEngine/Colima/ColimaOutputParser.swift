@@ -175,7 +175,10 @@ public enum ColimaOutputParser {
         let lower = message.lowercased()
         let step: Step?
         let kube = context == "kubernetes" || context == "k8s"
-        if kube, lower.contains("download") || lower.contains("installing") || lower.hasPrefix("loading oci images") || lower.hasPrefix("changing runtime") {
+        if lower.hasPrefix("stopping") {
+            // An edit or restart stops the machine first: those lines start no step of the start that follows.
+            step = nil
+        } else if kube, lower.contains("download") || lower.contains("installing") || lower.hasPrefix("loading oci images") || lower.hasPrefix("changing runtime") {
             step = .kubernetesDownload
         } else if lower.contains("download") || lower.hasPrefix("decompressing") || (fraction != nil && context == nil) {
             step = .download

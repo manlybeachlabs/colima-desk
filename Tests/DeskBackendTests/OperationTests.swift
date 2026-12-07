@@ -67,6 +67,12 @@ import Testing
         try await queue.run(.edit, machine: "default", id: id) { report in
             report.plan(.plan(.edit, kubernetes: true, turningKubernetesOn: true))
             report.purpose(.kubernetesOn)
+            // The stop that comes first: its lines start no step and its `done` ends nothing.
+            report.colima(#"time="t" level=info msg="stopping ..." context=docker"#)
+            report.colima(#"time="t" level=info msg="stopping ..." context=vm"#)
+            report.colima(#"time="t" level=info msg=done"#)
+            try await Task.sleep(for: .milliseconds(50))
+            if let stopped = await queue.current.first(where: { $0.id == id }) { seen.continuation.yield(stopped) }
             report.downloaded(5_000_000)   // a file growing before the step: not counted
             report.colima(#"time="t" level=info msg="starting ..." context=vm"#)
             report.colima(#"time="t" level=info msg="provisioning ..." context=docker"#)
@@ -83,7 +89,9 @@ import Testing
         }
         var snaps: [DeskOperation] = []
         for await op in seen.stream { snaps.append(op) }
-        let mid = try #require(snaps.first)
+        let stopped = try #require(snaps.first)
+        #expect(stopped.steps.allSatisfy { $0.status == .waiting } && !stopped.stepsDone)
+        let mid = try #require(snaps.dropFirst().first)
         #expect(mid.purpose == .kubernetesOn)
         #expect(mid.steps.map(\.step) == [.vm, .docker, .kubernetesDownload, .kubernetes])
         #expect(mid.steps.first { $0.status == .running }?.step == .kubernetesDownload)
