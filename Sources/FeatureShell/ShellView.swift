@@ -592,7 +592,7 @@ struct DockerTargetLine: View {
             .fixedSize(horizontal: false, vertical: true)
             .layoutPriority(-1)
             .help(target.isColima ? "docker commands in Terminal go to \(target.words), not \(picked)." : "docker commands in Terminal don't use Colima.")
-            .accessibilityLabel("docker uses \(target.words)")
+            .accessibilityLabel(target.isColima ? "docker uses \(target.words)" : "docker commands don't use Colima")
             .accessibilityHint("Shows where docker commands go and how to use \(picked) for them.")
             .accessibilityIdentifier("shell-docker-differs")
             if isStatic {

@@ -473,9 +473,10 @@ struct ShellFeatureTests {
             $0.containersClient.list = { _ in [] }
         }
         #expect(!store.state.pickerTargetDiffers)      // unknown: nothing said
+        // The stored choice (T7) and the shell's context list change along: checked at the end (DockerTargetShellTests covers them).
+        store.exhaustivity = .off(showSkippedAssertions: false)
         await store.send(.dockerTargetLoaded(DockerTarget(contextName: "colima"))) {
-            // No choice stored yet: the Colima machine docker uses is taken as the choice (T7).
-            $0.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima", chosen: "colima") }
+            $0.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
         }
         #expect(store.state.pickerTargetDiffers && !store.state.pickerTargetSame)
         #expect(store.state.dockerTarget?.words == "default")
@@ -487,7 +488,7 @@ struct ShellFeatureTests {
             $0.toast = "docker commands now go to work."
         }
         await store.receive(\.dockerTargetLoaded)
-        #expect(used.value == ["colima-work"] && chosen.value == "colima-work")
+        #expect(used.value == ["colima-work"] && chosen.value == "colima-work" && store.state.dockerChoice == "colima-work")
         #expect(store.state.pickerTargetSame && !store.state.pickerTargetDiffers)
         // The same-state chip's own element reads the sentence (EV3-04, id shell-docker-same).
         #expect(DockerTargetLine.sameLabel(store.state.dockerTarget?.words ?? "") == "docker commands use work")

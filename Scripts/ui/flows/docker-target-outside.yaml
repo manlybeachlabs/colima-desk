@@ -1,0 +1,29 @@
+# T7: `docker context use orbstack` in Terminal while default runs is the person's choice: the app follows it (chip "not Colima", never the
+# app's name) and a stop and start of default do not switch docker back.
+name: docker-target-outside
+scenario: busy-20
+live_scenario: busy-20
+live_only: it writes the fake env's DOCKER_CONFIG and reads it with the fake docker
+live_isolated: "it switches the Docker context of the private home and stops default"
+timeout: 30
+steps:
+  - expect: page-shell
+  - press: sidebar-containers
+  - press: shell-docker-differs
+  - press: shell-docker-use
+  - expect: shell-docker-same
+  - seed_docker_context: {name: orbstack, current: true}
+  - press: sidebar-machines
+  - press: sidebar-containers
+  - expect_value: {id: shell-docker-differs, contains: "don't use Colima"}
+  - press: sidebar-machines
+  - press: machines-row-default
+  - press: machines-stop
+  - expect: machines-start
+  - fake_docker: {args: "context show", out: orbstack}
+  - expect_absent: machines-detail-docker-waiting
+  - press: machines-start
+  - expect: machines-stop
+  - fake_docker: {args: "context show", out: orbstack}
+  - press: sidebar-containers
+  - expect_value: {id: shell-docker-differs, contains: "don't use Colima"}

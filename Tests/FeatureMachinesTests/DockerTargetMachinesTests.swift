@@ -13,6 +13,8 @@ struct DockerTargetMachinesTests {
     @Test func CASE_DTGT_15_detailAndDeleteWords() {
         withDependencies { $0.defaultInMemoryStorage = InMemoryStorage() } operation: {
             @Shared(.dockerTarget) var target: DockerTarget?
+            @Shared(.dockerChoice) var choice: String?
+            $choice.withLock { $0 = "colima" }
             $target.withLock { $0 = DockerTarget(contextName: "colima", chosen: "colima", contexts: ["default", "colima"]) }
             let off = Machine(name: "default", status: .stopped), work = Machine(name: "work", status: .stopped)
             var state = MachinesFeature.State(load: .loaded, machines: [off, work])

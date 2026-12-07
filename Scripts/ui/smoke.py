@@ -16,6 +16,8 @@ Flow keys for the live backend (one design for every flow):
   timeout: <seconds>    the element wait of this flow when longer than --timeout
   open_file: <path>     the file the app's open panels answer with (DESK_OPEN_FILE), relative to the repo: Import flows
   Step `fake_colima: <args>` runs the private env's fake colima (refuses any COLIMA_PATH outside /tmp/dk-, D-029).
+  Step `fake_docker: {args, out|contains, fails}` runs the private env's fake docker (DESK_TOOLS_DIR under /tmp/dk-) until it answers so;
+  step `seed_docker_context: {name, current}` writes a context into the private DOCKER_CONFIG (T7).
   live_isolated: <why>  live-all.sh gives the flow its own fake env (it leaves the world changed for the flows after it); a flow
                         with a fake_colima step or a live_env gets one too. `--live-plan` says `own`.
 

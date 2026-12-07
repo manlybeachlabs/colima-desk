@@ -90,6 +90,10 @@ public struct MachinesFeature: Sendable {
         public var useForDocker: String?
         /// Where docker commands go (the shell reads the Docker context): names the other app in the banner ("OrbStack", "Docker Desktop").
         @SharedReader(.dockerTarget) public var dockerTarget: DockerTarget?
+        /// The person's choice for docker commands (T7; the shell writes it).
+        @SharedReader(.dockerChoice) public var dockerChoice: String?
+        /// The machine of that choice.
+        public var chosenMachine: String? { dockerChoice.flatMap(DockerContextNaming.machine(of:)) }
         /// Machines whose "Use for docker" banner got Not now (kept in the app's settings suite, so a restart or an app launch does not ask
         /// again, T9); Settings and the toolbar chip can still switch.
         public var dockerNotNow: Set<String> = []
@@ -202,14 +206,14 @@ public struct MachinesFeature: Sendable {
 
         /// The detail's line while docker commands wait for this stopped chosen machine (T7): "default is stopped. docker commands wait for it."
         public func dockerWaitingLine(_ machine: Machine) -> String? {
-            guard dockerTarget?.chosenMachine == machine.name, machine.status == .stopped || machine.status == .error,
+            guard chosenMachine == machine.name, machine.status == .stopped || machine.status == .error,
                   !busy.contains(machine.name) else { return nil }
             return DockerTarget.waitingSentence(machine: machine.name)
         }
 
         /// The delete confirmation's words about docker commands when the chosen machine goes (T7): the choice goes with it.
         public func deleteDockerLine(_ name: String) -> String? {
-            guard dockerTarget?.chosenMachine == name else { return nil }
+            guard chosenMachine == name else { return nil }
             return " docker commands in Terminal use \(name) now; after the delete they don't use Colima until you pick another machine."
         }
 
@@ -438,6 +442,10 @@ public struct MachinesFeature: Sendable {
                     return reload()
                 }
                 if kind == .start || kind == .restart { offerDocker(&state, name) }
+                // The app's own stop of the machine docker commands use (T7): they wait for it (never another app's name).
+                if kind == .stop || kind == .forceStop, state.chosenMachine == name {
+                    state.toast = "\(name) stopped. docker commands wait for it."
+                }
                 if let next { return .merge(reload(), .send(.lifecycle(next, name))) }
                 return reload()
             case let .deleteTapped(name):

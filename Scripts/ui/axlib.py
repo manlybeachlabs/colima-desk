@@ -478,6 +478,10 @@ class Driver:
                 raise StepFailure(f"{arg['id']!r} (x {node.get('x')}) overlaps {arg['of']!r} (x {other.get('x')}..{other.get('x', 0) + other.get('w', 0)})")
         elif verb == "fake_colima":
             fake_colima(arg)
+        elif verb == "fake_docker":          # {args: "context show", out: colima} or {args: ps, fails: true, contains: "Cannot connect"} (T7)
+            fake_docker(arg)
+        elif verb == "seed_docker_context":  # {name: orbstack, current: true}: a context in the private DOCKER_CONFIG, as `docker context create/use`
+            seed_docker_context(arg)
         elif verb == "snap":                 # name: the app's window only (screencapture -l <window id>) into $DESK_SNAP_DIR or tmp/ui/snaps
             ids = call("windowid", self.pid)[1].get("ids", [])
             if not ids:
@@ -502,6 +506,54 @@ def fake_colima(arguments, environ=None):
     done = subprocess.run([path, *shlex.split(arguments)], capture_output=True, text=True, timeout=120, env=dict(environ))
     if done.returncode != 0:
         raise StepFailure(f"fake colima {arguments}: exit {done.returncode}: {done.stderr.strip()[-200:]}")
+
+
+def _private_docker_config(environ):
+    folder = environ.get("DOCKER_CONFIG", "")
+    if not folder.startswith("/tmp/dk-"):
+        raise StepFailure("needs the fake env of this shell (DOCKER_CONFIG under /tmp/dk-): never the person's docker")
+    return pathlib.Path(folder)
+
+
+def fake_docker(arg, environ=None):
+    """Runs the fake docker of the private env (DESK_TOOLS_DIR/docker under /tmp/dk-, fake-colima answering as docker); retried for a few
+    seconds while the answer is not the expected one (the app writes contexts after Colima's lines)."""
+    import shlex
+    environ = os.environ if environ is None else environ
+    tools = environ.get("DESK_TOOLS_DIR", "")
+    if not tools.startswith("/tmp/dk-"):
+        raise StepFailure("fake_docker needs the fake env of this shell (DESK_TOOLS_DIR under /tmp/dk-): never the real docker")
+    _private_docker_config(environ)
+    deadline = time.time() + float(arg.get("seconds", 10))
+    while True:
+        done = subprocess.run([tools + "/docker", *shlex.split(arg["args"])], capture_output=True, text=True, timeout=30, env=dict(environ))
+        text = (done.stdout + done.stderr).strip()
+        failed = done.returncode != 0
+        ok = failed == bool(arg.get("fails", False))
+        if "out" in arg: ok = ok and done.stdout.strip() == str(arg["out"])
+        if "contains" in arg: ok = ok and str(arg["contains"]) in text
+        if ok:
+            return
+        if time.time() > deadline:
+            raise StepFailure(f"fake docker {arg['args']}: exit {done.returncode}, {text[-200:]!r}; expected {arg}")
+        time.sleep(0.25)
+
+
+def seed_docker_context(arg, environ=None):
+    """Writes a Docker context into the private DOCKER_CONFIG (meta.json under the sha256 of its name), optionally current."""
+    import hashlib
+    environ = os.environ if environ is None else environ
+    folder = _private_docker_config(environ)
+    name = str(arg["name"])
+    meta = folder / "contexts" / "meta" / hashlib.sha256(name.encode()).hexdigest()
+    meta.mkdir(parents=True, exist_ok=True)
+    endpoint = f"unix://{folder}/{name}.sock"
+    (meta / "meta.json").write_text(json.dumps({"Name": name, "Metadata": {}, "Endpoints": {"docker": {"Host": endpoint, "SkipTLSVerify": False}}}))
+    if arg.get("current"):
+        config_path = folder / "config.json"
+        config = json.loads(config_path.read_text()) if config_path.exists() and config_path.read_text().strip() else {}
+        config["currentContext"] = name
+        config_path.write_text(json.dumps(config, indent=2))
 
 
 def run_flow(flow, driver, log=print):

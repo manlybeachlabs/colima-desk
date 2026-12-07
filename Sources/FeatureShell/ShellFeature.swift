@@ -52,6 +52,10 @@ public struct ShellFeature: Sendable {
         public var dockerSwitching = false
         /// The chosen machine's context is being written back (T7), so one read does not ask twice.
         public var dockerRestoring = false
+        /// The person's choice for docker commands (T7), as last read from the store; the shell is its only writer.
+        @Shared(.dockerChoice) public var dockerChoice: String?
+        /// The Docker contexts of the shell's last read (the shared target may be rewritten by another reader without them).
+        public var dockerContexts: [String] = []
         /// The backend operations last seen (running and recently finished), for the engine state.
         var operations: [DeskOperation] = []
         /// Containers of the chosen machine whose health check fails.
@@ -151,14 +155,14 @@ public struct ShellFeature: Sendable {
 
         /// The machine docker commands wait for (T7): the person's choice is a Colima machine that is stopped (or failed) and nothing runs on it.
         public var dockerWaitingFor: String? {
-            guard let name = dockerTarget?.chosenMachine, let machine = machines.first(where: { $0.name == name }) else { return nil }
+            guard let name = dockerChoice.flatMap(DockerContextNaming.machine(of:)), let machine = machines.first(where: { $0.name == name }) else { return nil }
             guard machine.status == .stopped || machine.status == .error else { return nil }
             return chosenBusy ? nil : name
         }
 
         /// An operation of the chosen machine runs, or Colima lists it starting or stopping: no choice is decided now.
         var chosenBusy: Bool {
-            guard let name = dockerTarget?.chosenMachine else { return false }
+            guard let name = dockerChoice.flatMap(DockerContextNaming.machine(of:)) else { return false }
             if machines.first(where: { $0.name == name })?.status.isBusy == true { return true }
             return operations.contains { !$0.state.isFinished && $0.machine == name }
         }
@@ -316,6 +320,10 @@ public struct ShellFeature: Sendable {
             case let .dockerTargetLoaded(target):
                 let previous = state.dockerTarget
                 if target != state.dockerTarget { state.$dockerTarget.withLock { $0 = target } }
+                if let target {
+                    state.dockerContexts = target.contexts
+                    if target.chosen != state.dockerChoice { state.$dockerChoice.withLock { $0 = target.chosen } }
+                }
                 return .merge(logDockerChange(from: previous, to: target, state), reconcileDocker(&state))
 
             case let .dockerRestored(machine, error):
@@ -350,6 +358,7 @@ public struct ShellFeature: Sendable {
                 state.dockerSwitching = false
                 let context = DockerContextNaming.contextName(of: machine)
                 state.$dockerTarget.withLock { $0 = DockerTarget(contextName: context, chosen: context, contexts: $0?.contexts ?? [context]) }
+                state.$dockerChoice.withLock { $0 = context }
                 let diagnostics = diagnostics, line = DockerChoice.logLine(machine, reason: "chosen in Colima Desk", at: date.now)
                 return .merge(show(&state, "docker commands now go to \(machine)."), loadDockerTarget(state), .run { _ in diagnostics.appendLog(line) })
 
@@ -451,7 +460,7 @@ public struct ShellFeature: Sendable {
 
             case let .operationsChanged(operations):
                 let stopped = operations.first { $0.kind == .stop && $0.state == .succeeded && state.operationStates[$0.id]?.isFinished != true
-                    && $0.machine == state.dockerTarget?.chosenMachine }
+                    && $0.machine == state.dockerChoice.flatMap(DockerContextNaming.machine(of:)) }
                 state.operations = operations
                 updateEngineState(&state)
                 var log = logFinished(operations, state)
@@ -620,10 +629,11 @@ public struct ShellFeature: Sendable {
     /// clears it when it is not Colima); the chosen machine stopped with its context gone gets it back, current, so docker commands
     /// wait for it (at launch too: the person ran `colima stop` while the app was closed).
     private func reconcileDocker(_ state: inout State) -> Effect<Action> {
-        guard state.load == .loaded, let target = state.dockerTarget else { return .none }
-        let chosenStatus = target.chosenMachine.flatMap { name in state.machines.first { $0.name == name }?.status }
+        guard state.load == .loaded, let target = state.dockerTarget, !state.dockerContexts.isEmpty else { return .none }
+        let chosen = state.dockerChoice, contexts = state.dockerContexts
+        let chosenStatus = chosen.flatMap(DockerContextNaming.machine(of:)).flatMap { name in state.machines.first { $0.name == name }?.status }
         let busy = state.chosenBusy
-        if let restore = DockerChoice.restores(chosen: target.chosen, contexts: target.contexts, chosenStatus: chosenStatus, busy: busy) {
+        if let restore = DockerChoice.restores(chosen: chosen, contexts: contexts, chosenStatus: chosenStatus, busy: busy) {
             guard !state.dockerRestoring else { return .none }
             state.dockerRestoring = true
             let contextClient = contextClient
@@ -632,12 +642,13 @@ public struct ShellFeature: Sendable {
                 catch { await send(.dockerRestored(machine: restore, DeskError.wrap(error))) }
             }
         }
-        guard let adopted = DockerChoice.adopt(chosen: target.chosen, current: target.contextName, contexts: target.contexts,
+        guard let adopted = DockerChoice.adopt(chosen: chosen, current: target.contextName, contexts: contexts,
                                                chosenStatus: chosenStatus, busy: busy) else { return .none }
         state.$dockerTarget.withLock { $0 = target.choosing(adopted) }
+        state.$dockerChoice.withLock { $0 = adopted }
         let contextClient = contextClient, diagnostics = diagnostics
         let words = adopted.map(DockerTargetWords.words(context:)) ?? DockerTargetWords.notColima
-        let line = DockerChoice.logLine(words, reason: target.chosen == nil ? "kept as the choice" : "changed outside Colima Desk, kept as the choice", at: date.now)
+        let line = DockerChoice.logLine(words, reason: chosen == nil ? "kept as the choice" : "changed outside Colima Desk, kept as the choice", at: date.now)
         return .run { _ in
             await contextClient.rememberDocker(adopted)
             diagnostics.appendLog(line)

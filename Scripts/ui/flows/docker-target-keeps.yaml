@@ -1,0 +1,42 @@
+# T7 (owner 4): docker commands keep going to the machine the person picked. Use default in the chip's popover -> docker context show says
+# colima; Stop default -> the chip waits ("default is stopped. docker commands wait for it." [Start default]), the context is still colima and
+# a docker call fails on default's socket instead of reaching the seeded orbstack context; Start from the popover -> colima again, docker answers.
+name: docker-target-keeps
+scenario: busy-20
+live_scenario: busy-20
+live_only: it reads the fake env's DOCKER_CONFIG with the fake docker
+live_isolated: "it switches the Docker context of the private home and stops default"
+timeout: 30
+steps:
+  - expect: page-shell
+  - seed_docker_context: {name: orbstack}
+  - press: sidebar-containers
+  - expect: shell-docker-differs
+  - expect_value: {id: shell-docker-differs, contains: "don't use Colima"}
+  - press: shell-docker-differs
+  - expect_value: {id: shell-docker-sentence, contains: "don't use Colima"}
+  - press: shell-docker-use
+  - expect: shell-docker-same
+  - fake_docker: {args: "context show", out: colima}
+  - fake_docker: {args: "ps", contains: "colima answered"}
+  - press: sidebar-machines
+  - press: machines-row-default
+  - press: machines-stop
+  - expect: machines-start
+  - expect_value: {id: toast, contains: "default stopped. docker commands wait for it."}
+  - expect_value: {id: machines-detail-docker-waiting, contains: "default is stopped. docker commands wait for it."}
+  - expect: machines-detail-docker-start
+  - fake_docker: {args: "context show", out: colima}
+  - fake_docker: {args: "ps", fails: true, contains: "Cannot connect to the Docker daemon at unix://"}
+  - fake_docker: {args: "compose ls", fails: true, contains: "/default/docker.sock"}
+  - press: sidebar-containers
+  - expect: shell-docker-waiting
+  - snap: ps-cli-waiting
+  - press: shell-docker-waiting
+  - expect_value: {id: shell-docker-sentence, contains: "default is stopped. docker commands wait for it."}
+  - expect_absent: shell-docker-use
+  - press: shell-docker-start
+  - expect: shell-docker-same
+  - expect_absent: shell-docker-waiting
+  - fake_docker: {args: "context show", out: colima}
+  - fake_docker: {args: "ps", contains: "colima answered"}

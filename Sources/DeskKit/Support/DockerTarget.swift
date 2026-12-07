@@ -90,6 +90,14 @@ public enum DockerChoice {
     }
 }
 
+extension SharedKey where Self == InMemoryKey<String?>.Default {
+    /// The person's choice for docker commands (T7, a Colima context name): `@Shared(.dockerChoice) var choice: String?`. The shell is its
+    /// only writer (from the stored choice it reads); apart from `dockerTarget`, which other readers rewrite from the bare current context.
+    public static var dockerChoice: Self {
+        Self[.inMemory("dockerChoice"), default: nil]
+    }
+}
+
 extension SharedKey where Self == InMemoryKey<DockerTarget?>.Default {
     /// Where docker commands go: `@Shared(.dockerTarget) var target: DockerTarget?`. nil while unknown: consumers then behave as if docker used
     /// the picked machine.
