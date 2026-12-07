@@ -17,6 +17,8 @@ actor FakeColima: ColimaPort {
     /// Operations that fail with this error.
     var failures: [String: any Error] = [:]
     var configs: [String: MachineConfig] = [:]
+    /// `--activate` of each start, restart and create/edit: `start:default:true` (T7).
+    var activations: [String] = []
 
     init(machines: [Machine] = Golden.machines) {
         self.machines = machines
@@ -67,13 +69,15 @@ actor FakeColima: ColimaPort {
         configs[name] ?? MachineConfig(name: name)
     }
 
-    func start(_ name: String, progress: @escaping ProgressLine) async throws {
+    func start(_ name: String, activate: Bool, progress: @escaping ProgressLine) async throws {
         try await perform("start:\(name)", progress: progress)
+        activations.append("start:\(name):\(activate)")
         set(name, .running)
     }
 
     func start(config: MachineConfig, progress: @escaping ProgressLine) async throws {
         try await perform("create:\(config.name)", progress: progress)
+        activations.append("config:\(config.name):\(config.activate)")
         configs[config.name] = config
         if !machines.contains(where: { $0.name == config.name }) {
             machines.append(Machine(name: config.name, status: .stopped, cpus: config.cpus, kubernetes: config.kubernetes))
@@ -87,8 +91,9 @@ actor FakeColima: ColimaPort {
         set(name, .stopped)
     }
 
-    func restart(_ name: String, progress: @escaping ProgressLine) async throws {
+    func restart(_ name: String, activate: Bool, progress: @escaping ProgressLine) async throws {
         try await perform("restart:\(name)", progress: progress)
+        activations.append("restart:\(name):\(activate)")
         set(name, .running)
     }
 
@@ -393,13 +398,26 @@ actor FakeSystem: SystemPort {
     var settings = DeskSettings()
     var launch = false
     var currentDocker = "colima"
+    var docker: Set<String> = ["default", "colima"]
+    var choice: String?
+    var restored: [String] = []
 
     func colimaPath() async -> String? { "/opt/homebrew/bin/colima" }
     func hostResources() async throws -> HostResources { HostResources(cpuCount: 10, memoryBytes: 32 << 30, diskFreeBytes: 500 << 30) }
     func dockerContexts() async throws -> [DeskContext] {
-        ["default", "colima"].map { DeskContext(name: $0, endpoint: "unix:///tmp/\($0).sock", isCurrent: $0 == currentDocker) }
+        docker.sorted().map { DeskContext(name: $0, endpoint: "unix:///tmp/\($0).sock", isCurrent: $0 == currentDocker) }
     }
     func useDockerContext(_ name: String) async throws { currentDocker = name }
+    func dockerChoice() async -> String? { choice }
+    func setDockerChoice(_ name: String?) async { choice = name }
+    func restoreColimaContext(_ profile: String) async throws {
+        let name = DockerContextNaming.contextName(of: profile)
+        restored.append(name); docker.insert(name); currentDocker = name
+    }
+    /// Colima's stop: `docker context rm --force <ctx>` (docker goes back to `default`).
+    func removeContext(_ name: String) { docker.remove(name); if currentDocker == name { currentDocker = "default" } }
+    func setChoice(_ name: String?) { choice = name }
+    func setCurrent(_ name: String) { currentDocker = name }
     func kubeContexts() async throws -> [DeskContext] { [DeskContext(name: "colima", endpoint: "https://127.0.0.1:6443", isCurrent: true)] }
     func useKubeContext(_ name: String) async throws {}
     func loadSettings() async throws -> DeskSettings { settings }

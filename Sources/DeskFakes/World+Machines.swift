@@ -35,6 +35,7 @@ extension World {
             dockerContexts.append(context)
             dockerContexts.sort { $0.name < $1.name }   // `docker context ls` lists by name
         }
+        if dockerChoice == context.name { setCurrentDocker(context.name) }   // the chosen machine activates (T7)
         finishOperation(op)
     }
 
@@ -48,7 +49,11 @@ extension World {
             progress(op, "INFO[0000] \(line)")
         }
         setStatus(name, .stopped)
-        dockerContexts.removeAll { $0.name == World.dockerContext(of: name).name }   // as real Colima: the context goes with the stop
+        let context = World.dockerContext(of: name)
+        let wasCurrent = dockerContexts.contains { $0.name == context.name && $0.isCurrent }
+        dockerContexts.removeAll { $0.name == context.name }   // as real Colima: the context goes with the stop
+        if wasCurrent { setCurrentDocker("default") }           // docker context rm --force: docker uses default
+        if dockerChoice == context.name { restoreContext(name) } // the app keeps the chosen machine's context (T7)
         if let i = machines.firstIndex(where: { $0.machine.name == name }) {
             for c in machines[i].containers.indices where machines[i].containers[c].state.isRunning {
                 machines[i].containers[c].state = .exited

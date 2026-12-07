@@ -58,6 +58,21 @@ struct DockerContexts: Sendable {
         try writeConfig(config)
     }
 
+    /// Writes a context into the store as `docker context create` does (meta.json under the sha256 of the name); an existing one is
+    /// replaced. Used only to put a Colima machine's own context back (T7).
+    func create(_ name: String, endpoint: String, description: String) throws {
+        let folder = directory + "/contexts/meta/" + Self.metaFolder(for: name)
+        let meta: [String: Any] = ["Name": name, "Metadata": ["Description": description],
+                                   "Endpoints": ["docker": ["Host": endpoint, "SkipTLSVerify": false]]]
+        do {
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            let data = try JSONSerialization.data(withJSONObject: meta, options: [.sortedKeys, .withoutEscapingSlashes])
+            try data.write(to: URL(fileURLWithPath: folder + "/meta.json"), options: .atomic)
+        } catch {
+            throw DeskError(.permissionDenied, "Cannot write the Docker context \(name)", recovery: "Check the permissions of \(directory)")
+        }
+    }
+
     private func readConfig() throws -> [String: Any] {
         guard let data = FileManager.default.contents(atPath: configURL.path), !data.isEmpty else { return [:] }
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {

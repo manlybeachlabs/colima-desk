@@ -7,6 +7,9 @@ import Foundation
 public final class SettingsStore: @unchecked Sendable {
     public static let suiteName = "cx.castle.colima-desk"
     static let key = "settings.v1"
+    /// The person's choice for docker commands (T7), apart from the settings JSON: a settings save from a page that read the settings
+    /// earlier never drops it.
+    static let dockerChoiceKey = "dockerChoice.v1"
 
     private let defaults: UserDefaults
 
@@ -25,6 +28,14 @@ public final class SettingsStore: @unchecked Sendable {
     public func save(_ settings: DeskSettings) throws {
         do { defaults.set(try JSONEncoder().encode(settings), forKey: Self.key) }
         catch { throw DeskError(.unknown, "Cannot save the settings") }
+    }
+
+    public func dockerChoice() -> String? {
+        defaults.string(forKey: Self.dockerChoiceKey).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    public func setDockerChoice(_ name: String?) {
+        if let name, !name.isEmpty { defaults.set(name, forKey: Self.dockerChoiceKey) } else { defaults.removeObject(forKey: Self.dockerChoiceKey) }
     }
 
     /// Removes everything of a suite (tests).

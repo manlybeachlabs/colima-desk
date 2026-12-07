@@ -26,29 +26,35 @@ extension MachinesClient {
             start: { name in
                 let name = canonical(name)
                 let kubernetes = (try? await backend.machine(name))?.kubernetes ?? false
+                let activate = await backend.activates(name)
                 try await backend.machineOperation(.start, name) { colima, report in
                     report.plan(.plan(.start, kubernetes: kubernetes))
-                    try await colima.start(name, progress: report.colimaLine)
+                    try await colima.start(name, activate: activate, progress: report.colimaLine)
+                    if activate { await backend.ensureCurrent(name, report: report) }
                 }
             },
             stop: { name in
                 let name = canonical(name)
                 try await backend.machineOperation(.stop, name) { colima, report in
                     try await colima.stop(name, force: false, progress: report.colimaLine)
+                    await backend.keepChosenContext(name, report: report)
                 }
             },
             forceStop: { name in
                 let name = canonical(name)
                 try await backend.machineOperation(.stop, name) { colima, report in
                     try await colima.stop(name, force: true, progress: report.colimaLine)
+                    await backend.keepChosenContext(name, report: report)
                 }
             },
             restart: { name in
                 let name = canonical(name)
                 let kubernetes = (try? await backend.machine(name))?.kubernetes ?? false
+                let activate = await backend.activates(name)
                 try await backend.machineOperation(.restart, name) { colima, report in
                     report.plan(.plan(.restart, kubernetes: kubernetes))
-                    try await colima.restart(name, progress: report.colimaLine)
+                    try await colima.restart(name, activate: activate, progress: report.colimaLine)
+                    if activate { await backend.ensureCurrent(name, report: report) }
                 }
             },
             create: { config in
@@ -64,10 +70,19 @@ extension MachinesClient {
                     let watch = ColimaImageCache.folder().map { folder in Task { await ColimaImageCache.watch(folder, report: { report.downloaded($0) }, stalled: { report.unpacking() }) } }
                     defer { watch?.cancel() }
                     try await colima.start(config: config, progress: report.colimaLine)
+                    // "Use this machine for docker commands" checked: the person's choice (T7).
+                    if config.activate {
+                        await backend.system?.setDockerChoice(DockerContextNaming.contextName(of: config.name))
+                        await backend.ensureCurrent(config.name, report: report)
+                    }
                 }
             },
-            edit: { config in
-                try validate(config)
+            edit: { asked in
+                try validate(asked)
+                // An edit restarts the machine: the chosen one activates again, every other keeps docker where it is (T7, D-018).
+                var activated = asked
+                activated.activate = await backend.activates(asked.name)
+                let config = activated
                 let wasOn = (try? await backend.machine(config.name))?.kubernetes ?? config.kubernetes
                 try await backend.machineOperation(.edit, config.name) { colima, report in
                     report.plan(.plan(.edit, kubernetes: config.kubernetes, turningKubernetesOn: config.kubernetes && !wasOn))
@@ -80,12 +95,18 @@ extension MachinesClient {
                         } : nil
                     defer { watch?.cancel() }
                     try await colima.start(config: config, progress: report.colimaLine)
+                    if config.activate { await backend.ensureCurrent(config.name, report: report) }
                 }
             },
             delete: { name, withData in
                 let name = canonical(name)
                 try await backend.machineOperation(.delete, name) { colima, report in
                     try await colima.delete(name, withData: withData, progress: report.colimaLine)
+                    // The chosen machine is gone: the choice goes with it (docker uses its default context again).
+                    if await backend.activates(name) {
+                        await backend.system?.setDockerChoice(nil)
+                        report.line("docker commands → not Colima (\(name) deleted)")
+                    }
                 }
             },
             usage: { name in

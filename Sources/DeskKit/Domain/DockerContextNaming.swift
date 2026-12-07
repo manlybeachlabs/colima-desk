@@ -11,3 +11,9 @@ public enum DockerContextNaming {
     /// The context of a machine.
     public static func contextName(of machine: String) -> String { machine == "default" ? "colima" : "colima-\(machine)" }
 }
+
+/// Colima's own words for its contexts.
+public enum ColimaContextWords {
+    /// The description Colima gives a machine's Docker context (its profile's display name): `colima`, `colima [profile=work]`.
+    public static func description(profile: String) -> String { profile == "default" ? "colima" : "colima [profile=\(profile)]" }
+}
