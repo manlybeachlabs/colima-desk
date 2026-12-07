@@ -229,7 +229,8 @@ case "menu":
         usleep(400_000)
         current = item
     }
-    for title in args[2].split(separator: ">").map({ String($0).trimmingCharacters(in: .whitespaces) }) {
+    // A path whose titles hold ">" (">_ default · Running") comes tab-separated.
+    for title in args[2].split(separator: args[2].contains("\t") ? "\t" : ">").map({ String($0).trimmingCharacters(in: .whitespaces) }) {
         // The root menu items are rebuilt after a state change (a row pressed, a menu item chosen): for a moment an item shows without its
         // press action or disabled. Wait (up to 4 s) until the titled item is enabled and offers AXPress, then press it.
         var hit: AXUIElement?
@@ -258,6 +259,43 @@ case "menu":
         current = sub.first ?? hit
     }
     emit(["ok": true])
+case "statusmenu":  // statusmenu PID [path]: opens the status item's menu, walks the (tab-separated) submenu path, emits the titles there, closes it
+    let app = appElement()
+    guard let bar = attribute(app, "AXExtrasMenuBar"), let item = children(bar as! AXUIElement).first else { fail("the app has no status item", code: 3) }
+    _ = AXUIElementPerformAction(item, kAXPressAction as CFString)
+    usleep(500_000)
+    func menuOf(_ element: AXUIElement) -> AXUIElement? {
+        if text(attribute(element, kAXRoleAttribute)) == "AXMenu" { return element }
+        return children(element).first { text(attribute($0, kAXRoleAttribute)) == "AXMenu" }
+    }
+    func close() {
+        for _ in 0..<5 {
+            guard let root = menuOf(item) else { return }
+            _ = AXUIElementPerformAction(root, kAXCancelAction as CFString)
+            usleep(200_000)
+            if (attribute(root, kAXVisibleChildrenAttribute) as? [AXUIElement])?.isEmpty ?? true { return }
+        }
+    }
+    var menu = menuOf(item)
+    let path = args.count > 2 ? args[2].split(separator: "\t").map(String.init).filter { !$0.isEmpty } : []
+    for title in path {
+        var hit: AXUIElement?
+        let deadline = Date().addingTimeInterval(4)
+        repeat {
+            hit = menu.flatMap { m in children(m).first { text(attribute($0, kAXTitleAttribute)) == title } }
+            if hit == nil { usleep(100_000) }
+        } while hit == nil && Date() < deadline
+        guard let hit else { close(); fail("no status menu item \(title)", code: 3) }
+        _ = AXUIElementPerformAction(hit, kAXPressAction as CFString)
+        usleep(300_000)
+        menu = menuOf(hit)
+    }
+    let items = (menu.map(children) ?? []).map { e -> [String: Any] in
+        ["title": text(attribute(e, kAXTitleAttribute)) ?? "", "enabled": (attribute(e, kAXEnabledAttribute) as? Bool) ?? true,
+         "submenu": menuOf(e) != nil]
+    }
+    close()
+    emit(["items": items])
 case "menukey":     // menukey PID Menu>Item: the item's key equivalent read without opening the menu (AXMenuItemCmdChar, AXMenuItemCmdModifiers)
     let app = appElement()
     guard args.count > 2, let bar = attribute(app, kAXMenuBarAttribute) else { fail("menukey PID Menu>Item", code: 3) }

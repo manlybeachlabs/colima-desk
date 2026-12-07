@@ -1,0 +1,17 @@
+# T9 (menubar-S27, S28): a container's Restart and Stop from the real status menu reach fake-dockerd: the restart counts on the Info tab,
+# the stopped container leaves the menu (one container: no question, like OrbStack).
+name: menubar-containers-actions
+scenario: busy-20
+live_only: fake-dockerd counts restarts (the in-memory world does not)
+live_scenario: busy-20
+live_isolated: "it restarts and stops shop-web-1 from the menu"
+steps:
+  - expect: page-shell
+  - expect_status_menu: {path: [shop], items: [shop-web-1], exact: false}
+  - status_menu: [shop, shop-web-1, Restart]
+  - status_menu: [shop, shop-web-1, Logs]
+  - expect: logs-root
+  - press: containers-tab-info
+  - expect_value: {id: containers-info-restarts, value: "1"}
+  - status_menu: [shop, shop-web-1, Stop]
+  - expect_status_menu: {path: [shop], items: [shop-api-1, shop-db-1, shop-redis-1, shop-worker-1, Restart All, Stop All]}

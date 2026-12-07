@@ -1,6 +1,9 @@
 # Spec: menu bar launcher (MBR-T1)
 
-A small menu in the menu bar that opens the app. A status icon with four states, one row per machine with a Start or Stop item, Open Colima Desk, Settings… and Quit. The Dock icon shows only while a window is open. Ids `menubar-S01` to `S22`.
+A small menu in the menu bar that opens the app and shows what runs. A status icon with four states; the menu (T9, in this order): the header,
+Open Colima Desk (⌘O), the Containers section (the running containers of the running machines), the Kubernetes line, the Machines section
+(a submenu per machine), Help ▸, Settings… (⌘,), Quit Colima Desk (⌘Q). The Dock icon shows only while a window is open. Ids `menubar-S01`
+to `S35`. Only Colima's own state shows: no other Docker app's name or context anywhere (T8).
 
 ```gherkin
 Feature: The status icon
@@ -23,23 +26,24 @@ Feature: The status icon
 
 Feature: Machines in the menu
 
-  Scenario: menubar-S05 One row per machine with its state
+  Scenario: menubar-S05 One submenu per machine with its state
     Given the machines "default" (running) and "work" (stopped)
-    Then the menu shows a row for each with the name and the state word
+    Then under a disabled "Machines" header the menu shows a submenu for each titled "default · Running", "work · Stopped"
+    And a click on the title never starts or stops anything: the actions are inside the submenu (T9, coordinator review 2)
 
   Scenario: menubar-S06 A stopped machine offers Start
     Given a stopped machine
-    When the person presses Start on its row
-    Then the row shows "Starting…" and then "Running"
+    When the person chooses Start in its submenu
+    Then the title shows "Starting…" and then "Running"
 
   Scenario: menubar-S07 A running machine offers Stop
-    Given a running machine
-    When the person presses Stop on its row
-    Then the row shows "Stopping…" and then "Stopped"
+    Given a running machine with no running container
+    When the person chooses Stop in its submenu
+    Then the title shows "Stopping…" and then "Stopped"
 
-  Scenario: menubar-S08 A row that is busy cannot be pressed again
+  Scenario: menubar-S08 A machine that is busy cannot be started or stopped again
     Given a machine is starting
-    Then its row shows "Starting…" and has no Start or Stop item
+    Then its submenu has no Start, Stop or Restart item
 
   Scenario: menubar-S09 A failed start or stop says so
     Given Start fails
@@ -109,17 +113,72 @@ Feature: Where docker commands go and a create (machine-ux A2)
     Given a machine is being created (from the window, the menu or cdesk)
     Then its row says "work · Creating… 1:12" (a row of its own while Colima does not list it yet) and the icon shows changing
 
-  Scenario: menubar-S21 docker's machine and the Context submenu
+  Scenario: menubar-S21 docker's machine and "Use for docker commands"
     Given docker commands go to default
-    Then default's row carries `>_`
-    And "Context ▸" lists the running machines with default checked; choosing work makes docker commands use work
-    And when docker commands go to another Docker app, the submenu ends with a checked "Another Docker app"
+    Then default's submenu title starts with `>_` (">_ default · Running") and its "Use for docker commands" is checked
+    And choosing "Use for docker commands" in work's submenu makes docker commands use work
+    And when docker commands go to another app no machine carries `>_` and no other app or context is listed (T8; there is no Context submenu)
 
   Scenario: menubar-S22 The header says what Colima is doing
-    Then the menu starts with "Colima running", "Colima stopped" or "Colima not installed"
+    Then the menu starts with "default running · 3 containers" (one machine), "2 machines running · 14 containers", "No machine running",
+      "default starting…", "No machines yet" or "Colima not installed"; the count comes once the containers are read
 
   Scenario: menubar-S23 Help submenu (parity B1, OrbStack's Help ▸)
     Then after Open Colima Desk a "Help" submenu (id `menubar-help`) lists the app's Help menu items (shell-S46), and each does what it does there
 ```
-Ids: `menubar-header`, `menubar-creating`, `menubar-create-default`, `menubar-context`, `menubar-context-<machine>` (`menubar-context-other`),
-`menubar-docker-<machine>` (the drawn menu's `>_`).
+
+Feature: The running containers (T9)
+
+  Scenario: menubar-S24 The Containers section lists what runs
+    Given default runs shop (5 running), blog (3), metrics (3 running, 1 paused) and three lone containers (busy-20)
+    Then under a disabled "Containers" header the menu shows one submenu per Compose project ("blog", "metrics", "shop", by name) holding
+      its running containers, then one submenu per lone container ("cache", "dev-ubuntu", "docs")
+    And stopped, paused and Kubernetes' own (k8s_*) containers are not listed
+
+  Scenario: menubar-S25 Two machines run
+    Given default and work run
+    Then each machine's containers show under a disabled header with the machine's name; a machine with none says "No containers running"
+
+  Scenario: menubar-S26 At most ten entries
+    Given more than ten projects and lone containers run
+    Then the first ten show and "N more in Colima Desk…" (N: the running containers not listed) opens the Containers page
+
+  Scenario: menubar-S27 A container's submenu
+    Then a container's submenu offers, like OrbStack's container menu but short: "Open in Browser" with one item per published TCP port
+      ("localhost:8080"; none when no port), Logs, Terminal, Restart, Stop
+    And Logs and Terminal open the window on that container's tab of that machine
+    And Restart and Stop act at once with no question (one container, like OrbStack); the list is read again after
+
+  Scenario: menubar-S28 A project's submenu
+    Then a project's submenu lists its running containers (each its own submenu), then Restart All and Stop All
+
+  Scenario: menubar-S29 Nothing running
+    Given no container runs, or no machine runs
+    Then the section says "No containers running" (disabled); a stopped machine's containers are never listed
+
+  Scenario: menubar-S30 The menu reads when it opens and never waits
+    When the menu opens
+    Then it reads the containers of every running machine, each on its own
+    And while a read runs the last known list stays with "Updating…" under the header; a slow or failed engine never blocks the menu
+      (a failed read says "Couldn't read the containers of default." and keeps the last list)
+
+  Scenario: menubar-S31 The Kubernetes line
+    Given Kubernetes is on for default and 6 pods run
+    Then after the containers "Kubernetes: 6 pods running" opens the Pods page of default (with two such machines: "Kubernetes on work: …")
+
+  Scenario: menubar-S32 A machine's submenu
+    Then it offers Start or Stop, Restart (running), Use for docker commands (running, Colima machines only), Open in Colima Desk
+    And Open in Colima Desk shows the Machines page with the machine selected
+
+  Scenario: menubar-S33 Stop on a machine with running containers asks
+    Given default has 12 running containers
+    When the person chooses Stop in default's submenu
+    Then the main window comes forward with "Stop default?" "Its 12 running containers stop too, and docker commands that use it stop
+      working until you start it again." with Cancel and Stop (the words of Monitor's question); Cancel keeps it running
+    (Why a question here and none for one container: a machine's stop ends all its containers and docker commands at once.)
+
+Ids: `menubar-header`, `menubar-open`, `menubar-containers-header`, `menubar-containers-updating`, `menubar-containers-empty`,
+`menubar-containers-machine-<machine>`, `menubar-project-<machine>-<project>`, `menubar-container-<machine>-<name>` (the drawn menu adds
+`-port-<port>`, `-logs`, `-terminal`, `-restart`, `-stop`; a project `-restart-all`, `-stop-all`), `menubar-containers-more`,
+`menubar-kubernetes-<machine>`, `menubar-machines-header`, `menubar-machine-<machine>` (the drawn menu adds `-start`, `-stop`, `-restart`,
+`-docker`, `-open`), `menubar-stop-question`. Older ids: `menubar-creating`, `menubar-create-default`, `menubar-docker-<machine>` (the drawn menu's `>_`).

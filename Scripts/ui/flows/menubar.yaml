@@ -1,12 +1,27 @@
-# The menu bar launcher page (a drawn copy of the menu) on the fake world: press through the main actions.
+# The menu bar launcher page (a drawn copy of the menu, T9) on the fake world: the running containers grouped, a container's submenu,
+# a machine's submenu (Start, Stop with its question, Restart), Settings and Open.
 # Quit is asked first, while a machine runs (with none running Quit ends the app at once, without the question).
-# "N more in Colima Desk…" shows only past the row limit; busy-20 has fewer machines, so the flow does not press it.
 name: menubar
 scenario: busy-20
 live_isolated: "it starts work and stops default from the menu"
 app_args: ["--menu-bar-panel"]
 steps:
   - expect: menubar-icon
+  - expect_value: {id: menubar-header, value: "default running · 14 containers"}
+    real: skip   # the real tools run other containers
+  - expect: menubar-containers-header
+  - expect: menubar-project-default-shop
+    real: skip
+  - press: menubar-project-default-shop
+    real: skip
+  - press: menubar-container-default-shop-web-1
+    real: skip
+  - expect: menubar-container-default-shop-web-1-port-8080
+    real: skip
+  - expect: menubar-container-default-shop-web-1-logs
+    real: skip
+  - expect: menubar-container-default-cache
+    real: skip
   - expect: menubar-machine-default
   - expect: menubar-machine-work
     real: skip   # the second machine work: one VM at a time on the real tools
@@ -14,16 +29,30 @@ steps:
   - expect: menubar-quit-question
   - press: menubar-quit-question-cancel
   - expect_absent: menubar-quit-question
-  # a-rev-4-12: every press is followed by what it must do (the row's item turns from Start to Stop and back)
-  - expect_value: {id: menubar-machine-work, value: Start}
-    real: skip   # the second machine work: one VM at a time on the real tools
+  # a-rev-4-12: every press is followed by what it must do (the submenu's Start turns to Stop and back)
   - press: menubar-machine-work
-    real: skip   # the second machine work: one VM at a time on the real tools
-  - expect_value: {id: menubar-machine-work, value: Stop}
-    real: skip   # the second machine work: one VM at a time on the real tools
-  - expect_value: {id: menubar-machine-default, value: Stop}
+    real: skip
+  - press: menubar-machine-work-start
+    real: skip
+  - expect: menubar-machine-work-stop
+    real: skip
+  - expect: menubar-containers-machine-work
+    real: skip
   - press: menubar-machine-default
-  - expect_value: {id: menubar-machine-default, value: Start}
+  - press: menubar-machine-default-stop
+  - expect: menubar-stop-question
+    real: skip   # the real machine may have no running container: then it stops at once
+  - press: menubar-stop-question-cancel
+    real: skip
+  - expect_absent: menubar-stop-question
+  - expect: menubar-machine-default-stop
+    real: skip
+  - press: menubar-machine-default-stop
+    real: skip
+  - press: menubar-stop-question-confirm
+    real: skip
+  - expect: menubar-machine-default-start
+  - expect_absent: menubar-project-default-shop
   - press: menubar-settings
   - press: menubar-open
   - expect: menubar-icon

@@ -32,6 +32,19 @@ Test names start with the case id (`CASE_MBR_<nn>_`, the lint's form of `menubar
 | CASE-MBR-24 (menubar-S10) | Opening the menu on a failure keeps it shown while the machines are read again | P2 | `CASE_MBR_24_openingOnAFailureKeepsItShown` |
 | CASE-MBR-25 (menubar-S03) | The header says "Colima not installed" when it is missing (machine-ux A2, M40) | P1 | `CASE_MBR_25_headerWords` |
 | CASE-MBR-26 (menubar-S20) | A create shows "work · Creating… 1:12" and the changing icon (M20) | P0 | `CASE_MBR_26_createShows` |
-| CASE-MBR-27 (menubar-S21) | Context ▸ lists the running machines, docker's checked, "Another Docker app" when not Colima; picking one switches (M27) | P0 | `CASE_MBR_27_contextSubmenu` |
+| CASE-MBR-27 (menubar-S21) | A machine's ">_" and its "Use for docker commands"; no other app or context listed (M27, T8) | P0 | `CASE_MBR_27_useForDockerCommands` |
 | CASE-MBR-28 (menubar-S22) | No machine: Create Default Machine… makes the recommended machine, activated, and opens the window (M03) | P1 | `CASE_MBR_28_createDefaultMachine` |
 | CASE-MBR-29 (menubar-S01) | The status icon is the brand kit's llama template (18 x 18, template), not the old container; stopped draws it faint (owner review 6, T8) | P1 | `CASE_MBR_29_iconIsTheBrandLlama` |
+| CASE-MBR-30 (menubar-S24) | Containers grouped: one submenu per project, then per lone container; stopped and k8s_* left out | P0 | `MenuBarContainersTests.CASE_MBR_30_groupsByProject` |
+| CASE-MBR-31 (menubar-S25) | Two running machines: a header and a group each; a stopped machine's containers not listed | P0 | `MenuBarContainersTests.CASE_MBR_31_twoMachinesGrouped` |
+| CASE-MBR-32 (menubar-S26) | At most ten entries, then "N more in Colima Desk…" opens Containers | P1 | `MenuBarContainersTests.CASE_MBR_32_limitThenMore` |
+| CASE-MBR-33 (menubar-S27) | Open in Browser: one item per published TCP port, https for 443 | P1 | `MenuBarContainersTests.CASE_MBR_33_portsOfAContainer` |
+| CASE-MBR-34 (menubar-S29) | Nothing running says so; a machine not read yet does not | P1 | `MenuBarContainersTests.CASE_MBR_34_nothingRunning` |
+| CASE-MBR-35 (menubar-S31, S32) | A machine's items by state; the Kubernetes line's words | P0 | `MenuBarContainersTests.CASE_MBR_35_machineItemsAndKubernetes` |
+| CASE-MBR-36 (menubar-S30) | Opening reads the running machines' containers and pods | P0 | `MenuBarContainersTests.CASE_MBR_36_readsOnOpen` |
+| CASE-MBR-37 (menubar-S30) | A slow or failed read keeps the last list with "Updating…" | P0 | `MenuBarContainersTests.CASE_MBR_37_slowEngineKeepsTheLastList` |
+| CASE-MBR-38 (menubar-S27) | A container's Restart and Stop act at once, then read again | P0 | `MenuBarContainersTests.CASE_MBR_38_containerRestartAndStop` |
+| CASE-MBR-39 (menubar-S28) | A project's Restart All and Stop All; a member's failure is said | P1 | `MenuBarContainersTests.CASE_MBR_39_projectActions` |
+| CASE-MBR-40 (menubar-S27, S31, S32) | Logs, Terminal, Kubernetes and Open in Colima Desk open the window there | P0 | `MenuBarContainersTests.CASE_MBR_40_opensTheWindowThere` |
+| CASE-MBR-41 (menubar-S33) | Stop on a machine with running containers asks; Restart; Stop with none goes at once | P0 | `MenuBarContainersTests.CASE_MBR_41_machineStopAsks` |
+| CASE-MBR-42 (menubar-S24, T8) | busy-20 from the fake world: shop, blog, metrics and three lone ones; no other app named | P0 | `MenuBarContainersTests.CASE_MBR_42_busy20FromTheFakeWorld` |

@@ -2,7 +2,8 @@ import ComposableArchitecture
 import DeskKit
 import Foundation
 
-/// The menu bar launcher: status icon, one row per machine with Start or Stop, Open Colima Desk, Settings…, Quit.
+/// The menu bar launcher (docs/spec-menubar.md): the status icon and its menu: Open Colima Desk, the running containers of the running
+/// machines (a submenu per Compose project and per lone container), the Kubernetes line, a submenu per machine, Help, Settings…, Quit.
 @Reducer
 public struct MenuBarFeature: Sendable {
     public enum Phase: Equatable, Sendable {
@@ -31,7 +32,26 @@ public struct MenuBarFeature: Sendable {
         var operationStates: [UUID: DeskOperation.State] = [:]
         /// The backend operations last seen (a create shows as "work · Creating… 1:12" and turns the icon to changing).
         public var operations: [DeskOperation] = []
-        /// Where docker commands in Terminal go (the shell reads it; the menu's Context switch writes it too).
+        /// The last known running containers of each running machine (read when the menu opens; kept while a new read runs).
+        public var containers: [String: [Container]] = [:]
+        /// The running pods of each running machine with Kubernetes on.
+        public var pods: [String: Int] = [:]
+        /// Machines whose containers are being read now: the menu shows the last known list with "Updating…".
+        public var reading: Set<String> = []
+        /// The sentence of a failed container read, by machine (the last known list stays).
+        public var readProblems: [String: String] = [:]
+        /// Containers (ids) and projects ("<machine>/<project>") with a restart or stop in flight from the menu.
+        public var containerBusy: Set<String> = []
+        /// The sentence of the last failed container or project action.
+        public var containerProblem: String?
+        /// "Check for Updates…" shows near Settings… (the app root turns it on where the updates client is installed).
+        /// TODO(ux/ps-update merge): the root sets this true and runs `.delegate(.checkForUpdates)` with `updatesClient.checkForUpdates()`.
+        public var canCheckForUpdates = false
+        /// "Stop default?": the machine whose Stop waits for the person's answer (it has running containers).
+        public var stopQuestion: String?
+        /// The next machine read also reads the containers (an open of the menu, an action from it).
+        var containersWanted = false
+        /// Where docker commands in Terminal go (the shell reads it; the menu's "Use for docker commands" writes it too).
         @Shared(.dockerTarget) public var dockerTarget: DockerTarget?
 
         public init(phase: Phase = .idle, machines: [Machine] = [], busy: Set<String> = [], problems: [String: String] = [:], quitQuestion: Bool = false, windowCount: Int = 0) {
@@ -49,10 +69,48 @@ public struct MenuBarFeature: Sendable {
         }
         public var visibleMachines: ArraySlice<Machine> { machines.prefix(Self.rowLimit) }
 
-        /// The header line: "Colima running", "Colima stopped", "Colima not installed" (M40: never "stopped" when it is missing).
+        /// The header line: "default running · 3 containers", "2 machines running · 14 containers", "No machine running",
+        /// "Colima not installed" (M40: never "stopped" when it is missing).
         public var header: String {
-            notInstalled ? "Colima not installed" : iconState.accessibilityText
+            if notInstalled { return "Colima not installed" }
+            if case .failed = phase { return IconState.error.accessibilityText }
+            if phase != .loaded { return "Colima" }
+            let running = machines.filter { $0.status == .running }
+            if running.isEmpty {
+                if let changing = machines.first(where: { $0.status.isBusy }) { return "\(shortened(changing.name)) \(stateWord(changing.status).lowercased())" }
+                return machines.isEmpty ? "No machines yet" : "No machine running"
+            }
+            let lead = running.count == 1 ? "\(shortened(running[0].name)) running" : "\(running.count) machines running"
+            let known = running.compactMap { containers[$0.name] }
+            guard known.count == running.count else { return lead }
+            return lead + " · " + containersWord(known.joined().filter(MenuContainersSection.listed).count)
         }
+
+        /// The Containers section built from the last known lists.
+        public var containersSection: MenuContainersSection { MenuContainersSection.build(machines: machines, containers: containers) }
+        /// A read runs: the section shows "Updating…" under its header.
+        public var updating: Bool { !reading.isEmpty }
+
+        /// The Kubernetes lines: one per running machine with Kubernetes on whose pods were read.
+        public var kubernetesLines: [(machine: String, title: String)] {
+            let on = machines.filter { $0.status == .running && $0.kubernetes }.filter { pods[$0.name] != nil }
+            return on.map { ($0.name, kubernetesTitle(machine: on.count > 1 ? $0.name : nil, running: pods[$0.name] ?? 0)) }
+        }
+
+        /// The title of a machine's submenu: ">_ default · Running" (">_": docker commands go to it).
+        public func machineTitle(_ machine: Machine) -> String {
+            if let create = runningCreate, create.machine == machine.name { return creatingTitle(create, now: Date()) }
+            return "\(isDockerTarget(machine.name) ? ">_ " : "")\(shortened(machine.name)) · \(stateWord(machine.status))"
+        }
+
+        /// The items of a machine's submenu (none but Open while it is being created).
+        public func machineItems(_ machine: Machine) -> [MachineItem] {
+            if runningCreate?.machine == machine.name { return [.open] }
+            return MachineItem.items(for: machine.status, busy: busy.contains(machine.name))
+        }
+
+        /// The running containers a Stop of this machine would stop; nil while they are not known.
+        public func runningContainers(of machine: String) -> Int? { containers[machine].map { $0.filter(\.state.isRunning).count } }
 
         /// A create that runs now (M20): its machine may not be listed yet.
         public var runningCreate: DeskOperation? { operations.last { $0.kind == .create && !$0.state.isFinished } }
@@ -60,15 +118,6 @@ public struct MenuBarFeature: Sendable {
         /// docker commands go to this machine: its row carries `>_`.
         public func isDockerTarget(_ name: String) -> Bool { dockerTarget?.uses(name) ?? false }
 
-        /// The items of the Context submenu: the running machines (docker's current one checked), and "Another Docker app" when docker
-        /// commands go elsewhere than Colima.
-        public var contextItems: [ContextItem] {
-            var items = machines.filter { $0.status == .running }.map { ContextItem(id: $0.name, title: $0.name, checked: isDockerTarget($0.name), machine: $0.name) }
-            if let target = dockerTarget, target.contextName != nil, !target.isColima {
-                items.append(ContextItem(id: "other", title: "Another Docker app", checked: true, machine: nil))
-            }
-            return items
-        }
         public var hiddenCount: Int { max(0, machines.count - Self.rowLimit) }
         public var anyRunning: Bool { machines.contains { $0.status == .running } }
         /// A machine is starting or stopping (from here, from the window or from outside): quitting would cut it half way.
@@ -88,8 +137,31 @@ public struct MenuBarFeature: Sendable {
         case operationsChanged([DeskOperation])
         case refreshTapped
         case loaded(TaskResult<[Machine]>)
+        /// A machine's Start or Stop (the one of the two its state offers; Stop asks first when it has running containers).
         case itemTapped(String)
         case itemFinished(String, TaskResult<[Machine]>)
+        /// A machine's Restart.
+        case restartTapped(String)
+        /// "Stop default?" answered.
+        case stopConfirmed
+        case stopCancelled
+        /// A machine's "Open in Colima Desk": the Machines page with it selected.
+        case machineOpenTapped(String)
+        /// The containers of a running machine were read (and its running pods, when Kubernetes is on).
+        case containersLoaded(machine: String, TaskResult<[Container]>, pods: Int?)
+        /// A container's Restart or Stop.
+        case containerActionTapped(machine: String, id: String, ContainerAction)
+        /// A project's Restart All or Stop All.
+        case projectActionTapped(machine: String, project: String, ContainerAction)
+        case containerActionFinished(machine: String, key: String, failure: String?)
+        /// A container's Open in Browser item.
+        case openPortTapped(URL)
+        /// A container's Logs or Terminal: the window opens on that container's tab.
+        case containerTabTapped(machine: String, id: String, MenuContainerTab)
+        /// "N more in Colima Desk…" under the containers: the Containers page.
+        case containersMoreTapped
+        /// The Kubernetes line: the Pods page of that machine.
+        case kubernetesTapped(String)
         case moreTapped
         case openTapped
         case settingsTapped
@@ -102,13 +174,15 @@ public struct MenuBarFeature: Sendable {
         case pollTick
         case quitCancelled
         case windowCountChanged(Int)
-        /// Context ▸ <machine>: docker commands in Terminal go to that machine.
+        /// A machine's "Use for docker commands": docker commands in Terminal go to that machine.
         case contextPicked(String)
         case contextSwitched(machine: String, Result<ContextSwitch, DeskError>)
         case dockerTargetRead(DockerTarget?)
         /// "Create Default Machine…" when there is no machine: the recommended machine, then the window shows its progress.
         case createDefaultTapped
         case createDefaultFinished(DeskError?)
+        /// "Check for Updates…" (the root asks the updates client).
+        case checkForUpdatesTapped
         /// An item of the Help submenu (the root runs it as the Help menu's item).
         case helpTapped(String)
         case delegate(Delegate)
@@ -117,6 +191,8 @@ public struct MenuBarFeature: Sendable {
     public enum Delegate: Equatable, Sendable {
         /// The app root runs the Help menu item with this command id.
         case help(String)
+        /// The app root checks for updates (DeskKit's UpdatesClient, ux/ps-update).
+        case checkForUpdates
         /// The app root opens (or fronts) the main window.
         case openWindow
         /// The app root ends the app; `stopMachines` is the answer to the quit question.
@@ -132,6 +208,8 @@ public struct MenuBarFeature: Sendable {
     @Dependency(\.continuousClock) var clock
     @Dependency(\.contextClient) var contextClient
     @Dependency(\.hostClient) var host
+    @Dependency(\.containersClient) var containersClient
+    @Dependency(\.kubeClient) var kubeClient
 
     /// How long "Also stop the machines" waits before it says so (the operation limit is much longer).
     public static let quitStopLimit: Duration = .seconds(60)
@@ -142,6 +220,7 @@ public struct MenuBarFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
+                state.containersWanted = true
                 // Opening the menu on a failure keeps the failure shown while it reads again (Refresh shows the loading line).
                 if case .failed = state.phase { return load(&state, keepShown: true) }
                 return load(&state)
@@ -173,7 +252,7 @@ public struct MenuBarFeature: Sendable {
             case let .loaded(.success(list)):
                 state.machines = list
                 state.phase = .loaded
-                return .none
+                return readContainers(&state)
             case let .contextPicked(machine):
                 guard !state.isDockerTarget(machine) else { return .none }
                 return .run { [contextClient] send in
@@ -208,38 +287,97 @@ public struct MenuBarFeature: Sendable {
             case let .itemTapped(name):
                 guard let machine = state.machines.first(where: { $0.name == name }), state.item(for: machine) != .none else { return .none }
                 let starting = state.item(for: machine) == .start
-                state.busy.insert(name)
-                state.problems[name] = nil
-                if let i = state.machines.firstIndex(where: { $0.name == name }) { state.machines[i].status = starting ? .starting : .stopping }
-                return .run { [machines] send in
-                    await send(.itemFinished(name, TaskResult {
-                        if starting { try await machines.start(name) } else { try await machines.stop(name) }
-                        return try await machines.list()
-                    }))
+                if !starting, state.runningContainers(of: name) != 0 {
+                    state.stopQuestion = name
+                    return .none
                 }
+                return lifecycle(starting ? .start : .stop, name, &state)
+            case .stopConfirmed:
+                guard let name = state.stopQuestion else { return .none }
+                state.stopQuestion = nil
+                guard let machine = state.machines.first(where: { $0.name == name }), state.item(for: machine) == .stop else { return .none }
+                return lifecycle(.stop, name, &state)
+            case .stopCancelled:
+                state.stopQuestion = nil
+                return .none
+            case let .restartTapped(name):
+                guard let machine = state.machines.first(where: { $0.name == name }), machine.status == .running, !state.busy.contains(name) else { return .none }
+                return lifecycle(.restart, name, &state)
+            case let .machineOpenTapped(name):
+                return open(NavigationRequest(page: .machines, selection: name))
+            case let .containersLoaded(machine, result, pods):
+                state.reading.remove(machine)
+                // A machine that stopped meanwhile keeps nothing.
+                guard state.machines.contains(where: { $0.name == machine && $0.status == .running }) else { return .none }
+                switch result {
+                case let .success(list):
+                    state.containers[machine] = list.filter(\.state.isRunning)
+                    state.readProblems[machine] = nil
+                case let .failure(error):
+                    state.readProblems[machine] = "Couldn't read the containers of \(machine). \((error as? DeskError ?? .wrap(error)).message)"
+                }
+                if let pods { state.pods[machine] = pods }
+                return .none
+            case let .containerActionTapped(machine, id, action):
+                guard !state.containerBusy.contains(id) else { return .none }
+                state.containerBusy.insert(id)
+                state.containerProblem = nil
+                return .run { [containersClient] send in
+                    do {
+                        switch action {
+                        case .stop: try await containersClient.stop(machine, id)
+                        default: try await containersClient.restart(machine, id)
+                        }
+                        await send(.containerActionFinished(machine: machine, key: id, failure: nil))
+                    } catch {
+                        await send(.containerActionFinished(machine: machine, key: id, failure: (error as? DeskError ?? .wrap(error)).message))
+                    }
+                }
+            case let .projectActionTapped(machine, project, action):
+                let key = "\(machine)/\(project)"
+                guard !state.containerBusy.contains(key) else { return .none }
+                state.containerBusy.insert(key)
+                state.containerProblem = nil
+                return .run { [containersClient] send in
+                    do {
+                        let results = try await containersClient.projectAction(machine, project, action == .stop ? .stop : .restart)
+                        await send(.containerActionFinished(machine: machine, key: key, failure: results.compactMap(\.error).first.map { "\(project): \($0.message)" }))
+                    } catch {
+                        await send(.containerActionFinished(machine: machine, key: key, failure: (error as? DeskError ?? .wrap(error)).message))
+                    }
+                }
+            case let .containerActionFinished(machine, key, failure):
+                state.containerBusy.remove(key)
+                state.containerProblem = failure
+                return readContainers(of: [machine], &state)
+            case let .openPortTapped(url):
+                return .run { [host] _ in await host.openURL(url) }
+            case let .containerTabTapped(machine, id, tab):
+                return open(NavigationRequest(page: .containers, selection: tab.selection(id), machine: machine))
+            case .containersMoreTapped:
+                return open(NavigationRequest(page: .containers))
+            case let .kubernetesTapped(machine):
+                return open(NavigationRequest(page: .kubernetes, machine: machine))
             case let .itemFinished(name, .success(list)):
                 state.busy.remove(name)
                 state.machines = list
-                return .none
+                state.containersWanted = true
+                return readContainers(&state)
             case let .itemFinished(name, .failure(error)):
                 state.busy.remove(name)
                 state.problems[name] = (error as? DeskError ?? .wrap(error)).message
                 // The machine keeps its state: read it again.
                 return .run { [machines] send in await send(.loaded(TaskResult { try await machines.list() })) }
+            case .checkForUpdatesTapped:
+                return .send(.delegate(.checkForUpdates))
             case let .helpTapped(id):
                 return .send(.delegate(.help(id)))
             case .moreTapped:
-                return .run { [navigator] send in
-                    navigator.open(NavigationRequest(page: .machines))
-                    await send(.delegate(.openWindow))
-                }
+                return open(NavigationRequest(page: .machines))
             case .openTapped:
                 return .send(.delegate(.openWindow))
             case .settingsTapped:
-                return .run { [navigator] send in
-                    navigator.open(NavigationRequest(page: .settings))
-                    await send(.delegate(.openWindow))
-                }
+                return open(NavigationRequest(page: .settings))
             case .quitTapped:
                 // Read the machines first: one may have changed outside the app since the menu last looked.
                 guard !state.quitQuestion else { return .none }
@@ -295,7 +433,63 @@ public struct MenuBarFeature: Sendable {
         }
     }
 
-    private enum CancelID { case listener, load, poll, quitStop }
+    private enum CancelID: Hashable { case listener, load, poll, quitStop, containers(String) }
+
+    private enum Lifecycle { case start, stop, restart }
+
+    /// Starts, stops or restarts a machine from its submenu; the machine reads "Starting…" or "Stopping…" until the list is read again.
+    private func lifecycle(_ kind: Lifecycle, _ name: String, _ state: inout State) -> Effect<Action> {
+        state.busy.insert(name)
+        state.problems[name] = nil
+        if let i = state.machines.firstIndex(where: { $0.name == name }) { state.machines[i].status = kind == .start ? .starting : .stopping }
+        if kind != .start { state.containers[name] = nil; state.pods[name] = nil }
+        return .run { [machines] send in
+            await send(.itemFinished(name, TaskResult {
+                switch kind {
+                case .start: try await machines.start(name)
+                case .stop: try await machines.stop(name)
+                case .restart: try await machines.restart(name)
+                }
+                return try await machines.list()
+            }))
+        }
+    }
+
+    /// Opens a page of the window (the navigator shows it, the root fronts the window).
+    private func open(_ request: NavigationRequest) -> Effect<Action> {
+        .run { [navigator] send in
+            navigator.open(request)
+            await send(.delegate(.openWindow))
+        }
+    }
+
+    /// After a machine read: drop what stopped machines had, and read the containers of the running ones when the menu asked for them.
+    private func readContainers(_ state: inout State) -> Effect<Action> {
+        let running = Set(state.machines.filter { $0.status == .running }.map(\.name))
+        state.containers = state.containers.filter { running.contains($0.key) }
+        state.pods = state.pods.filter { running.contains($0.key) }
+        state.readProblems = state.readProblems.filter { running.contains($0.key) }
+        state.reading = state.reading.intersection(running)
+        guard state.containersWanted else { return .none }
+        state.containersWanted = false
+        return readContainers(of: state.machines.filter { running.contains($0.name) }.map(\.name), &state)
+    }
+
+    /// Reads the containers (and the running pods, Kubernetes on) of these machines, each on its own: a slow engine holds only its own
+    /// group, the others show as soon as they answer; the last known list stays with "Updating…" meanwhile.
+    private func readContainers(of names: [String], _ state: inout State) -> Effect<Action> {
+        let kubernetes = Set(state.machines.filter(\.kubernetes).map(\.name))
+        return .merge(names.map { name in
+            state.reading.insert(name)
+            let withPods = kubernetes.contains(name)
+            return .run { [containersClient, kubeClient] send in
+                async let pods: Int? = withPods ? (try? await kubeClient.pods(name, nil))?.filter { $0.phase == "Running" }.count : nil
+                let list = await TaskResult { try await containersClient.list(name) }
+                await send(.containersLoaded(machine: name, list, pods: await pods))
+            }
+            .cancellable(id: CancelID.containers(name), cancelInFlight: true)
+        })
+    }
 
     /// Stops the machines together; the first failure (or the time limit) is the sentence returned, nil when all stopped.
     static func stopAll(_ names: [String], machines: MachinesClient, clock: any Clock<Duration>) async -> String? {
