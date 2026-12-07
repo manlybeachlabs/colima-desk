@@ -143,7 +143,21 @@ struct LaunchOptions: Equatable, Sendable {
 
 enum RootClients {
     /// Every client for the chosen backend, and the live viewer the main window reports to.
+    /// The app's one store of small UI memory (Containers folds, the Logs tab's wrap and text size): the app's settings suite, a private
+    /// run's own suite (`Backend.settingsDefaults`), never the standard domain. Every store gets it (`installAppStorage`): the main window's
+    /// and each item window's (Open in New Window; ps-prefs: an item window without it wrote to the test id's own domain).
+    /// Made on first use, on the main thread (the main store's setup, an item window, a test on the main actor); UserDefaults is thread-safe.
+    nonisolated(unsafe) static let appStorage: UserDefaults =
+        Backend.settingsDefaults(fake: MainActor.assumeIsolated { ColimaDeskApp.options.backend == .fake })
+
+    static func installAppStorage(into values: inout DependencyValues) {
+        values.defaultAppStorage = appStorage
+    }
+
     static func make(_ options: LaunchOptions) -> (clients: DeskClients, liveViewer: LiveViewerClient) {
+        // Also the default of anything built outside a store's dependencies (a `@Shared(.appStorage)` made in a view): never `.standard`.
+        // Once, in the app only, before any dependency is read (ColimaDeskApp.made is read first by the main store's setup).
+        prepareDependencies { installAppStorage(into: &$0) }
         // The app opens no documents: a launch flag's value must never be taken for a file to open. Foundation reads `--flag value`
         // pairs into the argument domain, so after a flag with no value (`--menu-bar-panel --scenario two-running`) the value is left
         // over, AppKit opens it as a file and SwiftUI then shows no window at launch (smoke menubar-context: no window within 20 s).

@@ -192,14 +192,39 @@ def live_plan(files):
     return lines
 
 
+PREFS_GUARD = REPO / "Scripts" / "prefs-guard.sh"
+
+
+def prefs_snapshot():
+    """Records every ~/Library/Preferences/*colima-desk* file before a run (Scripts/prefs-guard.sh snapshot; PREFS_DIR overrides the folder)."""
+    handle, snapshot = tempfile.mkstemp(prefix="prefs-guard-")
+    os.close(handle)
+    subprocess.run(["bash", str(PREFS_GUARD), "snapshot", snapshot], check=True)
+    return snapshot
+
+
+def prefs_problem(snapshot):
+    """None when no colima-desk preferences file is new, changed or removed since the snapshot; else the guard's report (L-36, L-42, ps-prefs)."""
+    result = subprocess.run(["bash", str(PREFS_GUARD), "check", snapshot], capture_output=True, text=True)
+    os.unlink(snapshot)
+    return None if result.returncode == 0 else (result.stderr or result.stdout).strip()
+
+
 def run(args, mode="fake"):
     only = tuple(prefix for prefix in (args.only or "").split(",") if prefix)
     log = {"mode": mode, "scenario": args.scenario, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "flows": [], "results": []}
     out = pathlib.Path(getattr(args, "log_dir", None) or REPO / "tmp" / "ui")
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"{time.strftime('%Y%m%dT%H%M%S')}-{mode}.json"
+    # A run leaves nothing in ~/Library/Preferences, the test app's own domain (cx.castle.colima-desk.test) included: checked at the end.
+    prefs_before = prefs_snapshot()
 
     def finish(code, note=None):
+        problem = prefs_problem(prefs_before)
+        if problem:
+            print(problem)
+            code, note = code or 1, ((note + "; ") if note else "") + "PREFERENCES GUARD FAILED: the run wrote a colima-desk preferences file"
+            log["prefs_guard"] = problem
         log.update(exit=code, note=note, passed=code == 0)
         path.write_text(json.dumps(log, indent=2))
         pending = f", {len(log['pending'])} PENDING" if log.get("pending") else ""
