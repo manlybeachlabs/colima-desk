@@ -1,5 +1,6 @@
 import ArgumentParser
 import DeskKit
+import Foundation
 
 /// The `cdesk` root command: one subcommand per area (`Areas/<Area>Command.swift`), each filled by its engine job.
 /// Async root: it needs the availability annotation, or ArgumentParser picks the synchronous `main()` and `--help` crashes.
@@ -24,5 +25,13 @@ public struct CDesk: AsyncParsableCommand {
 }
 
 public enum CDeskVersion {
-    public static let current = "0.1.0"
+    /// The app's version: cdesk ships in Colima Desk.app/Contents/MacOS, so its bundle is the app's (a link to it in a bin folder
+    /// resolves to the same file). Outside an app bundle (`swift run cdesk`, tests) it says "dev".
+    public static let current = version(info: Bundle.main.infoDictionary ?? [:])
+
+    static func version(info: [String: Any]) -> String {
+        guard let short = info["CFBundleShortVersionString"] as? String, !short.isEmpty else { return "dev" }
+        if let build = info["CFBundleVersion"] as? String, !build.isEmpty, build != short { return "\(short) (\(build))" }
+        return short
+    }
 }
