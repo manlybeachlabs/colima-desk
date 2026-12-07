@@ -179,7 +179,7 @@ private func ok(_ stdout: String) -> @Sendable (KubeScriptedRunner.Call) -> (std
         let runner = KubeScriptedRunner { _ in ("", "Error from server (NotFound): pods \"nope\" not found", 1) }
         await #expect { for try await _ in adapter(runner: runner).logs(context: "colima", namespace: "default", pod: "nope", container: nil) {} } throws: {
             let error = $0 as? DeskError
-            return error?.message == "No pod nope in default" && error?.recovery?.contains("cdesk kube pods") == true
+            return error?.message == "No pod nope in default" && error?.recovery == "Check the pods in default"
         }
     }
 
@@ -271,7 +271,7 @@ private func ok(_ stdout: String) -> @Sendable (KubeScriptedRunner.Call) -> (std
         let runner = KubeScriptedRunner { _ in ("", "error: context \"colima-work\" does not exist", 1) }
         await #expect { try await adapter(runner: runner).pods(context: "colima-work", namespace: nil) } throws: {
             let error = $0 as? DeskError
-            return error?.code == .kubernetesOff && error?.message == "Kubernetes is off on work" && error?.recovery?.contains("cdesk machines edit work --kubernetes") == true
+            return error?.code == .kubernetesOff && error?.message == "Kubernetes is off on work" && error?.recovery == "Turn Kubernetes on for work, then try again"
         }
     }
 
@@ -280,7 +280,7 @@ private func ok(_ stdout: String) -> @Sendable (KubeScriptedRunner.Call) -> (std
         let runner = KubeScriptedRunner { _ in ("", "error: Service web does not have a service port 9999", 1) }
         await #expect { try await adapter(runner: runner).pods(context: "colima", namespace: nil) } throws: {
             let error = $0 as? DeskError
-            return error?.message == "Service web does not have a service port 9999" && error?.recovery == "See the service's ports: cdesk kube services"
+            return error?.message == "Service web does not have a service port 9999" && error?.recovery == "Check the service's ports"
         }
     }
 

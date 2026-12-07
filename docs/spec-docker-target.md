@@ -13,7 +13,8 @@ Folders: `Sources/DeskKit/Support/DockerTarget.swift`, `Sources/DeskBackend/Core
 - Stored in the app's settings suite under its own key (`dockerChoice.v1`, a context name such as `colima` or `colima-work`), apart from
   the settings JSON so a settings save never drops it.
 - Every switch through the live ContextClient's `useDocker` stores it: the toolbar chip's popover, the picker's "Use for docker", the
-  Machines banner, Settings > Docker, Commands' Get started, `cdesk context use`. A context that is not a Colima machine clears it.
+  Machines banner, Settings > Docker, Commands' Get started; also `cdesk context use`, the internal test command on the same backend
+  (docs/cdesk.md, not shipped in the app). A context that is not a Colima machine clears it.
 - A create with "Use this machine for docker commands in Terminal" checked stores it.
 - A change made outside the app (`docker context use colima-work` while the chosen machine runs) is the person's new choice: the app
   follows it at its next read and never switches back. `docker context use orbstack` clears it.

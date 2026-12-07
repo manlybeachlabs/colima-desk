@@ -16,7 +16,7 @@ extension DeskError {
     }
 
     public static func kubernetesOff(_ machine: String) -> DeskError {
-        DeskError(.kubernetesOff, "Kubernetes is off on \(machine)", recovery: "Turn Kubernetes on: cdesk machines edit \(machine) --kubernetes")
+        DeskError(.kubernetesOff, "Kubernetes is off on \(machine)", recovery: "Turn Kubernetes on for \(machine), then try again")
     }
 
     public static let kubectlMissing = DeskError(.kubectlMissing, "kubectl is not installed", recovery: "Install it with Homebrew: brew install kubectl")

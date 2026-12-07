@@ -1,6 +1,7 @@
 #!/bin/bash
-# Builds ".build/app/Colima Desk.app" (copied from Castle's build-app.sh, cut down): the ColimaDesk executable, `cdesk` beside it in
-# Contents/MacOS, signed ad hoc (`codesign --sign -`). Signing with a real identity comes later.
+# Builds ".build/app/Colima Desk.app" (copied from Castle's build-app.sh, cut down): the ColimaDesk executable alone in Contents/MacOS,
+# signed ad hoc (`codesign --sign -`). Signing with a real identity comes later. `cdesk` is not in the app: it is an internal tool for
+# development and tests (docs/cdesk.md), built by `swift build` into .build/<config>/cdesk; a step below fails if it lands in the bundle.
 # Bundle id (D-036): cx.castle.colima-desk.test by default, the app every smoke, live and real run launches (smoke.py refuses any other
 # id), so whatever AppKit or SwiftUI writes for it (the status item's `NSStatusItem VisibleCC Item-0`) never lands in the real domain.
 # Only the build handed to a person gets the real id cx.castle.colima-desk.app, with --release-id.
@@ -13,7 +14,7 @@
 # Info.plist gets the feed (UpdateFeed.releaseURL in Sources/ColimaDesk/Updates.swift, the one place it is written) and the public
 # key (Resources/sparkle-public-key.txt; the placeholder means "never updates", said below). Only the release id checks on its own;
 # a test-id or debug build never starts its updater unless DESK_UPDATE_FEED names a local test feed.
-# Signing stays ad hoc here, inside out, never --deep: Autoupdate, Updater.app, Sparkle.framework, cdesk, then the app. The release
+# Signing stays ad hoc here, inside out, never --deep: Autoupdate, Updater.app, Sparkle.framework, then the app. The release
 # script (ops repo) signs in the same order with the Developer ID and the hardened runtime.
 # Test builds only (never a release: the release id refuses them) may change:
 #   DESK_VERSION / DESK_BUILD     the version and build number      DESK_BUNDLE_ID   another test bundle id (a throw-away install)
@@ -62,15 +63,13 @@ esac
 AUTO_CHECKS=false
 if [[ "$APP_ID" == "cx.castle.colima-desk.app" ]] || [[ $FEED_IS_LOCAL -eq 1 ]]; then AUTO_CHECKS=true; fi
 
-echo "== swift build -c $CONFIG (ColimaDesk, cdesk)"
+echo "== swift build -c $CONFIG (ColimaDesk)"
 nice -n 10 swift build --scratch-path .build -j 4 -c "$CONFIG" --product ColimaDesk 2>&1 | tail -1
-nice -n 10 swift build --scratch-path .build -j 4 -c "$CONFIG" --product cdesk 2>&1 | tail -1
 BIN="$(swift build --scratch-path .build -c "$CONFIG" --show-bin-path)"
 
 python3 Scripts/clean.py rm "$APP" >/dev/null
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/ColimaDesk" "$APP/Contents/MacOS/ColimaDesk"
-cp "$BIN/cdesk" "$APP/Contents/MacOS/cdesk"
 # Sparkle 2 (MIT), from the pinned package: the framework without its XPC services (for sandboxed apps only), its licence unchanged.
 SPARKLE_SRC="$BIN/Sparkle.framework"
 [[ -d "$SPARKLE_SRC" ]] || SPARKLE_SRC="$(find -L .build/artifacts/sparkle -type d -name Sparkle.framework -path '*macos-arm64*' 2>/dev/null | head -1)"
@@ -128,7 +127,10 @@ SPK="$APP/Contents/Frameworks/Sparkle.framework"
 codesign --force --sign - "$SPK/Versions/B/Autoupdate"
 codesign --force --sign - "$SPK/Versions/B/Updater.app"
 codesign --force --sign - "$SPK"
-codesign --force --sign - "$APP/Contents/MacOS/cdesk"
 codesign --force --sign - --identifier "$APP_ID" "$APP"
 codesign --verify --deep --strict "$APP"   # --deep only to verify: everything nested is sealed and valid
+# Only the app's own executable ships in Contents/MacOS: `cdesk` is an internal tool for development and tests (docs/cdesk.md), built by
+# `swift build` into .build/<config>/cdesk, never put in the app.
+shipped="$(ls "$APP/Contents/MacOS")"
+[[ "$shipped" == "ColimaDesk" ]] || { echo "FAILED: Contents/MacOS holds more than ColimaDesk (cdesk is not shipped): $(echo $shipped)" >&2; exit 1; }
 echo "built $APP ($CONFIG, $APP_ID, version $VERSION ($BUILD), ad hoc signed)"

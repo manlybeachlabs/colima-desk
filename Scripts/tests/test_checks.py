@@ -86,6 +86,16 @@ class PrefsGuardTests(unittest.TestCase):
             self.assertEqual(self.guard("check", str(prefs), snap).returncode, 1)
 
 
+class AppBundleTests(unittest.TestCase):
+    """cdesk is an internal tool (docs/cdesk.md): build-app.sh never copies or signs it into the app, and keeps its own guard."""
+    def test_build_app_ships_no_cdesk(self):
+        script = (SCRIPTS / "build-app.sh").read_text()
+        shipping = [line for line in script.splitlines()
+                    if not line.lstrip().startswith("#") and "cdesk" in line and ("cp " in line or "codesign" in line or "ditto" in line)]
+        self.assertEqual(shipping, [], "build-app.sh copies or signs cdesk into the app")
+        self.assertIn('[[ "$shipped" == "ColimaDesk" ]]', script, "build-app.sh lost its Contents/MacOS guard")
+
+
 if __name__ == "__main__":
     unittest.main()
 

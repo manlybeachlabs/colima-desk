@@ -142,12 +142,12 @@ Feature: Detail column and Info tab
 
   Scenario: containers-list-S31 No machine, and why
     Given no machine is chosen because Colima is not installed, or `colima list` fails
-    Then the page says what `cdesk containers ls` says (the message and the next step) with Try Again, not "No machine"
+    Then the page says the backend's message and next step (what the internal `cdesk containers ls` prints) with Try Again, not "No machine"
     And with Colima answering and no machine, "No machine. Choose a machine in the title row" shows
 
   Scenario: containers-list-S30 A failed action
     When an action fails
-    Then the toast says what failed and what to do next, the words `cdesk` prints
+    Then the toast says what failed and what to do next, the backend's words (the same the internal `cdesk` prints)
   Scenario: containers-list-S32 A machine that is still stopping says Stopping
     Given the list fails because the machine is not running, and Colima says the machine is stopping
     Then the page says "Stopping…" with Open Machines, not "Machine is stopped", and says "Machine is stopped" once Colima says stopped

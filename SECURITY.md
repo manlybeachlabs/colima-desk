@@ -1,6 +1,6 @@
 # Security
 
-Colima Desk runs `colima`, `docker` and `kubectl` on your machine and talks to the Docker socket of your Colima machines. It sends nothing over the network except Docker Hub image search.
+Colima Desk runs `colima`, `docker` and `kubectl` on your machine and talks to the Docker socket of your Colima machines. It sends nothing over the network except Docker Hub image search and tags (the Pull Image sheet) and the daily update check on its signed Sparkle feed.
 
 ## Reporting a vulnerability
 

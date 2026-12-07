@@ -12,7 +12,7 @@ Copied from Castle's `docs/practices/tca-conventions.md` and cut down to Colima 
 
 `DeskKit`, `DeskFakes`, `DeskBackend`, every `Feature*` target, the app `ColimaDesk` and the snapshot renderer `CastleUIRender`. No other target: `CastleDesign` (pure SwiftUI), `DeskEngine` (plain async adapters), `DeskTerminal`, `DeskCLI`, the `cdesk` main and the `fake-*` executables never import `ComposableArchitecture`.
 
-Also checked: no shipping executable (`ColimaDesk`, `cdesk`) depends on a `Fake*` target.
+Also checked: neither the app `ColimaDesk` nor the internal `cdesk` tool (not shipped, [cdesk.md](cdesk.md)) depends on a `Fake*` target.
 
 ## Features
 

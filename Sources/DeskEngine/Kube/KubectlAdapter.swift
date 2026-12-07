@@ -124,13 +124,13 @@ public actor KubectlAdapter: KubePort {
         let lower = text.lowercased()
         let machine = machine(ofContext: context)
         if (lower.contains("context") && (lower.contains("does not exist") || lower.contains("not found"))) || lower.contains("no context exists") {
-            return DeskError(.kubernetesOff, "Kubernetes is off on \(machine)", recovery: "Turn Kubernetes on: cdesk machines edit \(machine) --kubernetes")
+            return DeskError(.kubernetesOff, "Kubernetes is off on \(machine)", recovery: "Turn Kubernetes on for \(machine), then try again")
         }
         if lower.contains("is not running") {
             return .machineNotRunning(machine)
         }
         if lower.contains("does not have a service port") {
-            return DeskError(.commandFailed, text, recovery: "See the service's ports: cdesk kube services")
+            return DeskError(.commandFailed, text, recovery: "Check the service's ports")
         }
         return DeskError(.commandFailed, text.isEmpty ? "kubectl failed" : text, recovery: lower.contains("connect") ? "Check that the machine is running and Kubernetes is on" : nil)
     }
@@ -204,7 +204,7 @@ public actor KubectlAdapter: KubePort {
     }
 
     static func notFound(_ kind: String, _ name: String, namespace: String) -> DeskError {
-        DeskError(.commandFailed, "No \(kind) \(name) in \(namespace)", recovery: "List them with: cdesk kube \(kind)s -n \(namespace)")
+        DeskError(.commandFailed, "No \(kind) \(name) in \(namespace)", recovery: "Check the \(kind)s in \(namespace)")
     }
 
     // MARK: delete

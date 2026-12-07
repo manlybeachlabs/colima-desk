@@ -93,7 +93,7 @@ import Testing
 
     @Test func S22_notFoundHasHint() async throws {
         let error = await #expect(throws: DeskError.self) { try await DockerNetworks(engine: script().engine).inspect("nope") }
-        #expect(error?.code == .networkNotFound && error?.message == "Network nope not found" && error?.recovery?.contains("networks ls") == true)
+        #expect(error?.code == .networkNotFound && error?.message == "Network nope not found" && error?.recovery == "Check the name in the list of networks")
     }
 
     // b-rev-3-19: a built-in name is refused before anything reaches the engine.

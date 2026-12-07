@@ -95,7 +95,7 @@ struct KubeConfigFiles: Sendable {
 
     func use(_ name: String) throws {
         guard list().contains(where: { $0.name == name }) else {
-            throw DeskError(.invalidInput, "No Kubernetes context named \(name)", recovery: "Choose one of the contexts listed by `cdesk context show`")
+            throw DeskError(.invalidInput, "No Kubernetes context named \(name)", recovery: "Choose one of the existing Kubernetes contexts")
         }
         // The file that already holds current-context, else the first one that exists.
         let target = files.first { path in read(path).map { Self.parse($0).current != nil } ?? false } ?? files.first { read($0) != nil }

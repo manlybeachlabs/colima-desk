@@ -8,7 +8,7 @@ import Foundation
 public struct CDesk: AsyncParsableCommand {
     public static let configuration = CommandConfiguration(
         commandName: "cdesk",
-        abstract: "Colima Desk on the command line: machines, containers, images, volumes, networks, stats, files, Kubernetes and contexts.",
+        abstract: "Colima Desk's backend without a window: an internal tool for development and tests, not shipped in the app.",
         version: CDeskVersion.current,
         subcommands: CDesk.areas
     )
@@ -25,8 +25,8 @@ public struct CDesk: AsyncParsableCommand {
 }
 
 public enum CDeskVersion {
-    /// The app's version: cdesk ships in Colima Desk.app/Contents/MacOS, so its bundle is the app's (a link to it in a bin folder
-    /// resolves to the same file). Outside an app bundle (`swift run cdesk`, tests) it says "dev".
+    /// cdesk is an internal tool for development and tests (docs/cdesk.md), built by `swift build` and not shipped in the app, so it runs
+    /// outside any app bundle and says "dev". Inside a bundle (never in a normal build) it would say that bundle's version and build.
     public static let current = version(info: Bundle.main.infoDictionary ?? [:])
 
     static func version(info: [String: Any]) -> String {

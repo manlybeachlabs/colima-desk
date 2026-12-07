@@ -51,7 +51,7 @@ struct DockerContexts: Sendable {
 
     func use(_ name: String) throws {
         guard try list().contains(where: { $0.name == name }) else {
-            throw DeskError(.invalidInput, "No Docker context named \(name)", recovery: "Choose one of the contexts listed by `cdesk context show`")
+            throw DeskError(.invalidInput, "No Docker context named \(name)", recovery: "Choose one of the existing Docker contexts")
         }
         var config = try readConfig()
         if name == "default" { config.removeValue(forKey: "currentContext") } else { config["currentContext"] = name }
