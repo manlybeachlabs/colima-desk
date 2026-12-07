@@ -2,7 +2,7 @@
 
 A small menu in the menu bar that opens the app and shows what runs. A status icon with four states; the menu (T9, in this order): the header,
 Open Colima Desk (⌘O), the Containers section (the running containers of the running machines), the Kubernetes line, the Machines section
-(a submenu per machine), Help ▸, Settings… (⌘,), Quit Colima Desk (⌘Q). The Dock icon shows only while a window is open. Ids `menubar-S01`
+(a submenu per machine), Help ▸, Check for Updates…, Settings… (⌘,), Quit Colima Desk (⌘Q). The Dock icon shows only while a window is open. Ids `menubar-S01`
 to `S35`. Only Colima's own state shows: no other Docker app's name or context anywhere (T8).
 
 ```gherkin
@@ -179,7 +179,10 @@ Feature: The running containers (T9)
       working until you start it again." with Cancel and Stop (the words of Monitor's question); Cancel keeps it running
     (Why a question here and none for one container: a machine's stop ends all its containers and docker commands at once.)
 
-Ids: `menubar-header`, `menubar-open`, `menubar-containers-header`, `menubar-containers-updating`, `menubar-containers-empty`,
+  Scenario: menubar-S34 Check for Updates…
+    Then "Check for Updates…" sits above Settings… and asks the updater (Sparkle's own window answers; a copy that cannot update says so)
+
+Ids: `menubar-header`, `menubar-open`, `menubar-check-updates`, `menubar-containers-header`, `menubar-containers-updating`, `menubar-containers-empty`,
 `menubar-containers-machine-<machine>`, `menubar-project-<machine>-<project>`, `menubar-container-<machine>-<name>` (the drawn menu adds
 `-port-<port>`, `-logs`, `-terminal`, `-restart`, `-stop`; a project `-restart-all`, `-stop-all`), `menubar-containers-more`,
 `menubar-kubernetes-<machine>`, `menubar-machines-header`, `menubar-machine-<machine>` (the drawn menu adds `-start`, `-stop`, `-restart`,

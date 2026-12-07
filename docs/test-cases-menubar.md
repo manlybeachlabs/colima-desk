@@ -47,4 +47,5 @@ Test names start with the case id (`CASE_MBR_<nn>_`, the lint's form of `menubar
 | CASE-MBR-39 (menubar-S28) | A project's Restart All and Stop All; a member's failure is said | P1 | `MenuBarContainersTests.CASE_MBR_39_projectActions` |
 | CASE-MBR-40 (menubar-S27, S31, S32) | Logs, Terminal, Kubernetes and Open in Colima Desk open the window there | P0 | `MenuBarContainersTests.CASE_MBR_40_opensTheWindowThere` |
 | CASE-MBR-41 (menubar-S33) | Stop on a machine with running containers asks; Restart; Stop with none goes at once | P0 | `MenuBarContainersTests.CASE_MBR_41_machineStopAsks` |
+| CASE-MBR-43 (menubar-S34) | Check for Updates… near Settings… asks the updater (T10) | P1 | `MenuBarContainersTests.CASE_MBR_43_checkForUpdates` |
 | CASE-MBR-42 (menubar-S24, T8) | busy-20 from the fake world: shop, blog, metrics and three lone ones; no other app named | P0 | `MenuBarContainersTests.CASE_MBR_42_busy20FromTheFakeWorld` |

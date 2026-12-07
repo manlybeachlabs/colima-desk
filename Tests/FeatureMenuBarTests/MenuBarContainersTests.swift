@@ -31,6 +31,7 @@ private func makeStore(_ state: MenuBarFeature.State, _ setup: @Sendable (inout 
         $0.contextClient.dockerContexts = { [] }
         $0.containersClient.list = { _ in [] }
         $0.kubeClient.pods = { _, _ in [] }
+        $0.updatesClient.checkForUpdates = {}
         setup(&$0)
     }
 }
@@ -319,6 +320,15 @@ private func loaded(_ machines: [Machine], _ containers: [String: [Container]]) 
         }
         await asked.receive(\.itemFinished) { $0.busy = []; $0.machines[0].status = .stopped }
         #expect(calls.value.last == "stop default")
+    }
+
+    /// Check for Updates… near Settings… asks the updater (its own window answers).
+    @Test func CASE_MBR_43_checkForUpdates() async {
+        let asked = LockIsolated(0)
+        let store = makeStore(MenuBarFeature.State()) { $0.updatesClient.checkForUpdates = { asked.withValue { $0 += 1 } } }
+        await store.send(.checkForUpdatesTapped)
+        #expect(asked.value == 1)
+        #expect(UpdatesWords.checkForUpdates == "Check for Updates…")
     }
 
     /// The fake world (busy-20): the menu lists shop, blog and metrics and three lone containers; T8: no other app's name anywhere.

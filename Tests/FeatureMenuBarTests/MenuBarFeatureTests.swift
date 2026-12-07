@@ -23,6 +23,7 @@ private func makeStore(_ state: MenuBarFeature.State = .init(), _ setup: @Sendab
         $0.contextClient.dockerContexts = { [] }
         $0.containersClient.list = { _ in [] }
         $0.kubeClient.pods = { _, _ in [] }
+        $0.updatesClient.checkForUpdates = {}
         setup(&$0)
     }
 }

@@ -44,9 +44,6 @@ public struct MenuBarFeature: Sendable {
         public var containerBusy: Set<String> = []
         /// The sentence of the last failed container or project action.
         public var containerProblem: String?
-        /// "Check for Updates…" shows near Settings… (the app root turns it on where the updates client is installed).
-        /// TODO(ux/ps-update merge): the root sets this true and runs `.delegate(.checkForUpdates)` with `updatesClient.checkForUpdates()`.
-        public var canCheckForUpdates = false
         /// "Stop default?": the machine whose Stop waits for the person's answer (it has running containers).
         public var stopQuestion: String?
         /// The next machine read also reads the containers (an open of the menu, an action from it).
@@ -190,7 +187,7 @@ public struct MenuBarFeature: Sendable {
         /// "Create Default Machine…" when there is no machine: the recommended machine, then the window shows its progress.
         case createDefaultTapped
         case createDefaultFinished(DeskError?)
-        /// "Check for Updates…" (the root asks the updates client).
+        /// "Check for Updates…": the updater's own window answers (a copy that cannot update says so).
         case checkForUpdatesTapped
         /// An item of the Help submenu (the root runs it as the Help menu's item).
         case helpTapped(String)
@@ -202,8 +199,6 @@ public struct MenuBarFeature: Sendable {
         case help(String)
         /// The app root has the shell make docker commands use this machine (the shell stores the choice and says so).
         case useForDocker(String)
-        /// The app root checks for updates (DeskKit's UpdatesClient, ux/ps-update).
-        case checkForUpdates
         /// The app root opens (or fronts) the main window.
         case openWindow
         /// The app root ends the app; `stopMachines` is the answer to the quit question.
@@ -219,6 +214,7 @@ public struct MenuBarFeature: Sendable {
     @Dependency(\.continuousClock) var clock
     @Dependency(\.hostClient) var host
     @Dependency(\.containersClient) var containersClient
+    @Dependency(\.updatesClient) var updatesClient
     @Dependency(\.kubeClient) var kubeClient
 
     /// How long "Also stop the machines" waits before it says so (the operation limit is much longer).
@@ -366,7 +362,7 @@ public struct MenuBarFeature: Sendable {
                 // The machine keeps its state: read it again.
                 return .run { [machines] send in await send(.loaded(TaskResult { try await machines.list() })) }
             case .checkForUpdatesTapped:
-                return .send(.delegate(.checkForUpdates))
+                return .run { [updatesClient] _ in await updatesClient.checkForUpdates() }
             case let .helpTapped(id):
                 return .send(.delegate(.help(id)))
             case .moreTapped:

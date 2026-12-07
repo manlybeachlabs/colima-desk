@@ -7,7 +7,7 @@ scenario: busy-20
 app_args: ["--fake-delay", "0"]
 steps:
   - expect: page-shell
-  - expect_status_menu: {items: ["default running · 14 containers", Open Colima Desk, Containers, blog, metrics, shop, cache, dev-ubuntu, docs, Machines, Settings…, Quit Colima Desk], exact: false}
+  - expect_status_menu: {items: ["default running · 14 containers", Open Colima Desk, Containers, blog, metrics, shop, cache, dev-ubuntu, docs, Machines, Check for Updates…, Settings…, Quit Colima Desk], exact: false}
   - expect_status_menu_absent: {items: [Context, No containers running, Updating…]}
   - expect_status_menu: {path: [shop], items: [shop-api-1, shop-db-1, shop-redis-1, shop-web-1, shop-worker-1, Restart All, Stop All]}
   - expect_status_menu: {path: [shop, shop-web-1], items: [Open in Browser, "localhost:8080", Logs, Terminal, Restart, Stop]}

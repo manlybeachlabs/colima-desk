@@ -45,9 +45,7 @@ public struct MenuBarContent: View {
             }
             .accessibilityIdentifier("menubar-help")
         }
-        if store.canCheckForUpdates {
-            Button("Check for Updates…") { store.send(.checkForUpdatesTapped) }.accessibilityIdentifier("menubar-check-updates")
-        }
+        Button(UpdatesWords.checkForUpdates) { store.send(.checkForUpdatesTapped) }.accessibilityIdentifier("menubar-check-updates")
         Button("Settings…") { store.send(.settingsTapped) }.keyboardShortcut(",").accessibilityIdentifier("menubar-settings")
         Divider()
         Button("Quit Colima Desk") { store.send(.quitTapped) }.keyboardShortcut("q").accessibilityIdentifier("menubar-quit")
@@ -277,7 +275,7 @@ public struct MenuBarPanel: View {
                 }
                 separator
                 if !store.helpItems.isEmpty { submenuRow("Help", id: "menubar-help") }
-                if store.canCheckForUpdates { action("Check for Updates…", id: "menubar-check-updates") { store.send(.checkForUpdatesTapped) } }
+                action(UpdatesWords.checkForUpdates, id: "menubar-check-updates") { store.send(.checkForUpdatesTapped) }
                 action("Settings…", shortcut: "⌘,", id: "menubar-settings") { store.send(.settingsTapped) }
                 separator
                 action("Quit Colima Desk", shortcut: "⌘Q", id: "menubar-quit") { store.send(.quitTapped) }
