@@ -30,6 +30,10 @@ plan="$(python3 -I Scripts/ui/smoke.py --live-plan ${only[@]+"${only[@]}"})" || 
 summary=()
 failed=0
 current_env=""
+# A run leaves nothing in ~/Library/Preferences, the test app's own domain (cx.castle.colima-desk.test) included (ps-prefs): checked at the end.
+# Each flow's smoke.py checks its own launch too, so a FAIL names the flow that wrote.
+prefs_before="$(mktemp -t prefs-guard)"
+bash Scripts/prefs-guard.sh snapshot "$prefs_before"
 down_script="Scripts/fake/down.sh"; [[ $real -eq 1 ]] && down_script="Scripts/real/down.sh"
 cleanup() { [[ -n "$current_env" ]] && bash "$down_script" "$current_env" > /dev/null 2>&1; current_env=""; }
 real_id_of() { case "$1" in busy-20) echo busy ;; compose-3) echo comp ;; k8s-on) echo k8s ;; all-stopped) echo stop ;; *) echo "$1" | tr -cd 'a-z0-9' | cut -c1-6 ;; esac; }
@@ -115,6 +119,10 @@ for scenario in $scenarios; do
 done
 while read -r _ flow reason; do summary+=("SKIP $flow: $reason"); done < <(awk '$1 == "skip"' <<< "$plan")
 
+if ! bash Scripts/prefs-guard.sh check "$prefs_before"; then
+  summary+=("FAIL preferences guard: the run wrote a ~/Library/Preferences/*colima-desk* file (Scripts/prefs-guard.sh)"); failed=1
+fi
+rm -f "$prefs_before"
 printf '%s\n' "${summary[@]}"
 passed=$(printf '%s\n' "${summary[@]}" | grep -c '^PASS ')
 skipped=$(printf '%s\n' "${summary[@]}" | grep -c '^SKIP ')

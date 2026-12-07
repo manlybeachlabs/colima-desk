@@ -164,6 +164,35 @@ class TestBundleId(unittest.TestCase):
         self.assertIn('--release-id) APP_ID="cx.castle.colima-desk.app"', script)
 
 
+class PrefsGuard(unittest.TestCase):
+    """ps-prefs: smoke.py and live-all.sh end with Scripts/prefs-guard.sh's check; the test app's own domain counts like any other."""
+
+    def test_smoke_fails_on_a_new_or_changed_colima_desk_file(self):
+        with tempfile.TemporaryDirectory() as prefs:
+            old = os.environ.get("PREFS_DIR")
+            os.environ["PREFS_DIR"] = prefs
+            try:
+                self.assertIsNone(smoke.prefs_problem(smoke.prefs_snapshot()))
+                snapshot = smoke.prefs_snapshot()
+                (pathlib.Path(prefs) / "com.other.plist").write_text("x")
+                (pathlib.Path(prefs) / "cx.castle.colima-desk.test.plist").write_text("logsTextSize")
+                self.assertIn("cx.castle.colima-desk.test.plist", smoke.prefs_problem(snapshot))
+                snapshot = smoke.prefs_snapshot()
+                (pathlib.Path(prefs) / "cx.castle.colima-desk.test.plist").write_text("NSStatusItem VisibleCC Item-0")
+                self.assertIn("cx.castle.colima-desk.test.plist", smoke.prefs_problem(snapshot))
+            finally:
+                if old is None:
+                    os.environ.pop("PREFS_DIR", None)
+                else:
+                    os.environ["PREFS_DIR"] = old
+
+    def test_runners_end_with_the_guard(self):
+        live_all = (axlib.REPO / "Scripts/ui/live-all.sh").read_text()
+        self.assertIn("prefs-guard.sh snapshot", live_all)
+        self.assertIn("prefs-guard.sh check", live_all)
+        self.assertIn("prefs_problem(prefs_before)", (axlib.REPO / "Scripts/ui/smoke.py").read_text())
+
+
 class RealEnv(unittest.TestCase):
     """Phase M4r: smoke.py accepts --backend live over the real tools only in a private home of Scripts/real/env.sh; everything else is refused as before."""
     HOME = "/tmp/dk-real-zt1"

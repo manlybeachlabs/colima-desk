@@ -76,7 +76,9 @@ class PrefsGuardTests(unittest.TestCase):
             (prefs / "cx.castle.colima-desk.test-1.plist").write_text("")
             self.assertEqual(self.guard("check", str(prefs), snap).returncode, 1)
             (prefs / "cx.castle.colima-desk.test-1.plist").unlink()
-            (prefs / "cx.castle.colima-desk.test.plist").write_text("status item")   # the test app's own domain (D-036): not watched
+            (prefs / "cx.castle.colima-desk.test.plist").write_text("status item")   # the test app's own domain: watched too (ps-prefs)
+            self.assertEqual(self.guard("check", str(prefs), snap).returncode, 1)
+            (prefs / "cx.castle.colima-desk.test.plist").unlink()
             self.assertEqual(self.guard("check", str(prefs), snap).returncode, 0)
             (prefs / "cx.castle.colima-desk.app.plist").write_text("ab")
             self.assertEqual(self.guard("check", str(prefs), snap).returncode, 1)
