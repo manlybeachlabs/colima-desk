@@ -164,14 +164,24 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
         let column = max(0, listStart - 1)
         let titleX = M.titleX(pageX: listStart)
         let listEnd = column + PageToolbarMetrics.listWidth
-        return HStack(spacing: 0) {
+        let width = max(0, listEnd + M.newGap + M.newSlot - start)
+        let row = HStack(spacing: 0) {
             Color.clear.frame(width: max(0, titleX - start), height: 1)
             titleBlock.frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 0) { listButtons }
             Color.clear.frame(width: M.listButtonsInset + M.newGap, height: 1)
             HStack(spacing: 0) { new }.frame(width: M.newSlot, alignment: .center)
         }
-        .frame(width: max(0, listEnd + M.newGap + M.newSlot - start), height: M.band)
+        // With the sidebar hidden the title starts after the toggle, so the room before the list column's edge is short: the row takes its
+        // natural width from the leading edge (an item narrower than its content centres the overflow and pulled the title 16 pt back
+        // under the toggle, owner review 1). With the sidebar shown the row keeps the column's width and the subtitle's end is cut.
+        return Group {
+            if column < M.toggleEnd {
+                row.frame(minWidth: width, alignment: .leading).fixedSize(horizontal: true, vertical: false).frame(height: M.band)
+            } else {
+                row.frame(width: width, height: M.band)
+            }
+        }
     }
 
     private var titleBlock: some View {
