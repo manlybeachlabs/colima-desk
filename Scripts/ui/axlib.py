@@ -507,6 +507,17 @@ class Driver:
                 if time.time() > deadline:
                     raise StepFailure(f"status menu {path}: {titles}, expected {wanted}")
                 time.sleep(0.5)
+        elif verb == "snap_status_menu":     # {path: [shop, shop-web-1], name: x}: the open status menu's windows (menu and submenus) as <snap dir>/x.png (x-0, x-1 …)
+            folder = pathlib.Path(os.environ.get("DESK_SNAP_DIR", str(REPO / "tmp" / "ui" / "snaps")))
+            folder.mkdir(parents=True, exist_ok=True)
+            path = "\t".join(self.status_path(arg.get("path", [])))
+            for _ in range(4):   # the menu window can be late on screen right after the menu was closed: try again
+                shown = call("statusmenu", self.pid, path, str(folder / f"{arg['name']}.png"))[1]
+                if shown.get("files"):
+                    break
+                time.sleep(1)
+            if not shown.get("files"):
+                raise StepFailure(f"snap_status_menu: no menu window to capture (the app's windows: {shown.get('windows')})")
         elif verb == "expect_status_menu_absent":   # {path: [], items: [Context]}: none of these titles show there
             path = self.status_path(arg.get("path", []))
             titles = [i["title"] for i in call("statusmenu", self.pid, "\t".join(path))[1]["items"]]

@@ -47,9 +47,9 @@ public enum MenuBarSurfaces {
     static let containerSurfaces: [SnapshotSurface] = [
         surface("containers-one-machine", height: 620, loaded(oneMachine, ["default": lone]), target: "colima",
                 expanded: ["menubar-container-default-cache"]),
-        surface("compose-projects", height: 860, loaded(oneMachine, ["default": busyRunning]), target: "colima",
+        surface("compose-projects", height: 900, loaded(oneMachine, ["default": busyRunning]), target: "colima",
                 expanded: ["menubar-project-default-shop", "menubar-container-default-shop-web-1"]),
-        surface("two-machines", height: 720, {
+        surface("two-machines", height: 800, {
             var state = loaded([machine("default", .running), machine("work", .running)],
                                ["default": busyRunning, "work": [container("work-api", ports: [5000]), container("work-db")]])
             state.machines[0].kubernetes = true

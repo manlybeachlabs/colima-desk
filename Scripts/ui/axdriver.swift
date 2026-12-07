@@ -292,6 +292,28 @@ case "statusmenu":  // statusmenu PID [path]: opens the status item's menu, walk
         usleep(300_000)
         menu = menuOf(hit)
     }
+    if args.count > 3 {
+        // statusmenu PID path OUT: also capture the open menu windows (the menu and its open submenus) with screencapture -l, one file each.
+        usleep(400_000)
+        let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]) ?? []
+        let pid = pid_t(args[1]) ?? 0
+        let ids = list.filter { ($0[kCGWindowOwnerPID as String] as? Int32) == pid && (($0[kCGWindowLayer as String] as? Int) ?? 0) > 0 }
+            .compactMap { $0[kCGWindowNumber as String] as? Int }
+        var files: [String] = []
+        for (index, id) in ids.enumerated() {
+            let out = ids.count == 1 ? args[3] : args[3].replacingOccurrences(of: ".png", with: "-\(index).png")
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            task.arguments = ["-x", "-o", "-l", String(id), out]
+            try? task.run()
+            task.waitUntilExit()
+            files.append(out)
+        }
+        let items = (menu.map(children) ?? []).map { text(attribute($0, kAXTitleAttribute)) ?? "" }
+        let seen = list.filter { ($0[kCGWindowOwnerPID as String] as? Int32) == pid }.map { "\($0[kCGWindowLayer as String] ?? "?")/\($0[kCGWindowNumber as String] ?? "?")/\(($0[kCGWindowBounds as String] as? [String: Any]) ?? [:])" }
+        close()
+        emit(["items": items, "files": files, "windows": seen])
+    }
     let items = (menu.map(children) ?? []).map { e -> [String: Any] in
         ["title": text(attribute(e, kAXTitleAttribute)) ?? "", "enabled": (attribute(e, kAXEnabledAttribute) as? Bool) ?? true,
          "submenu": menuOf(e) != nil]

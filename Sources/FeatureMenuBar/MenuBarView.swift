@@ -325,7 +325,7 @@ public struct MenuBarPanel: View {
         case let .project(name, machine, containers):
             let id = "menubar-project-\(machine)-\(name)"
             let busy = store.containerBusy.contains("\(machine)/\(name)")
-            submenuRow(shortened(name), id: id, shape: .dot, detail: containersWord(containers.count))
+            submenuRow(shortened(name), id: id, shape: .dot)
             if expanded.contains(id) {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(containers) { container in containerRows(container) }
