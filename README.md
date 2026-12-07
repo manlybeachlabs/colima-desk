@@ -195,8 +195,6 @@ feature is missing.
 |---|---|---|---|
 | Price for work use | Free, any use | Free for personal use, education, non-commercial open source and small businesses (fewer than 250 employees and less than $10 million annual revenue); a paid subscription for professional use in larger organizations | Free for personal, non-commercial use; business and commercial use need a licence ($8 per user per month on its pricing page) |
 | Licence | Open source (MIT) | Docker Subscription Service Agreement (built with open-source components) | Closed source (some components open source) |
-| Native Mac app | Yes | – | Yes |
-| Containers in the menu bar | Yes | – | Yes |
 | `docker` CLI and Compose | Yes, a real Docker Engine | Yes, included | Yes, an unmodified Docker Engine |
 | Kubernetes | Yes (k3s, through Colima) | Yes (kubeadm or kind) | Yes (single-node cluster) |
 | Account to use the app | No | Not required by default (an organization can enforce sign-in) | – |
