@@ -1,0 +1,11 @@
+# Owner review T5: the kubernetes service has no selector, so its Open is not active and the detail says why in one line; web opens.
+name: kubernetes-services-open
+scenario: k8s-on
+live_scenario: k8s-on
+steps:
+  - press: sidebar-services
+  - press: kubernetes-row-default/kubernetes
+  - expect: kubernetes-service-cannot-open
+  - expect_value: {id: kubernetes-service-cannot-open, contains: "no selector"}
+  - press: kubernetes-row-default/web
+  - expect_absent: kubernetes-service-cannot-open

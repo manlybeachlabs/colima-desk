@@ -1,0 +1,30 @@
+# Owner review T2, T3: Kubernetes on from the Info row of a running machine. One notice first (Cancel changes nothing), then the detail shows
+# the real steps (restart, Download Kubernetes with its amount, start) and the Pods page one calm line naming why default restarts.
+# fake-colima prints Colima 0.10's k3s lines at real speed and grows k3s in the private cache.
+name: machines-kubernetes-on
+scenario: busy-20
+live_scenario: busy-20
+live_env: {FAKE_COLIMA_SPEED: real, FAKE_COLIMA_K3S_SECONDS: 16}
+live_only: the in-memory world's edit has no Colima lines to read
+live_isolated: "it turns Kubernetes on for default"
+timeout: 40
+steps:
+  - press: sidebar-machines
+  - press: machines-row-default
+  - expect_value: {id: machines-info-kubernetes, contains: "Off"}
+  - press: machines-kubernetes-switch
+  - expect: machines-kubernetes-on-dialog
+  - press: machines-kubernetes-on-dialog-cancel
+  - expect_absent: machines-kubernetes-on-dialog
+  - expect_value: {id: machines-info-kubernetes, contains: "Off"}
+  - press: machines-kubernetes-switch
+  - press: machines-kubernetes-on-dialog-confirm
+  - expect: machines-restarting
+  - expect_value: {id: machines-restarting-title, contains: "Restarting default to turn on Kubernetes"}
+  - expect: machines-restarting-step-3-running
+  - press: sidebar-pods
+  - expect_value: {id: pods-engine-off-title, contains: "default is restarting to turn on Kubernetes"}
+  - expect: kubernetes-refresh
+  - press: sidebar-machines
+  - press: machines-row-default
+  - expect_value: {id: machines-info-kubernetes, contains: "On"}

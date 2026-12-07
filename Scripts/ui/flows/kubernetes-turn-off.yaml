@@ -1,0 +1,19 @@
+# Owner review T4: Kubernetes off where it was turned on. The toolbar's power button asks the same kind of notice (Cancel changes nothing),
+# then default restarts without Kubernetes and the page says it is off with Turn On.
+name: kubernetes-turn-off
+scenario: k8s-on
+live_scenario: k8s-on
+live_isolated: "it turns Kubernetes off for default"
+timeout: 30
+steps:
+  - press: sidebar-pods
+  - expect: kubernetes-refresh
+  - press: kubernetes-turn-off
+  - expect: kubernetes-turn-off-dialog
+  - press: kubernetes-turn-off-dialog-cancel
+  - expect_absent: kubernetes-turn-off-dialog
+  - expect: kubernetes-refresh
+  - press: kubernetes-turn-off
+  - press: kubernetes-turn-off-dialog-confirm
+  - expect: kubernetes-off
+  - expect: kubernetes-turn-on

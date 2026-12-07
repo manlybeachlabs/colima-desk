@@ -8,7 +8,10 @@ import Testing
 
     @Test func planNamesTheStepsOfEachKind() {
         #expect([OperationStep].plan(.create).map(\.step) == [.download, .vm, .docker])
-        #expect([OperationStep].plan(.create, kubernetes: true, activate: true).map(\.step) == [.download, .vm, .docker, .kubernetes, .dockerCommands])
+        #expect([OperationStep].plan(.create, kubernetes: true, activate: true).map(\.step) == [.download, .vm, .docker, .kubernetesDownload, .kubernetes, .dockerCommands])
+        // An edit that turns Kubernetes on lists its download (T3); a start of a machine that already has it does not.
+        #expect([OperationStep].plan(.edit, kubernetes: true, turningKubernetesOn: true).map(\.step) == [.vm, .docker, .kubernetesDownload, .kubernetes])
+        #expect([OperationStep].plan(.start, kubernetes: true).map(\.step) == [.vm, .docker, .kubernetes])
         #expect([OperationStep].plan(.start).map(\.step) == [.vm, .docker])
         #expect([OperationStep].plan(.stop).isEmpty)
     }
@@ -48,7 +51,7 @@ import Testing
         k8s.begin(.docker, at: t)
         k8s.begin(.dockerCommands, at: t)
         k8s.begin(.kubernetes, at: t)
-        #expect(k8s.map(\.status) == [.done, .done, .done, .running, .waiting])
+        #expect(k8s.map(\.status) == [.done, .done, .done, .done, .running, .waiting])
         var start = [OperationStep].plan(.start)
         start.begin(.dockerCommands, at: t)
         #expect(start.map(\.step) == [.vm, .docker] && start.allSatisfy { $0.status == .waiting })
