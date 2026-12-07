@@ -135,7 +135,7 @@ import Testing
     }
 
     /// Colima 0.10.3's stop runs `docker context rm --force <ctx>`: the context folder goes and docker forgets it as current (uses `default`,
-    /// the owner's report, T7). (Phase M4r read currentContext left naming it; the owner's q14m shows the reset.)
+    /// the owner's report, T7). (Phase M4r read currentContext left naming it; the owner's own Mac showed the reset.)
     @Test func stopRemovesTheContextAndResetsCurrentContext() throws {
         let env = FakeEnv(scenario: "empty"); defer { env.cleanup() }
         #expect(env.colima("start", "-p", "work").code == 0)   // activates: currentContext colima-work
