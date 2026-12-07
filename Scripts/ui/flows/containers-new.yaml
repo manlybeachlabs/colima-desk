@@ -10,6 +10,11 @@ steps:
   - expect: containers-new-sheet
   - expect_value: {id: sheet-message, value: "Runs on the Colima machine default."}
   - expect_width: {id: containers-new-sheet, value: 470, tolerance: 1}
+  # owner review 5 (T7): typing an image shows no Docker Hub suggestion list (the fake Hub lists nginx and bitnami/nginx)
+  - set: {id: containers-new-image, value: "ngin"}
+  - expect_never: {id: "containers-new-suggestion-nginx", seconds: 1.5}
+  - expect_never: {id: "containers-new-suggestion-bitnami/nginx", seconds: 0.5}
+  - expect_value: {id: containers-new-image, value: "ngin"}
   - set: {id: containers-new-image, value: "nginx:1.27"}
   # the image's exposed port fills the first port row (80 -> 80); change the host side to 8080
   - expect: containers-new-port-0-host

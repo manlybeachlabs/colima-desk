@@ -3,7 +3,7 @@ import ComposableArchitecture
 import DeskKit
 import Foundation
 
-/// The New Container sheet (r5 §5.2): image with Docker Hub suggestions, platform, name, Remove after stop, restart policy, ports (filled from
+/// The New Container sheet (r5 §5.2): image (what is typed, no suggestion list: owner review 5), platform, name, Remove after stop, restart policy, ports (filled from
 /// the image), environment, volumes, payload, privileged; Create or Create & Start. Pulls first when the machine lacks the image; a start that
 /// fails after the create keeps the sheet with Close / Try Again. The parent selects the new row and shows the toast on `.finished`.
 @Reducer
@@ -78,7 +78,6 @@ public struct NewContainerFeature: Sendable {
         /// The engine's 409 in product words, under Name.
         public var nameTaken: String?
         public var failure: DeskError?
-        public var suggestions: [HubImage] = []
         /// Ports were edited by hand: a new image no longer replaces them with its exposed ports.
         public var portsEdited = false
         /// Create & Start (true) or Create (false) of the run in progress.
@@ -193,8 +192,6 @@ public struct NewContainerFeature: Sendable {
         case onAppear
         case startMachineTapped
         case imageChanged(String)
-        case suggestionPicked(String)
-        case suggestionsLoaded(String, [HubImage])
         case exposedPortsLoaded(String, [ContainerCreateSpec.PortMapping])
         case platformSelected(Int)
         case nameChanged(String)
@@ -237,7 +234,6 @@ public struct NewContainerFeature: Sendable {
 
     @Dependency(\.containersClient) var containersClient
     @Dependency(\.machinesClient) var machinesClient
-    @Dependency(\.imagesClient) var imagesClient
     @Dependency(\.continuousClock) var clock
     @Dependency(\.uuid) var uuid
     @Dependency(\.dismiss) var dismiss
@@ -248,7 +244,7 @@ public struct NewContainerFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
-                return state.trimmedImage.isEmpty ? .none : lookUp(&state, search: false)
+                return state.trimmedImage.isEmpty ? .none : lookUp(&state)
 
             case .startMachineTapped:
                 let machine = state.machine
@@ -258,17 +254,7 @@ public struct NewContainerFeature: Sendable {
             case let .imageChanged(text):
                 state.image = text
                 state.failure = nil
-                return lookUp(&state, search: true)
-
-            case let .suggestionPicked(name):
-                state.image = name
-                state.suggestions = []
-                return lookUp(&state, search: false)
-
-            case let .suggestionsLoaded(term, found):
-                guard term == state.trimmedImage else { return .none }
-                state.suggestions = found.filter { $0.name != term }
-                return .none
+                return lookUp(&state)
 
             case let .exposedPortsLoaded(image, mappings):
                 guard image == state.trimmedImage, !state.portsEdited else { return .none }
@@ -427,22 +413,13 @@ public struct NewContainerFeature: Sendable {
         return false
     }
 
-    /// Docker Hub suggestions (300 ms after typing stops) and the image's exposed ports for the Ports rows.
-    private func lookUp(_ state: inout State, search: Bool) -> Effect<Action> {
+    /// The image's exposed ports for the Ports rows (300 ms after typing stops). No Docker Hub search: the field takes what is typed.
+    private func lookUp(_ state: inout State) -> Effect<Action> {
         let term = state.trimmedImage
         let machine = state.machine
-        guard !term.isEmpty, state.imageProblem == nil else {
-            state.suggestions = []
-            return .cancel(id: CancelID.ports)
-        }
-        // One effect, 300 ms after typing stops: the suggestions first (when searching), then the image's ports.
-        return .run { [containersClient, imagesClient, clock] send in
+        guard !term.isEmpty, state.imageProblem == nil else { return .cancel(id: CancelID.ports) }
+        return .run { [containersClient, clock] send in
             try await clock.sleep(for: .milliseconds(300))
-            if search {
-                let repository = NewContainerText.split(term).repository
-                let found = (try? await imagesClient.search(repository, 6)) ?? []
-                await send(.suggestionsLoaded(term, found))
-            }
             let mappings = (try? await containersClient.exposedPorts(machine, term)) ?? []
             await send(.exposedPortsLoaded(term, mappings))
         }
@@ -454,7 +431,6 @@ public struct NewContainerFeature: Sendable {
         state.startsAfterCreate = start
         state.failure = nil
         state.nameTaken = nil
-        state.suggestions = []
         state.layers = [:]
         state.phase = .creating
         let (machine, spec) = (state.machine, state.spec)

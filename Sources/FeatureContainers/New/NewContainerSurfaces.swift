@@ -42,7 +42,6 @@ public enum NewContainerSurfaces {
     @MainActor static func sheet(_ state: NewContainerFeature.State) -> AnyView {
         let store = Store(initialState: state) { NewContainerFeature() } withDependencies: {
             $0.containersClient.exposedPorts = { _, _ in [] }
-            $0.imagesClient.search = { _, _ in [] }
         }
         return AnyView(PaletteRoot { NewContainerSheet(store: store) }.environment(\.isStaticRender, true))
     }
