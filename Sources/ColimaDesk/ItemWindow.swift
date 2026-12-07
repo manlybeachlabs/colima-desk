@@ -75,6 +75,8 @@ enum ItemWindowStore {
         let setUp: (inout DependencyValues) -> Void = { values in
             clients?.install(into: &values)
             values.defaultInMemoryStorage = storage
+            // Its folds and the Logs tab's wrap and text size in the app's settings store, as the main window's (never the standard domain).
+            RootClients.installAppStorage(into: &values)
         }
         switch ref.kind {
         case .container:
