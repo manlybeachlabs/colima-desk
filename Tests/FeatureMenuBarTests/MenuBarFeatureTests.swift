@@ -24,6 +24,7 @@ private func makeStore(_ state: MenuBarFeature.State = .init(), _ setup: @Sendab
         $0.containersClient.list = { _ in [] }
         $0.kubeClient.pods = { _, _ in [] }
         $0.updatesClient.checkForUpdates = {}
+        $0.settingsClient.load = { DeskSettings() }
         setup(&$0)
     }
 }
@@ -388,6 +389,136 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
         await store.skipInFlightEffects()
     }
 
+    // MARK: menubar-S36 Quit remembers the answer
+
+    /// "Don't ask again" with "Also stop the machines": Quit saves Stop the machines (read, change, save: the other settings stay), then stops and quits.
+    @Test func CASE_MBR_44_rememberWithStopSavesStop() async {
+        let saved = SavedSettings(DeskSettings(launchAtLogin: true, refreshSeconds: 9))
+        let store = makeStore(.init(phase: .loaded, machines: two)) {
+            var stops = fakeMachines(two)
+            stops.list = { two }
+            $0.machinesClient = stops
+            saved.install(into: &$0)
+        }
+        await store.send(.quitTapped)
+        await store.receive(\.quitDecided) { $0.quitQuestion = true }
+        await store.send(.quitStopToggled(true)) { $0.stopOnQuit = true }
+        await store.send(.quitRememberToggled(true)) { $0.rememberQuit = true }
+        await store.send(.quitConfirmed) { $0.quitStopping = true }
+        await store.receive(\.quitStopFinished) { $0.quitStopping = false; $0.quitQuestion = false }
+        await store.receive(.delegate(.terminate(stopMachines: false)))
+        #expect(saved.value == DeskSettings(launchAtLogin: true, refreshSeconds: 9, quitWithMachinesRunning: .stop))
+    }
+
+    /// "Don't ask again" with "Also stop the machines" clear: Quit saves Keep them running and quits once it is saved.
+    @Test func CASE_MBR_45_rememberWithoutStopSavesKeepRunning() async {
+        let saved = SavedSettings(DeskSettings())
+        let store = makeStore(.init(phase: .loaded, machines: two)) { $0.machinesClient = listOnly { two }; saved.install(into: &$0) }
+        await store.send(.quitTapped)
+        await store.receive(\.quitDecided) { $0.quitQuestion = true }
+        await store.send(.quitRememberToggled(true)) { $0.rememberQuit = true }
+        await store.send(.quitConfirmed) { $0.quitQuestion = false }
+        await store.receive(.delegate(.terminate(stopMachines: false)))
+        #expect(saved.value.quitWithMachinesRunning == .keepRunning)
+        #expect(saved.saves == 1)
+    }
+
+    /// Cancel saves nothing and clears both boxes; a Quit without the box saves nothing either.
+    @Test func CASE_MBR_46_cancelSavesNothing() async {
+        let saved = SavedSettings(DeskSettings())
+        let store = makeStore(.init(phase: .loaded, machines: two)) { $0.machinesClient = listOnly { two }; saved.install(into: &$0) }
+        await store.send(.quitTapped)
+        await store.receive(\.quitDecided) { $0.quitQuestion = true }
+        await store.send(.quitStopToggled(true)) { $0.stopOnQuit = true }
+        await store.send(.quitRememberToggled(true)) { $0.rememberQuit = true }
+        await store.send(.quitCancelled) { $0.quitQuestion = false; $0.stopOnQuit = false; $0.rememberQuit = false }
+        await store.send(.quitTapped)
+        await store.receive(\.quitDecided) { $0.quitQuestion = true }
+        await store.send(.quitConfirmed) { $0.quitQuestion = false }
+        await store.receive(.delegate(.terminate(stopMachines: false)))
+        #expect(saved.saves == 0)
+        #expect(saved.value.quitWithMachinesRunning == .ask)
+    }
+
+    /// Saved Keep them running: Quit ends the app at once, no question, no stop.
+    @Test func CASE_MBR_47_keepRunningQuitsAtOnce() async {
+        let saved = SavedSettings(DeskSettings(quitWithMachinesRunning: .keepRunning))
+        let store = makeStore(.init(phase: .loaded, machines: two)) { $0.machinesClient = listOnly { two }; saved.install(into: &$0) }
+        await store.send(.quitTapped)
+        await store.receive(\.quitDecided)
+        await store.receive(.delegate(.terminate(stopMachines: false)))
+        #expect(!store.state.quitQuestion && saved.saves == 0)
+    }
+
+    /// Saved Stop the machines: the question opens in its stopping state ("Stopping default…") and the app quits once they stop.
+    @Test func CASE_MBR_48_stopGoesToStoppingThenQuits() async {
+        let stopped = LockIsolated<[String]>([])
+        let saved = SavedSettings(DeskSettings(quitWithMachinesRunning: .stop))
+        let store = makeStore(.init(phase: .loaded, machines: two)) {
+            var client = MachinesClient()
+            client.list = { two }
+            client.stop = { name in stopped.withValue { $0.append(name) } }
+            $0.machinesClient = client
+            saved.install(into: &$0)
+        }
+        await store.send(.quitTapped)
+        await store.receive(\.quitDecided) { $0.quitQuestion = true; $0.stopOnQuit = true; $0.quitStopping = true }
+        await store.receive(\.quitStopFinished) { $0.quitStopping = false; $0.quitQuestion = false }
+        await store.receive(.delegate(.terminate(stopMachines: false)))
+        #expect(stopped.value == ["default"])
+        #expect(saved.saves == 0)
+    }
+
+    /// Saved Stop the machines and the stop fails: the question shows the sentence with Quit Anyway and Cancel, the app does not quit by itself.
+    @Test func CASE_MBR_49_savedStopFailureShowsQuitAnyway() async {
+        let saved = SavedSettings(DeskSettings(quitWithMachinesRunning: .stop))
+        let store = makeStore(.init(phase: .loaded, machines: two)) {
+            var client = MachinesClient()
+            client.list = { two }
+            client.stop = { _ in throw DeskError(.commandFailed, "disk is busy") }
+            $0.machinesClient = client
+            saved.install(into: &$0)
+        }
+        await store.send(.quitTapped)
+        await store.receive(\.quitDecided) { $0.quitQuestion = true; $0.stopOnQuit = true; $0.quitStopping = true }
+        await store.receive(\.quitStopFinished) { $0.quitStopping = false; $0.quitError = "Could not stop default: disk is busy" }
+        await store.send(.quitAnywayTapped) { $0.quitQuestion = false; $0.quitError = nil }
+        await store.receive(.delegate(.terminate(stopMachines: false)))
+    }
+
+    /// A machine starting or stopping asks whatever the saved choice (quitting could leave it half done).
+    @Test func CASE_MBR_50_changingMachineAsksDespiteTheChoice() async {
+        let list = [machine("default", .running), machine("work", .starting)]
+        for choice in [DeskSettings.QuitMachines.keepRunning, .stop] {
+            let saved = SavedSettings(DeskSettings(quitWithMachinesRunning: choice))
+            let store = makeStore(.init(phase: .loaded, machines: list)) { $0.machinesClient = listOnly { list }; saved.install(into: &$0) }
+            await store.send(.quitTapped)
+            await store.receive(\.quitDecided) { $0.quitQuestion = true }
+            #expect(!store.state.quitStopping)
+        }
+    }
+
+    /// Settings that cannot be read ask, as Ask every time.
+    @Test func CASE_MBR_51_failedSettingsReadAsks() async {
+        let store = makeStore(.init(phase: .loaded, machines: two)) {
+            $0.machinesClient = listOnly { two }
+            $0.settingsClient.load = { throw DeskError(.permissionDenied, "The settings file could not be read") }
+        }
+        await store.send(.quitTapped)
+        await store.receive(\.quitDecided) { $0.quitQuestion = true }
+        // "Don't ask again" with settings that cannot be read leaves them alone (no defaults written over the person's choices).
+        await store.send(.quitRememberToggled(true)) { $0.rememberQuit = true }
+        await store.send(.quitConfirmed) { $0.quitQuestion = false }
+        await store.receive(.delegate(.terminate(stopMachines: false)))
+    }
+
+    /// The dialog's words and its two render surfaces (both boxes; the saved Stop's stopping state).
+    @Test func CASE_MBR_52_rememberBoxWordsAndSurfaces() {
+        #expect(MenuBarQuitQuestion.rememberNote == "You can change this in Settings > General.")
+        let ids = Set(MenuBarSurfaces.surfaces.map(\.id))
+        #expect(ids.isSuperset(of: ["menubar.quit-question", "menubar.quit-question-remember", "menubar.quit-question-saved-stop"]))
+    }
+
     /// m3-rev-4-03: a stop that never ends is cut at the limit and says so.
     @Test func CASE_MBR_23_quitStopTimesOut() async {
         let clock = TestClock()
@@ -498,5 +629,18 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
         await store.receive(\.loaded)
         #expect(created.value.count == 1)
         #expect(created.value.first?.name == "default" && created.value.first?.activate == true && created.value.first?.memoryGiB == 4)
+    }
+}
+
+/// The settings a quit reads and saves (a fake SettingsClient that keeps them and counts the saves).
+private final class SavedSettings: @unchecked Sendable {
+    private let box: LockIsolated<(DeskSettings, Int)>
+    init(_ settings: DeskSettings) { box = LockIsolated((settings, 0)) }
+    var value: DeskSettings { box.value.0 }
+    var saves: Int { box.value.1 }
+    func install(into values: inout DependencyValues) {
+        let box = box
+        values.settingsClient.load = { box.value.0 }
+        values.settingsClient.save = { settings in box.withValue { $0 = (settings, $0.1 + 1) } }
     }
 }

@@ -1,0 +1,32 @@
+# Quit remembers the answer (menubar-S36): Cancel saves nothing and clears both boxes (Settings > General still asks); then "Don't ask again"
+# with "Also stop the machines" clear, Quit: the app ends and its private settings say Keep them running (the app is gone, so the saved
+# file is read instead of the pane; settings-quit-machines shows the pane and a Quit with no question).
+name: menubar-quit-remember
+scenario: busy-20
+live_only: it reads the saved settings file of the live backend after the app ended
+live_scenario: busy-20
+live_isolated: "it quits the app with a saved choice"
+timeout: 20
+steps:
+  - expect: page-shell
+  - menu: "Colima Desk>Quit Colima Desk"
+  - expect: menubar-quit-question
+  - expect_value: {id: menubar-quit-question-remember, value: "off"}
+  - expect: menubar-quit-question-note
+  - press: menubar-quit-question-checkbox
+  - press: menubar-quit-question-remember
+  - expect_value: {id: menubar-quit-question-remember, value: "on"}
+  - press: menubar-quit-question-cancel
+  - expect_absent: menubar-quit-question
+  - expect_setting: {key: quitWithMachinesRunning, value: ask, missing: ask, seconds: 0}
+  - press: sidebar-settings
+  - expect: page-settings
+  - expect_value: {id: settings-quit-machines, value: "Ask every time"}
+  - menu: "Colima Desk>Quit Colima Desk"
+  - expect: menubar-quit-question
+  - expect_value: {id: menubar-quit-question-checkbox, value: "off"}
+  - expect_value: {id: menubar-quit-question-remember, value: "off"}
+  - press: menubar-quit-question-remember
+  - press: menubar-quit-question-confirm
+  - expect_app_ended: 15
+  - expect_setting: {key: quitWithMachinesRunning, value: keepRunning}

@@ -59,6 +59,42 @@ class Runners(unittest.TestCase):
             axlib.fake_colima("list", {})
 
 
+class QuitSteps(unittest.TestCase):
+    """expect_setting and expect_app_ended (menubar-S36 flows), no window needed."""
+
+    def test_expect_setting_reads_the_private_suite_and_refuses_any_other(self):
+        import json
+        import plistlib
+        home = tempfile.mkdtemp(prefix="dk-", dir="/tmp")
+        os.makedirs(f"{home}/settings")
+        suite = f"{home}/settings/desk"
+        with self.assertRaises(axlib.StepFailure):
+            axlib.expect_setting(suite, "quitWithMachinesRunning", "keepRunning", seconds=0)   # no file yet
+        axlib.expect_setting(suite, "quitWithMachinesRunning", "ask", seconds=0, missing="ask")
+        pathlib.Path(suite + ".plist").write_bytes(plistlib.dumps({"settings.v1": json.dumps({"quitWithMachinesRunning": "keepRunning"}).encode()}))
+        axlib.expect_setting(suite, "quitWithMachinesRunning", "keepRunning", seconds=0)
+        with self.assertRaises(axlib.StepFailure):
+            axlib.expect_setting(suite, "quitWithMachinesRunning", "stop", seconds=0)
+        for other in (None, "", "cx.castle.colima-desk", os.path.expanduser("~/Library/Preferences/x/settings/desk")):
+            with self.assertRaises(axlib.StepFailure):
+                axlib.expect_setting(other, "quitWithMachinesRunning", "keepRunning", seconds=0)
+        pathlib.Path(suite + ".plist").unlink()
+        os.rmdir(f"{home}/settings")
+        os.rmdir(home)
+
+    def test_expect_app_ended(self):
+        child = subprocess.Popen(["sleep", "0.3"])
+        axlib.Driver(child.pid, timeout=5).run_step({"expect_app_ended": 5})   # an ended, unreaped child counts as ended
+        child.wait()
+        running = subprocess.Popen(["sleep", "30"])
+        try:
+            with self.assertRaises(axlib.StepFailure):
+                axlib.Driver(running.pid).run_step({"expect_app_ended": 0.3})
+        finally:
+            running.kill()
+            running.wait()
+
+
 class FlowFiles(unittest.TestCase):
     def test_every_step_reads_as_one_verb(self):
         # The step parser is line based: a step map written over two lines becomes a second key and the runner cannot run it.

@@ -234,6 +234,49 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
     }
 
     /// a-rev-4-14: the page reads again every time it shows, so a machine made elsewhere is in the Default machine list.
+    /// settings-S25: General > Quitting saves each choice at once (Ask every time is the default).
+    @Test func CASE_SET_47_quitChoiceSavesEachValue() async throws {
+        #expect(DeskSettings().quitWithMachinesRunning == .ask)
+        #expect(DeskSettings.QuitMachines.allCases.map(SettingsFeature.quitMachinesWords) == ["Ask every time", "Stop the machines", "Keep them running"])
+        #expect(SettingsFeature.quitMachinesTitle == "When quitting with machines running")
+        let (store, world) = store(state: SettingsSurfaces.state(.general))
+        for choice in [DeskSettings.QuitMachines.keepRunning, .stop, .ask] {
+            await store.send(.setQuitWithMachines(choice)) { $0.settings.quitWithMachinesRunning = choice }
+            await store.receive(\.saved)
+            #expect(try await world.clients.settings.load().quitWithMachinesRunning == choice)
+        }
+        await store.send(.setQuitWithMachines(.ask))   // the same value: nothing to save
+    }
+
+    /// settings-S25: a settings file from before the choice (no key) and one with a value this version does not know both ask.
+    @Test func CASE_SET_48_quitChoiceDecodesSafely() throws {
+        let old = try JSONDecoder().decode(DeskSettings.self, from: Data(#"{"launchAtLogin": true, "refreshSeconds": 7}"#.utf8))
+        #expect(old.quitWithMachinesRunning == .ask && old.launchAtLogin && old.refreshSeconds == 7)
+        let unknown = try JSONDecoder().decode(DeskSettings.self, from: Data(#"{"quitWithMachinesRunning": "hibernate", "confirmDeletes": false}"#.utf8))
+        #expect(unknown.quitWithMachinesRunning == .ask && !unknown.confirmDeletes)
+        for choice in DeskSettings.QuitMachines.allCases {
+            let settings = DeskSettings(quitWithMachinesRunning: choice)
+            #expect(try JSONDecoder().decode(DeskSettings.self, from: JSONEncoder().encode(settings)) == settings)
+        }
+    }
+
+    /// settings-S25, S20: the answer the quit question saved shows the next time Settings shows (it reads again).
+    @Test func CASE_SET_49_showsWhatTheQuestionSaved() async throws {
+        let world = World(scenario: .busy20, delay: .zero)
+        let (store, _) = store(world: world)
+        store.exhaustivity = .off
+        await store.send(.onAppear)
+        await store.receive(\.loaded)
+        #expect(store.state.settings.quitWithMachinesRunning == .ask)
+        var saved = try await world.clients.settings.load()
+        saved.quitWithMachinesRunning = .keepRunning
+        try await world.clients.settings.save(saved)
+        await store.send(.onAppear)
+        await store.receive(\.loaded)
+        #expect(store.state.settings.quitWithMachinesRunning == .keepRunning)
+        #expect(Set(SettingsSurfaces.surfaces.map(\.id)).isSuperset(of: ["settings.general-quit-keep-running", "settings.general-quit-stop"]))
+    }
+
     @Test func CASE_SET_20_reloadsOnEveryAppearance() async throws {
         let world = World(scenario: .busy20, delay: .zero)
         let (store, _) = store(world: world)

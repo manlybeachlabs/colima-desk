@@ -1,0 +1,20 @@
+# Settings > General > Quitting (settings-S25): the popup "When quitting with machines running" saves each choice; with Keep them running
+# a Quit while default runs ends the app at once and the quit question never shows (menubar-S36).
+name: settings-quit-machines
+scenario: busy-20
+live_isolated: "it quits the app with a saved choice"
+timeout: 20
+steps:
+  - expect: page-shell
+  - press: sidebar-settings
+  - expect: page-settings
+  - expect: settings-quit-machines
+  - expect_value: {id: settings-quit-machines, value: "Ask every time"}
+  - menu: {id: settings-quit-machines, item: "Stop the machines"}
+  - expect_value: {id: settings-quit-machines, value: "Stop the machines"}
+  - menu: {id: settings-quit-machines, item: "Ask every time"}
+  - expect_value: {id: settings-quit-machines, value: "Ask every time"}
+  - menu: {id: settings-quit-machines, item: "Keep them running"}
+  - expect_value: {id: settings-quit-machines, value: "Keep them running"}
+  - menu: "Colima Desk>Quit Colima Desk"
+  - expect_app_ended: {seconds: 15, never: [menubar-quit-question]}

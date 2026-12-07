@@ -3,7 +3,7 @@
 A small menu in the menu bar that opens the app and shows what runs. A status icon with four states; the menu (T9, in this order): the header,
 Open Colima Desk (⌘O), the Containers section (the running containers of the running machines), the Kubernetes line, the Machines section
 (a submenu per machine), Help ▸, Check for Updates…, Settings… (⌘,), Quit Colima Desk (⌘Q). The Dock icon shows only while a window is open. Ids `menubar-S01`
-to `S35`. Only Colima's own state shows: no other Docker app's name or context anywhere (T8).
+to `S36`. Only Colima's own state shows: no other Docker app's name or context anywhere (T8).
 
 ```gherkin
 Feature: The status icon
@@ -93,6 +93,23 @@ Feature: Opening and leaving
     And the menu reads the machines again when Quit is chosen (a machine changed outside the app counts), and every 10 seconds while the app runs
     And the question also asks when a machine is starting or stopping ("work is still starting or stopping. Quitting now can leave it half done.")
     And while the machines stop the question stays open with "Stopping default…"; a stop that fails or takes longer than a minute shows its sentence with Quit Anyway and Cancel, and the app does not quit by itself
+
+  Scenario: menubar-S36 Quit remembers the answer (owner, after 0.2.2)
+    Given a machine is running and none is starting or stopping
+    Then the quit question also has "Don't ask again" (off) under "Also stop the machines", with "You can change this in Settings > General."
+      under it, as macOS's own "Do not show this message again"
+    When the person ticks "Don't ask again" and presses Quit
+    Then the answer is saved in Settings > General > "When quitting with machines running": "Stop the machines" when "Also stop the
+      machines" was ticked, else "Keep them running"; Cancel saves nothing
+    Given the saved choice is "Keep them running"
+    When the person quits
+    Then the app quits at once and the machines keep running
+    Given the saved choice is "Stop the machines"
+    When the person quits
+    Then the main window comes to the front with the question in its stopping state ("Stopping default…") and the app quits once they stop;
+      a stop that fails or takes longer than a minute shows its sentence with Quit Anyway and Cancel, as menubar-S17
+    And while a machine is starting or stopping the question is asked whatever the choice (quitting could leave it half done)
+    And "Ask every time" (the default) asks as menubar-S17
 
   Scenario: menubar-S18 Quit with nothing running does not ask
     Given no machine runs
@@ -186,4 +203,4 @@ Ids: `menubar-header`, `menubar-open`, `menubar-check-updates`, `menubar-contain
 `menubar-containers-machine-<machine>`, `menubar-project-<machine>-<project>`, `menubar-container-<machine>-<name>` (the drawn menu adds
 `-port-<port>`, `-logs`, `-terminal`, `-restart`, `-stop`; a project `-restart-all`, `-stop-all`), `menubar-containers-more`,
 `menubar-kubernetes-<machine>`, `menubar-machines-header`, `menubar-machine-<machine>` (the drawn menu adds `-start`, `-stop`, `-restart`,
-`-docker`, `-open`), `menubar-stop-question`. Older ids: `menubar-creating`, `menubar-create-default`, `menubar-docker-<machine>` (the drawn menu's `>_`).
+`-docker`, `-open`), `menubar-stop-question`, `menubar-quit-question` (its boxes `-checkbox` and `-remember`). Older ids: `menubar-creating`, `menubar-create-default`, `menubar-docker-<machine>` (the drawn menu's `>_`).

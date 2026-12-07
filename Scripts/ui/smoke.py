@@ -292,7 +292,8 @@ def run(args, mode="fake"):
             failed = True
             continue
         try:
-            results = axlib.run_flow(flow, axlib.Driver(process.pid, timeout=flow_timeout(flow, args.timeout)))
+            suite = env.get("DESK_SETTINGS_SUITE") if env.get("DESK_SETTINGS_SUITE", "").startswith("/tmp/dk-") else None
+            results = axlib.run_flow(flow, axlib.Driver(process.pid, timeout=flow_timeout(flow, args.timeout), settings_suite=suite))
         finally:
             stop(process)
             erase_suite(env)

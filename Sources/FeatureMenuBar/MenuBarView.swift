@@ -223,12 +223,20 @@ public struct MenuBarQuitQuestion: View {
         return "Your machines keep running in the background unless you stop them too."
     }
 
+    /// The line under "Don't ask again" (menubar-S36).
+    public static let rememberNote = "You can change this in Settings > General."
+
+    /// "Don't ask again" shows while the question asks: not while the machines stop nor after a stop failed (the answer is given by then).
+    private var asking: Bool { store.quitError == nil && !store.quitStopping }
+
     public var body: some View {
         ConfirmDialog(
             "Quit Colima Desk?",
             message: message,
             confirmTitle: store.quitError == nil ? "Quit" : "Quit Anyway",
             checkbox: store.quitError == nil ? ConfirmCheckbox("Also stop the machines", isOn: store.stopOnQuit) { store.send(.quitStopToggled($0)) } : nil,
+            secondCheckbox: asking ? ConfirmCheckbox("Don't ask again", isOn: store.rememberQuit, idSuffix: "remember") { store.send(.quitRememberToggled($0)) } : nil,
+            note: asking ? Self.rememberNote : nil,
             id: "menubar-quit-question",
             confirm: { store.send(store.quitError == nil ? .quitConfirmed : .quitAnywayTapped) },
             cancel: { store.send(.quitCancelled) }

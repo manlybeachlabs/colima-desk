@@ -102,6 +102,8 @@ public struct SettingsFeature: Sendable {
         case setDefaultMachine(String?)
         /// "Start the default machine when Colima Desk opens" (T12).
         case setStartDefaultMachine(Bool)
+        /// General > Quitting (settings-S25): what Quit does when machines run.
+        case setQuitWithMachines(DeskSettings.QuitMachines)
         case setRefreshSeconds(Double)
         // Docker
         case useDockerContext(String)
@@ -120,6 +122,15 @@ public struct SettingsFeature: Sendable {
 
     /// The Settings choice that follows docker (nil: the machine docker commands use).
     public static let dockersChoice = "The one docker uses (recommended)"
+    /// General > Quitting (settings-S25).
+    public static let quitMachinesTitle = "When quitting with machines running"
+    public static func quitMachinesWords(_ choice: DeskSettings.QuitMachines) -> String {
+        switch choice {
+        case .ask: "Ask every time"
+        case .stop: "Stop the machines"
+        case .keepRunning: "Keep them running"
+        }
+    }
 
     /// A Docker pane row's title: the machine's name for a Colima context, else "Not Colima" (Colima Desk never names another app).
     public static func contextTitle(_ context: String) -> String {
@@ -227,6 +238,8 @@ public struct SettingsFeature: Sendable {
                 return change(&state) { $0.defaultMachine = name }
             case let .setStartDefaultMachine(on):
                 return change(&state) { $0.startDefaultMachineOnOpen = on }
+            case let .setQuitWithMachines(choice):
+                return change(&state) { $0.quitWithMachinesRunning = choice }
             case let .setRefreshSeconds(seconds):
                 let clamped = min(max(seconds.rounded(), Self.refreshRange.lowerBound), Self.refreshRange.upperBound)
                 return change(&state) { $0.refreshSeconds = clamped }

@@ -26,6 +26,7 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
         $0.operationsClient.updates = { .finished }
         $0.continuousClock = TestClock()
         $0.contextClient.dockerContexts = { [] }
+        $0.settingsClient.load = { DeskSettings() }
         setup(&$0)
     }
     store.exhaustivity = .off
@@ -131,6 +132,33 @@ private func makeStore(_ state: RootFeature.State = RootFeature.State(), _ setup
         await store.receive(\.readyToTerminate, timeout: .seconds(5))
         #expect(stopped.value == ["default"])
         #expect(store.state.terminateRequested)
+    }
+
+    /// menubar-S36: a saved Stop the machines brings the window forward with the question stopping, then quits; Keep them running quits at once.
+    @Test func CASE_ROOT_50_savedQuitChoice() async {
+        let stopped = LockIsolated<[String]>([])
+        var state = RootFeature.State()
+        state.menuBar = MenuBarFeature.State(phase: .loaded, machines: [machine("default", .running)])
+        let store = makeStore(state) {
+            var client = MachinesClient()
+            client.list = { [machine("default", .running)] }
+            client.stop = { name in stopped.withValue { $0.append(name) } }
+            $0.machinesClient = client
+            $0.settingsClient.load = { DeskSettings(quitWithMachinesRunning: .stop) }
+        }
+        await store.send(.menuBar(.quitTapped))
+        await store.receive(\.menuBar.quitDecided)
+        #expect(store.state.openWindowRequests == 1)
+        await store.receive(\.readyToTerminate, timeout: .seconds(5))
+        #expect(stopped.value == ["default"] && store.state.terminateRequested)
+        let keep = makeStore(state) {
+            $0.machinesClient.list = { [machine("default", .running)] }
+            $0.settingsClient.load = { DeskSettings(quitWithMachinesRunning: .keepRunning) }
+        }
+        await keep.send(.menuBar(.quitTapped))
+        await keep.receive(\.menuBar.quitDecided)
+        await keep.receive(\.readyToTerminate, timeout: .seconds(5))
+        #expect(keep.state.terminateRequested && keep.state.openWindowRequests == 0 && !keep.state.menuBar.quitQuestion)
     }
 
     /// m3-rev-4-03: a stop that fails does not quit; the question stays open with the sentence.
