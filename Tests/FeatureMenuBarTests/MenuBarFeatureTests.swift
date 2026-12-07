@@ -8,6 +8,10 @@ import Testing
 @testable import FeatureMenuBar
 
 private func machine(_ name: String, _ status: MachineStatus) -> Machine { Machine(name: name, status: status) }
+/// A running container (a Compose member with `project`), with published host ports.
+private func box(_ name: String, project: String? = nil, ports: [PortBinding] = [], state: ContainerState = .running) -> Container {
+    Container(id: "id-\(name)", name: name, image: "nginx", state: state, status: "Up", created: Date(timeIntervalSince1970: 0), ports: ports, composeProject: project)
+}
 private let two = [machine("default", .running), machine("work", .stopped)]
 
 private func makeStore(_ state: MenuBarFeature.State = .init(), _ setup: @Sendable (inout DependencyValues) -> Void = { _ in }) -> TestStoreOf<MenuBarFeature> {
@@ -17,6 +21,8 @@ private func makeStore(_ state: MenuBarFeature.State = .init(), _ setup: @Sendab
         $0.continuousClock = TestClock()
         $0.operationsClient.updates = { .finished }
         $0.contextClient.dockerContexts = { [] }
+        $0.containersClient.list = { _ in [] }
+        $0.kubeClient.pods = { _, _ in [] }
         setup(&$0)
     }
 }
@@ -111,15 +117,23 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
         await store.receive(\.itemFinished) {
             $0.busy = []
             $0.machines[1].status = .running
+            $0.reading = ["default", "work"]      // a start reads the containers again
         }
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await store.receive(\.containersLoaded)
+        await store.receive(\.containersLoaded)
+        #expect(store.state.reading.isEmpty && store.state.containers == ["default": [], "work": []])
     }
 
     @Test func CASE_MBR_07_stopMachine() async {
         let client = fakeMachines(two)
-        let store = makeStore(.init(phase: .loaded, machines: two)) { $0.machinesClient = client }
+        var state = MenuBarFeature.State(phase: .loaded, machines: two)
+        state.containers = ["default": []]          // no running container: no question
+        let store = makeStore(state) { $0.machinesClient = client }
         await store.send(.itemTapped("default")) {
             $0.busy = ["default"]
             $0.machines[0].status = .stopping
+            $0.containers = [:]
         }
         await store.receive(\.itemFinished) {
             $0.busy = []
@@ -167,10 +181,16 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
     @Test func CASE_MBR_10_loadsOnAppear() async {
         let client = fakeMachines(two)
         let store = makeStore { $0.machinesClient = client }
-        await store.send(.onAppear) { $0.phase = .loading }
+        await store.send(.onAppear) { $0.phase = .loading; $0.containersWanted = true }
         await store.receive(\.loaded) {
             $0.phase = .loaded
             $0.machines = two
+            $0.containersWanted = false
+            $0.reading = ["default"]                // the running machine's containers
+        }
+        await store.receive(\.containersLoaded) {
+            $0.reading = []
+            $0.containers = ["default": []]
         }
     }
 
@@ -179,9 +199,9 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
         let list = LockIsolated(two)
         let store = makeStore(MenuBarFeature.State(phase: .loaded, machines: two)) { $0.machinesClient = listOnly { list.value } }
         list.setValue([machine("default", .stopped), machine("work", .stopped)])
-        await store.send(.onAppear)      // loaded already: the rows stay, no "Looking for machines…"
+        await store.send(.onAppear) { $0.containersWanted = true }     // loaded already: the rows stay, no "Looking for machines…"
         #expect(store.state.phase == .loaded && store.state.machines == two)
-        await store.receive(\.loaded) { $0.machines = [machine("default", .stopped), machine("work", .stopped)] }
+        await store.receive(\.loaded) { $0.machines = [machine("default", .stopped), machine("work", .stopped)]; $0.containersWanted = false }
         #expect(store.state.iconState == .stopped)
     }
 
@@ -226,15 +246,15 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
     @Test func CASE_MBR_11_emptyList() async {
         let client = listOnly { [] }
         let store = makeStore { $0.machinesClient = client }
-        await store.send(.onAppear) { $0.phase = .loading }
-        await store.receive(\.loaded) { $0.phase = .loaded }
+        await store.send(.onAppear) { $0.phase = .loading; $0.containersWanted = true }
+        await store.receive(\.loaded) { $0.phase = .loaded; $0.containersWanted = false }
         #expect(store.state.machines.isEmpty && store.state.iconState == .stopped)
     }
 
     @Test func CASE_MBR_12_notInstalled() async {
         let client = listOnly { throw DeskError.colimaNotInstalled }
         let store = makeStore { $0.machinesClient = client }
-        await store.send(.onAppear) { $0.phase = .loading }
+        await store.send(.onAppear) { $0.phase = .loading; $0.containersWanted = true }
         await store.receive(\.loaded) { $0.phase = .failed(.colimaNotInstalled) }
         #expect(store.state.notInstalled && store.state.iconState == .stopped)
     }
@@ -243,7 +263,7 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
         let failing = LockIsolated(true)
         let client = listOnly { if failing.value { throw DeskError(.commandFailed, "colima list failed") }; return two }
         let store = makeStore { $0.machinesClient = client }
-        await store.send(.onAppear) { $0.phase = .loading }
+        await store.send(.onAppear) { $0.phase = .loading; $0.containersWanted = true }
         await store.receive(\.loaded) { $0.phase = .failed(DeskError(.commandFailed, "colima list failed")) }
         #expect(store.state.iconState == .error)
         failing.setValue(false)
@@ -251,7 +271,10 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
         await store.receive(\.loaded) {
             $0.phase = .loaded
             $0.machines = two
+            $0.containersWanted = false
+            $0.reading = ["default"]
         }
+        await store.receive(\.containersLoaded) { $0.reading = []; $0.containers = ["default": []] }
     }
 
     /// The sheet's menubar.not-installed and menubar.error surfaces drew the loading line: opening the menu on a failure keeps it shown
@@ -259,7 +282,7 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
     @Test func CASE_MBR_24_openingOnAFailureKeepsItShown() async {
         let client = listOnly { throw DeskError.colimaNotInstalled }
         let store = makeStore(.init(phase: .failed(.colimaNotInstalled))) { $0.machinesClient = client }
-        await store.send(.onAppear)
+        await store.send(.onAppear) { $0.containersWanted = true }
         await store.receive(\.loaded)
         #expect(store.state.phase == .failed(.colimaNotInstalled))
     }
@@ -397,8 +420,18 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
     /// M40: the header says "Colima not installed" when it is missing, never "Colima stopped".
     @Test func CASE_MBR_25_headerWords() {
         #expect(MenuBarFeature.State(phase: .failed(.colimaNotInstalled)).header == "Colima not installed")
-        #expect(MenuBarFeature.State(phase: .loaded, machines: two).header == "Colima running")
-        #expect(MenuBarFeature.State(phase: .loaded, machines: [machine("a", .stopped)]).header == "Colima stopped")
+        // T9 (coordinator review 4): the header names the machine and counts its running containers once they are known.
+        #expect(MenuBarFeature.State(phase: .loaded, machines: two).header == "default running")
+        var state = MenuBarFeature.State(phase: .loaded, machines: two)
+        state.containers = ["default": [box("web"), box("db"), box("api"), box("k8s_pod_x")]]
+        #expect(state.header == "default running · 3 containers")
+        state.machines[1].status = .running
+        #expect(state.header == "2 machines running")
+        state.containers["work"] = [box("one")]
+        #expect(state.header == "2 machines running · 4 containers")
+        #expect(MenuBarFeature.State(phase: .loaded, machines: [machine("a", .stopped)]).header == "No machine running")
+        #expect(MenuBarFeature.State(phase: .loaded, machines: [machine("a", .starting)]).header == "a starting…")
+        #expect(MenuBarFeature.State(phase: .loaded).header == "No machines yet")
     }
 
     /// M20: a create shows "work · Creating… 1:12" and turns the icon to changing; the operations come from the backend.
@@ -416,29 +449,35 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
         await store.receive(\.loaded)
     }
 
-    /// M27, T6: the Context submenu lists the running machines with docker's current one checked, "Another Docker app" when docker is
-    /// not on Colima; picking work switches the Docker context to colima-work and the target follows.
-    @Test func CASE_MBR_27_contextSubmenu() async {
+    /// M27, T7, T8, T9: each running machine's submenu offers "Use for docker commands" (the chosen one checked, ">_" in its title); no
+    /// other app is ever listed (there is no Context submenu). Choosing work asks the shell to switch (it stores the choice): the menu
+    /// never writes the docker target or the choice itself. A stopped chosen machine says docker commands wait for it.
+    @Test func CASE_MBR_27_useForDockerCommands() async {
         let both = [machine("default", .running), machine("work", .running), machine("old", .stopped)]
         var state = MenuBarFeature.State(phase: .loaded, machines: both)
         state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
-        #expect(state.contextItems.map(\.title) == ["default", "work"])
-        #expect(state.contextItems.map(\.checked) == [true, false])
+        state.$dockerChoice.withLock { $0 = "colima" }
         #expect(state.isDockerTarget("default") && !state.isDockerTarget("work"))
+        #expect(state.machineTitle(both[0]) == ">_ default · Running" && state.machineTitle(both[1]) == "work · Running")
+        #expect(state.machineItems(both[1]) == [.stop, .restart, .useForDocker, .open])
+        #expect(state.machineItems(both[2]) == [.start, .open])      // a stopped machine cannot take docker commands
+        #expect(state.dockerWaiting(both[0]) == nil)
+        // docker pointing at another app: no machine marked, nothing named.
         state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "desktop-linux") }
-        #expect(state.contextItems.map(\.title) == ["default", "work", "Another Docker app"])
-        #expect(state.contextItems.last?.machine == nil)
+        state.$dockerChoice.withLock { $0 = nil }
+        #expect(!both.contains { state.isDockerTarget($0.name) })
+        #expect(!both.map { state.machineTitle($0) }.contains { $0.contains(">_") })
+        // The chosen machine is stopped: its submenu says docker commands wait for it (Start is there).
+        state.$dockerChoice.withLock { $0 = "colima-old" }
+        #expect(state.dockerWaiting(both[2]) == "old is stopped. docker commands wait for it.")
+        #expect(state.machineTitle(both[2]) == ">_ old · Stopped")
         state.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima") }
-        let used = LockIsolated([String]())
-        let store = makeStore(state) {
-            $0.contextClient.useDocker = { name in used.withValue { $0.append(name) } }
-            $0.contextClient.dockerContexts = { [DeskContext(name: "colima", endpoint: "unix:///a", isCurrent: true)] }
-            $0.contextClient.kubeContexts = { [] }
-        }
-        await store.send(.contextPicked("default"))       // already docker's: nothing
-        await store.send(.contextPicked("work"))
-        await store.receive(\.contextSwitched) { $0.$dockerTarget.withLock { $0 = DockerTarget(contextName: "colima-work") } }
-        #expect(used.value == ["colima-work"])
+        state.$dockerChoice.withLock { $0 = "colima" }
+        let store = makeStore(state)
+        await store.send(.useForDockerTapped("default"))       // docker commands go there already: nothing
+        await store.send(.useForDockerTapped("work"))
+        await store.receive(.delegate(.useForDocker("work")))
+        #expect(store.state.dockerChoice == "colima" && store.state.dockerTarget == DockerTarget(contextName: "colima"))   // untouched by the menu
     }
 
     /// M03: with no machine the menu offers Create Default Machine…: the recommended machine, activated (D-037), and the window opens.

@@ -1,0 +1,36 @@
+# T9 (menubar-S24, S27, S29, S32): the real status menu (the system's menu, read and pressed by Accessibility through the app's extras menu
+# bar) lists busy-20's running containers: a submenu per Compose project, then per lone container; a container's submenu offers its
+# ports, Logs, Terminal, Restart and Stop; Logs opens the window on that container's Logs. No Context submenu, no other app (T8).
+# A machine's submenu: Stop on default (14 running containers) asks in the window first (menubar-S33).
+name: menubar-containers
+scenario: busy-20
+app_args: ["--fake-delay", "0"]
+steps:
+  - expect: page-shell
+  - expect_status_menu: {items: ["default running · 14 containers", Open Colima Desk, Containers, blog, metrics, shop, cache, dev-ubuntu, docs, Machines, Settings…, Quit Colima Desk], exact: false}
+  - expect_status_menu_absent: {items: [Context, No containers running, Updating…]}
+  - expect_status_menu: {path: [shop], items: [shop-api-1, shop-db-1, shop-redis-1, shop-web-1, shop-worker-1, Restart All, Stop All]}
+  - expect_status_menu: {path: [shop, shop-web-1], items: [Open in Browser, "localhost:8080", Logs, Terminal, Restart, Stop]}
+  - expect_status_menu: {path: [dev-ubuntu], items: [Logs, Terminal, Restart, Stop]}
+  - expect_status_menu: {path: [blog, blog-proxy-1], items: ["localhost:8443"], exact: false}
+  - status_menu: [shop, shop-web-1, Logs]
+  - expect: page-containers
+  - expect: logs-root
+  - press: containers-tab-info
+  - expect_value: {id: containers-info-name, contains: shop-web-1}
+  # Terminal of another container opens its Terminal tab.
+  - status_menu: [cache, Terminal]
+  - expect: terminal-root
+  - press: containers-tab-info
+  - expect_value: {id: containers-info-name, contains: cache}
+  - expect_status_menu: {path: ["*default · Running"], items: [Stop, Restart, Use for docker commands, Open in Colima Desk]}
+    real: skip   # the real machine's name and docker mark differ
+  - status_menu: ["*default · Running", Stop]
+    real: skip
+  - expect: menubar-stop-question
+    real: skip
+  - press: menubar-stop-question-cancel
+    real: skip
+  - expect_absent: menubar-stop-question
+  - expect_status_menu: {path: ["*default · Running"], items: [Stop], exact: false}
+    real: skip

@@ -36,6 +36,9 @@ struct RootFeature {
         var settings = SettingsFeature.State()
         var firstRun = FirstRunFeature.State()
         var menuBar = MenuBarFeature.State()
+        /// The menu bar's Logs or Terminal of a container the Containers page has not listed yet (another machine, the window just opened):
+        /// opened on that tab as soon as the page lists it.
+        var menuBarContainerTab: MenuBarContainerTab?
         /// File > Migrate from Docker Desktop… (D-042): the sheet over the main window.
         @Presents var migrate: MigrateFeature.State?
 
@@ -261,6 +264,16 @@ struct RootFeature {
                 state.windowHidden = !visible
                 return viewing(was, state)
 
+            case .menuBar(.itemTapped):
+                // "Stop default?" shows in the main window: bring it forward (the menu bar item may be all the person sees).
+                if state.menuBar.stopQuestion != nil { state.openWindowRequests += 1 }
+                return .none
+
+            case .containers(.listLoaded(.success)):
+                guard let pending = state.menuBarContainerTab, state.containers.container(pending.id) != nil else { return .none }
+                state.menuBarContainerTab = nil
+                return .send(.containers(.openTabTapped(pending.id, pending.tab)))
+
             case .menuBar(.quitDecided):
                 // The quit question shows in the main window: bring it forward (the menu bar item may be all the person sees).
                 if state.menuBar.quitQuestion { state.openWindowRequests += 1 }
@@ -269,6 +282,10 @@ struct RootFeature {
             case let .menuBar(.delegate(.help(id))):
                 guard let item = HelpCommands.item(forCommand: id) else { return .none }
                 return .send(.shell(.helpTapped(item)))
+
+            case let .menuBar(.delegate(.useForDocker(machine))):
+                // The shell switches docker, stores the person's choice and says so (T7: the menu never writes the target itself).
+                return .send(.shell(.useForDockerTapped(machine)))
 
             case .menuBar(.delegate(.openWindow)):
                 state.openWindowRequests += 1
@@ -348,10 +365,25 @@ struct RootFeature {
             // "new" or "new?image=<ref>": the New Container sheet (an image's Run…).
             if request.selection == "new" { return .send(.containers(.newContainerTapped(image: nil))) }
             if let image = Self.query(request.selection, path: "new", key: "image") { return .send(.containers(.newContainerTapped(image: image))) }
+            // "<id>?tab=logs" or "?tab=terminal": the menu bar's Logs and Terminal of a container.
+            if let (id, name) = MenuContainerTab.parse(request.selection), let tab = DetailFeature.Tab(rawValue: name) {
+                if state.containers.container(id) != nil, request.machine == nil || request.machine == state.containers.machine {
+                    state.menuBarContainerTab = nil
+                    return .send(.containers(.openTabTapped(id, tab)))
+                }
+                state.menuBarContainerTab = MenuBarContainerTab(id: id, tab: tab)
+                return .none
+            }
             if let id = request.selection { return .send(.containers(.selected(.container(id)))) }
             return .none
         default:
             return .none
         }
     }
+}
+
+/// A container tab the menu bar asked for, waiting for the Containers page to list the container.
+struct MenuBarContainerTab: Equatable {
+    var id: String
+    var tab: DetailFeature.Tab
 }

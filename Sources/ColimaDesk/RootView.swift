@@ -43,6 +43,9 @@ struct RootView: View {
             .confirmOverlay(isPresented: store.menuBar.quitQuestion && !options.menuBarPanel) {
                 MenuBarQuitQuestion(store: store.scope(state: \.menuBar, action: \.menuBar))
             }
+            .confirmOverlay(isPresented: store.menuBar.stopQuestion != nil && !options.menuBarPanel) {
+                MenuBarStopQuestion(store: store.scope(state: \.menuBar, action: \.menuBar))
+            }
         }
         .sheet(item: $store.scope(state: \.migrate, action: \.migrate)) { migrateStore in PaletteRoot { MigrateSheet(store: migrateStore) } }
         .preferredColorScheme(RootAppearance.colorScheme(options.appearance ?? store.appSettings?.appearance))

@@ -17,7 +17,8 @@ Step file (JSON, or the small YAML subset parse_flow understands), one flow per 
       - press_clears: {id: logs-clear, prefix: logs-row-}   # press, then every id with the prefix that was on screen before is gone (at least one must be)
       - select: row-1
       - menu: "File>New Machine"
-      - status_menu: "Settings…"          # an item of the status item's menu (the menu bar extra)
+      - status_menu: "Settings…"          # an item of the status item's menu (the menu bar extra); a list walks titles holding ">"
+      - expect_status_menu: {path: [shop], items: [shop-web-1, Restart All], exact: false}   # the titles in a (sub)menu of the status item
       - expect_width: {id: sidebar, value: 168}
       - expect_label_fits: {id: sidebar-monitor}       # the row's text is whole (needs its width less 48 for icon and padding)
       - expect_window: {id: page-settings, w: 650}   # the window holding the element is this wide
@@ -273,6 +274,24 @@ class Driver:
         finally:
             call("cancelmenu", self.pid, check=False)
 
+    def status_path(self, path):
+        """The status menu path with each glob title ("*default · Running": with or without the >_ mark) replaced by the title shown."""
+        resolved = []
+        for title in map(str, path):
+            if any(c in title for c in "*?["):
+                deadline = time.time() + self.timeout
+                while True:
+                    shown = [i["title"] for i in call("statusmenu", self.pid, "\t".join(resolved))[1]["items"]]
+                    hits = [t for t in shown if fnmatch.fnmatchcase(t, title)]
+                    if hits:
+                        title = hits[0]
+                        break
+                    if time.time() > deadline:
+                        raise StepFailure(f"status menu {resolved}: no title like {title!r} in {shown}")
+                    time.sleep(0.5)
+            resolved.append(title)
+        return resolved
+
     def context_menu(self, element_id, item):
         self.wait_for(element_id)
         shown = call("showmenu", self.pid, element_id)[1]
@@ -473,8 +492,38 @@ class Driver:
                     time.sleep(0.25)
         elif verb == "save_frame":           # {id, as: name}: remembers the frame for a later expect_frame {saved: name}
             self.frames[arg["as"]] = self.wait_for(arg["id"])
-        elif verb == "status_menu":      # an item of the status item's menu: "Settings…"
-            call("menu", self.pid, arg, "--extras")
+        elif verb == "status_menu":      # an item of the status item's menu: "Settings…", "Help>About", or a list ["*default · Running", Stop] (globs allowed)
+            call("menu", self.pid, "\t".join(self.status_path(arg)) if isinstance(arg, list) else arg, "--extras")
+        elif verb == "expect_status_menu":   # {path: [shop], items: [a, b], exact: false, enabled: true}: the titles there, in order
+            path = self.status_path(arg.get("path", []))
+            wanted = [str(t) for t in arg["items"]]
+            deadline = time.time() + self.timeout
+            while True:
+                shown = call("statusmenu", self.pid, "\t".join(path))[1]["items"]
+                titles = [i["title"] for i in shown if i["title"] and (not arg.get("enabled") or i["enabled"])]
+                got = titles if arg.get("exact", True) else [t for t in titles if t in wanted]
+                if got == wanted:
+                    return
+                if time.time() > deadline:
+                    raise StepFailure(f"status menu {path}: {titles}, expected {wanted}")
+                time.sleep(0.5)
+        elif verb == "snap_status_menu":     # {path: [shop, shop-web-1], name: x}: the open status menu's windows (menu and submenus) as <snap dir>/x.png (x-0, x-1 …)
+            folder = pathlib.Path(os.environ.get("DESK_SNAP_DIR", str(REPO / "tmp" / "ui" / "snaps")))
+            folder.mkdir(parents=True, exist_ok=True)
+            path = "\t".join(self.status_path(arg.get("path", [])))
+            for _ in range(4):   # the menu window can be late on screen right after the menu was closed: try again
+                shown = call("statusmenu", self.pid, path, str(folder / f"{arg['name']}.png"))[1]
+                if shown.get("files"):
+                    break
+                time.sleep(1)
+            if not shown.get("files"):
+                raise StepFailure(f"snap_status_menu: no menu window to capture (the app's windows: {shown.get('windows')})")
+        elif verb == "expect_status_menu_absent":   # {path: [], items: [Context]}: none of these titles show there
+            path = self.status_path(arg.get("path", []))
+            titles = [i["title"] for i in call("statusmenu", self.pid, "\t".join(path))[1]["items"]]
+            found = [t for t in arg["items"] if str(t) in titles]
+            if found:
+                raise StepFailure(f"status menu {path} shows {found}")
         elif verb == "expect_width":     # {id: sidebar, value: 168, tolerance: 2}
             node = self.wait_for(arg["id"])
             width, wanted, tolerance = node.get("w"), float(arg["value"]), float(arg.get("tolerance", 2))
