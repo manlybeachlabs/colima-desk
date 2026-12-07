@@ -2,7 +2,9 @@
      docs/images are window-only captures of the debug app on the in-memory fake world (busy-20), taken with an Accessibility flow's
      `snap:` step (Scripts/ui/axlib.py) at 1280x800, light and dark; never of a real machine (the newer ones come from
      Scripts/ui/flows/readme-pictures-light.yaml and readme-pictures-dark.yaml). Scripts/gate.sh --checks checks the links and the brand
-     rules. This page is for people who have never heard of the app: developer material lives in docs/development.md and CONTRIBUTING.md. -->
+     rules. This page is for people who have never heard of the app: developer material lives in docs/development.md and CONTRIBUTING.md.
+     The sections "What is Colima?" and "Replace Docker Desktop or OrbStack" also state facts about Colima, Docker Desktop and OrbStack:
+     each comes from that project's own pages, linked in the text, as read in December 2026. Recheck those pages before changing them. -->
 
 <p align="center">
   <img src="docs/images/app-icon.png" width="128" height="128" alt="The Colima Desk icon">
@@ -40,13 +42,36 @@
 </p>
 
 <p align="center">
+  <a href="#what-is-colima">What is Colima?</a> ·
   <a href="#what-you-get">What you get</a> ·
+  <a href="#replace-docker-desktop-or-orbstack">Replace Docker Desktop or OrbStack</a> ·
+  <a href="#how-it-improves-your-day">How it improves your day</a> ·
+  <a href="#switching-in-5-minutes">Switching in 5 minutes</a> ·
   <a href="#works-with-what-you-already-use">Works with what you already use</a> ·
   <a href="#install">Install</a> ·
   <a href="#updates">Updates</a> ·
   <a href="#privacy">Privacy</a> ·
   <a href="#faq">FAQ</a>
 </p>
+
+## What is Colima?
+
+[Colima](https://github.com/abiosoft/colima) describes itself as *container runtimes on macOS (and Linux) with minimal setup*. If you
+know Docker, think of it as the part that makes `docker` work on a Mac: containers need a Linux kernel, so Colima starts a small Linux
+virtual machine and runs Docker Engine (or containerd) inside it. Your `docker` and `docker compose` commands on the Mac talk to that
+engine.
+
+- **Built on Lima.** The name means *Containers on Lima*: Colima uses [Lima](https://github.com/lima-vm/lima) to create and run the
+  virtual machine.
+- **Your choice of engine for the machine.** Apple Virtualization (`vz`, macOS's own Virtualization framework), with Rosetta for Intel
+  (amd64) images; [Krunkit](https://github.com/libkrun/krunkit) on Apple silicon; or QEMU.
+- **Kubernetes when you want it.** `colima start --kubernetes` adds a [k3s](https://github.com/k3s-io/k3s) Kubernetes cluster to the machine.
+- **Several machines.** Each Colima *profile* is its own machine, with its own CPUs, memory, disk and Docker engine (`colima start work`).
+- **Free and open source.** Colima is released under the MIT license and installs with `brew install colima`; the `docker` command line
+  comes separately (`brew install docker`).
+
+Colima itself is a command line tool. **Colima Desk is the Mac app on top of it**: every machine Colima Desk shows is a Colima profile,
+and everything it does goes through `colima`, Docker Engine and `kubectl`.
 
 ## What you get
 
@@ -139,6 +164,100 @@ checked before it is installed.
   <sub>Light or dark, it follows your Mac.</sub>
 </p>
 
+## Replace Docker Desktop or OrbStack
+
+**Who it is for:** you develop on a Mac with Apple silicon, you use `docker` and `docker compose` every day, and you want a free,
+open-source setup you can use at work without a licence to track.
+
+**What you keep**
+
+- The same `docker` and `docker compose` command line, talking to a real Docker Engine. Your Dockerfiles and Compose files stay as they
+  are.
+- Images, volumes and networks, with a window to browse and clean them up.
+- A local Kubernetes cluster (k3s) when you need one, with pods, logs and shells in the app.
+- Your scripts and habits: anything that runs `docker` today keeps running it.
+
+**What changes**
+
+- The engine underneath is Colima, which on its own is a command line tool. Colima Desk gives it the window and the menu bar.
+- Machines are explicit: you choose CPUs, memory and disk per machine, and you can keep several (for example one for work, one for a
+  side project).
+- `docker` follows the machine you pick with **Use for docker commands** (a Docker context named `colima` or `colima-<name>`).
+
+**What it costs:** nothing. Colima and Colima Desk are both free and MIT-licensed, for personal and commercial use alike.
+
+### Side by side
+
+As of December 2026, from each product's own pages (linked under the table). A dash means we did not find it stated there, not that the
+feature is missing.
+
+| | Colima Desk + Colima | Docker Desktop | OrbStack |
+|---|---|---|---|
+| Price for work use | Free, any use | Free for personal use, education, non-commercial open source and small businesses (fewer than 250 employees and less than $10 million annual revenue); a paid subscription for professional use in larger organizations | Free for personal, non-commercial use; business and commercial use need a licence ($8 per user per month on its pricing page) |
+| Licence | Open source (MIT) | Docker Subscription Service Agreement (built with open-source components) | Closed source (some components open source) |
+| Native Mac app | Yes | – | Yes |
+| Containers in the menu bar | Yes | – | Yes |
+| `docker` CLI and Compose | Yes, a real Docker Engine | Yes, included | Yes, an unmodified Docker Engine |
+| Kubernetes | Yes (k3s, through Colima) | Yes (kubeadm or kind) | Yes (single-node cluster) |
+| Account to use the app | No | Not required by default (an organization can enforce sign-in) | – |
+| Usage data sent by the app | None | "Send usage statistics", on by default, can be turned off | Collects usage data, per its privacy policy |
+| Platforms | macOS 26+ on Apple silicon | Mac, Windows and Linux | macOS 14+ |
+
+What the others offer that Colima Desk does not:
+
+- **Docker Desktop** runs on Windows and Linux as well as the Mac, and has
+  [Docker Extensions](https://docs.docker.com/extensions/) for third-party tools inside the app.
+- **OrbStack** runs [full Linux machines](https://docs.orbstack.dev/machines/) of many distributions, gives containers
+  [automatic domain names](https://docs.orbstack.dev/docker/domains) such as `container-name.orb.local`, and supports Intel Macs and
+  macOS 14 or later.
+
+If those matter to you, they are good tools. If what you want is Docker and Kubernetes on your Mac in a free,
+open-source app, Colima Desk is for you.
+
+Sources: Docker Desktop's [licence terms](https://docs.docker.com/subscription/desktop-license/),
+[pricing](https://www.docker.com/pricing/), [overview](https://docs.docker.com/desktop/),
+[Mac install](https://docs.docker.com/desktop/setup/install/mac-install/),
+[Kubernetes](https://docs.docker.com/desktop/features/kubernetes/) and
+[settings](https://docs.docker.com/desktop/settings-and-maintenance/settings/); OrbStack's [pricing](https://orbstack.dev/pricing),
+[FAQ](https://docs.orbstack.dev/faq), [terms](https://docs.orbstack.dev/legal/terms),
+[privacy policy](https://docs.orbstack.dev/legal/privacy), [Kubernetes](https://docs.orbstack.dev/kubernetes/) and
+[menu bar](https://docs.orbstack.dev/menu-bar); Colima's [README](https://github.com/abiosoft/colima). Prices and terms change: check
+those pages before you decide.
+
+## How it improves your day
+
+- **Light on memory.** On a Mac that can run it, new machines use the Krunkit engine, which gives unused memory back to your Mac while
+  the machine keeps running.
+- **Everything in view.** Logs with search and colours, a terminal in any container or machine, live CPU, memory, network and disk
+  charts, and Compose projects grouped with a running count, without a terminal tab per `docker logs -f`.
+- **One place for Kubernetes.** Turn k3s on for a machine, then browse pods and services, follow logs, open a shell and open a service
+  in your browser, beside your containers.
+- **Nothing locked in.** Machines are Colima profiles, containers are Docker Engine containers, the cluster is plain k3s. Your CLI
+  scripts, Makefiles and CI habits keep working, with or without the app.
+- **No licence to track and no account.** Free for any use, no sign-in, no telemetry.
+
+## Switching in 5 minutes
+
+1. **Install Colima Desk** (see [Install](#install)). On first run it checks for Colima and the docker command line and, if one is
+   missing, installs it with Homebrew when you press **Install with Homebrew**.
+2. **Create a machine** in one click (or from the sheet, with the CPUs, memory and disk you want) and start it.
+3. **Coming from Docker Desktop?** Keep Docker Desktop running and choose **File > Migrate from Docker Desktop…**. It copies:
+   - **images**, with their tags and platforms (an amd64 image stays amd64);
+   - **volumes**, with their data and labels;
+   - **containers**, re-created stopped with their image, command, environment, ports, restart policy, labels (so Compose projects
+     group again), mounts and user networks.
+
+   Docker Desktop is only read: its images, volumes and containers stay as they are. Names already on the machine are skipped. A
+   container that uses a folder of your Mac works on Colima only when that folder is shared with the machine; the sheet tells you which.
+
+   **Coming from OrbStack?** The app has no copy from OrbStack. Your Dockerfiles and Compose files work unchanged, so `docker compose up`
+   pulls or builds what it needs on the new machine.
+4. **Point `docker` at the new machine** with **Use for docker commands** on the Machines page or in the menu bar. It switches your
+   Docker context (`colima` for the default machine, `colima-<name>` for the others); `docker context ls` shows them all. The
+   **Commands** page has the lines to copy, including a `DOCKER_HOST` line for tools that ignore Docker contexts.
+5. **Quit the old app** and run `docker ps` or `docker compose up` as usual. If you want to go back, the old app's context is still
+   there: `docker context use desktop-linux` is Docker Desktop's.
+
 ## Works with what you already use
 
 Colima Desk adds no runtime and no daemon of its own. It is a window onto the tools Colima already uses:
@@ -151,7 +270,7 @@ Colima Desk adds no runtime and no daemon of its own. It is a window onto the to
 - **Nothing to undo.** Everything the app does is something you could have typed yourself. Stop using it and your machines, images and
   volumes are exactly where Colima keeps them.
 
-Coming from Docker Desktop? **File > Migrate from Docker Desktop…** copies your images, volumes and containers into a Colima machine.
+Coming from Docker Desktop or OrbStack? See [Switching in 5 minutes](#switching-in-5-minutes).
 
 ## Install
 
@@ -218,6 +337,21 @@ running stay up after the app quits.
 </details>
 
 <details>
+<summary><b>Is Colima Desk free for work?</b></summary>
+
+Yes. Colima Desk and Colima are both free and open source under the MIT license, for personal and commercial use, in a company of any
+size. There is no paid tier, no licence key and no account.
+</details>
+
+<details>
+<summary><b>Can I go back to Docker Desktop or OrbStack?</b></summary>
+
+Yes. Colima Desk does not remove or change the other apps: migrating from Docker Desktop only reads it. Open the old app again and point
+`docker` back at it with `docker context use` (`docker context ls` lists the contexts; Docker Desktop's is `desktop-linux`). Your Colima
+machines stay where they are until you delete them.
+</details>
+
+<details>
 <summary><b>Does it run on Intel Macs or older macOS?</b></summary>
 
 No. Colima Desk needs macOS 26 or later on Apple silicon.
@@ -239,8 +373,9 @@ and put together is in [docs/development.md](docs/development.md).
 Colima Desk is released under the [MIT license](LICENSE). Third-party packages and their licences are listed in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-Colima Desk is an independent project, not affiliated with or endorsed by the Colima project. Docker and Kubernetes are trademarks of
-their respective owners.
+Colima Desk is an independent project, not affiliated with or endorsed by the Colima project, Docker, Inc. or OrbStack. Docker and
+Docker Desktop are trademarks of Docker, Inc.; OrbStack is a trademark of its owner; Kubernetes is a trademark of The Linux Foundation.
+Other names belong to their owners.
 
 ## Made by Manly Beach Labs
 
