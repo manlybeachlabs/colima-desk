@@ -35,6 +35,19 @@ public enum SettingsSurfaces {
 
     public static let surfaces: [SnapshotSurface] = [
         surface("general") { state(.general) },
+        surface("general-updates") {
+            state(.general) {
+                $0.appVersion = "0.2.1 (642)"
+                $0.updates = UpdatesStatus(canUpdate: true, automaticChecks: true, automaticDownloads: true,
+                                           lastCheck: Date(timeIntervalSinceReferenceDate: 818_000_000))
+            }
+        },
+        surface("general-updates-off") {
+            state(.general) {
+                $0.appVersion = "0.2.1 (642)"
+                $0.updates = UpdatesStatus(canUpdate: true, automaticChecks: false, automaticDownloads: true, lastCheck: nil)
+            }
+        },
         surface("general-dark-choice") { state(.general) { $0.settings.appearance = .dark; $0.settings.showMenuBarIcon = false; $0.settings.launchAtLogin = false } },
         surface("general-start-default-off") { state(.general) { $0.settings.startDefaultMachineOnOpen = false } },
         surface("colima-pinned") { state(.colima) { $0.settings.defaultMachine = "work" } },

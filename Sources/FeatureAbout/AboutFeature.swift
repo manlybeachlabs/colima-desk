@@ -197,7 +197,7 @@ public struct AboutFeature: Sendable {
 /// The open source parts the Licences sheet lists (the full texts are in THIRD-PARTY-NOTICES): every package of Package.resolved.
 public enum AboutLicences {
     public static let rows: [LicensesRow] = [
-        ("Colima", "MIT"), ("Lima", "Apache-2.0"), ("The Composable Architecture", "MIT"), ("SwiftTerm", "MIT"),
+        ("Colima", "MIT"), ("Lima", "Apache-2.0"), ("The Composable Architecture", "MIT"), ("SwiftTerm", "MIT"), ("Sparkle", "MIT"),
         ("swift-argument-parser", "Apache-2.0"), ("colima-desktop", "MIT"),
         // The rest of Package.resolved (THIRD-PARTY-NOTICES lists the same packages with their copyright).
         ("combine-schedulers", "MIT"), ("swift-case-paths", "MIT"), ("swift-clocks", "MIT"), ("swift-collections", "Apache-2.0"),

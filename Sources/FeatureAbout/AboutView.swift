@@ -63,7 +63,7 @@ public struct AboutPageView: View {
                         .accessibilityIdentifier("about-version-line")
                     link(.whatsNew)
                 }
-                // Under the header: Copy version info and Licences (EV2-11: the one About; the app has no updater, so no Check for Updates).
+                // Under the header: Copy version info and Licences (EV2-11: the one About; Check for Updates… is in the app menu, the menu bar and Settings).
                 HStack(spacing: CastleSpace.s) {
                     Button(AboutWords.copyVersionInfo) { store.send(.copyVersionInfoTapped) }
                         .buttonStyle(.castle(.secondary, size: .small)).fixedSize()

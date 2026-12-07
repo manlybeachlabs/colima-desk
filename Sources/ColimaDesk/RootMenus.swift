@@ -13,6 +13,8 @@ struct RootMenuCommands: Commands {
         // About Colima Desk opens the About page in the main window (D-041), not the standard About panel.
         CommandGroup(replacing: .appInfo) {
             Button("About Colima Desk") { store.send(.aboutMenuTapped) }
+            // T10: Sparkle's Check for Updates…, right after About (as every Mac app has it).
+            Button(UpdatesWords.checkForUpdates) { store.send(.checkForUpdatesMenuTapped) }
         }
         CommandGroup(replacing: .appTermination) {
             Button("Quit Colima Desk") { store.send(.menuBar(.quitTapped)) }.keyboardShortcut("q")

@@ -7,6 +7,8 @@ import PackageDescription
 let tca: Target.Dependency = .product(name: "ComposableArchitecture", package: "swift-composable-architecture")
 let swiftTerm: Target.Dependency = .product(name: "SwiftTerm", package: "SwiftTerm")
 let argumentParser: Target.Dependency = .product(name: "ArgumentParser", package: "swift-argument-parser")
+/// Sparkle 2 (MIT): the app's updater, linked by the app target only. Scripts/build-app.sh embeds it in Contents/Frameworks.
+let sparkle: Target.Dependency = .product(name: "Sparkle", package: "Sparkle")
 
 /// The page features: each is a TCA reducer and its views over DeskKit clients.
 let featureNames = [
@@ -38,6 +40,8 @@ let package = Package(
         .package(url: "https://github.com/pointfreeco/swift-composable-architecture", from: "1.26.0"),
         .package(url: "https://github.com/migueldeicaza/SwiftTerm", exact: "1.20.0"),
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
+        // Pinned to the release Calendar Desk ships (checks the feed, verifies the EdDSA signatures, installs after Install Update).
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
     ],
     targets: [
         // Design system (Castle names): pure SwiftUI, no TCA.
@@ -61,8 +65,11 @@ let package = Package(
     ]
     + featureTargets
     + [
-        .executableTarget(name: "ColimaDesk", dependencies: ["DeskKit", "DeskFakes", "DeskBackend", "DeskTerminal", "DeskFiles", "CastleDesign", tca] + features,
-                         exclude: ["AppIcon"]),   // AppIcon/ColimaDesk.icns: Scripts/build-app.sh copies it into the bundle (CFBundleIconFile)
+        .executableTarget(name: "ColimaDesk", dependencies: ["DeskKit", "DeskFakes", "DeskBackend", "DeskTerminal", "DeskFiles", "CastleDesign", tca, sparkle] + features,
+                         exclude: ["AppIcon"],   // AppIcon/ColimaDesk.icns: Scripts/build-app.sh copies it into the bundle (CFBundleIconFile)
+                         // The app finds Sparkle.framework in Contents/Frameworks; a bare build (tests, swift run) next to the program.
+                         linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",
+                                                        "-Xlinker", "-rpath", "-Xlinker", "@executable_path"])]),
         .executableTarget(name: "DeskCLIMain", dependencies: ["DeskCLI"]),
         .executableTarget(name: "CastleUIRender", dependencies: ["DeskKit", "DeskFakes", "DeskTerminal", "DeskFiles", "CastleDesign", tca] + features),
         .executableTarget(name: "FakeColimaMain"),

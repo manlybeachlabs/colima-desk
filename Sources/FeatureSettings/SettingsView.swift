@@ -96,8 +96,38 @@ struct SettingsGeneralPane: View {
                 ToggleRow("Show the menu bar icon", isOn: Binding(get: { store.settings.showMenuBarIcon }, set: { store.send(.setMenuBarIcon($0)) }),
                           help: "Machines and containers one click away", id: "settings-menu-bar-icon")
             }
+            SettingsUpdatesGroup(store: store)
         }
     }
+}
+
+/// General > Updates (T10): Sparkle's own two switches, the version and the last check, and Check for Updates….
+/// A copy that cannot update (a test or development build) shows why, with the switches off and dimmed.
+struct SettingsUpdatesGroup: View {
+    @Environment(\.isStaticRender) private var isStatic
+    let store: StoreOf<SettingsFeature>
+
+    var body: some View {
+        let updates = store.updates
+        FormGroup("Updates") {
+            ToggleRow(UpdatesWords.automaticChecks, isOn: Binding(get: { updates.automaticChecks }, set: { store.send(.setAutomaticChecks($0)) }),
+                      help: UpdatesWords.automaticChecksHelp, divider: false, id: "settings-updates-auto-check")
+                .disabled(!updates.canUpdate)
+            ToggleRow(UpdatesWords.automaticDownloads, isOn: Binding(get: { updates.automaticDownloads }, set: { store.send(.setAutomaticDownloads($0)) }),
+                      help: UpdatesWords.automaticDownloadsHelp, id: "settings-updates-auto-download")
+                .disabled(!updates.canUpdate || !updates.automaticChecks)
+            FormControlRow(versionTerm, help: updates.canUpdate ? "Last checked: \(UpdatesWords.lastChecked(updates.lastCheck))" : updates.reason) {
+                Button(UpdatesWords.checkForUpdates) { store.send(.checkForUpdatesTapped) }
+                    .buttonStyle(.castle(.secondary, size: .small)).fixedSize()
+                    .accessibilityIdentifier("settings-updates-check")
+            }
+            .accessibilityElement(children: .contain).accessibilityIdentifier("settings-updates-version")
+        }
+        // A snapshot render draws the fixed state and asks no updater.
+        .onAppear { if !isStatic { store.send(.updatesAppeared) } }
+    }
+
+    private var versionTerm: String { store.appVersion.isEmpty ? "Colima Desk" : "Colima Desk \(store.appVersion)" }
 }
 
 // MARK: Colima

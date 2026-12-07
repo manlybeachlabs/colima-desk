@@ -172,6 +172,13 @@ struct ColimaDeskApp: App {
         $0.defaultAppStorage = Backend.settingsDefaults(fake: ColimaDeskApp.options.backend == .fake)
         // The in-memory fake world writes no operations log into the person's Logs folder.
         if ColimaDeskApp.options.backend == .fake { $0.diagnosticsClient.appendLog = { _ in } }
+        // Sparkle 2 (T10): a copy that cannot update (tests, a test id on the public feed, the placeholder key) answers "does not update itself".
+        $0.updatesClient = AppUpdater.client
+    }
+
+    init() {
+        // The updater starts after launch (its first scheduled check is Sparkle's own timer, never on the launch path).
+        DispatchQueue.main.async { AppUpdater.shared.start() }
     }
 
     var body: some Scene {

@@ -1,0 +1,6 @@
+# The public half of Colima Desk's update key (Ed25519, base64, one line): the app trusts an update only if the feed and the disk
+# image were signed with the private half, which the owner's one-time release setup makes and keeps in the release vault (never in
+# this repository). Scripts/build-app.sh writes this line into Info.plist (SUPublicEDKey). Until that setup runs, the line is the
+# placeholder below (32 zero bytes, which no signature matches): such a build never updates itself, and build-app.sh says so.
+# Once the real key is written here it is never replaced: every installed copy trusts only that key.
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
