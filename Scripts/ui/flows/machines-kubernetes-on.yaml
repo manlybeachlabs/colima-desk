@@ -24,6 +24,7 @@ steps:
   - expect: machines-restarting-step-3-running
   - press: sidebar-pods
   - expect_value: {id: pods-engine-off-title, contains: "default is restarting to turn on Kubernetes"}
+  - expect_value: {id: pods-engine-note, contains: "Colima downloads and starts Kubernetes"}
   - expect: kubernetes-refresh
   - press: sidebar-machines
   - press: machines-row-default

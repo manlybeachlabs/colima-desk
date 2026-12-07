@@ -10,7 +10,8 @@ public enum EngineOffKind: Equatable, Hashable, Sendable {
     case creating(machine: String, step: String?, elapsed: String?)
     /// The machine restarts for a reason the page names in one calm line ("default is restarting to turn on Kubernetes") with its step
     /// ("Downloading Kubernetes · 42 of about 240 MB") and the time; the Machines page has the steps in full (T3).
-    case restarting(machine: String, headline: String, step: String?, elapsed: String?)
+    /// `note`: one sentence under the step line, e.g. whose download it is (owner 2.2: Colima downloads Kubernetes, the app shows it).
+    case restarting(machine: String, headline: String, step: String?, elapsed: String?, note: String? = nil)
     /// The start failed with Colima's message in plain words.
     case failed(machine: String, message: String)
 
@@ -32,7 +33,7 @@ public enum EngineOffWords {
         case let .stopped(machine, _): "\(machine) is stopped"
         case let .starting(machine, _, _): ProgressWord.busy(.starting, machine)
         case let .creating(machine, _, _): ProgressWord.busy(.creating, machine)
-        case let .restarting(_, headline, _, _): headline
+        case let .restarting(_, headline, _, _, _): headline
         case let .failed(machine, _): "\(machine) didn't start"
         }
     }
@@ -45,7 +46,7 @@ public enum EngineOffWords {
         case .stopped where noun == "pods" || noun == "services":
             "Kubernetes runs inside this machine and is turned on for each machine. Start it to see your \(noun)."
         case .stopped: "Docker runs inside this machine. Start it to see your \(noun)."
-        case let .starting(_, step, elapsed), let .creating(_, step, elapsed), let .restarting(_, _, step, elapsed):
+        case let .starting(_, step, elapsed), let .creating(_, step, elapsed), let .restarting(_, _, step, elapsed, _):
             [step, elapsed].compactMap { $0 }.joined(separator: " ")
         case let .failed(_, message): Sentences.ended(message)
         }
@@ -177,7 +178,16 @@ public struct EngineOffView: View {
 
     @ViewBuilder private var lineView: some View {
         switch kind {
-        case let .starting(_, step, elapsed), let .creating(_, step, elapsed), let .restarting(_, _, step, elapsed):
+        case let .restarting(_, _, step, elapsed, note):
+            VStack(spacing: CastleSpace.xs) {
+                TickingStepLine(text: step ?? "", elapsed: elapsed, id: "\(idPrefix)-engine-step")
+                    .opacity(step == nil && elapsed == nil ? 0 : 1)
+                if let note {
+                    Text(note).font(.castle(.caption)).foregroundStyle(p.text3).multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("\(idPrefix)-engine-note")
+                }
+            }
+        case let .starting(_, step, elapsed), let .creating(_, step, elapsed):
             TickingStepLine(text: step ?? "", elapsed: elapsed, id: "\(idPrefix)-engine-step")
                 .opacity(step == nil && elapsed == nil ? 0 : 1)
         case .noColima:

@@ -484,7 +484,7 @@ public struct KubernetesFeature: Sendable {
                 return showToast(&state, "Stopped forwarding")
 
             case let .forwardStopped(_, .failure(error)):
-                return showToast(&state, "Could not stop forwarding: \(error.message)")
+                return showToast(&state, KubernetesPresentation.plainFailure("Couldn't stop forwarding", error))
 
             case .deleteTapped:
                 guard let id = state.selectedPod else { return .none }
@@ -522,7 +522,7 @@ public struct KubernetesFeature: Sendable {
                 return .merge(effects)
 
             case let .deleted(_, .failure(error)):
-                return showToast(&state, "Could not delete the pod: \(error.message)")
+                return showToast(&state, KubernetesPresentation.plainFailure("Couldn't delete the pod", error))
 
             case let .openService(id, port):
                 // A press that cannot start a forward is never silent (CASE-K8S-36): say why and what to do.
@@ -627,7 +627,7 @@ public struct KubernetesFeature: Sendable {
                     // Off: the pages say Kubernetes is off and offer Turn On (T4).
                     state.turnOn = nil
                     state.turningOff = false
-                    if let error { return showToast(&state, "Couldn't turn off Kubernetes for \(machine): \(error.message)") }
+                    if let error { return showToast(&state, KubernetesPresentation.plainFailure("Couldn't turn off Kubernetes for \(machine)", error)) }
                     state.pods = []
                     state.services = []
                     state.selectedPod = nil

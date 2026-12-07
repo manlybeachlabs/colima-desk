@@ -127,7 +127,8 @@ import Testing
         #expect(download == .init(text: "Downloading and installing Kubernetes…", step: .kubernetesDownload))
         #expect(ColimaOutputParser.progress(#"time="t" level=info msg="installing ..." context=kubernetes"#)?.step == .kubernetesDownload)
         #expect(ColimaOutputParser.progress(#"time="t" level=info msg="loading oci images ..." context=kubernetes"#) == .init(text: "Loading oci images…", step: .kubernetesDownload))
-        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="provisioning ..." context=kubernetes"#) == .init(text: "Provisioning Kubernetes…", step: .kubernetes))
+        // Colima prints "provisioning" before it downloads and installs k3s: the download step, never a jump to step 4 and back (ev-or1).
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="provisioning ..." context=kubernetes"#)?.step == .kubernetesDownload)
         #expect(ColimaOutputParser.progress(#"time="t" level=info msg="updating config ..." context=kubernetes"#)?.step == .kubernetes)
         // The disk image is still the Linux image.
         #expect(ColimaOutputParser.progress(#"time="t" level=info msg="downloading disk image ..." context=vm"#)?.step == .download)

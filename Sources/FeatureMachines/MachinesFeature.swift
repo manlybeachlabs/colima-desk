@@ -331,8 +331,11 @@ public struct MachinesFeature: Sendable {
                     await send(.listLoaded(machines: list, dockerContextMachine: current.flatMap { Self.machineName(forContext: $0, in: list) }))
                 }
             case .onDisappear:
-                // Leaving the page ends the update stream, the watch and the detail's reads.
-                return .merge(.cancel(id: CancelID.operations), .cancel(id: CancelID.watch), .cancel(id: CancelID.tick), .send(.detail(.onDisappear)))
+                // Leaving the page ends the update stream, the watch and the detail's reads. The clock goes too, and `now` with it, so
+                // the next operations update on return starts a new ticker (the time froze at 0:20 after a visit to Pods, ev-or1).
+                state.now = nil
+                return .merge(.cancel(id: CancelID.operations), .cancel(id: CancelID.watch), .cancel(id: CancelID.tick),
+                              state.detail == nil ? .none : .send(.detail(.onDisappear)))
             case let .moveSelection(offset):
                 guard !state.machines.isEmpty else { return .none }
                 let current = state.machines.firstIndex { $0.name == state.selectedMachine }

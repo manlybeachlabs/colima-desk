@@ -31,7 +31,7 @@ extension EngineState {
         case .noColima: .noColima
         case .noMachine: .noMachine
         case let .stopped(machine, other): .stopped(machine: machine, otherRunning: other)
-        case let .starting(machine, progress): progress.restartHeadline.map { .restarting(machine: machine, headline: $0, step: progress.currentWords, elapsed: ElapsedText.format(progress.elapsed)) }
+        case let .starting(machine, progress): progress.restartHeadline.map { .restarting(machine: machine, headline: $0, step: progress.currentWords, elapsed: ElapsedText.format(progress.elapsed), note: progress.restartNote) }
             ?? .starting(machine: machine, step: progress.current?.step.runningTitle, elapsed: ElapsedText.format(progress.elapsed))
         case let .creating(machine, progress): .creating(machine: machine, step: progress.current?.step.runningTitle, elapsed: ElapsedText.format(progress.elapsed))
         case let .startFailed(machine, progress): .failed(machine: machine, message: progress.error?.message ?? "Colima stopped before Docker was running")

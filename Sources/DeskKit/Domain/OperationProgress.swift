@@ -129,6 +129,12 @@ public struct OperationProgress: Equatable, Hashable, Sendable {
         }
     }
 
+    /// The sentence under the pages' restarting line: whose download it is while Kubernetes turns on (owner 2.2); nil otherwise.
+    public var restartNote: String? {
+        guard kind == .edit, purpose == .kubernetesOn else { return nil }
+        return KubernetesNotice.whoDownloads
+    }
+
     /// The words of a step at this moment: a machine that already exists restarts ("Restarting the machine…"), a download names its amount
     /// ("Downloading Kubernetes · 42 of about 240 MB"), never a step that names what is not being downloaded.
     public func words(_ step: OperationStep) -> String {

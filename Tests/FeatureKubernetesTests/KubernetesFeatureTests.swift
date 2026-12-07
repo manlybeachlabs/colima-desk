@@ -194,7 +194,7 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.send(.deleteConfirmed)
         await store.receive(\.deleted)
         #expect(store.state.pods.count == 8)
-        #expect(store.state.toast == "Could not delete the pod: The cluster refused")
+        #expect(store.state.toast == "Couldn't delete the pod: Kubernetes refused it.")
         await store.send(.onDisappear)
     }
 
@@ -786,6 +786,16 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         #expect(store.state.toast == "kubernetes has no selector, so no pod answers for it and it can't be opened from here.")
         #expect(store.state.forwards.isEmpty)
         await store.send(.onDisappear)
+    }
+
+    /// Stop forwarding, delete a pod and turn Kubernetes off fail in plain words, never kubectl's or Colima's message alone (ev-or1).
+    @Test func CASE_K8S_50_otherFailuresInPlainWords() {
+        let raw = DeskError(.commandFailed, "Error from server (NotFound): pods \"web-1\" not found")
+        #expect(KubernetesPresentation.plainFailure("Couldn't delete the pod", raw) == "Couldn't delete the pod: it is already gone. Press Refresh.")
+        let refused = DeskError(.commandFailed, "The connection to the server 127.0.0.1:6443 was refused - did you specify the right host or port? connection refused")
+        #expect(KubernetesPresentation.plainFailure("Couldn't stop forwarding", refused).hasPrefix("Couldn't stop forwarding: Kubernetes did not answer"))
+        let other = DeskError(.commandFailed, "exit status 1: something odd")
+        #expect(!KubernetesPresentation.plainFailure("Couldn't turn off Kubernetes for default", other).contains("exit status"))
     }
 
     @Test func CASE_K8S_46_forwardFailureInPlainWordsWithDetails() async {

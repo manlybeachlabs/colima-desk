@@ -85,6 +85,11 @@ import Testing
         let progress = OperationProgress(op, now: start.addingTimeInterval(35))
         #expect(progress.title == "Restarting default to turn on Kubernetes")
         #expect(progress.restartHeadline == "default is restarting to turn on Kubernetes")
+        // The pages under it also say whose download it is (owner 2.2, ev-or1); not when Kubernetes turns off.
+        #expect(progress.restartNote == "Colima downloads and starts Kubernetes; Colima Desk shows its progress.")
+        var off = op
+        off.purpose = .kubernetesOff
+        #expect(OperationProgress(off, now: start).restartNote == nil)
         #expect(progress.currentWords == "Downloading Kubernetes · 42 of about 240 MB")
         #expect(progress.stepLine == "Downloading Kubernetes · 42 of about 240 MB · 0:35")
         let facts = RestartProgressFacts(progress, now: start.addingTimeInterval(35))

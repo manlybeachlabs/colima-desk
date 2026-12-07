@@ -178,7 +178,7 @@ public enum ColimaOutputParser {
         if lower.hasPrefix("stopping") {
             // An edit or restart stops the machine first: those lines start no step of the start that follows.
             step = nil
-        } else if kube, lower.contains("download") || lower.contains("installing") || lower.hasPrefix("loading oci images") || lower.hasPrefix("changing runtime") {
+        } else if kube, lower.hasPrefix("provisioning") || lower.contains("download") || lower.contains("installing") || lower.hasPrefix("loading oci images") || lower.hasPrefix("changing runtime") {
             step = .kubernetesDownload
         } else if lower.contains("download") || lower.hasPrefix("decompressing") || (fraction != nil && context == nil) {
             step = .download

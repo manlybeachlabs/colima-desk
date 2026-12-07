@@ -117,4 +117,15 @@ public enum KubernetesPresentation {
         }
         return "Couldn't open \(service): kubectl could not forward its port."
     }
+
+    /// A failed action in plain words for a toast: what failed and the likely cause, never kubectl's or Colima's message alone (ev-or1).
+    public static func plainFailure(_ what: String, _ error: DeskError) -> String {
+        let raw = error.message.lowercased()
+        if raw.contains("not found") || raw.contains("notfound") { return "\(what): it is already gone. Press Refresh." }
+        if raw.contains("connection refused") || raw.contains("unable to connect") || raw.contains("no such host") || raw.contains("timeout") || raw.contains("timed out") {
+            return "\(what): Kubernetes did not answer. Check that the machine is running, then try again."
+        }
+        if error.code == .permissionDenied || raw.contains("forbidden") || raw.contains("unauthorized") { return "\(what): Kubernetes refused it." }
+        return "\(what). Try again in a moment."
+    }
 }

@@ -252,6 +252,12 @@ import Testing
         #expect(facts?.total == "0:00")
         #expect(store.state.subtitle == "1 machine · creating default")
         #expect(store.state.now != nil, "the time ticks from the press")
+        // Leaving the page stops the clock and clears it, so the next update on return starts a new one (it froze at 0:20, ev-or1).
+        await store.send(.onDisappear)
+        #expect(store.state.now == nil)
+        await store.skipReceivedActions(strict: false)
+        await store.send(.operationsUpdated([DeskOperation(kind: .create, machine: "default", state: .running, started: Date(timeIntervalSince1970: 0))]))
+        #expect(store.state.now != nil, "the clock runs again on return")
         // A list read during the create (Colima does not list it yet) keeps the row selected.
         await store.send(.listLoaded(machines: [], dockerContextMachine: nil))
         #expect(store.state.selectedMachine == "default" && store.state.createFacts("default") != nil)

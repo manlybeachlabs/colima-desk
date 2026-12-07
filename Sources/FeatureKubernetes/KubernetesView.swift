@@ -467,7 +467,7 @@ private struct ServiceDetail: View {
                                     let reason = KubernetesPresentation.cannotOpen(service, port: port)
                                     Button("Open") { store.send(.openService(service.id, port: port.port)) }
                                         .buttonStyle(.castle(.secondary, size: .small)).disabled(reason != nil).help(reason ?? "Open port \(port.port) in the browser")
-                                        .accessibilityIdentifier("kubernetes-open-\(service.id)-\(port.port)")
+                                        .accessibilityIdentifier("kubernetes-open-\(service.id)-\(port.port)\(port.proto == "TCP" ? "" : "-\(port.proto.lowercased())")")
                                 }
                             }
                         }
