@@ -84,6 +84,8 @@ public struct DeskOperation: Identifiable, Equatable, Hashable, Codable, Sendabl
 /// The app's settings (Settings page; stored by SettingsClient).
 public struct DeskSettings: Equatable, Hashable, Codable, Sendable {
     public enum Appearance: String, Codable, Sendable, CaseIterable { case system, light, dark }
+    /// What Quit does when machines run (menubar-S36, settings-S25): ask (the default), stop them first, or leave them running.
+    public enum QuitMachines: String, Codable, Sendable, CaseIterable { case ask, stop, keepRunning }
 
     /// A colima executable the person chose; nil to find it on PATH and in Homebrew's folders.
     public var colimaPath: String?
@@ -101,10 +103,12 @@ public struct DeskSettings: Equatable, Hashable, Codable, Sendable {
     public var firstRunDone: Bool
     /// Start the default machine when Colima Desk opens, as Docker Desktop and OrbStack start their engine (on unless turned off).
     public var startDefaultMachineOnOpen: Bool
+    /// What Quit does when machines run; saved by the quit question's "Don't ask again" or chosen in General.
+    public var quitWithMachinesRunning: QuitMachines
 
     public init(colimaPath: String? = nil, launchAtLogin: Bool = false, showMenuBarIcon: Bool = true, showInDock: Bool = true, appearance: Appearance = .system,
                 defaultMachine: String? = nil, refreshSeconds: Double = 5, confirmDeletes: Bool = true, terminalFontSize: Double = 12, firstRunDone: Bool = false,
-                startDefaultMachineOnOpen: Bool = true) {
+                startDefaultMachineOnOpen: Bool = true, quitWithMachinesRunning: QuitMachines = .ask) {
         self.colimaPath = colimaPath
         self.launchAtLogin = launchAtLogin
         self.showMenuBarIcon = showMenuBarIcon
@@ -116,11 +120,12 @@ public struct DeskSettings: Equatable, Hashable, Codable, Sendable {
         self.terminalFontSize = terminalFontSize
         self.firstRunDone = firstRunDone
         self.startDefaultMachineOnOpen = startDefaultMachineOnOpen
+        self.quitWithMachinesRunning = quitWithMachinesRunning
     }
 
     private enum CodingKeys: String, CodingKey {
         case colimaPath, launchAtLogin, showMenuBarIcon, showInDock, appearance, defaultMachine, refreshSeconds, confirmDeletes, terminalFontSize, firstRunDone
-        case startDefaultMachineOnOpen
+        case startDefaultMachineOnOpen, quitWithMachinesRunning
     }
 
     /// A settings file from an older version lacks the newer fields: each missing one takes its default.
@@ -138,5 +143,7 @@ public struct DeskSettings: Equatable, Hashable, Codable, Sendable {
         terminalFontSize = try c.decodeIfPresent(Double.self, forKey: .terminalFontSize) ?? d.terminalFontSize
         firstRunDone = try c.decodeIfPresent(Bool.self, forKey: .firstRunDone) ?? d.firstRunDone
         startDefaultMachineOnOpen = try c.decodeIfPresent(Bool.self, forKey: .startDefaultMachineOnOpen) ?? d.startDefaultMachineOnOpen
+        // An unknown value (from a newer version) asks, the safe default.
+        quitWithMachinesRunning = (try? c.decodeIfPresent(QuitMachines.self, forKey: .quitWithMachinesRunning)) ?? d.quitWithMachinesRunning
     }
 }

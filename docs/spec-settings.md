@@ -1,6 +1,6 @@
 # Spec: Settings and First run (SET-T1)
 
-Settings is its own window (D-033, as in OrbStack: 650 x 640, a 150-wide pane sidebar, the window titled with the pane; the sidebar row, ⌘, and the menu bar's Settings… open it, the main window keeps its page) with four panes (General, Colima, Docker, About). First run is the screen a person sees when Colima, a machine or the Docker context is not ready. Ids `settings-S01` to `settings-S24` and `settings-S40` to `settings-S46` (first run's tools, D-040). Control ids are `settings-<control>` and `first-run-<control>`; page roots are `page-settings` and `page-first-run`.
+Settings is its own window (D-033, as in OrbStack: 650 x 640, a 150-wide pane sidebar, the window titled with the pane; the sidebar row, ⌘, and the menu bar's Settings… open it, the main window keeps its page) with four panes (General, Colima, Docker, About). First run is the screen a person sees when Colima, a machine or the Docker context is not ready. Ids `settings-S01` to `settings-S25` and `settings-S40` to `settings-S46` (first run's tools, D-040). Control ids are `settings-<control>` and `first-run-<control>`; page roots are `page-settings` and `page-first-run`.
 
 ```gherkin
 Feature: Settings window
@@ -100,6 +100,13 @@ Feature: Settings window
 
   Scenario: settings-S23 Docker words
     Then the opening choice reads "The one docker uses (recommended)" and the Docker pane names machines (settings-S12)
+
+  Scenario: settings-S25 When quitting with machines running (owner, after 0.2.2)
+    Given the General pane
+    Then a group "Quitting" has the choice "When quitting with machines running": Ask every time (the default), Stop the machines, Keep
+      them running, with the help "What Quit does when machines run. Ask every time shows the question."
+    And it shows the answer saved by the quit question's "Don't ask again" (menubar-S36), and a change here is saved at once and used by the
+      next Quit
 
 Feature: First run
 
