@@ -19,12 +19,13 @@ SPARKLE_BIN="$ROOT/.build/artifacts/sparkle/Sparkle/bin"
 TEST_ID="cx.castle.colima-desk.updatetest"
 SANDBOX="$(mktemp -d /private/tmp/desk-sparkle.XXXXXX)"
 MEDIA="${DESK_MEDIA:-$SANDBOX/media}"; mkdir -p "$MEDIA"
-PASS=0; FAIL=0; SERVER=""; APP_PID=""
+PASS=0; FAIL=0; SERVER=""; APP_PID=""; OLD_PID=""
 ok() { printf 'ok    %s\n' "$*"; PASS=$((PASS + 1)); }
 no() { printf 'FAIL  %s\n' "$*"; FAIL=$((FAIL + 1)); }
 check() { local what="$1"; shift; if "$@"; then ok "$what"; else no "$what"; fi; }
 cleanup() {
   [[ -n "$APP_PID" ]] && kill "$APP_PID" 2>/dev/null
+  [[ -n "$OLD_PID" ]] && kill "$OLD_PID" 2>/dev/null
   [[ -n "$SERVER" ]] && kill "$SERVER" 2>/dev/null
   hdiutil detach -quiet "$SANDBOX/mnt" 2>/dev/null
   defaults delete "$TEST_ID" >/dev/null 2>&1
