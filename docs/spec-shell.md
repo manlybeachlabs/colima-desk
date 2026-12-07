@@ -238,6 +238,8 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
       past the sidebar's edge (window x 188, OrbStack's at 1280 x 800 and 1040 x 680), never against it, and with the sidebar hidden 12 pt
       after the sidebar toggle
     And the title and its subtitle, as one block, are centred on the round toolbar buttons (1 pt), the list empty or full, light and dark
+    And with the sidebar hidden the subtitle ends at least 14 pt before the list's first glass button, as the toggle's circle before the
+      title (it was 6 pt at 1040 x 680; `PageToolbarMetrics.titleToButtons`, flow shell-toggle-round)
 
   Scenario: shell-S53 The sidebar toggle is a round button beside the window buttons (owner's last notes, T1)
     Then the sidebar toggle is a true circle (as wide as high, 1 pt) of the other round toolbar buttons' size and glass (38 pt: refresh,

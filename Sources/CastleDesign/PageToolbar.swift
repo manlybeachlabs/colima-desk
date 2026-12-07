@@ -22,6 +22,9 @@ public enum PageToolbarMetrics {
     public static let titleInset: CGFloat = 20
     /// With the sidebar hidden, the title's start after the sidebar toggle's item.
     public static let titleAfterToggle: CGFloat = 12
+    /// The least room between the title block's end and the list's buttons: with the sidebar hidden the row takes its natural width and
+    /// the subtitle ended 6 pt before the first glass button; 8 more makes it 14, as the toggle's circle to the title.
+    public static let titleToButtons: CGFloat = 8
     /// The list column's icon buttons end this far before the column's edge.
     public static let listButtonsInset: CGFloat = 4
     /// The side of an icon button (a glass circle) and its slot in the row.
@@ -178,6 +181,7 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
         let row = HStack(spacing: 0) {
             Color.clear.frame(width: max(0, titleX - start), height: 1)
             titleBlock.frame(maxWidth: .infinity, alignment: .leading)
+            Color.clear.frame(width: M.titleToButtons, height: 1)
             HStack(spacing: 0) { listButtons }
             Color.clear.frame(width: M.listButtonsInset + M.newGap, height: 1)
             HStack(spacing: 0) { new }.frame(width: M.newSlot, alignment: .center)

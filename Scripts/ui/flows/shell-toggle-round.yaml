@@ -1,6 +1,7 @@
 # Owner's last notes T1 (docs/spec-shell.md shell-S53): the sidebar toggle is a true circle, as the other round toolbar buttons (38 pt), right after the
 # window buttons with OrbStack's gap (16 pt from the zoom button's right edge) on their centre line, with the sidebar shown and hidden (it does
-# not move), at 1280x800 and 1040x680, light. The page title stays at window x 188, centred with the toggle. Frames from the accessibility tree, 1 pt.
+# not move), at 1280x800 and 1040x680, light; with the sidebar hidden the subtitle ends 14 pt before the first glass button (it was 6 at
+# 1040x680; the filter menu's element starts 7 pt inside its glass, so the element is 20 pt or more after the title block). The page title stays at window x 188, centred with the toggle. Frames from the accessibility tree, 1 pt.
 name: shell-toggle-round
 scenario: busy-20
 appearance: light
@@ -30,6 +31,7 @@ steps:
   - expect_frame: {id: shell-show-sidebar, of: "@zoom", gap: 16, dcy: 0}
   - expect_frame: {id: shell-show-sidebar, saved: shown, keys: [x, y, w, h]}
   - expect_frame: {id: containers-title-block, of: shell-show-sidebar, dcy: 0}
+  - expect_right_of: {id: containers-filter, of: containers-title-block, gap: 20}
   - press: shell-show-sidebar
   - expect: shell-hide-sidebar
   - resize: {w: 1040, h: 680}
@@ -56,5 +58,6 @@ steps:
   - expect_frame: {id: shell-show-sidebar, of: "@zoom", gap: 16, dcy: 0}
   - expect_frame: {id: shell-show-sidebar, saved: shown, keys: [x, y, w, h]}
   - expect_frame: {id: containers-title-block, of: shell-show-sidebar, dcy: 0}
+  - expect_right_of: {id: containers-filter, of: containers-title-block, gap: 20}
   - press: shell-show-sidebar
   - expect: shell-hide-sidebar

@@ -23,7 +23,7 @@ Step file (JSON, or the small YAML subset parse_flow understands), one flow per 
       - expect_label_fits: {id: sidebar-monitor}       # the row's text is whole (needs its width less 48 for icon and padding)
       - expect_window: {id: page-settings, w: 650}   # the window holding the element is this wide
       - expect_height: {id: page-settings, value: 640}
-      - expect_right_of: {id: settings-title, of: settings-tabs}   # no overlap
+      - expect_right_of: {id: settings-title, of: settings-tabs}   # no overlap (gap: n, at least n pt apart)
       - fake_colima: "stop -p default"    # live backend only: the fake colima of the private env acts behind the app's back (a machine stops under it)
       - wait: 0.5
       - snap: name                        # the app's window only (screencapture -l) as <DESK_SNAP_DIR or tmp/ui/snaps>/name.png
@@ -548,9 +548,9 @@ class Driver:
             for key in ("w", "h"):
                 if key in arg and abs(window.get(key, -999) - float(arg[key])) > tolerance:
                     raise StepFailure(f"window of {arg['id']!r}: {key} {window.get(key)}, expected {arg[key]} (±{tolerance:g}); window {window}")
-        elif verb == "expect_right_of":     # {id: settings-title, of: settings-tabs}: the first element starts at or after the right edge of the second
+        elif verb == "expect_right_of":     # {id: settings-title, of: settings-tabs, gap: 12}: the first element starts at or after the right edge of the second (plus gap)
             node, other = self.wait_for(arg["id"]), self.wait_for(arg["of"])
-            if node.get("x") is None or other.get("x") is None or node["x"] < other["x"] + other["w"] - float(arg.get("tolerance", 1)):
+            if node.get("x") is None or other.get("x") is None or node["x"] < other["x"] + other["w"] + float(arg.get("gap", 0)) - float(arg.get("tolerance", 1)):
                 raise StepFailure(f"{arg['id']!r} (x {node.get('x')}) overlaps {arg['of']!r} (x {other.get('x')}..{other.get('x', 0) + other.get('w', 0)})")
         elif verb == "expect_label":        # {id, value | contains}: the element's label (its description, else its title), not its value
             deadline = time.time() + self.timeout
