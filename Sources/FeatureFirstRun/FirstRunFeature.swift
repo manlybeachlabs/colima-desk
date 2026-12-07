@@ -71,8 +71,7 @@ public struct FirstRunFeature: Sendable {
             let target = dockerTarget
             if let machine = target.machine { return "They go to \(machine)." }
             guard target.contextName != nil else { return "They go nowhere yet." }
-            if target.words == "Docker Desktop" || target.words == "OrbStack" { return "They go to \(target.words), not Colima." }
-            return "They go to another Docker app, not Colima."
+            return "They don't use Colima yet."
         }
 
         /// The progress of Create Default Machine.

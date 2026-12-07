@@ -14,14 +14,15 @@ public protocol ColimaPort: Sendable {
     func status(_ name: String) async throws -> Machine
     /// The machine's configuration (`colima.yaml` of the profile).
     func config(_ name: String) async throws -> MachineConfig
-    /// `colima start -p <name>` for an existing machine.
-    func start(_ name: String, progress: @escaping ProgressLine) async throws
+    /// `colima start -p <name>` for an existing machine; `activate` is true only for the machine the person chose for docker commands
+    /// (Colima then switches docker, and kubectl with Kubernetes, to it: T7).
+    func start(_ name: String, activate: Bool, progress: @escaping ProgressLine) async throws
     /// `colima start` with every field of the config as a flag (create, and edit of a changed config).
     func start(config: MachineConfig, progress: @escaping ProgressLine) async throws
     /// `colima stop [--force] -p <name>`.
     func stop(_ name: String, force: Bool, progress: @escaping ProgressLine) async throws
     /// `colima restart -p <name>`.
-    func restart(_ name: String, progress: @escaping ProgressLine) async throws
+    func restart(_ name: String, activate: Bool, progress: @escaping ProgressLine) async throws
     /// `colima delete --force [--data] -p <name>`.
     func delete(_ name: String, withData: Bool, progress: @escaping ProgressLine) async throws
     /// Usage probe over `colima ssh`.
@@ -140,6 +141,18 @@ public protocol SystemPort: Sendable {
     func saveSettings(_ settings: DeskSettings) async throws
     func launchAtLogin() async throws -> Bool
     func setLaunchAtLogin(_ on: Bool) async throws
+    /// The person's choice for docker commands (a context name), kept apart from the settings so a settings save never drops it (T7).
+    func dockerChoice() async -> String?
+    func setDockerChoice(_ name: String?) async
+    /// Writes a Colima machine's Docker context back (name, endpoint `unix://<COLIMA_HOME>/<profile>/docker.sock`, Colima's description)
+    /// and makes it current (T7: Colima's stop removed it).
+    func restoreColimaContext(_ profile: String) async throws
+}
+
+extension SystemPort {
+    public func dockerChoice() async -> String? { nil }
+    public func setDockerChoice(_ name: String?) async {}
+    public func restoreColimaContext(_ profile: String) async throws {}
 }
 
 extension DockerPort {

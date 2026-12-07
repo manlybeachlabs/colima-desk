@@ -120,6 +120,8 @@ private struct GetStartedView: View {
                 switch getStarted {
                 case .inUse:
                     Badge("In use", tone: .green).accessibilityIdentifier("commands-docker-in-use")
+                case .waiting:
+                    Badge("Waiting", tone: .orange).accessibilityIdentifier("commands-docker-waiting")
                 case let .differs(_, machine):
                     Button("Use \(machine) for docker") { store.send(.useForDockerTapped) }
                         .buttonStyle(.castle(.secondary, size: .small))
@@ -129,6 +131,20 @@ private struct GetStartedView: View {
             }
             ForEach(CommandBuilder.getStarted) { item in
                 CommandItemView(store: store, item: item)
+            }
+            if let line = store.state.socketLine {
+                // Item 5 (T7): one plain line for apps that skip docker's contexts, with the value to copy.
+                VStack(alignment: .leading, spacing: CastleSpace.xs) {
+                    Text(line.sentence).font(.castle(.body)).foregroundStyle(p.text2).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("commands-socket-line")
+                    HStack(spacing: CastleSpace.s) {
+                        Text(line.value).font(.system(size: CastleScale.caption + 1, design: .monospaced)).foregroundStyle(p.text).textSelection(.enabled)
+                            .lineLimit(1).truncationMode(.middle).accessibilityIdentifier("commands-socket-value")
+                        Button("Copy") { store.send(.copyTapped(id: "docker-sock-host", command: line.value)) }.buttonStyle(.castle(.secondary, size: .small)).fixedSize()
+                            .accessibilityIdentifier("commands-socket-copy")
+                    }
+                }
+                .accessibilityElement(children: .contain).accessibilityIdentifier("commands-socket")
             }
         }
         .accessibilityElement(children: .contain)

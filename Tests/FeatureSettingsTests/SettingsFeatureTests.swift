@@ -175,8 +175,8 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
         #expect(SettingsFeature.dockersChoice == "The one docker uses (recommended)")
         #expect(SettingsFeature.contextTitle("colima") == "default")
         #expect(SettingsFeature.contextTitle("colima-work") == "work")
-        #expect(SettingsFeature.contextTitle("default") == "Another Docker app (not Colima)")
-        #expect(SettingsFeature.contextTitle("desktop-linux") == "Docker Desktop")
+        #expect(SettingsFeature.contextTitle("default") == "Not Colima")
+        #expect(SettingsFeature.contextTitle("desktop-linux") == "Not Colima")
     }
 
     @Test func CASE_SET_11_refreshClamps() async throws {
@@ -210,7 +210,7 @@ private let failure = DeskError(.permissionDenied, "Permission denied")
         await store.send(.useDockerContext("default"))
         await store.receive(\.dockerContextsLoaded)
         #expect(store.state.contexts.first(where: \.isCurrent)?.name == "default")
-        #expect(store.state.toast == nil || store.state.toast == "docker commands now go to another Docker app (not Colima).")
+        #expect(store.state.toast == nil || store.state.toast == "docker commands don't use Colima now.")
         #expect(try await world.clients.context.dockerContexts().first(where: \.isCurrent)?.name == "default")
         // the current context needs no switch
         await store.send(.useDockerContext("default"))

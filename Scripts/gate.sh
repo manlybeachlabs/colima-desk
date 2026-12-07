@@ -1,6 +1,6 @@
 #!/bin/bash
 # The shared gate (copied from Castle's gate.sh, cut down to this repo). Every branch passes it before it is merged:
-#   checks (layering, TCA targets, case ids in test names, doc links, brand and privacy, notices), build, every test. Ends with GATE OK.
+#   checks (layering, TCA targets, case ids in test names, doc links, brand and privacy, only Colima named, notices), build, every test. Ends with GATE OK.
 #   Scripts/gate.sh            # everything
 #   Scripts/gate.sh --checks   # the Python checks only (seconds)
 #   Scripts/gate.sh --ui       # also: the runner proofs, the accessibility smoke on the debug app (skeleton flow) and the cdesk flows (Scripts/ui, Scripts/e2e)
@@ -40,6 +40,7 @@ echo "[${SECONDS}s] == TCA targets (Scripts/check-tca-targets.py, docs/tca-conve
 echo "[${SECONDS}s] == case ids in test names (Scripts/check-case-test-names.py)"; python3 Scripts/check-case-test-names.py
 echo "[${SECONDS}s] == doc links (Scripts/check-doc-links.py)"; python3 Scripts/check-doc-links.py
 echo "[${SECONDS}s] == brand and privacy (Scripts/check-brand.py)"; python3 Scripts/check-brand.py
+echo "[${SECONDS}s] == only Colima named in shown text (Scripts/check-other-apps.py)"; python3 Scripts/check-other-apps.py
 echo "[${SECONDS}s] == third-party notices up to date (Scripts/notices.py --check)"; python3 Scripts/notices.py --check
 echo "[${SECONDS}s] == script tests (Scripts/tests)"; python3 -m unittest discover -s Scripts/tests -p "test_*.py" 2>&1 | tail -1
 mkdir -p .build

@@ -11,7 +11,25 @@ extension World {
     func useDockerContext(_ name: String) throws {
         try check()
         guard dockerContexts.contains(where: { $0.name == name }) else { throw DeskError(.invalidInput, "No Docker context \(name)") }
+        setCurrentDocker(name)
+        dockerChoice = DockerContextNaming.machine(of: name) != nil ? name : nil
+    }
+
+    func setCurrentDocker(_ name: String) {
         for i in dockerContexts.indices { dockerContexts[i].isCurrent = dockerContexts[i].name == name }
+    }
+
+    func chosenDocker() -> String? { dockerChoice }
+    func rememberDocker(_ name: String?) { dockerChoice = name }
+
+    /// The chosen machine's context back, current (T7).
+    func restoreContext(_ machine: String) {
+        let context = World.dockerContext(of: machine)
+        if !dockerContexts.contains(where: { $0.name == context.name }) {
+            dockerContexts.append(context)
+            dockerContexts.sort { $0.name < $1.name }
+        }
+        setCurrentDocker(context.name)
     }
 
     func listKubeContexts() throws -> [DeskContext] {
@@ -47,7 +65,10 @@ extension ContextClient {
             dockerContexts: { try await world.listDockerContexts() },
             useDocker: { try await world.useDockerContext($0) },
             kubeContexts: { try await world.listKubeContexts() },
-            useKube: { try await world.useKubeContext($0) }
+            useKube: { try await world.useKubeContext($0) },
+            chosenDocker: { await world.chosenDocker() },
+            rememberDocker: { await world.rememberDocker($0) },
+            restoreMachineContext: { machine in try await world.check(); await world.restoreContext(machine) }
         )
     }
 }

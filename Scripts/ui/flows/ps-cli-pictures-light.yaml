@@ -1,0 +1,40 @@
+# T7 pictures (light), window only, 1280x800 and 1040x680: the chip while the chosen machine (default) is stopped (">_ waiting", its popover
+# "default is stopped. docker commands wait for it." [Start default], the Machines detail line) and after it runs again (">_ docker").
+name: ps-cli-pictures-light
+scenario: busy-20
+live_scenario: busy-20
+live_only: pictures of the live app
+live_isolated: "it switches the Docker context of the private home and stops default"
+appearance: light
+timeout: 30
+steps:
+  - resize: {w: 1280, h: 800}
+  - press: sidebar-containers
+  - press: shell-docker-differs
+  - press: shell-docker-use
+  - expect: shell-docker-same
+  - press: sidebar-machines
+  - press: machines-row-default
+  - press: machines-stop
+  - expect: machines-detail-docker-waiting
+  - wait: 3.5
+  - snap: machines-detail-waiting-light-1280x800
+  - resize: {w: 1040, h: 680}
+  - snap: machines-detail-waiting-light-1040x680
+  - press: sidebar-containers
+  - expect: shell-docker-waiting
+  - resize: {w: 1280, h: 800}
+  - snap: chip-waiting-light-1280x800
+  - resize: {w: 1040, h: 680}
+  - snap: chip-waiting-light-1040x680
+  - press: shell-docker-waiting
+  - expect: shell-docker-start
+  - snap: popover-waiting-light-1040x680
+  - resize: {w: 1280, h: 800}
+  - snap: popover-waiting-light-1280x800
+  - press: shell-docker-start
+  - expect: shell-docker-same
+  - wait: 3.5
+  - snap: chip-running-again-light-1280x800
+  - resize: {w: 1040, h: 680}
+  - snap: chip-running-again-light-1040x680

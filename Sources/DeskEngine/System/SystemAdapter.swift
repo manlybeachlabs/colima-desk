@@ -67,6 +67,23 @@ public struct SystemAdapter: SystemPort {
         if enabled != new.launchAtLogin { try await setLaunchAtLogin(new.launchAtLogin) }
     }
 
+    public func dockerChoice() async -> String? { settings.dockerChoice() }
+    public func setDockerChoice(_ name: String?) async { settings.setDockerChoice(name) }
+
+    /// Writes the chosen machine's Docker context back as Colima writes it (T7: Colima's stop removes it, docker would then fall back to
+    /// /var/run/docker.sock) and makes it current, so docker commands wait for the machine instead of reaching another engine.
+    public func restoreColimaContext(_ profile: String) async throws {
+        let socket = URL(filePath: ColimaConfigFile.stateFolder(environment: environment.variables)).appending(path: profile).appending(path: "docker.sock").path
+        let contexts = DockerContexts(environment: environment)
+        let name = DockerContextNaming.contextName(of: profile)
+        // `docker context create <name> --description <…> --docker host=unix://<COLIMA_HOME>/<profile>/docker.sock` when missing, then
+        // `docker context use <name>` (the pilot's steps on the real Colima; Colima's next start keeps an existing context, context.go:21).
+        if try !contexts.list().contains(where: { $0.name == name }) {
+            try contexts.create(name, endpoint: "unix://" + socket, description: ColimaContextWords.description(profile: profile))
+        }
+        try contexts.use(name)
+    }
+
     public func launchAtLogin() async throws -> Bool { await loginItem.status() == .enabled }
 
     public func setLaunchAtLogin(_ on: Bool) async throws {

@@ -77,9 +77,9 @@ private func store(_ scenario: Scenario, world: World? = nil, _ extra: (inout De
     @Test func CASE_SET_18_firstRunDockerWords() {
         var state = FirstRunFeature.State()
         state.contexts = [DeskContext(name: "desktop-linux", endpoint: "unix:///x", isCurrent: true)]
-        #expect(state.dockerLine == "They go to Docker Desktop, not Colima.")
+        #expect(state.dockerLine == "They don't use Colima yet.")
         state.contexts = [DeskContext(name: "default", endpoint: "unix:///x", isCurrent: true)]
-        #expect(state.dockerLine == "They go to another Docker app, not Colima.")
+        #expect(state.dockerLine == "They don't use Colima yet.")
         state.contexts = [DeskContext(name: "colima-work", endpoint: "unix:///x", isCurrent: true)]
         #expect(state.dockerLine == "They go to work.")
     }

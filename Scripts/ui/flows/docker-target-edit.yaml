@@ -1,0 +1,29 @@
+# T7: the choice is kept through an edit (Kubernetes on, then off): Colima restarts default with --activate=true, so docker context show
+# says colima after each restart.
+name: docker-target-edit
+scenario: busy-20
+live_scenario: busy-20
+live_only: it reads the fake env's DOCKER_CONFIG with the fake docker
+live_isolated: "it switches the Docker context and turns Kubernetes on and off for default"
+timeout: 40
+steps:
+  - expect: page-shell
+  - press: sidebar-containers
+  - press: shell-docker-differs
+  - press: shell-docker-use
+  - expect: shell-docker-same
+  - fake_docker: {args: "context show", out: colima}
+  - press: sidebar-machines
+  - press: machines-row-default
+  - press: machines-kubernetes-switch
+  - press: machines-kubernetes-on-dialog-confirm
+  - expect_value: {id: machines-info-kubernetes, contains: "On"}
+  - fake_docker: {args: "context show", out: colima}
+  - fake_docker: {args: "ps", contains: "colima answered"}
+  - press: machines-kubernetes-switch
+  - press: machines-kubernetes-off-dialog-confirm
+  - expect_value: {id: machines-info-kubernetes, contains: "Off"}
+  - fake_docker: {args: "context show", out: colima}
+  - fake_docker: {args: "ps", contains: "colima answered"}
+  - press: sidebar-containers
+  - expect: shell-docker-same

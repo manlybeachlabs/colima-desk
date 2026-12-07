@@ -85,7 +85,7 @@ struct SettingsGeneralPane: View {
                           help: "Starts Colima Desk when you log in", divider: false, id: "settings-launch-at-login")
                 ToggleRow("Start the default machine when Colima Desk opens",
                           isOn: Binding(get: { store.settings.startDefaultMachineOnOpen }, set: { store.send(.setStartDefaultMachine($0)) }),
-                          help: "Like Docker Desktop and OrbStack start their engine. Turn off to start it yourself.", id: "settings-start-default")
+                          help: "docker commands work as soon as the app opens. Turn off to start it yourself.", id: "settings-start-default")
             }
             FormGroup("Look") {
                 ChoiceRow("Appearance", options: ["System", "Light", "Dark"],
@@ -177,12 +177,19 @@ struct SettingsDockerPane: View {
         VStack(alignment: .leading, spacing: CastleSpace.l) {
             Text("docker commands in Terminal go to one place at a time.").font(.castle(.body)).foregroundStyle(p.text2)
                 .accessibilityIdentifier("settings-docker-header")
-            if store.contexts.isEmpty {
+            if store.state.colimaContexts.isEmpty && !store.state.dockerNotColima {
                 QuietNote("Nothing to choose yet. Start a machine and Colima adds it here.").accessibilityIdentifier("settings-docker-empty")
             } else {
                 FormGroup("docker commands go to") {
-                    ForEach(Array(store.contexts.enumerated()), id: \.element.id) { index, context in
-                        contextRow(context, divider: index > 0)
+                    if store.state.dockerNotColima {
+                        // A context that is not Colima's: one read-only row, never its name (owner's rule).
+                        FormControlRow("Not Colima", help: "docker commands in Terminal don't use Colima. Use a machine below.", divider: false) {
+                            Badge("In use", tone: .gray).accessibilityIdentifier("settings-docker-current")
+                        }
+                        .accessibilityElement(children: .contain).accessibilityIdentifier("settings-docker-row-not-colima")
+                    }
+                    ForEach(Array(store.state.colimaContexts.enumerated()), id: \.element.id) { index, context in
+                        contextRow(context, divider: index > 0 || store.state.dockerNotColima)
                     }
                 }
             }

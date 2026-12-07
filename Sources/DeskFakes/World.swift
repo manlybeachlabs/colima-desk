@@ -26,6 +26,8 @@ public actor World {
     /// The system's login item (separate from the saved settings, as in the real app).
     var loginItem = false
     var dockerContexts: [DeskContext] = []
+    /// The person's choice for docker commands (T7), as the live store keeps it.
+    var dockerChoice: String?
     var kubeContexts: [DeskContext] = []
     var portForwards: [PortForward] = []
     var nextLocalPort = 18080

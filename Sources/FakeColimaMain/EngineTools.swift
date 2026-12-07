@@ -34,7 +34,8 @@ func runEngineTool(_ name: String, _ args: [String]) -> Never {
     case "docker":
         // The fake docker command (D-040): only `docker --version` (the tools check); it exists only where env.sh or the fake brew linked it.
         if args.first == "--version" || args.first == "-v" { out("Docker version 28.5.1, build fake\n"); exit(0) }
-        die("fake docker: only `docker --version` is answered")
+        fakeDockerContextCommand(args)
+        die("fake docker: only `docker --version`, `docker context show` and `docker ps` / `docker info` / `docker compose ls` are answered")
     case "brew":
         runFakeBrew(args)
     default:
@@ -106,4 +107,39 @@ func runFakeBrew(_ args: [String]) -> Never {
         out((lines.last ?? "") + "\n")
     }
     exit(0)
+}
+
+/// T7: where `docker` goes, read from the private DOCKER_CONFIG as the docker CLI reads it. `docker context show` prints the current
+/// context; `docker ps` (and `info`, `compose ls`) on a Colima context connects to its socket and fails as docker does when nothing listens;
+/// on any other context (the seeded `orbstack`, docker's `default`) it says that engine answered: never a real socket, never a real engine.
+func fakeDockerContextCommand(_ args: [String]) {
+    guard let cfg = dockerConfigDir() else { return }
+    let config = (FileManager.default.contents(atPath: cfg + "/config.json").flatMap { try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any]
+    let named = (Paths.env["DOCKER_CONTEXT"]).flatMap { $0.isEmpty ? nil : $0 } ?? (config?["currentContext"] as? String) ?? "default"
+    if args.starts(with: ["context", "show"]) { out(named + "\n"); exit(0) }
+    guard ["ps", "info"].contains(args.first ?? "") || args.starts(with: ["compose", "ls"]) else { return }
+    if named != "default" && !FileManager.default.fileExists(atPath: contextDir(cfg, named) + "/meta.json") {
+        die("context \"\(named)\" does not exist")
+    }
+    guard named == "colima" || named.hasPrefix("colima-") else { out("fake docker: \(named) answered (not Colima)\n"); exit(0) }
+    let meta = (FileManager.default.contents(atPath: contextDir(cfg, named) + "/meta.json").flatMap { try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any]
+    let host = ((meta?["Endpoints"] as? [String: Any])?["docker"] as? [String: Any])?["Host"] as? String ?? ""
+    let path = host.hasPrefix("unix://") ? String(host.dropFirst("unix://".count)) : host
+    guard path.hasPrefix("/tmp/dk-"), unixSocketAnswers(path) else {
+        die("Cannot connect to the Docker daemon at \(host). Is the docker daemon running?")
+    }
+    out("fake docker: \(named) answered\n")
+    exit(0)
+}
+
+func unixSocketAnswers(_ path: String) -> Bool {
+    let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+    guard fd >= 0 else { return false }
+    defer { close(fd) }
+    var address = sockaddr_un()
+    address.sun_family = sa_family_t(AF_UNIX)
+    let bytes = Array(path.utf8.prefix(MemoryLayout.size(ofValue: address.sun_path) - 1))
+    withUnsafeMutableBytes(of: &address.sun_path) { raw in for (i, b) in bytes.enumerated() { raw[i] = b } }
+    let size = socklen_t(MemoryLayout<sockaddr_un>.size)
+    return withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, size) == 0 } }
 }

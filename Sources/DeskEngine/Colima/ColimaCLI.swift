@@ -86,10 +86,11 @@ public struct ColimaCLI: ColimaPort {
 
     // MARK: Control
 
-    public func start(_ name: String, progress: @escaping ProgressLine) async throws {
-        // --activate=false: starting a machine never switches the person's Docker or kube context (D-018).
-        // --save-config=false: it also must not write `autoActivate: false` into the person's colima.yaml (`--save-config` defaults to true).
-        try await control(["start", "--profile", name, "--activate=false", "--save-config=false"], verb: "start", progress: progress)
+    public func start(_ name: String, activate: Bool, progress: @escaping ProgressLine) async throws {
+        // --activate=false: starting a machine never switches the person's Docker or kube context (D-018), unless it is the machine the person
+        // chose for docker commands (T7: Colima removed its context at the stop; --activate=true makes it current again).
+        // --save-config=false: it also must not write `autoActivate` into the person's colima.yaml (`--save-config` defaults to true).
+        try await control(["start", "--profile", name, "--activate=\(activate)", "--save-config=false"], verb: "start", progress: progress)
     }
 
     /// Create, or edit: a running machine is stopped first, then started with every field as a flag.
@@ -107,10 +108,11 @@ public struct ColimaCLI: ColimaPort {
         try await control(["stop", "--profile", name] + (force ? ["--force"] : []), verb: "stop", progress: progress)
     }
 
-    public func restart(_ name: String, progress: @escaping ProgressLine) async throws {
-        // Not `colima restart`: it has no --activate flag and would switch the context (D-018). Stop, then start from the saved config.
+    public func restart(_ name: String, activate: Bool, progress: @escaping ProgressLine) async throws {
+        // Not `colima restart`: it has no --activate flag and would switch the context (D-018). Stop, then start from the saved config;
+        // the chosen machine activates (T7).
         try await control(["stop", "--profile", name], verb: "restart", progress: progress)
-        try await control(["start", "--profile", name, "--activate=false", "--save-config=false"], verb: "restart", progress: progress)
+        try await control(["start", "--profile", name, "--activate=\(activate)", "--save-config=false"], verb: "restart", progress: progress)
     }
 
     public func delete(_ name: String, withData: Bool, progress: @escaping ProgressLine) async throws {

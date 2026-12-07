@@ -360,7 +360,7 @@ struct MachinePicker: View {
 /// The shell's sentences that other surfaces share (synthesis §5).
 public enum ShellWords {
     /// Each Colima machine is its own Docker engine (Docker Desktop and OrbStack have one).
-    public static let ownThings = "Each machine has its own containers, images, volumes and networks. Docker Desktop and OrbStack have one set for everything."
+    public static let ownThings = "Each machine has its own containers, images, volumes and networks."
 }
 
 /// The open picker: every machine with its state dot and state word, then Manage Machines; or what to do when there is none.
@@ -546,7 +546,35 @@ struct DockerTargetLine: View {
     @Environment(\.isStaticRender) private var isStatic
 
     var body: some View {
-        if store.pickerTargetDiffers, let target = store.dockerTarget, let picked = store.currentMachine?.name {
+        if let waiting = store.dockerWaitingFor, waiting == store.currentMachine?.name {
+            // T7: the chosen machine is stopped; its context is kept, so docker commands wait for it (never another app).
+            let chip = Button { store.send(.dockerChipTapped) } label: {
+                HStack(spacing: CastleSpace.xs) {
+                    Circle().fill(p.orange).frame(width: 6, height: 6).accessibilityHidden(true)
+                    Text(">_").font(.system(size: CastleScale.caption, weight: .semibold, design: .monospaced)).fixedSize()
+                    Text(Self.waitingWord).font(.castle(.caption, .medium)).lineLimit(1).truncationMode(.tail)
+                }
+                .foregroundStyle(p.text2)
+                .padding(.horizontal, CastleSpace.s - 2)
+                .frame(minHeight: 18)
+                .background(Capsule().fill(p.fill))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(-1)
+            .help(DockerTarget.waitingSentence(machine: waiting))
+            .accessibilityLabel(DockerTarget.waitingSentence(machine: waiting))
+            .accessibilityHint("Shows how to start \(waiting).")
+            .accessibilityIdentifier("shell-docker-waiting")
+            if isStatic {
+                chip
+            } else {
+                chip.popover(isPresented: $store.dockerPopoverPresented.sending(\.dockerPopoverPresentationChanged), arrowEdge: .bottom) {
+                    PaletteRoot { DockerTargetPopover(store: store) }
+                }
+            }
+        } else if store.pickerTargetDiffers, let target = store.dockerTarget, let picked = store.currentMachine?.name {
             let chip = Button { store.send(.dockerChipTapped) } label: {
                 HStack(spacing: CastleSpace.xs) {
                     Circle().fill(p.orange).frame(width: 6, height: 6).accessibilityHidden(true)
@@ -563,8 +591,8 @@ struct DockerTargetLine: View {
             .buttonStyle(.plain)
             .fixedSize(horizontal: false, vertical: true)
             .layoutPriority(-1)
-            .help("docker commands in Terminal go to \(target.words), not \(picked).")
-            .accessibilityLabel("docker uses \(target.words)")
+            .help(target.isColima ? "docker commands in Terminal go to \(target.words), not \(picked)." : "docker commands in Terminal don't use Colima.")
+            .accessibilityLabel(target.isColima ? "docker uses \(target.words)" : "docker commands don't use Colima")
             .accessibilityHint("Shows where docker commands go and how to use \(picked) for them.")
             .accessibilityIdentifier("shell-docker-differs")
             if isStatic {
@@ -593,9 +621,10 @@ struct DockerTargetLine: View {
     /// The same-state chip's accessibility label: "docker commands use default" (EV3-04).
     static func sameLabel(_ words: String) -> String { "docker commands use \(words)" }
 
-    static func short(_ words: String) -> String {
-        words == DockerTargetWords.words(context: "default") ? "other app" : words.replacingOccurrences(of: " (not Colima)", with: "")
-    }
+    static func short(_ words: String) -> String { words }
+
+    /// The chip's word while docker commands wait for the stopped chosen machine (T7).
+    static let waitingWord = "waiting"
 }
 
 /// Where docker commands go, readable by id (spec shell-S41: `shell-machine-picker-docker`, value "default"): a 1 pt element in the page
@@ -619,7 +648,16 @@ struct DockerTargetPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: CastleSpace.m) {
-            if let target = store.dockerTarget, let picked = store.currentMachine?.name {
+            if let waiting = store.dockerWaitingFor {
+                // T7: "default is stopped. docker commands wait for it." [Start default] (no Use offer: it would fail on a stopped machine).
+                Text(DockerTarget.waitingSentence(machine: waiting))
+                    .font(.castle(.body)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("shell-docker-sentence")
+                Button("Start \(waiting)") { store.send(.startDockerMachineTapped) }
+                    .buttonStyle(.castle(.primary, size: .small))
+                    .help("Start \(waiting); docker commands in Terminal go to it again.")
+                    .accessibilityIdentifier("shell-docker-start")
+            } else if let target = store.dockerTarget, let picked = store.currentMachine?.name {
                 Text(Self.sentence(target: target, picked: picked))
                     .font(.castle(.body)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("shell-docker-sentence")
@@ -638,8 +676,8 @@ struct DockerTargetPopover: View {
 
     /// "docker commands in Terminal use Docker Desktop, not default. This page shows default's containers."
     static func sentence(target: DockerTarget, picked: String) -> String {
-        let place = target.isColima ? "the machine \(target.words)" : target.words
-        return "docker commands in Terminal use \(place), not \(picked). This page shows what runs on \(picked)."
+        guard target.isColima else { return "docker commands in Terminal don't use Colima. This page shows what runs on \(picked)." }
+        return "docker commands in Terminal use the machine \(target.words), not \(picked). This page shows what runs on \(picked)."
     }
 }
 
@@ -652,7 +690,7 @@ private struct OtherDockerRow: View {
     var body: some View {
         HStack(spacing: CastleSpace.s) {
             DockerTag()
-            Text(words.contains("not Colima") ? words.prefix(1).uppercased() + words.dropFirst() : "\(words) (not Colima)")
+            Text("Not Colima")
                 .font(.castle(.body)).foregroundStyle(p.text).lineLimit(1).truncationMode(.tail).layoutPriority(1)
             Spacer(minLength: CastleSpace.s)
             if let picked = store.currentMachine?.name, store.pickedCanServeDocker {

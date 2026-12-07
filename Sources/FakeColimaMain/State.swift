@@ -385,11 +385,19 @@ func writeContext(_ profile: String, activate: Bool) {
     }
 }
 
-/// The context's folder goes; `currentContext` in config.json is left as it is, also when it names this context (real Colima on stop and delete:
-/// the person's Docker then points at a context that no longer exists until they switch; phase M4r).
+/// The context's folder goes, and `currentContext` when it named this context (docker's `context rm --force`).
 func removeContext(_ profile: String) {
     guard let cfg = dockerConfigDir() else { return }
     try? FileManager.default.removeItem(atPath: contextDir(cfg, contextName(profile)))
+    // Colima 0.10.3 runs `docker context rm --force <name>`: removing the current context makes docker forget it (currentContext goes,
+    // docker uses `default`, /var/run/docker.sock: the owner's report, T7).
+    let path = cfg + "/config.json"
+    guard var obj = (FileManager.default.contents(atPath: path).flatMap { try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any],
+          obj["currentContext"] as? String == contextName(profile) else { return }
+    obj.removeValue(forKey: "currentContext")
+    if let d = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) {
+        FileManager.default.createFile(atPath: path, contents: d)
+    }
 }
 
 // MARK: kubeconfig (private KUBECONFIG only)

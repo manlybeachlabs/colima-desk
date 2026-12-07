@@ -31,7 +31,7 @@ import Testing
 
     @Test func CASE_COLIMA_03_notInstalled() async throws {
         let cli = ColimaCLI.scripted(ColimaScriptedRunner { _ in nil }, installed: false)
-        for call in [{ _ = try await cli.list() }, { _ = try await cli.version() }, { try await cli.start("x") { _ in } }] as [@Sendable () async throws -> Void] {
+        for call in [{ _ = try await cli.list() }, { _ = try await cli.version() }, { try await cli.start("x", activate: false) { _ in } }] as [@Sendable () async throws -> Void] {
             await #expect(throws: DeskError.colimaNotInstalled) { try await call() }
         }
     }
@@ -89,7 +89,7 @@ import Testing
     @Test func CASE_COLIMA_08_startProgress() async throws {
         let runner = ColimaScriptedRunner { _ in (0, "", colimaGolden("start.stderr")) }
         let lines = Lines()
-        try await ColimaCLI.scripted(runner).start("work") { lines.add($0) }
+        try await ColimaCLI.scripted(runner).start("work", activate: false) { lines.add($0) }
         // --save-config=false: a start from Desk never writes `autoActivate: false` into the person's colima.yaml (m3-rev-1-02).
         #expect(runner.recorded == [["start", "--profile", "work", "--activate=false", "--save-config=false"]])
         // Colima's lines as printed: the queue reads the step from `context=` (ux-r1-create-03).
@@ -270,7 +270,7 @@ import Testing
 
     @Test func CASE_COLIMA_10_restart() async throws {
         let runner = ColimaScriptedRunner { _ in nil }
-        try await ColimaCLI.scripted(runner).restart("default") { _ in }
+        try await ColimaCLI.scripted(runner).restart("default", activate: false) { _ in }
         // Never `colima restart` (it would switch the context, D-018): stop, then start without activating.
         #expect(runner.recorded == [["stop", "--profile", "default"], ["start", "--profile", "default", "--activate=false", "--save-config=false"]])
     }
@@ -292,15 +292,15 @@ import Testing
         do { try await cli.stop("slow1", force: false) { _ in }; Issue.record("no error") } catch let e as DeskError {
             #expect(e.recovery == "Run colima stop --profile slow1 in a terminal for the full output")
         }
-        do { try await cli.restart("work") { _ in }; Issue.record("no error") } catch let e as DeskError {
+        do { try await cli.restart("work", activate: false) { _ in }; Issue.record("no error") } catch let e as DeskError {
             #expect(e.recovery == "Run colima stop --profile work in a terminal for the full output")
         }
-        do { try await cli.start("work") { _ in }; Issue.record("no error") } catch let e as DeskError {
+        do { try await cli.start("work", activate: false) { _ in }; Issue.record("no error") } catch let e as DeskError {
             #expect(e.recovery == "Run colima start --profile work --activate=false in a terminal for the full output")
         }
         // the start step of a restart: stop works, start fails
         let startFails = ColimaScriptedRunner { args in args.first == "start" ? (1, "", "level=fatal msg=\"boom\"") : (0, "", "") }
-        do { try await ColimaCLI.scripted(startFails).restart("work") { _ in }; Issue.record("no error") } catch let e as DeskError {
+        do { try await ColimaCLI.scripted(startFails).restart("work", activate: false) { _ in }; Issue.record("no error") } catch let e as DeskError {
             #expect(e.recovery == "Run colima start --profile work --activate=false in a terminal for the full output")
         }
     }
@@ -389,14 +389,14 @@ import Testing
     @Test func CASE_COLIMA_14_failureMessage() async throws {
         let runner = ColimaScriptedRunner { _ in (1, "", colimaGolden("start-fail.stderr")) }
         do {
-            try await ColimaCLI.scripted(runner).start("work") { _ in }
+            try await ColimaCLI.scripted(runner).start("work", activate: false) { _ in }
             Issue.record("expected a failure")
         } catch let error as DeskError {
             #expect(error.code == .commandFailed)
             #expect(error.message == "error starting vm: exit status 1")
         }
         let silent = ColimaScriptedRunner { _ in (3, "", "") }
-        await #expect(throws: DeskError.self) { try await ColimaCLI.scripted(silent).restart("x") { _ in } }
+        await #expect(throws: DeskError.self) { try await ColimaCLI.scripted(silent).restart("x", activate: false) { _ in } }
     }
 
     @Test func CASE_COLIMA_15_timeout() async throws {

@@ -30,6 +30,21 @@ struct MachineDetailView: View {
                         StatusView(facts.shape, word: facts.word, size: .row).accessibilityIdentifier("machines-detail-state")
                     }
                     actions(machine: machine, running: running, busy: busy)
+                    if let line = page.state.dockerWaitingLine(machine) {
+                        // T7: the chosen machine is stopped; its context is kept, docker commands wait for it. Start, never "Use".
+                        HStack(spacing: CastleSpace.s) {
+                            Image(systemName: "apple.terminal").foregroundStyle(p.orangeInk).accessibilityHidden(true)
+                            Text(line).font(.castle(.body)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("machines-detail-docker-waiting")
+                            Spacer(minLength: CastleSpace.s)
+                            Button("Start \(machine.name)") { page.send(.lifecycle(.start, machine.name)) }
+                                .buttonStyle(.castle(.primary, size: .small)).fixedSize()
+                                .accessibilityIdentifier("machines-detail-docker-start")
+                        }
+                        .padding(.horizontal, CastleSpace.m).padding(.vertical, CastleSpace.s)
+                        .background(p.fill, in: RoundedRectangle(cornerRadius: 8))
+                        .accessibilityElement(children: .contain).accessibilityIdentifier("machines-detail-docker")
+                    }
                     MachineInfoView(state: store.state, onKubernetes: { page.send(.kubernetesSwitchTapped(machine.name, on: $0)) }, kubernetesBusy: busy)
                 case .terminal: MachineTerminalView(store: store, page: page)
                 case .stats: MachineStatsView(store: store, page: page)
