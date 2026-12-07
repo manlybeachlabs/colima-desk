@@ -14,7 +14,8 @@ public enum KubernetesSurfaces {
     }
 
     static func service(_ ns: String, _ name: String, type: String = "ClusterIP", ip: String? = "10.43.12.7", ports: [KubeServicePort] = [KubeServicePort(port: 80, targetPort: "8080")]) -> KubeService {
-        KubeService(namespace: ns, name: name, type: type, clusterIP: ip, ports: ports, created: now.addingTimeInterval(-86_400), selector: ["app": name])
+        // `kubernetes` has no selector, as in a real cluster (its Open is dimmed, T5).
+        KubeService(namespace: ns, name: name, type: type, clusterIP: ip, ports: ports, created: now.addingTimeInterval(-86_400), selector: name == "kubernetes" ? [:] : ["app": name])
     }
 
     static let pods: [Pod] = [
@@ -79,6 +80,20 @@ public enum KubernetesSurfaces {
         return OperationProgress(op, now: now + 41)
     }()
 
+    /// Turning Kubernetes on, the first time: Docker up, Colima downloading k3s (42 of about 240 MB) (T3).
+    static let turnOnDownloading: OperationProgress = {
+        var op = DeskOperation(kind: .edit, machine: "default", state: .running, started: now)
+        op.steps = .plan(.edit, kubernetes: true, turningKubernetesOn: true)
+        op.steps.begin(.docker, at: now + 9)
+        op.steps.begin(.kubernetesDownload, at: now + 14)
+        op.steps[0].started = now
+        op.progress = ["Provisioning Kubernetes…", "Downloading and installing Kubernetes…"]
+        op.purpose = .kubernetesOn
+        op.downloadedBytes = 42_000_000
+        op.fraction = KubernetesDownload.fraction(42_000_000)
+        return OperationProgress(op, now: now + 35)
+    }()
+
     public static let surfaces: [SnapshotSurface] = [
         SnapshotSurface(id: "kubernetes.pods", scenario: .k8sOn) { page() },
         SnapshotSurface(id: "kubernetes.pod-selected", scenario: .k8sOn) { page { $0.selectedPod = "default/api-5c7b8d6f9-m4t2q" } },
@@ -125,6 +140,20 @@ public enum KubernetesSurfaces {
         SnapshotSurface(id: "kubernetes.turn-on-failed", scenario: .busy20) {
             page(pods: [], services: [], load: .off) { $0.namespaces = []; $0.turnOn = .failed(machine: "default", message: "error starting vm: exit status 1") }
         },
+        // Owner review: the first Turn On downloads k3s (T3), Turn Off asks the same notice (T4), Services that cannot be opened (T5).
+        SnapshotSurface(id: "kubernetes.turn-on-downloading", scenario: .busy20) {
+            page(pods: [], services: [], load: .off, engine: .starting(machine: "default", progress: turnOnDownloading)) { $0.namespaces = []; $0.turnOn = .running(machine: "default") }
+        },
+        SnapshotSurface(id: "kubernetes.turn-off-confirm", scenario: .k8sOn) { page { $0.turningOff = true; $0.turnOn = .asking(machine: "default") } },
+        SnapshotSurface(id: "kubernetes.service-no-selector", scenario: .k8sOn) { page(.services) { $0.selectedService = "default/kubernetes" } },
+        SnapshotSurface(id: "kubernetes.service-open-failed", scenario: .k8sOn) {
+            page(.services) {
+                $0.selectedService = "default/web"
+                $0.openFailure = .init(serviceID: "default/web", words: "Couldn't open web: none of its pods is running yet. Try again when one is.",
+                                       details: "error: unable to forward port because pod is not running. Current status=Pending")
+            }
+        },
+        SnapshotSurface(id: "pods.engine-off.restarting-kubernetes", scenario: .busy20) { page(engine: .starting(machine: "default", progress: turnOnDownloading)) },
         SnapshotSurface(id: "kubernetes.long-names", scenario: .k8sOn) { page(pods: longPods) { $0.selectedPod = longPods.last?.id } },
         SnapshotSurface(id: "kubernetes.many-rows", scenario: .k8sOn) { page(pods: manyPods) },
     ] + EngineOffSamples.states.flatMap { item in

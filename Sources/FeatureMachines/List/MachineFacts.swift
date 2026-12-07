@@ -35,7 +35,10 @@ public struct MachineRowFacts: Equatable, Sendable {
         case .error: (word, shape) = ("Error", .triangle)
         }
         // The busy word names what runs (never a bare "Working…", T4).
-        if working, let operation, !operation.state.isFinished { (word, shape) = (Self.busyWord(operation.kind), .arc) }
+        if working, let operation, !operation.state.isFinished {
+            // A restart to turn Kubernetes on or off reads as the restart it is (T3).
+            (word, shape) = (operation.kind == .edit && operation.purpose != nil ? "Restarting…" : Self.busyWord(operation.kind), .arc)
+        }
         else if working, !machine.status.isBusy { (word, shape) = ("Starting…", .arc) }
         fraction = working ? operation?.fraction : nil
         let facts = Self.facts(machine)

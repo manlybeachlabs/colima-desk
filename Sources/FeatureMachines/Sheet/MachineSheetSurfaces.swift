@@ -90,6 +90,15 @@ public enum MachineSheetSurfaces {
             sheet("edit-engine") { var c = edited; c.vmType = .krunkit; return ready(.edit("default"), c, original: c) },
             sheet("edit-unchanged") { ready(.edit("default"), edited, original: edited) },
             sheet("edit-changed") { ready(.edit("default"), changed, original: edited) },
+            // The one Kubernetes notice over the Edit sheet of a running machine (T2, T4).
+            sheet("edit-kubernetes-notice") {
+                var on = edited
+                on.kubernetes = true
+                var s = ready(.edit("default"), on, original: edited)
+                s.machineRunning = true
+                s.confirm = .kubernetes(KubernetesNotice(machine: "default", turningOn: true))
+                return s
+            },
         ] }
     }()
 }

@@ -77,6 +77,26 @@ public enum MachinesSamples {
         return Store(initialState: state) { MachinesFeature() }
     }
 
+    /// The page while default restarts to turn Kubernetes on (T3): Docker up, Kubernetes downloading (42 MB measured), 0:35 in.
+    @MainActor
+    public static func restartingStore() -> StoreOf<MachinesFeature> {
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        var steps: [OperationStep] = .plan(.edit, kubernetes: true, turningKubernetesOn: true)
+        steps.begin(.docker, at: t0.addingTimeInterval(12))
+        steps.begin(.kubernetesDownload, at: t0.addingTimeInterval(20))
+        steps[0].started = t0
+        var op = DeskOperation(kind: .edit, machine: "default", progress: ["Starting the machine…", "Provisioning docker…", "Provisioning Kubernetes…",
+                                                                          "Downloading and installing Kubernetes…"], state: .running, started: t0, steps: steps)
+        op.purpose = .kubernetesOn
+        op.downloadedBytes = 42_000_000
+        op.fraction = KubernetesDownload.fraction(42_000_000)
+        var state = MachinesFeature.State(load: .loaded, machines: mixed, operations: ["default": op], dockerContextMachine: "default", selected: "default",
+                                          detail: detail(defaultMachine))
+        state.busy = ["default"]
+        state.now = t0.addingTimeInterval(35)
+        return Store(initialState: state) { MachinesFeature() }
+    }
+
     /// The empty page with the engine read (D-039).
     @MainActor
     public static func emptyStore(_ capability: EngineCapability, chosen: VMType? = nil, install: DefaultEngineFeature.Install? = nil) -> StoreOf<MachinesFeature> {
@@ -196,6 +216,21 @@ public enum MachinesSurfaces {
                 state.useForDocker = "work"
                 return Store(initialState: state) { MachinesFeature() }
             },
+            // One machine, docker commands going to OrbStack: the banner names it, Not now and Use default (T9).
+            surface("use-for-docker-orbstack") {
+                var state = MachinesFeature.State(load: .loaded, machines: [d], dockerContextMachine: nil, selected: "default", detail: MachinesSamples.detail(d))
+                state.useForDocker = "default"
+                @Shared(.dockerTarget) var target: DockerTarget?
+                $target.withLock { $0 = DockerTarget(contextName: "orbstack") }
+                return Store(initialState: state) { MachinesFeature() }
+            },
+            // The Info row's Turn On… asks the one notice (T2).
+            surface("kubernetes-notice") {
+                var state = MachinesFeature.State(load: .loaded, machines: MachinesSamples.mixed, dockerContextMachine: "default", selected: "default", detail: MachinesSamples.detail(d))
+                state.kubernetesNotice = KubernetesNotice(machine: "default", turningOn: true)
+                return Store(initialState: state) { MachinesFeature() }
+            },
+            surface("restarting-kubernetes") { MachinesSamples.restartingStore() },
             surface("not-installed", scenario: .noColima) { MachinesSamples.store(load: .notInstalled, machines: [], selected: nil) },
             surface("error", scenario: .error) { MachinesSamples.store(load: .failed(DeskError(.commandFailed, "Colima did not answer", recovery: "Try again in a moment")), machines: [], selected: nil) },
             surface("delete-dialog") { MachinesSamples.store(selected: "work", detail: MachinesSamples.detail(MachinesSamples.work), deleting: .init(name: "work", withData: true)) },
