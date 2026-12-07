@@ -1,3 +1,5 @@
+import AppKit
+import CastleDesign
 import ComposableArchitecture
 import DeskFakes
 import DeskKit
@@ -63,6 +65,32 @@ private func fakeMachines(_ initial: [Machine], failStart: Bool = false) -> Mach
         #expect(MenuBarFeature.State(phase: .loaded, machines: two, problems: ["work": "no"]).iconState == .error)
         // every state draws an image
         for state in IconState.allCases { #expect(StatusIcon.image(for: state, frame: 2).isTemplate) }
+    }
+
+    /// Owner review 6 (T8): the status item draws the brand kit's llama (MenuBarTemplate.png, a template image), not the old container.
+    @Test func CASE_MBR_29_iconIsTheBrandLlama() throws {
+        let llama = try #require(BrandArt.menuBarTemplate, "the brand art bundle is missing")
+        #expect(llama.isTemplate)
+        #expect(llama.size == NSSize(width: 18, height: 18))
+        #expect(llama.representations.contains { $0.pixelsWide == 36 })   // the @2x file is there
+        #expect(StatusIcon.size == llama.size)
+        // The running icon is the llama: its drawn pixels are the template's (same ink), the stopped one is fainter.
+        func ink(_ image: NSImage) -> Double {
+            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 36, pixelsHigh: 36, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                       isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            image.draw(in: NSRect(x: 0, y: 0, width: 36, height: 36))
+            NSGraphicsContext.restoreGraphicsState()
+            var sum = 0.0
+            for x in 0..<36 { for y in 0..<36 { sum += Double(rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) } }
+            return sum
+        }
+        let template = ink(llama), running = ink(StatusIcon.image(for: .running)), stopped = ink(StatusIcon.image(for: .stopped))
+        #expect(template > 50)
+        #expect(abs(running - template) < template * 0.02)
+        #expect(stopped < running * 0.6)
+        #expect(StatusIcon.strength(.changing, frame: StatusIcon.firstFrame(for: .changing)) > StatusIcon.faint)
     }
 
     // MARK: rows

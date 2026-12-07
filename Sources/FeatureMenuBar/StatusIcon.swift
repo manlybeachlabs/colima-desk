@@ -1,21 +1,25 @@
 import AppKit
+import CastleDesign
 
-/// Draws the status icon: a container with ribs, four states. Adapted from colima-desktop's `StatusIconRenderer` (MIT, Miro Hudak), container style only.
-/// A template image, so the system tints it for the menu bar.
+/// Draws the status icon: the brand kit's llama (`MenuBarTemplate.png`, owner review 6), four states. A template image, so the system
+/// tints it for a light or dark menu bar. (Before: a container with ribs adapted from colima-desktop's `StatusIconRenderer`; its badge stays.)
 ///
 /// | State | Look |
 /// |---|---|
-/// | running | filled, ribs cut out |
-/// | changing | outline, ribs fill up one by one (`frame`) |
-/// | stopped | outline |
-/// | error | outline with a badge |
+/// | running | the llama, whole |
+/// | changing | the llama fading in, step by step (`frame`) |
+/// | stopped | the llama, faint |
+/// | error | the llama with a badge |
 public enum StatusIcon {
-    public static let ribCount = 4
-    public static let frameCount = ribCount + 1
+    public static let frameCount = 5
+    /// The kit's template is 18 x 18 pt.
+    public static let size = NSSize(width: 18, height: 18)
+    /// How strong the llama is drawn when no machine runs (and the faintest frame of a change).
+    public static let faint: CGFloat = 0.4
 
     public static func image(for state: IconState, frame: Int = 0) -> NSImage {
-        let image = NSImage(size: NSSize(width: 20, height: 16), flipped: false) { _ in
-            draw(state, frame: frame)
+        let image = NSImage(size: size, flipped: false) { rect in
+            draw(state, frame: frame, in: rect)
             return true
         }
         image.isTemplate = true
@@ -23,42 +27,27 @@ public enum StatusIcon {
         return image
     }
 
-    /// A transition never starts on an empty box, so it never looks like "stopped".
+    /// A transition never starts on the faint llama, so it never looks like "stopped".
     public static func firstFrame(for state: IconState) -> Int { state == .changing ? 1 : 0 }
 
-    private static func draw(_ state: IconState, frame: Int) {
-        let color = NSColor.black
-        let body = NSRect(x: 1.5, y: 2.5, width: 17, height: 11)
-        let outline = NSBezierPath(roundedRect: body, xRadius: 2, yRadius: 2)
-        outline.lineWidth = 1.5
-        color.set()
+    /// How strong the llama is drawn in a state (a change steps from faint to whole over its frames).
+    public static func strength(_ state: IconState, frame: Int = 0) -> CGFloat {
         switch state {
-        case .running:
-            outline.fill()
-            NSGraphicsContext.current?.compositingOperation = .clear
-            ribs(in: body, width: 1.2).forEach { $0.fill() }
-            NSGraphicsContext.current?.compositingOperation = .sourceOver
-        case .stopped:
-            outline.stroke()
-            ribs(in: body, width: 1).forEach { $0.fill() }
-        case .changing:
-            outline.stroke()
-            let filled = frame % frameCount
-            for (index, rib) in ribs(in: body, width: 1).enumerated() where index >= filled { rib.fill() }
-            for rib in ribs(in: body, width: 2).prefix(filled) { rib.fill() }
-        case .error:
-            outline.stroke()
-            ribs(in: body, width: 1).forEach { $0.fill() }
-            drawBadge(center: NSPoint(x: 15.5, y: 4.5), radius: 4.5, color: color)
+        case .running, .error: 1
+        case .stopped: faint
+        case .changing: faint + (1 - faint) * CGFloat(frame % frameCount) / CGFloat(frameCount - 1)
         }
     }
 
-    private static func ribs(in body: NSRect, width: CGFloat) -> [NSBezierPath] {
-        let spacing = body.width / CGFloat(ribCount + 1)
-        return (1...ribCount).map { index in
-            let x = body.minX + spacing * CGFloat(index) - width / 2
-            return NSBezierPath(rect: NSRect(x: x, y: body.minY + 2.5, width: width, height: body.height - 5))
+    private static func draw(_ state: IconState, frame: Int, in rect: NSRect) {
+        let color = NSColor.black
+        if let llama = BrandArt.menuBarTemplate {
+            llama.draw(in: rect, from: .zero, operation: .sourceOver, fraction: strength(state, frame: frame))
+        } else {
+            color.withAlphaComponent(strength(state, frame: frame)).setFill()
+            NSBezierPath(roundedRect: rect.insetBy(dx: 2, dy: 3), xRadius: 2, yRadius: 2).fill()
         }
+        if state == .error { drawBadge(center: NSPoint(x: 14, y: 4.5), radius: 4, color: color) }
     }
 
     private static func circle(center: NSPoint, radius: CGFloat) -> NSBezierPath {

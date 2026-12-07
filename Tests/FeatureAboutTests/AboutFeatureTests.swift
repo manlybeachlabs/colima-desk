@@ -1,3 +1,4 @@
+import enum CastleDesign.BrandArt
 import ComposableArchitecture
 import ConcurrencyExtras
 import DeskKit
@@ -87,14 +88,19 @@ struct AboutFeatureTests {
         for link in AboutFeature.Link.allCases { await store.send(.linkTapped(link)) }
         #expect(opened.value.map(\.absoluteString) == [
             "https://github.com/manlybeachlabs/colima-desk/releases?utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content=whats_new",
+            "https://colima-desk.github.io/?utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content=website",
+            "https://github.com/manlybeachlabs/colima-desk?utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content=github",
+            "https://github.com/manlybeachlabs/colima-desk/blob/main/LICENSE?utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content=github",
+            "https://github.com/manlybeachlabs/colima-desk/issues/new?labels=bug&utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content=github",
             "https://github.com/abiosoft/colima",
             "https://colima.run/docs/",
             "https://lima-vm.io",
             "https://manlybeachlabs.com/?utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content=website",
             "https://x.com/manlybeachlabs?utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content=x",
-            "https://github.com/manlybeachlabs/colima-desk?utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content=github",
+            "https://github.com/manlybeachlabs?utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content=github",
         ])
-        #expect(AboutFeature.Link.allCases.map(\.title) == ["What's new", "Colima on GitHub", "Colima documentation", "Lima", "Website", "Follow on X", "GitHub"])
+        #expect(AboutFeature.Link.allCases.map(\.title) == ["What's new", "Website", "Source on GitHub", "MIT Licence", "Report a Problem…",
+                                                            "Colima on GitHub", "Colima documentation", "Lima", "Website", "Follow on X", "GitHub"])
         #expect(Set(AboutFeature.Link.allCases.map(\.accessibilityID)).count == AboutFeature.Link.allCases.count)
     }
 
@@ -107,6 +113,10 @@ struct AboutFeatureTests {
         about.x https://x.com/manlybeachlabs?utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content=x
         about.github https://github.com/manlybeachlabs/colima-desk?utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content=github
         about.whats-new https://github.com/manlybeachlabs/colima-desk/releases?utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content=whats_new
+        about.app-website https://colima-desk.github.io/?utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content=website
+        about.licence https://github.com/manlybeachlabs/colima-desk/blob/main/LICENSE?utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content=github
+        about.report-problem https://github.com/manlybeachlabs/colima-desk/issues/new?labels=bug&utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content=github
+        about.maker-github https://github.com/manlybeachlabs?utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content=github
         help.help https://github.com/manlybeachlabs/colima-desk?utm_source=colima-desk&utm_medium=app&utm_campaign=help&utm_content=github
         help.report-bug https://github.com/manlybeachlabs/colima-desk/issues/new?labels=bug&utm_source=colima-desk&utm_medium=app&utm_campaign=help&utm_content=github
         help.request-feature https://github.com/manlybeachlabs/colima-desk/issues/new?labels=enhancement&utm_source=colima-desk&utm_medium=app&utm_campaign=help&utm_content=github
@@ -129,7 +139,10 @@ struct AboutFeatureTests {
         #expect(AboutWords.colimaHeading == "About Colima")
         #expect(AboutWords.brandHeading == "Made by Manly Beach Labs")
         #expect(AboutWords.brandLine == "More free apps for your Mac.")
-        #expect(AboutWords.independent == "Colima Desk is an independent app, not made by the Colima project.")
+        // Owner review 3 (T6): Colima Desk itself first, in the landing site's words.
+        #expect(AboutWords.appLead == "A native Mac app for Colima: your machines, containers, images and Kubernetes in one window, one click away.")
+        #expect(AboutWords.appIndependent == "Colima Desk is an independent project and is not affiliated with the Colima project, Docker or OrbStack.")
+        #expect(AboutWords.appMaker == "Made by Manly Beach Labs.")
         #expect(AboutWords.colimaLead.contains("colima list"))
         #expect(AboutWords.colimaPoints.count == 3)
         #expect(([AboutWords.colimaLead] + AboutWords.colimaPoints).allSatisfy { $0.hasSuffix(".") })
@@ -149,6 +162,17 @@ struct AboutFeatureTests {
         await store.send(.toggleLicence("Lima")) { $0.licences.expanded = [] }
         await store.send(.showLicences(false)) { $0.showsLicences = false }
         #expect(AboutWords.licences == "Licences…")
+    }
+
+    /// Owner review 3 and 6 (T6, T8): About shows the brand kit's app icon (not an SF Symbol) and the app's build number after its version.
+    @Test func CASE_ABOUT_10_appFirstWithTheBrandIcon() async {
+        let icon = BrandArt.appIcon
+        #expect(icon != nil)
+        #expect(icon?.representations.map(\.pixelsWide).sorted() == [256, 512])
+        var state = AboutFeature.State()
+        state.appVersion = "0.2.1 (642)"
+        #expect(state.versionLine == "Version 0.2.1 (642) · Free and open source (MIT)")
+        #expect(Array(AboutFeature.Link.allCases.prefix(5)) == [.whatsNew, .appWebsite, .source, .licence, .reportProblem])
     }
 
     /// Every SwiftPM package the app is built with has its row in About > Licences.

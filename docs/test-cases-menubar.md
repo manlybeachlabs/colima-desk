@@ -34,3 +34,4 @@ Test names start with the case id (`CASE_MBR_<nn>_`, the lint's form of `menubar
 | CASE-MBR-26 (menubar-S20) | A create shows "work · Creating… 1:12" and the changing icon (M20) | P0 | `CASE_MBR_26_createShows` |
 | CASE-MBR-27 (menubar-S21) | Context ▸ lists the running machines, docker's checked, "Another Docker app" when not Colima; picking one switches (M27) | P0 | `CASE_MBR_27_contextSubmenu` |
 | CASE-MBR-28 (menubar-S22) | No machine: Create Default Machine… makes the recommended machine, activated, and opens the window (M03) | P1 | `CASE_MBR_28_createDefaultMachine` |
+| CASE-MBR-29 (menubar-S01) | The status icon is the brand kit's llama template (18 x 18, template), not the old container; stopped draws it faint (owner review 6, T8) | P1 | `CASE_MBR_29_iconIsTheBrandLlama` |

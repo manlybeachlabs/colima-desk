@@ -16,3 +16,4 @@ tests use `TestStore`; the look is covered by the `about.*` snapshot surfaces (l
 | CASE-ABOUT-07 | about-S07 | The words | P2 | `CASE_ABOUT_07_words` |
 | CASE-ABOUT-08 | about-S08 | The surfaces, light and dark; no picker or docker chip in the toolbar | P2 | `CASE_ABOUT_08_surfaces`, flow `about` (`expect_absent: shell-machine-picker`) |
 | CASE-ABOUT-09 | about-S09 | One About: Licences under the header, every package listed (EV2-11) | P1 | `CASE_ABOUT_09_licences`, `CASE_ABOUT_09_licencesListEveryPackage`, surface `about.licences-sheet`, flow `about` |
+| CASE-ABOUT-10 | about-S10 | Colima Desk first: the brand kit's icon, version and build, what the app is, independent, made by Manly Beach Labs, Website, Source on GitHub, MIT Licence, Report a Problem… (owner review 3 and 6, T6, T8) | P1 | `CASE_ABOUT_10_appFirstWithTheBrandIcon`, `CASE_ABOUT_05_linksOpen`, `CASE_ABOUT_07_words`, surface `about.about`, flow `about` |

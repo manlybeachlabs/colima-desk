@@ -15,6 +15,11 @@ public enum AboutWords {
     /// The button under the header that opens the open source parts (moved from the Settings About tab, EV2-11: one About).
     public static let licences = "Licences…"
 
+    /// What the app is (the landing site's words, colima-desk.github.io), under the header.
+    public static let appLead = "A native Mac app for Colima: your machines, containers, images and Kubernetes in one window, one click away."
+    public static let appIndependent = "Colima Desk is an independent project and is not affiliated with the Colima project, Docker or OrbStack."
+    public static let appMaker = "Made by \(Brand.name)."
+
     public static let colimaHeading = "About Colima"
     public static let colimaLead = "Colima is a free, open-source program that runs Docker on your Mac inside small Linux machines. "
         + "Colima Desk is a window on Colima: it runs the colima command for you, so the machines you see here are the same ones "
@@ -28,7 +33,6 @@ public enum AboutWords {
     public static let installedHeading = "Installed"
     public static let notInstalled = "Not installed"
     public static let installed = "Installed"
-    public static let independent = "Colima Desk is an independent app, not made by the Colima project."
 
     public static let brandHeading = "Made by \(Brand.name)"
     public static let brandLine = "More free apps for your Mac."

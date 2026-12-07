@@ -43,6 +43,8 @@ public struct FirstRunView: View {
     private var checklist: some View {
         VStack(spacing: CastleSpace.l) {
             VStack(spacing: CastleSpace.xs) {
+                // The brand kit's app icon over the welcome (owner review 6).
+                AppIconView(size: 64).accessibilityIdentifier("first-run-app-icon").padding(.bottom, CastleSpace.xs)
                 Text("Welcome to Colima Desk").font(.castle(.largeTitle, .semibold)).foregroundStyle(p.text).accessibilityAddTraits(.isHeader)
                 // What a Colima machine is, against Docker Desktop and OrbStack (T1), and that a second machine starts empty (words).
                 Text("Colima runs Docker inside a small Linux machine on your Mac. Unlike Docker Desktop and OrbStack, you can see the machine, and docker works only while it runs. Each machine has its own containers, images, volumes and networks.")
