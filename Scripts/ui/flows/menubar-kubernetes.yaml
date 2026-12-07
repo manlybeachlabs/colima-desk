@@ -1,0 +1,10 @@
+# T9 (menubar-S31): with Kubernetes on, the real status menu says how many pods run after the containers, and the line opens Pods.
+name: menubar-kubernetes
+scenario: k8s-on
+live_scenario: k8s-on
+steps:
+  - expect: page-shell
+  - expect_status_menu: {items: [Containers, cache, dev-ubuntu, docs, "Kubernetes: 7 pods running", Machines], exact: false}
+  - status_menu: "Kubernetes: 7 pods running"
+  - expect: page-kubernetes
+  - expect: kubernetes-pods

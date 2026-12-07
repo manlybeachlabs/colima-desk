@@ -274,6 +274,24 @@ class Driver:
         finally:
             call("cancelmenu", self.pid, check=False)
 
+    def status_path(self, path):
+        """The status menu path with each glob title ("*default · Running": with or without the >_ mark) replaced by the title shown."""
+        resolved = []
+        for title in map(str, path):
+            if any(c in title for c in "*?["):
+                deadline = time.time() + self.timeout
+                while True:
+                    shown = [i["title"] for i in call("statusmenu", self.pid, "\t".join(resolved))[1]["items"]]
+                    hits = [t for t in shown if fnmatch.fnmatchcase(t, title)]
+                    if hits:
+                        title = hits[0]
+                        break
+                    if time.time() > deadline:
+                        raise StepFailure(f"status menu {resolved}: no title like {title!r} in {shown}")
+                    time.sleep(0.5)
+            resolved.append(title)
+        return resolved
+
     def context_menu(self, element_id, item):
         self.wait_for(element_id)
         shown = call("showmenu", self.pid, element_id)[1]
@@ -474,10 +492,10 @@ class Driver:
                     time.sleep(0.25)
         elif verb == "save_frame":           # {id, as: name}: remembers the frame for a later expect_frame {saved: name}
             self.frames[arg["as"]] = self.wait_for(arg["id"])
-        elif verb == "status_menu":      # an item of the status item's menu: "Settings…", "Help>About", or a list [">_ default · Running", Stop]
-            call("menu", self.pid, "\t".join(map(str, arg)) if isinstance(arg, list) else arg, "--extras")
+        elif verb == "status_menu":      # an item of the status item's menu: "Settings…", "Help>About", or a list ["*default · Running", Stop] (globs allowed)
+            call("menu", self.pid, "\t".join(self.status_path(arg)) if isinstance(arg, list) else arg, "--extras")
         elif verb == "expect_status_menu":   # {path: [shop], items: [a, b], exact: false, enabled: true}: the titles there, in order
-            path = [str(t) for t in arg.get("path", [])]
+            path = self.status_path(arg.get("path", []))
             wanted = [str(t) for t in arg["items"]]
             deadline = time.time() + self.timeout
             while True:
@@ -490,7 +508,7 @@ class Driver:
                     raise StepFailure(f"status menu {path}: {titles}, expected {wanted}")
                 time.sleep(0.5)
         elif verb == "expect_status_menu_absent":   # {path: [], items: [Context]}: none of these titles show there
-            path = [str(t) for t in arg.get("path", [])]
+            path = self.status_path(arg.get("path", []))
             titles = [i["title"] for i in call("statusmenu", self.pid, "\t".join(path))[1]["items"]]
             found = [t for t in arg["items"] if str(t) in titles]
             if found:
