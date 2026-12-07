@@ -76,7 +76,11 @@ public struct SystemAdapter: SystemPort {
         let socket = URL(filePath: ColimaConfigFile.stateFolder(environment: environment.variables)).appending(path: profile).appending(path: "docker.sock").path
         let contexts = DockerContexts(environment: environment)
         let name = DockerContextNaming.contextName(of: profile)
-        try contexts.create(name, endpoint: "unix://" + socket, description: ColimaContextWords.description(profile: profile))
+        // `docker context create <name> --description <…> --docker host=unix://<COLIMA_HOME>/<profile>/docker.sock` when missing, then
+        // `docker context use <name>` (the pilot's steps on the real Colima; Colima's next start keeps an existing context, context.go:21).
+        if try !contexts.list().contains(where: { $0.name == name }) {
+            try contexts.create(name, endpoint: "unix://" + socket, description: ColimaContextWords.description(profile: profile))
+        }
         try contexts.use(name)
     }
 
