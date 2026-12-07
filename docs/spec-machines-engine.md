@@ -156,6 +156,17 @@ Feature: Machines
     And no pid file says "The machine's process was not found"
     And fake-colima writes ha.pid in its private Lima home with the pid of the running fake machine's fake-dockerd, and removes it at stop
 
+  Scenario: S31 Kubernetes turning on (Colima 0.10, environment/container/kubernetes)
+    Given an edit that turns Kubernetes on for a machine (`colima start --kubernetes=true` after a stop)
+    Then Colima provisions Docker, then prints `provisioning ...`, the first time `downloading and installing ...` (it downloads the k3s
+      program, 69,009,592 bytes, and its images, 170,695,526 bytes for arm64 v1.35.0+k3s1, into `$HOME/Library/Caches/colima/caches` as
+      `<sha256 of the URL>.downloading`, renamed when done, no amount without a terminal), `loading oci images ...`, `starting ...` and
+      `updating config ...`, all with `context=kubernetes`
+    And those download lines are the "Download Kubernetes" step, never the Linux image; its amount adds up every cache file that grew since
+      the start, read only, only while that step runs
+    And turning it off (`--kubernetes=false`) starts the machine without k3s; Colima leaves kubectl's `colima` context in place
+    And fake-colima prints the same lines (FAKE_COLIMA_K3S_SECONDS, default 40 at real speed) and grows the two files in its private cache
+
   Scenario: S19 A shell in the machine
     When I open a shell
     Then I can type, resize, read the output and see the exit code when it ends

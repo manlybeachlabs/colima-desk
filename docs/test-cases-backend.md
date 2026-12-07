@@ -32,3 +32,4 @@ Folders: DeskBackendTests
 | CASE-BKD-23 | backend-S01 | `cdesk --help` lists every area, `--json` is global, tables align | P0 | `CDeskTests.CASE_BKD_23_*` |
 | CASE-BKD-24 | backend-S19 | Stats of all containers follow containers that start or stop | P1 | `LiveClientTests.CASE_BKD_24_statsAllFollowsStartAndStop` |
 | CASE-BKD-25 | backend-S10 | The create's download bytes move the download step and its bar, only while the download is the step; Colima's `done` finishes every step before the command ends | P0 | `OperationTests.CASE_BKD_25_downloadBytesAndTheDoneEdge` |
+| CASE-BKD-26 | backend-S10 | Turning Kubernetes on: the k3s lines move Download Kubernetes, the cache bytes count only while it runs, the edit carries its purpose | P0 | `OperationTests.CASE_BKD_26_kubernetesTurnOnStepsAndAmount` |

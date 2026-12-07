@@ -179,4 +179,18 @@ Feature: Machines page
     Then the Stats tab's Memory value, its chart axis, "Inside the machine" and Info's "Memory in use" say whole MB under 1 GB
       ("48 MB", "512 MB") and GB with one decimal from 1 GB ("1.5 GB"), never "0 GB"
     And the chart's "now" ends at the plot's right edge (never cut)
+
+  Scenario: machines-S34 Kubernetes on and off from Machines (owner review T2, T3, T4)
+    Given a running machine
+    When the person changes Kubernetes in the Edit sheet and saves, or presses the Info row's Turn On… / Turn Off…
+    Then the one Kubernetes notice asks first; Cancel leaves everything as it was
+    And Turn On closes the sheet and the detail shows "Restarting default to turn on Kubernetes" with the real steps, the bar while
+      Kubernetes downloads, Colima's latest line and "Colima downloads and starts Kubernetes; Colima Desk shows its progress."
+    And the row reads "Restarting machine…", "Getting Kubernetes…" or "Downloading 42 MB" with the time
+
+  Scenario: machines-S35 docker commands go to another app (owner review T9)
+    Given a machine starts or restarts while docker commands go to OrbStack, Docker Desktop or another app
+    Then the banner says "default is running. docker commands in Terminal still go to OrbStack." with Not now and Use default (never "Keep current")
+    And Not now is remembered for that machine (a restart or the next launch does not ask again; Settings and the toolbar can still switch)
+    And it never shows when the machine is already docker's target
 ```

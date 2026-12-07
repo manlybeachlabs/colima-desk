@@ -57,6 +57,44 @@ import Testing
         #expect(done.state == .running && done.stepsDone, "every step done at Colima's done, before the command ends")
     }
 
+    /// Turning Kubernetes on: Colima's k3s lines move the "Download Kubernetes" step (never the Linux image), the bytes growing in the cache
+    /// are its amount only while it runs, the edit says why it restarts (T3, owner 2, 2.1).
+    @Test
+    func CASE_BKD_26_kubernetesTurnOnStepsAndAmount() async throws {
+        let queue = DeskOperationQueue()
+        let id = UUID()
+        let seen = AsyncStream<DeskOperation>.makeStream()
+        try await queue.run(.edit, machine: "default", id: id) { report in
+            report.plan(.plan(.edit, kubernetes: true, turningKubernetesOn: true))
+            report.purpose(.kubernetesOn)
+            report.downloaded(5_000_000)   // a file growing before the step: not counted
+            report.colima(#"time="t" level=info msg="starting ..." context=vm"#)
+            report.colima(#"time="t" level=info msg="provisioning ..." context=docker"#)
+            report.colima(#"time="t" level=info msg="provisioning ..." context=kubernetes"#)
+            report.colima(#"time="t" level=info msg="downloading and installing ..." context=kubernetes"#)
+            report.downloaded(42_000_000)
+            try await Task.sleep(for: .milliseconds(50))
+            if let mid = await queue.current.first(where: { $0.id == id }) { seen.continuation.yield(mid) }
+            report.colima(#"time="t" level=info msg="starting ..." context=kubernetes"#)
+            report.downloaded(240_000_000)   // late: Kubernetes is starting
+            try await Task.sleep(for: .milliseconds(50))
+            if let late = await queue.current.first(where: { $0.id == id }) { seen.continuation.yield(late) }
+            seen.continuation.finish()
+        }
+        var snaps: [DeskOperation] = []
+        for await op in seen.stream { snaps.append(op) }
+        let mid = try #require(snaps.first)
+        #expect(mid.purpose == .kubernetesOn)
+        #expect(mid.steps.map(\.step) == [.vm, .docker, .kubernetesDownload, .kubernetes])
+        #expect(mid.steps.first { $0.status == .running }?.step == .kubernetesDownload)
+        #expect(!mid.steps.contains { $0.step == .download })
+        #expect(mid.downloadedBytes == 42_000_000)
+        #expect(OperationProgress(mid, now: mid.started).currentWords == "Downloading Kubernetes · 42 of about 240 MB")
+        let late = try #require(snaps.last)
+        #expect(late.steps.first { $0.status == .running }?.step == .kubernetes)
+        #expect(late.downloadedBytes == nil && late.fraction == nil)
+    }
+
     /// A download bar that redraws replaces its line and moves the fraction (ux-r1-create-04, -12).
     @Test
     func CASE_BKD_10_downloadBarReplacesItsLine() async throws {

@@ -219,4 +219,24 @@ Feature: Pods parity with OrbStack (K1)
     When the person opens the Stats tab
     Then CPU (percent of one CPU, with the millicores) and Memory show from metrics-server (kubectl top pod), read again every few seconds while the tab shows
     And with no metrics API one calm line says "Stats need metrics-server, which this cluster doesn't run."; a pod with no sample yet says so; any other failure says "Stats could not be read: <why>."
+
+  Scenario: kubernetes-S42 One notice before Kubernetes turns on or off (owner review T2, T4)
+    Given a running machine
+    When the person turns Kubernetes on or off (Kubernetes pages' Turn On or the toolbar's power button, the Machines Edit sheet, the Info row)
+    Then one notice, the same words everywhere, says the machine restarts, its containers stop for about a minute and come back, and the first
+      time Colima downloads Kubernetes (k3s, about 240 MB); Turn On / Turn Off and Cancel; Cancel changes nothing
+    And after Turn Off the pages say "Kubernetes is off for default" with Turn On Kubernetes
+
+  Scenario: kubernetes-S43 Real progress while Kubernetes turns on (owner review T3)
+    Given Kubernetes turning on for a machine
+    Then the steps are Restart the machine, Start Docker, Download Kubernetes ("Downloading Kubernetes · 42 of about 240 MB", measured from the
+      files growing in Colima's cache), Start Kubernetes; never a step that names the Linux image
+    And the step view says once "Colima downloads and starts Kubernetes; Colima Desk shows its progress."
+    And every Docker and Kubernetes page shows one calm line "default is restarting to turn on Kubernetes" with the step and the time
+
+  Scenario: kubernetes-S44 Services that cannot be opened (owner review T5)
+    Given a service without a selector (like kubernetes), an ExternalName service, or only UDP ports
+    Then its Open is dimmed with a help tag saying why, and the detail says it in one line
+    And a port-forward that fails shows plain words in the toast ("Couldn't open web: it has no pods behind it.") with kubectl's text under
+      Details in the service's detail, never kubectl's message alone
 ```
