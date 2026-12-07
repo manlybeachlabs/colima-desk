@@ -85,8 +85,6 @@ public struct AboutPageView: View {
                 .accessibilityIdentifier("about-app-lead")
             Text(AboutWords.appIndependent).font(.castle(.body)).foregroundStyle(p.text2).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("about-independent")
-            Text(AboutWords.appMaker).font(.castle(.body)).foregroundStyle(p.text2)
-                .accessibilityIdentifier("about-app-maker")
             HStack(spacing: CastleSpace.s) {
                 linkButton(.appWebsite)
                 linkButton(.source)

@@ -21,7 +21,8 @@ steps:
   - expect_frame: {id: about-app-icon, w: 64, h: 64}
   - expect_value: {id: about-app-lead, contains: "native Mac app for Colima"}
   - expect_value: {id: about-independent, contains: "not affiliated with the Colima project"}
-  - expect_value: {id: about-app-maker, value: "Made by Manly Beach Labs."}
+  # the maker is said once, by the Made by Manly Beach Labs block right under (no repeated line in Colima Desk's block)
+  - expect_absent: about-app-maker
   - expect: about-app-website
   - expect: about-app-source
   - expect: about-app-licence

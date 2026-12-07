@@ -142,7 +142,6 @@ struct AboutFeatureTests {
         // Owner review 3 (T6): Colima Desk itself first, in the landing site's words.
         #expect(AboutWords.appLead == "A native Mac app for Colima: your machines, containers, images and Kubernetes in one window, one click away.")
         #expect(AboutWords.appIndependent == "Colima Desk is an independent project and is not affiliated with the Colima project, Docker or OrbStack.")
-        #expect(AboutWords.appMaker == "Made by Manly Beach Labs.")
         #expect(AboutWords.colimaLead.contains("colima list"))
         #expect(AboutWords.colimaPoints.count == 3)
         #expect(([AboutWords.colimaLead] + AboutWords.colimaPoints).allSatisfy { $0.hasSuffix(".") })

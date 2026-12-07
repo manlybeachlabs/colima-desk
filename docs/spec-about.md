@@ -59,7 +59,7 @@ Feature: About
     Then under the header, before About Colima, the page says what the app is, in the landing site's words (colima-desk.github.io):
     "A native Mac app for Colima: your machines, containers, images and Kubernetes in one window, one click away."
     And "Colima Desk is an independent project and is not affiliated with the Colima project, Docker or OrbStack."
-    And "Made by Manly Beach Labs." with Website (colima-desk.github.io), Source on GitHub (the repo), MIT Licence (the repo's LICENSE)
+    And Website (colima-desk.github.io), Source on GitHub (the repo), MIT Licence (the repo's LICENSE); the maker is named once, by the "Made by Manly Beach Labs" block right under it (about-S11)
     and Report a Problem… (a new issue labelled bug), each tagged with utm campaign about
     And the build number follows the version ("Version 0.2.1 (642)": Scripts/build-app.sh sets CFBundleVersion to the commit count)
 
@@ -72,7 +72,7 @@ Feature: About
 
 `page-about` (the page root), `about-version-line`, `about-whats-new`, `about-copy-version`, `about-colima-heading`, `about-colima-lead`,
 `about-installed`, `about-tool-<colima|lima|docker|krunkit>`, `about-colima-github`, `about-colima-docs`, `about-lima`, `about-app-icon`, `about-app`, `about-app-lead`, `about-independent`,
-`about-app-maker`, `about-app-website`, `about-app-source`, `about-app-licence`, `about-app-report`,
+`about-app-website`, `about-app-source`, `about-app-licence`, `about-app-report`,
 `about-brand-heading`, `about-brand-website`, `about-brand-x`, `about-brand-github`, `about-licences` (then `licences-done`); the sidebar row `sidebar-about`.
 
 ## Not yet
