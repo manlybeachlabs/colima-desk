@@ -121,6 +121,8 @@ struct RootFeature {
         case about(AboutFeature.Action)
         /// The app menu's About Colima Desk (D-041): the main window, in front, on the About page.
         case aboutMenuTapped
+        /// The app menu's Check for Updates… (T10): Sparkle's window (the menu bar's item calls `UpdatesClient.checkForUpdates` itself).
+        case checkForUpdatesMenuTapped
         /// File > Migrate from Docker Desktop… (D-042, parity C17): the main window, in front, with the Migrate sheet.
         case migrateMenuTapped
         case migrate(PresentationAction<MigrateFeature.Action>)
@@ -132,6 +134,7 @@ struct RootFeature {
     @Dependency(\.settingsClient) var settingsClient
     @Dependency(\.machinesClient) var machinesClient
     @Dependency(\.liveViewer) var liveViewer
+    @Dependency(\.updatesClient) var updatesClient
 
     var body: some ReducerOf<Self> {
         Scope(state: \.shell, action: \.shell) { ShellFeature() }
@@ -220,6 +223,10 @@ struct RootFeature {
                 state.shell.selection = .about
                 state.openWindowRequests += 1
                 return .none
+
+            case .checkForUpdatesMenuTapped:
+                let updatesClient = updatesClient
+                return .run { _ in await updatesClient.checkForUpdates() }
 
             case .containers(.delegate(.migrate)):
                 // The Containers empty state's "Migrate from Docker Desktop…": the same sheet as the File menu item.

@@ -32,6 +32,7 @@ LICENSES = {
     "swift-syntax": ("Apache-2.0", "Apple Inc. and the Swift project authors"),
     "swift-collections": ("Apache-2.0", "Apple Inc. and the Swift project authors"),
     "swift-argument-parser": ("Apache-2.0", "Apple Inc. and the Swift project authors"),
+    "sparkle": ("MIT", "Andy Matuschak and the Sparkle Project contributors"),
     "swiftterm": ("MIT", "Miguel de Icaza"),
 }
 

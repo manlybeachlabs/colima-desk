@@ -13,7 +13,7 @@ Every target in Package.swift may depend on (in Package.swift) and import (in it
   DeskFiles         -> DeskKit, CastleDesign, ComposableArchitecture
   CastleDesign      -> nothing
   DeskCLIMain       -> DeskCLI (and what DeskCLI may use)
-  ColimaDesk        -> every app-side target (never a Fake* target)
+  ColimaDesk        -> every app-side target (never a Fake* target), Sparkle (the updater, T10)
   CastleUIRender    -> Feature*, CastleDesign, DeskTerminal, DeskFiles, DeskFakes, DeskKit, ComposableArchitecture
   FakeDockerEngine, FakeColimaMain, FakeDockerdMain, FakeKubectlMain -> nothing app-side (FakeDockerdMain may use FakeDockerEngine)
   <Name>Tests       -> <Name> and what <Name> may use, plus DeskKit, DeskFakes and ComposableArchitecture
@@ -53,7 +53,7 @@ def rules(features):
         "DeskTerminal": {"DeskKit", "CastleDesign", "SwiftTerm"},
         "DeskFiles": {"DeskKit", "CastleDesign", TCA},
         "DeskCLIMain": {"DeskCLI", "DeskKit", "DeskBackend", "ArgumentParser"},
-        "ColimaDesk": APP_SIDE | set(features) | {TCA},
+        "ColimaDesk": APP_SIDE | set(features) | {TCA, "Sparkle"},
         "CastleUIRender": set(features) | {"CastleDesign", "DeskTerminal", "DeskFiles", "DeskFakes", "DeskKit", TCA},
         "FakeDockerEngine": set(),
         "FakeColimaMain": {"FakeDockerEngine"},

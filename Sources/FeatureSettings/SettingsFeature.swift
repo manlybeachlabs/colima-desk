@@ -48,6 +48,10 @@ public struct SettingsFeature: Sendable {
         public var toast: String?
         public var release: String
         public var build: String
+        /// General > Updates: what the updater says (Sparkle 2 in the app; a test or preview copy cannot update).
+        public var updates: UpdatesStatus = .unavailable
+        /// The running version and build ("0.2.1 (642)"), for the Updates group.
+        public var appVersion = ""
 
         public init(pane: Pane = .general, release: String = "0.1.0", build: String = "1") {
             self.pane = pane
@@ -83,6 +87,12 @@ public struct SettingsFeature: Sendable {
         case launchAtLoginFailed(DeskError)
         case setAppearance(DeskSettings.Appearance)
         case setMenuBarIcon(Bool)
+        // General > Updates (Sparkle's own settings, kept by Sparkle)
+        case updatesAppeared
+        case updatesLoaded(UpdatesStatus, version: String)
+        case checkForUpdatesTapped
+        case setAutomaticChecks(Bool)
+        case setAutomaticDownloads(Bool)
         // Colima
         case setColimaPath(String)
         case resetColimaPath
@@ -122,6 +132,8 @@ public struct SettingsFeature: Sendable {
     @Dependency(\.machinesClient) var machinesClient
     @Dependency(\.contextClient) var contextClient
     @Dependency(\.hostClient) var hostClient
+    @Dependency(\.updatesClient) var updatesClient
+    @Dependency(\.diagnosticsClient) var diagnostics
     @Dependency(\.continuousClock) var clock
 
     public init() {}
@@ -169,6 +181,33 @@ public struct SettingsFeature: Sendable {
                 return change(&state) { $0.appearance = appearance }
             case let .setMenuBarIcon(on):
                 return change(&state) { $0.showMenuBarIcon = on }
+
+            case .updatesAppeared:
+                return loadUpdates()
+            case let .updatesLoaded(status, version):
+                state.updates = status
+                state.appVersion = version
+                return .none
+            case .checkForUpdatesTapped:
+                // Sparkle's window answers (up to date, the update and its notes, or the error); the last check time follows.
+                return .run { send in
+                    await updatesClient.checkForUpdates()
+                    await send(.updatesAppeared)
+                }
+            case let .setAutomaticChecks(on):
+                guard state.updates.canUpdate, state.updates.automaticChecks != on else { return .none }
+                state.updates.automaticChecks = on
+                return .run { send in
+                    await updatesClient.setAutomaticChecks(on)
+                    await send(.updatesAppeared)
+                }
+            case let .setAutomaticDownloads(on):
+                guard state.updates.canUpdate, state.updates.automaticDownloads != on else { return .none }
+                state.updates.automaticDownloads = on
+                return .run { send in
+                    await updatesClient.setAutomaticDownloads(on)
+                    await send(.updatesAppeared)
+                }
 
             case let .setColimaPath(path):
                 let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -229,6 +268,13 @@ public struct SettingsFeature: Sendable {
             } catch {
                 await send(.loadFailed(.wrap(error)))
             }
+        }
+    }
+
+    private func loadUpdates() -> Effect<Action> {
+        .run { send in
+            let status = await updatesClient.status()
+            await send(.updatesLoaded(status, version: diagnostics.appVersion()))
         }
     }
 
