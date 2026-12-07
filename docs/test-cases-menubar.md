@@ -49,3 +49,12 @@ Test names start with the case id (`CASE_MBR_<nn>_`, the lint's form of `menubar
 | CASE-MBR-41 (menubar-S33) | Stop on a machine with running containers asks; Restart; Stop with none goes at once | P0 | `MenuBarContainersTests.CASE_MBR_41_machineStopAsks` |
 | CASE-MBR-43 (menubar-S34) | Check for Updates… near Settings… asks the updater (T10) | P1 | `MenuBarContainersTests.CASE_MBR_43_checkForUpdates` |
 | CASE-MBR-42 (menubar-S24, T8) | busy-20 from the fake world: shop, blog, metrics and three lone ones; no other app named | P0 | `MenuBarContainersTests.CASE_MBR_42_busy20FromTheFakeWorld` |
+| CASE-MBR-44 (menubar-S36) | Don't ask again with Also stop the machines: Quit saves Stop the machines (the other settings stay), stops, quits | P0 | `MenuBarFeatureTests.CASE_MBR_44_rememberWithStopSavesStop` |
+| CASE-MBR-45 (menubar-S36) | Don't ask again with Also stop clear: Quit saves Keep them running before the app ends | P0 | `MenuBarFeatureTests.CASE_MBR_45_rememberWithoutStopSavesKeepRunning`; live flow `menubar-quit-remember` |
+| CASE-MBR-46 (menubar-S36) | Cancel saves nothing and clears both boxes; Quit without the box saves nothing | P0 | `MenuBarFeatureTests.CASE_MBR_46_cancelSavesNothing`; live flow `menubar-quit-remember` |
+| CASE-MBR-47 (menubar-S36) | Saved Keep them running: Quit ends the app at once, no question | P0 | `MenuBarFeatureTests.CASE_MBR_47_keepRunningQuitsAtOnce`; live flow `settings-quit-machines` |
+| CASE-MBR-48 (menubar-S36) | Saved Stop the machines: the question opens stopping ("Stopping default…"), the app quits once they stop | P0 | `MenuBarFeatureTests.CASE_MBR_48_stopGoesToStoppingThenQuits`; `RootFeatureTests.CASE_ROOT_50_savedQuitChoice` |
+| CASE-MBR-49 (menubar-S36) | Saved Stop the machines and the stop fails: Quit Anyway and Cancel, no quit by itself | P0 | `MenuBarFeatureTests.CASE_MBR_49_savedStopFailureShowsQuitAnyway` |
+| CASE-MBR-50 (menubar-S36) | A machine starting or stopping asks whatever the saved choice | P0 | `MenuBarFeatureTests.CASE_MBR_50_changingMachineAsksDespiteTheChoice` |
+| CASE-MBR-51 (menubar-S36) | Settings that cannot be read ask; Don't ask again then writes nothing over them | P1 | `MenuBarFeatureTests.CASE_MBR_51_failedSettingsReadAsks` |
+| CASE-MBR-52 (menubar-S36) | The dialog's second box and its note; surfaces `menubar.quit-question-remember` and `menubar.quit-question-saved-stop` | P1 | `MenuBarFeatureTests.CASE_MBR_52_rememberBoxWordsAndSurfaces` |

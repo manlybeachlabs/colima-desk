@@ -28,6 +28,9 @@ Step file (JSON, or the small YAML subset parse_flow understands), one flow per 
       - wait: 0.5
       - snap: name                        # the app's window only (screencapture -l) as <DESK_SNAP_DIR or tmp/ui/snaps>/name.png
       - close_window: item-window-container   # presses the close button of the window that holds the element (what ⌘W does)
+      - expect_app_ended: {seconds: 15, never: [menubar-quit-question]}   # the app's process ends in time; the ids never show meanwhile
+      - expect_setting: {key: quitWithMachinesRunning, value: keepRunning}   # live only: the saved settings of the flow's private suite
+                                                                             # (missing: ask: a file or key not written yet reads as ask)
 """
 import fnmatch
 import json
@@ -227,8 +230,10 @@ def expand(flow, environ=None):
 # ---------------------------------------------------------------------------------------------- running
 
 class Driver:
-    def __init__(self, pid, timeout=8.0):
+    def __init__(self, pid, timeout=8.0, settings_suite=None):
         self.pid, self.timeout = pid, timeout
+        # The live run's private settings suite (DESK_SETTINGS_SUITE, a plist path under /tmp/dk-): expect_setting reads it.
+        self.settings_suite = settings_suite
         self.frames = {}
 
     def find(self, element_id):
@@ -580,10 +585,58 @@ class Driver:
             folder.mkdir(parents=True, exist_ok=True)
             time.sleep(0.4)
             subprocess.run(["screencapture", "-x", "-o", "-l", str(ids[0]), str(folder / f"{arg}.png")], check=True, timeout=20)
+        elif verb == "expect_app_ended":     # seconds, or {seconds, never: [ids]}: the app's process ends (Quit without a question)
+            self.expect_app_ended(arg)
+        elif verb == "expect_setting":       # {key, value}: the settings the app saved in the flow's private suite (live backend)
+            expect_setting(self.settings_suite, arg["key"], arg["value"], seconds=float(arg.get("seconds", self.timeout)), missing=arg.get("missing"))
         elif verb == "wait":
             time.sleep(float(arg))
         else:
             raise StepFailure(f"unknown step {verb!r}")
+
+    def expect_app_ended(self, arg):
+        arg = arg if isinstance(arg, dict) else {"seconds": arg}
+        never = list(arg.get("never", []))
+        deadline = time.time() + float(arg.get("seconds", self.timeout))
+        while process_alive(self.pid):
+            if never:
+                nodes = (call("tree", self.pid, check=False)[1] or {}).get("nodes", [])
+                shown = [i for i in never if any(fnmatch.fnmatchcase(n.get("id") or "", i) for n in nodes)]
+                if shown:
+                    raise StepFailure(f"expect_app_ended: {shown} showed before the app ended")
+            if time.time() > deadline:
+                raise StepFailure(f"expect_app_ended: the app (pid {self.pid}) still runs after {arg.get('seconds', self.timeout)}s")
+            time.sleep(0.1)
+
+
+def process_alive(pid):
+    """The process runs (a zombie, ended but not yet reaped by its parent the runner, counts as ended). Never reaps it."""
+    done = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, timeout=10)
+    state = done.stdout.strip()
+    return bool(state) and not state.startswith("Z")
+
+
+def expect_setting(suite, key, value, seconds=8.0, missing=None):
+    """The settings JSON (`settings.v1`) of a private settings suite has `key` = `value`; read again until `seconds` pass (the
+    preferences daemon writes the file a moment after the app saved). `missing`: the value of a file or key not written (yet).
+    Only a suite under /tmp/dk-: never the person's preferences."""
+    import plistlib
+    if not suite or not str(suite).startswith("/tmp/dk-") or "/settings/" not in str(suite) or ".." in str(suite):
+        raise StepFailure("expect_setting needs the live backend's private settings suite (DESK_SETTINGS_SUITE under /tmp/dk-)")
+    path = pathlib.Path(str(suite) + ".plist")
+    deadline = time.time() + seconds
+    while True:
+        actual = missing
+        try:
+            data = plistlib.loads(path.read_bytes()).get("settings.v1") if path.exists() else None
+            actual = json.loads(data).get(key, missing) if data else missing
+        except (OSError, ValueError, plistlib.InvalidFileException):
+            actual = None
+        if actual == value:
+            return
+        if time.time() > deadline:
+            raise StepFailure(f"expect_setting: {key} is {actual!r} in {path}, expected {value!r}")
+        time.sleep(0.25)
 
 
 def fake_colima(arguments, environ=None):

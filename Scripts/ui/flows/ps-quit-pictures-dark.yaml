@@ -1,0 +1,26 @@
+# menubar-S36 and settings-S25 pictures (dark), window only: the quit question with both boxes ticked in the 1280x800 main window, and
+# Settings > General with Quitting showing what was chosen (the Settings window keeps its own 650x640). Ends with Cancel: nothing quits.
+name: ps-quit-pictures-dark
+scenario: busy-20
+live_scenario: busy-20
+live_only: pictures of the live app
+appearance: dark
+timeout: 20
+steps:
+  - expect: page-shell
+  - resize: {w: 1280, h: 800}
+  - menu: "Colima Desk>Quit Colima Desk"
+  - expect: menubar-quit-question
+  - press: menubar-quit-question-checkbox
+  - press: menubar-quit-question-remember
+  - expect_value: {id: menubar-quit-question-remember, value: "on"}
+  - wait: 0.5
+  - snap: quit-question-remember-dark-1280x800
+  - press: menubar-quit-question-cancel
+  - expect_absent: menubar-quit-question
+  - press: sidebar-settings
+  - expect: page-settings
+  - menu: {id: settings-quit-machines, item: "Keep them running"}
+  - expect_value: {id: settings-quit-machines, value: "Keep them running"}
+  - wait: 0.5
+  - snap: settings-general-quitting-dark

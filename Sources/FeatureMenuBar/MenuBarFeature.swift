@@ -23,6 +23,8 @@ public struct MenuBarFeature: Sendable {
         /// The quit question is showing.
         public var quitQuestion = false
         public var stopOnQuit = false
+        /// "Don't ask again" (menubar-S36): Quit saves the answer as the setting "When quitting with machines running".
+        public var rememberQuit = false
         /// "Also stop the machines" is running: the question stays open with a progress line.
         public var quitStopping = false
         /// The sentence of the stop that failed or ran out of time; the question then offers Quit Anyway.
@@ -174,7 +176,10 @@ public struct MenuBarFeature: Sendable {
         case settingsTapped
         case quitTapped
         case quitStopToggled(Bool)
-        case quitDecided(TaskResult<[Machine]>)
+        /// "Don't ask again" ticked or cleared (menubar-S36).
+        case quitRememberToggled(Bool)
+        /// The machines read at Quit, and the saved choice of Settings > General (ask when it could not be read).
+        case quitDecided(TaskResult<[Machine]>, saved: DeskSettings.QuitMachines)
         case quitConfirmed
         case quitStopFinished(failure: String?)
         case quitAnywayTapped
@@ -216,6 +221,7 @@ public struct MenuBarFeature: Sendable {
     @Dependency(\.containersClient) var containersClient
     @Dependency(\.updatesClient) var updatesClient
     @Dependency(\.kubeClient) var kubeClient
+    @Dependency(\.settingsClient) var settingsClient
 
     /// How long "Also stop the machines" waits before it says so (the operation limit is much longer).
     public static let quitStopLimit: Duration = .seconds(60)
@@ -372,31 +378,50 @@ public struct MenuBarFeature: Sendable {
             case .settingsTapped:
                 return open(NavigationRequest(page: .settings))
             case .quitTapped:
-                // Read the machines first: one may have changed outside the app since the menu last looked.
+                // Read the machines first: one may have changed outside the app since the menu last looked. The saved choice too
+                // (menubar-S36): a settings file that cannot be read asks.
                 guard !state.quitQuestion else { return .none }
-                return .run { [machines] send in await send(.quitDecided(TaskResult { try await machines.list() })) }
-            case let .quitDecided(result):
+                return .run { [machines, settingsClient] send in
+                    async let saved = (try? await settingsClient.load())?.quitWithMachinesRunning ?? .ask
+                    let list = await TaskResult { try await machines.list() }
+                    await send(.quitDecided(list, saved: await saved))
+                }
+            case let .quitDecided(result, saved):
                 if case let .success(list) = result { state.machines = list; state.phase = .loaded }
                 guard state.quitNeedsQuestion else { return .send(.delegate(.terminate(stopMachines: false))) }
-                state.quitQuestion = true
-                state.quitError = nil
-                return .none
+                // A machine starting or stopping always asks: quitting could leave it half done, whatever the saved choice.
+                switch state.changingNames.isEmpty ? saved : .ask {
+                case .keepRunning:
+                    return .send(.delegate(.terminate(stopMachines: false)))
+                case .stop:
+                    // The question shows in its stopping state ("Stopping default…"); the app quits once they stop (the root fronts the window).
+                    state.quitQuestion = true
+                    state.stopOnQuit = true
+                    state.rememberQuit = false
+                    return stopForQuit(&state)
+                case .ask:
+                    state.quitQuestion = true
+                    state.quitError = nil
+                    return .none
+                }
             case let .quitStopToggled(on):
                 state.stopOnQuit = on
                 return .none
+            case let .quitRememberToggled(on):
+                state.rememberQuit = on
+                return .none
             case .quitConfirmed:
+                let remembered: DeskSettings.QuitMachines? = state.rememberQuit ? (state.stopOnQuit ? .stop : .keepRunning) : nil
                 guard state.stopOnQuit else {
                     state.quitQuestion = false
-                    return .send(.delegate(.terminate(stopMachines: false)))
+                    guard let remembered else { return .send(.delegate(.terminate(stopMachines: false))) }
+                    // Saved before the app ends.
+                    return .run { [settingsClient] send in
+                        await Self.saveQuitChoice(remembered, settingsClient)
+                        await send(.delegate(.terminate(stopMachines: false)))
+                    }
                 }
-                guard !state.quitStopping else { return .none }
-                state.quitStopping = true
-                state.quitError = nil
-                let names = state.machines.filter { $0.status == .running || $0.status == .starting }.map(\.name)
-                return .run { [machines, clock] send in
-                    await send(.quitStopFinished(failure: await Self.stopAll(names, machines: machines, clock: clock)))
-                }
-                .cancellable(id: CancelID.quitStop, cancelInFlight: true)
+                return stopForQuit(&state, saving: remembered)
             case let .quitStopFinished(failure):
                 state.quitStopping = false
                 if let failure {
@@ -411,8 +436,10 @@ public struct MenuBarFeature: Sendable {
                 state.quitError = nil
                 return .send(.delegate(.terminate(stopMachines: false)))
             case .quitCancelled:
+                // Cancel saves nothing and clears both boxes.
                 state.quitQuestion = false
                 state.stopOnQuit = false
+                state.rememberQuit = false
                 state.quitStopping = false
                 state.quitError = nil
                 return .cancel(id: CancelID.quitStop)
@@ -482,6 +509,28 @@ public struct MenuBarFeature: Sendable {
             }
             .cancellable(id: CancelID.containers(name), cancelInFlight: true)
         })
+    }
+
+    /// Quit's "Also stop the machines": the question stays with "Stopping default…" until they stop (then the app quits) or one fails or
+    /// the minute runs out (then Quit Anyway). `saving`: the answer of "Don't ask again", saved first.
+    private func stopForQuit(_ state: inout State, saving remembered: DeskSettings.QuitMachines? = nil) -> Effect<Action> {
+        guard !state.quitStopping else { return .none }
+        state.quitStopping = true
+        state.quitError = nil
+        let names = state.machines.filter { $0.status == .running || $0.status == .starting }.map(\.name)
+        return .run { [machines, clock, settingsClient] send in
+            if let remembered { await Self.saveQuitChoice(remembered, settingsClient) }
+            await send(.quitStopFinished(failure: await Self.stopAll(names, machines: machines, clock: clock)))
+        }
+        .cancellable(id: CancelID.quitStop, cancelInFlight: true)
+    }
+
+    /// Saves the answer of "Don't ask again" into the settings (read, change, save); settings that cannot be read are left alone, so a
+    /// failed read never writes the defaults over the person's other choices.
+    static func saveQuitChoice(_ choice: DeskSettings.QuitMachines, _ settingsClient: SettingsClient) async {
+        guard var settings = try? await settingsClient.load() else { return }
+        settings.quitWithMachinesRunning = choice
+        try? await settingsClient.save(settings)
     }
 
     /// Stops the machines together; the first failure (or the time limit) is the sentence returned, nil when all stopped.

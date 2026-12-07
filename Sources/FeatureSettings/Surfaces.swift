@@ -50,6 +50,9 @@ public enum SettingsSurfaces {
         },
         surface("general-dark-choice") { state(.general) { $0.settings.appearance = .dark; $0.settings.showMenuBarIcon = false; $0.settings.launchAtLogin = false } },
         surface("general-start-default-off") { state(.general) { $0.settings.startDefaultMachineOnOpen = false } },
+        // settings-S25: the answer the quit question's "Don't ask again" saved shows in General > Quitting.
+        surface("general-quit-keep-running") { state(.general) { $0.settings.quitWithMachinesRunning = .keepRunning } },
+        surface("general-quit-stop") { state(.general) { $0.settings.quitWithMachinesRunning = .stop } },
         surface("colima-pinned") { state(.colima) { $0.settings.defaultMachine = "work" } },
         surface("general-toast") { state(.general) { $0.toast = "Could not change launch at login: Permission denied" } },
         surface("loading") { state(.general) { $0.load = .loading } },

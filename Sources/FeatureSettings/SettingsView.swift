@@ -87,6 +87,12 @@ struct SettingsGeneralPane: View {
                           isOn: Binding(get: { store.settings.startDefaultMachineOnOpen }, set: { store.send(.setStartDefaultMachine($0)) }),
                           help: "docker commands work as soon as the app opens. Turn off to start it yourself.", id: "settings-start-default")
             }
+            // settings-S25: what Quit does when machines run; the quit question's "Don't ask again" saves here too.
+            FormGroup("Quitting") {
+                FormControlRow(SettingsFeature.quitMachinesTitle, help: "What Quit does when machines run. Ask every time shows the question.", divider: false) {
+                    quitMachinesPicker
+                }
+            }
             FormGroup("Look") {
                 ChoiceRow("Appearance", options: ["System", "Light", "Dark"],
                           selection: Binding(get: { DeskSettings.Appearance.allCases.firstIndex(of: store.settings.appearance) ?? 0 },
@@ -98,6 +104,22 @@ struct SettingsGeneralPane: View {
             }
             SettingsUpdatesGroup(store: store)
         }
+    }
+
+    /// A popup like "Machine shown when the app opens": Ask every time, Stop the machines, Keep them running.
+    private var quitMachinesPicker: some View {
+        let chosen = SettingsFeature.quitMachinesWords(store.settings.quitWithMachinesRunning)
+        return Menu {
+            ForEach(DeskSettings.QuitMachines.allCases, id: \.self) { choice in
+                Button(SettingsFeature.quitMachinesWords(choice)) { store.send(.setQuitWithMachines(choice)) }
+                    .accessibilityIdentifier("settings-quit-machines-\(choice.rawValue)")
+            }
+        } label: {
+            Text(chosen).font(.castle(.body)).lineLimit(1).frame(maxWidth: 220, alignment: .trailing)
+        }
+        .menuStyle(.button).buttonStyle(.castle(.secondary, size: .small)).fixedSize()
+        .accessibilityLabel(SettingsFeature.quitMachinesTitle).accessibilityValue(chosen)
+        .accessibilityIdentifier("settings-quit-machines")
     }
 }
 

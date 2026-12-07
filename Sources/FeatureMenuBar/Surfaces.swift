@@ -107,6 +107,19 @@ public enum MenuBarSurfaces {
             return state
         }()),
         SnapshotSurface(id: "menubar.quit-question", scenario: .busy20, width: 520, height: 480, make: panel(State(phase: .loaded, machines: running, quitQuestion: true))),
+        // menubar-S36: both boxes ticked (Quit saves "Stop the machines"), and the stopping state a saved "Stop the machines" opens on.
+        SnapshotSurface(id: "menubar.quit-question-remember", scenario: .busy20, width: 520, height: 480, make: panel({
+            var state = State(phase: .loaded, machines: running, quitQuestion: true)
+            state.stopOnQuit = true
+            state.rememberQuit = true
+            return state
+        }())),
+        SnapshotSurface(id: "menubar.quit-question-saved-stop", scenario: .busy20, width: 520, height: 480, make: panel({
+            var state = State(phase: .loaded, machines: running, quitQuestion: true)
+            state.stopOnQuit = true
+            state.quitStopping = true
+            return state
+        }())),
     ] + containerSurfaces + [
         SnapshotSurface(id: "menubar.icons", scenario: .busy20, width: 360, height: 120) {
             AnyView(PaletteRoot { IconsBoard() })
