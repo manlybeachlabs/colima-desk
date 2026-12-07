@@ -56,6 +56,18 @@ public enum ContainersSurfaces {
             if let project = state.project("shop") { state.detail = DetailFeature.State(machine: "default", target: .group(project)) }
         },
         surface("collapsed") { state in state.collapsed = ["shop", "blog"] },
+        // Owner's last notes (T2): the inactive rows open under their header; nothing running (the page says so above the folded header);
+        // a project with nothing running in the fold, folded itself.
+        surface("inactive-open") { state in state.inactiveOpen = true },
+        surface("inactive-none-active") { state in
+            for index in state.containers.indices where state.containers[index].state.isRunning || state.containers[index].state == .paused {
+                state.containers[index].state = .exited
+            }
+        },
+        surface("inactive-project") { state in
+            for index in state.containers.indices where state.containers[index].composeProject == "blog" { state.containers[index].state = .exited }
+            state.inactiveOpen = true
+        },
         surface("search") { state in state.search = "nginx" },
         surface("search-none") { state in state.search = "zzz" },
         surface("running") { state in state.filter = .running },

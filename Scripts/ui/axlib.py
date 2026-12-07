@@ -493,6 +493,16 @@ class Driver:
             node, other = self.wait_for(arg["id"]), self.wait_for(arg["of"])
             if node.get("x") is None or other.get("x") is None or node["x"] < other["x"] + other["w"] - float(arg.get("tolerance", 1)):
                 raise StepFailure(f"{arg['id']!r} (x {node.get('x')}) overlaps {arg['of']!r} (x {other.get('x')}..{other.get('x', 0) + other.get('w', 0)})")
+        elif verb == "expect_label":        # {id, value | contains}: the element's label (its description, else its title), not its value
+            deadline = time.time() + self.timeout
+            while True:
+                node = self.wait_for(arg["id"])
+                actual = str(node.get("desc", node.get("title", "")))
+                if ("value" in arg and actual == str(arg["value"])) or ("contains" in arg and str(arg["contains"]) in actual):
+                    return
+                if time.time() > deadline:
+                    raise StepFailure(f"{arg['id']!r}: label {actual!r}, expected {arg.get('value', arg.get('contains'))!r}")
+                time.sleep(0.25)
         elif verb == "expect_below":        # {id: about-colima-heading, of: about-brand-github}: the first element starts at or below the second's bottom edge
             node, other = self.wait_for(arg["id"]), self.wait_for(arg["of"])
             if node.get("y") is None or other.get("y") is None or node["y"] < other["y"] + other["h"] - float(arg.get("tolerance", 1)):

@@ -256,19 +256,24 @@ public struct ContainersView: View {
                         .padding(.horizontal, CastleSpace.s).padding(.top, CastleSpace.m)
                         .accessibilityIdentifier("containers-no-match")
                 }
-                ForEach(content.projects) { project in
-                    let open = !store.collapsed.contains(project.name)
-                    GroupRowView(project: store.state.project(project.name) ?? project, open: open, selected: store.state.isSelected(.group(project.name)), forceHover: hovered == project.name) { store.send($0) }
-                    if open {
-                        ForEach(project.containers) { container in
-                            row(container, in: project)
-                        }
-                    }
-                }
+                ForEach(content.projects) { project in projectRows(project, inactive: false) }
                 if !content.loose.isEmpty && !content.projects.isEmpty {
                     SectionHeader("Other containers", count: content.loose.count)
                 }
                 ForEach(content.loose) { container in row(container) }
+                // Owner's last notes (T2): the inactive rows under one header at the end, folded at first.
+                if content.inactiveCount > 0 {
+                    if content.activeIsEmpty && store.filter == .all {
+                        InactiveFoldNoneActive(store.search.isEmpty ? ContainersListModel.noneActiveText : "No running container matches “\(store.search)”.",
+                                               resource: "containers")
+                    }
+                    InactiveFoldHeader(ContainersListModel.inactiveTitle, count: content.inactiveCount, open: store.inactiveOpen,
+                                       forced: store.state.inactiveForced, resource: "containers") { store.send(.inactiveFoldToggled) }
+                    if store.state.inactiveShown {
+                        ForEach(content.inactiveProjects) { project in projectRows(project, inactive: true) }
+                        ForEach(content.inactiveLoose) { container in row(container) }
+                    }
+                }
             }
             .padding(.horizontal, OutlineRowMetrics.inset).padding(.bottom, CastleSpace.l)
             .clearsSelectionBelowRows()
@@ -283,6 +288,16 @@ public struct ContainersView: View {
                 Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("Clear selection")
                     .accessibilityAddTraits(.isButton).accessibilityAction { store.send(.selected(nil)) }
                     .accessibilityIdentifier("containers-clear-selection")
+            }
+        }
+    }
+
+    @ViewBuilder private func projectRows(_ project: ComposeProject, inactive: Bool) -> some View {
+        let open = ContainersListModel.isOpen(project.name, inactive: inactive, collapsed: store.collapsed)
+        GroupRowView(project: store.state.project(project.name) ?? project, open: open, selected: store.state.isSelected(.group(project.name)), forceHover: hovered == project.name) { store.send($0) }
+        if open {
+            ForEach(project.containers) { container in
+                row(container, in: project)
             }
         }
     }

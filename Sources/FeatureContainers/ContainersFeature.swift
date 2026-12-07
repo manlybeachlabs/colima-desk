@@ -1,3 +1,4 @@
+import CastleDesign
 import ComposableArchitecture
 import DeskKit
 import Foundation
@@ -31,6 +32,9 @@ public struct ContainersFeature: Sendable {
         public var isSearchFocused = false
         public var filter: ContainersFilter = .all
         public var collapsed: Set<String> = []
+        /// The fold of the inactive rows is open (owner's last notes T2): folded at first, kept in the app's settings suite across launches
+        /// (read on appear, written on each press, as the project folds: EV-05).
+        public var inactiveOpen = false
         public var selection: ContainersSelection?
         /// Several rows selected (Select All ⌘A, ⌘-click): every selected row; empty when one row (or none) is selected. The detail
         /// then says how many are selected; Delete asks once for all of them.
@@ -81,7 +85,11 @@ public struct ContainersFeature: Sendable {
         public var content: ContainersListContent { ContainersListModel.content(containers, search: search, filter: filter, sort: sort) }
         /// Whether a row draws selected (the one selection or one of several).
         public func isSelected(_ row: ContainersSelection) -> Bool { selection == row || selectedRows.contains(row) }
-        public var visibleOrder: [ContainersSelection] { ContainersListModel.visibleOrder(content, collapsed: collapsed) }
+        public var visibleOrder: [ContainersSelection] { ContainersListModel.visibleOrder(content, collapsed: collapsed, inactiveShown: inactiveShown) }
+        /// The fold shows its rows whatever the person chose: a search has words (its matches inside the fold show), or the filter asks
+        /// for stopped containers only.
+        public var inactiveForced: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty || filter == .stopped }
+        public var inactiveShown: Bool { InactiveFold.isShown(open: inactiveOpen, forced: inactiveForced) }
         public var subtitle: String? {
             guard hasLoaded, error == nil else { return nil }
             return machine.map { "\($0) · \(ContainersListModel.subtitle(containers))" } ?? ContainersListModel.subtitle(containers)
@@ -122,6 +130,8 @@ public struct ContainersFeature: Sendable {
         /// Edit > Delete Immediately (⌥⌘⌫, the Option item): the selected rows go without the question.
         case deleteImmediatelyTapped
         case groupToggled(String)
+        /// The fold's header: shows or folds the inactive rows (kept per page).
+        case inactiveFoldToggled
         case selected(ContainersSelection?)
         case moveSelection(Int)
         case containerAction(id: String, ContainerAction)
@@ -216,6 +226,7 @@ public struct ContainersFeature: Sendable {
             case .onAppear:
                 @Shared(.engineCapability) var capability
                 state.defaultMachineCaption = DefaultMachine.caption(hostMemoryBytes: host.memoryBytes(), capability: capability)
+                state.inactiveOpen = foldStore.bool(forKey: Self.inactiveOpenKey)
                 if state.hasLoaded, state.loadedMachine == state.machine {
                     // Back on the page: the machine may have stopped or changed its containers while it was hidden. Reload, the list stays.
                     return load(&state)
@@ -418,6 +429,32 @@ public struct ContainersFeature: Sendable {
                 guard let target, let machine = state.machine else { return .none }
                 // No question, and the question's state is never set (no frame of the dialog).
                 return delete(target, machine: machine, &state)
+
+            case .inactiveFoldToggled:
+                guard !state.inactiveForced else { return .none }
+                state.inactiveOpen.toggle()
+                foldStore.set(state.inactiveOpen, forKey: Self.inactiveOpenKey)
+                guard !state.inactiveOpen else { return .none }
+                // Folding hides the selected rows inside it: no ghost selection.
+                let shown = Set(state.visibleOrder)
+                state.selectedRows = state.selectedRows.intersection(shown)
+                if let selection = state.selection, !shown.contains(selection) { return select(nil, &state) }
+                return .none
+
+            case .groupToggled(let name) where state.content.inactiveProjects.contains(where: { $0.name == name }):
+                // A project with nothing running: folded unless opened (its mark in the folded names).
+                let mark = ContainersListModel.openedMark + name
+                if state.collapsed.contains(mark) {
+                    state.collapsed.remove(mark)
+                    if case .container(let id) = state.selection, state.container(id)?.composeProject == name {
+                        saveFolds(state)
+                        return select(.group(name), &state)
+                    }
+                } else {
+                    state.collapsed.insert(mark)
+                }
+                saveFolds(state)
+                return .none
 
             case .groupToggled(let name):
                 if state.collapsed.contains(name) {
@@ -928,6 +965,9 @@ public struct ContainersFeature: Sendable {
         @Shared(.appStorage(Self.foldKey(machine), store: foldStore)) var stored = ""
         $stored.withLock { $0 = state.collapsed.sorted().joined(separator: "\n") }
     }
+
+    /// The app setting that keeps the fold of the inactive rows open (one per page).
+    public static let inactiveOpenKey = "containersInactiveOpen"
 
     static func foldKey(_ machine: String) -> String {
         // Key-value observation refuses dots in a key: one key per machine, other characters as "_".

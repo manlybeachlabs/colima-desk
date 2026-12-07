@@ -252,6 +252,7 @@ extension World {
         )
         main.containers = busyContainers().filter { $0.composeProject == nil }
         main.images = busyImages(main.containers).filter { $0.containers > 0 }
+        main.containers += k8sSystemContainers()
         main.networks = busyNetworks([])
         main.pods = k8sPods()
         main.services = k8sServices()

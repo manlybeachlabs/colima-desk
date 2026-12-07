@@ -1,0 +1,25 @@
+# Owner's last notes T2 (containers-list-S48): once nothing runs the page says so plainly above the folded header. Over k8s-on: the three
+# running containers are stopped from their rows and move into the fold (Kubernetes' own stay there).
+name: containers-inactive-none-active
+scenario: k8s-on
+live_scenario: k8s-on
+live_isolated: "it stops containers"
+steps:
+  - press: sidebar-containers
+  - expect: containers-row-cache
+  - expect_absent: containers-none-active
+  - expect_label: {id: containers-inactive-toggle, value: "Stopped, 9"}
+  - press: containers-row-cache-stop
+  - expect_absent: containers-row-cache
+  - press: containers-row-dev-ubuntu-stop
+  - expect_absent: containers-row-dev-ubuntu
+  - press: containers-row-docs-stop
+  - expect_absent: containers-row-docs
+  - expect: containers-none-active
+  - expect_value: {id: containers-none-active, contains: "No container is running."}
+  - expect_label: {id: containers-inactive-toggle, value: "Stopped, 12"}
+  - expect_value: {id: containers-inactive-toggle, value: Folded}
+  - expect_below: {id: containers-inactive-toggle, of: containers-none-active}
+  - press: containers-inactive-toggle
+  - expect: containers-row-cache
+  - expect_below: {id: containers-row-cache, of: containers-inactive-toggle}

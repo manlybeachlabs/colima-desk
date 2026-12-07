@@ -62,6 +62,19 @@ extension FakeWorld {
         ]
     }
 
+    /// k8s-on: Kubernetes' own containers on the Docker runtime (k3s's pods: coredns running, the finished helm installs stopped), the rows
+    /// the Containers page folds with the stopped ones (owner's last notes T2). Their images are not in the image list (k3s's own).
+    private static var k8sSystemSpecs: [Spec] {
+        [
+            Spec(name: "k8s_POD_coredns-7f496c8d7d-x2k9p_kube-system_6d3f0a1e-2c4b-4f7a-9e1d-0b8c5a7d3e21_0", image: "rancher/mirrored-pause:3.6", state: "running", age: 5_400),
+            Spec(name: "k8s_coredns_coredns-7f496c8d7d-x2k9p_kube-system_6d3f0a1e-2c4b-4f7a-9e1d-0b8c5a7d3e21_0", image: "rancher/mirrored-coredns-coredns:1.12.0", state: "running", age: 5_400),
+            Spec(name: "k8s_POD_helm-install-traefik-crd-6kq7v_kube-system_1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d_0", image: "rancher/mirrored-pause:3.6", state: "exited", age: 5_400),
+            Spec(name: "k8s_helm_helm-install-traefik-crd-6kq7v_kube-system_1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d_0", image: "rancher/klipper-helm:v0.9.3", state: "exited", age: 5_400),
+            Spec(name: "k8s_POD_helm-install-traefik-9xw2d_kube-system_7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f_0", image: "rancher/mirrored-pause:3.6", state: "exited", age: 5_400),
+            Spec(name: "k8s_helm_helm-install-traefik-9xw2d_kube-system_7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f_1", image: "rancher/klipper-helm:v0.9.3", state: "exited", age: 5_400),
+        ]
+    }
+
     /// busy-200: 12 Compose projects of 14 services (168) and 32 loose containers, 200 in all; mostly running, some stopped, paused or unhealthy.
     static let busy200Projects = ["shop", "blog", "metrics", "atlas", "billing", "cms", "docs", "edge", "mail", "queue", "search", "auth"]
     private static var busy200Specs: [Spec] {
@@ -145,6 +158,7 @@ extension FakeWorld {
         case .k8sOn:
             specs = Self.busySpecs.filter { $0.project == nil }
             dangling = false
+            specs += Self.k8sSystemSpecs
             projectNetworks = []
         case .busy200:
             specs = Self.busy200Specs

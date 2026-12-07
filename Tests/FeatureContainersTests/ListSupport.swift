@@ -24,7 +24,7 @@ final class HostSpy: Sendable {
 
 @MainActor
 func makeListStore(_ scenario: Scenario = .busy20, machine: String? = "default", containers: ContainersClient? = nil, host: HostSpy = HostSpy(), clock: any Clock<Duration> = ImmediateClock(),
-                   edit: (inout ContainersFeature.State) -> Void = { _ in }) -> TestStoreOf<ContainersFeature> {
+                   appStorage: UserDefaults? = nil, edit: (inout ContainersFeature.State) -> Void = { _ in }) -> TestStoreOf<ContainersFeature> {
     let world = World(scenario: scenario, delay: .zero, tick: .milliseconds(5))
     var state = ContainersFeature.State()
     state.$machine.withLock { $0 = machine }
@@ -36,6 +36,8 @@ func makeListStore(_ scenario: Scenario = .busy20, machine: String? = "default",
         $0.continuousClock = clock
         $0.date = .constant(Date(timeIntervalSinceReferenceDate: 820_000_000))
         $0.navigator = NavigatorClient(open: { _ in }, requests: { .finished })
+        // Settings of this store alone (folds, the fold of the inactive rows): tests run side by side.
+        $0.defaultAppStorage = appStorage ?? UserDefaults(suiteName: NSTemporaryDirectory() + "containers-test-\(UUID().uuidString)")!
     }
     store.exhaustivity = .off(showSkippedAssertions: false)
     return store

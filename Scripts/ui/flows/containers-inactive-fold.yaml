@@ -1,0 +1,37 @@
+# Owner's last notes T2 (docs/spec-containers-list.md containers-list-S48): the running containers first, the stopped ones and Kubernetes' own
+# k8s_* containers under one "Stopped 9" header at the end, folded at first; one press shows them, the choice stays when the page comes
+# back; a search shows its matches inside the fold. Over k8s-on (three running, three stopped, six k8s_* of which two run), light.
+name: containers-inactive-fold
+scenario: k8s-on
+live_scenario: k8s-on
+appearance: light
+live_isolated: "the fold's choice is kept in the app's settings of the env"
+steps:
+  - press: sidebar-containers
+  - expect: containers-row-cache
+  - expect_value: {id: containers-inactive-toggle, value: Folded}
+  - expect_label: {id: containers-inactive-toggle, value: "Stopped, 9"}
+  - expect_absent: containers-row-hello-alpine
+  - expect_absent: "containers-row-k8s_coredns_*"
+  - expect_below: {id: containers-inactive-toggle, of: containers-row-docs}
+  - press: containers-inactive-toggle
+  - expect_value: {id: containers-inactive-toggle, value: Open}
+  - expect: containers-row-hello-alpine
+  - expect: "containers-row-k8s_coredns_*"
+  - expect_below: {id: containers-row-hello-alpine, of: containers-inactive-toggle}
+  - expect_below: {id: "containers-row-k8s_pod_coredns-*", of: containers-row-temp-alpine}
+  # the choice stays when the page is left and shown again (kept in the app's settings)
+  - press: sidebar-volumes
+  - expect: volumes-title
+  - press: sidebar-containers
+  - expect_value: {id: containers-inactive-toggle, value: Open}
+  - expect: containers-row-hello-alpine
+  - press: containers-inactive-toggle
+  - expect_absent: containers-row-hello-alpine
+  # a search shows its matches inside the fold
+  - set: {containers-search: scratch}
+  - expect: containers-row-scratch-node
+  - expect_value: {id: containers-inactive-toggle, value: Open}
+  - set: {containers-search: ""}
+  - expect_absent: containers-row-scratch-node
+  - expect_value: {id: containers-inactive-toggle, value: Folded}

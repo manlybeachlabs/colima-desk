@@ -248,6 +248,20 @@ Feature: Detail column and Info tab
     Then the main window shows the Migrate from Docker Desktop sheet, the same as File > Migrate from Docker Desktop…
     And without Docker Desktop there is no link
 
+  Scenario: containers-list-S48 The inactive ones folded at the end (owner's last notes, T2)
+    Then the active rows come first: projects with a running (or paused) container, then running and paused loose containers
+    And everything inactive sits under one header at the end, "Stopped" with its count (the rows it holds: a project counts once):
+      containers that are stopped, exited or created, projects with nothing running (the project row, folded itself until opened), and
+      Kubernetes' own containers (`k8s_<container>_<pod>_…`, `k8s_POD_…`, or the label io.kubernetes.pod.name: they belong to Pods), running
+      or not, after the person's own
+    And the header is folded at first; one press on it (the disclosure arrow, as a project row's) shows the rows, another folds them; a
+      selection inside a folded header goes; the arrow keys and Select All take only the rows on show
+    And the choice is kept per page in the app's settings suite (EV-05) and read again on the next launch
+    And a search shows its matches inside the fold (the fold opens while the search has words; the header's press does nothing then), and
+      the Stopped filter shows them too; the person's choice is untouched
+    And a page with nothing running says "No container is running." above the header
+    And the sort orders each part (active, then inactive) by itself
+
 ## Accessibility ids
 
 | Control | Id |
@@ -263,6 +277,7 @@ Feature: Detail column and Info tab
 | Group start, stop, delete | `containers-group-<project>-start`, `-stop`, `-delete` |
 | Container row | `containers-row-<name>` |
 | Row link, start, resume, stop, delete | `containers-row-<name>-open`, `-start`, `-resume`, `-stop`, `-delete` |
+| Fold of the inactive rows (T2) | `containers-inactive-toggle` (value Open or Folded), `containers-none-active` |
 | Delete confirm | `containers-delete-confirm` (buttons `-confirm`, `-cancel`) |
 | Tab bar / a tab | `containers-tabs` / `containers-tab-<info,stats,logs,terminal,files>` |
 | Info values | `containers-info-<field>`, copy buttons `containers-info-<field>-copy` |

@@ -10,7 +10,7 @@ steps:
   # project icon column (M14); the slots are 24 pt apart (M30); rows touch at 48 (M32).
   - expect_value: {id: containers-group-shop-count, value: "5/6"}
   - expect_frame: {id: containers-row-shop-db-1, of: containers-group-shop, dx: 13}
-  - expect_frame: {id: containers-row-temp-alpine, of: containers-group-shop, dx: 0}
+  - expect_frame: {id: containers-row-docs, of: containers-group-shop, dx: 0}
   - expect_frame: {id: containers-row-shop-web-1-stop, of: containers-row-shop-web-1-delete, dx: -24, dy: 0}
   - expect_frame: {id: containers-row-shop-db-1, of: containers-row-shop-api-1, dy: 48}
   - expect_frame: {id: containers-row-shop-db-1, h: 48}
@@ -67,7 +67,8 @@ steps:
   - press: containers-group-shop
   - expect: containers-info-show-in-finder
   - expect: containers-info-member-shop-api-1
-  # Delete a loose container for real.
+  # Delete a loose container for real (a stopped one: in the Stopped fold, owner's last notes T2).
+  - press: containers-inactive-toggle
   - press: containers-row-temp-alpine
   - press: containers-row-temp-alpine-delete
   - expect: containers-delete-confirm

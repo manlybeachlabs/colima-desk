@@ -103,12 +103,26 @@ public enum ContainersDeleteTarget: Equatable, Sendable {
     }
 }
 
-/// The list as the view draws it.
+/// The list as the view draws it: the active rows first (projects with something running, running or paused containers), then the
+/// inactive ones under the fold (owner's last notes T2: projects with nothing running, stopped containers, Kubernetes' own `k8s_*`).
 public struct ContainersListContent: Equatable, Sendable {
     public var projects: [ComposeProject]
     public var loose: [Container]
+    public var inactiveProjects: [ComposeProject] = []
+    public var inactiveLoose: [Container] = []
 
-    public var isEmpty: Bool { projects.isEmpty && loose.isEmpty }
+    public init(projects: [ComposeProject], loose: [Container], inactiveProjects: [ComposeProject] = [], inactiveLoose: [Container] = []) {
+        self.projects = projects; self.loose = loose; self.inactiveProjects = inactiveProjects; self.inactiveLoose = inactiveLoose
+    }
+
+    public var isEmpty: Bool { projects.isEmpty && loose.isEmpty && inactiveProjects.isEmpty && inactiveLoose.isEmpty }
+    /// Nothing active (the page says so above the fold's header).
+    public var activeIsEmpty: Bool { projects.isEmpty && loose.isEmpty }
+    /// Every project and every loose container, active ones first (the sort's order inside each part).
+    public var allProjects: [ComposeProject] { projects + inactiveProjects }
+    public var allLoose: [Container] { loose + inactiveLoose }
+    /// The fold's count: its rows (a project counts once, as its row).
+    public var inactiveCount: Int { inactiveProjects.count + inactiveLoose.count }
 }
 
 public enum ContainersListModel {
@@ -131,8 +145,32 @@ public enum ContainersListModel {
             project.containers = sorted(project.containers, by: sort, members: true)
             return project
         }
-        return ContainersListContent(projects: sortedProjects(projects, by: sort), loose: sorted(grouped.loose, by: sort, members: false))
+        let orderedProjects = sortedProjects(projects, by: sort)
+        let orderedLoose = sorted(grouped.loose, by: sort, members: false)
+        return ContainersListContent(projects: orderedProjects.filter(isActive), loose: orderedLoose.filter(isActive),
+                                     inactiveProjects: orderedProjects.filter { !isActive($0) },
+                                     // The person's own stopped containers before Kubernetes' (k3s's pods are many and read alike).
+                                     inactiveLoose: orderedLoose.filter { !isActive($0) && !isKubernetes($0) } + orderedLoose.filter(isKubernetes))
     }
+
+    /// The fold's words (owner's last notes T2): "Stopped" (stopped containers, projects with nothing running, Kubernetes' own containers).
+    public static let inactiveTitle = "Stopped"
+    /// The line above the fold when nothing is active.
+    public static let noneActiveText = "No container is running."
+
+    /// Kubernetes' own containers (k3s's pods on the Docker runtime: `k8s_<container>_<pod>_…`, `k8s_POD_…`): they belong to Pods, so they
+    /// always sit in the fold, running or not.
+    public static func isKubernetes(_ container: Container) -> Bool {
+        container.name.hasPrefix("k8s_") || container.labels["io.kubernetes.pod.name"] != nil
+    }
+
+    /// An active container: running, restarting or paused, and not Kubernetes' own.
+    public static func isActive(_ container: Container) -> Bool {
+        !isKubernetes(container) && (container.state.isRunning || container.state == .paused)
+    }
+
+    /// An active project: one of its containers is active.
+    public static func isActive(_ project: ComposeProject) -> Bool { project.containers.contains(where: isActive) }
 
     /// Containers in the chosen order; members of a project by service (and replica) when sorted by name.
     static func sorted(_ containers: [Container], by sort: ContainersSort, members: Bool) -> [Container] {
@@ -178,16 +216,32 @@ public enum ContainersListModel {
         }
     }
 
-    /// The selectable rows from top to bottom (group rows, then their members when open, then loose containers): the order of the arrow keys.
-    public static func visibleOrder(_ content: ContainersListContent, collapsed: Set<String>) -> [ContainersSelection] {
+    /// The selectable rows from top to bottom (group rows, then their members when open, then loose containers; then the fold's rows
+    /// when it shows): the order of the arrow keys.
+    public static func visibleOrder(_ content: ContainersListContent, collapsed: Set<String>, inactiveShown: Bool = true) -> [ContainersSelection] {
         var order: [ContainersSelection] = []
         for project in content.projects {
             order.append(.group(project.name))
-            if !collapsed.contains(project.name) { order += project.containers.map { .container($0.id) } }
+            if isOpen(project.name, inactive: false, collapsed: collapsed) { order += project.containers.map { .container($0.id) } }
         }
         order += content.loose.map { .container($0.id) }
+        guard inactiveShown else { return order }
+        for project in content.inactiveProjects {
+            order.append(.group(project.name))
+            if isOpen(project.name, inactive: true, collapsed: collapsed) { order += project.containers.map { .container($0.id) } }
+        }
+        order += content.inactiveLoose.map { .container($0.id) }
         return order
     }
+
+    /// Whether a project row shows its members. An active project is open unless folded (its name in `collapsed`); a project with nothing
+    /// running is folded unless the person opened it (`+<name>` in `collapsed`), so the fold stays short (owner's last notes T2).
+    public static func isOpen(_ project: String, inactive: Bool, collapsed: Set<String>) -> Bool {
+        inactive ? collapsed.contains(openedMark + project) : !collapsed.contains(project)
+    }
+
+    /// The mark of a project with nothing running that the person opened (kept with the folded names).
+    public static let openedMark = "+"
 
     /// The row after (or before) `current` in `order`; the first row when nothing is selected; stays at the ends.
     public static func move(_ current: ContainersSelection?, by step: Int, in order: [ContainersSelection]) -> ContainersSelection? {

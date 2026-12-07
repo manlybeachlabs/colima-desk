@@ -13,12 +13,15 @@ extension ContainersListTests {
             let content = ContainersListModel.content(busy, search: "", filter: .all)
             #expect(content.projects.map(\.name) == ["blog", "metrics", "shop"])
             #expect(content.projects.map { $0.containers.count } == [4, 4, 6])
-            #expect(content.loose.count == 6)
+            #expect(content.allLoose.count == 6)
+            #expect(content.loose.map(\.name) == ["cache", "dev-ubuntu", "docs"])
+            #expect(content.inactiveLoose.map(\.name) == ["hello-alpine", "scratch-node", "temp-alpine"])
             #expect(content.projects.last?.workingDir == "~/code/shop")
             #expect(ContainersListModel.groupSubtitle(content.projects[2]) == "5 of 6 running")
             #expect(ContainersListModel.subtitle(busy) == "14 running")
             let order = ContainersListModel.visibleOrder(content, collapsed: [])
             #expect(order.count == 3 + 20)
+            #expect(ContainersListModel.visibleOrder(content, collapsed: [], inactiveShown: false).count == 3 + 17)
             #expect(order.first == .group("blog"))
         }
 
@@ -49,7 +52,7 @@ extension ContainersListTests {
             let blog = ContainersListModel.content(busy, search: "blog", filter: .all)
             #expect(blog.projects.map(\.name) == ["blog"] && blog.projects[0].containers.count == 4)
             #expect(ContainersListModel.content(busy, search: "zzz", filter: .all).isEmpty)
-            #expect(ContainersListModel.content(busy, search: "  ", filter: .all).loose.count == 6)
+            #expect(ContainersListModel.content(busy, search: "  ", filter: .all).allLoose.count == 6)
         }
 
         @Test
