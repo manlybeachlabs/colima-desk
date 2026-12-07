@@ -18,7 +18,7 @@ public struct AboutPageView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageTitleRow(AboutWords.title)
+            // The title in the one toolbar row, in line with every other page's (owner review 1): no subtitle, no buttons.
             CastleScroll {
                 VStack(alignment: .leading, spacing: CastleSpace.xl) {
                     header
@@ -34,8 +34,10 @@ public struct AboutPageView: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        .padding(.top, CastleSpace.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.page)
+        .pageToolbar(AboutWords.title, subtitle: nil, resource: "about", newItemWindow: false)
         .toast(store.toast)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-about")

@@ -1,0 +1,104 @@
+# Owner review 1 (T1, docs/spec-shell.md shell-S52): the page title starts 20 pt past the sidebar's edge (window x 188, OrbStack's) and the
+# title block (title and subtitle) is centred on the round toolbar buttons (the sidebar toggle), on every page that draws the toolbar row,
+# at 1280x800 and 1040x680, with the sidebar shown and hidden (12 pt after the toggle). Frames from the accessibility tree, 1 pt.
+name: toolbar-title-in-line
+scenario: busy-20
+steps:
+  - expect: page-shell
+  - press: sidebar-containers
+  - expect: containers-title
+  - expect_frame: {id: containers-title, of: page-shell, dx: 188}
+  - expect_frame: {id: containers-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-volumes
+  - expect: volumes-title
+  - expect_frame: {id: volumes-title, of: page-shell, dx: 188}
+  - expect_frame: {id: volumes-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-images
+  - expect: images-title
+  - expect_frame: {id: images-title, of: page-shell, dx: 188}
+  - expect_frame: {id: images-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-networks
+  - expect: networks-title
+  - expect_frame: {id: networks-title, of: page-shell, dx: 188}
+  - expect_frame: {id: networks-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-pods
+  - expect: pods-title
+  - expect_frame: {id: pods-title, of: page-shell, dx: 188}
+  - expect_frame: {id: pods-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-services
+  - expect: services-title
+  - expect_frame: {id: services-title, of: page-shell, dx: 188}
+  - expect_frame: {id: services-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-machines
+  - expect: machines-title
+  - expect_frame: {id: machines-title, of: page-shell, dx: 188}
+  - expect_frame: {id: machines-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-monitor
+  - expect: monitor-title
+  - expect_frame: {id: monitor-title, of: page-shell, dx: 188}
+  - expect_frame: {id: monitor-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-commands
+  - expect: commands-title
+  - expect_frame: {id: commands-title, of: page-shell, dx: 188}
+  - expect_frame: {id: commands-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-about
+  - expect: about-title
+  - expect_frame: {id: about-title, of: page-shell, dx: 188}
+  - expect_frame: {id: about-title-block, of: shell-hide-sidebar, dcy: 0}
+  - resize: {w: 1040, h: 680}
+  - press: sidebar-containers
+  - expect: containers-title
+  - expect_frame: {id: containers-title, of: page-shell, dx: 188}
+  - expect_frame: {id: containers-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-volumes
+  - expect: volumes-title
+  - expect_frame: {id: volumes-title, of: page-shell, dx: 188}
+  - expect_frame: {id: volumes-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-images
+  - expect: images-title
+  - expect_frame: {id: images-title, of: page-shell, dx: 188}
+  - expect_frame: {id: images-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-networks
+  - expect: networks-title
+  - expect_frame: {id: networks-title, of: page-shell, dx: 188}
+  - expect_frame: {id: networks-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-pods
+  - expect: pods-title
+  - expect_frame: {id: pods-title, of: page-shell, dx: 188}
+  - expect_frame: {id: pods-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-services
+  - expect: services-title
+  - expect_frame: {id: services-title, of: page-shell, dx: 188}
+  - expect_frame: {id: services-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-machines
+  - expect: machines-title
+  - expect_frame: {id: machines-title, of: page-shell, dx: 188}
+  - expect_frame: {id: machines-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-monitor
+  - expect: monitor-title
+  - expect_frame: {id: monitor-title, of: page-shell, dx: 188}
+  - expect_frame: {id: monitor-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-commands
+  - expect: commands-title
+  - expect_frame: {id: commands-title, of: page-shell, dx: 188}
+  - expect_frame: {id: commands-title-block, of: shell-hide-sidebar, dcy: 0}
+  - press: sidebar-about
+  - expect: about-title
+  - expect_frame: {id: about-title, of: page-shell, dx: 188}
+  - expect_frame: {id: about-title-block, of: shell-hide-sidebar, dcy: 0}
+  # the sidebar hidden: 12 after the toggle's item (window x 148), still centred
+  - press: sidebar-containers
+  - press: shell-hide-sidebar
+  - expect_frame: {id: containers-title, of: page-shell, dx: 148}
+  - expect_frame: {id: containers-title-block, of: shell-show-sidebar, dcy: 0}
+  - press: shell-show-sidebar
+  - press: sidebar-machines
+  - press: shell-hide-sidebar
+  - expect_frame: {id: machines-title, of: page-shell, dx: 148}
+  - expect_frame: {id: machines-title-block, of: shell-show-sidebar, dcy: 0}
+  - press: shell-show-sidebar
+  - press: sidebar-about
+  - press: shell-hide-sidebar
+  - expect_frame: {id: about-title, of: page-shell, dx: 148}
+  - expect_frame: {id: about-title-block, of: shell-show-sidebar, dcy: 0}
+  - press: shell-show-sidebar

@@ -330,6 +330,16 @@ class Driver:
                 actual = node[field] - other[field]
                 if abs(actual - float(arg[key])) > tolerance:
                     raise StepFailure(f"{arg['id']!r}: {field} is {actual:g} from {arg['of']!r}, expected {float(arg[key]):g} (±{tolerance:g})")
+            # dcy / dcx: the centres' difference (a title block centred on a round button: dcy 0)
+            for key, pos, size in (("dcy", "y", "h"), ("dcx", "x", "w")):
+                if key not in arg:
+                    continue
+                if any(n.get(f) is None for n in (node, other) for f in (pos, size)):
+                    raise StepFailure(f"expect_frame: no {pos}/{size} on {arg['id']!r} or {arg['of']!r}")
+                actual = (node[pos] + node[size] / 2) - (other[pos] + other[size] / 2)
+                if abs(actual - float(arg[key])) > tolerance:
+                    raise StepFailure(f"{arg['id']!r}: centre {pos} is {actual:g} from {arg['of']!r}'s, expected {float(arg[key]):g} (±{tolerance:g}); "
+                                      f"frames y{node.get('y')} h{node.get('h')} / y{other.get('y')} h{other.get('h')}")
             return
         if "same_as" in arg or "saved" in arg:
             other = self.wait_for(arg["same_as"]) if "same_as" in arg else self.frames.get(arg["saved"])
@@ -431,7 +441,7 @@ class Driver:
                 time.sleep(0.25)
         elif verb == "expect_never":         # id, or {id, seconds}: the element does not show at any moment of the window
             self.expect_steady({"ids": [], "never": [arg] if isinstance(arg, str) else [arg["id"]], "seconds": 1.5 if isinstance(arg, str) else arg.get("seconds", 1.5)})
-        elif verb == "expect_frame":         # {id, x, y, w, h, tolerance: 1} (each key optional) or {id, same_as: other-id, keys: [x, w]} or {id, saved: name, keys} or {id, of: other-id, dx, dy, dw, dh}
+        elif verb == "expect_frame":         # {id, x, y, w, h, tolerance: 1} (each key optional) or {id, same_as: other-id, keys: [x, w]} or {id, saved: name, keys} or {id, of: other-id, dx, dy, dw, dh, dcx, dcy}
             self.expect_frame(arg)
         elif verb == "save_frame":           # {id, as: name}: remembers the frame for a later expect_frame {saved: name}
             self.frames[arg["as"]] = self.wait_for(arg["id"])

@@ -157,6 +157,10 @@ struct StandInPage: View {
         if let engineOff {
             EngineOffView(kind: engineOff, noun: "containers", idPrefix: item.rawValue)
                 .pageToolbar(item.title, subtitle: nil, resource: item.rawValue)
+        } else if item == .about {
+            // About draws the row with its title only (owner review 1): no subtitle, no buttons, no Open in New Window.
+            CastleScroll { rows.padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.m) }
+                .pageToolbar(item.title, subtitle: nil, resource: item.rawValue, newItemWindow: false)
         } else if item.ownsToolbar {
             CastleScroll { rows.padding(.horizontal, CastleSpace.pageMargin).padding(.top, CastleSpace.m) }
                 .pageToolbar(item.title, subtitle: "4 rows", resource: item.rawValue, new: {

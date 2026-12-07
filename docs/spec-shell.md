@@ -233,6 +233,12 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
     elsewhere the chip is short (">_ other app", ">_ Docker Desktop", ">_ work") and is cut before the page's count, which is never cut,
     at 1280 x 800 and 1040 x 680 (EV2-03, flow shell-docker-chip-fits); About and Settings show no picker or chip (EV2-12)
 
+  Scenario: shell-S52 The page title in line (owner review 1)
+    Then on every page that draws the toolbar row (all but Settings; About too, with no subtitle and no buttons) the title starts 20 pt
+      past the sidebar's edge (window x 188, OrbStack's at 1280 x 800 and 1040 x 680), never against it, and with the sidebar hidden 12 pt
+      after the sidebar toggle
+    And the title and its subtitle, as one block, are centred on the round toolbar buttons (1 pt), the list empty or full, light and dark
+
   Scenario: shell-S51 Every Docker page's engine-off state is the Machines page's (EV2-05, EV2-06, EV2-08)
     Given no machine exists
     Then Containers, Volumes, Images, Networks, Pods, Services, Activity Monitor and Commands show Create Default Machine with the Machines
