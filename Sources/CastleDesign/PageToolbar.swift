@@ -195,23 +195,46 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
         VStack(alignment: .leading, spacing: 1) {
             Text(title).font(.castle(.callout, .semibold)).foregroundStyle(p.text).lineLimit(1)
                 .accessibilityAddTraits(.isHeader).accessibilityIdentifier("\(resource)-title")
-            HStack(spacing: CastleSpace.xs) {
-                if let machine = shell.machine {
-                    machine
-                    if subtitle != nil { Text("·").foregroundStyle(p.text3).accessibilityHidden(true) }
-                }
-                if let subtitle {
-                    // The count keeps priority over the machine part (EV2-03): the shell's docker chip is cut first.
-                    Text(subtitle).foregroundStyle(p.text2).lineLimit(1).truncationMode(.tail).layoutPriority(1)
-                        .accessibilityLabel(subtitle).accessibilityValue(subtitle)
-                        .optionalAccessibilityID(subtitleID ?? "\(resource)-toolbar-subtitle")
-                }
+            // Where the room is short (the Kubernetes pages' three buttons), the count gives way before the machine and its docker chip are
+            // cut: the full words, then the number alone, then no count; the element keeps the full words (owner review, real Colima run).
+            ViewThatFits(in: .horizontal) {
+                subtitleRow(subtitle)
+                if let short = Self.shortSubtitle(subtitle) { subtitleRow(short) }
+                subtitleRow(nil)
             }
             .font(.castle(.caption))
         }
         // The block as one element (`<resource>-title-block`), so a flow measures its centre against the round buttons (owner review 1).
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("\(resource)-title-block")
+    }
+
+    private func subtitleRow(_ shown: String?) -> some View {
+        HStack(spacing: CastleSpace.xs) {
+            if let machine = shell.machine {
+                machine.fixedSize()
+                if shown != nil { Text("·").foregroundStyle(p.text3).accessibilityHidden(true) }
+            }
+            if let shown, let subtitle {
+                Text(shown).foregroundStyle(p.text2).lineLimit(1).truncationMode(.tail)
+                    .accessibilityLabel(subtitle).accessibilityValue(subtitle)
+                    .optionalAccessibilityID(subtitleID ?? "\(resource)-toolbar-subtitle")
+            } else if let subtitle, shell.machine != nil {
+                // No room for the count: it stays readable by VoiceOver and the flows.
+                Color.clear.frame(width: 0, height: 0).accessibilityElement().accessibilityLabel(subtitle).accessibilityValue(subtitle)
+                    .optionalAccessibilityID(subtitleID ?? "\(resource)-toolbar-subtitle")
+            } else if let subtitle {
+                Text(subtitle).foregroundStyle(p.text2).lineLimit(1).truncationMode(.tail)
+                    .accessibilityLabel(subtitle).accessibilityValue(subtitle)
+                    .optionalAccessibilityID(subtitleID ?? "\(resource)-toolbar-subtitle")
+            }
+        }
+    }
+
+    /// "3 in all namespaces" → "3", "14 running" → "14": the count's number when the words do not fit.
+    static func shortSubtitle(_ subtitle: String?) -> String? {
+        guard let subtitle, let first = subtitle.split(separator: " ").first, Int(first) != nil, String(first) != subtitle else { return nil }
+        return String(first)
     }
 
     private var trailing: some View {

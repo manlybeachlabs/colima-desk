@@ -1,0 +1,24 @@
+# Owner review (real Colima run, 2026-12-07): on the Kubernetes pages (three toolbar buttons) the docker chip read ">_ oth…" or ">_" and the
+# count "0 in all names…". The count now gives way first (full words, the number alone, none) and the chip keeps its whole width: the same
+# width as on Containers, where there is room, at 1280x800 and 1040x680. Live only: there docker points at another app from the start.
+name: kubernetes-docker-chip-whole
+scenario: k8s-on
+live_scenario: k8s-on
+live_only: the in-memory world's docker uses the machine shown (no differs chip)
+steps:
+  - expect: page-shell
+  - resize: {w: 1280, h: 800}
+  - press: sidebar-containers
+  - expect: shell-docker-differs
+  - save_frame: {id: shell-docker-differs, as: chip}
+  - press: sidebar-pods
+  - expect: kubernetes-refresh
+  - expect_frame: {id: shell-docker-differs, saved: chip, keys: [w]}
+  - expect_value: {id: pods-toolbar-subtitle, contains: "in all namespaces"}
+  - press: sidebar-services
+  - expect: kubernetes-refresh
+  - expect_frame: {id: shell-docker-differs, saved: chip, keys: [w]}
+  - resize: {w: 1040, h: 680}
+  - expect_frame: {id: shell-docker-differs, saved: chip, keys: [w]}
+  - press: sidebar-pods
+  - expect_frame: {id: shell-docker-differs, saved: chip, keys: [w]}
