@@ -108,6 +108,9 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
     @Environment(\.shellToolbar) private var shell
     @Environment(\.palette) private var p
     @State private var pageWidth: CGFloat = 0
+    /// Where AppKit really put the navigation item (window x). It differs between macOS releases (4 pt between 27.0 and 27.2), so the
+    /// title's place is measured, never assumed (owner review 1).
+    @State private var itemStart: CGFloat?
 
     private typealias M = PageToolbarMetrics
 
@@ -144,7 +147,11 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
     @ToolbarContentBuilder private var live: some ToolbarContent {
         if !detailWindow {
             // A container per item (EV2-07): without it AppKit gives every button of the item the item's first label ("Volumes", "Open").
-            ToolbarItem(placement: .navigation) { cluster(start: M.toggleEnd + M.itemInset).accessibilityElement(children: .contain) }
+            ToolbarItem(placement: .navigation) {
+                cluster(start: itemStart ?? M.toggleEnd + M.itemInset)
+                    .background(alignment: .leading) { WindowXProbe { x in if itemStart != x { itemStart = x } } }
+                    .accessibilityElement(children: .contain)
+            }
                 .sharedBackgroundVisibility(.hidden)
         }
         ToolbarSpacer(.flexible)
@@ -356,6 +363,33 @@ public struct ToolbarMenuLabel: View {
         HStack(spacing: 3) {
             Image(systemName: symbol)
             Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+        }
+    }
+}
+
+/// Reports its own leading edge in window coordinates (AppKit's, top-left origin is irrelevant for x) whenever it moves: a toolbar item's
+/// SwiftUI geometry is local to the item's hosting view, so only the NSView knows where the item sits in the window.
+struct WindowXProbe: NSViewRepresentable {
+    let report: (CGFloat) -> Void
+
+    func makeNSView(context: Context) -> ProbeView { ProbeView(report: report) }
+    func updateNSView(_ view: ProbeView, context: Context) { view.report = report; view.measure() }
+
+    final class ProbeView: NSView {
+        var report: (CGFloat) -> Void
+        private var last: CGFloat?
+        init(report: @escaping (CGFloat) -> Void) { self.report = report; super.init(frame: .zero) }
+        required init?(coder: NSCoder) { nil }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); measure() }
+        override func layout() { super.layout(); measure() }
+        override func setFrameOrigin(_ origin: NSPoint) { super.setFrameOrigin(origin); measure() }
+        func measure() {
+            guard window != nil else { return }
+            let x = (convert(bounds, to: nil).minX).rounded()
+            guard x != last else { return }
+            last = x
+            let report = report
+            DispatchQueue.main.async { report(x) }
         }
     }
 }
