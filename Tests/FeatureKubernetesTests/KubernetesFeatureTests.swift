@@ -245,8 +245,9 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.send(.openService("default/web", port: nil))
         await store.skipReceivedActions()
         #expect(store.state.forwards.isEmpty)
-        #expect(store.state.toast == "Could not open the service: port 80 is in use")
-        let udpOnly = KubeService(namespace: "x", name: "dns", ports: [KubeServicePort(port: 53, targetPort: "53", proto: "UDP")], created: Date())
+        #expect(store.state.toast == "Couldn't open web: kubectl could not forward its port.")
+        #expect(store.state.openFailure?.details == "port 80 is in use")
+        let udpOnly = KubeService(namespace: "x", name: "dns", ports: [KubeServicePort(port: 53, targetPort: "53", proto: "UDP")], created: Date(), selector: ["k8s-app": "dns"])
         #expect(KubernetesPresentation.openPort(of: udpOnly) == nil)
         await store.send(.onDisappear)
 
@@ -254,7 +255,7 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         let udpStore = makeStore { $0.services = { _, _ in [udpOnly] } }
         await loaded(udpStore)
         await udpStore.send(.openService("x/dns", port: nil))
-        #expect(udpStore.state.toast == "dns has no TCP port to open")
+        #expect(udpStore.state.toast == "dns has only UDP ports, which a browser can't open.")
         #expect(udpStore.state.forwards.isEmpty)
         await udpStore.send(.onDisappear)
     }
@@ -765,5 +766,82 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.send(.turnOnTapped)
         #expect(store.state.turnOn == .asking(machine: "default"))
         await store.send(.onDisappear)
+    }
+
+    /// T5 (owner 4): `kubernetes` has no selector: no active Open (dimmed, help and detail say why in one line), and a press never shows
+    /// kubectl's message; a forward that fails anyway reads plain words with kubectl's text under Details.
+    @Test func CASE_K8S_45_serviceWithoutSelectorHasNoOpen() async {
+        let store = makeStore()
+        await loaded(store)
+        let kubernetes = store.state.services.first { $0.name == "kubernetes" }!
+        #expect(KubernetesPresentation.openPort(of: kubernetes) == nil)
+        #expect(KubernetesPresentation.cannotOpen(kubernetes) == "kubernetes has no selector, so no pod answers for it and it can't be opened from here.")
+        #expect(KubernetesPresentation.cannotOpen(kubernetes, port: kubernetes.ports[0]) != nil)
+        let web = store.state.services.first { $0.name == "web" }!
+        #expect(KubernetesPresentation.cannotOpen(web) == nil && KubernetesPresentation.openPort(of: web) == 80)
+        let dns = store.state.services.first { $0.name == "kube-dns" }!
+        #expect(KubernetesPresentation.cannotOpen(dns, port: dns.ports[0]) == "UDP ports can't be opened in a browser.")
+        #expect(KubernetesPresentation.cannotOpen(dns, port: dns.ports[1]) == nil)
+        await store.send(.openService(kubernetes.id, port: 443))
+        #expect(store.state.toast == "kubernetes has no selector, so no pod answers for it and it can't be opened from here.")
+        #expect(store.state.forwards.isEmpty)
+        await store.send(.onDisappear)
+    }
+
+    @Test func CASE_K8S_46_forwardFailureInPlainWordsWithDetails() async {
+        let raw = "cannot attach to *v1.Service: invalid service 'kubernetes': Service is defined without a selector"
+        let store = makeStore { $0.portForward = { _, _, _, _, _ in throw DeskError(.commandFailed, raw) } }
+        await loaded(store)
+        await store.send(.openService("default/web", port: 80))
+        await store.receive(\.forwarded)
+        #expect(store.state.toast == "Couldn't open web: it has no pods behind it.")
+        #expect(store.state.toast?.contains("v1.Service") == false)
+        #expect(store.state.openFailure == .init(serviceID: "default/web", words: "Couldn't open web: it has no pods behind it.", details: raw))
+        #expect(KubernetesPresentation.forwardFailure(service: "api", DeskError(.commandFailed, "unable to listen on any of the requested ports"))
+                == "Couldn't open api: no free port on this Mac to forward it to. Try again.")
+        // A new Open clears the old failure.
+        store.dependencies.kubeClient.portForward = { machine, ns, svc, remote, _ in PortForward(id: "pf-1", machine: machine, namespace: ns, service: svc, localPort: 50_000, remotePort: remote) }
+        await store.send(.openService("default/web", port: 80))
+        #expect(store.state.openFailure == nil)
+        await store.send(.onDisappear)
+    }
+
+    /// T4 (owner 8): Turn Off asks with the same notice, edits the machine with Kubernetes off, then the page says it is off with Turn On.
+    @Test func CASE_K8S_47_turnOffAsksThenShowsOffWithTurnOn() async {
+        let edits = LockIsolated<[MachineConfig]>([])
+        let store = makeStore()
+        let edit = store.dependencies.machinesClient.edit
+        store.dependencies.machinesClient.edit = { config in edits.withValue { $0.append(config) }; try await edit(config) }
+        await loaded(store)
+        #expect(store.state.load == .loaded)
+        await store.send(.turnOffTapped)
+        #expect(store.state.turnOn == .asking(machine: "default") && store.state.turningOff)
+        // Cancel changes nothing.
+        await store.send(.turnOnCancelled)
+        #expect(store.state.turnOn == nil && !store.state.turningOff && edits.value.isEmpty && store.state.load == .loaded)
+        await store.send(.turnOffTapped)
+        await store.send(.turnOnConfirmed)
+        #expect(store.state.turnOn == .running(machine: "default"))
+        await store.receive(\.turnOnFinished, timeout: .seconds(5))
+        #expect(edits.value.count == 1 && edits.value.first?.kubernetes == false && edits.value.first?.kubernetesVersion == nil)
+        #expect(store.state.load == .off && store.state.turnOn == nil && store.state.pods.isEmpty)
+        #expect(store.state.toast == "Kubernetes is off for default")
+        // The off state offers Turn On, which asks the on notice.
+        await store.send(.turnOnTapped)
+        #expect(store.state.turnOn == .asking(machine: "default") && !store.state.turningOff)
+        await store.send(.onDisappear)
+    }
+
+    /// T2: one notice, the same words wherever Kubernetes is switched (this page, the Machines Edit sheet and Info row build them from it).
+    @Test func CASE_K8S_48_oneNoticeBeforeKubernetesTurnsOnOrOff() {
+        let on = KubernetesNotice(machine: "default", turningOn: true)
+        #expect(on.title == "Turn on Kubernetes for default?")
+        #expect(on.message == "default restarts: its containers stop for about a minute and come back. The first time, Colima downloads Kubernetes (k3s, about 240 MB) and starts it inside default.")
+        #expect(on.confirmTitle == "Turn On")
+        let off = KubernetesNotice(machine: "default", turningOn: false)
+        #expect(off.title == "Turn off Kubernetes for default?")
+        #expect(off.message.hasPrefix("default restarts: its containers stop for about a minute and come back."))
+        #expect(off.confirmTitle == "Turn Off")
+        #expect(KubernetesNotice.whoDownloads == "Colima downloads and starts Kubernetes; Colima Desk shows its progress.")
     }
 }

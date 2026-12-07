@@ -90,9 +90,9 @@ public struct MachinesFeature: Sendable {
         public var useForDocker: String?
         /// Where docker commands go (the shell reads the Docker context): names the other app in the banner ("OrbStack", "Docker Desktop").
         @SharedReader(.dockerTarget) public var dockerTarget: DockerTarget?
-        /// Machines whose "Use for docker" banner got Not now, one name per line: a restart or an app launch does not ask again (T9);
-        /// Settings and the toolbar chip can still switch.
-        @Shared(.appStorage("machines.dockerNotNow")) public var dockerNotNow = ""
+        /// Machines whose "Use for docker" banner got Not now (kept in the app's settings suite, so a restart or an app launch does not ask
+        /// again, T9); Settings and the toolbar chip can still switch.
+        public var dockerNotNow: Set<String> = []
         /// The Mac's memory (the recommended default machine's caption).
         public var hostMemoryBytes: UInt64 = 16 << 30
         /// The time now, ticking each second while an operation runs (the row says "Starting Docker… 0:42").
@@ -206,7 +206,7 @@ public struct MachinesFeature: Sendable {
 
         /// Not now was said for this machine.
         public func saidNotNow(_ machine: String) -> Bool {
-            dockerNotNow.split(separator: "\n").contains { $0 == machine }
+            dockerNotNow.contains(machine)
         }
         /// Whether a row is a create Colima does not list yet.
         public func isPlaceholder(_ name: String) -> Bool { machine(name) == nil && rows.contains { $0.name == name } }
@@ -302,6 +302,8 @@ public struct MachinesFeature: Sendable {
     @Dependency(\.continuousClock) var clock
     @Dependency(\.hostClient) var host
     @Dependency(\.date) var date
+    /// The app's settings suite (set by the app root), where Not now is kept.
+    @Dependency(\.defaultAppStorage) var settingsStore
 
     public init() {}
 
@@ -578,8 +580,10 @@ public struct MachinesFeature: Sendable {
                 }
             case .keepDockerTapped:
                 // Not now: remembered for this machine, so a restart or the next launch does not ask again (T9).
-                if let name = state.useForDocker, !state.saidNotNow(name) {
-                    state.$dockerNotNow.withLock { $0 = ($0.isEmpty ? "" : $0 + "\n") + name }
+                if let name = state.useForDocker {
+                    state.dockerNotNow = loadNotNow().union([name])
+                    @Shared(.appStorage(Self.notNowKey, store: settingsStore)) var stored = ""
+                    $stored.withLock { $0 = state.dockerNotNow.sorted().joined(separator: "\n") }
                 }
                 state.useForDocker = nil
                 return .none
@@ -728,6 +732,14 @@ public struct MachinesFeature: Sendable {
         .ifLet(\.$sheet, action: \.sheet) { MachineSheetFeature() }
     }
 
+    /// The key of the machines that got Not now (no dots: key-value observation refuses them).
+    static let notNowKey = "machinesDockerNotNow"
+
+    private func loadNotNow() -> Set<String> {
+        @Shared(.appStorage(Self.notNowKey, store: settingsStore)) var stored = ""
+        return Set(stored.split(separator: "\n").map(String.init))
+    }
+
     /// Kubernetes on or off with the machine's other settings as they are (Colima applies it by starting the machine).
     private func switchKubernetes(_ state: inout State, _ name: String, on: Bool) -> Effect<Action> {
         guard !state.busy.contains(name) else { return .none }
@@ -749,6 +761,7 @@ public struct MachinesFeature: Sendable {
     /// After a later machine is created or started while docker commands go elsewhere: ask, never switch silently (D-037).
     private func offerDocker(_ state: inout State, _ name: String) {
         // Never when the machine is already docker's target, and never again after Not now for it (T9).
+        state.dockerNotNow = loadNotNow()
         guard state.dockerContextMachine != name, state.dockerTarget?.machine != name, !state.saidNotNow(name) else { return }
         state.useForDocker = name
     }

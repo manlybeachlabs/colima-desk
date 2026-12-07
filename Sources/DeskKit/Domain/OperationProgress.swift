@@ -34,7 +34,7 @@ public enum MachineStep: String, Codable, Sendable, CaseIterable {
     public var shortTitle: String {
         switch self {
         case .download: "Downloading image…"
-        case .kubernetesDownload: "Downloading Kubernetes…"
+        case .kubernetesDownload: "Getting Kubernetes…"
         case .vm: "Starting machine…"
         case .docker: "Starting Docker…"
         case .kubernetes: "Starting Kubernetes…"
