@@ -41,6 +41,10 @@ public struct SettingsFeature: Sendable {
         public var isCheckingColima = false
         public var machines: [String] = []
         public var contexts: [DeskContext] = []
+        /// The Docker pane's rows: Colima machines only (owner's rule: Colima Desk shows only Colima's state).
+        public var colimaContexts: [DeskContext] { contexts.filter { DockerContextNaming.machine(of: $0.name) != nil } }
+        /// docker commands go to a context that is not a Colima machine: the pane says "Not Colima", read only.
+        public var dockerNotColima: Bool { contexts.contains { $0.isCurrent && DockerContextNaming.machine(of: $0.name) == nil } }
         public var toast: String?
         public var release: String
         public var build: String
@@ -107,11 +111,10 @@ public struct SettingsFeature: Sendable {
     /// The Settings choice that follows docker (nil: the machine docker commands use).
     public static let dockersChoice = "The one docker uses (recommended)"
 
-    /// A Docker pane row's title: the machine's name for a Colima context, else what it is ("Another Docker app (not Colima)").
+    /// A Docker pane row's title: the machine's name for a Colima context, else "Not Colima" (Colima Desk never names another app).
     public static func contextTitle(_ context: String) -> String {
         if let machine = DockerContextNaming.machine(of: context) { return machine }
-        let words = DockerTargetWords.words(context: context)
-        return words.prefix(1).uppercased() + words.dropFirst()
+        return "Not Colima"
     }
 
     @Dependency(\.settingsClient) var settingsClient

@@ -178,7 +178,7 @@ public struct MachinesView: View {
         .accessibilityElement(children: .contain).accessibilityIdentifier("machines-empty")
     }
 
-    /// "default is running. docker commands in Terminal still go to OrbStack." [Not now] [Use default] (T9)
+    /// "default is running. docker commands in Terminal don't use Colima." [Not now] [Use default] (T9)
     private func useForDockerBanner(_ line: String, name: String) -> some View {
         HStack(spacing: CastleSpace.s) {
             Image(systemName: "apple.terminal").foregroundStyle(p.accent).accessibilityHidden(true)
@@ -225,7 +225,7 @@ public struct MachinesView: View {
     private var deleteDialog: some View {
         if let request = store.deleting {
             ConfirmDialog("Delete \(request.name)?",
-                          message: "The machine and its virtual disk are removed. Containers inside it stop existing; images and volumes stay in the data disk unless you delete that too.",
+                          message: "The machine and its virtual disk are removed. Containers inside it stop existing; images and volumes stay in the data disk unless you delete that too." + (store.state.deleteDockerLine(request.name) ?? ""),
                           confirmTitle: "Delete", isDestructive: true,
                           checkbox: ConfirmCheckbox("Also delete its data", isOn: request.withData) { store.send(.setDeleteWithData($0)) },
                           id: "machines-delete-dialog",

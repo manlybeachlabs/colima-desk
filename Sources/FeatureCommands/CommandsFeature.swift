@@ -52,12 +52,21 @@ public struct CommandsFeature: Sendable {
         public var getStarted: GetStarted? {
             guard let machine, phase == .loaded, groups.contains(where: { $0.items.contains { $0.id == "docker-context" } }),
                   let target = dockerTarget, target.contextName != nil else { return nil }
-            return target.uses(machine.name) ? .inUse(machine.name) : .differs(target: target.words, machine: machine.name)
+            if target.uses(machine.name) { return machine.status == .running ? .inUse(machine.name) : .waiting(machine.name) }
+            return .differs(target: target.words, machine: machine.name)
+        }
+
+        /// Item 5 (T7): apps that read /var/run/docker.sock directly skip docker's contexts; the DOCKER_HOST of the machine on show
+        /// sends them to it. Never names the app behind that socket.
+        public var socketLine: (sentence: String, value: String)? {
+            guard let machine, phase == .loaded, groups.contains(where: { $0.items.contains { $0.id == "docker-host" } }) else { return nil }
+            return ("Apps that read /var/run/docker.sock directly (some IDEs, Testcontainers) don't use Colima. To send them to \(machine.name), set:",
+                    "DOCKER_HOST=unix://\(CommandBuilder.dockerSocket(machine))")
         }
 
         /// The groups on show: "Use this machine for Docker" only when docker commands go elsewhere (M13: never offered for the machine in use).
         public var visibleGroups: [CommandGroup] {
-            guard case .inUse = getStarted else { return groups }
+            switch getStarted { case .inUse?, .waiting?: break; default: return groups }
             return groups.map { group in
                 var group = group
                 group.items.removeAll { $0.id == "docker-context" }
@@ -93,11 +102,15 @@ public struct CommandsFeature: Sendable {
         case inUse(String)
         /// "docker commands in Terminal use work, not default." [Use default for docker]
         case differs(target: String, machine: String)
+        /// The machine on show is docker's target and is stopped: "default is stopped. docker commands wait for it." (T7)
+        case waiting(String)
 
         public var sentence: String {
             switch self {
             case let .inUse(machine): "docker and docker compose in Terminal use \(machine)."
+            case let .differs(target, machine) where target == DockerTargetWords.notColima: "docker commands in Terminal don't use Colima. Use \(machine) for them:"
             case let .differs(target, machine): "docker commands in Terminal use \(target), not \(machine)."
+            case let .waiting(machine): DockerTarget.waitingSentence(machine: machine)
             }
         }
     }
