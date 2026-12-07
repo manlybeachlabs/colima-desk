@@ -134,8 +134,9 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: env.dir + "/docker/config.json"))
     }
 
-    /// Seen on the real tools: `colima stop` removes the machine's context folder and leaves currentContext naming it.
-    @Test func stopRemovesTheContextAndLeavesCurrentContext() throws {
+    /// Colima 0.10.3's stop runs `docker context rm --force <ctx>`: the context folder goes and docker forgets it as current (uses `default`,
+    /// the owner's report, T7). (Phase M4r read currentContext left naming it; the owner's q14m shows the reset.)
+    @Test func stopRemovesTheContextAndResetsCurrentContext() throws {
         let env = FakeEnv(scenario: "empty"); defer { env.cleanup() }
         #expect(env.colima("start", "-p", "work").code == 0)   // activates: currentContext colima-work
         let hash = SHA256.hash(data: Data("colima-work".utf8)).map { String(format: "%02x", $0) }.joined()
@@ -143,7 +144,7 @@ import Testing
         #expect(env.colima("stop", "-p", "work").code == 0)
         #expect(!FileManager.default.fileExists(atPath: "\(env.dir)/docker/contexts/meta/\(hash)/meta.json"))
         let cfg = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: env.dir + "/docker/config.json"))) as? [String: Any]
-        #expect(cfg?["currentContext"] as? String == "colima-work")
+        #expect(cfg?["currentContext"] == nil)
         #expect(env.colima("start", "-p", "work").code == 0)
         #expect(FileManager.default.fileExists(atPath: "\(env.dir)/docker/contexts/meta/\(hash)/meta.json"))
     }
