@@ -13,6 +13,9 @@ extension World {
             pod("kube-system", "local-path-provisioner-5cf85fd84d-9wq4z", app: "local-path-provisioner"),
             pod("kube-system", "metrics-server-5985cbc9d7-k8m2d", app: "metrics-server"),
             pod("kube-system", "traefik-57b79cf995-hq9vl", app: "traefik"),
+            // k3s's helm installs: Jobs whose pods finished (the Pods page folds them, owner's last notes T2), as the fake kubectl's.
+            pod("kube-system", "helm-install-traefik-crd-6kq7v", "Succeeded", ready: 0, app: "helm-install-traefik-crd"),
+            pod("kube-system", "helm-install-traefik-9xw2d", "Succeeded", ready: 0, app: "helm-install-traefik"),
             pod("default", "web-7d4b9c8f6d-2xkqj", app: "web"),
             pod("default", "web-7d4b9c8f6d-q8w7n", app: "web"),
             pod("default", "api-5f6c7b8d9-lm3np", ready: 0, restarts: 4, app: "api").with(phase: "CrashLoopBackOff"),

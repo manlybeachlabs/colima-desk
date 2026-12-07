@@ -239,4 +239,11 @@ Feature: Pods parity with OrbStack (K1)
     Then its Open is dimmed with a help tag saying why, and the detail says it in one line
     And a port-forward that fails shows plain words in the toast ("Couldn't open web: it has no pods behind it.") with kubectl's text under
       Details in the service's detail, never kubectl's message alone
+
+  Scenario: kubernetes-S45 Finished pods folded at the end (owner's last notes, T2)
+    Then on Pods the pods that finished (Succeeded, Failed, Completed: a Job's pods such as k3s's helm installs) sit under "Finished" with
+      their count at the end, folded at first; one press shows them, another folds them and closes a selected one's detail
+    And the choice is kept in the app's settings suite; with nothing but finished pods the page says "No pod is running." above the header
+    And Services are not folded
+
 ```

@@ -55,7 +55,10 @@ public enum NetworksSurfaces {
     public static let surfaces: [SnapshotSurface] = [
         SnapshotSurface(id: "networks.list") { page(busy) },
         SnapshotSurface(id: "networks.selected") { page(busy, selected: "shop_default") },
-        SnapshotSurface(id: "networks.selected-no-containers") { page(withUnused, selected: "backup_net") },
+        SnapshotSurface(id: "networks.selected-no-containers") { page(withUnused, selected: "backup_net") { $0.inactiveOpen = true } },
+        // Owner's last notes (T2): the networks with no container folded under Unused, then open.
+        SnapshotSurface(id: "networks.unused-folded") { page(withUnused) },
+        SnapshotSurface(id: "networks.unused-open") { page(withUnused) { $0.inactiveOpen = true } },
         SnapshotSurface(id: "networks.selected-builtin") { page(busy, selected: "bridge") },
         SnapshotSurface(id: "networks.loading", scenario: .busy20) { page([], phase: .loading) },
         SnapshotSurface(id: "networks.empty-list", scenario: .busy20) { page([]) },
@@ -66,7 +69,7 @@ public enum NetworksSurfaces {
         SnapshotSurface(id: "networks.sorted-driver") { page(busy) { $0.sort = .driver } },
         SnapshotSurface(id: "networks.filter-no-match") { page(busy, filter: "zzz") },
         SnapshotSurface(id: "networks.notice") { page(busy, selected: "shop_default") { $0.notice = DeskError(.inUse, "Network shop_default has containers attached", recovery: "Stop or disconnect them first") } },
-        SnapshotSurface(id: "networks.delete-confirm") { page(withUnused, selected: "backup_net") { $0.confirmingDelete = $0.selection } },
+        SnapshotSurface(id: "networks.delete-confirm") { page(withUnused, selected: "backup_net") { $0.confirmingDelete = $0.selection; $0.inactiveOpen = true } },
         SnapshotSurface(id: "networks.prune-confirm") { page(withUnused) { $0.confirmingPrune = true } },
         SnapshotSurface(id: "networks.waiting-docker", scenario: .allStopped) {
             page([], phase: .idle) { $0.dockerWait = DockerWait(machine: "default", since: Date(timeIntervalSince1970: 1_780_000_000)) }

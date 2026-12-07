@@ -170,6 +170,13 @@ Feature: Engine off (T12, every Docker page)
     Given an image used by containers is selected
     Then Info's "Used by" names each container as a link in the link colour (the accent with 4.5:1 on the page), never the white ink of a
       filled button; pressing one shows the container
+
+  Scenario: images-S33 Unused images folded at the end (owner's last notes, T2)
+    Then the images a container uses come first under "In Use"; the unused ones (dangling too) sit under "Unused" with their count at the
+      end, folded at first; one press shows them, another folds them and closes a selected one's detail
+    And the choice is kept in the app's settings suite and read again when the page shows
+    And a search shows its matches inside the fold; with no image in use the page says "No image is in use." above the header
+
 ```
 
 ## Keyboard

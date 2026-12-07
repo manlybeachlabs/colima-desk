@@ -89,7 +89,16 @@ public struct ContainersFeature: Sendable {
         /// The fold shows its rows whatever the person chose: a search has words (its matches inside the fold show), or the filter asks
         /// for stopped containers only.
         public var inactiveForced: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty || filter == .stopped }
-        public var inactiveShown: Bool { InactiveFold.isShown(open: inactiveOpen, forced: inactiveForced) }
+        public var inactiveShown: Bool { InactiveFold.isShown(open: inactiveOpen, forced: inactiveForced || selectionInFold) }
+        /// The selected row is in the fold (a container opened from another page, a start that failed): the fold shows it.
+        public var selectionInFold: Bool {
+            let content = content
+            switch selection {
+            case .container(let id)?: return content.inactiveLoose.contains { $0.id == id } || content.inactiveProjects.contains { $0.containers.contains { $0.id == id } }
+            case .group(let name)?: return content.inactiveProjects.contains { $0.name == name }
+            case nil: return false
+            }
+        }
         public var subtitle: String? {
             guard hasLoaded, error == nil else { return nil }
             return machine.map { "\($0) · \(ContainersListModel.subtitle(containers))" } ?? ContainersListModel.subtitle(containers)
@@ -432,11 +441,12 @@ public struct ContainersFeature: Sendable {
 
             case .inactiveFoldToggled:
                 guard !state.inactiveForced else { return .none }
-                state.inactiveOpen.toggle()
+                // The press turns what shows around (a selection inside keeps a folded header open: the press folds it).
+                state.inactiveOpen = !state.inactiveShown
                 foldStore.set(state.inactiveOpen, forKey: Self.inactiveOpenKey)
                 guard !state.inactiveOpen else { return .none }
                 // Folding hides the selected rows inside it: no ghost selection.
-                let shown = Set(state.visibleOrder)
+                let shown = Set(ContainersListModel.visibleOrder(state.content, collapsed: state.collapsed, inactiveShown: false))
                 state.selectedRows = state.selectedRows.intersection(shown)
                 if let selection = state.selection, !shown.contains(selection) { return select(nil, &state) }
                 return .none

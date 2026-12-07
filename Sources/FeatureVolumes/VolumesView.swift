@@ -161,9 +161,13 @@ public struct VolumesView: View {
                             SectionHeader("In Use", count: inUse.count)
                             ForEach(inUse) { volume in row(volume) }
                         }
+                        // Owner's last notes (T2): the unused volumes folded under their header at the end.
                         if !unused.isEmpty {
-                            SectionHeader("Unused", count: unused.count)
-                            ForEach(unused) { volume in row(volume) }
+                            if inUse.isEmpty { InactiveFoldNoneActive(store.inactiveForced ? "No volume in use matches." : "No volume is in use.", resource: "volumes") }
+                            InactiveFoldHeader("Unused", count: unused.count, open: store.inactiveShown, forced: store.inactiveForced, resource: "volumes") {
+                                store.send(.inactiveFoldToggled)
+                            }
+                            if store.inactiveShown { ForEach(unused) { volume in row(volume) } }
                         }
                     }
                     .padding(.horizontal, CastleSpace.s).padding(.bottom, CastleSpace.xl)

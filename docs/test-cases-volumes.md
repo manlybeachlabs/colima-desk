@@ -42,6 +42,7 @@ Test names start with the case id with underscores (`volumes_S01_...`). Reducer 
 | volumes-S29 | Info and Files tabs: Files browses /volume on a helper container, removed when the tab, row, machine or page changes (parity V4) | P1 | `volumes_S29_filesTabOnAHelperContainer`, smoke `volumes-import` |
 | volumes-S30 | Sort menu: Name, Size, Created; the same field again turns the direction round (parity V5) | P1 | `volumes_S26_sortMenu`, smoke `volumes` |
 | volumes-S31 | Between Colima running and Docker answering the page keeps the starting state (T12, EV-01) | P0 | `volumes_S25_dockerGapKeepsTheStartingState`, smoke `volumes-docker-gap` |
+| volumes-S32 | Unused volumes under a folded "Unused" header at the end; the choice kept; a search shows the matches (owner's last notes, T2) | P1 | `volumes_S32_unusedFolded`, flow `resources-inactive-fold`, surface `volumes.list` |
 
 ## Snapshot surfaces (`swift run CastleUIRender --surface volumes.<state> --scenario <name> --appearance both`)
 

@@ -156,6 +156,12 @@ Feature: Engine off (T12, every Docker page)
 
   Scenario: networks-S28 Sort menu
     Then the search row has a Sort menu: Name, Driver, Created; choosing the same field again turns the direction round
+
+  Scenario: networks-S29 Unused networks folded at the end (owner's last notes, T2)
+    Then Docker's own networks (bridge, host, none) and the networks with a container stay in the list, in the Sort menu's order
+    And the networks with no container sit under "Unused" with their count at the end, folded at first; one press shows them, another folds
+      them and closes a selected one's detail; the choice is kept in the app's settings suite; a search shows its matches inside the fold
+
 ```
 
 ## Accessibility ids

@@ -284,25 +284,35 @@ private struct PodsList: View {
     let store: StoreOf<KubernetesFeature>
     var body: some View {
         CastleScroll {
-            RowsCard {
-                ForEach(store.visiblePods) { pod in
-                    let status = KubernetesPresentation.status(of: pod)
-                    RowButton(id: "kubernetes-row-\(pod.id)", selected: store.selectedPod == pod.id, action: { store.send(.selectPod(pod.id)) }) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(pod.name).font(.castle(.body, .medium)).foregroundStyle(p.text).lineLimit(1).truncationMode(.middle)
-                            Text(store.namespace == nil ? pod.namespace : (pod.restarts > 0 ? "\(pod.restarts) restarts" : "No restarts"))
-                                .font(.castle(.caption)).foregroundStyle(pod.restarts > 0 && store.namespace != nil ? p.orangeInk : p.text2).lineLimit(1)
-                        }.frame(maxWidth: .infinity, alignment: .leading)
-                        StatusView(status.shape, word: status.word, size: .row).lineLimit(1).frame(width: Column.status, alignment: .leading)
-                        Text(KubernetesPresentation.age(of: pod.created, now: store.now)).font(.castle(.caption)).foregroundStyle(p.text2)
-                            .frame(width: Column.age, alignment: .trailing)
-                    }
+            VStack(alignment: .leading, spacing: 0) {
+                let active = store.activePods
+                let finished = store.finishedPods
+                if !active.isEmpty { RowsCard { ForEach(active) { pod in row(pod) } } }
+                // Owner's last notes (T2): the pods that finished folded under their header at the end.
+                if !finished.isEmpty {
+                    if active.isEmpty { InactiveFoldNoneActive("No pod is running.", resource: "pods") }
+                    InactiveFoldHeader("Finished", count: finished.count, open: store.inactiveShown, resource: "pods") { store.send(.inactiveFoldToggled) }
+                    if store.inactiveShown { RowsCard { ForEach(finished) { pod in row(pod) } } }
                 }
             }
         }
         .padding(.horizontal, CastleSpace.pageMargin).padding(.bottom, CastleSpace.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-pods")
+    }
+
+    private func row(_ pod: Pod) -> some View {
+        let status = KubernetesPresentation.status(of: pod)
+        return RowButton(id: "kubernetes-row-\(pod.id)", selected: store.selectedPod == pod.id, action: { store.send(.selectPod(pod.id)) }) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(pod.name).font(.castle(.body, .medium)).foregroundStyle(p.text).lineLimit(1).truncationMode(.middle)
+                Text(store.namespace == nil ? pod.namespace : (pod.restarts > 0 ? "\(pod.restarts) restarts" : "No restarts"))
+                    .font(.castle(.caption)).foregroundStyle(pod.restarts > 0 && store.namespace != nil ? p.orangeInk : p.text2).lineLimit(1)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            StatusView(status.shape, word: status.word, size: .row).lineLimit(1).frame(width: Column.status, alignment: .leading)
+            Text(KubernetesPresentation.age(of: pod.created, now: store.now)).font(.castle(.caption)).foregroundStyle(p.text2)
+                .frame(width: Column.age, alignment: .trailing)
+        }
     }
 }
 

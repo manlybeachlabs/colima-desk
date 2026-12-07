@@ -1,3 +1,4 @@
+import CastleDesign
 import ComposableArchitecture
 import DeskKit
 import Foundation
@@ -56,6 +57,15 @@ public struct NetworksFeature: Sendable {
         public var notice: DeskError?
         public var toast: String?
         @Presents public var create: CreateNetworkFeature.State?
+        /// The fold of the unused networks is open (owner's last notes T2): folded at first, kept in the app's settings suite.
+        public var inactiveOpen = false
+        /// A search shows its matches inside the fold.
+        public var inactiveForced: Bool { !filter.trimmingCharacters(in: .whitespaces).isEmpty }
+        public var inactiveShown: Bool { InactiveFold.isShown(open: inactiveOpen, forced: inactiveForced || selectionInFold) }
+        /// The selected network has no container (a new one): the fold shows it.
+        public var selectionInFold: Bool { selected.map(Self.isUnused) ?? false }
+        /// An unused network: no container on it and not one of Docker's own (bridge, host, none stay in the list, as OrbStack keeps them).
+        public static func isUnused(_ network: Network) -> Bool { !network.isBuiltIn && network.containers.isEmpty }
 
         public init(phase: Phase = .idle, networks: [Network] = [], loadedMachine: String? = nil, selection: Network.ID? = nil, filter: String = "") {
             self.phase = phase
@@ -115,6 +125,8 @@ public struct NetworksFeature: Sendable {
         case select(Network.ID?)
         case closeDetail
         case filterChanged(String)
+        /// The Unused header: shows or folds the networks with no container (kept per page).
+        case inactiveFoldToggled
         /// A field of the Sort menu: a new field starts in its own direction; the same field again turns the direction round.
         case sortTapped(NetworkSort)
         case newTapped
@@ -152,6 +164,10 @@ public struct NetworksFeature: Sendable {
     @Dependency(\.navigator) var navigator
     @Dependency(\.continuousClock) var clock
     @Dependency(\.date.now) var now
+    @Dependency(\.defaultAppStorage) var settings
+
+    /// The app setting that keeps the fold of the unused networks open.
+    public static let inactiveOpenKey = "networksInactiveOpen"
 
     public init() {}
 
@@ -159,6 +175,7 @@ public struct NetworksFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
+                state.inactiveOpen = settings.bool(forKey: Self.inactiveOpenKey)
                 // Coming back keeps the list (or the error of the same machine) on screen and refreshes it quietly (the machine may have stopped,
                 // or started, meanwhile).
                 _ = DockerWait.follow(state.engine, seen: &state.startSeen, now: now)
@@ -268,6 +285,14 @@ public struct NetworksFeature: Sendable {
             case let .select(id):
                 state.selection = state.selection == id ? nil : id
                 return .none
+            case .inactiveFoldToggled:
+                guard !state.inactiveForced else { return .none }
+                state.inactiveOpen = !state.inactiveShown
+                settings.set(state.inactiveOpen, forKey: Self.inactiveOpenKey)
+                // Folding hides the selected network: the detail closes (no ghost selection).
+                if !state.inactiveOpen, state.selectionInFold { return .send(.closeDetail) }
+                return .none
+
             case .closeDetail:
                 state.selection = nil
                 return .none

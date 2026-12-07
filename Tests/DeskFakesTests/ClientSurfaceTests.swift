@@ -81,7 +81,7 @@ private func everyCall(_ c: DeskClients) -> [(String, @Sendable () async throws 
 private func kubeCalls(_ c: DeskClients) -> [(String, @Sendable () async throws -> Void)] {
     [
         ("kube.namespaces", { () async throws in #expect(try await c.kube.namespaces(machine: machine) == ["default", "kube-system"]) }),
-        ("kube.pods", { () async throws in #expect(try await c.kube.pods(machine: machine, namespace: nil).count == 8) }),
+        ("kube.pods", { () async throws in #expect(try await c.kube.pods(machine: machine, namespace: nil).count == 10) }),
         ("kube.services", { () async throws in #expect(try await c.kube.services(machine: machine, namespace: "default").count == 4) }),
         ("kube.logs", { () async throws in #expect(try await first(c.kube.logs(machine: machine, namespace: "default", pod: "redis-0", container: nil)) != nil) }),
         ("kube.portForward", {

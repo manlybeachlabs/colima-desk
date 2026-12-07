@@ -134,6 +134,8 @@ func hex(_ seed: String, _ n: Int) -> String {
 struct PodSpec {
     var ns: String; var base: String; var name: String; var image: String; var ports: [Int]; var replicaSet: Bool; var ageHours: Double; var app: String
     var crashLoop = false
+    /// A Job's pod that finished (k3s's helm installs): phase Succeeded, its container terminated with Completed.
+    var completed = false
     var restarts: Int { crashLoop ? 4 : 0 }
 }
 
@@ -142,6 +144,9 @@ let podSpecs: [PodSpec] = [
     PodSpec(ns: "kube-system", base: "local-path-provisioner-5cf85fd84d", name: "local-path-provisioner-5cf85fd84d-9wq4z", image: "rancher/local-path-provisioner:v0.0.31", ports: [], replicaSet: true, ageHours: 24, app: "local-path-provisioner"),
     PodSpec(ns: "kube-system", base: "metrics-server-5985cbc9d7", name: "metrics-server-5985cbc9d7-k8m2d", image: "rancher/mirrored-metrics-server:v0.8.0", ports: [10250], replicaSet: true, ageHours: 24, app: "metrics-server"),
     PodSpec(ns: "kube-system", base: "traefik-57b79cf995", name: "traefik-57b79cf995-hq9vl", image: "rancher/mirrored-library-traefik:3.3.6", ports: [80, 443], replicaSet: true, ageHours: 24, app: "traefik"),
+    // k3s's helm installs: Jobs whose pods finished (the Pods page folds them, owner's last notes T2).
+    PodSpec(ns: "kube-system", base: "helm-install-traefik-crd", name: "helm-install-traefik-crd-6kq7v", image: "rancher/klipper-helm:v0.9.3", ports: [], replicaSet: false, ageHours: 24, app: "helm-install-traefik-crd", completed: true),
+    PodSpec(ns: "kube-system", base: "helm-install-traefik", name: "helm-install-traefik-9xw2d", image: "rancher/klipper-helm:v0.9.3", ports: [], replicaSet: false, ageHours: 24, app: "helm-install-traefik", completed: true),
     PodSpec(ns: "default", base: "web-7d4b9c8f6d", name: "web-7d4b9c8f6d-2xkqj", image: "nginx:1.27", ports: [8080], replicaSet: true, ageHours: 24, app: "web"),
     PodSpec(ns: "default", base: "web-7d4b9c8f6d", name: "web-7d4b9c8f6d-q8w7n", image: "nginx:1.27", ports: [8080], replicaSet: true, ageHours: 24, app: "web"),
     PodSpec(ns: "default", base: "api-5f6c7b8d9", name: "api-5f6c7b8d9-lm3np", image: "node:22-alpine", ports: [3000], replicaSet: true, ageHours: 24, app: "api", crashLoop: true),
@@ -172,25 +177,27 @@ func podJSON(_ p: Pod) -> [String: Any] {
     let created = p.generation > 0 ? (replacedAt ?? now) : now.addingTimeInterval(-3600 * p.spec.ageHours)
     let ip = "10.42.0.\(10 + (podSpecs.firstIndex { $0.ns + "/" + $0.name == p.key } ?? 0) + p.generation)"
     let cname = p.spec.app
-    let ready = !p.spec.crashLoop
+    let ready = !p.spec.crashLoop && !p.spec.completed
     return [
         "apiVersion": "v1", "kind": "Pod",
         "metadata": [
             "name": p.name, "namespace": p.spec.ns, "uid": hex(p.name + "uid", 8) + "-0000-4000-8000-000000000001",
             "creationTimestamp": iso(created), "resourceVersion": "\(1000 + p.generation)",
             "labels": p.spec.replicaSet ? ["app": p.spec.app, "pod-template-hash": String(p.spec.base.split(separator: "-").last ?? "")] : ["app": p.spec.app],
-            "ownerReferences": [["apiVersion": "apps/v1", "kind": p.spec.replicaSet ? "ReplicaSet" : "StatefulSet", "name": p.spec.base, "controller": true]],
+            "ownerReferences": [["apiVersion": p.spec.completed ? "batch/v1" : "apps/v1", "kind": p.spec.completed ? "Job" : (p.spec.replicaSet ? "ReplicaSet" : "StatefulSet"),
+                                 "name": p.spec.base, "controller": true]],
         ] as [String: Any],
         "spec": [
             "containers": [["name": cname, "image": p.spec.image, "imagePullPolicy": "IfNotPresent", "ports": p.spec.ports.map { ["containerPort": $0, "protocol": "TCP"] }]],
             "nodeName": "colima", "restartPolicy": "Always", "serviceAccountName": "default",
         ] as [String: Any],
         "status": [
-            "phase": "Running", "podIP": ip, "hostIP": "192.168.5.2", "startTime": iso(created),
+            "phase": p.spec.completed ? "Succeeded" : "Running", "podIP": ip, "hostIP": "192.168.5.2", "startTime": iso(created),
             "podIPs": [["ip": ip]],
             "conditions": [["type": "Ready", "status": ready ? "True" : "False"], ["type": "ContainersReady", "status": ready ? "True" : "False"], ["type": "PodScheduled", "status": "True"]],
             "containerStatuses": [["name": cname, "ready": ready, "restartCount": p.spec.restarts, "image": p.spec.image, "started": ready,
-                                   "state": ready ? ["running": ["startedAt": iso(created.addingTimeInterval(5))]] as [String: Any]
+                                   "state": p.spec.completed ? ["terminated": ["exitCode": 0, "reason": "Completed", "finishedAt": iso(created.addingTimeInterval(40))]] as [String: Any]
+                                       : ready ? ["running": ["startedAt": iso(created.addingTimeInterval(5))]] as [String: Any]
                                        : ["waiting": ["reason": "CrashLoopBackOff", "message": "back-off 5m0s restarting failed container"]] as [String: Any]]],
         ] as [String: Any],
     ]

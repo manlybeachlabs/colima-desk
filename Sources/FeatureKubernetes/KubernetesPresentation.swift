@@ -20,6 +20,9 @@ public enum KubernetesPresentation {
         }
     }
 
+    /// A pod that finished (a Job's, k3s's helm installs): Succeeded, Failed or Completed. The Pods page folds them (owner's last notes T2).
+    public static func isFinished(_ pod: Pod) -> Bool { ["Succeeded", "Failed", "Completed"].contains(pod.phase) }
+
     /// Kubernetes style age: 12s, 5m, 3h, 2d.
     public static func age(of date: Date, now: Date = Date()) -> String {
         let seconds = max(0, Int(now.timeIntervalSince(date)))

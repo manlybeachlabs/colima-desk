@@ -267,7 +267,7 @@ public struct ContainersView: View {
                         InactiveFoldNoneActive(store.search.isEmpty ? ContainersListModel.noneActiveText : "No running container matches “\(store.search)”.",
                                                resource: "containers")
                     }
-                    InactiveFoldHeader(ContainersListModel.inactiveTitle, count: content.inactiveCount, open: store.inactiveOpen,
+                    InactiveFoldHeader(ContainersListModel.inactiveTitle, count: content.inactiveCount, open: store.state.inactiveShown,
                                        forced: store.state.inactiveForced, resource: "containers") { store.send(.inactiveFoldToggled) }
                     if store.state.inactiveShown {
                         ForEach(content.inactiveProjects) { project in projectRows(project, inactive: true) }

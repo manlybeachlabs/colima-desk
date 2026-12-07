@@ -86,6 +86,13 @@ public struct ImagesFeature: Sendable {
         public var users: [User] = []
         /// The Search field has the keyboard (the page's view binds its focus to this).
         public var searchFocused = false
+        /// The fold of the unused images is open (owner's last notes T2): folded at first, kept in the app's settings suite.
+        public var inactiveOpen = false
+        /// A search shows its matches inside the fold.
+        public var inactiveForced: Bool { isFiltering }
+        public var inactiveShown: Bool { InactiveFold.isShown(open: inactiveOpen, forced: inactiveForced || selectionInFold) }
+        /// The selected image is unused (a new pull is): the fold shows it.
+        public var selectionInFold: Bool { selectedRow.map { $0.image.containers == 0 } ?? false }
         public var pruneNote: PruneNote?
         @Presents public var pull: PullFeature.State?
         /// The tab of the detail pane (parity I4: Info and Terminal).
@@ -186,6 +193,8 @@ public struct ImagesFeature: Sendable {
         case eventsReloadDue
         case loaded(machine: String, TaskResult<[ContainerImage]>)
         case searchChanged(String)
+        /// The Unused header: shows or folds the images no container uses (kept per page).
+        case inactiveFoldToggled
         case clearSearchTapped
         case sortTapped(SortField)
         case rowTapped(String)
@@ -231,6 +240,10 @@ public struct ImagesFeature: Sendable {
     @Dependency(\.execClient) var exec
     @Dependency(\.date.now) var now
     @Dependency(\.continuousClock) var clock
+    @Dependency(\.defaultAppStorage) var settings
+
+    /// The app setting that keeps the fold of the unused images open.
+    public static let inactiveOpenKey = "imagesInactiveOpen"
 
     public init() {}
 
@@ -238,6 +251,7 @@ public struct ImagesFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
+                state.inactiveOpen = settings.bool(forKey: Self.inactiveOpenKey)
                 _ = DockerWait.follow(state.engine, seen: &state.startSeen, now: now)
                 // Coming back to the page keeps the list on screen and refreshes it quietly (the machine may have stopped, or started, meanwhile);
                 // a page that showed no machine or an error tries again. An error of the same machine stays on screen while it tries (no loading flash).
@@ -454,6 +468,16 @@ public struct ImagesFeature: Sendable {
                     return .none
                 default: return .none
                 }
+
+            case .inactiveFoldToggled:
+                guard !state.inactiveForced else { return .none }
+                state.inactiveOpen = !state.inactiveShown
+                settings.set(state.inactiveOpen, forKey: Self.inactiveOpenKey)
+                // Folding hides the selected image: the detail closes (no ghost selection).
+                if !state.inactiveOpen, state.selectionInFold, state.dialog == nil, state.pull == nil {
+                    return .send(.escapePressed)
+                }
+                return .none
 
             case .escapePressed:
                 if state.dialog != nil { state.dialog = nil } else if state.pull != nil, state.pull?.isPulling == false { state.pull = nil } else {

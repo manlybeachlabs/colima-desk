@@ -96,6 +96,8 @@ public enum KubernetesSurfaces {
 
     public static let surfaces: [SnapshotSurface] = [
         SnapshotSurface(id: "kubernetes.pods", scenario: .k8sOn) { page() },
+        // Owner's last notes (T2): the Finished fold open.
+        SnapshotSurface(id: "kubernetes.pods-finished-open", scenario: .k8sOn) { page { $0.inactiveOpen = true } },
         SnapshotSurface(id: "kubernetes.pod-selected", scenario: .k8sOn) { page { $0.selectedPod = "default/api-5c7b8d6f9-m4t2q" } },
         SnapshotSurface(id: "kubernetes.pod-crashing", scenario: .k8sOn) { page { $0.selectedPod = "default/worker-7f9c4b5d8-p8r3z" } },
         SnapshotSurface(id: "kubernetes.pod-logs", scenario: .k8sOn) {

@@ -74,6 +74,15 @@ public struct VolumesFeature: Sendable {
         public var toast: String?
         /// The Search field has the keyboard (the page's view binds its focus to this).
         public var searchFocused = false
+        /// The fold of the unused volumes is open (owner's last notes T2): folded at first, kept in the app's settings suite.
+        public var inactiveOpen = false
+        /// A search shows its matches inside the fold.
+        public var inactiveForced: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+        public var inactiveShown: Bool { InactiveFold.isShown(open: inactiveOpen, forced: inactiveForced || selectionInFold) }
+        /// The selected volume is unused (a new one is): the fold shows it.
+        public var selectionInFold: Bool { selected.map { $0.usedBy.isEmpty } ?? false }
+        /// The rows on show: in use, then the unused ones while the fold shows them.
+        public var shownRows: [Volume] { visible.filter { !$0.usedBy.isEmpty } + (inactiveShown ? visible.filter { $0.usedBy.isEmpty } : []) }
 
         public init(machine: String? = nil, status: Status = .idle, volumes: [Volume] = [], selection: Volume.ID? = nil, query: String = "",
                     create: NewVolumeFeature.State? = nil, dialog: Dialog? = nil, toast: String? = nil) {
@@ -144,6 +153,8 @@ public struct VolumesFeature: Sendable {
         case eventReceived
         case eventsReloadDue
         case queryChanged(String)
+        /// The Unused header: shows or folds the unused volumes (kept per page).
+        case inactiveFoldToggled
         case clearQueryTapped
         /// A field of the Sort menu: a new field starts in its own direction; the same field again turns the direction round.
         case sortTapped(VolumeSort)
@@ -188,6 +199,10 @@ public struct VolumesFeature: Sendable {
     @Dependency(\.navigator) var navigator
     @Dependency(\.continuousClock) var clock
     @Dependency(\.date.now) var now
+    @Dependency(\.defaultAppStorage) var settings
+
+    /// The app setting that keeps the fold of the unused volumes open.
+    public static let inactiveOpenKey = "volumesInactiveOpen"
 
     public init() {}
 
@@ -220,6 +235,7 @@ public struct VolumesFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .onAppear:
+                state.inactiveOpen = settings.bool(forKey: Self.inactiveOpenKey)
                 _ = DockerWait.follow(state.engine, seen: &state.startSeen, now: now)
                 // Coming back to the page keeps the list on screen and refreshes it quietly.
                 let watch: Effect<Action> = .publisher { state.$selectedMachine.publisher.dropFirst().removeDuplicates().map(Action.machineChanged) }
@@ -382,6 +398,14 @@ public struct VolumesFeature: Sendable {
                 state.selection = id
                 state.detailTab = .info
                 return closeFiles(&state)
+
+            case .inactiveFoldToggled:
+                guard !state.inactiveForced else { return .none }
+                state.inactiveOpen = !state.inactiveShown
+                settings.set(state.inactiveOpen, forKey: Self.inactiveOpenKey)
+                // Folding hides the selected volume: the detail closes (no ghost selection).
+                if !state.inactiveOpen, state.selectionInFold { return .send(.closeDetailTapped) }
+                return .none
 
             case .closeDetailTapped:
                 state.selection = nil

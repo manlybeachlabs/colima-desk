@@ -48,7 +48,7 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         let store = makeStore()
         await loaded(store)
         #expect(store.state.load == .loaded)
-        #expect(store.state.pods.count == 8)
+        #expect(store.state.pods.count == 10)
         let api = store.state.pods.first { $0.name.hasPrefix("api-") }!
         #expect(KubernetesPresentation.status(of: api) == .init(shape: .triangle, word: "CrashLoopBackOff"))
         let web = store.state.pods.first { $0.name.hasPrefix("web-") }!
@@ -61,9 +61,9 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
     @Test func CASE_K8S_02_titleCounts() async {
         let store = makeStore()
         await loaded(store)
-        #expect(store.state.subtitle == "Pods · 8 in all namespaces")
+        #expect(store.state.subtitle == "Pods · 10 in all namespaces")
         await store.send(.setNamespace("kube-system"))
-        #expect(store.state.subtitle == "Pods · 4 in kube-system")
+        #expect(store.state.subtitle == "Pods · 6 in kube-system")
         await store.send(.selectSection(.services))
         #expect(store.state.subtitle == "Services · 2 in kube-system")
         await store.send(.onDisappear)
@@ -83,7 +83,7 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await loaded(store)
         await store.send(.setNamespace("default"))
         await store.send(.setNamespace(nil))
-        #expect(store.state.namespace == nil && store.state.visiblePods.count == 8)
+        #expect(store.state.namespace == nil && store.state.visiblePods.count == 10)
         await store.send(.onDisappear)
     }
 
@@ -164,7 +164,7 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         // The ReplicaSet's replacement has a new name; the list is read again after a delete, as on a real cluster.
         #expect(!store.state.pods.contains { $0.name == "web-7d4b9c8f6d-2xkqj" })
         #expect(store.state.selectedPod == nil && store.state.pendingDelete == nil)
-        #expect(store.state.pods.count == 8)
+        #expect(store.state.pods.count == 10)
         // A StatefulSet's pod comes back under the same name (seen on the real tools, M4r): the read shows it again.
         await store.send(.selectPod("default/redis-0"))
         await store.send(.deleteTapped)
@@ -182,7 +182,7 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.send(.selectPod("default/redis-0"))
         await store.send(.deleteTapped)
         await store.send(.deleteCancelled)
-        #expect(store.state.pendingDelete == nil && store.state.pods.count == 8)
+        #expect(store.state.pendingDelete == nil && store.state.pods.count == 10)
         await store.send(.onDisappear)
     }
 
@@ -193,7 +193,7 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.send(.deleteTapped)
         await store.send(.deleteConfirmed)
         await store.receive(\.deleted)
-        #expect(store.state.pods.count == 8)
+        #expect(store.state.pods.count == 10)
         #expect(store.state.toast == "Couldn't delete the pod: Kubernetes refused it.")
         await store.send(.onDisappear)
     }
@@ -309,7 +309,7 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         #expect(store.state.load == .failed(DeskError(.commandFailed, "kubectl could not reach the cluster")))
         await store.send(.reload)
         await store.receive(\.loaded)
-        #expect(store.state.load == .loaded && store.state.pods.count == 8)
+        #expect(store.state.load == .loaded && store.state.pods.count == 10)
         await store.send(.onDisappear)
     }
 
@@ -484,12 +484,12 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         await store.receive(\.loaded)
         // A machine stopped meanwhile is not an error screen (T12, r4-01): what is shown stays until the shell's engine state says stopped,
         // then the engine-off state speaks.
-        #expect(store.state.load == .loaded && store.state.pods.count == 8)
+        #expect(store.state.load == .loaded && store.state.pods.count == 10)
         // The machine is back: the page reads again on return, without a press on Try Again.
         await store.send(.onDisappear)
         await store.send(.onAppear)
         await store.receive(\.loaded)
-        #expect(store.state.load == .loaded && store.state.pods.count == 8)
+        #expect(store.state.load == .loaded && store.state.pods.count == 10)
         await store.send(.onDisappear)
     }
 
@@ -671,7 +671,7 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         let ages = store.state.visiblePods.map(\.created)
         #expect(ages == ages.sorted(by: >))
         await store.send(.setPodFilter(.all))
-        #expect(store.state.visiblePods.count == 8)
+        #expect(store.state.visiblePods.count == 10)
         await store.send(.onDisappear)
     }
 
@@ -854,4 +854,23 @@ private func loaded(_ store: TestStoreOf<KubernetesFeature>) async {
         #expect(off.confirmTitle == "Turn Off")
         #expect(KubernetesNotice.whoDownloads == "Colima downloads and starts Kubernetes; Colima Desk shows its progress.")
     }
+
+    /// Owner's last notes (T2): the pods that finished (k3s's helm installs, Succeeded) fold under "Finished" at the end; the choice is
+    /// kept in the app's settings; folding hides a selected finished pod.
+    @Test func CASE_K8S_51_finishedPodsFolded() async throws {
+        let store = makeStore()
+        await loaded(store)
+        #expect(store.state.finishedPods.map(\.name).sorted() == ["helm-install-traefik-9xw2d", "helm-install-traefik-crd-6kq7v"])
+        #expect(store.state.activePods.count == 8 && !store.state.inactiveShown)
+        #expect(KubernetesPresentation.isFinished(Pod(namespace: "x", name: "job", phase: "Failed", ready: 0, total: 1, created: .now)))
+        await store.send(.inactiveFoldToggled)
+        #expect(store.state.inactiveOpen && store.state.inactiveShown)
+        let finished = try #require(store.state.finishedPods.first)
+        await store.send(.selectPod(finished.id))
+        await store.send(.inactiveFoldToggled)
+        await store.receive(\.selectPod)
+        #expect(!store.state.inactiveOpen && store.state.selectedPod == nil)
+        await store.send(.onDisappear)
+    }
 }
+
