@@ -460,7 +460,17 @@ class Driver:
         elif verb == "expect_never":         # id, or {id, seconds}: the element does not show at any moment of the window
             self.expect_steady({"ids": [], "never": [arg] if isinstance(arg, str) else [arg["id"]], "seconds": 1.5 if isinstance(arg, str) else arg.get("seconds", 1.5)})
         elif verb == "expect_frame":         # {id, x, y, w, h, tolerance: 1} (each key optional), {id, square: true}, {id, of: "@zoom", gap, dcy} or {id, same_as: other-id, keys: [x, w]} or {id, saved: name, keys} or {id, of: other-id, dx, dy, dw, dh, dcx, dcy}
-            self.expect_frame(arg)
+            # A frame is read once the layout settles: the toolbar places a new page's item after the page shows (a stale x for a moment
+            # under load). Up to 3 s of retries; a frame that stays wrong still fails.
+            deadline = time.time() + float(arg.get("settle", 3))
+            while True:
+                try:
+                    self.expect_frame(arg)
+                    break
+                except StepFailure:
+                    if time.time() > deadline:
+                        raise
+                    time.sleep(0.25)
         elif verb == "save_frame":           # {id, as: name}: remembers the frame for a later expect_frame {saved: name}
             self.frames[arg["as"]] = self.wait_for(arg["id"])
         elif verb == "status_menu":      # an item of the status item's menu: "Settings…"

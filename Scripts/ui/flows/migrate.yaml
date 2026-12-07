@@ -23,14 +23,18 @@ steps:
   - expect_absent: migrate
   - press: sidebar-containers
   - expect: page-containers
+  # the migrated containers come over stopped: they are in the folded Stopped header (owner's last notes T2)
+  - press: containers-inactive-toggle
   - expect: containers-group-store
   - expect_value: {id: containers-group-store-count, value: "0/2"}
   - expect: containers-row-scratchpad
   - press: sidebar-images
   - expect: page-images
+  - press: images-inactive-toggle   # the migrated images no running container uses are in the folded Unused header (T2)
   - expect: images-row-*-1.4
   - expect: images-row-*-1.4-arch
   - press: sidebar-volumes
   - expect: page-volumes
+  - press: volumes-inactive-toggle   # the migrated volumes no running container uses are in the folded Unused header (T2)
   - expect: volumes-row-uploads
   - expect: volumes-row-store_db-data

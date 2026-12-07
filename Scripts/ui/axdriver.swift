@@ -48,11 +48,12 @@ func describe(_ element: AXUIElement) -> [String: Any] {
     for (key, name) in keys { if let s = text(attribute(element, name)), !s.isEmpty { node[key] = String(s.prefix(400)) } }
     if let raw = attribute(element, kAXSizeAttribute), CFGetTypeID(raw) == AXValueGetTypeID() {
         var size = CGSize.zero
-        if AXValueGetValue(raw as! AXValue, .cgSize, &size) { node["w"] = Int(size.width.rounded()); node["h"] = Int(size.height.rounded()) }
+        // A view on its way out can report a NaN or infinite frame: Int() on it traps (the driver died with exit -5 under a shared env).
+        if AXValueGetValue(raw as! AXValue, .cgSize, &size), size.width.isFinite, size.height.isFinite { node["w"] = Int(size.width.rounded()); node["h"] = Int(size.height.rounded()) }
     }
     if let raw = attribute(element, kAXPositionAttribute), CFGetTypeID(raw) == AXValueGetTypeID() {
         var point = CGPoint.zero
-        if AXValueGetValue(raw as! AXValue, .cgPoint, &point) { node["x"] = Int(point.x.rounded()); node["y"] = Int(point.y.rounded()) }
+        if AXValueGetValue(raw as! AXValue, .cgPoint, &point), point.x.isFinite, point.y.isFinite { node["x"] = Int(point.x.rounded()); node["y"] = Int(point.y.rounded()) }
     }
     for (key, name) in [("enabled", kAXEnabledAttribute), ("selected", kAXSelectedAttribute), ("focused", kAXFocusedAttribute)] {
         if let b = attribute(element, name) as? Bool { node[key] = b }
