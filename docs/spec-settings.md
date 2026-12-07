@@ -9,6 +9,7 @@ Feature: Settings window
     Given the app has saved settings
     When the person opens Settings
     Then the General pane shows launch at login, appearance and the menu bar icon with the saved values
+    And under them the Updates group (automatic checks, automatic downloads, the version and the last check, Check for Updates…): docs/spec-updates.md, updates-S03
 
   Scenario: settings-S02 Settings that cannot load say so
     Given the settings cannot be read
