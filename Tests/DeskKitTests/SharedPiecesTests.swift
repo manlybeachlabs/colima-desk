@@ -80,7 +80,7 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
     }
 
     @Test func stepWords() {
-        #expect(MachineStep.allCases.map(\.title) == ["Download Linux image", "Start the machine", "Start Docker", "Start Kubernetes", "Set up docker commands"])
+        #expect(MachineStep.allCases.map(\.title) == ["Download Linux image", "Start the machine", "Start Docker", "Download Kubernetes", "Start Kubernetes", "Set up docker commands"])
         #expect(MachineStep.dockerCommands.doneTitle(machine: "default") == "docker commands use default")
         #expect(MachineStep.allCases.allSatisfy { $0.runningTitle.hasSuffix("…") })
     }

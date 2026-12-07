@@ -121,6 +121,33 @@ import Testing
         #expect(ColimaOutputParser.progress("   ") == nil)
     }
 
+    /// Colima 0.10's k3s lines (environment/container/kubernetes) belong to the Kubernetes steps, never the Linux image download (T3, owner 2).
+    @Test func CASE_COLIMA_37_k3sLinesAreTheKubernetesSteps() {
+        let download = ColimaOutputParser.progress(#"time="t" level=info msg="downloading and installing ..." context=kubernetes"#)
+        #expect(download == .init(text: "Downloading and installing Kubernetes…", step: .kubernetesDownload))
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="installing ..." context=kubernetes"#)?.step == .kubernetesDownload)
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="loading oci images ..." context=kubernetes"#) == .init(text: "Loading oci images…", step: .kubernetesDownload))
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="provisioning ..." context=kubernetes"#) == .init(text: "Provisioning Kubernetes…", step: .kubernetes))
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="updating config ..." context=kubernetes"#)?.step == .kubernetes)
+        // The disk image is still the Linux image.
+        #expect(ColimaOutputParser.progress(#"time="t" level=info msg="downloading disk image ..." context=vm"#)?.step == .download)
+    }
+
+    /// The k3s download measured from Colima's cache: every file that grew since the start counts (the program, then its images, each
+    /// renamed when done), read only.
+    @Test func CASE_COLIMA_38_k3sAmountAddsUpTheCacheFiles() throws {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("k3s-cache-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data(count: 10).write(to: dir.appendingPathComponent("old-image"))
+        let baseline = ColimaImageCache.sizes(in: dir)
+        #expect(ColimaImageCache.grownTotal(in: dir, since: baseline) == nil)
+        try Data(count: 1_000).write(to: dir.appendingPathComponent("k3s"))
+        try Data(count: 400).write(to: dir.appendingPathComponent("images.downloading"))
+        #expect(ColimaImageCache.grownTotal(in: dir, since: baseline) == 1_400)
+        #expect(ColimaImageCache.growing(in: dir, since: baseline) != nil)
+    }
+
     /// Colima's latest line in plain words (item 7): Lima's `( n/5) 🕐 SSH connection` lines, `[hostagent]`, `context=vm` with no emoji and
     /// no `time=`; Lima's boot lines belong to the machine step, its image lines to the download (the raw no-terminal transcript of 0.10.3).
     @Test func CASE_COLIMA_25_limaLinesInPlainWordsAndTheirSteps() {

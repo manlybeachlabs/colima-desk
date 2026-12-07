@@ -24,10 +24,10 @@ public struct KubernetesView: View {
                               confirm: { store.send(.deleteConfirmed) }, cancel: { store.send(.deleteCancelled) })
             }
             .confirmOverlay(isPresented: turnOnAsking != nil) {
-                let machine = turnOnAsking ?? "the machine"
-                ConfirmDialog("Turn on Kubernetes for \(machine)?",
-                              message: "\(machine) restarts with a small Kubernetes cluster inside it. Its containers stop while it restarts.",
-                              confirmTitle: "Turn On", id: "kubernetes-turn-on-dialog",
+                // The one notice, the same words as the Machines Edit sheet and Info row (T2, T4).
+                let notice = KubernetesNotice(machine: turnOnAsking ?? "the machine", turningOn: !store.turningOff)
+                ConfirmDialog(notice.title, message: notice.message, confirmTitle: notice.confirmTitle,
+                              id: store.turningOff ? "kubernetes-turn-off-dialog" : "kubernetes-turn-on-dialog",
                               confirm: { store.send(.turnOnConfirmed) }, cancel: { store.send(.turnOnCancelled) })
             }
             .toast(store.toast)
@@ -57,7 +57,7 @@ public struct KubernetesView: View {
         if let turnOn = store.turnOn, turnOn.isBusy {
             let machine = turnOn.machine
             // Turn On runs: the machine restarts with Kubernetes; its steps show here in place (never the plain engine-off "Starting…").
-            TurnOnProgress(machine: machine, progress: store.engine.machine == machine ? store.engine.progress : nil)
+            TurnOnProgress(machine: machine, turningOff: store.turningOff, progress: store.engine.machine == machine ? store.engine.progress : nil)
                 .pageToolbar(title, subtitle: nil, resource: store.section.rawValue)
         } else if EngineUnavailable.showsEngineOff(store.engine, hasAnswer: store.hasAnswer) {
             // The one engine-off state (T12), centred in the page; nothing while the shell does not know yet.
@@ -162,6 +162,10 @@ public struct KubernetesView: View {
             if store.section == .pods { sortFilterMenu }
             Button { store.send(.reload) } label: { Image(systemName: "arrow.clockwise") }
                 .buttonStyle(ToolbarIconButtonStyle()).help("Refresh").accessibilityLabel("Refresh").accessibilityIdentifier("kubernetes-refresh")
+            // Kubernetes off where it was turned on (T4): asks first, like Turn On.
+            Button { store.send(.turnOffTapped) } label: { Image(systemName: "power") }
+                .buttonStyle(ToolbarIconButtonStyle()).help("Turn Off Kubernetes for \(store.machine ?? "this machine")…")
+                .accessibilityLabel("Turn Off Kubernetes").accessibilityIdentifier("kubernetes-turn-off")
         }
     }
 
@@ -315,8 +319,11 @@ private struct ServicesList: View {
                             Text((store.namespace == nil ? "\(service.namespace) · " : "") + "\(service.type) · \(KubernetesPresentation.ports(of: service))")
                                 .font(.castle(.caption)).foregroundStyle(p.text2).lineLimit(1).truncationMode(.tail)
                         }.frame(maxWidth: .infinity, alignment: .leading)
+                        // No active Open for a service no pod answers (no selector) or with only UDP ports; the help says why (T5).
+                        let reason = KubernetesPresentation.cannotOpen(service)
                         Button("Open") { store.send(.openService(service.id, port: nil)) }
                             .buttonStyle(.castle(.secondary, size: .small)).disabled(KubernetesPresentation.openPort(of: service) == nil)
+                            .help(reason ?? "Open \(service.name) in the browser")
                             .fixedSize().accessibilityIdentifier("kubernetes-open-\(service.id)")
                     }
                 }
@@ -424,6 +431,22 @@ private struct ServiceDetail: View {
                                 .foregroundStyle(p.text2).lineLimit(2)
                         }
                     }
+                    // Why it has no Open, in one line (T5); or the last Open's failure in plain words with kubectl's text under Details.
+                    if let reason = KubernetesPresentation.cannotOpen(service) {
+                        Text(reason).font(.castle(.body)).foregroundStyle(p.text2).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("kubernetes-service-cannot-open")
+                    } else if let failure = store.openFailure, failure.serviceID == service.id {
+                        VStack(alignment: .leading, spacing: CastleSpace.xs) {
+                            Text(failure.words).font(.castle(.body)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("kubernetes-open-failure")
+                            DisclosureGroup("Details") {
+                                Text(failure.details).font(.castle(.caption)).foregroundStyle(p.text2).textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                                    .accessibilityIdentifier("kubernetes-open-failure-details")
+                            }
+                            .font(.castle(.caption)).accessibilityIdentifier("kubernetes-open-failure-disclosure")
+                        }
+                    }
                     let forwards = store.forwards.filter { $0.namespace == service.namespace && $0.service == service.name }
                     if !forwards.isEmpty {
                         FormGroup("Forwarding") {
@@ -441,8 +464,9 @@ private struct ServiceDetail: View {
                             FormRow(port.name.map { "\($0) \(port.port)" } ?? "Port \(port.port)", detail: "to \(port.targetPort)", divider: index < service.ports.count - 1) {
                                 HStack(spacing: CastleSpace.s) {
                                     if port.proto != "TCP" { Text(port.proto).foregroundStyle(p.text2) }
+                                    let reason = KubernetesPresentation.cannotOpen(service, port: port)
                                     Button("Open") { store.send(.openService(service.id, port: port.port)) }
-                                        .buttonStyle(.castle(.secondary, size: .small)).disabled(port.proto != "TCP")
+                                        .buttonStyle(.castle(.secondary, size: .small)).disabled(reason != nil).help(reason ?? "Open port \(port.port) in the browser")
                                         .accessibilityIdentifier("kubernetes-open-\(service.id)-\(port.port)")
                                 }
                             }
@@ -566,23 +590,27 @@ private struct KubernetesOffView: View {
 private struct TurnOnProgress: View {
     @Environment(\.palette) private var p
     let machine: String
+    var turningOff = false
     let progress: OperationProgress?
 
     var body: some View {
         VStack(spacing: CastleSpace.m) {
             Image(systemName: "helm").font(.system(size: 40, weight: .light)).foregroundStyle(p.text3).accessibilityHidden(true)
-            Text(KubernetesWords.turningOn(machine)).font(.castle(.title, .semibold)).foregroundStyle(p.text).accessibilityAddTraits(.isHeader)
+            Text(turningOff ? KubernetesWords.turningOff(machine) : KubernetesWords.turningOn(machine)).font(.castle(.title, .semibold)).foregroundStyle(p.text)
+                .accessibilityAddTraits(.isHeader).accessibilityIdentifier("kubernetes-turn-on-title")
             if let progress, !progress.steps.isEmpty {
+                // The real steps (restart, download Kubernetes with its amount, start it), never the Linux image (T3).
                 StepProgressView(rows: progress.steps.map { step in
-                    StepRow(title: step.status == .done ? step.step.doneTitle(machine: machine) : step.status == .running ? step.step.runningTitle : step.step.title,
-                            status: StepRow.Status(rawValue: step.status.rawValue) ?? .waiting)
-                }, line: progress.lastLine, fraction: nil, total: progress.footer, idPrefix: "kubernetes-turn-on")
+                    StepRow(title: progress.words(step), status: StepRow.Status(rawValue: step.status.rawValue) ?? .waiting)
+                }, line: progress.lastLine, fraction: progress.current?.step == .kubernetesDownload ? progress.fraction : nil, total: progress.footer,
+                   idPrefix: "kubernetes-turn-on")
                 .frame(maxWidth: 440)
             } else {
-                StepProgressLine(text: progress?.current?.step.runningTitle ?? "Applying changes…", elapsed: progress.map { ElapsedText.format($0.elapsed) },
-                                 id: "kubernetes-turn-on-line")
+                StepProgressLine(text: progress?.stepLine ?? "Restarting the machine…", elapsed: nil, id: "kubernetes-turn-on-line")
             }
-            Text("\(machine)'s containers come back when it is running again.").font(.castle(.caption)).foregroundStyle(p.text3)
+            Text("\(machine)'s containers come back when it is running again." + (turningOff ? "" : " " + KubernetesNotice.whoDownloads))
+                .font(.castle(.caption)).foregroundStyle(p.text3).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 440).accessibilityIdentifier("kubernetes-turn-on-note")
         }
         .padding(CastleSpace.pageMargin).frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain).accessibilityIdentifier("kubernetes-turn-on-progress")
@@ -596,4 +624,5 @@ enum KubernetesWords {
         "Kubernetes runs inside a Colima machine and is turned on for each machine. Turn it on and \(machine) restarts with a small cluster."
     }
     static func turningOn(_ machine: String) -> String { "Turning on Kubernetes for \(machine)…" }
+    static func turningOff(_ machine: String) -> String { "Turning off Kubernetes for \(machine)…" }
 }

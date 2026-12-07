@@ -330,6 +330,10 @@ extension ContainersFeature.State {
         case .noMachine: return .noMachine
         case let .stopped(machine, other) where machine == self.machine: return .stopped(machine: machine, otherRunning: other)
         case let .starting(machine, progress) where machine == self.machine:
+            // Restarting for Kubernetes: one calm line naming why, the steps in full on Machines (T3).
+            if let headline = progress.restartHeadline {
+                return .restarting(machine: machine, headline: headline, step: progress.currentWords, elapsed: ElapsedText.format(progress.elapsed))
+            }
             return .starting(machine: machine, step: progress.current?.step.runningTitle, elapsed: ElapsedText.format(progress.elapsed))
         case let .creating(machine, progress) where machine == self.machine:
             return .creating(machine: machine, step: progress.current?.step.runningTitle, elapsed: ElapsedText.format(progress.elapsed))

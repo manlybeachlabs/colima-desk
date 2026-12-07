@@ -34,6 +34,14 @@ public struct KubernetesFeature: Sendable {
     }
 
     /// Turn On Kubernetes in place (the page's off state): asked first, then the machine is edited with Kubernetes on.
+    /// An Open that failed: what the detail says and kubectl's text for Details.
+    public struct OpenFailure: Equatable, Sendable {
+        public var serviceID: String
+        public var words: String
+        public var details: String
+        public init(serviceID: String, words: String, details: String) { self.serviceID = serviceID; self.words = words; self.details = details }
+    }
+
     public enum TurnOn: Equatable, Sendable {
         case asking(machine: String)
         case running(machine: String)
@@ -126,6 +134,12 @@ public struct KubernetesFeature: Sendable {
         public var terminalOpener: PodTerminalOpener?
         /// Turn On Kubernetes: the question, the edit running, or its failure.
         public var turnOn: TurnOn?
+        /// True when `turnOn` turns Kubernetes off (the same notice and progress, the other way, T4).
+        public var turningOff = false
+        /// The last Open that failed, by service id: plain words, and kubectl's own text under Details (T5).
+        public var openFailure: OpenFailure?
+        /// The service the last Open was for.
+        public var opening: String?
 
         /// `sidebar-pods` opens with `State(section: .pods)`, `sidebar-services` with `State(section: .services)`.
         public init(section: Section = .pods) { self.section = section }
@@ -191,6 +205,8 @@ public struct KubernetesFeature: Sendable {
         case setPodFilter(PodFilter)
         case statsLoaded(podID: String, Result<PodMetrics, DeskError>)
         case turnOnTapped
+        /// Turn Kubernetes off (the toolbar's power button): the same notice and progress, the other way (T4).
+        case turnOffTapped
         case turnOnConfirmed
         case turnOnCancelled
         case turnOnFinished(machine: String, DeskError?)
@@ -514,9 +530,12 @@ public struct KubernetesFeature: Sendable {
                 guard let service = state.services.first(where: { $0.id == id }) else {
                     return showToast(&state, "Could not open the service: \(id) is no longer listed. Press Refresh and try again")
                 }
+                if let reason = KubernetesPresentation.cannotOpen(service) { return showToast(&state, reason) }
                 guard let remote = port ?? service.ports.first(where: { $0.proto == "TCP" })?.port else {
                     return showToast(&state, "\(service.name) has no TCP port to open")
                 }
+                state.openFailure = nil
+                state.opening = service.id
                 let host = host
                 if let existing = state.forwards.first(where: { $0.machine == machine && $0.namespace == service.namespace && $0.service == service.name && $0.remotePort == remote }) {
                     // The forward may have died since the last read: ask before opening a dead port.
@@ -539,7 +558,12 @@ public struct KubernetesFeature: Sendable {
                 return showToast(&state, "Forwarding localhost:\(forward.localPort) to \(forward.service):\(forward.remotePort)")
 
             case let .forwarded(.failure(error)):
-                return showToast(&state, "Could not open the service: \(error.message)")
+                // Plain words in the toast; kubectl's own text only under Details in the service's detail (T5).
+                let service = (state.opening ?? state.selectedService).flatMap { id in state.services.first { $0.id == id } }
+                let name = service?.name ?? "the service"
+                let words = KubernetesPresentation.forwardFailure(service: name, error)
+                if let id = service?.id { state.openFailure = OpenFailure(serviceID: id, words: words, details: error.message) }
+                return showToast(&state, words)
 
             case let .setPodSort(sort):
                 state.podSort = sort
@@ -564,20 +588,31 @@ public struct KubernetesFeature: Sendable {
             case .turnOnTapped:
                 guard let machine = state.machine else { return .none }
                 if state.turnOn?.isBusy == true { return .none }
+                state.turningOff = false
+                state.turnOn = .asking(machine: machine)
+                return .none
+
+            case .turnOffTapped:
+                guard let machine = state.machine else { return .none }
+                if state.turnOn?.isBusy == true { return .none }
+                state.turningOff = true
                 state.turnOn = .asking(machine: machine)
                 return .none
 
             case .turnOnCancelled:
-                if case .asking = state.turnOn { state.turnOn = nil }
+                // Cancel changes nothing.
+                if case .asking = state.turnOn { state.turnOn = nil; state.turningOff = false }
                 return .none
 
             case .turnOnConfirmed:
                 guard case let .asking(machine) = state.turnOn else { return .none }
                 state.turnOn = .running(machine: machine)
+                let on = !state.turningOff
                 return .run { [machines] send in
                     do {
                         var config = try await machines.config(machine)
-                        config.kubernetes = true
+                        config.kubernetes = on
+                        if !on { config.kubernetesVersion = nil }
                         try await machines.edit(config)
                         await send(.turnOnFinished(machine: machine, nil))
                     } catch {
@@ -588,6 +623,18 @@ public struct KubernetesFeature: Sendable {
 
             case let .turnOnFinished(machine, error):
                 guard state.turnOn?.machine == machine else { return .none }
+                if state.turningOff {
+                    // Off: the pages say Kubernetes is off and offer Turn On (T4).
+                    state.turnOn = nil
+                    state.turningOff = false
+                    if let error { return showToast(&state, "Couldn't turn off Kubernetes for \(machine): \(error.message)") }
+                    state.pods = []
+                    state.services = []
+                    state.selectedPod = nil
+                    state.selectedService = nil
+                    state.load = .off
+                    return showToast(&state, "Kubernetes is off for \(machine)")
+                }
                 if let error {
                     state.turnOn = .failed(machine: machine, message: error.message)
                     return .none

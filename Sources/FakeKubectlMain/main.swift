@@ -429,6 +429,10 @@ case "port-forward":
     switch kindWord {
     case "svc", "service":
         guard let service = services().first(where: { $0.name == target && $0.ns == ns }) else { kfail("Error from server (NotFound): services \"\(target)\" not found") }
+        // The real kubectl on a service without a selector (like `kubernetes`), as the owner met it (T5).
+        if service.selector.isEmpty {
+            kfail("error: cannot attach to *v1.Service: invalid service '\(target)': Service is defined without a selector")
+        }
         for spec in words.dropFirst(2) {
             let remote = spec.split(separator: ":").last.map(String.init) ?? spec
             if let port = Int(remote), !service.ports.contains(where: { $0.1 == port }) {

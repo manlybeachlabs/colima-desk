@@ -78,8 +78,12 @@ extension World {
 
     func kubePortForward(_ machine: String, _ namespace: String, _ service: String, _ remotePort: Int, _ localPort: Int?) throws -> PortForward {
         let m = try kubeIndex(machine)
-        guard machines[m].services.contains(where: { $0.namespace == namespace && $0.name == service }) else {
+        guard let found = machines[m].services.first(where: { $0.namespace == namespace && $0.name == service }) else {
             throw DeskError(.invalidInput, "No service \(namespace)/\(service)")
+        }
+        // kubectl's own words for a service without a selector (like `kubernetes`), as the owner met them (T5).
+        if found.selector.isEmpty {
+            throw DeskError(.commandFailed, "cannot attach to *v1.Service: invalid service '\(service)': Service is defined without a selector")
         }
         let port = localPort ?? { nextLocalPort += 1; return nextLocalPort }()
         let forward = PortForward(id: "pf-\(portForwards.count + 1)-\(port)", machine: machine, namespace: namespace, service: service, localPort: port, remotePort: remotePort)

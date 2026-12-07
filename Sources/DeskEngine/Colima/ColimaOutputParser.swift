@@ -139,6 +139,9 @@ public enum ColimaOutputParser {
         case vm
         /// The container runtime inside the VM (`context=docker`, `containerd`, `incus`).
         case docker
+        /// Colima downloads and installs Kubernetes (k3s) into the VM: `downloading and installing ...`, `installing ...`,
+        /// `loading oci images ...` with `context=kubernetes` (T3; it read as the Linux image download before).
+        case kubernetesDownload
         /// Kubernetes inside the VM (`context=kubernetes`).
         case kubernetes
         /// Pointing docker commands (the Docker context) at the machine.
@@ -171,7 +174,13 @@ public enum ColimaOutputParser {
         let fraction = percentage(in: message)
         let lower = message.lowercased()
         let step: Step?
-        if lower.contains("download") || lower.hasPrefix("decompressing") || (fraction != nil && context == nil) {
+        let kube = context == "kubernetes" || context == "k8s"
+        if lower.hasPrefix("stopping") {
+            // An edit or restart stops the machine first: those lines start no step of the start that follows.
+            step = nil
+        } else if kube, lower.contains("download") || lower.contains("installing") || lower.hasPrefix("loading oci images") || lower.hasPrefix("changing runtime") {
+            step = .kubernetesDownload
+        } else if lower.contains("download") || lower.hasPrefix("decompressing") || (fraction != nil && context == nil) {
             step = .download
         } else if lower.contains("docker context") || lower.contains("setting up context") || lower.hasPrefix("successfully created context") {
             step = .dockerCommands
@@ -186,7 +195,12 @@ public enum ColimaOutputParser {
             default: step = nil
             }
         }
-        let subject = step == .download ? nil : (context == "vm" ? "the machine" : context)
+        let subject: String?
+        switch step {
+        case .download: subject = nil
+        case .kubernetesDownload: subject = lower.hasPrefix("loading") ? nil : "Kubernetes"
+        default: subject = context == "vm" ? "the machine" : kube ? "Kubernetes" : context
+        }
         return Progress(text: plainWords(tidy(message, subject: subject)), step: step, fraction: fraction)
     }
 

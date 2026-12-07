@@ -25,6 +25,7 @@ Step file (JSON, or the small YAML subset parse_flow understands), one flow per 
       - expect_right_of: {id: settings-title, of: settings-tabs}   # no overlap
       - fake_colima: "stop -p default"    # live backend only: the fake colima of the private env acts behind the app's back (a machine stops under it)
       - wait: 0.5
+      - snap: name                        # the app's window only (screencapture -l) as <DESK_SNAP_DIR or tmp/ui/snaps>/name.png
       - close_window: item-window-container   # presses the close button of the window that holds the element (what ⌘W does)
 """
 import fnmatch
@@ -477,6 +478,14 @@ class Driver:
                 raise StepFailure(f"{arg['id']!r} (x {node.get('x')}) overlaps {arg['of']!r} (x {other.get('x')}..{other.get('x', 0) + other.get('w', 0)})")
         elif verb == "fake_colima":
             fake_colima(arg)
+        elif verb == "snap":                 # name: the app's window only (screencapture -l <window id>) into $DESK_SNAP_DIR or tmp/ui/snaps
+            ids = call("windowid", self.pid)[1].get("ids", [])
+            if not ids:
+                raise StepFailure("snap: the app has no window")
+            folder = pathlib.Path(os.environ.get("DESK_SNAP_DIR", str(REPO / "tmp" / "ui" / "snaps")))
+            folder.mkdir(parents=True, exist_ok=True)
+            time.sleep(0.4)
+            subprocess.run(["screencapture", "-x", "-o", "-l", str(ids[0]), str(folder / f"{arg}.png")], check=True, timeout=20)
         elif verb == "wait":
             time.sleep(float(arg))
         else:

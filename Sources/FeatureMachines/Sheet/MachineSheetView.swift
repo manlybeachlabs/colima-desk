@@ -301,6 +301,10 @@ public struct MachineSheetView: View {
             ConfirmDialog("Delete the partly made \(store.config.name) and try again?", message: "Colima left part of the machine behind; it is deleted first.",
                           confirmTitle: "Delete and Try Again", isDestructive: true, id: "machines-create-retry-dialog",
                           confirm: { store.send(.deleteAndTryAgainConfirmed) }, cancel: { store.send(.keepCreatingTapped) })
+        case let .kubernetes(notice):
+            // The one notice, the same words as the Kubernetes pages and the Info row (T2, T4).
+            ConfirmDialog(notice.title, message: notice.message, confirmTitle: notice.confirmTitle, id: notice.dialogID("machines-sheet"),
+                          confirm: { store.send(.kubernetesConfirmed) }, cancel: { store.send(.keepCreatingTapped) })
         case nil:
             EmptyView()
         }

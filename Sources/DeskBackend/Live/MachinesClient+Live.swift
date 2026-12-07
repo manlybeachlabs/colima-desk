@@ -68,8 +68,17 @@ extension MachinesClient {
             },
             edit: { config in
                 try validate(config)
+                let wasOn = (try? await backend.machine(config.name))?.kubernetes ?? config.kubernetes
                 try await backend.machineOperation(.edit, config.name) { colima, report in
-                    report.plan(.plan(.edit, kubernetes: config.kubernetes))
+                    report.plan(.plan(.edit, kubernetes: config.kubernetes, turningKubernetesOn: config.kubernetes && !wasOn))
+                    if config.kubernetes != wasOn { report.purpose(config.kubernetes ? .kubernetesOn : .kubernetesOff) }
+                    // Turning Kubernetes on: Colima downloads k3s into its cache the first time and prints no amount; measure the files
+                    // growing there (read only), counted only while the Kubernetes download step runs (T3).
+                    let watch = config.kubernetes && !wasOn
+                        ? ColimaImageCache.folder().map { folder in
+                            Task { await ColimaImageCache.watch(folder, expectedBytes: KubernetesDownload.expectedBytes, total: true, report: { report.downloaded($0) }) }
+                        } : nil
+                    defer { watch?.cancel() }
                     try await colima.start(config: config, progress: report.colimaLine)
                 }
             },

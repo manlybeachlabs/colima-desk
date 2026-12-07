@@ -35,7 +35,10 @@ public struct MachineRowFacts: Equatable, Sendable {
         case .error: (word, shape) = ("Error", .triangle)
         }
         // The busy word names what runs (never a bare "Working…", T4).
-        if working, let operation, !operation.state.isFinished { (word, shape) = (Self.busyWord(operation.kind), .arc) }
+        if working, let operation, !operation.state.isFinished {
+            // A restart to turn Kubernetes on or off reads as the restart it is (T3).
+            (word, shape) = (operation.kind == .edit && operation.purpose != nil ? "Restarting…" : Self.busyWord(operation.kind), .arc)
+        }
         else if working, !machine.status.isBusy { (word, shape) = ("Starting…", .arc) }
         fraction = working ? operation?.fraction : nil
         let facts = Self.facts(machine)
@@ -48,6 +51,8 @@ public struct MachineRowFacts: Equatable, Sendable {
             if current.step == .download, operation?.unpacking == true { words = "Unpacking image…" }
             else if current.step == .download, let bytes = operation?.downloadedBytes { words = DownloadAmount.short(bytes) }
             else if current.step == .download, let fraction = operation?.fraction { words = "Downloading \(Int((fraction * 100).rounded()))%" }
+            else if current.step == .kubernetesDownload, let bytes = operation?.downloadedBytes { words = KubernetesDownload.short(bytes) }
+            else if current.step == .vm, operation?.kind == .edit || operation?.kind == .restart { words = "Restarting machine…" }
             else { words = current.step.shortTitle }
             // With a ticking clock the time so far: "Starting Docker… 0:42".
             line = now.flatMap { now in operation.map { "\(words) \(ElapsedText.format(now.timeIntervalSince($0.started)))" } } ?? words
