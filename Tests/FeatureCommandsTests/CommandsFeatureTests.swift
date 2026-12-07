@@ -247,3 +247,20 @@ private func loadedState(_ machine: Machine, target: String?, engine: EngineStat
     state.machine = work
     #expect(CommandsFeature.subtitle(state) == "stopped")
 }
+
+/// CASE-DTGT-16 (T7): the chosen machine stopped reads "default is stopped. docker commands wait for it." (no Use offer); a context that is
+/// not Colima's is never named; item 5's line gives the machine's DOCKER_HOST and names no app.
+@MainActor
+@Test func CASE_DTGT_16_commandsWaitingAndSocketLine() {
+    let off = Machine(name: "default", status: .stopped)
+    let waiting = loadedState(off, target: "colima")
+    #expect(waiting.getStarted == .waiting("default"))
+    #expect(waiting.getStarted?.sentence == "default is stopped. docker commands wait for it.")
+    #expect(!waiting.visibleGroups.contains { $0.items.contains { $0.id == "docker-context" } })
+    let other = loadedState(Machine(name: "default", status: .running, dockerSocket: "/tmp/dk-x/default/docker.sock"), target: "orbstack")
+    #expect(other.getStarted?.sentence == "docker commands in Terminal don't use Colima. Use default for them:")
+    let line = other.socketLine
+    #expect(line?.value == "DOCKER_HOST=unix:///tmp/dk-x/default/docker.sock")
+    #expect(line?.sentence.hasPrefix("Apps that read /var/run/docker.sock directly") == true)
+    for text in [line?.sentence ?? "", other.getStarted?.sentence ?? ""] { #expect(!text.contains("OrbStack") && !text.contains("Docker Desktop")) }
+}
