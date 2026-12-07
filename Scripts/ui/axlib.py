@@ -321,6 +321,23 @@ class Driver:
     def expect_frame(self, arg):
         node = self.wait_for(arg["id"])
         tolerance = float(arg.get("tolerance", 1))
+        if arg.get("square"):                # {id, square: true}: as wide as high (a round button drawn as a true circle)
+            if node.get("w") is None or node.get("h") is None or abs(node["w"] - node["h"]) > tolerance:
+                raise StepFailure(f"{arg['id']!r}: {node.get('w')}x{node.get('h')}, expected as wide as high (±{tolerance:g})")
+        if arg.get("of") == "@zoom":         # {id, of: "@zoom", gap: 16, dcy: 0}: measured from the window's zoom button (the green one)
+            arg = dict(arg)
+            other = call("zoombutton", self.pid, arg["id"])[1]
+            if "gap" in arg:
+                actual = node["x"] - (other["x"] + other["w"])
+                if abs(actual - float(arg["gap"])) > tolerance:
+                    raise StepFailure(f"{arg['id']!r}: starts {actual:g} after the zoom button's right edge, expected {float(arg['gap']):g} (±{tolerance:g}); "
+                                      f"frame x{node.get('x')} w{node.get('w')}, zoom x{other.get('x')} w{other.get('w')}")
+            if "dcy" in arg:
+                actual = (node["y"] + node["h"] / 2) - (other["y"] + other["h"] / 2)
+                if abs(actual - float(arg["dcy"])) > tolerance:
+                    raise StepFailure(f"{arg['id']!r}: centre y is {actual:g} from the zoom button's, expected {float(arg['dcy']):g} (±{tolerance:g}); "
+                                      f"frames y{node.get('y')} h{node.get('h')} / y{other.get('y')} h{other.get('h')}")
+            return
         if "of" in arg:                      # {id, of: other-id, dx: 13, dy: 0}: the element sits this far from the other (x/y/w/h differences)
             other = self.wait_for(arg["of"])
             for key, field in (("dx", "x"), ("dy", "y"), ("dw", "w"), ("dh", "h")):
@@ -442,7 +459,7 @@ class Driver:
                 time.sleep(0.25)
         elif verb == "expect_never":         # id, or {id, seconds}: the element does not show at any moment of the window
             self.expect_steady({"ids": [], "never": [arg] if isinstance(arg, str) else [arg["id"]], "seconds": 1.5 if isinstance(arg, str) else arg.get("seconds", 1.5)})
-        elif verb == "expect_frame":         # {id, x, y, w, h, tolerance: 1} (each key optional) or {id, same_as: other-id, keys: [x, w]} or {id, saved: name, keys} or {id, of: other-id, dx, dy, dw, dh, dcx, dcy}
+        elif verb == "expect_frame":         # {id, x, y, w, h, tolerance: 1} (each key optional), {id, square: true}, {id, of: "@zoom", gap, dcy} or {id, same_as: other-id, keys: [x, w]} or {id, saved: name, keys} or {id, of: other-id, dx, dy, dw, dh, dcx, dcy}
             self.expect_frame(arg)
         elif verb == "save_frame":           # {id, as: name}: remembers the frame for a later expect_frame {saved: name}
             self.frames[arg["as"]] = self.wait_for(arg["id"])

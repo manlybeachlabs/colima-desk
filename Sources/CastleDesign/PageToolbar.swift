@@ -12,6 +12,9 @@ public enum PageToolbarMetrics {
     public static let band: CGFloat = 52
     /// Where the sidebar toggle's toolbar item ends in the live window, and the inset the toolbar gives every item's content.
     public static let toggleEnd: CGFloat = 136
+    /// The sidebar toggle's circle starts this far into its 44 pt item (AppKit puts the item at window x 92): 16 pt after the zoom button's
+    /// right edge (76 + 4 = 80), OrbStack's gap measured on its pictures at 1280 x 800 and 1040 x 680 (owner's last notes T1).
+    public static let toggleLead: CGFloat = 4
     public static let itemInset: CGFloat = 4
     /// The list column's width.
     public static let listWidth: CGFloat = 352
@@ -339,13 +342,15 @@ public struct ToolbarSegments: View {
 }
 
 /// An icon button of the toolbar row: a 38 pt glass circle in a 44 pt slot (a menu: a 53 pt capsule with a chevron).
+/// `slot: false` draws the circle alone (the sidebar toggle, which places itself after the window buttons): its frame is the circle.
 public struct ToolbarIconButtonStyle: ButtonStyle {
     var menu: Bool
     var prominent: Bool
+    var slot: Bool
     @Environment(\.isEnabled) private var enabled
-    public init(menu: Bool = false, prominent: Bool = false) { self.menu = menu; self.prominent = prominent }
+    public init(menu: Bool = false, prominent: Bool = false, slot: Bool = true) { self.menu = menu; self.prominent = prominent; self.slot = slot }
     public func makeBody(configuration: Configuration) -> some View {
-        ToolbarIconBody(label: configuration.label, pressed: configuration.isPressed, menu: menu, prominent: prominent, enabled: enabled)
+        ToolbarIconBody(label: configuration.label, pressed: configuration.isPressed, menu: menu, prominent: prominent, enabled: enabled, slot: slot)
     }
 }
 
@@ -355,11 +360,20 @@ private struct ToolbarIconBody<Label: View>: View {
     let menu: Bool
     let prominent: Bool
     let enabled: Bool
+    var slot = true
     @Environment(\.palette) private var p
     @Environment(\.isStaticRender) private var isStatic
     private typealias M = PageToolbarMetrics
 
     var body: some View {
+        if slot {
+            circle.frame(width: menu ? M.menuSlot : M.buttonSlot, height: M.button + 6)
+        } else {
+            circle
+        }
+    }
+
+    private var circle: some View {
         let shape = Capsule()
         let face = label
             .font(.system(size: 15, weight: .regular))
@@ -374,7 +388,6 @@ private struct ToolbarIconBody<Label: View>: View {
                 face.glassEffect(.regular.interactive(), in: shape)
             }
         }
-        .frame(width: menu ? M.menuSlot : M.buttonSlot, height: M.button + 6)
     }
 }
 

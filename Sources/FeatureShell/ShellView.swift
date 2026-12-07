@@ -77,7 +77,11 @@ private struct LiveShell<Detail: View>: View {
                 .overlay(alignment: .bottomTrailing) { DockerTargetMarker(store: store) }
         }
         .toolbar {
-            ToolbarItem(placement: .navigation) { SidebarToggleButton(store: store) }
+            // The toggle draws its own glass circle (the round buttons' 38 pt): the toolbar's shared background drew a 44 x 52 capsule
+            // that read as an oval floating away from the window buttons (owner's last notes T1).
+            // A container, so the button keeps its own frame (the circle) instead of the item's 44 x 52.
+            ToolbarItem(placement: .navigation) { HStack(spacing: 0) { SidebarToggleButton(store: store) }.accessibilityElement(children: .contain) }
+                .sharedBackgroundVisibility(.hidden)
             // About and Settings (the pages that do not draw their own row) show only the toggle: no machine picker, docker chip or
             // Open in New Window, which mean nothing there (EV2-12).
         }
@@ -244,16 +248,20 @@ struct ShellSidebar: View {
     }
 }
 
-/// The sidebar toggle in the toolbar next to the traffic lights: hides the sidebar, or brings the folded one back.
+/// The sidebar toggle in the toolbar next to the traffic lights: hides the sidebar, or brings the folded one back. A true 38 pt glass circle
+/// (the refresh, filter and New buttons' look), 16 pt after the zoom button on the window buttons' centre line; it stays put when the sidebar
+/// hides (owner's last notes T1). The item keeps its 44 pt width, so the page title's place after it does not move.
 private struct SidebarToggleButton: View {
     let store: StoreOf<ShellFeature>
     var body: some View {
         let visible = store.sidebarVisible
         Button { store.send(visible ? .hideSidebarTapped : .showSidebarTapped) } label: { Image(systemName: "sidebar.leading") }
-            .buttonStyle(.castle(.plain, size: .controlIcon))
+            .buttonStyle(ToolbarIconButtonStyle(slot: false))
             .help(visible ? "Hide Sidebar" : "Show Sidebar")
             .accessibilityLabel(visible ? "Hide Sidebar" : "Show Sidebar")
             .accessibilityIdentifier(visible ? "shell-hide-sidebar" : "shell-show-sidebar")
+            .padding(.leading, PageToolbarMetrics.toggleLead)
+            .padding(.trailing, PageToolbarMetrics.buttonSlot - PageToolbarMetrics.button - PageToolbarMetrics.toggleLead)
     }
 }
 
