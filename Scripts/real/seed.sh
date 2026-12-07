@@ -195,7 +195,9 @@ if [[ "$reset" == --reset ]]; then   # a machine a flow made through the app (ma
   real_remove_profiles "$DESK_REAL_HOME" "$DESK_REAL_PROFILE" "$COLIMA_PATH" --others-only
   # A flow may have activated a machine (the sheet's Activate): Colima then sets currentContext and credsStore in the PRIVATE DOCKER_CONFIG.
   # Back to the clean file of env.sh, so the next flow starts on Docker's own `default` context as on the fake.
-  case "$DOCKER_CONFIG" in /tmp/dk-real-?*/docker) printf '{\n  "auths": {}\n}\n' > "$DOCKER_CONFIG/config.json" ;; esac
+  case "$DOCKER_CONFIG" in /tmp/dk-real-?*/docker)
+    plugins=""; for d in /opt/homebrew/lib/docker/cli-plugins /usr/local/lib/docker/cli-plugins; do [[ -d "$d" ]] && { plugins="$d"; break; }; done
+    if [[ -n "$plugins" ]]; then printf '{\n  "auths": {},\n  "cliPluginsExtraDirs": ["%s"]\n}\n' "$plugins"; else printf '{\n  "auths": {}\n}\n'; fi > "$DOCKER_CONFIG/config.json" ;; esac
 fi
 [[ "$scenario" != empty ]] && start
 [[ "$reset" == --reset && "$scenario" != empty ]] && wipe

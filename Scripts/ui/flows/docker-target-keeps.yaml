@@ -22,18 +22,21 @@ steps:
   - press: sidebar-machines
   - press: machines-row-default
   - press: machines-stop
+  # the toast comes with the stop's end, before the list reloads (on the real Colima the reload takes seconds and the toast may be gone
+  # by the time Start shows); the machine's own name is the private profile on a real run, so only the sentence is checked
+  - expect_value: {id: toast, contains: "stopped. docker commands wait for it."}
   - expect: machines-start
-  - expect_value: {id: toast, contains: "default stopped. docker commands wait for it."}
-  - expect_value: {id: machines-detail-docker-waiting, contains: "default is stopped. docker commands wait for it."}
+  - expect_value: {id: machines-detail-docker-waiting, contains: "is stopped. docker commands wait for it."}
   - expect: machines-detail-docker-start
   - fake_docker: {args: "context show", out: colima}
-  - fake_docker: {args: "ps", fails: true, contains: "Cannot connect to the Docker daemon at unix://"}
+  # the real docker (28) says "failed to connect to the docker API at unix://<socket>": on a real run the machine's own socket is checked
+  - fake_docker: {args: "ps", fails: true, contains: "Cannot connect to the Docker daemon at unix://", real_contains: "/default/docker.sock"}
   - fake_docker: {args: "compose ls", fails: true, contains: "/default/docker.sock"}
   - press: sidebar-containers
   - expect: shell-docker-waiting
   - snap: ps-cli-waiting
   - press: shell-docker-waiting
-  - expect_value: {id: shell-docker-sentence, contains: "default is stopped. docker commands wait for it."}
+  - expect_value: {id: shell-docker-sentence, contains: "is stopped. docker commands wait for it."}
   - expect_absent: shell-docker-use
   - press: shell-docker-start
   - expect: shell-docker-same

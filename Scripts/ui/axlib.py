@@ -611,12 +611,17 @@ def fake_docker(arg, environ=None):
     import shlex
     environ = os.environ if environ is None else environ
     tools = environ.get("DESK_TOOLS_DIR", "")
-    if not tools.startswith("/tmp/dk-"):
-        raise StepFailure("fake_docker needs the fake env of this shell (DESK_TOOLS_DIR under /tmp/dk-): never the real docker")
+    real_home = environ.get("DESK_REAL_HOME", "")
+    if tools.startswith("/tmp/dk-"):
+        docker, env = tools + "/docker", dict(environ)
+    elif real_home.startswith("/tmp/dk-real-") and environ.get("DOCKER_CONFIG", "").startswith(real_home + "/"):
+        docker, env, arg = _real_docker(arg, environ)
+    else:
+        raise StepFailure("fake_docker needs the fake env of this shell (DESK_TOOLS_DIR under /tmp/dk-) or a private real env (Scripts/real/env.sh)")
     _private_docker_config(environ)
     deadline = time.time() + float(arg.get("seconds", 10))
     while True:
-        done = subprocess.run([tools + "/docker", *shlex.split(arg["args"])], capture_output=True, text=True, timeout=30, env=dict(environ))
+        done = subprocess.run([docker, *shlex.split(arg["args"])], capture_output=True, text=True, timeout=30, env=env)
         text = (done.stdout + done.stderr).strip()
         failed = done.returncode != 0
         ok = failed == bool(arg.get("fails", False))
@@ -627,6 +632,32 @@ def fake_docker(arg, environ=None):
         if time.time() > deadline:
             raise StepFailure(f"fake docker {arg['args']}: exit {done.returncode}, {text[-200:]!r}; expected {arg}")
         time.sleep(0.25)
+
+
+def _real_docker(arg, environ):
+    """On a private real run (Scripts/real/env.sh: DESK_REAL_HOME, its own DOCKER_CONFIG, no DOCKER_HOST) the step runs the REAL docker
+    against that private config, so it reads the contexts the app wrote there. The fake's words become the real ones: the machine
+    `default` of a flow is the private profile, its context colima-<profile>; the fake's "colima answered" is just a docker that
+    answers. `real_out` / `real_contains` replace `out` / `contains` when a flow gives them."""
+    import shutil
+    profile = environ["DESK_REAL_PROFILE"]
+    path = os.pathsep.join(d for d in environ.get("PATH", "").split(os.pathsep) if not d.startswith("/tmp/dk-"))
+    docker = shutil.which("docker", path=path)
+    if not docker:
+        raise StepFailure("the real docker is not on PATH")
+    env = {k: v for k, v in environ.items() if k not in ("DOCKER_HOST", "DOCKER_CONTEXT")}
+    real = {k: v for k, v in arg.items() if not k.startswith("real_")}
+    for key in ("out", "contains"):
+        if "real_" + key in arg:
+            real[key] = arg["real_" + key]
+        if key in real:
+            value = str(real[key])
+            if value == "colima answered":
+                del real[key]; continue
+            if value == "colima":
+                value = "colima-" + profile
+            real[key] = value.replace("/default/", f"/{profile}/")
+    return docker, env, real
 
 
 def seed_docker_context(arg, environ=None):

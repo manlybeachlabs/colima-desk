@@ -50,7 +50,9 @@ _real_main() {
   if [[ -z "${DESK_REAL_NO_SHARED_CACHE:-}" && ! -e "$home/home/Library/Caches/colima" ]]; then
     mkdir -p /tmp/dk-real-cache/colima "$home/home/Library/Caches" && ln -s /tmp/dk-real-cache/colima "$home/home/Library/Caches/colima"
   fi
-  [[ -f "$home/docker/config.json" ]] || printf '{\n  "auths": {}\n}\n' > "$home/docker/config.json"   # no credsStore, no credential helper
+  # no credsStore, no credential helper; Homebrew's docker plugins (compose) found by their folder, as the person's own config does
+  local plugins=""; for d in /opt/homebrew/lib/docker/cli-plugins /usr/local/lib/docker/cli-plugins; do [[ -d "$d" ]] && { plugins="$d"; break; }; done
+  [[ -f "$home/docker/config.json" ]] || { if [[ -n "$plugins" ]]; then printf '{\n  "auths": {},\n  "cliPluginsExtraDirs": ["%s"]\n}\n' "$plugins"; else printf '{\n  "auths": {}\n}\n'; fi; } > "$home/docker/config.json"
   local ctx kubem
   ctx="$(sed -n 's/.*"currentContext"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$owner/.docker/config.json" 2>/dev/null | head -1)"
   kubem="$(stat -f %m "$owner/.kube/config" 2>/dev/null || echo none)"
