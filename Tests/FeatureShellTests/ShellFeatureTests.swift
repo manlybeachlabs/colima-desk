@@ -665,7 +665,7 @@ struct ShellFeatureTests {
                 == "docker commands in Terminal use Docker Desktop, not default. This page shows what runs on default.")
         #expect(DockerTargetPopover.sentence(target: DockerTarget(contextName: "colima-work"), picked: "default").hasPrefix("docker commands in Terminal use the machine work"))
         // Every page but Settings draws the one toolbar row (Activity Monitor and Commands too, POL-06); Settings keeps the shell's row.
-        #expect(SidebarItem.allCases.filter(\.ownsToolbar) == [.containers, .volumes, .images, .networks, .pods, .services, .machines, .monitor, .commands])
+        #expect(SidebarItem.allCases.filter(\.ownsToolbar) == [.containers, .volumes, .images, .networks, .pods, .services, .machines, .monitor, .commands, .about])
         #expect(SidebarItem.allCases.filter(\.showsPickerInToolbar) == [.containers, .volumes, .images, .networks, .pods, .services, .monitor, .commands])
     }
 
@@ -829,5 +829,14 @@ struct ShellFeatureTests {
         await store.send(.tools(.delegate(.ready))) { $0.load = .loading }
         await store.receive(\.machinesLoaded)
         #expect(listed.value >= 1)
+    }
+
+    /// Owner review 1 (T1): the page title sits 20 pt past the sidebar's edge as OrbStack's (168 + 20 = 188, measured on its pictures at
+    /// 1280 x 800 and 1040 x 680), never against the edge; with the sidebar hidden, 12 after the toggle. Every page but Settings draws it.
+    @Test func CASE_SHELL_56_toolbarTitleInLine() {
+        #expect(PageToolbarMetrics.titleX(pageX: ShellWindow.sidebarWidth + 1) == 188)
+        #expect(PageToolbarMetrics.titleX(pageX: 0) == PageToolbarMetrics.toggleEnd + 12)
+        #expect(PageToolbarMetrics.titleX(pageX: ShellWindow.sidebarWidth + 1) - ShellWindow.sidebarWidth >= 16)
+        #expect(SidebarItem.allCases.filter { !$0.ownsToolbar } == [.settings])
     }
 }

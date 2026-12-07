@@ -73,17 +73,6 @@ public struct NewContainerSheet: View {
                         .overlay { if store.imageProblem != nil { Capsule().strokeBorder(p.orange, lineWidth: 1) } }
                         .accessibilityIdentifier("containers-new-image")
                 }
-                ForEach(store.suggestions) { hub in
-                    Button { store.send(.suggestionPicked(hub.name)) } label: {
-                        HStack {
-                            Text(hub.name).font(.castle(.body)).foregroundStyle(p.text)
-                            if hub.official { Text("Official").font(.castle(.caption)).foregroundStyle(p.text2) }
-                            Spacer()
-                        }
-                        .padding(.horizontal, CastleSpace.m).frame(minHeight: 28).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).accessibilityIdentifier("containers-new-suggestion-\(hub.name)")
-                }
                 SheetFormRow("Platform", help: store.platform == "linux/amd64" && Self.isAppleSilicon ? NewContainerText.amd64Help : nil) {
                     PopUp(options: NewContainerFeature.State.platforms, selection: store.platformIndex, label: "Platform", id: "containers-new-platform") {
                         store.send(.platformSelected($0))

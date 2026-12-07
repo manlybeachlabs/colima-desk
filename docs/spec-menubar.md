@@ -7,19 +7,19 @@ Feature: The status icon
 
   Scenario: menubar-S01 The icon shows running when a machine runs
     Given a machine is running
-    Then the menu bar icon is the filled container and VoiceOver reads "Colima running"
+    Then the menu bar icon is the brand kit's llama (a template image, 18 pt), whole, and VoiceOver reads "Colima running"
 
   Scenario: menubar-S02 The icon shows changing while a machine starts or stops
     Given a machine is starting or stopping
-    Then the icon shows the ribs filling up and VoiceOver reads "Colima changing state"
+    Then the llama fades in step by step and VoiceOver reads "Colima changing state"
 
   Scenario: menubar-S03 The icon shows stopped when no machine runs
     Given every machine is stopped, or there are none
-    Then the icon is the outline container and VoiceOver reads "Colima stopped"
+    Then the llama is faint and VoiceOver reads "Colima stopped"
 
   Scenario: menubar-S04 The icon shows an error when something went wrong
     Given a machine is in error, or the list of machines could not be read, or a start or stop failed
-    Then the icon carries a badge and VoiceOver reads "Colima error"
+    Then the llama carries a badge and VoiceOver reads "Colima error"
 
 Feature: Machines in the menu
 

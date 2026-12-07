@@ -2,7 +2,7 @@
 
 The About page of the main window, like Calendar Desk's: the app, Colima in plain words, and the maker. Feature `FeatureAbout`
 (`AboutFeature`, `AboutPageView`, `AboutWords`); the brand facts and every brand link are in one place, `Brand` / `BrandLinks` in DeskKit
-(`Sources/DeskKit/Support/Brand.swift`), shared with the Help menu. Ids `about-S01` to `about-S08`.
+(`Sources/DeskKit/Support/Brand.swift`), shared with the Help menu. Ids `about-S01` to `about-S10`.
 
 ```gherkin
 Feature: About
@@ -13,9 +13,9 @@ Feature: About
     And it is not the standard About panel; Command comma still opens Settings
 
   Scenario: about-S02 The header
-    Then the page shows, in one centred column at most 560 pt wide, the app's icon tile (64 pt), "Colima Desk",
-    "Version <x> · Free and open source (MIT)" with a "What's new" link (the repo's releases) and a "Copy version info" button
-    And under "About Colima": what Colima is, that Colima Desk is a window on Colima (the machines are the ones `colima list` shows),
+    Then the page shows, in one centred column at most 560 pt wide, the app's icon (the brand kit's llama tile, 64 pt), "Colima Desk",
+    "Version <x> (<build>) · Free and open source (MIT)" with a "What's new" link (the repo's releases) and a "Copy version info" button
+    And then Colima Desk itself (about-S10), and under "About Colima": what Colima is, that Colima Desk is a window on Colima (the machines are the ones `colima list` shows),
     three points (each machine has its own Docker unlike Docker Desktop and OrbStack; no account, licence or subscription; Apple
     Virtualization or Krunkit), then what is installed with its version
 
@@ -32,8 +32,7 @@ Feature: About
   Scenario: about-S05 Links
     Then "Colima on GitHub" (github.com/abiosoft/colima), "Colima documentation" (colima.run/docs) and "Lima" (lima-vm.io) open in
     the browser without tags
-    And a quiet line says "Colima Desk is an independent app, not made by the Colima project."
-    And under "Made by Manly Beach Labs": "More free apps for your Mac." with Website, Follow on X and GitHub
+    And under "Made by Manly Beach Labs": "More free apps for your Mac." with Website, Follow on X and GitHub (the maker's GitHub page)
 
   Scenario: about-S06 Brand links in one place
     Then every link to Manly Beach Labs or the project is built by `utmURL(base, medium:, campaign:, content:)` with
@@ -55,12 +54,21 @@ Feature: About
     When the person presses Licences… under the header (next to Copy version info)
     Then the Licences sheet lists every package of Package.resolved with its licence, Show text opens a row, and Done closes it
     And there is no Check for Updates (the app has no updater)
+
+  Scenario: about-S10 Colima Desk first (owner review 3)
+    Then under the header, before About Colima, the page says what the app is, in the landing site's words (colima-desk.github.io):
+    "A native Mac app for Colima: your machines, containers, images and Kubernetes in one window, one click away."
+    And "Colima Desk is an independent project and is not affiliated with the Colima project, Docker or OrbStack."
+    And "Made by Manly Beach Labs." with Website (colima-desk.github.io), Source on GitHub (the repo), MIT Licence (the repo's LICENSE)
+    and Report a Problem… (a new issue labelled bug), each tagged with utm campaign about
+    And the build number follows the version ("Version 0.2.1 (642)": Scripts/build-app.sh sets CFBundleVersion to the commit count)
 ```
 
 ## Ids
 
 `page-about` (the page root), `about-version-line`, `about-whats-new`, `about-copy-version`, `about-colima-heading`, `about-colima-lead`,
-`about-installed`, `about-tool-<colima|lima|docker|krunkit>`, `about-colima-github`, `about-colima-docs`, `about-lima`, `about-independent`,
+`about-installed`, `about-tool-<colima|lima|docker|krunkit>`, `about-colima-github`, `about-colima-docs`, `about-lima`, `about-app-icon`, `about-app`, `about-app-lead`, `about-independent`,
+`about-app-maker`, `about-app-website`, `about-app-source`, `about-app-licence`, `about-app-report`,
 `about-brand-heading`, `about-brand-website`, `about-brand-x`, `about-brand-github`, `about-licences` (then `licences-done`); the sidebar row `sidebar-about`.
 
 ## Not yet

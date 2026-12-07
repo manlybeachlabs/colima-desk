@@ -3,7 +3,8 @@ import SwiftUI
 // MARK: One toolbar row (OrbStack's layout)
 
 /// The places of the one toolbar row of a list-and-detail page, measured on the reference app at 1280 x 800 (window coordinates):
-/// the sidebar toggle ends at 132, the page title starts 4 into the list column (172), the list column's icon buttons end 4 before the
+/// the sidebar toggle ends at 132, the page title starts 20 into the list column (188: the reference's pictures at 1280 and 1040, owner
+/// review 1; the earlier 4 put the title against the sidebar's edge), the list column's icon buttons end 4 before the
 /// column's edge, the New button sits 5 into the detail column, the tabs are centred between the New button and the item's actions,
 /// the last action ends 4 before the window's edge.
 public enum PageToolbarMetrics {
@@ -14,8 +15,12 @@ public enum PageToolbarMetrics {
     public static let itemInset: CGFloat = 4
     /// The list column's width.
     public static let listWidth: CGFloat = 352
-    /// The title's start inside the list column.
-    public static let titleInset: CGFloat = 4
+    /// The title's start inside the list column, from the sidebar's edge (OrbStack: 168 + 20 = 188 at 1280 x 800 and 1040 x 680).
+    public static let titleInset: CGFloat = 20
+    /// With the sidebar hidden, the title's start after the sidebar toggle's item.
+    public static let titleAfterToggle: CGFloat = 12
+    /// The list column's icon buttons end this far before the column's edge.
+    public static let listButtonsInset: CGFloat = 4
     /// The side of an icon button (a glass circle) and its slot in the row.
     public static let button: CGFloat = 38
     public static let buttonSlot: CGFloat = 44
@@ -27,6 +32,12 @@ public enum PageToolbarMetrics {
     /// A tab of the segmented control and its height.
     public static let segment: CGFloat = 73
     public static let segmentHeight: CGFloat = 36
+    /// Where the page title starts in the window: 20 past the sidebar's edge (the page starts after its 1 pt hairline), or 12 after the
+    /// sidebar toggle's item when the sidebar is hidden (`pageX` 0).
+    public static func titleX(pageX: CGFloat) -> CGFloat {
+        let column = max(0, pageX - 1)
+        return column >= toggleEnd ? column + titleInset : toggleEnd + titleAfterToggle
+    }
     /// The space between the last action and the window's edge.
     public static let trailingInset: CGFloat = 0
 }
@@ -151,16 +162,26 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
         let listStart = shell.pageX
         // The page starts after the sidebar's hairline; the list column's edges are measured from the sidebar's edge (as the reference's).
         let column = max(0, listStart - 1)
-        let titleX = max(column, M.toggleEnd) + M.titleInset
+        let titleX = M.titleX(pageX: listStart)
         let listEnd = column + PageToolbarMetrics.listWidth
-        return HStack(spacing: 0) {
+        let width = max(0, listEnd + M.newGap + M.newSlot - start)
+        let row = HStack(spacing: 0) {
             Color.clear.frame(width: max(0, titleX - start), height: 1)
             titleBlock.frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 0) { listButtons }
-            Color.clear.frame(width: M.titleInset + M.newGap, height: 1)
+            Color.clear.frame(width: M.listButtonsInset + M.newGap, height: 1)
             HStack(spacing: 0) { new }.frame(width: M.newSlot, alignment: .center)
         }
-        .frame(width: max(0, listEnd + M.newGap + M.newSlot - start), height: M.band)
+        // With the sidebar hidden the title starts after the toggle, so the room before the list column's edge is short: the row takes its
+        // natural width from the leading edge (an item narrower than its content centres the overflow and pulled the title 16 pt back
+        // under the toggle, owner review 1). With the sidebar shown the row keeps the column's width and the subtitle's end is cut.
+        return Group {
+            if column < M.toggleEnd {
+                row.frame(minWidth: width, alignment: .leading).fixedSize(horizontal: true, vertical: false).frame(height: M.band)
+            } else {
+                row.frame(width: width, height: M.band)
+            }
+        }
     }
 
     private var titleBlock: some View {
@@ -181,6 +202,9 @@ struct PageToolbarModifier<ListButtons: View, New: View, Actions: View>: ViewMod
             }
             .font(.castle(.caption))
         }
+        // The block as one element (`<resource>-title-block`), so a flow measures its centre against the round buttons (owner review 1).
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("\(resource)-title-block")
     }
 
     private var trailing: some View {

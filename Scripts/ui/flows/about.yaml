@@ -17,6 +17,16 @@ steps:
   - expect_absent: shell-machine-picker
   - expect_absent: shell-docker-differs
   - expect_absent: shell-open-new-window
+  # owner review 3 and 6 (T6, T8): Colima Desk itself first, with the brand kit's icon, above About Colima
+  - expect_frame: {id: about-app-icon, w: 64, h: 64}
+  - expect_value: {id: about-app-lead, contains: "native Mac app for Colima"}
+  - expect_value: {id: about-independent, contains: "not affiliated with the Colima project"}
+  - expect_value: {id: about-app-maker, value: "Made by Manly Beach Labs."}
+  - expect: about-app-website
+  - expect: about-app-source
+  - expect: about-app-licence
+  - expect: about-app-report
+  - expect_right_of: {id: about-app-source, of: about-app-website}
   - expect: about-colima-heading
   - expect: about-brand-website
   - expect: about-brand-x

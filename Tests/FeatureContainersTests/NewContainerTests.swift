@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import ConcurrencyExtras
 import DeskKit
 import Foundation
 import Testing
@@ -16,7 +17,6 @@ import DeskFakes
         TestStore(initialState: state) { NewContainerFeature() } withDependencies: {
             $0.uuid = .incrementing
             $0.continuousClock = ImmediateClock()
-            $0.imagesClient.search = { _, _ in [] }
             $0.containersClient.exposedPorts = { _, _ in [] }
             deps(&$0)
         }
@@ -171,15 +171,27 @@ import DeskFakes
     @Test func S10_imageFillsPortsUntilEdited() async {
         let store = makeStore {
             $0.containersClient.exposedPorts = { _, image in image == "nginx" ? [.init(hostPort: 80, containerPort: 80)] : [.init(hostPort: 5432, containerPort: 5432)] }
-            $0.imagesClient.search = { _, _ in [HubImage(name: "nginx", official: true), HubImage(name: "nginxinc/nginx-unprivileged")] }
         }
         await store.send(.imageChanged("nginx")) { $0.image = "nginx" }
-        await store.receive(\.suggestionsLoaded) { $0.suggestions = [HubImage(name: "nginxinc/nginx-unprivileged")] }
         await store.receive(\.exposedPortsLoaded) { $0.ports = [.init(id: Self.id(0), host: "80", container: "80")] }
         await store.send(.portHostChanged(Self.id(0), "8080")) { $0.ports[0].host = "8080"; $0.portsEdited = true }
-        await store.send(.suggestionPicked("postgres")) { $0.image = "postgres"; $0.suggestions = [] }
+        await store.send(.imageChanged("postgres")) { $0.image = "postgres" }
         await store.receive(\.exposedPortsLoaded)   // edited by hand: kept
         #expect(store.state.ports.map(\.host) == ["8080"])
+    }
+
+    /// Owner review 5 (T7): typing the image never asks Docker Hub; the field takes what is typed (no suggestion list, no search).
+    @Test func S16_typingTheImageNeverSearchesDockerHub() async {
+        let searched = LockIsolated(0)
+        let store = makeStore {
+            $0.imagesClient.search = { _, _ in searched.withValue { $0 += 1 }; return [HubImage(name: "nginxinc/nginx-unprivileged")] }
+        }
+        await store.send(.imageChanged("ngi")) { $0.image = "ngi" }
+        await store.receive(\.exposedPortsLoaded)
+        await store.send(.imageChanged("nginx")) { $0.image = "nginx" }
+        await store.receive(\.exposedPortsLoaded)
+        #expect(searched.value == 0)
+        #expect(store.state.spec.image == "nginx")
     }
 
     @Test func S11_pasteOfEnvLinesSplits() async {

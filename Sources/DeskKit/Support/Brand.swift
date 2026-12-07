@@ -19,6 +19,10 @@ public enum Brand {
     public static let website = "https://manlybeachlabs.com"
     public static let x = "https://x.com/manlybeachlabs"
     public static let repo = "https://github.com/manlybeachlabs/colima-desk"
+    /// The app's own site (the landing page).
+    public static let appWebsite = "https://colima-desk.github.io/"
+    /// The maker's GitHub (its other free apps).
+    public static let org = "https://github.com/manlybeachlabs"
     public static let license = "MIT"
 
     /// The Info.plist key a test build may set to send the project's links somewhere else (`DESK_PROJECT_URL` in Scripts/build-app.sh).
@@ -81,7 +85,13 @@ public enum BrandLinks {
     public static var aboutWebsite: URL { about(Brand.website, content: "website") }
     public static var aboutX: URL { about(Brand.x, content: "x") }
     public static var aboutGitHub: URL { about(Brand.repo, content: "github") }
+    /// Made by Manly Beach Labs' GitHub button: the maker's page (the project's source is About's first part, `aboutGitHub`).
+    public static var aboutMakerGitHub: URL { about(Brand.org, content: "github") }
     public static var aboutWhatsNew: URL { about(Brand.repo + "/releases", content: "whats_new") }
+    /// About's first part (the app itself, owner review 3): its site, its licence text and a new issue.
+    public static var aboutAppWebsite: URL { about(Brand.appWebsite, content: "website") }
+    public static var aboutLicence: URL { about(Brand.repo + "/blob/main/LICENSE", content: "github") }
+    public static var aboutReportProblem: URL { about(Brand.repo + "/issues/new?labels=bug", content: "github") }
 
     /// The Help menu's project links: the repo (or a test build's override), its new-issue form with a label.
     public static func help(project: URL? = nil) -> URL { helpLink(project, path: nil, label: nil) }
@@ -100,6 +110,10 @@ public enum BrandLinks {
         BrandLink(id: "about.x", url: aboutX),
         BrandLink(id: "about.github", url: aboutGitHub),
         BrandLink(id: "about.whats-new", url: aboutWhatsNew),
+        BrandLink(id: "about.app-website", url: aboutAppWebsite),
+        BrandLink(id: "about.licence", url: aboutLicence),
+        BrandLink(id: "about.report-problem", url: aboutReportProblem),
+        BrandLink(id: "about.maker-github", url: aboutMakerGitHub),
         BrandLink(id: "help.help", url: help()),
         BrandLink(id: "help.report-bug", url: helpIssue(label: "bug")),
         BrandLink(id: "help.request-feature", url: helpIssue(label: "enhancement")),

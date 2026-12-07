@@ -41,7 +41,7 @@ let package = Package(
     ],
     targets: [
         // Design system (Castle names): pure SwiftUI, no TCA.
-        .target(name: "CastleDesign"),
+        .target(name: "CastleDesign", resources: [.process("Resources")]),
         // Domain models, client interfaces, adapter ports, navigation. Every other app target builds on it.
         .target(name: "DeskKit", dependencies: [tca]),
         // The in-memory fake world behind every client (previews, snapshots, `--backend fake`).
@@ -61,7 +61,8 @@ let package = Package(
     ]
     + featureTargets
     + [
-        .executableTarget(name: "ColimaDesk", dependencies: ["DeskKit", "DeskFakes", "DeskBackend", "DeskTerminal", "DeskFiles", "CastleDesign", tca] + features),
+        .executableTarget(name: "ColimaDesk", dependencies: ["DeskKit", "DeskFakes", "DeskBackend", "DeskTerminal", "DeskFiles", "CastleDesign", tca] + features,
+                         exclude: ["AppIcon"]),   // AppIcon/ColimaDesk.icns: Scripts/build-app.sh copies it into the bundle (CFBundleIconFile)
         .executableTarget(name: "DeskCLIMain", dependencies: ["DeskCLI"]),
         .executableTarget(name: "CastleUIRender", dependencies: ["DeskKit", "DeskFakes", "DeskTerminal", "DeskFiles", "CastleDesign", tca] + features),
         .executableTarget(name: "FakeColimaMain"),

@@ -3,8 +3,10 @@ import ComposableArchitecture
 import DeskKit
 import SwiftUI
 
-/// The About page (D-041, T15): one calm column, at most 560 pt wide and centred, like Calendar Desk's About. Header (icon, name, version,
-/// What's new, Copy version info), About Colima (plain words, what is installed, links), Made by Manly Beach Labs (three buttons).
+/// The About page (D-041, T15): one calm column, at most 560 pt wide and centred, like Calendar Desk's About. Colima Desk first (owner review 3:
+/// the brand kit's icon, name, version and build, What's new, Copy version info, Licences…, what the app is, independent, made by Manly Beach
+/// Labs, Website, Source on GitHub, MIT Licence, Report a Problem…), About Colima (plain words, what is installed, links), Made by Manly Beach
+/// Labs (three buttons).
 public struct AboutPageView: View {
     @Bindable var store: StoreOf<AboutFeature>
     @Environment(\.palette) private var p
@@ -16,10 +18,11 @@ public struct AboutPageView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageTitleRow(AboutWords.title)
+            // The title in the one toolbar row, in line with every other page's (owner review 1): no subtitle, no buttons.
             CastleScroll {
                 VStack(alignment: .leading, spacing: CastleSpace.xl) {
                     header
+                    app
                     divider
                     colima
                     divider
@@ -31,8 +34,10 @@ public struct AboutPageView: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        .padding(.top, CastleSpace.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.page)
+        .pageToolbar(AboutWords.title, subtitle: nil, resource: "about", newItemWindow: false)
         .toast(store.toast)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-about")
@@ -50,10 +55,7 @@ public struct AboutPageView: View {
 
     private var header: some View {
         HStack(alignment: .top, spacing: CastleSpace.l) {
-            Image(systemName: "shippingbox").font(.system(size: 30)).foregroundStyle(p.link)
-                .frame(width: Self.iconSize, height: Self.iconSize)
-                .background(RoundedRectangle(cornerRadius: CastleRadius.tile(Self.iconSize), style: .continuous).fill(p.accentSoft))
-                .accessibilityHidden(true)
+            AppIconView(size: Self.iconSize).accessibilityIdentifier("about-app-icon")
             VStack(alignment: .leading, spacing: CastleSpace.xs) {
                 Text(AboutWords.appName).font(.castle(.title, .semibold)).foregroundStyle(p.text).accessibilityAddTraits(.isHeader)
                 HStack(spacing: CastleSpace.s) {
@@ -73,6 +75,28 @@ public struct AboutPageView: View {
                 .padding(.top, CastleSpace.xs)
             }
         }
+    }
+
+    // MARK: Colima Desk (what it is, who makes it, its links)
+
+    private var app: some View {
+        VStack(alignment: .leading, spacing: CastleSpace.s) {
+            Text(AboutWords.appLead).font(.castle(.body)).foregroundStyle(p.text).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("about-app-lead")
+            Text(AboutWords.appIndependent).font(.castle(.body)).foregroundStyle(p.text2).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("about-independent")
+            Text(AboutWords.appMaker).font(.castle(.body)).foregroundStyle(p.text2)
+                .accessibilityIdentifier("about-app-maker")
+            HStack(spacing: CastleSpace.s) {
+                linkButton(.appWebsite)
+                linkButton(.source)
+                linkButton(.licence)
+                linkButton(.reportProblem)
+            }
+            .padding(.top, CastleSpace.xs)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("about-app")
     }
 
     // MARK: About Colima
@@ -97,8 +121,6 @@ public struct AboutPageView: View {
                 linkButton(.colimaDocs)
                 linkButton(.lima)
             }
-            Text(AboutWords.independent).font(.castle(.caption)).foregroundStyle(p.text2)
-                .accessibilityIdentifier("about-independent")
         }
     }
 

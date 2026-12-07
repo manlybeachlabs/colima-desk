@@ -3,7 +3,8 @@ import ComposableArchitecture
 import DeskKit
 import Foundation
 
-/// The About page (D-041, T15): the app (version, free and open source, What's new, Copy version info), Colima in plain words with the
+/// The About page (D-041, T15; owner review 3): Colima Desk first (its icon, version and build, what it is, independent, made by Manly Beach
+/// Labs, Website, Source on GitHub, MIT Licence, Report a Problem…, Copy version info, Licences…), Colima in plain words with the
 /// versions installed and links to Colima and Lima, and Manly Beach Labs (Website, Follow on X, GitHub). Links open in the browser through
 /// `HostClient`; the brand links carry the utm_ tags of `BrandLinks` (campaign about), Colima's and Lima's none. The app sends nothing.
 @Reducer
@@ -34,23 +35,31 @@ public struct AboutFeature: Sendable {
 
     /// The links the page opens.
     public enum Link: String, CaseIterable, Equatable, Sendable {
-        case whatsNew, colimaGitHub, colimaDocs, lima, website, x, github
+        case whatsNew, appWebsite, source, licence, reportProblem, colimaGitHub, colimaDocs, lima, website, x, github
 
         public var url: URL {
             switch self {
             case .whatsNew: BrandLinks.aboutWhatsNew
+            case .appWebsite: BrandLinks.aboutAppWebsite
+            case .source: BrandLinks.aboutGitHub
+            case .licence: BrandLinks.aboutLicence
+            case .reportProblem: BrandLinks.aboutReportProblem
             case .colimaGitHub: ColimaLinks.github
             case .colimaDocs: ColimaLinks.docs
             case .lima: ColimaLinks.lima
             case .website: BrandLinks.aboutWebsite
             case .x: BrandLinks.aboutX
-            case .github: BrandLinks.aboutGitHub
+            case .github: BrandLinks.aboutMakerGitHub
             }
         }
 
         public var title: String {
             switch self {
             case .whatsNew: AboutWords.whatsNew
+            case .appWebsite: "Website"
+            case .source: "Source on GitHub"
+            case .licence: "MIT Licence"
+            case .reportProblem: "Report a Problem…"
             case .colimaGitHub: "Colima on GitHub"
             case .colimaDocs: "Colima documentation"
             case .lima: "Lima"
@@ -64,6 +73,10 @@ public struct AboutFeature: Sendable {
         public var accessibilityID: String {
             switch self {
             case .whatsNew: "about-whats-new"
+            case .appWebsite: "about-app-website"
+            case .source: "about-app-source"
+            case .licence: "about-app-licence"
+            case .reportProblem: "about-app-report"
             case .colimaGitHub: "about-colima-github"
             case .colimaDocs: "about-colima-docs"
             case .lima: "about-lima"

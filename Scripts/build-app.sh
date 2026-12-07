@@ -23,6 +23,8 @@ for argument in "$@"; do
 done
 APP="$ROOT/.build/app/Colima Desk.app"
 VERSION="$(cat "$ROOT/VERSION" 2>/dev/null || echo 0.1.0)"
+# The build number (About's "Version 0.2.1 (642)"): the count of commits on this checkout's branch.
+BUILD="$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)"
 
 echo "== swift build -c $CONFIG (ColimaDesk, cdesk)"
 nice -n 10 swift build --scratch-path .build -j 4 -c "$CONFIG" --product ColimaDesk 2>&1 | tail -1
@@ -33,7 +35,9 @@ python3 Scripts/clean.py rm "$APP" >/dev/null
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/ColimaDesk" "$APP/Contents/MacOS/ColimaDesk"
 cp "$BIN/cdesk" "$APP/Contents/MacOS/cdesk"
-# SwiftPM resource bundles of the linked targets (if any).
+# The app icon (the brand kit's llama on white, rebuilt from its AppIcon.iconset with iconutil: every size from 16 to 1024).
+cp "$ROOT/Sources/ColimaDesk/AppIcon/ColimaDesk.icns" "$APP/Contents/Resources/ColimaDesk.icns"
+# SwiftPM resource bundles of the linked targets (CastleDesign's brand art: the icon for About and first run, the menu bar template).
 for bundle in "$BIN"/*.bundle; do
   [[ -e "$bundle" ]] && cp -R "$bundle" "$APP/Contents/Resources/"
 done
@@ -46,9 +50,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>Colima Desk</string>
   <key>CFBundleDisplayName</key><string>Colima Desk</string>
   <key>CFBundleExecutable</key><string>ColimaDesk</string>
+  <key>CFBundleIconFile</key><string>ColimaDesk</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
-  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$BUILD</string>
   <key>DeskProjectURL</key><string>${DESK_PROJECT_URL:-}</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>NSHighResolutionCapable</key><true/>

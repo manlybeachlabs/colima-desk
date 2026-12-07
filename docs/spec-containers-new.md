@@ -12,7 +12,7 @@ The fields scroll; the footer stays.
 
 | Row | Control | Default | Help line | Rule | Engine |
 |---|---|---|---|---|---|
-| Image | field with Docker Hub suggestions (300 ms after typing stops) | empty, or the image of "Run…" | - | Docker's reference rules; required | pulled first when the machine lacks it |
+| Image | field that takes what is typed (no Docker Hub suggestions: owner review 5); the image's exposed ports load 300 ms after typing stops | empty, or the image of "Run…" | - | Docker's reference rules; required | pulled first when the machine lacks it |
 | Platform | pop-up auto, linux/arm64, linux/amd64 | auto | "amd64 runs through Rosetta or QEMU on this machine." on Apple silicon with amd64 | - | `?platform=` on pull and create |
 | Name | field, placeholder "Docker picks a name" | empty | - | `[a-zA-Z0-9][a-zA-Z0-9_.-]+`; a 409 shows "A container named web already exists on default." | `?name=` |
 | Remove after stop | switch | off | "Automatically delete the container after it stops. (--rm)" | - | `HostConfig.AutoRemove` |
@@ -31,7 +31,7 @@ Result: delegate `.finished(containerID:, started:)`; the Containers page select
 Create & Start opens the Logs tab. When the sheet's machine is stopped, starting or failed (the shared engine state), the sheet shows
 the engine-off view in place of the fields with Start <machine>.
 
-AX ids: `containers-new-sheet`, `containers-new-image`, `containers-new-suggestion-<name>`, `containers-new-platform`, `containers-new-name`
+AX ids: `containers-new-sheet`, `containers-new-image`, `containers-new-platform`, `containers-new-name`
 (`-problem`), `containers-new-remove-after-stop`, `containers-new-restart`, `containers-new-port-<n>-host|container|proto|remove|problem`,
 `containers-new-port-add`, `containers-new-env-<n>-key|value|remove`, `containers-new-env-add`, `containers-new-volume-<n>-source|target|remove`,
 `containers-new-volume-add`, `containers-new-command`, `containers-new-entrypoint`, `containers-new-workdir`, `containers-new-privileged`,
@@ -58,12 +58,13 @@ AX ids added: `networks-create-message`, `networks-create-advanced`, `networks-c
 - S07 A missing image is pulled first with summed bytes, then created.
 - S08 A start failure keeps the sheet; Try Again starts again.
 - S09 Close after a start failure keeps the container.
-- S10 The image fills the ports until they are edited; Hub suggestions.
+- S10 The image fills the ports until they are edited.
 - S11 A paste of several env lines splits; an empty port row keeps Create off.
 - S12 Cancel stops a pull and keeps the sheet.
 - S13 Words and shell split.
 - S14 A stopped machine offers Start in place.
 - S15 The in-process world creates and starts from the sheet.
+- S16 Typing the image never searches Docker Hub and shows no suggestion list (the Images page's Pull sheet keeps its own search).
 - S20 New Network's Advanced fields go in the spec.
 - S21 A bad subnet keeps Create off.
 - S22 A plain network uses the plain create.

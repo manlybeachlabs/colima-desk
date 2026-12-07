@@ -8,6 +8,7 @@ live_env: {FAKE_COLIMA_SPEED: real, FAKE_COLIMA_FIRST_CREATE: "8"}
 timeout: 40
 steps:
   - expect: page-first-run
+  - expect_frame: {id: first-run-app-icon, w: 64, h: 64}   # owner review 6 (T8): the brand kit's icon over the welcome
   - expect_value: {id: first-run-lead, contains: "Unlike Docker Desktop and OrbStack"}
   - expect: first-run-create-caption
   - expect_value: {id: first-run-create-caption, contains: "about 300 MB to download, 1 to 5 minutes"}   # T10, EV2-01: the time before the press
