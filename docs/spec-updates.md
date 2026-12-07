@@ -18,8 +18,9 @@ The facts are in Info.plist, written by `Scripts/build-app.sh`:
 
 The bundle: `Contents/Frameworks/Sparkle.framework` (rpath `@executable_path/../Frameworks`), without its XPC services (the app is
 not sandboxed), its licence in `Contents/Resources/Sparkle-LICENSE.txt`. Signed inside out, never `--deep`:
-`Sparkle.framework/Versions/B/Autoupdate`, `Sparkle.framework/Versions/B/Updater.app`, `Sparkle.framework`, `Contents/MacOS/cdesk`,
-then the app (ad hoc in `build-app.sh`; the release script signs in the same order with the Developer ID and the hardened runtime).
+`Sparkle.framework/Versions/B/Autoupdate`, `Sparkle.framework/Versions/B/Updater.app`, `Sparkle.framework`, then the app (ad hoc in
+`build-app.sh`; the release script signs in the same order with the Developer ID and the hardened runtime). `Contents/MacOS` holds only
+`ColimaDesk`: the internal `cdesk` tool is not shipped ([cdesk.md](cdesk.md)), and `build-app.sh` fails if it is there.
 
 ```gherkin
 Feature: Updates

@@ -41,7 +41,7 @@ extension World {
     func kubeIndex(_ machine: String) throws -> Int {
         let m = try running(machine)
         guard machines[m].machine.kubernetes else {
-            throw DeskError(.kubernetesOff, "Kubernetes is off on \(machine)", recovery: "Turn Kubernetes on: cdesk machines edit \(machine) --kubernetes")
+            throw DeskError(.kubernetesOff, "Kubernetes is off on \(machine)", recovery: "Turn Kubernetes on for \(machine), then try again")
         }
         return m
     }

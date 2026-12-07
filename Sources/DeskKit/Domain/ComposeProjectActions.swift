@@ -114,7 +114,7 @@ public enum ComposeProjectPlan {
     }
 
     public static func noProject(_ name: String) -> DeskError {
-        DeskError(.containerNotFound, "No Compose project named \(name)", recovery: "Run cdesk containers ls --all to see the projects")
+        DeskError(.containerNotFound, "No Compose project named \(name)", recovery: "Check the name in the list of Compose projects")
     }
 }
 

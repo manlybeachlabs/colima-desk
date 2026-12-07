@@ -48,7 +48,7 @@ public struct DockerVolumes: Sendable {
         } catch let error as DeskError where error.code == .inUse {
             throw DeskError(.inUse, "Volume \(name) is in use by \(await usersOf(name))", recovery: "Stop and remove those containers, or remove with --force")
         } catch let error as DeskError where error.code == .volumeNotFound {
-            throw DeskError(.volumeNotFound, "Volume \(name) not found", recovery: "Run cdesk volumes ls to see the volumes")
+            throw DeskError(.volumeNotFound, "Volume \(name) not found", recovery: "Check the name in the list of volumes")
         }
     }
 

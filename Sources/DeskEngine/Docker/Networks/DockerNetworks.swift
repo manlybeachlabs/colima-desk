@@ -32,7 +32,7 @@ public struct DockerNetworks: Sendable {
         do {
             return try await fetch(Item.self, "/networks/\(DockerEngine.escape(idOrName))").network
         } catch let error as DeskError where error.code == .networkNotFound {
-            throw DeskError(.networkNotFound, "Network \(idOrName) not found", recovery: "Run cdesk networks ls to see the networks")
+            throw DeskError(.networkNotFound, "Network \(idOrName) not found", recovery: "Check the name in the list of networks")
         }
     }
 

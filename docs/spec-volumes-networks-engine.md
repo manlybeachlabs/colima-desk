@@ -98,11 +98,11 @@ Feature: Command line
 
   Scenario: volumes-networks-engine-S21 A missing volume says so
     When I remove a volume that does not exist
-    Then I see "Volume X not found" and the hint to list volumes
+    Then I see "Volume X not found" and the hint to check the name in the list of volumes (no `cdesk` command: the app shows the same words)
 
   Scenario: volumes-networks-engine-S22 A missing network says so
     When I inspect a network that does not exist
-    Then I see "Network X not found" and the hint to list networks
+    Then I see "Network X not found" and the hint to check the name in the list of networks (no `cdesk` command: the app shows the same words)
 
   Scenario: volumes-networks-engine-S23 A built-in network is refused without asking the engine
     When I remove bridge, host or none

@@ -87,6 +87,6 @@ import Testing
     @Test func S21_removeMissingHasHint() async throws {
         let script = VolNetScriptedEngine(["DELETE /volumes/nope": .init(status: 404, body: #"{"message":"get nope: no such volume"}"#)])
         let error = await #expect(throws: DeskError.self) { try await DockerVolumes(engine: script.engine).removeVolume("nope", force: false) }
-        #expect(error?.message == "Volume nope not found" && error?.recovery?.contains("volumes ls") == true)
+        #expect(error?.message == "Volume nope not found" && error?.recovery == "Check the name in the list of volumes")
     }
 }

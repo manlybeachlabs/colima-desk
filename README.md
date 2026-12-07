@@ -47,7 +47,7 @@ into the app.
 </p>
 
 **Contents:** [How it maps to Colima](#how-it-maps-to-colima) · [Where docker commands go](#where-docker-commands-go) ·
-[Features](#features) · [Install](#install) · [The cdesk command](#the-cdesk-command) · [Privacy and security](#privacy-and-security) ·
+[Features](#features) · [Install](#install) · [Privacy and security](#privacy-and-security) ·
 [Architecture](#architecture) · [Build and test](#build-and-test) · [Licence and credits](#licence-and-credits)
 
 ## How it maps to Colima
@@ -60,7 +60,7 @@ Colima Desk adds no runtime of its own. It is a client of the tools Colima alrea
 | `colima list`, `colima status` | The machine list, read every 3 seconds while a window is open (Settings can change it), every second while an operation runs, every 30 seconds with no window open. |
 | `colima start` / `stop` / `restart` / `delete` | Start, Stop, Restart, Delete, with Colima's own progress lines, a download bar and Cancel. One operation at a time per machine; different machines run side by side. |
 | `colima start` flags (`--cpus`, `--memory`, `--disk`, `--vm-type`, `--mount-type`, `--kubernetes`, …) | The New Machine and Edit sheets. Edit restarts the machine with the new flags. |
-| `colima ssh` | The machine's Terminal tab, and `cdesk machines ssh`. |
+| `colima ssh` | The machine's Terminal tab. |
 | The Docker socket `<COLIMA_HOME>/<profile>/docker.sock` | Every Docker call for a machine goes to that machine's own socket over the Docker Engine API, with no `docker` CLI in between. |
 | Docker contexts `colima` and `colima-<profile>` | "Use for docker commands": the machine `docker` in Terminal talks to ([below](#where-docker-commands-go)). |
 | `--kubernetes` (k3s inside the machine) | Turn On… / Turn Off… Kubernetes on a machine, then the Pods and Services pages over `kubectl` on the context `colima` or `colima-<profile>`. |
@@ -82,7 +82,7 @@ Colima Desk keeps two things apart that are easy to mix up: the machine a page *
 `docker` and `docker compose` in **Terminal** talk to (docker's current context). Looking at another machine never switches your context.
 
 - **Choosing.** "Use for docker commands" (the toolbar chip's popover, the machine picker, a machine's submenu in the menu bar, Settings >
-  Docker, the Commands page, `cdesk context use`, or the checkbox in New Machine) makes `colima` or `colima-<profile>` docker's current
+  Docker, the Commands page, or the checkbox in New Machine) makes `colima` or `colima-<profile>` docker's current
   context, and kubectl's when the machine has a Kubernetes context. The choice is stored under its own key (`dockerChoice.v1`) in the app's
   settings.
 - **`--activate` only for the chosen machine.** A start, restart or edit of the chosen machine passes `--activate=true`, so Colima runs
@@ -222,31 +222,6 @@ menu bar menu checks at once. The feed and the disk image must both carry a vali
 (`SURequireSignedFeed`, `SUVerifyUpdateBeforeExtraction`), so a changed or foreign update is refused. No system profile is sent. Settings >
 General turns automatic checks and downloads off.
 
-## The cdesk command
-
-`cdesk` is a command line on the same backend as the app, shipped inside it:
-
-```bash
-"/Applications/Colima Desk.app/Contents/MacOS/cdesk" --help
-```
-
-Link it onto your `PATH` if you use it often, for example
-`ln -s "/Applications/Colima Desk.app/Contents/MacOS/cdesk" /opt/homebrew/bin/cdesk`.
-
-| Area | Subcommands |
-|---|---|
-| `cdesk machines` | `list`, `status`, `start`, `stop`, `restart`, `create`, `edit`, `delete`, `usage`, `ssh` |
-| `cdesk containers` | `ls` (also `list`, `ps`), `inspect`, `start`, `stop`, `restart`, `kill`, `pause`, `unpause`, `rm`, `logs` (`--follow`, `--tail`, `--timestamps`), `exec` |
-| `cdesk images` | `ls`, `pull`, `rm`, `prune`, `search`, `tags` (Docker Hub) |
-| `cdesk volumes` | `ls`, `create`, `rm`, `prune` |
-| `cdesk networks` | `ls`, `inspect`, `create`, `rm`, `prune` |
-| `cdesk stats`, `cdesk files` | resource samples of containers and machines; `files ls` and `files cat` inside a container |
-| `cdesk kube` | `pods`, `services`, `namespaces`, `logs` (`--follow`, `--previous`), `delete`, `forward` |
-| `cdesk context` | `show`, `use` (the same "Use for docker commands" as the app) |
-
-`--json` prints JSON a script can read; `cdesk <area> --help` lists every option. Destructive commands ask first, and `--force` skips the
-question.
-
 ## Privacy and security
 
 - **No telemetry, no analytics, no account.** Colima Desk has no server of its own.
@@ -268,11 +243,11 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md) (GitHub's private vuln
 
 Swift 6, SwiftPM only (no Xcode project), [The Composable Architecture](https://github.com/pointfreeco/swift-composable-architecture) 1.x
 for every page, [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) for the terminals,
-[swift-argument-parser](https://github.com/apple/swift-argument-parser) for `cdesk` and [Sparkle](https://github.com/sparkle-project/Sparkle)
+[swift-argument-parser](https://github.com/apple/swift-argument-parser) for the internal `cdesk` tool and [Sparkle](https://github.com/sparkle-project/Sparkle)
 for updates. Every target is declared once in [Package.swift](Package.swift).
 
 ```
-ColimaDesk (the app, links Sparkle)     cdesk (DeskCLIMain → DeskCLI)      CastleUIRender (renders every surface to PNG)
+ColimaDesk (the app, links Sparkle)     cdesk (internal, DeskCLIMain → DeskCLI)      CastleUIRender (renders every surface to PNG)
   ├─ Feature*      one TCA feature per page: Shell, Containers, Machines, Images, Volumes, Networks, Kubernetes,
   │                Monitor, Commands, Settings, FirstRun, MenuBar, About, Migrate
   │                  → DeskKit, CastleDesign, DeskTerminal, DeskFiles
@@ -290,6 +265,9 @@ ColimaDesk (the app, links Sparkle)     cdesk (DeskCLIMain → DeskCLI)      Cas
   docker and kube contexts read and switched without the docker CLI, and `kubectl` with the machine's context and `KUBECONFIG`.
 - **DeskBackend** keeps a store per machine fresh with a poller and Docker's event stream, runs one operation at a time per machine (machines
   side by side) with progress and cancel, and implements the live clients. The app and `cdesk` share it.
+- **`cdesk`** is an internal command line for development and tests on the same backend, without a window. `swift build` builds it into
+  `.build/debug/cdesk`; the end-to-end flows (`Scripts/e2e/flows`, `Scripts/gate.sh --cli`) run it on the fakes. It is not shipped in the
+  app; its commands are listed in [docs/cdesk.md](docs/cdesk.md).
 - **Two backends.** `--backend live` runs the backend over the real tools (or over the fake binaries in a private env); `--backend fake
   --scenario <name>` swaps every client for **DeskFakes**, an in-memory world (`busy-20`, `compose-3`, `k8s-on`, `empty`, `no-colima`,
   `error`, `two-running`, `busy-200`, …) that previews, reducer tests, the snapshot renderer and demos use. Without the flag, the released app
@@ -334,10 +312,10 @@ Scripts/build-app.sh --debug
 .build/debug/ColimaDesk --backend fake --scenario busy-20
 ```
 
-`swift build` makes the app, `cdesk`, the renderer and the three fakes; `Scripts/build-app.sh --debug` makes `.build/app/Colima Desk.app`,
-ad hoc signed, with Sparkle embedded and `cdesk` in `Contents/MacOS`. It gives the app the test bundle id `cx.castle.colima-desk.test`, the
-only one smoke, live and real runs launch, so nothing lands in the real preferences domain; `--release --release-id` builds the app for people
-with `cx.castle.colima-desk.app`. The last command runs the app on the in-memory world with 20 containers in motion, no Colima needed.
+`swift build` makes the app, the internal `cdesk` tool, the renderer and the three fakes; `Scripts/build-app.sh --debug` makes
+`.build/app/Colima Desk.app`, ad hoc signed, with Sparkle embedded and only the app's own executable in `Contents/MacOS` (it fails if
+`cdesk` lands there). It gives the app the test bundle id `cx.castle.colima-desk.test`, the only one smoke, live and real runs launch, so
+nothing lands in the real preferences domain; `--release --release-id` builds the app for people with `cx.castle.colima-desk.app`. The last command runs the app on the in-memory world with 20 containers in motion, no Colima needed.
 
 ### The gate
 
