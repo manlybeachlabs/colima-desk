@@ -148,6 +148,9 @@ public struct OperationProgress: Equatable, Hashable, Sendable {
         }
     }
 
+    /// The running step's words now, without the time (the engine-off line ticks its own); nil without a running step.
+    public var currentWords: String? { current.map(words) }
+
     /// The running step in one line with the time: "Downloading Kubernetes · 42 of about 240 MB · 0:35"; without a step, the busy word.
     public var stepLine: String {
         let time = ElapsedText.format(elapsed)

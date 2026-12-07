@@ -8,13 +8,16 @@ public enum EngineOffKind: Equatable, Hashable, Sendable {
     /// The machine starts: the step words ("Starting Docker…") and the time so far ("0:12").
     case starting(machine: String, step: String?, elapsed: String?)
     case creating(machine: String, step: String?, elapsed: String?)
+    /// The machine restarts for a reason the page names in one calm line ("default is restarting to turn on Kubernetes") with its step
+    /// ("Downloading Kubernetes · 42 of about 240 MB") and the time; the Machines page has the steps in full (T3).
+    case restarting(machine: String, headline: String, step: String?, elapsed: String?)
     /// The start failed with Colima's message in plain words.
     case failed(machine: String, message: String)
 
     /// Starting or creating: no buttons, same layout.
     public var isBusy: Bool {
         switch self {
-        case .starting, .creating: true
+        case .starting, .creating, .restarting: true
         default: false
         }
     }
@@ -29,6 +32,7 @@ public enum EngineOffWords {
         case let .stopped(machine, _): "\(machine) is stopped"
         case let .starting(machine, _, _): ProgressWord.busy(.starting, machine)
         case let .creating(machine, _, _): ProgressWord.busy(.creating, machine)
+        case let .restarting(_, headline, _, _): headline
         case let .failed(machine, _): "\(machine) didn't start"
         }
     }
@@ -41,7 +45,7 @@ public enum EngineOffWords {
         case .stopped where noun == "pods" || noun == "services":
             "Kubernetes runs inside this machine and is turned on for each machine. Start it to see your \(noun)."
         case .stopped: "Docker runs inside this machine. Start it to see your \(noun)."
-        case let .starting(_, step, elapsed), let .creating(_, step, elapsed):
+        case let .starting(_, step, elapsed), let .creating(_, step, elapsed), let .restarting(_, _, step, elapsed):
             [step, elapsed].compactMap { $0 }.joined(separator: " ")
         case let .failed(_, message): Sentences.ended(message)
         }
@@ -59,7 +63,7 @@ public enum EngineOffWords {
         case .noColima: Sentences.checkAgain
         case .noMachine: "Create Default Machine"
         case let .stopped(machine, _): "Start \(machine)"
-        case .starting, .creating: nil
+        case .starting, .creating, .restarting: nil
         case .failed: "Try Again"
         }
     }
@@ -173,7 +177,7 @@ public struct EngineOffView: View {
 
     @ViewBuilder private var lineView: some View {
         switch kind {
-        case let .starting(_, step, elapsed), let .creating(_, step, elapsed):
+        case let .starting(_, step, elapsed), let .creating(_, step, elapsed), let .restarting(_, _, step, elapsed):
             TickingStepLine(text: step ?? "", elapsed: elapsed, id: "\(idPrefix)-engine-step")
                 .opacity(step == nil && elapsed == nil ? 0 : 1)
         case .noColima:
@@ -220,7 +224,7 @@ public struct EngineOffView: View {
                     .accessibilityIdentifier("\(idPrefix)-engine-off-start")
                 machinesLink
             }
-        case .starting, .creating:
+        case .starting, .creating, .restarting:
             Color.clear.frame(width: 1, height: CastleSpace.primaryHeight).accessibilityHidden(true)
         }
     }

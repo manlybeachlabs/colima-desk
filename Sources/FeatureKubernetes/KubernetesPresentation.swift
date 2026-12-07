@@ -80,8 +80,41 @@ public enum KubernetesPresentation {
         return percent < 10 ? String(format: "%.1f%%", percent) : String(format: "%.0f%%", percent)
     }
 
-    /// The port Open uses when the person does not name one: the first TCP port.
+    /// The port Open uses when the person does not name one: the first TCP port; nil when the service cannot be opened at all.
     public static func openPort(of service: KubeService) -> Int? {
-        service.ports.first { $0.proto == "TCP" }?.port
+        guard cannotOpen(service) == nil else { return nil }
+        return service.ports.first { $0.proto == "TCP" }?.port
+    }
+
+    /// Why a service has no active Open, in one plain line (T5), or nil when it can be opened. kubectl forwards a service's port to one of
+    /// its pods, so a service without a selector (like `kubernetes`, or an ExternalName) has no pod to reach; UDP is not a web page.
+    public static func cannotOpen(_ service: KubeService) -> String? {
+        if service.type == "ExternalName" { return "\(service.name) points outside the cluster, so it can't be opened from here." }
+        if service.selector.isEmpty { return "\(service.name) has no selector, so no pod answers for it and it can't be opened from here." }
+        if !service.ports.contains(where: { $0.proto == "TCP" }) {
+            return service.ports.isEmpty ? "\(service.name) has no ports to open." : "\(service.name) has only UDP ports, which a browser can't open."
+        }
+        return nil
+    }
+
+    /// Why one port has no active Open, or nil.
+    public static func cannotOpen(_ service: KubeService, port: KubeServicePort) -> String? {
+        if let reason = cannotOpen(service) { return reason }
+        return port.proto == "TCP" ? nil : "\(port.proto) ports can't be opened in a browser."
+    }
+
+    /// A port-forward that failed, in plain words (never kubectl's message alone); kubectl's own text goes under Details (T5).
+    public static func forwardFailure(service: String, _ error: DeskError) -> String {
+        let raw = error.message.lowercased()
+        if raw.contains("without a selector") || raw.contains("invalid service") {
+            return "Couldn't open \(service): it has no pods behind it."
+        }
+        if raw.contains("no pods") || raw.contains("not running") || raw.contains("pending") {
+            return "Couldn't open \(service): none of its pods is running yet. Try again when one is."
+        }
+        if raw.contains("address already in use") || raw.contains("unable to listen") {
+            return "Couldn't open \(service): no free port on this Mac to forward it to. Try again."
+        }
+        return "Couldn't open \(service): kubectl could not forward its port."
     }
 }
