@@ -12,6 +12,6 @@ steps:
   - status_menu: [shop, shop-web-1, Logs]
   - expect: logs-root
   - press: containers-tab-info
-  - expect_value: {id: containers-info-restarts, value: "1"}
+  - expect_value: {id: containers-info-restarts, contains: "Restarts: 1"}
   - status_menu: [shop, shop-web-1, Stop]
   - expect_status_menu: {path: [shop], items: [shop-api-1, shop-db-1, shop-redis-1, shop-worker-1, Restart All, Stop All]}

@@ -258,6 +258,8 @@ case "menu":
         let sub = children(hit)
         current = sub.first ?? hit
     }
+    // The status item's menu runs the chosen item once its tracking ends: opening it again at once can swallow the choice.
+    if extras { usleep(800_000) }
     emit(["ok": true])
 case "statusmenu":  // statusmenu PID [path]: opens the status item's menu, walks the (tab-separated) submenu path, emits the titles there, closes it
     let app = appElement()

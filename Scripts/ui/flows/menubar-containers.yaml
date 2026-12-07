@@ -15,5 +15,10 @@ steps:
   - status_menu: [shop, shop-web-1, Logs]
   - expect: page-containers
   - expect: logs-root
+  - press: containers-tab-info
   - expect_value: {id: containers-info-name, contains: shop-web-1}
-    real: skip
+  # Terminal of another container opens its Terminal tab.
+  - status_menu: [cache, Terminal]
+  - expect: terminal-root
+  - press: containers-tab-info
+  - expect_value: {id: containers-info-name, contains: cache}

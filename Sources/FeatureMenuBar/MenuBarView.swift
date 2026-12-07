@@ -383,34 +383,39 @@ public struct MenuBarPanel: View {
     @ViewBuilder private func machineRows(_ machine: Machine) -> some View {
         let id = "menubar-machine-\(machine.name)"
         let create = store.runningCreate.flatMap { $0.machine == machine.name ? $0 : nil }
-        Button { toggle(id) } label: {
-            HStack(spacing: CastleSpace.s) {
-                StatusShapeView(create == nil ? shape(machine.status) : .arc)
-                Text(shortened(machine.name)).font(.castle(.body)).foregroundStyle(p.text).lineLimit(1).truncationMode(.middle)
-                if store.state.isDockerTarget(machine.name) {
-                    Text(">_").font(.system(size: CastleScale.caption, weight: .semibold, design: .monospaced)).foregroundStyle(p.text2)
-                        .help("docker commands in Terminal use \(machine.name).")
-                        .accessibilityLabel("docker commands use it")
-                        .accessibilityIdentifier("menubar-docker-\(machine.name)")
+        // The row opens its items in place; the name is the pressable element (its id), the `>_` mark stays its own element.
+        HStack(spacing: CastleSpace.s) {
+            Button { toggle(id) } label: {
+                HStack(spacing: CastleSpace.s) {
+                    StatusShapeView(create == nil ? shape(machine.status) : .arc)
+                    Text(shortened(machine.name)).font(.castle(.body)).foregroundStyle(p.text).lineLimit(1).truncationMode(.middle)
                 }
-                Spacer(minLength: CastleSpace.s)
-                Group {
-                    if let create {
-                        TimelineView(.periodic(from: create.started, by: 1)) { context in
-                            Text("Creating… \(ElapsedText.format(context.date.timeIntervalSince(create.started)))").monospacedDigit()
-                        }
-                    } else {
-                        Text(stateWord(machine.status))
-                    }
-                }
-                .font(.castle(.caption)).foregroundStyle(p.text2).fixedSize()
-                chevron
             }
-            .padding(.horizontal, CastleSpace.s).frame(height: CastleSpace.controlHeight).contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(store.state.machineTitle(machine))
+            .accessibilityIdentifier(id)
+            if store.state.isDockerTarget(machine.name) {
+                Text(">_").font(.system(size: CastleScale.caption, weight: .semibold, design: .monospaced)).foregroundStyle(p.text2)
+                    .help("docker commands in Terminal use \(machine.name).")
+                    .accessibilityLabel("docker commands use it")
+                    .accessibilityIdentifier("menubar-docker-\(machine.name)")
+            }
+            Spacer(minLength: CastleSpace.s)
+            Group {
+                if let create {
+                    TimelineView(.periodic(from: create.started, by: 1)) { context in
+                        Text("Creating… \(ElapsedText.format(context.date.timeIntervalSince(create.started)))").monospacedDigit()
+                    }
+                } else {
+                    Text(stateWord(machine.status))
+                }
+            }
+            .font(.castle(.caption)).foregroundStyle(p.text2).fixedSize()
+            chevron
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(store.state.machineTitle(machine))
-        .accessibilityIdentifier(id)
+        .padding(.horizontal, CastleSpace.s).frame(height: CastleSpace.controlHeight).contentShape(Rectangle())
+        .onTapGesture { toggle(id) }
+        .accessibilityElement(children: .contain)
         if expanded.contains(id) {
             let items = store.state.machineItems(machine)
             VStack(alignment: .leading, spacing: 0) {
