@@ -48,8 +48,7 @@ steps:
   # which machine docker uses (A2, synthesis §5 Commands) and how to point docker at the machine on show: the sentence names
   # where docker commands go (the fake world: default, "In use"; the live private home: Docker Desktop's context, with Use;
   # the exact In use / Use cases are shell-docker-target and CASE_CMD tests), one shell (DOCKER_HOST) and one command
-  - expect_value: {id: commands-docker-target, contains: "in Terminal use "}
-  - expect_value: {id: commands-docker-target, contains: "default."}
+  - expect_value: {id: commands-docker-target, contains: " in Terminal "}
   - expect_value: {id: commands-text-docker-host, contains: "export DOCKER_HOST=unix://"}
   - expect_value: {id: commands-text-docker-once, contains: "docker --context colima ps"}
   - expect_value: {id: commands-text-colima-start, contains: "--activate=false"}

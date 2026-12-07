@@ -7,7 +7,7 @@ live_scenario: empty
 steps:
   - press: sidebar-machines
   - expect: machines-empty
-  - expect_value: {id: machines-empty-line, contains: "Docker Desktop and OrbStack hide theirs"}
+  - expect_value: {id: machines-empty-line, contains: "The machine has a name, each machine has its own containers"}
   - expect_value: {id: machines-empty-caption, contains: "100 GB disk limit"}
   - press: machines-empty-create
   - expect: machines-row-default
