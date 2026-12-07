@@ -173,7 +173,7 @@ private func loaded(_ machines: [Machine], _ containers: [String: [Container]]) 
             $0.machinesClient = client
             $0.containersClient.list = { _ in
                 for await _ in gate.stream { break }
-                if fail.value { throw DeskError(.engineUnreachable, "Docker did not answer") }
+                if fail.value { throw DeskError(.commandFailed, "Docker did not answer") }
                 return [box("web"), box("api")]
             }
         }
@@ -213,13 +213,17 @@ private func loaded(_ machines: [Machine], _ containers: [String: [Container]]) 
             $0.containersClient.list = { _ in [] }
         }
         await store.send(.containerActionTapped(machine: "default", id: "id-web", .restart)) { $0.containerBusy = ["id-web"] }
-        await store.send(.containerActionTapped(machine: "default", id: "id-web", .restart))     // in flight: no second press
         await store.receive(\.containerActionFinished) { $0.containerBusy = []; $0.reading = ["default"] }
         await store.receive(\.containersLoaded) { $0.reading = []; $0.containers = ["default": []] }
         await store.send(.containerActionTapped(machine: "default", id: "id-web", .stop)) { $0.containerBusy = ["id-web"] }
         await store.receive(\.containerActionFinished) { $0.containerBusy = []; $0.reading = ["default"] }
         await store.receive(\.containersLoaded) { $0.reading = [] }
         #expect(calls.value == ["restart default id-web", "stop default id-web"])
+        // One in flight: a second press does nothing.
+        var busy = loaded([machine("default", .running)], ["default": [box("web")]])
+        busy.containerBusy = ["id-web"]
+        let again = makeStore(busy)
+        await again.send(.containerActionTapped(machine: "default", id: "id-web", .restart))
     }
 
     /// A project's Restart All and Stop All act on every member; a member's failure is said.
