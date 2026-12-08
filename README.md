@@ -366,6 +366,10 @@ No. There is no telemetry, no analytics and no account. See [Privacy](#privacy) 
 Colima Desk is open source and contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md); how the app is built, tested
 and put together is in [docs/development.md](docs/development.md).
 
+## Community
+   [Github Discussion](https://github.com/manlybeachlabs/colima-desk/discussions)
+
+
 ## License
 
 Colima Desk is released under the [MIT license](LICENSE). Third-party packages and their licences are listed in
