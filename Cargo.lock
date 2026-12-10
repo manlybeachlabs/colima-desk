@@ -1369,9 +1369,11 @@ version = "0.3.0"
 dependencies = [
  "anyhow",
  "async-channel",
+ "async-io",
  "async-trait",
  "chrono",
  "desk_model",
+ "futures-lite",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
