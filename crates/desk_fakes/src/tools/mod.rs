@@ -4,3 +4,4 @@
 pub mod colima;
 pub mod dockerd;
 pub mod kubectl;
+pub mod ssh;

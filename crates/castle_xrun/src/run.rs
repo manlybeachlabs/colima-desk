@@ -53,6 +53,8 @@ struct Session {
     driver: Box<dyn Driver>,
     log: PathBuf,
     socket: Option<PathBuf>,
+    /// The private fake environment of `--backend live` (taken down after the app is stopped).
+    _live: Option<crate::live::Live>,
 }
 
 impl Drop for Session {
@@ -138,7 +140,13 @@ fn start(s: &Scenario, o: &Options, arg: &serde_json::Value) -> Result<Session, 
     }
     let log = tmp.join(format!("cdesk-xrun-{stamp}.log"));
     let mut cmd = Command::new(&o.bin);
-    cmd.arg("--backend").arg("fake");
+    // `{"launch": {"backend": "live"}}`: the live clients over the fake tools in a private folder (see `live.rs`).
+    let live = if arg.get("backend").and_then(|b| b.as_str()) == Some("live") {
+        Some(crate::live::Live::prepare(&stamp, arg, &o.bin)?)
+    } else {
+        None
+    };
+    cmd.arg("--backend").arg(if live.is_some() { "live" } else { "fake" });
     for (flag, key) in [
         ("--world", "world"),
         ("--page", "page"),
@@ -146,9 +154,18 @@ fn start(s: &Scenario, o: &Options, arg: &serde_json::Value) -> Result<Session, 
         ("--size", "size"),
         ("--target", "target"),
     ] {
+        if live.is_some() && key == "world" {
+            continue; // the live app has no world: the fake tools got it
+        }
         if let Some(v) = arg.get(key).and_then(|v| v.as_str()) {
             cmd.arg(flag).arg(v);
         }
+    }
+    if let Some(live) = &live {
+        for name in &live.removed {
+            cmd.env_remove(name);
+        }
+        cmd.envs(live.envs.iter().map(|(k, v)| (k, v)));
     }
     cmd.envs(&s.env).env("COLIMA_DESK_TEST_IDS", &target);
     if let Some(d) = &display {
@@ -172,6 +189,7 @@ fn start(s: &Scenario, o: &Options, arg: &serde_json::Value) -> Result<Session, 
         driver,
         log,
         socket,
+        _live: live,
     };
     let up = poll(30.0, || {
         if let Some(status) = session
