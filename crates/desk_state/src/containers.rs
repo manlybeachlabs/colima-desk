@@ -930,6 +930,8 @@ pub enum ContainersAction {
         id: String,
         host_port: u16,
     },
+    /// Show a folder of this computer in its file manager (a project's Compose folder).
+    OpenFolder(String),
     Copy {
         label: String,
         text: String,
@@ -1087,6 +1089,10 @@ fn page_logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
     use ContainersAction as A;
     match action {
         A::TabsSync => vec![],
+        A::OpenFolder(dir) => {
+            state.outbox.push(Outside::OpenUrl(format!("file://{dir}")));
+            vec![]
+        }
         // Files > Open in Terminal: the Terminal tab of the same container, starting in that folder (the child asks, the page decides).
         A::Tabs(TabsAction::Files(_)) => {
             if let Some(ActiveTab::Files(f)) = state.tabs.as_mut().map(|t| &mut t.tab) {
@@ -2639,6 +2645,16 @@ mod tests {
         assert_eq!(protos, ["tcp", "udp"]);
         form.ports[1].udp = false;
         assert!(form.problems().ports[1].is_some());
+    }
+
+    #[test]
+    fn case_ctrlist_100_a_project_folder_is_shown_in_the_file_manager() {
+        let mut s = busy20();
+        s.send(ContainersAction::OpenFolder("/home/me/code/shop".into()));
+        assert_eq!(
+            s.store.state().outbox,
+            [Outside::OpenUrl("file:///home/me/code/shop".into())]
+        );
     }
 
     #[test]

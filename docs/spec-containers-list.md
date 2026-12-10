@@ -338,6 +338,7 @@ Feature: Containers list in the Rust app (v0.3 demo, Linux first)
 
   Scenario: containers-list-S63 The Info tab is grouped into cards like the Swift app (fix round)
     Then Info shows the groups Container (name, ID, image, status, health in words, restarts, created with its time, command), Ports, Mounts when there are any, Networks (the first row names the address), Environment and Labels, each a small title over a card with a hairline between rows, values at the right and a Copy button on those that can be copied
+    And a project's Info shows the groups Project (name, how many run, the Compose folder with Show in Finder, or Show in Files off a Mac) and Containers (each member with its image and state dot, the running ones first)
 ```
 
 ## Accessibility ids

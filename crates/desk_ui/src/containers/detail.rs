@@ -57,7 +57,7 @@ impl ContainersView {
                     cx,
                 ),
             },
-            Some(RowKey::Project(p)) => self.project_detail(&p, cx),
+            Some(RowKey::Project(p)) => self.project_detail(&p, window, cx),
             Some(RowKey::Container(id)) => {
                 let Some(c) = self.state.container(&id).cloned() else {
                     return centred("This container is gone.", "containers.detail.removed", cx);
@@ -145,7 +145,12 @@ impl ContainersView {
             .into_any_element()
     }
 
-    fn project_detail(&mut self, project: &str, cx: &mut Context<Self>) -> AnyElement {
+    fn project_detail(
+        &mut self,
+        project: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         let members: Vec<Container> = self
             .state
@@ -154,6 +159,9 @@ impl ContainersView {
             .cloned()
             .collect();
         let running = members.iter().filter(|c| c.state.is_running()).count();
+        // The running ones first, as the Swift app lists them.
+        let mut members = members;
+        members.sort_by_key(|m| !m.state.is_running());
         let dir = members
             .first()
             .and_then(|m| m.labels.get(COMPOSE_WORKING_DIR_LABEL).cloned());
@@ -224,12 +232,48 @@ impl ContainersView {
                     .into_any_element(),
             );
         }
-        let mut groups: Vec<AnyElement> = vec![];
+        // Project: name, how many run, and the Compose folder with a button that shows it in the file manager.
+        let mut project_rows = vec![
+            self.value_row("name", "Name", project, true, false, None, cx),
+            self.value_row(
+                "running",
+                "Running",
+                &format!("{running} of {} running", members.len()),
+                false,
+                true,
+                None,
+                cx,
+            ),
+        ];
         if let Some(dir) = dir {
-            let row = self.value_row("working-dir", "Folder", &dir, true, false, None, cx);
-            groups.push(self.group("Compose folder", vec![row], &theme));
+            let target = dir.clone();
+            let show = Button::new("containers.info.show-folder", ButtonRole::Secondary)
+                .size(ButtonSize::Small)
+                .label(if std::env::consts::OS == "macos" {
+                    "Show in Finder"
+                } else {
+                    "Show in Files"
+                })
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.dispatch(ContainersAction::OpenFolder(target.clone()), cx)
+                }))
+                .build(window, cx)
+                .test_id("containers.info.show-folder")
+                .into_any_element();
+            project_rows.push(self.value_row(
+                "working-dir",
+                "Folder",
+                &dir,
+                false,
+                true,
+                Some(show),
+                cx,
+            ));
         }
-        groups.push(self.group("Containers", member_rows, &theme));
+        let groups = vec![
+            self.group("Project", project_rows, &theme),
+            self.group("Containers", member_rows, &theme),
+        ];
         div()
             .size_full()
             .flex()
