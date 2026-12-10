@@ -8,7 +8,7 @@
 
 use super::errors;
 use super::transport::{with_timeout, StreamHandle, Transport};
-use desk_model::DeskResult;
+use desk_model::{DeskError, DeskResult, ErrorCode};
 use serde::de::DeserializeOwned;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -498,6 +498,51 @@ pub struct HttpClient {
 
 const MAX_BODY: usize = 32 * 1024 * 1024;
 
+/// Reads one buffered response from a stream whose request was sent.
+async fn read_response(stream: &StreamHandle, method: &str) -> DeskResult<HttpResponse> {
+    let mut parser = ResponseParser::new(method);
+    let mut head = None;
+    let mut body = Vec::new();
+    loop {
+        let chunk = stream.receive().await?;
+        let events = match &chunk {
+            Some(bytes) => parser.feed(bytes)?,
+            None => parser.finish()?,
+        };
+        for event in events {
+            match event {
+                Event::Head(h) => head = Some(h),
+                Event::Body(bytes) => {
+                    body.extend_from_slice(&bytes);
+                    if body.len() > MAX_BODY {
+                        return Err(errors::invalid_response("response body too large"));
+                    }
+                }
+                Event::End => {
+                    let head =
+                        head.ok_or_else(|| errors::invalid_response("missing response head"))?;
+                    return Ok(HttpResponse { head, body });
+                }
+            }
+        }
+        if chunk.is_none() {
+            return Err(errors::connection_closed());
+        }
+    }
+}
+
+fn file_error(path: &std::path::Path, error: &std::io::Error) -> DeskError {
+    DeskError::new(
+        ErrorCode::InvalidInput,
+        format!(
+            "Cannot read {}: {}",
+            path.display(),
+            errors::io_reason(error)
+        ),
+    )
+    .with_recovery("Choose the file again")
+}
+
 impl HttpClient {
     pub fn new(transport: Arc<dyn Transport>) -> Self {
         Self {
@@ -542,36 +587,55 @@ impl HttpClient {
         let limit = timeout.unwrap_or(self.request_timeout);
         self.within(limit, &stream, async {
             stream.send(&request.encoded()).await?;
-            let mut parser = ResponseParser::new(&request.method);
-            let mut head = None;
-            let mut body = Vec::new();
-            loop {
-                let chunk = stream.receive().await?;
-                let events = match &chunk {
-                    Some(bytes) => parser.feed(bytes)?,
-                    None => parser.finish()?,
-                };
-                for event in events {
-                    match event {
-                        Event::Head(h) => head = Some(h),
-                        Event::Body(bytes) => {
-                            body.extend_from_slice(&bytes);
-                            if body.len() > MAX_BODY {
-                                return Err(errors::invalid_response("response body too large"));
-                            }
-                        }
-                        Event::End => {
-                            let head = head
-                                .ok_or_else(|| errors::invalid_response("missing response head"))?;
-                            return Ok(HttpResponse { head, body });
-                        }
-                    }
-                }
-                if chunk.is_none() {
-                    return Err(errors::connection_closed());
-                }
-            }
+            read_response(&stream, &request.method).await
         })
+        .await
+    }
+
+    /// Sends a request whose body is a file (`docker load`, a volume import): the head with `Content-Length`, then the file in pieces,
+    /// calling `progress(sent, total)` after each piece. Then reads the answer (up to `answer_timeout`: the engine unpacks before it
+    /// answers). When the engine answers early and closes (a refused upload), its answer is returned instead of a broken pipe.
+    pub async fn upload(
+        &self,
+        request: &HttpRequest,
+        file: &std::path::Path,
+        answer_timeout: Duration,
+        progress: &mut (dyn FnMut(i64, i64) + Send),
+    ) -> DeskResult<HttpResponse> {
+        use std::io::Read;
+        let mut handle = std::fs::File::open(file).map_err(|e| file_error(file, &e))?;
+        let total = handle.metadata().map_err(|e| file_error(file, &e))?.len();
+        let mut request = request.clone();
+        request.body = None;
+        request.headers.add("Content-Length", &total.to_string());
+        let stream = self.transport.connect().await?;
+        let _guard = CloseOnDrop::new(stream.clone());
+        self.within(
+            self.request_timeout,
+            &stream,
+            stream.send(&request.encoded()),
+        )
+        .await?;
+        let mut sent: u64 = 0;
+        let mut buffer = vec![0u8; 64 * 1024];
+        progress(0, total as i64);
+        while sent < total {
+            let read = handle.read(&mut buffer).map_err(|e| file_error(file, &e))?;
+            if read == 0 {
+                break;
+            }
+            if stream.send(&buffer[..read]).await.is_err() {
+                // The engine closed on us: its answer says why.
+                break;
+            }
+            sent += read as u64;
+            progress(sent as i64, total as i64);
+        }
+        self.within(
+            answer_timeout,
+            &stream,
+            read_response(&stream, &request.method),
+        )
         .await
     }
 
@@ -796,6 +860,23 @@ impl DockerEngine {
         let response = self.http.send(&request, timeout).await?;
         self.check(&response, allowed)?;
         Ok(response)
+    }
+
+    /// Sends a file as the body (`application/x-tar`), with `progress(sent, total)`. The answer is returned unchecked: the caller maps
+    /// its status in its own words.
+    pub async fn upload(
+        &self,
+        method: &str,
+        suffix: &str,
+        file: &std::path::Path,
+        answer_timeout: Duration,
+        progress: &mut (dyn FnMut(i64, i64) + Send),
+    ) -> DeskResult<HttpResponse> {
+        let request = HttpRequest::new(method, self.path(suffix).await?)
+            .with_header("Content-Type", "application/x-tar");
+        self.http
+            .upload(&request, file, answer_timeout, progress)
+            .await
     }
 
     pub async fn get_json<T: DeserializeOwned>(&self, suffix: &str) -> DeskResult<T> {
