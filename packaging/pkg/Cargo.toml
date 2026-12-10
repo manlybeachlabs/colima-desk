@@ -1,0 +1,68 @@
+# Package metadata for cargo-deb and cargo-generate-rpm. This is NOT a workspace member and is never compiled: the packages carry the
+# release binary of apps/colima_desk, laid out by Scripts/package-linux.sh in a stage folder (usr/bin, usr/share) next to a copy of this
+# file with @VERSION@ and @RPM_RELEASE@ filled in. The empty [workspace] keeps cargo from treating it as part of the root workspace.
+[workspace]
+
+[package]
+name = "colima-desk"
+version = "@VERSION@"
+edition = "2021"
+license = "MIT"
+authors = ["Manly Beach Labs"]
+description = "Colima Desk: containers, images, volumes, networks and Kubernetes in one window"
+homepage = "https://github.com/manlybeachlabs/colima-desk"
+repository = "https://github.com/manlybeachlabs/colima-desk"
+publish = false
+
+[package.metadata.deb]
+section = "devel"
+priority = "optional"
+maintainer = "Manly Beach Labs <noreply@github.com>"
+extended-description = """\
+Colima Desk shows the containers, images, volumes, networks, pods and services of this computer and of remote hosts, and lets you \
+start, stop, inspect and remove them, read their logs and open a terminal in them."""
+# $auto reads the binary's linked libraries; the three after it are loaded at run time (dlopen), which ldd cannot see.
+depends = "$auto, libwayland-client0, libvulkan1, libwayland-egl1"
+recommends = "docker.io | docker-ce | podman, openssh-client, mesa-vulkan-drivers"
+assets = [
+  ["root/usr/bin/colima-desk", "usr/bin/", "755"],
+  ["root/usr/share/applications/cx.castle.colima-desk.desktop", "usr/share/applications/", "644"],
+  ["root/usr/share/metainfo/cx.castle.colima-desk.metainfo.xml", "usr/share/metainfo/", "644"],
+  ["root/usr/share/icons/hicolor/**/*.png", "usr/share/icons/hicolor/", "644"],
+  ["root/usr/share/doc/colima-desk/copyright", "usr/share/doc/colima-desk/", "644"],
+]
+
+[package.metadata.generate-rpm]
+release = "@RPM_RELEASE@"
+# No auto-requires: they come from ldd over the builder's libraries, whose names (libbz2.so.1.0) Fedora does not provide. The libraries
+# the binary links or loads at run time are listed by package name below, which dnf, zypper and apt-rpm all resolve.
+auto-req = "no"
+summary = "Containers, images, volumes, networks and Kubernetes in one window"
+url = "https://github.com/manlybeachlabs/colima-desk"
+assets = [
+  { source = "root/usr/bin/colima-desk", dest = "/usr/bin/colima-desk", mode = "0755" },
+  { source = "root/usr/share/applications/cx.castle.colima-desk.desktop", dest = "/usr/share/applications/cx.castle.colima-desk.desktop", mode = "0644" },
+  { source = "root/usr/share/metainfo/cx.castle.colima-desk.metainfo.xml", dest = "/usr/share/metainfo/cx.castle.colima-desk.metainfo.xml", mode = "0644" },
+  { source = "root/usr/share/icons/hicolor/16x16/apps/cx.castle.colima-desk.png", dest = "/usr/share/icons/hicolor/16x16/apps/cx.castle.colima-desk.png", mode = "0644" },
+  { source = "root/usr/share/icons/hicolor/24x24/apps/cx.castle.colima-desk.png", dest = "/usr/share/icons/hicolor/24x24/apps/cx.castle.colima-desk.png", mode = "0644" },
+  { source = "root/usr/share/icons/hicolor/32x32/apps/cx.castle.colima-desk.png", dest = "/usr/share/icons/hicolor/32x32/apps/cx.castle.colima-desk.png", mode = "0644" },
+  { source = "root/usr/share/icons/hicolor/48x48/apps/cx.castle.colima-desk.png", dest = "/usr/share/icons/hicolor/48x48/apps/cx.castle.colima-desk.png", mode = "0644" },
+  { source = "root/usr/share/icons/hicolor/64x64/apps/cx.castle.colima-desk.png", dest = "/usr/share/icons/hicolor/64x64/apps/cx.castle.colima-desk.png", mode = "0644" },
+  { source = "root/usr/share/icons/hicolor/128x128/apps/cx.castle.colima-desk.png", dest = "/usr/share/icons/hicolor/128x128/apps/cx.castle.colima-desk.png", mode = "0644" },
+  { source = "root/usr/share/icons/hicolor/256x256/apps/cx.castle.colima-desk.png", dest = "/usr/share/icons/hicolor/256x256/apps/cx.castle.colima-desk.png", mode = "0644" },
+  { source = "root/usr/share/icons/hicolor/512x512/apps/cx.castle.colima-desk.png", dest = "/usr/share/icons/hicolor/512x512/apps/cx.castle.colima-desk.png", mode = "0644" },
+  { source = "root/usr/share/licenses/colima-desk/LICENSE", dest = "/usr/share/licenses/colima-desk/LICENSE", mode = "0644", doc = false, config = false },
+]
+
+[package.metadata.generate-rpm.requires]
+freetype = "*"
+libxcb = "*"
+libxkbcommon = "*"
+libxkbcommon-x11 = "*"
+libwayland-client = "*"
+vulkan-loader = "*"
+libwayland-egl = "*"
+
+[package.metadata.generate-rpm.recommends]
+openssh-clients = "*"
+mesa-vulkan-drivers = "*"
