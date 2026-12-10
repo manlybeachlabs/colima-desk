@@ -443,8 +443,11 @@ impl VolumesView {
             .empty_state(
                 EmptyState::new("volumes-no-match", "No volumes match")
                     .glyph("search")
-                    .message(format!("Nothing matches \"{}\".", self.state.query.trim()))
-                    .action("Clear search", {
+                    .message(format!(
+                        "Nothing has “{}” in its name.",
+                        self.state.query.trim()
+                    ))
+                    .action("Clear Search", {
                         let c = shared::send(me, Action::ClearQueryTapped, d);
                         move |e, w, a| c(e, w, a)
                     }),

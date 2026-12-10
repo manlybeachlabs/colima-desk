@@ -46,7 +46,7 @@
    "waitFor": "networks-show-shop-web-1"
   },
   {
-   "press": "networks-delete"
+   "press": "networks-row-aeb0fac8a34abded361c4b21000de2d2e73c5a2922d618f2523ad60f58631285-delete"
   },
   {
    "waitFor": "networks-blocked-ok"

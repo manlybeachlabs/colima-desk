@@ -616,8 +616,11 @@ impl ImagesView {
             .empty_state(
                 EmptyState::new("images-no-match", "No images match")
                     .glyph("search")
-                    .message(format!("Nothing matches \"{}\".", self.state.search.trim()))
-                    .action("Clear search", {
+                    .message(format!(
+                        "Nothing has “{}” in its name, tag or id.",
+                        self.state.search.trim()
+                    ))
+                    .action("Clear Search", {
                         let c = send(me, Action::ClearSearchTapped, d);
                         move |e, w, a| c(e, w, a)
                     }),

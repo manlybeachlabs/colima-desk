@@ -427,8 +427,11 @@ impl NetworksView {
             .empty_state(
                 EmptyState::new("networks-no-match", "No networks match")
                     .glyph("search")
-                    .message(format!("Nothing matches \"{}\".", self.state.filter.trim()))
-                    .action("Clear search", {
+                    .message(format!(
+                        "Nothing has “{}” in its name, driver or subnet.",
+                        self.state.filter.trim()
+                    ))
+                    .action("Clear Search", {
                         let c = shared::send(me, Action::ClearFilterTapped, d);
                         move |e, w, a| c(e, w, a)
                     }),
