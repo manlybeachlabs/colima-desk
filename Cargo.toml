@@ -35,6 +35,8 @@ base64 = "0.22"               # the feed signature and key text (MIT or Apache-2
 sha2 = "0.10"                 # package checksums in the update tests (MIT or Apache-2.0)
 zip = { version = "2", default-features = false, features = ["deflate"] }   # the update tests pack real Velopack packages (MIT)
 tempfile = "3"                # temp folders for the update tests (MIT or Apache-2.0)
+ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }   # StatusNotifierItem tray over zbus (Unlicense)
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }  # pure-Rust D-Bus (MIT)
 
 [profile.dev]
 debug = "limited"

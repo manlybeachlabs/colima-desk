@@ -21,6 +21,7 @@ pub mod first_run;
 pub mod images;
 pub mod kube;
 pub mod machines;
+pub mod menubar;
 pub mod monitor;
 pub mod networks;
 pub mod permissions;
