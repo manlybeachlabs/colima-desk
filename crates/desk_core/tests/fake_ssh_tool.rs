@@ -16,6 +16,14 @@ use std::sync::Arc;
 
 static N: AtomicUsize = AtomicUsize::new(0);
 
+/// The tests write small scripts and run them: on Linux a script written while another test forks a process can fail with
+/// "Text file busy" (the child holds the write handle until it execs). One test at a time avoids it.
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn repo(path: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../")
@@ -73,6 +81,7 @@ fn list(docker: &DockerContainers) -> DeskResult<Vec<Container>> {
 
 #[test]
 fn case_sshlab_01_ok_pipes_to_the_engine() {
+    let _one = serial();
     let dir = Dir::new();
     let engine = scripted(|r, s| {
         use std::io::Write;
@@ -94,6 +103,7 @@ fn case_sshlab_01_ok_pipes_to_the_engine() {
 
 #[test]
 fn case_sshlab_02_host_key_unknown_is_a_plain_error() {
+    let _one = serial();
     let dir = Dir::new();
     let ssh = wrapper(&dir, &[("FAKE_SSH_MODE", "host-key-unknown".into())]);
     let error = list(&client(&dir, ssh)).unwrap_err();
@@ -106,6 +116,7 @@ fn case_sshlab_02_host_key_unknown_is_a_plain_error() {
 
 #[test]
 fn case_sshlab_03_auth_failed_is_a_plain_error() {
+    let _one = serial();
     let dir = Dir::new();
     let ssh = wrapper(&dir, &[("FAKE_SSH_MODE", "auth-failed".into())]);
     let error = list(&client(&dir, ssh)).unwrap_err();
@@ -127,6 +138,7 @@ fn fake_ssh(env: &[(&str, &str)], args: &[&str]) -> (i32, String) {
 
 #[test]
 fn case_sshlab_04_refuses_to_accept_host_keys() {
+    let _one = serial();
     for mode in ["ok", "host-key-unknown", "auth-failed"] {
         for option in [
             "StrictHostKeyChecking=no",
@@ -144,6 +156,7 @@ fn case_sshlab_04_refuses_to_accept_host_keys() {
 
 #[test]
 fn case_sshlab_05_golden_names_and_unknown_modes() {
+    let _one = serial();
     let (code, err) = fake_ssh(&[("FAKE_SSH_MODE", "refused")], &["box", "docker"]);
     assert_eq!(code, 255);
     assert!(err.contains("Connection refused"), "{err}");
@@ -164,6 +177,7 @@ fn case_sshlab_05_golden_names_and_unknown_modes() {
 
 #[test]
 fn case_sshlab_06_lab_dry_run_and_refusals() {
+    let _one = serial();
     let script = repo("Scripts/real/ssh-lab.sh");
     // The lab refuses to run on a Mac unless forced; the test follows what `uname` says, so no cfg is needed.
     let uname = Command::new("uname").arg("-s").output().unwrap();
