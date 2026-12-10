@@ -162,6 +162,7 @@ impl ConnectionsView {
                     view.socket.set_value(&k, window, cx);
                     view.kube_path.set_value(&p, window, cx);
                 }
+                view.sync_table(cx);
                 let filter = view.state.filter.clone();
                 view.filter.set_value(&filter, window, cx);
             }
