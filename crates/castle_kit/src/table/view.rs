@@ -282,7 +282,7 @@ impl Render for NoGhost {
 }
 
 impl RenderOnce for Table {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let Table {
             id,
@@ -523,13 +523,29 @@ impl RenderOnce for Table {
         let key_rows = rows.clone();
         let key_scroll = scroll.clone();
         let key_menu = menu.clone();
+        // With the keyboard in the list and no row chosen yet, the whole list wears the edge (a chosen row wears it instead).
+        let list_edge = {
+            let s = state.read(cx);
+            let on = focus.is_focused(window)
+                && crate::keyboard_navigation::is_navigating(cx)
+                && s.selection.cursor().is_none();
+            crate::focus_ring::focus_edge(
+                ElementId::from(SharedString::from(format!("{id}-table-edge"))),
+                on,
+                castle_tokens::metrics::RADIUS_CONTROL,
+                &theme,
+                window,
+                cx,
+            )
+        };
         let mut root = div()
             .id(ElementId::from(SharedString::from(format!("{id}-table"))))
             .relative()
             .flex()
             .flex_col()
             .size_full()
-            .track_focus(&focus)
+            // One Tab stop for the whole list; Up and Down move inside it.
+            .track_focus(&focus.clone().tab_stop(true))
             .on_key_down(move |ev, window, cx| {
                 let m = ev.keystroke.modifiers;
                 // An open context menu answers the keys first: arrows move, a digit or Enter picks, Esc closes.
@@ -643,7 +659,8 @@ impl RenderOnce for Table {
                 }
             })
             .when(show_header, |d| d.child(header))
-            .child(body);
+            .child(body)
+            .child(list_edge);
 
         // The drag of a column's edge: the width follows the pointer, from where the column starts.
         {
@@ -742,7 +759,12 @@ impl RenderOnce for Table {
                 .with_priority(2),
             );
         }
-        root
+        // The ids table says `focused` while the list has the keyboard.
+        crate::test_id::register_focus(
+            &ElementId::from(SharedString::from(format!("{id}-table-focus"))),
+            &focus,
+        );
+        root.test_id(format!("{id}-table"))
     }
 }
 
@@ -924,6 +946,21 @@ fn item_row(
     } else {
         None
     };
+    // The list has the keyboard (after Tab): its cursor row wears the kit's focus edge.
+    let cursor_edge = {
+        let s = state.read(cx);
+        s.focus.is_focused(window)
+            && crate::keyboard_navigation::is_navigating(cx)
+            && s.selection.cursor() == Some(key)
+    };
+    let edge = crate::focus_ring::focus_edge(
+        ElementId::from(SharedString::from(format!("{row_id}-edge"))),
+        cursor_edge,
+        castle_tokens::metrics::RADIUS_CONTROL,
+        theme,
+        window,
+        cx,
+    );
     let mut inner = div()
         .relative()
         .size_full()
@@ -940,6 +977,7 @@ fn item_row(
     if selected {
         inner = inner.border_color(theme.color(&color::ROW_SELECTED_OUTLINE));
     }
+    inner = inner.child(edge);
     // Buttons that stay on the row (a star) sit over its last cell: the cell keeps clear of them, so its words end in an ellipsis before
     // them and are never cut under them.
     let list = match (hovered || selected || always_actions, actions) {

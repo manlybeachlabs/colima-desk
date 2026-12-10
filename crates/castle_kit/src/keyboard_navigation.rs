@@ -35,6 +35,10 @@ impl Global for KeyboardNavigating {}
 
 /// Starts watching Tab: call once at start. The window's root element wires the rest with [`KeyboardNavigationRoot::keyboard_navigation`].
 pub fn install(cx: &mut App) {
+    if cx.has_global::<KeyboardNavigating>() {
+        // Once per app: a second call would bind the keys and watch them twice.
+        return;
+    }
     cx.set_global(KeyboardNavigating::default());
     // GPUI moves focus along its tab stops only when told to: Tab and Shift+Tab ask the active window to do it. A text field that
     // binds Tab itself (a context more specific than this one) keeps it.

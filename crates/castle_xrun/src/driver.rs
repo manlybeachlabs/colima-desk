@@ -48,12 +48,33 @@ fn xdotool(display: &str, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
+/// Splits `ctrl+1`, `ctrl-1`, `cmd+,` or `ctrl+-` into its modifiers and its key. A `+` or `-` at the very end, after a separator or alone,
+/// is the key itself (`ctrl+-` is Ctrl and the minus key).
+fn split_chord(lower: &str) -> (Vec<&str>, &str) {
+    let is_sep = |c: char| c == '+' || c == '-';
+    let n = lower.len();
+    let (mods, key) = if n == 1 {
+        ("", lower)
+    } else if lower.ends_with(is_sep) && lower[..n - 1].ends_with(is_sep) {
+        (&lower[..n - 2], &lower[n - 1..])
+    } else {
+        match lower.rsplit_once(is_sep) {
+            Some((m, k)) => (m, k),
+            None => ("", lower),
+        }
+    };
+    (
+        mods.split(is_sep).filter(|m| !m.is_empty()).collect(),
+        key,
+    )
+}
+
 /// `ctrl+1` or `ctrl-1` as an `xdotool key` chord (`ctrl+1`); `cmd` is Ctrl on Linux. `None` for a key it does not know.
+/// The punctuation keys the app's chords use (`,` `.` `/` `-` `=`) go by their X names (`comma`, `period`, `slash`, `minus`, `equal`).
 pub fn xdo_chord(chord: &str) -> Option<String> {
-    let lower = chord.to_ascii_lowercase().replace('-', "+");
-    let parts: Vec<&str> = lower.split('+').collect();
-    let (key, mods) = parts.split_last()?;
-    let key = match *key {
+    let lower = chord.to_ascii_lowercase();
+    let (mods, key) = split_chord(&lower);
+    let key = match key {
         "enter" | "return" => "Return",
         "esc" | "escape" => "Escape",
         "tab" => "Tab",
@@ -65,17 +86,22 @@ pub fn xdo_chord(chord: &str) -> Option<String> {
         "right" => "Right",
         "home" => "Home",
         "end" => "End",
+        "," | "comma" => "comma",
+        "." | "period" => "period",
+        "/" | "slash" => "slash",
+        "-" | "minus" => "minus",
+        "=" | "equal" => "equal",
         k if k.len() == 1 && k.chars().all(|c| c.is_ascii_alphanumeric()) => k,
         k if k
             .strip_prefix('f')
             .and_then(|n| n.parse::<u8>().ok())
             .is_some_and(|n| (1..=12).contains(&n)) =>
         {
-            return chord_with(mods, &k.to_ascii_uppercase())
+            return chord_with(&mods, &k.to_ascii_uppercase())
         }
         _ => return None,
     };
-    chord_with(mods, key)
+    chord_with(&mods, key)
 }
 
 fn chord_with(mods: &[&str], key: &str) -> Option<String> {
@@ -166,6 +192,22 @@ mod tests {
         assert_eq!(xdo_chord("enter").as_deref(), Some("Return"));
         assert_eq!(xdo_chord("ctrl+F5").as_deref(), Some("ctrl+F5"));
         assert_eq!(xdo_chord("hyper+x"), None);
+        assert_eq!(xdo_chord("pagefoo"), None);
+    }
+
+    #[test]
+    fn the_punctuation_chords_of_the_app_are_known() {
+        // shell-main presses cmd+, (Settings); the others are the keys of the chords the pages and the sheets use.
+        assert_eq!(xdo_chord("cmd+,").as_deref(), Some("ctrl+comma"));
+        assert_eq!(xdo_chord("cmd+.").as_deref(), Some("ctrl+period"));
+        assert_eq!(xdo_chord("cmd+/").as_deref(), Some("ctrl+slash"));
+        assert_eq!(xdo_chord("cmd+-").as_deref(), Some("ctrl+minus"));
+        assert_eq!(xdo_chord("ctrl+=").as_deref(), Some("ctrl+equal"));
+        assert_eq!(xdo_chord("ctrl-shift-,").as_deref(), Some("ctrl+shift+comma"));
+        assert_eq!(xdo_chord(",").as_deref(), Some("comma"));
+        assert_eq!(xdo_chord("-").as_deref(), Some("minus"));
+        assert_eq!(xdo_chord("shift+down").as_deref(), Some("shift+Down"));
+        assert_eq!(xdo_chord("ctrl+"), None);
         assert_eq!(xdo_chord("pagefoo"), None);
     }
 

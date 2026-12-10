@@ -288,13 +288,13 @@ Feature: Sidebar, shortcuts and fold (Rust)
 
   Scenario: shell-S61 Ctrl+1 to Ctrl+9, Ctrl+0 and Ctrl+, reach the pages
     When the person presses Ctrl+1 to Ctrl+9
-    Then Containers, Volumes, Images, Networks, Pods, Services, Machines, Connections and Activity Monitor show in that order
-    And Ctrl+0 shows Commands and Ctrl+, shows Settings; About has no key
+    Then Containers, Volumes, Images, Networks, Pods, Services, Machines, Activity Monitor and Commands show in that order (the Swift app's)
+    And Ctrl+0 shows Connections (the page the Swift app does not have) and Ctrl+, shows Settings; About has no key
     And the sidebar toggle is Ctrl+B
     Note (platform): on the Mac the same chords are ⌘1 to ⌘9, ⌘0, ⌘, and ⌃⌘S (the Swift app's chord, shell-S03)
     Note (platform): the Mac's ⌃⌘S would collapse to Ctrl+S off the Mac, which is Save, so Linux and Windows use Ctrl+B
     Note (platform): no chord uses the Super key, Ctrl+Alt, Alt+Tab, Alt+F4, Ctrl+Q or Ctrl+Alt+T (a test lists every chord against that rule)
-    Note: the Swift list stops at ⌘9 (Commands); the Rust list has the Connections page too, so Commands moves to 0
+    Note: the Swift list stops at ⌘9 (Commands), so 1 to 9 keep the Swift order and the new Connections page takes the next free key, 0
 
   Scenario: shell-S66 The sidebar folds and comes back
     When the person presses the round toggle (or the sidebar chord)

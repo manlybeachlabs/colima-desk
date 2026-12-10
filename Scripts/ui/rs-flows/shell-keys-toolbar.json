@@ -1,0 +1,84 @@
+{
+ "name": "shell-keys-toolbar",
+ "tags": [
+  "shell",
+  "keyboard"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "images",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "sidebar.containers"
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectFocused": "sidebar.settings"
+  },
+  {
+   "key": "tab"
+  },
+  {
+   "expectFocused": "toolbar.target"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "toolbar.target.menu"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "toolbar.target.menu"
+  },
+  {
+   "key": "space"
+  },
+  {
+   "waitFor": "toolbar.target.menu"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "toolbar.target.menu"
+  },
+  {
+   "key": "tab"
+  },
+  {
+   "expectFocused": "images-refresh"
+  },
+  {
+   "key": "shift+tab"
+  },
+  {
+   "expectFocused": "toolbar.target"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

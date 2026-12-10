@@ -22,7 +22,10 @@ pub use keys::{
 pub use slots::ToolbarSlots;
 
 use crate::{entry, runtime::EffectRunner, PageEnv, PageId, WorldInfo};
-use castle_kit::{test_id::TestIdExt as _, toast, ThemeExt as _, Tone};
+use castle_kit::{
+    keyboard_navigation::KeyboardNavigationRoot as _, test_id::TestIdExt as _, toast, ThemeExt as _,
+    Tone,
+};
 use castle_tokens::color;
 use desk_model::{
     Connection, ConnectionStatus, DeskClients, DeskError, ErrorCode, Reachability, TargetId,
@@ -547,6 +550,8 @@ impl Render for Shell {
             .flex()
             .bg(theme.color(&color::PAGE))
             .track_focus(&self.focus)
+            // A mouse down turns the focus ring off; Tab and Shift+Tab move focus along the tab stops (spec shell-S60).
+            .keyboard_navigation()
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| this.key_down(e, cx)))
             .children(sidebar)
             .child(
