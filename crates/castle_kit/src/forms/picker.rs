@@ -216,6 +216,8 @@ impl Picker {
                     }
                 })
             }),
+            window,
+            cx,
         )
         .test_id(format!("{id}-menu"));
         let st_close = state.clone();

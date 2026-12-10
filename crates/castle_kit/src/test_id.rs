@@ -43,7 +43,7 @@ pub(crate) fn register_focus(key: &ElementId, handle: &FocusHandle) {
     }
 }
 
-fn registered_focus(id: &str) -> Option<FocusHandle> {
+pub(crate) fn registered_focus(id: &str) -> Option<FocusHandle> {
     // `toolbar.target` (the test id) and `toolbar-target` (the control's own id) are the same control.
     FOCUS.with_borrow(|m| m.get(&format!("{}-focus", id.replace('.', "-"))).cloned())
 }

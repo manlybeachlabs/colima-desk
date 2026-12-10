@@ -7,7 +7,6 @@
 use crate::{
     animate_to,
     floating::floating_panel,
-    focus_ring::keyed_focus_handle,
     motion,
     transition::{Frame, Transition},
     Theme,
@@ -115,6 +114,23 @@ pub fn floating_phase(
     Some(floating_frame(p, open, m.effective()))
 }
 
+thread_local! {
+    /// When each popover (by id) last closed on a press outside it.
+    static PRESS_CLOSED: std::cell::RefCell<std::collections::HashMap<String, std::time::Instant>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Whether the popover `id` has just closed on a press outside it (within 0.4 s). A press on the button that opens it is a press outside
+/// the popover too: the popover closes on the press and the button's click comes after it, so the button asks this and does not open
+/// the popover again (a second press on the button closes the menu).
+pub fn closed_by_press_just_now(id: &str) -> bool {
+    PRESS_CLOSED.with(|m| {
+        m.borrow()
+            .get(id)
+            .is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(400))
+    })
+}
+
 type CloseHandler = Rc<dyn Fn(CloseCause, &mut Window, &mut App)>;
 
 /// A popover to put as a child of a `relative()` anchor (the control that opens it).
@@ -127,6 +143,7 @@ pub struct Popover {
     content: Option<AnyElement>,
     radius: Radius,
     padding: f32,
+    arrows: bool,
 }
 
 impl Popover {
@@ -140,6 +157,7 @@ impl Popover {
             content: None,
             radius: Radius::Card,
             padding: 4.0,
+            arrows: true,
         }
     }
     pub fn side(mut self, side: Side) -> Self {
@@ -148,6 +166,11 @@ impl Popover {
     }
     pub fn align(mut self, align: Align) -> Self {
         self.align = align;
+        self
+    }
+    /// Whether Up and Down move between the stops inside (a menu; the default). A popover with fields or sliders keeps them.
+    pub fn arrows(mut self, on: bool) -> Self {
+        self.arrows = on;
         self
     }
     pub fn padding(mut self, padding: f32) -> Self {
@@ -170,28 +193,14 @@ impl Popover {
             self.open,
             window,
             cx,
-        )?;
-        let handle = keyed_focus_handle(ElementId::from((self.id.clone(), "focus")), window, cx);
-        let taken =
-            window.use_keyed_state(ElementId::from((self.id.clone(), "taken")), cx, |_, _| {
-                false
-            });
-        // The keyboard goes back to the opener when the popover starts to close (K lows).
-        let opener =
-            window.use_keyed_state(ElementId::from((self.id.clone(), "opener")), cx, |_, _| {
-                None::<gpui::FocusHandle>
-            });
-        if self.open && !*taken.read(cx) {
-            taken.update(cx, |t, _| *t = true);
-            let before = window.focused(cx);
-            opener.update(cx, |o, _| *o = before);
-            handle.focus(window, cx);
-        } else if !self.open && *taken.read(cx) {
-            taken.update(cx, |t, _| *t = false);
-            if let Some(back) = opener.update(cx, |o, _| o.take()) {
-                back.focus(window, cx);
-            }
+        );
+        // The keyboard goes into the popover when it opens and back to where it was when it starts to close (the same panel mechanics
+        // as the target chip's: Tab stays inside, Up and Down move between its stops).
+        let key = ElementId::from((self.id.clone(), "keys"));
+        if !self.open {
+            crate::sheet_host::modal_closed(key.clone(), window, cx);
         }
+        let frame = frame?;
         let gap = px(GAP);
         let mut slot = div().absolute();
         slot = match self.side {
@@ -204,9 +213,9 @@ impl Popover {
         };
         let close = self.on_close.clone();
         let close_out = self.on_close;
+        let press_id = self.id.to_string();
         let panel = floating_panel(theme, self.radius, window.scale_factor())
             .id(ElementId::from((self.id.clone(), "panel")))
-            .track_focus(&handle)
             .p(px(self.padding))
             .opacity(frame.opacity)
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
@@ -221,11 +230,20 @@ impl Popover {
                 }
             })
             .on_mouse_down_out(move |_: &MouseDownEvent, window, cx| {
+                PRESS_CLOSED.with(|m| {
+                    m.borrow_mut()
+                        .insert(press_id.clone(), std::time::Instant::now())
+                });
                 if let Some(f) = &close_out {
                     f(CloseCause::PressOutside, window, cx);
                 }
             })
             .children(self.content);
+        let panel = if self.open {
+            crate::sheet_host::modal_keys(panel, key, self.arrows, window, cx)
+        } else {
+            panel
+        };
         // The grow: scale 0.92 about the corner next to the opener (the Mac: topLeading or bottomLeading; trailing when right-aligned).
         let x = if self.align == Align::Start { 0.0 } else { 1.0 };
         let y = if self.side == Side::Below { 0.0 } else { 1.0 };

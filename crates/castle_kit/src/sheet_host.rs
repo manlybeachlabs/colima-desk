@@ -135,7 +135,8 @@ pub fn keep_focus_inside(trap: &FocusHandle, backwards: bool, window: &mut Windo
 /// Puts the keyboard inside the sheet when nothing in it has it yet: on its first Tab stop, else on the sheet's own frame. Called
 /// once the sheet has drawn (its stops are known then).
 pub fn place_focus(trap: &FocusHandle, window: &mut Window, cx: &mut App) {
-    if trap.contains_focused(window, cx) {
+    // A stop inside already has the keyboard (the panel's own frame having it does not count: it holds it only until the stops are known).
+    if trap.contains_focused(window, cx) && !trap.is_focused(window) {
         return;
     }
     trap.focus(window, cx);
@@ -310,8 +311,12 @@ pub fn modal_keys(
         placed.update(cx, |p, _| *p = true);
         let f = window.focused(cx);
         before.update(cx, |b, _| *b = f);
+        // The panel itself has the keyboard from this frame (so Escape works at once); the first stop inside takes it when
+        // the frame is drawn and the stops are known.
+        trap.focus(window, cx);
         let first = trap.clone();
-        window.on_next_frame(move |window, cx| place_focus(&first, window, cx));
+        // Once this frame has been drawn, so the panel's stops are known.
+        window.defer(cx, move |window, cx| place_focus(&first, window, cx));
     }
     let (next, prev) = (trap.clone(), trap.clone());
     el.track_focus(&trap)
