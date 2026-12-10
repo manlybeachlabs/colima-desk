@@ -1,0 +1,409 @@
+// Colima Desk's own: written for the v0.3 Rust app (MIT).
+//! The page view: owns the state, the effect runner and the view-only things (focus, scroll, where a menu stands).
+
+use crate::runtime::EffectRunner;
+use crate::{containers::tabs::TabContext, PageEnv};
+use castle_kit::{
+    scroll_area::page_fill, sheet_host, test_id::TestIdExt as _, text_field::keyed_single_line, toast,
+    ThemeExt as _,
+};
+use castle_tokens::metrics;
+use desk_state::containers::*;
+use desk_state::Effect;
+use desk_model::{ContainerAction, ContainerCreateStep, DeskError, ErrorCode, PullProgress};
+use gpui::{
+    anchored, deferred, div, point, prelude::*, px, AnyView, App, ClipboardItem, Context, FocusHandle, Focusable,
+    KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, ScrollHandle, UniformListScrollHandle, Window,
+};
+
+/// What the sheets of the page are (the key of the sheet host).
+#[derive(Clone, PartialEq)]
+pub(super) enum SheetKind {
+    Confirm,
+    New,
+}
+
+/// The New Container sheet's rows that are only the view's: how many rows of each list, and the pickers.
+#[derive(Clone, Default)]
+pub(super) struct NewUi {
+    pub ports: usize,
+    pub env: usize,
+    pub volumes: usize,
+    pub platform: usize,
+    pub restart: usize,
+    pub auto_remove: bool,
+    pub privileged: bool,
+    /// Values a picture asks the fields to hold (applied at the next draw).
+    pub prefill: Vec<(String, String)>,
+    pub advanced: bool,
+}
+
+pub struct ContainersView {
+    pub(super) env: PageEnv,
+    pub(super) state: ContainersState,
+    runner: EffectRunner<ContainersAction>,
+    pub(super) focus: FocusHandle,
+    pub(super) list_scroll: UniformListScrollHandle,
+    pub(super) info_scroll: ScrollHandle,
+    pub(super) filter_menu: bool,
+    pub(super) menu_at: Point<Pixels>,
+    pub(super) tab_view: Option<(String, Tab, AnyView)>,
+    pub(super) new_ui: NewUi,
+    pending_state: Option<String>,
+    toast_seen: Option<String>,
+}
+
+impl ContainersView {
+    pub fn new(env: PageEnv, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut view = Self {
+            runner: EffectRunner::new(env.clients.clone()),
+            state: ContainersState::default(),
+            focus: cx.focus_handle(),
+            list_scroll: UniformListScrollHandle::new(),
+            info_scroll: ScrollHandle::new(),
+            filter_menu: false,
+            menu_at: point(px(300.0), px(260.0)),
+            tab_view: None,
+            new_ui: NewUi::default(),
+            pending_state: env.state.clone(),
+            toast_seen: None,
+            env,
+        };
+        let target = view.env.target.clone();
+        if view.env.state.as_deref() == Some("loading") {
+            // A picture of the loading line: the page asks for nothing, so it stays there.
+            let _ = reduce(&mut view.state, ContainersAction::Open(target));
+            view.pending_state = None;
+        } else if target.is_none() {
+            let _ = reduce(&mut view.state, ContainersAction::Open(None));
+            view.pending_state = None;
+        } else {
+            view.dispatch(ContainersAction::Open(target), cx);
+        }
+        window.focus(&view.focus, cx);
+        view
+    }
+
+    pub(super) fn dispatch(&mut self, action: ContainersAction, cx: &mut Context<Self>) {
+        let loaded = matches!(action, ContainersAction::Loaded(_));
+        let effects = reduce(&mut self.state, action);
+        self.after(effects, cx);
+        if loaded {
+            if let Some(name) = self.pending_state.take() {
+                self.apply_state(&name, cx);
+            }
+        }
+    }
+
+    fn after(&mut self, effects: Vec<Effect<ContainersAction>>, cx: &mut Context<Self>) {
+        self.runner.run(effects, cx, |this, action, cx| this.dispatch(action, cx));
+        for out in std::mem::take(&mut self.state.outbox) {
+            match out {
+                Outside::OpenUrl(url) => cx.open_url(&url),
+                Outside::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+            }
+        }
+        // A toast goes by itself after a few seconds (not in a picture).
+        if self.state.toast != self.toast_seen {
+            self.toast_seen = self.state.toast.clone();
+            if self.state.toast.is_some() && self.env.state.is_none() {
+                let text = self.state.toast.clone();
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(std::time::Duration::from_secs(4)).await;
+                    let _ = this.update(cx, |this, cx| {
+                        if this.state.toast == text {
+                            this.dispatch(ContainersAction::DismissToast, cx);
+                        }
+                    });
+                })
+                .detach();
+            }
+        }
+        cx.notify();
+    }
+
+    /// Reduces an action and drops its effects: a picture's way to reach a state without waiting on an engine.
+    fn quiet(&mut self, action: ContainersAction) {
+        let _ = reduce(&mut self.state, action);
+    }
+
+    fn key_of(&self, name: &str) -> Option<RowKey> {
+        self.state.containers.iter().find(|c| c.name == name).map(|c| RowKey::Container(c.id.clone()))
+    }
+
+    /// Puts the page in the named state (`--state`), after the list loaded.
+    fn apply_state(&mut self, name: &str, cx: &mut Context<Self>) {
+        use ContainersAction as A;
+        let web = self.key_of("shop-web-1").or_else(|| self.state.keys().into_iter().find(|k| matches!(k, RowKey::Container(_))));
+        let click = |key: RowKey, shift: bool| A::Click { key, mods: Mods { shift, ctrl: false } };
+        match name {
+            "empty" => self.quiet(A::Loaded(Ok(vec![]))),
+            "unreachable" => {
+                let e = DeskError::new(ErrorCode::HostUnreachable, "prod-1 does not answer").with_recovery("Check the network and try again");
+                self.quiet(A::Loaded(Err(e)));
+            }
+            "selected" => {
+                if let Some(k) = web {
+                    self.dispatch(click(k, false), cx);
+                }
+            }
+            "project-selected" => self.dispatch(click(RowKey::Project("shop".into()), false), cx),
+            "multi" => {
+                let order = self.state.keys();
+                if order.len() > 4 {
+                    self.dispatch(click(order[1].clone(), false), cx);
+                    self.dispatch(click(order[4].clone(), true), cx);
+                }
+            }
+            "search" => self.quiet(A::SetSearch("nginx".into())),
+            "search-none" => self.quiet(A::SetSearch("zzz".into())),
+            "inactive-open" => self.quiet(A::ToggleInactive),
+            "removed" => {
+                if let Some(k) = self.key_of("cache") {
+                    self.quiet(click(k.clone(), false));
+                    let id = if let RowKey::Container(id) = &k { id.clone() } else { String::new() };
+                    // The container disappears outside the app.
+                    let mut list = self.state.containers.clone();
+                    list.retain(|c| c.id != id);
+                    self.quiet(A::Loaded(Ok(list)));
+                    self.state.detail = Detail::Removed("cache".into());
+                }
+            }
+            "toast" => self.quiet(A::Copy { label: "ID".into(), text: String::new() }),
+            "menu-row" => {
+                if let Some(k) = web {
+                    self.dispatch(A::OpenMenu(k), cx);
+                }
+            }
+            "menu-project" => self.dispatch(A::OpenMenu(RowKey::Project("shop".into())), cx),
+            "menu-filter" => self.filter_menu = true,
+            "confirm-remove" => {
+                if let Some(k) = web {
+                    self.quiet(click(k, false));
+                    self.quiet(A::AskRemove(vec![]));
+                }
+            }
+            "confirm-remove-many" => {
+                let order = self.state.keys();
+                if order.len() > 4 {
+                    self.quiet(click(order[1].clone(), false));
+                    self.quiet(click(order[3].clone(), true));
+                    self.quiet(A::AskRemove(vec![]));
+                }
+            }
+            n if n.starts_with("new-") => self.apply_new_state(n),
+            _ => {}
+        }
+        // A state that selects a container needs its detail: ask for it as a person's click would.
+        cx.notify();
+    }
+
+    fn apply_new_state(&mut self, name: &str) {
+        use ContainersAction as A;
+        use desk_state::containers::NewAction as N;
+        self.quiet(A::New(N::Open(None)));
+        let mut form = NewForm::default();
+        form.image = "nginx:1.27".into();
+        form.name = "web".into();
+        match name {
+            "new-sheet" => {}
+            "new-filled" => {
+                self.new_ui = NewUi { ports: 1, env: 1, volumes: 1, advanced: true, ..NewUi::default() };
+                self.new_ui.prefill = vec![
+                    ("image".into(), "postgres:17".into()),
+                    ("name".into(), "db".into()),
+                    ("port-0-host".into(), "5432".into()),
+                    ("port-0-container".into(), "5432".into()),
+                    ("env-0-key".into(), "POSTGRES_PASSWORD".into()),
+                    ("env-0-value".into(), "secret".into()),
+                    ("volume-0-source".into(), "pgdata".into()),
+                    ("volume-0-target".into(), "/var/lib/postgresql/data".into()),
+                ];
+            }
+            "new-pulling" | "new-name-taken" | "new-failed" | "new-start-failed" => {
+                self.new_ui.prefill = vec![("image".into(), "nginx:1.27".into()), ("name".into(), "web".into())];
+                if name == "new-name-taken" {
+                    form.name = "cache".into();
+                    self.new_ui.prefill[1].1 = "cache".into();
+                }
+                self.quiet(A::New(N::Submit { form: Box::new(form), start: true }));
+                match name {
+                    "new-pulling" => self.quiet(A::New(N::Step(Ok(ContainerCreateStep::Pulling(PullProgress {
+                        layer: None,
+                        status: "Downloading".into(),
+                        current_bytes: Some(40_000_000),
+                        total_bytes: Some(120_000_000),
+                    }))))),
+                    "new-name-taken" => self.quiet(A::New(N::Step(Err(DeskError::new(ErrorCode::InUse, "A container named cache already exists"))))),
+                    "new-failed" => self.quiet(A::New(N::Step(Err(
+                        DeskError::new(ErrorCode::CommandFailed, "Docker could not create the container").with_recovery("Check the image and try again"),
+                    )))),
+                    _ => {
+                        self.quiet(A::New(N::Step(Ok(ContainerCreateStep::Created { id: "x".into() }))));
+                        self.quiet(A::New(N::Started(Err(DeskError::new(ErrorCode::CommandFailed, "Port 8080 is already in use")))));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The context the Logs, Terminal, Stats and Files tabs get.
+    fn tab_context(&self, c: &desk_model::Container) -> Option<TabContext> {
+        Some(TabContext {
+            clients: self.env.clients.clone(),
+            target: self.state.target.clone()?,
+            host: self.state.host.clone(),
+            container: c.clone(),
+        })
+    }
+
+    pub(super) fn tab_body(&mut self, c: &desk_model::Container, tab: Tab, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyView> {
+        let same = matches!(&self.tab_view, Some((id, t, _)) if *id == c.id && *t == tab);
+        if !same {
+            let ctx = self.tab_context(c)?;
+            let view = match tab {
+                Tab::Logs => super::tabs::logs::view(ctx, window, cx),
+                Tab::Terminal => super::tabs::terminal::view(ctx, window, cx),
+                Tab::Stats => super::tabs::stats::view(ctx, window, cx),
+                Tab::Files => super::tabs::files::view(ctx, window, cx),
+                Tab::Info => return None,
+            };
+            self.tab_view = Some((c.id.clone(), tab, view));
+        }
+        self.tab_view.as_ref().map(|(_, _, v)| v.clone())
+    }
+
+    fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        use ContainersAction as A;
+        let k = &ev.keystroke;
+        let key = k.key.as_str();
+        let m = &k.modifiers;
+        let ctrl = m.control || m.platform;
+        let typing = self.search_editor(window, cx).is_focused(window, cx);
+        if self.state.new.is_some() || self.state.confirm.is_some() {
+            return;
+        }
+        match (key, ctrl) {
+            ("escape", _) => {
+                if self.state.menu.is_some() || self.filter_menu {
+                    self.filter_menu = false;
+                    self.dispatch(A::CloseMenu, cx);
+                } else if typing {
+                    window.focus(&self.focus, cx);
+                }
+            }
+            ("f", true) => self.search_editor(window, cx).focus(window, cx),
+            ("n", true) => self.dispatch(A::New(NewAction::Open(None)), cx),
+            _ if typing => {}
+            ("a", true) => self.dispatch(A::SelectAll, cx),
+            ("down", false) => self.dispatch(A::Move(1), cx),
+            ("up", false) => self.dispatch(A::Move(-1), cx),
+            ("delete" | "backspace", _) => {
+                if m.shift {
+                    self.dispatch(A::RemoveNow(vec![]), cx)
+                } else {
+                    self.dispatch(A::AskRemove(vec![]), cx)
+                }
+            }
+            ("s", false) => {
+                let running = self.state.containers_of(self.state.selection.ids()).iter().any(|c| c.state.is_running());
+                let action = if running { ContainerAction::Stop } else { ContainerAction::Start };
+                self.dispatch(A::Act { keys: vec![], action }, cx)
+            }
+            ("r", false) => self.dispatch(A::Act { keys: vec![], action: ContainerAction::Restart }, cx),
+            ("p", false) => self.dispatch(A::Act { keys: vec![], action: ContainerAction::Pause }, cx),
+            ("k", false) => self.dispatch(A::Act { keys: vec![], action: ContainerAction::Kill }, cx),
+            _ => {}
+        }
+    }
+
+    pub(super) fn search_editor(&self, window: &mut Window, cx: &mut App) -> castle_kit::FieldEditor {
+        keyed_single_line("containers.search.field", "Search", window, cx)
+    }
+}
+
+impl Focusable for ContainersView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for ContainersView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        // The search field's words drive the list.
+        let editor = self.search_editor(window, cx);
+        let typed = editor.value(cx);
+        if typed != self.state.search {
+            cx.defer_in(window, move |this, _, cx| this.dispatch(ContainersAction::SetSearch(typed), cx));
+        }
+        let head = self.head(window, cx);
+        let body = match &self.state.phase {
+            Phase::NoTarget => self.message("containers.no-target", "No target", "Choose one in the toolbar.", None, cx),
+            Phase::Loading => self.loading(cx),
+            Phase::Failed(e) => self.failed(e.clone(), cx),
+            Phase::Ready => self.split(window, cx),
+        };
+        let mut root = div()
+            .id("containers.page")
+            .key_context("Containers")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| this.on_key(ev, window, cx)))
+            .size_full()
+            .relative()
+            .flex()
+            .flex_col()
+            .bg(page_fill(&theme))
+            .child(head)
+            .child(div().flex_1().min_h_0().child(body));
+        if self.filter_menu || self.state.menu.is_some() {
+            root = root.child(
+                div()
+                    .id("containers.menu.backdrop")
+                    .absolute()
+                    .inset_0()
+                    .occlude()
+                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                        this.filter_menu = false;
+                        this.dispatch(ContainersAction::CloseMenu, cx);
+                    }))
+                    .on_mouse_down(MouseButton::Right, cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                        this.filter_menu = false;
+                        this.dispatch(ContainersAction::CloseMenu, cx);
+                    })),
+            );
+        }
+        if let Some(menu) = self.context_menu(cx) {
+            root = root.child(deferred(anchored().position(self.menu_at).snap_to_window_with_margin(px(8.0)).child(menu)));
+        }
+        if let Some(text) = self.state.toast.clone() {
+            root = root.child(
+                div()
+                    .absolute()
+                    .bottom(px(metrics::S24))
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .child(toast(text.clone(), &theme).test_id("containers.toast").text(text)),
+            );
+        }
+        let current = if self.state.confirm.is_some() {
+            Some(SheetKind::Confirm)
+        } else if self.state.new.is_some() {
+            Some(SheetKind::New)
+        } else {
+            None
+        };
+        let view = cx.entity();
+        let snapshot = (self.state.confirm.clone(), self.state.new.clone(), self.state.host.clone(), self.state.target.clone());
+        let new_ui = self.new_ui.clone();
+        if let Some(sheet) = sheet_host("containers.sheet", current, &theme, window, cx, move |kind, window, cx| {
+            super::sheets::build(kind, &snapshot, &new_ui, &view, window, cx)
+        }) {
+            root = root.child(sheet);
+        }
+        root.test_id("page.containers").text("Containers")
+    }
+}
