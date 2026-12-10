@@ -86,3 +86,4 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-86 | containers-list-S49 | A burst of events reads the list once after a quiet moment (test clock) | P1 | `desk_state::containers` exhaustive tests `case_ctrlist_86_*` |
 | CASE-CTRLIST-87 | containers-list-S49 | Copy toasts and the toast ends on the clock | P2 | `desk_state::containers` exhaustive tests `case_ctrlist_87_*` |
 | CASE-CTRLIST-88 | containers-list-S49 | A newer toast restarts the time | P2 | `desk_state::containers` exhaustive tests `case_ctrlist_88_*` |
+| CASE-CTRLIST-89 | containers-list-S55 | Scrolling busy-200 draws each frame inside a 60 Hz frame (p95; release build) | P1 | `desk_ui` test `case_ctrlist_89_*` |

@@ -173,6 +173,8 @@ pub enum Row {
     Member(String),
     /// A container without a project, or one inside the inactive fold.
     Container(String),
+    /// The "Other containers" header over the loose containers, when projects stand above them.
+    OtherHeader { count: usize },
     /// "No container is running." (S48)
     NoneActive,
     /// The "Stopped" header of the inactive fold.
@@ -433,6 +435,11 @@ impl ContainersState {
             };
         for (name, members) in &active_projects {
             project_rows(&mut rows, name, members, true);
+        }
+        if !active_projects.is_empty() && !loose_active.is_empty() {
+            rows.push(Row::OtherHeader {
+                count: loose_active.len(),
+            });
         }
         rows.extend(loose_active.iter().map(|c| Row::Container(c.id.clone())));
         if !self.containers.is_empty() && self.running_count() == 0 && !self.searching() {

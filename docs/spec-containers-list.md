@@ -330,7 +330,7 @@ Feature: Containers list in the Rust app (v0.3 demo, Linux first)
 
 ### Ids in the Rust app
 
-The Rust page uses `containers.<thing>` ids (the page contract): `page.containers`, `containers.search`, `containers-sort`, `containers.filter.<all|running|stopped>`, `containers-new`,
+The Rust page uses `containers.<thing>` ids (the page contract); the toolbar (`PageToolbar`) and the tab bar (`ListDetail`) are the kit's and use its `containers-<part>` ids (`containers-title`, `containers-subtitle`, `containers-refresh`, `containers-new`, `containers-tabs`, `containers-tab-<id>`). The full-page screens (no containers, no machine, machine stopped, Colima missing…) are `containers.empty`, `containers.no-machine`, `containers.machine-stopped`, `containers.engine-starting`, `containers.engine-failed`, `containers.machine-stopping`, `containers.machines-error`, `containers.no-colima`, with `containers.screen.primary`, `.secondary` and `.copy`. The "Other containers" header is `containers.other-header`: `page.containers`, `containers.search`, `containers-sort`, `containers.filter.<all|running|stopped>`, `containers-new`,
 `containers.row.<name>` (and `-start`, `-stop`, `-restart`, `-pause`, `-remove`, `-open`), `containers.group.<project>` (and `-toggle`, `-start`, `-stop`, `-remove`),
 `containers.inactive.toggle`, `containers.menu.<action>`, `containers.confirm` (`-confirm`, `-cancel`), `containers-tabs`, `containers-tab-<info,logs,terminal,stats,files>`,
 `containers.info.<field>` (`-copy`, `containers.info.port.<n>.open`), `containers.empty`, `containers.error`, `containers.no-target`, `containers.toast`, `containers.new.*`.

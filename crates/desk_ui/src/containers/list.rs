@@ -37,10 +37,18 @@ enum Cmd {
 
 impl ContainersView {
     pub(super) fn head(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let screen = self.screen.as_deref();
+        let emptyish = matches!(screen, Some("empty" | "empty-migrate" | "empty-not-target"))
+            || (screen.is_none()
+                && self.state.phase == Phase::Ready
+                && self.state.containers.is_empty());
         let sub = match self.state.phase {
+            _ if emptyish => "0 running".to_string(),
+            _ if screen.is_some() => String::new(),
             Phase::Ready => format!("{} running", self.state.running_count()),
             _ => String::new(),
         };
+        let on_screen = screen.is_some() || emptyish;
         let filter_label = format!(
             "Show {}, sort by {}",
             self.state.filter.title().trim_start_matches("Show "),
@@ -51,8 +59,9 @@ impl ContainersView {
         let (m1, m2, m3) = (me.clone(), me.clone(), me);
         let mut bar = PageToolbar::new("containers", "Containers")
             .subtitle(sub)
-            .split(LIST_WIDTH)
-            .list_item(
+            .split(LIST_WIDTH);
+        if !on_screen {
+            bar = bar.list_item(
                 ToolbarItem::icon("sort", "list-filter-sf", filter_label, move |_, _, cx| {
                     m1.update(cx, |this, cx| {
                         this.filter_menu = !this.filter_menu;
@@ -60,7 +69,9 @@ impl ContainersView {
                     })
                 })
                 .enabled(enabled),
-            )
+            );
+        }
+        bar = bar
             .list_item(
                 ToolbarItem::icon("refresh", "refresh-cw", "Refresh", move |_, _, cx| {
                     m2.update(cx, |this, cx| this.dispatch(ContainersAction::Load, cx))
@@ -68,12 +79,12 @@ impl ContainersView {
                 .enabled(enabled),
             )
             .detail_item(
-                ToolbarItem::label("new", "plus", "New", move |_, _, cx| {
+                ToolbarItem::icon("new", "plus", "New Container", move |_, _, cx| {
                     m3.update(cx, |this, cx| {
                         this.dispatch(ContainersAction::OpenNew(None), cx)
                     })
                 })
-                .enabled(enabled),
+                .enabled(enabled && (!on_screen || emptyish)),
             );
         // The tabs sit centred over the detail, in the toolbar row, while one container is chosen (as in the Swift app).
         if self.state.phase == Phase::Ready && self.chosen_container().is_some() {
@@ -163,7 +174,21 @@ impl ContainersView {
             .items_center()
             .justify_center()
             .gap(px(metrics::S8))
-            .child(icon("loader", 16.0, theme.color(&color::TEXT3)))
+            .flex_col()
+            .child(
+                div()
+                    .w(px(76.0))
+                    .h(px(4.0))
+                    .rounded_full()
+                    .bg(theme.color(&color::FILL))
+                    .child(
+                        div()
+                            .w(px(28.0))
+                            .h_full()
+                            .rounded_full()
+                            .bg(theme.color(&color::ACCENT)),
+                    ),
+            )
             .child(
                 text_style(div(), TextStyle::Body)
                     .text_color(theme.color(&color::TEXT2))
@@ -273,6 +298,16 @@ impl ContainersView {
     fn row(&self, row: &Row, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         match row {
+            Row::OtherHeader { count } => div()
+                .h(px(ROW_HEIGHT))
+                .px(px(metrics::S16))
+                .flex()
+                .items_end()
+                .pb(px(metrics::S8))
+                .child(section_label("Other containers", Some(*count), &theme))
+                .test_id("containers.other-header")
+                .text("Other containers")
+                .into_any_element(),
             Row::NoneActive => div()
                 .h(px(ROW_HEIGHT))
                 .px(px(metrics::S16))

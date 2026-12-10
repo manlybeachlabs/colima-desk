@@ -5,6 +5,7 @@
 mod detail;
 mod list;
 mod page;
+mod screens;
 mod sheets;
 pub mod tabs;
 mod tile;
@@ -24,6 +25,35 @@ pub const DRIVER_IDS: &[&str] = &["page.containers"];
 
 /// The names `castle_render --state <name>` accepts for this page.
 pub const STATES: &[&str] = &[
+    // The Swift surfaces of `refs/swift-0.2.3/index.json` (`containers.<name>`), by the same names.
+    "list",
+    "running",
+    "busy-row",
+    "collapsed",
+    "many",
+    "hover",
+    "group-hover",
+    "long-names",
+    "sorted-created",
+    "stopped-by-status",
+    "inactive-none-active",
+    "inactive-project",
+    "delete-confirm",
+    "multi-delete-confirm",
+    "empty-migrate",
+    "empty-not-target",
+    "engine-off.none",
+    "engine-off.stopped",
+    "engine-off.starting",
+    "engine-off.docker-starting",
+    "engine-off.failed",
+    "machine-stopped",
+    "machine-stopping",
+    "machines-error",
+    "no-colima",
+    "no-machine",
+    "error",
+    // The page's own.
     "loading",
     "no-target",
     "empty",

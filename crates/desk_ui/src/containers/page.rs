@@ -69,6 +69,8 @@ pub struct ContainersView {
     pub(super) tab_view: Option<(String, Tab, AnyView)>,
     pub(super) new_ui: NewUi,
     pending_state: Option<String>,
+    /// A picture's full-page screen (engine off, no machine…): drawn instead of the list.
+    pub(super) screen: Option<String>,
 }
 
 impl ContainersView {
@@ -90,6 +92,7 @@ impl ContainersView {
             tab_view: None,
             new_ui: NewUi::default(),
             pending_state: env.state.clone(),
+            screen: None,
             env,
         };
         if view.env.state.as_deref() == Some("loading") {
@@ -180,7 +183,87 @@ impl ContainersView {
             mods: Mods { shift, ctrl: false },
         };
         match name {
-            "empty" => self.quiet(A::Loaded(Ok(vec![]))),
+            n if super::screens::is_screen(n) => {
+                if n == "empty" || n == "empty-migrate" || n == "empty-not-target" {
+                    self.quiet(A::Loaded(Ok(vec![])));
+                }
+                self.screen = Some(n.to_string());
+            }
+            "list" | "hover" | "group-hover" => {}
+            "running" => self.quiet(A::SetFilter(Filter::Running)),
+            "busy-row" => {
+                if let Some(k) = web {
+                    self.quiet(A::Act {
+                        keys: vec![k],
+                        action: desk_model::ContainerAction::Stop,
+                    });
+                }
+            }
+            "collapsed" => {
+                for p in ["blog", "metrics", "shop"] {
+                    self.quiet(A::ToggleProject(p.into()));
+                }
+            }
+            "many" => {
+                let order = self.state.keys();
+                if order.len() > 6 {
+                    self.dispatch(click(order[1].clone(), false), cx);
+                    self.dispatch(click(order[6].clone(), true), cx);
+                }
+            }
+            "sorted-created" => self.quiet(A::SetSort(SortKey::Created)),
+            "stopped-by-status" => self.quiet(A::SetSort(SortKey::Status)),
+            "inactive-none-active" => {
+                let mut list = self.state.containers.clone();
+                for c in &mut list {
+                    c.state = desk_model::ContainerState::Exited;
+                }
+                self.quiet(A::Loaded(Ok(list)));
+                self.quiet(A::ToggleInactive);
+            }
+            "inactive-project" => {
+                let mut list = self.state.containers.clone();
+                for c in &mut list {
+                    if c.compose_project.as_deref() == Some("blog") {
+                        c.state = desk_model::ContainerState::Exited;
+                    }
+                }
+                self.quiet(A::Loaded(Ok(list)));
+                self.quiet(A::ToggleInactive);
+            }
+            "long-names" => {
+                let mut list = self.state.containers.clone();
+                for (i, c) in list.iter_mut().enumerate().take(6) {
+                    c.name = format!(
+                        "{}-with-a-very-long-service-name-that-does-not-fit-{i}",
+                        c.name
+                    );
+                    c.image = format!(
+                        "registry.example.com/team/{}:2026.12.10-release-candidate",
+                        c.image
+                    );
+                }
+                self.quiet(A::Loaded(Ok(list)));
+            }
+            "error" => {
+                let e = DeskError::new(ErrorCode::CommandFailed, "Could not load containers")
+                    .with_recovery("Docker on default does not answer. Restart the machine.");
+                self.quiet(A::Loaded(Err(e)));
+            }
+            "delete-confirm" => {
+                if let Some(k) = web {
+                    self.quiet(click(k, false));
+                    self.quiet(A::AskRemove(vec![]));
+                }
+            }
+            "multi-delete-confirm" => {
+                let order = self.state.keys();
+                if order.len() > 4 {
+                    self.quiet(click(order[1].clone(), false));
+                    self.quiet(click(order[3].clone(), true));
+                    self.quiet(A::AskRemove(vec![]));
+                }
+            }
             "unreachable" => {
                 let e = DeskError::new(ErrorCode::HostUnreachable, "prod-1 does not answer")
                     .with_recovery("Check the network and try again");
@@ -458,7 +541,13 @@ impl Render for ContainersView {
             });
         }
         let head = self.head(window, cx);
+        let screen = match (&self.screen, &self.state.phase) {
+            (Some(n), _) => Some(n.clone()),
+            (None, Phase::Ready) if self.state.containers.is_empty() => Some("empty".to_string()),
+            _ => None,
+        };
         let body = match &self.state.phase {
+            _ if screen.is_some() => self.screen_view(&screen.unwrap_or_default(), window, cx),
             Phase::NoTarget => self.message(
                 "containers.no-target",
                 "No target",

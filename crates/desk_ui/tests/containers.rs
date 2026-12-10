@@ -166,3 +166,39 @@ fn containers_new_s15_the_sheet_draws_its_fields_and_footer(cx: &mut TestAppCont
         assert!(table.iter().any(|e| e.id == id), "{id} is not drawn");
     }
 }
+
+#[gpui::test]
+fn case_ctrlist_89_scrolling_busy_200_draws_each_frame_in_time(cx: &mut TestAppContext) {
+    let (_shell, vcx) = open(cx, "busy-200", "colima/default", None);
+    let table = ids(vcx);
+    let row = table
+        .iter()
+        .find(|e| e.id.starts_with("containers.row.") && e.h > 40.0)
+        .expect("a row")
+        .clone();
+    let at = gpui::point(px(row.x + 40.0), px(row.y + row.h / 2.0));
+    let mut frames = vec![];
+    for i in 0..120 {
+        // Down for sixty steps, then up again: the list is 200 containers and 12 projects long.
+        let dy = if i < 60 { -37.0 } else { 37.0 };
+        let t = std::time::Instant::now();
+        vcx.simulate_event(gpui::ScrollEvent {
+            position: at,
+            delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(dy))),
+            modifiers: Modifiers::default(),
+            touch_phase: gpui::TouchPhase::Moved,
+            ..Default::default()
+        });
+        vcx.simulate_resize(size(px(1280.0), px(800.0)));
+        vcx.run_until_parked();
+        frames.push(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    frames.sort_by(|a, b| a.total_cmp(b));
+    let p50 = frames[frames.len() / 2];
+    let p95 = frames[frames.len() * 95 / 100];
+    let worst = *frames.last().unwrap();
+    println!("busy-200 scroll, 120 frames: p50 {p50:.2} ms, p95 {p95:.2} ms, worst {worst:.2} ms");
+    // One frame of a 60 Hz screen is 16.7 ms; a debug build is allowed ten times that.
+    let budget = if cfg!(debug_assertions) { 170.0 } else { 16.7 };
+    assert!(p95 < budget, "p95 {p95:.2} ms over {budget} ms");
+}
