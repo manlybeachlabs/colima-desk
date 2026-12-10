@@ -130,6 +130,14 @@ pub struct CentredState {
     pub caption: Option<SharedString>,
     pub error: Option<SharedString>,
     pub buttons: Vec<StateButton>,
+    /// The icon sits in a tile; `tinted` makes the tile and the icon the accent's (a machine that is working).
+    pub tinted: bool,
+    /// A spinner before the line (a step that is running).
+    pub working: bool,
+    /// Something between the words and the buttons (the steps, the install command).
+    pub body: Option<AnyElement>,
+    /// The buttons side by side instead of one under the other.
+    pub row: bool,
 }
 
 impl CentredState {
@@ -142,7 +150,27 @@ impl CentredState {
             caption: None,
             error: None,
             buttons: vec![],
+            tinted: false,
+            working: false,
+            body: None,
+            row: false,
         }
+    }
+    pub fn tinted(mut self, on: bool) -> Self {
+        self.tinted = on;
+        self
+    }
+    pub fn working(mut self, on: bool) -> Self {
+        self.working = on;
+        self
+    }
+    pub fn body(mut self, body: AnyElement) -> Self {
+        self.body = Some(body);
+        self
+    }
+    pub fn row(mut self, on: bool) -> Self {
+        self.row = on;
+        self
     }
     pub fn line(mut self, line: impl Into<SharedString>) -> Self {
         self.line = Some(line.into());
@@ -172,9 +200,30 @@ impl CentredState {
             .justify_center()
             .gap(px(metrics::S12))
             .p(px(metrics::size::PAGE_MARGIN))
-            .child(icon(self.glyph, 40.0, theme.color(&color::TEXT3)))
             .child(
-                text_style(div(), TextStyle::Title)
+                div()
+                    .size(px(44.0))
+                    .rounded(px(10.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(theme.color(if self.tinted {
+                        &color::ACCENT_SOFT
+                    } else {
+                        &color::FILL
+                    }))
+                    .child(icon(
+                        self.glyph,
+                        22.0,
+                        theme.color(if self.tinted {
+                            &color::ACCENT
+                        } else {
+                            &color::TEXT2
+                        }),
+                    )),
+            )
+            .child(
+                text_style(div(), TextStyle::CalloutSemibold)
                     .text_color(theme.color(&color::TEXT))
                     .text_center()
                     .child(self.title.clone())
@@ -182,15 +231,27 @@ impl CentredState {
                     .text(self.title),
             );
         if let Some(line) = self.line {
+            let words = text_style(div(), TextStyle::Body)
+                .max_w(px(440.0))
+                .text_center()
+                .text_color(theme.color(&color::TEXT2))
+                .child(line.clone())
+                .test_id(format!("{id}.line"))
+                .text(line);
             col = col.child(
-                text_style(div(), TextStyle::Body)
-                    .max_w(px(440.0))
-                    .text_center()
-                    .text_color(theme.color(&color::TEXT2))
-                    .child(line.clone())
-                    .test_id(format!("{id}.line"))
-                    .text(line),
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(6.0))
+                    .when(self.working, |d| {
+                        d.child(icon("loader", 13.0, theme.color(&color::ACCENT)))
+                    })
+                    .child(words),
             );
+        }
+        if let Some(body) = self.body {
+            col = col.child(body);
         }
         if let Some(error) = self.error {
             col = col.child(
@@ -212,7 +273,12 @@ impl CentredState {
                     .child(caption),
             );
         }
-        for (i, b) in self.buttons.into_iter().enumerate() {
+        let mut buttons = div().flex().gap(px(12.0)).items_center().mt(px(4.0));
+        if !self.row {
+            buttons = buttons.flex_col();
+        }
+        let any_buttons = !self.buttons.is_empty();
+        for b in self.buttons {
             let click = b.on_click.clone();
             let button = Button::new(ElementId::from(b.id), b.role)
                 .size(b.size)
@@ -221,7 +287,10 @@ impl CentredState {
                 .build(window, cx)
                 .test_id(b.id)
                 .text(b.label);
-            col = col.child(div().when(i == 0, |d| d.mt(px(4.0))).child(button));
+            buttons = buttons.child(button);
+        }
+        if any_buttons {
+            col = col.child(buttons);
         }
         col.test_id(id).into_any_element()
     }

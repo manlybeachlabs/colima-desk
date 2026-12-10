@@ -59,6 +59,8 @@ pub struct KubePage {
     fixed: Option<Fixed>,
     script: Option<String>,
     synced_logs: usize,
+    /// A named state of Turn On shows the step before the download.
+    pub(crate) starting_only: bool,
 }
 
 pub fn view(section: Section, env: &PageEnv, _window: &mut Window, cx: &mut App) -> AnyView {
@@ -97,6 +99,7 @@ impl KubePage {
             fixed: None,
             script: env.state.clone(),
             synced_logs: 0,
+            starting_only: false,
         };
         page.fix_state(env.state.as_deref());
         page.dispatch(KubeAction::OnAppear, cx);
@@ -154,11 +157,16 @@ impl KubePage {
         if let KubeAction::Delegate(Delegate::OpenUrl(url)) = &action {
             cx.open_url(url);
         }
-        let loaded = matches!(action, KubeAction::Loaded { result: Ok(_), .. });
         let effect: Effect<KubeAction> = self.reducer.reduce(&mut self.state, action);
         self.runner
             .run_effect(effect, cx, |this, action, cx| this.dispatch(action, cx));
-        if loaded {
+        // A named state runs once the first answer is in, whatever it was (a list, Kubernetes off, an error).
+        let settled = (!matches!(self.state.load, Load::Idle | Load::Loading)
+            && self.state.cluster().is_some())
+            || matches!(self.state.cluster, ClusterState::NoCluster { .. })
+            || matches!(self.state.load, Load::Failed(_))
+            || self.state.target.get().is_none();
+        if settled {
             if let Some(name) = self.script.take() {
                 self.run_script(&name, cx);
             }
@@ -330,6 +338,7 @@ impl KubePage {
             "turn-on-confirm" => self.dispatch(KubeAction::TurnOnTapped, cx),
             "turn-off-confirm" => self.dispatch(KubeAction::TurnOffTapped, cx),
             "turn-on-progress" | "turn-on-downloading" => {
+                self.starting_only = name == "turn-on-progress";
                 self.state.turn_on = Some(TurnOn::Running)
             }
             "turn-on-failed" => {
