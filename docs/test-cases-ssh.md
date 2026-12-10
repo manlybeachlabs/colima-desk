@@ -46,7 +46,7 @@ pipes to an in-process scripted engine or to the Swift package's `fake-dockerd`;
 
 ## Spike S1: the cost of a new channel, with and without ControlMaster
 
-Measured 2026-12-10 on q16m (macOS, OpenSSH, Apple silicon) against a throwaway `sshd` on 127.0.0.1 whose forced command answers one HTTP
+Measured 2026-12-10 on the build Mac (macOS, OpenSSH, Apple silicon) against a throwaway `sshd` on 127.0.0.1 whose forced command answers one HTTP
 request (own keys, nothing of `~/.ssh`): 30 sequential `ssh … docker system dial-stdio` runs each way.
 
 | mode | per channel (loopback) |

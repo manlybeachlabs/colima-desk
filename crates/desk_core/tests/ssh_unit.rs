@@ -23,7 +23,7 @@ fn options_with_dir(dir: &str) -> SshOptions {
 
 #[test]
 fn case_ssh_01_arguments_use_batch_mode_and_control_master() {
-    let endpoint = SshEndpoint::parse("dev@box.example:2222").unwrap();
+    let endpoint = SshEndpoint::parse("dev@box:2222").unwrap();
     let args = build_args(&endpoint, &options_with_dir("/tmp/cdesk"));
     assert_eq!(
         args,
@@ -44,7 +44,7 @@ fn case_ssh_01_arguments_use_batch_mode_and_control_master() {
             "ControlPersist=60",
             "-p",
             "2222",
-            "dev@box.example",
+            "dev@box",
             "docker",
             "system",
             "dial-stdio"
@@ -126,7 +126,7 @@ fn case_ssh_04_bad_endpoints_are_refused() {
 fn case_ssh_05_deep_control_dir_turns_multiplexing_off() {
     let endpoint = SshEndpoint::parse("box").unwrap();
     let deep = format!(
-        "/Users/someone/Library/Application Support/{}",
+        "/Users/<name>/Library/Application Support/{}",
         "x".repeat(60)
     );
     for options in [options_with_dir(&deep), SshOptions::default()] {
