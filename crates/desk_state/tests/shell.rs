@@ -274,9 +274,9 @@ fn case_shell_64_loading_failing_and_empty_target_lists_have_a_state() {
     });
     assert_eq!(store.state().target_id(), None);
     // While the list is still loading there is nothing to say yet: the picker stays shut.
-    let mut loading = ShellState::default();
-    loading.targets = vec![];
-    assert_eq!(loading.load, TargetsLoad::Loading);
+    let mut loading = TcaStore::with_reducer(ShellState::default(), shell::reducer(), Deps::test());
+    loading.send(ShellAction::PickerTapped, |_| {});
+    assert!(!loading.state().chip_open());
     store.finish();
 }
 
