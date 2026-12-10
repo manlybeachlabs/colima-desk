@@ -14,8 +14,8 @@ use castle_tokens::{color, metrics, TextStyle};
 use desk_state::binding;
 use desk_state::compose::{ButtonRole as AlertRole, PresentationAction};
 use desk_state::fleet::{
-    list_words, ChooseAction, ChooseSheet, ConfirmAlert, FleetAction, OpKind, ProgressAction,
-    ProgressRow, RestartBy, TargetState, MAX_LIMIT,
+    list_words, ChooseAction, ChooseSheet, FleetAction, OpKind, ProgressAction, ProgressRow,
+    RestartBy, TargetState, MAX_LIMIT,
 };
 use gpui::{div, prelude::*, px, AnyElement, Context, SharedString, Window};
 use std::rc::Rc;
@@ -27,7 +27,7 @@ pub(in crate::connections) fn overlay(
     cx: &mut Context<ConnectionsView>,
 ) -> Option<(u8, AnyElement)> {
     if this.fleet.state.progress.is_presented() {
-        Some((6, progress_sheet(this, window, cx)))
+        Some((6, progress_sheet(this, cx)))
     } else if this.fleet.state.confirm.is_presented() {
         Some((5, confirm_alert(this, cx)))
     } else if this.fleet.state.choose.is_presented() {
@@ -334,7 +334,6 @@ fn confirm_alert(this: &mut ConnectionsView, cx: &mut Context<ConnectionsView>) 
             SheetButton::new(b.label.clone(), role, send(&me, action)).test_id(id)
         })
         .collect::<Vec<_>>();
-    let _ = ConfirmAlert::Run;
     let mut sheet = Sheet::new(
         "connections-run-confirm",
         alert.title.clone(),
@@ -347,14 +346,8 @@ fn confirm_alert(this: &mut ConnectionsView, cx: &mut Context<ConnectionsView>) 
 }
 
 /// One row of the progress sheet: the mark, the name, and what it is doing or what it did.
-fn progress_row(
-    row: &ProgressRow,
-    last: bool,
-    window: &mut Window,
-    cx: &mut Context<ConnectionsView>,
-) -> AnyElement {
+fn progress_row(row: &ProgressRow, last: bool, cx: &mut Context<ConnectionsView>) -> AnyElement {
     let theme = cx.theme();
-    let _ = &window;
     let (mark, detail, ink): (AnyElement, String, &color::ColorToken) = match &row.state {
         TargetState::Waiting => (
             div()
@@ -446,11 +439,7 @@ fn progress_row(
         .into_any_element()
 }
 
-fn progress_sheet(
-    this: &mut ConnectionsView,
-    window: &mut Window,
-    cx: &mut Context<ConnectionsView>,
-) -> AnyElement {
+fn progress_sheet(this: &mut ConnectionsView, cx: &mut Context<ConnectionsView>) -> AnyElement {
     let theme = cx.theme();
     let me = cx.entity();
     let p = this
@@ -467,7 +456,7 @@ fn progress_sheet(
         .flex_col();
     let n = p.rows.len();
     for (i, row) in p.rows.iter().enumerate() {
-        list = list.child(progress_row(row, i + 1 == n, window, cx));
+        list = list.child(progress_row(row, i + 1 == n, cx));
     }
     let summary = p.summary();
     let tone = if !p.finished {

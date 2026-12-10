@@ -5,8 +5,8 @@
 use desk_model::{DeskClients, DeskError, ErrorCode, Reachability, Timestamp};
 use desk_state::compose::PresentationAction;
 use desk_state::fleet::{
-    reducer, ChooseAction, ChooseSheet, ContainerSelector, FleetAction as A, FleetEvent,
-    FleetState, OpKind, RestartBy, TargetState, DOWN_GRACE,
+    reducer, ChooseAction, ChooseSheet, FleetAction as A, FleetEvent, FleetState, OpKind,
+    RestartBy, TargetState, DOWN_GRACE,
 };
 use desk_state::{binding, Reducer};
 use std::time::Duration;
@@ -209,5 +209,4 @@ fn progress(rig: &mut Rig, name: &str) {
         }
         _ => {}
     }
-    let _ = ContainerSelector::Names(vec![]);
 }

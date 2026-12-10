@@ -5,8 +5,8 @@
 use super::A;
 use crate::connections::view::ConnectionsView;
 use castle_kit::{
-    badge::text_badge, checkbox, icon, sentence_banner, status_dot, test_id::TestIdExt as _,
-    text_style, Button, ButtonRole, ButtonSize, CheckState, SentenceTone, ThemeExt as _, Tone,
+    badge::text_badge, checkbox, sentence_banner, status_dot, test_id::TestIdExt as _, text_style,
+    Button, ButtonRole, ButtonSize, CheckState, SentenceTone, ThemeExt as _, Tone,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::TargetId;
@@ -284,6 +284,5 @@ pub(in crate::connections) fn banners(
             .text(text),
         );
     }
-    let _ = icon;
     Some(col.into_any_element())
 }
