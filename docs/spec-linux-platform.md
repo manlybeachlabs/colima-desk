@@ -177,7 +177,8 @@ Feature: The launcher panel
   Scenario: linux-S30 What the panel shows
     Then from the top: the header ("default running · 3 containers", "2 machines running · 14 containers", "No machine running", "default starting…",
       "No machines yet", "Colima not installed"), "Open Colima Desk", a Machines section with one row per machine (name, state, Start or Stop),
-      "Settings…" and "Quit Colima Desk"
+      a Containers section (each running machine's Compose projects by name, then its lone containers, ten entries at most, as menubar-S24 to
+      S29), "Check for Updates…" with a line under it while it checks, "Settings…" and "Quit Colima Desk"
     And while the list loads it says "Looking for machines…"; when reading fails it says the sentence with "Try Again" (menubar-S10, S12, S13)
     And more than eight machines show the first eight and "N more in Colima Desk…" (menubar-S14), long names are shortened in the middle
 

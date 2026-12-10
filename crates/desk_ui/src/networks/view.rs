@@ -598,8 +598,9 @@ impl NetworksView {
             column = column.child(
                 castle_kit::text_style(div(), castle_tokens::TextStyle::Caption)
                     .text_color(theme.color(&color::TEXT2))
-                    .child(note)
-                    .test_id("networks-builtin-note"),
+                    .child(note.clone())
+                    .test_id("networks-builtin-note")
+                    .text(note),
             );
         }
         column.test_id("networks-details").into_any_element()

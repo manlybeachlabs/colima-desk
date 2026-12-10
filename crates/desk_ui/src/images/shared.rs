@@ -91,7 +91,13 @@ pub fn name_cell_with_badge(
                         .child(subtitle.to_string()),
                 ),
         )
-        .children(badge.map(|(text, tone)| text_badge(text, tone, false, &theme)))
+        .children(badge.map(|(text, tone)| {
+            div()
+                .flex_none()
+                .child(text_badge(text, tone, false, &theme))
+                .test_id(format!("badge.{title}"))
+                .text(text.to_string())
+        }))
         .into_any_element()
 }
 

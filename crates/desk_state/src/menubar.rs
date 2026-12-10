@@ -1050,6 +1050,45 @@ mod tests {
     }
 
     #[test]
+    fn linux_s30_the_panel_lists_projects_then_lone_containers_of_each_running_machine() {
+        // review N14: Swift's tray has a Containers section (menubar-S24 to S29); linux-S30 takes it for parity.
+        let s = opened("busy-20");
+        let sections = s.state().containers_section();
+        assert_eq!(sections.len(), 1, "the running machine only, not `work`");
+        assert_eq!(sections[0].machine, "default");
+        let labels: Vec<String> = sections[0].entries.iter().map(|e| e.label()).collect();
+        assert_eq!(
+            labels,
+            ["blog", "metrics", "shop", "cache", "dev-ubuntu", "docs"]
+        );
+        let details: Vec<Option<String>> = sections[0].entries.iter().map(|e| e.detail()).collect();
+        assert_eq!(details[2].as_deref(), Some("5 running"));
+        assert_eq!(details[3].as_deref(), Some("localhost:6380"));
+        assert_eq!(sections[0].more, 0);
+        // A machine that is stopped lists nothing.
+        let s = opened("all-stopped");
+        assert!(s.state().containers_section().is_empty());
+    }
+
+    #[test]
+    fn linux_s30_check_for_updates_says_it_is_checking_then_what_it_found() {
+        // review N14: Swift's tray has Check for Updates…; the line under it follows the check.
+        let mut s = opened("busy-20");
+        s.send(MenuBarAction::CheckForUpdatesPressed, |s| {
+            s.checking_updates = true;
+            s.update_line = Some("Checking for updates…".into());
+        });
+        s.receive(MenuBarAction::UpdateChecked(UpdateCheck::UpToDate), |s| {
+            s.checking_updates = false;
+            s.update_line = Some("Colima Desk is up to date".into());
+        });
+        assert_eq!(
+            s.state().update_line.as_deref(),
+            Some("Colima Desk is up to date")
+        );
+    }
+
+    #[test]
     fn linux_s33_start_shows_starting_then_the_real_state() {
         let mut s = opened("busy-20");
         assert_eq!(row(s.state(), "work").status, MachineStatus::Stopped);

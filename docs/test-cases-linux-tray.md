@@ -11,7 +11,7 @@ Tray tests live in `crates/desk_platform/tests/tray.rs` and each start their own
 | linux-S27 | Light and dark pixmaps in three sizes | P1 | `tray.rs::linux_s27_the_icon_has_light_and_dark_pixmaps` |
 | linux-S28 | Click opens the panel, middle click the window | P0 | `tray.rs::linux_s28_a_click_sends_the_panel_event_with_the_pointer` |
 | linux-S29 | The tray menu has the actions in order | P0 | `tray.rs::linux_s29_the_menu_lists_the_actions_in_order` |
-| linux-S30 | Headers, rows, loading and error words | P0 | `menubar.rs::linux_s30_*` (reducer: four tests), `desk_ui menubar.rs::linux_s30_the_panel_draws_its_rows`, `linux_s30_no_colima_and_errors_say_so` |
+| linux-S30 | Headers, rows, loading and error words | P0 | `menubar.rs::linux_s30_*` (reducer: four tests), `menubar.rs::linux_s30_the_panel_lists_projects_then_lone_containers_of_each_running_machine`, `menubar.rs::linux_s30_check_for_updates_says_it_is_checking_then_what_it_found`, `desk_ui menubar.rs::linux_s30_the_panel_draws_its_rows`, `linux_s30_the_panel_draws_the_containers_section_and_check_for_updates`, `linux_s30_no_colima_and_errors_say_so` |
 | linux-S31 | Panel position near the pointer, kept on screen | P1 | `desk_ui menubar.rs::linux_s31_the_panel_opens_near_the_pointer_and_stays_on_screen` |
 | linux-S32 | Closes on focus loss and Escape | P1 | `desk_ui menubar.rs::linux_s32_the_panel_closes_on_escape` |
 | linux-S33 | Start and Stop in a row | P0 | `menubar.rs::linux_s33_*` (two tests), `desk_ui menubar.rs::linux_s33_start_in_the_panel_starts_the_machine` |
