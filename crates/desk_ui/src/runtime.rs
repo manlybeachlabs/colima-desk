@@ -17,7 +17,7 @@
 
 use async_channel::Receiver;
 use desk_model::DeskClients;
-use desk_state::effect::{PendingGuard, pending as state_pending};
+use desk_state::effect::{pending as state_pending, PendingGuard};
 use desk_state::store::Spawn;
 use desk_state::{Deps, Effect, Engine, Sender};
 use gpui::{AppContext as _, BackgroundExecutor, Context, Task};

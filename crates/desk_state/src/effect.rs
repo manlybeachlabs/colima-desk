@@ -21,8 +21,8 @@ use std::fmt;
 use std::future::Future;
 use std::hash::{Hash, Hasher};
 use std::pin::Pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// A boxed future that can run on any executor.
@@ -44,7 +44,10 @@ impl<T: Hash + Eq + fmt::Debug + Send + Sync + 'static> DynId for T {
         self
     }
     fn eq_dyn(&self, other: &dyn DynId) -> bool {
-        other.as_any().downcast_ref::<T>().is_some_and(|o| o == self)
+        other
+            .as_any()
+            .downcast_ref::<T>()
+            .is_some_and(|o| o == self)
     }
     fn hash_dyn(&self, mut state: &mut dyn Hasher) {
         std::any::TypeId::of::<T>().hash(&mut state);
@@ -173,7 +176,9 @@ pub enum Effect<A> {
         open: Box<dyn FnOnce(DeskClients) -> BoxFuture<Receiver<A>> + Send>,
     },
     /// Stops the stream opened with this key (the old form of [`Effect::cancel`]).
-    Cancel { key: &'static str },
+    Cancel {
+        key: &'static str,
+    },
     /// The general form (made by [`Effect::run_with`]).
     Do(Task<A>),
     /// Stops what was made cancellable with this id (made by [`Effect::cancel`]).
@@ -186,6 +191,7 @@ pub(crate) enum Step<A> {
     Cancel(CancelId),
 }
 
+#[allow(clippy::derivable_impls)] // a derive would ask `A: Default`
 impl<A> Default for Effect<A> {
     fn default() -> Self {
         Effect::None
@@ -247,7 +253,10 @@ impl<A: Send + 'static> Effect<A> {
         F: FnOnce(DeskClients) -> Fut + Send + 'static,
         Fut: Future<Output = Vec<A>> + Send + 'static,
     {
-        Effect::Run { label, run: Box::new(move |clients| Box::pin(f(clients))) }
+        Effect::Run {
+            label,
+            run: Box::new(move |clients| Box::pin(f(clients))),
+        }
     }
 
     /// Like [`Effect::run`] for the common case of one action back.
@@ -267,7 +276,10 @@ impl<A: Send + 'static> Effect<A> {
         F: FnOnce(DeskClients) -> Fut + Send + 'static,
         Fut: Future<Output = Receiver<A>> + Send + 'static,
     {
-        Effect::Stream { key, open: Box::new(move |clients| Box::pin(f(clients))) }
+        Effect::Stream {
+            key,
+            open: Box::new(move |clients| Box::pin(f(clients))),
+        }
     }
 
     /// Follows a `Receiver` until it closes, sending each item as an action (the Rust `for await` in `.run`).
@@ -337,15 +349,22 @@ impl<A: Send + 'static> Effect<A> {
         self.map_arc(Arc::new(f))
     }
 
-    pub(crate) fn map_arc<B: Send + 'static>(self, f: Arc<dyn Fn(A) -> B + Send + Sync>) -> Effect<B> {
+    pub(crate) fn map_arc<B: Send + 'static>(
+        self,
+        f: Arc<dyn Fn(A) -> B + Send + Sync>,
+    ) -> Effect<B> {
         match self {
             Effect::None => Effect::None,
             Effect::Cancel { key } => Effect::Cancel { key },
             Effect::CancelId(id) => Effect::CancelId(id),
-            Effect::Merge(list) => Effect::Merge(list.into_iter().map(|e| e.map_arc(f.clone())).collect()),
+            Effect::Merge(list) => {
+                Effect::Merge(list.into_iter().map(|e| e.map_arc(f.clone())).collect())
+            }
             Effect::Run { label, run } => Effect::Run {
                 label,
-                run: Box::new(move |c| Box::pin(async move { run(c).await.into_iter().map(|a| f(a)).collect() })),
+                run: Box::new(move |c| {
+                    Box::pin(async move { run(c).await.into_iter().map(|a| f(a)).collect() })
+                }),
             },
             Effect::Stream { key, open } => Effect::Stream {
                 key,
@@ -373,7 +392,9 @@ impl<A: Send + 'static> Effect<A> {
                     cancel_in_flight: t.cancel_in_flight,
                     tags: t.tags,
                     throttle: t.throttle,
-                    run: Box::new(move |deps, send: Sender<B>| run(deps, Sender::new(move |a| send.send(f(a))))),
+                    run: Box::new(move |deps, send: Sender<B>| {
+                        run(deps, Sender::new(move |a| send.send(f(a))))
+                    }),
                 })
             }
         }
@@ -386,7 +407,9 @@ impl<A: Send + 'static> Effect<A> {
 
     fn edit_tasks(self, f: &mut dyn FnMut(&mut Task<A>)) -> Self {
         match self {
-            Effect::Merge(list) => Effect::Merge(list.into_iter().map(|e| e.edit_tasks(f)).collect()),
+            Effect::Merge(list) => {
+                Effect::Merge(list.into_iter().map(|e| e.edit_tasks(f)).collect())
+            }
             Effect::None | Effect::Cancel { .. } | Effect::CancelId(_) => self,
             other => {
                 let mut t = other.into_task();

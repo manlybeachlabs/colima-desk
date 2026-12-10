@@ -73,7 +73,9 @@ pub struct Reduce<S, A> {
 
 impl<S: 'static, A: Send + 'static> Reduce<S, A> {
     pub fn new<R: Into<Effect<A>>>(f: impl Fn(&mut S, A) -> R + Send + Sync + 'static) -> Self {
-        Reduce { f: Box::new(move |s, a| f(s, a).into()) }
+        Reduce {
+            f: Box::new(move |s, a| f(s, a).into()),
+        }
     }
 }
 impl<S: 'static, A: Send + 'static> Reducer for Reduce<S, A> {
@@ -202,7 +204,10 @@ where
 /// Combinators on every reducer.
 pub trait ReducerExt: Reducer + Sized {
     /// `self` then `other`.
-    fn then<R: Reducer<State = Self::State, Action = Self::Action>>(self, other: R) -> Then<Self, R> {
+    fn then<R: Reducer<State = Self::State, Action = Self::Action>>(
+        self,
+        other: R,
+    ) -> Then<Self, R> {
         Then(self, other)
     }
 
@@ -217,21 +222,32 @@ pub trait ReducerExt: Reducer + Sized {
     where
         C: Reducer,
     {
-        IfLet { parent: self, lens, path, child, tag: CancelId::new(IfLetTag(TypeId::of::<C>())) }
+        IfLet {
+            parent: self,
+            lens,
+            path,
+            child,
+            tag: CancelId::new(IfLetTag(TypeId::of::<C>())),
+        }
     }
 
     /// Identified children (rows). Child actions travel as [`IdAction`]; effects of a row are cancelled when the row goes.
     fn for_each<C>(
         self,
         lens: fn(&mut Self::State) -> &mut Vec<C::State>,
-        path: CasePath<Self::Action, IdAction<<C::State as Identified>::Id, C::Action>>,
+        path: CasePath<Self::Action, IdChildAction<C>>,
         child: C,
     ) -> ForEach<Self, C>
     where
         C: Reducer,
         C::State: Identified,
     {
-        ForEach { parent: self, lens, path, child }
+        ForEach {
+            parent: self,
+            lens,
+            path,
+            child,
+        }
     }
 
     /// A sheet or popover (TCA `ifLet(\.$child, action: \.child)` over `@Presents`). Child effects are cancelled when it is dismissed
@@ -245,7 +261,13 @@ pub trait ReducerExt: Reducer + Sized {
     where
         C: Reducer,
     {
-        PresentsReducer { parent: self, lens, path, child, dismiss_after_action: false }
+        PresentsReducer {
+            parent: self,
+            lens,
+            path,
+            child,
+            dismiss_after_action: false,
+        }
     }
 
     /// An alert or confirmation dialog: like [`ReducerExt::presents`] with no child reducer, and the alert closes after the parent
@@ -321,6 +343,10 @@ pub trait Identified {
     fn id(&self) -> Self::Id;
 }
 
+/// The child action of a row, with its id (the type of `for_each`'s case path).
+pub type IdChildAction<C> =
+    IdAction<<<C as Reducer>::State as Identified>::Id, <C as Reducer>::Action>;
+
 /// A child action with the id of the row it is for (TCA `IdentifiedAction`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct IdAction<Id, A> {
@@ -335,7 +361,7 @@ where
 {
     parent: P,
     lens: fn(&mut P::State) -> &mut Vec<C::State>,
-    path: CasePath<P::Action, IdAction<<C::State as Identified>::Id, C::Action>>,
+    path: CasePath<P::Action, IdChildAction<C>>,
     child: C,
 }
 impl<P, C> Reducer for ForEach<P, C>
@@ -395,7 +421,10 @@ pub struct Presents<S> {
 }
 impl<S> Default for Presents<S> {
     fn default() -> Self {
-        Presents { state: None, generation: 0 }
+        Presents {
+            state: None,
+            generation: 0,
+        }
     }
 }
 impl<S: PartialEq> PartialEq for Presents<S> {
@@ -413,7 +442,10 @@ impl<S> Presents<S> {
         Self::default()
     }
     pub fn some(state: S) -> Self {
-        Presents { state: Some(state), generation: GENERATION.fetch_add(1, Ordering::SeqCst) }
+        Presents {
+            state: Some(state),
+            generation: GENERATION.fetch_add(1, Ordering::SeqCst),
+        }
     }
     /// Presents `state` (a new presentation: effects of the previous one are cancelled).
     pub fn present(&mut self, state: S) {
@@ -465,14 +497,22 @@ pub struct AlertButton<A> {
 }
 impl<A> AlertState<A> {
     pub fn new(title: impl Into<String>) -> Self {
-        AlertState { title: title.into(), message: None, buttons: vec![] }
+        AlertState {
+            title: title.into(),
+            message: None,
+            buttons: vec![],
+        }
     }
     pub fn message(mut self, message: impl Into<String>) -> Self {
         self.message = Some(message.into());
         self
     }
     pub fn button(mut self, label: impl Into<String>, role: ButtonRole, action: Option<A>) -> Self {
-        self.buttons.push(AlertButton { label: label.into(), role, action });
+        self.buttons.push(AlertButton {
+            label: label.into(),
+            role,
+            action,
+        });
         self
     }
 }

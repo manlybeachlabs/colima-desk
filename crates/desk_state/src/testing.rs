@@ -18,12 +18,12 @@
 //! * [`TestStore`]: the first test helper (run every effect at once, feed the answers back, not exhaustive). Kept so existing tests
 //!   compile; `send` is also available as `send_and_run`. Do not use it in new tests.
 
-use crate::Effect;
-use crate::compose::{Reducer, take_issues};
-use crate::deps::{Deps, TestClock, lock};
+use crate::compose::{take_issues, Reducer};
+use crate::deps::{lock, Deps, TestClock};
 use crate::effect::{BoxFuture, CancelId, Sender, Step, TaskKind};
 use crate::shared::with_detached_clones;
 use crate::store::Engine;
+use crate::Effect;
 use async_channel::Receiver;
 use desk_model::DeskClients;
 use futures_lite::future::block_on;
@@ -78,7 +78,12 @@ impl ManualExecutor {
         let mut s = lock(&self.state);
         let id = s.next;
         s.next += 1;
-        s.slots.push(Slot { id, future: Some(future), woken, waker });
+        s.slots.push(Slot {
+            id,
+            future: Some(future),
+            woken,
+            waker,
+        });
     }
     /// Polls every woken future, again and again, until none is woken.
     pub fn run_until_stalled(&self) {
@@ -100,8 +105,13 @@ impl ManualExecutor {
                         slot.future.take().map(|f| (f, slot.waker.clone()))
                     })
                 };
-                let Some((mut future, waker)) = taken else { continue };
-                let done = matches!(future.as_mut().poll(&mut Context::from_waker(&waker)), Poll::Ready(()));
+                let Some((mut future, waker)) = taken else {
+                    continue;
+                };
+                let done = matches!(
+                    future.as_mut().poll(&mut Context::from_waker(&waker)),
+                    Poll::Ready(())
+                );
                 if done {
                     // Drop the future outside the lock (its drop may touch other locks), then the slot.
                     drop(future);
@@ -134,7 +144,11 @@ pub fn diff_text(expected: &str, actual: &str) -> String {
     let mut lcs = vec![vec![0u32; m + 1]; n + 1];
     for i in (0..n).rev() {
         for j in (0..m).rev() {
-            lcs[i][j] = if a[i] == b[j] { lcs[i + 1][j + 1] + 1 } else { lcs[i + 1][j].max(lcs[i][j + 1]) };
+            lcs[i][j] = if a[i] == b[j] {
+                lcs[i + 1][j + 1] + 1
+            } else {
+                lcs[i + 1][j].max(lcs[i][j + 1])
+            };
         }
     }
     let mut ops: Vec<(char, &str)> = Vec::new();
@@ -213,12 +227,24 @@ where
         reduce: impl Fn(&mut S, A) -> R + 'static,
         deps: impl Into<Deps>,
     ) -> Self {
-        Self::build(state, Box::new(move |s, a| reduce(s, a).into()), deps.into())
+        Self::build(
+            state,
+            Box::new(move |s, a| reduce(s, a).into()),
+            deps.into(),
+        )
     }
 
     /// A store over a composed [`Reducer`].
-    pub fn with_reducer<R: Reducer<State = S, Action = A>>(state: S, reducer: R, deps: impl Into<Deps>) -> Self {
-        Self::build(state, Box::new(move |s, a| reducer.reduce(s, a)), deps.into())
+    pub fn with_reducer<R: Reducer<State = S, Action = A>>(
+        state: S,
+        reducer: R,
+        deps: impl Into<Deps>,
+    ) -> Self {
+        Self::build(
+            state,
+            Box::new(move |s, a| reducer.reduce(s, a)),
+            deps.into(),
+        )
     }
 
     fn build(state: S, reduce: DynReduce<S, A>, deps: Deps) -> Self {
@@ -412,7 +438,8 @@ where
         let deadline = Instant::now() + self.timeout;
         loop {
             self.exec.run_until_stalled();
-            if !lock(&self.received).is_empty() || self.exec.is_idle() || Instant::now() >= deadline {
+            if !lock(&self.received).is_empty() || self.exec.is_idle() || Instant::now() >= deadline
+            {
                 return;
             }
             std::thread::sleep(Duration::from_millis(1));
@@ -434,7 +461,10 @@ where
     }
 
     fn pending_received(&self) -> Vec<String> {
-        lock(&self.received).iter().map(|a| format!("  {a:?}")).collect()
+        lock(&self.received)
+            .iter()
+            .map(|a| format!("  {a:?}"))
+            .collect()
     }
 
     fn check_nothing_left(&mut self) {
@@ -470,7 +500,10 @@ impl<S, A: Send + 'static> Drop for TcaStore<S, A> {
             return;
         }
         self.exec.run_until_stalled();
-        let waiting: Vec<String> = lock(&self.received).iter().map(|a| format!("  {}", (self.show)(a))).collect();
+        let waiting: Vec<String> = lock(&self.received)
+            .iter()
+            .map(|a| format!("  {}", (self.show)(a)))
+            .collect();
         let running = self.engine.in_flight();
         if !waiting.is_empty() {
             panic!(
@@ -514,7 +547,13 @@ pub struct TestStore<S, A: Send + 'static> {
 
 impl<S, A: Send + 'static> TestStore<S, A> {
     pub fn new(state: S, reducer: Reduce1<S, A>, clients: DeskClients) -> Self {
-        Self { state, reducer, deps: Deps::live(clients), ran: vec![], streams: vec![] }
+        Self {
+            state,
+            reducer,
+            deps: Deps::live(clients),
+            ran: vec![],
+            streams: vec![],
+        }
     }
 
     /// Sends an action, then runs every effect it asks for (and the effects of the actions they return) until none is left.
@@ -552,7 +591,10 @@ impl<S, A: Send + 'static> TestStore<S, A> {
                         } else {
                             let out: Arc<Mutex<Vec<A>>> = Arc::default();
                             let o = out.clone();
-                            block_on((task.run)(self.deps.clone(), Sender::new(move |a| lock(&o).push(a))));
+                            block_on((task.run)(
+                                self.deps.clone(),
+                                Sender::new(move |a| lock(&o).push(a)),
+                            ));
                             queue.extend(std::mem::take(&mut *lock(&out)));
                         }
                     }

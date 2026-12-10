@@ -36,7 +36,10 @@ pub struct Dep<T> {
 
 impl<T> Dep<T> {
     pub fn set(name: &'static str, value: T) -> Self {
-        Dep { value: Some(value), name }
+        Dep {
+            value: Some(value),
+            name,
+        }
     }
     pub fn unset(name: &'static str) -> Self {
         Dep { value: None, name }
@@ -159,7 +162,9 @@ pub struct SystemClock {
 }
 impl SystemClock {
     pub fn new() -> Self {
-        SystemClock { start: std::time::Instant::now() }
+        SystemClock {
+            start: std::time::Instant::now(),
+        }
     }
 }
 impl Default for SystemClock {
@@ -260,7 +265,12 @@ impl Clock for TestClock {
             let id = s.next;
             s.next += 1;
             let deadline = s.now + duration;
-            s.sleepers.push(Sleeper { id, deadline, fired: false, waker: None });
+            s.sleepers.push(Sleeper {
+                id,
+                deadline,
+                fired: false,
+                waker: None,
+            });
             id
         };
         struct Guard(Arc<Mutex<TestClockState>>, u64);
@@ -315,7 +325,15 @@ pub struct Uuid(pub u128);
 impl fmt::Display for Uuid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let h = format!("{:032x}", self.0);
-        write!(f, "{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+        write!(
+            f,
+            "{}-{}-{}-{}-{}",
+            &h[0..8],
+            &h[8..12],
+            &h[12..16],
+            &h[16..20],
+            &h[20..32]
+        )
     }
 }
 impl fmt::Debug for Uuid {
@@ -370,7 +388,11 @@ pub struct NavigationRequest {
 
 impl NavigationRequest {
     pub fn page(page: Page) -> Self {
-        NavigationRequest { page, selection: None, target: None }
+        NavigationRequest {
+            page,
+            selection: None,
+            target: None,
+        }
     }
     pub fn with_selection(mut self, selection: impl Into<String>) -> Self {
         self.selection = Some(selection.into());

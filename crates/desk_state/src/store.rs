@@ -6,9 +6,9 @@
 //! * [`Store`] owns the state behind a lock, queues actions so the reducer never re-enters, starts effects through a [`Spawn`], and
 //!   tells subscribers after every action. `desk_ui` wraps it in a view.
 
-use crate::deps::{Deps, lock};
-use crate::effect::{BoxFuture, CancelId, Effect, PendingGuard, Sender, Step, Task, TaskKind};
 use crate::compose::Reducer;
+use crate::deps::{lock, Deps};
+use crate::effect::{BoxFuture, CancelId, Effect, PendingGuard, Sender, Step, Task, TaskKind};
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
@@ -77,7 +77,11 @@ pub struct Engine<A> {
 
 impl<A> Clone for Engine<A> {
     fn clone(&self) -> Self {
-        Engine { deps: self.deps.clone(), sender: self.sender.clone(), inner: self.inner.clone() }
+        Engine {
+            deps: self.deps.clone(),
+            sender: self.sender.clone(),
+            inner: self.inner.clone(),
+        }
     }
 }
 
@@ -108,7 +112,11 @@ impl Drop for Guarded {
 impl<A: Send + 'static> Engine<A> {
     /// `sender` is where actions of effects go (the store's `send`).
     pub fn new(deps: Deps, sender: Sender<A>) -> Self {
-        Engine { deps, sender, inner: Arc::new(EngineInner::default()) }
+        Engine {
+            deps,
+            sender,
+            inner: Arc::new(EngineInner::default()),
+        }
     }
 
     pub fn deps(&self) -> &Deps {
@@ -128,7 +136,15 @@ impl<A: Send + 'static> Engine<A> {
     }
 
     fn start_task(&self, task: Task<A>, spawn: &mut dyn FnMut(BoxFuture<()>)) {
-        let Task { label, run, kind, cancel_id, cancel_in_flight, tags, throttle } = task;
+        let Task {
+            label,
+            run,
+            kind,
+            cancel_id,
+            cancel_in_flight,
+            tags,
+            throttle,
+        } = task;
         if cancel_in_flight {
             if let Some(id) = &cancel_id {
                 self.cancel(id);
@@ -140,7 +156,12 @@ impl<A: Send + 'static> Engine<A> {
         }
         let handle = CancelHandle::default();
         let id = self.inner.next.fetch_add(1, Ordering::SeqCst);
-        lock(&self.inner.running).push(Running { id, label, tags, handle: handle.clone() });
+        lock(&self.inner.running).push(Running {
+            id,
+            label,
+            tags,
+            handle: handle.clone(),
+        });
         let future = run(self.deps.clone(), self.sender.clone());
         let pending = (kind == TaskKind::Run).then(PendingGuard::new);
         spawn(Box::pin(Guarded {
@@ -209,8 +230,10 @@ impl<A: Send + 'static> Engine<A> {
 
     /// Cancels everything running.
     pub fn cancel_all(&self) {
-        let handles: Vec<CancelHandle> =
-            lock(&self.inner.running).iter().map(|r| r.handle.clone()).collect();
+        let handles: Vec<CancelHandle> = lock(&self.inner.running)
+            .iter()
+            .map(|r| r.handle.clone())
+            .collect();
         for h in handles {
             h.cancel();
         }
@@ -226,6 +249,7 @@ impl<A: Send + 'static> Engine<A> {
 // Store
 // ---------------------------------------------------------------------------------------------------------------------------------
 
+type StoreObserver = Arc<dyn Fn() + Send + Sync>;
 type DynReduce<S, A> = Box<dyn Fn(&mut S, A) -> Effect<A> + Send + Sync>;
 
 struct Queue<A> {
@@ -239,7 +263,7 @@ struct StoreCore<S, A> {
     queue: Mutex<Queue<A>>,
     engine: Engine<A>,
     spawner: Arc<dyn Spawn>,
-    observers: Mutex<Vec<(u64, Arc<dyn Fn() + Send + Sync>)>>,
+    observers: Mutex<Vec<(u64, StoreObserver)>>,
     next_observer: AtomicU64,
 }
 
@@ -250,7 +274,9 @@ pub struct Store<S, A> {
 
 impl<S, A> Clone for Store<S, A> {
     fn clone(&self) -> Self {
-        Store { core: self.core.clone() }
+        Store {
+            core: self.core.clone(),
+        }
     }
 }
 
@@ -292,7 +318,10 @@ impl<S: Send + 'static, A: Send + 'static> Store<S, A> {
             StoreCore {
                 state: Mutex::new(state),
                 reduce: Box::new(move |s, a| reduce(s, a).into()),
-                queue: Mutex::new(Queue { items: VecDeque::new(), draining: false }),
+                queue: Mutex::new(Queue {
+                    items: VecDeque::new(),
+                    draining: false,
+                }),
                 engine: Engine::new(deps, sender),
                 spawner,
                 observers: Mutex::new(Vec::new()),
@@ -335,7 +364,10 @@ impl<S: Send + 'static, A: Send + 'static> Store<S, A> {
     }
 
     fn notify(&self) {
-        let observers: Vec<_> = lock(&self.core.observers).iter().map(|(_, f)| f.clone()).collect();
+        let observers: Vec<_> = lock(&self.core.observers)
+            .iter()
+            .map(|(_, f)| f.clone())
+            .collect();
         for f in observers {
             f();
         }

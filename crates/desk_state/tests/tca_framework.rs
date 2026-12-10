@@ -4,8 +4,9 @@
 
 use desk_state::deps::{ConstantDate, IncrementingUuid};
 use desk_state::{
-    BindingAction, BindingReducer, Deps, Effect, Exhaustivity, IdAction, Identified, PresentationAction, Presents, Reduce, Reducer,
-    ReducerExt, Scope, Shared, Store, TcaStore, ThreadSpawn, binding, case_path,
+    binding, case_path, BindingAction, BindingReducer, Deps, Effect, Exhaustivity, IdAction,
+    Identified, PresentationAction, Presents, Reduce, Reducer, ReducerExt, Scope, Shared, Store,
+    TcaStore, ThreadSpawn,
 };
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -68,11 +69,10 @@ fn counter(state: &mut Counter, action: CounterAction) -> Effect<CounterAction> 
         CounterAction::Fire => {
             let n = state.count as u32;
             state.count += 1;
-            Effect::run_with("fire", move |_, send| async move { send.send(CounterAction::Fired(n)) }).throttle(
-                Id::Throttle,
-                Duration::from_secs(1),
-                true,
-            )
+            Effect::run_with("fire", move |_, send| async move {
+                send.send(CounterAction::Fired(n))
+            })
+            .throttle(Id::Throttle, Duration::from_secs(1), true)
         }
         CounterAction::Fired(n) => {
             state.log.push(format!("fired {n}"));
@@ -179,7 +179,9 @@ fn case_tca_18_debounce_runs_the_last_query_after_the_quiet_time() {
     store.advance(Duration::from_millis(200));
     assert!(store.state().log.is_empty());
     store.advance(Duration::from_millis(100));
-    store.receive(CounterAction::Searched("do".into()), |s| s.log.push("do".into()));
+    store.receive(CounterAction::Searched("do".into()), |s| {
+        s.log.push("do".into())
+    });
     store.finish();
 }
 
@@ -207,8 +209,14 @@ fn case_tca_21_test_dependencies_are_overridable() {
     let deps = Deps::test()
         .with_uuid(Arc::new(IncrementingUuid::new()))
         .with_date(Arc::new(ConstantDate(SystemTime::UNIX_EPOCH)));
-    assert_eq!(deps.uuid.make().to_string(), "00000000-0000-0000-0000-000000000000");
-    assert_eq!(deps.uuid.make().to_string(), "00000000-0000-0000-0000-000000000001");
+    assert_eq!(
+        deps.uuid.make().to_string(),
+        "00000000-0000-0000-0000-000000000000"
+    );
+    assert_eq!(
+        deps.uuid.make().to_string(),
+        "00000000-0000-0000-0000-000000000001"
+    );
     assert_eq!(deps.date.now(), SystemTime::UNIX_EPOCH);
 }
 
@@ -297,9 +305,21 @@ fn parent_reducer() -> impl Reducer<State = Parent, Action = ParentAction> {
         }
         Effect::none()
     })
-    .for_each(|s| &mut s.rows, case_path!(ParentAction::Row), Reduce::new(row))
-    .if_let(|s| &mut s.detail, case_path!(ParentAction::Detail), Reduce::new(row))
-    .presents(|s| &mut s.sheet, case_path!(ParentAction::Sheet), Reduce::new(sheet))
+    .for_each(
+        |s| &mut s.rows,
+        case_path!(ParentAction::Row),
+        Reduce::new(row),
+    )
+    .if_let(
+        |s| &mut s.detail,
+        case_path!(ParentAction::Detail),
+        Reduce::new(row),
+    )
+    .presents(
+        |s| &mut s.sheet,
+        case_path!(ParentAction::Sheet),
+        Reduce::new(sheet),
+    )
 }
 
 fn parent_store(state: Parent) -> TcaStore<Parent, ParentAction> {
@@ -309,10 +329,25 @@ fn parent_store(state: Parent) -> TcaStore<Parent, ParentAction> {
 #[test]
 fn case_tca_22_for_each_routes_to_the_row_and_removal_cancels_its_effects() {
     let rows = vec![Row { id: 1, ticks: 0 }, Row { id: 2, ticks: 0 }];
-    let mut store = parent_store(Parent { rows, ..Default::default() });
-    store.send(ParentAction::Row(IdAction { id: 2, action: RowAction::Start }), |_| {});
+    let mut store = parent_store(Parent {
+        rows,
+        ..Default::default()
+    });
+    store.send(
+        ParentAction::Row(IdAction {
+            id: 2,
+            action: RowAction::Start,
+        }),
+        |_| {},
+    );
     store.advance(Duration::from_secs(1));
-    store.receive(ParentAction::Row(IdAction { id: 2, action: RowAction::Tick }), |s| s.rows[1].ticks = 1);
+    store.receive(
+        ParentAction::Row(IdAction {
+            id: 2,
+            action: RowAction::Tick,
+        }),
+        |s| s.rows[1].ticks = 1,
+    );
     store.send(ParentAction::Remove(2), |s| s.rows.truncate(1));
     store.advance(Duration::from_secs(3));
     store.finish(); // the removed row's timer was cancelled: nothing queued, nothing running
@@ -320,10 +355,15 @@ fn case_tca_22_for_each_routes_to_the_row_and_removal_cancels_its_effects() {
 
 #[test]
 fn case_tca_23_if_let_routes_to_the_child_and_nil_cancels_its_effects() {
-    let mut store = parent_store(Parent { detail: Some(Row { id: 9, ticks: 0 }), ..Default::default() });
+    let mut store = parent_store(Parent {
+        detail: Some(Row { id: 9, ticks: 0 }),
+        ..Default::default()
+    });
     store.send(ParentAction::Detail(RowAction::Start), |_| {});
     store.advance(Duration::from_secs(1));
-    store.receive(ParentAction::Detail(RowAction::Tick), |s| s.detail.as_mut().unwrap().ticks = 1);
+    store.receive(ParentAction::Detail(RowAction::Tick), |s| {
+        s.detail.as_mut().unwrap().ticks = 1
+    });
     store.send(ParentAction::CloseDetail, |s| s.detail = None);
     store.advance(Duration::from_secs(2));
     store.finish();
@@ -339,13 +379,21 @@ fn case_tca_24_a_child_action_for_a_missing_child_is_reported() {
 #[test]
 fn case_tca_25_dismissing_a_presented_child_cancels_its_effects() {
     let mut store = parent_store(Parent::default());
-    store.send(ParentAction::OpenSheet, |s| s.sheet = Presents::some(Sheet { seconds: 0 }));
-    store.send(ParentAction::Sheet(PresentationAction::Presented(SheetAction::Start)), |_| {});
-    store.advance(Duration::from_secs(1));
-    store.receive(ParentAction::Sheet(PresentationAction::Presented(SheetAction::Tick)), |s| {
-        s.sheet.as_mut().unwrap().seconds = 1
+    store.send(ParentAction::OpenSheet, |s| {
+        s.sheet = Presents::some(Sheet { seconds: 0 })
     });
-    store.send(ParentAction::Sheet(PresentationAction::Dismiss), |s| s.sheet = Presents::none());
+    store.send(
+        ParentAction::Sheet(PresentationAction::Presented(SheetAction::Start)),
+        |_| {},
+    );
+    store.advance(Duration::from_secs(1));
+    store.receive(
+        ParentAction::Sheet(PresentationAction::Presented(SheetAction::Tick)),
+        |s| s.sheet.as_mut().unwrap().seconds = 1,
+    );
+    store.send(ParentAction::Sheet(PresentationAction::Dismiss), |s| {
+        s.sheet = Presents::none()
+    });
     store.advance(Duration::from_secs(5));
     store.finish();
 }
@@ -353,8 +401,13 @@ fn case_tca_25_dismissing_a_presented_child_cancels_its_effects() {
 #[test]
 fn case_tca_26_the_parent_closing_a_sheet_cancels_it_too() {
     let mut store = parent_store(Parent::default());
-    store.send(ParentAction::OpenSheet, |s| s.sheet = Presents::some(Sheet { seconds: 0 }));
-    store.send(ParentAction::Sheet(PresentationAction::Presented(SheetAction::Start)), |_| {});
+    store.send(ParentAction::OpenSheet, |s| {
+        s.sheet = Presents::some(Sheet { seconds: 0 })
+    });
+    store.send(
+        ParentAction::Sheet(PresentationAction::Presented(SheetAction::Start)),
+        |_| {},
+    );
     store.send(ParentAction::CloseSheet, |s| s.sheet = Presents::none());
     store.advance(Duration::from_secs(5));
     store.finish();
@@ -370,9 +423,15 @@ fn case_tca_27_scope_runs_the_child_reducer_on_part_of_the_state() {
     enum OuterAction {
         Inner(CounterAction),
     }
-    let reducer = Scope::new(|s: &mut Outer| &mut s.inner, case_path!(OuterAction::Inner), Reduce::new(counter));
+    let reducer = Scope::new(
+        |s: &mut Outer| &mut s.inner,
+        case_path!(OuterAction::Inner),
+        Reduce::new(counter),
+    );
     let mut store = TcaStore::with_reducer(Outer::default(), reducer, clock_deps());
-    store.send(OuterAction::Inner(CounterAction::Increment), |s| s.inner.count = 1);
+    store.send(OuterAction::Inner(CounterAction::Increment), |s| {
+        s.inner.count = 1
+    });
     store.finish();
 }
 
@@ -393,9 +452,13 @@ fn case_tca_28_an_effect_observes_a_shared_value_written_elsewhere() {
     let target = Shared::new("default".to_string());
     let t = target.clone();
     let mut store = TcaStore::new(
-        S { target: target.clone(), seen: vec![] },
+        S {
+            target: target.clone(),
+            seen: vec![],
+        },
         |s: &mut S, a: A| match a {
-            A::Watch => Effect::observe_shared("watch target", &s.target, A::Changed).cancellable("watch", true),
+            A::Watch => Effect::observe_shared("watch target", &s.target, A::Changed)
+                .cancellable("watch", true),
             A::Changed(v) => {
                 s.seen.push(v);
                 Effect::none()
@@ -405,7 +468,9 @@ fn case_tca_28_an_effect_observes_a_shared_value_written_elsewhere() {
     );
     store.send(A::Watch, |_| {});
     t.set("remote".into()); // the shell writes it
-    store.receive(A::Changed("remote".into()), |s| s.seen.push("remote".into()));
+    store.receive(A::Changed("remote".into()), |s| {
+        s.seen.push("remote".into())
+    });
     store.send(A::Watch, |_| {}); // watching again replaces the first watcher
     store.skip_in_flight();
     store.finish();
@@ -418,15 +483,29 @@ fn case_tca_29_a_binding_action_sets_a_field_and_compares_by_field_and_value() {
         _ => None,
     });
     let mut store = TcaStore::with_reducer(Counter::default(), reducer, Deps::test());
-    store.send(CounterAction::Binding(binding!(Counter, name, "web".to_string())), |s| s.name = "web".into());
-    assert_eq!(binding!(Counter, name, "a".to_string()), binding!(Counter, name, "a".to_string()));
-    assert_ne!(binding!(Counter, name, "a".to_string()), binding!(Counter, name, "b".to_string()));
+    store.send(
+        CounterAction::Binding(binding!(Counter, name, "web".to_string())),
+        |s| s.name = "web".into(),
+    );
+    assert_eq!(
+        binding!(Counter, name, "a".to_string()),
+        binding!(Counter, name, "a".to_string())
+    );
+    assert_ne!(
+        binding!(Counter, name, "a".to_string()),
+        binding!(Counter, name, "b".to_string())
+    );
     store.finish();
 }
 
 #[test]
 fn case_tca_30_the_real_store_runs_effects_and_tells_subscribers() {
-    let store = Store::from_fn(Counter::default(), counter, Deps::test().with_test_clock(), Arc::new(ThreadSpawn));
+    let store = Store::from_fn(
+        Counter::default(),
+        counter,
+        Deps::test().with_test_clock(),
+        Arc::new(ThreadSpawn),
+    );
     let (tx, rx) = std::sync::mpsc::channel();
     let _sub = store.subscribe(move || {
         let _ = tx.send(());

@@ -29,7 +29,10 @@ impl<V: PartialEq + fmt::Debug + Send + Sync + 'static> DynValue for V {
         self
     }
     fn eq_dyn(&self, other: &dyn DynValue) -> bool {
-        other.as_any().downcast_ref::<V>().is_some_and(|o| o == self)
+        other
+            .as_any()
+            .downcast_ref::<V>()
+            .is_some_and(|o| o == self)
     }
     fn debug_dyn(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Debug::fmt(self, f)
@@ -45,7 +48,11 @@ pub struct BindingAction<S> {
 
 impl<S> Clone for BindingAction<S> {
     fn clone(&self) -> Self {
-        BindingAction { field: self.field, value: self.value.clone(), apply: self.apply.clone() }
+        BindingAction {
+            field: self.field,
+            value: self.value.clone(),
+            apply: self.apply.clone(),
+        }
     }
 }
 impl<S> PartialEq for BindingAction<S> {
@@ -90,7 +97,11 @@ impl<S: 'static> BindingAction<S> {
 #[macro_export]
 macro_rules! binding {
     ($state:ty, $field:ident, $value:expr) => {
-        $crate::binding::BindingAction::<$state>::set(stringify!($field), $value, |s: &mut $state, v| s.$field = v)
+        $crate::binding::BindingAction::<$state>::set(
+            stringify!($field),
+            $value,
+            |s: &mut $state, v| s.$field = v,
+        )
     };
 }
 
@@ -102,7 +113,10 @@ pub struct BindingReducer<S, A> {
 
 impl<S, A> BindingReducer<S, A> {
     pub fn new(peek: fn(&A) -> Option<&BindingAction<S>>) -> Self {
-        BindingReducer { peek, _marker: PhantomData }
+        BindingReducer {
+            peek,
+            _marker: PhantomData,
+        }
     }
 }
 

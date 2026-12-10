@@ -83,12 +83,20 @@ impl<T> Shared<T> {
     }
 
     fn notify(&self) {
-        let observers: Vec<Observer<T>> = lock(&self.0.observers).iter().map(|(_, o)| o.clone()).collect();
+        let observers: Vec<Observer<T>> = lock(&self.0.observers)
+            .iter()
+            .map(|(_, o)| o.clone())
+            .collect();
         if observers.is_empty() {
             return;
         }
         let guard = lock(&self.0.value);
-        let gone: Vec<usize> = observers.iter().enumerate().filter(|(_, o)| !o(&guard)).map(|(i, _)| i).collect();
+        let gone: Vec<usize> = observers
+            .iter()
+            .enumerate()
+            .filter(|(_, o)| !o(&guard))
+            .map(|(i, _)| i)
+            .collect();
         drop(guard);
         if !gone.is_empty() {
             let mut list = lock(&self.0.observers);
@@ -110,7 +118,10 @@ impl<T> Shared<T> {
             f(v);
             true
         }));
-        SharedSubscription { shared: self.0.clone(), id }
+        SharedSubscription {
+            shared: self.0.clone(),
+            id,
+        }
     }
 
     fn add_observer(&self, o: Observer<T>) -> u64 {
@@ -180,7 +191,7 @@ impl<T: PartialEq> PartialEq for Shared<T> {
 }
 impl<T: fmt::Debug> fmt::Debug for Shared<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Shared({:?})", &*lock(&self.0.value))
+        write!(f, "Shared({:?})", *lock(&self.0.value))
     }
 }
 

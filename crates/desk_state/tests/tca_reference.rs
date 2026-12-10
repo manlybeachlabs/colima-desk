@@ -9,8 +9,8 @@ use desk_model::*;
 use desk_state::app::Page;
 use desk_state::deps::NavigationRequest;
 use desk_state::{
-    AlertState, ButtonRole, Deps, Effect, PresentationAction, Presents, Reduce, ReducerExt, Scope, Shared, TcaStore,
-    case_path,
+    case_path, AlertState, ButtonRole, Deps, Effect, PresentationAction, Presents, Reduce,
+    ReducerExt, Scope, Shared, TcaStore,
 };
 use futures_lite::future::block_on;
 use std::collections::BTreeMap;
@@ -94,10 +94,14 @@ const EVENTS_COALESCE: Duration = Duration::from_millis(400);
 const TOAST_FOR: Duration = Duration::from_secs(2);
 
 fn load(state: &mut ContainersState) -> Effect<Action> {
-    let Some(target) = state.target.get() else { return Effect::none() };
+    let Some(target) = state.target.get() else {
+        return Effect::none();
+    };
     state.is_loading = true;
     Effect::run_with("load containers", move |deps, send| async move {
-        send.send(Action::ListLoaded(deps.clients.containers.list(&target).await));
+        send.send(Action::ListLoaded(
+            deps.clients.containers.list(&target).await,
+        ));
     })
     .cancellable(CancelID::Load, true)
 }
@@ -127,12 +131,17 @@ fn logic(state: &mut ContainersState, action: Action) -> Effect<Action> {
             Effect::none()
         }
         Action::ContainerAction { id, action } => {
-            let Some(target) = state.target.get() else { return Effect::none() };
+            let Some(target) = state.target.get() else {
+                return Effect::none();
+            };
             state.busy.insert(id.clone(), action);
             Effect::run_with("container action", move |deps, send| async move {
                 match deps.clients.containers.act(&target, &id, action).await {
                     Ok(()) => send.send(Action::ActionSucceeded { ids: vec![id] }),
-                    Err(error) => send.send(Action::ActionFailed { ids: vec![id], error }),
+                    Err(error) => send.send(Action::ActionFailed {
+                        ids: vec![id],
+                        error,
+                    }),
                 }
             })
         }
@@ -150,26 +159,41 @@ fn logic(state: &mut ContainersState, action: Action) -> Effect<Action> {
             load(state)
         }
         Action::DeleteTapped(id) => {
-            let Some(c) = state.container(&id) else { return Effect::none() };
+            let Some(c) = state.container(&id) else {
+                return Effect::none();
+            };
             let alert = AlertState::new(format!("Delete {}?", c.name))
                 .button("Cancel", ButtonRole::Cancel, None)
-                .button("Delete", ButtonRole::Destructive, Some(AlertAction::ConfirmDelete(id.clone())));
+                .button(
+                    "Delete",
+                    ButtonRole::Destructive,
+                    Some(AlertAction::ConfirmDelete(id.clone())),
+                );
             state.alert.present(alert);
             Effect::none()
         }
         // The alert closes after this (`presents_alert`).
         Action::Alert(PresentationAction::Presented(AlertAction::ConfirmDelete(id))) => {
-            let Some(target) = state.target.get() else { return Effect::none() };
+            let Some(target) = state.target.get() else {
+                return Effect::none();
+            };
             // Select the next row, as the Swift reducer does.
             if state.selection.as_deref() == Some(id.as_str()) {
-                let i = state.containers.iter().position(|c| c.id == id).unwrap_or(0);
+                let i = state
+                    .containers
+                    .iter()
+                    .position(|c| c.id == id)
+                    .unwrap_or(0);
                 state.selection = state.containers.get(i + 1).map(|c| c.id.clone());
             }
             state.busy.insert(id.clone(), ContainerAction::Stop);
             Effect::run_with("remove container", move |deps, send| async move {
                 match deps.clients.containers.remove(&target, &id, true).await {
                     Ok(()) => send.send(Action::ActionSucceeded { ids: vec![id] }),
-                    Err(error) => send.send(Action::ActionFailed { ids: vec![id], error }),
+                    Err(error) => send.send(Action::ActionFailed {
+                        ids: vec![id],
+                        error,
+                    }),
                 }
             })
         }
@@ -217,10 +241,19 @@ pub struct ShellState {
     pub containers: ContainersState,
     pub migrate_sheet_open: bool,
 }
+impl Default for ShellState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 impl ShellState {
     pub fn new() -> Self {
         let target = Shared::new(None);
-        Self { containers: ContainersState::new(target.clone()), target, migrate_sheet_open: false }
+        Self {
+            containers: ContainersState::new(target.clone()),
+            target,
+            migrate_sheet_open: false,
+        }
     }
 }
 
@@ -231,23 +264,33 @@ pub enum ShellAction {
 }
 
 fn shell_reducer() -> impl desk_state::Reducer<State = ShellState, Action = ShellAction> {
-    Scope::new(|s: &mut ShellState| &mut s.containers, case_path!(ShellAction::Containers), containers_reducer()).then(
-        Reduce::new(|state: &mut ShellState, action: ShellAction| {
+    Scope::new(
+        |s: &mut ShellState| &mut s.containers,
+        case_path!(ShellAction::Containers),
+        containers_reducer(),
+    )
+    .then(Reduce::new(
+        |state: &mut ShellState, action: ShellAction| {
             match action {
                 ShellAction::SelectTarget(id) => state.target.set(Some(id)),
                 // The child asked the app root to open the sheet.
-                ShellAction::Containers(Action::Delegate(Delegate::Migrate)) => state.migrate_sheet_open = true,
+                ShellAction::Containers(Action::Delegate(Delegate::Migrate)) => {
+                    state.migrate_sheet_open = true
+                }
                 ShellAction::Containers(_) => {}
             }
             Effect::none()
-        }),
-    )
+        },
+    ))
 }
 
 // ---- the tests (the Swift ones beside them) ------------------------------------------------------------------------------------
 
 fn world(name: &str) -> DeskClients {
-    desk_fakes::World::load(name).unwrap().with_delay(Duration::ZERO).clients()
+    desk_fakes::World::load(name)
+        .unwrap()
+        .with_delay(Duration::ZERO)
+        .clients()
 }
 
 fn default_target() -> Shared<Option<TargetId>> {
@@ -256,8 +299,15 @@ fn default_target() -> Shared<Option<TargetId>> {
 
 fn make_store(name: &str) -> (TcaStore<ContainersState, Action>, DeskClients) {
     let clients = world(name);
-    let deps = Deps::test().with_clients(clients.clone()).with_test_clock().with_navigator(Default::default());
-    let store = TcaStore::with_reducer(ContainersState::new(default_target()), containers_reducer(), deps);
+    let deps = Deps::test()
+        .with_clients(clients.clone())
+        .with_test_clock()
+        .with_navigator(Default::default());
+    let store = TcaStore::with_reducer(
+        ContainersState::new(default_target()),
+        containers_reducer(),
+        deps,
+    );
     (store, clients)
 }
 
@@ -266,11 +316,17 @@ fn list_now(clients: &DeskClients) -> Vec<Container> {
 }
 
 fn id_of(list: &[Container], name: &str) -> String {
-    list.iter().find(|c| c.name == name).map(|c| c.id.clone()).unwrap_or_else(|| format!("missing-{name}"))
+    list.iter()
+        .find(|c| c.name == name)
+        .map(|c| c.id.clone())
+        .unwrap_or_else(|| format!("missing-{name}"))
 }
 
 /// Swift `load(store)`: `store.send(.onAppear)`, `store.receive(\.listLoaded)`.
-fn load_list(store: &mut TcaStore<ContainersState, Action>, clients: &DeskClients) -> Vec<Container> {
+fn load_list(
+    store: &mut TcaStore<ContainersState, Action>,
+    clients: &DeskClients,
+) -> Vec<Container> {
     let list = list_now(clients);
     let expected = list.clone();
     store.send(Action::OnAppear, |s| s.is_loading = true);
@@ -309,33 +365,61 @@ fn case_tca_03_stop_and_start_with_progress() {
     let list = load_list(&mut store, &clients);
     let web = id_of(&list, "shop-web-1");
 
-    store.send(Action::ContainerAction { id: web.clone(), action: ContainerAction::Stop }, |s| {
-        s.busy.insert(web.clone(), ContainerAction::Stop);
-    });
-    store.receive(Action::ActionSucceeded { ids: vec![web.clone()] }, |s| {
-        s.busy.clear();
-        s.is_loading = true;
-    });
+    store.send(
+        Action::ContainerAction {
+            id: web.clone(),
+            action: ContainerAction::Stop,
+        },
+        |s| {
+            s.busy.insert(web.clone(), ContainerAction::Stop);
+        },
+    );
+    store.receive(
+        Action::ActionSucceeded {
+            ids: vec![web.clone()],
+        },
+        |s| {
+            s.busy.clear();
+            s.is_loading = true;
+        },
+    );
     let after = list_now(&clients);
     store.receive(Action::ListLoaded(Ok(after.clone())), |s| {
         s.is_loading = false;
         s.containers = after.clone();
     });
-    assert_eq!(store.state().container(&web).unwrap().state, ContainerState::Exited);
+    assert_eq!(
+        store.state().container(&web).unwrap().state,
+        ContainerState::Exited
+    );
 
-    store.send(Action::ContainerAction { id: web.clone(), action: ContainerAction::Start }, |s| {
-        s.busy.insert(web.clone(), ContainerAction::Start);
-    });
-    store.receive(Action::ActionSucceeded { ids: vec![web.clone()] }, |s| {
-        s.busy.clear();
-        s.is_loading = true;
-    });
+    store.send(
+        Action::ContainerAction {
+            id: web.clone(),
+            action: ContainerAction::Start,
+        },
+        |s| {
+            s.busy.insert(web.clone(), ContainerAction::Start);
+        },
+    );
+    store.receive(
+        Action::ActionSucceeded {
+            ids: vec![web.clone()],
+        },
+        |s| {
+            s.busy.clear();
+            s.is_loading = true;
+        },
+    );
     let after = list_now(&clients);
     store.receive(Action::ListLoaded(Ok(after.clone())), |s| {
         s.is_loading = false;
         s.containers = after.clone();
     });
-    assert_eq!(store.state().container(&web).unwrap().state, ContainerState::Running);
+    assert_eq!(
+        store.state().container(&web).unwrap().state,
+        ContainerState::Running
+    );
     store.finish();
 }
 
@@ -345,30 +429,58 @@ fn case_tca_04_delete_asks_first_cancel_keeps_confirm_removes() {
     let (mut store, clients) = make_store("busy-20");
     let list = load_list(&mut store, &clients);
     let web = id_of(&list, "shop-web-1");
-    let next = list.iter().position(|c| c.id == web).map(|i| list[i + 1].id.clone());
-    store.send(Action::Selected(Some(web.clone())), |s| s.selection = Some(web.clone()));
+    let next = list
+        .iter()
+        .position(|c| c.id == web)
+        .map(|i| list[i + 1].id.clone());
+    store.send(Action::Selected(Some(web.clone())), |s| {
+        s.selection = Some(web.clone())
+    });
 
     let title = format!("Delete {}?", "shop-web-1");
     let alert = |id: &str| {
         AlertState::new(title.clone())
             .button("Cancel", ButtonRole::Cancel, None)
-            .button("Delete", ButtonRole::Destructive, Some(AlertAction::ConfirmDelete(id.to_string())))
+            .button(
+                "Delete",
+                ButtonRole::Destructive,
+                Some(AlertAction::ConfirmDelete(id.to_string())),
+            )
     };
-    store.send(Action::DeleteTapped(web.clone()), |s| s.alert = Presents::some(alert(&web)));
-    assert_eq!(store.state().alert.as_ref().unwrap().title, "Delete shop-web-1?");
-    store.send(Action::Alert(PresentationAction::Dismiss), |s| s.alert = Presents::none());
+    store.send(Action::DeleteTapped(web.clone()), |s| {
+        s.alert = Presents::some(alert(&web))
+    });
+    assert_eq!(
+        store.state().alert.as_ref().unwrap().title,
+        "Delete shop-web-1?"
+    );
+    store.send(Action::Alert(PresentationAction::Dismiss), |s| {
+        s.alert = Presents::none()
+    });
     assert_eq!(store.state().containers.len(), 20);
 
-    store.send(Action::DeleteTapped(web.clone()), |s| s.alert = Presents::some(alert(&web)));
-    store.send(Action::Alert(PresentationAction::Presented(AlertAction::ConfirmDelete(web.clone()))), |s| {
-        s.alert = Presents::none();
-        s.selection = next.clone();
-        s.busy.insert(web.clone(), ContainerAction::Stop);
+    store.send(Action::DeleteTapped(web.clone()), |s| {
+        s.alert = Presents::some(alert(&web))
     });
-    store.receive(Action::ActionSucceeded { ids: vec![web.clone()] }, |s| {
-        s.busy.clear();
-        s.is_loading = true;
-    });
+    store.send(
+        Action::Alert(PresentationAction::Presented(AlertAction::ConfirmDelete(
+            web.clone(),
+        ))),
+        |s| {
+            s.alert = Presents::none();
+            s.selection = next.clone();
+            s.busy.insert(web.clone(), ContainerAction::Stop);
+        },
+    );
+    store.receive(
+        Action::ActionSucceeded {
+            ids: vec![web.clone()],
+        },
+        |s| {
+            s.busy.clear();
+            s.is_loading = true;
+        },
+    );
     let after = list_now(&clients);
     store.receive(Action::ListLoaded(Ok(after.clone())), |s| {
         s.is_loading = false;
@@ -386,7 +498,9 @@ fn case_tca_04_delete_asks_first_cancel_keeps_confirm_removes() {
 fn case_tca_05_copy_id_shows_a_toast_that_the_clock_takes_away() {
     // CASE_CTRLIST_12_copyID, with a TestClock instead of ImmediateClock
     let (mut store, _clients) = make_store("busy-20");
-    store.send(Action::CopyIdTapped("abc".into()), |s| s.toast = Some("Copied".into()));
+    store.send(Action::CopyIdTapped("abc".into()), |s| {
+        s.toast = Some("Copied".into())
+    });
     store.advance(Duration::from_secs(1));
     assert_eq!(store.state().toast.as_deref(), Some("Copied"), "not yet");
     store.advance(Duration::from_secs(1));
@@ -413,8 +527,14 @@ fn case_tca_06_a_burst_of_events_reloads_once() {
 #[test]
 fn case_tca_07_open_machines_goes_through_the_navigator() {
     let navigator = desk_state::Navigator::new();
-    let deps = Deps::test().with_clients(world("busy-20")).with_navigator(navigator.clone());
-    let mut store = TcaStore::with_reducer(ContainersState::new(default_target()), containers_reducer(), deps);
+    let deps = Deps::test()
+        .with_clients(world("busy-20"))
+        .with_navigator(navigator.clone());
+    let mut store = TcaStore::with_reducer(
+        ContainersState::new(default_target()),
+        containers_reducer(),
+        deps,
+    );
     store.send(Action::OpenMachinesTapped, |_| {});
     store.finish();
     assert_eq!(
@@ -428,7 +548,10 @@ fn case_tca_08_a_child_delegates_to_the_shell() {
     let deps = Deps::test().with_clients(world("busy-20"));
     let mut store = TcaStore::with_reducer(ShellState::new(), shell_reducer(), deps);
     store.send(ShellAction::Containers(Action::MigrateTapped), |_| {});
-    store.receive(ShellAction::Containers(Action::Delegate(Delegate::Migrate)), |s| s.migrate_sheet_open = true);
+    store.receive(
+        ShellAction::Containers(Action::Delegate(Delegate::Migrate)),
+        |s| s.migrate_sheet_open = true,
+    );
     store.finish();
 }
 
@@ -438,14 +561,26 @@ fn case_tca_09_the_shell_and_the_page_read_the_same_target() {
     let mut store = TcaStore::with_reducer(ShellState::new(), shell_reducer(), deps);
     let id = TargetId::colima("default");
     // One write by the shell; the page's own handle shows it too (the expectation sets the shell's, which is the same value).
-    store.send(ShellAction::SelectTarget(id.clone()), |s| s.target.set(Some(id.clone())));
-    assert_eq!(store.state().containers.target.get(), Some(id.clone()));
-    store.send(ShellAction::Containers(Action::OnAppear), |s| s.containers.is_loading = true);
-    let list = list_now(&desk_fakes::World::load("busy-20").unwrap().with_delay(Duration::ZERO).clients());
-    store.receive(ShellAction::Containers(Action::ListLoaded(Ok(list.clone()))), |s| {
-        s.containers.is_loading = false;
-        s.containers.has_loaded = true;
-        s.containers.containers = list.clone();
+    store.send(ShellAction::SelectTarget(id.clone()), |s| {
+        s.target.set(Some(id.clone()))
     });
+    assert_eq!(store.state().containers.target.get(), Some(id.clone()));
+    store.send(ShellAction::Containers(Action::OnAppear), |s| {
+        s.containers.is_loading = true
+    });
+    let list = list_now(
+        &desk_fakes::World::load("busy-20")
+            .unwrap()
+            .with_delay(Duration::ZERO)
+            .clients(),
+    );
+    store.receive(
+        ShellAction::Containers(Action::ListLoaded(Ok(list.clone()))),
+        |s| {
+            s.containers.is_loading = false;
+            s.containers.has_loaded = true;
+            s.containers.containers = list.clone();
+        },
+    );
     store.finish();
 }
