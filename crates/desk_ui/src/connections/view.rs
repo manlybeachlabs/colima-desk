@@ -6,8 +6,11 @@ use super::sheet;
 use crate::runtime::EffectRunner;
 use crate::PageEnv;
 use castle_kit::gpui_base::input::InputEvent;
-use castle_kit::{
-    badge::text_badge, focus_ring::keyed_focus_handle, icon, new_single_line, scroll_area,
+use castle_kit::list_detail::{ListDetail, ListDetailState};
+use castle_kit::table::{Column, GroupHead, RowAction, Table, TableEvent, TableRow, TableState};
+use castle_kit::toolbar::{PageToolbar, ToolbarItem};
+use castle_kit::{MenuRow, 
+    badge::text_badge, icon, new_single_line,
     sentence_banner, status_dot, test_id::TestIdExt as _, text_field, text_style, Button,
     ButtonRole, ButtonSize, EmptyState, FieldEditor, SentenceTone, Sheet, SheetButton, SheetRole,
     SheetWidth, ThemeExt as _, Tone,
@@ -20,10 +23,12 @@ use desk_state::connections::{
     SheetAction, TestState,
 };
 use desk_state::{binding, Reducer};
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 use gpui::{
     div, prelude::*, px, AnyElement, AnyView, App, ClickEvent, Context, FocusHandle, IntoElement,
-    KeyDownEvent, Render, ScrollHandle, SharedString, Subscription, Window,
+    Entity, KeyDownEvent, Render, SharedString, Subscription, Window,
 };
 
 pub const LIST_WIDTH: f32 = 360.0;
@@ -39,7 +44,8 @@ pub struct ConnectionsView {
     pub(super) edit_name: FieldEditor,
     pub(super) edit_tags: FieldEditor,
     focus: FocusHandle,
-    scroll: ScrollHandle,
+    table: Entity<TableState>,
+    layout: Entity<ListDetailState>,
     _subs: Vec<Subscription>,
 }
 
@@ -105,6 +111,13 @@ impl ConnectionsView {
             |t| A::edit(EditAction::Binding(binding!(EditSheet, tags, t))),
             window,
         );
+        let table = cx.new(TableState::new);
+        let layout = cx.new(ListDetailState::new);
+        subs.push(cx.subscribe_in(
+            &table,
+            window,
+            |this: &mut Self, _, event: &TableEvent, window, cx| this.on_table(event, window, cx),
+        ));
         let mut view = Self {
             state: ConnectionsState::default(),
             runner: EffectRunner::new(env.clients.clone()),
@@ -116,7 +129,8 @@ impl ConnectionsView {
             edit_name,
             edit_tags,
             focus: cx.focus_handle(),
-            scroll: ScrollHandle::new(),
+            table,
+            layout,
             _subs: subs,
         };
         match seeded {
@@ -149,7 +163,87 @@ impl ConnectionsView {
         let effect = self.reducer.reduce(&mut self.state, action);
         self.runner
             .run_effect(effect, cx, |this, action, cx| this.dispatch(action, cx));
+        self.sync_table(cx);
         cx.notify();
+    }
+
+    /// The name of the selected connection: the key of its table row.
+    fn selected_name(&self) -> Option<String> {
+        self.state
+            .selected_row()
+            .map(|r| r.connection.name.clone())
+    }
+
+    /// Makes the table's selection the page's (the table keeps rows that left out of it).
+    fn sync_table(&mut self, cx: &mut Context<Self>) {
+        let want = self.selected_name();
+        let have = self.table.read(cx).selection().single().map(|k| k.to_string());
+        if want != have {
+            match want {
+                Some(name) => {
+                    // The list line of the row: the rows and the group headers above it.
+                    let mut line = 0;
+                    'find: for (_, rows) in self.state.sections() {
+                        line += 1;
+                        for r in rows {
+                            if r.connection.name == name {
+                                break 'find;
+                            }
+                            line += 1;
+                        }
+                    }
+                    self.table.update(cx, |t, cx| {
+                        t.select(&SharedString::from(name), cx);
+                        t.scroll_handle()
+                            .scroll_to_item(line, gpui::ScrollStrategy::Nearest);
+                    })
+                }
+                None => self.table.update(cx, |t, cx| t.clear_selection(cx)),
+            }
+        }
+    }
+
+    fn id_of(&self, name: &str) -> Option<TargetId> {
+        self.state
+            .rows
+            .iter()
+            .find(|r| r.connection.name == name)
+            .map(|r| r.connection.id())
+    }
+
+    fn on_table(&mut self, event: &TableEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            TableEvent::SelectionChanged => {
+                let picked = self
+                    .table
+                    .read(cx)
+                    .selection()
+                    .single()
+                    .map(|k| k.to_string());
+                if let Some(id) = picked.and_then(|n| self.id_of(&n)) {
+                    if self.state.selected.as_ref() != Some(&id) {
+                        self.dispatch(A::Select(id), cx);
+                    }
+                }
+            }
+            TableEvent::RowAction { key, action } if action.as_ref() == "star" => {
+                if let Some(id) = self.id_of(key) {
+                    self.dispatch(A::ToggleFavourite(id), cx);
+                }
+            }
+            TableEvent::MenuPick { keys, index } => {
+                let Some(id) = keys.first().and_then(|k| self.id_of(k)) else {
+                    return;
+                };
+                self.dispatch(A::Select(id.clone()), cx);
+                match index {
+                    0 => self.open_edit(id, window, cx),
+                    1 => self.dispatch(A::RetestPressed(id), cx),
+                    _ => self.dispatch(A::RemovePressed(id), cx),
+                }
+            }
+            _ => {}
+        }
     }
 
     fn open_add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -168,16 +262,10 @@ impl ConnectionsView {
         }
     }
 
-    fn sheets_open(&self) -> bool {
-        self.state.sheet.is_presented() || self.state.edit.is_presented() || self.state.remove.is_presented()
-    }
-
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let m = event.keystroke.modifiers;
         match event.keystroke.key.as_str() {
             "n" if m.platform || m.control => self.open_add(window, cx),
-            "down" if !self.sheets_open() => self.dispatch(A::MoveSelection(1), cx),
-            "up" if !self.sheets_open() => self.dispatch(A::MoveSelection(-1), cx),
             _ => {}
         }
     }
@@ -258,12 +346,7 @@ impl Render for ConnectionsView {
                         }
                     }),
             ),
-            Load::Loaded => div()
-                .size_full()
-                .flex()
-                .child(self.list_column(window, cx))
-                .child(self.detail_pane(window, cx))
-                .into_any_element(),
+            Load::Loaded => self.loaded_page(window, cx),
         };
         let mut root = div()
             .id("connections-page")
@@ -293,58 +376,55 @@ fn centred(el: impl IntoElement) -> AnyElement {
 }
 
 impl ConnectionsView {
+    /// The page with rows: the toolbar over the list and detail layout of the kit.
+    fn loaded_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let me = cx.entity();
+        let toolbar = PageToolbar::new("connections", "Connections")
+            .subtitle(self.state.subtitle())
+            .split(LIST_WIDTH)
+            .list_item(ToolbarItem::icon(
+                "refresh",
+                "rotate-cw",
+                "Refresh",
+                sender(&me, A::Load),
+            ))
+            .detail_item(ToolbarItem::label("add", "plus", "Add Connection", {
+                let me = me.downgrade();
+                move |_, window, cx| {
+                    me.update(cx, |this, cx| this.open_add(window, cx)).ok();
+                }
+            }))
+            .search(text_field(&self.filter).icon("search").build(window, cx));
+        let list = self.list_column(window, cx);
+        let detail = self
+            .state
+            .selected_row()
+            .is_some()
+            .then(|| self.detail_pane(window, cx));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(toolbar)
+            .child(
+                div().flex_1().min_h_0().child(
+                    ListDetail::new("connections", &self.layout)
+                        .list(list)
+                        .detail(detail)
+                        .empty_text("Select a connection")
+                        .list_width(LIST_WIDTH),
+                ),
+            )
+            .into_any_element()
+    }
+
     fn list_column(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let me = cx.entity();
-        let subtitle = self.state.subtitle();
-        let head = div()
-            .px(px(metrics::S16))
-            .pt(px(metrics::S12))
-            .pb(px(metrics::S8))
-            .flex()
-            .items_center()
-            .justify_between()
-            .child(
-                text_style(div(), TextStyle::Caption)
-                    .text_color(theme.color(&color::TEXT3))
-                    .child(subtitle.clone())
-                    .test_id("connections.subtitle")
-                    .text(subtitle),
-            )
-            .child(
-                div()
-                    .flex()
-                    .gap(px(metrics::S4))
-                    .child(
-                        Button::new("connections-refresh", ButtonRole::Icon)
-                            .glyph("rotate-cw")
-                            .on_click(sender(&me, A::Load))
-                            .build(window, cx)
-                            .test_id("connections.refresh"),
-                    )
-                    .child(
-                        Button::new("connections-add", ButtonRole::Icon)
-                            .glyph("plus")
-                            .on_click({
-                                let me = me.downgrade();
-                                move |_, window, cx| {
-                                    me.update(cx, |this, cx| this.open_add(window, cx)).ok();
-                                }
-                            })
-                            .build(window, cx)
-                            .test_id("connections.add")
-                            .text("Add Connection"),
-                    ),
-            );
-        let filter = div().px(px(metrics::S16)).pb(px(metrics::S8)).child(
-            div()
-                .child(text_field(&self.filter).icon("search").build(window, cx))
-                .test_id("connections.filter"),
-        );
         // Tag chips: All, then each tag.
         let mut chips = div()
             .px(px(metrics::S16))
-            .pb(px(metrics::S8))
+            .py(px(metrics::S8))
             .flex()
             .flex_wrap()
             .gap(px(metrics::S4));
@@ -374,100 +454,84 @@ impl ConnectionsView {
             .into_iter()
             .map(|(t, r)| (t, r.into_iter().cloned().collect()))
             .collect();
-        let selected = self.state.selected.clone();
-        let mut list = div()
-            .flex()
-            .flex_col()
-            .px(px(metrics::S8))
-            .pb(px(metrics::S16));
-        if sections.is_empty() {
-            list = list.child(
-                div()
-                    .p(px(metrics::S24))
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(metrics::S8))
-                    .child(
-                        text_style(div(), TextStyle::Body)
-                            .text_color(theme.color(&color::TEXT2))
-                            .child("No connection matches")
-                            .test_id("connections.no-match")
-                            .text("No connection matches"),
-                    )
-                    .child(
-                        Button::new("connections-clear", ButtonRole::Secondary)
-                            .label("Clear Filter")
-                            .on_click(sender(&me, A::ClearFilter))
-                            .build(window, cx)
-                            .test_id("connections.clear-filter"),
-                    ),
-            );
-        }
-        let now = self.state.reference_time();
-        for (title, rows) in sections {
-            list = list.child(
-                div()
-                    .px(px(metrics::S8))
-                    .pt(px(metrics::S12))
-                    .pb(px(metrics::S4))
-                    .flex()
-                    .gap(px(metrics::S8))
-                    .child(
-                        text_style(div(), TextStyle::CaptionSemibold)
-                            .text_color(theme.color(&color::TEXT3))
-                            .child(title.clone()),
-                    )
-                    .child(
-                        text_style(div(), TextStyle::Caption)
-                            .text_color(theme.color(&color::TEXT3))
-                            .child(rows.len().to_string()),
-                    )
-                    .test_id(format!("connections.section.{title}")),
-            );
-            for row in rows {
-                list = list.child(Self::row(selected.as_ref(), &row, now, window, cx));
+        let body: AnyElement = if sections.is_empty() {
+            div()
+                .p(px(metrics::S24))
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(metrics::S8))
+                .child(
+                    text_style(div(), TextStyle::Body)
+                        .text_color(theme.color(&color::TEXT2))
+                        .child("No connection matches")
+                        .test_id("connections.no-match")
+                        .text("No connection matches"),
+                )
+                .child(
+                    Button::new("connections-clear", ButtonRole::Secondary)
+                        .label("Clear Filter")
+                        .on_click(sender(&me, A::ClearFilter))
+                        .build(window, cx)
+                        .test_id("connections.clear-filter"),
+                )
+                .into_any_element()
+        } else {
+            let mut keys: Vec<TableRow> = Vec::new();
+            let mut by_name: HashMap<String, ConnectionStatus> = HashMap::new();
+            for (title, rows) in &sections {
+                for r in rows {
+                    keys.push(TableRow::new(r.connection.name.clone()).group(title.clone()));
+                    by_name.insert(r.connection.name.clone(), r.clone());
+                }
             }
-        }
-        let fill = theme.color(&color::PAGE);
+            let now = self.state.reference_time();
+            let by_name = Rc::new(by_name);
+            let for_actions = by_name.clone();
+            Table::new("connections", &self.table)
+                .columns([Column::new("name", "Name").grow().sortable(false)])
+                .rows(keys)
+                .header(false)
+                .row_height(64.0)
+                .actions_always(true)
+                .backdrop(color::PAGE)
+                .cell(move |key, _, _, cx| Self::cell(&by_name[key], now, cx))
+                .row_actions(move |key, _| {
+                    let fav = for_actions.get(key).is_some_and(|r| r.connection.favourite);
+                    vec![RowAction::new(
+                        "star",
+                        if fav { "star-fill" } else { "star" },
+                        if fav { "Remove Favourite" } else { "Favourite" },
+                    )]
+                })
+                .context_menu(|_, _| {
+                    vec![
+                        MenuRow::new("Edit…").icon("pencil"),
+                        MenuRow::new("Test Connection").icon("rotate-cw"),
+                        MenuRow::new("Remove…")
+                            .icon("trash")
+                            .danger(true)
+                            .group(None),
+                    ]
+                })
+                .group_head(|title, count, _, _| {
+                    GroupHead::new(title.to_string()).trailing(count.to_string())
+                })
+                .into_any_element()
+        };
         div()
-            .w(px(LIST_WIDTH))
-            .h_full()
-            .flex_none()
+            .size_full()
             .flex()
             .flex_col()
-            .border_r(px(metrics::size::HAIRLINE))
-            .border_color(theme.color(&color::SEP))
-            .child(head)
-            .child(filter)
             .child(chips)
-            .child(div().flex_1().min_h_0().child(scroll_area(
-                "connections-list",
-                &self.scroll,
-                Some(fill),
-                [list.into_any_element()],
-            )))
-            .test_id("connections.list")
+            .child(div().flex_1().min_h_0().child(body))
             .into_any_element()
     }
 
-    fn row(
-        selected: Option<&TargetId>,
-        row: &ConnectionStatus,
-        now: Option<desk_model::Timestamp>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    /// The content of one row: kind icon, name with the prod badge, the facts and the last line, and the status.
+    fn cell(row: &ConnectionStatus, now: Option<desk_model::Timestamp>, cx: &mut App) -> AnyElement {
         let theme = cx.theme();
-        let id = row.connection.id();
-        let selected = selected == Some(&id);
         let (tone, word) = status_of(row);
-        let name = row.connection.name.clone();
-        let handle = keyed_focus_handle(
-            SharedString::from(format!("connections-row-focus-{id}")),
-            window,
-            cx,
-        );
         let second = if error_of(row).is_some() {
             address_of(&row.connection)
         } else {
@@ -483,31 +547,11 @@ impl ConnectionsView {
             Some(format!("Last seen {}", ago(n, t)))
         });
         let third_is_error = error_of(row).is_some();
-        let star = row.connection.favourite;
-        let star_id = id.clone();
-        let select_id = id.clone();
-        let key_id = id.clone();
         div()
-            .id(SharedString::from(format!("connections-row-{id}")))
-            .track_focus(&handle.tab_stop(true))
-            .min_h(px(64.0))
-            .py(px(8.0))
-            .px(px(metrics::S8))
-            .rounded(px(metrics::RADIUS_CONTROL))
             .flex()
             .items_center()
             .gap(px(metrics::S12))
-            .cursor_pointer()
-            .when(selected, |d| d.bg(theme.color(&color::LIST_SELECTED)))
-            .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.dispatch(A::Select(select_id.clone()), cx)
-            }))
-            .on_key_down(cx.listener(move |this, ev: &KeyDownEvent, _, cx| {
-                if ev.keystroke.key == "enter" || ev.keystroke.key == "space" {
-                    this.dispatch(A::Select(key_id.clone()), cx);
-                }
-            }))
+            .min_w_0()
             .child(
                 div()
                     .size(px(32.0))
@@ -525,7 +569,6 @@ impl ConnectionsView {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(px(1.0))
                     .child(
                         div()
                             .flex()
@@ -535,11 +578,17 @@ impl ConnectionsView {
                                 text_style(div(), TextStyle::BodyMedium)
                                     .text_color(theme.color(&color::TEXT))
                                     .truncate()
-                                    .child(name.clone()),
+                                    .child(row.connection.name.clone()),
                             )
                             .when(row.connection.is_prod(), |d| {
                                 d.child(text_badge("prod", Tone::Red, false, &theme))
-                            }),
+                            })
+                            .child(status_dot(tone, metrics::size::DOT, &theme))
+                            .child(
+                                text_style(div(), TextStyle::Caption)
+                                    .text_color(theme.color(&color::TEXT2))
+                                    .child(word),
+                            ),
                     )
                     .child(
                         text_style(div(), TextStyle::Caption)
@@ -555,48 +604,11 @@ impl ConnectionsView {
                                 } else {
                                     &color::TEXT3
                                 }))
-                                .when(!third_is_error, |d| d.truncate())
+                                .truncate()
                                 .child(t),
                         )
                     }),
             )
-            .child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .flex_col()
-                    .items_end()
-                    .gap(px(4.0))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.0))
-                            .child(status_dot(tone, metrics::size::DOT, &theme))
-                            .child(
-                                text_style(div(), TextStyle::Caption)
-                                    .text_color(theme.color(&color::TEXT2))
-                                    .child(word),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("connections-star-{id}")))
-                            .cursor_pointer()
-                            .child(icon(
-                                if star { "star-fill" } else { "star" },
-                                14.0,
-                                theme.color(if star { &color::ORANGE } else { &color::TEXT3 }),
-                            ))
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                cx.stop_propagation();
-                                this.dispatch(A::ToggleFavourite(star_id.clone()), cx)
-                            }))
-                            .test_id(format!("connections.star.{name}")),
-                    ),
-            )
-            .test_id(format!("connections.row.{}", row.connection.name))
-            .text(row.connection.name.clone())
             .into_any_element()
     }
 

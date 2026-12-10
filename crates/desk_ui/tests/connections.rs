@@ -48,14 +48,22 @@ fn settle(cx: &mut VisualTestContext) {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
     }
+    // The table of ids remembers elements of earlier frames; start the last frame clean.
+    let window = cx.update(|w, _| w.window_handle().window_id().as_u64());
+    test_id::clear_window(window);
+    cx.update(|w, _| w.refresh());
+    cx.run_until_parked();
 }
 
 fn ids(cx: &mut VisualTestContext) -> Vec<test_id::Entry> {
     settle(cx);
-    test_id::snapshot()
+    let window = cx.update(|w, _| w.window_handle().window_id().as_u64());
+    test_id::snapshot_window(window)
 }
 
 fn click(cx: &mut VisualTestContext, id: &str) {
+    // A sheet springs in on real time: let it come to rest, so the button is where the table says.
+    std::thread::sleep(std::time::Duration::from_millis(500));
     let table = ids(cx);
     let e = table
         .iter()
@@ -88,18 +96,18 @@ fn connections_s29_ids_are_drawn(cx: &mut TestAppContext) {
     let (_shell, vcx) = open(cx, "remote", None);
     for id in [
         "page.connections",
-        "connections.add",
-        "connections.refresh",
-        "connections.filter",
+        "connections-add",
+        "connections-refresh",
+        "connections-search",
         "connections.tag.all",
-        "connections.list",
+        "connections-list",
         "connections.detail",
         "connections.detail.edit",
         "connections.detail.test",
         "connections.detail.remove",
-        "connections.row.prod-1",
-        "connections.row.gke-prod",
-        "connections.star.prod-1",
+        "connections-row-prod-1",
+        "connections-row-gke-prod",
+        "connections-row-prod-1-star",
     ] {
         assert!(has(vcx, id), "{id} is declared but not drawn");
     }
@@ -114,6 +122,7 @@ fn connections_s29_ids_are_drawn(cx: &mut TestAppContext) {
 #[gpui::test]
 fn connections_s30_every_state_draws(cx: &mut TestAppContext) {
     for state in desk_ui::connections::STATES {
+        eprintln!("DBGS {state}");
         let (_shell, vcx) = open(cx, "remote", Some(state));
         let table = ids(vcx);
         assert!(
@@ -129,7 +138,7 @@ fn connections_s30_every_state_draws(cx: &mut TestAppContext) {
             "banner" => "connections.banner",
             "unreachable" | "token-expired" => "connections.detail.error",
             s if s.starts_with("add-") => "connections.sheet.add",
-            _ => "connections.row.prod-1",
+            _ => "connections-row-prod-1",
         };
         assert!(
             table.iter().any(|e| e.id == want),
@@ -141,8 +150,8 @@ fn connections_s30_every_state_draws(cx: &mut TestAppContext) {
 #[gpui::test]
 fn connections_s22_add_ssh(cx: &mut TestAppContext) {
     let (_shell, vcx) = open(cx, "remote", None);
-    assert!(!has(vcx, "connections.row.nas"));
-    click(vcx, "connections.add");
+    assert!(!has(vcx, "connections-row-nas"));
+    click(vcx, "connections-add");
     assert!(has(vcx, "connections.sheet.tab.kubernetes"));
     click(vcx, "connections.sheet.host.nas");
     click(vcx, "connections.sheet.test");
@@ -154,7 +163,7 @@ fn connections_s22_add_ssh(cx: &mut TestAppContext) {
     assert!(result.text.contains("Docker 28.4.0"), "{}", result.text);
     click(vcx, "connections.sheet.add");
     assert!(!has(vcx, "connections.sheet.add"), "the sheet should close");
-    assert!(has(vcx, "connections.row.nas"));
+    assert!(has(vcx, "connections-row-nas"));
 }
 
 #[gpui::test]
@@ -163,9 +172,9 @@ fn connections_s12_remove_confirm_and_cancel(cx: &mut TestAppContext) {
     click(vcx, "connections.detail.remove");
     assert!(has(vcx, "connections.alert.remove"));
     click(vcx, "connections.alert.cancel");
-    assert!(has(vcx, "connections.row.prod-1"));
+    assert!(has(vcx, "connections-row-prod-1"));
     click(vcx, "connections.detail.remove");
     click(vcx, "connections.alert.remove");
     assert!(gone(vcx, "connections.alert.remove"));
-    assert!(gone(vcx, "connections.row.prod-1"));
+    assert!(gone(vcx, "connections-row-prod-1"));
 }

@@ -20,11 +20,11 @@ pub fn view(env: &PageEnv, window: &mut Window, cx: &mut App) -> AnyView {
 /// Every test id the page puts on screen (the registry test checks each one is drawn).
 pub const DRIVER_IDS: &[&str] = &[
     "page.connections",
-    "connections.add",
-    "connections.refresh",
-    "connections.filter",
+    "connections-add",
+    "connections-refresh",
+    "connections-search",
     "connections.tag.all",
-    "connections.list",
+    "connections-list",
     "connections.detail",
     "connections.detail.edit",
     "connections.detail.test",

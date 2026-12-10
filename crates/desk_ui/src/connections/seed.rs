@@ -27,9 +27,10 @@ impl Rig {
         self.0.send(action);
         let mut quiet = 0;
         for _ in 0..2000 {
-            if desk_state::effect::pending() == 0 && self.0.in_flight().is_empty() {
+            // Only this store's effects: the page's own, when it is already live, are not ours to wait for.
+            if self.0.in_flight().is_empty() {
                 quiet += 1;
-                if quiet >= 3 {
+                if quiet >= 5 {
                     break;
                 }
             } else {
