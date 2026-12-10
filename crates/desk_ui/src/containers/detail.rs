@@ -234,11 +234,13 @@ impl ContainersView {
         }
         // Project: name, how many run, and the Compose folder with a button that shows it in the file manager.
         let mut project_rows = vec![
-            self.value_row("name", "Name", project, true, false, None, cx),
+            self.value_row(("name", "Name", project), true, false, None, cx),
             self.value_row(
-                "running",
-                "Running",
-                &format!("{running} of {} running", members.len()),
+                (
+                    "running",
+                    "Running",
+                    &format!("{running} of {} running", members.len()),
+                ),
                 false,
                 true,
                 None,
@@ -261,9 +263,7 @@ impl ContainersView {
                 .test_id("containers.info.show-folder")
                 .into_any_element();
             project_rows.push(self.value_row(
-                "working-dir",
-                "Folder",
-                &dir,
+                ("working-dir", "Folder", &dir),
                 false,
                 true,
                 Some(show),
@@ -338,9 +338,7 @@ impl ContainersView {
     /// hairline above it unless it is the first row (the Swift `FormRow` and `InfoRow`).
     fn value_row(
         &self,
-        field: &str,
-        label: &str,
-        value: &str,
+        (field, label, value): (&str, &str, &str),
         copy: bool,
         divider: bool,
         extra: Option<AnyElement>,
@@ -430,7 +428,7 @@ impl ContainersView {
             .into_iter()
             .enumerate()
             .map(|(i, (field, label, value, copy))| {
-                self.value_row(&field, &label, &value, copy, i > 0, None, cx)
+                self.value_row((&field, &label, &value), copy, i > 0, None, cx)
             })
             .collect()
     }
@@ -511,7 +509,7 @@ impl ContainersView {
         let urls = self.state.port_urls(c);
         let mut rows: Vec<AnyElement> = vec![];
         if c.ports.is_empty() {
-            rows.push(self.value_row("ports", "Ports", "None published", false, false, None, cx));
+            rows.push(self.value_row(("ports", "Ports", "None published"), false, false, None, cx));
         }
         for (n, p) in c.ports.iter().enumerate() {
             let words = match p.host_port {
@@ -552,7 +550,13 @@ impl ContainersView {
                     .test_id(format!("containers.info.port.{n}.open"))
                     .into_any_element()
                 });
-            rows.push(self.value_row(&format!("port.{n}"), &label, &words, true, n > 0, open, cx));
+            rows.push(self.value_row(
+                (&format!("port.{n}"), &label, &words),
+                true,
+                n > 0,
+                open,
+                cx,
+            ));
         }
         groups.push(self.group("Ports", rows, &theme));
 
@@ -583,7 +587,7 @@ impl ContainersView {
 
         // Networks: the first row is labelled with the container's address.
         let rows = if c.networks.is_empty() {
-            vec![self.value_row("networks", "Networks", "None", false, false, None, cx)]
+            vec![self.value_row(("networks", "Networks", "None"), false, false, None, cx)]
         } else {
             let ip = details.as_ref().and_then(|d| d.ip_address.clone());
             let lines = c
