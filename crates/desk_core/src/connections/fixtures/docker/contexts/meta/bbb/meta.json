@@ -1,0 +1,1 @@
+{"Name":"build-1","Metadata":{},"Endpoints":{"docker":{"Host":"tcp://build-1.example.com:2376","SkipTLSVerify":false}}}

@@ -1,0 +1,1 @@
+{"Name":"prod-ssh","Metadata":{},"Endpoints":{"docker":{"Host":"ssh://deploy@prod-1.example.com:2222","SkipTLSVerify":false}}}

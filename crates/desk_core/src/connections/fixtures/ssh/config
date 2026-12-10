@@ -1,0 +1,39 @@
+# Fixture: the owner's ~/.ssh/config in miniature (fake data).
+Include config.d/*.conf
+Include extra
+
+Host prod-1 prod-1.example.com
+    HostName 10.0.0.11
+    User deploy
+    Port 2222
+
+Host build-box
+    HostName=build.internal
+    User = ci
+    ProxyJump bastion
+
+Host bastion
+    HostName "bastion.example.com"
+    User jump   # trailing comment
+
+Host app.example.com
+    HostName 10.1.1.1
+
+Host secret.example.com
+    HostName 10.1.1.2
+
+Host *.example.com !secret.example.com
+    User corp
+
+Host gh-*
+    HostName github.com
+
+Host edge
+    HostName %h.edge.net
+
+Match host never
+    User matcher
+
+Host *
+    User fallback
+    Port 22
