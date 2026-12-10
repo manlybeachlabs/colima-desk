@@ -24,8 +24,7 @@ use desk_state::kube::{
     TurnOn, TICK,
 };
 use desk_state::{
-    AlertState, ButtonRole as AlertRole, Effect, PresentationAction, Reducer, Shared,
-};
+    AlertState, ButtonRole as AlertRole, Effect, PresentationAction, Reducer, };
 use gpui::{
     div, prelude::*, px, AnyView, App, Context, Entity, IntoElement, ScrollHandle, SharedString,
     Window,
@@ -71,7 +70,7 @@ pub fn view(section: Section, env: &PageEnv, _window: &mut Window, cx: &mut App)
 
 impl KubePage {
     fn new(section: Section, env: &PageEnv, cx: &mut Context<Self>) -> Self {
-        let target = Shared::new(env.target.clone());
+        let target = env.target_handle.clone();
         let table = cx.new(TableState::new);
         let list_detail = cx.new(ListDetailState::new);
         let focus = table.read(cx).focus_handle().clone();

@@ -23,7 +23,7 @@ use desk_state::images::{fmt, is_engine_off};
 use desk_state::networks::{
     is_unused, Action, CreateAction, CreateNetworkState, NetworkSort, NetworksState, Phase, DRIVERS,
 };
-use desk_state::{PresentationAction, Reducer, Shared};
+use desk_state::{PresentationAction, Reducer};
 use gpui::{
     div, prelude::*, px, AnyElement, App, ClipboardItem, Context, Entity, FocusHandle,
     KeyDownEvent, Render, SharedString, Window,
@@ -84,7 +84,7 @@ impl NetworksView {
         .detach();
         let state_name = env.state.clone().unwrap_or_default();
         let mut me = Self {
-            state: NetworksState::new(Shared::new(env.target.clone())),
+            state: NetworksState::new(env.target_handle.clone()),
             runner: EffectRunner::new(env.clients.clone()),
             toolbar: env.toolbar.clone(),
             table,

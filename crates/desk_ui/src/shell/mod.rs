@@ -29,7 +29,7 @@ use desk_model::{
     TargetKind,
 };
 use desk_state::shell::{
-    dot_of, DockerTarget, DotTone, ShellAction, ShellDelegate, ShellPage, ShellState,
+    dot_of, DockerTarget, DotTone, NoTarget, ShellAction, ShellDelegate, ShellPage, ShellState,
 };
 use desk_state::{Deps, PresentationAction, Reducer};
 use gpui::{
@@ -95,8 +95,9 @@ pub struct Shell {
     /// The slots of the page on show (a new handle each time a page is built).
     pub(crate) slots: ToolbarSlots,
     page_view: AnyView,
-    /// The page and target the page view was built for.
-    built_for: (ShellPage, Option<TargetId>),
+    /// What the page view was built for: the page, the target (none for a page that follows the shared target, which is built once),
+    /// and why there is no target.
+    built_for: BuiltFor,
     reducer: Box<dyn Reducer<State = ShellState, Action = ShellAction>>,
     navigator: desk_state::Navigator,
     runner: EffectRunner<ShellAction>,
@@ -109,6 +110,9 @@ pub struct Shell {
     seen_targets: bool,
     seen_docker: bool,
 }
+
+/// What a page view is built for; the shell builds it again when this changes (see [`PageId::follows_target`]).
+type BuiltFor = (ShellPage, Option<TargetId>, Option<NoTarget>);
 
 pub(crate) fn dot_tone(t: &ConnectionStatus) -> Tone {
     match dot_of(t) {
@@ -182,6 +186,7 @@ impl Shell {
                 page,
                 &state.target,
                 None,
+                state.no_target(),
                 page_state.clone(),
                 &slots,
                 cx.entity_id(),
@@ -191,7 +196,7 @@ impl Shell {
             ),
             state,
             slots,
-            built_for: (first, None),
+            built_for: (first, None, Some(NoTarget::Loading)),
             env,
             focus,
             pending_state: shell_state.clone(),
@@ -219,8 +224,9 @@ impl Shell {
     fn build(
         env: &ShellEnv,
         page: PageId,
-        _handle: &desk_state::Shared<Option<TargetId>>,
+        handle: &desk_state::Shared<Option<TargetId>>,
         target: Option<TargetId>,
+        no_target: Option<NoTarget>,
         state: Option<String>,
         slots: &ToolbarSlots,
         owner: EntityId,
@@ -233,10 +239,28 @@ impl Shell {
             clients: env.clients.clone(),
             world: env.world.clone(),
             target,
+            target_handle: handle.clone(),
+            no_target,
             state,
             toolbar: slots.clone(),
         };
         (entry(page).view)(&page_env, window, cx)
+    }
+
+    /// What the page on show is built for now. A page that follows the shared target is not built again when the target changes: it
+    /// reads the handle and gets `TargetChanged`.
+    fn built_key(&self) -> BuiltFor {
+        let follows = self.page().follows_target();
+        (
+            self.state.page,
+            if follows { None } else { self.state.target_id() },
+            self.state.no_target(),
+        )
+    }
+
+    /// The entity of the page view on show (a test sees whether the shell built the page again).
+    pub fn page_entity_id(&self) -> EntityId {
+        self.page_view.entity_id()
     }
 
     pub fn page(&self) -> PageId {
@@ -278,6 +302,10 @@ impl Shell {
         let effect = self.reducer.reduce(&mut self.state, action);
         self.runner
             .run_effect(effect, cx, |this, action, cx| this.dispatch(action, cx));
+        if loaded && self.state.no_target() == Some(NoTarget::Loading) && self.state.colima_check.is_none() {
+            // The list is in and empty: ask Colima why, so the pages can say it (the root does the same in `desk_state::app`).
+            self.dispatch(ShellAction::ExplainNoTarget, cx);
+        }
         if loaded {
             if let Some(id) = self.wanted_target.take() {
                 // A target that is not in the list (a connection removed since the last run) is not chosen: the first choice stays.
@@ -510,7 +538,7 @@ fn synthetic_machines() -> Vec<ConnectionStatus> {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let want = (self.state.page, self.state.target_id());
+        let want = self.built_key();
         if self.built_for != want {
             let page_state = if self.shell_state.is_some() {
                 None
@@ -523,7 +551,8 @@ impl Render for Shell {
                 &self.env,
                 self.page(),
                 &self.state.target,
-                want.1.clone(),
+                self.state.target_id(),
+                want.2.clone(),
                 page_state,
                 &self.slots,
                 cx.entity_id(),

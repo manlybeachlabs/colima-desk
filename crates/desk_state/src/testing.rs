@@ -289,6 +289,11 @@ where
         self.engine.deps()
     }
 
+    /// The labels of the effects running now (a page that went away must leave none of its own here).
+    pub fn in_flight(&self) -> Vec<&'static str> {
+        self.engine.in_flight()
+    }
+
     fn exhaustive(&self) -> bool {
         self.exhaustivity == Exhaustivity::On
     }

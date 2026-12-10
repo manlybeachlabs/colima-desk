@@ -118,6 +118,8 @@ fn case_ctrlist_81_an_error_world_shows_the_message_and_try_again(cx: &mut TestA
             summary: world.summary(),
         },
         target: Some(desk_model::TargetId::new("colima/default")),
+        target_handle: desk_state::Shared::new(Some(desk_model::TargetId::new("colima/default"))),
+        no_target: None,
         state: None,
         toolbar: Default::default(),
     };

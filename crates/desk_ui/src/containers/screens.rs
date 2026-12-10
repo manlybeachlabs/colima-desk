@@ -156,6 +156,7 @@ impl ContainersView {
         };
         let go = |this: &mut Self, g: Go, cx: &mut Context<Self>| match g {
             Go::New => this.dispatch(ContainersAction::OpenNew(None), cx),
+            Go::Reload if this.env.no_target.is_some() => this.env.toolbar.navigator().open(desk_state::NavigationRequest::reload_targets()),
             Go::Reload => this.dispatch(ContainersAction::Load, cx),
             Go::Nothing => {}
         };

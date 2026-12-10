@@ -24,7 +24,7 @@ use desk_state::images::{
     FilesAction, ImageRow, ImagesState, ImportAction, ImportPhase, Layer, Phase, PullAction,
     PullPhase, PullState, RefCheck, SortField,
 };
-use desk_state::{PresentationAction, Reducer, Shared};
+use desk_state::{PresentationAction, Reducer};
 use gpui::{
     div, prelude::*, px, AnyElement, App, Context, Entity, FocusHandle, KeyDownEvent, Render,
     SharedString, Window,
@@ -92,7 +92,7 @@ impl ImagesView {
             this.dispatch(Action::DetailTabSelected(tab), cx);
         })
         .detach();
-        let mut state = ImagesState::new(Shared::new(env.target.clone()));
+        let mut state = ImagesState::new(env.target_handle.clone());
         let script = env.state.as_deref().map(script_for).unwrap_or_default();
         let forced_loading = env.state.as_deref() == Some("loading");
         let focus = cx.focus_handle();
@@ -124,6 +124,10 @@ impl ImagesView {
             }
         } else {
             me.dispatch(Action::OnAppear, cx);
+            // No target because the machines failed, are absent or Colima is missing: the screen that says so.
+            if let Some(e) = env.no_target.as_ref().and_then(|r| r.error()) {
+                me.state.phase = Phase::Failed(e);
+            }
         }
         me
     }

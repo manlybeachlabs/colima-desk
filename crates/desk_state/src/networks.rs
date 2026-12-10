@@ -368,6 +368,7 @@ pub enum Action {
 
 #[derive(Hash, PartialEq, Eq, Debug)]
 enum CancelID {
+    Target,
     Toast,
     Load,
     Events,
@@ -433,9 +434,12 @@ fn logic(state: &mut NetworksState, action: Action) -> Effect<Action> {
         Action::OnAppear => {
             let target = state.target.get();
             let load = load(state);
+            // The shell shares one handle for the chosen target: a change made there reaches this page as `TargetChanged`.
+            let watch = Effect::observe_shared("target changed", &state.target, Action::TargetChanged)
+                .cancellable(CancelID::Target, true);
             match target {
-                Some(t) => Effect::merge([load, events(t)]),
-                None => load,
+                Some(t) => Effect::merge([watch, load, events(t)]),
+                None => Effect::merge([watch, load]),
             }
         }
         Action::TargetChanged(_) => {

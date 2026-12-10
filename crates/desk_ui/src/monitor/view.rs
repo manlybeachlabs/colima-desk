@@ -73,7 +73,7 @@ pub struct MonitorView {
 impl MonitorView {
     pub fn new(env: &PageEnv, _window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
-            state: MonitorState::new(desk_state::Shared::new(env.target.clone())),
+            state: MonitorState::new(env.target_handle.clone()),
             runner: EffectRunner::with_deps(
                 desk_state::Deps::live(env.clients.clone())
                     .with_clock(Arc::new(GpuiClock::new(cx))),
