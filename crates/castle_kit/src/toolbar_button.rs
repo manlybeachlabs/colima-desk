@@ -1,0 +1,137 @@
+// Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
+//! Craft's toolbar button: a raised capsule (a 36 pt circle for an icon, a capsule that hugs icon and text for the branch pill)
+//! with a slight top-to-bottom gradient fill, a 0.5 pt ring and, in light, a soft shadow; hover, selected and pressed lay a quiet
+//! fill over it. Mac twin: `.buttonStyle(.kit(.toolbar))` and `.kit(.toolbarLabel))` in `Kit/Components/Buttons.swift:24-29,
+//! 143-182`.
+
+use crate::{hover_fade, icon, text_style, Theme};
+use castle_tokens::{color, size, TextStyle};
+use gpui::{
+    black, div, linear_color_stop, linear_gradient, point, prelude::*, px, App, BoxShadow, ElementId, Hsla, SharedString, Stateful,
+    Window,
+};
+
+/// The glyph of the icon-only toolbar button (`KitIconSize.large`).
+pub const GLYPH: f32 = 16.0;
+/// Horizontal padding of the labelled capsule (`KitControlSize.regular.horizontal`).
+pub const LABEL_PADDING: f32 = 12.0;
+
+/// Light only: the soft shadow under the raised fill (`black.opacity(0.08), radius 1.5, y 0.5`); dark has none.
+fn raised_shadow(dark: bool) -> Vec<BoxShadow> {
+    if dark {
+        return Vec::new();
+    }
+    vec![BoxShadow { color: Hsla { a: 0.08, ..black() }, offset: point(px(0.0), px(0.5)), blur_radius: px(1.5), spread_radius: px(0.0), inset: false }]
+}
+
+/// The raised body shared by both shapes: fill, ring, shadow, a quiet hover/selected overlay, and the ink colour.
+#[allow(clippy::too_many_arguments)] // the look, the window and app a keyed hover state needs, and the two shapes of content
+fn body(id: ElementId, on: bool, speed: f32, theme: &Theme, window: &mut Window, cx: &mut App, content: impl FnOnce(Hsla) -> gpui::AnyElement, shape: gpui::Div) -> Stateful<gpui::Div> {
+    let top = theme.color(&color::GLASS_OPAQUE);
+    let bottom = theme.color(&color::GLASS_OPAQUE);
+    // The overlay: selected holds the selected fill, hover fades in and out on `snappy`.
+    let overlay_id = ElementId::from((id.clone(), "overlay"));
+    let overlay = div().id(overlay_id.clone()).absolute().top_0().left_0().size_full().rounded_full();
+    let (overlay, hover) = if on {
+        (overlay.bg(theme.color(&color::LIST_SELECTED)), crate::hover_fade::Hover { level: 1.0, hovered: true })
+    } else {
+        hover_fade(overlay, ElementId::from((id.clone(), "fade")), theme.color(&color::HOVER), speed, false, window, cx)
+    };
+    // Pressed lies over the raised gradient like hover does, and never replaces it (`Buttons.swift:147-160`).
+    let overlay = overlay.active(|s| s.bg(theme.color(&color::FILL2)));
+    let ink = if hover.hovered || on { theme.color(&color::TEXT) } else { theme.color(&color::TEXT2) };
+    shape
+        .id(id)
+        .relative()
+        .flex_none()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .cursor_pointer()
+        .bg(linear_gradient(180.0, linear_color_stop(top, 0.0), linear_color_stop(bottom, 1.0)))
+        .border(px(size::HAIRLINE))
+        .border_color(theme.color(&color::GLASS_RIM))
+        .shadow(raised_shadow(theme.is_dark()))
+        // The quiet layer goes under the label, so hover and press tint the capsule and never the words.
+        .child(overlay)
+        .child(content(ink))
+        .child(crate::tooltip::anchor())
+}
+
+/// An icon alone in a 36 pt raised circle (the sheet header's "…").
+pub fn toolbar_icon_button(id: impl Into<ElementId>, name: &'static str, on: bool, speed: f32, theme: &Theme, window: &mut Window, cx: &mut App) -> Stateful<gpui::Div> {
+    body(id.into(), on, speed, theme, window, cx, |ink| icon(name, GLYPH, ink).into_any_element(), div().size(px(size::TOOLBAR_ROUND)))
+}
+
+/// A raised capsule 36 pt tall that hugs a small icon and a label (the sheet header's branch pill). `label` is already cut to fit.
+#[allow(clippy::too_many_arguments)] // the look plus the window and app a keyed hover state needs
+pub fn toolbar_label_button(
+    id: impl Into<ElementId>,
+    icon_name: &'static str,
+    label: impl Into<SharedString>,
+    on: bool,
+    speed: f32,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<gpui::Div> {
+    let label: SharedString = label.into();
+    body(
+        id.into(),
+        on,
+        speed,
+        theme,
+        window,
+        cx,
+        move |ink| {
+            text_style(div(), TextStyle::Caption)
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(4.0))
+                .text_color(ink)
+                .whitespace_nowrap()
+                .child(icon(icon_name, castle_tokens::icon::SMALL, ink))
+                .child(label)
+                .into_any_element()
+        },
+        div().h(px(size::TOOLBAR_ROUND)).px(px(LABEL_PADDING)),
+    )
+}
+
+/// Craft's bare toolbar button (the strip's right group): no raised body, a 28 pt hit area with a round fill that comes in at once under
+/// the pointer and fades out on `snappy` (`.kitBareToolbar()` of the Mac kit). `on` holds the selected fill. `content` draws the glyph
+/// (18 pt) in the ink it is given.
+pub fn bare_toolbar_button(id: impl Into<ElementId>, on: bool, speed: f32, theme: &Theme, window: &mut Window, cx: &mut App, content: impl FnOnce(Hsla) -> gpui::AnyElement) -> Stateful<gpui::Div> {
+    let id: ElementId = id.into();
+    let handle = crate::focus_ring::keyed_focus_handle(ElementId::from((id.clone(), "focus")), window, cx);
+    let ring = crate::focus_ring::focus_ring(ElementId::from((id.clone(), "ring")), crate::focus_ring::ring_visible(&handle, false, window, cx), BARE_SIDE / 2.0, theme, window, cx);
+    let base = div().id(id.clone()).relative().size(px(BARE_SIDE)).flex_none().flex().items_center().justify_center().rounded_full().cursor_pointer();
+    let base = crate::focus_ring::focus_stop(base, &handle);
+    let (base, hover) = if on {
+        let (el, hover) = hover_fade(base, ElementId::from((id.clone(), "fade")), gpui::transparent_black(), speed, false, window, cx);
+        (el.bg(theme.color(&color::LIST_SELECTED)), hover)
+    } else {
+        hover_fade(base, ElementId::from((id.clone(), "fade")), theme.color(&color::HOVER), speed, false, window, cx)
+    };
+    let ink = if hover.hovered || on { theme.color(&color::TEXT) } else { theme.color(&color::TEXT2) };
+    let pressed = theme.color(&color::FILL2);
+    base.active(move |s| s.bg(pressed)).occlude().child(content(ink)).child(crate::tooltip::anchor()).child(ring)
+}
+
+/// The bare toolbar button's hit area and the glyph inside it (`KitLayout.toolbarBareSide`, the glyph is 18 pt).
+pub const BARE_SIDE: f32 = 28.0;
+pub const BARE_GLYPH: f32 = 18.0;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dark_has_no_shadow() {
+        assert!(raised_shadow(true).is_empty());
+        assert_eq!(raised_shadow(false).len(), 1);
+    }
+}
