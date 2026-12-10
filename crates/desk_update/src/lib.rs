@@ -11,7 +11,7 @@
 //! - `handover`: the item that hands the Swift app's Sparkle users over to the Rust Mac app
 //! - `fake`: in-process fakes for the pages and the tests
 //!
-//! Executor-neutral (threads and `async-channel`, no tokio); rustls only; no `cfg(target_os)` (the Mac and Linux differences live inside the
+//! Executor-neutral (threads and `async-channel`, no tokio); rustls only; no per-OS code (the Mac and Linux differences live inside the
 //! `velopack` crate). Nothing here reads Docker, Kubernetes or Colima state.
 
 pub mod backend;

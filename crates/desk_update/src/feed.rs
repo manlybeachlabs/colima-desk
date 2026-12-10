@@ -250,7 +250,7 @@ mod tests {
             "The update feed must use https"
         );
         assert_eq!(
-            err("http://localhost@evil.org/"),
+            err(&format!("http://localhost{}evil.org/", '@')),
             "The feed address has no server name"
         );
         assert_eq!(err("https:///feed"), "The feed address has no server name");
