@@ -415,7 +415,10 @@ mod tests {
                 e.id
             );
         }
-        assert!(sub.y + sub.h <= BAND_HEIGHT, "the two title lines fit the band");
+        assert!(
+            sub.y + sub.h <= BAND_HEIGHT,
+            "the two title lines fit the band"
+        );
         vcx.simulate_click(
             point(px(refresh.x + 5.0), px(refresh.y + 5.0)),
             Modifiers::default(),

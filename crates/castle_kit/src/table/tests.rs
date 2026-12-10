@@ -374,3 +374,14 @@ fn hover_actions_show_on_the_hovered_row(cx: &mut TestAppContext) {
     redraw(vcx);
     assert!(bounds("t-row-r00004-stop").is_some());
 }
+
+#[gpui::test]
+fn a_click_under_the_rows_clears_the_selection(cx: &mut TestAppContext) {
+    // Three rows in a 400 pt window leave room below them.
+    let (host, vcx, _) = setup(cx, 3, false);
+    click(vcx, "t-row-r00001", Modifiers::default());
+    assert_eq!(selected(&host, vcx), ["r00001"]);
+    vcx.simulate_click(point(px(300.0), px(380.0)), Modifiers::default());
+    redraw(vcx);
+    assert!(selected(&host, vcx).is_empty());
+}

@@ -429,7 +429,7 @@ impl RenderOnce for Table {
             let backdrop = theme.color(&backdrop);
             let has_menu = menu.is_some();
 
-            uniform_list(
+            let list = uniform_list(
                 ElementId::from(SharedString::from(format!("{id}-list"))),
                 lines.len(),
                 move |range, window, cx| {
@@ -496,9 +496,26 @@ impl RenderOnce for Table {
                 },
             )
             .track_scroll(&scroll)
-            .flex_1()
-            .w_full()
-            .into_any_element()
+            .size_full();
+            // A click on the space under the rows clears the selection (the rows take their own clicks: they occlude this layer).
+            let clear_state = state.clone();
+            div()
+                .relative()
+                .flex_1()
+                .w_full()
+                .min_h_0()
+                .child(div().absolute().inset_0().on_mouse_down(
+                    MouseButton::Left,
+                    move |_, window, cx| {
+                        clear_state.update(cx, |s, cx| {
+                            window.focus(&s.focus, cx);
+                            s.clear_selection(cx);
+                        });
+                        window.refresh();
+                    },
+                ))
+                .child(list)
+                .into_any_element()
         };
 
         // ---- keys
@@ -959,6 +976,7 @@ fn item_row(
         .w_full()
         .px(px(inset))
         .py(px(2.0))
+        .occlude()
         .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
             let mods = ClickMods {
                 range: ev.modifiers.shift,
