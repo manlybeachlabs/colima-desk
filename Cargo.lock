@@ -1408,8 +1408,12 @@ name = "desk_platform"
 version = "0.3.0"
 dependencies = [
  "anyhow",
+ "async-io",
+ "futures-lite",
+ "oo7",
  "serde",
  "thiserror 2.0.21",
+ "zbus 5.19.0",
 ]
 
 [[package]]
@@ -1445,6 +1449,7 @@ dependencies = [
  "futures-lite",
  "gpui-pre",
  "gpui-pre-platform",
+ "image",
 ]
 
 [[package]]
