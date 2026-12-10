@@ -383,18 +383,34 @@ impl ContainersView {
         let theme = cx.theme();
         let k1 = key.clone();
         let k2 = key;
+        let group = SharedString::from(format!("{id}.hit"));
+        let (tint, hover) = (
+            theme.color(&color::LIST_SELECTED),
+            theme.color(&color::ROW_HOVER),
+        );
+        let g = group.clone();
         div()
             .id(SharedString::from(id))
+            .group(group)
+            .relative()
             .h(px(ROW_HEIGHT))
             .w_full()
             .flex()
             .flex_row()
             .items_center()
             .cursor_pointer()
-            .when(selected, |d| d.bg(theme.color(&color::LIST_SELECTED)))
-            .when(!selected, |d| {
-                d.hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
-            })
+            // The tint is a rounded plate set in from the list's edges (the Swift list), under the row's own content.
+            .child(
+                div()
+                    .absolute()
+                    .top(px(1.0))
+                    .bottom(px(1.0))
+                    .left(px(metrics::S8))
+                    .right(px(metrics::S8))
+                    .rounded(px(metrics::RADIUS_CONTROL))
+                    .when(selected, |d| d.bg(tint))
+                    .when(!selected, |d| d.group_hover(g, |d| d.bg(hover))),
+            )
             .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
                 let m = ev.modifiers();
                 this.filter_menu = false;
