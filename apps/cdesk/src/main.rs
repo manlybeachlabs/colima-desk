@@ -1,6 +1,6 @@
 //! `cdesk`: Colima Desk on the command line, with --target. Internal tool: see docs/cdesk.md.
 
-use std::io::{IsTerminal, Write};
+use std::io::IsTerminal;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
