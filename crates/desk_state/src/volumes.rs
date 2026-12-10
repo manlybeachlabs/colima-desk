@@ -155,7 +155,10 @@ enum NewCancel {
     Importing,
 }
 
-fn new_volume_logic(state: &mut NewVolumeState, action: NewVolumeAction) -> Effect<NewVolumeAction> {
+fn new_volume_logic(
+    state: &mut NewVolumeState,
+    action: NewVolumeAction,
+) -> Effect<NewVolumeAction> {
     match action {
         NewVolumeAction::NameChanged(name) => {
             state.name = name;
@@ -206,7 +209,12 @@ fn new_volume_logic(state: &mut NewVolumeState, action: NewVolumeAction) -> Effe
             state.failure = None;
             let (target, name) = (state.target.clone(), state.name.clone());
             Effect::run_with("import archive", move |deps, send| async move {
-                match deps.clients.volumes.import_archive(&target, &name, &file).await {
+                match deps
+                    .clients
+                    .volumes
+                    .import_archive(&target, &name, &file)
+                    .await
+                {
                     Err(e) => send.send(NewVolumeAction::CreateFailed(e)),
                     Ok(rx) => {
                         while let Ok(item) = rx.recv().await {
@@ -225,7 +233,10 @@ fn new_volume_logic(state: &mut NewVolumeState, action: NewVolumeAction) -> Effe
         }
         NewVolumeAction::ImportProgressed(p) => {
             state.import_progress = Some(p.clone());
-            let (Some(made), Some(file)) = (p.made.as_ref().and_then(|m| m.first()), state.import_file.clone()) else {
+            let (Some(made), Some(file)) = (
+                p.made.as_ref().and_then(|m| m.first()),
+                state.import_file.clone(),
+            ) else {
                 return Effect::none();
             };
             state.is_creating = false;
@@ -242,7 +253,9 @@ fn new_volume_logic(state: &mut NewVolumeState, action: NewVolumeAction) -> Effe
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_default();
-            Effect::send(NewVolumeAction::Delegate(NewVolumeDelegate::Imported(volume, file_name)))
+            Effect::send(NewVolumeAction::Delegate(NewVolumeDelegate::Imported(
+                volume, file_name,
+            )))
         }
         NewVolumeAction::Created(v) => {
             state.is_creating = false;
@@ -254,7 +267,11 @@ fn new_volume_logic(state: &mut NewVolumeState, action: NewVolumeAction) -> Effe
                 return Effect::none();
             }
             let tail = if state.import_file.is_some() {
-                error.recovery.as_ref().map(|r| format!(". {r}.")).unwrap_or_else(|| ".".into())
+                error
+                    .recovery
+                    .as_ref()
+                    .map(|r| format!(". {r}."))
+                    .unwrap_or_else(|| ".".into())
             } else {
                 String::new()
             };
@@ -351,10 +368,16 @@ impl VolumesState {
         self.volumes.iter().find(|v| &v.name == name)
     }
     pub fn unused(&self) -> Vec<&Volume> {
-        self.volumes.iter().filter(|v| v.used_by.is_empty()).collect()
+        self.volumes
+            .iter()
+            .filter(|v| v.used_by.is_empty())
+            .collect()
     }
     pub fn unused_bytes(&self) -> i64 {
-        self.unused().iter().map(|v| v.size_bytes.unwrap_or(0)).sum()
+        self.unused()
+            .iter()
+            .map(|v| v.size_bytes.unwrap_or(0))
+            .sum()
     }
     pub fn total_bytes(&self) -> i64 {
         self.volumes.iter().map(|v| v.size_bytes.unwrap_or(0)).sum()
@@ -485,10 +508,16 @@ fn close_files(state: &mut VolumesState) -> Effect<Action> {
     let files = state.files.take();
     let helper = state.helper.take();
     let mut effects = vec![Effect::cancel(CancelID::Files)];
-    if let (Some(id), Some(target)) = (helper.or(files.and_then(|f| f.container)), state.target.get()) {
-        effects.push(Effect::fire_and_forget("close helper", move |deps| async move {
-            deps.clients.volumes.close_helper(&target, &id).await;
-        }));
+    if let (Some(id), Some(target)) = (
+        helper.or(files.and_then(|f| f.container)),
+        state.target.get(),
+    ) {
+        effects.push(Effect::fire_and_forget(
+            "close helper",
+            move |deps| async move {
+                deps.clients.volumes.close_helper(&target, &id).await;
+            },
+        ));
     }
     Effect::merge(effects)
 }
@@ -692,7 +721,9 @@ fn logic(state: &mut VolumesState, action: Action) -> Effect<Action> {
             state.create.present(NewVolumeState::new(target, existing));
             Effect::none()
         }
-        Action::Create(PresentationAction::Presented(NewVolumeAction::Delegate(NewVolumeDelegate::Created(volume)))) => {
+        Action::Create(PresentationAction::Presented(NewVolumeAction::Delegate(
+            NewVolumeDelegate::Created(volume),
+        ))) => {
             state.create.dismiss();
             state.volumes.push(volume.clone());
             sorted_by_name(&mut state.volumes);
@@ -700,7 +731,9 @@ fn logic(state: &mut VolumesState, action: Action) -> Effect<Action> {
             state.query.clear();
             show(state, format!("Created {}", volume.name))
         }
-        Action::Create(PresentationAction::Presented(NewVolumeAction::Delegate(NewVolumeDelegate::Imported(volume, file)))) => {
+        Action::Create(PresentationAction::Presented(NewVolumeAction::Delegate(
+            NewVolumeDelegate::Imported(volume, file),
+        ))) => {
             state.create.dismiss();
             state.volumes.retain(|v| v.name != volume.name);
             state.volumes.push(volume.clone());
@@ -709,7 +742,9 @@ fn logic(state: &mut VolumesState, action: Action) -> Effect<Action> {
             state.query.clear();
             show(state, format!("Imported {file} into {}", volume.name))
         }
-        Action::Create(PresentationAction::Presented(NewVolumeAction::Delegate(NewVolumeDelegate::Cancelled))) => {
+        Action::Create(PresentationAction::Presented(NewVolumeAction::Delegate(
+            NewVolumeDelegate::Cancelled,
+        ))) => {
             state.create.dismiss();
             Effect::none()
         }
@@ -729,7 +764,9 @@ fn logic(state: &mut VolumesState, action: Action) -> Effect<Action> {
             Effect::none()
         }
         Action::ConfirmDeleteTapped => {
-            let (Some(Dialog::ConfirmDelete(name)), Some(target)) = (state.dialog.clone(), state.target.get()) else {
+            let (Some(Dialog::ConfirmDelete(name)), Some(target)) =
+                (state.dialog.clone(), state.target.get())
+            else {
                 return Effect::none();
             };
             state.dialog = None;
@@ -763,7 +800,9 @@ fn logic(state: &mut VolumesState, action: Action) -> Effect<Action> {
             Effect::none()
         }
         Action::ConfirmPruneTapped => {
-            let (Some(Dialog::ConfirmPrune { .. }), Some(target)) = (state.dialog.clone(), state.target.get()) else {
+            let (Some(Dialog::ConfirmPrune { .. }), Some(target)) =
+                (state.dialog.clone(), state.target.get())
+            else {
                 return Effect::none();
             };
             state.dialog = None;
@@ -812,7 +851,12 @@ fn logic(state: &mut VolumesState, action: Action) -> Effect<Action> {
             };
             Effect::run_with("find container", move |deps, send| async move {
                 // The Containers page selects by id; the volume lists names.
-                let list = deps.clients.containers.list(&target).await.unwrap_or_default();
+                let list = deps
+                    .clients
+                    .containers
+                    .list(&target)
+                    .await
+                    .unwrap_or_default();
                 let id = list
                     .into_iter()
                     .find(|c| c.name == name)
@@ -923,7 +967,9 @@ mod tests {
     fn volumes_s03_30_search_and_sort() {
         let (mut store, clients, _) = store_in("busy-20");
         load(&mut store, &clients);
-        store.send(Action::QueryChanged("shop".into()), |s| s.query = "shop".into());
+        store.send(Action::QueryChanged("shop".into()), |s| {
+            s.query = "shop".into()
+        });
         assert_eq!(store.state().visible().len(), 2);
         store.send(Action::ClearQueryTapped, |s| s.query.clear());
         store.send(Action::SortTapped(VolumeSort::Size), |s| {
@@ -953,11 +999,13 @@ mod tests {
         let existing: Vec<String> = before.iter().map(|v| v.name.clone()).collect();
         let sheet = |a| Action::Create(PresentationAction::Presented(a));
         store.send(Action::NewVolumeTapped, |s| {
-            s.create.present(NewVolumeState::new(target(), existing.clone()))
+            s.create
+                .present(NewVolumeState::new(target(), existing.clone()))
         });
-        store.send(sheet(NewVolumeAction::NameChanged("notes-data".into())), |s| {
-            s.create.as_mut().unwrap().name = "notes-data".into()
-        });
+        store.send(
+            sheet(NewVolumeAction::NameChanged("notes-data".into())),
+            |s| s.create.as_mut().unwrap().name = "notes-data".into(),
+        );
         store.send(sheet(NewVolumeAction::CreateTapped), |s| {
             s.create.as_mut().unwrap().is_creating = true
         });
@@ -974,7 +1022,11 @@ mod tests {
     fn volumes_s12_14_delete_asks_then_removes_and_a_used_volume_is_blocked() {
         let (mut store, clients, _) = store_in("busy-20");
         let volumes = load(&mut store, &clients);
-        let used = volumes.iter().find(|v| !v.used_by.is_empty()).unwrap().clone();
+        let used = volumes
+            .iter()
+            .find(|v| !v.used_by.is_empty())
+            .unwrap()
+            .clone();
         store.send(Action::DeleteTapped(used.name.clone()), |s| {
             s.dialog = Some(Dialog::Blocked {
                 name: used.name.clone(),
@@ -982,7 +1034,11 @@ mod tests {
             })
         });
         store.send(Action::DialogDismissed, |s| s.dialog = None);
-        let unused = volumes.iter().find(|v| v.used_by.is_empty()).unwrap().clone();
+        let unused = volumes
+            .iter()
+            .find(|v| v.used_by.is_empty())
+            .unwrap()
+            .clone();
         store.send(Action::DeleteTapped(unused.name.clone()), |s| {
             s.dialog = Some(Dialog::ConfirmDelete(unused.name.clone()))
         });
@@ -1033,8 +1089,12 @@ mod tests {
         let (mut store, clients, _) = store_in("busy-20");
         let volumes = load(&mut store, &clients);
         let name = volumes[0].name.clone();
-        store.send(Action::RowTapped(name.clone()), |s| s.selection = Some(name.clone()));
-        store.send(Action::CopyMountpointTapped, |s| s.toast = Some("Mountpoint copied".into()));
+        store.send(Action::RowTapped(name.clone()), |s| {
+            s.selection = Some(name.clone())
+        });
+        store.send(Action::CopyMountpointTapped, |s| {
+            s.toast = Some("Mountpoint copied".into())
+        });
         store.advance(TOAST_FOR);
         store.receive(Action::ToastCleared, |s| s.toast = None);
         store.finish();
@@ -1061,19 +1121,48 @@ mod tests {
         let existing: Vec<String> = before.iter().map(|v| v.name.clone()).collect();
         let sheet = |a| Action::Create(PresentationAction::Presented(a));
         store.send(Action::NewVolumeTapped, |s| {
-            s.create.present(NewVolumeState::new(target(), existing.clone()))
+            s.create
+                .present(NewVolumeState::new(target(), existing.clone()))
         });
         store.exhaustivity(Exhaustivity::Off);
-        store.send(sheet(NewVolumeAction::NameChanged("from-tar".into())), |_| {});
-        store.send(sheet(NewVolumeAction::ImportFileChosen(Some("/tmp/notes.txt".into()))), |_| {});
-        settle(&mut store, |s| s.create.as_ref().is_some_and(|c| c.failure.is_some()));
-        let failure = store.state().create.as_ref().unwrap().failure.clone().unwrap();
+        store.send(
+            sheet(NewVolumeAction::NameChanged("from-tar".into())),
+            |_| {},
+        );
+        store.send(
+            sheet(NewVolumeAction::ImportFileChosen(Some(
+                "/tmp/notes.txt".into(),
+            ))),
+            |_| {},
+        );
+        settle(&mut store, |s| {
+            s.create.as_ref().is_some_and(|c| c.failure.is_some())
+        });
+        let failure = store
+            .state()
+            .create
+            .as_ref()
+            .unwrap()
+            .failure
+            .clone()
+            .unwrap();
         assert!(failure.contains("could not unpack"), "{failure}");
-        store.send(sheet(NewVolumeAction::NameChanged("from-tar".into())), |_| {});
-        store.send(sheet(NewVolumeAction::ImportFileChosen(Some("/tmp/notes.tar".into()))), |_| {});
+        store.send(
+            sheet(NewVolumeAction::NameChanged("from-tar".into())),
+            |_| {},
+        );
+        store.send(
+            sheet(NewVolumeAction::ImportFileChosen(Some(
+                "/tmp/notes.tar".into(),
+            ))),
+            |_| {},
+        );
         settle(&mut store, |s| !s.create.is_presented());
         assert_eq!(store.state().selection.as_deref(), Some("from-tar"));
-        assert_eq!(store.state().toast.as_deref(), Some("Imported notes.tar into from-tar"));
+        assert_eq!(
+            store.state().toast.as_deref(),
+            Some("Imported notes.tar into from-tar")
+        );
         store.skip_in_flight();
     }
 
@@ -1100,8 +1189,15 @@ mod tests {
         assert!(!store.state().inactive_shown());
         store.send(Action::InactiveFoldToggled, |s| s.inactive_open = true);
         store.send(Action::InactiveFoldToggled, |s| s.inactive_open = false);
-        let unused = volumes.iter().find(|v| v.used_by.is_empty()).unwrap().name.clone();
-        store.send(Action::RowTapped(unused.clone()), |s| s.selection = Some(unused.clone()));
+        let unused = volumes
+            .iter()
+            .find(|v| v.used_by.is_empty())
+            .unwrap()
+            .name
+            .clone();
+        store.send(Action::RowTapped(unused.clone()), |s| {
+            s.selection = Some(unused.clone())
+        });
         assert!(store.state().inactive_shown());
         store.finish();
     }

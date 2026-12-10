@@ -6,16 +6,18 @@ use crate::images::shared;
 use crate::{runtime::EffectRunner, PageEnv};
 use castle_kit::{
     forms::{ChoiceRow, LabelledField, ToggleRow},
-    list_detail::{self, ListDetail, ListDetailState}, new_single_line, pill::Tone,
+    list_detail::{self, ListDetail, ListDetailState},
+    new_single_line,
+    pill::Tone,
     sheet::{Sheet, SheetButton, SheetRole, SheetWidth},
     sheet_host::sheet_host,
     table::{Column, GroupHead, RowAction, Table, TableEvent, TableRow, TableState},
     test_id::TestIdExt as _,
-    text_field, text_style,
+    text_field,
     toolbar::{PageToolbar, ToolbarItem},
     validation, Button, ButtonRole, EmptyState, FieldEditor, MenuRow, ThemeExt as _,
 };
-use castle_tokens::{color, metrics, TextStyle};
+use castle_tokens::{color, metrics};
 use desk_model::Network;
 use desk_state::images::{fmt, is_engine_off};
 use desk_state::networks::{
@@ -23,8 +25,8 @@ use desk_state::networks::{
 };
 use desk_state::{PresentationAction, Reducer, Shared};
 use gpui::{
-    div, prelude::*, px, AnyElement, App, ClipboardItem, Context, Entity, FocusHandle, KeyDownEvent, Render,
-    SharedString, Window,
+    div, prelude::*, px, AnyElement, App, ClipboardItem, Context, Entity, FocusHandle,
+    KeyDownEvent, Render, SharedString, Window,
 };
 use std::rc::Rc;
 
@@ -66,14 +68,19 @@ impl NetworksView {
         let subnet = new_single_line("172.30.30.0/24", window, cx);
         for editor in [&search, &name, &subnet] {
             if let Some(input) = editor.single_state() {
-                cx.subscribe(input, |this, _, _: &castle_kit::gpui_base::input::InputEvent, cx| {
-                    this.fields_changed(cx)
-                })
+                cx.subscribe(
+                    input,
+                    |this, _, _: &castle_kit::gpui_base::input::InputEvent, cx| {
+                        this.fields_changed(cx)
+                    },
+                )
                 .detach();
             }
         }
-        cx.subscribe(&table, |this, table, ev: &TableEvent, cx| this.table_event(table, ev, cx))
-            .detach();
+        cx.subscribe(&table, |this, table, ev: &TableEvent, cx| {
+            this.table_event(table, ev, cx)
+        })
+        .detach();
         let state_name = env.state.clone().unwrap_or_default();
         let mut me = Self {
             state: NetworksState::new(Shared::new(env.target.clone())),
@@ -129,7 +136,12 @@ impl NetworksView {
             self.create_action(CreateAction::NameChanged(name), cx);
         }
         let subnet = self.subnet.value(cx);
-        if self.state.create.as_ref().is_some_and(|c| c.subnet != subnet) {
+        if self
+            .state
+            .create
+            .as_ref()
+            .is_some_and(|c| c.subnet != subnet)
+        {
             self.create_action(CreateAction::SubnetChanged(subnet), cx);
         }
     }
@@ -213,7 +225,8 @@ impl Render for NetworksView {
         self.state.search_focused = self.search.is_focused(window, cx);
 
         let loaded = self.state.is_loaded();
-        let engine_off = matches!(&self.state.phase, Phase::Failed(e) if is_engine_off(e)) || self.state.engine_starting;
+        let engine_off = matches!(&self.state.phase, Phase::Failed(e) if is_engine_off(e))
+            || self.state.engine_starting;
         let mut bar = PageToolbar::new("networks", "Networks").split(list_detail::LIST_WIDTH);
         if !engine_off {
             bar = bar
@@ -257,14 +270,16 @@ impl Render for NetworksView {
                     cx,
                 )
             }
-            Phase::Loaded if self.state.networks.is_empty() => EmptyState::new("networks-empty", "No networks")
-                .glyph("network")
-                .message("Containers on the same network can reach each other by name.")
-                .action("New Network", {
-                    let c = shared::send(&me, Action::NewTapped, d);
-                    move |e, w, a| c(e, w, a)
-                })
-                .into_any_element(),
+            Phase::Loaded if self.state.networks.is_empty() => {
+                EmptyState::new("networks-empty", "No networks")
+                    .glyph("network")
+                    .message("Containers on the same network can reach each other by name.")
+                    .action("New Network", {
+                        let c = shared::send(&me, Action::NewTapped, d);
+                        move |e, w, a| c(e, w, a)
+                    })
+                    .into_any_element()
+            }
             Phase::Loaded => self.list_and_detail(&me, window, cx),
         };
         let mut root = div()
@@ -291,9 +306,14 @@ impl Render for NetworksView {
         }
         let current = self.sheet_kind();
         let this: &Self = self;
-        if let Some(overlay) = sheet_host("networks-sheets", current, &theme, window, cx, |kind, window, cx| {
-            this.sheet(kind, &me, window, cx)
-        }) {
+        if let Some(overlay) = sheet_host(
+            "networks-sheets",
+            current,
+            &theme,
+            window,
+            cx,
+            |kind, window, cx| this.sheet(kind, &me, window, cx),
+        ) {
             root = root.child(overlay);
         }
         root.test_id("page.networks").text("Networks")
@@ -301,13 +321,23 @@ impl Render for NetworksView {
 }
 
 impl NetworksView {
-    fn list_and_detail(&mut self, me: &Entity<Self>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn list_and_detail(
+        &mut self,
+        me: &Entity<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
         let visible = self.state.visible();
-        let (idle, busy): (Vec<&Network>, Vec<&Network>) = visible.iter().partition(|n| is_unused(n));
+        let (idle, busy): (Vec<&Network>, Vec<&Network>) =
+            visible.iter().partition(|n| is_unused(n));
         let grouped = !idle.is_empty();
-        let ordered: Vec<Network> = busy.iter().chain(idle.iter()).map(|n| (*n).clone()).collect();
+        let ordered: Vec<Network> = busy
+            .iter()
+            .chain(idle.iter())
+            .map(|n| (*n).clone())
+            .collect();
         let rows: Rc<[TableRow]> = ordered
             .iter()
             .map(|n| {
@@ -341,8 +371,13 @@ impl NetworksView {
         let cells = by_key.clone();
         let table = Table::new("networks", &self.table)
             .columns([
-                Column::new("name", "Name").grow().min_width(90.0).sortable(false),
-                Column::new("badge", "Containers").width(140.0).sortable(false),
+                Column::new("name", "Name")
+                    .grow()
+                    .min_width(90.0)
+                    .sortable(false),
+                Column::new("badge", "Containers")
+                    .width(140.0)
+                    .sortable(false),
             ])
             .rows(rows)
             .header(false)
@@ -384,7 +419,11 @@ impl NetworksView {
             })
             .context_menu(|_, _| vec![MenuRow::new("Copy ID"), MenuRow::new("Delete").danger(true)])
             .group_head(move |g, _, _, _| {
-                let (n, title) = if g == "unused" { (counts.1, "Unused") } else { (counts.0, "In Use") };
+                let (n, title) = if g == "unused" {
+                    (counts.1, "Unused")
+                } else {
+                    (counts.0, "In Use")
+                };
                 GroupHead::new(title).trailing(n.to_string())
             })
             .empty_state(
@@ -411,7 +450,13 @@ impl NetworksView {
             .relative()
             .flex()
             .flex_col()
-            .child(shared::search_bar("networks", search, self.state.sort.title(), open_sort, &theme))
+            .child(shared::search_bar(
+                "networks",
+                search,
+                self.state.sort.title(),
+                open_sort,
+                &theme,
+            ))
             .child(div().flex_1().min_h_0().child(table));
         if self.sort_menu {
             let me2 = me.clone();
@@ -429,7 +474,11 @@ impl NetworksView {
                 &theme,
             ));
         }
-        let detail = self.state.selected().cloned().map(|n| self.detail_pane(&n, me, cx));
+        let detail = self
+            .state
+            .selected()
+            .cloned()
+            .map(|n| self.detail_pane(&n, me, cx));
         ListDetail::new("networks", &self.ld)
             .list(left)
             .detail(detail)
@@ -454,7 +503,10 @@ impl NetworksView {
             rows.push(shared::Row::text("Internal", "Yes"));
         }
         rows.push(shared::Row::text("Created", fmt::date(n.created)));
-        rows.push(shared::Row::mono("ID", n.id.chars().take(12).collect::<String>()));
+        rows.push(shared::Row::mono(
+            "ID",
+            n.id.chars().take(12).collect::<String>(),
+        ));
         let mut column = div()
             .id("networks-detail")
             .size_full()
@@ -463,7 +515,11 @@ impl NetworksView {
             .flex()
             .flex_col()
             .gap(px(18.0))
-            .child(shared::section("Details", shared::info_card(rows, cx), &theme));
+            .child(shared::section(
+                "Details",
+                shared::info_card(rows, cx),
+                &theme,
+            ));
         let users: Vec<(String, Option<String>, Click, String)> = n
             .containers
             .iter()
@@ -502,10 +558,19 @@ impl NetworksView {
                     .test_id("networks-delete"),
             );
         }
-        column.child(buttons).test_id("networks-details").into_any_element()
+        column
+            .child(buttons)
+            .test_id("networks-details")
+            .into_any_element()
     }
 
-    fn sheet(&self, kind: &SheetKind, me: &Entity<Self>, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn sheet(
+        &self,
+        kind: &SheetKind,
+        me: &Entity<Self>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
         let click = |a: Action| {
             let c = shared::send(me, a, d);
@@ -521,8 +586,18 @@ impl NetworksView {
                     &format!("Delete {}?", n.name),
                     "Containers can no longer reach each other through it.",
                     vec![
-                        SheetButton::new("Cancel", SheetRole::Cancel, click(Action::DeleteCancelled)).test_id("networks-delete-confirm-cancel"),
-                        SheetButton::new("Delete", SheetRole::Danger, click(Action::DeleteConfirmed)).test_id("networks-delete-confirm-confirm"),
+                        SheetButton::new(
+                            "Cancel",
+                            SheetRole::Cancel,
+                            click(Action::DeleteCancelled),
+                        )
+                        .test_id("networks-delete-confirm-cancel"),
+                        SheetButton::new(
+                            "Delete",
+                            SheetRole::Danger,
+                            click(Action::DeleteConfirmed),
+                        )
+                        .test_id("networks-delete-confirm-confirm"),
                     ],
                     None,
                 )
@@ -534,12 +609,20 @@ impl NetworksView {
                 shared::confirm(
                     "networks-blocked",
                     &format!("{} is in use", n.name),
-                    &format!("{} are connected to it. Disconnect or remove them first.", n.containers.join(", ")),
+                    &format!(
+                        "{} are connected to it. Disconnect or remove them first.",
+                        n.containers.join(", ")
+                    ),
                     vec![
-                        SheetButton::new("OK", SheetRole::Cancel, click(Action::BlockedDismissed)).test_id("networks-blocked-ok"),
-                        SheetButton::new("Show Container", SheetRole::Action, click(Action::BlockedShowContainerTapped))
-                            .default_button(true)
-                            .test_id("networks-blocked-show"),
+                        SheetButton::new("OK", SheetRole::Cancel, click(Action::BlockedDismissed))
+                            .test_id("networks-blocked-ok"),
+                        SheetButton::new(
+                            "Show Container",
+                            SheetRole::Action,
+                            click(Action::BlockedShowContainerTapped),
+                        )
+                        .default_button(true)
+                        .test_id("networks-blocked-show"),
                     ],
                     None,
                 )
@@ -555,8 +638,18 @@ impl NetworksView {
                         format!("This removes {}.", fmt::count(n, "network"))
                     },
                     vec![
-                        SheetButton::new("Cancel", SheetRole::Cancel, click(Action::PruneCancelled)).test_id("networks-prune-confirm-cancel"),
-                        SheetButton::new("Remove", SheetRole::Danger, click(Action::PruneConfirmed)).test_id("networks-prune-confirm-confirm"),
+                        SheetButton::new(
+                            "Cancel",
+                            SheetRole::Cancel,
+                            click(Action::PruneCancelled),
+                        )
+                        .test_id("networks-prune-confirm-cancel"),
+                        SheetButton::new(
+                            "Remove",
+                            SheetRole::Danger,
+                            click(Action::PruneConfirmed),
+                        )
+                        .test_id("networks-prune-confirm-confirm"),
                     ],
                     None,
                 )
@@ -570,7 +663,13 @@ impl NetworksView {
         }
     }
 
-    fn new_sheet(&self, c: &CreateNetworkState, me: &Entity<Self>, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn new_sheet(
+        &self,
+        c: &CreateNetworkState,
+        me: &Entity<Self>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let theme = cx.theme();
         let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
         let sheet_action = |a: CreateAction| Action::Create(PresentationAction::Presented(a));
@@ -580,11 +679,15 @@ impl NetworksView {
         };
         let act = |f: fn(usize) -> CreateAction| {
             let me = me.clone();
-            move |i: usize, _: &mut Window, app: &mut App| me.update(app, |v, cx| v.create_action(f(i), cx))
+            move |i: usize, _: &mut Window, app: &mut App| {
+                me.update(app, |v, cx| v.create_action(f(i), cx))
+            }
         };
         let tog = |f: fn(bool) -> CreateAction| {
             let me = me.clone();
-            move |on: bool, _: &mut Window, app: &mut App| me.update(app, |v, cx| v.create_action(f(on), cx))
+            move |on: bool, _: &mut Window, app: &mut App| {
+                me.update(app, |v, cx| v.create_action(f(on), cx))
+            }
         };
         let mut body = div()
             .flex()
@@ -598,12 +701,20 @@ impl NetworksView {
                     .build(window, cx),
             )
             .child(
-                ToggleRow::new("networks-new-advanced", "Advanced options", c.shows_advanced)
-                    .on_change({
-                        let me = me.clone();
-                        move |_, _, app| me.update(app, |v, cx| v.create_action(CreateAction::AdvancedToggled, cx))
-                    })
-                    .build(window, cx),
+                ToggleRow::new(
+                    "networks-new-advanced",
+                    "Advanced options",
+                    c.shows_advanced,
+                )
+                .on_change({
+                    let me = me.clone();
+                    move |_, _, app| {
+                        me.update(app, |v, cx| {
+                            v.create_action(CreateAction::AdvancedToggled, cx)
+                        })
+                    }
+                })
+                .build(window, cx),
             );
         if c.shows_advanced {
             body = body
@@ -619,17 +730,28 @@ impl NetworksView {
                 );
         }
         if let Some(e) = &c.failure {
-            body = body.child(validation::problem(e.message.clone(), &theme).test_id("networks-new-failure"));
+            body = body.child(
+                validation::problem(e.message.clone(), &theme).test_id("networks-new-failure"),
+            );
         }
         let can = !c.trimmed_name().is_empty() && !c.is_creating && c.subnet_problem().is_none();
         Sheet::new("networks-new-sheet", "New Network", SheetWidth::Form)
             .child(body.into_any_element())
             .buttons(vec![
-                SheetButton::new("Cancel", SheetRole::Cancel, click(sheet_action(CreateAction::Cancel))).test_id("networks-new-cancel"),
-                SheetButton::new("Create", SheetRole::Action, click(sheet_action(CreateAction::Submit)))
-                    .default_button(true)
-                    .enabled(can)
-                    .test_id("networks-new-create"),
+                SheetButton::new(
+                    "Cancel",
+                    SheetRole::Cancel,
+                    click(sheet_action(CreateAction::Cancel)),
+                )
+                .test_id("networks-new-cancel"),
+                SheetButton::new(
+                    "Create",
+                    SheetRole::Action,
+                    click(sheet_action(CreateAction::Submit)),
+                )
+                .default_button(true)
+                .enabled(can)
+                .test_id("networks-new-create"),
             ])
             .into_any_element()
     }
@@ -640,12 +762,17 @@ impl NetworksView {
 // ---------------------------------------------------------------------------------------------------------------------------------
 
 fn by_name(s: &NetworksState, name: &str) -> Option<String> {
-    s.networks.iter().find(|n| n.name == name).map(|n| n.id.clone())
+    s.networks
+        .iter()
+        .find(|n| n.name == name)
+        .map(|n| n.id.clone())
 }
 
 fn new_state(s: &NetworksState) -> CreateNetworkState {
     CreateNetworkState::new(
-        s.target.get().unwrap_or_else(|| desk_model::TargetId::colima("default")),
+        s.target
+            .get()
+            .unwrap_or_else(|| desk_model::TargetId::colima("default")),
         s.networks.iter().map(|n| n.name.clone()).collect(),
     )
 }
@@ -692,11 +819,15 @@ fn script_for(name: &str) -> Vec<Step> {
             ));
             s.create.present(c)
         }],
-        "engine-off.stopped" | "engine-off.stopped-other" => vec![|s| {
-            s.phase = Phase::Failed(desk_model::DeskError::machine_not_running("default"))
-        }],
-        "engine-off.none" => vec![|s| s.phase = Phase::Failed(desk_model::DeskError::machine_not_found("default"))],
-        "engine-off.no-colima" => vec![|s| s.phase = Phase::Failed(desk_model::DeskError::colima_not_installed())],
+        "engine-off.stopped" | "engine-off.stopped-other" => {
+            vec![|s| s.phase = Phase::Failed(desk_model::DeskError::machine_not_running("default"))]
+        }
+        "engine-off.none" => {
+            vec![|s| s.phase = Phase::Failed(desk_model::DeskError::machine_not_found("default"))]
+        }
+        "engine-off.no-colima" => {
+            vec![|s| s.phase = Phase::Failed(desk_model::DeskError::colima_not_installed())]
+        }
         "engine-off.starting" | "waiting-docker" => vec![|s| {
             s.phase = Phase::Failed(desk_model::DeskError::machine_not_running("default"));
             s.engine_starting = true;
@@ -712,9 +843,29 @@ fn script_for(name: &str) -> Vec<Step> {
 }
 
 pub const STATES: &[&str] = &[
-    "loading", "empty", "error", "list-selected", "info-builtin", "list-search", "search-no-match", "unused-open",
-    "sort-menu", "delete-confirm", "delete-blocked", "prune-confirm", "toast", "notice", "new-network",
-    "new-network-advanced", "new-network-invalid", "new-network-failed", "engine-off.stopped",
-    "engine-off.stopped-other", "engine-off.none", "engine-off.no-colima", "engine-off.starting", "engine-off.failed",
+    "loading",
+    "empty",
+    "error",
+    "list-selected",
+    "info-builtin",
+    "list-search",
+    "search-no-match",
+    "unused-open",
+    "sort-menu",
+    "delete-confirm",
+    "delete-blocked",
+    "prune-confirm",
+    "toast",
+    "notice",
+    "new-network",
+    "new-network-advanced",
+    "new-network-invalid",
+    "new-network-failed",
+    "engine-off.stopped",
+    "engine-off.stopped-other",
+    "engine-off.none",
+    "engine-off.no-colima",
+    "engine-off.starting",
+    "engine-off.failed",
     "waiting-docker",
 ];

@@ -5,7 +5,8 @@
 use super::shared::{self, send, Row, Value};
 use crate::{runtime::EffectRunner, PageEnv};
 use castle_kit::{
-    checkbox, list_detail::{self, DetailTab as KitTab, ListDetail, ListDetailEvent, ListDetailState},
+    checkbox,
+    list_detail::{self, DetailTab as KitTab, ListDetail, ListDetailEvent, ListDetailState},
     new_single_line,
     pill::Tone,
     sheet::{Sheet, SheetButton, SheetRole, SheetWidth},
@@ -19,9 +20,9 @@ use castle_kit::{
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::TargetId;
 use desk_state::images::{
-    arch_badge, direction, fmt, is_engine_off, Action, DetailTab, Dialog, EngineOffTap, FilesAction,
-    ImageRow, ImagesState, ImportAction, ImportPhase, Layer, Phase, PullAction, PullPhase,
-    PullState, RefCheck, SortField,
+    arch_badge, direction, fmt, is_engine_off, Action, DetailTab, Dialog, EngineOffTap,
+    FilesAction, ImageRow, ImagesState, ImportAction, ImportPhase, Layer, Phase, PullAction,
+    PullPhase, PullState, RefCheck, SortField,
 };
 use desk_state::{PresentationAction, Reducer, Shared};
 use gpui::{
@@ -71,22 +72,26 @@ impl ImagesView {
         let import_path = new_single_line("/path/to/image.tar", window, cx);
         for editor in [&search, &pull_ref, &import_path] {
             if let Some(input) = editor.single_state() {
-                cx.subscribe(input, |this, _, _: &castle_kit::gpui_base::input::InputEvent, cx| {
-                    this.fields_changed(cx)
-                })
+                cx.subscribe(
+                    input,
+                    |this, _, _: &castle_kit::gpui_base::input::InputEvent, cx| {
+                        this.fields_changed(cx)
+                    },
+                )
                 .detach();
             }
         }
-        cx.subscribe(&table, |this, table, ev: &TableEvent, cx| this.table_event(table, ev, cx))
-            .detach();
-        cx.subscribe(&ld, |this, _, ev: &ListDetailEvent, cx| {
-            if let ListDetailEvent::TabChanged(ix) = ev {
-                let tab = [DetailTab::Info, DetailTab::Terminal, DetailTab::Files][(*ix).min(2)];
-                this.dispatch(Action::DetailTabSelected(tab), cx);
-            }
+        cx.subscribe(&table, |this, table, ev: &TableEvent, cx| {
+            this.table_event(table, ev, cx)
         })
         .detach();
-        let mut state = ImagesState::new(Shared::new(env.target.clone().map(|t| t)));
+        cx.subscribe(&ld, |this, _, ev: &ListDetailEvent, cx| {
+            let ListDetailEvent::TabChanged(ix) = ev;
+            let tab = [DetailTab::Info, DetailTab::Terminal, DetailTab::Files][(*ix).min(2)];
+            this.dispatch(Action::DetailTabSelected(tab), cx);
+        })
+        .detach();
+        let mut state = ImagesState::new(Shared::new(env.target.clone()));
         let script = env.state.as_deref().map(script_for).unwrap_or_default();
         let forced_loading = env.state.as_deref() == Some("loading");
         let focus = cx.focus_handle();
@@ -135,9 +140,16 @@ impl ImagesView {
             self.dispatch(Action::SearchChanged(search), cx);
         }
         let reference = self.pull_ref.value(cx);
-        if self.state.pull.as_ref().is_some_and(|p| p.reference != reference) {
+        if self
+            .state
+            .pull
+            .as_ref()
+            .is_some_and(|p| p.reference != reference)
+        {
             self.dispatch(
-                Action::Pull(PresentationAction::Presented(PullAction::ReferenceChanged(reference))),
+                Action::Pull(PresentationAction::Presented(PullAction::ReferenceChanged(
+                    reference,
+                ))),
                 cx,
             );
         }
@@ -333,9 +345,14 @@ impl Render for ImagesView {
         }
         let current = self.sheet_kind();
         let this: &Self = self;
-        if let Some(overlay) = sheet_host("images-sheets", current, &theme, window, cx, |kind, window, cx| {
-            this.sheet(kind, &me, window, cx)
-        }) {
+        if let Some(overlay) = sheet_host(
+            "images-sheets",
+            current,
+            &theme,
+            window,
+            cx,
+            |kind, window, cx| this.sheet(kind, &me, window, cx),
+        ) {
             root = root.child(overlay);
         }
         root.test_id("page.images").text("Images")
@@ -358,7 +375,12 @@ fn centre_text(text: &str, id: &str, theme: &castle_kit::Theme) -> AnyElement {
 }
 
 impl ImagesView {
-    fn failure_screen(&self, error: desk_model::DeskError, me: &Entity<Self>, cx: &App) -> AnyElement {
+    fn failure_screen(
+        &self,
+        error: desk_model::DeskError,
+        me: &Entity<Self>,
+        cx: &App,
+    ) -> AnyElement {
         let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
         let btn = |id: &str, role: ButtonRole, label: &str, a: Action| -> AnyElement {
             let c = send(me, a, d);
@@ -372,7 +394,13 @@ impl ImagesView {
             .state
             .target
             .get()
-            .map(|t: TargetId| t.as_str().rsplit('/').next().unwrap_or("default").to_string())
+            .map(|t: TargetId| {
+                t.as_str()
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or("default")
+                    .to_string()
+            })
             .unwrap_or_else(|| "default".into());
         if self.state.engine_starting {
             return shared::StatusScreen {
@@ -394,8 +422,18 @@ impl ImagesView {
                 title: format!("{machine} is stopped"),
                 message: "Docker runs inside this machine. Start it to see your images.".into(),
                 buttons: vec![
-                    btn("images-engine-start", ButtonRole::Primary, &format!("Start {machine}"), Action::EngineOff(EngineOffTap::Start)),
-                    btn("images-engine-machines", ButtonRole::Plain, "Machines…", Action::EngineOff(EngineOffTap::OpenMachines)),
+                    btn(
+                        "images-engine-start",
+                        ButtonRole::Primary,
+                        &format!("Start {machine}"),
+                        Action::EngineOff(EngineOffTap::Start),
+                    ),
+                    btn(
+                        "images-engine-machines",
+                        ButtonRole::Plain,
+                        "Machines…",
+                        Action::EngineOff(EngineOffTap::OpenMachines),
+                    ),
                 ],
                 detail: None,
             }
@@ -405,10 +443,21 @@ impl ImagesView {
                 glyph: "server",
                 warn: false,
                 title: "No Colima machine yet".into(),
-                message: "Docker runs inside a Colima machine. Create one to see your images.".into(),
+                message: "Docker runs inside a Colima machine. Create one to see your images."
+                    .into(),
                 buttons: vec![
-                    btn("images-engine-create", ButtonRole::Primary, "Create Default Machine", Action::EngineOff(EngineOffTap::OpenMachines)),
-                    btn("images-engine-machines", ButtonRole::Plain, "Customize…", Action::EngineOff(EngineOffTap::OpenMachines)),
+                    btn(
+                        "images-engine-create",
+                        ButtonRole::Primary,
+                        "Create Default Machine",
+                        Action::EngineOff(EngineOffTap::OpenMachines),
+                    ),
+                    btn(
+                        "images-engine-machines",
+                        ButtonRole::Plain,
+                        "Customize…",
+                        Action::EngineOff(EngineOffTap::OpenMachines),
+                    ),
                 ],
                 detail: None,
             }
@@ -419,7 +468,12 @@ impl ImagesView {
                 warn: true,
                 title: "Colima is not installed".into(),
                 message: "Install it with Homebrew: brew install colima".into(),
-                buttons: vec![btn("images-engine-check", ButtonRole::Primary, "Check Again", Action::EngineOff(EngineOffTap::CheckAgain))],
+                buttons: vec![btn(
+                    "images-engine-check",
+                    ButtonRole::Primary,
+                    "Check Again",
+                    Action::EngineOff(EngineOffTap::CheckAgain),
+                )],
                 detail: None,
             }
             .build(cx),
@@ -430,8 +484,18 @@ impl ImagesView {
                 title: "Images are not available".into(),
                 message: "Docker refused the list of images".into(),
                 buttons: vec![
-                    btn("images-retry", ButtonRole::Primary, "Try Again", Action::RefreshTapped),
-                    btn("images-details", ButtonRole::Secondary, "Details", Action::DialogDismissed),
+                    btn(
+                        "images-retry",
+                        ButtonRole::Primary,
+                        "Try Again",
+                        Action::RefreshTapped,
+                    ),
+                    btn(
+                        "images-details",
+                        ButtonRole::Secondary,
+                        "Details",
+                        Action::DialogDismissed,
+                    ),
                 ],
                 detail: Some(error.message.clone()),
             }
@@ -451,7 +515,8 @@ impl ImagesView {
         let rows = self.state.rows();
         let (used, unused): (Vec<&ImageRow>, Vec<&ImageRow>) =
             rows.iter().partition(|r| r.image.containers > 0);
-        let grouped = !unused.is_empty() && !self.state.is_filtering() || (!unused.is_empty() && !used.is_empty());
+        let grouped = !unused.is_empty() && !self.state.is_filtering()
+            || (!unused.is_empty() && !used.is_empty());
         let mut ordered: Vec<ImageRow> = used.iter().map(|r| (*r).clone()).collect();
         ordered.extend(unused.iter().map(|r| (*r).clone()));
         let table_rows: Rc<[TableRow]> = ordered
@@ -459,7 +524,11 @@ impl ImagesView {
             .map(|r| {
                 let row = TableRow::new(r.id());
                 if grouped {
-                    row.group(if r.image.containers > 0 { "inuse" } else { "unused" })
+                    row.group(if r.image.containers > 0 {
+                        "inuse"
+                    } else {
+                        "unused"
+                    })
                 } else {
                     row
                 }
@@ -490,9 +559,16 @@ impl ImagesView {
         let cell_rows = by_key.clone();
         let mut table = Table::new("images", &self.table)
             .columns([
-                castle_kit::table::Column::new("name", "Name").grow().min_width(90.0).sortable(false),
-                castle_kit::table::Column::new("arch", "Arch").width(60.0).sortable(false),
-                castle_kit::table::Column::new("size", "Size").width(90.0).sortable(false),
+                castle_kit::table::Column::new("name", "Name")
+                    .grow()
+                    .min_width(90.0)
+                    .sortable(false),
+                castle_kit::table::Column::new("arch", "Arch")
+                    .width(60.0)
+                    .sortable(false),
+                castle_kit::table::Column::new("size", "Size")
+                    .width(90.0)
+                    .sortable(false),
             ])
             .rows(table_rows)
             .header(false)
@@ -506,7 +582,12 @@ impl ImagesView {
                 match column {
                     "name" => {
                         let created = fmt::created(row.image.created, now);
-                        shared::name_cell("box", &row.repository(), &format!("{} · {created}", row.tag()), cx)
+                        shared::name_cell(
+                            "box",
+                            &row.repository(),
+                            &format!("{} · {created}", row.tag()),
+                            cx,
+                        )
                     }
                     "arch" => shared::badge_cell(
                         arch_badge(&row.image.architecture, &native).as_deref(),
@@ -519,7 +600,11 @@ impl ImagesView {
             .row_actions(|_, _| vec![RowAction::new("delete", "trash", "Delete")])
             .context_menu(|_, _| vec![MenuRow::new("Run…"), MenuRow::new("Delete").danger(true)])
             .group_head(move |g, _, _, _| {
-                let (n, title) = if g == "unused" { (counts.1, "Unused") } else { (counts.0, "In Use") };
+                let (n, title) = if g == "unused" {
+                    (counts.1, "Unused")
+                } else {
+                    (counts.0, "In Use")
+                };
                 GroupHead::new(title).trailing(n.to_string())
             })
             .empty_state(
@@ -548,14 +633,21 @@ impl ImagesView {
             .relative()
             .flex()
             .flex_col()
-            .child(shared::search_bar("images", search, sort_title, open_sort, &theme));
+            .child(shared::search_bar(
+                "images", search, sort_title, open_sort, &theme,
+            ));
         if let Some(note) = &self.state.prune_note {
             let text = format!(
                 "Freed {} · {} removed",
                 fmt::disk(note.reclaimed_bytes),
                 fmt::count(note.removed, "image")
             );
-            left = left.child(shared::note_line(&text, "images-prune-note-dismiss", send(me, Action::DismissPruneNote, d), &theme));
+            left = left.child(shared::note_line(
+                &text,
+                "images-prune-note-dismiss",
+                send(me, Action::DismissPruneNote, d),
+                &theme,
+            ));
         }
         left = left.child(div().flex_1().min_h_0().child(table));
         if self.sort_menu {
@@ -575,7 +667,10 @@ impl ImagesView {
             ));
         }
         let _ = direction(&self.state);
-        let detail = self.state.selected_row().map(|row| self.detail_pane(&row, me, cx));
+        let detail = self
+            .state
+            .selected_row()
+            .map(|row| self.detail_pane(&row, me, cx));
         ListDetail::new("images", &self.ld)
             .list(left)
             .detail(detail)
@@ -619,14 +714,25 @@ impl ImagesView {
                 let mut rows = vec![
                     Row::bold("Name", row.display_name()).id("images-detail-name"),
                     Row::text("Image ID", image.id.clone()),
-                    Row::text("Tags", if image.tags.is_empty() { "<none>".to_string() } else { image.tags.join(", ") }),
+                    Row::text(
+                        "Tags",
+                        if image.tags.is_empty() {
+                            "<none>".to_string()
+                        } else {
+                            image.tags.join(", ")
+                        },
+                    ),
                 ];
                 if !image.architecture.is_empty() {
                     rows.push(Row::text("Architecture", image.architecture.clone()));
                 }
                 rows.push(Row::text("Size", fmt::disk(image.size_bytes)));
                 rows.push(Row::text("Created", fmt::date(image.created)));
-                rows.push(Row { label: "Used by".into(), value: used_by, id: Some("images-used-by".into()) });
+                rows.push(Row {
+                    label: "Used by".into(),
+                    value: used_by,
+                    id: Some("images-used-by".into()),
+                });
                 div()
                     .id("images-detail")
                     .size_full()
@@ -646,27 +752,28 @@ impl ImagesView {
                 .child(
                     text_style(div(), TextStyle::Body)
                         .text_color(theme.color(&color::TEXT3))
-                        .child("The terminal opens a shell in a temporary container of this image."),
+                        .child(
+                            "The terminal opens a shell in a temporary container of this image.",
+                        ),
                 )
                 .test_id("images-terminal")
                 .into_any_element(),
             DetailTab::Files => {
                 let files = self.state.files.clone().unwrap_or_default();
-                files_tab(
-                    "images",
-                    &files,
-                    me,
-                    |a| Action::Files(a),
-                    d,
-                    cx,
-                )
+                files_tab("images", &files, me, Action::Files, d, cx)
             }
         }
     }
 
     // ---- sheets -------------------------------------------------------------------------------------------------------------
 
-    fn sheet(&self, kind: &SheetKind, me: &Entity<Self>, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn sheet(
+        &self,
+        kind: &SheetKind,
+        me: &Entity<Self>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
         let click = |a: Action| {
             let c = send(me, a, d);
@@ -680,10 +787,23 @@ impl ImagesView {
                 shared::confirm(
                     "images-delete-confirm",
                     &format!("Delete {}?", row.display_name()),
-                    &format!("This frees {}. You can pull it again later.", fmt::disk(row.image.size_bytes)),
+                    &format!(
+                        "This frees {}. You can pull it again later.",
+                        fmt::disk(row.image.size_bytes)
+                    ),
                     vec![
-                        SheetButton::new("Cancel", SheetRole::Cancel, click(Action::DialogDismissed)).test_id("images-delete-confirm-cancel"),
-                        SheetButton::new("Delete", SheetRole::Danger, click(Action::DeleteConfirmed)).test_id("images-delete-confirm-confirm"),
+                        SheetButton::new(
+                            "Cancel",
+                            SheetRole::Cancel,
+                            click(Action::DialogDismissed),
+                        )
+                        .test_id("images-delete-confirm-cancel"),
+                        SheetButton::new(
+                            "Delete",
+                            SheetRole::Danger,
+                            click(Action::DeleteConfirmed),
+                        )
+                        .test_id("images-delete-confirm-confirm"),
                     ],
                     None,
                 )
@@ -695,12 +815,20 @@ impl ImagesView {
                 shared::confirm(
                     "images-blocked",
                     &format!("{} is in use", row.display_name()),
-                    &format!("{} use it. Remove them first.", fmt::in_use(row.image.containers)),
+                    &format!(
+                        "{} use it. Remove them first.",
+                        fmt::in_use(row.image.containers)
+                    ),
                     vec![
-                        SheetButton::new("OK", SheetRole::Cancel, click(Action::DialogDismissed)).test_id("images-blocked-ok"),
-                        SheetButton::new("Show containers", SheetRole::Action, click(Action::BlockedShowContainersTapped))
-                            .default_button(true)
-                            .test_id("images-blocked-show"),
+                        SheetButton::new("OK", SheetRole::Cancel, click(Action::DialogDismissed))
+                            .test_id("images-blocked-ok"),
+                        SheetButton::new(
+                            "Show containers",
+                            SheetRole::Action,
+                            click(Action::BlockedShowContainersTapped),
+                        )
+                        .default_button(true)
+                        .test_id("images-blocked-show"),
                     ],
                     None,
                 )
@@ -713,7 +841,9 @@ impl ImagesView {
                 let toggle = {
                     let me = me.clone();
                     Rc::new(move |on: bool, _: &mut Window, app: &mut App| {
-                        me.update(app, |v, cx| v.dispatch(Action::PruneAlsoTaggedChanged(on), cx))
+                        me.update(app, |v, cx| {
+                            v.dispatch(Action::PruneAlsoTaggedChanged(on), cx)
+                        })
                     })
                 };
                 let check = checkbox(
@@ -732,10 +862,19 @@ impl ImagesView {
                     &if list.is_empty() {
                         "There are no images to remove.".to_string()
                     } else {
-                        format!("This removes {} and frees {}.", fmt::count(list.len(), "image"), fmt::disk(bytes))
+                        format!(
+                            "This removes {} and frees {}.",
+                            fmt::count(list.len(), "image"),
+                            fmt::disk(bytes)
+                        )
                     },
                     vec![
-                        SheetButton::new("Cancel", SheetRole::Cancel, click(Action::DialogDismissed)).test_id("images-prune-confirm-cancel"),
+                        SheetButton::new(
+                            "Cancel",
+                            SheetRole::Cancel,
+                            click(Action::DialogDismissed),
+                        )
+                        .test_id("images-prune-confirm-cancel"),
                         SheetButton::new("Prune", SheetRole::Danger, click(Action::PruneConfirmed))
                             .enabled(!list.is_empty())
                             .test_id("images-prune-confirm-confirm"),
@@ -751,20 +890,27 @@ impl ImagesView {
             }
             SheetKind::ImportPath => {
                 let path = self.state.import_path.clone().unwrap_or_default();
-                let theme = cx.theme();
+
                 let can = !path.trim().is_empty();
                 let choose = {
                     let me = me.clone();
                     let path = path.clone();
                     move |_: &gpui::ClickEvent, _: &mut Window, app: &mut App| {
                         let p = path.trim().to_string();
-                        me.update(app, |v, cx| v.dispatch(Action::ImportFileChosen(Some(p.into())), cx))
+                        me.update(app, |v, cx| {
+                            v.dispatch(Action::ImportFileChosen(Some(p.into())), cx)
+                        })
                     }
                 };
                 Sheet::new("images-import-sheet", "Import Image", SheetWidth::Form)
                     .message("Load a docker save archive (.tar) into this machine.")
                     .buttons(vec![
-                        SheetButton::new("Cancel", SheetRole::Cancel, click(Action::ImportCancelled)).test_id("images-import-cancel"),
+                        SheetButton::new(
+                            "Cancel",
+                            SheetRole::Cancel,
+                            click(Action::ImportCancelled),
+                        )
+                        .test_id("images-import-cancel"),
                         SheetButton::new("Import", SheetRole::Action, choose)
                             .default_button(true)
                             .enabled(can)
@@ -775,7 +921,15 @@ impl ImagesView {
                             .flex()
                             .flex_col()
                             .gap(px(metrics::S4))
-                            .child(castle_kit::forms::LabelledField::new("images-import-file", "Archive file", &self.import_path).mono(true).build(window, cx))
+                            .child(
+                                castle_kit::forms::LabelledField::new(
+                                    "images-import-file",
+                                    "Archive file",
+                                    &self.import_path,
+                                )
+                                .mono(true)
+                                .build(window, cx),
+                            )
                             .into_any_element(),
                     )
                     .into_any_element()
@@ -785,39 +939,61 @@ impl ImagesView {
                     return div().into_any_element();
                 };
                 let theme = cx.theme();
-                let name = imp.file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                let close = click(Action::Importing(PresentationAction::Presented(ImportAction::CloseTapped)));
-                let (message, buttons, bar): (String, Vec<SheetButton>, Option<f64>) = match &imp.phase {
-                    ImportPhase::Choosing => (format!("Importing {name}…"), vec![], None),
-                    ImportPhase::Sending { sent, total } => (
-                        if *total > 0 {
-                            format!("Importing {name}… {} of {}", fmt::disk(*sent), fmt::disk(*total))
-                        } else {
-                            format!("Importing {name}…")
-                        },
-                        vec![SheetButton::new("Cancel", SheetRole::Cancel, close).test_id("images-import-cancel")],
-                        (*total > 0).then(|| *sent as f64 / *total as f64),
-                    ),
-                    ImportPhase::Done(made) => (
-                        if made.is_empty() { "The image is loaded.".to_string() } else { format!("Loaded {}", made.join(", ")) },
-                        vec![SheetButton::new("Done", SheetRole::Action, close).default_button(true).answers_escape(true).test_id("images-import-done")],
-                        Some(1.0),
-                    ),
-                    ImportPhase::Failed(why) => (
-                        why.clone(),
-                        vec![
-                            SheetButton::new("Close", SheetRole::Cancel, close).test_id("images-import-close"),
-                            SheetButton::new(
-                                "Choose Another File…",
-                                SheetRole::Action,
-                                click(Action::Importing(PresentationAction::Presented(ImportAction::ChooseAnotherTapped))),
-                            )
-                            .default_button(true)
-                            .test_id("images-import-another"),
-                        ],
-                        None,
-                    ),
-                };
+                let name = imp
+                    .file
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                let close = click(Action::Importing(PresentationAction::Presented(
+                    ImportAction::CloseTapped,
+                )));
+                let (message, buttons, bar): (String, Vec<SheetButton>, Option<f64>) =
+                    match &imp.phase {
+                        ImportPhase::Choosing => (format!("Importing {name}…"), vec![], None),
+                        ImportPhase::Sending { sent, total } => (
+                            if *total > 0 {
+                                format!(
+                                    "Importing {name}… {} of {}",
+                                    fmt::disk(*sent),
+                                    fmt::disk(*total)
+                                )
+                            } else {
+                                format!("Importing {name}…")
+                            },
+                            vec![SheetButton::new("Cancel", SheetRole::Cancel, close)
+                                .test_id("images-import-cancel")],
+                            (*total > 0).then(|| *sent as f64 / *total as f64),
+                        ),
+                        ImportPhase::Done(made) => (
+                            if made.is_empty() {
+                                "The image is loaded.".to_string()
+                            } else {
+                                format!("Loaded {}", made.join(", "))
+                            },
+                            vec![SheetButton::new("Done", SheetRole::Action, close)
+                                .default_button(true)
+                                .answers_escape(true)
+                                .test_id("images-import-done")],
+                            Some(1.0),
+                        ),
+                        ImportPhase::Failed(why) => (
+                            why.clone(),
+                            vec![
+                                SheetButton::new("Close", SheetRole::Cancel, close)
+                                    .test_id("images-import-close"),
+                                SheetButton::new(
+                                    "Choose Another File…",
+                                    SheetRole::Action,
+                                    click(Action::Importing(PresentationAction::Presented(
+                                        ImportAction::ChooseAnotherTapped,
+                                    ))),
+                                )
+                                .default_button(true)
+                                .test_id("images-import-another"),
+                            ],
+                            None,
+                        ),
+                    };
                 let mut sheet = Sheet::new("images-import-sheet", "Import Image", SheetWidth::Form)
                     .message(message)
                     .buttons(buttons);
@@ -829,7 +1005,13 @@ impl ImagesView {
         }
     }
 
-    fn pull_sheet(&self, pull: &PullState, me: &Entity<Self>, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn pull_sheet(
+        &self,
+        pull: &PullState,
+        me: &Entity<Self>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let theme = cx.theme();
         let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
         let sheet_action = |a: PullAction| Action::Pull(PresentationAction::Presented(a));
@@ -840,18 +1022,18 @@ impl ImagesView {
         let mut sheet = Sheet::new("images-pull-sheet", "Pull Image", SheetWidth::Read);
         match &pull.phase {
             PullPhase::Form => {
-                let mut body = div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(metrics::S8))
-                    .child(
-                        castle_kit::forms::LabelledField::new("images-pull-reference", "Image", &self.pull_ref)
-                            .problem(match pull.check() {
-                                RefCheck::Problem(why) => Some(why),
-                                _ => None,
-                            })
-                            .build(window, cx),
-                    );
+                let mut body = div().flex().flex_col().gap(px(metrics::S8)).child(
+                    castle_kit::forms::LabelledField::new(
+                        "images-pull-reference",
+                        "Image",
+                        &self.pull_ref,
+                    )
+                    .problem(match pull.check() {
+                        RefCheck::Problem(why) => Some(why),
+                        _ => None,
+                    })
+                    .build(window, cx),
+                );
                 if let Some(notice) = &pull.hub_notice {
                     body = body.child(
                         text_style(div(), TextStyle::Body)
@@ -869,7 +1051,11 @@ impl ImagesView {
                         .border(px(0.5))
                         .border_color(theme.color(&color::SEP));
                     for (n, result) in pull.results.iter().enumerate() {
-                        let c = send(me, sheet_action(PullAction::ResultTapped(result.clone())), d);
+                        let c = send(
+                            me,
+                            sheet_action(PullAction::ResultTapped(result.clone())),
+                            d,
+                        );
                         list = list.child(
                             div()
                                 .id(SharedString::from(format!("images-pull-result-{n}")))
@@ -889,7 +1075,14 @@ impl ImagesView {
                                                 .text_color(theme.color(&color::TEXT))
                                                 .child(result.name.clone()),
                                         )
-                                        .children(result.official.then(|| castle_kit::text_badge("Official", Tone::Accent, false, &theme))),
+                                        .children(result.official.then(|| {
+                                            castle_kit::text_badge(
+                                                "Official",
+                                                Tone::Accent,
+                                                false,
+                                                &theme,
+                                            )
+                                        })),
                                 )
                                 .child(
                                     text_style(div(), TextStyle::Caption)
@@ -919,7 +1112,8 @@ impl ImagesView {
                                 .flex_wrap()
                                 .gap(px(6.0))
                                 .children(pull.tags.iter().take(14).map(|t| {
-                                    let c = send(me, sheet_action(PullAction::TagPicked(t.clone())), d);
+                                    let c =
+                                        send(me, sheet_action(PullAction::TagPicked(t.clone())), d);
                                     let on = chosen.as_deref() == Some(t.as_str());
                                     div()
                                         .id(SharedString::from(format!("images-pull-tag-{t}")))
@@ -929,11 +1123,19 @@ impl ImagesView {
                                         .flex()
                                         .items_center()
                                         .cursor_pointer()
-                                        .bg(theme.color(if on { &color::ACCENT_SOFT } else { &color::FILL }))
+                                        .bg(theme.color(if on {
+                                            &color::ACCENT_SOFT
+                                        } else {
+                                            &color::FILL
+                                        }))
                                         .on_click(move |e, w, a| c(e, w, a))
                                         .child(
                                             text_style(div(), TextStyle::Caption)
-                                                .text_color(theme.color(if on { &color::LINK } else { &color::TEXT }))
+                                                .text_color(theme.color(if on {
+                                                    &color::LINK
+                                                } else {
+                                                    &color::TEXT
+                                                }))
                                                 .child(t.clone()),
                                         )
                                 }))
@@ -941,11 +1143,16 @@ impl ImagesView {
                         );
                 }
                 sheet = sheet.child(body.into_any_element()).buttons(vec![
-                    SheetButton::new("Cancel", SheetRole::Cancel, click(sheet_action_close())).test_id("images-pull-cancel"),
-                    SheetButton::new("Pull", SheetRole::Action, click(sheet_action(PullAction::PullTapped)))
-                        .default_button(true)
-                        .enabled(pull.can_pull())
-                        .test_id("images-pull-start"),
+                    SheetButton::new("Cancel", SheetRole::Cancel, click(sheet_action_close()))
+                        .test_id("images-pull-cancel"),
+                    SheetButton::new(
+                        "Pull",
+                        SheetRole::Action,
+                        click(sheet_action(PullAction::PullTapped)),
+                    )
+                    .default_button(true)
+                    .enabled(pull.can_pull())
+                    .test_id("images-pull-start"),
                 ]);
             }
             PullPhase::Pulling => {
@@ -969,17 +1176,26 @@ impl ImagesView {
                 if !pull.layers.is_empty() {
                     body = body.child(layers_card(&pull.layers, &theme));
                 }
-                sheet = sheet.child(body.into_any_element()).buttons(vec![
-                    SheetButton::new("Cancel", SheetRole::Cancel, click(sheet_action(PullAction::CancelTapped))).test_id("images-pull-cancel"),
-                ]);
+                sheet = sheet
+                    .child(body.into_any_element())
+                    .buttons(vec![SheetButton::new(
+                        "Cancel",
+                        SheetRole::Cancel,
+                        click(sheet_action(PullAction::CancelTapped)),
+                    )
+                    .test_id("images-pull-cancel")]);
             }
             PullPhase::Done(tagged) => {
                 sheet = sheet
                     .message(format!("Pulled {tagged}"))
-                    .buttons(vec![SheetButton::new("Done", SheetRole::Action, click(sheet_action(PullAction::CloseTapped)))
-                        .default_button(true)
-                        .answers_escape(true)
-                        .test_id("images-pull-close")]);
+                    .buttons(vec![SheetButton::new(
+                        "Done",
+                        SheetRole::Action,
+                        click(sheet_action(PullAction::CloseTapped)),
+                    )
+                    .default_button(true)
+                    .answers_escape(true)
+                    .test_id("images-pull-close")]);
             }
             PullPhase::Failed(f) => {
                 let body = div()
@@ -1003,10 +1219,19 @@ impl ImagesView {
                     )
                     .test_id("images-pull-failed");
                 sheet = sheet.child(body.into_any_element()).buttons(vec![
-                    SheetButton::new("Cancel", SheetRole::Cancel, click(sheet_action(PullAction::CloseTapped))).test_id("images-pull-cancel"),
-                    SheetButton::new("Try Again", SheetRole::Action, click(sheet_action(PullAction::RetryTapped)))
-                        .default_button(true)
-                        .test_id("images-pull-retry"),
+                    SheetButton::new(
+                        "Cancel",
+                        SheetRole::Cancel,
+                        click(sheet_action(PullAction::CloseTapped)),
+                    )
+                    .test_id("images-pull-cancel"),
+                    SheetButton::new(
+                        "Try Again",
+                        SheetRole::Action,
+                        click(sheet_action(PullAction::RetryTapped)),
+                    )
+                    .default_button(true)
+                    .test_id("images-pull-retry"),
                 ]);
             }
         }
@@ -1040,10 +1265,18 @@ fn layers_card(layers: &[Layer], theme: &castle_kit::Theme) -> gpui::Div {
                     .w(px(110.0))
                     .child(l.id.clone()),
             )
-            .child(div().flex_1().child(shared::bar(l.fraction().unwrap_or(0.0), theme)))
+            .child(
+                div()
+                    .flex_1()
+                    .child(shared::bar(l.fraction().unwrap_or(0.0), theme)),
+            )
             .child(
                 text_style(div(), TextStyle::Caption)
-                    .text_color(theme.color(if l.is_done() { &color::GREEN_INK } else { &color::TEXT2 }))
+                    .text_color(theme.color(if l.is_done() {
+                        &color::GREEN_INK
+                    } else {
+                        &color::TEXT2
+                    }))
                     .w(px(110.0))
                     .text_right()
                     .child(l.words()),
@@ -1088,11 +1321,19 @@ fn pick(state: &ImagesState, name: &str) -> Option<String> {
 }
 
 fn first_unused(state: &ImagesState) -> Option<String> {
-    state.rows().into_iter().find(|r| r.image.containers == 0).map(|r| r.id())
+    state
+        .rows()
+        .into_iter()
+        .find(|r| r.image.containers == 0)
+        .map(|r| r.id())
 }
 
 fn first_used(state: &ImagesState) -> Option<String> {
-    state.rows().into_iter().find(|r| r.image.containers > 0).map(|r| r.id())
+    state
+        .rows()
+        .into_iter()
+        .find(|r| r.image.containers > 0)
+        .map(|r| r.id())
 }
 
 pub fn script_for(name: &str) -> Vec<Step> {
@@ -1101,8 +1342,14 @@ pub fn script_for(name: &str) -> Vec<Step> {
         "info-used-by" => vec![|s| {
             s.selection = pick(s, "nginx:1.27").or_else(|| first_used(s));
             s.users = vec![
-                desk_state::images::User { id: "a".into(), name: "shop-web-1".into() },
-                desk_state::images::User { id: "b".into(), name: "docs".into() },
+                desk_state::images::User {
+                    id: "a".into(),
+                    name: "shop-web-1".into(),
+                },
+                desk_state::images::User {
+                    id: "b".into(),
+                    name: "docs".into(),
+                },
             ];
         }],
         "list-search" => vec![|s| s.search = "post".into()],
@@ -1138,7 +1385,10 @@ pub fn script_for(name: &str) -> Vec<Step> {
         }],
         "prune-confirm" => vec![|s| s.dialog = Some(Dialog::Prune)],
         "prune-result" => vec![|s| {
-            s.prune_note = Some(desk_state::images::PruneNote { reclaimed_bytes: 88_000_000, removed: 1 })
+            s.prune_note = Some(desk_state::images::PruneNote {
+                reclaimed_bytes: 88_000_000,
+                removed: 1,
+            })
         }],
         "toast" => vec![|s| s.toast = Some("Deleted redis:7".into())],
         "pull-form" => vec![|s| s.pull.present(PullState::new(target_of(s), ""))],
@@ -1146,31 +1396,58 @@ pub fn script_for(name: &str) -> Vec<Step> {
         "pull-results" => vec![|s| {
             let mut p = PullState::new(target_of(s), "post");
             p.results = vec![
-                hub("postgres", "The PostgreSQL object-relational database system", true),
+                hub(
+                    "postgres",
+                    "The PostgreSQL object-relational database system",
+                    true,
+                ),
                 hub("postgis/postgis", "PostGIS extension for PostgreSQL", false),
-                hub("bitnami/postgresql", "Bitnami PostgreSQL container image", false),
+                hub(
+                    "bitnami/postgresql",
+                    "Bitnami PostgreSQL container image",
+                    false,
+                ),
             ];
             s.pull.present(p);
         }],
         "pull-tags" => vec![|s| {
             let mut p = PullState::new(target_of(s), "postgres:16");
-            p.tags = ["latest", "17", "16", "16-alpine", "15", "14"].map(String::from).to_vec();
+            p.tags = ["latest", "17", "16", "16-alpine", "15", "14"]
+                .map(String::from)
+                .to_vec();
             s.pull.present(p);
         }],
         "pull-offline" => vec![|s| {
             let mut p = PullState::new(target_of(s), "post");
-            p.hub_notice = Some("Offline: Docker Hub cannot be reached. Type a full image name to pull.".into());
+            p.hub_notice = Some(
+                "Offline: Docker Hub cannot be reached. Type a full image name to pull.".into(),
+            );
             s.pull.present(p);
         }],
         "pull-progress" => vec![|s| {
             let mut p = PullState::new(target_of(s), "postgres:16");
             p.phase = PullPhase::Pulling;
             p.overall = "Pulling from postgres".into();
-            let layer = |id: &str, status: &str, c: Option<i64>, t: Option<i64>| Layer { id: id.into(), status: status.into(), current: c, total: t };
+            let layer = |id: &str, status: &str, c: Option<i64>, t: Option<i64>| Layer {
+                id: id.into(),
+                status: status.into(),
+                current: c,
+                total: t,
+            };
             p.layers = vec![
                 layer("a3b1c9d2e4f5", "Pull complete", None, None),
-                layer("b7c2d8e1f3a4", "Downloading", Some(5_000_000), Some(8_000_000)),
-                layer("c9d3e5f7a1b2", "Downloading", Some(1_000_000), Some(8_000_000)),
+                layer(
+                    "b7c2d8e1f3a4",
+                    "Downloading",
+                    Some(5_000_000),
+                    Some(8_000_000),
+                ),
+                layer(
+                    "c9d3e5f7a1b2",
+                    "Downloading",
+                    Some(1_000_000),
+                    Some(8_000_000),
+                ),
                 layer("d1e4f6a8b3c5", "Pulling fs layer", None, None),
             ];
             s.pull.present(p);
@@ -1185,32 +1462,43 @@ pub fn script_for(name: &str) -> Vec<Step> {
             p.phase = PullPhase::Failed(desk_state::images::PullFailure {
                 title: "Can't find acme/does-not-exist".into(),
                 hint: "Check the name, or sign in with docker login for a private image.".into(),
-                details: "pull access denied for acme/does-not-exist, repository does not exist".into(),
+                details: "pull access denied for acme/does-not-exist, repository does not exist"
+                    .into(),
             });
             s.pull.present(p);
         }],
         "import-path" => vec![|s| s.import_path = Some(String::new())],
         "import-sending" => vec![|s| {
-            s.importing.present(import_state(s, ImportPhase::Sending { sent: 2_100_000, total: 4_000_000 }))
+            s.importing.present(import_state(
+                s,
+                ImportPhase::Sending {
+                    sent: 2_100_000,
+                    total: 4_000_000,
+                },
+            ))
         }],
         "import-done" => vec![|s| {
-            s.importing.present(import_state(s, ImportPhase::Done(vec!["redis:8".into()])))
+            s.importing
+                .present(import_state(s, ImportPhase::Done(vec!["redis:8".into()])))
         }],
         "import-failed" => vec![|s| {
             s.importing.present(import_state(
                 s,
-                ImportPhase::Failed("Docker could not unpack this file: unexpected EOF. Choose a .tar archive.".into()),
+                ImportPhase::Failed(
+                    "Docker could not unpack this file: unexpected EOF. Choose a .tar archive."
+                        .into(),
+                ),
             ))
         }],
-        "engine-off.stopped" | "engine-off.stopped-other" => vec![|s| {
-            s.phase = Phase::Failed(desk_model::DeskError::machine_not_running("default"))
-        }],
-        "engine-off.none" => vec![|s| {
-            s.phase = Phase::Failed(desk_model::DeskError::machine_not_found("default"))
-        }],
-        "engine-off.no-colima" => vec![|s| {
-            s.phase = Phase::Failed(desk_model::DeskError::colima_not_installed())
-        }],
+        "engine-off.stopped" | "engine-off.stopped-other" => {
+            vec![|s| s.phase = Phase::Failed(desk_model::DeskError::machine_not_running("default"))]
+        }
+        "engine-off.none" => {
+            vec![|s| s.phase = Phase::Failed(desk_model::DeskError::machine_not_found("default"))]
+        }
+        "engine-off.no-colima" => {
+            vec![|s| s.phase = Phase::Failed(desk_model::DeskError::colima_not_installed())]
+        }
         "engine-off.starting" | "waiting-docker" => vec![|s| {
             s.phase = Phase::Failed(desk_model::DeskError::machine_not_running("default"));
             s.engine_starting = true;
@@ -1233,15 +1521,26 @@ pub fn script_for(name: &str) -> Vec<Step> {
 }
 
 fn target_of(s: &ImagesState) -> TargetId {
-    s.target.get().unwrap_or_else(|| TargetId::colima("default"))
+    s.target
+        .get()
+        .unwrap_or_else(|| TargetId::colima("default"))
 }
 
 fn hub(name: &str, description: &str, official: bool) -> desk_model::HubImage {
-    desk_model::HubImage { name: name.into(), description: description.into(), stars: 100, official }
+    desk_model::HubImage {
+        name: name.into(),
+        description: description.into(),
+        stars: 100,
+        official,
+    }
 }
 
 fn import_state(s: &ImagesState, phase: ImportPhase) -> desk_state::images::ImportState {
-    desk_state::images::ImportState { target: target_of(s), file: "/tmp/redis.tar".into(), phase }
+    desk_state::images::ImportState {
+        target: target_of(s),
+        file: "/tmp/redis.tar".into(),
+        phase,
+    }
 }
 
 fn sample_files() -> desk_state::images::FilesState {
@@ -1272,10 +1571,40 @@ fn sample_files() -> desk_state::images::FilesState {
 }
 
 pub const STATES: &[&str] = &[
-    "loading", "empty", "error", "list-selected", "info-used-by", "list-search", "search-no-match", "list-sorted-size",
-    "unused-open", "files-tab", "terminal-tab", "sort-menu", "delete-confirm", "delete-blocked", "prune-confirm",
-    "prune-result", "toast", "pull-form", "pull-invalid", "pull-results", "pull-tags", "pull-offline", "pull-progress",
-    "pull-done", "pull-failed", "import-path", "import-sending", "import-done", "import-failed", "engine-off.stopped",
-    "engine-off.stopped-other", "engine-off.none", "engine-off.no-colima", "engine-off.starting", "engine-off.failed",
+    "loading",
+    "empty",
+    "error",
+    "list-selected",
+    "info-used-by",
+    "list-search",
+    "search-no-match",
+    "list-sorted-size",
+    "unused-open",
+    "files-tab",
+    "terminal-tab",
+    "sort-menu",
+    "delete-confirm",
+    "delete-blocked",
+    "prune-confirm",
+    "prune-result",
+    "toast",
+    "pull-form",
+    "pull-invalid",
+    "pull-results",
+    "pull-tags",
+    "pull-offline",
+    "pull-progress",
+    "pull-done",
+    "pull-failed",
+    "import-path",
+    "import-sending",
+    "import-done",
+    "import-failed",
+    "engine-off.stopped",
+    "engine-off.stopped-other",
+    "engine-off.none",
+    "engine-off.no-colima",
+    "engine-off.starting",
+    "engine-off.failed",
     "waiting-docker",
 ];

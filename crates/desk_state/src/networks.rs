@@ -19,7 +19,8 @@ pub enum NetworkSort {
 }
 
 impl NetworkSort {
-    pub const ALL: [NetworkSort; 3] = [NetworkSort::Name, NetworkSort::Driver, NetworkSort::Created];
+    pub const ALL: [NetworkSort; 3] =
+        [NetworkSort::Name, NetworkSort::Driver, NetworkSort::Created];
     pub fn title(self) -> &'static str {
         match self {
             NetworkSort::Name => "Name",
@@ -113,7 +114,12 @@ impl CreateNetworkState {
             return Some("A network name has at most 64 characters".into());
         }
         let ok = |c: char| c.is_ascii_alphanumeric() || "_.-".contains(c);
-        if name.chars().any(|c| !ok(c)) || !name.chars().next().is_some_and(|c| c.is_ascii_alphanumeric()) {
+        if name.chars().any(|c| !ok(c))
+            || !name
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric())
+        {
             return Some("Use letters, digits, dashes, dots and underscores, starting with a letter or digit".into());
         }
         if self.taken_names.contains(&name) {
@@ -130,6 +136,7 @@ impl CreateNetworkState {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum CreateDelegate {
     Created(Network),
     Cancelled,
@@ -259,9 +266,13 @@ impl NetworksState {
             .iter()
             .filter(|n| {
                 text.is_empty()
-                    || [n.name.as_str(), n.driver.as_str(), n.subnet.as_deref().unwrap_or("")]
-                        .iter()
-                        .any(|f| f.to_lowercase().contains(&text))
+                    || [
+                        n.name.as_str(),
+                        n.driver.as_str(),
+                        n.subnet.as_deref().unwrap_or(""),
+                    ]
+                    .iter()
+                    .any(|f| f.to_lowercase().contains(&text))
             })
             .cloned()
             .collect();
@@ -506,7 +517,11 @@ fn logic(state: &mut NetworksState, action: Action) -> Effect<Action> {
             Effect::none()
         }
         Action::RowTapped(id) => {
-            state.selection = if state.selection.as_ref() == Some(&id) { None } else { Some(id) };
+            state.selection = if state.selection.as_ref() == Some(&id) {
+                None
+            } else {
+                Some(id)
+            };
             Effect::none()
         }
         Action::CloseDetail => {
@@ -514,7 +529,10 @@ fn logic(state: &mut NetworksState, action: Action) -> Effect<Action> {
             Effect::none()
         }
         Action::EscapePressed => {
-            if state.confirming_delete.is_some() || state.blocked_delete.is_some() || state.confirming_prune {
+            if state.confirming_delete.is_some()
+                || state.blocked_delete.is_some()
+                || state.confirming_prune
+            {
                 state.confirming_delete = None;
                 state.blocked_delete = None;
                 state.confirming_prune = false;
@@ -548,13 +566,17 @@ fn logic(state: &mut NetworksState, action: Action) -> Effect<Action> {
             state.create.present(CreateNetworkState::new(target, taken));
             Effect::none()
         }
-        Action::Create(PresentationAction::Presented(CreateAction::Delegate(CreateDelegate::Created(network)))) => {
+        Action::Create(PresentationAction::Presented(CreateAction::Delegate(
+            CreateDelegate::Created(network),
+        ))) => {
             state.networks.push(network.clone());
             state.selection = Some(network.id.clone());
             state.create.dismiss();
             show_toast(state, format!("Created {}", network.name))
         }
-        Action::Create(PresentationAction::Presented(CreateAction::Delegate(CreateDelegate::Cancelled))) => {
+        Action::Create(PresentationAction::Presented(CreateAction::Delegate(
+            CreateDelegate::Cancelled,
+        ))) => {
             state.create.dismiss();
             Effect::none()
         }
@@ -597,7 +619,8 @@ fn logic(state: &mut NetworksState, action: Action) -> Effect<Action> {
             Effect::none()
         }
         Action::DeleteConfirmed => {
-            let (Some(network), Some(target)) = (state.deleting().cloned(), state.target.get()) else {
+            let (Some(network), Some(target)) = (state.deleting().cloned(), state.target.get())
+            else {
                 return Effect::none();
             };
             state.confirming_delete = None;
@@ -676,7 +699,12 @@ fn logic(state: &mut NetworksState, action: Action) -> Effect<Action> {
                 return Effect::none();
             };
             Effect::run_with("find container", move |deps, send| async move {
-                let list = deps.clients.containers.list(&target).await.unwrap_or_default();
+                let list = deps
+                    .clients
+                    .containers
+                    .list(&target)
+                    .await
+                    .unwrap_or_default();
                 let id = list
                     .into_iter()
                     .find(|c| c.name == name)
@@ -788,8 +816,14 @@ mod tests {
     fn networks_s06_07_08_select_and_built_ins_cannot_be_deleted() {
         let (mut store, clients, _) = store_in("busy-20");
         let list = load(&mut store, &clients);
-        let shop = list.iter().find(|n| n.name == "shop_default").unwrap().clone();
-        store.send(Action::RowTapped(shop.id.clone()), |s| s.selection = Some(shop.id.clone()));
+        let shop = list
+            .iter()
+            .find(|n| n.name == "shop_default")
+            .unwrap()
+            .clone();
+        store.send(Action::RowTapped(shop.id.clone()), |s| {
+            s.selection = Some(shop.id.clone())
+        });
         assert_eq!(store.state().selected().unwrap().containers.len(), 6);
         let bridge = list.iter().find(|n| n.name == "bridge").unwrap().clone();
         store.send(Action::DeleteTapped(bridge.id.clone()), |_| {});
@@ -801,14 +835,22 @@ mod tests {
     fn networks_s22_a_network_with_containers_is_blocked_before_anything_is_asked() {
         let (mut store, clients, nav) = store_in("busy-20");
         let list = load(&mut store, &clients);
-        let shop = list.iter().find(|n| n.name == "shop_default").unwrap().clone();
-        store.send(Action::DeleteTapped(shop.id.clone()), |s| s.blocked_delete = Some(shop.id.clone()));
+        let shop = list
+            .iter()
+            .find(|n| n.name == "shop_default")
+            .unwrap()
+            .clone();
+        store.send(Action::DeleteTapped(shop.id.clone()), |s| {
+            s.blocked_delete = Some(shop.id.clone())
+        });
         let first = {
             let mut names = shop.containers.clone();
             names.sort();
             names.remove(0)
         };
-        store.send(Action::BlockedShowContainerTapped, |s| s.blocked_delete = None);
+        store.send(Action::BlockedShowContainerTapped, |s| {
+            s.blocked_delete = None
+        });
         store.receive(Action::OpenContainerTapped(first), |_| {});
         store.exhaustivity(Exhaustivity::Off);
         settle(&mut store, |_| !nav.opened().is_empty());
@@ -821,13 +863,19 @@ mod tests {
         let mut s = CreateNetworkState::new(target(), vec!["bridge".into()]);
         assert!(!s.can_submit());
         s.name = "bridge".into();
-        assert_eq!(s.problem().unwrap(), "A network named bridge already exists");
+        assert_eq!(
+            s.problem().unwrap(),
+            "A network named bridge already exists"
+        );
         s.name = "-bad".into();
         assert!(s.problem().unwrap().starts_with("Use letters, digits"));
         s.name = "app-net".into();
         assert!(s.can_submit());
         s.subnet = "172.30.0.0".into();
-        assert_eq!(s.subnet_problem().unwrap(), "Use an IPv4 range like 172.30.30.0/24");
+        assert_eq!(
+            s.subnet_problem().unwrap(),
+            "Use an IPv4 range like 172.30.30.0/24"
+        );
         assert!(!s.can_submit());
         s.subnet = "172.30.30.0/24".into();
         assert_eq!(s.spec().subnet.as_deref(), Some("172.30.30.0/24"));
@@ -840,12 +888,15 @@ mod tests {
         let taken: Vec<String> = list.iter().map(|n| n.name.clone()).collect();
         let sheet = |a| Action::Create(PresentationAction::Presented(a));
         store.send(Action::NewTapped, |s| {
-            s.create.present(CreateNetworkState::new(target(), taken.clone()))
+            s.create
+                .present(CreateNetworkState::new(target(), taken.clone()))
         });
         store.send(sheet(CreateAction::NameChanged("app-net".into())), |s| {
             s.create.as_mut().unwrap().name = "app-net".into()
         });
-        store.send(sheet(CreateAction::Submit), |s| s.create.as_mut().unwrap().is_creating = true);
+        store.send(sheet(CreateAction::Submit), |s| {
+            s.create.as_mut().unwrap().is_creating = true
+        });
         store.exhaustivity(Exhaustivity::Off);
         settle(&mut store, |s| !s.create.is_presented());
         assert_eq!(store.state().selected().unwrap().name, "app-net");
@@ -857,14 +908,25 @@ mod tests {
     fn networks_s09_delete_asks_first_then_removes() {
         let (mut store, clients, _) = store_in("busy-20");
         load(&mut store, &clients);
-        let made = block_on(clients.networks.create(&target(), NetworkCreateSpec::new("temp-net"))).unwrap();
+        let made = block_on(
+            clients
+                .networks
+                .create(&target(), NetworkCreateSpec::new("temp-net")),
+        )
+        .unwrap();
         store.exhaustivity(Exhaustivity::Off);
         store.send(Action::RefreshTapped, |_| {});
-        settle(&mut store, |s| s.networks.iter().any(|n| n.name == "temp-net"));
+        settle(&mut store, |s| {
+            s.networks.iter().any(|n| n.name == "temp-net")
+        });
         store.exhaustivity(Exhaustivity::On);
-        store.send(Action::DeleteTapped(made.id.clone()), |s| s.confirming_delete = Some(made.id.clone()));
+        store.send(Action::DeleteTapped(made.id.clone()), |s| {
+            s.confirming_delete = Some(made.id.clone())
+        });
         store.send(Action::DeleteCancelled, |s| s.confirming_delete = None);
-        store.send(Action::DeleteTapped(made.id.clone()), |s| s.confirming_delete = Some(made.id.clone()));
+        store.send(Action::DeleteTapped(made.id.clone()), |s| {
+            s.confirming_delete = Some(made.id.clone())
+        });
         store.send(Action::DeleteConfirmed, |s| {
             s.confirming_delete = None;
             s.is_working = true;
@@ -905,7 +967,9 @@ mod tests {
     fn networks_s18_28_filter_and_sort() {
         let (mut store, clients, _) = store_in("busy-20");
         load(&mut store, &clients);
-        store.send(Action::FilterChanged("172.18".into()), |s| s.filter = "172.18".into());
+        store.send(Action::FilterChanged("172.18".into()), |s| {
+            s.filter = "172.18".into()
+        });
         assert_eq!(store.state().visible().len(), 1);
         store.send(Action::ClearFilterTapped, |s| s.filter.clear());
         store.send(Action::SortTapped(NetworkSort::Driver), |s| {
@@ -920,7 +984,10 @@ mod tests {
     fn networks_s29_unused_networks_sit_under_a_fold_and_built_ins_do_not() {
         let (mut store, clients, _) = store_in("busy-20");
         let list = load(&mut store, &clients);
-        assert!(list.iter().all(|n| !is_unused(n)), "busy-20 has no unused network");
+        assert!(
+            list.iter().all(|n| !is_unused(n)),
+            "busy-20 has no unused network"
+        );
         store.finish();
     }
 }

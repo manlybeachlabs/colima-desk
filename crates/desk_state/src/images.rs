@@ -9,9 +9,7 @@
 use crate::app::Page;
 use crate::deps::NavigationRequest;
 use crate::select::SortDir;
-use crate::{
-    case_path, Effect, PresentationAction, Presents, Reduce, ReducerExt, Shared,
-};
+use crate::{case_path, Effect, PresentationAction, Presents, Reduce, ReducerExt, Shared};
 use desk_model::{
     ContainerImage, DeskError, ErrorCode, FileEntry, FileKind, HubImage, PruneResult, PullProgress,
     TargetId, Timestamp, UploadProgress,
@@ -530,7 +528,13 @@ impl PullState {
         if self.layers.is_empty() {
             return None;
         }
-        Some(self.layers.iter().map(|l| l.fraction().unwrap_or(0.0)).sum::<f64>() / self.layers.len() as f64)
+        Some(
+            self.layers
+                .iter()
+                .map(|l| l.fraction().unwrap_or(0.0))
+                .sum::<f64>()
+                / self.layers.len() as f64,
+        )
     }
 }
 
@@ -569,10 +573,8 @@ pub const SEARCH_LIMIT: usize = 8;
 /// What a failed pull says: "Can't find <name>" with the hint, or the network sentence.
 pub fn pull_failure(reference: &str, error: &DeskError) -> PullFailure {
     let lower = error.message.to_lowercase();
-    let network = matches!(
-        error.code,
-        ErrorCode::HostUnreachable | ErrorCode::Timeout
-    ) || lower.contains("no such host")
+    let network = matches!(error.code, ErrorCode::HostUnreachable | ErrorCode::Timeout)
+        || lower.contains("no such host")
         || lower.contains("timeout")
         || lower.contains("network")
         || lower.contains("dial tcp")
@@ -598,7 +600,10 @@ fn pull_logic(state: &mut PullState, action: PullAction) -> Effect<PullAction> {
         PullAction::ReferenceChanged(text) => {
             state.reference = text.clone();
             let repository = state.repository();
-            if state.check() == RefCheck::Empty || repository.chars().count() < 2 || text.contains(' ') {
+            if state.check() == RefCheck::Empty
+                || repository.chars().count() < 2
+                || text.contains(' ')
+            {
                 state.results.clear();
                 state.tags.clear();
                 state.is_searching = false;
@@ -860,7 +865,9 @@ fn import_logic(state: &mut ImportState, action: ImportAction) -> Effect<ImportA
                 state.phase = ImportPhase::Failed(e.message);
                 Effect::none()
             }
-            (None, ImportPhase::Done(_)) => Effect::send(ImportAction::Delegate(ImportDelegate::Loaded)),
+            (None, ImportPhase::Done(_)) => {
+                Effect::send(ImportAction::Delegate(ImportDelegate::Loaded))
+            }
             (None, _) => {
                 state.phase = ImportPhase::Done(vec![]);
                 Effect::send(ImportAction::Delegate(ImportDelegate::Loaded))
@@ -1050,7 +1057,13 @@ impl ImagesState {
     pub fn prunable(&self, all: bool) -> Vec<&ContainerImage> {
         self.images
             .iter()
-            .filter(|i| if all { i.containers == 0 } else { i.is_dangling() })
+            .filter(|i| {
+                if all {
+                    i.containers == 0
+                } else {
+                    i.is_dangling()
+                }
+            })
             .collect()
     }
 
@@ -1194,7 +1207,12 @@ fn load_users(state: &mut ImagesState) -> Effect<Action> {
     let row_id = row.id();
     let tags = row.image.tags.clone();
     Effect::run_with("image users", move |deps, send| async move {
-        let list = deps.clients.containers.list(&target).await.unwrap_or_default();
+        let list = deps
+            .clients
+            .containers
+            .list(&target)
+            .await
+            .unwrap_or_default();
         let users = list
             .into_iter()
             .filter(|c| tags.contains(&c.image))
@@ -1233,7 +1251,11 @@ fn open_files(state: &mut ImagesState) -> Effect<Action> {
     state.files = Some(FilesState::new());
     let reference = row.reference.clone().unwrap_or(row.image.id.clone());
     Effect::run_with("create scratch", move |deps, send| async move {
-        let made = deps.clients.images.create_scratch(&target, &reference).await;
+        let made = deps
+            .clients
+            .images
+            .create_scratch(&target, &reference)
+            .await;
         send.send(Action::Files(FilesAction::ContainerReady(made)));
     })
     .cancellable(CancelID::Files, true)
@@ -1331,7 +1353,11 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
         }
         Action::RowTapped(id) => {
             let was = state.selection.clone();
-            state.selection = if was.as_ref() == Some(&id) { None } else { Some(id.clone()) };
+            state.selection = if was.as_ref() == Some(&id) {
+                None
+            } else {
+                Some(id.clone())
+            };
             if state.selection != Some(id) || state.files.is_some() {
                 state.detail_tab = DetailTab::Info;
             }
@@ -1360,7 +1386,9 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
             state.inactive_open = !state.inactive_shown();
             // Folding hides the selected image: the detail closes (no ghost selection).
             if !state.inactive_open
-                && state.selected_row().is_some_and(|r| r.image.containers == 0)
+                && state
+                    .selected_row()
+                    .is_some_and(|r| r.image.containers == 0)
             {
                 state.selection = None;
                 state.users.clear();
@@ -1389,9 +1417,12 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
                 None => {
                     // The tab closed before the container was made: remove the late container.
                     if let (FilesAction::ContainerReady(Ok(id)), Some(target)) = (action, target) {
-                        return Effect::fire_and_forget("remove late scratch", move |deps| async move {
-                            deps.clients.images.remove_scratch(&target, &id).await;
-                        });
+                        return Effect::fire_and_forget(
+                            "remove late scratch",
+                            move |deps| async move {
+                                deps.clients.images.remove_scratch(&target, &id).await;
+                            },
+                        );
                     }
                     Effect::none()
                 }
@@ -1422,14 +1453,19 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
             None => Effect::none(),
         },
         Action::DeleteConfirmed => {
-            let (Some(Dialog::Delete(row)), Some(target)) = (state.dialog.clone(), state.target.get()) else {
+            let (Some(Dialog::Delete(row)), Some(target)) =
+                (state.dialog.clone(), state.target.get())
+            else {
                 return Effect::none();
             };
             state.dialog = None;
             state.is_working = true;
             Effect::run_with("remove image", move |deps, send| async move {
                 // A tagged row goes by its reference (like `docker rmi redis:7`); a dangling one by id.
-                let by = row.reference.clone().unwrap_or_else(|| row.image.id.clone());
+                let by = row
+                    .reference
+                    .clone()
+                    .unwrap_or_else(|| row.image.id.clone());
                 let result = deps.clients.images.remove(&target, &by, false).await;
                 send.send(Action::DeleteResponse(row, result.err()));
             })
@@ -1461,13 +1497,20 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
             Effect::merge(effects)
         }
         Action::BlockedShowContainersTapped => {
-            let (Some(Dialog::Blocked(row)), Some(target)) = (state.dialog.clone(), state.target.get()) else {
+            let (Some(Dialog::Blocked(row)), Some(target)) =
+                (state.dialog.clone(), state.target.get())
+            else {
                 return Effect::none();
             };
             state.dialog = None;
             Effect::fire_and_forget("show containers", move |deps| async move {
                 // Open Containers on the first container that blocks the delete.
-                let list = deps.clients.containers.list(&target).await.unwrap_or_default();
+                let list = deps
+                    .clients
+                    .containers
+                    .list(&target)
+                    .await
+                    .unwrap_or_default();
                 let first = list.into_iter().find(|c| row.image.tags.contains(&c.image));
                 let mut request = NavigationRequest::page(Page::Containers);
                 request.selection = first.map(|c| c.id);
@@ -1491,7 +1534,8 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
             Effect::none()
         }
         Action::PruneConfirmed => {
-            let (Some(Dialog::Prune), Some(target)) = (state.dialog.clone(), state.target.get()) else {
+            let (Some(Dialog::Prune), Some(target)) = (state.dialog.clone(), state.target.get())
+            else {
                 return Effect::none();
             };
             let all = state.prune_also_tagged;
@@ -1541,7 +1585,9 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
             state.pull.present(PullState::new(target, ""));
             Effect::none()
         }
-        Action::Pull(PresentationAction::Presented(PullAction::Delegate(PullDelegate::Pulled(_)))) => {
+        Action::Pull(PresentationAction::Presented(PullAction::Delegate(
+            PullDelegate::Pulled(_),
+        ))) => {
             // Reload quietly: the list stays on screen while the new image is fetched.
             match state.target.get() {
                 Some(t) => fetch(t),
@@ -1554,7 +1600,8 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
         }
         Action::Pull(_) => Effect::none(),
         Action::ImportTapped => {
-            if state.target.get().is_none() || !state.is_loaded() || state.importing.is_presented() {
+            if state.target.get().is_none() || !state.is_loaded() || state.importing.is_presented()
+            {
                 return Effect::none();
             }
             state.import_path = Some(String::new());
@@ -1580,19 +1627,25 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
                 file,
                 phase: ImportPhase::Choosing,
             });
-            Effect::send(Action::Importing(PresentationAction::Presented(ImportAction::Start)))
+            Effect::send(Action::Importing(PresentationAction::Presented(
+                ImportAction::Start,
+            )))
         }
-        Action::Importing(PresentationAction::Presented(ImportAction::Delegate(ImportDelegate::Loaded))) => {
-            match state.target.get() {
-                Some(t) => fetch(t),
-                None => Effect::none(),
-            }
-        }
-        Action::Importing(PresentationAction::Presented(ImportAction::Delegate(ImportDelegate::Close))) => {
+        Action::Importing(PresentationAction::Presented(ImportAction::Delegate(
+            ImportDelegate::Loaded,
+        ))) => match state.target.get() {
+            Some(t) => fetch(t),
+            None => Effect::none(),
+        },
+        Action::Importing(PresentationAction::Presented(ImportAction::Delegate(
+            ImportDelegate::Close,
+        ))) => {
             state.importing.dismiss();
             Effect::none()
         }
-        Action::Importing(PresentationAction::Presented(ImportAction::Delegate(ImportDelegate::ChooseAnother))) => {
+        Action::Importing(PresentationAction::Presented(ImportAction::Delegate(
+            ImportDelegate::ChooseAnother,
+        ))) => {
             state.importing.dismiss();
             Effect::send(Action::ImportTapped)
         }
@@ -1705,7 +1758,9 @@ mod tests {
         let images = load(&mut store, &clients);
         let s = store.state();
         assert_eq!(s.rows().len(), ImageRow::rows_for(&images).len());
-        assert!(s.subtitle().starts_with(&format!("{} images", images.len())));
+        assert!(s
+            .subtitle()
+            .starts_with(&format!("{} images", images.len())));
         store.finish();
     }
 
@@ -1729,10 +1784,20 @@ mod tests {
     fn case_images_06_07_08_search_and_sort() {
         let (mut store, clients, _) = store_in("busy-20");
         load(&mut store, &clients);
-        store.send(Action::SearchChanged("post".into()), |s| s.search = "post".into());
-        assert!(store.state().rows().iter().all(|r| r.repository().contains("post") || r.tag().contains("post") || r.image.id.contains("post")));
+        store.send(Action::SearchChanged("post".into()), |s| {
+            s.search = "post".into()
+        });
+        assert!(store
+            .state()
+            .rows()
+            .iter()
+            .all(|r| r.repository().contains("post")
+                || r.tag().contains("post")
+                || r.image.id.contains("post")));
         assert!(store.state().subtitle().contains(" of "));
-        store.send(Action::SearchChanged("zzz".into()), |s| s.search = "zzz".into());
+        store.send(Action::SearchChanged("zzz".into()), |s| {
+            s.search = "zzz".into()
+        });
         assert!(store.state().rows().is_empty());
         store.send(Action::ClearSearchTapped, |s| s.search.clear());
         // Size: biggest first on the first press, reversed on the second.
@@ -1740,10 +1805,20 @@ mod tests {
             s.sort = SortField::Size;
             s.ascending = false;
         });
-        let sizes: Vec<i64> = store.state().rows().iter().map(|r| r.image.size_bytes).collect();
+        let sizes: Vec<i64> = store
+            .state()
+            .rows()
+            .iter()
+            .map(|r| r.image.size_bytes)
+            .collect();
         assert!(sizes.windows(2).all(|w| w[0] >= w[1]));
         store.send(Action::SortTapped(SortField::Size), |s| s.ascending = true);
-        let sizes: Vec<i64> = store.state().rows().iter().map(|r| r.image.size_bytes).collect();
+        let sizes: Vec<i64> = store
+            .state()
+            .rows()
+            .iter()
+            .map(|r| r.image.size_bytes)
+            .collect();
         assert!(sizes.windows(2).all(|w| w[0] <= w[1]));
         store.finish();
     }
@@ -1754,7 +1829,9 @@ mod tests {
         let images = load(&mut store, &clients);
         let row = unused_row(&images);
         let id = row.id();
-        store.send(Action::RowTapped(id.clone()), |s| s.selection = Some(id.clone()));
+        store.send(Action::RowTapped(id.clone()), |s| {
+            s.selection = Some(id.clone())
+        });
         store.send(Action::EscapePressed, |s| s.selection = None);
         store.finish();
     }
@@ -1764,7 +1841,9 @@ mod tests {
         let (mut store, clients, _) = store_in("busy-20");
         let images = load(&mut store, &clients);
         let row = unused_row(&images);
-        store.send(Action::DeleteTapped(row.id()), |s| s.dialog = Some(Dialog::Delete(row.clone())));
+        store.send(Action::DeleteTapped(row.id()), |s| {
+            s.dialog = Some(Dialog::Delete(row.clone()))
+        });
         store.send(Action::DeleteConfirmed, |s| {
             s.dialog = None;
             s.is_working = true;
@@ -1789,7 +1868,9 @@ mod tests {
             .into_iter()
             .find(|r| r.image.containers > 0)
             .unwrap();
-        store.send(Action::DeleteTapped(row.id()), |s| s.dialog = Some(Dialog::Blocked(row.clone())));
+        store.send(Action::DeleteTapped(row.id()), |s| {
+            s.dialog = Some(Dialog::Blocked(row.clone()))
+        });
         store.send(Action::BlockedShowContainersTapped, |s| s.dialog = None);
         store.finish();
         let opened = nav.opened();
@@ -1830,9 +1911,13 @@ mod tests {
         let mut state = ImagesState::new(Shared::new(Some(target())));
         state.phase = Phase::Loaded;
         state.images = vec![];
-        let deps = Deps::test().with_clients(world("busy-20")).with_test_clock();
+        let deps = Deps::test()
+            .with_clients(world("busy-20"))
+            .with_test_clock();
         let mut store = TcaStore::with_reducer(state, reducer(), deps);
-        store.send(Action::PruneTapped, |s| s.toast = Some("No unused images to prune".into()));
+        store.send(Action::PruneTapped, |s| {
+            s.toast = Some("No unused images to prune".into())
+        });
         store.advance(TOAST_FOR);
         store.receive(Action::ToastCleared, |s| s.toast = None);
         store.finish();
@@ -1845,7 +1930,10 @@ mod tests {
         assert_eq!(check("ghcr.io/acme/app:2.0"), RefCheck::Ok);
         assert!(matches!(check("Bad Name"), RefCheck::Problem(_)));
         assert!(matches!(check("redis:"), RefCheck::Problem(_)));
-        assert_eq!(split_reference("localhost:5000/app"), ("localhost:5000/app".into(), None));
+        assert_eq!(
+            split_reference("localhost:5000/app"),
+            ("localhost:5000/app".into(), None)
+        );
     }
 
     #[test]
@@ -1856,10 +1944,13 @@ mod tests {
             s.pull.present(PullState::new(target(), ""));
         });
         let sheet = |a| Action::Pull(PresentationAction::Presented(a));
-        store.send(sheet(PullAction::ReferenceChanged("postgres:17".into())), |s| {
-            s.pull.as_mut().unwrap().reference = "postgres:17".into();
-            s.pull.as_mut().unwrap().is_searching = true;
-        });
+        store.send(
+            sheet(PullAction::ReferenceChanged("postgres:17".into())),
+            |s| {
+                s.pull.as_mut().unwrap().reference = "postgres:17".into();
+                s.pull.as_mut().unwrap().is_searching = true;
+            },
+        );
         // The lookup waits 300 ms on the test clock; start the pull at once instead.
         store.exhaustivity(crate::Exhaustivity::Off);
         store.send(sheet(PullAction::PullTapped), |_| {});
@@ -1869,7 +1960,13 @@ mod tests {
                 store.state().pull.as_ref().map(|p| &p.phase),
                 Some(PullPhase::Done(_))
             );
-            if done && store.state().images.iter().any(|i| i.tags.contains(&"postgres:17".to_string())) {
+            if done
+                && store
+                    .state()
+                    .images
+                    .iter()
+                    .any(|i| i.tags.contains(&"postgres:17".to_string()))
+            {
                 break;
             }
             std::thread::sleep(Duration::from_millis(5));
@@ -1878,7 +1975,11 @@ mod tests {
         assert_eq!(pull.phase, PullPhase::Done("postgres:17".into()));
         assert_eq!(pull.layers.len(), 3);
         assert!(pull.layers.iter().all(|l| l.is_done()));
-        assert!(store.state().images.iter().any(|i| i.tags.contains(&"postgres:17".to_string())));
+        assert!(store
+            .state()
+            .images
+            .iter()
+            .any(|i| i.tags.contains(&"postgres:17".to_string())));
         store.skip_received();
         store.send(sheet(PullAction::CloseTapped), |_| {});
         store.skip_received();
@@ -1890,14 +1991,22 @@ mod tests {
     fn case_images_18_a_failed_pull_says_why_and_keeps_the_reference() {
         let (mut store, clients, _) = store_in("busy-20");
         load(&mut store, &clients);
-        store.send(Action::PullTapped, |s| s.pull.present(PullState::new(target(), "")));
+        store.send(Action::PullTapped, |s| {
+            s.pull.present(PullState::new(target(), ""))
+        });
         store.exhaustivity(crate::Exhaustivity::Off);
         let sheet = |a| Action::Pull(PresentationAction::Presented(a));
-        store.send(sheet(PullAction::ReferenceChanged("acme/does-not-exist".into())), |_| {});
+        store.send(
+            sheet(PullAction::ReferenceChanged("acme/does-not-exist".into())),
+            |_| {},
+        );
         store.send(sheet(PullAction::PullTapped), |_| {});
         for _ in 0..200 {
             store.skip_received();
-            if matches!(store.state().pull.as_ref().map(|p| &p.phase), Some(PullPhase::Failed(_))) {
+            if matches!(
+                store.state().pull.as_ref().map(|p| &p.phase),
+                Some(PullPhase::Failed(_))
+            ) {
                 break;
             }
             std::thread::sleep(Duration::from_millis(5));
@@ -1910,7 +2019,10 @@ mod tests {
             }
             other => panic!("expected a failure, got {other:?}"),
         }
-        assert_eq!(store.state().pull.as_ref().unwrap().reference, "acme/does-not-exist");
+        assert_eq!(
+            store.state().pull.as_ref().unwrap().reference,
+            "acme/does-not-exist"
+        );
         store.skip_in_flight();
     }
 
@@ -1918,10 +2030,15 @@ mod tests {
     fn case_images_19_cancel_returns_to_the_form() {
         let (mut store, clients, _) = store_in("busy-20");
         load(&mut store, &clients);
-        store.send(Action::PullTapped, |s| s.pull.present(PullState::new(target(), "")));
+        store.send(Action::PullTapped, |s| {
+            s.pull.present(PullState::new(target(), ""))
+        });
         store.exhaustivity(crate::Exhaustivity::Off);
         let sheet = |a| Action::Pull(PresentationAction::Presented(a));
-        store.send(sheet(PullAction::ReferenceChanged("redis:8".into())), |_| {});
+        store.send(
+            sheet(PullAction::ReferenceChanged("redis:8".into())),
+            |_| {},
+        );
         store.send(sheet(PullAction::PullTapped), |_| {});
         store.send(sheet(PullAction::CancelTapped), |_| {});
         store.skip_received();
@@ -1957,7 +2074,10 @@ mod tests {
         store.exhaustivity(crate::Exhaustivity::Off);
         store.send(Action::ImportTapped, |_| {});
         assert_eq!(store.state().import_path, Some(String::new()));
-        store.send(Action::ImportFileChosen(Some("/tmp/not-an-archive.txt".into())), |_| {});
+        store.send(
+            Action::ImportFileChosen(Some("/tmp/not-an-archive.txt".into())),
+            |_| {},
+        );
         for _ in 0..200 {
             store.skip_received();
             if matches!(
@@ -2014,7 +2134,9 @@ mod tests {
         store.send(Action::ClearSearchTapped, |s| s.search.clear());
         // A selected unused image opens the fold; folding closes its detail.
         let row = unused_row(&images);
-        store.send(Action::RowTapped(row.id()), |s| s.selection = Some(row.id()));
+        store.send(Action::RowTapped(row.id()), |s| {
+            s.selection = Some(row.id())
+        });
         assert!(store.state().inactive_shown());
         store.finish();
     }

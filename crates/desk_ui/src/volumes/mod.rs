@@ -13,7 +13,13 @@ pub fn view(env: &PageEnv, window: &mut Window, cx: &mut App) -> AnyView {
 }
 
 /// Every test id the page always puts on screen (the registry test checks each one is drawn).
-pub const DRIVER_IDS: &[&str] = &["page.volumes", "volumes-title", "volumes-refresh", "volumes-prune", "volumes-new"];
+pub const DRIVER_IDS: &[&str] = &[
+    "page.volumes",
+    "volumes-title",
+    "volumes-refresh",
+    "volumes-prune",
+    "volumes-new",
+];
 
 /// The names `castle_render --state <name>` accepts for this page.
 pub const STATES: &[&str] = view::STATES;

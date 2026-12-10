@@ -14,7 +14,7 @@ use castle_kit::{
     test_id::TestIdExt as _,
     text_field, text_style,
     toolbar::{PageToolbar, ToolbarItem},
-    validation, Button, ButtonRole, EmptyState, FieldEditor, MenuRow, ThemeExt as _,
+    Button, ButtonRole, EmptyState, FieldEditor, MenuRow, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::Volume;
@@ -24,8 +24,8 @@ use desk_state::volumes::{
 };
 use desk_state::{PresentationAction, Reducer, Shared};
 use gpui::{
-    div, prelude::*, px, AnyElement, App, ClipboardItem, Context, Entity, FocusHandle, KeyDownEvent, Render,
-    SharedString, Window,
+    div, prelude::*, px, AnyElement, App, ClipboardItem, Context, Entity, FocusHandle,
+    KeyDownEvent, Render, SharedString, Window,
 };
 use std::rc::Rc;
 
@@ -67,19 +67,23 @@ impl VolumesView {
         let file = new_single_line("/path/to/archive.tar", window, cx);
         for editor in [&search, &name, &file] {
             if let Some(input) = editor.single_state() {
-                cx.subscribe(input, |this, _, _: &castle_kit::gpui_base::input::InputEvent, cx| {
-                    this.fields_changed(cx)
-                })
+                cx.subscribe(
+                    input,
+                    |this, _, _: &castle_kit::gpui_base::input::InputEvent, cx| {
+                        this.fields_changed(cx)
+                    },
+                )
                 .detach();
             }
         }
-        cx.subscribe(&table, |this, table, ev: &TableEvent, cx| this.table_event(table, ev, cx))
-            .detach();
+        cx.subscribe(&table, |this, table, ev: &TableEvent, cx| {
+            this.table_event(table, ev, cx)
+        })
+        .detach();
         cx.subscribe(&ld, |this, _, ev: &ListDetailEvent, cx| {
-            if let ListDetailEvent::TabChanged(ix) = ev {
-                let tab = [DetailTab::Info, DetailTab::Files][(*ix).min(1)];
-                this.dispatch(Action::DetailTabSelected(tab), cx);
-            }
+            let ListDetailEvent::TabChanged(ix) = ev;
+            let tab = [DetailTab::Info, DetailTab::Files][(*ix).min(1)];
+            this.dispatch(Action::DetailTabSelected(tab), cx);
         })
         .detach();
         let name_of_state = env.state.clone().unwrap_or_default();
@@ -133,14 +137,23 @@ impl VolumesView {
         let name = self.name.value(cx);
         if self.state.create.as_ref().is_some_and(|c| c.name != name) {
             self.dispatch(
-                Action::Create(PresentationAction::Presented(NewVolumeAction::NameChanged(name))),
+                Action::Create(PresentationAction::Presented(NewVolumeAction::NameChanged(
+                    name,
+                ))),
                 cx,
             );
         }
         let file = self.file.value(cx);
-        if self.state.create.as_ref().is_some_and(|c| c.file_path != file) {
+        if self
+            .state
+            .create
+            .as_ref()
+            .is_some_and(|c| c.file_path != file)
+        {
             self.dispatch(
-                Action::Create(PresentationAction::Presented(NewVolumeAction::FilePathChanged(file))),
+                Action::Create(PresentationAction::Presented(
+                    NewVolumeAction::FilePathChanged(file),
+                )),
                 cx,
             );
         }
@@ -223,7 +236,8 @@ impl Render for VolumesView {
 
         let loaded = self.state.is_loaded();
         let selected = self.state.selected().cloned();
-        let engine_off = matches!(&self.state.status, Status::Failed(e) if is_engine_off(e)) || self.state.engine_starting;
+        let engine_off = matches!(&self.state.status, Status::Failed(e) if is_engine_off(e))
+            || self.state.engine_starting;
         let mut bar = PageToolbar::new("volumes", "Volumes").split(list_detail::LIST_WIDTH);
         if !engine_off {
             bar = bar
@@ -251,7 +265,11 @@ impl Render for VolumesView {
                 );
         }
         let tabs = [KitTab::new("info", "Info"), KitTab::new("files", "Files")];
-        let want_tab = if self.state.detail_tab == DetailTab::Info { 0 } else { 1 };
+        let want_tab = if self.state.detail_tab == DetailTab::Info {
+            0
+        } else {
+            1
+        };
         if self.ld.read(cx).tab() != want_tab {
             self.ld.update(cx, |s, cx| s.set_tab(want_tab, cx));
         }
@@ -305,9 +323,14 @@ impl Render for VolumesView {
         }
         let current = self.sheet_kind();
         let this: &Self = self;
-        if let Some(overlay) = sheet_host("volumes-sheets", current, &theme, window, cx, |kind, window, cx| {
-            this.sheet(kind, &me, window, cx)
-        }) {
+        if let Some(overlay) = sheet_host(
+            "volumes-sheets",
+            current,
+            &theme,
+            window,
+            cx,
+            |kind, window, cx| this.sheet(kind, &me, window, cx),
+        ) {
             root = root.child(overlay);
         }
         root.test_id("page.volumes").text("Volumes")
@@ -326,23 +349,36 @@ impl VolumesView {
         let theme = cx.theme();
         let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
         let visible = self.state.visible();
-        let (used, unused): (Vec<&Volume>, Vec<&Volume>) = visible.iter().partition(|v| !v.used_by.is_empty());
+        let (used, unused): (Vec<&Volume>, Vec<&Volume>) =
+            visible.iter().partition(|v| !v.used_by.is_empty());
         let grouped = !unused.is_empty();
-        let ordered: Vec<Volume> = used.iter().chain(unused.iter()).map(|v| (*v).clone()).collect();
+        let ordered: Vec<Volume> = used
+            .iter()
+            .chain(unused.iter())
+            .map(|v| (*v).clone())
+            .collect();
         let rows: Rc<[TableRow]> = ordered
             .iter()
             .map(|v| {
                 let row = TableRow::new(v.name.clone());
                 if grouped {
-                    row.group(if v.used_by.is_empty() { "unused" } else { "inuse" })
+                    row.group(if v.used_by.is_empty() {
+                        "unused"
+                    } else {
+                        "inuse"
+                    })
                 } else {
                     row
                 }
             })
             .collect::<Vec<_>>()
             .into();
-        let by_key: Rc<std::collections::HashMap<String, Volume>> =
-            Rc::new(ordered.iter().map(|v| (v.name.clone(), v.clone())).collect());
+        let by_key: Rc<std::collections::HashMap<String, Volume>> = Rc::new(
+            ordered
+                .iter()
+                .map(|v| (v.name.clone(), v.clone()))
+                .collect(),
+        );
         let counts = (used.len(), unused.len());
         let now = fmt::now_secs();
         let shown = self.state.inactive_shown();
@@ -363,7 +399,10 @@ impl VolumesView {
         let cells = by_key.clone();
         let table = Table::new("volumes", &self.table)
             .columns([
-                Column::new("name", "Name").grow().min_width(90.0).sortable(false),
+                Column::new("name", "Name")
+                    .grow()
+                    .min_width(90.0)
+                    .sortable(false),
                 Column::new("size", "Size").width(90.0).sortable(false),
             ])
             .rows(rows)
@@ -376,14 +415,28 @@ impl VolumesView {
                     return div().into_any_element();
                 };
                 match column {
-                    "name" => shared::name_cell("hard-drive", &v.name, &fmt::created(v.created, now), cx),
-                    _ => shared::figure_cell(&v.size_bytes.map(fmt::disk).unwrap_or_else(|| "—".into()), cx),
+                    "name" => {
+                        shared::name_cell("hard-drive", &v.name, &fmt::created(v.created, now), cx)
+                    }
+                    _ => shared::figure_cell(
+                        &v.size_bytes.map(fmt::disk).unwrap_or_else(|| "—".into()),
+                        cx,
+                    ),
                 }
             })
             .row_actions(|_, _| vec![RowAction::new("delete", "trash", "Delete")])
-            .context_menu(|_, _| vec![MenuRow::new("Copy Mountpoint"), MenuRow::new("Delete").danger(true)])
+            .context_menu(|_, _| {
+                vec![
+                    MenuRow::new("Copy Mountpoint"),
+                    MenuRow::new("Delete").danger(true),
+                ]
+            })
             .group_head(move |g, _, _, _| {
-                let (n, title) = if g == "unused" { (counts.1, "Unused") } else { (counts.0, "In Use") };
+                let (n, title) = if g == "unused" {
+                    (counts.1, "Unused")
+                } else {
+                    (counts.0, "In Use")
+                };
                 GroupHead::new(title).trailing(n.to_string())
             })
             .empty_state(
@@ -410,7 +463,13 @@ impl VolumesView {
             .relative()
             .flex()
             .flex_col()
-            .child(shared::search_bar("volumes", search, self.state.sort.title(), open_sort, &theme))
+            .child(shared::search_bar(
+                "volumes",
+                search,
+                self.state.sort.title(),
+                open_sort,
+                &theme,
+            ))
             .child(div().flex_1().min_h_0().child(table));
         if self.sort_menu {
             let me2 = me.clone();
@@ -470,7 +529,12 @@ impl VolumesView {
             vec![
                 shared::Row::bold("Name", v.name.clone()).id("volumes-detail-name"),
                 shared::Row::text("Driver", v.driver.clone()),
-                shared::Row::text("Size", v.size_bytes.map(fmt::disk).unwrap_or_else(|| "Unknown".into())),
+                shared::Row::text(
+                    "Size",
+                    v.size_bytes
+                        .map(fmt::disk)
+                        .unwrap_or_else(|| "Unknown".into()),
+                ),
                 shared::Row::text("Created", fmt::date(v.created)),
                 shared::Row {
                     label: "Mountpoint".into(),
@@ -516,7 +580,11 @@ impl VolumesView {
                 .iter()
                 .map(|(k, val)| shared::Row::text(k.clone(), val.clone()))
                 .collect();
-            column = column.child(shared::section("Labels", shared::info_card(rows, cx), &theme));
+            column = column.child(shared::section(
+                "Labels",
+                shared::info_card(rows, cx),
+                &theme,
+            ));
         }
         let delete = {
             let c = shared::send(me, Action::DeleteTapped(v.name.clone()), d);
@@ -525,10 +593,19 @@ impl VolumesView {
                 .on_click(move |e, w, a| c(e, w, a))
                 .test_id("volumes-delete")
         };
-        column.child(div().flex().flex_row().child(delete)).test_id("volumes-details").into_any_element()
+        column
+            .child(div().flex().flex_row().child(delete))
+            .test_id("volumes-details")
+            .into_any_element()
     }
 
-    fn sheet(&self, kind: &SheetKind, me: &Entity<Self>, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn sheet(
+        &self,
+        kind: &SheetKind,
+        me: &Entity<Self>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
         let click = |a: Action| {
             let c = shared::send(me, a, d);
@@ -541,8 +618,14 @@ impl VolumesView {
                 &format!("Delete {name}?"),
                 "The data in this volume is removed. This cannot be undone.",
                 vec![
-                    SheetButton::new("Cancel", SheetRole::Cancel, click(Action::DialogDismissed)).test_id("volumes-delete-confirm-cancel"),
-                    SheetButton::new("Delete", SheetRole::Danger, click(Action::ConfirmDeleteTapped)).test_id("volumes-delete-confirm-confirm"),
+                    SheetButton::new("Cancel", SheetRole::Cancel, click(Action::DialogDismissed))
+                        .test_id("volumes-delete-confirm-cancel"),
+                    SheetButton::new(
+                        "Delete",
+                        SheetRole::Danger,
+                        click(Action::ConfirmDeleteTapped),
+                    )
+                    .test_id("volumes-delete-confirm-confirm"),
                 ],
                 None,
             ),
@@ -550,9 +633,11 @@ impl VolumesView {
                 "volumes-blocked",
                 &format!("{name} is in use"),
                 &format!("{} use it. Remove them first.", users.join(", ")),
-                vec![SheetButton::new("OK", SheetRole::Cancel, click(Action::DialogDismissed))
-                    .default_button(true)
-                    .test_id("volumes-blocked-ok")],
+                vec![
+                    SheetButton::new("OK", SheetRole::Cancel, click(Action::DialogDismissed))
+                        .default_button(true)
+                        .test_id("volumes-blocked-ok"),
+                ],
                 None,
             ),
             (SheetKind::Prune, Some(Dialog::ConfirmPrune { count, bytes })) => shared::confirm(
@@ -564,8 +649,14 @@ impl VolumesView {
                     fmt::disk(*bytes)
                 ),
                 vec![
-                    SheetButton::new("Cancel", SheetRole::Cancel, click(Action::DialogDismissed)).test_id("volumes-prune-confirm-cancel"),
-                    SheetButton::new("Remove", SheetRole::Danger, click(Action::ConfirmPruneTapped)).test_id("volumes-prune-confirm-confirm"),
+                    SheetButton::new("Cancel", SheetRole::Cancel, click(Action::DialogDismissed))
+                        .test_id("volumes-prune-confirm-cancel"),
+                    SheetButton::new(
+                        "Remove",
+                        SheetRole::Danger,
+                        click(Action::ConfirmPruneTapped),
+                    )
+                    .test_id("volumes-prune-confirm-confirm"),
                 ],
                 None,
             ),
@@ -583,7 +674,13 @@ impl VolumesView {
         })
     }
 
-    fn new_sheet(&self, c: &NewVolumeState, me: &Entity<Self>, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn new_sheet(
+        &self,
+        c: &NewVolumeState,
+        me: &Entity<Self>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let theme = cx.theme();
         let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
         let sheet_action = |a: NewVolumeAction| Action::Create(PresentationAction::Presented(a));
@@ -601,7 +698,9 @@ impl VolumesView {
                     let p = path.clone();
                     me.update(app, |v, cx| {
                         v.dispatch(
-                            Action::Create(PresentationAction::Presented(NewVolumeAction::ImportFileChosen(Some(p.into())))),
+                            Action::Create(PresentationAction::Presented(
+                                NewVolumeAction::ImportFileChosen(Some(p.into())),
+                            )),
                             cx,
                         )
                     })
@@ -614,12 +713,20 @@ impl VolumesView {
                         .flex()
                         .flex_col()
                         .gap(px(metrics::S4))
-                        .child(LabelledField::new("volumes-import-file", "Archive file", &self.file).mono(true).build(window, cx))
+                        .child(
+                            LabelledField::new("volumes-import-file", "Archive file", &self.file)
+                                .mono(true)
+                                .build(window, cx),
+                        )
                         .into_any_element(),
                 )
                 .buttons(vec![
-                    SheetButton::new("Back", SheetRole::Cancel, click(sheet_action(NewVolumeAction::ImportFileChosen(None))))
-                        .test_id("volumes-import-back"),
+                    SheetButton::new(
+                        "Back",
+                        SheetRole::Cancel,
+                        click(sheet_action(NewVolumeAction::ImportFileChosen(None))),
+                    )
+                    .test_id("volumes-import-back"),
                     SheetButton::new("Import", SheetRole::Action, pick)
                         .default_button(true)
                         .enabled(can)
@@ -627,15 +734,11 @@ impl VolumesView {
                 ])
                 .into_any_element();
         }
-        let mut body = div()
-            .flex()
-            .flex_col()
-            .gap(px(metrics::S8))
-            .child(
-                LabelledField::new("volumes-new-name", "Name", &self.name)
-                    .problem(c.problem())
-                    .build(window, cx),
-            );
+        let mut body = div().flex().flex_col().gap(px(metrics::S8)).child(
+            LabelledField::new("volumes-new-name", "Name", &self.name)
+                .problem(c.problem())
+                .build(window, cx),
+        );
         if let Some(line) = c.import_line() {
             body = body.child(
                 text_style(div(), TextStyle::Caption)
@@ -644,7 +747,10 @@ impl VolumesView {
                     .test_id("volumes-new-importing"),
             );
             if let Some(p) = c.import_progress.as_ref().filter(|p| p.total_bytes > 0) {
-                body = body.child(shared::bar(p.sent_bytes as f64 / p.total_bytes as f64, &theme));
+                body = body.child(shared::bar(
+                    p.sent_bytes as f64 / p.total_bytes as f64,
+                    &theme,
+                ));
             }
         }
         let import = {
@@ -656,12 +762,20 @@ impl VolumesView {
         };
         body = body.child(div().flex().flex_row().child(import));
         sheet = sheet.child(body.into_any_element()).buttons(vec![
-            SheetButton::new("Cancel", SheetRole::Cancel, click(sheet_action(NewVolumeAction::CancelTapped)))
-                .test_id("volumes-new-cancel"),
-            SheetButton::new("Create", SheetRole::Action, click(sheet_action(NewVolumeAction::CreateTapped)))
-                .default_button(true)
-                .enabled(c.can_create() && !c.name.is_empty())
-                .test_id("volumes-new-create"),
+            SheetButton::new(
+                "Cancel",
+                SheetRole::Cancel,
+                click(sheet_action(NewVolumeAction::CancelTapped)),
+            )
+            .test_id("volumes-new-cancel"),
+            SheetButton::new(
+                "Create",
+                SheetRole::Action,
+                click(sheet_action(NewVolumeAction::CreateTapped)),
+            )
+            .default_button(true)
+            .enabled(c.can_create() && !c.name.is_empty())
+            .test_id("volumes-new-create"),
         ]);
         sheet.into_any_element()
     }
@@ -681,27 +795,40 @@ impl Tap for AnyElement {}
 // ---------------------------------------------------------------------------------------------------------------------------------
 
 fn pick(s: &VolumesState, name: &str) -> Option<String> {
-    s.volumes.iter().find(|v| v.name == name).map(|v| v.name.clone())
+    s.volumes
+        .iter()
+        .find(|v| v.name == name)
+        .map(|v| v.name.clone())
 }
 
 fn first_used(s: &VolumesState) -> Option<String> {
-    s.volumes.iter().find(|v| !v.used_by.is_empty()).map(|v| v.name.clone())
+    s.volumes
+        .iter()
+        .find(|v| !v.used_by.is_empty())
+        .map(|v| v.name.clone())
 }
 
 fn first_unused(s: &VolumesState) -> Option<String> {
-    s.volumes.iter().find(|v| v.used_by.is_empty()).map(|v| v.name.clone())
+    s.volumes
+        .iter()
+        .find(|v| v.used_by.is_empty())
+        .map(|v| v.name.clone())
 }
 
 fn new_sheet_state(s: &VolumesState) -> NewVolumeState {
     NewVolumeState::new(
-        s.target.get().unwrap_or_else(|| desk_model::TargetId::colima("default")),
+        s.target
+            .get()
+            .unwrap_or_else(|| desk_model::TargetId::colima("default")),
         s.volumes.iter().map(|v| v.name.clone()).collect(),
     )
 }
 
 fn script_for(name: &str) -> Vec<Step> {
     match name {
-        "list-selected" => vec![|s| s.selection = pick(s, "shop_db-data").or_else(|| first_used(s))],
+        "list-selected" => {
+            vec![|s| s.selection = pick(s, "shop_db-data").or_else(|| first_used(s))]
+        }
         "info-unused" => vec![|s| s.selection = first_unused(s).or_else(|| first_used(s))],
         "list-search" => vec![|s| s.query = "data".into()],
         "search-no-match" => vec![|s| s.query = "zzz".into()],
@@ -723,11 +850,17 @@ fn script_for(name: &str) -> Vec<Step> {
         }],
         "delete-blocked" => vec![|s| {
             if let Some(v) = s.volumes.iter().find(|v| !v.used_by.is_empty()) {
-                s.dialog = Some(Dialog::Blocked { name: v.name.clone(), users: v.used_by.clone() })
+                s.dialog = Some(Dialog::Blocked {
+                    name: v.name.clone(),
+                    users: v.used_by.clone(),
+                })
             }
         }],
         "prune-confirm" => vec![|s| {
-            s.dialog = Some(Dialog::ConfirmPrune { count: s.unused().len(), bytes: s.unused_bytes() })
+            s.dialog = Some(Dialog::ConfirmPrune {
+                count: s.unused().len(),
+                bytes: s.unused_bytes(),
+            })
         }],
         "toast" => vec![|s| s.toast = Some("Created reports-data".into())],
         "new-volume" => vec![|s| s.create.present(new_sheet_state(s))],
@@ -747,21 +880,31 @@ fn script_for(name: &str) -> Vec<Step> {
             c.name = "restored".into();
             c.import_file = Some("/tmp/backup.tar".into());
             c.is_creating = true;
-            c.import_progress = Some(desk_model::UploadProgress { sent_bytes: 2_100_000, total_bytes: 4_000_000, made: None });
+            c.import_progress = Some(desk_model::UploadProgress {
+                sent_bytes: 2_100_000,
+                total_bytes: 4_000_000,
+                made: None,
+            });
             s.create.present(c)
         }],
         "new-volume-failed" => vec![|s| {
             let mut c = new_sheet_state(s);
             c.name = "restored".into();
             c.import_file = Some("/tmp/backup.zip".into());
-            c.failure = Some("Docker could not unpack this file: unexpected EOF. Choose a .tar archive.".into());
+            c.failure = Some(
+                "Docker could not unpack this file: unexpected EOF. Choose a .tar archive.".into(),
+            );
             s.create.present(c)
         }],
         "engine-off.stopped" | "engine-off.stopped-other" => vec![|s| {
             s.status = Status::Failed(desk_model::DeskError::machine_not_running("default"))
         }],
-        "engine-off.none" => vec![|s| s.status = Status::Failed(desk_model::DeskError::machine_not_found("default"))],
-        "engine-off.no-colima" => vec![|s| s.status = Status::Failed(desk_model::DeskError::colima_not_installed())],
+        "engine-off.none" => {
+            vec![|s| s.status = Status::Failed(desk_model::DeskError::machine_not_found("default"))]
+        }
+        "engine-off.no-colima" => {
+            vec![|s| s.status = Status::Failed(desk_model::DeskError::colima_not_installed())]
+        }
         "engine-off.starting" | "waiting-docker" => vec![|s| {
             s.status = Status::Failed(desk_model::DeskError::machine_not_running("default"));
             s.engine_starting = true;
@@ -803,9 +946,31 @@ fn sample_files() -> desk_state::images::FilesState {
 }
 
 pub const STATES: &[&str] = &[
-    "loading", "empty", "error", "list-selected", "info-unused", "list-search", "search-no-match", "list-sorted-size",
-    "unused-open", "files-tab", "sort-menu", "delete-confirm", "delete-blocked", "prune-confirm", "toast", "new-volume",
-    "new-volume-invalid", "new-volume-import", "new-volume-importing", "new-volume-failed", "engine-off.stopped",
-    "engine-off.stopped-other", "engine-off.none", "engine-off.no-colima", "engine-off.starting", "engine-off.failed",
+    "loading",
+    "empty",
+    "error",
+    "list-selected",
+    "info-unused",
+    "list-search",
+    "search-no-match",
+    "list-sorted-size",
+    "unused-open",
+    "files-tab",
+    "sort-menu",
+    "delete-confirm",
+    "delete-blocked",
+    "prune-confirm",
+    "toast",
+    "new-volume",
+    "new-volume-invalid",
+    "new-volume-import",
+    "new-volume-importing",
+    "new-volume-failed",
+    "engine-off.stopped",
+    "engine-off.stopped-other",
+    "engine-off.none",
+    "engine-off.no-colima",
+    "engine-off.starting",
+    "engine-off.failed",
     "waiting-docker",
 ];

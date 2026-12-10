@@ -4,17 +4,22 @@
 //! they live here, in the folder the three pages' job owns.)
 
 use castle_kit::{
-    compact_menu, icon, pill::Tone, sheet::{Sheet, SheetButton, SheetRole, SheetWidth}, test_id::TestIdExt as _, text_badge,
-    text_style, toast, Button, ButtonRole, CompactItem, FieldEditor, Theme, ThemeExt as _,
+    compact_menu, icon,
+    pill::Tone,
+    sheet::{Sheet, SheetButton, SheetWidth},
+    test_id::TestIdExt as _,
+    text_badge, text_style, toast, Button, ButtonRole, CompactItem, FieldEditor, Theme,
+    ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::{DeskError, ErrorCode, FileKind};
-use desk_state::images::{fmt, FilesAction, FilesState};
+use desk_state::images::{fmt, FilesState};
 use gpui::{
     div, prelude::*, px, AnyElement, App, ClickEvent, Context, Entity, SharedString, Window,
 };
 use std::rc::Rc;
 
+pub type PickFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 pub type Click = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// A click handler that sends `action` to the view `me`: `dispatch(view, action, cx)`.
@@ -119,7 +124,6 @@ pub enum Value {
     Text(String),
     Bold(String),
     Mono(String),
-    Lines(Vec<String>),
     Element(AnyElement),
 }
 
@@ -172,16 +176,6 @@ fn value_el(v: Value, theme: &Theme) -> AnyElement {
             .min_w_0()
             .truncate()
             .child(t)
-            .into_any_element(),
-        Value::Lines(lines) => div()
-            .flex()
-            .flex_col()
-            .items_end()
-            .children(lines.into_iter().map(|l| {
-                text_style(div(), TextStyle::Body)
-                    .text_color(theme.color(&color::TEXT2))
-                    .child(l)
-            }))
             .into_any_element(),
         Value::Element(e) => e,
     }
@@ -289,6 +283,7 @@ pub fn link_card(rows: Vec<(String, Option<String>, Click, String)>, cx: &App) -
             Some(label) => Button::new(SharedString::from(id.clone()), ButtonRole::Secondary)
                 .label(label)
                 .on_click(move |e, w, c| click(e, w, c))
+                .test_id(id.clone())
                 .into_any_element(),
             None => icon("chevron-right", 12.0, theme.color(&color::TEXT3)).into_any_element(),
         };
@@ -328,7 +323,10 @@ impl StatusScreen {
     pub fn build(self, cx: &App) -> AnyElement {
         let theme = cx.theme();
         let (tile_bg, ink) = if self.warn {
-            (theme.color(&color::ORANGE_BG), theme.color(&color::ORANGE_INK))
+            (
+                theme.color(&color::ORANGE_BG),
+                theme.color(&color::ORANGE_INK),
+            )
         } else {
             (theme.color(&color::FILL), theme.color(&color::TEXT2))
         };
@@ -348,10 +346,17 @@ impl StatusScreen {
                     .child(icon(self.glyph, 26.0, ink)),
             )
             .child(
-                text_style(div(), if self.warn { TextStyle::Title } else { TextStyle::CalloutSemibold })
-                    .text_color(theme.color(&color::TEXT))
-                    .mt(px(6.0))
-                    .child(self.title),
+                text_style(
+                    div(),
+                    if self.warn {
+                        TextStyle::Title
+                    } else {
+                        TextStyle::CalloutSemibold
+                    },
+                )
+                .text_color(theme.color(&color::TEXT))
+                .mt(px(6.0))
+                .child(self.title),
             )
             .child(
                 text_style(div(), TextStyle::Body)
@@ -417,7 +422,11 @@ pub fn toast_layer(text: &str, theme: &Theme) -> AnyElement {
         .right_0()
         .flex()
         .justify_center()
-        .child(toast(text.to_string(), theme).test_id("toast").text(text.to_string()))
+        .child(
+            toast(text.to_string(), theme)
+                .test_id("toast")
+                .text(text.to_string()),
+        )
         .into_any_element()
 }
 
@@ -495,7 +504,13 @@ pub fn search_bar(
         .px(px(12.0))
         .pt(px(10.0))
         .pb(px(6.0))
-        .child(div().flex_1().min_w_0().child(search).test_id(format!("{id}.search")))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(search)
+                .test_id(format!("{id}.search")),
+        )
         .child(
             div()
                 .id(SharedString::from(format!("{id}.sort")))
@@ -528,7 +543,7 @@ pub fn sort_menu(
     fields: &[(&'static str, &'static str)],
     chosen: &str,
     ascending: bool,
-    on_pick: Rc<dyn Fn(usize, &mut Window, &mut App)>,
+    on_pick: PickFn,
     theme: &Theme,
 ) -> AnyElement {
     let items: Vec<CompactItem> = fields
@@ -537,7 +552,11 @@ pub fn sort_menu(
             let mut item = CompactItem::new(*title);
             item.checked = *title == chosen;
             if item.checked {
-                item.detail = Some(if ascending { "A to Z".into() } else { "Z to A".into() });
+                item.detail = Some(if ascending {
+                    "A to Z".into()
+                } else {
+                    "Z to A".into()
+                });
             }
             item
         })
@@ -569,14 +588,21 @@ pub fn confirm(
     buttons: Vec<SheetButton>,
     extra: Option<AnyElement>,
 ) -> AnyElement {
-    let mut sheet = Sheet::new(SharedString::from(id.to_string()), title.to_string(), SheetWidth::Alert)
-        .message(message.to_string())
-        .layout(castle_kit::sheet::SheetButtonLayout::Row)
-        .buttons(buttons);
+    let mut sheet = Sheet::new(
+        SharedString::from(id.to_string()),
+        title.to_string(),
+        SheetWidth::Alert,
+    )
+    .message(message.to_string())
+    .layout(castle_kit::sheet::SheetButtonLayout::Row)
+    .buttons(buttons);
     if let Some(extra) = extra {
         sheet = sheet.child(extra);
     }
-    div().child(sheet).test_id(id.to_string()).into_any_element()
+    div()
+        .child(sheet)
+        .test_id(id.to_string())
+        .into_any_element()
 }
 
 /// A progress bar (0..=1).
@@ -665,7 +691,9 @@ pub fn files_pane(
             list = list.child(
                 div()
                     .id(SharedString::from(format!("{id}.file.{}", e.name)))
-                    .when(is_dir, |d| d.cursor_pointer().on_click(move |ev, w, a| open(ev, w, a)))
+                    .when(is_dir, |d| {
+                        d.cursor_pointer().on_click(move |ev, w, a| open(ev, w, a))
+                    })
                     .h(px(34.0))
                     .px(px(12.0))
                     .flex()
@@ -687,14 +715,24 @@ pub fn files_pane(
                     .child(
                         text_style(div(), TextStyle::Caption)
                             .text_color(theme.color(&color::TEXT3))
-                            .child(if is_dir { String::new() } else { fmt::size_text(e.size) }),
+                            .child(if is_dir {
+                                String::new()
+                            } else {
+                                fmt::size_text(e.size)
+                            }),
                     )
                     .test_id(format!("{id}.file.{}", e.name)),
             );
         }
         column = column.child(list);
     }
-    div().id(SharedString::from(format!("{id}.files"))).size_full().overflow_y_scroll().child(column).test_id(format!("{id}.files")).into_any_element()
+    div()
+        .id(SharedString::from(format!("{id}.files")))
+        .size_full()
+        .overflow_y_scroll()
+        .child(column)
+        .test_id(format!("{id}.files"))
+        .into_any_element()
 }
 
 /// Binds a text editor to a value of the state: sets the editor when the state changed from outside (a picked result, a cleared search).
@@ -706,6 +744,7 @@ pub fn sync_field(editor: &FieldEditor, value: &str, window: &mut Window, cx: &m
 
 /// The screen a page shows when its list could not be read: engine stopped, no machine, no Colima, or a plain error.
 /// `prefix` is the page's test-id stem (`volumes`), `noun` what the list holds (`volumes`).
+#[allow(clippy::too_many_arguments)]
 pub fn engine_screen(
     prefix: &str,
     noun: &str,
@@ -745,8 +784,18 @@ pub fn engine_screen(
             title: format!("{machine} is stopped"),
             message: format!("Docker runs inside this machine. Start it to see your {noun}."),
             buttons: vec![
-                btn("engine-start", ButtonRole::Primary, format!("Start {machine}"), tap(T::Start)),
-                btn("engine-machines", ButtonRole::Plain, "Machines…".into(), tap(T::OpenMachines)),
+                btn(
+                    "engine-start",
+                    ButtonRole::Primary,
+                    format!("Start {machine}"),
+                    tap(T::Start),
+                ),
+                btn(
+                    "engine-machines",
+                    ButtonRole::Plain,
+                    "Machines…".into(),
+                    tap(T::OpenMachines),
+                ),
             ],
             detail: None,
         }
@@ -758,8 +807,18 @@ pub fn engine_screen(
             title: "No Colima machine yet".into(),
             message: format!("Docker runs inside a Colima machine. Create one to see your {noun}."),
             buttons: vec![
-                btn("engine-create", ButtonRole::Primary, "Create Default Machine".into(), tap(T::OpenMachines)),
-                btn("engine-machines", ButtonRole::Plain, "Customize…".into(), tap(T::OpenMachines)),
+                btn(
+                    "engine-create",
+                    ButtonRole::Primary,
+                    "Create Default Machine".into(),
+                    tap(T::OpenMachines),
+                ),
+                btn(
+                    "engine-machines",
+                    ButtonRole::Plain,
+                    "Customize…".into(),
+                    tap(T::OpenMachines),
+                ),
             ],
             detail: None,
         }
@@ -770,7 +829,12 @@ pub fn engine_screen(
             warn: true,
             title: "Colima is not installed".into(),
             message: "Install it with Homebrew: brew install colima".into(),
-            buttons: vec![btn("engine-check", ButtonRole::Primary, "Check Again".into(), tap(T::CheckAgain))],
+            buttons: vec![btn(
+                "engine-check",
+                ButtonRole::Primary,
+                "Check Again".into(),
+                tap(T::CheckAgain),
+            )],
             detail: None,
         }
         .build(cx),
@@ -812,6 +876,12 @@ pub fn centre_text(text: &str, id: &str, theme: &Theme) -> AnyElement {
 /// The name of the machine in a target ("colima/default" gives "default").
 pub fn machine_name(target: Option<desk_model::TargetId>) -> String {
     target
-        .map(|t| t.as_str().rsplit('/').next().unwrap_or("default").to_string())
+        .map(|t| {
+            t.as_str()
+                .rsplit('/')
+                .next()
+                .unwrap_or("default")
+                .to_string()
+        })
         .unwrap_or_else(|| "default".into())
 }

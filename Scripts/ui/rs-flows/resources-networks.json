@@ -49,13 +49,13 @@
    "press": "networks-delete"
   },
   {
-   "waitFor": "networks-delete-confirm-cancel"
+   "waitFor": "networks-blocked-ok"
   },
   {
-   "press": "networks-delete-confirm-cancel"
+   "press": "networks-blocked-ok"
   },
   {
-   "expectAbsent": "networks-delete-confirm-cancel"
+   "expectAbsent": "networks-blocked-ok"
   },
   {
    "press": "networks-new"
