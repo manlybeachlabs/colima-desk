@@ -353,14 +353,12 @@ impl KubePage {
                 self.starting_only = name == "turn-on-progress";
                 self.dispatch(KubeAction::Stage(Stage::TurnOn(TurnOn::Running)), cx)
             }
-            "turn-on-failed" => {
-                self.dispatch(
-                    KubeAction::Stage(Stage::TurnOn(TurnOn::Failed(
-                        "Colima could not start Kubernetes".into(),
-                    ))),
-                    cx,
-                )
-            }
+            "turn-on-failed" => self.dispatch(
+                KubeAction::Stage(Stage::TurnOn(TurnOn::Failed(
+                    "Colima could not start Kubernetes".into(),
+                ))),
+                cx,
+            ),
             "service-selected" => {
                 self.dispatch(KubeAction::SelectService(Some("default/web".into())), cx)
             }

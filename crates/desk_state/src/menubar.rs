@@ -563,17 +563,16 @@ pub fn reduce(state: &mut MenuBarState, action: MenuBarAction) -> Vec<Effect<Men
             row.status = MachineStatus::Starting;
             state.busy.push(name.clone());
             let id = CancelID::Change(name.clone());
-            vec![Effect::run_with(
-                "start a machine",
-                move |deps, send| async move {
+            vec![
+                Effect::run_with("start a machine", move |deps, send| async move {
                     let result = deps.clients.machines.start(&TargetId::colima(&name)).await;
                     send.send(Changed {
                         machine: name,
                         result,
                     });
-                },
-            )
-            .cancellable(id, false)]
+                })
+                .cancellable(id, false),
+            ]
         }
         StopPressed(name) => {
             let Some(row) = state.machines.iter_mut().find(|m| m.name == name) else {
@@ -596,17 +595,16 @@ pub fn reduce(state: &mut MenuBarState, action: MenuBarAction) -> Vec<Effect<Men
             row.status = MachineStatus::Stopping;
             state.busy.push(name.clone());
             let id = CancelID::Change(name.clone());
-            vec![Effect::run_with(
-                "stop a machine",
-                move |deps, send| async move {
+            vec![
+                Effect::run_with("stop a machine", move |deps, send| async move {
                     let result = deps.clients.machines.stop(&TargetId::colima(&name)).await;
                     send.send(Changed {
                         machine: name,
                         result,
                     });
-                },
-            )
-            .cancellable(id, false)]
+                })
+                .cancellable(id, false),
+            ]
         }
         Changed { machine, result } => {
             state.busy.retain(|b| b != &machine);
@@ -813,10 +811,7 @@ mod tests {
             r.status = MachineStatus::Starting;
             s.busy.push("work".into());
         });
-        assert_eq!(
-            s.state().state_word(row(s.state(), "work")),
-            "Starting…"
-        );
+        assert_eq!(s.state().state_word(row(s.state(), "work")), "Starting…");
         // no Start or Stop while it is busy (menubar-S08): a second press changes nothing and starts nothing
         assert!(!s.state().can_change(row(s.state(), "work")));
         s.exhaustivity(Exhaustivity::Off); // the first Start's answer is already waiting
@@ -835,7 +830,11 @@ mod tests {
     fn linux_s33_a_failed_start_keeps_the_state_and_says_why() {
         // The state a Start leaves while the client works: work is Starting and busy.
         let mut start = opened("busy-20").state().clone();
-        let r = start.machines.iter_mut().find(|m| m.name == "work").unwrap();
+        let r = start
+            .machines
+            .iter_mut()
+            .find(|m| m.name == "work")
+            .unwrap();
         r.status = MachineStatus::Starting;
         start.busy.push("work".into());
         let mut s = store_with("busy-20", start);
@@ -921,7 +920,8 @@ mod tests {
                 .extend([HostCommand::OpenSettings, HostCommand::ClosePanel])
         });
         s.send(MenuBarAction::QuitPressed, |s| {
-            s.outbox.extend([HostCommand::ClosePanel, HostCommand::Quit])
+            s.outbox
+                .extend([HostCommand::ClosePanel, HostCommand::Quit])
         });
         s.send(MenuBarAction::OpenMachinePressed("work".into()), |s| {
             s.outbox.extend([
@@ -1042,7 +1042,11 @@ mod tests {
         });
         assert_eq!(s.state().settings_notice(), None);
         s.send(missing.clone(), |s| s.tray = TrayAvailability::Missing);
-        assert_eq!(s.state().settings_notice(), None, "never again after Dismiss");
+        assert_eq!(
+            s.state().settings_notice(),
+            None,
+            "never again after Dismiss"
+        );
         // a saved dismissal survives a restart
         let mut s = store_with("busy-20", MenuBarState::new(true));
         s.send(missing.clone(), |s| s.tray = TrayAvailability::Missing);

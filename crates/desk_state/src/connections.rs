@@ -695,20 +695,20 @@ pub fn reducer() -> impl Reducer<State = ConnectionsState, Action = ConnectionsA
         fleet::reducer(),
     )
     .then(Reduce::new(logic))
-        .presents_alert(|s| &mut s.remove, case_path!(ConnectionsAction::Remove))
-        .presents(
-            |s| &mut s.edit,
-            case_path!(ConnectionsAction::Edit),
-            BindingReducer::new(|a: &EditAction| match a {
-                EditAction::Binding(b) => Some(b),
-                _ => None,
-            }),
-        )
-        .presents(
-            |s| &mut s.sheet,
-            case_path!(ConnectionsAction::Sheet),
-            Reduce::new(sheet_logic),
-        )
+    .presents_alert(|s| &mut s.remove, case_path!(ConnectionsAction::Remove))
+    .presents(
+        |s| &mut s.edit,
+        case_path!(ConnectionsAction::Edit),
+        BindingReducer::new(|a: &EditAction| match a {
+            EditAction::Binding(b) => Some(b),
+            _ => None,
+        }),
+    )
+    .presents(
+        |s| &mut s.sheet,
+        case_path!(ConnectionsAction::Sheet),
+        Reduce::new(sheet_logic),
+    )
 }
 
 fn logic(state: &mut ConnectionsState, action: ConnectionsAction) -> Fx {
@@ -1172,9 +1172,10 @@ mod tests {
         });
         // The page hands the same rows to its fleet child.
         let r = rows.clone();
-        s.receive(A::Fleet(FleetAction::RowsRefreshed(rows.clone())), move |st| {
-            st.fleet.rows = r
-        });
+        s.receive(
+            A::Fleet(FleetAction::RowsRefreshed(rows.clone())),
+            move |st| st.fleet.rows = r,
+        );
         rows
     }
 
@@ -1875,7 +1876,10 @@ mod tests {
         let clients = world("remote");
         let mut s = make_with(clients.clone());
         let rows = load_exhaustive(&mut s, &clients);
-        s.send(A::Fleet(FleetAction::Delegate(fleet::Delegate::RunFinished)), |_| {});
+        s.send(
+            A::Fleet(FleetAction::Delegate(fleet::Delegate::RunFinished)),
+            |_| {},
+        );
         s.receive(A::Load, |_| {});
         let again = rows.clone();
         s.receive(A::Loaded(Ok(again)), |_| {});
@@ -1901,10 +1905,13 @@ mod tests {
             st.rows = a;
             st.selected = first_visible(&b);
         });
-        s.receive(A::Fleet(FleetAction::RowsRefreshed(rest.clone())), move |st| {
-            st.fleet.rows = rest;
-            st.fleet.selected.clear();
-        });
+        s.receive(
+            A::Fleet(FleetAction::RowsRefreshed(rest.clone())),
+            move |st| {
+                st.fleet.rows = rest;
+                st.fleet.selected.clear();
+            },
+        );
         assert!(!s.state().fleet.selected.contains(&gone));
         s.finish();
     }

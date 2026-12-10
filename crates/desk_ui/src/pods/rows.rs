@@ -119,8 +119,8 @@ pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>)
     let status_width = status_column(window, pods.iter().map(|p| status_of(p).word));
     let status_budget = status_width - STATUS_MARK_ROOM;
     // A long name is cut in the middle to what is left of the list.
-    let name_budget = (castle_kit::list_detail::LIST_WIDTH - LIST_MARGINS - status_width - AGE_COLUMN)
-        .max(64.0);
+    let name_budget =
+        (castle_kit::list_detail::LIST_WIDTH - LIST_MARGINS - status_width - AGE_COLUMN).max(64.0);
     Table::new("pods-table", &page.table)
         .columns([
             Column::new("name", "Name")

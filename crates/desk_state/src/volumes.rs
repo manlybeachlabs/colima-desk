@@ -1216,10 +1216,7 @@ mod tests {
                 .present(NewVolumeState::new(target(), existing.clone()))
         });
         store.exhaustivity(Exhaustivity::Off);
-        store.send(
-            sheet(NewVolumeAction::NameChanged("dated".into())),
-            |_| {},
-        );
+        store.send(sheet(NewVolumeAction::NameChanged("dated".into())), |_| {});
         store.send(
             sheet(NewVolumeAction::ImportFileChosen(Some(
                 "/tmp/notes.tar".into(),
@@ -1234,9 +1231,8 @@ mod tests {
             .find(|v| v.name == "dated")
             .expect("the imported volume is in the list")
             .created;
-        let date = desk_model::Timestamp::from(
-            std::time::UNIX_EPOCH + Duration::from_secs(1_796_115_600),
-        );
+        let date =
+            desk_model::Timestamp::from(std::time::UNIX_EPOCH + Duration::from_secs(1_796_115_600));
         assert_eq!(made, date);
         store.skip_in_flight();
     }

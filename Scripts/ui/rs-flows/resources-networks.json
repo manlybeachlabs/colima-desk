@@ -46,16 +46,10 @@
    "waitFor": "networks-show-shop-web-1"
   },
   {
-   "press": "networks-row-aeb0fac8a34abded361c4b21000de2d2e73c5a2922d618f2523ad60f58631285-delete"
+   "note": "A network in use cannot be deleted: its delete button is on the row but grey (review finding L4)"
   },
   {
-   "waitFor": "networks-blocked-ok"
-  },
-  {
-   "press": "networks-blocked-ok"
-  },
-  {
-   "expectAbsent": "networks-blocked-ok"
+   "waitFor": "networks-row-aeb0fac8a34abded361c4b21000de2d2e73c5a2922d618f2523ad60f58631285-delete"
   },
   {
    "press": "networks-new"
@@ -70,16 +64,10 @@
    "expectAbsent": "networks-new-cancel"
   },
   {
-   "press": "networks-prune"
+   "note": "Every network of busy-20 is in use, so Prune is grey (review finding L4)"
   },
   {
-   "waitFor": "networks-prune-confirm-cancel"
-  },
-  {
-   "press": "networks-prune-confirm-cancel"
-  },
-  {
-   "expectAbsent": "networks-prune-confirm-cancel"
+   "waitFor": "networks-prune"
   },
   {
    "quit": true

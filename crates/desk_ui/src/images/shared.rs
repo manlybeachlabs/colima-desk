@@ -993,13 +993,9 @@ mod tests {
     /// the table) and the column still holds the widest figure ("888.8 MB" is about 60 points in the body face).
     #[test]
     fn images_s91_a_size_figure_clears_the_delete_button() {
-        assert!(
-            FIGURE_RIGHT_ROOM >= 48.0 + 4.0,
-            "the button would hide the figure"
-        );
-        assert!(
-            SIZE_COLUMN - FIGURE_RIGHT_ROOM >= 60.0,
-            "the figure would be cut"
-        );
+        // The figures are measured from the constants themselves (read at run time so the test names its numbers).
+        let (room, column) = std::hint::black_box((FIGURE_RIGHT_ROOM, SIZE_COLUMN));
+        assert!(room >= 48.0 + 4.0, "the button would hide the figure");
+        assert!(column - room >= 60.0, "the figure would be cut");
     }
 }
