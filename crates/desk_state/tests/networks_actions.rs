@@ -438,6 +438,9 @@ fn networks_s114_on_appear_with_no_machine_stays_idle() {
     );
     store.send(Action::OnAppear, |_| {});
     assert_eq!(store.state().subtitle(), "Loading");
+    // Only the watch on the shared target runs (it lives as long as the page).
+    assert_eq!(store.in_flight(), ["target changed"]);
+    store.skip_in_flight();
     store.finish();
 }
 
@@ -598,12 +601,15 @@ fn networks_s123_target_changed_to_none_empties_the_page_and_stops_listening() {
         s.phase = Phase::Loaded;
         s.networks = l;
     });
+    // The page watches the shared target: setting it is enough, the page receives the change itself.
     store.state().target.set(None);
-    store.send(Action::TargetChanged(None), |s| {
+    store.receive(Action::TargetChanged(None), |s| {
         s.networks.clear();
         s.phase = Phase::Idle;
     });
-    // Nothing is left running: the events effect was cancelled.
+    // The events effect was cancelled: only the watch on the shared target is left (it lives as long as the page).
+    assert_eq!(store.in_flight(), ["target changed"]);
+    store.skip_in_flight();
     store.finish();
 }
 

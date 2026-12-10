@@ -856,6 +856,9 @@ fn volumes_s118_on_appear_without_a_machine_stays_idle() {
     let mut r = rig_from("busy-20", no_machine(VolumesState::new(Shared::new(None))));
     r.store.send(Action::OnAppear, |_| {});
     assert_eq!(r.store.state().subtitle(), "Loading");
+    // Only the watch on the shared target runs (it lives as long as the page).
+    assert_eq!(r.store.in_flight(), ["target changed"]);
+    r.store.skip_in_flight();
     r.store.finish();
 }
 
@@ -1022,11 +1025,14 @@ fn volumes_s126_target_changed_to_none_empties_the_page_and_stops_listening() {
         s.status = Status::Loaded;
         s.volumes = list;
     });
+    // The page watches the shared target: setting it is enough, the page receives the change itself.
     r.store.state().target.set(None);
-    r.store.send(Action::TargetChanged(None), |s| {
+    r.store.receive(Action::TargetChanged(None), |s| {
         s.volumes.clear();
         s.status = Status::Idle;
     });
+    assert_eq!(r.store.in_flight(), ["target changed"]);
+    r.store.skip_in_flight();
     r.store.finish();
 }
 
