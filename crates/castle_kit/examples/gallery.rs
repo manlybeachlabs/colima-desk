@@ -16,6 +16,8 @@ mod page;
 #[cfg(feature = "pictures")]
 #[path = "gallery/shoot.rs"]
 mod shoot;
+#[path = "gallery/table_section.rs"]
+mod table_section;
 
 use castle_kit::{register_fonts, Assets, Theme};
 use castle_tokens::Appearance;
@@ -24,12 +26,16 @@ use gpui::{prelude::*, px, size, App, Bounds, WindowBounds, WindowOptions};
 /// The window and the pictures are this many points wide and tall: wide enough for two columns of sections.
 pub const WIDTH: f32 = 1280.0;
 pub const HEIGHT: f32 = 2540.0;
+/// The height of the table section's picture.
+pub const TABLE_HEIGHT: f32 = 1980.0;
 
 struct Args {
     dark: bool,
     shoot: Option<String>,
     shoot_pair: Option<String>,
     scale: f32,
+    /// `--section table`: the data table, list-and-detail and toolbar section on its own.
+    section: Option<String>,
 }
 
 fn parse() -> Args {
@@ -38,6 +44,7 @@ fn parse() -> Args {
         shoot: None,
         shoot_pair: None,
         scale: 2.0,
+        section: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -45,6 +52,7 @@ fn parse() -> Args {
             "--dark" => a.dark = true,
             "--light" => a.dark = false,
             "--shoot" => a.shoot = it.next(),
+            "--section" => a.section = it.next(),
             "--shoot-pair" => a.shoot_pair = it.next(),
             "--scale" => a.scale = it.next().and_then(|v| v.parse().ok()).unwrap_or(2.0),
             "--help" | "-h" => {
@@ -72,6 +80,7 @@ fn main() {
                 args.shoot_pair.as_deref(),
                 args.dark,
                 args.scale,
+                args.section.as_deref(),
             ) {
                 eprintln!("gallery: {e:#}");
                 std::process::exit(1);
@@ -100,8 +109,17 @@ fn main() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 ..Default::default()
             };
-            cx.open_window(options, |_, cx| cx.new(page::Gallery::new))
-                .expect("the gallery window");
+            let table = args.section.as_deref() == Some("table");
+            cx.open_window(options, move |window, cx| {
+                if table {
+                    let v = cx.new(|cx| table_section::TableGallery::new(window, cx));
+                    cx.new(|_| table_section::Root(v.into()))
+                } else {
+                    let v = cx.new(page::Gallery::new);
+                    cx.new(|_| table_section::Root(v.into()))
+                }
+            })
+            .expect("the gallery window");
             cx.activate(true);
         });
 }

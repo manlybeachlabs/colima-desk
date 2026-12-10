@@ -1,0 +1,345 @@
+// Colima Desk's own: written for castle_kit (MIT).
+//! The list-and-detail page (KIT-005), after `Sources/CastleDesign/ListDetailPage.swift`: the list in a 352-point column, a hairline, and
+//! the detail pane (a tab bar above the tab's content) that says "No Selection" until a row is chosen. The column keeps its width when
+//! the window is resized; the detail takes the rest.
+//!
+//! Keys, with the focus in the list or on the tab bar: **Tab** moves from the list to the tab bar (when a detail is open) and **Shift+Tab**
+//! or **Esc** back to the list; with the tab bar focused **Left** and **Right** change tab, **Home** and **End** go to the first and last;
+//! **Ctrl+1** to **Ctrl+9** (**Cmd** on a Mac) pick a tab from anywhere on the page.
+//!
+//! Test ids for resource `containers`: `containers-list`, `containers-detail`, `containers-detail-empty`, `containers-tabs`,
+//! `containers-tab-<tab id>`.
+
+use crate::{
+    test_id::TestIdExt as _, text_segmented_sized, text_style, TextSegment, ThemeExt as _,
+};
+use castle_tokens::{color, TextStyle};
+use gpui::{
+    div, prelude::*, px, AnyElement, App, Context, ElementId, Entity, EventEmitter, FocusHandle,
+    IntoElement, SharedString, Window,
+};
+use std::rc::Rc;
+
+/// The list column's width (`ListDetailPage.listWidth`).
+pub const LIST_WIDTH: f32 = 352.0;
+/// The tab bar's band over the detail.
+pub const TAB_BAND: f32 = 44.0;
+/// Empty detail words.
+pub const NO_SELECTION: &str = "No Selection";
+
+/// One tab of the detail: its id (`info`, `logs`) and its title.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DetailTab {
+    pub id: SharedString,
+    pub title: SharedString,
+}
+
+impl DetailTab {
+    pub fn new(id: impl Into<SharedString>, title: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+        }
+    }
+}
+
+/// What the page hears from the list-and-detail layout.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ListDetailEvent {
+    /// The chosen tab changed (a press, an arrow, Ctrl+digit): its index.
+    TabChanged(usize),
+}
+
+/// The tab chosen and the handles that say where the keyboard is. The page makes one with `cx.new(ListDetailState::new)`.
+pub struct ListDetailState {
+    tab: usize,
+    pub(crate) tabs_focus: FocusHandle,
+    list_focus: Option<FocusHandle>,
+}
+
+impl EventEmitter<ListDetailEvent> for ListDetailState {}
+
+impl ListDetailState {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        Self {
+            tab: 0,
+            tabs_focus: cx.focus_handle(),
+            list_focus: None,
+        }
+    }
+    pub fn tab(&self) -> usize {
+        self.tab
+    }
+    pub fn set_tab(&mut self, tab: usize, cx: &mut Context<Self>) {
+        if self.tab != tab {
+            self.tab = tab;
+            cx.emit(ListDetailEvent::TabChanged(tab));
+        }
+        cx.notify();
+    }
+    /// The list's focus handle (the table's `TableState::focus_handle`), so Shift+Tab and Esc can return to it.
+    pub fn set_list_focus(&mut self, handle: FocusHandle) {
+        self.list_focus = Some(handle);
+    }
+    pub fn tabs_focus_handle(&self) -> &FocusHandle {
+        &self.tabs_focus
+    }
+}
+
+/// The next tab for a key on the tab bar: Left, Right, Home, End. `None` for any other key.
+pub fn tab_after_key(key: &str, current: usize, count: usize) -> Option<usize> {
+    if count == 0 {
+        return None;
+    }
+    match key {
+        "left" => Some(current.saturating_sub(1)),
+        "right" => Some((current + 1).min(count - 1)),
+        "home" => Some(0),
+        "end" => Some(count - 1),
+        _ => None,
+    }
+}
+
+/// The tab a Ctrl+digit picks (`"1"` is the first); `None` for a digit with no tab.
+pub fn tab_for_digit(key: &str, count: usize) -> Option<usize> {
+    let n: usize = key.parse().ok()?;
+    (n >= 1 && n <= count.min(9)).then(|| n - 1)
+}
+
+/// The layout. `ListDetail::new("containers", &state).list(table).detail(Some(pane)).tabs(tabs)`: pass `None` as the detail when nothing is
+/// selected (the pane says "No Selection" and has no tab bar).
+#[derive(IntoElement)]
+pub struct ListDetail {
+    id: SharedString,
+    state: Entity<ListDetailState>,
+    list: Option<AnyElement>,
+    detail: Option<AnyElement>,
+    tabs: Vec<DetailTab>,
+    list_width: f32,
+    empty: SharedString,
+}
+
+impl ListDetail {
+    pub fn new(id: impl Into<SharedString>, state: &Entity<ListDetailState>) -> Self {
+        Self {
+            id: id.into(),
+            state: state.clone(),
+            list: None,
+            detail: None,
+            tabs: Vec::new(),
+            list_width: LIST_WIDTH,
+            empty: SharedString::from(NO_SELECTION),
+        }
+    }
+    /// The list column's content (a search row and a [`Table`](crate::table::Table), say).
+    pub fn list(mut self, list: impl IntoElement) -> Self {
+        self.list = Some(list.into_any_element());
+        self
+    }
+    /// The detail's content for the chosen tab; `None` when nothing is selected.
+    pub fn detail(mut self, detail: Option<impl IntoElement>) -> Self {
+        self.detail = detail.map(|d| d.into_any_element());
+        self
+    }
+    /// The tabs of the detail. With none, the detail has no tab bar.
+    pub fn tabs(mut self, tabs: impl IntoIterator<Item = DetailTab>) -> Self {
+        self.tabs = tabs.into_iter().collect();
+        self
+    }
+    pub fn list_width(mut self, points: f32) -> Self {
+        self.list_width = points;
+        self
+    }
+    /// The words of the empty detail (default "No Selection").
+    pub fn empty_text(mut self, text: impl Into<SharedString>) -> Self {
+        self.empty = text.into();
+        self
+    }
+}
+
+impl RenderOnce for ListDetail {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let ListDetail {
+            id,
+            state,
+            list,
+            detail,
+            tabs,
+            list_width,
+            empty,
+        } = self;
+        let has_detail = detail.is_some();
+        let (chosen, tabs_focus) = {
+            let s = state.read(cx);
+            (
+                s.tab.min(tabs.len().saturating_sub(1)),
+                s.tabs_focus.clone(),
+            )
+        };
+        let count = tabs.len();
+
+        let pane: AnyElement = match detail {
+            Some(content) => {
+                let mut pane = div().size_full().flex().flex_col().min_w_0();
+                if count > 0 {
+                    let titles: Vec<TextSegment> = tabs
+                        .iter()
+                        .map(|t| {
+                            TextSegment::new(t.title.to_string())
+                                .test_id(format!("{id}-tab-{}", t.id))
+                        })
+                        .collect();
+                    let pick_state = state.clone();
+                    let bar = text_segmented_sized(
+                        ElementId::from(SharedString::from(format!("{id}-tabs"))),
+                        &titles,
+                        chosen,
+                        false,
+                        None,
+                        &theme,
+                        window,
+                        cx,
+                        Rc::new(move |ix, window, cx| {
+                            pick_state.update(cx, |s, cx| {
+                                window.focus(&s.tabs_focus, cx);
+                                s.set_tab(ix, cx);
+                            });
+                        }),
+                    );
+                    pane = pane.child(
+                        div()
+                            .flex_none()
+                            .h(px(TAB_BAND))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(
+                                div()
+                                    .id(ElementId::from(SharedString::from(format!(
+                                        "{id}-tabs-focus"
+                                    ))))
+                                    .track_focus(&tabs_focus)
+                                    .flex()
+                                    .child(bar),
+                            )
+                            .test_id(format!("{id}-tabs")),
+                    );
+                }
+                pane.child(div().flex_1().min_h_0().child(content))
+                    .into_any_element()
+            }
+            None => div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .p(px(castle_tokens::size::PAGE_MARGIN))
+                .child(
+                    text_style(div(), TextStyle::Body)
+                        .text_color(theme.color(&color::TEXT2))
+                        .text_center()
+                        .child(empty.clone())
+                        .test_id(format!("{id}-detail-empty"))
+                        .text(empty),
+                )
+                .into_any_element(),
+        };
+
+        let key_state = state.clone();
+        div()
+            .id(ElementId::from(SharedString::from(format!("{id}-page"))))
+            .size_full()
+            .flex()
+            .flex_row()
+            .on_key_down(move |ev, window, cx| {
+                let m = ev.keystroke.modifiers;
+                let key = ev.keystroke.key.as_str();
+                let (tab, tabs_focused, list_focus, tabs_focus) = {
+                    let s = key_state.read(cx);
+                    (
+                        s.tab,
+                        s.tabs_focus.is_focused(window),
+                        s.list_focus.clone(),
+                        s.tabs_focus.clone(),
+                    )
+                };
+                if (m.control || m.platform) && !m.shift {
+                    if let Some(ix) = tab_for_digit(key, count) {
+                        key_state.update(cx, |s, cx| s.set_tab(ix, cx));
+                        cx.stop_propagation();
+                        return;
+                    }
+                }
+                if tabs_focused {
+                    if let Some(ix) = tab_after_key(key, tab, count) {
+                        key_state.update(cx, |s, cx| s.set_tab(ix, cx));
+                        cx.stop_propagation();
+                        return;
+                    }
+                    if key == "escape" || (key == "tab" && m.shift) || key == "down" {
+                        if let Some(l) = list_focus {
+                            window.focus(&l, cx);
+                            cx.stop_propagation();
+                        }
+                        return;
+                    }
+                }
+                if key == "tab" && !m.shift && has_detail && count > 0 && !tabs_focused {
+                    window.focus(&tabs_focus, cx);
+                    cx.stop_propagation();
+                }
+            })
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(list_width))
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .overflow_hidden()
+                    .children(list)
+                    .test_id(format!("{id}-list")),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(castle_tokens::size::HAIRLINE))
+                    .h_full()
+                    .bg(theme.color(&color::SEP)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(pane)
+                    .test_id(format!("{id}-detail")),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arrows_change_tab_and_stop_at_the_ends() {
+        assert_eq!(tab_after_key("right", 0, 5), Some(1));
+        assert_eq!(tab_after_key("right", 4, 5), Some(4));
+        assert_eq!(tab_after_key("left", 0, 5), Some(0));
+        assert_eq!(tab_after_key("home", 3, 5), Some(0));
+        assert_eq!(tab_after_key("end", 0, 5), Some(4));
+        assert_eq!(tab_after_key("x", 0, 5), None);
+        assert_eq!(tab_after_key("left", 0, 0), None);
+    }
+
+    #[test]
+    fn digits_pick_a_tab_that_exists() {
+        assert_eq!(tab_for_digit("1", 5), Some(0));
+        assert_eq!(tab_for_digit("5", 5), Some(4));
+        assert_eq!(tab_for_digit("6", 5), None);
+        assert_eq!(tab_for_digit("0", 5), None);
+        assert_eq!(tab_for_digit("a", 5), None);
+    }
+}

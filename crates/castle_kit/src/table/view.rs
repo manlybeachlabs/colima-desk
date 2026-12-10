@@ -1,0 +1,844 @@
+// Colima Desk's own: written for castle_kit (MIT).
+//! The table you draw: a header with sort markers and resize handles, virtualised rows (only the rows in view are built, so 10,000 rows
+//! cost what 30 do), group headers that fold, selection by pointer and keys, hover actions, a context menu, a status cell and an empty
+//! state. The page keeps a [`TableState`] entity and the rows; this draws them.
+//!
+//! Test ids, for a table whose id is `containers`: `containers-header`, `containers-col-<column>`, `containers-col-<column>-resize`,
+//! `containers-row-<key>`, `containers-row-<key>-<action>`, `containers-group-<group>`, `containers-group-<group>-toggle`,
+//! `containers-empty`, `containers-menu`.
+
+use super::model::{
+    clamp_width, display_rows, Align, ClickMods, Column, DisplayRow, Nav, SortDir, TableRow,
+};
+use super::state::{TableEvent, TableState};
+use crate::{
+    choice_menu_with, icon, icon_button, status_view, test_id::TestIdExt as _, text_style,
+    EmptyState, MenuEvent, MenuRow, MenuSpec, MenuView, StatusShape, StatusSize, Theme,
+    ThemeExt as _,
+};
+use castle_tokens::{color, size, TextStyle};
+use gpui::{
+    anchored, deferred, div, prelude::*, px, uniform_list, Anchor, AnyElement, App, ElementId,
+    Entity, IntoElement, MouseButton, Render, ScrollStrategy, SharedString, Window,
+};
+use std::rc::Rc;
+
+/// A data row's height (`size::ROW_MIN`, the list pages' row).
+pub const ROW_HEIGHT: f32 = size::ROW_MIN;
+/// The column header's height.
+pub const HEADER_HEIGHT: f32 = 30.0;
+/// The room a row keeps at its sides before its selected fill, and the fill's own inset to its words.
+pub const ROW_INSET: f32 = 8.0;
+pub const CELL_INSET: f32 = 10.0;
+/// The grip of a column's right edge.
+pub const RESIZE_GRIP: f32 = 8.0;
+
+/// A button that shows on a row under the pointer or when it is selected.
+#[derive(Clone, Debug)]
+pub struct RowAction {
+    pub id: SharedString,
+    pub icon: &'static str,
+    pub label: SharedString,
+}
+
+impl RowAction {
+    pub fn new(
+        id: impl Into<SharedString>,
+        icon: &'static str,
+        label: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            icon,
+            label: label.into(),
+        }
+    }
+}
+
+type CellFn = Rc<dyn Fn(&str, &str, &mut Window, &mut App) -> AnyElement>;
+type ActionsFn = Rc<dyn Fn(&str, &mut App) -> Vec<RowAction>>;
+type MenuFn = Rc<dyn Fn(&[SharedString], &mut App) -> Vec<MenuRow>>;
+type GroupFn = Rc<dyn Fn(&str, usize) -> SharedString>;
+
+/// The table. Build it each frame from the page's state: `Table::new("containers", &state).columns(..).rows(..).cell(..)`.
+#[derive(IntoElement)]
+pub struct Table {
+    id: SharedString,
+    state: Entity<TableState>,
+    columns: Vec<Column>,
+    rows: Rc<[TableRow]>,
+    cell: Option<CellFn>,
+    actions: Option<ActionsFn>,
+    menu: Option<MenuFn>,
+    group_label: Option<GroupFn>,
+    empty: Option<EmptyState>,
+    flush: bool,
+    backdrop: color::ColorToken,
+}
+
+impl Table {
+    pub fn new(id: impl Into<SharedString>, state: &Entity<TableState>) -> Self {
+        Self {
+            id: id.into(),
+            state: state.clone(),
+            columns: Vec::new(),
+            rows: Rc::from(Vec::new()),
+            cell: None,
+            actions: None,
+            menu: None,
+            group_label: None,
+            empty: None,
+            flush: false,
+            backdrop: color::CARD,
+        }
+    }
+    pub fn columns(mut self, columns: impl IntoIterator<Item = Column>) -> Self {
+        self.columns = columns.into_iter().collect();
+        self
+    }
+    /// The rows in the order to show them (the page sorts) with a group on each that belongs to one. Pass an `Rc` the page keeps while
+    /// its data does not change; building it again each frame costs a pass over the rows.
+    pub fn rows(mut self, rows: impl Into<Rc<[TableRow]>>) -> Self {
+        self.rows = rows.into();
+        self
+    }
+    /// Draws one cell from the row's key and the column's id. Use [`text_cell`], [`secondary_cell`], [`mono_cell`] and [`status_cell`]
+    /// for the common ones.
+    pub fn cell(
+        mut self,
+        f: impl Fn(&str, &str, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.cell = Some(Rc::new(f));
+        self
+    }
+    /// The buttons a row shows under the pointer or while it is selected. A press sends [`TableEvent::RowAction`].
+    pub fn row_actions(mut self, f: impl Fn(&str, &mut App) -> Vec<RowAction> + 'static) -> Self {
+        self.actions = Some(Rc::new(f));
+        self
+    }
+    /// The context menu of a right click; it gets the rows it is for. A pick sends [`TableEvent::MenuPick`] with the row's index.
+    pub fn context_menu(
+        mut self,
+        f: impl Fn(&[SharedString], &mut App) -> Vec<MenuRow> + 'static,
+    ) -> Self {
+        self.menu = Some(Rc::new(f));
+        self
+    }
+    /// The words of a group header from the group and the number of rows in it; the default is the group and the number.
+    pub fn group_label(mut self, f: impl Fn(&str, usize) -> SharedString + 'static) -> Self {
+        self.group_label = Some(Rc::new(f));
+        self
+    }
+    /// What shows when there are no rows.
+    pub fn empty_state(mut self, empty: EmptyState) -> Self {
+        self.empty = Some(empty);
+        self
+    }
+    /// The colour behind the table (default a card's), which the hover buttons of a row sit on.
+    pub fn backdrop(mut self, token: color::ColorToken) -> Self {
+        self.backdrop = token;
+        self
+    }
+    /// No inset at the sides (a table inside a card).
+    pub fn flush(mut self, flush: bool) -> Self {
+        self.flush = flush;
+        self
+    }
+}
+
+/// A cell of plain words in the primary ink, cut with an ellipsis.
+pub fn text_cell(text: impl Into<SharedString>, cx: &App) -> AnyElement {
+    cell_text(text.into(), TextStyle::Body, color::TEXT, cx)
+}
+/// A cell of quiet words (sizes, ages).
+pub fn secondary_cell(text: impl Into<SharedString>, cx: &App) -> AnyElement {
+    cell_text(text.into(), TextStyle::Body, color::TEXT2, cx)
+}
+/// A cell in the mono face (ids, ports, digests).
+pub fn mono_cell(text: impl Into<SharedString>, cx: &App) -> AnyElement {
+    cell_text(text.into(), TextStyle::Mono, color::TEXT2, cx)
+}
+/// A cell with the status mark and its word (`Running`, `Stopped`).
+pub fn status_cell(
+    id: impl Into<ElementId>,
+    shape: StatusShape,
+    word: &str,
+    cx: &App,
+) -> AnyElement {
+    let theme = cx.theme();
+    status_view(shape, word, StatusSize::Row, true, true, 1.0, id, &theme)
+        .overflow_hidden()
+        .into_any_element()
+}
+
+fn cell_text(text: SharedString, style: TextStyle, ink: color::ColorToken, cx: &App) -> AnyElement {
+    let theme = cx.theme();
+    text_style(div(), style)
+        .min_w_0()
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_ellipsis()
+        .text_color(theme.color(&ink))
+        .child(text)
+        .into_any_element()
+}
+
+/// The width of a column slot.
+fn slot(column: &Column, width: f32, el: gpui::Div) -> gpui::Div {
+    if column.grow {
+        el.flex_1().min_w(px(column.min_width)).overflow_hidden()
+    } else {
+        el.w(px(width)).flex_none().overflow_hidden()
+    }
+}
+
+fn aligned(el: gpui::Div, align: Align) -> gpui::Div {
+    let el = el.flex().items_center();
+    match align {
+        Align::Start => el.justify_start(),
+        Align::Center => el.justify_center(),
+        Align::End => el.justify_end(),
+    }
+}
+
+/// The drag of a column's edge (an empty ghost: nothing is drawn under the pointer).
+#[derive(Clone)]
+struct ResizeDrag {
+    column: SharedString,
+    table: SharedString,
+}
+struct NoGhost;
+impl Render for NoGhost {
+    fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
+impl RenderOnce for Table {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let Table {
+            id,
+            state,
+            columns,
+            rows,
+            cell,
+            actions,
+            menu,
+            group_label,
+            empty,
+            flush,
+            backdrop,
+        } = self;
+        let columns = Rc::new(columns);
+        let st = state.read(cx);
+        let widths: Rc<Vec<f32>> = Rc::new(
+            columns
+                .iter()
+                .map(|c| clamp_width(c, st.dragged_width(&c.id)))
+                .collect(),
+        );
+        let lines: Rc<Vec<DisplayRow>> = Rc::new(display_rows(&rows, &st.collapsed));
+        let sort = st.sort.clone();
+        let scroll = st.scroll.clone();
+        let focus = st.focus.clone();
+        let hovered = st.hovered.clone();
+        let sep = theme.color(&color::SEP);
+        let inset = if flush { 0.0 } else { ROW_INSET };
+
+        // ---- header
+        let mut header = div()
+            .id(ElementId::from(SharedString::from(format!("{id}-header"))))
+            .flex_none()
+            .h(px(HEADER_HEIGHT))
+            .px(px(inset + CELL_INSET))
+            .flex()
+            .flex_row()
+            .items_center()
+            .border_b(px(size::HAIRLINE))
+            .border_color(sep);
+        for (ci, column) in columns.iter().enumerate() {
+            let col_id = column.id.clone();
+            let sorted = sort.as_ref().filter(|s| s.column == col_id).map(|s| s.dir);
+            let ink = if sorted.is_some() {
+                color::TEXT
+            } else {
+                color::TEXT2
+            };
+            let mut label = aligned(div(), column.align).gap(px(4.0)).child(
+                text_style(div(), TextStyle::CaptionSemibold)
+                    .text_color(theme.color(&ink))
+                    .whitespace_nowrap()
+                    .truncate()
+                    .child(column.title.clone()),
+            );
+            if let Some(dir) = sorted {
+                label = label.child(icon(
+                    match dir {
+                        SortDir::Ascending => "chevron-up",
+                        SortDir::Descending => "chevron-down",
+                    },
+                    castle_tokens::icon::CHEVRON,
+                    theme.color(&color::TEXT2),
+                ));
+            }
+            let cell_id = format!("{id}-col-{col_id}");
+            let mut head = slot(column, widths[ci], div()).relative().h_full().child(
+                label
+                    .id(ElementId::from(SharedString::from(cell_id.clone())))
+                    .size_full()
+                    .when(column.sortable, |d| {
+                        let state = state.clone();
+                        let col_id = col_id.clone();
+                        d.cursor_pointer().on_click(move |_, _, cx| {
+                            state.update(cx, |s, cx| s.press_header(&col_id, cx));
+                        })
+                    }),
+            );
+            if column.resizable {
+                let grip_id = format!("{id}-col-{col_id}-resize");
+                let drag = ResizeDrag {
+                    column: col_id.clone(),
+                    table: id.clone(),
+                };
+                let state_down = state.clone();
+                let started = col_id.clone();
+                let start_w = widths[ci];
+                head = head.child(
+                    div()
+                        .id(ElementId::from(SharedString::from(grip_id.clone())))
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .right(px(-RESIZE_GRIP / 2.0))
+                        .w(px(RESIZE_GRIP))
+                        .cursor_col_resize()
+                        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                            state_down.update(cx, |s, _| {
+                                s.resizing = Some((started.clone(), start_w));
+                            });
+                        })
+                        .on_drag(drag, |_, _, _, cx| cx.new(|_| NoGhost))
+                        .child(
+                            div()
+                                .absolute()
+                                .top(px(7.0))
+                                .bottom(px(7.0))
+                                .left(px(RESIZE_GRIP / 2.0 - 0.25))
+                                .w(px(0.5))
+                                .bg(sep),
+                        )
+                        .test_id(grip_id)
+                        .into_any_element(),
+                );
+            }
+            header = header.child(head.test_id(cell_id));
+        }
+
+        // ---- body
+        let body: AnyElement = if rows.is_empty() {
+            let mut holder = div()
+                .id(ElementId::from(SharedString::from(format!("{id}-empty"))))
+                .flex_1()
+                .flex()
+                .items_center()
+                .justify_center();
+            if let Some(e) = empty {
+                holder = holder.child(e);
+            }
+            holder.test_id(format!("{id}-empty")).into_any_element()
+        } else {
+            let list_state = state.clone();
+            let list_rows = rows.clone();
+            let list_lines = lines.clone();
+            let list_columns = columns.clone();
+            let list_widths = widths.clone();
+            let table_id = id.clone();
+            let theme_row = theme;
+            let backdrop = theme.color(&backdrop);
+            let has_menu = menu.is_some();
+
+            uniform_list(
+                ElementId::from(SharedString::from(format!("{id}-list"))),
+                lines.len(),
+                move |range, window, cx| {
+                    let selected_now = list_state.read(cx).selection.clone();
+                    range
+                        .map(|ix| match &list_lines[ix] {
+                            DisplayRow::Group {
+                                group,
+                                count,
+                                collapsed,
+                            } => group_row(
+                                &table_id,
+                                group,
+                                *count,
+                                *collapsed,
+                                group_label.as_deref(),
+                                inset,
+                                &list_state,
+                                &theme_row,
+                            )
+                            .into_any_element(),
+                            DisplayRow::Item(i) => {
+                                let key = list_rows[*i].key.clone();
+                                item_row(
+                                    &table_id,
+                                    &key,
+                                    selected_now.contains(&key),
+                                    hovered.as_ref() == Some(&key),
+                                    inset,
+                                    &list_columns,
+                                    &list_widths,
+                                    backdrop,
+                                    cell.as_deref(),
+                                    actions.as_deref(),
+                                    has_menu,
+                                    &list_rows,
+                                    &list_state,
+                                    &theme_row,
+                                    window,
+                                    cx,
+                                )
+                            }
+                        })
+                        .collect()
+                },
+            )
+            .track_scroll(&scroll)
+            .flex_1()
+            .w_full()
+            .into_any_element()
+        };
+
+        // ---- keys
+        let key_state = state.clone();
+        let key_rows = rows.clone();
+        let key_scroll = scroll.clone();
+        let mut root = div()
+            .id(ElementId::from(SharedString::from(format!("{id}-table"))))
+            .relative()
+            .flex()
+            .flex_col()
+            .size_full()
+            .track_focus(&focus)
+            .on_key_down(move |ev, window, cx| {
+                let m = ev.keystroke.modifiers;
+                let extend = m.shift;
+                let nav = match ev.keystroke.key.as_str() {
+                    "up" => Some(Nav::Up),
+                    "down" => Some(Nav::Down),
+                    "home" => Some(Nav::Home),
+                    "end" => Some(Nav::End),
+                    "pageup" => Some(Nav::PageUp),
+                    "pagedown" => Some(Nav::PageDown),
+                    _ => None,
+                };
+                if let Some(nav) = nav {
+                    if key_state.read(cx).menu.is_some() {
+                        return;
+                    }
+                    // The page size follows the viewport.
+                    let rows_in_view = {
+                        let h = key_scroll.0.borrow().base_handle.bounds().size.height;
+                        ((f32::from(h) / ROW_HEIGHT) as usize)
+                            .saturating_sub(1)
+                            .max(1)
+                    };
+                    let line = key_state.update(cx, |s, cx| {
+                        s.page_rows = rows_in_view;
+                        s.navigate(nav, extend, &key_rows, cx)
+                    });
+                    if let Some(line) = line {
+                        key_scroll.scroll_to_item(line, ScrollStrategy::Nearest);
+                    }
+                    window.refresh();
+                    cx.stop_propagation();
+                    return;
+                }
+                match ev.keystroke.key.as_str() {
+                    "a" if m.control || m.platform => {
+                        key_state.update(cx, |s, cx| s.select_all(&key_rows, cx));
+                        cx.stop_propagation();
+                    }
+                    "escape" => {
+                        key_state.update(cx, |s, cx| {
+                            if s.menu.is_some() {
+                                s.close_menu(cx);
+                            } else {
+                                s.clear_selection(cx);
+                            }
+                        });
+                    }
+                    "enter" => {
+                        let key = key_state.read(cx).selection.cursor().cloned();
+                        if let Some(key) = key {
+                            key_state.update(cx, |_, cx| cx.emit(TableEvent::Activate(key)));
+                        }
+                    }
+                    "left" | "right" => {
+                        // On a row of a group, Left folds the group and Right opens it.
+                        let key = key_state.read(cx).selection.cursor().cloned();
+                        let group = key.and_then(|k| {
+                            key_rows
+                                .iter()
+                                .find(|r| r.key == k)
+                                .and_then(|r| r.group.clone())
+                        });
+                        if let Some(g) = group {
+                            let fold = ev.keystroke.key == "left";
+                            let now = key_state.read(cx).is_collapsed(&g);
+                            if fold != now {
+                                key_state.update(cx, |s, cx| s.toggle_group(&g, cx));
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            })
+            .child(header)
+            .child(body);
+
+        // The drag of a column's edge: the width follows the pointer, from where the column starts.
+        {
+            let drag_state = state.clone();
+            let drag_columns = columns.clone();
+            let table = id.clone();
+            let flush_inset = inset + CELL_INSET;
+            root = root.on_drag_move::<ResizeDrag>(move |ev, _, cx| {
+                let drag = ev.drag(cx).clone();
+                if drag.table != table {
+                    return;
+                }
+                let Some(column) = drag_columns.iter().find(|c| c.id == drag.column) else {
+                    return;
+                };
+                // Where the column starts: the table's left, the row's inset, and the columns before it.
+                let mut start = f32::from(ev.bounds.origin.x) + flush_inset;
+                for c in drag_columns.iter() {
+                    if c.id == column.id {
+                        break;
+                    }
+                    start += clamp_width(c, drag_state.read(cx).dragged_width(&c.id));
+                }
+                let width = (f32::from(ev.event.position.x) - start).max(column.min_width);
+                drag_state.update(cx, |s, cx| s.set_width(&column.id, width, cx));
+            });
+        }
+
+        // ---- context menu
+        let open = state.read(cx).menu.clone();
+        if let (Some(open), Some(menu_fn)) = (open, menu.clone()) {
+            let rows_for = open.keys.clone();
+            let items = menu_fn(&rows_for, cx);
+            let spec = MenuSpec {
+                rows: items,
+                ..Default::default()
+            };
+            let menu_state = state.clone();
+            let keys = open.keys.clone();
+            let handler: crate::MenuHandler = Rc::new(move |ev, window, cx| match ev {
+                MenuEvent::Pick(index) => {
+                    let keys = keys.clone();
+                    menu_state.update(cx, |s, cx| {
+                        s.close_menu(cx);
+                        cx.emit(TableEvent::MenuPick { keys, index });
+                    });
+                    window.refresh();
+                }
+                MenuEvent::HoverRow(i) => {
+                    menu_state.update(cx, |s, cx| {
+                        if let Some(m) = s.menu.as_mut() {
+                            m.view = MenuView {
+                                cursor: Some(crate::MenuCursor::Row(i)),
+                                ..MenuView::default()
+                            };
+                        }
+                        cx.notify();
+                    });
+                }
+                _ => {}
+            });
+            let close_state = state.clone();
+            let mut view = open.view;
+            view.glass_by_caller = false;
+            let panel = choice_menu_with(format!("{id}-menu"), &spec, &view, &theme, handler, None);
+            root = root.child(
+                deferred(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .occlude()
+                        .on_mouse_down(MouseButton::Left, {
+                            let s = close_state.clone();
+                            move |_, window, cx| {
+                                s.update(cx, |s, cx| s.close_menu(cx));
+                                window.refresh();
+                            }
+                        })
+                        .on_mouse_down(MouseButton::Right, {
+                            let s = close_state.clone();
+                            move |_, window, cx| {
+                                s.update(cx, |s, cx| s.close_menu(cx));
+                                window.refresh();
+                            }
+                        })
+                        .child(
+                            anchored()
+                                .position(open.at)
+                                .anchor(Anchor::TopLeft)
+                                .snap_to_window_with_margin(px(8.0))
+                                .child(panel.test_id(format!("{id}-menu"))),
+                        ),
+                )
+                .with_priority(2),
+            );
+        }
+        root
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn group_row(
+    table: &SharedString,
+    group: &SharedString,
+    count: usize,
+    collapsed: bool,
+    label: Option<&dyn Fn(&str, usize) -> SharedString>,
+    inset: f32,
+    state: &Entity<TableState>,
+    theme: &Theme,
+) -> AnyElement {
+    let words = match label {
+        Some(f) => f(group, count),
+        None => SharedString::from(format!("{group}")),
+    };
+    let row_id = format!("{table}-group-{group}");
+    let toggle_id = format!("{row_id}-toggle");
+    let toggle_state = state.clone();
+    let g = group.clone();
+    div()
+        .id(ElementId::from(SharedString::from(row_id.clone())))
+        .h(px(ROW_HEIGHT))
+        .w_full()
+        .px(px(inset))
+        .flex()
+        .flex_row()
+        .items_end()
+        .pb(px(6.0))
+        .cursor_pointer()
+        .on_click(move |_, _, cx| {
+            toggle_state.update(cx, |s, cx| s.toggle_group(&g, cx));
+        })
+        .child(
+            div()
+                .px(px(CELL_INSET))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    div()
+                        .id(ElementId::from(SharedString::from(toggle_id.clone())))
+                        .child(icon(
+                            if collapsed {
+                                "chevron-right"
+                            } else {
+                                "chevron-down"
+                            },
+                            castle_tokens::icon::CHEVRON,
+                            theme.color(&color::TEXT2),
+                        ))
+                        .test_id(toggle_id),
+                )
+                .child(
+                    text_style(div(), TextStyle::CaptionSemibold)
+                        .text_color(theme.color(&color::TEXT2))
+                        .child(words),
+                )
+                .when(label.is_none(), |d| {
+                    d.child(
+                        text_style(div(), TextStyle::Caption)
+                            .text_color(theme.color(&color::TEXT3))
+                            .child(SharedString::from(count.to_string())),
+                    )
+                }),
+        )
+        .test_id(row_id)
+        .into_any_element()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn item_row(
+    table: &SharedString,
+    key: &SharedString,
+    selected: bool,
+    hovered: bool,
+    inset: f32,
+    columns: &Rc<Vec<Column>>,
+    widths: &Rc<Vec<f32>>,
+    backdrop: gpui::Hsla,
+    cell: Option<&dyn Fn(&str, &str, &mut Window, &mut App) -> AnyElement>,
+    actions: Option<&dyn Fn(&str, &mut App) -> Vec<RowAction>>,
+    has_menu: bool,
+    rows: &Rc<[TableRow]>,
+    state: &Entity<TableState>,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let row_id = format!("{table}-row-{key}");
+    let fill = if selected {
+        Some(theme.color(&color::LIST_SELECTED))
+    } else if hovered {
+        Some(theme.color(&color::ROW_HOVER))
+    } else {
+        None
+    };
+    let mut inner = div()
+        .relative()
+        .size_full()
+        .px(px(CELL_INSET - size::SELECTED_OUTLINE))
+        .rounded(px(castle_tokens::metrics::RADIUS_CONTROL))
+        .border(px(size::SELECTED_OUTLINE))
+        .border_color(gpui::transparent_black())
+        .flex()
+        .flex_row()
+        .items_center();
+    if let Some(fill) = fill {
+        inner = inner.bg(fill);
+    }
+    if selected {
+        inner = inner.border_color(theme.color(&color::ROW_SELECTED_OUTLINE));
+    }
+    for (ci, column) in columns.iter().enumerate() {
+        let content = match cell {
+            Some(f) => f(key, &column.id, window, cx),
+            None => div().into_any_element(),
+        };
+        inner = inner.child(
+            slot(
+                column,
+                widths[ci],
+                aligned(div(), column.align).h_full().pr(px(8.0)),
+            )
+            .child(content),
+        );
+    }
+    if let (true, Some(actions)) = (hovered || selected, actions) {
+        let list = actions(key, cx);
+        if !list.is_empty() {
+            let mut bar = div()
+                .absolute()
+                .right(px(6.0))
+                .top_0()
+                .bottom_0()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(2.0))
+                .pl(px(8.0))
+                .pr(px(4.0))
+                .rounded_r(px(castle_tokens::metrics::RADIUS_CONTROL))
+                .bg(backdrop);
+            if let Some(fill) = fill {
+                bar = bar.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded_r(px(castle_tokens::metrics::RADIUS_CONTROL))
+                        .bg(fill),
+                );
+            }
+            for a in list {
+                let button_id = format!("{row_id}-{}", a.id);
+                let state = state.clone();
+                let key = key.clone();
+                let action = a.id.clone();
+                let b = icon_button(
+                    ElementId::from(SharedString::from(button_id.clone())),
+                    a.icon,
+                    true,
+                    false,
+                    1.0,
+                    theme,
+                    window,
+                    cx,
+                )
+                .on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    state.update(cx, |_, cx| {
+                        cx.emit(TableEvent::RowAction {
+                            key: key.clone(),
+                            action: action.clone(),
+                        })
+                    });
+                    window.refresh();
+                })
+                .test_id(button_id)
+                .text(a.label.clone());
+                bar = bar.child(b);
+            }
+            inner = inner.child(bar);
+        }
+    }
+    let click_state = state.clone();
+    let click_rows = rows.clone();
+    let click_key = key.clone();
+    let hover_state = state.clone();
+    let hover_key = key.clone();
+    let menu_state = state.clone();
+    let menu_rows = rows.clone();
+    let menu_key = key.clone();
+    let activate_state = state.clone();
+    let activate_key = key.clone();
+    let mut outer = div()
+        .id(ElementId::from(SharedString::from(row_id.clone())))
+        .h(px(ROW_HEIGHT))
+        .w_full()
+        .px(px(inset))
+        .py(px(2.0))
+        .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
+            let mods = ClickMods {
+                range: ev.modifiers.shift,
+                toggle: ev.modifiers.control || ev.modifiers.platform,
+            };
+            click_state.update(cx, |s, cx| {
+                window.focus(&s.focus, cx);
+                s.click_row(&click_key, mods, &click_rows, cx);
+            });
+            if ev.click_count == 2 {
+                let k = activate_key.clone();
+                activate_state.update(cx, |_, cx| cx.emit(TableEvent::Activate(k)));
+            }
+            window.refresh();
+        })
+        .on_hover(move |over, window, cx| {
+            hover_state.update(cx, |s, cx| {
+                if *over {
+                    s.hovered = Some(hover_key.clone());
+                    cx.notify();
+                } else if s.hovered.as_ref() == Some(&hover_key) {
+                    s.hovered = None;
+                    cx.notify();
+                }
+            });
+            window.refresh();
+        });
+    if has_menu {
+        outer = outer.on_mouse_down(MouseButton::Right, move |ev, window, cx| {
+            menu_state.update(cx, |s, cx| {
+                window.focus(&s.focus, cx);
+                s.open_menu(&menu_key, &menu_rows, ev.position, cx);
+            });
+            window.refresh();
+        });
+    }
+    outer
+        .child(inner)
+        .test_id(row_id)
+        .text(key.clone())
+        .into_any_element()
+}
