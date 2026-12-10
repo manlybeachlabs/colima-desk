@@ -209,8 +209,6 @@ impl RenderOnce for FilesView {
             .menu
             .as_ref()
             .map(|m| (m.path.clone(), m.at, m.view.clone()));
-        let sep = theme.color(&color::SEP);
-
         let mut root = div()
             .id(sub_id(&id, "view"))
             .flex()
@@ -318,33 +316,16 @@ impl RenderOnce for FilesView {
                 .into_any_element(),
             Listing::Failed(sentence) => {
                 let ev = on_event.clone();
-                div()
-                    .flex_1()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(metrics::S8))
-                    .child(
-                        text_style(div(), TextStyle::Title)
-                            .text_color(theme.color(&color::TEXT))
-                            .child("Could not open this folder"),
-                    )
-                    .child(
-                        text_style(div(), TextStyle::Body)
-                            .text_color(theme.color(&color::TEXT2))
-                            .max_w(px(360.0))
-                            .text_center()
-                            .child(SharedString::from(sentence.clone())),
-                    )
-                    .child(
-                        crate::Button::new(sub_id(&id, "retry"), crate::ButtonRole::Primary)
-                            .label("Try Again")
-                            .on_click(move |_, window, cx| (ev)(FilesEvent::Retry, window, cx))
-                            .build(window, cx),
-                    )
-                    .test_id(format!("{id}-error"))
-                    .into_any_element()
+                crate::log_view::error_screen(
+                    format!("{id}-error"),
+                    "Could not open this folder",
+                    sentence.clone(),
+                    None,
+                    move |window, cx| (ev)(FilesEvent::Retry, window, cx),
+                    window,
+                    cx,
+                )
+                .into_any_element()
             }
             Listing::Loaded => {
                 let mut col = div().flex_1().min_h_0().flex().flex_col();
@@ -434,7 +415,6 @@ impl RenderOnce for FilesView {
 
         // ---- the preview of a selected file
         if let Some(row) = data.selected().filter(|r| r.node.kind == NodeKind::File) {
-            root = root.child(div().flex_none().h(px(0.5)).w_full().bg(sep));
             root = root.child(preview_pane(&id, row, &data.preview, &theme));
         }
 
@@ -660,7 +640,7 @@ fn file_row(
         None
     };
     let glyph = match node.kind {
-        NodeKind::Folder => "folder",
+        NodeKind::Folder => "folder-fill",
         NodeKind::Link => "link",
         NodeKind::File => "doc",
         NodeKind::Other => "folder-question",
@@ -836,6 +816,7 @@ fn preview_pane(id: &str, row: &FileRow, preview: &Preview, theme: &crate::Theme
         .flex_col()
         .gap(px(metrics::S8))
         .bg(theme.color(&color::CARD))
+        .rounded_t(px(12.0))
         .child(
             text_style(div(), TextStyle::BodySemibold)
                 .text_color(theme.color(&color::TEXT))
@@ -850,7 +831,7 @@ fn preview_pane(id: &str, row: &FileRow, preview: &Preview, theme: &crate::Theme
                 .whitespace_nowrap()
                 .overflow_hidden()
                 .text_ellipsis()
-                .child(SharedString::from(facts.join(" · "))),
+                .child(SharedString::from(facts.join(". "))),
         )
         .child(div().h(px(0.5)).w_full().bg(theme.color(&color::SEP)));
     pane = match preview {

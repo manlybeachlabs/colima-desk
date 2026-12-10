@@ -56,21 +56,6 @@ fn style_for(c: AnsiColour, theme: &crate::Theme) -> gpui::Hsla {
     })
 }
 
-/// The tint of a service's name (the same name always gets the same one).
-fn source_colour(name: &str, theme: &crate::Theme) -> gpui::Hsla {
-    let palette = [
-        &color::LINK,
-        &color::ORANGE_INK,
-        &color::GREEN_INK,
-        &color::ACCENT,
-        &color::RED_INK,
-    ];
-    let h = name
-        .bytes()
-        .fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
-    theme.color(palette[h as usize % palette.len()])
-}
-
 fn highlight(range: Range<usize>, style: HighlightStyle) -> (Range<usize>, HighlightStyle) {
     (range, style)
 }
@@ -93,12 +78,11 @@ fn row_styled(
             },
         ));
     }
-    if let (Some(r), Some(name)) = (&row.source, source) {
+    if let (Some(r), Some(_)) = (&row.source, source) {
         base.push(highlight(
             r.clone(),
             HighlightStyle {
-                color: Some(source_colour(name, theme)),
-                font_weight: Some(FontWeight::BOLD),
+                color: Some(theme.color(&color::TEXT)),
                 ..Default::default()
             },
         ));
@@ -159,33 +143,16 @@ impl RenderOnce for LogView {
 
         let body: AnyElement = if let (StreamState::Failed(message), true) = (&stream, buf_empty) {
             let state = self.state.clone();
-            div()
-                .flex_1()
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap(px(metrics::S8))
-                .child(
-                    text_style(div(), TextStyle::Callout)
-                        .text_color(theme.color(&color::TEXT))
-                        .child("Can't read the logs"),
-                )
-                .child(
-                    text_style(div(), TextStyle::Body)
-                        .text_color(theme.color(&color::TEXT2))
-                        .max_w(px(360.0))
-                        .text_center()
-                        .child(SharedString::from(message.clone())),
-                )
-                .child(
-                    Button::new(format!("{id}-retry"), ButtonRole::Primary)
-                        .label("Try Again")
-                        .on_click(move |_, _, cx| state.update(cx, |s, cx| s.request_reconnect(cx)))
-                        .build(window, cx),
-                )
-                .test_id(format!("{id}-error"))
-                .into_any_element()
+            error_screen(
+                format!("{id}-error"),
+                "Can't read the logs",
+                message.clone(),
+                None,
+                move |_, cx| state.update(cx, |s, cx| s.request_reconnect(cx)),
+                window,
+                cx,
+            )
+            .into_any_element()
         } else if empty {
             let (title, sentence) = match (&stream, buf_empty, combined) {
                 (StreamState::Ended, true, true) => {
@@ -255,9 +222,7 @@ impl RenderOnce for LogView {
                 .gap(px(metrics::S12))
                 .px(px(ROW_PAD))
                 .py(px(metrics::S8))
-                .bg(theme.color(&color::CARD))
-                .border_t(px(0.5))
-                .border_color(theme.color(&color::SEP));
+                .bg(theme.color(&color::CARD));
             for (nid, text) in notes {
                 f = f.child(
                     text_style(div(), TextStyle::Caption)
@@ -273,7 +238,8 @@ impl RenderOnce for LogView {
                         .size(ButtonSize::Small)
                         .label("Reconnect")
                         .on_click(move |_, _, cx| state.update(cx, |s, cx| s.request_reconnect(cx)))
-                        .build(window, cx),
+                        .build(window, cx)
+                        .test_id(format!("{id}-reconnect")),
                 );
             }
             Some(f)
@@ -417,7 +383,7 @@ fn row(state: &Entity<LogViewState>, id: &str, ix: usize, cx: &mut App) -> AnyEl
     if let Some(fill) = fill {
         el = el.bg(fill);
     }
-    el.into_any_element()
+    el.test_id(format!("{id}-row-{line_id}")).into_any_element()
 }
 
 fn footer_notes(st: &LogViewState, id: &str, combined: bool) -> Vec<(String, String)> {
@@ -478,19 +444,23 @@ pub fn group_digits(n: usize) -> String {
 pub struct LogToolbar {
     id: SharedString,
     state: Entity<LogViewState>,
-    compact: bool,
+    compact: Option<bool>,
 }
+
+/// The width the full bar (labels on its buttons) needs; narrower than this it shows the same buttons as icons.
+pub const FULL_BAR_WIDTH: f32 = 1040.0;
 
 impl LogToolbar {
     pub fn new(id: impl Into<SharedString>, state: &Entity<LogViewState>) -> Self {
         Self {
             id: id.into(),
             state: state.clone(),
-            compact: false,
+            compact: None,
         }
     }
+    /// Forces the icon-only bar (`true`) or the one with labels (`false`); by default the bar chooses by its own width.
     pub fn compact(mut self, on: bool) -> Self {
-        self.compact = on;
+        self.compact = Some(on);
         self
     }
 }
@@ -499,8 +469,10 @@ impl RenderOnce for LogToolbar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let id = self.id.clone();
-        let compact = self.compact;
         let st = self.state.read(cx);
+        let compact = self
+            .compact
+            .unwrap_or(st.toolbar_width > 0.0 && st.toolbar_width < FULL_BAR_WIDTH);
         let following = st.following;
         let (wrap, time, colours) = (st.wrap, st.timestamps, st.colours);
         let has_lines = !st.buffer.is_empty();
@@ -512,7 +484,23 @@ impl RenderOnce for LogToolbar {
         let search = st.search.clone();
         let field = text_field(&search).icon("search").build(window, cx);
 
+        let measure = self.state.clone();
+        let measuring = gpui::canvas(
+            move |bounds, _, cx| {
+                let w = f32::from(bounds.size.width);
+                measure.update(cx, |s, cx| {
+                    if (s.toolbar_width - w).abs() > 0.5 {
+                        s.toolbar_width = w;
+                        cx.notify();
+                    }
+                });
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full();
         let mut bar = div()
+            .relative()
             .flex_none()
             .flex()
             .flex_row()
@@ -520,13 +508,15 @@ impl RenderOnce for LogToolbar {
             .gap(px(metrics::S8))
             .px(px(ROW_PAD))
             .py(px(metrics::S8))
-            .border_b(px(0.5))
+            .border_b(px(1.0))
             .border_color(theme.color(&color::SEP))
             .bg(theme.color(&color::PAGE))
+            .child(measuring)
             .child(
                 div()
-                    .w(px(220.0))
-                    .flex_none()
+                    .flex_1()
+                    .min_w(px(120.0))
+                    .max_w(px(240.0))
                     .child(field)
                     .test_id(format!("{id}-search")),
             );
@@ -727,4 +717,88 @@ impl RenderOnce for LogToolbar {
         let _ = icon;
         bar
     }
+}
+
+/// The error screen of a page (`ErrorScreen` in `Components/Notice.swift`): a warning tile, a title, one sentence, "Try Again" and, when
+/// there is more to say, "Details" (which shows `details` under the buttons).
+pub fn error_screen(
+    id: impl Into<SharedString>,
+    title: impl Into<SharedString>,
+    sentence: impl Into<SharedString>,
+    details: Option<SharedString>,
+    on_retry: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement {
+    let theme = cx.theme();
+    let id: SharedString = id.into();
+    let open = window.use_keyed_state(
+        ElementId::from(SharedString::from(format!("{id}-details-open"))),
+        cx,
+        |_, _| false,
+    );
+    let shown = *open.read(cx);
+    let mut buttons = div().flex().flex_row().gap(px(metrics::S8)).child(
+        Button::new(format!("{id}-retry"), ButtonRole::Primary)
+            .label("Try Again")
+            .on_click(move |_, window, cx| on_retry(window, cx))
+            .build(window, cx),
+    );
+    if details.is_some() {
+        buttons = buttons.child(
+            Button::new(format!("{id}-details"), ButtonRole::Secondary)
+                .label("Details")
+                .on_click(move |_, window, cx| {
+                    open.update(cx, |v, _| *v = !*v);
+                    window.refresh();
+                })
+                .build(window, cx),
+        );
+    }
+    let mut col = div()
+        .id(ElementId::from(id.clone()))
+        .flex_1()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(px(metrics::S12))
+        .child(
+            div()
+                .size(px(56.0))
+                .rounded(px(14.0))
+                .bg(theme.color(&color::ORANGE_BG))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon(
+                    "triangle-alert",
+                    28.0,
+                    theme.color(&color::ORANGE_INK),
+                )),
+        )
+        .child(
+            text_style(div(), TextStyle::Title)
+                .text_size(px(17.0))
+                .text_color(theme.color(&color::TEXT))
+                .child(title.into()),
+        )
+        .child(
+            text_style(div(), TextStyle::Body)
+                .text_color(theme.color(&color::TEXT2))
+                .max_w(px(360.0))
+                .text_center()
+                .child(sentence.into()),
+        )
+        .child(buttons);
+    if let (true, Some(d)) = (shown, details) {
+        col = col.child(
+            text_style(div(), TextStyle::Caption)
+                .text_color(theme.color(&color::TEXT2))
+                .max_w(px(360.0))
+                .text_center()
+                .child(d),
+        );
+    }
+    col.test_id(id.to_string())
 }

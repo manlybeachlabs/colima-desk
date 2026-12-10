@@ -23,6 +23,8 @@ image = { version = "0.25", default-features = false, features = ["png"], option
 desk_fakes = { path = "../desk_fakes" }
 portable-pty.workspace = true
 futures-lite.workspace = true
+async-trait.workspace = true
+async-io.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
 image = { version = "0.25", default-features = false, features = ["png"] }

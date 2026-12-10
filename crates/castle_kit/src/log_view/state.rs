@@ -10,6 +10,9 @@ use gpui::{
 use gpui_base::input::InputEvent;
 use std::collections::BTreeSet;
 
+/// Lines kept above a match the view scrolled to.
+const CONTEXT_LINES: usize = 6;
+
 /// Where the stream behind the log stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StreamState {
@@ -55,6 +58,8 @@ pub struct LogViewState {
     pub(crate) shown: Option<Vec<usize>>,
     pub(crate) stream: StreamState,
     pub(crate) copied: bool,
+    /// The width the toolbar was drawn at last frame (it chooses labels or icons by it).
+    pub(crate) toolbar_width: f32,
     pub(crate) search: FieldEditor,
     pub(crate) focus: FocusHandle,
     _sub: Subscription,
@@ -119,6 +124,7 @@ impl LogViewState {
             shown: None,
             stream: StreamState::Connecting,
             copied: false,
+            toolbar_width: 0.0,
             search,
             focus: cx.focus_handle(),
             _sub: sub,
@@ -383,6 +389,9 @@ impl LogViewState {
     // ---- search
 
     pub fn set_search(&mut self, query: &str, cx: &mut Context<Self>) {
+        if self.buffer.query() == query {
+            return;
+        }
         self.buffer.set_query(query);
         self.reveal_current(cx);
         cx.emit(LogEvent::SearchChanged);
@@ -413,7 +422,11 @@ impl LogViewState {
                 self.list.pause_following_tail();
                 cx.emit(LogEvent::FollowChanged(false));
             }
-            self.list.scroll_to_reveal_item(ix);
+            // The match sits a few lines under the top: about the middle of a tall view (the Swift app centres it).
+            self.list.scroll_to(gpui::ListOffset {
+                item_ix: ix.saturating_sub(CONTEXT_LINES),
+                offset_in_item: px(0.0),
+            });
         }
     }
     /// Puts the cursor in the search field (⌘F).

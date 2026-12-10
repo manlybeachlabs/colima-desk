@@ -43,9 +43,11 @@ fn picture(appearance: Appearance, scale: f32, section: Option<&str>) -> Result<
         Ok(())
     })?;
     let table = section == Some("table");
-    let forms = section == Some("forms");
+let forms = section == Some("forms");
     let charts = section == Some("charts");
-    let u6 = section.filter(|s| crate::kit_u6_section::is_section(s)).map(String::from);
+    let u6 = section
+        .filter(|s| crate::kit_u6_section::is_section(s))
+        .map(String::from);
     let height = if let Some(name) = &u6 {
         crate::kit_u6_section::height_of(name)
     } else if table {
@@ -61,9 +63,15 @@ fn picture(appearance: Appearance, scale: f32, section: Option<&str>) -> Result<
         .open_window(size(px(crate::WIDTH), px(height)), move |window, app| {
             if let Some(name) = &u6 {
                 let view: gpui::AnyView = match name.as_str() {
-                    "logs" => app.new(|cx| crate::kit_u6_section::LogsGallery::new(window, cx)).into(),
-                    "terminal" => app.new(|cx| crate::kit_u6_section::TerminalGallery::new(window, cx)).into(),
-                    _ => app.new(|cx| crate::kit_u6_section::FilesGallery::new(window, cx)).into(),
+                    "logs" => app
+                        .new(|cx| crate::kit_u6_section::LogsGallery::new(window, cx))
+                        .into(),
+                    "terminal" => app
+                        .new(|cx| crate::kit_u6_section::TerminalGallery::new(window, cx))
+                        .into(),
+                    _ => app
+                        .new(|cx| crate::kit_u6_section::FilesGallery::new(window, cx))
+                        .into(),
                 };
                 app.new(|_| crate::table_section::Root(view))
             } else if forms {

@@ -301,6 +301,10 @@ const ICON_FILES: &[(&str, &[u8])] = &[
         include_bytes!("../assets/icons/flask-conical.svg"),
     ),
     (
+        "icons/folder-fill.svg",
+        include_bytes!("../assets/icons/folder-fill.svg"),
+    ),
+    (
         "icons/folder-question.svg",
         include_bytes!("../assets/icons/folder-question.svg"),
     ),

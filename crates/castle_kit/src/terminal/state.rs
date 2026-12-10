@@ -63,6 +63,9 @@ pub struct TerminalState {
     pub(crate) focus: FocusHandle,
     pub(crate) session: Option<Arc<dyn TerminalSession>>,
     pump: Option<Task<()>>,
+    /// What the person types, in order, to the task that writes it to the session (writes must not overtake each other).
+    writes: Option<async_channel::Sender<Vec<u8>>>,
+    writer: Option<Task<()>>,
     /// Where the screen is drawn and the size of one cell, set by the view while it draws.
     pub(crate) origin: Point<Pixels>,
     pub(crate) viewport: Size<Pixels>,
@@ -91,6 +94,8 @@ impl TerminalState {
             focus: cx.focus_handle(),
             session: None,
             pump: None,
+            writes: None,
+            writer: None,
             origin: Point::default(),
             viewport: Size::default(),
             cell: (0.0, 0.0),
@@ -154,6 +159,16 @@ impl TerminalState {
         self.status = TermStatus::Connected;
         let rx = session.output();
         self.session = Some(session.clone());
+        let (tx, queue) = async_channel::unbounded::<Vec<u8>>();
+        self.writes = Some(tx);
+        let target = session.clone();
+        self.writer = Some(cx.background_spawn(async move {
+            while let Ok(bytes) = queue.recv().await {
+                if target.write(&bytes).await.is_err() {
+                    break;
+                }
+            }
+        }));
         self.pump = Some(cx.spawn(async move |this, cx| {
             while let Ok(bytes) = rx.recv().await {
                 if this.update(cx, |s, cx| s.feed(&bytes, cx)).is_err() {
@@ -194,6 +209,8 @@ impl TerminalState {
     /// Lets go of the session without closing it.
     fn detach(&mut self) {
         self.pump = None;
+        self.writer = None;
+        self.writes = None;
         self.session = None;
     }
 
@@ -201,6 +218,8 @@ impl TerminalState {
     pub fn close(&mut self, cx: &mut Context<Self>) {
         let ending = self.session.take();
         self.pump = None;
+        self.writer = None;
+        self.writes = None;
         if matches!(self.status, TermStatus::Connecting | TermStatus::Connected) {
             self.status = TermStatus::Idle;
         }
@@ -214,11 +233,8 @@ impl TerminalState {
     pub fn send(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
         if let Some(sink) = &self.sink {
             sink(bytes);
-        } else if let Some(s) = self.session.clone() {
-            cx.background_spawn(async move {
-                let _ = s.write(&bytes).await;
-            })
-            .detach();
+        } else if let Some(tx) = &self.writes {
+            let _ = tx.try_send(bytes);
         } else {
             self.sent.extend(bytes);
         }

@@ -16,7 +16,7 @@ pub use model::{
     MatchRef, RowText, DEFAULT_CAPACITY, DEFAULT_TEXT_SIZE, MAX_TEXT_SIZE, MIN_TEXT_SIZE,
 };
 pub use state::{LogEvent, LogViewState, StreamState};
-pub use view::{LogToolbar, LogView};
+pub use view::{error_screen, LogToolbar, LogView};
 
 #[cfg(test)]
 mod tests;

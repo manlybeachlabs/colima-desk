@@ -17,7 +17,7 @@ use gpui::{
 };
 
 /// The room the screen keeps at its edges.
-const PAD: f32 = 8.0;
+const PAD: f32 = 12.0;
 /// A row's height as a multiple of the text size.
 const LINE_FACTOR: f32 = 1.25;
 
@@ -242,21 +242,38 @@ impl RenderOnce for TerminalView {
 
         if self.toolbar {
             let s = self.state.clone();
-            let btn = |name: &str,
-                       glyph: &'static str,
-                       disabled: bool,
-                       f: fn(&mut TerminalState, &mut gpui::Context<TerminalState>),
-                       window: &mut Window,
-                       cx: &mut App| {
-                let s = s.clone();
-                Button::new(format!("{id}-{name}"), ButtonRole::Icon)
-                    .size(ButtonSize::Small)
-                    .glyph(glyph)
-                    .disabled(disabled)
-                    .on_click(move |_, _, cx| s.update(cx, |st, cx| f(st, cx)))
-                    .build(window, cx)
-                    .test_id(format!("terminal-{name}"))
+            let ink = theme.color(&color::LINK);
+            let dim = theme.color(&color::TEXT3);
+            let btn =
+                |name: &str,
+                 content: AnyElement,
+                 disabled: bool,
+                 f: fn(&mut TerminalState, &mut gpui::Context<TerminalState>)| {
+                    let s = s.clone();
+                    let mut b = div()
+                        .id(SharedString::from(format!("{id}-{name}")))
+                        .size(px(26.0))
+                        .rounded(px(8.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(content);
+                    if !disabled {
+                        b = b
+                            .cursor_pointer()
+                            .hover(|d| d.bg(theme.color(&color::HOVER)))
+                            .on_click(move |_, _, cx| s.update(cx, |st, cx| f(st, cx)));
+                    }
+                    b.test_id(format!("terminal-{name}"))
+                };
+            let letter = |size: f32, off: bool| {
+                text_style(div(), TextStyle::BodySemibold)
+                    .text_size(px(size))
+                    .text_color(if off { dim } else { ink })
+                    .child("A")
+                    .into_any_element()
             };
+            let glyph = |name: &'static str| icon(name, 15.0, ink).into_any_element();
             let size_button = {
                 let s = self.state.clone();
                 div()
@@ -270,8 +287,8 @@ impl RenderOnce for TerminalView {
                     .hover(|d| d.bg(theme.color(&color::HOVER)))
                     .on_click(move |_, _, cx| s.update(cx, |st, cx| st.actual_size(cx)))
                     .child(
-                        text_style(div(), TextStyle::Body)
-                            .text_color(theme.color(&color::LINK))
+                        text_style(div(), TextStyle::BodySemibold)
+                            .text_color(ink)
                             .child(SharedString::from(format!("{}", font_size as u16))),
                     )
                     .test_id("terminal-font-reset")
@@ -297,45 +314,27 @@ impl RenderOnce for TerminalView {
                 .child(div().flex_1())
                 .child(btn(
                     "font-smaller",
-                    "a-arrow-down",
+                    letter(10.0, !can_shrink),
                     !can_shrink,
                     |s, cx| s.smaller(cx),
-                    window,
-                    cx,
                 ))
                 .child(size_button)
                 .child(btn(
                     "font-bigger",
-                    "a-arrow-up",
+                    letter(14.0, !can_grow),
                     !can_grow,
                     |s, cx| s.bigger(cx),
-                    window,
-                    cx,
                 ))
                 .child(btn(
                     "copy",
-                    if copied { "check" } else { "copy" },
+                    glyph(if copied { "check" } else { "copy" }),
                     false,
                     |s, cx| s.copy(cx),
-                    window,
-                    cx,
                 ))
-                .child(btn(
-                    "paste",
-                    "clipboard",
-                    false,
-                    |s, cx| s.paste_from_clipboard(cx),
-                    window,
-                    cx,
-                ))
-                .child(btn(
-                    "clear",
-                    "eraser",
-                    false,
-                    |s, cx| s.clear(cx),
-                    window,
-                    cx,
-                ));
+                .child(btn("paste", glyph("clipboard"), false, |s, cx| {
+                    s.paste_from_clipboard(cx)
+                }))
+                .child(btn("clear", glyph("eraser"), false, |s, cx| s.clear(cx)));
             pane = pane.child(bar).child(div().flex_none().h(px(1.0)).bg(sep));
         }
 
