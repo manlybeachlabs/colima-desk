@@ -77,7 +77,10 @@ fn case_skel_10_a_page_that_goes_takes_its_streams_with_it(cx: &mut TestAppConte
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let (shell, cx) = open(cx, "busy-20", PageId::Containers, Some("colima/default"));
     let containers = settle(cx);
-    assert!(containers > 0, "the Containers page opens its engine streams");
+    assert!(
+        containers > 0,
+        "the Containers page opens its engine streams"
+    );
     let images = show(&shell, ShellPage::Images, cx);
     // Six round trips between the two pages, as the review measured on a real host: the open streams must not pile up.
     for _ in 0..6 {
@@ -91,7 +94,10 @@ fn case_skel_10_a_page_that_goes_takes_its_streams_with_it(cx: &mut TestAppConte
     );
     // Away from every page that streams: nothing of the pages is left, only what the shell itself holds.
     let none = show(&shell, ShellPage::About, cx);
-    assert!(none <= images, "{none} streams on About, {images} on Images");
+    assert!(
+        none <= images,
+        "{none} streams on About, {images} on Images"
+    );
 }
 
 #[gpui::test]
@@ -132,7 +138,11 @@ fn case_skel_11_a_runner_stops_what_it_started_when_it_is_dropped(cx: &mut TestA
         vcx.run_until_parked();
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert_eq!(desk_fakes::open_streams(), before + 1, "the effect holds a stream");
+    assert_eq!(
+        desk_fakes::open_streams(),
+        before + 1,
+        "the effect holds a stream"
+    );
     // The owner lets go of its runner, as a page view does when the shell drops it.
     owner.update(vcx, |this, _| this.runner = None);
     let after = settle(vcx);
@@ -202,7 +212,9 @@ fn case_skel_18_a_page_that_follows_the_target_is_kept_and_the_others_are_built_
     let (shell, cx) = open(cx, "remote", PageId::Images, Some("colima/default"));
     let before = shell.read_with(cx, |s, _| s.page_entity_id());
     let other = second_target(&shell, cx);
-    shell.update(cx, |s, cx| s.act(ShellAction::SelectTarget(other.clone()), cx));
+    shell.update(cx, |s, cx| {
+        s.act(ShellAction::SelectTarget(other.clone()), cx)
+    });
     settle(cx);
     assert_eq!(shell.read_with(cx, |s, _| s.target()), Some(other.clone()));
     assert_eq!(

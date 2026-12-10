@@ -253,7 +253,11 @@ impl Shell {
         let follows = self.page().follows_target();
         (
             self.state.page,
-            if follows { None } else { self.state.target_id() },
+            if follows {
+                None
+            } else {
+                self.state.target_id()
+            },
             self.state.no_target(),
         )
     }
@@ -302,7 +306,10 @@ impl Shell {
         let effect = self.reducer.reduce(&mut self.state, action);
         self.runner
             .run_effect(effect, cx, |this, action, cx| this.dispatch(action, cx));
-        if loaded && self.state.no_target() == Some(NoTarget::Loading) && self.state.colima_check.is_none() {
+        if loaded
+            && self.state.no_target() == Some(NoTarget::Loading)
+            && self.state.colima_check.is_none()
+        {
             // The list is in and empty: ask Colima why, so the pages can say it (the root does the same in `desk_state::app`).
             self.dispatch(ShellAction::ExplainNoTarget, cx);
         }

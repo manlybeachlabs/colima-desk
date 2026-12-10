@@ -22,7 +22,7 @@ use async_channel::Receiver;
 use desk_model::DeskClients;
 use desk_state::effect::{pending as state_pending, PendingGuard};
 use desk_state::store::Spawn;
-use desk_state::{Deps, Dep, Effect, Engine, FnHost, HostRequest, Sender};
+use desk_state::{Dep, Deps, Effect, Engine, FnHost, HostRequest, Sender};
 use gpui::{AppContext as _, BackgroundExecutor, Context, Task};
 use std::marker::PhantomData;
 use std::sync::Arc;

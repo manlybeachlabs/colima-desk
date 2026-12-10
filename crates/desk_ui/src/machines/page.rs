@@ -17,7 +17,7 @@ use castle_kit::{
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::*;
 use desk_state::machines::*;
-use desk_state::{Reducer};
+use desk_state::Reducer;
 use gpui::{
     div, prelude::*, px, AnyElement, AnyView, App, Context, Entity, FocusHandle, IntoElement,
     Render, SharedString, Subscription, Window,

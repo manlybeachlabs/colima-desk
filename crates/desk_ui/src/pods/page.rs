@@ -23,8 +23,7 @@ use desk_state::kube::{
     reducer, AlertAction, ClusterState, Delegate, KubeAction, KubeState, Load, Problem, Section,
     TurnOn, TICK,
 };
-use desk_state::{
-    AlertState, ButtonRole as AlertRole, Effect, PresentationAction, Reducer, };
+use desk_state::{AlertState, ButtonRole as AlertRole, Effect, PresentationAction, Reducer};
 use gpui::{
     div, prelude::*, px, AnyView, App, Context, Entity, IntoElement, ScrollHandle, SharedString,
     Window,

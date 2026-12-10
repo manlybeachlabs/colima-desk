@@ -13,8 +13,8 @@ use desk_state::networks::{self, NetworksState};
 use desk_state::shell::{NoTarget, ShellAction, ShellPage, ShellState, TargetsLoad};
 use desk_state::volumes::{self, VolumesState};
 use desk_state::{
-    ConstantDate, Deps, Effect, Exhaustivity, HostRequest, Navigator, Reduce, Reducer, RecordingHost, Shared,
-    TcaStore,
+    ConstantDate, Deps, Effect, Exhaustivity, HostRequest, Navigator, RecordingHost, Reduce,
+    Reducer, Shared, TcaStore,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,7 +30,9 @@ fn deps(name: &str) -> Deps {
     Deps::test()
         .with_clients(world(name))
         .with_test_clock()
-        .with_date(Arc::new(ConstantDate(std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000))))
+        .with_date(Arc::new(ConstantDate(
+            std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000),
+        )))
         .with_navigator(Navigator::new())
 }
 
@@ -76,7 +78,10 @@ fn case_skel_12_an_effect_copies_and_opens_through_the_host_client() {
     );
     store.send(PageAction::CopyTapped("abc123".into()), |_| {});
     store.receive(PageAction::Done, |s| s.copied = 1);
-    store.send(PageAction::LinkTapped("http://localhost:8080".into()), |_| {});
+    store.send(
+        PageAction::LinkTapped("http://localhost:8080".into()),
+        |_| {},
+    );
     store.receive(PageAction::Done, |s| s.copied = 2);
     store.finish();
     assert_eq!(
@@ -104,8 +109,12 @@ fn other() -> TargetId {
 }
 
 /// A page that was opened and then sees the shell choose another target gets `TargetChanged` (the shell's handle is the page's).
-fn target_reaches<S, A>(state: S, reducer: impl Reducer<State = S, Action = A>, open: A, handle: Shared<Option<TargetId>>)
-where
+fn target_reaches<S, A>(
+    state: S,
+    reducer: impl Reducer<State = S, Action = A>,
+    open: A,
+    handle: Shared<Option<TargetId>>,
+) where
     S: Clone + PartialEq + std::fmt::Debug + 'static,
     A: PartialEq + std::fmt::Debug + Send + 'static,
     A: Clone,
@@ -208,7 +217,10 @@ fn case_skel_15_the_root_builds_the_page_on_show_with_the_shells_handle() {
         .map(|t| t.connection.id())
         .find(|id| *id != colima())
         .expect("busy-20 has a second target");
-    store.send(RootAction::Shell(ShellAction::SelectTarget(second.clone())), |_| {});
+    store.send(
+        RootAction::Shell(ShellAction::SelectTarget(second.clone())),
+        |_| {},
+    );
     assert_eq!(
         store.state().containers.as_ref().and_then(|p| p.target()),
         Some(second)
@@ -219,7 +231,10 @@ fn case_skel_15_the_root_builds_the_page_on_show_with_the_shells_handle() {
 #[test]
 fn case_skel_15_leaving_a_page_cancels_its_effects_and_six_round_trips_pile_nothing_up() {
     let mut store = open_root("busy-20");
-    store.send(RootAction::Shell(ShellAction::ShowPage(ShellPage::Images)), |_| {});
+    store.send(
+        RootAction::Shell(ShellAction::ShowPage(ShellPage::Images)),
+        |_| {},
+    );
     store.skip_received();
     let on_images = store.in_flight().len();
     assert!(store.state().containers.is_none());
@@ -231,7 +246,10 @@ fn case_skel_15_leaving_a_page_cancels_its_effects_and_six_round_trips_pile_noth
         );
         store.skip_received();
         assert!(store.state().images.is_none(), "Images went");
-        store.send(RootAction::Shell(ShellAction::ShowPage(ShellPage::Images)), |_| {});
+        store.send(
+            RootAction::Shell(ShellAction::ShowPage(ShellPage::Images)),
+            |_| {},
+        );
         store.skip_received();
         assert_eq!(store.state().pages_alive(), 1);
     }
@@ -242,7 +260,10 @@ fn case_skel_15_leaving_a_page_cancels_its_effects_and_six_round_trips_pile_noth
         store.in_flight()
     );
     // A page without a child here (Machines) leaves nothing of the Docker pages running but the shell's own listeners.
-    store.send(RootAction::Shell(ShellAction::ShowPage(ShellPage::Machines)), |_| {});
+    store.send(
+        RootAction::Shell(ShellAction::ShowPage(ShellPage::Machines)),
+        |_| {},
+    );
     store.skip_received();
     assert_eq!(store.state().pages_alive(), 0);
     assert!(
@@ -256,13 +277,28 @@ fn case_skel_15_leaving_a_page_cancels_its_effects_and_six_round_trips_pile_noth
 #[test]
 fn case_skel_15_pods_and_services_are_one_kubernetes_child_on_two_sections() {
     let mut store = open_root("k8s-on");
-    store.send(RootAction::Shell(ShellAction::ShowPage(ShellPage::Pods)), |_| {});
+    store.send(
+        RootAction::Shell(ShellAction::ShowPage(ShellPage::Pods)),
+        |_| {},
+    );
     store.skip_received();
-    assert_eq!(store.state().kube.as_ref().map(|k| k.section), Some(Section::Pods));
-    store.send(RootAction::Shell(ShellAction::ShowPage(ShellPage::Services)), |_| {});
+    assert_eq!(
+        store.state().kube.as_ref().map(|k| k.section),
+        Some(Section::Pods)
+    );
+    store.send(
+        RootAction::Shell(ShellAction::ShowPage(ShellPage::Services)),
+        |_| {},
+    );
     store.skip_received();
-    assert_eq!(store.state().kube.as_ref().map(|k| k.section), Some(Section::Services));
-    store.send(RootAction::Shell(ShellAction::ShowPage(ShellPage::Volumes)), |_| {});
+    assert_eq!(
+        store.state().kube.as_ref().map(|k| k.section),
+        Some(Section::Services)
+    );
+    store.send(
+        RootAction::Shell(ShellAction::ShowPage(ShellPage::Volumes)),
+        |_| {},
+    );
     store.skip_received();
     assert!(store.state().kube.is_none());
     store.skip_in_flight();
@@ -299,7 +335,12 @@ fn case_skel_16_no_target_says_why_in_the_error_empty_and_no_colima_worlds() {
     assert_eq!(state.no_target().unwrap().screen(), "no-machine");
 
     let state = load_in("no-colima");
-    assert_eq!(state.no_target(), Some(NoTarget::NoColima), "{:?}", state.load);
+    assert_eq!(
+        state.no_target(),
+        Some(NoTarget::NoColima),
+        "{:?}",
+        state.load
+    );
     assert_eq!(state.no_target().unwrap().screen(), "no-colima");
 
     let state = load_in("error");
@@ -338,7 +379,10 @@ fn case_skel_17_try_again_on_a_page_without_a_target_reads_the_targets_again() {
         deps("error"),
     );
     shell.exhaustivity(Exhaustivity::Off);
-    shell.send(ShellAction::Navigate(NavigationRequest::reload_targets()), |_| {});
+    shell.send(
+        ShellAction::Navigate(NavigationRequest::reload_targets()),
+        |_| {},
+    );
     assert_eq!(shell.state().load, TargetsLoad::Loading);
     shell.receive_where(|a| matches!(a, ShellAction::Loaded(_)), |_| {});
     assert!(matches!(shell.state().load, TargetsLoad::Failed(_)));

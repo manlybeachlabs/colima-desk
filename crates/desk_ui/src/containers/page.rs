@@ -109,7 +109,12 @@ impl ContainersView {
             let _ = reduce(&mut view.state, ContainersAction::OnAppear);
             view.pending_state = None;
             // No target because the machines failed, are absent or Colima is missing: the screen that says so, not "No target".
-            view.screen = view.env.no_target.as_ref().filter(|r| r.error().is_some()).map(|r| r.screen().to_string());
+            view.screen = view
+                .env
+                .no_target
+                .as_ref()
+                .filter(|r| r.error().is_some())
+                .map(|r| r.screen().to_string());
         } else {
             view.dispatch(ContainersAction::OnAppear, cx);
         }
