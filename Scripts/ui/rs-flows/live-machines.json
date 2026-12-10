@@ -1,12 +1,94 @@
 {
  "name": "live-machines",
- "tags": ["live", "machines"],
+ "tags": [
+  "live",
+  "machines"
+ ],
  "steps": [
-  {"launch": {"backend": "live", "world": "busy-20", "page": "machines", "appearance": "light"}},
-  {"waitFor": "page.machines"},
-  {"waitFor": "machines-detail"},
-  {"note": "stop"},
-  {"press": "machines-stop"},
-  {"pause": 1}
+  {
+   "launch": {
+    "backend": "live",
+    "world": "busy-20",
+    "page": "machines",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "the app on fake-colima and fake-dockerd (Rust), a private home: the world's machines are listed from `colima list`"
+  },
+  {
+   "waitFor": "page.machines"
+  },
+  {
+   "waitFor": "machines-detail"
+  },
+  {
+   "expectText": {
+    "id": "machines-detail-name",
+    "text": "default"
+   }
+  },
+  {
+   "expectText": {
+    "id": "machines-detail-state",
+    "text": "Running"
+   }
+  },
+  {
+   "waitFor": "machines-row-work-state"
+  },
+  {
+   "expectText": {
+    "id": "machines-row-work-state",
+    "text": "Stopped"
+   }
+  },
+  {
+   "note": "stop the running machine: colima stop runs, the page reads Stopped"
+  },
+  {
+   "press": "machines-stop"
+  },
+  {
+   "expectText": {
+    "id": "machines-detail-state",
+    "text": "Stopped",
+    "timeout": 30
+   }
+  },
+  {
+   "waitFor": "machines-start"
+  },
+  {
+   "expectText": {
+    "id": "machines-row-default-state",
+    "text": "Stopped"
+   }
+  },
+  {
+   "note": "start it again: colima start runs, the engine answers, the page reads Running"
+  },
+  {
+   "press": "machines-start"
+  },
+  {
+   "expectText": {
+    "id": "machines-detail-state",
+    "text": "Running",
+    "timeout": 40
+   }
+  },
+  {
+   "waitFor": "machines-stop"
+  },
+  {
+   "expectText": {
+    "id": "machines-row-default-state",
+    "text": "Running"
+   }
+  },
+  {
+   "quit": {}
+  }
  ]
 }

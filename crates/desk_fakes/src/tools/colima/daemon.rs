@@ -120,7 +120,8 @@ pub fn start_daemon(m: &Machine) {
 
 /// The world the machines' engines run: the one of the home, or FAKE_COLIMA_ENGINE_SCENARIO (busy-20 machines over an `error` engine).
 fn engine_scenario() -> String {
-    let scenario = load_scenario();
+    // No lock: the callers may hold it, and the state file is replaced atomically.
+    let scenario = load_state().scenario;
     if scenario == "empty" {
         return scenario;
     }
