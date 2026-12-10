@@ -40,7 +40,16 @@ pub fn chip_words(shell: &Shell) -> (String, Tone, Option<String>) {
             (t.connection.name.clone(), dot_tone(t), note)
         }
         (TargetsLoad::Loading, None) => ("Loading…".into(), Tone::Accent, None),
-        (TargetsLoad::Failed(_), None) => ("Machines unavailable".into(), Tone::Orange, None),
+        (TargetsLoad::Failed(e), None) => (
+            if e.code == desk_model::ErrorCode::ColimaNotInstalled {
+                "Colima not installed"
+            } else {
+                "Machines unavailable"
+            }
+            .into(),
+            Tone::Orange,
+            None,
+        ),
         (TargetsLoad::Loaded, None) => ("No machine".into(), Tone::Gray, None),
     }
 }
@@ -159,7 +168,9 @@ fn picker_label(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
     let el = div()
         .id(ElementId::from(id))
         .relative()
-        .flex_none()
+        // The label gives way first when the line is full: the docker chip and the page's count after it are never cut (EV2-03).
+        .flex_shrink(1.0)
+        .min_w_0()
         .h(px(16.0))
         .flex()
         .items_center()
@@ -175,7 +186,7 @@ fn picker_label(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
             text_style(div(), TextStyle::Caption)
                 .font_weight(FontWeight::MEDIUM)
                 .whitespace_nowrap()
-                .max_w(px(200.0))
+                .min_w_0()
                 .truncate()
                 .text_color(theme.color(&color::TEXT2))
                 .child(name.clone()),
@@ -210,6 +221,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     };
 
     let mut subtitle = div()
+        .w_full()
         .flex()
         .items_center()
         .gap(px(6.0))
@@ -223,6 +235,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     }
     if let Some(words) = shell.slots.subtitle() {
         let text = text_style(div(), TextStyle::Caption)
+            .flex_none()
             .whitespace_nowrap()
             .text_color(theme.color(&color::TEXT3));
         subtitle = subtitle
@@ -240,12 +253,13 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
             );
     }
 
+    let show_title = shell.state.page != ShellPage::Settings;
     let title = div()
         .absolute()
         .left(px(title_left))
         .top(px(2.0))
         .bottom_0()
-        .max_w(px(ACTIONS_LEFT - title_left - 12.0))
+        .w(px(ACTIONS_LEFT - title_left - 12.0))
         .flex()
         .flex_col()
         .justify_center()
@@ -266,8 +280,11 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .flex_none()
         .w_full()
         .bg(theme.color(&color::PAGE))
-        .border_b(px(metrics::size::HAIRLINE))
-        .border_color(theme.color(&color::SEP));
+        // Settings draws its own title: the shell's band keeps the toggle and no line under it (Swift `ownsToolbar`).
+        .when(shell.state.page != ShellPage::Settings, |d| {
+            d.border_b(px(metrics::size::HAIRLINE))
+                .border_color(theme.color(&color::SEP))
+        });
     if !open {
         row = row.child(
             div()
@@ -280,7 +297,9 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
                 .child(sidebar::toggle_button(shell, window, cx)),
         );
     }
-    row = row.child(title);
+    if show_title {
+        row = row.child(title);
+    }
     if let Some(actions) = shell.slots.actions() {
         row = row.child(
             div()
@@ -524,6 +543,7 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
     } else {
         "Each target has its own containers, images, volumes and networks."
     };
+    let has_list = !state.targets.is_empty();
     let mut body = div()
         .w(px(PICKER_WIDTH))
         .floating_panel(&theme)
@@ -531,34 +551,97 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
             text_style(div(), TextStyle::CaptionSemibold)
                 .px(px(8.0))
                 .pt(px(8.0))
+                .pb(px(if has_list { 0.0 } else { 6.0 }))
                 .text_color(theme.color(&color::TEXT2))
                 .child(header_words(state.page)),
         )
-        .child(
-            text_style(div(), TextStyle::Caption)
-                .px(px(8.0))
-                .pb(px(6.0))
-                .w(px(300.0))
-                .text_color(theme.color(&color::TEXT3))
-                .child(sentence),
-        );
-    if let TargetsLoad::Failed(e) = &state.load {
-        body = body
-            .child(
-                text_style(div(), TextStyle::Body)
+        .when(has_list, |d| {
+            d.child(
+                text_style(div(), TextStyle::Caption)
                     .px(px(8.0))
-                    .py(px(6.0))
-                    .text_color(theme.color(&color::ORANGE_INK))
-                    .child(e.plain_text()),
+                    .pb(px(6.0))
+                    .w(px(300.0))
+                    .text_color(theme.color(&color::TEXT3))
+                    .child(sentence),
             )
-            .child(footer_row(
-                "toolbar.target.retry",
-                "refresh-cw",
-                "Try Again",
-                |s, cx| s.act(ShellAction::Load, cx),
-                window,
-                cx,
-            ));
+        });
+    if let TargetsLoad::Failed(e) = &state.load {
+        // The read failed: the words and the way out in a soft block (gray for "not installed", red for the rest), then Try Again.
+        let not_installed = e.code == desk_model::ErrorCode::ColimaNotInstalled;
+        let (fill, rim) = if not_installed {
+            (color::FILL, color::SEP)
+        } else {
+            (color::RED_BG, color::SEP)
+        };
+        body = body.child(
+            div()
+                .m(px(4.0))
+                .p(px(12.0))
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .rounded(px(12.0))
+                .bg(theme.color(&fill))
+                .border(px(metrics::size::HAIRLINE))
+                .border_color(theme.color(&rim))
+                .child(
+                    text_style(div(), TextStyle::BodyMedium)
+                        .text_color(theme.color(&color::TEXT))
+                        .child(e.message.clone())
+                        .test_id("toolbar.target.error")
+                        .text(e.message.clone()),
+                )
+                .when_some(e.recovery.clone(), |d, r| {
+                    d.child(
+                        text_style(div(), TextStyle::Caption)
+                            .text_color(theme.color(&color::TEXT3))
+                            .child(r),
+                    )
+                })
+                .child(
+                    div().flex().pt(px(6.0)).child(
+                        Button::new("toolbar-target-retry", ButtonRole::Secondary)
+                            .size(ButtonSize::Small)
+                            .label("Try Again")
+                            .on_click(cx.listener(|s, _, _, cx| s.act(ShellAction::Load, cx)))
+                            .build(window, cx)
+                            .test_id("toolbar.target.retry")
+                            .text("Try Again"),
+                    ),
+                ),
+        );
+    } else if state.targets.is_empty() {
+        body = body.child(
+            div()
+                .px(px(8.0))
+                .pb(px(8.0))
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .child(
+                    text_style(div(), TextStyle::Body)
+                        .text_color(theme.color(&color::TEXT))
+                        .child("No machine yet. A machine runs Docker and Kubernetes for the other pages."),
+                )
+                .child(
+                    div().flex().child(
+                        Button::new("toolbar-target-new", ButtonRole::Primary)
+                            .size(ButtonSize::Small)
+                            .label("New Machine…")
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.act(
+                                    ShellAction::Picker(PresentationAction::Presented(
+                                        PickerAction::NewMachineTapped,
+                                    )),
+                                    cx,
+                                )
+                            }))
+                            .build(window, cx)
+                            .test_id("toolbar.target.new-machine")
+                            .text("New Machine…"),
+                    ),
+                ),
+        );
     }
     // A running machine docker does not use offers "Use for docker", in one slot for every row when any row does.
     let docker_known = !matches!(state.docker, desk_state::shell::DockerTarget::Unknown);
@@ -686,21 +769,23 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
                 .my(px(6.0))
                 .bg(theme.color(&color::SEP)),
         )
-        .child(footer_row(
-            "toolbar.target.new-machine",
-            "plus",
-            "New Machine…",
-            |s, cx| {
-                s.act(
-                    ShellAction::Picker(PresentationAction::Presented(
-                        PickerAction::NewMachineTapped,
-                    )),
-                    cx,
-                )
-            },
-            window,
-            cx,
-        ))
+        .children(has_list.then(|| {
+            footer_row(
+                "toolbar.target.new-machine",
+                "plus",
+                "New Machine…",
+                |s, cx| {
+                    s.act(
+                        ShellAction::Picker(PresentationAction::Presented(
+                            PickerAction::NewMachineTapped,
+                        )),
+                        cx,
+                    )
+                },
+                window,
+                cx,
+            )
+        }))
         .child(footer_row(
             "toolbar.target.manage",
             if only_machines { "server" } else { "plug" },

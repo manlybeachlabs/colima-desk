@@ -661,7 +661,8 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
         ShellAction::PickerTapped => {
             if state.picker.is_presented() {
                 state.picker.dismiss();
-            } else if !state.targets.is_empty() || matches!(state.load, TargetsLoad::Failed(_)) {
+            } else if !matches!(state.load, TargetsLoad::Loading) {
+                // An empty or failed list opens too: it says why and offers New Machine or Try Again (shell-S10, S11, S12).
                 state.docker_popover.dismiss();
                 state.picker.present(PickerState::default());
             }

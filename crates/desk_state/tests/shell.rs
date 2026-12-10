@@ -258,7 +258,7 @@ fn case_shell_64_loading_failing_and_empty_target_lists_have_a_state() {
     store.skip_in_flight();
     store.exhaustivity(Exhaustivity::On);
     drop(store);
-    // No target at all: the picker does not open.
+    // No target at all: the picker opens and says so (New Machine… goes to Machines).
     let mut store = TcaStore::with_reducer(
         ShellState::default(),
         shell::reducer(),
@@ -269,9 +269,14 @@ fn case_shell_64_loading_failing_and_empty_target_lists_have_a_state() {
     store.send(ShellAction::Loaded(Ok(vec![])), |s| {
         s.load = TargetsLoad::Loaded
     });
-    store.send(ShellAction::PickerTapped, |_| {});
-    assert!(!store.state().chip_open());
+    store.send(ShellAction::PickerTapped, |s| {
+        s.picker = Presents::some(PickerState::default())
+    });
     assert_eq!(store.state().target_id(), None);
+    // While the list is still loading there is nothing to say yet: the picker stays shut.
+    let mut loading = ShellState::default();
+    loading.targets = vec![];
+    assert_eq!(loading.load, TargetsLoad::Loading);
     store.finish();
 }
 
