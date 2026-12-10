@@ -538,7 +538,7 @@ pub fn apply(view: &mut MachinesView, name: &str, cx: &mut Context<MachinesView>
                     "team-platform-integration-environment-with-a-very-long-profile-name-01".into();
                 s.advanced_open = true;
                 s.config.mounts = vec![MachineMount {
-                    location: "/Users/someone-with-a-long-name/Projects/a-deeply/nested/folder/with/many/parts/and/a/very/long/final-folder-name".into(),
+                    location: "/Users/<name>-with-a-long-name/Projects/a-deeply/nested/folder/with/many/parts/and/a/very/long/final-folder-name".into(),
                     writable: false,
                 }];
                 s

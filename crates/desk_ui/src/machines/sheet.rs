@@ -192,6 +192,7 @@ fn group_title(text: &str, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn radio_row(
     id: String,
     title: &str,
