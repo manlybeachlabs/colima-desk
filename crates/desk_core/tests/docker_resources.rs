@@ -585,7 +585,11 @@ fn case_arch_02_truncated_listing_says_so() {
     let client = archive_client(&engine).with_limits(5, Duration::from_secs(20));
     let listing = run(Archive::listing(&client, &target(), "c1", "/big")).unwrap();
     assert!(listing.truncated);
-    assert!(listing.entries.len() >= 4 && listing.entries.len() < 50);
+    assert!(
+        listing.entries.len() >= 4 && listing.entries.len() < 50,
+        "entries: {}",
+        listing.entries.len()
+    );
     eventually("the connection is closed", || closed.load(Ordering::SeqCst));
 }
 

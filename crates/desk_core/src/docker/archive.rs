@@ -602,6 +602,11 @@ impl DockerArchive {
                         continue;
                     }
                     entries.push(file_entry(&entry, &relative, path, None));
+                    if scanned >= self.max_scanned {
+                        // Checked per entry: one read can hold the whole tar, and the limit must still hold.
+                        truncated = true;
+                        break 'outer;
+                    }
                 }
             }
             if reader.is_finished() {
