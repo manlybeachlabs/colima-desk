@@ -1256,7 +1256,7 @@ mod tests {
     #[test]
     fn connections_s15_refresh_keeps_selection() {
         let mut s = loaded("remote");
-        s.send(A::Select(ssh_id("lab-tls")));
+        s.send(A::Select(id("docker/tcp://lab-tls.local:2376")));
         s.send(A::Load);
         assert_eq!(s.state.load, Load::Loaded);
         assert_eq!(s.state.selected_row().map(name_of), Some("lab-tls"));

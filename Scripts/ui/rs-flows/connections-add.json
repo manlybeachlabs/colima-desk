@@ -1,0 +1,31 @@
+{
+ "name": "connections-add",
+ "tags": ["connections", "add"],
+ "steps": [
+  {"launch": {"world": "remote", "page": "connections", "appearance": "light"}},
+  {"waitFor": "page.connections"},
+  {"waitFor": "connections.row.prod-1"},
+  {"expectText": {"id": "connections.detail.status", "text": "Reachable"}},
+  {"press": "connections.row.staging-2"},
+  {"waitFor": "connections.detail.error"},
+  {"expectText": {"id": "connections.detail.status", "text": "Unreachable"}},
+  {"press": "connections.tag.prod"},
+  {"expectAbsent": "connections.row.build-box"},
+  {"press": "connections.tag.all"},
+  {"waitFor": "connections.row.build-box"},
+  {"press": "connections.add"},
+  {"waitFor": "connections.sheet.tab.kubernetes"},
+  {"press": "connections.sheet.host.nas"},
+  {"press": "connections.sheet.test"},
+  {"waitFor": "connections.sheet.test-result"},
+  {"pictures": {"out": "tmp/snaps-flow", "world": "remote"}},
+  {"press": "connections.sheet.add"},
+  {"waitFor": "connections.row.nas"},
+  {"expectAbsent": "connections.sheet.add"},
+  {"press": "connections.detail.remove"},
+  {"waitFor": "connections.alert.remove"},
+  {"press": "connections.alert.cancel"},
+  {"expectAbsent": "connections.alert.remove"},
+  {"quit": true}
+]
+}
