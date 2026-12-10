@@ -1,90 +1,124 @@
 # State conventions (Rust)
 
-How the Rust app writes and tests its state. The Rust counterpart of [tca-conventions.md](tca-conventions.md): the same one-way data flow,
-in plain Rust with no GPUI in the state layer. The crate arrows are checked by `Scripts/check-crate-layers.py`; the test names by
-`Scripts/check-case-test-names-rs.py`.
+The Rust twin of [tca-conventions.md](tca-conventions.md): the same Composable Architecture, written in plain Rust, with no GPUI in the
+state layer. A Swift feature and its Rust feature have the same parts, the same action names, the same tests. The crate arrows are
+checked by `Scripts/check-crate-layers.py`; the test names by `Scripts/check-case-test-names-rs.py`. The pieces live in
+`crates/desk_state/src/`: `effect`, `deps`, `store`, `compose`, `shared`, `binding`, `testing`, `select`.
+
+## Swift TCA idiom → Rust idiom
+
+| Swift (TCA) | Rust (`desk_state`) |
+|---|---|
+| `@Reducer struct XFeature` | `pub struct XState`, `pub enum XAction`, `fn reduce(&mut XState, XAction) -> Effect<XAction>` in `desk_state/src/x.rs`; wrapped with `Reduce::new(reduce)` when it has children |
+| `@ObservableState struct State: Equatable` | `#[derive(Clone, Debug, PartialEq)] struct XState` |
+| `enum Action: Equatable` | `#[derive(Clone, Debug, PartialEq)] enum XAction` |
+| `Reduce { state, action in }` | `Reduce::new(\|state, action\| ..)` (returns `Effect<A>` or `Vec<Effect<A>>`) |
+| `body` with several reducers | `.then(..)`: `Scope::new(..).then(Reduce::new(..)).if_let(..).for_each(..).presents(..)` |
+| `Scope(state: \.child, action: \.child)` | `Scope::new(\|s\| &mut s.child, case_path!(Action::Child), ChildReducer)` |
+| `\.child` case path | `case_path!(Action::Child)` (a `CasePath` with `embed` and `peek`) |
+| `.ifLet(\.child, action: \.child)` | `.if_let(\|s\| &mut s.child, case_path!(Action::Child), ChildReducer)` |
+| `.forEach(\.rows, action: \.rows)` | `.for_each(\|s\| &mut s.rows, case_path!(Action::Row), RowReducer)`; row state implements `Identified`; the action is `IdAction { id, action }` |
+| `@Presents var sheet` + `PresentationAction` | `sheet: Presents<SheetState>` + `PresentationAction<SheetAction>` (`Dismiss`, `Presented(a)`); `.presents(..)` |
+| `AlertState` / `ConfirmationDialogState` | `AlertState<A>` with `button(label, role, Some(action))`; `.presents_alert(..)` closes it after the button's action |
+| `.delegate(Delegate)` | `Action::Delegate(Delegate)` sent with `Effect::send(..)`; the parent matches `Child(ChildAction::Delegate(d))` |
+| `Effect.none` | `Effect::none()` |
+| `.run { send in .. }` | `Effect::run_with("label", \|deps, send\| async move { send.send(..) })` |
+| `.send(action)` | `Effect::send(action)` |
+| `.merge(a, b)` | `Effect::merge([a, b])` (or return a `Vec<Effect>`) |
+| `.cancellable(id:, cancelInFlight:)` | `.cancellable(CancelID::Load, true)` |
+| `.cancel(id:)` | `Effect::cancel(CancelID::Load)` |
+| `private enum CancelID: Hashable` | a private `#[derive(Hash, PartialEq, Eq, Debug)] enum CancelID` per feature |
+| `.debounce(id:for:scheduler:)` | `.debounce(CancelID::Search, Duration::from_millis(300))` (on `deps.clock`) |
+| `.throttle(id:for:latest:)` | `.throttle(CancelID::X, interval, latest)` |
+| `effect.map(Action.child)` | `effect.map(Action::Child)` |
+| `@Dependency(\.x)` | a field of `Deps` (`clients`, `clock`, `date`, `uuid`, `navigator`); an effect gets it: `\|deps, send\|` |
+| `@DependencyClient`, `testValue` fails | `Deps::test()`: every dependency unset; touching one panics naming it |
+| `liveValue` / `previewValue` | `Deps::live(clients)`; the app root builds it |
+| `\.continuousClock`, `TestClock` | `deps.clock`, `TestClock` (`store.advance(d)`) |
+| `\.date`, `\.uuid` | `deps.date`, `deps.uuid` (`ConstantDate`, `IncrementingUuid`) |
+| `NavigatorClient` (`Navigator.swift`) | `deps.navigator.open(NavigationRequest::page(Page::Machines))`; the shell listens with `navigator.requests()` |
+| `@Shared(.selectedMachine)` | `Shared<Option<TargetId>>` field; the shell clones its handle into every page's state |
+| `$shared.publisher` / `for await` | `Effect::observe_shared("label", &state.target, Action::TargetChanged)` |
+| `BindableAction`, `BindingReducer` | `Action::Binding(BindingAction<State>)`, `binding!(State, field, value)`, `BindingReducer::new(..)` |
+| `StoreOf<Feature>` | `Store<State, Action>` (GPUI-free); `desk_ui` wraps it, or uses `EffectRunner` over a view's own state |
+| `TestStore` (exhaustive) | `TcaStore` (exhaustive) |
+| `await store.send(.a) { $0.x = 1 }` | `store.send(A::A, \|s\| s.x = 1)` |
+| `await store.receive(\.b) { $0.x = 2 }` | `store.receive(A::B(..), \|s\| s.x = 2)` (`receive_where` for a partly known action) |
+| `store.finish()` | `store.finish()` |
+| `skipReceivedActions`, `skipInFlightEffects` | `store.skip_received()`, `store.skip_in_flight()` |
+| `store.exhaustivity = .off` | `store.exhaustivity(Exhaustivity::Off)` |
+| `reportIssue` | `report_issue(msg)`; `TcaStore` fails on it |
+| `withDependencies { $0.continuousClock = .. }` | `Deps::test().with_clock(..)` / `.with_test_clock()` |
 
 ## The pieces
 
 | piece | what it is | where |
 |---|---|---|
-| state | one struct per page (`ContainersState`); `Clone + PartialEq + Debug`; holds data and view choices (selection, filter, open sheet), never a handle, a task or a clock | `crates/desk_state/src/<page>.rs` |
-| action | one enum per page (`ContainersAction`); everything that can happen: a user press, a reply from an effect, a poll tick | same file |
-| reducer | a pure `fn reduce(state: &mut State, action: Action) -> Vec<Effect>` | same file |
-| effect | a plain value that says what the app should do next (`Effect::StartContainer { id }`); not a closure, not a future | same file |
-| client trait | one trait per backend area (`DockerClient`, `KubeClient`, `ColimaClient`, ...); the app runs effects against it | `desk_model` or `desk_core` |
-| fake | an implementation of a client trait over the fake world (`fixtures/worlds/*.json`) | `crates/desk_fakes` |
+| state | one struct per page; `Clone + PartialEq + Debug`; data and view choices (selection, filter, open sheet), never a handle, a task or a clock | `crates/desk_state/src/<page>.rs` |
+| action | one enum per page: a press, a reply from an effect, a delegate | same file |
+| reducer | pure: `fn reduce(&mut State, Action) -> Effect<Action>` (a `Vec<Effect>` is accepted too) | same file |
+| effect | **closures**, as TCA's `.run`: `Effect::run_with(label, \|deps, send\| async move { .. })`. It gets its dependencies in `deps` and sends actions through `send`. The reducer returns it and never runs it; the store does. | same file |
+| client trait | one trait per backend area (`Containers`, `Images`, ...) | `desk_model` |
+| fake | a client over the fake world | `crates/desk_fakes` |
 | view | a GPUI view that reads state and sends actions | `crates/desk_ui/src/<page>/` |
+
+An older version of this page said "effects are data, not closures". That was wrong against the code and against TCA: effects are
+closures, and the reducer stays pure because the closure is only *run* by the store, with `Deps`.
 
 ## Rules
 
-- **The reducer is pure.** It reads the action, changes the state, and returns effects. It never calls a process, a socket, a file, the
-  clock or a random source; it never awaits. The same state and action give the same result and the same effects, always.
-- **Effects are data.** The reducer returns `Vec<Effect>`; it does not run them. The app (the composition root in `apps/colima_desk`)
-  runs each effect against the client traits and sends the reply back as an action (`ContainersAction::Started(Result<(), DeskError>)`).
+- **The reducer is pure.** It reads the action, changes the state, and returns an effect. It never calls a process, a socket, a file, the
+  clock, a random source or the navigator, and never awaits. Time, ids, the date, the backend and page jumps go through `Deps` inside an
+  effect.
+- **Every long or repeating effect is cancellable by a typed id** (`CancelID`), and the page's disappear action cancels it. A search
+  box debounces. A "latest wins" load uses `cancel_in_flight`.
 - **One way only.** A view reads state and sends actions. It holds no copy of the data and calls no client. View-only things (hover,
   focus) stay in the view.
-- **Errors are values.** A reply that can fail carries `Result<_, DeskError>` in its action; the reducer turns it into state (a banner, a
-  plain message with a recovery hint), never a panic.
-- **No GPUI in `desk_state`.** It depends on `desk_model` and the client traits only. That is what makes a reducer testable without a window.
-- **One page, one file pair.** `desk_state/src/<page>.rs` and `desk_ui/src/<page>/`. A page does not reach into another page's state; a jump
-  to another page is an action the shell reducer handles.
+- **Errors are values.** A reply that can fail carries `Result<_, DeskError>`; the reducer turns it into state (a banner, a plain message
+  with a recovery hint), never a panic.
+- **Children talk up with `Delegate`, never by reaching into the parent.** A parent never reaches into a child's state; it sends the
+  child an action.
+- **Sheets and alerts are `Presents<..>`**, closed with `PresentationAction::Dismiss`; their effects stop when they close.
+- **Optional detail panes use `if_let`, rows use `for_each`**; their effects stop when the child or row goes.
+- **Shared values are `Shared<T>`** (the selected target, settings): the shell makes one, every page state holds a clone of the handle
+  and reads it with `.get()`. A page that must react to a change observes it with an effect.
+- **Form fields use one `Binding` action** (`BindingAction<State>`), not one variant per field.
+- **No GPUI in `desk_state`.** It depends on `desk_model` only. That is what makes a reducer testable without a window.
+- **One page, one file pair.** `desk_state/src/<page>.rs` and `desk_ui/src/<page>/`. A jump to another page is `deps.navigator.open(..)`;
+  the shell reducer handles it.
 - **Targets.** Every effect that touches a machine names its target (local Colima, an SSH host, a kubeconfig context) in its fields, so a
   confirmation can show it.
 
 ## Tests
 
-- **Reducer tests need no window.** Build a state, call `reduce`, compare the new state and the returned effects with `assert_eq!`. No
-  async runtime, no fake, no GPUI.
-- **Effect tests run the effect on a fake.** The app's runner is tested against `desk_fakes` (`busy-20`, `two-machines`, `empty`, `errors`,
-  `remote`): every client endpoint answers in `busy-20` and fails in `errors`.
-- **Page tests are small flows.** A list of actions fed through the reducer and the runner on a fake, ending in the state a person would see.
+- **Exhaustive by default, as the Swift tests.** Use `TcaStore`: `store.send(action, |s| ..)` says exactly what changed; every action an
+  effect sends is `store.receive(action, |s| ..)`ed in order; at the end nothing is left (`store.finish()`, or drop). A wrong
+  expectation, an unreceived action or an effect still running fails with a readable message (a diff of the state).
+- **Page-flow tests may turn it off:** `store.exhaustivity(Exhaustivity::Off)`, as `makeListStore` does in Swift; they read the state
+  with `store.state()` and assert what the flow ends in.
+- **Time is `TestClock`.** `Deps::test().with_test_clock()`, then `store.advance(d)`. No `sleep` in a test.
+- **Dependencies are explicit.** `Deps::test().with_clients(world.clients())`; whatever a test does not set fails loudly when touched.
 - **Views are proved by pictures and the test driver** (`castle_render`, `smoke-rs.py`), not by unit tests of layout.
 - **Every test in `desk_state`, `desk_ui` and `desk_core` carries a case id** from a row of `docs/test-cases-*.md`: `case_<area>_<nn>_<what>`
-  (for `CASE-<AREA>-<nn>`) or `<spec>_s<nn>_<what>` (for `<spec>-S<nn>`). A helper that is not a case goes in the allow list of
-  `Scripts/check-case-test-names-rs.py`.
-- A new client trait comes with its fake in the same change; a reducer that needs a new effect adds the variant and a test that returns it.
+  (for `CASE-<AREA>-<nn>`) or `<spec>_s<nn>_<what>` (for `<spec>-S<nn>`).
+- A new client trait comes with its fake in the same change.
+- The first helper `testing::TestStore` (runs every effect at once, not exhaustive; `send` is also `send_and_run`) still works for tests
+  written before `TcaStore`. Do not use it in new tests; move a page's tests to `TcaStore` when the page is next touched.
 
-## Example
+## Reference
+
+`crates/desk_state/tests/tca_reference.rs`: a slice of `FeatureContainers` (list load, stop and start with progress, delete with a
+confirmation as `Presents<AlertState>`, a delegate to the shell, the shared target, events coalesced on the clock) with its Swift tests
+(`ListActionTests`) translated one to one. Read it beside `Sources/FeatureContainers/ContainersFeature.swift`.
 
 ```rust
-// crates/desk_state/src/containers.rs
-#[derive(Clone, Debug, PartialEq, Default)]
-pub struct ContainersState {
-    pub rows: Vec<ContainerRow>,
-    pub selected: Option<ContainerId>,
-    pub banner: Option<String>,
+fn containers_reducer() -> impl Reducer<State = ContainersState, Action = Action> {
+    Reduce::new(logic).presents_alert(|s| &mut s.alert, case_path!(Action::Alert))
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum ContainersAction {
-    Select(ContainerId),
-    StartPressed,
-    Started(Result<(), DeskError>),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Effect {
-    StartContainer { id: ContainerId },
-}
-
-pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Vec<Effect> {
-    match action {
-        ContainersAction::Select(id) => { state.selected = Some(id); vec![] }
-        ContainersAction::StartPressed => match state.selected.clone() {
-            Some(id) => vec![Effect::StartContainer { id }],
-            None => vec![],
-        },
-        ContainersAction::Started(Ok(())) => { state.banner = None; vec![] }
-        ContainersAction::Started(Err(error)) => { state.banner = Some(error.message()); vec![] }
-    }
-}
-
-#[test]
-fn case_ctr_01_start_asks_for_the_selected_container() {
-    let mut state = ContainersState::default();
-    reduce(&mut state, ContainersAction::Select(ContainerId::new("web")));
-    let effects = reduce(&mut state, ContainersAction::StartPressed);
-    assert_eq!(effects, vec![Effect::StartContainer { id: ContainerId::new("web") }]);
-}
+let mut store = TcaStore::with_reducer(state, containers_reducer(), Deps::test().with_clients(world.clients()));
+store.send(Action::DeleteTapped(id), |s| s.alert = Presents::some(alert));
+store.send(Action::Alert(PresentationAction::Presented(AlertAction::ConfirmDelete(id))), |s| { s.alert = Presents::none(); .. });
+store.receive(Action::ActionSucceeded { ids }, |s| { s.busy.clear(); s.is_loading = true; });
+store.receive(Action::ListLoaded(Ok(list)), |s| { s.is_loading = false; s.containers = list; });
 ```

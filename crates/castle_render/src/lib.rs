@@ -70,7 +70,7 @@ pub fn out_path(out: &Path, spec: &Spec) -> PathBuf {
 /// Checks `--state` against the page's registered states, in words.
 pub fn check_state(page: PageId, state: &str) -> Result<(), String> {
     let states = desk_ui::entry(page).states;
-    if states.contains(&state) {
+    if states.contains(&state) || desk_ui::shell::STATES.contains(&state) {
         Ok(())
     } else if states.is_empty() {
         Err(format!(
@@ -123,7 +123,25 @@ mod tests {
 
     #[test]
     fn a_state_a_page_does_not_have_is_refused_in_words() {
-        let e = check_state(PageId::Images, "pull-sheet").unwrap_err();
-        assert!(e.contains("no named states yet"), "{e}");
+        // Pages gain states as their jobs land, so the test takes whichever page it finds in each case.
+        let named = PageId::ALL
+            .iter()
+            .copied()
+            .find(|p| !desk_ui::entry(*p).states.is_empty());
+        if let Some(page) = named {
+            let e = check_state(page, "no-such-state").unwrap_err();
+            assert!(
+                e.contains("has no state \"no-such-state\"; its states are"),
+                "{e}"
+            );
+        }
+        let bare = PageId::ALL
+            .iter()
+            .copied()
+            .find(|p| desk_ui::entry(*p).states.is_empty());
+        if let Some(page) = bare {
+            let e = check_state(page, "no-such-state").unwrap_err();
+            assert!(e.contains("no named states yet"), "{e}");
+        }
     }
 }

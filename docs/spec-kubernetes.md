@@ -246,6 +246,43 @@ Feature: Pods parity with OrbStack (K1)
     And the choice is kept in the app's settings suite; with nothing but finished pods the page says "No pod is running." above the header
     And Services are not folded
 
+Feature: Clusters from a kubeconfig file, and why a cluster does not answer (Rust app, v0.3)
+
+  Scenario: kubernetes-S46 A cluster from a kubeconfig file shows like a Colima cluster
+    Given the picked target is a context of a kubeconfig file (for example eks-staging), not a Colima machine
+    When the person opens Pods or Services
+    Then the page lists its namespaces, pods and services exactly like a Colima cluster, and the toolbar names the context
+    And there is no Turn Off and no Machine Settings… (the app does not own that cluster); a delete, a Turn On notice or a forward names the cluster (the delete question is "Delete pod web-1?" and its text says "from eks-staging")
+    And the namespace chosen is kept per cluster: coming back to eks-staging shows the namespace it had, and another cluster has its own
+    And platform note: on Linux the kubeconfig is $KUBECONFIG or ~/.kube/config; Open uses xdg-open; the Terminal tab opens bash or sh in the pod's first container, as on macOS
+
+  Scenario: kubernetes-S47 An expired token says so and how to sign in again
+    Given the cluster refuses the credentials (a token, or a cloud login such as aws sso login or gcloud auth login, has expired)
+    Then the page says "The login for <cluster> has expired" and "Sign in to <cluster> again with the tool that made the login (for example aws sso login or gcloud auth login), then press Try Again."
+    And it offers [Try Again] (id kubernetes-retry), which reads the cluster again; nothing else is dimmed or hidden behind it
+    And the same words show on Pods and on Services
+
+  Scenario: kubernetes-S48 No kubectl says what to install
+    Given kubectl is not on this computer
+    Then the page says "kubectl is not installed" and "Pods and services are read with kubectl. Install kubectl, then press Try Again."
+    And it offers [Try Again] (id kubernetes-retry); the page never shows an empty list in its place
+    And platform note: on Linux the sentence names the package manager of the distribution only as "your package manager"; the app installs nothing
+
+  Scenario: kubernetes-S49 An unreachable cluster says which one and what to check
+    Given the cluster does not answer (the host is down, the VPN is off, the port is closed)
+    Then the page says "<cluster> did not answer" and "Check that you are online and on the right network, then press Try Again."
+    And Details shows the reason the cluster gave, and [Try Again] reads again (id kubernetes-retry); the words never carry an error code
+
+  Scenario: kubernetes-S50 The namespace filter is kept per cluster
+    Given the namespace "kube-system" chosen on one cluster
+    When the person switches to another cluster and back
+    Then the first cluster shows "kube-system" again and the other shows its own choice (All namespaces at first)
+    And a namespace that no longer exists in the cluster falls back to All namespaces
+
+  Scenario: kubernetes-S51 A target that has no cluster says so
+    Given the picked target is a Docker host (an SSH or TCP engine) or no target at all
+    Then Pods and Services say "<target> has no Kubernetes cluster" with "Choose a Colima machine or a kubeconfig cluster in the target menu." and offer nothing to press
+
 ```
 
 

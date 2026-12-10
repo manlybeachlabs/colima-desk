@@ -268,3 +268,74 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
   (the chip), `shell-docker-popover`, `shell-docker-sentence`, `shell-docker-use` (in the popover), `shell-machine-<name>-use`, `shell-docker-other`, `shell-docker-other-use`, `shell-picker-new-machine`;
   Commands: `commands-get-started`, `commands-docker-target`, `commands-docker-in-use`, `commands-docker-use`, `commands-stopped-note`,
   `commands-start`; the shell root `page-shell`. The toast is the CastleDesign `.toast` (no id).
+
+## The Rust window (v0.3 demo): `shell-S60` to `shell-S68`
+
+The Rust app is the same window with two additions the Swift app does not have: the **Connections** group in the sidebar and the **target chip** in the toolbar, which replaces the machine picker (`shell-S05` to `S12`, `S41`). Targets are Colima machines, SSH hosts and Kubernetes clusters (`docs/spec-targets.md`). State: `crates/desk_state/src/shell.rs`; views: `crates/desk_ui/src/shell/`. Cases: `docs/test-cases-shell.md` (`CASE-SHELL-60` to `68`).
+
+```gherkin
+Feature: Sidebar, shortcuts and fold (Rust)
+
+  Scenario: shell-S60 The sidebar lists the groups and one row per SSH host and cluster
+    When the window opens on the remote world
+    Then the sidebar shows Docker (Containers, Volumes, Images, Networks), Kubernetes (Pods, Services), Colima (Machines),
+      Connections (the Connections page, then one row per SSH host and cluster) and General (Activity Monitor, Commands)
+    And About sits just above Settings at the foot, the same row height
+    And each connection row has a dot in its reachability colour (green answers, orange does not) and the words of why in its text
+    And pressing a connection row chooses it as the target and opens Containers (an SSH host) or Pods (a cluster)
+    And a page the chosen target cannot show is dimmed (a host has no Machines, Pods or Services)
+    And every row is a keyboard stop with the focus ring after Tab, and Enter or Space presses it
+
+  Scenario: shell-S61 Ctrl+1 to Ctrl+9, Ctrl+0 and Ctrl+, reach the pages
+    When the person presses Ctrl+1 to Ctrl+9
+    Then Containers, Volumes, Images, Networks, Pods, Services, Machines, Connections and Activity Monitor show in that order
+    And Ctrl+0 shows Commands and Ctrl+, shows Settings; About has no key
+    And the sidebar toggle is Ctrl+B
+    Note (platform): on the Mac the same chords are ⌘1 to ⌘9, ⌘0, ⌘, and ⌃⌘S (the Swift app's chord, shell-S03)
+    Note (platform): the Mac's ⌃⌘S would collapse to Ctrl+S off the Mac, which is Save, so Linux and Windows use Ctrl+B
+    Note (platform): no chord uses the Super key, Ctrl+Alt, Alt+Tab, Alt+F4, Ctrl+Q or Ctrl+Alt+T (a test lists every chord against that rule)
+    Note: the Swift list stops at ⌘9 (Commands); the Rust list has the Connections page too, so Commands moves to 0
+
+  Scenario: shell-S66 The sidebar folds and comes back
+    When the person presses the round toggle (or the sidebar chord)
+    Then the sidebar folds, the page takes the whole window and the toggle stays at the start of the toolbar
+    When the person presses it again
+    Then the sidebar is back
+
+Feature: The target chip (Rust)
+
+  Scenario: shell-S62 The chip names the target and opens a menu
+    Given a target is chosen
+    Then the chip at the toolbar's end shows a dot in its reachability colour and its name (id `toolbar.target`, its text is the name)
+    And a target that does not answer adds the reason in orange ("Not answering", "Login expired"); a stopped machine says "Stopped" in grey
+    When the person presses the chip
+    Then a menu opens under it headed "Show pages of" with the line "Each target has its own containers, images, volumes and networks."
+    And it lists Machines, SSH hosts and Clusters (a group with no member is left out), each row with a dot, the name, the state in words and a check on the chosen one
+    And New Machine… shows the Machines page and Manage Connections… shows the Connections page
+    And Esc or a press outside closes it
+
+  Scenario: shell-S63 Choosing a target changes what every page shows
+    When the person chooses prod-1 in the menu
+    Then every Docker and Kubernetes page is built again on prod-1 (`PageEnv::target`), the chip names it and the menu closes
+    And a toast says "Showing prod-1"; choosing the target already chosen says nothing
+    And a page the new target cannot show gives way to its start page (Pods for a cluster, Containers for a host)
+
+  Scenario: shell-S64 The chip says so while the targets load, fail or are none
+    Then while the list loads the chip says "Connecting…" with an accent dot
+    And when the list fails it says "Targets unavailable" with an orange dot, and its menu shows the error's sentence and Try Again
+    And with no target at all (Colima not installed, no connections) it says "No target" with a grey dot and does not open
+
+Feature: Toolbar and toast (Rust)
+
+  Scenario: shell-S65 --target starts on a target without a toast
+    When the app starts with `--target <id>` (or `--page`, `--world`, `--appearance`, `--size`, `--state`)
+    Then it opens on that page and target once the targets are loaded, and says nothing about it
+
+  Scenario: shell-S67 A toast goes after 3 seconds and a new one replaces it
+
+  Scenario: shell-S68 One toolbar row
+    Then the toolbar is 56 high with a hairline under it: the round toggle (only while the sidebar is folded), the page title (`toolbar.title`),
+      the page's actions and search slots (`toolbar.actions`, `toolbar.search`; empty until the list-detail page of job u2 fills them) and the chip
+    And the smallest window is 900 x 600 (the Swift app's is 1040 x 680: a Linux window is allowed smaller)
+    And every state is drawn light and dark: chip-open, sidebar-hidden, toast, unreachable, loading, targets-failed
+```

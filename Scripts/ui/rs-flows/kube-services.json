@@ -1,0 +1,55 @@
+{
+ "name": "kube-services",
+ "tags": [
+  "kube",
+  "services"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "k8s-on",
+    "page": "services",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.services"
+  },
+  {
+   "expectPage": "services"
+  },
+  {
+   "expectText": {
+    "id": "services-title",
+    "text": "Services"
+   }
+  },
+  {
+   "waitFor": "services-table-row-default/web"
+  },
+  {
+   "press": "services-table-row-default/web"
+  },
+  {
+   "waitFor": "services.detail"
+  },
+  {
+   "press": "services.open.default/web"
+  },
+  {
+   "pause": 1.0
+  },
+  {
+   "waitFor": "services.stop-forward.web-80"
+  },
+  {
+   "press": "services.stop-forward.web-80"
+  },
+  {
+   "expectAbsent": "services.stop-forward.web-80"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

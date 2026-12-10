@@ -1,0 +1,94 @@
+{
+ "name": "kube-pods",
+ "tags": [
+  "kube",
+  "pods"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "k8s-on",
+    "page": "pods",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.pods"
+  },
+  {
+   "expectPage": "pods"
+  },
+  {
+   "expectText": {
+    "id": "pods-title",
+    "text": "Pods"
+   }
+  },
+  {
+   "waitFor": "pods-table-row-default/web-7d4b9c8f6d-2xkqj"
+  },
+  {
+   "press": "pods-table-row-default/web-7d4b9c8f6d-2xkqj"
+  },
+  {
+   "waitFor": "pods.detail"
+  },
+  {
+   "waitFor": "pods.info"
+  },
+  {
+   "press": "pods-tab-logs"
+  },
+  {
+   "waitFor": "pods.logs"
+  },
+  {
+   "press": "pods-tab-terminal"
+  },
+  {
+   "waitFor": "pods.terminal"
+  },
+  {
+   "press": "pods-tab-stats"
+  },
+  {
+   "waitFor": "pods.stats-figures"
+  },
+  {
+   "press": "pods-tab-info"
+  },
+  {
+   "waitFor": "pods.info"
+  },
+  {
+   "press": "pods-delete"
+  },
+  {
+   "waitFor": "pods.delete-dialog.cancel"
+  },
+  {
+   "press": "pods.delete-dialog.cancel"
+  },
+  {
+   "expectAbsent": "pods.delete-dialog.cancel"
+  },
+  {
+   "press": "pods-delete"
+  },
+  {
+   "waitFor": "pods.delete-dialog.confirm"
+  },
+  {
+   "press": "pods.delete-dialog.confirm"
+  },
+  {
+   "waitFor": "pods.toast"
+  },
+  {
+   "expectAbsent": "pods-table-row-default/web-7d4b9c8f6d-2xkqj"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

@@ -27,7 +27,7 @@ fn save(img: &RgbaImage, path: &Path) -> Result<()> {
 }
 
 /// One picture of the gallery at `scale` in `appearance`.
-fn picture(appearance: Appearance, scale: f32) -> Result<RgbaImage> {
+fn picture(appearance: Appearance, scale: f32, section: Option<&str>) -> Result<RgbaImage> {
     // Two pictures of the same screen are the same bytes: nothing breathes or turns.
     castle_kit::freeze_breath(Some(0.5));
     let platform = gpui_platform::current_platform(true);
@@ -42,9 +42,55 @@ fn picture(appearance: Appearance, scale: f32) -> Result<RgbaImage> {
         app.set_global(Theme::new(appearance));
         Ok(())
     })?;
+    let table = section == Some("table");
+    let forms = section == Some("forms");
+    let charts = section == Some("charts");
+    let u6 = section
+        .filter(|s| crate::kit_u6_section::is_section(s))
+        .map(String::from);
+    let height = if let Some(name) = &u6 {
+        crate::kit_u6_section::height_of(name)
+    } else if table {
+        crate::TABLE_HEIGHT
+    } else if forms {
+        crate::FORMS_HEIGHT
+    } else if charts {
+        crate::CHARTS_HEIGHT
+    } else {
+        crate::HEIGHT
+    };
     let window = cx
-        .open_window(size(px(crate::WIDTH), px(crate::HEIGHT)), |_, app| {
-            app.new(Gallery::new)
+        .open_window(size(px(crate::WIDTH), px(height)), move |window, app| {
+            if let Some(name) = &u6 {
+                let view: gpui::AnyView = match name.as_str() {
+                    "logs" => app
+                        .new(|cx| crate::kit_u6_section::LogsGallery::new(window, cx))
+                        .into(),
+                    "terminal" => app
+                        .new(|cx| crate::kit_u6_section::TerminalGallery::new(window, cx))
+                        .into(),
+                    _ => app
+                        .new(|cx| crate::kit_u6_section::FilesGallery::new(window, cx))
+                        .into(),
+                };
+                app.new(|_| crate::table_section::Root(view))
+            } else if forms {
+                let v = app.new(|cx| crate::forms_section::FormsGallery::new(window, cx));
+                app.new(|_| crate::table_section::Root(v.into()))
+            } else if charts {
+                let v = app.new(|cx| crate::charts_section::ChartsGallery::new(false, window, cx));
+                app.new(|_| crate::table_section::Root(v.into()))
+            } else if table {
+                {
+                    let v = app.new(|cx| crate::table_section::TableGallery::new(window, cx));
+                    app.new(|_| crate::table_section::Root(v.into()))
+                }
+            } else {
+                {
+                    let v = app.new(Gallery::new);
+                    app.new(|_| crate::table_section::Root(v.into()))
+                }
+            }
         })
         .map_err(|e| anyhow!("{e:#}"))?;
     let any: AnyWindowHandle = window.into();
@@ -74,7 +120,13 @@ fn picture(appearance: Appearance, scale: f32) -> Result<RgbaImage> {
     Ok(img)
 }
 
-pub fn run(single: Option<&str>, pair: Option<&str>, dark: bool, scale: f32) -> Result<()> {
+pub fn run(
+    single: Option<&str>,
+    pair: Option<&str>,
+    dark: bool,
+    scale: f32,
+    section: Option<&str>,
+) -> Result<()> {
     if let Some(path) = single {
         let img = picture(
             if dark {
@@ -83,13 +135,14 @@ pub fn run(single: Option<&str>, pair: Option<&str>, dark: bool, scale: f32) -> 
                 Appearance::Light
             },
             scale,
+            section,
         )?;
         save(&img, Path::new(path))?;
         println!("{path}: {}x{} px", img.width(), img.height());
     }
     if let Some(path) = pair {
-        let light = picture(Appearance::Light, scale)?;
-        let dark = picture(Appearance::Dark, scale)?;
+        let light = picture(Appearance::Light, scale, section)?;
+        let dark = picture(Appearance::Dark, scale, section)?;
         let gap = 0u32;
         let mut both = RgbaImage::new(
             light.width() + gap + dark.width(),

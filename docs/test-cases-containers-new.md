@@ -24,3 +24,7 @@ Folders: none (FeatureContainersTests and FeatureNetworksTests are covered by th
 | containers-new-S21 | Bad subnet keeps Create off | P0 | `CreateNetworkTests.S21_badSubnetKeepsCreateOff`, surface `networks.create-sheet-bad-subnet` |
 | containers-new-S22 | Plain network uses the plain create | P1 | `CreateNetworkTests.S22_plainNetworkUsesThePlainCreate` |
 | containers-new-S23 | New Network words | P2 | `CreateNetworkTests.S23_words` |
+| containers-new-S24 | The footer shows pull bytes, Creating…, Starting… | P1 | `containers_new_s24_*` |
+| containers-new-S25 | The sheet names the target it runs on | P2 | `containers_new_s25_*` |
+| containers-new-S26 | The sheet opens as a presentation; submit and Cancel stop the pull (exhaustive `TcaStore`) | P1 | `containers_new_s26_*` |
+| containers-new-S27 | Create & Start selects the new container while it starts | P2 | `containers_new_s27_*` |

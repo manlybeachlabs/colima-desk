@@ -1,0 +1,32 @@
+{
+ "name": "machines-main",
+ "tags": ["machines"],
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "machines", "appearance": "light"}},
+  {"waitFor": "page.machines"},
+  {"expectPage": "machines"},
+  {"waitFor": "machines-detail"},
+  {"expectText": {"id": "machines-detail-name", "text": "default"}},
+  {"press": "machines-tab-stats"},
+  {"press": "machines-tab-info"},
+  {"waitFor": "machines-info-engine"},
+  {"press": "machines-edit"},
+  {"waitFor": "machines-sheet"},
+  {"waitFor": "machines-sheet-name-fixed"},
+  {"press": "machines-sheet-cancel"},
+  {"expectAbsent": "machines-sheet"},
+  {"pause": 0.6},
+  {"press": "machines-new"},
+  {"waitFor": "machines-sheet"},
+  {"press": "machines-sheet-cancel"},
+  {"expectAbsent": "machines-sheet"},
+  {"pause": 0.6},
+  {"press": "machines-delete"},
+  {"waitFor": "machines-delete-confirm"},
+  {"press": "machines-delete-cancel"},
+  {"expectAbsent": "machines-delete-confirm"},
+  {"press": "machines-refresh"},
+  {"waitFor": "machines-detail"},
+  {"quit": {}}
+ ]
+}

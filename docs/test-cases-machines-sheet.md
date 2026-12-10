@@ -32,3 +32,4 @@ Test names start with the case id.
 | machines-sheet-S40 | Cancel while creating asks; Stop and Delete goes to the page; Hide closes and the create goes on | P0 | `MachineSheetTests.S40_cancelWhileCreatingAsks`, `CreateMachinesTests.CASE_MCH_34_stopCreatingCancelsThenDeletes`, flow `machines-create-progress` |
 | machines-sheet-S44 | Editing a stopped machine says that saving starts it (Save and Start) | P0 | `MachineSheetTests.S44_stoppedMachineSaveStartsIt` |
 | machines-sheet-S45 | The free space of the Mac does not cap the disk; a hint warns | P1 | `MachineSheetTests.S45_diskIsNotCappedByFreeSpace` |
+| machines-sheet-S46 | Linux offers QEMU only, no Rosetta | P1 | `machines_sheet_s46_linux_offers_qemu_only` |

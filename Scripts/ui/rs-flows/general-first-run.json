@@ -1,0 +1,10 @@
+{
+ "name": "general-first-run",
+ "tags": ["general", "first-run"],
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "first_run", "appearance": "light"}},
+  {"waitFor": "page.first_run"},
+  {"waitFor": "first-run.engines"},
+  {"quit": true}
+]
+}

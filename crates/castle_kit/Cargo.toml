@@ -14,9 +14,17 @@ castle_tokens = { path = "../castle_tokens" }
 gpui.workspace = true
 gpui-base.workspace = true
 anyhow.workspace = true
+alacritty_terminal.workspace = true
+async-channel.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 
 [dev-dependencies]
+desk_model = { path = "../desk_model" }
+desk_fakes = { path = "../desk_fakes" }
+portable-pty.workspace = true
+futures-lite.workspace = true
+async-trait.workspace = true
+async-io.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
@@ -24,3 +32,13 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 [[example]]
 name = "gallery"
 path = "examples/gallery.rs"
+
+[[example]]
+name = "table_pacing"
+path = "examples/table_pacing.rs"
+required-features = ["pictures"]
+
+[[example]]
+name = "chart_pacing"
+path = "examples/chart_pacing.rs"
+required-features = ["pictures"]
