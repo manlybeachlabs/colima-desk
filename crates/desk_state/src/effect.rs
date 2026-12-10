@@ -291,6 +291,18 @@ impl<A: Send + 'static> Effect<A> {
         })
     }
 
+    /// Marks a task that waits for ever (a listener) as background work: it does not count in [`pending`], so tests and pictures
+    /// that wait for the effects to settle are not held by it.
+    pub fn background(self) -> Self {
+        match self {
+            Effect::Do(mut t) => {
+                t.kind = TaskKind::Stream;
+                Effect::Do(t)
+            }
+            other => other,
+        }
+    }
+
     /// Stops the running effects that were made `.cancellable` with this id (TCA `.cancel(id:)`). Also takes the `&'static str` key of
     /// [`Effect::stream`].
     pub fn cancel<T: Hash + Eq + fmt::Debug + Send + Sync + 'static>(id: T) -> Self {

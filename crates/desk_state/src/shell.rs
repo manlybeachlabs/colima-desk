@@ -595,6 +595,7 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
                         send.send(ShellAction::Navigate(request));
                     }
                 })
+                .background()
                 .cancellable(CancelID::Navigation, true),
             ])
         }

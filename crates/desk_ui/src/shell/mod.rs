@@ -7,8 +7,8 @@
 //! The page on show is built again whenever the page or the chosen target changes, so every page reads `PageEnv::target` fresh,
 //! and gets a new `ToolbarSlots` handle to fill the toolbar row with.
 //!
-//! Named states for pictures (`--state`, [`STATES`]): the shell's own are drawn here and not handed to the page; any other name
-//! goes to the page.
+//! Named states for pictures (`--state`, [`STATES`]): the shell's own are drawn here and not handed to the page; any other name,
+//! and any name the page lists in its own `STATES`, goes to the page.
 
 mod keys;
 mod sidebar;
@@ -150,7 +150,11 @@ pub(crate) fn act_on_enter(
 
 impl Shell {
     pub fn new(env: ShellEnv, page: PageId, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let shell_state = env.state.clone().filter(|s| STATES.contains(&s.as_str()));
+        // A state the page names itself goes to the page (the Connections page has its own `loading`).
+        let shell_state = env
+            .state
+            .clone()
+            .filter(|s| STATES.contains(&s.as_str()) && !entry(page).states.contains(&s.as_str()));
         let page_state = if shell_state.is_some() {
             None
         } else {
