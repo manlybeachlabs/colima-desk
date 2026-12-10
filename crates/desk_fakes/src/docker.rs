@@ -339,7 +339,7 @@ impl Containers for World {
                         current_bytes: Some(total * part / 3),
                         total_bytes: Some(total),
                     }))?;
-                    w.sleep(w.delay);
+                    w.sleep_open(tx, w.delay);
                 }
                 w.with(|i| -> DeskResult<()> {
                     let n = i.docker(&target)?;
@@ -501,7 +501,7 @@ impl Images for World {
                 }
                 for l in &layers {
                     for step in 1..=4 {
-                        w.sleep(w.delay);
+                        w.sleep_open(tx, w.delay);
                         if w.with(|i| i.op_cancelled(&op)) {
                             return Err(DeskError::cancelled(format!(
                                 "Pull of {tag} was cancelled"
@@ -682,7 +682,7 @@ impl Images for World {
                 .map(|m| m.len() as i64)
                 .unwrap_or(4 << 20);
             for step in 0..=4 {
-                w.sleep(w.delay);
+                w.sleep_open(tx, w.delay);
                 tx.send_blocking(Ok(UploadProgress {
                     sent_bytes: total * step / 4,
                     total_bytes: total,
@@ -817,7 +817,7 @@ impl Volumes for World {
             }
             let vol = w.with(|i| make_volume(i, &target, &name))?;
             for step in 0..=4 {
-                w.sleep(w.delay);
+                w.sleep_open(tx, w.delay);
                 tx.send_blocking(Ok(UploadProgress {
                     sent_bytes: total * step / 4,
                     total_bytes: total,

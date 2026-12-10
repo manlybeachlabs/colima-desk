@@ -249,9 +249,16 @@ impl World {
         rx
     }
 
-    pub(crate) fn sleep(&self, d: Duration) {
-        if !d.is_zero() {
-            std::thread::sleep(d);
+    /// Waits `d` inside a stream's thread, but wakes as soon as the receiver is dropped: a real engine ends a stream when its socket
+    /// closes, not at the next tick, so a page that goes away must not leave a stream thread asleep for a whole interval.
+    pub(crate) fn sleep_open<T>(&self, tx: &Sender<DeskResult<T>>, d: Duration) {
+        let end = std::time::Instant::now() + d;
+        while !tx.is_closed() {
+            let left = end.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            std::thread::sleep(left.min(Duration::from_millis(10)));
         }
     }
 }
