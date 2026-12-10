@@ -25,6 +25,10 @@ mod streams;
 mod terminal;
 mod world_file;
 
+/// The fake command-line tools (`fake-colima`, `fake-dockerd`, `fake-kubectl`): the same worlds as the in-process fakes, behind the real
+/// command lines and sockets, so the live backend can be driven where no Swift exists (Linux). The binaries are in `src/bin/`.
+pub mod tools;
+
 pub use state::fake_id;
 pub use world_file::{EngineContent, MachineEntry, RemoteEntry, WorldFile};
 
@@ -139,6 +143,20 @@ impl World {
                 LINUX_WORLD_NAMES.join(", ")
             )),
         }
+    }
+
+    /// The world file itself (not a running world): by name (the Mac and `-linux` names; a Mac name on a Linux host gives the Linux
+    /// variant, see [`world_for_host`]) or by path. The fake tools seed their engines from it.
+    pub fn file(name_or_path: &str) -> Result<WorldFile, String> {
+        let text = if name_or_path.contains('/') || name_or_path.ends_with(".json") {
+            std::fs::read_to_string(name_or_path)
+                .map_err(|e| format!("Cannot read the world file {name_or_path}: {e}"))?
+        } else {
+            embedded(&world_for_host(name_or_path))
+                .ok_or_else(|| format!("No world named {name_or_path}"))?
+                .to_string()
+        };
+        serde_json::from_str(&text).map_err(|e| format!("The world file is not valid: {e}"))
     }
 
     pub fn from_json(text: &str) -> Result<World, String> {

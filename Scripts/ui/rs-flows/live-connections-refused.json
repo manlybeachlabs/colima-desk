@@ -1,0 +1,83 @@
+{
+ "name": "live-connections-refused",
+ "tags": [
+  "live",
+  "connections"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "backend": "live",
+    "world": "empty",
+    "page": "connections",
+    "appearance": "light",
+    "ssh": {
+     "hosts": [
+      "build-box",
+      "prod-1"
+     ],
+     "mode": "auth-failed"
+    },
+    "connections": [
+     {
+      "name": "build-box",
+      "kind": {
+       "kind": "docker",
+       "endpoint": {
+        "transport": "ssh",
+        "destination": {
+         "user": "ci",
+         "host": "build-box",
+         "port": null
+        },
+        "socket": null
+       }
+      },
+      "group": null,
+      "tags": [],
+      "favourite": false
+     }
+    ]
+   }
+  },
+  {
+   "note": "the host answers Permission denied: the Test says so in plain words"
+  },
+  {
+   "waitFor": "page.connections"
+  },
+  {
+   "press": "connections-add"
+  },
+  {
+   "waitFor": "connections.sheet.host.prod-1"
+  },
+  {
+   "press": "connections.sheet.host.prod-1"
+  },
+  {
+   "press": "connections.sheet.test"
+  },
+  {
+   "waitFor": {
+    "id": "connections.sheet.test-result",
+    "timeout": 30
+   }
+  },
+  {
+   "expectText": {
+    "id": "connections.sheet.test-result",
+    "text": "prod-1 refused the login. Check the user name and that your key is loaded (ssh-add), then try again. Colima Desk never asks for a password"
+   }
+  },
+  {
+   "press": "connections.sheet.cancel"
+  },
+  {
+   "expectAbsent": "connections.sheet.test"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

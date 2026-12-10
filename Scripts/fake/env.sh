@@ -2,6 +2,7 @@
 # Private fake environment: fake `colima`, `kubectl` and Docker Engine, all under /tmp/dk-<id>.
 #   source Scripts/fake/env.sh <id> [scenario]      # sets PATH and the variables in this shell
 #   eval "$(Scripts/fake/env.sh <id> [scenario])"   # same, from a script
+# Tools: Rust by default (FAKE_TOOLS=swift for the Swift ones on a Mac); see FAKE_BIN_DIR below.
 # Scenarios: empty no-colima all-stopped busy-20 compose-3 k8s-on error two-running busy-200 (default busy-20): the names and counts of DeskFakes' worlds
 # (busy-20: `default` running with 20 containers, 12 images, 6 volumes, 4 networks; `work` stopped).
 # Env: FAKE_COLIMA_ENGINE_SCENARIO=<scenario> (the engines of the machines run another scenario than Colima: busy-20 with `error` gives machines that list and an engine that answers 500), FAKE_COLIMA_SPEED=fast|real (default fast), FAKE_COLIMA_FAIL=<command>:<message> (with FAKE_COLIMA_FAIL_STEP=download|vm|docker: the start fails at that step and leaves a half-made profile), FAKE_COLIMA_FIRST_CREATE=<seconds> (real speed: a profile's first create downloads the image for this long, default 60), FAKE_COLIMA_DOCKER_DELAY=<seconds> (a start lists the machine Running this long before Docker answers), FAKE_COLIMA_LIST_DELAY=<seconds>, FAKE_DOCKER_TICK=<seconds>, FAKE_DOCKER_WARMUP=<seconds> (Docker refuses connections that long after it starts), FAKE_DOCKER_BULK=<n> (n extra volumes and 3n/8 extra networks, for the long-list smoke).
@@ -17,11 +18,19 @@ _fake_id="${1:-}"
 _fake_scenario="${2:-busy-20}"
 if [[ ! "$_fake_id" =~ ^[A-Za-z0-9._-]+$ ]]; then echo "usage: env.sh <id> [scenario]" >&2; return 2 2>/dev/null || exit 2; fi
 _fake_dir="/tmp/dk-$_fake_id"
-_fake_bin_src="${FAKE_BIN_DIR:-$_fake_root/.build/debug}"
+# The fake tools are Rust (crates/desk_fakes, `cargo build -p desk_fakes`) unless FAKE_TOOLS=swift (the Swift ones, Mac only): Linux has no Swift.
+# FAKE_TOOLS defaults to rust; FAKE_BIN_DIR names the folder the tools are in (default: cargo's target/debug, or .build/debug for swift).
+_fake_tools="${FAKE_TOOLS:-rust}"
+if [[ "$_fake_tools" == "swift" ]]; then _fake_bin_default="$_fake_root/.build/debug"; else _fake_bin_default="${CARGO_TARGET_DIR:-$_fake_root/target}/debug"; fi
+_fake_bin_src="${FAKE_BIN_DIR:-$_fake_bin_default}"
 for _p in fake-colima fake-dockerd fake-kubectl; do
   if [[ ! -x "$_fake_bin_src/$_p" ]]; then
     echo "building $_p (first use)..." >&2
-    (cd "$_fake_root" && nice -n 10 swift build --scratch-path .build -j 4 --product "$_p" >&2) || { echo "build failed" >&2; return 1 2>/dev/null || exit 1; }
+    if [[ "$_fake_tools" == "swift" ]]; then
+      (cd "$_fake_root" && nice -n 10 swift build --scratch-path .build -j 4 --product "$_p" >&2) || { echo "build failed" >&2; return 1 2>/dev/null || exit 1; }
+    else
+      (cd "$_fake_root" && PATH="$HOME/.cargo/bin:$PATH" nice -n 10 cargo build -p desk_fakes -j 4 >&2) || { echo "build failed" >&2; return 1 2>/dev/null || exit 1; }
+    fi
   fi
 done
 mkdir -p "$_fake_dir/settings" "$_fake_dir/colima" "$_fake_dir/docker" "$_fake_dir/kube" "$_fake_dir/bin"
@@ -39,6 +48,8 @@ for _t in limactl krunkit; do ln -sf "$_fake_bin_src/fake-colima" "$_fake_dir/bi
 if [[ "${FAKE_BREW:-}" == "missing" ]]; then rm -f "$_fake_dir/bin/brew"; else ln -sf "$_fake_bin_src/fake-colima" "$_fake_dir/bin/brew"; fi
 rm -f "$_fake_dir/bin/.krunkit-installed"
 ln -sf "$_fake_bin_src/fake-dockerd" "$_fake_dir/bin/fake-dockerd"
+# The fake ssh (Rust only; tools/fake-ssh/fake-ssh is the bash twin the engine tests use): FAKE_SSH_MODE, FAKE_SSH_SOCKET, FAKE_SSH_ENGINE.
+if [[ -x "$_fake_bin_src/fake-ssh" ]]; then ln -sf "$_fake_bin_src/fake-ssh" "$_fake_dir/bin/ssh"; fi
 _fake_exports="export COLIMA_HOME='$_fake_dir/colima'
 export DOCKER_CONFIG='$_fake_dir/docker'
 export DESK_COLIMA_CACHE_DIR='$_fake_dir/cache/colima/caches'
@@ -56,4 +67,4 @@ export DESK_FAKE_HUB=\"\${DESK_FAKE_HUB:-canned}\"
 export FAKE_COLIMA_SPEED=\"\${FAKE_COLIMA_SPEED:-fast}\"
 export PATH='$_fake_dir/bin':\"\$PATH\""
 if (return 0 2>/dev/null); then eval "$_fake_exports"; else echo "$_fake_exports"; fi
-unset _fake_src _fake_root _fake_id _fake_scenario _fake_dir _fake_bin_src _p _t _fake_exports
+unset _fake_tools _fake_bin_default _fake_src _fake_root _fake_id _fake_scenario _fake_dir _fake_bin_src _p _t _fake_exports

@@ -12,5 +12,6 @@
 
 pub mod client;
 pub mod driver;
+pub mod live;
 pub mod run;
 pub mod scenario;
