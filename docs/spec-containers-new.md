@@ -38,6 +38,14 @@ AX ids: `containers-new-sheet`, `containers-new-image`, `containers-new-platform
 `containers-new-step`, `containers-new-failure`, `containers-new-start-failed`, `containers-new-cancel`, `containers-new-create`,
 `containers-new-create-start`, `containers-new-close`, `containers-new-try-again`; engine off: `containers-new-engine-off*`.
 
+### Rust app (v0.3 demo)
+
+The Rust sheet has the same rows, words and footer (Cancel, Create, Create & Start) on the kit's sheet, ids `containers.new.<thing>`. Differences:
+- Platform note: the Rust app targets Linux first; "Mac folder" reads "Folder on this computer", and the Rosetta/QEMU help line is shown on Apple silicon only.
+- S24 The pull and create steps show in the footer from the engine's steps: "Pulling nginx:1.27 · 40 of 120 MB", "Creating…", "Starting…" (containers-new-S07).
+- S25 The sheet opens on the target the page shows; its message names an SSH host: "Runs on prod-1."
+- The ports prefill from the image's exposed ports (S10) and the 300 ms wait are not in the demo; Docker Hub is never searched (S16 holds).
+
 ## New Network sheet
 
 `SheetSurface` with message "Containers on the same network reach each other by name. Compose makes one for each project, so you rarely
@@ -69,6 +77,8 @@ AX ids added: `networks-create-message`, `networks-create-advanced`, `networks-c
 - S21 A bad subnet keeps Create off.
 - S22 A plain network uses the plain create.
 - S23 New Network words.
+- S24 The footer shows the pull bytes, then Creating…, then Starting….
+- S25 The sheet names the target it runs on.
 
 ## Fakes
 
