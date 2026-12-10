@@ -6,6 +6,12 @@
 //! Test ids for a toolbar whose id is `containers`: `containers-title`, `containers-subtitle`, `containers-search` (the field),
 //! `containers-<action>` for each action (`containers-refresh`, `containers-new`).
 
+mod spec;
+pub use spec::{
+    cluster_level, cluster_width, overflow_more, toolbar_cluster, ClusterLevel, OverflowLook,
+    OverflowRow, TabsBuild, ToolbarSpec, GAP,
+};
+
 use crate::{
     test_id::TestIdExt as _, text_style, toolbar_icon_button, toolbar_label_button, ThemeExt as _,
 };
@@ -22,7 +28,11 @@ pub const SEARCH_WIDTH: f32 = 220.0;
 
 type Click = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
+/// Builds a custom toolbar element each time the toolbar is drawn.
+pub type CustomBuild = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
+
 /// One thing in the toolbar's action group.
+#[derive(Clone)]
 pub enum ToolbarItem {
     /// A round glass button with an icon (`refresh`).
     Icon {
@@ -41,8 +51,8 @@ pub enum ToolbarItem {
         enabled: bool,
         on_click: Click,
     },
-    /// Anything else (a menu button, the tabs).
-    Custom(AnyElement),
+    /// Anything else (a menu button): it says how wide it is, so the toolbar can tell when it fits.
+    Custom { width: f32, build: CustomBuild },
 }
 
 impl ToolbarItem {
@@ -77,8 +87,15 @@ impl ToolbarItem {
             on_click: Rc::new(on_click),
         }
     }
-    pub fn custom(el: impl IntoElement) -> Self {
-        ToolbarItem::Custom(el.into_any_element())
+    /// Anything else; `width` is what it takes in the row, in points. It never folds into the overflow menu's icon-only form.
+    pub fn custom(
+        width: f32,
+        build: impl Fn(&mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        ToolbarItem::Custom {
+            width,
+            build: Rc::new(build),
+        }
     }
     /// Draws the round button as held on (a toggle such as the search).
     pub fn on(mut self, value: bool) -> Self {
@@ -92,7 +109,7 @@ impl ToolbarItem {
             ToolbarItem::Icon { enabled, .. } | ToolbarItem::Label { enabled, .. } => {
                 *enabled = value
             }
-            ToolbarItem::Custom(_) => {}
+            ToolbarItem::Custom { .. } => {}
         }
         self
     }
@@ -183,7 +200,22 @@ impl PageToolbar {
     }
 }
 
-fn item_element(id: &str, item: ToolbarItem, window: &mut Window, cx: &mut App) -> AnyElement {
+/// The test id of a button: `<toolbar id>-<button id>` (`containers-refresh`), or the button's own id when it holds a dot
+/// (`monitor.pause`: a page whose ids are dotted names its buttons whole).
+fn full_id(toolbar: &str, item: &str) -> String {
+    if item.contains('.') {
+        item.to_string()
+    } else {
+        format!("{toolbar}-{item}")
+    }
+}
+
+pub(crate) fn item_element(
+    id: &str,
+    item: ToolbarItem,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     let theme = cx.theme();
     match item {
         ToolbarItem::Icon {
@@ -194,7 +226,7 @@ fn item_element(id: &str, item: ToolbarItem, window: &mut Window, cx: &mut App) 
             enabled,
             on_click,
         } => {
-            let full = format!("{id}-{item_id}");
+            let full = full_id(id, &item_id);
             let b = toolbar_icon_button(
                 SharedString::from(full.clone()),
                 icon,
@@ -221,7 +253,7 @@ fn item_element(id: &str, item: ToolbarItem, window: &mut Window, cx: &mut App) 
             enabled,
             on_click,
         } => {
-            let full = format!("{id}-{item_id}");
+            let full = full_id(id, &item_id);
             let b = toolbar_label_button(
                 SharedString::from(full.clone()),
                 icon,
@@ -242,7 +274,7 @@ fn item_element(id: &str, item: ToolbarItem, window: &mut Window, cx: &mut App) 
                 .enabled(enabled)
                 .into_any_element()
         }
-        ToolbarItem::Custom(el) => el,
+        ToolbarItem::Custom { build, .. } => build(window, cx),
     }
 }
 

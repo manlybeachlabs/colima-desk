@@ -22,11 +22,11 @@
    }
   },
   {
-   "waitFor": "networks-subtitle"
+   "waitFor": "toolbar.subtitle"
   },
   {
    "expectText": {
-    "id": "networks-subtitle",
+    "id": "toolbar.subtitle",
     "text": "4 networks"
    }
   },

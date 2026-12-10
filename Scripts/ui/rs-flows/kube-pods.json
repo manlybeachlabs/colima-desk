@@ -20,7 +20,7 @@
   },
   {
    "expectText": {
-    "id": "pods-title",
+    "id": "toolbar.title",
     "text": "Pods"
    }
   },

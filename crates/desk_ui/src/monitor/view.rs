@@ -2,17 +2,18 @@
 //! The Activity Monitor view: state, sort, streams and Stop live in `desk_state::monitor`.
 //!
 //! KIT-SWAP: the rows are drawn here with plain rows; the kit's table (`castle_kit::table`) replaces them in the fix round.
-//! KIT-SWAP: the round buttons sit in a row at the top of the page; the shell's toolbar slot (`env.toolbar.set_actions`) takes them over.
+//! The round buttons and the count go to the window's toolbar (`env.toolbar.set_toolbar`, `set_subtitle`); the page draws no row of its own.
 
 use crate::runtime::EffectRunner;
 use crate::settings::ui;
 use crate::PageEnv;
 use castle_kit::{
     charts::{format, Series, StatsCard},
-    compact_menu, icon, motion, scroll_area, sheet_host,
+    compact_menu, icon, scroll_area, sheet_host,
     test_id::TestIdExt as _,
-    text_style, toolbar_icon_button, CompactItem, EmptyState, Sheet, SheetButton, SheetRole,
-    SheetWidth, Theme, ThemeExt as _, Tone,
+    text_style,
+    toolbar::{ToolbarItem, ToolbarSpec},
+    CompactItem, EmptyState, Sheet, SheetButton, SheetRole, SheetWidth, Theme, ThemeExt as _, Tone,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_state::monitor::{
@@ -63,6 +64,7 @@ pub struct MonitorView {
     scroll: ScrollHandle,
     focus: FocusHandle,
     freq_open: bool,
+    toolbar: crate::shell::ToolbarSlots,
     other_running: Option<&'static str>,
     /// A picture draws fixed state and runs nothing.
     fixed: bool,
@@ -79,6 +81,7 @@ impl MonitorView {
             scroll: ScrollHandle::new(),
             focus: cx.focus_handle(),
             freq_open: env.state.as_deref() == Some("frequency-menu"),
+            toolbar: env.toolbar.clone(),
             other_running: None,
             fixed: false,
         };
@@ -167,7 +170,7 @@ impl Render for MonitorView {
                 Phase::Loaded => self.table(&this, &theme, window, cx),
             }
         };
-        let controls = self.controls(&this, &theme, window, cx);
+        self.controls(&this, cx);
         let mut root = div()
             .relative()
             .size_full()
@@ -190,7 +193,6 @@ impl Render for MonitorView {
                     _ => {}
                 }
             }))
-            .child(controls)
             .child(div().flex_1().min_h_0().child(body));
         if let Some(t) = &self.state.toast {
             root = root.child(ui::toast_overlay(t, &theme));
@@ -234,116 +236,73 @@ fn stop_sheet(p: &StopTarget, this: &Entity<MonitorView>) -> AnyElement {
 impl MonitorView {
     // ---- the controls row -----------------------------------------------------------------------------------------------------
 
-    fn controls(
-        &self,
-        this: &Entity<Self>,
-        theme: &Theme,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> AnyElement {
+    /// The round buttons and the subtitle go to the window's toolbar (`env.toolbar`); the page draws no row of its own.
+    fn controls(&self, this: &Entity<Self>, cx: &mut App) {
         let st = &self.state;
-        let speed = motion(cx).speed;
-        let button = |id: &'static str,
-                      name: &'static str,
-                      on: bool,
-                      enabled: bool,
-                      action: Option<A>,
-                      window: &mut Window,
-                      cx: &mut App| {
-            let b = toolbar_icon_button(id, name, on, speed, theme, window, cx);
+        let item = |id: &'static str,
+                    name: &'static str,
+                    label: String,
+                    on: bool,
+                    enabled: bool,
+                    action: A| {
             let this = this.clone();
-            let b = match (enabled, action) {
-                (true, Some(a)) => {
-                    b.on_click(move |_, _, cx| this.update(cx, |s, cx| s.dispatch(a.clone(), cx)))
-                }
-                _ => b.opacity(0.4),
-            };
-            b.test_id(id).enabled(enabled).into_any_element()
+            ToolbarItem::icon(id, name, label, move |_, _, cx| {
+                this.update(cx, |s, cx| s.dispatch(action.clone(), cx))
+            })
+            .on(on)
+            .enabled(enabled)
         };
-        let open = button(
-            "monitor.open",
-            "arrow-up-right",
-            false,
-            st.open_request().is_some(),
-            Some(A::OpenTapped),
-            window,
-            cx,
-        );
-        let refresh = button(
-            "monitor.refresh",
-            "refresh-cw",
-            false,
-            true,
-            Some(A::RefreshTapped),
-            window,
-            cx,
-        );
-        let pause = button(
-            "monitor.pause",
-            if st.paused { "play" } else { "pause" },
-            st.paused,
-            true,
-            Some(A::PauseToggled),
-            window,
-            cx,
-        );
         let freq = {
             let t = this.clone();
-            toolbar_icon_button(
+            ToolbarItem::icon(
                 "monitor.frequency",
                 "clock",
-                self.freq_open,
-                speed,
-                theme,
-                window,
-                cx,
+                st.frequency.title().to_string(),
+                move |_, _, cx| {
+                    t.update(cx, |s, cx| {
+                        s.freq_open = !s.freq_open;
+                        cx.notify()
+                    })
+                },
             )
-            .on_click(move |_, _, cx| {
-                t.update(cx, |s, cx| {
-                    s.freq_open = !s.freq_open;
-                    cx.notify()
-                })
-            })
-            .test_id("monitor.frequency")
-            .text(st.frequency.title())
-            .into_any_element()
+            .on(self.freq_open)
         };
-        let stop = button(
-            "monitor.stop",
-            "circle-x",
-            false,
-            st.stop_target().is_some() && st.stopping.is_none(),
-            Some(A::StopTapped),
-            window,
-            cx,
-        );
-        let subtitle = st.subtitle().unwrap_or_default();
-        div()
-            .h(px(52.0))
-            .flex_none()
-            .px(px(metrics::size::PAGE_MARGIN))
-            .flex()
-            .items_center()
-            .justify_between()
-            .child(
-                text_style(div(), TextStyle::Body)
-                    .text_color(theme.color(&color::TEXT2))
-                    .child(subtitle.clone())
-                    .test_id("monitor.subtitle")
-                    .text(subtitle),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(metrics::S8))
-                    .child(open)
-                    .child(refresh)
-                    .child(pause)
-                    .child(freq)
-                    .child(stop),
-            )
-            .into_any_element()
+        let bar = ToolbarSpec::new()
+            .lead_item(item(
+                "monitor.refresh",
+                "refresh-cw",
+                "Refresh".into(),
+                false,
+                true,
+                A::RefreshTapped,
+            ))
+            .lead_item(item(
+                "monitor.pause",
+                if st.paused { "play" } else { "pause" },
+                if st.paused { "Resume" } else { "Pause" }.into(),
+                st.paused,
+                true,
+                A::PauseToggled,
+            ))
+            .lead_item(freq)
+            .lead_item(item(
+                "monitor.stop",
+                "circle-x",
+                "Stop".into(),
+                false,
+                st.stop_target().is_some() && st.stopping.is_none(),
+                A::StopTapped,
+            ))
+            .lead_item(item(
+                "monitor.open",
+                "arrow-up-right",
+                "Open".into(),
+                false,
+                st.open_request().is_some(),
+                A::OpenTapped,
+            ));
+        self.toolbar.set_toolbar("monitor", bar, cx);
+        self.toolbar.set_subtitle(st.subtitle(), cx);
     }
 
     fn frequency_menu(&self, this: &Entity<Self>, theme: &Theme) -> AnyElement {
@@ -361,8 +320,8 @@ impl MonitorView {
         let hover: PickFn = Rc::new(|_, _, _| {});
         div()
             .absolute()
-            .top(px(48.0))
-            .right(px(metrics::size::PAGE_MARGIN + 44.0))
+            .top(px(2.0))
+            .left(px(356.0 + 2.0 * 48.0))
             .child(compact_menu(
                 "monitor.frequency-menu",
                 &items,

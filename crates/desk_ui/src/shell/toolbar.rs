@@ -9,6 +9,8 @@
 //! the picker), `toolbar.target.use.<slug>`, `toolbar.target.retry`, `toolbar.target.new-machine`, `toolbar.target.manage`.
 
 use super::{act_on_enter, dot_tone, sidebar, slug, Shell};
+use castle_kit::text_fit::text_width;
+use castle_kit::toolbar::{toolbar_cluster, ToolbarSpec};
 use castle_kit::{
     icon, status_dot, test_id::TestIdExt as _, text_style, toolbar_icon_button, with_focus_ring,
     Button, ButtonRole, ButtonSize, ThemeExt as _, Tone,
@@ -28,6 +30,12 @@ pub const HEIGHT: f32 = sidebar::BAND;
 pub const ACTIONS_LEFT: f32 = 356.0;
 /// The picker's width (the Swift popover, x 190 to 568).
 pub const PICKER_WIDTH: f32 = 380.0;
+/// The least room the title block keeps when the page's buttons over the list column take theirs.
+const TITLE_MIN: f32 = 110.0;
+/// What the open-window button and its inset take at the right end (40 wide, 4 from the edge, 8 of space).
+const TRAILING_RESERVE: f32 = 52.0;
+/// The room the page's search field takes at the right end.
+const SEARCH_RESERVE: f32 = 228.0;
 /// Where the title starts with the sidebar open: 20 past its edge (shell-S52).
 const TITLE_LEFT: f32 = 19.0;
 
@@ -84,7 +92,7 @@ fn docker_chip_view(
     shell: &Shell,
     window: &mut Window,
     cx: &mut Context<Shell>,
-) -> Option<AnyElement> {
+) -> Option<(AnyElement, f32)> {
     let theme = cx.theme();
     let chip = shell.state.docker_chip();
     let (words, dot, same) = match &chip {
@@ -103,12 +111,14 @@ fn docker_chip_view(
     };
     if same {
         // Same machine: the tag only says it (its own element, the tooltip whose).
-        return Some(
+        let width = text_width(window, ">_ docker", TextStyle::Caption) + 18.0;
+        return Some((
             docker_tag(">_ docker", &theme)
                 .test_id("toolbar.docker")
                 .text(format!("docker commands use {}", chip_machine(&chip)))
                 .into_any_element(),
-        );
+            width,
+        ));
     }
     let id = "toolbar-docker";
     let el = div()
@@ -144,11 +154,15 @@ fn docker_chip_view(
         el,
         cx.listener(|s, _, _, cx| s.act(ShellAction::DockerChipTapped, cx)),
     );
-    Some(
+    let width = text_width(window, &format!(">_ {words}"), TextStyle::Caption)
+        + 18.0
+        + if dot { 10.0 } else { 0.0 };
+    Some((
         el.test_id("toolbar.docker")
             .text(format!(">_ {words}"))
             .into_any_element(),
-    )
+        width,
+    ))
 }
 
 fn chip_machine(chip: &DockerChip) -> String {
@@ -168,8 +182,10 @@ fn picker_label(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
     let el = div()
         .id(ElementId::from(id))
         .relative()
-        // The label gives way first when the line is full: the docker chip and the page's count after it are never cut (EV2-03).
+        // The label keeps up to 120 points and is cut with an ellipsis after that; the docker chip is never cut (it goes whole when the
+        // line has no room for it, `chip_fits`) and the page's count gives way last, with an ellipsis (EV2-03).
         .flex_shrink(1.0)
+        .max_w(px(120.0))
         .min_w_0()
         .h(px(16.0))
         .flex()
@@ -220,6 +236,86 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         sidebar::toggle_left() + metrics::size::TOOLBAR_ROUND + 15.0
     };
 
+    // The page's buttons and tabs (the Swift `pageToolbar`): the ones over the list column are right-aligned to its end, the title
+    // block keeps the room they leave; the ones that start the detail column stand at 356, the tabs are centred after them, and the
+    // page's own actions come last, before the open-window button. Each group fits the room it has (icons only, then a "…" menu).
+    let open_now = shell.state.sidebar_open;
+    let content_w =
+        f32::from(window.viewport_size().width) - if open_now { sidebar::WIDTH } else { 0.0 };
+    let (prefix, spec) = match shell.slots.toolbar() {
+        Some((p, s)) => (p.to_string(), s),
+        None => (String::new(), ToolbarSpec::new()),
+    };
+    let has_open_window = !matches!(page_kind(shell.state.page), PageKind::NoRow);
+    let list_edge = ACTIONS_LEFT - 8.0;
+    let (list_el, list_w) = if spec.list().is_empty() {
+        (None, 0.0)
+    } else {
+        let room = (list_edge - title_left - TITLE_MIN).max(0.0);
+        let (el, w) = toolbar_cluster(
+            &format!("{prefix}-list"),
+            &prefix,
+            spec.list(),
+            room,
+            window,
+            cx,
+        );
+        (Some(el), w)
+    };
+    let search_w = if shell.slots.search().is_some() || spec.search_build().is_some() {
+        SEARCH_RESERVE
+    } else {
+        0.0
+    };
+    let trailing_reserve = if has_open_window {
+        TRAILING_RESERVE
+    } else {
+        4.0
+    };
+    let tabs_reserve = if spec.tabs_build().is_some() {
+        spec.tabs_width() + 16.0
+    } else {
+        0.0
+    };
+    let tail_icons = spec.tail().len() as f32 * 48.0;
+    let (lead_el, lead_w) = if spec.lead().is_empty() {
+        (None, 0.0)
+    } else {
+        let room =
+            (content_w - ACTIONS_LEFT - trailing_reserve - search_w - tabs_reserve - tail_icons)
+                .max(0.0);
+        let (el, w) = toolbar_cluster(
+            &format!("{prefix}-lead"),
+            &prefix,
+            spec.lead(),
+            room,
+            window,
+            cx,
+        );
+        (Some(el), w)
+    };
+    let (tail_el, tail_w) = if spec.tail().is_empty() {
+        (None, 0.0)
+    } else {
+        let room = (content_w - ACTIONS_LEFT - lead_w - trailing_reserve - search_w - tabs_reserve)
+            .max(0.0);
+        let (el, w) = toolbar_cluster(
+            &format!("{prefix}-tail"),
+            &prefix,
+            spec.tail(),
+            room,
+            window,
+            cx,
+        );
+        (Some(el), w)
+    };
+    let title_w = if list_w > 0.0 {
+        list_edge - list_w - 8.0 - title_left
+    } else {
+        ACTIONS_LEFT - title_left - 12.0
+    }
+    .max(60.0);
+
     let mut subtitle = div()
         .w_full()
         .flex()
@@ -229,14 +325,25 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .overflow_hidden();
     if follows_target {
         subtitle = subtitle.child(picker_label(shell, window, cx));
-        if let Some(chip) = docker_chip_view(shell, window, cx) {
-            subtitle = subtitle.child(chip);
+        if let Some((chip, chip_w)) = docker_chip_view(shell, window, cx) {
+            // The chip is never cut: it stays whole when the label (up to 90), the chip and the whole count fit in the block, else it goes.
+            let (name, _, _) = chip_words(shell);
+            let label_w = (text_width(window, &name, TextStyle::Caption) + 30.0).min(90.0);
+            let count_w = shell
+                .slots
+                .subtitle()
+                .map(|w| text_width(window, &w, TextStyle::Caption) + 14.0)
+                .unwrap_or(0.0);
+            if label_w + 6.0 + chip_w + count_w <= title_w {
+                subtitle = subtitle.child(chip);
+            }
         }
     }
     if let Some(words) = shell.slots.subtitle() {
         let text = text_style(div(), TextStyle::Caption)
-            .flex_none()
-            .whitespace_nowrap()
+            .flex_shrink(1.0)
+            .min_w_0()
+            .truncate()
             .text_color(theme.color(&color::TEXT3));
         subtitle = subtitle
             .when(follows_target, |d| {
@@ -259,7 +366,8 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .left(px(title_left))
         .top(px(2.0))
         .bottom_0()
-        .w(px(ACTIONS_LEFT - title_left - 12.0))
+        .w(px(title_w))
+        .overflow_hidden()
         .flex()
         .flex_col()
         .justify_center()
@@ -300,6 +408,50 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     if show_title {
         row = row.child(title);
     }
+    if let Some(list) = list_el {
+        row = row.child(
+            div()
+                .absolute()
+                .right(px(content_w - list_edge))
+                .top_0()
+                .bottom_0()
+                .flex()
+                .items_center()
+                .child(list)
+                .test_id("toolbar.list"),
+        );
+    }
+    if let Some(lead) = lead_el {
+        row = row.child(
+            div()
+                .absolute()
+                .left(px(ACTIONS_LEFT))
+                .top_0()
+                .bottom_0()
+                .flex()
+                .items_center()
+                .child(lead)
+                .test_id("toolbar.actions"),
+        );
+    }
+    if let Some(tabs) = spec.tabs_build() {
+        let left = ACTIONS_LEFT + lead_w + if lead_w > 0.0 { 8.0 } else { 0.0 };
+        let right = trailing_reserve + search_w + tail_w + if tail_w > 0.0 { 8.0 } else { 0.0 };
+        row = row.child(
+            div()
+                .absolute()
+                .left(px(left))
+                .right(px(right))
+                .top_0()
+                .bottom_0()
+                .flex()
+                .items_center()
+                .overflow_hidden()
+                // Auto margins centre the tabs while there is room and let them run to the right when there is not.
+                .child(div().mx_auto().child(tabs(window, cx)))
+                .test_id("toolbar.tabs"),
+        );
+    }
     if let Some(actions) = shell.slots.actions() {
         row = row.child(
             div()
@@ -331,7 +483,26 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
                 .test_id("toolbar.search"),
         );
     }
-    if !matches!(page_kind(shell.state.page), PageKind::NoRow) {
+    if let Some(build) = spec.search_build() {
+        trailing = trailing.child(
+            div()
+                .flex()
+                .items_center()
+                .w(px(castle_kit::toolbar::SEARCH_WIDTH))
+                .child(build(window, cx))
+                .test_id(format!("{prefix}-search")),
+        );
+    }
+    if let Some(tail) = tail_el {
+        trailing = trailing.child(
+            div()
+                .flex()
+                .items_center()
+                .child(tail)
+                .test_id("toolbar.tail"),
+        );
+    }
+    if has_open_window {
         trailing = trailing.child(open_window_button(shell, window, cx));
     }
     row = row.child(trailing);

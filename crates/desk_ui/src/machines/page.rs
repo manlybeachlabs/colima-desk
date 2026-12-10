@@ -11,7 +11,7 @@ use castle_kit::{
     table::{Column, Table, TableEvent, TableRow, TableState},
     test_id::TestIdExt as _,
     text_style,
-    toolbar::{PageToolbar, ToolbarItem},
+    toolbar::{ToolbarItem, ToolbarSpec},
     Button, ButtonRole, ButtonSize, MenuRow, StatusSize, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
@@ -30,6 +30,7 @@ pub type Dispatch = Rc<dyn Fn(Action, &mut App)>;
 pub struct MachinesView {
     pub(super) state: MachinesState,
     runner: EffectRunner<Action>,
+    toolbar_slots: crate::shell::ToolbarSlots,
     reducer: Box<dyn Reducer<State = MachinesState, Action = Action>>,
     pub(super) table: Entity<TableState>,
     pub(super) ld: Entity<ListDetailState>,
@@ -75,6 +76,7 @@ impl MachinesView {
         let loading = env.state.as_deref() == Some("loading");
         let mut me = Self {
             runner: EffectRunner::new(env.clients.clone()),
+            toolbar_slots: env.toolbar.clone(),
             reducer: Box::new(machines_reducer()),
             pending_state: env.state.clone(),
             frozen: loading,
@@ -279,7 +281,7 @@ impl Render for MachinesView {
         } else {
             self.list_and_detail(&dispatch, window, cx)
         };
-        let toolbar = self.toolbar(&dispatch, window, cx);
+        self.toolbar(&dispatch, window, cx);
         let toast = s.toast.clone().map(|t| {
             div()
                 .absolute()
@@ -317,7 +319,6 @@ impl Render for MachinesView {
                     cx.stop_propagation();
                 }
             })
-            .child(toolbar)
             .child(div().flex_1().min_h_0().child(page))
             .children(toast)
             .children(delete)
@@ -329,33 +330,27 @@ impl Render for MachinesView {
 }
 
 impl MachinesView {
-    fn toolbar(
-        &mut self,
-        dispatch: &Dispatch,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn toolbar(&mut self, dispatch: &Dispatch, _window: &mut Window, cx: &mut Context<Self>) {
         let s = &self.state;
         let d = dispatch.clone();
         let d2 = dispatch.clone();
-        let mut bar = PageToolbar::new("machines", "Machines")
-            .subtitle(if s.colima_missing {
-                "Colima is not installed".to_string()
-            } else if s.error.is_some() && s.machines.is_empty() {
-                "Cannot read the machines".to_string()
-            } else if s.load_state_is_loading() {
-                "Loading machines".to_string()
-            } else {
-                s.subtitle()
-            })
-            .split(castle_kit::list_detail::LIST_WIDTH)
+        let subtitle = if s.colima_missing {
+            "Colima is not installed".to_string()
+        } else if s.error.is_some() && s.machines.is_empty() {
+            "Cannot read the machines".to_string()
+        } else if s.load_state_is_loading() {
+            "Loading machines".to_string()
+        } else {
+            s.subtitle()
+        };
+        let mut bar = ToolbarSpec::new()
             .list_item(ToolbarItem::icon(
                 "refresh",
                 "refresh-cw",
                 "Refresh",
                 move |_, _, cx| d(Action::RetryTapped, cx),
             ))
-            .list_item(ToolbarItem::icon(
+            .lead_item(ToolbarItem::icon(
                 "new",
                 "plus",
                 "New Machine",
@@ -369,12 +364,17 @@ impl MachinesView {
                 .iter()
                 .map(|t| KitTab::new(t.id(), t.title()))
                 .collect();
-            bar = bar.tabs(tab_bar("machines", &self.ld, &tabs, window, cx));
+            let ld = self.ld.clone();
+            bar = bar.tabs(
+                "machines-tabs",
+                castle_kit::list_detail::tab_bar_width(tabs.len()),
+                move |window, cx| tab_bar("machines", &ld, &tabs, window, cx),
+            );
             let name = m.name.clone();
             let busy = words::busy(s, m).is_some();
             let (d3, d4) = (dispatch.clone(), dispatch.clone());
             let n3 = name.clone();
-            bar = bar.detail_item(
+            bar = bar.tail_item(
                 ToolbarItem::icon(
                     "restart",
                     "rotate-cw",
@@ -393,7 +393,7 @@ impl MachinesView {
             );
             let running = m.status == MachineStatus::Running;
             let n4 = name.clone();
-            bar = bar.detail_item(
+            bar = bar.tail_item(
                 if running {
                     ToolbarItem::icon(
                         "stop",
@@ -430,8 +430,8 @@ impl MachinesView {
                 ),
             );
         }
-        // KIT-SWAP: the shell's toolbar slots (`PageEnv::toolbar`, job u1b) take the title row; this page draws it itself until then.
-        bar.into_any_element()
+        self.toolbar_slots.set_toolbar("machines", bar, cx);
+        self.toolbar_slots.set_subtitle(Some(subtitle), cx);
     }
 
     fn loading(&mut self, cx: &mut Context<Self>) -> AnyElement {

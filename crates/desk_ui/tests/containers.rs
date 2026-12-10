@@ -58,7 +58,7 @@ fn case_ctrlist_82_the_list_draws_only_the_rows_on_screen(cx: &mut TestAppContex
     );
     assert!(table
         .iter()
-        .any(|e| e.id == "containers-subtitle" && e.text.ends_with("running")));
+        .any(|e| e.id == "toolbar.subtitle" && e.text.ends_with("running")));
 }
 
 #[gpui::test]

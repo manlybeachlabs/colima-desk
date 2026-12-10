@@ -106,6 +106,11 @@ pub fn tab_for_digit(key: &str, count: usize) -> Option<usize> {
     (n >= 1 && n <= count.min(9)).then(|| n - 1)
 }
 
+/// How wide `tab_bar` is for `count` tabs, in points (each segment is the same width): what a toolbar keeps free for it.
+pub fn tab_bar_width(count: usize) -> f32 {
+    60.0 * count as f32 + 10.0
+}
+
 /// The tab bar as one element: put it in the pane (the default of [`ListDetail`]) or hand it to `PageToolbar::tabs` (the Swift app's
 /// place for it, centred over the detail in the toolbar row). Ids `<id>-tabs` and `<id>-tab-<tab id>`.
 pub fn tab_bar(

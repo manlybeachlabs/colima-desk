@@ -13,7 +13,7 @@ use castle_kit::{
     table::{Column, GroupHead, RowAction, Table, TableEvent, TableRow, TableState},
     test_id::TestIdExt as _,
     text_field, text_style,
-    toolbar::{PageToolbar, ToolbarItem},
+    toolbar::{ToolbarItem, ToolbarSpec},
     Button, ButtonRole, EmptyState, FieldEditor, MenuRow, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
@@ -52,6 +52,7 @@ pub struct VolumesView {
     script: Vec<Step>,
     scripted: bool,
     focus: FocusHandle,
+    toolbar: crate::shell::ToolbarSlots,
 }
 
 impl VolumesView {
@@ -92,6 +93,7 @@ impl VolumesView {
         let mut me = Self {
             state: VolumesState::new(Shared::new(env.target.clone())),
             runner: EffectRunner::new(env.clients.clone()),
+            toolbar: env.toolbar.clone(),
             table,
             ld,
             search,
@@ -244,10 +246,11 @@ impl Render for VolumesView {
         let selected = self.state.selected().cloned();
         let engine_off = matches!(&self.state.status, Status::Failed(e) if is_engine_off(e))
             || self.state.engine_starting;
-        let mut bar = PageToolbar::new("volumes", "Volumes").split(list_detail::LIST_WIDTH);
+        let mut bar = ToolbarSpec::new();
+        let mut subtitle = None;
         if !engine_off {
+            subtitle = Some(self.state.subtitle());
             bar = bar
-                .subtitle(self.state.subtitle())
                 .list_item(
                     ToolbarItem::icon("refresh", "refresh-cw", "Refresh Volumes", {
                         let c = shared::send(&me, Action::RetryTapped, d);
@@ -262,7 +265,7 @@ impl Render for VolumesView {
                     })
                     .enabled(loaded),
                 )
-                .list_item(
+                .lead_item(
                     ToolbarItem::icon("new", "plus", "New Volume", {
                         let c = shared::send(&me, Action::NewVolumeTapped, d);
                         move |e, w, a| c(e, w, a)
@@ -280,8 +283,15 @@ impl Render for VolumesView {
             self.ld.update(cx, |s, cx| s.set_tab(want_tab, cx));
         }
         if selected.is_some() && loaded {
-            bar = bar.tabs(list_detail::tab_bar("volumes", &self.ld, &tabs, window, cx));
+            let (ld, tab_set) = (self.ld.clone(), tabs.clone());
+            bar = bar.tabs(
+                "volumes-tabs",
+                castle_kit::list_detail::tab_bar_width(tabs.len()),
+                move |window, cx| list_detail::tab_bar("volumes", &ld, &tab_set, window, cx),
+            );
         }
+        self.toolbar.set_toolbar("volumes", bar, cx);
+        self.toolbar.set_subtitle(subtitle, cx);
 
         let body: AnyElement = match self.state.status.clone() {
             Status::Idle => div().size_full().into_any_element(),
@@ -322,7 +332,6 @@ impl Render for VolumesView {
             .flex_col()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| this.key_down(ev, cx)))
-            .child(bar)
             .child(div().flex_1().min_h_0().relative().child(body));
         if let Some(text) = self.state.toast.clone() {
             root = root.child(shared::toast_layer(&text, &theme));

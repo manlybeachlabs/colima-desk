@@ -4,7 +4,7 @@
  "steps": [
   {"launch": {"world": "busy-20", "page": "containers", "appearance": "light"}},
   {"waitFor": "containers.row.blog-proxy-1"},
-  {"expectText": {"id": "containers-subtitle", "text": "14 running"}},
+  {"expectText": {"id": "toolbar.subtitle", "text": "14 running"}},
   {"press": "containers.row.blog-proxy-1"},
   {"waitFor": "containers-tabs"},
   {"expectText": {"id": "containers.detail.title", "text": "blog-proxy-1"}},
@@ -14,7 +14,7 @@
   {"waitFor": "containers.info.image"},
   {"press": "containers.row.blog-proxy-1-stop"},
   {"waitFor": "containers.row.blog-proxy-1-start"},
-  {"expectText": {"id": "containers-subtitle", "text": "13 running"}},
+  {"expectText": {"id": "toolbar.subtitle", "text": "13 running"}},
   {"press": "containers.row.blog-proxy-1-start"},
   {"waitFor": "containers.row.blog-proxy-1-stop"},
   {"press": "containers.group.blog-toggle"},

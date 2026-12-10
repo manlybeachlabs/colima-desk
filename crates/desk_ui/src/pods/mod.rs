@@ -18,11 +18,11 @@ pub fn view(env: &PageEnv, window: &mut Window, cx: &mut App) -> AnyView {
 }
 
 /// The test ids the page draws as the registry test opens it (the default world, Kubernetes off for its machine). The whole list is
-/// `docs/spec-kubernetes.md` and the flow files `Scripts/ui/rs-flows/kube-*.json`: `pods-title`, `pods.row.<ns>/<name>`,
+/// `docs/spec-kubernetes.md` and the flow files `Scripts/ui/rs-flows/kube-*.json`: `toolbar.title`, `pods.row.<ns>/<name>`,
 /// `pods.namespace`, `pods-sort-filter`, `pods-refresh`, `pods-turn-off`, `pods-tab-<tab>`, `pods-delete`, `pods.detail`, `pods.info`,
 /// `pods.logs`, `pods.terminal`, `pods.stats-*`, `pods.off`, `pods.turn-on`, `pods.enable`, `pods.error`, `pods.retry`,
 /// `pods.delete-dialog.confirm`, `pods.toast`, and the engine-off ids.
-pub const DRIVER_IDS: &[&str] = &["page.pods", "pods-title"];
+pub const DRIVER_IDS: &[&str] = &["page.pods"];
 
 /// The names `castle_render --state <name>` accepts for this page.
 pub const STATES: &[&str] = &[

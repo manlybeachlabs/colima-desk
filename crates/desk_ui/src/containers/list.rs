@@ -1,5 +1,5 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The page head, the list pane (grouped rows, the inactive fold), the menus and the empty, loading and error states.
+//! The toolbar the page hands to the window, the list pane (grouped rows, the inactive fold), the menus and the empty, loading and error states.
 
 use super::page::{detail_tabs, ContainersView};
 use super::tile::{container_tile, project_stack};
@@ -9,7 +9,7 @@ use castle_kit::{
     section_label::section_label,
     test_id::TestIdExt as _,
     text_field, text_style,
-    toolbar::{PageToolbar, ToolbarItem},
+    toolbar::{ToolbarItem, ToolbarSpec},
     EmptyState, MenuEvent, MenuHandler, MenuRow, MenuSpec, MenuView, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
@@ -36,7 +36,7 @@ enum Cmd {
 }
 
 impl ContainersView {
-    pub(super) fn head(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn head(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let screen = self.screen.as_deref();
         let emptyish = matches!(screen, Some("empty" | "empty-migrate" | "empty-not-target"))
             || (screen.is_none()
@@ -57,9 +57,7 @@ impl ContainersView {
         let enabled = self.state.target().is_some();
         let me = cx.entity();
         let (m1, m2, m3) = (me.clone(), me.clone(), me);
-        let mut bar = PageToolbar::new("containers", "Containers")
-            .subtitle(sub)
-            .split(LIST_WIDTH);
+        let mut bar = ToolbarSpec::new();
         if !on_screen {
             bar = bar.list_item(
                 ToolbarItem::icon("sort", "list-filter-sf", filter_label, move |_, _, cx| {
@@ -78,7 +76,7 @@ impl ContainersView {
                 })
                 .enabled(enabled),
             )
-            .detail_item(
+            .lead_item(
                 ToolbarItem::icon("new", "plus", "New Container", move |_, _, cx| {
                     m3.update(cx, |this, cx| {
                         this.dispatch(ContainersAction::OpenNew(None), cx)
@@ -86,14 +84,22 @@ impl ContainersView {
                 })
                 .enabled(enabled && (!on_screen || emptyish)),
             );
-        // The tabs sit centred over the detail, in the toolbar row, while one container is chosen (as in the Swift app).
+        // The tabs sit centred over the detail, in the window's toolbar row, while one container is chosen (as in the Swift app).
         if self.state.phase == Phase::Ready && self.chosen_container().is_some() {
-            bar = bar.tabs(tab_bar("containers", &self.ld, &detail_tabs(), window, cx));
+            let ld = self.ld.clone();
+            bar = bar.tabs(
+                "containers-tabs",
+                castle_kit::list_detail::tab_bar_width(detail_tabs().len()),
+                move |window, cx| tab_bar("containers", &ld, &detail_tabs(), window, cx),
+            );
         }
+        self.env.toolbar.set_toolbar("containers", bar, cx);
+        self.env
+            .toolbar
+            .set_subtitle((!sub.is_empty()).then_some(sub), cx);
         div()
             .relative()
             .flex_none()
-            .child(bar)
             .when(self.filter_menu, |d| d.child(self.filter_menu_view(cx)))
             .into_any_element()
     }
@@ -141,8 +147,8 @@ impl ContainersView {
         });
         div()
             .absolute()
-            .top(px(46.0))
-            .left(px(LIST_WIDTH - 120.0))
+            .top(px(0.0))
+            .left(px(LIST_WIDTH - 190.0))
             .w(px(190.0))
             .child(choice_menu(
                 "containers.filter-menu",

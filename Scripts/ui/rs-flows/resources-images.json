@@ -22,11 +22,11 @@
    }
   },
   {
-   "waitFor": "images-subtitle"
+   "waitFor": "toolbar.subtitle"
   },
   {
    "expectText": {
-    "id": "images-subtitle",
+    "id": "toolbar.subtitle",
     "text": "12 images \u00b7 3.5 GB"
    }
   },

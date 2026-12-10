@@ -6,7 +6,7 @@ use crate::images::shared;
 use crate::{runtime::EffectRunner, PageEnv};
 use castle_kit::{
     forms::{FormCard, Picker, SheetRow, ToggleRow},
-    list_detail::{self, ListDetail, ListDetailState},
+    list_detail::{ListDetail, ListDetailState},
     new_single_line,
     pill::Tone,
     sheet::{Sheet, SheetButton, SheetRole, SheetWidth},
@@ -14,7 +14,7 @@ use castle_kit::{
     table::{Column, GroupHead, RowAction, Table, TableEvent, TableRow, TableState},
     test_id::TestIdExt as _,
     text_field,
-    toolbar::{PageToolbar, ToolbarItem},
+    toolbar::{ToolbarItem, ToolbarSpec},
     validation, Button, ButtonRole, EmptyState, FieldEditor, MenuRow, ThemeExt as _,
 };
 use castle_tokens::{color, metrics};
@@ -53,6 +53,7 @@ pub struct NetworksView {
     script: Vec<Step>,
     scripted: bool,
     focus: FocusHandle,
+    toolbar: crate::shell::ToolbarSlots,
 }
 
 impl NetworksView {
@@ -85,6 +86,7 @@ impl NetworksView {
         let mut me = Self {
             state: NetworksState::new(Shared::new(env.target.clone())),
             runner: EffectRunner::new(env.clients.clone()),
+            toolbar: env.toolbar.clone(),
             table,
             ld,
             search,
@@ -233,10 +235,11 @@ impl Render for NetworksView {
         let loaded = self.state.is_loaded();
         let engine_off = matches!(&self.state.phase, Phase::Failed(e) if is_engine_off(e))
             || self.state.engine_starting;
-        let mut bar = PageToolbar::new("networks", "Networks").split(list_detail::LIST_WIDTH);
+        let mut bar = ToolbarSpec::new();
+        let mut subtitle = None;
         if !engine_off {
+            subtitle = Some(self.state.subtitle());
             bar = bar
-                .subtitle(self.state.subtitle())
                 .list_item(
                     ToolbarItem::icon("refresh", "refresh-cw", "Refresh Networks", {
                         let c = shared::send(&me, Action::RefreshTapped, d);
@@ -251,7 +254,7 @@ impl Render for NetworksView {
                     })
                     .enabled(loaded),
                 )
-                .list_item(
+                .lead_item(
                     ToolbarItem::icon("new", "plus", "New Network", {
                         let c = shared::send(&me, Action::NewTapped, d);
                         move |e, w, a| c(e, w, a)
@@ -259,6 +262,8 @@ impl Render for NetworksView {
                     .enabled(loaded),
                 );
         }
+        self.toolbar.set_toolbar("networks", bar, cx);
+        self.toolbar.set_subtitle(subtitle, cx);
         let body: AnyElement = match self.state.phase.clone() {
             Phase::Idle => div().size_full().into_any_element(),
             Phase::Loading => shared::centre_text("Loading networks…", "networks-loading", &theme),
@@ -298,8 +303,7 @@ impl Render for NetworksView {
             .flex()
             .flex_col()
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| this.key_down(ev, cx)))
-            .child(bar);
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| this.key_down(ev, cx)));
         if let Some(error) = self.state.notice.clone() {
             root = root.child(shared::error_note(
                 &error,

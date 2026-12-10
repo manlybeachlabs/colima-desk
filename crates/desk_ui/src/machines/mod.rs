@@ -14,8 +14,6 @@ pub use page::view;
 /// Every test id the page puts on screen (the registry test checks each one is drawn in the default picture).
 pub const DRIVER_IDS: &[&str] = &[
     "page.machines",
-    "machines-title",
-    "machines-subtitle",
     "machines-refresh",
     "machines-new",
     "machines-tabs",

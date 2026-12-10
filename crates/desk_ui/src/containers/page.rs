@@ -577,7 +577,7 @@ impl Render for ContainersView {
                 this.dispatch(ContainersAction::SetSearch(typed), cx)
             });
         }
-        let head = self.head(window, cx);
+        let head = self.head(cx);
         let screen = match (&self.screen, &self.state.phase) {
             (Some(n), _) => Some(n.clone()),
             (None, Phase::Ready) if self.state.containers.is_empty() => Some("empty".to_string()),

@@ -22,11 +22,11 @@
    }
   },
   {
-   "waitFor": "volumes-subtitle"
+   "waitFor": "toolbar.subtitle"
   },
   {
    "expectText": {
-    "id": "volumes-subtitle",
+    "id": "toolbar.subtitle",
     "text": "6 volumes \u00b7 2.1 GB"
    }
   },
