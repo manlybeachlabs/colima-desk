@@ -36,7 +36,7 @@ ALLOWED = {
     "cdesk": ["desk_core", "desk_model"],
     "castle_xrun": [],                                      # the UI scenario runner: talks to the app over a socket, links none of it
     "desk_update": [],                                      # self-update: no crate of ours
-    "colima_desk": ALL,                                     # the app binary: everything
+    "colima_desk": ALL + ["desk_update"],                   # the app binary: everything, and the updater
 }
 DEV_EXTRA = ["desk_fakes", "desk_model"]
 GPUI_CRATES = {"castle_tokens", "castle_kit", "castle_render", "desk_ui", "colima_desk"}

@@ -10,6 +10,12 @@ use gpui::{prelude::*, px, size, App, Bounds, WindowBounds, WindowHandle, Window
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+/// What happens when the last main window closes (linux-S37): with a tray host the app stays (the tray's Open brings a window back);
+/// without one the window was the only way in, so the app quits.
+pub fn stays_after_last_window(tray: Availability) -> bool {
+    tray == Availability::Available
+}
+
 pub struct Ctl {
     /// What a new main window starts with; the page and target of a later window are the ones asked for.
     pub env: ShellEnv,
@@ -22,8 +28,11 @@ pub struct Ctl {
     /// The live backend, told when no window is open (it polls slower then). `None` on the fake world.
     pub backend: Option<Backend>,
     /// Called with every new main window (the test driver and the saved target are attached here).
-    pub on_window: RefCell<Option<Box<dyn Fn(WindowHandle<Shell>, &mut App)>>>,
+    pub on_window: RefCell<Option<WindowHook>>,
 }
+
+/// What runs on every new main window.
+pub type WindowHook = Box<dyn Fn(WindowHandle<Shell>, &mut App)>;
 
 impl Ctl {
     pub fn new(
@@ -131,8 +140,21 @@ impl Ctl {
         if let Some(backend) = &self.backend {
             backend.set_window_open(false);
         }
-        if self.tray.get() != Availability::Available {
+        if !stays_after_last_window(self.tray.get()) {
             cx.quit();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn case_wire_73_closing_the_last_window_keeps_the_app_with_a_tray_and_quits_without_one() {
+        assert!(stays_after_last_window(Availability::Available));
+        assert!(!stays_after_last_window(Availability::Missing));
+        // Not asked yet counts as no tray: a window that closes before the tray answered must not leave a process nobody can reach.
+        assert!(!stays_after_last_window(Availability::Unknown));
     }
 }

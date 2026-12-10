@@ -121,6 +121,12 @@ fn free_disk(path: &Path) -> Option<i64> {
         .output()
         .ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
-    let kb: i64 = text.lines().nth(1)?.split_whitespace().nth(3)?.parse().ok()?;
+    let kb: i64 = text
+        .lines()
+        .nth(1)?
+        .split_whitespace()
+        .nth(3)?
+        .parse()
+        .ok()?;
     Some(kb * 1024)
 }

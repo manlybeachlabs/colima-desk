@@ -315,7 +315,11 @@ pub trait Settings: Send + Sync {
         Ok(UpdateCheck::UpToDate)
     }
     /// The two switches of General > Updates: automatic checks and automatic downloads.
-    async fn set_updates(&self, _automatic_checks: bool, _automatic_downloads: bool) -> DeskResult<()> {
+    async fn set_updates(
+        &self,
+        _automatic_checks: bool,
+        _automatic_downloads: bool,
+    ) -> DeskResult<()> {
         Ok(())
     }
 }

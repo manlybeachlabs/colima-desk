@@ -43,9 +43,7 @@ pub fn real(env: &AppEnv) -> Arc<dyn Updates> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use desk_update::{
-        BackendFailure, Channel, FeedLocation, Release, UpdateBackend, UpdateState, Updates,
-    };
+    use desk_update::{BackendFailure, Channel, FeedLocation, Release, UpdateBackend, UpdateState};
     use std::path::PathBuf;
 
     /// A backend over a feed folder: reads `releases.<channel>.json` the way the real feed lays it out and finds the newest `Version`
@@ -129,7 +127,8 @@ mod tests {
         let found = status.state.release().map(|r| r.version.clone());
         assert_eq!(found.as_deref(), Some("0.3.1"), "{:?}", status.state);
         // The feed address is a setting: it was kept in updates.json.
-        let saved = std::fs::read_to_string(dir.path().join("config/colima-desk/updates.json")).unwrap();
+        let saved =
+            std::fs::read_to_string(dir.path().join("config/colima-desk/updates.json")).unwrap();
         assert!(saved.contains("feed"), "{saved}");
     }
 

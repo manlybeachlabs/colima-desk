@@ -24,9 +24,11 @@ struct Dir(PathBuf);
 
 impl Dir {
     fn new() -> Self {
-        let path = std::env::temp_dir()
-            .join("cd-e2e")
-            .join(format!("{}-{}", std::process::id(), unique()));
+        let path = std::env::temp_dir().join("cd-e2e").join(format!(
+            "{}-{}",
+            std::process::id(),
+            unique()
+        ));
         std::fs::create_dir_all(&path).unwrap();
         Dir(path)
     }
@@ -79,7 +81,9 @@ fn serve(mut stream: UnixStream) {
     let body = match path.as_str() {
         "/version" => VERSION.to_string(),
         "/containers/json" => CONTAINERS.to_string(),
-        "/info" => r#"{"ServerVersion":"27.3.1","Containers":4,"ContainersRunning":3,"Images":2}"#.into(),
+        "/info" => {
+            r#"{"ServerVersion":"27.3.1","Containers":4,"ContainersRunning":3,"Images":2}"#.into()
+        }
         "/networks" | "/images/json" => "[]".into(),
         "/volumes" => r#"{"Volumes":[],"Warnings":null}"#.into(),
         _ => "[]".into(),
@@ -120,7 +124,10 @@ struct Rig {
 impl Drop for Rig {
     fn drop(&mut self) {
         let _ = Client::new(&self.ids).request("quit");
-        for c in [self.child.as_mut(), self.xvfb.as_mut()].into_iter().flatten() {
+        for c in [self.child.as_mut(), self.xvfb.as_mut()]
+            .into_iter()
+            .flatten()
+        {
             let _ = c.kill();
             let _ = c.wait();
         }
@@ -128,7 +135,9 @@ impl Drop for Rig {
 }
 
 /// A display to open the window on: the one there is, or a private Xvfb on Linux. `None` when there is none.
-fn display() -> Option<(Vec<(String, String)>, Option<Child>)> {
+type Screen = (Vec<(String, String)>, Option<Child>);
+
+fn display() -> Option<Screen> {
     if std::env::consts::OS != "linux" {
         return Some((vec![], None)); // the window opens through the system's own windowing; nothing to point at
     }
@@ -219,7 +228,11 @@ fn wait_for(rig: &Rig, what: &str, check: impl Fn(&Snapshot) -> bool) -> Snapsho
                     "page {}, {} ids, e.g. {:?}",
                     s.page,
                     s.ids.len(),
-                    s.ids.iter().take(8).map(|e| e.id.as_str()).collect::<Vec<_>>()
+                    s.ids
+                        .iter()
+                        .take(8)
+                        .map(|e| e.id.as_str())
+                        .collect::<Vec<_>>()
                 )
             }
             Err(e) => last = e,
@@ -240,7 +253,12 @@ fn case_wire_90_no_flag_starts_on_live_clients_and_lists_the_fake_tools_containe
     assert!(s.find("containers.row.shop-db-1").is_some());
     assert!(s.find("containers.row.blog-app-1").is_some());
     // The target chip names the machine the fake colima lists.
-    assert!(s.find("toolbar.target").is_some_and(|e| e.text.contains("default")), "{:?}", s.find("toolbar.target"));
+    assert!(
+        s.find("toolbar.target")
+            .is_some_and(|e| e.text.contains("default")),
+        "{:?}",
+        s.find("toolbar.target")
+    );
     let _ = &rig.dir;
 }
 
@@ -251,12 +269,15 @@ fn case_wire_91_the_first_run_page_shows_when_no_engine_was_chosen_yet_and_its_c
     assert_eq!(s.page, "first_run");
     // Choosing the running machine finishes the first run: settings.json says so, and the app opens Containers on that target.
     wait_for(&rig, "the Use button of the default machine", |s| {
-        s.find("first-run.use-colima-default").is_some_and(|e| e.enabled)
+        s.find("first-run.use-colima-default")
+            .is_some_and(|e| e.enabled)
     });
     Client::new(&rig.ids)
         .command("press first-run.use-colima-default")
         .unwrap();
-    wait_for(&rig, "Containers after the choice", |s| s.page == "containers");
+    wait_for(&rig, "Containers after the choice", |s| {
+        s.page == "containers"
+    });
     let settings = std::fs::read_to_string(rig.config.join("settings.json")).unwrap();
     assert!(settings.contains("\"first_run_done\": true"), "{settings}");
     let state = {
@@ -269,7 +290,10 @@ fn case_wire_91_the_first_run_page_shows_when_no_engine_was_chosen_yet_and_its_c
             std::thread::sleep(Duration::from_millis(200));
         }
     };
-    assert!(state.contains("colima/default"), "the choice was not kept: {state:?}");
+    assert!(
+        state.contains("colima/default"),
+        "the choice was not kept: {state:?}"
+    );
 }
 
 #[test]
@@ -278,7 +302,11 @@ fn case_wire_92_a_second_launch_brings_the_first_forward_and_ends() {
     wait_for(&rig, "the first window", |s| s.page == "containers");
     // The second launch uses the same runtime folder: it must end by itself (it is told the first one is there).
     let socket = rig.dir.0.join("r/colima-desk.sock");
-    assert!(socket.exists(), "the one-process socket is {}", socket.display());
+    assert!(
+        socket.exists(),
+        "the one-process socket is {}",
+        socket.display()
+    );
     let mut second = Command::new(env!("CARGO_BIN_EXE_colima_desk"))
         .env_clear()
         .env("HOME", rig.dir.0.join("h"))
@@ -302,7 +330,9 @@ fn case_wire_92_a_second_launch_brings_the_first_forward_and_ends() {
 fn case_wire_93_the_demo_still_runs_on_a_fake_world() {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     // Its own rig: the fake backend needs no engine and no config.
-    let Some((display_env, xvfb)) = display() else { return };
+    let Some((display_env, xvfb)) = display() else {
+        return;
+    };
     let dir = Dir::new();
     let ids = dir.0.join("i.sock").to_string_lossy().to_string();
     let child = Command::new(env!("CARGO_BIN_EXE_colima_desk"))

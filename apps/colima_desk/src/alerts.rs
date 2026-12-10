@@ -111,7 +111,8 @@ mod tests {
     }
 
     #[test]
-    fn case_wire_55_a_machine_stopped_by_the_world_is_sent_as_a_notification_and_its_button_opens_machines() {
+    fn case_wire_55_a_machine_stopped_by_the_world_is_sent_as_a_notification_and_its_button_opens_machines(
+    ) {
         let world = World::load("busy-20").unwrap();
         let clients = world.clients();
         let mut watcher = Watcher::default();

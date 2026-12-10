@@ -186,7 +186,10 @@ mod tests {
     #[test]
     fn case_wire_71_without_a_tray_host_the_state_says_missing_so_the_window_stays() {
         let mut state = MenuBarState::new(false);
-        let _ = reduce(&mut state, MenuBarAction::TrayChecked(TrayAvailability::Missing));
+        let _ = reduce(
+            &mut state,
+            MenuBarAction::TrayChecked(TrayAvailability::Missing),
+        );
         assert_eq!(state.tray, TrayAvailability::Missing);
         assert_eq!(
             state.close_outcome(desk_model::QuitMachines::Ask),
@@ -197,7 +200,10 @@ mod tests {
     #[test]
     fn case_wire_72_with_a_tray_host_closing_the_window_hides_to_the_tray() {
         let mut state = MenuBarState::new(false);
-        let _ = reduce(&mut state, MenuBarAction::TrayChecked(TrayAvailability::Available));
+        let _ = reduce(
+            &mut state,
+            MenuBarAction::TrayChecked(TrayAvailability::Available),
+        );
         assert_eq!(
             state.close_outcome(desk_model::QuitMachines::Ask),
             desk_state::menubar::CloseOutcome::HideToTray

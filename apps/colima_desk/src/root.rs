@@ -150,6 +150,11 @@ fn live_ctl(
         command: start_command(),
         ..Options::default()
     });
+    // Links the pages open (a container's port, a project's page) go through the desktop's own opener.
+    {
+        let open = desktop.open.clone();
+        cx.set_global(desk_ui::LinkOpener(Rc::new(move |url| open.open_url(url))));
+    }
     let updates = updates::real(&env);
     let live = live::build(&env, &desktop, Some(updates.clone()), spawner(cx));
     live.backend.start();

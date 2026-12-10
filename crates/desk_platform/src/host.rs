@@ -193,7 +193,11 @@ mod imp {
                 Err(e) => Sent::Unavailable(e.to_string()),
             }
         }
-        fn send_and_wait(&self, alert: &Alert, wait: std::time::Duration) -> (Sent, Option<String>) {
+        fn send_and_wait(
+            &self,
+            alert: &Alert,
+            wait: std::time::Duration,
+        ) -> (Sent, Option<String>) {
             let mut n = Notification::new(&alert.summary, &alert.body);
             if let Some((key, label)) = &alert.action {
                 n = n.action(key, label);

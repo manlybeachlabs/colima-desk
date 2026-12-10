@@ -160,7 +160,12 @@ mod tests {
         .unwrap();
         let u = usage_from(&df);
         assert_eq!(
-            (u.images_bytes, u.containers_bytes, u.volumes_bytes, u.build_cache_bytes),
+            (
+                u.images_bytes,
+                u.containers_bytes,
+                u.volumes_bytes,
+                u.build_cache_bytes
+            ),
             (1000, 15, 40, 50)
         );
         assert_eq!(u.reclaimable_bytes, 500 + 10 + 40 + 30);

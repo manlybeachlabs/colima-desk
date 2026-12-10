@@ -27,9 +27,11 @@ pub struct LiveEngines {
 
 impl LiveEngines {
     pub fn new(env: &AppEnv) -> Self {
-        let mut ssh = SshOptions::default();
         // The control sockets are the app's own, in the runtime folder (never `~/.ssh`); a unix socket path is short, so the folder is too.
-        ssh.control_dir = Some(env.runtime_dir.join("colima-desk-cm"));
+        let ssh = SshOptions {
+            control_dir: Some(env.runtime_dir.join("colima-desk-cm")),
+            ..SshOptions::default()
+        };
         Self {
             colima_home: desk_core::colima::state_folder(&env.vars),
             store: ConnectionStore::new(&env.config_dir),

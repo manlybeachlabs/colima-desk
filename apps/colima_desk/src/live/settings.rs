@@ -49,7 +49,10 @@ fn read_file(path: &Path) -> DeskResult<DeskSettings> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(DeskSettings::default()),
         Err(e) => Err(DeskError::new(
             ErrorCode::Unknown,
-            format!("The settings file {} could not be read: {e}", path.display()),
+            format!(
+                "The settings file {} could not be read: {e}",
+                path.display()
+            ),
         )),
     }
 }
@@ -170,5 +173,117 @@ impl Settings for AppSettings {
             .await
             .map_err(from_update_error)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use desk_platform::host::{Desktop, Options};
+    use desk_update::FakeUpdates;
+    use futures_lite::future::block_on;
+
+    fn settings(dir: &Path, desktop: &Desktop, updates: Option<Arc<dyn Updates>>) -> AppSettings {
+        AppSettings::new(&dir.join("cfg"), desktop.autostart.clone(), updates)
+    }
+
+    #[test]
+    fn case_wire_100_a_missing_file_is_the_defaults_and_a_save_is_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = settings(dir.path(), &Desktop::unsupported(), None);
+        let defaults = block_on(s.load()).unwrap();
+        assert_eq!(defaults, DeskSettings::default());
+        let mut changed = defaults;
+        changed.first_run_done = true;
+        changed.refresh_seconds = 9.0;
+        block_on(s.save(changed.clone())).unwrap();
+        assert_eq!(block_on(s.load()).unwrap(), changed);
+        assert_eq!(AppSettings::read(&dir.path().join("cfg")).unwrap(), changed);
+    }
+
+    #[test]
+    fn case_wire_101_a_file_that_is_not_valid_is_said_in_words_and_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = dir.path().join("cfg");
+        std::fs::create_dir_all(&cfg).unwrap();
+        std::fs::write(cfg.join(FILE_NAME), "{ nope").unwrap();
+        let s = settings(dir.path(), &Desktop::unsupported(), None);
+        let e = block_on(s.load()).unwrap_err();
+        assert!(e.message.contains("is not valid"), "{}", e.message);
+        assert_eq!(
+            std::fs::read_to_string(cfg.join(FILE_NAME)).unwrap(),
+            "{ nope"
+        );
+    }
+
+    /// Start at login on and off, in a temporary config folder: the entry of the desktop's autostart folder appears and goes (Linux), or
+    /// the system says in one sentence that it has no such service (a system without one yet).
+    #[test]
+    fn case_wire_102_start_at_login_turns_on_and_off_in_a_temp_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let config_home = dir.path().join("xdg");
+        let desktop = Desktop::current(Options {
+            command: vec!["/opt/colima-desk/Colima Desk".into()],
+            config_home: Some(config_home.clone()),
+            ..Options::default()
+        });
+        let s = settings(dir.path(), &desktop, None);
+        let entry = config_home.join("autostart/colima-desk.desktop");
+        if desktop.autostart.is_enabled().is_none() {
+            let e = block_on(s.set_launch_at_login(true)).unwrap_err();
+            assert!(!e.message.is_empty());
+            return;
+        }
+        assert!(!block_on(s.launch_at_login()).unwrap());
+        block_on(s.set_launch_at_login(true)).unwrap();
+        assert!(entry.exists(), "{}", entry.display());
+        let text = std::fs::read_to_string(&entry).unwrap();
+        assert!(
+            text.contains("Exec=\"/opt/colima-desk/Colima Desk\""),
+            "{text}"
+        );
+        assert!(block_on(s.launch_at_login()).unwrap());
+        assert!(block_on(s.load()).unwrap().launch_at_login);
+        block_on(s.set_launch_at_login(false)).unwrap();
+        assert!(!entry.exists());
+        assert!(!block_on(s.launch_at_login()).unwrap());
+    }
+
+    #[test]
+    fn case_wire_103_check_for_updates_reports_what_the_updater_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = Desktop::unsupported();
+        let found = settings(dir.path(), &d, Some(Arc::new(FakeUpdates::available())));
+        assert_eq!(
+            block_on(found.check_for_updates()).unwrap(),
+            UpdateCheck::Available {
+                version: "0.3.1".into()
+            }
+        );
+        let same = settings(dir.path(), &d, Some(Arc::new(FakeUpdates::up_to_date())));
+        assert_eq!(
+            block_on(same.check_for_updates()).unwrap(),
+            UpdateCheck::UpToDate
+        );
+        let off = settings(dir.path(), &d, Some(Arc::new(FakeUpdates::off())));
+        assert!(matches!(
+            block_on(off.check_for_updates()).unwrap(),
+            UpdateCheck::Failed(_)
+        ));
+        let info = block_on(off.updates()).unwrap().unwrap();
+        assert!(!info.can_update && info.reason.is_some());
+    }
+
+    #[test]
+    fn case_wire_104_the_two_switches_reach_the_updater_and_a_world_with_no_updater_has_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = Desktop::unsupported();
+        let updates = Arc::new(FakeUpdates::up_to_date());
+        let s = settings(dir.path(), &d, Some(updates.clone()));
+        block_on(s.set_updates(false, true)).unwrap();
+        let info = block_on(s.updates()).unwrap().unwrap();
+        assert!(!info.automatic_checks && info.automatic_downloads);
+        let none = settings(dir.path(), &d, None);
+        assert_eq!(block_on(none.updates()).unwrap(), None);
     }
 }

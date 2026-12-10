@@ -67,6 +67,7 @@ pub fn build(
         tester,
         agents.clone(),
         engines.ssh_options(),
+        desktop.secrets.clone(),
     ));
     let engine = DeskClients {
         machines,
@@ -119,11 +120,10 @@ fn find_in_path(env: &AppEnv, program: &str) -> Option<PathBuf> {
 /// The ssh endpoint of a saved Docker-over-ssh connection (the agent is dialled over the same one).
 pub(crate) fn ssh_endpoint(connection: &Connection) -> Option<SshEndpoint> {
     let TargetKind::Docker {
-        endpoint:
-            DockerEndpoint::Ssh {
-                destination,
-                socket,
-            },
+        endpoint: DockerEndpoint::Ssh {
+            destination,
+            socket,
+        },
     } = &connection.kind
     else {
         return None;

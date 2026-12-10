@@ -19,7 +19,10 @@ pub struct Reading {
 impl Reading {
     pub fn of(machines: &[Machine], connections: &[ConnectionStatus]) -> Self {
         Self {
-            machines: machines.iter().map(|m| (m.name.clone(), m.status)).collect(),
+            machines: machines
+                .iter()
+                .map(|m| (m.name.clone(), m.status))
+                .collect(),
             connections: connections
                 .iter()
                 .filter(|c| is_remote(&c.connection.kind))
@@ -97,7 +100,11 @@ mod tests {
         r.machines.insert("default".into(), machine);
         r.connections.insert(
             TargetId::new("docker/ssh://prod-1"),
-            ("prod-1".into(), up, (!up).then(|| "Connection timed out".to_string())),
+            (
+                "prod-1".into(),
+                up,
+                (!up).then(|| "Connection timed out".to_string()),
+            ),
         );
         r
     }

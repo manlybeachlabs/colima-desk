@@ -94,7 +94,9 @@ pub struct UpdatesInfo {
 pub enum UpdateCheck {
     UpToDate,
     /// A newer version exists.
-    Available { version: String },
+    Available {
+        version: String,
+    },
     /// The check could not finish: one plain sentence, no codes.
     Failed(String),
 }

@@ -85,7 +85,7 @@ impl AboutView {
         if let A::Delegate(d) = &action {
             match d {
                 Delegate::Copy(text) => ui::copy_to_clipboard(cx, text),
-                Delegate::OpenUrl(url) => cx.open_url(url),
+                Delegate::OpenUrl(url) => crate::launch::open_link(cx, url),
             }
         }
         let effects = about::about_reducer().reduce(&mut self.state, action);
