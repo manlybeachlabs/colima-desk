@@ -1,6 +1,6 @@
 //! The unix domain socket transport (`/var/run/docker.sock`, Colima's `docker.sock`, rootless Docker's `$XDG_RUNTIME_DIR/docker.sock`).
 
-use super::{with_timeout, ByteStream, Connection, Transport};
+use super::{with_timeout, ByteStream, StreamHandle, Transport};
 use crate::docker::errors;
 use async_io::Async;
 use async_trait::async_trait;
@@ -41,7 +41,7 @@ impl UnixTransport {
 
 #[async_trait]
 impl Transport for UnixTransport {
-    async fn connect(&self) -> DeskResult<Connection> {
+    async fn connect(&self) -> DeskResult<StreamHandle> {
         let shown = self.path.display().to_string();
         if !self.path.exists() {
             return Err(errors::socket_unavailable(&shown, "no such file"));

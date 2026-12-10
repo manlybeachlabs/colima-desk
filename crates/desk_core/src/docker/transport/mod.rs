@@ -39,14 +39,14 @@ pub trait ByteStream: Send + Sync {
     fn close(&self);
 }
 
-/// A shared handle to an open connection.
-pub type Connection = Arc<dyn ByteStream>;
+/// A shared handle to an open connection (named so it does not collide with `desk_model::Connection`, the stored connection).
+pub type StreamHandle = Arc<dyn ByteStream>;
 
 /// Opens connections to one Docker engine.
 #[async_trait]
 pub trait Transport: Send + Sync {
     /// Opens a new connection.
-    async fn connect(&self) -> DeskResult<Connection>;
+    async fn connect(&self) -> DeskResult<StreamHandle>;
     /// A short name for the endpoint, for messages and logs (`unix:///var/run/docker.sock`).
     fn describe(&self) -> String;
 }
