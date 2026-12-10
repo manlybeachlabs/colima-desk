@@ -49,6 +49,15 @@ impl ToolbarSlots {
         inner.navigator = navigator;
     }
 
+    /// The page that filled these slots is gone: let go of what it put in them. Its buttons hold click handlers that own the page's
+    /// view, and the view holds these slots, so without this the pair would keep each other (and the page's streams) alive.
+    pub(crate) fn release(&self) {
+        let mut inner = self.inner.borrow_mut();
+        inner.actions = None;
+        inner.search = None;
+        inner.toolbar = None;
+    }
+
     /// The shell's navigator: a page builds its effects' dependencies with it
     /// (`EffectRunner::with_deps(Deps::live(clients).with_navigator(env.toolbar.navigator()))`) so that
     /// `deps.navigator.open(NavigationRequest::page(Page::Machines))` in one of its effects shows that page. A handle that no shell

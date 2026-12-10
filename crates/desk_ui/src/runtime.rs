@@ -13,15 +13,19 @@
 //! The runner is a thin bridge over `desk_state::Engine` (cancellation ids, `cancel_in_flight`, debounce and throttle live there, the
 //! same as in `Store` and the test store): tasks run on GPUI's background executor, and every action they send comes back to the view
 //! on the view's own thread, in order. A view that goes away drops its pump, so late answers are lost, never delivered to a dead view.
+//! A runner stops every effect it runs when it is dropped (`Drop`), so a page that goes away takes its streams, polls and timers with it.
+//! It also gives its effects the window's host (`deps.host`): a copy or an open-link request goes to the view's own thread, where the
+//! clipboard and the browser are.
 //! For a state that the whole app shares, use `desk_state::Store` and subscribe a view to it with [`GpuiSpawn`].
 
 use async_channel::Receiver;
 use desk_model::DeskClients;
 use desk_state::effect::{pending as state_pending, PendingGuard};
 use desk_state::store::Spawn;
-use desk_state::{Deps, Effect, Engine, Sender};
+use desk_state::{Dep, Deps, Effect, Engine, FnHost, HostRequest, Sender};
 use gpui::{AppContext as _, BackgroundExecutor, Context, Task};
 use std::marker::PhantomData;
+use std::sync::Arc;
 
 /// How many effects are running right now, plus actions sent and not yet delivered (the picture tool waits for zero before it draws).
 pub fn pending() -> usize {
@@ -43,11 +47,14 @@ impl Spawn for GpuiSpawn {
     }
 }
 
-pub struct EffectRunner<A> {
+pub struct EffectRunner<A: Send + 'static> {
     engine: Engine<A>,
     incoming: Receiver<(A, PendingGuard)>,
     /// The task that hands actions to the view; dropped with the runner.
     pump: Option<Task<()>>,
+    /// What effects asked of the desktop (`deps.host`), waiting for the view's thread.
+    host_incoming: Receiver<HostRequest>,
+    host_pump: Option<Task<()>>,
     _action: PhantomData<fn() -> A>,
 }
 
@@ -63,7 +70,14 @@ impl<A: Send + 'static> EffectRunner<A> {
     }
 
     /// With explicit dependencies (a clock, a navigator shared with the shell, a date).
-    pub fn with_deps(deps: Deps) -> Self {
+    pub fn with_deps(mut deps: Deps) -> Self {
+        let (host_tx, host_incoming) = async_channel::unbounded::<HostRequest>();
+        deps.host = Dep::set(
+            "host",
+            Arc::new(FnHost::new(move |request| {
+                let _ = host_tx.try_send(request);
+            })),
+        );
         let (tx, incoming) = async_channel::unbounded::<(A, PendingGuard)>();
         let sender = Sender::new(move |action: A| {
             let _ = tx.try_send((action, PendingGuard::new()));
@@ -72,6 +86,8 @@ impl<A: Send + 'static> EffectRunner<A> {
             engine: Engine::new(deps, sender),
             incoming,
             pump: None,
+            host_incoming,
+            host_pump: None,
             _action: PhantomData,
         }
     }
@@ -110,6 +126,24 @@ impl<A: Send + 'static> EffectRunner<A> {
                 }
             }));
         }
+        if self.host_pump.is_none() {
+            let incoming = self.host_incoming.clone();
+            self.host_pump = Some(cx.spawn(async move |this, cx| {
+                while let Ok(request) = incoming.recv().await {
+                    let alive = this
+                        .update(cx, |_, cx| match request {
+                            HostRequest::Copy(text) => {
+                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(text))
+                            }
+                            HostRequest::OpenUrl(url) => cx.open_url(&url),
+                        })
+                        .is_ok();
+                    if !alive {
+                        break;
+                    }
+                }
+            }));
+        }
         self.engine.start(effect, &mut |future| {
             cx.background_spawn(future).detach();
         });
@@ -117,6 +151,13 @@ impl<A: Send + 'static> EffectRunner<A> {
 
     /// Stops every running effect (the page went away).
     pub fn cancel_all(&self) {
+        self.engine.cancel_all();
+    }
+}
+
+impl<A: Send + 'static> Drop for EffectRunner<A> {
+    /// The owner (a page's view) is gone: nothing it started may go on (an engine stream, a poll, a timer).
+    fn drop(&mut self) {
         self.engine.cancel_all();
     }
 }

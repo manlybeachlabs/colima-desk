@@ -18,6 +18,8 @@ use crate::{
     services, settings, volumes, WorldInfo,
 };
 use desk_model::{DeskClients, TargetId};
+use desk_state::shell::NoTarget;
+use desk_state::Shared;
 use gpui::{AnyView, App, Window};
 
 /// A page of the app. The shell is not a page. The id strings are what `--page`, the test driver and the pictures use.
@@ -161,6 +163,20 @@ impl PageId {
         }
     }
 
+    /// Whether the page observes the shared target and reloads itself on `TargetChanged` (so the shell keeps its view when the target
+    /// changes). The other pages are built again for the new target.
+    pub fn follows_target(self) -> bool {
+        matches!(
+            self,
+            PageId::Images
+                | PageId::Volumes
+                | PageId::Networks
+                | PageId::Pods
+                | PageId::Services
+                | PageId::Commands
+        )
+    }
+
     /// The pages of one sidebar group, in order.
     pub fn in_group(group: Group) -> impl Iterator<Item = PageId> {
         PageId::ALL
@@ -175,8 +191,17 @@ pub struct PageEnv {
     /// Every client trait, answered by the fake world (or later the live engine). Effects run against these.
     pub clients: DeskClients,
     pub world: WorldInfo,
-    /// The target the page acts on (the shell rebuilds the page when the person switches target); `None` while none is chosen.
+    /// The target the page acts on when it was built (a snapshot); `None` while none is chosen. A page that follows the target reads
+    /// [`PageEnv::target_handle`] instead.
     pub target: Option<TargetId>,
+    /// The shell's one `@Shared(.selectedMachine)`: every page puts a clone of this handle in its state
+    /// (`XState::new(env.target_handle.clone())`), reads it with `.get()` and observes it with `Effect::observe_shared`. A page for
+    /// which [`PageId::follows_target`] is true is built once and gets `TargetChanged`; any other page is built again by the shell
+    /// when the target changes.
+    pub target_handle: Shared<Option<TargetId>>,
+    /// Why there is no target while `target` is `None` (the targets are loading, the machines could not be read, there are none, or
+    /// Colima is not installed); `None` while one is chosen. A Docker page draws the screen that says it (`NoTarget::screen`).
+    pub no_target: Option<NoTarget>,
     /// A named state to draw (`--state`): a sheet or a menu open, a banner showing. One of the page's `STATES`.
     pub state: Option<String>,
     /// The handle a page uses to fill the toolbar row: its round buttons, its subtitle and its search field (`ToolbarSlots`).

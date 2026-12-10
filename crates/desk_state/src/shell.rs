@@ -113,6 +113,43 @@ pub enum TargetsLoad {
     Failed(DeskError),
 }
 
+/// Why no target is chosen, as the pages say it (`ShellState::no_target`). The shell knows (it read the list of targets); the page
+/// that draws the matching screen must not guess from an empty `PageEnv::target`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum NoTarget {
+    /// The list of targets is still being read.
+    Loading,
+    /// Reading the machines failed (Colima answered with an error): "Could not read the machines".
+    MachinesFailed(DeskError),
+    /// The list is read and empty: "No Colima machine yet".
+    NoMachine,
+    /// Colima is not installed and there is no other engine: "Colima is not installed".
+    NoColima,
+}
+
+impl NoTarget {
+    /// The name of the page screen that says it (`containers.screens`, `engine-off.*`): `loading`, `machines-error`, `no-machine`
+    /// or `no-colima`.
+    pub fn screen(&self) -> &'static str {
+        match self {
+            NoTarget::Loading => "loading",
+            NoTarget::MachinesFailed(_) => "machines-error",
+            NoTarget::NoMachine => "no-machine",
+            NoTarget::NoColima => "no-colima",
+        }
+    }
+
+    /// The error a page shows for it: `None` while loading.
+    pub fn error(&self) -> Option<DeskError> {
+        match self {
+            NoTarget::Loading => None,
+            NoTarget::MachinesFailed(e) => Some(e.clone()),
+            NoTarget::NoMachine => Some(DeskError::machine_not_found("default")),
+            NoTarget::NoColima => Some(DeskError::colima_not_installed()),
+        }
+    }
+}
+
 /// The three kinds the chip's menu groups its rows by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetGroup {
@@ -314,6 +351,9 @@ pub struct ShellState {
     pub badges: Badges,
     /// The line of the toast on show; the clock takes it away after [`TOAST_SECONDS`].
     pub toast: Option<String>,
+    /// When the list of targets came back empty: what asking Colima for its machines said (`ShellAction::ExplainNoTarget`);
+    /// `Some(None)` it answered (no machine), `Some(Some(error))` it did not (not installed, failed); `None` not asked yet.
+    pub colima_check: Option<Option<DeskError>>,
 }
 
 impl Default for ShellState {
@@ -337,6 +377,7 @@ impl ShellState {
             creating: None,
             badges: Badges::default(),
             toast: None,
+            colima_check: None,
         }
     }
 
@@ -352,6 +393,27 @@ impl ShellState {
     pub fn selected(&self) -> Option<&ConnectionStatus> {
         let id = self.target.get()?;
         self.targets.iter().find(|t| t.connection.id() == id)
+    }
+
+    /// Why there is no target, when there is none: still reading, the machines could not be read, none exist, or Colima is missing.
+    /// `None` while a target is chosen. A target list that holds only unreachable rows still chooses one, so this stays `None`.
+    pub fn no_target(&self) -> Option<NoTarget> {
+        if self.target.get().is_some() {
+            return None;
+        }
+        Some(match &self.load {
+            TargetsLoad::Loading => NoTarget::Loading,
+            TargetsLoad::Failed(e) if e.code == ErrorCode::ColimaNotInstalled => NoTarget::NoColima,
+            TargetsLoad::Failed(e) => NoTarget::MachinesFailed(e.clone()),
+            // An empty list: Colima's own answer says whether it is missing, failed, or just has no machine. Until it is asked
+            // (the root or the window asks once the list is in), the page waits.
+            TargetsLoad::Loaded => match &self.colima_check {
+                None => NoTarget::Loading,
+                Some(None) => NoTarget::NoMachine,
+                Some(Some(e)) if e.code == ErrorCode::ColimaNotInstalled => NoTarget::NoColima,
+                Some(Some(e)) => NoTarget::MachinesFailed(e.clone()),
+            },
+        })
     }
 
     pub fn selected_name(&self) -> Option<&str> {
@@ -494,6 +556,10 @@ pub enum ShellAction {
     DockerMachineStarted(Result<(), DeskError>),
     OpenInNewWindowTapped,
     Delegate(ShellDelegate),
+    /// The list of targets is empty: ask Colima why (the root sends it once the list is in, as the Swift root does).
+    ExplainNoTarget,
+    /// Colima's answer to [`ShellAction::ExplainNoTarget`]: `None` it listed its machines, `Some` it could not.
+    NoTargetExplained(Option<DeskError>),
     /// The toast has been on show long enough ([`TOAST_SECONDS`]).
     DismissToast,
 }
@@ -578,15 +644,27 @@ fn read_docker() -> Effect<ShellAction> {
     .cancellable(CancelID::Docker, true)
 }
 
+/// Reads the targets and the Docker context again (Load without starting the page-jump listener a second time).
+fn reload_targets(state: &mut ShellState) -> Effect<ShellAction> {
+    state.load = TargetsLoad::Loading;
+    state.colima_check = None;
+    Effect::merge([load_targets(), read_docker()])
+}
+
+fn load_targets() -> Effect<ShellAction> {
+    Effect::run_with("load targets", |deps, send| async move {
+        send.send(ShellAction::Loaded(deps.clients.connections.list().await));
+    })
+    .cancellable(CancelID::Targets, true)
+}
+
 fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
     match action {
         ShellAction::Load => {
             state.load = TargetsLoad::Loading;
+            state.colima_check = None;
             Effect::merge([
-                Effect::run_with("load targets", |deps, send| async move {
-                    send.send(ShellAction::Loaded(deps.clients.connections.list().await));
-                })
-                .cancellable(CancelID::Targets, true),
+                load_targets(),
                 read_docker(),
                 // The shell listens for the page jumps of the other pages, whether or not a page is on show (shell-S21).
                 Effect::run_with("page jumps", |deps, send| async move {
@@ -641,6 +719,7 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
             state.picker.dismiss();
             Effect::none()
         }
+        ShellAction::Navigate(request) if request.reload_targets => reload_targets(state),
         ShellAction::Navigate(request) => {
             let effect = match request.target.clone() {
                 Some(id) => select(state, id),
@@ -722,6 +801,20 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
                 page: state.page,
                 target: state.target.get(),
             }))
+        }
+        ShellAction::ExplainNoTarget => {
+            if !matches!(state.load, TargetsLoad::Loaded) || state.target.get().is_some() {
+                return Effect::none();
+            }
+            Effect::run_with("why no target", |deps, send| async move {
+                let answer = deps.clients.machines.list().await.err();
+                send.send(ShellAction::NoTargetExplained(answer));
+            })
+            .cancellable(CancelID::Targets, false)
+        }
+        ShellAction::NoTargetExplained(answer) => {
+            state.colima_check = Some(answer);
+            Effect::none()
         }
         ShellAction::DismissToast => {
             state.toast = None;

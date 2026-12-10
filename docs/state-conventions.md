@@ -37,7 +37,10 @@ checked by `Scripts/check-crate-layers.py`; the test names by `Scripts/check-cas
 | `\.continuousClock`, `TestClock` | `deps.clock`, `TestClock` (`store.advance(d)`) |
 | `\.date`, `\.uuid` | `deps.date`, `deps.uuid` (`ConstantDate`, `IncrementingUuid`) |
 | `NavigatorClient` (`Navigator.swift`) | `deps.navigator.open(NavigationRequest::page(Page::Machines))`; the shell listens with `navigator.requests()` |
-| `@Shared(.selectedMachine)` | `Shared<Option<TargetId>>` field; the shell clones its handle into every page's state |
+| `@Shared(.selectedMachine)` | `Shared<Option<TargetId>>` field; the shell clones its handle into every page's state (`PageEnv::target_handle`: `XState::new(env.target_handle.clone())`) |
+| `RootFeature` | `desk_state::app::{RootState, RootAction, root_reducer}`: `Scope` for the shell, one `if_let` child per page; the page on show is built with the shell's handle and `OnAppear`, the page left is `None` and its effects are cancelled |
+| `HostClient` (`Sources/DeskKit/Clients/HostClient.swift`) | `deps.host.copy(text)` and `deps.host.open_url(url)` inside an effect; a test passes `RecordingHost` and reads `host.requests()` |
+| `.onDisappear { send(.onDisappear) }` | the page's view is dropped: `EffectRunner` has `Drop` and stops every effect it started; a page with state of its own to reset also has an `OnDisappear` action |
 | `$shared.publisher` / `for await` | `Effect::observe_shared("label", &state.target, Action::TargetChanged)` |
 | `BindableAction`, `BindingReducer` | `Action::Binding(BindingAction<State>)`, `binding!(State, field, value)`, `BindingReducer::new(..)` |
 | `StoreOf<Feature>` | `Store<State, Action>` (GPUI-free); `desk_ui` wraps it, or uses `EffectRunner` over a view's own state |
@@ -80,6 +83,14 @@ closures, and the reducer stays pure because the closure is only *run* by the st
   child an action.
 - **Sheets and alerts are `Presents<..>`**, closed with `PresentationAction::Dismiss`; their effects stop when they close.
 - **Optional detail panes use `if_let`, rows use `for_each`**; their effects stop when the child or row goes.
+- **A page's effects end with the page.** The runner that carries them out stops them when its view is dropped (`EffectRunner`'s `Drop`),
+  and in the root a page child that goes to `None` cancels its effects. A test counts what is left open after a round trip
+  (`desk_fakes::open_streams()`, or `TcaStore::in_flight()`).
+- **The clipboard and the browser are `deps.host`.** A reducer never copies or opens a link, and a state keeps no outbox for it
+  (the older pages that do are listed in the T5 note of the fx2 report and move to `deps.host` as they are touched).
+- **Why there is no target is the shell's to say.** `ShellState::no_target()` (loading, the machines could not be read, none exist,
+  Colima is missing) goes to a page as `PageEnv::no_target`; the page draws the matching screen and its Try Again sends
+  `NavigationRequest::reload_targets()` through the navigator.
 - **Shared values are `Shared<T>`** (the selected target, settings): the shell makes one, every page state holds a clone of the handle
   and reads it with `.get()`. A page that must react to a change observes it with an effect.
 - **Form fields use one `Binding` action** (`BindingAction<State>`), not one variant per field.

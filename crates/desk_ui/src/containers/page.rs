@@ -14,7 +14,7 @@ use castle_kit::{
 use castle_tokens::metrics;
 use desk_model::{ContainerAction, ContainerCreateStep, DeskError, ErrorCode, PullProgress};
 use desk_state::containers::*;
-use desk_state::{Deps, Effect, PresentationAction, Shared};
+use desk_state::{Deps, Effect, PresentationAction};
 use gpui::{
     anchored, deferred, div, point, prelude::*, px, AnyView, App, ClipboardItem, Context, Entity,
     FocusHandle, Focusable, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, ScrollHandle,
@@ -86,7 +86,7 @@ impl ContainersView {
             } else {
                 Deps::live(env.clients.clone())
             }),
-            state: ContainersState::new(Shared::new(env.target.clone())),
+            state: ContainersState::new(env.target_handle.clone()),
             focus: cx.focus_handle(),
             ld: cx.new(ListDetailState::new),
             list_scroll: UniformListScrollHandle::new(),
@@ -108,6 +108,13 @@ impl ContainersView {
         } else if view.env.target.is_none() {
             let _ = reduce(&mut view.state, ContainersAction::OnAppear);
             view.pending_state = None;
+            // No target because the machines failed, are absent or Colima is missing: the screen that says so, not "No target".
+            view.screen = view
+                .env
+                .no_target
+                .as_ref()
+                .filter(|r| r.error().is_some())
+                .map(|r| r.screen().to_string());
         } else {
             view.dispatch(ContainersAction::OnAppear, cx);
         }

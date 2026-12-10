@@ -133,7 +133,7 @@ pub struct CommandsView {
 impl CommandsView {
     pub fn new(env: &PageEnv, _window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
-            state: CommandsState::new(Shared::new(env.target.clone())),
+            state: CommandsState::new(env.target_handle.clone()),
             runner: EffectRunner::for_page(env),
             scroll: ScrollHandle::new(),
             toolbar: env.toolbar.clone(),
