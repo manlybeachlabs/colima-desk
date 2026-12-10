@@ -20,7 +20,7 @@ use castle_tokens::{color, metrics, TextStyle};
 use desk_model::Volume;
 use desk_state::images::{fmt, is_engine_off};
 use desk_state::volumes::{
-    Action, DetailTab, Dialog, NewVolumeAction, NewVolumeState, Status, VolumeSort, VolumesState,
+    Action, DetailTab, Dialog, NewVolumeAction, NewVolumeState, Stage, Status, VolumeSort, VolumesState,
 };
 use desk_state::{PresentationAction, Reducer};
 use gpui::{
@@ -116,13 +116,13 @@ impl VolumesView {
             focus: cx.focus_handle(),
         };
         if forced_loading {
-            me.state.status = Status::Loading;
+            me.dispatch(Action::Stage(Stage::Loading), cx);
             me.scripted = true;
         } else if env.state.as_deref() == Some("empty") {
-            me.state.status = Status::Loaded;
+            me.dispatch(Action::Stage(Stage::Loaded), cx);
             me.scripted = true;
             for step in std::mem::take(&mut me.script) {
-                step(&mut me.state);
+                me.dispatch(Action::Stage(Stage::Script(step)), cx);
             }
         } else {
             me.dispatch(Action::OnAppear, cx);
@@ -137,7 +137,7 @@ impl VolumesView {
         if !self.scripted && matches!(self.state.status, Status::Loaded | Status::Failed(_)) {
             self.scripted = true;
             for step in std::mem::take(&mut self.script) {
-                step(&mut self.state);
+                self.dispatch(Action::Stage(Stage::Script(step)), cx);
             }
         }
         cx.notify();

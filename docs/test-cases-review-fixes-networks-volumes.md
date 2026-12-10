@@ -121,3 +121,4 @@ scenarios of `docs/test-cases-networks.md` and `docs/test-cases-volumes.md`); te
 | volumes-S154 | Search field: focus is kept in the state both ways | P2 | `volumes_s154_set_search_focused_keeps_the_focus` |
 | volumes-S155 | Toast: a second toast restarts the timer, the first one's expiry does not clear it early | P2 | `volumes_s155_toast_cleared_after_a_second_toast_waits_the_full_time` |
 | volumes-S156 | A long preamble may run with exhaustivity off; the action under test is exact again after it | P2 | `volumes_s156_exhaustivity_off_for_the_preamble_and_on_for_the_action` |
+| volumes-S157 | A picture of a named state is an action (`Stage`), so the view writes no state itself (second review, TQ4) | P2 | `volumes_s157_a_staged_picture_state_is_an_action` |

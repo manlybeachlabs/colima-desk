@@ -214,3 +214,32 @@ fn toolbar_s95_with_no_machine_the_add_buttons_are_grey(cx: &mut TestAppContext)
         assert!(!entry(&table, id).enabled, "{id} is live with no list");
     }
 }
+
+/// Pods · a long pod name is cut in the middle, so the two `web-` pods of one deployment still differ and the end of the name shows (M6).
+#[gpui::test]
+fn pods_s93_a_long_name_is_cut_in_the_middle_and_two_pods_stay_apart(cx: &mut TestAppContext) {
+    let (_s, vcx) = open(cx, PageId::Pods, "k8s-on", None);
+    let table = ids(vcx);
+    let names: Vec<&test_id::Entry> = table
+        .iter()
+        .filter(|e| e.id.starts_with("pods.name."))
+        .collect();
+    assert!(names.len() >= 6, "the list is not drawn");
+    let cut: Vec<&&test_id::Entry> = names.iter().filter(|e| e.text.contains('\u{2026}')).collect();
+    assert!(!cut.is_empty(), "no name is long enough to be cut");
+    assert!(
+        cut.iter().all(|e| !e.text.ends_with('\u{2026}')),
+        "cut at the end: {:?}",
+        cut.iter().map(|e| &e.text).collect::<Vec<_>>()
+    );
+    let webs: Vec<&String> = names
+        .iter()
+        .filter(|e| e.text.starts_with("web"))
+        .map(|e| &e.text)
+        .collect();
+    assert!(webs.len() >= 2);
+    assert!(
+        webs.iter().enumerate().all(|(i, a)| webs.iter().skip(i + 1).all(|b| a != b)),
+        "two pods read the same: {webs:?}"
+    );
+}

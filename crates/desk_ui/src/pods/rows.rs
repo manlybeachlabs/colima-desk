@@ -54,6 +54,7 @@ pub fn service_rows(state: &KubeState) -> Vec<TableRow> {
 /// A name over a quiet line, in the 48 pt row.
 fn two_lines(
     window: &Window,
+    key: &str,
     max_name: f32,
     name: String,
     line: String,
@@ -74,7 +75,9 @@ fn two_lines(
                 .whitespace_nowrap()
                 .text_ellipsis()
                 .text_color(theme.color(&color::TEXT))
-                .child(name),
+                .child(name.clone())
+                .test_id(format!("pods.name.{key}"))
+                .text(name),
         )
         .child(
             text_style(div(), TextStyle::Caption)
@@ -95,7 +98,7 @@ const STATUS_COLUMN_RANGE: (f32, f32) = (84.0, 190.0);
 /// The width of the age column ("196d").
 const AGE_COLUMN: f32 = 30.0;
 /// What of the list's width the margins, the card and the gaps take.
-const LIST_MARGINS: f32 = 58.0;
+const LIST_MARGINS: f32 = 96.0;
 
 /// The status column is as wide as the longest status word on show (so `CrashLoopBackOff` is written whole when a pod has it, and a list of
 /// `Running` pods leaves the room to the names): the word's width and the room of its mark.
@@ -153,7 +156,7 @@ pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>)
                         }
                         Some(_) => ("No restarts".to_string(), &color::TEXT2),
                     };
-                    two_lines(window, name_budget, pod.name.clone(), line, ink, cx)
+                    two_lines(window, key, name_budget, pod.name.clone(), line, ink, cx)
                 }
                 "status" => {
                     let s = status_of(pod);
@@ -218,6 +221,7 @@ pub fn services_table(page: &KubePage, cx: &mut Context<KubePage>) -> Table {
                 };
                 return two_lines(
                     window,
+                    key,
                     180.0,
                     service.name.clone(),
                     format!("{scope}{} · {}", service.kind, ports_of(service)),

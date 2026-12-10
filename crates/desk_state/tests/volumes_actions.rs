@@ -14,8 +14,8 @@ use desk_state::app::Page;
 use desk_state::deps::Navigator;
 use desk_state::images::{fmt, EngineOffTap, FilesAction, FilesState};
 use desk_state::volumes::{
-    reducer, Action, DetailTab, Dialog, NewVolumeAction, NewVolumeDelegate, NewVolumeState, Status,
-    VolumeSort, VolumesState,
+    reducer, Action, DetailTab, Dialog, NewVolumeAction, NewVolumeDelegate, NewVolumeState, Stage,
+    Status, VolumeSort, VolumesState,
 };
 use desk_state::{
     ConstantDate, Deps, Exhaustivity, PresentationAction, Presents, Shared, TcaStore,
@@ -1834,5 +1834,22 @@ fn volumes_s156_exhaustivity_off_for_the_preamble_and_on_for_the_action() {
     r.store.send(Action::RowTapped("scratch".into()), |s| {
         s.selection = Some("scratch".into())
     });
+    r.store.finish();
+}
+
+/// A picture of a named state is an action (`Stage`), so the view writes no state itself (review TQ4)
+#[test]
+fn volumes_s157_a_staged_picture_state_is_an_action() {
+    let mut r = rig("busy-20");
+    r.store.send(Action::Stage(Stage::Loading), |s| {
+        s.status = Status::Loading
+    });
+    r.store.send(Action::Stage(Stage::Loaded), |s| {
+        s.status = Status::Loaded
+    });
+    r.store
+        .send(Action::Stage(Stage::Script(|s| s.query = "zz".into())), |s| {
+            s.query = "zz".into()
+        });
     r.store.finish();
 }

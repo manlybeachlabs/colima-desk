@@ -27,3 +27,4 @@ draw the page in `GPUI`'s test window and read the ids table; the reducer cases 
 | machines-S92 | Machines: the error page has Try Again and Details (second review, L-new 5) | P2 | `machines_s92_the_error_page_has_try_again_and_details` |
 | screens-S95 | Containers, Images, Activity Monitor: no Colima is one screen (second review, N12) | P1 | `screens_s95_no_colima_is_one_screen_on_containers_images_and_monitor` |
 | toolbar-S95 | Containers, Images: with no machine the add buttons are grey (second review, L-new 1, L4) | P1 | `toolbar_s95_with_no_machine_the_add_buttons_are_grey` |
+| pods-S93 | Pods: a long name is cut in the middle, two pods of one deployment stay apart (second review, M6) | P1 | `pods_s93_a_long_name_is_cut_in_the_middle_and_two_pods_stay_apart` |

@@ -409,8 +409,24 @@ impl VolumesState {
     }
 }
 
+/// What a picture of a named state sets directly (`Action::Stage`): the live app never sends it; only the page's `--state` script does.
+// A picture's script is a plain function; two stages are the same when they point at the same one (nothing relies on it: the store only
+// compares actions in tests, and these are written with a literal).
+#[allow(unpredictable_function_pointer_comparisons)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    /// The list shows "Loading".
+    Loading,
+    /// The list is read (empty, for the `empty` picture).
+    Loaded,
+    /// Any other state a world cannot make.
+    Script(fn(&mut VolumesState)),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
+    /// Picture only (`castle_render --state ...`); see [`Stage`].
+    Stage(Stage),
     OnAppear,
     TargetChanged(Option<TargetId>),
     Loaded(Result<Vec<Volume>, DeskError>),
@@ -584,6 +600,14 @@ fn logic(state: &mut VolumesState, action: Action) -> Effect<Action> {
             send.send(Action::EventsReloadDue);
         })
         .cancellable(CancelID::EventsReload, true),
+        Action::Stage(stage) => {
+            match stage {
+                Stage::Loading => state.status = Status::Loading,
+                Stage::Loaded => state.status = Status::Loaded,
+                Stage::Script(script) => script(state),
+            }
+            Effect::none()
+        }
         Action::EventsReloadDue => match state.target.get() {
             Some(t) if state.is_loaded() => fetch(t),
             _ => Effect::none(),
