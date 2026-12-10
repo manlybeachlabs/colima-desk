@@ -1,0 +1,15 @@
+[package]
+name = "desk_state"
+description = "Colima Desk's app state: one state struct, one action enum and one pure reducer per page. No GPUI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+desk_model = { path = "../desk_model" }
+async-channel.workspace = true
+futures-lite.workspace = true
+
+[dev-dependencies]
+desk_fakes = { path = "../desk_fakes" }

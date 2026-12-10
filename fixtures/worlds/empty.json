@@ -1,0 +1,21 @@
+{
+ "name": "empty",
+ "description": "Colima installed, no machines",
+ "now": "2026-12-01T09:00:00Z",
+ "colima_installed": true,
+ "failing": false,
+ "machines": [],
+ "remote": [],
+ "ssh_hosts": [],
+ "kubeconfig": {
+  "path": "~/.kube/config",
+  "contexts": []
+ },
+ "docker_contexts": [],
+ "settings": null,
+ "host": {
+  "cpu_count": 10,
+  "memory_bytes": 34359738368,
+  "disk_free_bytes": 442381631488
+ }
+}

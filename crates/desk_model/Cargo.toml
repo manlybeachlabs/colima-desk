@@ -1,0 +1,17 @@
+[package]
+name = "desk_model"
+description = "Colima Desk's domain types and the client traits every page and engine builds against. No GPUI, no I/O."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+chrono.workspace = true
+async-channel.workspace = true
+async-trait.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
