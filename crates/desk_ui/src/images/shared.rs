@@ -21,6 +21,8 @@ use std::rc::Rc;
 
 pub type PickFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 pub type Click = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+/// A press with no event of its own (the sort button's, by pointer or by key).
+pub type Press = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A click handler that sends `action` to the view `me`: `dispatch(view, action, cx)`.
 pub fn send<V: 'static, A: Clone + 'static>(
@@ -513,14 +515,8 @@ pub fn error_note(error: &DeskError, id: &str, dismiss: Click, theme: &Theme) ->
         .into_any_element()
 }
 
-/// The search field and the sort button over the list.
-pub fn search_bar(
-    id: &str,
-    search: AnyElement,
-    sort_title: &str,
-    open_sort: Click,
-    theme: &Theme,
-) -> AnyElement {
+/// The search field and the sort control (`sort_control`) over the list.
+pub fn search_bar(id: &str, search: AnyElement, sort: AnyElement) -> AnyElement {
     div()
         .flex()
         .flex_row()
@@ -536,48 +532,95 @@ pub fn search_bar(
                 .child(search)
                 .test_id(format!("{id}.search")),
         )
-        .child(
-            div()
-                .id(SharedString::from(format!("{id}.sort")))
-                .flex_none()
-                .h(px(28.0))
-                .px(px(10.0))
-                .rounded_full()
-                .bg(theme.color(&color::FILL))
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(6.0))
-                .cursor_pointer()
-                .on_click(move |e, w, c| open_sort(e, w, c))
-                .child(icon("chevrons-up-down", 13.0, theme.color(&color::TEXT)))
-                .child(
-                    text_style(div(), TextStyle::BodyMedium)
-                        .text_color(theme.color(&color::TEXT))
-                        .child(sort_title.to_string()),
-                )
-                .test_id(format!("{id}.sort"))
-                .text(sort_title.to_string()),
-        )
+        .child(sort)
         .into_any_element()
 }
 
-/// The sort menu, drawn under the sort button at the top right of the list column.
-pub fn sort_menu(
+/// What the sort control of a list shows and does.
+pub struct SortSpec<'a> {
+    /// `(id, title)` of each field.
+    pub fields: &'a [(&'static str, &'static str)],
+    /// The title of the field the list is sorted by.
+    pub chosen: &'a str,
+    pub ascending: bool,
+    pub open: bool,
+    /// The button was pressed (by the pointer, or Return or Space on it).
+    pub on_toggle: Press,
+    /// A row of the menu was chosen (its place in `fields`).
+    pub on_pick: PickFn,
+    /// The menu asked to close (Escape, or a press outside it).
+    pub on_close: Press,
+}
+
+/// The sort button, a keyboard stop with the kit's focus ring (`<id>.sort`; Return or Space opens the menu), and its menu in the kit's
+/// popover (`<id>.sort-menu`): the keyboard goes into the menu when it opens, Down and Up move, Return picks, Escape closes and gives
+/// the keyboard back to the button.
+pub fn sort_control(
     id: &str,
-    fields: &[(&'static str, &'static str)],
-    chosen: &str,
-    ascending: bool,
-    on_pick: PickFn,
+    spec: SortSpec,
     theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
 ) -> AnyElement {
-    let items: Vec<CompactItem> = fields
+    let button_id = format!("{id}.sort");
+    let toggle = spec.on_toggle.clone();
+    let press = spec.on_toggle.clone();
+    let pop_id = format!("{id}.sort-pop");
+    let button = div()
+        .id(SharedString::from(button_id.clone()))
+        .relative()
+        .flex_none()
+        .h(px(28.0))
+        .px(px(10.0))
+        .rounded_full()
+        .bg(theme.color(&color::FILL))
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(6.0))
+        .cursor_pointer()
+        .on_click(move |_, w, c| {
+            if !castle_kit::popover::closed_by_press_just_now(&pop_id) {
+                toggle(w, c)
+            }
+        })
+        .child(icon("chevrons-up-down", 13.0, theme.color(&color::TEXT)))
+        .child(
+            text_style(div(), TextStyle::BodyMedium)
+                .text_color(theme.color(&color::TEXT))
+                .child(spec.chosen.to_string()),
+        );
+    let button = castle_kit::with_focus_ring(
+        button,
+        SharedString::from(button_id.clone()),
+        14.0,
+        false,
+        false,
+        theme,
+        window,
+        cx,
+    )
+    // Return or Space presses it once, on the key press and before GPUI's own click.
+    .capture_key_down(move |e, window, cx| {
+        if matches!(e.keystroke.key.as_str(), "enter" | "space")
+            && !e.keystroke.modifiers.modified()
+        {
+            press(window, cx);
+            window.prevent_default();
+            cx.stop_propagation();
+        }
+    })
+    .test_id(button_id)
+    .text(spec.chosen.to_string());
+
+    let items: Vec<CompactItem> = spec
+        .fields
         .iter()
         .map(|(_, title)| {
             let mut item = CompactItem::new(*title);
-            item.checked = *title == chosen;
+            item.checked = *title == spec.chosen;
             if item.checked {
-                item.detail = Some(if ascending {
+                item.detail = Some(if spec.ascending {
                     "A to Z".into()
                 } else {
                     "Z to A".into()
@@ -586,22 +629,32 @@ pub fn sort_menu(
             item
         })
         .collect();
+    let menu_id = format!("{id}.sort-menu");
+    let menu = compact_menu(
+        SharedString::from(menu_id.clone()),
+        &items,
+        None,
+        theme,
+        spec.on_pick,
+        Rc::new(|_, _, _| {}),
+        window,
+        cx,
+    )
+    .w(px(210.0))
+    .test_id(menu_id);
+    let close = spec.on_close;
+    let popover =
+        castle_kit::popover::Popover::new(SharedString::from(format!("{id}.sort-pop")), spec.open)
+            .align(castle_kit::popover::Align::End)
+            .padding(0.0)
+            .on_close(move |_, w, c| close(w, c))
+            .content(menu)
+            .build(theme, window, cx);
     div()
-        .absolute()
-        .top(px(46.0))
-        .left(px(150.0))
-        .w(px(180.0))
-        .child(
-            compact_menu(
-                SharedString::from(format!("{id}.sort-menu")),
-                &items,
-                None,
-                theme,
-                on_pick,
-                Rc::new(|_, _, _| {}),
-            )
-            .test_id(format!("{id}.sort-menu")),
-        )
+        .relative()
+        .flex_none()
+        .child(button)
+        .children(popover)
         .into_any_element()
 }
 

@@ -31,6 +31,72 @@
    }
   },
   {
+   "note": "R3: the sort button is a Tab stop; Return opens its menu, the keyboard goes into it, Escape gives it back"
+  },
+  {
+   "tabTo": "networks.sort"
+  },
+  {
+   "expectFocused": "networks.sort"
+  },
+  {
+   "expectText": {
+    "id": "networks.sort",
+    "text": "Name"
+   }
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "networks.sort-menu"
+  },
+  {
+   "expectFocused": "linux.menu.name"
+  },
+  {
+   "expectNotFocused": "networks.sort"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "networks.sort-menu"
+  },
+  {
+   "expectFocused": "networks.sort"
+  },
+  {
+   "note": "Space opens it too; Down moves, Return picks, the keyboard goes back to the button"
+  },
+  {
+   "key": "space"
+  },
+  {
+   "waitFor": "networks.sort-menu"
+  },
+  {
+   "key": "down"
+  },
+  {
+   "expectFocused": "linux.menu.driver"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "networks.sort-menu"
+  },
+  {
+   "expectFocused": "networks.sort"
+  },
+  {
+   "expectText": {
+    "id": "networks.sort",
+    "text": "Driver"
+   }
+  },
+  {
    "press": "networks-row-aeb0fac8a34abded361c4b21000de2d2e73c5a2922d618f2523ad60f58631285"
   },
   {

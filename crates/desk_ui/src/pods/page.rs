@@ -6,7 +6,7 @@
 use super::{detail, rows, states};
 use crate::{runtime::EffectRunner, PageEnv, PageId};
 use castle_kit::{
-    compact_menu::{compact_key, compact_menu, CompactItem},
+    compact_menu::{compact_menu, CompactItem},
     keep_menu,
     list_detail::{tab_bar, DetailTab, ListDetail, ListDetailEvent, ListDetailState},
     popover::{CloseCause, Popover},
@@ -16,7 +16,7 @@ use castle_kit::{
     test_id::TestIdExt as _,
     toast::toast,
     toolbar::{ToolbarItem, ToolbarSpec},
-    Button, ButtonRole, ButtonSize, MenuKey, ThemeExt as _,
+    Button, ButtonRole, ButtonSize, ThemeExt as _,
 };
 use castle_tokens::{color, metrics};
 use desk_state::kube::{
@@ -54,7 +54,6 @@ pub struct KubePage {
     pub(crate) log_scroll: ScrollHandle,
     pub(crate) details_open: bool,
     menu: Option<MenuKind>,
-    cursor: Option<usize>,
     fixed: Option<Fixed>,
     script: Option<String>,
     synced_logs: usize,
@@ -107,7 +106,6 @@ impl KubePage {
             log_scroll: ScrollHandle::new(),
             details_open: false,
             menu: None,
-            cursor: None,
             fixed: None,
             script: env.state.clone(),
             synced_logs: 0,
@@ -487,51 +485,24 @@ impl KubePage {
         );
         let (items, _) = held?;
         let this = cx.entity();
-        let (p1, p2, p3, p4) = (this.clone(), this.clone(), this.clone(), this.clone());
-        let count = items.len();
-        let cursor = self.cursor;
+        let (p1, p3) = (this.clone(), this);
+        // The kit's menu is the keyboard's: the popover puts the keyboard on its rows, Down and Up walk them, Return picks, Escape closes.
         let menu = compact_menu(
             SharedString::from(format!("{id}-menu")),
             &items,
-            cursor,
+            None,
             &theme,
             Rc::new(move |row, _, cx| {
                 p1.update(cx, |p, cx| p.pick(kind, row, cx));
             }),
-            Rc::new(move |row, _, cx| {
-                p2.update(cx, |p, cx| {
-                    p.cursor = Some(row);
-                    cx.notify();
-                });
-            }),
-        )
-        .on_key_down(move |ev, _, cx| {
-            let k = &ev.keystroke;
-            let cursor = p4.read(cx).cursor;
-            match compact_key(
-                &k.key,
-                castle_kit::key_chord::command_like(&k.modifiers),
-                count,
-                cursor,
-            ) {
-                MenuKey::Move(row) => p4.update(cx, |p, cx| {
-                    p.cursor = row;
-                    cx.notify();
-                }),
-                MenuKey::Pick(row) => p4.update(cx, |p, cx| p.pick(kind, row, cx)),
-                MenuKey::Close => p4.update(cx, |p, cx| {
-                    p.menu = None;
-                    cx.notify();
-                }),
-                _ => return,
-            }
-            cx.stop_propagation();
-        });
+            Rc::new(|_, _, _| {}),
+            window,
+            cx,
+        );
         Popover::new(SharedString::from(format!("{id}-pop")), open)
             .on_close(move |_: CloseCause, _, cx| {
                 p3.update(cx, |p, cx| {
                     p.menu = None;
-                    p.cursor = None;
                     cx.notify();
                 });
             })

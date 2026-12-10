@@ -31,6 +31,72 @@
    }
   },
   {
+   "note": "R3: the sort button is a Tab stop; Return opens its menu, the keyboard goes into it, Escape gives it back"
+  },
+  {
+   "tabTo": "images.sort"
+  },
+  {
+   "expectFocused": "images.sort"
+  },
+  {
+   "expectText": {
+    "id": "images.sort",
+    "text": "Repository"
+   }
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "images.sort-menu"
+  },
+  {
+   "expectFocused": "linux.menu.repository"
+  },
+  {
+   "expectNotFocused": "images.sort"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "images.sort-menu"
+  },
+  {
+   "expectFocused": "images.sort"
+  },
+  {
+   "note": "Space opens it too; Down moves, Return picks, the keyboard goes back to the button"
+  },
+  {
+   "key": "space"
+  },
+  {
+   "waitFor": "images.sort-menu"
+  },
+  {
+   "key": "down"
+  },
+  {
+   "expectFocused": "linux.menu.size"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "images.sort-menu"
+  },
+  {
+   "expectFocused": "images.sort"
+  },
+  {
+   "expectText": {
+    "id": "images.sort",
+    "text": "Size"
+   }
+  },
+  {
    "press": "images-pull"
   },
   {

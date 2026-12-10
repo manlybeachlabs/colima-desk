@@ -31,6 +31,72 @@
    }
   },
   {
+   "note": "R3: the sort button is a Tab stop; Return opens its menu, the keyboard goes into it, Escape gives it back"
+  },
+  {
+   "tabTo": "volumes.sort"
+  },
+  {
+   "expectFocused": "volumes.sort"
+  },
+  {
+   "expectText": {
+    "id": "volumes.sort",
+    "text": "Name"
+   }
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "volumes.sort-menu"
+  },
+  {
+   "expectFocused": "linux.menu.name"
+  },
+  {
+   "expectNotFocused": "volumes.sort"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "volumes.sort-menu"
+  },
+  {
+   "expectFocused": "volumes.sort"
+  },
+  {
+   "note": "Space opens it too; Down moves, Return picks, the keyboard goes back to the button"
+  },
+  {
+   "key": "space"
+  },
+  {
+   "waitFor": "volumes.sort-menu"
+  },
+  {
+   "key": "down"
+  },
+  {
+   "expectFocused": "linux.menu.size"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "volumes.sort-menu"
+  },
+  {
+   "expectFocused": "volumes.sort"
+  },
+  {
+   "expectText": {
+    "id": "volumes.sort",
+    "text": "Size"
+   }
+  },
+  {
    "press": "volumes-row-shop_db-data"
   },
   {

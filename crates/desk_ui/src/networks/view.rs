@@ -441,44 +441,46 @@ impl NetworksView {
                     }),
             );
         let search = text_field(&self.search).icon("search").build(window, cx);
-        let open_sort: Click = {
-            let me = me.clone();
-            Rc::new(move |_, _, app| {
-                me.update(app, |v, cx| {
-                    v.sort_menu = !v.sort_menu;
-                    cx.notify()
-                })
-            })
+        let sort = {
+            let (toggle, close, pick) = (me.clone(), me.clone(), me.clone());
+            shared::sort_control(
+                "networks",
+                shared::SortSpec {
+                    fields: &NetworkSort::ALL.map(|f| (f.id(), f.title())),
+                    chosen: self.state.sort.title(),
+                    ascending: self.state.ascending,
+                    open: self.sort_menu,
+                    on_toggle: Rc::new(move |_, app| {
+                        toggle.update(app, |v, cx| {
+                            v.sort_menu = !v.sort_menu;
+                            cx.notify()
+                        })
+                    }),
+                    on_pick: Rc::new(move |ix, _, app| {
+                        pick.update(app, |v, cx| {
+                            v.sort_menu = false;
+                            v.dispatch(Action::SortTapped(NetworkSort::ALL[ix]), cx)
+                        })
+                    }),
+                    on_close: Rc::new(move |_, app| {
+                        close.update(app, |v, cx| {
+                            v.sort_menu = false;
+                            cx.notify()
+                        })
+                    }),
+                },
+                &theme,
+                window,
+                cx,
+            )
         };
-        let mut left = div()
+        let left = div()
             .size_full()
             .relative()
             .flex()
             .flex_col()
-            .child(shared::search_bar(
-                "networks",
-                search,
-                self.state.sort.title(),
-                open_sort,
-                &theme,
-            ))
+            .child(shared::search_bar("networks", search, sort))
             .child(div().flex_1().min_h_0().child(table));
-        if self.sort_menu {
-            let me2 = me.clone();
-            left = left.child(shared::sort_menu(
-                "networks",
-                &NetworkSort::ALL.map(|f| (f.id(), f.title())),
-                self.state.sort.title(),
-                self.state.ascending,
-                Rc::new(move |ix, _, app| {
-                    me2.update(app, |v, cx| {
-                        v.sort_menu = false;
-                        v.dispatch(Action::SortTapped(NetworkSort::ALL[ix]), cx)
-                    })
-                }),
-                &theme,
-            ));
-        }
         let detail = self
             .state
             .selected()

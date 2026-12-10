@@ -562,24 +562,45 @@ impl ImagesView {
             );
         let _ = &mut table;
         let search = text_field(&self.search).icon("search").build(window, cx);
-        let sort_title = self.state.sort.title();
-        let open_sort: shared::Click = {
-            let me = me.clone();
-            Rc::new(move |_, _, app| {
-                me.update(app, |v, cx| {
-                    v.sort_menu = !v.sort_menu;
-                    cx.notify()
-                })
-            })
+        let sort = {
+            let (toggle, close, pick) = (me.clone(), me.clone(), me.clone());
+            shared::sort_control(
+                "images",
+                shared::SortSpec {
+                    fields: &SortField::ALL.map(|f| (f.id(), f.title())),
+                    chosen: self.state.sort.title(),
+                    ascending: self.state.ascending,
+                    open: self.sort_menu,
+                    on_toggle: Rc::new(move |_, app| {
+                        toggle.update(app, |v, cx| {
+                            v.sort_menu = !v.sort_menu;
+                            cx.notify()
+                        })
+                    }),
+                    on_pick: Rc::new(move |ix, _, app| {
+                        pick.update(app, |v, cx| {
+                            v.sort_menu = false;
+                            v.dispatch(Action::SortTapped(SortField::ALL[ix]), cx)
+                        })
+                    }),
+                    on_close: Rc::new(move |_, app| {
+                        close.update(app, |v, cx| {
+                            v.sort_menu = false;
+                            cx.notify()
+                        })
+                    }),
+                },
+                &theme,
+                window,
+                cx,
+            )
         };
         let mut left = div()
             .size_full()
             .relative()
             .flex()
             .flex_col()
-            .child(shared::search_bar(
-                "images", search, sort_title, open_sort, &theme,
-            ));
+            .child(shared::search_bar("images", search, sort));
         if let Some(note) = &self.state.prune_note {
             let text = format!(
                 "Freed {} · {} removed",
@@ -594,22 +615,6 @@ impl ImagesView {
             ));
         }
         left = left.child(div().flex_1().min_h_0().child(table));
-        if self.sort_menu {
-            let me2 = me.clone();
-            left = left.child(shared::sort_menu(
-                "images",
-                &SortField::ALL.map(|f| (f.id(), f.title())),
-                self.state.sort.title(),
-                self.state.ascending,
-                Rc::new(move |ix, _, app| {
-                    me2.update(app, |v, cx| {
-                        v.sort_menu = false;
-                        v.dispatch(Action::SortTapped(SortField::ALL[ix]), cx)
-                    })
-                }),
-                &theme,
-            ));
-        }
         let _ = direction(&self.state);
         let detail = self
             .state

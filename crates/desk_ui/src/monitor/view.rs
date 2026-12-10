@@ -9,7 +9,9 @@ use crate::settings::ui;
 use crate::PageEnv;
 use castle_kit::{
     charts::{format, Series, StatsCard},
-    compact_menu, icon, scroll_area, sheet_host,
+    compact_menu, icon,
+    popover::Popover,
+    scroll_area, sheet_host,
     test_id::TestIdExt as _,
     text_style,
     toolbar::{ToolbarItem, ToolbarSpec},
@@ -190,9 +192,7 @@ impl Render for MonitorView {
         if let Some(t) = &self.state.toast {
             root = root.child(ui::toast_overlay(t, &theme));
         }
-        if self.freq_open {
-            root = root.child(self.frequency_menu(&this, &theme));
-        }
+        root = root.children(self.frequency_menu(&this, &theme, window, cx));
         let pending = self.state.pending_stop.clone();
         let t2 = this.clone();
         let host = sheet_host(
@@ -256,6 +256,10 @@ impl MonitorView {
                 "clock",
                 st.frequency.title().to_string(),
                 move |_, _, cx| {
+                    // A press on the button closed the open menu already; the click that follows must not open it again.
+                    if castle_kit::popover::closed_by_press_just_now("monitor.frequency-pop") {
+                        return;
+                    }
                     t.update(cx, |s, cx| {
                         s.freq_open = !s.freq_open;
                         cx.notify()
@@ -302,33 +306,58 @@ impl MonitorView {
         self.toolbar.set_subtitle(st.subtitle(), cx);
     }
 
-    fn frequency_menu(&self, this: &Entity<Self>, theme: &Theme) -> AnyElement {
+    /// The frequency menu: the kit's popover and compact menu, so the keyboard goes into it when it opens (Down and Up move, Return or a
+    /// row's letter picks, Escape closes and gives the keyboard back to the button).
+    fn frequency_menu(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
         let items: Vec<CompactItem> = Frequency::ALL
             .iter()
             .map(|f| CompactItem::new(f.title()).checked(*f == self.state.frequency))
             .collect();
-        let t = this.clone();
+        let (t, close) = (this.clone(), this.clone());
         let on_pick: PickFn = Rc::new(move |ix, _, cx| {
             t.update(cx, |s, cx| {
                 s.freq_open = false;
                 s.dispatch(A::FrequencyChosen(Frequency::ALL[ix]), cx)
             })
         });
-        let hover: PickFn = Rc::new(|_, _, _| {});
-        div()
-            .absolute()
-            .top(px(2.0))
-            .left(px(356.0 + 2.0 * 48.0))
-            .child(compact_menu(
-                "monitor.frequency-menu",
-                &items,
-                None,
-                theme,
-                on_pick,
-                hover,
-            ))
-            .test_id("monitor.frequency-menu")
-            .into_any_element()
+        let menu = compact_menu(
+            "monitor.frequency-menu",
+            &items,
+            None,
+            theme,
+            on_pick,
+            Rc::new(|_, _, _| {}),
+            window,
+            cx,
+        )
+        .test_id("monitor.frequency-menu");
+        let popover = Popover::new("monitor.frequency-pop", self.freq_open)
+            .padding(0.0)
+            .on_close(move |_, _, cx| {
+                close.update(cx, |s, cx| {
+                    s.freq_open = false;
+                    cx.notify()
+                })
+            })
+            .content(menu)
+            .build(theme, window, cx)?;
+        // A zero-size anchor where the button's menu hangs (just under the toolbar, from the button's left edge).
+        Some(
+            div()
+                .absolute()
+                .top(px(-2.0))
+                .left(px(356.0 + 2.0 * 48.0))
+                .w(px(0.0))
+                .h(px(0.0))
+                .child(popover)
+                .into_any_element(),
+        )
     }
 
     // ---- the engine-off state ---------------------------------------------------------------------------------------------------

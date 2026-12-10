@@ -200,7 +200,11 @@ thread_local! {
 /// Called with the row that was clicked or that the pointer came onto.
 pub type RowHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
-/// The menu. `cursor` is the lit row (the keys, or the pointer: the caller sets it from `on_hover`).
+/// The menu. `cursor` is the lit row when no row has the keyboard (a picture, or a caller that draws the pointer's row itself).
+/// Every choosable row is a keyboard stop: with the menu in a [`crate::Popover`] (which puts the keyboard into it when it opens), Down
+/// and Up move between the rows, Return or Space picks the row that has the keyboard, a row's letter or a digit picks it too, and
+/// Escape is the popover's. The row that has the keyboard (or is under the pointer) is the lit one.
+#[allow(clippy::too_many_arguments)] // the menu, its two answers, and the window and app a keyboard stop needs
 pub fn compact_menu(
     id: impl Into<ElementId>,
     items: &[CompactItem],
@@ -208,14 +212,35 @@ pub fn compact_menu(
     theme: &Theme,
     on_pick: RowHandler,
     on_hover: RowHandler,
+    window: &mut Window,
+    cx: &mut App,
 ) -> gpui::Stateful<gpui::Div> {
-    compact_menu_with(id, items, cursor, theme, on_pick, on_hover, None)
+    compact_menu_with(
+        id, items, cursor, theme, on_pick, on_hover, None, window, cx,
+    )
 }
 
 /// Called when the pointer leaves the whole menu: a native menu lights no row then.
 pub type LeaveHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
+/// Sets whether the keys or the pointer are in the menu, and redraws only when that changed.
+fn set_engaged(state: &gpui::Entity<bool>, on: bool, cx: &mut App) {
+    state.update(cx, |now, cx| {
+        if *now != on {
+            *now = on;
+            cx.notify();
+        }
+    });
+}
+
+/// The id the keyboard focus of the row `i` is registered under: the row's own test id (`linux.menu.<title>`) and `-focus`, so a flow's
+/// `expectFocused linux.menu.every-second` finds it (see [`crate::test_id`]).
+fn row_focus_key(item: &CompactItem) -> SharedString {
+    SharedString::from(format!("{}-focus", crate::test_id::menu_id(&item.title)))
+}
+
 /// The menu, and `on_leave` for the pointer leaving it (P13: the lit row goes out, as in a native menu).
+#[allow(clippy::too_many_arguments)] // the menu, its three answers, and the window and app a keyboard stop needs
 pub fn compact_menu_with(
     id: impl Into<ElementId>,
     items: &[CompactItem],
@@ -224,10 +249,32 @@ pub fn compact_menu_with(
     on_pick: RowHandler,
     on_hover: RowHandler,
     on_leave: Option<LeaveHandler>,
+    window: &mut Window,
+    cx: &mut App,
 ) -> gpui::Stateful<gpui::Div> {
     let id: ElementId = id.into();
     OPEN_ROWS.with(|r| *r.borrow_mut() = items.to_vec());
     let letters = assign_letters(items);
+    // Whether the keys or the pointer are in the menu: a row that has the keyboard is lit only then, so a menu opened by a click
+    // lights nothing until the pointer or a key moves in it (as a native menu), and one opened from a Tab stop lights its first row.
+    let engaged = window.use_keyed_state(ElementId::from((id.clone(), "engaged")), cx, |_, cx| {
+        crate::keyboard_navigation::is_navigating(cx)
+    });
+    let engaged_now = *engaged.read(cx);
+    let handles: Vec<Option<gpui::FocusHandle>> = items
+        .iter()
+        .map(|it| {
+            (!it.disabled)
+                .then(|| crate::focus_ring::keyed_focus_handle(row_focus_key(it), window, cx))
+        })
+        .collect();
+    let focused_row = handles
+        .iter()
+        .position(|h| h.as_ref().is_some_and(|h| h.is_focused(window)));
+    let lit_row = match focused_row {
+        Some(row) => engaged_now.then_some(row),
+        None => cursor,
+    };
     let mut menu = div()
         .id(id.clone())
         .debug_selector(|| format!("{id}"))
@@ -237,15 +284,34 @@ pub fn compact_menu_with(
         .flex()
         .flex_col()
         .occlude();
-    if let Some(leave) = on_leave {
+    {
+        // A letter or a digit picks its row, from whichever row has the keyboard.
+        let (rows, pick) = (items.to_vec(), on_pick.clone());
+        let engaged = engaged.clone();
+        menu = menu.on_key_down(move |e, window, cx| {
+            set_engaged(&engaged, true, cx);
+            let k = &e.keystroke;
+            if let Some(row) =
+                letter_pick(&k.key, crate::key_chord::command_like(&k.modifiers), &rows)
+            {
+                pick(row, window, cx);
+                cx.stop_propagation();
+            }
+        });
+    }
+    {
+        let engaged = engaged.clone();
         menu = menu.on_hover(move |over, window, cx| {
             if !*over {
-                leave(window, cx)
+                set_engaged(&engaged, false, cx);
+                if let Some(leave) = &on_leave {
+                    leave(window, cx)
+                }
             }
         });
     }
     for (i, item) in items.iter().enumerate() {
-        let lit = cursor == Some(i) && !item.disabled;
+        let lit = lit_row == Some(i) && !item.disabled;
         // A lit row is accent with white ink in both appearances; the others read as ink and secondary ink.
         let (ink, quiet) = if lit {
             (gpui::white(), gpui::white().opacity(0.8))
@@ -265,7 +331,8 @@ pub fn compact_menu_with(
             );
         }
         let disabled = item.disabled;
-        let (pick, hover) = (on_pick.clone(), on_hover.clone());
+        let (pick, hover, press) = (on_pick.clone(), on_hover.clone(), on_pick.clone());
+        let (hover_handle, hover_engaged) = (handles[i].clone(), engaged.clone());
         let mut row = text_style(
             div().id(SharedString::from(format!("{id}-{i}"))),
             TextStyle::Body,
@@ -289,9 +356,28 @@ pub fn compact_menu_with(
         })
         .on_hover(move |over, window, cx| {
             if *over && !disabled {
+                // The pointer moves the keyboard to the row, so the keys go on from where it is.
+                if let Some(h) = &hover_handle {
+                    h.focus(window, cx);
+                }
+                set_engaged(&hover_engaged, true, cx);
                 hover(i, window, cx)
             }
         });
+        if let Some(handle) = &handles[i] {
+            // Return or Space on the row picks it, once: on the press, before GPUI's own click (the same as the target chip's rows).
+            row = crate::focus_ring::focus_stop(row, handle).capture_key_down(
+                move |e, window, cx| {
+                    if matches!(e.keystroke.key.as_str(), "enter" | "space")
+                        && !e.keystroke.modifiers.modified()
+                    {
+                        press(i, window, cx);
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    }
+                },
+            );
+        }
         row = row.child(
             div()
                 .w(px(metrics::CHECK_COLUMN))
@@ -524,7 +610,11 @@ mod tests {
     struct Host(Rc<RefCell<Vec<String>>>);
 
     impl Render for Host {
-        fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        fn render(
+            &mut self,
+            window: &mut Window,
+            cx: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
             let theme = *cx.global::<Theme>();
             let items = [CompactItem::new("One"), CompactItem::new("Two")];
             let (a, b) = (self.0.clone(), self.0.clone());
@@ -546,6 +636,8 @@ mod tests {
                             Rc::new(|_, _, _| {}),
                             hover,
                             Some(leave),
+                            window,
+                            cx,
                         )),
                 )
         }
@@ -666,7 +758,11 @@ mod tests {
     struct LetterHost;
 
     impl Render for LetterHost {
-        fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        fn render(
+            &mut self,
+            window: &mut Window,
+            cx: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
             let theme = *cx.global::<Theme>();
             div()
                 .size_full()
@@ -682,6 +778,8 @@ mod tests {
                             &theme,
                             Rc::new(|_, _, _| {}),
                             Rc::new(|_, _, _| {}),
+                            window,
+                            cx,
                         )),
                 )
         }
@@ -721,7 +819,11 @@ mod tests {
 
     struct Probe;
     impl gpui::Render for Probe {
-        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+        fn render(
+            &mut self,
+            window: &mut Window,
+            cx: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
             let items = vec![
                 CompactItem::new("For 30 minutes".to_string()),
                 CompactItem::new("Until tomorrow 08:00".to_string()),
@@ -734,6 +836,8 @@ mod tests {
                 Rc::new(|_, _, _| {}),
                 Rc::new(|_, _, _| {}),
                 None,
+                window,
+                cx,
             )
         }
     }
@@ -752,5 +856,128 @@ mod tests {
             .find(|e| e.id == "linux.menu.for-30-minutes")
             .expect("the row is named by its title");
         assert!(row.w > 0.0 && row.enabled && row.text == "For 30 minutes");
+    }
+
+    /// Draws a few frames (the popover places the keyboard on the frame after it opens).
+    fn settle(vcx: &mut gpui::VisualTestContext, view: &gpui::Entity<Opener>) {
+        for _ in 0..4 {
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            view.update(vcx, |_, cx| cx.notify());
+            vcx.simulate_resize(gpui::size(px(600.0), px(500.0)));
+            vcx.run_until_parked();
+        }
+    }
+
+    /// A button that opens a popover with a three-row compact menu, and what the menu did.
+    struct Opener {
+        open: Rc<std::cell::Cell<bool>>,
+        picked: Rc<RefCell<Vec<usize>>>,
+    }
+
+    impl Render for Opener {
+        fn render(
+            &mut self,
+            window: &mut Window,
+            cx: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
+            let theme = *cx.global::<Theme>();
+            let items = [
+                CompactItem::new("Every Second"),
+                CompactItem::new("Every 2 Seconds"),
+                CompactItem::new("Every 5 Seconds"),
+            ];
+            let (open, picked) = (self.open.clone(), self.picked.clone());
+            let menu = compact_menu(
+                "fm",
+                &items,
+                None,
+                &theme,
+                Rc::new(move |i, _, _| {
+                    picked.borrow_mut().push(i);
+                    open.set(false)
+                }),
+                Rc::new(|_, _, _| {}),
+                window,
+                cx,
+            );
+            let close = self.open.clone();
+            let popover = crate::popover::Popover::new("fp", self.open.get())
+                .on_close(move |_, _, _| close.set(false))
+                .padding(0.0)
+                .content(menu)
+                .build(&theme, window, cx);
+            let handle = crate::focus_ring::keyed_focus_handle("opener-focus", window, cx);
+            div().size_full().child(
+                div()
+                    .relative()
+                    .w(px(80.0))
+                    .h(px(24.0))
+                    .child(crate::focus_ring::focus_stop(
+                        div().id("opener").size_full(),
+                        &handle,
+                    ))
+                    .children(popover),
+            )
+        }
+    }
+
+    /// R2: the keyboard goes into an open menu (its first row has it), Down and Up move between the rows, Return picks the row that has
+    /// the keyboard, a row's letter picks it, and Escape closes the menu and gives the keyboard back to the button.
+    #[gpui::test]
+    fn an_open_menu_takes_the_keyboard_and_gives_it_back(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            cx.set_global(Theme::new(Appearance::Light));
+            crate::test_id::enable();
+            crate::keyboard_navigation::install(cx);
+        });
+        let (open, picked) = (
+            Rc::new(std::cell::Cell::new(false)),
+            Rc::new(RefCell::new(Vec::new())),
+        );
+        let (o, p) = (open.clone(), picked.clone());
+        let (view, vcx) = cx.add_window_view(move |_, _| Opener { open: o, picked: p });
+        vcx.run_until_parked();
+        vcx.simulate_keystrokes("tab");
+        let button = vcx
+            .update(|w, cx| w.focused(cx))
+            .expect("Tab reaches the button");
+        let on_row = |vcx: &mut gpui::VisualTestContext, title: &str| {
+            let id = crate::test_id::menu_id(title);
+            vcx.update(|w, _| {
+                crate::test_id::registered_focus(&id).is_some_and(|f| f.is_focused(w))
+            })
+        };
+        open.set(true);
+        settle(vcx, &view);
+        assert!(
+            on_row(vcx, "Every Second"),
+            "the menu took the keyboard on its first row"
+        );
+        vcx.simulate_keystrokes("down");
+        assert!(on_row(vcx, "Every 2 Seconds"), "Down moved to the next row");
+        vcx.simulate_keystrokes("down");
+        vcx.simulate_keystrokes("up");
+        assert!(on_row(vcx, "Every 2 Seconds"), "Up moved back");
+        vcx.simulate_keystrokes("escape");
+        assert!(!open.get(), "Escape closed it");
+        settle(vcx, &view);
+        assert_eq!(
+            vcx.update(|w, cx| w.focused(cx)),
+            Some(button.clone()),
+            "the keyboard is back on the button"
+        );
+        open.set(true);
+        settle(vcx, &view);
+        vcx.simulate_keystrokes("down down enter");
+        assert_eq!(*picked.borrow(), vec![2], "Return picked the third row");
+        settle(vcx, &view);
+        open.set(true);
+        settle(vcx, &view);
+        vcx.simulate_keystrokes("space");
+        assert_eq!(
+            picked.borrow().last(),
+            Some(&0),
+            "Space picked the row that had the keyboard"
+        );
     }
 }
