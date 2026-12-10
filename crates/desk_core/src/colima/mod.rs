@@ -219,8 +219,9 @@ impl ColimaMachines {
         }
     }
 
+    /// Colima on Linux has QEMU only; on macOS every VM type Colima knows is fine (Colima itself checks the rest).
     fn linux_vm_type(config: &MachineConfig) -> DeskResult<()> {
-        if config.vm_type == VmType::Qemu {
+        if std::env::consts::OS != "linux" || config.vm_type == VmType::Qemu {
             return Ok(());
         }
         Err(
