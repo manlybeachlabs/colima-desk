@@ -346,18 +346,19 @@ impl RenderOnce for ListDetail {
             .on_key_down(move |ev, window, cx| {
                 let m = ev.keystroke.modifiers;
                 let key = ev.keystroke.key.as_str();
-                let (tab, tabs_focused, list_focus, tabs_focus) = {
+                let (tab, tabs_focused, in_tabs, list_focus, tabs_focus) = {
                     let s = key_state.read(cx);
                     (
                         s.tab,
                         s.tabs_focus.is_focused(window),
+                        s.tabs_focus.contains_focused(window, cx),
                         s.list_focus.clone(),
                         s.tabs_focus.clone(),
                     )
                 };
                 // Ctrl+digit picks a detail tab only while the tab bar has the keyboard. Anywhere else in the page (the list) it is the
                 // shell's page chord (spec-shell S61), so it must reach the shell (q3 R1).
-                if tabs_focused && (m.control || m.platform) && !m.shift {
+                if in_tabs && (m.control || m.platform) && !m.shift {
                     if let Some(ix) = tab_for_digit(key, count) {
                         key_state.update(cx, |s, cx| s.set_tab(ix, cx));
                         cx.stop_propagation();
@@ -528,11 +529,16 @@ mod tests {
         assert_eq!(tab_of(&host, vcx), 2, "stops at the last");
         vcx.simulate_keystrokes("home");
         assert_eq!(tab_of(&host, vcx), 0);
-        // Ctrl+number from anywhere.
+        // Ctrl+number on the tab bar.
         vcx.simulate_keystrokes("ctrl-3");
         assert_eq!(tab_of(&host, vcx), 2);
         vcx.simulate_keystrokes("ctrl-1");
         assert_eq!(tab_of(&host, vcx), 0);
+        // From the list, Ctrl+number is the shell's page chord: the tab stays (q3 R1).
+        let list = host.read_with(vcx, |h, _| h.list_focus.clone());
+        vcx.update(|w, cx| w.focus(&list, cx));
+        vcx.simulate_keystrokes("ctrl-3");
+        assert_eq!(tab_of(&host, vcx), 0, "the list leaves Ctrl+3 to the shell");
         // Tab from the list goes to the tab bar; escape comes back to the list.
         let list_focus = host.read_with(vcx, |h, _| h.list_focus.clone());
         vcx.update(|w, cx| w.focus(&list_focus, cx));
