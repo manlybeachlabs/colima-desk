@@ -28,6 +28,13 @@ async-io = "2"               # executor-neutral timers for the fakes (Apache-2.0
 futures-lite = "2"           # block_on for tests (Apache-2.0 or MIT)
 alacritty_terminal = "0.25"   # terminal grid (Apache-2.0)
 portable-pty = "0.9"          # pty (MIT)
+velopack = { version = "1.3.39-g8d2844f", features = ["public-utils"] }  # the updater: check, download, apply and relaunch for the Mac .app and the Linux AppImage (MIT)
+ureq = "3"                    # blocking http with rustls, the feed and package downloads of desk_update (MIT or Apache-2.0)
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }   # the feed signature (BSD-3-Clause)
+base64 = "0.22"               # the feed signature and key text (MIT or Apache-2.0)
+sha2 = "0.10"                 # package checksums in the update tests (MIT or Apache-2.0)
+zip = { version = "2", default-features = false, features = ["deflate"] }   # the update tests pack real Velopack packages (MIT)
+tempfile = "3"                # temp folders for the update tests (MIT or Apache-2.0)
 
 [profile.dev]
 debug = "limited"
