@@ -56,7 +56,7 @@ pub fn sentence_banner(
         .child(div().h(px(18.0)).flex_none().flex().items_center().child(icon(tone.glyph(), castle_tokens::icon::SMALL, theme.color(ink))))
         .child(text_style(div(), TextStyle::Body).flex_1().min_w(px(0.0)).text_color(theme.color(&color::TEXT)).child(sentence.into()));
     if let Some((label, on_click)) = action {
-        let button = Button::new(ElementId::NamedInteger(format!("{id:?}-action").into(), 0), ButtonRole::Quiet).size(ButtonSize::Small).label(label).on_click(on_click).build(window, cx);
+        let button = Button::new(ElementId::NamedInteger(format!("{id:?}-action").into(), 0), ButtonRole::Plain).size(ButtonSize::Small).label(label).on_click(on_click).build(window, cx);
         row = row.child(div().flex_none().child(button));
     }
     row

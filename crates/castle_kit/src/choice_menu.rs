@@ -13,28 +13,28 @@ use std::rc::Rc;
 
 /// The picker's measures, in one place (`ChoiceMetrics` of the Mac).
 pub mod metrics {
-    pub const ROW_TITLE_TYPE: f32 = 16.0;
-    pub const SENTENCE_TYPE: f32 = 15.0;
+    pub const ROW_TITLE_TYPE: f32 = 13.0;
+    pub const SENTENCE_TYPE: f32 = 11.0;
     /// The space between the model's name and its effort word.
     pub const WORD_GAP: f32 = 10.0;
-    pub const BUTTON_TYPE: f32 = 15.0;
+    pub const BUTTON_TYPE: f32 = 13.0;
     pub const MODE_WIDTH: f32 = 380.0;
     pub const MODEL_MIN_WIDTH: f32 = 172.0;
     pub const FLYOUT_WIDTH: f32 = 168.0;
     pub const PANEL_PADDING: f32 = 4.0;
-    pub const ROW_INSET: f32 = 16.0;
-    pub const ROW_HEIGHT: f32 = 34.0;
-    pub const DETAIL_ROW_HEIGHT: f32 = 55.0;
+    pub const ROW_INSET: f32 = 12.0;
+    pub const ROW_HEIGHT: f32 = 28.0;
+    pub const DETAIL_ROW_HEIGHT: f32 = 44.0;
     /// A disabled menu row dims to the row opacity, 0.45 (`ChoiceMenu.swift:114`).
     pub const DIMMED: f32 = castle_tokens::DIMMED_ROW_OPACITY;
     /// The gap between the button and its menu.
     pub const GAP: f32 = 8.0;
     /// How far the flyout's edge sits beside the row it hangs from (it hangs outside the panel, `flyoutOverlap` of the Mac).
     pub const FLYOUT_OVERLAP: f32 = 12.0;
-    /// The panel radius (`KitRadius.paper`).
-    pub const PANEL_RADIUS: f32 = 18.0;
-    /// The radius of a row's fill (`KitRadius.card`).
-    pub const ROW_RADIUS: f32 = 10.0;
+    /// The panel radius (`CastleRadius.container`: menus and popovers).
+    pub const PANEL_RADIUS: f32 = castle_tokens::metrics::RADIUS_CONTAINER;
+    /// The radius of a row's fill (`CastleRadius.control`).
+    pub const ROW_RADIUS: f32 = castle_tokens::metrics::RADIUS_CONTROL;
     /// The room kept between a flyout and the window's edge (`ChoiceMetrics.edge`).
     pub const EDGE: f32 = 8.0;
 }

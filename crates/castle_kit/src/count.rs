@@ -92,7 +92,6 @@ mod tests {
 
     #[test]
     fn a_digit_box_is_a_line_tall() {
-        assert_eq!(line_of(TextStyle::Caption), 15.0);
         assert_eq!(line_of(TextStyle::Caption), 14.0);
     }
 }

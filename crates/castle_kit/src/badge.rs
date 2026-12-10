@@ -1,19 +1,24 @@
 // Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
 //! A count or a word in a small capsule. A change of a count rolls its digits. `prominent` fills it with the tone's ink. Mac twin:
-//! `Components/Pills.swift` `Badge`.
+//! `SidebarBadge` (`Navigation.swift:6-17`).
 
 use crate::{count::rolling_number, pill::Tone, text_style, Theme};
 use castle_tokens::{color, size, TextStyle};
 use gpui::{div, prelude::*, px, App, Div, ElementId, FontFeatures, FontWeight, Window};
 
-/// The least size of a badge (`controlSmall - 8`).
-pub const MIN_SIZE: f32 = size::CONTROL_SMALL - 8.0;
+/// The least size of a count capsule (`minWidth: 18, minHeight: 18`, `Navigation.swift:13`).
+pub const MIN_SIZE: f32 = size::COUNT;
 /// The room at each side (`s4 + 1`).
 pub const PAD_X: f32 = 5.0;
 
 fn shell(tone: Tone, prominent: bool, theme: &Theme) -> Div {
     let fill = if prominent {
-        theme.color(if tone == Tone::Neutral { &color::TEXT3 } else { tone.ink() })
+        // The sidebar count is a red capsule with white digits (`Navigation.swift:14`, `#d93025`); other tones fill with their colour.
+        theme.color(match tone {
+            Tone::Red => &color::SIDEBAR_BADGE,
+            Tone::Gray => &color::TEXT3,
+            t => t.color(),
+        })
     } else {
         theme.color(tone.soft())
     };
@@ -46,12 +51,12 @@ pub fn badge_text(count: u32) -> String {
 }
 
 /// The badge on the corner of a toolbar glyph (bell, inspector): a prominent capsule, 16 pt high on whole device pixels so both
-/// ends are true half circles, padding 5 (`s4 + 1`) and tabular digits like [`count_badge`]. Orange (`Tone::Attention`) when something
-/// needs the person, the accent for a plain count, grey (`Tone::Neutral`, the inspector's) for a quiet one. It is static: the
+/// ends are true half circles, padding 5 (`s4 + 1`) and tabular digits like [`count_badge`]. Orange (`Tone::Orange`) when something
+/// needs the person, the accent for a plain count, grey (`Tone::Gray`, the inspector's) for a quiet one. It is static: the
 /// toolbar draws it inside a closure that has no window, so it does not roll its digits (use [`count_badge`] where it may).
 pub fn toolbar_badge(count: u32, tone: Tone, scale: f32, theme: &Theme) -> Div {
     let height = crate::pixel::snap(MIN_SIZE, scale);
-    let fill = if tone == Tone::Neutral { &color::TEXT3 } else { tone.ink() };
+    let fill = if tone == Tone::Gray { &color::TEXT3 } else if tone == Tone::Red { &color::SIDEBAR_BADGE } else { tone.color() };
     text_style(div(), TextStyle::Caption)
         .min_w(px(height))
         .h(px(height))

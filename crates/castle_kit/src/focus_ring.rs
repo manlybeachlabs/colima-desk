@@ -107,7 +107,7 @@ mod tests {
         let (b, r) = (vcx.debug_bounds("rig-box").unwrap(), vcx.debug_bounds("focus-ring").unwrap());
         assert!((f32::from(b.left() - r.left()) - RING_OUTSET).abs() < 0.5 && (f32::from(r.right() - b.right()) - RING_OUTSET).abs() < 0.5);
         assert!((f32::from(b.top() - r.top()) - RING_OUTSET).abs() < 0.5 && (f32::from(r.bottom() - b.bottom()) - RING_OUTSET).abs() < 0.5);
-        assert_eq!(b.size.height, px(28.0), "the regular button is 28 tall");
+        assert_eq!(b.size.height, px(30.0), "the regular button is 30 tall");
     }
 
     #[gpui::test]

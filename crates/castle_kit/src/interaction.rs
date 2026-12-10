@@ -88,7 +88,7 @@ mod tests {
 
     #[test]
     fn disabled_is_one_opacity_and_loading_stays_full() {
-        assert_eq!(Interaction { disabled: true, ..Interaction::default() }.opacity(), 0.4);
+        assert_eq!(Interaction { disabled: true, ..Interaction::default() }.opacity(), 0.45);
         assert_eq!(Interaction { disabled: true, loading: true, ..Interaction::default() }.opacity(), 1.0);
         assert!(Interaction { loading: true, ..Interaction::default() }.is_disabled());
     }

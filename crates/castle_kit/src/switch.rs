@@ -1,14 +1,14 @@
 // Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
-//! The kit's on/off switch: a capsule track that fills with the accent when on, and a white knob that slides on `snappy`. A hover
-//! darkens the off track a little, the keyboard focus draws the kit ring, a disabled switch fades to 0.4. The label is not drawn (put
-//! the words beside it). Mac twin: `Components/KitSwitch.swift` (`KitSwitch`).
+//! The on/off switch: a 40 by 24 capsule track that is `fill2` when off and the accent when on, with a 20 pt knob (`segmentChosen`)
+//! that slides on `snappy`. A hover darkens the off track a little, the keyboard focus draws the kit ring, a disabled switch fades to
+//! 0.45. The label is not drawn (put the words beside it). Swift twin: `CastleSwitch` (`Forms/FormRows.swift:160-172`).
 
 use crate::{animate_to, hover_fade, motion, with_focus_ring, Theme};
 use castle_tokens::{color, Spring, DISABLED_OPACITY};
-use gpui::{black, div, point, prelude::*, px, App, BoxShadow, ElementId, Hsla, Stateful, Window};
+use gpui::{div, prelude::*, px, App, ElementId, Hsla, Stateful, Window};
 
-pub const TRACK_WIDTH: f32 = 36.0;
-pub const TRACK_HEIGHT: f32 = 20.0;
+pub const TRACK_WIDTH: f32 = 40.0;
+pub const TRACK_HEIGHT: f32 = 24.0;
 /// The room between the knob and the track's edge.
 pub const KNOB_INSET: f32 = 2.0;
 
@@ -53,7 +53,7 @@ pub fn kit_switch(
     let (track_h, inset, knob_d) = crate::pixel::inset_concentric(TRACK_HEIGHT, KNOB_INSET, scale);
     let track_w = crate::pixel::snap(TRACK_WIDTH, scale);
     let t = animate_to(ElementId::from((id.clone(), "knob")), target, target, Spring::Snappy, speed, window, cx);
-    let track_fill = mix(theme.color(&color::LIST_SELECTED), theme.color(&color::ACCENT), t);
+    let track_fill = mix(theme.color(&color::FILL2), theme.color(&color::ACCENT), t);
     let track = div().id(ElementId::from((id.clone(), "hover"))).absolute().inset_0().rounded_full();
     let (track, hover) = hover_fade(track, ElementId::from((id.clone(), "fade")), theme.color(&color::HOVER), speed, state.forced_hover, window, cx);
     // The hover tint shows on the off track only.
@@ -65,8 +65,7 @@ pub fn kit_switch(
         .left(px(inset + (track_w - 2.0 * inset - knob_d) * t))
         .size(px(knob_d))
         .rounded_full()
-        .bg(gpui::white())
-        .shadow(vec![BoxShadow { color: Hsla { a: 0.22, ..black() }, offset: point(px(0.0), px(0.5)), blur_radius: px(1.0), spread_radius: px(0.0), inset: false }]);
+        .bg(theme.color(&color::SEGMENT_CHOSEN));
     let root = div()
         .id(id.clone())
         .relative()
@@ -87,10 +86,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_knob_is_sixteen_and_runs_from_two_to_eighteen() {
-        assert_eq!(knob_size(), 16.0);
+    fn the_knob_is_twenty_and_runs_from_two_to_eighteen() {
+        assert_eq!(knob_size(), 20.0);
         assert_eq!(knob_left(0.0), 2.0);
-        assert_eq!(knob_left(1.0), TRACK_WIDTH - 2.0 - 16.0);
+        assert_eq!(knob_left(1.0), TRACK_WIDTH - 2.0 - 20.0);
         assert_eq!(knob_left(0.5), (knob_left(0.0) + knob_left(1.0)) / 2.0);
     }
 }

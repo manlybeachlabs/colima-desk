@@ -1,9 +1,9 @@
 // Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
-//! The kit's one button family: 11 roles x 3 sizes x every state (rest, hover, pressed, on, focused, disabled, loading).
-//! Mac twin: `Components/Buttons.swift` (`KitButtonRole`, `KitControlSize`, `KitButtonBody`). Nothing else draws a button.
-//!
-//! `Large` (a 36 pt control with a 16 pt glyph) is the toolbar's size, offered for every role; the Mac has small and regular only.
-//! Hover fills in at once and out on `snappy`; pressed lays the pressed fill; the ring shows only while the keyboard navigates.
+//! The kit's one button family: Colima Desk's roles x 3 sizes x every state (rest, hover, pressed, on, focused, disabled, loading).
+//! Swift twin: `CastleButtonStyle` (`Sources/CastleDesign/Components.swift:85-147`): `CastleButtonKind` primary, secondary, plain,
+//! destructive and destructiveSolid; `CastleButtonSize` regular (30 pt), big (36 pt), the 40 pt round action, the 30 pt control circle.
+//! Nothing else draws a button. Hover fills in at once and out on `snappy`; pressed lays the pressed fill (the Swift app scales to
+//! 0.97 and darkens by 0.05); the ring shows only while the keyboard navigates.
 
 use crate::{
     focus_ring::{focus_ring, focus_stop, keyed_focus_handle, ring_visible},
@@ -16,83 +16,68 @@ use crate::{
 };
 use castle_tokens::{color, icon as icon_size, size, ColorToken, TextStyle, Timing};
 use gpui::{
-    black, div, linear_color_stop, linear_gradient, point, prelude::*, px, Animation, AnimationExt as _, App, BoxShadow, ClickEvent, CursorStyle, ElementId, Hsla, Rgba, SharedString,
+    div, prelude::*, px, Animation, AnimationExt as _, App, ClickEvent, CursorStyle, ElementId, Hsla, Rgba, SharedString,
     RenderOnce, Stateful, Window,
 };
 use std::{rc::Rc, time::Duration};
 
-/// What a button is for (`KitButtonRole`).
+/// What a button is for (`CastleButtonKind`, plus the icon roles).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ButtonRole {
-    /// The one main action of a place: an accent capsule with white ink.
+    /// The one main action of a place: the accent fill with white ink (`accentFill`, `accentInk`).
     Primary,
-    /// A plain action: a quiet filled capsule.
+    /// A plain action: a quiet filled capsule (`fill`, `text`).
     Secondary,
-    /// Text only until hover.
-    Quiet,
-    /// Something that cannot be undone: red ink on a soft red fill.
+    /// Text only: the link colour on nothing (`.plain`).
+    Plain,
+    /// Something that cannot be undone: red ink on a soft red fill (`redBg`, `redInk`).
     Destructive,
-    /// A hairline capsule: a control that reads as a control without a fill.
-    Outline,
-    /// An icon alone in a hairline circle.
-    OutlineIcon,
-    /// An icon alone, quiet until hover (radius 6).
+    /// The same, as the confirming button: a solid red fill with white ink (`.destructiveSolid`).
+    DestructiveSolid,
+    /// An icon alone, quiet until hover (radius 8, the control radius).
     Icon,
-    /// An icon alone in a circle on a quiet fill (the sheet header's "+").
+    /// An icon alone in a 30 pt circle on the fill (`controlIcon`).
     RoundIcon,
-    /// The one main action as a round icon (Send, Stop).
-    PrimaryIcon,
-    /// Craft's toolbar button: an icon alone in a 36 pt raised circle.
+    /// The toolbar's round action: a 40 pt glass circle (`bigIcon`, `compactIcon`; `RoundActionGlass`).
     Toolbar,
-    /// The toolbar look as a capsule that hugs its icon and text.
-    ToolbarLabel,
 }
 
 impl ButtonRole {
-    pub const ALL: [ButtonRole; 11] = [
+    pub const ALL: [ButtonRole; 8] = [
         ButtonRole::Primary,
         ButtonRole::Secondary,
-        ButtonRole::Quiet,
+        ButtonRole::Plain,
         ButtonRole::Destructive,
-        ButtonRole::Outline,
-        ButtonRole::OutlineIcon,
+        ButtonRole::DestructiveSolid,
         ButtonRole::Icon,
         ButtonRole::RoundIcon,
-        ButtonRole::PrimaryIcon,
         ButtonRole::Toolbar,
-        ButtonRole::ToolbarLabel,
     ];
 
     pub const fn name(self) -> &'static str {
         match self {
             ButtonRole::Primary => "primary",
             ButtonRole::Secondary => "secondary",
-            ButtonRole::Quiet => "quiet",
+            ButtonRole::Plain => "plain",
             ButtonRole::Destructive => "destructive",
-            ButtonRole::Outline => "outline",
-            ButtonRole::OutlineIcon => "outline icon",
+            ButtonRole::DestructiveSolid => "destructive solid",
             ButtonRole::Icon => "icon",
             ButtonRole::RoundIcon => "round icon",
-            ButtonRole::PrimaryIcon => "primary icon",
-            ButtonRole::Toolbar => "toolbar",
-            ButtonRole::ToolbarLabel => "toolbar label",
+            ButtonRole::Toolbar => "toolbar round",
         }
     }
 
     pub const fn is_icon_only(self) -> bool {
-        matches!(self, ButtonRole::Icon | ButtonRole::RoundIcon | ButtonRole::PrimaryIcon | ButtonRole::OutlineIcon | ButtonRole::Toolbar)
+        matches!(self, ButtonRole::Icon | ButtonRole::RoundIcon | ButtonRole::Toolbar)
     }
 
+    /// The toolbar's glass circle: a rim and the glass fill, like `RoundActionGlass`.
     pub const fn is_toolbar_family(self) -> bool {
-        matches!(self, ButtonRole::Toolbar | ButtonRole::ToolbarLabel)
-    }
-
-    pub const fn is_outlined(self) -> bool {
-        matches!(self, ButtonRole::Outline | ButtonRole::OutlineIcon | ButtonRole::Toolbar | ButtonRole::ToolbarLabel)
+        matches!(self, ButtonRole::Toolbar)
     }
 }
 
-/// The sizes (`KitControlSize`, plus the toolbar's large).
+/// The sizes: small is a sheet footer button (24 pt), regular a control (30 pt), large a prominent button (36 pt).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ButtonSize {
     Small,
@@ -115,7 +100,7 @@ impl ButtonSize {
         match self {
             ButtonSize::Small => size::CONTROL_SMALL,
             ButtonSize::Regular => size::CONTROL_REGULAR,
-            ButtonSize::Large => size::TOOLBAR_ROUND,
+            ButtonSize::Large => size::PRIMARY,
         }
     }
 
@@ -128,11 +113,12 @@ impl ButtonSize {
         }
     }
 
+    /// Side padding: 12 in a sheet footer (`CastleSpace.m`), 16 (`l`) for a control, 24 (`xl`) for a prominent button.
     pub const fn horizontal(self) -> f32 {
         match self {
-            ButtonSize::Small => 8.0,
-            ButtonSize::Regular => 12.0,
-            ButtonSize::Large => 16.0,
+            ButtonSize::Small => 12.0,
+            ButtonSize::Regular => 16.0,
+            ButtonSize::Large => 24.0,
         }
     }
 
@@ -144,11 +130,9 @@ impl ButtonSize {
         }
     }
 
+    /// Every button is body, medium (`Components.swift:131`).
     pub const fn text(self) -> TextStyle {
-        match self {
-            ButtonSize::Small => TextStyle::Caption,
-            _ => TextStyle::Body,
-        }
+        TextStyle::BodyMedium
     }
 }
 
@@ -166,41 +150,25 @@ pub struct ButtonMetrics {
     pub radius: Option<f32>,
 }
 
-pub fn metrics(role: ButtonRole, size_: ButtonSize, bare: bool) -> ButtonMetrics {
-    let bare = bare && role == ButtonRole::Toolbar;
-    let height = if bare {
-        size::TOOLBAR_BARE
-    } else if role.is_toolbar_family() || (role == ButtonRole::Outline && size_ == ButtonSize::Regular) {
-        size::TOOLBAR_ROUND
-    } else if role == ButtonRole::Outline {
-        size_.round()
-    } else {
-        size_.height()
+pub fn metrics(role: ButtonRole, size_: ButtonSize) -> ButtonMetrics {
+    let height = match role {
+        ButtonRole::Toolbar => size::TOOLBAR_ROUND,
+        ButtonRole::RoundIcon => size::ROUND_REGULAR,
+        _ => size_.height(),
     };
-    let side = if bare {
-        Some(size::TOOLBAR_BARE)
-    } else {
-        match role {
-            ButtonRole::Toolbar => Some(size::TOOLBAR_ROUND),
-            ButtonRole::RoundIcon | ButtonRole::OutlineIcon => Some(size_.round()),
-            ButtonRole::PrimaryIcon => Some(size_.height()),
-            _ => None,
-        }
+    let side = match role {
+        ButtonRole::Toolbar => Some(size::TOOLBAR_ROUND),
+        ButtonRole::RoundIcon => Some(size::ROUND_REGULAR),
+        _ => None,
     };
-    let glyph = if bare {
-        size::TOOLBAR_BARE_GLYPH
-    } else if role == ButtonRole::Toolbar {
-        icon_size::LARGE
-    } else {
-        size_.icon()
-    };
+    let glyph = if role == ButtonRole::Toolbar { icon_size::LARGE } else { size_.icon() };
     ButtonMetrics {
         height,
         side,
         min_width: (role == ButtonRole::Icon).then(|| size_.height()),
         pad_x: if role.is_icon_only() { 0.0 } else { size_.horizontal() },
         glyph,
-        radius: (role == ButtonRole::Icon).then_some(6.0),
+        radius: (role == ButtonRole::Icon).then_some(castle_tokens::metrics::RADIUS_CONTROL),
     }
 }
 
@@ -218,8 +186,8 @@ fn with_alpha(c: Hsla, a: f32) -> Hsla {
     Hsla { a: c.a * a, ..c }
 }
 
-/// The fills of a role: at rest, hovered and pressed (`KitButtonBody.fill`). `on` is the toggle state; `send_disabled` the composer's
-/// empty-send look.
+/// The fills of a role: at rest, hovered and pressed (`colors()` in `CastleButtonStyle`, `Components.swift:117-125`). `on` is the toggle
+/// state. A pressed button is the pressed colour; the Swift app also scales and darkens it, which the element does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fills {
     pub rest: Hsla,
@@ -227,50 +195,51 @@ pub struct Fills {
     pub pressed: Hsla,
 }
 
-pub fn fills(role: ButtonRole, on: bool, send_disabled: bool, theme: &Theme) -> Fills {
+pub fn fills(role: ButtonRole, on: bool, disabled: bool, theme: &Theme) -> Fills {
     let c = |t: &ColorToken| theme.color(t);
     let clear = gpui::transparent_black();
     let (hover_fill, selected, pressed_fill) = (c(&color::HOVER), c(&color::LIST_SELECTED), c(&color::FILL2));
     match role {
-        ButtonRole::PrimaryIcon if send_disabled => Fills { rest: hover_fill, hover: hover_fill, pressed: hover_fill },
-        ButtonRole::Primary | ButtonRole::PrimaryIcon => {
+        // A disabled primary keeps its place: `fill2` with `text3` ink (`Components.swift:119`).
+        ButtonRole::Primary if disabled => Fills { rest: pressed_fill, hover: pressed_fill, pressed: pressed_fill },
+        ButtonRole::Primary => {
             let a = c(&color::ACCENT_FILL);
             Fills { rest: a, hover: with_alpha(a, 0.92), pressed: with_alpha(a, 0.84) }
         }
-        ButtonRole::Toolbar | ButtonRole::ToolbarLabel => {
-            if on { Fills { rest: selected, hover: selected, pressed: pressed_fill } } else { Fills { rest: clear, hover: hover_fill, pressed: pressed_fill } }
+        ButtonRole::DestructiveSolid => {
+            let a = c(&color::RED);
+            Fills { rest: a, hover: with_alpha(a, 0.92), pressed: with_alpha(a, 0.84) }
         }
-        ButtonRole::RoundIcon => Fills { rest: if on { selected } else { hover_fill }, hover: selected, pressed: pressed_fill },
-        ButtonRole::Secondary => Fills { rest: hover_fill, hover: selected, pressed: pressed_fill },
-        ButtonRole::Quiet | ButtonRole::Icon | ButtonRole::Outline | ButtonRole::OutlineIcon => {
+        // The round action's glass, drawn opaque (`RoundActionGlass` in a static render).
+        ButtonRole::Toolbar => {
+            let g = c(&color::GLASS_OPAQUE);
+            let tint = c(&color::HOVER);
+            Fills { rest: if on { selected } else { g }, hover: blend(g, tint, 1.0), pressed: blend(g, pressed_fill, 1.0) }
+        }
+        ButtonRole::RoundIcon => Fills { rest: c(&color::FILL), hover: hover_fill, pressed: pressed_fill },
+        ButtonRole::Secondary => Fills { rest: c(&color::FILL), hover: with_alpha(c(&color::FILL), 1.35), pressed: pressed_fill },
+        ButtonRole::Plain | ButtonRole::Icon => {
             if on { Fills { rest: selected, hover: pressed_fill, pressed: selected } } else { Fills { rest: clear, hover: hover_fill, pressed: selected } }
         }
         ButtonRole::Destructive => {
-            let d = c(&color::RED);
-            Fills { rest: with_alpha(d, 0.11), hover: with_alpha(d, 0.17), pressed: with_alpha(d, 0.24) }
+            let d = c(&color::RED_BG);
+            Fills { rest: d, hover: with_alpha(d, 1.4), pressed: with_alpha(d, 1.9) }
         }
     }
 }
 
-/// The ink of a role (`KitButtonBody.ink`).
-pub fn ink(role: ButtonRole, hovered: bool, pressed: bool, on: bool, quiet_ink: bool, send_disabled: bool, theme: &Theme) -> Hsla {
+/// The ink of a role (`colors()`, `Components.swift:117-125`).
+pub fn ink(role: ButtonRole, hovered: bool, pressed: bool, on: bool, quiet_ink: bool, disabled: bool, theme: &Theme) -> Hsla {
     let c = |t: &ColorToken| theme.color(t);
     match role {
-        ButtonRole::PrimaryIcon if send_disabled => c(&color::TEXT3),
-        ButtonRole::Primary | ButtonRole::PrimaryIcon => gpui::white(),
-        ButtonRole::Secondary => c(&color::TEXT),
-        ButtonRole::Quiet => c(if hovered || quiet_ink { &color::TEXT } else { &color::TEXT2 }),
-        ButtonRole::Destructive => c(&color::RED),
-        _ => c(if hovered || pressed || on { &color::TEXT } else { &color::TEXT2 }),
+        ButtonRole::Primary if disabled => c(&color::TEXT3),
+        ButtonRole::Primary => c(&color::ACCENT_INK),
+        ButtonRole::DestructiveSolid => gpui::white(),
+        ButtonRole::Secondary | ButtonRole::RoundIcon | ButtonRole::Toolbar => c(&color::TEXT),
+        ButtonRole::Plain => c(&color::LINK),
+        ButtonRole::Destructive => c(&color::RED_INK),
+        ButtonRole::Icon => c(if hovered || pressed || on || quiet_ink { &color::TEXT } else { &color::TEXT2 }),
     }
-}
-
-/// Light only: the soft shadow under the raised fill (`black.opacity(0.08), radius 1.5, y 0.5`); dark has none.
-fn raised_shadow(dark: bool) -> Vec<BoxShadow> {
-    if dark {
-        return Vec::new();
-    }
-    vec![BoxShadow { color: Hsla { a: 0.08, ..black() }, offset: point(px(0.0), px(0.5)), blur_radius: px(1.5), spread_radius: px(0.0), inset: false }]
 }
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -287,10 +256,8 @@ pub struct Button {
     /// A small glyph after the label (a menu button's chevron).
     trailing: Option<&'static str>,
     state: Interaction,
-    bare: bool,
     quiet_ink: bool,
     quiet_on_text_edge: bool,
-    send_disabled_look: bool,
     fill_row: bool,
     /// With `fill_row`: the label stays in the middle (a stacked sheet's buttons), not at the start (a menu-like row).
     centre_label: bool,
@@ -308,10 +275,8 @@ impl Button {
             glyph: None,
             trailing: None,
             state: Interaction::default(),
-            bare: false,
             quiet_ink: false,
             quiet_on_text_edge: false,
-            send_disabled_look: false,
             fill_row: false,
             centre_label: false,
             autofocus: false,
@@ -364,12 +329,6 @@ impl Button {
         self
     }
 
-    /// A `Toolbar` button draws bare, like Craft's top-right icons: an 18 pt glyph in a 28 pt hit area, no circle at rest.
-    pub fn bare(mut self, bare: bool) -> Self {
-        self.bare = bare;
-        self
-    }
-
     /// A quiet button draws its label in full ink at rest (inside a quiet banner).
     pub fn quiet_ink(mut self, on: bool) -> Self {
         self.quiet_ink = on;
@@ -379,12 +338,6 @@ impl Button {
     /// A quiet button on the text edge: its hover fill and hit area bleed outwards by its own padding.
     pub fn quiet_on_text_edge(mut self, on: bool) -> Self {
         self.quiet_on_text_edge = on;
-        self
-    }
-
-    /// A disabled `PrimaryIcon` draws as the composer's empty send: a quiet grey disc with a tertiary arrow.
-    pub fn send_disabled_look(mut self, on: bool) -> Self {
-        self.send_disabled_look = on;
         self
     }
 
@@ -412,12 +365,12 @@ impl Button {
     pub fn build(self, window: &mut Window, cx: &mut App) -> Stateful<gpui::Div> {
         let theme = cx.theme();
         let speed = motion(cx).speed;
-        let Button { id, role, size, label, glyph, trailing, state, bare, quiet_ink, quiet_on_text_edge, send_disabled_look, fill_row, centre_label, autofocus, on_click } = self;
-        let m = metrics(role, size, bare);
-        let bare = bare && role == ButtonRole::Toolbar;
-        let send_disabled = send_disabled_look && role == ButtonRole::PrimaryIcon && state.disabled && !state.loading;
-        let fills = fills(role, state.on, send_disabled, &theme);
-        let raised = role.is_toolbar_family() && !bare;
+        let Button { id, role, size, label, glyph, trailing, state, quiet_ink, quiet_on_text_edge, fill_row, centre_label, autofocus, on_click } = self;
+        let m = metrics(role, size);
+        // A disabled primary swaps its colours and stays at full opacity; every other disabled button is at 0.45 (`Components.swift:106`).
+        let own_disabled_look = role == ButtonRole::Primary && state.disabled && !state.loading;
+        let fills = fills(role, state.on, own_disabled_look, &theme);
+        let raised = role.is_toolbar_family();
         let radius = m.radius.unwrap_or(m.height / 2.0);
 
         // The root: size, shape, raised look and the opacity of a disabled control.
@@ -436,17 +389,15 @@ impl Button {
         }
         root = if m.radius.is_some() { root.rounded(px(radius)) } else { root.rounded_full() };
         if raised {
-            root = root
-                .bg(linear_gradient(180.0, linear_color_stop(theme.color(&color::GLASS_OPAQUE), 0.0), linear_color_stop(theme.color(&color::GLASS_OPAQUE), 1.0)))
-                .shadow(raised_shadow(theme.is_dark()));
+            root = root.bg(theme.color(&color::GLASS_OPAQUE));
         }
-        if role.is_outlined() && !bare {
-            let (edge, width) = if role.is_toolbar_family() { (color::GLASS_RIM, size::HAIRLINE) } else { (color::SEP, 1.0) };
-            root = root.border(px(width)).border_color(theme.color(&edge));
+        if role.is_toolbar_family() {
+            // The rim of glass: a hairline, 1.5 pt in the text colour under Increase Contrast (`Theme.swift:75-77`).
+            let width = if theme.increased_contrast { size::CONTRAST_GLASS_RIM } else { size::HAIRLINE };
+            root = root.border(px(width)).border_color(theme.color(&color::GLASS_RIM_OPAQUE));
         }
-        // The empty send keeps full opacity: its quiet grey disc is the composer's resting look (`Buttons.swift:168`).
-        root = root.opacity(if send_disabled { 1.0 } else { state.opacity() });
-        if quiet_on_text_edge && role == ButtonRole::Quiet {
+        root = root.opacity(if own_disabled_look { 1.0 } else { state.opacity() });
+        if quiet_on_text_edge && role == ButtonRole::Plain {
             root = root.mx(px(-m.pad_x));
         }
 
@@ -467,7 +418,7 @@ impl Button {
         };
         let _ = level;
         let pressed = state.forced.pressed;
-        let text_ink = ink(role, hovered, pressed, state.on, quiet_ink, send_disabled, &theme);
+        let text_ink = ink(role, hovered, pressed, state.on, quiet_ink, own_disabled_look, &theme);
 
         // The content: icon and label, hidden (not removed) while loading so the size never changes.
         let mut content = div().flex().flex_row().items_center().when(!fill_row || centre_label, |d| d.justify_center()).gap(px(4.0)).text_color(text_ink).opacity(if state.loading { 0.0 } else { 1.0 });
@@ -475,7 +426,7 @@ impl Button {
             content = content.child(icon(name, m.glyph, text_ink));
         }
         if let Some(label) = label.filter(|_| !role.is_icon_only()) {
-            let style = if role == ButtonRole::Primary && size != ButtonSize::Small { TextStyle::BodyMedium } else { size.text() };
+            let style = if matches!(role, ButtonRole::Primary | ButtonRole::DestructiveSolid) && size == ButtonSize::Large { TextStyle::BodySemibold } else { size.text() };
             content = content.child(text_style(div(), style).whitespace_nowrap().child(label));
         }
         if let Some(name) = trailing {
@@ -536,78 +487,64 @@ mod tests {
     use castle_tokens::Appearance;
 
     #[test]
-    fn heights_follow_the_mac_rules() {
-        let h = |r, s| metrics(r, s, false).height;
-        assert_eq!((h(ButtonRole::Primary, ButtonSize::Small), h(ButtonRole::Primary, ButtonSize::Regular), h(ButtonRole::Primary, ButtonSize::Large)), (24.0, 28.0, 36.0));
-        assert_eq!(h(ButtonRole::Outline, ButtonSize::Regular), 36.0, "an outline capsule is as tall as the toolbar circle");
-        assert_eq!(h(ButtonRole::Outline, ButtonSize::Small), 24.0);
-        assert_eq!(h(ButtonRole::Toolbar, ButtonSize::Small), 36.0, "toolbar is always 36");
-        assert_eq!(h(ButtonRole::ToolbarLabel, ButtonSize::Small), 36.0);
-        assert_eq!(metrics(ButtonRole::Toolbar, ButtonSize::Regular, true).height, 28.0);
+    fn heights_follow_the_swift_rules() {
+        let h = |r, s| metrics(r, s).height;
+        assert_eq!((h(ButtonRole::Primary, ButtonSize::Small), h(ButtonRole::Primary, ButtonSize::Regular), h(ButtonRole::Primary, ButtonSize::Large)), (24.0, 30.0, 36.0));
+        assert_eq!(h(ButtonRole::Toolbar, ButtonSize::Small), 40.0, "the round action is always 40");
+        assert_eq!(h(ButtonRole::RoundIcon, ButtonSize::Regular), 30.0, "the control circle is 30");
     }
 
     #[test]
-    fn round_icons_are_32_regular_and_24_small() {
-        let side = |r, s| metrics(r, s, false).side;
-        assert_eq!(side(ButtonRole::RoundIcon, ButtonSize::Regular), Some(32.0));
-        assert_eq!(side(ButtonRole::RoundIcon, ButtonSize::Small), Some(24.0));
-        assert_eq!(side(ButtonRole::OutlineIcon, ButtonSize::Regular), Some(32.0));
-        assert_eq!(side(ButtonRole::PrimaryIcon, ButtonSize::Regular), Some(28.0), "the disc is the control's height");
-        assert_eq!(side(ButtonRole::Toolbar, ButtonSize::Regular), Some(36.0));
-        assert_eq!(side(ButtonRole::Primary, ButtonSize::Regular), None);
-        assert_eq!(metrics(ButtonRole::Toolbar, ButtonSize::Regular, true).side, Some(28.0));
-        assert_eq!(metrics(ButtonRole::Toolbar, ButtonSize::Regular, true).glyph, 18.0);
-        assert_eq!(metrics(ButtonRole::Toolbar, ButtonSize::Regular, false).glyph, 16.0);
+    fn round_buttons_have_a_fixed_side() {
+        assert_eq!(metrics(ButtonRole::Toolbar, ButtonSize::Regular).side, Some(40.0));
+        assert_eq!(metrics(ButtonRole::RoundIcon, ButtonSize::Regular).side, Some(30.0));
+        assert_eq!(metrics(ButtonRole::Primary, ButtonSize::Regular).side, None);
     }
 
     #[test]
     fn only_the_icon_role_has_a_control_radius_and_text_roles_pad_at_the_sides() {
-        assert_eq!(metrics(ButtonRole::Icon, ButtonSize::Small, false).radius, Some(6.0));
-        assert_eq!(metrics(ButtonRole::Secondary, ButtonSize::Small, false).radius, None);
-        assert_eq!(metrics(ButtonRole::Secondary, ButtonSize::Small, false).pad_x, 8.0);
-        assert_eq!(metrics(ButtonRole::Secondary, ButtonSize::Regular, false).pad_x, 12.0);
-        assert_eq!(metrics(ButtonRole::Icon, ButtonSize::Regular, false).pad_x, 0.0);
-        assert_eq!(metrics(ButtonRole::Icon, ButtonSize::Regular, false).min_width, Some(28.0));
+        assert_eq!(metrics(ButtonRole::Icon, ButtonSize::Small).radius, Some(8.0));
+        assert_eq!(metrics(ButtonRole::Secondary, ButtonSize::Small).radius, None);
+        assert_eq!(metrics(ButtonRole::Secondary, ButtonSize::Small).pad_x, 12.0);
+        assert_eq!(metrics(ButtonRole::Secondary, ButtonSize::Regular).pad_x, 16.0);
+        assert_eq!(metrics(ButtonRole::Primary, ButtonSize::Large).pad_x, 24.0);
+        assert_eq!(metrics(ButtonRole::Icon, ButtonSize::Regular).pad_x, 0.0);
+        assert_eq!(metrics(ButtonRole::Icon, ButtonSize::Regular).min_width, Some(30.0));
     }
 
     #[test]
-    fn eleven_roles_with_unique_names() {
+    fn eight_roles_with_unique_names() {
         let mut names: Vec<_> = ButtonRole::ALL.iter().map(|r| r.name()).collect();
         names.sort();
         names.dedup();
-        assert_eq!(names.len(), 11);
+        assert_eq!(names.len(), 8);
     }
 
     #[test]
-    fn fills_step_up_from_rest_to_hover_to_pressed() {
+    fn fills_follow_components_swift() {
         let t = Theme::new(Appearance::Light);
-        let f = fills(ButtonRole::Primary, false, false, &t);
-        assert!((f.hover.a - 0.92).abs() < 1e-5 && (f.pressed.a - 0.84).abs() < 1e-5 && f.rest.a == 1.0);
-        let d = fills(ButtonRole::Destructive, false, false, &t);
-        assert_eq!((d.rest.a, d.hover.a, d.pressed.a), (0.11, 0.17, 0.24));
-        let q = fills(ButtonRole::Quiet, false, false, &t);
-        assert_eq!(q.rest.a, 0.0);
-        assert!(q.hover.a > 0.0 && q.pressed.a > q.hover.a);
-        // On: the selected fill stays, a hover steps to the pressed fill.
-        let on = fills(ButtonRole::Icon, true, false, &t);
-        assert_eq!(on.rest, t.color(&color::LIST_SELECTED));
-        assert_eq!(on.hover, t.color(&color::FILL2));
-        let s = fills(ButtonRole::Secondary, false, false, &t);
-        assert_eq!((s.rest, s.hover, s.pressed), (t.color(&color::HOVER), t.color(&color::LIST_SELECTED), t.color(&color::FILL2)));
-        let send = fills(ButtonRole::PrimaryIcon, false, true, &t);
-        assert_eq!(send.rest, t.color(&color::HOVER), "the empty send is a quiet disc");
+        let p = fills(ButtonRole::Primary, false, false, &t);
+        assert_eq!(p.rest, t.color(&color::ACCENT_FILL));
+        let off = fills(ButtonRole::Primary, false, true, &t);
+        assert_eq!(off.rest, t.color(&color::FILL2), "a disabled primary is fill2");
+        assert_eq!(fills(ButtonRole::Secondary, false, false, &t).rest, t.color(&color::FILL));
+        assert_eq!(fills(ButtonRole::Destructive, false, false, &t).rest, t.color(&color::RED_BG));
+        assert_eq!(fills(ButtonRole::DestructiveSolid, false, false, &t).rest, t.color(&color::RED));
+        assert_eq!(fills(ButtonRole::Plain, false, false, &t).rest.a, 0.0);
     }
 
     #[test]
-    fn ink_is_white_on_primary_and_red_on_destructive() {
+    fn ink_follows_components_swift() {
         let t = Theme::new(Appearance::Dark);
-        assert_eq!(ink(ButtonRole::Primary, false, false, false, false, false, &t), gpui::white());
-        assert_eq!(ink(ButtonRole::Destructive, false, false, false, false, false, &t), t.color(&color::RED));
-        assert_eq!(ink(ButtonRole::Quiet, false, false, false, false, false, &t), t.color(&color::TEXT2));
-        assert_eq!(ink(ButtonRole::Quiet, true, false, false, false, false, &t), t.color(&color::TEXT));
-        assert_eq!(ink(ButtonRole::Quiet, false, false, false, true, false, &t), t.color(&color::TEXT), "quiet ink at rest");
-        assert_eq!(ink(ButtonRole::Icon, false, false, true, false, false, &t), t.color(&color::TEXT), "on is full ink");
-        assert_eq!(ink(ButtonRole::PrimaryIcon, false, false, false, false, true, &t), t.color(&color::TEXT3));
+        let i = |r, own| ink(r, false, false, false, false, own, &t);
+        assert_eq!(i(ButtonRole::Primary, false), t.color(&color::ACCENT_INK));
+        assert_eq!(i(ButtonRole::Primary, true), t.color(&color::TEXT3), "a disabled primary draws text3");
+        assert_eq!(i(ButtonRole::Secondary, false), t.color(&color::TEXT));
+        assert_eq!(i(ButtonRole::Plain, false), t.color(&color::LINK));
+        assert_eq!(i(ButtonRole::Destructive, false), t.color(&color::RED_INK));
+        assert_eq!(i(ButtonRole::DestructiveSolid, false), gpui::white());
+        assert_eq!(ink(ButtonRole::Icon, true, false, false, false, false, &t), t.color(&color::TEXT));
+        assert_eq!(i(ButtonRole::Icon, false), t.color(&color::TEXT2));
     }
 
     #[test]

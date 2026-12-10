@@ -444,11 +444,13 @@ pub struct TextField<'a> {
     mono: bool,
     /// A fixed height (the Project sheet's 72 pt setup box).
     height: Option<f32>,
+    /// The field has a problem: an orange edge.
+    error: bool,
 }
 
 /// A field: the chrome, the leading icon if any, and the editor.
 pub fn text_field(editor: &FieldEditor) -> TextField<'_> {
-    TextField { editor, icon: None, borderless: false, disabled: false, forced: PreviewState::NONE, mono: false, height: None }
+    TextField { editor, icon: None, borderless: false, disabled: false, forced: PreviewState::NONE, mono: false, height: None, error: false }
 }
 
 impl<'a> TextField<'a> {
@@ -481,6 +483,12 @@ impl<'a> TextField<'a> {
         self
     }
 
+    /// The field has a problem (draw a `validation_message` under it).
+    pub fn error(mut self, on: bool) -> Self {
+        self.error = on;
+        self
+    }
+
     /// Holds a state on for a picture.
     pub fn forced(mut self, forced: PreviewState) -> Self {
         self.forced = forced;
@@ -493,7 +501,7 @@ impl<'a> TextField<'a> {
         self.editor.set_disabled(self.disabled, cx);
         style_editor(self.editor, &theme, cx);
         let multiline = matches!(self.editor.kind, EditorKind::Multi(_));
-        let mut row = animated_field_chrome(gpui::ElementId::from(("text-field-edge", self.editor.key())), FieldLook { focused, multiline, disabled: self.disabled, borderless: self.borderless, card: false }, window, cx);
+        let mut row = animated_field_chrome(gpui::ElementId::from(("text-field-edge", self.editor.key())), FieldLook { focused, multiline, disabled: self.disabled, borderless: self.borderless, error: self.error }, window, cx);
         if let Some(h) = self.height {
             row = row.h(px(h));
         }
@@ -661,7 +669,7 @@ mod tests {
             editor.composing(window, cx)
         });
         assert!(marked, "the test must start with marked text");
-        let select_all = if (std::env::consts::OS == "macos") { "cmd-a" } else { "ctrl-a" };
+        let select_all = if std::env::consts::OS == "macos" { "cmd-a" } else { "ctrl-a" };
         vcx.simulate_keystrokes(select_all);
         vcx.simulate_keystrokes("backspace");
         assert!(!vcx.update(|window, cx| editor.composing(window, cx)), "Select all ends the composition");

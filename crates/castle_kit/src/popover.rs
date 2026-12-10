@@ -185,9 +185,9 @@ mod tests {
     }
 
     #[test]
-    fn it_grows_in_from_scale_092_and_leaves_on_opacity_alone() {
+    fn it_grows_in_from_scale_096_and_leaves_on_opacity_alone() {
         let start = floating_frame(0.0, true, MotionLevel::Normal);
-        assert_eq!((start.opacity, start.scale), (0.0, 0.92));
+        assert_eq!((start.opacity, start.scale), (0.0, 0.96));
         assert_eq!(start.offset, 0.0, "the grow is a scale about the anchor, not a slide");
         let end = floating_frame(1.0, true, MotionLevel::Normal);
         assert_eq!((end.opacity, end.scale, end.offset), (1.0, 1.0, 0.0));

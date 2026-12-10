@@ -191,7 +191,7 @@ impl RenderOnce for NoticeBanner {
         let mut buttons = div().flex().flex_row().items_center().gap(px(12.0)).flex_none();
         for (i, action) in self.actions.iter().enumerate() {
             let handler = action.on_click.clone();
-            let role = if i == last { ButtonRole::Secondary } else { ButtonRole::Quiet };
+            let role = if i == last { ButtonRole::Secondary } else { ButtonRole::Plain };
             let button = Button::new(ElementId::NamedInteger(format!("{}-action", self.id).into(), i as u64), role)
                 .size(ButtonSize::Small)
                 .label(action.title.clone())

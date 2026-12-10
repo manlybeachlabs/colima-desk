@@ -103,8 +103,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn floating_has_three_shadow_layers() {
-        assert_eq!(shadows(SurfaceLevel::Popover, false).len(), 3);
+    fn floating_has_two_shadow_layers() {
+        assert_eq!(shadows(SurfaceLevel::Popover, false).len(), 2);
         assert!(shadows(SurfaceLevel::Page, true).is_empty());
     }
 
@@ -112,8 +112,8 @@ mod tests {
     fn only_the_paper_radius_is_smoothed() {
         assert_eq!(corner_smoothing_for(0.0), 0.0);
         assert_eq!(corner_smoothing_for(6.0), 0.0);
-        assert_eq!(corner_smoothing_for(10.0), 0.0);
-        assert_eq!(corner_smoothing_for(18.0), PAPER_SMOOTHING);
+        assert_eq!(corner_smoothing_for(8.0), 0.0);
+        assert_eq!(corner_smoothing_for(22.0), PAPER_SMOOTHING);
         assert_eq!(corner_smoothing_for(28.0), PAPER_SMOOTHING);
         assert!(corner_smoothing_for(14.0) > 0.0 && corner_smoothing_for(14.0) < PAPER_SMOOTHING);
         assert_eq!(corner_smoothing_for(10_000.0), 0.0);
@@ -122,6 +122,6 @@ mod tests {
     #[test]
     fn capsule_radius_is_huge() {
         assert!(radius_px(Radius::Capsule) > px(1000.0));
-        assert_eq!(radius_px(Radius::Card), px(10.0));
+        assert_eq!(radius_px(Radius::Card), px(14.0));
     }
 }

@@ -7,7 +7,7 @@
 
 use crate::{animate_to, motion, transition::Transition, Theme};
 use castle_tokens::{Spring, MotionLevel};
-use gpui::{div, prelude::*, black, AnyElement, App, ElementId, FocusHandle, Hsla, Window};
+use gpui::{div, prelude::*, AnyElement, App, ElementId, FocusHandle, Hsla, Window};
 
 /// What the queue did with a request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -233,7 +233,7 @@ mod tests {
     fn the_scrim_is_stronger_in_dark_and_the_leave_is_opacity_only() {
         assert!(scrim(&Theme::new(Appearance::Dark)).a > scrim(&Theme::new(Appearance::Light)).a);
         let coming = host_frame(0.0, true, MotionLevel::Normal);
-        assert_eq!((coming.sheet_opacity, coming.sheet_scale), (0.0, 0.92));
+        assert_eq!((coming.sheet_opacity, coming.sheet_scale), (0.0, 0.96));
         let leaving = host_frame(0.5, false, MotionLevel::Normal);
         assert_eq!((leaving.sheet_opacity, leaving.sheet_scale), (0.5, 1.0));
         let none = host_frame(0.5, true, MotionLevel::None);

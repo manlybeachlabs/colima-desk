@@ -208,7 +208,7 @@ mod tests {
         let f = Transition::Appear.frame(0.0, N);
         assert_eq!((f.opacity, f.scale), (0.0, 0.96));
         assert_eq!(Transition::Appear.frame(1.0, N), Frame::REST);
-        assert_eq!(Transition::Floating.frame(0.0, N).scale, 0.92);
+        assert_eq!(Transition::Floating.frame(0.0, N).scale, 0.96);
     }
 
     #[test]

@@ -5,13 +5,14 @@
 //! alert stacks them full width). The default button is filled and answers Return; a danger button is never the default. Esc answers
 //! Cancel (a lone button answers both). First focus: the content's own field, Cancel for a choice, the default button for a result.
 
-use crate::{focus_ring::keyed_focus_handle, floating::floating_panel, text_style, Button, ButtonRole, ButtonSize, PreviewState, Theme, ThemeExt as _};
+use crate::{focus_ring::keyed_focus_handle, text_style, Button, ButtonRole, ButtonSize, PreviewState, Theme, ThemeExt as _};
 use crate::test_id::TestIdExt as _;
-use castle_tokens::{color, Radius, TextStyle};
+use castle_tokens::{color, TextStyle};
 use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, App, ClickEvent, ElementId, Hsla, IntoElement, KeyDownEvent, ParentElement, ScrollHandle, SharedString, Window};
 use std::rc::Rc;
 
-/// The three fixed widths: 12, 15 and 9 columns of 32.
+/// The widths: a sheet is 470 wide, a sheet with a results list may be wider, an alert (the confirm dialog) is 380
+/// (`docs/design-system.md`, Sheets; `ConfirmDialog.width`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SheetWidth {
     /// A title and fields: New section, Rename, Remove.
@@ -26,9 +27,9 @@ impl SheetWidth {
     pub const ALL: [SheetWidth; 3] = [SheetWidth::Form, SheetWidth::Read, SheetWidth::Alert];
     pub fn points(self) -> f32 {
         match self {
-            SheetWidth::Form => 12.0 * 32.0,
-            SheetWidth::Read => 15.0 * 32.0,
-            SheetWidth::Alert => 9.0 * 32.0,
+            SheetWidth::Form => castle_tokens::size::SHEET_WIDTH,
+            SheetWidth::Read => 560.0,
+            SheetWidth::Alert => 380.0,
         }
     }
 }
@@ -239,11 +240,11 @@ impl RenderOnce for Sheet {
             }
         }
         let title = text_style(div(), TextStyle::CalloutSemibold).w_full().text_color(theme.color(&color::TEXT)).when(centred, |d| d.text_center()).child(self.title.clone());
-        let mut col = floating_panel(&theme, Radius::Container, window.scale_factor())
+        let mut col = crate::floating::sheet_panel(&theme, window.scale_factor())
             .id(self.id.clone())
             .track_focus(&root_handle)
             .w(px(self.width.points()))
-            .p(px(24.0))
+            .p(px(20.0))
             .flex()
             .flex_col()
             .gap(px(16.0))
@@ -280,14 +281,14 @@ impl RenderOnce for Sheet {
         let answers = Rc::new(self.buttons.clone());
         for (i, b) in self.buttons.iter().enumerate() {
             let role = match b.role {
-                SheetRole::Danger => ButtonRole::Destructive,
+                SheetRole::Danger => ButtonRole::DestructiveSolid,
                 SheetRole::Cancel => ButtonRole::Secondary,
                 SheetRole::Action | SheetRole::Secondary if b.is_default => ButtonRole::Primary,
                 _ => ButtonRole::Secondary,
             };
             let f = b.on_click.clone();
             let mut button = Button::new(button_id(&self.id, i), role)
-                .size(ButtonSize::Regular)
+                .size(ButtonSize::Small)
                 .label(b.title.clone())
                 .disabled(!b.enabled)
                 .fill_row(stacked)
@@ -369,8 +370,8 @@ mod tests {
     }
 
     #[test]
-    fn the_three_widths_are_columns_of_thirty_two() {
-        assert_eq!(SheetWidth::ALL.map(|w| w.points()), [384.0, 480.0, 288.0]);
+    fn the_three_widths_are_form_read_alert() {
+        assert_eq!(SheetWidth::ALL.map(|w| w.points()), [470.0, 560.0, 380.0]);
     }
 
     #[test]

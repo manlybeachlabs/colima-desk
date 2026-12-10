@@ -173,7 +173,7 @@ mod tests {
     }
 
     #[test]
-    fn lively_overshoots_a_little() {
+    fn lively_does_not_overshoot() {
         let mut a = Animated::new(0.0, Spring::Lively);
         a.retarget(100.0);
         let mut max = 0.0f32;
@@ -181,7 +181,7 @@ mod tests {
             a.step(1.0 / 60.0);
             max = max.max(a.value);
         }
-        assert!(max > 100.0 && max < 104.0, "small bounce, got {max}");
+        assert!(max <= 100.01, "Castle springs do not overshoot, got {max}");
         assert!(a.is_settled());
     }
 
@@ -219,9 +219,9 @@ mod tests {
     }
 
     #[test]
-    fn lively_has_a_small_bounce_and_slow_speed_slows_it() {
+    fn lively_is_critically_damped_and_slow_speed_slows_it() {
         let (_, ratio) = spring_config(Spring::Lively, 1.0).canonical();
-        assert!((ratio - 0.85).abs() < 1e-4);
+        assert!((ratio - 1.0).abs() < 1e-4, "Castle has no bounce");
         let fast = spring_config(Spring::Smooth, 1.0).canonical().0;
         let slow = spring_config(Spring::Smooth, 0.25).canonical().0;
         assert!((fast / slow - 4.0).abs() < 1e-3);

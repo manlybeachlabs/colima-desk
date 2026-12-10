@@ -1,6 +1,6 @@
 // Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
 //! The kit's edges: `kit_edge` (a stroke just inside a shape, 1 pt, or 2 pt on a full card edge) and the chrome of a text field
-//! (`field_chrome`). Mac twin: `Components/Edges.swift` (`kitEdge`, `kitFieldChrome`).
+//! (`field_chrome`): the filled capsule of `CastleField` (`Components.swift:291-315`), 30 pt high, `fill`, 12 pt at the sides.
 
 use crate::{animate_to, reduce_motion::motion, Theme, ThemeExt as _};
 use castle_tokens::{color, size, ColorToken, Spring};
@@ -46,18 +46,23 @@ pub fn kit_edge(key: impl Into<ElementId>, on: bool, token: &ColorToken, emphasi
     let scale = window.scale_factor();
     let target = edge_opacity(on, emphasis, theme.increased_contrast);
     let level = animate_to(key, target, target, Spring::Snappy, motion(cx).speed, window, cx);
-    let card = (radius - 10.0).abs() < f32::EPSILON;
+    let card = (radius - castle_tokens::metrics::RADIUS_CARD).abs() < f32::EPSILON;
     div().absolute().inset_0().rounded(px(radius)).border(px(crate::pixel::snap_line(edge_width(emphasis, card), scale))).border_color(theme.color(token)).opacity(level)
 }
 
 /// The numbers of a field's chrome.
 pub mod field {
-    use castle_tokens::{metrics::S8, size};
+    use castle_tokens::{metrics::{RADIUS_CARD, S12, S8}, size};
     pub const MIN_HEIGHT: f32 = size::CONTROL_REGULAR;
-    pub const PAD_X: f32 = S8;
+    /// `padding(.horizontal, CastleSpace.m)`.
+    pub const PAD_X: f32 = S12;
     /// A several-line field has 6 pt above and below (`s8 - 2`).
     pub const PAD_Y_MULTI: f32 = S8 - 2.0;
-    pub const RADIUS: f32 = 6.0;
+    /// A one-line field is a capsule (`Capsule().fill(p.fill)`); a several-line one has the card corner.
+    pub const RADIUS: f32 = MIN_HEIGHT / 2.0;
+    pub const RADIUS_MULTI: f32 = RADIUS_CARD;
+    /// The edge of a focused field and of a field with a problem.
+    pub const EDGE: f32 = 1.5;
 }
 
 /// The look a field draws.
@@ -67,14 +72,13 @@ pub struct FieldLook {
     pub multiline: bool,
     pub disabled: bool,
     pub borderless: bool,
-    /// The approval card's flat grey well. Off (the default) is the Mac `KitTextField`: clear with a hairline, a sunken fill and the accent edge only while focused.
-    pub card: bool,
+    /// The field has a problem (`ValidationMessage` says which): an orange edge.
+    pub error: bool,
 }
 
-/// The box of a field: padding, minimum height, radius, and what it draws. The newest Mac `KitFieldChrome` (`Edges.swift:53-78`): a
-/// sunken fill with the ground-hover tint over it and no line at rest; a 1 pt accent edge while focused (Increase Contrast keeps the
-/// same edge). Disabled fades to the one disabled opacity. The edge here is on or off at once; [`animated_field_chrome`] fades it on
-/// `snappy` like the Mac.
+/// The box of a field: padding, minimum height, radius, and what it draws: the `fill` capsule, an accent edge while focused (the
+/// system draws the ring in Swift) and an orange edge while it has a problem. Disabled fades to the one disabled opacity. The edge
+/// here is on or off at once; [`animated_field_chrome`] fades it on `snappy`.
 pub fn field_chrome(look: FieldLook, scale: f32, theme: &Theme) -> Div {
     field_chrome_at(look, if look.focused && !look.disabled { 1.0 } else { 0.0 }, scale, theme)
 }
@@ -92,19 +96,12 @@ fn field_chrome_at(look: FieldLook, edge_level: f32, scale: f32, theme: &Theme) 
     if look.borderless {
         return el;
     }
-    let radius = px(field::RADIUS);
-    el = el.px(px(field::PAD_X)).rounded(radius);
-    let width = px(crate::pixel::snap_line(size::CONTRAST_STROKE, scale));
-    if look.card {
-        el = el.bg(theme.color(&color::CARD2));
-        // The hover tint over the sunken fill, and the accent edge on top: both take no room and no clicks.
-        el = el.child(div().absolute().inset_0().rounded(radius).bg(theme.color(&color::HOVER)));
-    } else {
-        // Plain: a hairline at rest; the sunken fill and the accent edge arrive together with focus.
-        el = el.child(div().absolute().inset_0().rounded(radius).bg(theme.color(&color::CARD2)).opacity(edge_level));
-        el = el.child(div().absolute().inset_0().rounded(radius).border(width).border_color(theme.color(&color::SEP)));
-    }
-    if edge_level > 0.0 {
+    let radius = px(if look.multiline { field::RADIUS_MULTI } else { field::RADIUS });
+    el = el.px(px(field::PAD_X)).rounded(radius).bg(theme.color(&color::FILL));
+    let width = px(crate::pixel::snap_line(field::EDGE, scale));
+    if look.error {
+        el = el.child(div().absolute().inset_0().rounded(radius).border(width).border_color(theme.color(&color::ORANGE)));
+    } else if edge_level > 0.0 {
         el = el.child(div().absolute().inset_0().rounded(radius).border(width).border_color(theme.color(&color::ACCENT)).opacity(edge_level));
     }
     if look.disabled { el.opacity(castle_tokens::DISABLED_OPACITY) } else { el }
@@ -115,8 +112,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_field_is_plain_unless_it_asks_for_the_card_look() {
-        assert!(!FieldLook::default().card, "C10-M1: the default is the Mac KitTextField (clear, hairline)");
+    fn a_field_has_no_problem_by_default() {
+        assert!(!FieldLook::default().error);
+        assert_eq!(field::RADIUS, 15.0, "a capsule of 30");
     }
 
     #[test]

@@ -25,6 +25,18 @@ pub fn floating_panel(theme: &Theme, radius: Radius, scale: f32) -> Div {
         .occlude()
 }
 
+/// A sheet's surface: the `sheet` fill, the corner macOS draws for a sheet (26), the hairline that shows in dark and soft shadows.
+pub fn sheet_panel(theme: &Theme, scale: f32) -> Div {
+    let width = if theme.increased_contrast { crate::pixel::snap_line(size::CONTRAST_STROKE, scale) } else { crate::pixel::hairline(scale) };
+    div()
+        .bg(theme.color(&color::SHEET))
+        .rounded_radius(Radius::System)
+        .shadow(shadows(SurfaceLevel::Sheet, theme.is_dark()))
+        .border(px(width))
+        .border_color(rgba_of(color::SHEET_EDGE.value(theme.appearance, theme.increased_contrast)))
+        .occlude()
+}
+
 /// The floating surface on any element that takes children, for callers that set their own radius.
 pub trait FloatingSurfaceExt: Styled + Sized {
     fn floating_surface(self, theme: &Theme, radius: f32) -> Self {

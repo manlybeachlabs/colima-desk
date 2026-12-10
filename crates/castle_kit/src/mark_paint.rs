@@ -3,11 +3,13 @@
 //! whole device pixels and every arc is a stroked path round one snapped centre, so the parts of a mark never drift apart at
 //! 125 %, 150 % or 175 % (quality bar §1). All of a mark is painted in one pass from the numbers in [`crate::pixel`].
 
+#[allow(unused_imports)]
 use crate::pixel;
 use gpui::{point, px, quad, size, Bounds, BorderStyle, Hsla, PathBuilder, Pixels, Point, Window};
 use std::f32::consts::TAU;
 
 /// A colour with its alpha scaled.
+#[allow(dead_code)]
 pub(crate) fn with_alpha(c: Hsla, a: f32) -> Hsla {
     Hsla { a: c.a * a, ..c }
 }
@@ -27,6 +29,7 @@ pub(crate) fn disc(window: &mut Window, centre: (f32, f32), d: f32, colour: Hsla
 }
 
 /// A filled rounded square.
+#[allow(dead_code)]
 pub(crate) fn rounded_square(window: &mut Window, centre: (f32, f32), d: f32, radius: f32, colour: Hsla) {
     window.paint_quad(quad(square(centre, d), px(radius), colour, 0.0, Hsla::transparent_black(), BorderStyle::Solid));
 }
@@ -70,6 +73,7 @@ pub(crate) fn arc(window: &mut Window, centre: (f32, f32), radius: f32, start: f
 }
 
 /// A filled wedge of a full turn from 12 o'clock clockwise (`sweep` 0 to 1) in the circle of `radius`.
+#[allow(dead_code)]
 pub(crate) fn wedge(window: &mut Window, centre: (f32, f32), radius: f32, sweep: f32, colour: Hsla) {
     if sweep <= 0.0 {
         return;
