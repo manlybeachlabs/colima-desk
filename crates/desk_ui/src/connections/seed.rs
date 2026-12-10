@@ -2,8 +2,46 @@
 //! Named states: each one is the state a person would reach, built by running real actions against the world's fake clients.
 
 use desk_model::{DeskClients, DeskError, ErrorCode, TargetId};
-use desk_state::connections::{reduce, ConnectionsAction as A, ConnectionsState, SheetTab, SSH_TEST};
-use desk_state::testing::TestStore;
+use desk_state::connections::{
+    reducer, ConnectionsAction as A, ConnectionsState, SheetAction as SA, SheetTab, SSH_TEST,
+};
+use desk_state::{Deps, Store, ThreadSpawn};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// A real store over the page's reducer, run on threads: the state a person would reach by pressing, with the effects let to finish.
+struct Rig(Store<ConnectionsState, A>);
+
+impl Rig {
+    fn new(clients: &DeskClients) -> Self {
+        let deps = Deps::live(clients.clone());
+        Rig(Store::new(
+            ConnectionsState::default(),
+            reducer(),
+            deps,
+            Arc::new(ThreadSpawn),
+        ))
+    }
+    /// Sends an action and waits until its effects (and the actions they send) are done.
+    fn send(&mut self, action: A) {
+        self.0.send(action);
+        let mut quiet = 0;
+        for _ in 0..2000 {
+            if desk_state::effect::pending() == 0 && self.0.in_flight().is_empty() {
+                quiet += 1;
+                if quiet >= 3 {
+                    break;
+                }
+            } else {
+                quiet = 0;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+    fn sh(&mut self, action: SA) {
+        self.send(A::sheet(action));
+    }
+}
 
 pub const STATES: &[&str] = &[
     "loading",
@@ -52,9 +90,9 @@ fn err(code: ErrorCode, message: &str, hint: &str) -> DeskError {
 /// The state to draw for `name`, or `None` for the plain page (nothing seeded, the page loads by itself).
 pub fn state_for(name: Option<&str>, clients: &DeskClients) -> Option<ConnectionsState> {
     let name = name?;
-    let mut s = TestStore::new(ConnectionsState::default(), reduce, clients.clone());
+    let mut s = Rig::new(clients);
     if name == "loading" {
-        return Some(s.state);
+        return Some(s.0.state());
     }
     if name == "error" {
         s.send(A::Loaded(Err(DeskError::new(
@@ -62,7 +100,7 @@ pub fn state_for(name: Option<&str>, clients: &DeskClients) -> Option<Connection
             "The connections could not be read",
         )
         .with_recovery("Press Try Again"))));
-        return Some(s.state);
+        return Some(s.0.state());
     }
     s.send(A::Load);
     let sheet_kube = name.starts_with("add-kube") || name == "add-import" || name == "add-import-none";
@@ -70,12 +108,17 @@ pub fn state_for(name: Option<&str>, clients: &DeskClients) -> Option<Connection
         // Kubernetes contexts and Docker contexts already in the list cannot be ticked: draw the tab as on a fresh install.
         for n in ["eks-staging", "kind-dev", "gke-prod"] {
             s.send(A::RemovePressed(id_of(n)));
-            s.send(A::RemoveConfirmed);
+            s.send(A::confirm_remove(id_of(n)));
         }
     }
-    s.state.banner = None;
+    s.send(A::DismissBanner);
     match name {
-        "empty" => s.state.rows.clear(),
+        "empty" => {
+            for n in ["prod-1", "build-box", "staging-2", "lab-tls", "eks-staging", "kind-dev", "gke-prod"] {
+                s.send(A::RemovePressed(id_of(n)));
+                s.send(A::confirm_remove(id_of(n)));
+            }
+        }
         "unreachable" => s.send(A::Select(id_of("staging-2"))),
         "token-expired" => s.send(A::Select(id_of("gke-prod"))),
         "no-match" => s.send(A::FilterChanged("zzz".into())),
@@ -91,20 +134,20 @@ pub fn state_for(name: Option<&str>, clients: &DeskClients) -> Option<Connection
             s.send(A::AddPressed);
             match n {
                 "add-ssh" => {}
-                "add-ssh-picked" => s.send(A::SshPicked(Some("nas".into()))),
-                "add-ssh-typed" => s.send(A::SshTypedChanged("deploy@203.0.113.7:2222".into())),
-                "add-ssh-bad-address" => s.send(A::SshTypedChanged("deploy@ host".into())),
+                "add-ssh-picked" => s.sh(SA::SshPicked(Some("nas".into()))),
+                "add-ssh-typed" => s.sh(SA::SshTypedChanged("deploy@203.0.113.7:2222".into())),
+                "add-ssh-bad-address" => s.sh(SA::SshTypedChanged("deploy@ host".into())),
                 "add-ssh-tested" => {
-                    s.send(A::SshPicked(Some("nas".into())));
-                    s.send(A::TestPressed);
+                    s.sh(SA::SshPicked(Some("nas".into())));
+                    s.sh(SA::TestPressed);
                 }
-                "add-ssh-added" => s.send(A::SshPicked(Some("prod-1".into()))),
+                "add-ssh-added" => s.sh(SA::SshPicked(Some("prod-1".into()))),
                 "add-ssh-timeout" => {
-                    s.send(A::SshTypedChanged("deploy@nas-down".into()));
-                    s.send(A::TestPressed);
+                    s.sh(SA::SshTypedChanged("deploy@nas-down".into()));
+                    s.sh(SA::TestPressed);
                 }
                 other => {
-                    s.send(A::SshPicked(Some("nas".into())));
+                    s.sh(SA::SshPicked(Some("nas".into())));
                     let e = match other {
                         "add-ssh-auth" => err(
                             ErrorCode::AuthFailed,
@@ -122,49 +165,45 @@ pub fn state_for(name: Option<&str>, clients: &DeskClients) -> Option<Connection
                             "Open a terminal and connect once to accept the key, then press Test",
                         ),
                     };
-                    s.send(A::Tested(SSH_TEST.into(), Err(e)));
+                    s.sh(SA::Tested(SSH_TEST.into(), Err(e)));
                     if other == "add-ssh-terminal" {
-                        s.send(A::OpenTerminalPressed);
+                        s.sh(SA::OpenTerminalPressed);
                     }
                 }
             }
         }
         n if n.starts_with("add-kube") => {
             s.send(A::AddPressed);
-            s.send(A::TabChosen(SheetTab::Kubernetes));
+            s.sh(SA::TabChosen(SheetTab::Kubernetes));
             match n {
-                "add-kube" => s.send(A::KubeTicked("kind-dev".into())),
+                "add-kube" => s.sh(SA::KubeTicked("kind-dev".into())),
                 "add-kube-tested" => {
-                    s.send(A::KubeTicked("eks-staging".into()));
-                    s.send(A::KubeTicked("kind-dev".into()));
-                    s.send(A::TestPressed);
+                    s.sh(SA::KubeTicked("eks-staging".into()));
+                    s.sh(SA::KubeTicked("kind-dev".into()));
+                    s.sh(SA::TestPressed);
                 }
                 "add-kube-expired" => {
-                    s.send(A::KubeTicked("eks-staging".into()));
-                    s.send(A::KubeTicked("gke-prod".into()));
-                    s.send(A::TestPressed);
+                    s.sh(SA::KubeTicked("eks-staging".into()));
+                    s.sh(SA::KubeTicked("gke-prod".into()));
+                    s.sh(SA::TestPressed);
                 }
                 _ => {
-                    s.send(A::KubePathChanged("/tmp/x".into()));
-                    s.send(A::KubeReadPressed);
+                    s.sh(SA::KubePathChanged("/tmp/x".into()));
+                    s.sh(SA::KubeReadPressed);
                 }
             }
         }
         "add-import" => {
             s.send(A::AddPressed);
-            s.send(A::TabChosen(SheetTab::Import));
-            s.send(A::ImportTicked("lab-tcp".into()));
+            s.sh(SA::TabChosen(SheetTab::Import));
+            s.sh(SA::ImportTicked("lab-tcp".into()));
         }
         "add-import-none" => {
             s.send(A::AddPressed);
-            s.send(A::TabChosen(SheetTab::Import));
-            s.send(A::ImportTicked("lab-tcp".into()));
-            if let Some(sh) = &mut s.state.sheet {
-                sh.import.contexts = desk_state::connections::Fetch::Ready(vec![]);
-                sh.import.ticked.clear();
-            }
+            s.sh(SA::TabChosen(SheetTab::Import));
+            s.sh(SA::ImportLoaded(Ok(vec![])));
         }
         _ => {}
     }
-    Some(s.state)
+    Some(s.0.state())
 }

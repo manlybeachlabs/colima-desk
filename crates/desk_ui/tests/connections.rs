@@ -6,7 +6,7 @@ use castle_kit::Theme;
 use castle_tokens::Appearance;
 use desk_fakes::World;
 use desk_ui::{PageId, Shell, ShellEnv, WorldInfo};
-use gpui::{px, size, AppContext as _, Entity, Modifiers, TestAppContext, VisualTestContext};
+use gpui::{px, size, Entity, Modifiers, TestAppContext, VisualTestContext};
 
 fn open<'a>(
     cx: &'a mut TestAppContext,

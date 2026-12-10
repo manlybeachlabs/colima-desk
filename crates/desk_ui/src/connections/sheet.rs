@@ -10,7 +10,9 @@ use castle_kit::{
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::{ErrorCode, Reachability, SshHostEntry, TestReport};
-use desk_state::connections::{ConnectionsAction as A, Fetch, SheetTab, TestState, SSH_TEST};
+use desk_state::connections::{ConnectionsAction, Fetch, SheetAction, SheetTab, TestState, SSH_TEST};
+
+type A = ConnectionsAction;
 use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, SharedString, Window};
 use std::rc::Rc;
 
@@ -100,7 +102,7 @@ fn tab_pick(view: &gpui::Entity<ConnectionsView>) -> castle_kit::text_segmented:
     let view = view.downgrade();
     Rc::new(move |i, _, cx| {
         let tab = SheetTab::ALL[i];
-        view.update(cx, |this, cx| this.dispatch(A::TabChosen(tab), cx))
+        view.update(cx, |this, cx| this.dispatch(A::sheet(SheetAction::TabChosen(tab)), cx))
             .ok();
     })
 }
@@ -124,8 +126,7 @@ pub fn add_sheet(
 ) -> AnyElement {
     let theme = cx.theme();
     let me = cx.entity();
-    let state = this.state.clone();
-    let sheet = state.sheet.clone().expect("the sheet is open");
+    let sheet = this.state.sheet.as_ref().cloned().expect("the sheet is open");
     let segments: Vec<TextSegment> = SheetTab::ALL
         .iter()
         .map(|t| TextSegment {
@@ -185,7 +186,7 @@ pub fn add_sheet(
                                 },
                             },
                         );
-                        let added = state.has_connection(&probe);
+                        let added = sheet.has_connection(&probe);
                         let alias = h.alias.clone();
                         let id = format!("connections.sheet.host.{}", h.alias);
                         list = list.child(
@@ -206,7 +207,7 @@ pub fn add_sheet(
                                     d.on_click(move |_, _, cx| {
                                         let alias = alias.clone();
                                         me.update(cx, |this, cx| {
-                                            this.dispatch(A::SshPicked(Some(alias)), cx)
+                                            this.dispatch(A::sheet(SheetAction::SshPicked(Some(alias))), cx)
                                         })
                                         .ok();
                                     })
@@ -300,7 +301,7 @@ pub fn add_sheet(
                                 .size(ButtonSize::Small)
                                 .glyph("terminal")
                                 .label("Open a terminal to accept the key")
-                                .on_click(sender(&me, A::OpenTerminalPressed))
+                                .on_click(sender(&me, A::sheet(SheetAction::OpenTerminalPressed)))
                                 .build(window, cx)
                                 .test_id("connections.sheet.terminal"),
                         ),
@@ -338,7 +339,7 @@ pub fn add_sheet(
                     .child(
                         Button::new("connections-kube-read", ButtonRole::Secondary)
                             .label("Read")
-                            .on_click(sender(&me, A::KubeReadPressed))
+                            .on_click(sender(&me, A::sheet(SheetAction::KubeReadPressed)))
                             .build(window, cx)
                             .test_id("connections.sheet.kube-read"),
                     )
@@ -361,7 +362,7 @@ pub fn add_sheet(
                         .flex()
                         .flex_col();
                     for c in &cfg.contexts {
-                        let added = state.has(&desk_model::TargetId::kube(&cfg.path, &c.name));
+                        let added = sheet.has_id(&desk_model::TargetId::kube(&cfg.path, &c.name));
                         let on = sheet.kube.ticked.contains(&c.name);
                         let label = if c.is_current {
                             format!("{} (current)", c.name)
@@ -380,7 +381,7 @@ pub fn add_sheet(
                             &theme,
                             window,
                             cx,
-                            toggle_of(&me, c.name.clone(), A::KubeTicked),
+                            toggle_of(&me, c.name.clone(), |n| A::sheet(SheetAction::KubeTicked(n))),
                         );
                         list = list.child(
                             div()
@@ -439,7 +440,7 @@ pub fn add_sheet(
                                 Button::new("connections-sheet-test", ButtonRole::Secondary)
                                     .label(if busy { "Testing…" } else { "Test" })
                                     .disabled(!sheet.can_test())
-                                    .on_click(sender(&me, A::TestPressed))
+                                    .on_click(sender(&me, A::sheet(SheetAction::TestPressed)))
                                     .build(window, cx)
                                     .test_id("connections.sheet.test")
                                     .enabled(sheet.can_test()),
@@ -493,7 +494,7 @@ pub fn add_sheet(
                         &theme,
                         window,
                         cx,
-                        toggle_of(&me, c.name.clone(), A::ImportTicked),
+                        toggle_of(&me, c.name.clone(), |n| A::sheet(SheetAction::ImportTicked(n))),
                     );
                     col = col.child(
                         div()
@@ -528,12 +529,12 @@ pub fn add_sheet(
     let add = SheetButton::new(
         sheet.add_title(),
         SheetRole::Action,
-        sender(&me, A::AddConfirmed),
+        sender(&me, A::sheet(SheetAction::AddConfirmed)),
     )
     .default_button(true)
-    .enabled(sheet.can_add(&state))
+    .enabled(sheet.can_add())
     .test_id("connections.sheet.add");
-    let cancel = SheetButton::new("Cancel", SheetRole::Cancel, sender(&me, A::SheetCancelled))
+    let cancel = SheetButton::new("Cancel", SheetRole::Cancel, sender(&me, A::dismiss_sheet()))
         .test_id("connections.sheet.cancel");
     Sheet::new("connections-add-sheet", "Add connection", SheetWidth::Form)
         .buttons(vec![cancel, add])
@@ -570,7 +571,7 @@ fn test_row(
                 Button::new("connections-sheet-test", ButtonRole::Secondary)
                     .label(if busy { "Testing…" } else { "Test" })
                     .disabled(!can_test)
-                    .on_click(sender(me, A::TestPressed))
+                    .on_click(sender(me, A::sheet(SheetAction::TestPressed)))
                     .build(window, cx)
                     .test_id("connections.sheet.test")
                     .enabled(can_test),
@@ -599,9 +600,9 @@ pub fn edit_sheet(
         .is_some_and(|e| !e.name.trim().is_empty());
     Sheet::new("connections-edit-sheet", "Edit connection", SheetWidth::Form)
         .buttons(vec![
-            SheetButton::new("Cancel", SheetRole::Cancel, sender(&me, A::EditCancelled))
+            SheetButton::new("Cancel", SheetRole::Cancel, sender(&me, A::dismiss_edit()))
                 .test_id("connections.edit.cancel"),
-            SheetButton::new("Save", SheetRole::Action, sender(&me, A::EditSaved))
+            SheetButton::new("Save", SheetRole::Action, sender(&me, A::edit(desk_state::connections::EditAction::SaveTapped)))
                 .default_button(true)
                 .enabled(ok)
                 .test_id("connections.edit.save"),

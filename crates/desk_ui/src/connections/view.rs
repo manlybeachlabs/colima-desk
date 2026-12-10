@@ -14,9 +14,13 @@ use castle_kit::{
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::{ConnectionStatus, DeskError, Reachability, TargetId, TargetKind};
+use desk_state::compose::{ButtonRole as AlertRole, PresentationAction};
 use desk_state::connections::{
-    address_of, ago, kind_word, reduce, ConnectionsAction as A, ConnectionsState, Load, TestState,
+    address_of, ago, kind_word, reducer, ConnectionsAction as A, ConnectionsState, EditAction, EditSheet, Load,
+    SheetAction, TestState,
 };
+use desk_state::{binding, Reducer};
+use std::sync::Arc;
 use gpui::{
     div, prelude::*, px, AnyElement, AnyView, App, ClickEvent, Context, FocusHandle, IntoElement,
     KeyDownEvent, Render, ScrollHandle, SharedString, Subscription, Window,
@@ -27,6 +31,7 @@ pub const LIST_WIDTH: f32 = 360.0;
 pub struct ConnectionsView {
     pub(super) state: ConnectionsState,
     runner: EffectRunner<A>,
+    reducer: Arc<dyn Reducer<State = ConnectionsState, Action = A>>,
     pub(super) filter: FieldEditor,
     pub(super) typed: FieldEditor,
     pub(super) socket: FieldEditor,
@@ -87,14 +92,23 @@ impl ConnectionsView {
             }
         };
         watch(&filter, A::FilterChanged, window);
-        watch(&typed, A::SshTypedChanged, window);
-        watch(&socket, A::SshSocketChanged, window);
-        watch(&kube_path, A::KubePathChanged, window);
-        watch(&edit_name, A::EditNameChanged, window);
-        watch(&edit_tags, A::EditTagsChanged, window);
+        watch(&typed, |t| A::sheet(SheetAction::SshTypedChanged(t)), window);
+        watch(&socket, |t| A::sheet(SheetAction::SshSocketChanged(t)), window);
+        watch(&kube_path, |t| A::sheet(SheetAction::KubePathChanged(t)), window);
+        watch(
+            &edit_name,
+            |t| A::edit(EditAction::Binding(binding!(EditSheet, name, t))),
+            window,
+        );
+        watch(
+            &edit_tags,
+            |t| A::edit(EditAction::Binding(binding!(EditSheet, tags, t))),
+            window,
+        );
         let mut view = Self {
             state: ConnectionsState::default(),
             runner: EffectRunner::new(env.clients.clone()),
+            reducer: Arc::new(reducer()),
             filter,
             typed,
             socket,
@@ -108,12 +122,12 @@ impl ConnectionsView {
         match seeded {
             Some(state) => {
                 view.state = state;
-                if let Some(e) = &view.state.edit {
+                if let Some(e) = view.state.edit.as_ref() {
                     let (name, tags) = (e.name.clone(), e.tags.clone());
                     view.edit_name.set_value(&name, window, cx);
                     view.edit_tags.set_value(&tags, window, cx);
                 }
-                if let Some(s) = &view.state.sheet {
+                if let Some(s) = view.state.sheet.as_ref() {
                     let (t, k, p) = (
                         s.ssh.typed.clone(),
                         s.ssh.socket.clone(),
@@ -126,15 +140,15 @@ impl ConnectionsView {
                 let filter = view.state.filter.clone();
                 view.filter.set_value(&filter, window, cx);
             }
-            None => view.dispatch(A::Load, cx),
+            None => view.dispatch(A::OnAppear, cx),
         }
         view
     }
 
     pub(super) fn dispatch(&mut self, action: A, cx: &mut Context<Self>) {
-        let effects = reduce(&mut self.state, action);
+        let effect = self.reducer.reduce(&mut self.state, action);
         self.runner
-            .run(effects, cx, |this, action, cx| this.dispatch(action, cx));
+            .run_effect(effect, cx, |this, action, cx| this.dispatch(action, cx));
         cx.notify();
     }
 
@@ -147,19 +161,23 @@ impl ConnectionsView {
 
     fn open_edit(&mut self, id: TargetId, window: &mut Window, cx: &mut Context<Self>) {
         self.dispatch(A::EditPressed(id), cx);
-        if let Some(e) = &self.state.edit {
+        if let Some(e) = self.state.edit.as_ref() {
             let (name, tags) = (e.name.clone(), e.tags.clone());
             self.edit_name.set_value(&name, window, cx);
             self.edit_tags.set_value(&tags, window, cx);
         }
     }
 
+    fn sheets_open(&self) -> bool {
+        self.state.sheet.is_presented() || self.state.edit.is_presented() || self.state.remove.is_presented()
+    }
+
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let m = event.keystroke.modifiers;
         match event.keystroke.key.as_str() {
             "n" if m.platform || m.control => self.open_add(window, cx),
-            "down" if self.state.sheet.is_none() => self.dispatch(A::MoveSelection(1), cx),
-            "up" if self.state.sheet.is_none() => self.dispatch(A::MoveSelection(-1), cx),
+            "down" if !self.sheets_open() => self.dispatch(A::MoveSelection(1), cx),
+            "up" if !self.sheets_open() => self.dispatch(A::MoveSelection(-1), cx),
             _ => {}
         }
     }
@@ -824,19 +842,31 @@ impl ConnectionsView {
     fn sheets(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let theme = cx.theme();
         let me = cx.entity();
-        let (kind, content): (u8, Option<AnyElement>) = if self.state.sheet.is_some() {
+        let (kind, content): (u8, Option<AnyElement>) = if self.state.sheet.is_presented() {
             (1, Some(sheet::add_sheet(self, window, cx)))
-        } else if let Some((title, message)) = self.state.remove_question() {
-            let sheet = Sheet::new("connections-remove-alert", title, SheetWidth::Alert)
-                .message(message)
-                .buttons(vec![
-                    SheetButton::new("Remove", SheetRole::Danger, sender(&me, A::RemoveConfirmed))
-                        .test_id("connections.alert.remove"),
-                    SheetButton::new("Cancel", SheetRole::Cancel, sender(&me, A::RemoveCancelled))
-                        .test_id("connections.alert.cancel"),
-                ]);
-            (2, Some(sheet.into_any_element()))
-        } else if self.state.edit.is_some() {
+        } else if let Some(alert) = self.state.remove.as_ref().cloned() {
+            let buttons = alert
+                .buttons
+                .iter()
+                .map(|b| {
+                    let (role, id) = match b.role {
+                        AlertRole::Destructive => (SheetRole::Danger, "connections.alert.remove"),
+                        AlertRole::Cancel => (SheetRole::Cancel, "connections.alert.cancel"),
+                        AlertRole::Default => (SheetRole::Action, "connections.alert.default"),
+                    };
+                    let action = match &b.action {
+                        Some(a) => A::Remove(PresentationAction::Presented(a.clone())),
+                        None => A::dismiss_remove(),
+                    };
+                    SheetButton::new(b.label.clone(), role, sender(&me, action)).test_id(id)
+                })
+                .collect::<Vec<_>>();
+            let mut sheet = Sheet::new("connections-remove-alert", alert.title.clone(), SheetWidth::Alert);
+            if let Some(m) = alert.message.clone() {
+                sheet = sheet.message(m);
+            }
+            (2, Some(sheet.buttons(buttons).into_any_element()))
+        } else if self.state.edit.is_presented() {
             (3, Some(sheet::edit_sheet(self, window, cx)))
         } else {
             (0, None)
