@@ -121,7 +121,7 @@ fn main() {
                 ..Default::default()
             };
             let table = args.section.as_deref() == Some("table");
-let section = args.section.clone();
+            let section = args.section.clone();
             let u6 = args
                 .section
                 .clone()

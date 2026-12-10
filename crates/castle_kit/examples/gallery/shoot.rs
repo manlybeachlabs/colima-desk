@@ -43,7 +43,7 @@ fn picture(appearance: Appearance, scale: f32, section: Option<&str>) -> Result<
         Ok(())
     })?;
     let table = section == Some("table");
-let forms = section == Some("forms");
+    let forms = section == Some("forms");
     let charts = section == Some("charts");
     let u6 = section
         .filter(|s| crate::kit_u6_section::is_section(s))
