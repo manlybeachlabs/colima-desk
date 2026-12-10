@@ -47,3 +47,19 @@ Folders: FeatureShellTests
 | CASE-SHELL-55 | shell-S51 | Every Docker page's engine-off state is the Machines page's: caption with the time, engine block, why Create is off, the tool list (EV2-05, EV2-06, EV2-08) | P0 | `CASE_SHELL_55_engineOffBlocksLikeMachines`, `SharedPiecesTests.createDefaultMachineUsesTheChosenEngine`, surfaces `shell.engine-off-none`, `shell.engine-off-krunkit-missing`, `shell.engine-off-no-colima`, flows `containers-empty`, `monitor-empty`, `containers-no-colima` |
 | CASE-SHELL-56 | shell-S52 | The page title in line: 20 pt past the sidebar's edge (OrbStack's 188), its block centred on the round buttons, on every page including About, light and dark, 1280 x 800 and 1040 x 680, sidebar shown and hidden (owner review 1, T1) | P1 | `CASE_SHELL_56_toolbarTitleInLine`, flow `toolbar-title-in-line`, surfaces `shell.*` |
 | CASE-SHELL-57 | shell-S53 | The sidebar toggle is a true 38 pt circle (the round toolbar buttons' size and glass), 16 pt after the zoom button on its centre line, in the same place with the sidebar shown and hidden, light and dark, 1280 x 800 and 1040 x 680 (owner's last notes, T1) | P1 | `CASE_SHELL_57_sidebarToggleRound`, flows `shell-toggle-round`, `shell-toggle-round-dark`, surfaces `shell.*` |
+
+## The Rust window (SHL-T1, v0.3 demo)
+
+Tests of the Rust shell: reducer cases in `crates/desk_state/tests/shell.rs`, view cases in `crates/desk_ui/tests/shell.rs`. A platform note for a case is in its spec scenario.
+
+| Id | Spec | Title | Priority | Test name |
+|---|---|---|---|---|
+| CASE-SHELL-60 | shell-S60 | The Connections group has one row per SSH host and cluster, each with a reachability dot and words | P0 | `case_shell_60_the_connections_group_has_a_row_per_host_and_cluster`, `case_shell_60_view_sidebar_groups_rows_and_ids` |
+| CASE-SHELL-61 | shell-S61 | Ctrl+1 to Ctrl+9, Ctrl+0 and Ctrl+, reach the pages (⌘ on the Mac); the sidebar chord; no reserved Linux key | P0 | `case_shell_61_digits_reach_every_page_and_ctrl_comma_is_settings`, `case_shell_61_view_chords_per_platform`, `case_shell_61_view_keys_show_pages`, flow `shell-main` |
+| CASE-SHELL-62 | shell-S62 | The target chip names the target, shows its dot, and opens a menu of Machines, SSH hosts and Clusters | P0 | `case_shell_62_the_chip_names_the_target_and_opens_a_menu_of_three_groups`, `case_shell_62_view_chip_and_menu_are_drawn` |
+| CASE-SHELL-63 | shell-S63 | Switching the chip changes the target every page reads, closes the menu and toasts "Showing <name>" | P0 | `case_shell_63_switching_the_chip_changes_the_target_every_page_reads`, `case_shell_63_view_choosing_in_the_menu_rebuilds_the_page`, flow `shell-main` |
+| CASE-SHELL-64 | shell-S64 | Loading, failed and empty target lists each have a state; Try Again loads again | P1 | `case_shell_64_loading_failing_and_empty_target_lists_have_a_state` |
+| CASE-SHELL-65 | shell-S65 | A connection row in the sidebar chooses the target and opens its start page | P1 | `case_shell_65_a_connection_row_chooses_the_target_and_its_start_page` |
+| CASE-SHELL-66 | shell-S66 | The sidebar folds and comes back; rows the target cannot show are dimmed | P1 | `case_shell_66_the_sidebar_folds_and_comes_back_and_dims_what_the_target_cannot_show`, `case_shell_66_view_toggle_folds_the_sidebar`, flow `shell-main` |
+| CASE-SHELL-67 | shell-S67 | A toast goes after 3 seconds and a new one replaces it | P1 | `case_shell_67_a_toast_goes_after_its_time_and_a_new_one_replaces_it` |
+| CASE-SHELL-68 | shell-S68 | The toolbar row: title, actions slot, search slot, target chip; every state is drawn light and dark | P1 | `case_shell_68_view_toolbar_slots_and_every_state_draws` |

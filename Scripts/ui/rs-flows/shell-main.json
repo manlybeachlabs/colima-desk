@@ -1,0 +1,105 @@
+{
+ "name": "shell-main",
+ "tags": [
+  "shell"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "remote",
+    "page": "containers",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "sidebar.containers"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.target",
+    "text": "default"
+   }
+  },
+  {
+   "press": "toolbar.target"
+  },
+  {
+   "waitFor": "toolbar.target.menu"
+  },
+  {
+   "waitFor": "toolbar.target.gke-prod"
+  },
+  {
+   "press": "toolbar.target.prod-1"
+  },
+  {
+   "expectAbsent": "toolbar.target.menu"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.target",
+    "text": "prod-1"
+   }
+  },
+  {
+   "expectText": {
+    "id": "shell.toast",
+    "text": "Showing prod-1"
+   }
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "press": "shell.conn.kind-dev"
+  },
+  {
+   "waitFor": "page.pods"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.target",
+    "text": "kind-dev"
+   }
+  },
+  {
+   "press": "sidebar.volumes"
+  },
+  {
+   "expectPage": "volumes"
+  },
+  {
+   "press": "shell.toggle"
+  },
+  {
+   "expectAbsent": "sidebar.volumes"
+  },
+  {
+   "key": "cmd+1"
+  },
+  {
+   "waitFor": "page.containers"
+  },
+  {
+   "press": "shell.toggle"
+  },
+  {
+   "waitFor": "sidebar.settings"
+  },
+  {
+   "key": "cmd+,"
+  },
+  {
+   "waitFor": "page.settings"
+  },
+  {
+   "press": "sidebar.about"
+  },
+  {
+   "expectPage": "about"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}
