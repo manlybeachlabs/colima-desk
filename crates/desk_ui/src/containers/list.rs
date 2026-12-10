@@ -1,12 +1,16 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! The page head, the list pane (grouped rows, the inactive fold), the menus and the empty, loading and error states.
 
-use super::page::ContainersView;
+use super::page::{detail_tabs, ContainersView};
 use super::tile::{container_tile, project_stack};
 use castle_kit::{
-    choice_menu, icon, section_label::section_label, test_id::TestIdExt as _, text_field,
-    text_style, Button, ButtonRole, EmptyState, MenuEvent, MenuHandler, MenuRow, MenuSpec,
-    MenuView, ThemeExt as _,
+    choice_menu, icon,
+    list_detail::{tab_bar, ListDetail},
+    section_label::section_label,
+    test_id::TestIdExt as _,
+    text_field, text_style,
+    toolbar::{PageToolbar, ToolbarItem},
+    EmptyState, MenuEvent, MenuHandler, MenuRow, MenuSpec, MenuView, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::{ContainerAction, ContainerState, DeskError};
@@ -17,7 +21,7 @@ use gpui::{
 };
 use std::rc::Rc;
 
-pub const LIST_WIDTH: f32 = 352.0;
+pub const LIST_WIDTH: f32 = castle_kit::list_detail::LIST_WIDTH;
 pub const ROW_HEIGHT: f32 = 48.0;
 
 /// What a menu row does.
@@ -33,7 +37,6 @@ enum Cmd {
 
 impl ContainersView {
     pub(super) fn head(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme();
         let sub = match self.state.phase {
             Phase::Ready => format!("{} running", self.state.running_count()),
             _ => String::new(),
@@ -43,74 +46,43 @@ impl ContainersView {
             self.state.filter.title().trim_start_matches("Show "),
             self.state.sort.key.title()
         );
-        let btn = |id: &'static str, glyph: &'static str| {
-            Button::new(id, ButtonRole::Toolbar).glyph(glyph)
-        };
-        let filter = btn("containers.sort", "list-filter-sf").on_click(cx.listener(
-            |this, _: &ClickEvent, _, cx| {
-                this.filter_menu = !this.filter_menu;
-                cx.notify();
-            },
-        ));
-        let refresh = btn("containers.refresh", "refresh-cw").on_click(
-            cx.listener(|this, _: &ClickEvent, _, cx| this.dispatch(ContainersAction::Load, cx)),
-        );
-        let new =
-            btn("containers.new", "plus").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.dispatch(ContainersAction::OpenNew(None), cx)
-            }));
         let enabled = self.state.target().is_some();
+        let me = cx.entity();
+        let (m1, m2, m3) = (me.clone(), me.clone(), me);
+        let mut bar = PageToolbar::new("containers", "Containers")
+            .subtitle(sub)
+            .split(LIST_WIDTH)
+            .list_item(
+                ToolbarItem::icon("sort", "list-filter-sf", filter_label, move |_, _, cx| {
+                    m1.update(cx, |this, cx| {
+                        this.filter_menu = !this.filter_menu;
+                        cx.notify();
+                    })
+                })
+                .enabled(enabled),
+            )
+            .list_item(
+                ToolbarItem::icon("refresh", "refresh-cw", "Refresh", move |_, _, cx| {
+                    m2.update(cx, |this, cx| this.dispatch(ContainersAction::Load, cx))
+                })
+                .enabled(enabled),
+            )
+            .detail_item(
+                ToolbarItem::label("new", "plus", "New", move |_, _, cx| {
+                    m3.update(cx, |this, cx| {
+                        this.dispatch(ContainersAction::OpenNew(None), cx)
+                    })
+                })
+                .enabled(enabled),
+            );
+        // The tabs sit centred over the detail, in the toolbar row, while one container is chosen (as in the Swift app).
+        if self.state.phase == Phase::Ready && self.chosen_container().is_some() {
+            bar = bar.tabs(tab_bar("containers", &self.ld, &detail_tabs(), window, cx));
+        }
         div()
             .relative()
             .flex_none()
-            .h(px(64.0))
-            .px(px(metrics::size::PAGE_MARGIN))
-            .flex()
-            .items_center()
-            .gap(px(metrics::S12))
-            .child(
-                div()
-                    .w(px(LIST_WIDTH - 48.0))
-                    .flex_none()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        text_style(div(), TextStyle::CalloutSemibold)
-                            .text_color(theme.color(&color::TEXT))
-                            .child("Containers"),
-                    )
-                    .child(
-                        text_style(div(), TextStyle::Caption)
-                            .text_color(theme.color(&color::TEXT2))
-                            .child(sub.clone())
-                            .test_id("containers.subtitle")
-                            .text(sub),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(metrics::S8))
-                    .child(
-                        filter
-                            .build(window, cx)
-                            .test_id("containers.sort")
-                            .text(filter_label)
-                            .enabled(enabled),
-                    )
-                    .child(
-                        refresh
-                            .build(window, cx)
-                            .test_id("containers.refresh")
-                            .enabled(enabled),
-                    )
-                    .child(
-                        new.build(window, cx)
-                            .test_id("containers.new")
-                            .enabled(enabled),
-                    ),
-            )
+            .child(bar)
             .when(self.filter_menu, |d| d.child(self.filter_menu_view(cx)))
             .into_any_element()
     }
@@ -158,7 +130,7 @@ impl ContainersView {
         });
         div()
             .absolute()
-            .top(px(52.0))
+            .top(px(46.0))
             .left(px(LIST_WIDTH - 120.0))
             .w(px(190.0))
             .child(choice_menu(
@@ -173,23 +145,13 @@ impl ContainersView {
     }
 
     pub(super) fn split(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme();
         let list = self.list_pane(window, cx);
         let detail = self.detail_pane(window, cx);
-        div()
-            .size_full()
-            .flex()
-            .flex_row()
-            .child(
-                div()
-                    .w(px(LIST_WIDTH))
-                    .h_full()
-                    .flex_none()
-                    .border_r(px(metrics::size::HAIRLINE))
-                    .border_color(theme.color(&color::SEP))
-                    .child(list),
-            )
-            .child(div().flex_1().min_w_0().h_full().child(detail))
+        ListDetail::new("containers", &self.ld)
+            .list(list)
+            .detail(Some(detail))
+            .tabs_in_pane(false)
+            .list_width(LIST_WIDTH)
             .into_any_element()
     }
 

@@ -4,7 +4,11 @@
 use crate::runtime::EffectRunner;
 use crate::{containers::tabs::TabContext, PageEnv};
 use castle_kit::{
-    scroll_area::page_fill, sheet_host, test_id::TestIdExt as _, text_field::keyed_single_line,
+    list_detail::{DetailTab, ListDetailEvent, ListDetailState},
+    scroll_area::page_fill,
+    sheet_host,
+    test_id::TestIdExt as _,
+    text_field::keyed_single_line,
     toast, ThemeExt as _,
 };
 use castle_tokens::metrics;
@@ -12,7 +16,7 @@ use desk_model::{ContainerAction, ContainerCreateStep, DeskError, ErrorCode, Pul
 use desk_state::containers::*;
 use desk_state::{Deps, Effect, PresentationAction, Shared};
 use gpui::{
-    anchored, deferred, div, point, prelude::*, px, AnyView, App, ClipboardItem, Context,
+    anchored, deferred, div, point, prelude::*, px, AnyView, App, ClipboardItem, Context, Entity,
     FocusHandle, Focusable, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, ScrollHandle,
     UniformListScrollHandle, Window,
 };
@@ -43,11 +47,21 @@ pub(super) fn nw(a: desk_state::containers::NewAction) -> ContainersAction {
     ContainersAction::New(PresentationAction::Presented(a))
 }
 
+/// The tabs of the detail as the kit lays them out.
+pub(super) fn detail_tabs() -> Vec<DetailTab> {
+    Tab::ALL
+        .iter()
+        .map(|t| DetailTab::new(t.id(), t.title()))
+        .collect()
+}
+
 pub struct ContainersView {
     pub(super) env: PageEnv,
     pub(super) state: ContainersState,
     runner: EffectRunner<ContainersAction>,
     pub(super) focus: FocusHandle,
+    /// The kit's list-and-detail layout: which tab is chosen, and where the keys go.
+    pub(super) ld: Entity<ListDetailState>,
     pub(super) list_scroll: UniformListScrollHandle,
     pub(super) info_scroll: ScrollHandle,
     pub(super) filter_menu: bool,
@@ -68,6 +82,7 @@ impl ContainersView {
             }),
             state: ContainersState::new(Shared::new(env.target.clone())),
             focus: cx.focus_handle(),
+            ld: cx.new(ListDetailState::new),
             list_scroll: UniformListScrollHandle::new(),
             info_scroll: ScrollHandle::new(),
             filter_menu: false,
@@ -87,6 +102,15 @@ impl ContainersView {
         } else {
             view.dispatch(ContainersAction::OnAppear, cx);
         }
+        cx.subscribe(&view.ld, |this, _, ev: &ListDetailEvent, cx| {
+            let ListDetailEvent::TabChanged(i) = ev;
+            if let Some(t) = Tab::ALL.get(*i) {
+                if this.state.tab != *t {
+                    this.dispatch(ContainersAction::SelectTab(*t), cx);
+                }
+            }
+        })
+        .detach();
         window.focus(&view.focus, cx);
         view
     }
@@ -102,7 +126,22 @@ impl ContainersView {
         }
     }
 
+    /// The container that is chosen alone, when one is.
+    pub(super) fn chosen_container(&self) -> Option<&desk_model::Container> {
+        match self.state.selection.single() {
+            Some(RowKey::Container(id)) => self.state.container(id),
+            _ => None,
+        }
+    }
+
     fn after(&mut self, effects: Effect<ContainersAction>, cx: &mut Context<Self>) {
+        let at = Tab::ALL
+            .iter()
+            .position(|t| *t == self.state.tab)
+            .unwrap_or(0);
+        if self.ld.read(cx).tab() != at {
+            self.ld.update(cx, |s, cx| s.set_tab(at, cx));
+        }
         self.runner
             .run_effect(effects, cx, |this, action, cx| this.dispatch(action, cx));
         for out in std::mem::take(&mut self.state.outbox) {

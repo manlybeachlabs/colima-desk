@@ -58,7 +58,7 @@ fn case_ctrlist_82_the_list_draws_only_the_rows_on_screen(cx: &mut TestAppContex
     );
     assert!(table
         .iter()
-        .any(|e| e.id == "containers.subtitle" && e.text.ends_with("running")));
+        .any(|e| e.id == "containers-subtitle" && e.text.ends_with("running")));
 }
 
 #[gpui::test]
@@ -80,12 +80,12 @@ fn case_ctrlist_80_a_click_on_a_row_shows_the_pane_and_its_tab_bar(cx: &mut Test
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     let table = ids(vcx);
-    assert!(table.iter().any(|e| e.id == "containers.tabs"));
+    assert!(table.iter().any(|e| e.id == "containers-tabs"));
     for tab in ["info", "logs", "terminal", "stats", "files"] {
         assert!(
             table
                 .iter()
-                .any(|e| e.id == format!("containers.tab.{tab}")),
+                .any(|e| e.id == format!("containers-tab-{tab}")),
             "tab {tab}"
         );
     }

@@ -8,7 +8,7 @@ use castle_kit::{
     pill,
     scroll_area::{page_fill, scroll_area},
     test_id::TestIdExt as _,
-    text_segmented, text_style, Button, ButtonRole, ButtonSize, TextSegment, ThemeExt as _,
+    text_style, Button, ButtonRole, ButtonSize, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::{Container, ContainerDetails, ContainerState, COMPOSE_WORKING_DIR_LABEL};
@@ -16,7 +16,6 @@ use desk_state::containers::*;
 use gpui::{
     div, prelude::*, px, AnyElement, ClickEvent, Context, FontWeight, SharedString, Window,
 };
-use std::rc::Rc;
 
 fn centred(text: &str, id: &'static str, cx: &mut Context<ContainersView>) -> AnyElement {
     let theme = cx.theme();
@@ -117,33 +116,7 @@ impl ContainersView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = cx.theme();
-        let me = cx.entity();
         let tab = self.state.tab;
-        let items: Vec<TextSegment> = Tab::ALL
-            .iter()
-            .map(|t| TextSegment {
-                title: t.title().to_string(),
-                icon: None,
-                disabled: false,
-                test_id: Some(SharedString::from(format!("containers.tab.{}", t.id()))),
-            })
-            .collect();
-        let chosen = Tab::ALL.iter().position(|t| *t == tab).unwrap_or(0);
-        let tabs = text_segmented(
-            "containers.tabs",
-            &items,
-            chosen,
-            false,
-            &theme,
-            window,
-            cx,
-            Rc::new(move |i, _, cx| {
-                me.update(cx, |this, cx| {
-                    this.dispatch(ContainersAction::SelectTab(Tab::ALL[i]), cx)
-                });
-            }),
-        )
-        .test_id("containers.tabs");
         let tone = tone_of(&c);
         let state_word = match (c.state, c.health) {
             (_, desk_model::ContainerHealth::Unhealthy) => "Unhealthy".to_string(),
@@ -169,13 +142,6 @@ impl ContainersView {
             .flex()
             .flex_col()
             .child(head)
-            .child(
-                div()
-                    .flex_none()
-                    .px(px(metrics::size::PAGE_MARGIN))
-                    .pb(px(metrics::S12))
-                    .child(tabs),
-            )
             .child(div().flex_1().min_h_0().child(body))
             .into_any_element()
     }

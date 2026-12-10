@@ -330,7 +330,7 @@ Feature: Containers list in the Rust app (v0.3 demo, Linux first)
 
 ### Ids in the Rust app
 
-The Rust page uses `containers.<thing>` ids (the page contract): `page.containers`, `containers.search`, `containers.sort`, `containers.filter.<all|running|stopped>`, `containers.new`,
+The Rust page uses `containers.<thing>` ids (the page contract): `page.containers`, `containers.search`, `containers-sort`, `containers.filter.<all|running|stopped>`, `containers-new`,
 `containers.row.<name>` (and `-start`, `-stop`, `-restart`, `-pause`, `-remove`, `-open`), `containers.group.<project>` (and `-toggle`, `-start`, `-stop`, `-remove`),
-`containers.inactive.toggle`, `containers.menu.<action>`, `containers.confirm` (`-confirm`, `-cancel`), `containers.tabs`, `containers.tab.<info,logs,terminal,stats,files>`,
+`containers.inactive.toggle`, `containers.menu.<action>`, `containers.confirm` (`-confirm`, `-cancel`), `containers-tabs`, `containers-tab-<info,logs,terminal,stats,files>`,
 `containers.info.<field>` (`-copy`, `containers.info.port.<n>.open`), `containers.empty`, `containers.error`, `containers.no-target`, `containers.toast`, `containers.new.*`.
