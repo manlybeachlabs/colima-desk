@@ -11,6 +11,7 @@
 //! A handle is cheap to clone and belongs to one page view: the shell makes a new one each time it builds a page, so the previous
 //! page's buttons go with it. The setters tell the shell to draw again; calling them with the value already set costs nothing.
 
+use desk_state::Navigator;
 use gpui::{AnyView, App, EntityId, SharedString};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -22,6 +23,8 @@ struct Inner {
     subtitle: Option<SharedString>,
     /// The shell view that draws these slots; `None` for a handle nobody draws (a page built on its own).
     owner: Option<EntityId>,
+    /// The navigator the shell listens on; a page's effects open other pages through it.
+    navigator: Navigator,
 }
 
 /// What a page may put in the toolbar row.
@@ -36,8 +39,18 @@ impl ToolbarSlots {
     }
 
     /// The shell calls this once for the handle it hands to a page.
-    pub(crate) fn attach(&self, owner: EntityId) {
-        self.inner.borrow_mut().owner = Some(owner);
+    pub(crate) fn attach(&self, owner: EntityId, navigator: Navigator) {
+        let mut inner = self.inner.borrow_mut();
+        inner.owner = Some(owner);
+        inner.navigator = navigator;
+    }
+
+    /// The shell's navigator: a page builds its effects' dependencies with it
+    /// (`EffectRunner::with_deps(Deps::live(clients).with_navigator(env.toolbar.navigator()))`) so that
+    /// `deps.navigator.open(NavigationRequest::page(Page::Machines))` in one of its effects shows that page. A handle that no shell
+    /// draws has a navigator nobody listens on.
+    pub fn navigator(&self) -> Navigator {
+        self.inner.borrow().navigator.clone()
     }
 
     fn changed(&self, cx: &mut App) {

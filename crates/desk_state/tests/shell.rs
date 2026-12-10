@@ -47,7 +47,7 @@ fn expected_badges(clients: &DeskClients, state: &ShellState) -> Badges {
                 })
                 .unwrap_or(0);
         }
-        if state.capabilities().is_some_and(|c| c.kubernetes) {
+        if state.capabilities().is_some_and(|c| c.kubernetes) || state.picked_machine().is_some() {
             b.pods_not_running = block_on(clients.kube.pods(&t, None))
                 .map(|l| {
                     l.iter()

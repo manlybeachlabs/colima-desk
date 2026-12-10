@@ -41,7 +41,7 @@ pub fn chip_words(shell: &Shell) -> (String, Tone, Option<String>) {
             let note = (!t.reachability.is_reachable()).then(|| reachability_words(t));
             (t.connection.name.clone(), dot_tone(t), note)
         }
-        (TargetsLoad::Loading, None) => ("Connecting…".into(), Tone::Accent, None),
+        (TargetsLoad::Loading, None) => ("Loading…".into(), Tone::Accent, None),
         (TargetsLoad::Failed(_), None) => ("Machines unavailable".into(), Tone::Orange, None),
         (TargetsLoad::Loaded, None) => ("No machine".into(), Tone::Gray, None),
     }

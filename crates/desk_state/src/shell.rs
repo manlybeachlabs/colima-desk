@@ -532,7 +532,8 @@ fn load_badges(state: &ShellState) -> Effect<ShellAction> {
     let Some(target) = state.target.get() else {
         return Effect::none();
     };
-    let kube = state.capabilities().is_some_and(|c| c.kubernetes);
+    // A Colima machine may run Kubernetes (the Pods page says when it does not), so it is asked too; an error is no badge.
+    let kube = state.capabilities().is_some_and(|c| c.kubernetes) || state.picked_machine().is_some();
     let containers = state.capabilities().is_some_and(|c| c.containers);
     Effect::run_with("load badges", move |deps, send| async move {
         let mut badges = Badges::default();

@@ -98,12 +98,16 @@ pub struct Shell {
     /// The page and target the page view was built for.
     built_for: (ShellPage, Option<TargetId>),
     reducer: Box<dyn Reducer<State = ShellState, Action = ShellAction>>,
+    navigator: desk_state::Navigator,
     runner: EffectRunner<ShellAction>,
     wanted_target: Option<TargetId>,
     focus: FocusHandle,
     /// A shell state still to apply once the targets are loaded.
     pending_state: Option<String>,
     shell_state: Option<String>,
+    /// The answers a named state waits for (the targets and the Docker context arrive in either order).
+    seen_targets: bool,
+    seen_docker: bool,
 }
 
 pub(crate) fn dot_tone(t: &ConnectionStatus) -> Tone {
@@ -156,6 +160,7 @@ impl Shell {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let slots = ToolbarSlots::new();
+        let navigator = desk_state::Navigator::new();
         let state = ShellState {
             page: first,
             sidebar_open: shell_state.as_deref() != Some("sidebar-hidden"),
@@ -163,7 +168,10 @@ impl Shell {
         };
         let mut this = Self {
             reducer: Box::new(desk_state::shell::reducer()),
-            runner: EffectRunner::with_deps(Deps::live(env.clients.clone())),
+            navigator: navigator.clone(),
+            runner: EffectRunner::with_deps(
+                Deps::live(env.clients.clone()).with_navigator(navigator.clone()),
+            ),
             wanted_target: env.target.as_deref().map(TargetId::new),
             page_view: Self::build(
                 &env,
@@ -173,6 +181,7 @@ impl Shell {
                 page_state.clone(),
                 &slots,
                 cx.entity_id(),
+                &navigator,
                 window,
                 cx,
             ),
@@ -183,6 +192,8 @@ impl Shell {
             focus,
             pending_state: shell_state.clone(),
             shell_state,
+            seen_targets: false,
+            seen_docker: false,
         };
         match this.shell_state.as_deref() {
             // These draw the shell before or without the answer of the targets.
@@ -209,10 +220,11 @@ impl Shell {
         state: Option<String>,
         slots: &ToolbarSlots,
         owner: EntityId,
+        navigator: &desk_state::Navigator,
         window: &mut Window,
         cx: &mut gpui::App,
     ) -> AnyView {
-        slots.attach(owner);
+        slots.attach(owner, navigator.clone());
         let page_env = PageEnv {
             clients: env.clients.clone(),
             world: env.world.clone(),
@@ -225,6 +237,11 @@ impl Shell {
 
     pub fn page(&self) -> PageId {
         PageId::from_id(self.state.page.id()).unwrap_or(PageId::Containers)
+    }
+
+    /// The navigator the shell listens on (the pages get it as `PageEnv::toolbar.navigator()`).
+    pub fn navigator(&self) -> desk_state::Navigator {
+        self.navigator.clone()
     }
 
     /// The target the pages show now.
@@ -249,6 +266,8 @@ impl Shell {
 
     fn dispatch(&mut self, action: ShellAction, cx: &mut Context<Self>) {
         let loaded = matches!(action, ShellAction::Loaded(_));
+        self.seen_targets |= loaded;
+        self.seen_docker |= matches!(action, ShellAction::DockerRead(_));
         if let ShellAction::Delegate(ShellDelegate::OpenInNewWindow { page, target }) = &action {
             self.open_in_new_window(*page, target.clone(), cx);
         }
@@ -261,6 +280,14 @@ impl Shell {
                 // `--target` is the start, not a choice: no toast for it.
                 self.state.toast = None;
             }
+        }
+        let wants_docker = self.pending_state.as_deref().is_some_and(|n| {
+            !matches!(
+                n,
+                "toast" | "unreachable" | "badges" | "targets-failed" | "sidebar-hidden"
+            )
+        });
+        if self.seen_targets && (self.seen_docker || !wants_docker) {
             self.apply_pending_state(cx);
         }
         cx.notify();
@@ -323,12 +350,19 @@ impl Shell {
                 }
             }
             "many-machines" | "long-name" => {
-                let list = synthetic_machines(name == "long-name");
+                let list = synthetic_machines();
+                let first = list[0].connection.id();
                 self.dispatch(ShellAction::Loaded(Ok(list)), cx);
-                // `--state many-machines` opens the picker, as the Swift picture does.
                 if name == "many-machines" {
+                    // `--state many-machines` opens the picker, as the Swift picture does (with `builder` chosen).
+                    self.dispatch(ShellAction::SelectTarget(TargetId::colima("builder")), cx);
                     self.dispatch(ShellAction::PickerTapped, cx);
+                } else {
+                    // `long-name`: the machine with the long name is the one on show; its label is cut.
+                    self.dispatch(ShellAction::SelectTarget(first), cx);
                 }
+                self.runner.cancel_all();
+                self.state.toast = None;
             }
             "badges" => {
                 self.state.badges = desk_state::shell::Badges {
@@ -416,7 +450,7 @@ impl Shell {
 }
 
 /// Eleven machines in every state, one with a long name: the picker's `many-machines` and `long-name` pictures (the Swift fakes).
-fn synthetic_machines(long_only: bool) -> Vec<ConnectionStatus> {
+fn synthetic_machines() -> Vec<ConnectionStatus> {
     use desk_model::{DeskError, ErrorCode};
     let since = desk_model::Timestamp::default();
     let up = Reachability::Reachable { latency_ms: 1 };
@@ -428,7 +462,7 @@ fn synthetic_machines(long_only: bool) -> Vec<ConnectionStatus> {
         error: DeskError::new(ErrorCode::CommandFailed, "The machine failed to start"),
         since,
     };
-    let mut rows: Vec<(&str, Reachability)> = vec![
+    let rows: Vec<(&str, Reachability)> = vec![
         ("integration-tests-with-a-very-long-project-name", up.clone()),
         ("default", up.clone()),
         ("work", stopped()),
@@ -441,9 +475,6 @@ fn synthetic_machines(long_only: bool) -> Vec<ConnectionStatus> {
         ("ci-runner-01", stopped()),
         ("ci-runner-02", stopped()),
     ];
-    if long_only {
-        rows = vec![rows.remove(0), ("default", up)];
-    }
     rows.into_iter()
         .map(|(name, reachability)| ConnectionStatus {
             connection: Connection::new(
@@ -481,6 +512,7 @@ impl Render for Shell {
                 page_state,
                 &self.slots,
                 cx.entity_id(),
+                &self.navigator,
                 window,
                 cx,
             );

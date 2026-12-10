@@ -96,7 +96,8 @@ fn case_shell_60_view_sidebar_groups_rows_and_ids(cx: &mut TestAppContext) {
 fn case_shell_61_view_chords_per_platform() {
     for platform in [Platform::Linux, Platform::Mac] {
         let all = shell::all_chords(platform);
-        assert_eq!(all.len(), 12);
+        // Ten pages (Connections on 0), Settings, the sidebar fold and Open in New Window.
+        assert_eq!(all.len(), 13);
         let mut seen = std::collections::HashSet::new();
         for (chord, _) in &all {
             assert!(
@@ -181,7 +182,7 @@ fn case_shell_63_view_choosing_in_the_menu_rebuilds_the_page(cx: &mut TestAppCon
     let (s, vcx) = open(cx, "remote", None);
     press(vcx, "toolbar.target");
     press(vcx, "toolbar.target.prod-1");
-    let t = s.read_with(vcx, |s, _| s.target().cloned()).unwrap();
+    let t = s.read_with(vcx, |s, _| s.target()).unwrap();
     assert_eq!(t.as_str(), "docker/ssh://deploy@prod-1");
     let table = ids(vcx);
     assert_eq!(
@@ -228,11 +229,20 @@ fn case_shell_68_view_toolbar_slots_and_every_state_draws(cx: &mut TestAppContex
         }
         let chip = table.iter().find(|e| e.id == "toolbar.target").unwrap();
         match *state {
-            "loading" => assert_eq!(chip.text, "Connecting…"),
-            "targets-failed" => assert_eq!(chip.text, "Targets unavailable"),
+            "loading" => assert_eq!(chip.text, "Loading…"),
+            "targets-failed" => assert_eq!(chip.text, "Machines unavailable"),
             "unreachable" => assert!(chip.text.contains('·'), "{}", chip.text),
             "toast" => assert!(table.iter().any(|e| e.id == "shell.toast")),
-            "chip-open" => assert!(table.iter().any(|e| e.id == "toolbar.target.menu")),
+            "chip-open" | "picker-open" | "picker-other-app" | "picker-differs-open"
+            | "many-machines" => assert!(table.iter().any(|e| e.id == "toolbar.target.menu")),
+            "chip-same" | "picker-creating" => assert!(
+                table.iter().any(|e| e.id == "toolbar.docker"),
+                "{state}: the docker tag"
+            ),
+            "chip-other-app" => assert!(table
+                .iter()
+                .any(|e| e.id == "toolbar.docker" && e.text.contains("not Colima"))),
+            "chip-waiting" | "long-name" | "badges" => {}
             "sidebar-hidden" => assert!(!table.iter().any(|e| e.id == "sidebar.containers")),
             _ => unreachable!(),
         }
@@ -240,4 +250,53 @@ fn case_shell_68_view_toolbar_slots_and_every_state_draws(cx: &mut TestAppContex
     let (_s, vcx) = open(cx, "empty", None);
     // A world with machines but nothing else still has a chip.
     assert!(ids(vcx).iter().any(|e| e.id == "toolbar.target"));
+}
+
+#[gpui::test]
+fn case_shell_69_view_a_page_fills_the_toolbar_slots(cx: &mut TestAppContext) {
+    // The placeholder page uses `PageEnv::toolbar` as a real page does: a subtitle and a round button.
+    let (s, vcx) = open(cx, "busy-20", None);
+    let table = ids(vcx);
+    let sub = table.iter().find(|e| e.id == "toolbar.subtitle").expect("subtitle");
+    assert_eq!(sub.text, "4 rows");
+    assert!(table.iter().any(|e| e.id == "toolbar.actions"));
+    // The subtitle sits under the title, after the picker's label; the round button is at 356 from the content's left.
+    let y = |id: &str| table.iter().find(|e| e.id == id).unwrap().y;
+    assert!(y("toolbar.subtitle") > y("toolbar.title"));
+    assert!(table.iter().any(|e| e.id == "toolbar.open-window"));
+    // Another page builds its own slots: Settings has no row buttons.
+    s.update_in(vcx, |s, window, cx| s.show(PageId::Settings, window, cx));
+    vcx.run_until_parked();
+    let table = ids(vcx);
+    assert!(!table.iter().any(|e| e.id == "toolbar.actions" || e.id == "toolbar.open-window"));
+}
+
+#[gpui::test]
+fn case_shell_70_view_the_docker_chip_opens_its_popover_and_use_switches_the_context(
+    cx: &mut TestAppContext,
+) {
+    let (s, vcx) = open(cx, "two-running", Some("chip-other-app"));
+    assert!(ids(vcx).iter().any(|e| e.id == "toolbar.docker"));
+    press(vcx, "toolbar.docker");
+    let table = ids(vcx);
+    let sentence = table.iter().find(|e| e.id == "toolbar.docker.sentence").expect("sentence");
+    assert!(sentence.text.contains("don't use Colima"), "{}", sentence.text);
+    press(vcx, "toolbar.docker.use");
+    let table = ids(vcx);
+    assert!(!table.iter().any(|e| e.id == "toolbar.docker.menu"), "the popover closes");
+    let docker = s.read_with(vcx, |s, _| s.state().docker.clone());
+    assert_eq!(docker, desk_state::shell::DockerTarget::Colima("default".into()));
+    assert!(table
+        .iter()
+        .any(|e| e.id == "shell.toast" && e.text == "docker commands now go to default."));
+}
+
+#[gpui::test]
+fn case_shell_71_view_a_page_opens_another_through_the_shells_navigator(cx: &mut TestAppContext) {
+    let (s, vcx) = open(cx, "busy-20", None);
+    // What a page's effect does with `Deps::live(..).with_navigator(env.toolbar.navigator())`.
+    let nav = s.read_with(vcx, |s, _| s.navigator());
+    nav.open(desk_state::NavigationRequest::page(desk_state::Page::Machines));
+    vcx.run_until_parked();
+    assert_eq!(s.read_with(vcx, |s, _| s.page()), PageId::Machines);
 }
