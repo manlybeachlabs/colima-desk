@@ -10,6 +10,14 @@ use castle_xrun::run::{run, xdo_available, DriverChoice, Options};
 use castle_xrun::scenario::parse;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, MutexGuard};
+
+/// The flows start the app and a display; two at once race for the build and the display. One at a time.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+fn serial() -> MutexGuard<'static, ()> {
+    ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -63,6 +71,7 @@ fn scenario(file: &str) -> castle_xrun::scenario::Scenario {
 
 #[test]
 fn case_skel_07_the_skeleton_flow_presses_every_sidebar_item_and_finds_its_page() {
+    let _one = serial();
     let Some(o) = options() else { return };
     let report = run(&scenario("skeleton.json"), &o).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(report.steps, 41);
@@ -70,6 +79,7 @@ fn case_skel_07_the_skeleton_flow_presses_every_sidebar_item_and_finds_its_page(
 
 #[test]
 fn case_skel_08_a_planted_missing_id_makes_the_runner_fail_and_name_it() {
+    let _one = serial();
     let Some(o) = options() else { return };
     let err = run(&scenario("skeleton-planted.json"), &o).unwrap_err();
     assert!(err.contains("sidebar.nonexistent"), "{err}");
@@ -81,6 +91,7 @@ fn case_skel_08_a_planted_missing_id_makes_the_runner_fail_and_name_it() {
 
 #[test]
 fn case_skel_09_every_page_is_drawn_light_and_dark_and_none_is_blank() {
+    let _one = serial();
     if std::env::consts::OS == "linux"
         && std::env::var("COLIMA_DESK_PICTURES").as_deref() != Ok("1")
     {
