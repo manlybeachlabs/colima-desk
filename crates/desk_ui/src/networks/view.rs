@@ -1,0 +1,739 @@
+// Colima Desk's own: written for the v0.3 Rust app (MIT).
+//! The Networks page: list (built-in and yours), detail with the Details and Containers cards, the New Network sheet (name,
+//! driver, subnet), the delete, blocked and prune dialogs. The Rust twin of `Sources/FeatureNetworks/NetworksView.swift`.
+
+use crate::images::shared;
+use crate::{runtime::EffectRunner, PageEnv};
+use castle_kit::{
+    checkbox, list_detail::{self, ListDetail, ListDetailState}, new_single_line, pill::Tone,
+    sheet::{Sheet, SheetButton, SheetRole, SheetWidth},
+    sheet_host::sheet_host,
+    table::{Column, GroupHead, RowAction, Table, TableEvent, TableRow, TableState},
+    test_id::TestIdExt as _,
+    text_field, text_style,
+    toolbar::{PageToolbar, ToolbarItem},
+    validation, Button, ButtonRole, CheckState, EmptyState, FieldEditor, MenuRow, ThemeExt as _,
+};
+use castle_tokens::{color, metrics, TextStyle};
+use desk_model::Network;
+use desk_state::images::{fmt, is_engine_off};
+use desk_state::networks::{
+    is_unused, Action, CreateAction, CreateNetworkState, NetworkSort, NetworksState, Phase, DRIVERS,
+};
+use desk_state::{PresentationAction, Reducer, Shared};
+use gpui::{
+    div, prelude::*, px, AnyElement, App, ClipboardItem, Context, Entity, FocusHandle, KeyDownEvent, Render,
+    SharedString, Window,
+};
+use std::rc::Rc;
+
+#[derive(Clone, PartialEq, Debug)]
+enum SheetKind {
+    Delete,
+    Blocked,
+    Prune,
+    New,
+}
+
+type Step = fn(&mut NetworksState);
+type Click = shared::Click;
+
+pub struct NetworksView {
+    state: NetworksState,
+    runner: EffectRunner<Action>,
+    table: Entity<TableState>,
+    ld: Entity<ListDetailState>,
+    search: FieldEditor,
+    name: FieldEditor,
+    subnet: FieldEditor,
+    sort_menu: bool,
+    script: Vec<Step>,
+    scripted: bool,
+    focus: FocusHandle,
+}
+
+impl NetworksView {
+    pub fn new(env: &PageEnv, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let table = cx.new(TableState::new);
+        cx.observe(&table, |_, _, cx| cx.notify()).detach();
+        let ld = cx.new(ListDetailState::new);
+        cx.observe(&ld, |_, _, cx| cx.notify()).detach();
+        let focus_table = table.read(cx).focus_handle().clone();
+        ld.update(cx, |s, _| s.set_list_focus(focus_table));
+        let search = new_single_line("Search", window, cx);
+        let name = new_single_line("my-network", window, cx);
+        let subnet = new_single_line("172.30.30.0/24", window, cx);
+        for editor in [&search, &name, &subnet] {
+            if let Some(input) = editor.single_state() {
+                cx.subscribe(input, |this, _, _: &castle_kit::gpui_base::input::InputEvent, cx| {
+                    this.fields_changed(cx)
+                })
+                .detach();
+            }
+        }
+        cx.subscribe(&table, |this, table, ev: &TableEvent, cx| this.table_event(table, ev, cx))
+            .detach();
+        let state_name = env.state.clone().unwrap_or_default();
+        let mut me = Self {
+            state: NetworksState::new(Shared::new(env.target.clone())),
+            runner: EffectRunner::new(env.clients.clone()),
+            table,
+            ld,
+            search,
+            name,
+            subnet,
+            sort_menu: state_name == "sort-menu",
+            script: script_for(&state_name),
+            scripted: false,
+            focus: cx.focus_handle(),
+        };
+        if state_name == "loading" {
+            me.state.phase = Phase::Loading;
+            me.scripted = true;
+        } else {
+            me.dispatch(Action::OnAppear, cx);
+        }
+        me
+    }
+
+    fn dispatch(&mut self, action: Action, cx: &mut Context<Self>) {
+        if matches!(action, Action::CopyIdTapped) {
+            if let Some(n) = self.state.selected() {
+                cx.write_to_clipboard(ClipboardItem::new_string(n.id.clone()));
+            }
+        }
+        let effect = desk_state::networks::reducer().reduce(&mut self.state, action);
+        self.runner
+            .run_effect(effect, cx, |this, a, cx| this.dispatch(a, cx));
+        if !self.scripted && matches!(self.state.phase, Phase::Loaded | Phase::Failed(_)) {
+            self.scripted = true;
+            for step in std::mem::take(&mut self.script) {
+                step(&mut self.state);
+            }
+        }
+        cx.notify();
+    }
+
+    fn create_action(&mut self, a: CreateAction, cx: &mut Context<Self>) {
+        self.dispatch(Action::Create(PresentationAction::Presented(a)), cx)
+    }
+
+    fn fields_changed(&mut self, cx: &mut Context<Self>) {
+        let search = self.search.value(cx);
+        if search != self.state.filter {
+            self.dispatch(Action::FilterChanged(search), cx);
+        }
+        let name = self.name.value(cx);
+        if self.state.create.as_ref().is_some_and(|c| c.name != name) {
+            self.create_action(CreateAction::NameChanged(name), cx);
+        }
+        let subnet = self.subnet.value(cx);
+        if self.state.create.as_ref().is_some_and(|c| c.subnet != subnet) {
+            self.create_action(CreateAction::SubnetChanged(subnet), cx);
+        }
+    }
+
+    fn table_event(&mut self, table: Entity<TableState>, ev: &TableEvent, cx: &mut Context<Self>) {
+        match ev {
+            TableEvent::SelectionChanged => {
+                let now = table.read(cx).selection().single().map(|k| k.to_string());
+                if now != self.state.selection {
+                    if let Some(id) = now.or_else(|| self.state.selection.clone()) {
+                        self.dispatch(Action::RowTapped(id), cx);
+                    }
+                }
+            }
+            TableEvent::RowAction { key, action } if action.as_ref() == "delete" => {
+                self.dispatch(Action::DeleteTapped(key.to_string()), cx)
+            }
+            TableEvent::GroupToggled { group, .. } if group.as_ref() == "unused" => {
+                self.dispatch(Action::InactiveFoldToggled, cx)
+            }
+            TableEvent::MenuPick { keys, index } => {
+                let Some(key) = keys.first().map(|k| k.to_string()) else {
+                    return;
+                };
+                if *index == 0 {
+                    if self.state.selection.as_deref() != Some(key.as_str()) {
+                        self.dispatch(Action::RowTapped(key), cx);
+                    }
+                    self.dispatch(Action::CopyIdTapped, cx);
+                } else {
+                    self.dispatch(Action::DeleteTapped(key), cx);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn key_down(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) {
+        let k = &ev.keystroke;
+        let command = k.modifiers.platform || k.modifiers.control;
+        match k.key.as_str() {
+            "escape" => {
+                self.sort_menu = false;
+                self.dispatch(Action::EscapePressed, cx)
+            }
+            "delete" | "backspace" if command && !self.state.search_focused => {
+                self.dispatch(Action::DeleteSelectedTapped, cx)
+            }
+            "n" if command => self.dispatch(Action::NewTapped, cx),
+            "r" if command => self.dispatch(Action::RefreshTapped, cx),
+            "k" if command && k.modifiers.shift => self.dispatch(Action::PruneTapped, cx),
+            _ => {}
+        }
+    }
+
+    fn sheet_kind(&self) -> Option<SheetKind> {
+        if self.state.confirming_delete.is_some() {
+            Some(SheetKind::Delete)
+        } else if self.state.blocked_delete.is_some() {
+            Some(SheetKind::Blocked)
+        } else if self.state.confirming_prune {
+            Some(SheetKind::Prune)
+        } else if self.state.create.is_presented() {
+            Some(SheetKind::New)
+        } else {
+            None
+        }
+    }
+}
+
+impl Render for NetworksView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let me = cx.entity();
+        let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
+        shared::sync_field(&self.search, &self.state.filter, window, cx);
+        if let Some(c) = self.state.create.as_ref() {
+            shared::sync_field(&self.name, &c.name, window, cx);
+            shared::sync_field(&self.subnet, &c.subnet, window, cx);
+        }
+        self.state.search_focused = self.search.is_focused(window, cx);
+
+        let loaded = self.state.is_loaded();
+        let engine_off = matches!(&self.state.phase, Phase::Failed(e) if is_engine_off(e)) || self.state.engine_starting;
+        let mut bar = PageToolbar::new("networks", "Networks").split(list_detail::LIST_WIDTH);
+        if !engine_off {
+            bar = bar
+                .subtitle(self.state.subtitle())
+                .list_item(
+                    ToolbarItem::icon("refresh", "refresh-cw", "Refresh Networks", {
+                        let c = shared::send(&me, Action::RefreshTapped, d);
+                        move |e, w, a| c(e, w, a)
+                    })
+                    .enabled(loaded || matches!(self.state.phase, Phase::Failed(_))),
+                )
+                .list_item(
+                    ToolbarItem::icon("prune", "trash", "Prune Unused Networks", {
+                        let c = shared::send(&me, Action::PruneTapped, d);
+                        move |e, w, a| c(e, w, a)
+                    })
+                    .enabled(loaded),
+                )
+                .list_item(
+                    ToolbarItem::icon("new", "plus", "New Network", {
+                        let c = shared::send(&me, Action::NewTapped, d);
+                        move |e, w, a| c(e, w, a)
+                    })
+                    .enabled(loaded),
+                );
+        }
+        let body: AnyElement = match self.state.phase.clone() {
+            Phase::Idle => div().size_full().into_any_element(),
+            Phase::Loading => shared::centre_text("Loading networks…", "networks-loading", &theme),
+            Phase::Failed(error) => {
+                let machine = shared::machine_name(self.state.target.get());
+                let m2 = me.clone();
+                shared::engine_screen(
+                    "networks",
+                    "networks",
+                    &error,
+                    &machine,
+                    self.state.engine_starting,
+                    &move |t| shared::send(&m2, Action::EngineOff(t), d),
+                    shared::send(&me, Action::RefreshTapped, d),
+                    cx,
+                )
+            }
+            Phase::Loaded if self.state.networks.is_empty() => EmptyState::new("networks-empty", "No networks")
+                .glyph("network")
+                .message("Containers on the same network can reach each other by name.")
+                .action("New Network", {
+                    let c = shared::send(&me, Action::NewTapped, d);
+                    move |e, w, a| c(e, w, a)
+                })
+                .into_any_element(),
+            Phase::Loaded => self.list_and_detail(&me, window, cx),
+        };
+        let mut root = div()
+            .id("networks-page")
+            .size_full()
+            .relative()
+            .bg(theme.color(&color::PAGE))
+            .flex()
+            .flex_col()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| this.key_down(ev, cx)))
+            .child(bar);
+        if let Some(error) = self.state.notice.clone() {
+            root = root.child(shared::error_note(
+                &error,
+                "networks-notice-dismiss",
+                shared::send(&me, Action::DismissNotice, d),
+                &theme,
+            ));
+        }
+        root = root.child(div().flex_1().min_h_0().relative().child(body));
+        if let Some(text) = self.state.toast.clone() {
+            root = root.child(shared::toast_layer(&text, &theme));
+        }
+        let current = self.sheet_kind();
+        let this: &Self = self;
+        if let Some(overlay) = sheet_host("networks-sheets", current, &theme, window, cx, |kind, window, cx| {
+            this.sheet(kind, &me, window, cx)
+        }) {
+            root = root.child(overlay);
+        }
+        root.test_id("page.networks").text("Networks")
+    }
+}
+
+impl NetworksView {
+    fn list_and_detail(&mut self, me: &Entity<Self>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme();
+        let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
+        let visible = self.state.visible();
+        let (idle, busy): (Vec<&Network>, Vec<&Network>) = visible.iter().partition(|n| is_unused(n));
+        let grouped = !idle.is_empty();
+        let ordered: Vec<Network> = busy.iter().chain(idle.iter()).map(|n| (*n).clone()).collect();
+        let rows: Rc<[TableRow]> = ordered
+            .iter()
+            .map(|n| {
+                let row = TableRow::new(n.id.clone());
+                if grouped {
+                    row.group(if is_unused(n) { "unused" } else { "inuse" })
+                } else {
+                    row
+                }
+            })
+            .collect::<Vec<_>>()
+            .into();
+        let by_key: Rc<std::collections::HashMap<String, Network>> =
+            Rc::new(ordered.iter().map(|n| (n.id.clone(), n.clone())).collect());
+        let counts = (busy.len(), idle.len());
+        let shown = self.state.inactive_shown();
+        let selection = self.state.selection.clone();
+        self.table.update(cx, |t, cx| {
+            t.rows_changed(&rows, cx);
+            if grouped && t.is_collapsed("unused") == shown {
+                t.set_collapsed("unused", !shown, cx);
+            }
+            let current = t.selection().single().map(|k| k.to_string());
+            if current != selection {
+                match &selection {
+                    Some(id) => t.select(&SharedString::from(id.clone()), cx),
+                    None => t.clear_selection(cx),
+                }
+            }
+        });
+        let cells = by_key.clone();
+        let table = Table::new("networks", &self.table)
+            .columns([
+                Column::new("name", "Name").grow().min_width(90.0).sortable(false),
+                Column::new("badge", "Containers").width(100.0).sortable(false),
+            ])
+            .rows(rows)
+            .header(false)
+            .row_height(48.0)
+            .actions_always(true)
+            .backdrop(color::PAGE)
+            .cell(move |key, column, _, cx| {
+                let Some(n) = cells.get(key) else {
+                    return div().into_any_element();
+                };
+                match column {
+                    "name" => {
+                        let second = match n.subnet.as_deref() {
+                            Some(s) => format!("{} · {s}", n.driver),
+                            None => n.driver.clone(),
+                        };
+                        shared::name_cell("network", &n.name, &second, cx)
+                    }
+                    _ if n.is_built_in() => shared::badge_cell(Some("Built-in"), Tone::Gray, cx),
+                    _ => shared::figure_cell(
+                        &match n.containers.len() {
+                            0 => String::new(),
+                            1 => "1 container".to_string(),
+                            c => format!("{c} containers"),
+                        },
+                        cx,
+                    ),
+                }
+            })
+            .row_actions({
+                let cells = by_key.clone();
+                move |key, _| {
+                    if cells.get(key).is_some_and(|n| n.is_built_in()) {
+                        vec![]
+                    } else {
+                        vec![RowAction::new("delete", "trash", "Delete")]
+                    }
+                }
+            })
+            .context_menu(|_, _| vec![MenuRow::new("Copy ID"), MenuRow::new("Delete").danger(true)])
+            .group_head(move |g, _, _, _| {
+                let (n, title) = if g == "unused" { (counts.1, "Unused") } else { (counts.0, "In Use") };
+                GroupHead::new(title).trailing(n.to_string())
+            })
+            .empty_state(
+                EmptyState::new("networks-no-match", "No networks match")
+                    .glyph("search")
+                    .message(format!("Nothing matches \"{}\".", self.state.filter.trim()))
+                    .action("Clear search", {
+                        let c = shared::send(me, Action::ClearFilterTapped, d);
+                        move |e, w, a| c(e, w, a)
+                    }),
+            );
+        let search = text_field(&self.search).icon("search").build(window, cx);
+        let open_sort: Click = {
+            let me = me.clone();
+            Rc::new(move |_, _, app| {
+                me.update(app, |v, cx| {
+                    v.sort_menu = !v.sort_menu;
+                    cx.notify()
+                })
+            })
+        };
+        let mut left = div()
+            .size_full()
+            .relative()
+            .flex()
+            .flex_col()
+            .child(shared::search_bar("networks", search, self.state.sort.title(), open_sort, &theme))
+            .child(div().flex_1().min_h_0().child(table));
+        if self.sort_menu {
+            let me2 = me.clone();
+            left = left.child(shared::sort_menu(
+                "networks",
+                &NetworkSort::ALL.map(|f| (f.id(), f.title())),
+                self.state.sort.title(),
+                self.state.ascending,
+                Rc::new(move |ix, _, app| {
+                    me2.update(app, |v, cx| {
+                        v.sort_menu = false;
+                        v.dispatch(Action::SortTapped(NetworkSort::ALL[ix]), cx)
+                    })
+                }),
+                &theme,
+            ));
+        }
+        let detail = self.state.selected().cloned().map(|n| self.detail_pane(&n, me, cx));
+        ListDetail::new("networks", &self.ld)
+            .list(left)
+            .detail(detail)
+            .into_any_element()
+    }
+
+    fn detail_pane(&self, n: &Network, me: &Entity<Self>, cx: &App) -> AnyElement {
+        let theme = cx.theme();
+        let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
+        let mut rows = vec![
+            shared::Row::bold("Name", n.name.clone()).id("networks-detail-name"),
+            shared::Row::text("Driver", n.driver.clone()),
+            shared::Row::text("Scope", n.scope.clone()),
+        ];
+        if let Some(s) = &n.subnet {
+            rows.push(shared::Row::text("Subnet", s.clone()));
+        }
+        if let Some(g) = &n.gateway {
+            rows.push(shared::Row::text("Gateway", g.clone()));
+        }
+        if n.is_internal {
+            rows.push(shared::Row::text("Internal", "Yes"));
+        }
+        rows.push(shared::Row::text("Created", fmt::date(n.created)));
+        rows.push(shared::Row::mono("ID", n.id.chars().take(12).collect::<String>()));
+        let mut column = div()
+            .id("networks-detail")
+            .size_full()
+            .overflow_y_scroll()
+            .p(px(24.0))
+            .flex()
+            .flex_col()
+            .gap(px(18.0))
+            .child(shared::section("Details", shared::info_card(rows, cx), &theme));
+        let users: Vec<(String, Option<String>, Click, String)> = n
+            .containers
+            .iter()
+            .map(|c| {
+                (
+                    c.clone(),
+                    Some("Show".to_string()),
+                    shared::send(me, Action::OpenContainerTapped(c.clone()), d),
+                    format!("networks-show-{c}"),
+                )
+            })
+            .collect();
+        column = column.child(shared::section(
+            "Containers",
+            if users.is_empty() {
+                shared::info_card(vec![shared::Row::text("Containers", "None")], cx)
+            } else {
+                shared::link_card(users, cx)
+            },
+            &theme,
+        ));
+        let copy = {
+            let c = shared::send(me, Action::CopyIdTapped, d);
+            Button::new("networks-copy-id", ButtonRole::Secondary)
+                .label("Copy ID")
+                .on_click(move |e, w, a| c(e, w, a))
+                .test_id("networks-copy-id")
+        };
+        let mut buttons = div().flex().flex_row().gap(px(10.0)).child(copy);
+        if !n.is_built_in() {
+            let c = shared::send(me, Action::DeleteTapped(n.id.clone()), d);
+            buttons = buttons.child(
+                Button::new("networks-delete", ButtonRole::Destructive)
+                    .label("Delete")
+                    .on_click(move |e, w, a| c(e, w, a))
+                    .test_id("networks-delete"),
+            );
+        }
+        column.child(buttons).test_id("networks-details").into_any_element()
+    }
+
+    fn sheet(&self, kind: &SheetKind, me: &Entity<Self>, window: &mut Window, cx: &mut App) -> AnyElement {
+        let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
+        let click = |a: Action| {
+            let c = shared::send(me, a, d);
+            move |e: &gpui::ClickEvent, w: &mut Window, app: &mut App| c(e, w, app)
+        };
+        match kind {
+            SheetKind::Delete => {
+                let Some(n) = self.state.deleting() else {
+                    return div().into_any_element();
+                };
+                shared::confirm(
+                    "networks-delete-confirm",
+                    &format!("Delete {}?", n.name),
+                    "Containers can no longer reach each other through it.",
+                    vec![
+                        SheetButton::new("Cancel", SheetRole::Cancel, click(Action::DeleteCancelled)).test_id("networks-delete-confirm-cancel"),
+                        SheetButton::new("Delete", SheetRole::Danger, click(Action::DeleteConfirmed)).test_id("networks-delete-confirm-confirm"),
+                    ],
+                    None,
+                )
+            }
+            SheetKind::Blocked => {
+                let Some(n) = self.state.blocked() else {
+                    return div().into_any_element();
+                };
+                shared::confirm(
+                    "networks-blocked",
+                    &format!("{} is in use", n.name),
+                    &format!("{} are connected to it. Disconnect or remove them first.", n.containers.join(", ")),
+                    vec![
+                        SheetButton::new("OK", SheetRole::Cancel, click(Action::BlockedDismissed)).test_id("networks-blocked-ok"),
+                        SheetButton::new("Show Container", SheetRole::Action, click(Action::BlockedShowContainerTapped))
+                            .default_button(true)
+                            .test_id("networks-blocked-show"),
+                    ],
+                    None,
+                )
+            }
+            SheetKind::Prune => {
+                let n = self.state.unused().len();
+                shared::confirm(
+                    "networks-prune-confirm",
+                    "Remove unused networks?",
+                    &if n == 0 {
+                        "There are no unused networks.".to_string()
+                    } else {
+                        format!("This removes {}.", fmt::count(n, "network"))
+                    },
+                    vec![
+                        SheetButton::new("Cancel", SheetRole::Cancel, click(Action::PruneCancelled)).test_id("networks-prune-confirm-cancel"),
+                        SheetButton::new("Remove", SheetRole::Danger, click(Action::PruneConfirmed)).test_id("networks-prune-confirm-confirm"),
+                    ],
+                    None,
+                )
+            }
+            SheetKind::New => {
+                let Some(c) = self.state.create.as_ref() else {
+                    return div().into_any_element();
+                };
+                self.new_sheet(c, me, window, cx)
+            }
+        }
+    }
+
+    fn new_sheet(&self, c: &CreateNetworkState, me: &Entity<Self>, window: &mut Window, cx: &mut App) -> AnyElement {
+        let theme = cx.theme();
+        let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
+        let sheet_action = |a: CreateAction| Action::Create(PresentationAction::Presented(a));
+        let click = |a: Action| {
+            let c = shared::send(me, a, d);
+            move |e: &gpui::ClickEvent, w: &mut Window, app: &mut App| c(e, w, app)
+        };
+        let mut drivers = div().flex().flex_row().gap(px(6.0));
+        for (i, name) in DRIVERS.iter().enumerate() {
+            let on = i == c.driver_index;
+            let cl = click(sheet_action(CreateAction::DriverSelected(i)));
+            drivers = drivers.child(
+                Button::new(SharedString::from(format!("networks-new-driver-{name}")), ButtonRole::Secondary)
+                    .label(*name)
+                    .on(on)
+                    .on_click(move |e, w, a| cl(e, w, a))
+                    .test_id(format!("networks-new-driver-{name}")),
+            );
+        }
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap(px(metrics::S8))
+            .child(validation::field_label("Name", &theme))
+            .child(div().child(text_field(&self.name).build(window, cx)).test_id("networks-new-name"))
+            .child(validation::field_label("Driver", &theme))
+            .child(drivers.test_id("networks-new-driver"));
+        let toggle = {
+            let me = me.clone();
+            Rc::new(move |_: bool, _: &mut Window, app: &mut App| {
+                me.update(app, |v, cx| v.create_action(CreateAction::AdvancedToggled, cx))
+            })
+        };
+        body = body.child(checkbox(
+            "networks-new-advanced",
+            "Advanced options",
+            c.shows_advanced,
+            CheckState::default(),
+            &theme,
+            window,
+            cx,
+            toggle,
+        ));
+        if c.shows_advanced {
+            body = body
+                .child(validation::field_label("Subnet", &theme))
+                .child(div().child(text_field(&self.subnet).build(window, cx)).test_id("networks-new-subnet"));
+            if let Some(why) = c.subnet_problem() {
+                body = body.child(validation::problem(why, &theme).test_id("networks-new-subnet-problem"));
+            }
+            let t6 = {
+                let me = me.clone();
+                Rc::new(move |on: bool, _: &mut Window, app: &mut App| {
+                    me.update(app, |v, cx| v.create_action(CreateAction::Ipv6Changed(on), cx))
+                })
+            };
+            body = body.child(checkbox(
+                "networks-new-ipv6",
+                "Enable IPv6",
+                c.ipv6,
+                CheckState::default(),
+                &theme,
+                window,
+                cx,
+                t6,
+            ));
+        }
+        if let Some(e) = &c.failure {
+            body = body.child(validation::problem(e.message.clone(), &theme).test_id("networks-new-failure"));
+        }
+        let can = !c.trimmed_name().is_empty() && !c.is_creating && c.subnet_problem().is_none();
+        Sheet::new("networks-new-sheet", "New Network", SheetWidth::Form)
+            .child(body.into_any_element())
+            .buttons(vec![
+                SheetButton::new("Cancel", SheetRole::Cancel, click(sheet_action(CreateAction::Cancel))).test_id("networks-new-cancel"),
+                SheetButton::new("Create", SheetRole::Action, click(sheet_action(CreateAction::Submit)))
+                    .default_button(true)
+                    .enabled(can)
+                    .test_id("networks-new-create"),
+            ])
+            .into_any_element()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Named states
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+fn by_name(s: &NetworksState, name: &str) -> Option<String> {
+    s.networks.iter().find(|n| n.name == name).map(|n| n.id.clone())
+}
+
+fn new_state(s: &NetworksState) -> CreateNetworkState {
+    CreateNetworkState::new(
+        s.target.get().unwrap_or_else(|| desk_model::TargetId::colima("default")),
+        s.networks.iter().map(|n| n.name.clone()).collect(),
+    )
+}
+
+fn script_for(name: &str) -> Vec<Step> {
+    match name {
+        "list-selected" => vec![|s| s.selection = by_name(s, "shop_default")],
+        "info-builtin" => vec![|s| s.selection = by_name(s, "bridge")],
+        "list-search" => vec![|s| s.filter = "shop".into()],
+        "search-no-match" => vec![|s| s.filter = "zzz".into()],
+        "unused-open" => vec![|s| s.inactive_open = true],
+        "empty" => vec![|s| s.networks.clear()],
+        "delete-confirm" => vec![|s| s.confirming_delete = by_name(s, "shop_default")],
+        "delete-blocked" => vec![|s| s.blocked_delete = by_name(s, "shop_default")],
+        "prune-confirm" => vec![|s| s.confirming_prune = true],
+        "toast" => vec![|s| s.toast = Some("Created reports_net".into())],
+        "notice" => vec![|s| {
+            s.notice = Some(desk_model::DeskError::new(
+                desk_model::ErrorCode::CommandFailed,
+                "Could not delete shop_default: network has active endpoints",
+            ))
+        }],
+        "new-network" => vec![|s| s.create.present(new_state(s))],
+        "new-network-advanced" => vec![|s| {
+            let mut c = new_state(s);
+            c.name = "reports_net".into();
+            c.shows_advanced = true;
+            c.subnet = "172.30.30.0/24".into();
+            s.create.present(c)
+        }],
+        "new-network-invalid" => vec![|s| {
+            let mut c = new_state(s);
+            c.name = "reports_net".into();
+            c.shows_advanced = true;
+            c.subnet = "not-a-range".into();
+            s.create.present(c)
+        }],
+        "new-network-failed" => vec![|s| {
+            let mut c = new_state(s);
+            c.name = "reports_net".into();
+            c.failure = Some(desk_model::DeskError::new(
+                desk_model::ErrorCode::CommandFailed,
+                "Pool overlaps with other one on this address space",
+            ));
+            s.create.present(c)
+        }],
+        "engine-off.stopped" | "engine-off.stopped-other" => vec![|s| {
+            s.phase = Phase::Failed(desk_model::DeskError::machine_not_running("default"))
+        }],
+        "engine-off.none" => vec![|s| s.phase = Phase::Failed(desk_model::DeskError::machine_not_found("default"))],
+        "engine-off.no-colima" => vec![|s| s.phase = Phase::Failed(desk_model::DeskError::colima_not_installed())],
+        "engine-off.starting" | "waiting-docker" => vec![|s| {
+            s.phase = Phase::Failed(desk_model::DeskError::machine_not_running("default"));
+            s.engine_starting = true;
+        }],
+        "engine-off.failed" | "error" => vec![|s| {
+            s.phase = Phase::Failed(desk_model::DeskError::new(
+                desk_model::ErrorCode::CommandFailed,
+                "Docker refused the list of networks",
+            ))
+        }],
+        _ => vec![],
+    }
+}
+
+pub const STATES: &[&str] = &[
+    "loading", "empty", "error", "list-selected", "info-builtin", "list-search", "search-no-match", "unused-open",
+    "sort-menu", "delete-confirm", "delete-blocked", "prune-confirm", "toast", "notice", "new-network",
+    "new-network-advanced", "new-network-invalid", "new-network-failed", "engine-off.stopped",
+    "engine-off.stopped-other", "engine-off.none", "engine-off.no-colima", "engine-off.starting", "engine-off.failed",
+    "waiting-docker",
+];

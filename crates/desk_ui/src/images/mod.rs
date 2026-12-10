@@ -4,6 +4,7 @@
 
 pub(crate) mod shared;
 mod view;
+pub(crate) use view::files_tab;
 
 use crate::PageEnv;
 use gpui::{AnyView, App, AppContext as _, Window};

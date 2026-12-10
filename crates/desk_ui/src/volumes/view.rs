@@ -1,0 +1,819 @@
+// Colima Desk's own: written for the v0.3 Rust app (MIT).
+//! The Volumes page: list with In Use and Unused groups, detail with Info and Files, the New Volume sheet (create or import a
+//! .tar), the delete, blocked and prune dialogs. The Rust twin of `Sources/FeatureVolumes/VolumesView.swift`.
+
+use crate::images::{files_tab, shared};
+use crate::{runtime::EffectRunner, PageEnv};
+use castle_kit::{
+    list_detail::{self, DetailTab as KitTab, ListDetail, ListDetailEvent, ListDetailState},
+    new_single_line,
+    sheet::{Sheet, SheetButton, SheetRole, SheetWidth},
+    sheet_host::sheet_host,
+    table::{Column, GroupHead, RowAction, Table, TableEvent, TableRow, TableState},
+    test_id::TestIdExt as _,
+    text_field, text_style,
+    toolbar::{PageToolbar, ToolbarItem},
+    validation, Button, ButtonRole, EmptyState, FieldEditor, MenuRow, ThemeExt as _,
+};
+use castle_tokens::{color, metrics, TextStyle};
+use desk_model::Volume;
+use desk_state::images::{fmt, is_engine_off};
+use desk_state::volumes::{
+    Action, DetailTab, Dialog, NewVolumeAction, NewVolumeState, Status, VolumeSort, VolumesState,
+};
+use desk_state::{PresentationAction, Reducer, Shared};
+use gpui::{
+    div, prelude::*, px, AnyElement, App, ClipboardItem, Context, Entity, FocusHandle, KeyDownEvent, Render,
+    SharedString, Window,
+};
+use std::rc::Rc;
+
+#[derive(Clone, PartialEq, Debug)]
+enum SheetKind {
+    Delete,
+    Blocked,
+    Prune,
+    New,
+}
+
+type Step = fn(&mut VolumesState);
+type Click = shared::Click;
+
+pub struct VolumesView {
+    state: VolumesState,
+    runner: EffectRunner<Action>,
+    table: Entity<TableState>,
+    ld: Entity<ListDetailState>,
+    search: FieldEditor,
+    name: FieldEditor,
+    file: FieldEditor,
+    sort_menu: bool,
+    script: Vec<Step>,
+    scripted: bool,
+    focus: FocusHandle,
+}
+
+impl VolumesView {
+    pub fn new(env: &PageEnv, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let table = cx.new(TableState::new);
+        cx.observe(&table, |_, _, cx| cx.notify()).detach();
+        let ld = cx.new(ListDetailState::new);
+        cx.observe(&ld, |_, _, cx| cx.notify()).detach();
+        let focus_table = table.read(cx).focus_handle().clone();
+        ld.update(cx, |s, _| s.set_list_focus(focus_table));
+        let search = new_single_line("Search", window, cx);
+        let name = new_single_line("my-volume", window, cx);
+        let file = new_single_line("/path/to/archive.tar", window, cx);
+        for editor in [&search, &name, &file] {
+            if let Some(input) = editor.single_state() {
+                cx.subscribe(input, |this, _, _: &castle_kit::gpui_base::input::InputEvent, cx| {
+                    this.fields_changed(cx)
+                })
+                .detach();
+            }
+        }
+        cx.subscribe(&table, |this, table, ev: &TableEvent, cx| this.table_event(table, ev, cx))
+            .detach();
+        cx.subscribe(&ld, |this, _, ev: &ListDetailEvent, cx| {
+            if let ListDetailEvent::TabChanged(ix) = ev {
+                let tab = [DetailTab::Info, DetailTab::Files][(*ix).min(1)];
+                this.dispatch(Action::DetailTabSelected(tab), cx);
+            }
+        })
+        .detach();
+        let name_of_state = env.state.clone().unwrap_or_default();
+        let script = script_for(&name_of_state);
+        let forced_loading = name_of_state == "loading";
+        let mut me = Self {
+            state: VolumesState::new(Shared::new(env.target.clone())),
+            runner: EffectRunner::new(env.clients.clone()),
+            table,
+            ld,
+            search,
+            name,
+            file,
+            sort_menu: name_of_state == "sort-menu",
+            script,
+            scripted: false,
+            focus: cx.focus_handle(),
+        };
+        if forced_loading {
+            me.state.status = Status::Loading;
+            me.scripted = true;
+        } else {
+            me.dispatch(Action::OnAppear, cx);
+        }
+        me
+    }
+
+    fn dispatch(&mut self, action: Action, cx: &mut Context<Self>) {
+        if matches!(action, Action::CopyMountpointTapped) {
+            if let Some(v) = self.state.selected() {
+                cx.write_to_clipboard(ClipboardItem::new_string(v.mountpoint.clone()));
+            }
+        }
+        let effect = desk_state::volumes::reducer().reduce(&mut self.state, action);
+        self.runner
+            .run_effect(effect, cx, |this, a, cx| this.dispatch(a, cx));
+        if !self.scripted && matches!(self.state.status, Status::Loaded | Status::Failed(_)) {
+            self.scripted = true;
+            for step in std::mem::take(&mut self.script) {
+                step(&mut self.state);
+            }
+        }
+        cx.notify();
+    }
+
+    fn fields_changed(&mut self, cx: &mut Context<Self>) {
+        let search = self.search.value(cx);
+        if search != self.state.query {
+            self.dispatch(Action::QueryChanged(search), cx);
+        }
+        let name = self.name.value(cx);
+        if self.state.create.as_ref().is_some_and(|c| c.name != name) {
+            self.dispatch(
+                Action::Create(PresentationAction::Presented(NewVolumeAction::NameChanged(name))),
+                cx,
+            );
+        }
+        let file = self.file.value(cx);
+        if self.state.create.as_ref().is_some_and(|c| c.file_path != file) {
+            self.dispatch(
+                Action::Create(PresentationAction::Presented(NewVolumeAction::FilePathChanged(file))),
+                cx,
+            );
+        }
+    }
+
+    fn table_event(&mut self, table: Entity<TableState>, ev: &TableEvent, cx: &mut Context<Self>) {
+        match ev {
+            TableEvent::SelectionChanged => {
+                let now = table.read(cx).selection().single().map(|k| k.to_string());
+                if now != self.state.selection {
+                    if let Some(id) = now.or_else(|| self.state.selection.clone()) {
+                        self.dispatch(Action::RowTapped(id), cx);
+                    }
+                }
+            }
+            TableEvent::RowAction { key, action } if action.as_ref() == "delete" => {
+                self.dispatch(Action::DeleteTapped(key.to_string()), cx)
+            }
+            TableEvent::GroupToggled { group, .. } if group.as_ref() == "unused" => {
+                self.dispatch(Action::InactiveFoldToggled, cx)
+            }
+            TableEvent::MenuPick { keys, index } => {
+                let Some(key) = keys.first().map(|k| k.to_string()) else {
+                    return;
+                };
+                if *index == 0 {
+                    if self.state.selection.as_deref() != Some(key.as_str()) {
+                        self.dispatch(Action::RowTapped(key), cx);
+                    }
+                    self.dispatch(Action::CopyMountpointTapped, cx);
+                } else {
+                    self.dispatch(Action::DeleteTapped(key), cx);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn key_down(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) {
+        let k = &ev.keystroke;
+        let command = k.modifiers.platform || k.modifiers.control;
+        match k.key.as_str() {
+            "escape" => {
+                self.sort_menu = false;
+                self.dispatch(Action::EscapePressed, cx)
+            }
+            "delete" | "backspace" if command && !self.state.search_focused => {
+                if let Some(name) = self.state.selection.clone() {
+                    self.dispatch(Action::DeleteTapped(name), cx)
+                }
+            }
+            "n" if command => self.dispatch(Action::NewVolumeTapped, cx),
+            "r" if command => self.dispatch(Action::RetryTapped, cx),
+            "k" if command && k.modifiers.shift => self.dispatch(Action::PruneTapped, cx),
+            _ => {}
+        }
+    }
+
+    fn sheet_kind(&self) -> Option<SheetKind> {
+        match &self.state.dialog {
+            Some(Dialog::ConfirmDelete(_)) => Some(SheetKind::Delete),
+            Some(Dialog::Blocked { .. }) => Some(SheetKind::Blocked),
+            Some(Dialog::ConfirmPrune { .. }) => Some(SheetKind::Prune),
+            None => self.state.create.is_presented().then_some(SheetKind::New),
+        }
+    }
+}
+
+impl Render for VolumesView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let me = cx.entity();
+        let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
+        shared::sync_field(&self.search, &self.state.query, window, cx);
+        if let Some(c) = self.state.create.as_ref() {
+            shared::sync_field(&self.name, &c.name, window, cx);
+            shared::sync_field(&self.file, &c.file_path, window, cx);
+        }
+        self.state.search_focused = self.search.is_focused(window, cx);
+
+        let loaded = self.state.is_loaded();
+        let selected = self.state.selected().cloned();
+        let engine_off = matches!(&self.state.status, Status::Failed(e) if is_engine_off(e)) || self.state.engine_starting;
+        let mut bar = PageToolbar::new("volumes", "Volumes").split(list_detail::LIST_WIDTH);
+        if !engine_off {
+            bar = bar
+                .subtitle(self.state.subtitle())
+                .list_item(
+                    ToolbarItem::icon("refresh", "refresh-cw", "Refresh Volumes", {
+                        let c = shared::send(&me, Action::RetryTapped, d);
+                        move |e, w, a| c(e, w, a)
+                    })
+                    .enabled(loaded || matches!(self.state.status, Status::Failed(_))),
+                )
+                .list_item(
+                    ToolbarItem::icon("prune", "trash", "Prune Unused Volumes", {
+                        let c = shared::send(&me, Action::PruneTapped, d);
+                        move |e, w, a| c(e, w, a)
+                    })
+                    .enabled(loaded),
+                )
+                .list_item(
+                    ToolbarItem::icon("new", "plus", "New Volume", {
+                        let c = shared::send(&me, Action::NewVolumeTapped, d);
+                        move |e, w, a| c(e, w, a)
+                    })
+                    .enabled(loaded),
+                );
+        }
+        let tabs = [KitTab::new("info", "Info"), KitTab::new("files", "Files")];
+        let want_tab = if self.state.detail_tab == DetailTab::Info { 0 } else { 1 };
+        if self.ld.read(cx).tab() != want_tab {
+            self.ld.update(cx, |s, cx| s.set_tab(want_tab, cx));
+        }
+        if selected.is_some() && loaded {
+            bar = bar.tabs(list_detail::tab_bar("volumes", &self.ld, &tabs, window, cx));
+        }
+
+        let body: AnyElement = match self.state.status.clone() {
+            Status::Idle => div().size_full().into_any_element(),
+            Status::Loading => shared::centre_text("Loading volumes…", "volumes-loading", &theme),
+            Status::Failed(error) => {
+                let machine = shared::machine_name(self.state.target.get());
+                let m2 = me.clone();
+                shared::engine_screen(
+                    "volumes",
+                    "volumes",
+                    &error,
+                    &machine,
+                    self.state.engine_starting,
+                    &move |t| shared::send(&m2, Action::EngineOff(t), d),
+                    shared::send(&me, Action::RetryTapped, d),
+                    cx,
+                )
+            }
+            Status::Loaded if self.state.volumes.is_empty() => {
+                EmptyState::new("volumes-empty", "No volumes yet")
+                    .glyph("hard-drive")
+                    .message("Volumes keep data after a container is removed.")
+                    .action("New Volume", {
+                        let c = shared::send(&me, Action::NewVolumeTapped, d);
+                        move |e, w, a| c(e, w, a)
+                    })
+                    .into_any_element()
+            }
+            Status::Loaded => self.list_and_detail(&tabs, selected.as_ref(), &me, window, cx),
+        };
+
+        let mut root = div()
+            .id("volumes-page")
+            .size_full()
+            .relative()
+            .bg(theme.color(&color::PAGE))
+            .flex()
+            .flex_col()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| this.key_down(ev, cx)))
+            .child(bar)
+            .child(div().flex_1().min_h_0().relative().child(body));
+        if let Some(text) = self.state.toast.clone() {
+            root = root.child(shared::toast_layer(&text, &theme));
+        }
+        let current = self.sheet_kind();
+        let this: &Self = self;
+        if let Some(overlay) = sheet_host("volumes-sheets", current, &theme, window, cx, |kind, window, cx| {
+            this.sheet(kind, &me, window, cx)
+        }) {
+            root = root.child(overlay);
+        }
+        root.test_id("page.volumes").text("Volumes")
+    }
+}
+
+impl VolumesView {
+    fn list_and_detail(
+        &mut self,
+        tabs: &[KitTab],
+        selected: Option<&Volume>,
+        me: &Entity<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.theme();
+        let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
+        let visible = self.state.visible();
+        let (used, unused): (Vec<&Volume>, Vec<&Volume>) = visible.iter().partition(|v| !v.used_by.is_empty());
+        let grouped = !unused.is_empty();
+        let ordered: Vec<Volume> = used.iter().chain(unused.iter()).map(|v| (*v).clone()).collect();
+        let rows: Rc<[TableRow]> = ordered
+            .iter()
+            .map(|v| {
+                let row = TableRow::new(v.name.clone());
+                if grouped {
+                    row.group(if v.used_by.is_empty() { "unused" } else { "inuse" })
+                } else {
+                    row
+                }
+            })
+            .collect::<Vec<_>>()
+            .into();
+        let by_key: Rc<std::collections::HashMap<String, Volume>> =
+            Rc::new(ordered.iter().map(|v| (v.name.clone(), v.clone())).collect());
+        let counts = (used.len(), unused.len());
+        let now = fmt::now_secs();
+        let shown = self.state.inactive_shown();
+        let selection = self.state.selection.clone();
+        self.table.update(cx, |t, cx| {
+            t.rows_changed(&rows, cx);
+            if grouped && t.is_collapsed("unused") == shown {
+                t.set_collapsed("unused", !shown, cx);
+            }
+            let current = t.selection().single().map(|k| k.to_string());
+            if current != selection {
+                match &selection {
+                    Some(id) => t.select(&SharedString::from(id.clone()), cx),
+                    None => t.clear_selection(cx),
+                }
+            }
+        });
+        let cells = by_key.clone();
+        let table = Table::new("volumes", &self.table)
+            .columns([
+                Column::new("name", "Name").grow().min_width(90.0).sortable(false),
+                Column::new("size", "Size").width(90.0).sortable(false),
+            ])
+            .rows(rows)
+            .header(false)
+            .row_height(48.0)
+            .actions_always(true)
+            .backdrop(color::PAGE)
+            .cell(move |key, column, _, cx| {
+                let Some(v) = cells.get(key) else {
+                    return div().into_any_element();
+                };
+                match column {
+                    "name" => shared::name_cell("hard-drive", &v.name, &fmt::created(v.created, now), cx),
+                    _ => shared::figure_cell(&v.size_bytes.map(fmt::disk).unwrap_or_else(|| "—".into()), cx),
+                }
+            })
+            .row_actions(|_, _| vec![RowAction::new("delete", "trash", "Delete")])
+            .context_menu(|_, _| vec![MenuRow::new("Copy Mountpoint"), MenuRow::new("Delete").danger(true)])
+            .group_head(move |g, _, _, _| {
+                let (n, title) = if g == "unused" { (counts.1, "Unused") } else { (counts.0, "In Use") };
+                GroupHead::new(title).trailing(n.to_string())
+            })
+            .empty_state(
+                EmptyState::new("volumes-no-match", "No volumes match")
+                    .glyph("search")
+                    .message(format!("Nothing matches \"{}\".", self.state.query.trim()))
+                    .action("Clear search", {
+                        let c = shared::send(me, Action::ClearQueryTapped, d);
+                        move |e, w, a| c(e, w, a)
+                    }),
+            );
+        let search = text_field(&self.search).icon("search").build(window, cx);
+        let open_sort: Click = {
+            let me = me.clone();
+            Rc::new(move |_, _, app| {
+                me.update(app, |v, cx| {
+                    v.sort_menu = !v.sort_menu;
+                    cx.notify()
+                })
+            })
+        };
+        let mut left = div()
+            .size_full()
+            .relative()
+            .flex()
+            .flex_col()
+            .child(shared::search_bar("volumes", search, self.state.sort.title(), open_sort, &theme))
+            .child(div().flex_1().min_h_0().child(table));
+        if self.sort_menu {
+            let me2 = me.clone();
+            left = left.child(shared::sort_menu(
+                "volumes",
+                &VolumeSort::ALL.map(|f| (f.id(), f.title())),
+                self.state.sort.title(),
+                self.state.ascending,
+                Rc::new(move |ix, _, app| {
+                    me2.update(app, |v, cx| {
+                        v.sort_menu = false;
+                        v.dispatch(Action::SortTapped(VolumeSort::ALL[ix]), cx)
+                    })
+                }),
+                &theme,
+            ));
+        }
+        let detail = selected.map(|v| self.detail_pane(v, me, cx));
+        ListDetail::new("volumes", &self.ld)
+            .list(left)
+            .detail(detail)
+            .tabs(tabs.iter().cloned())
+            .tabs_in_pane(false)
+            .into_any_element()
+    }
+
+    fn detail_pane(&self, v: &Volume, me: &Entity<Self>, cx: &App) -> AnyElement {
+        let theme = cx.theme();
+        let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
+        if self.state.detail_tab == DetailTab::Files {
+            let files = self.state.files.clone().unwrap_or_default();
+            return files_tab("volumes", &files, me, Action::Files, d, cx);
+        }
+        let copy = {
+            let c = shared::send(me, Action::CopyMountpointTapped, d);
+            Button::new("volumes-copy-mountpoint", ButtonRole::Icon)
+                .icon("copy")
+                .on_click(move |e, w, a| c(e, w, a))
+                .test_id("volumes-copy-mountpoint")
+        };
+        let mountpoint = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(8.0))
+            .min_w_0()
+            .child(
+                text_style(div(), TextStyle::Mono)
+                    .text_color(theme.color(&color::TEXT2))
+                    .min_w_0()
+                    .truncate()
+                    .child(v.mountpoint.clone()),
+            )
+            .child(copy)
+            .into_any_element();
+        let info = shared::info_card(
+            vec![
+                shared::Row::bold("Name", v.name.clone()).id("volumes-detail-name"),
+                shared::Row::text("Driver", v.driver.clone()),
+                shared::Row::text("Size", v.size_bytes.map(fmt::disk).unwrap_or_else(|| "Unknown".into())),
+                shared::Row::text("Created", fmt::date(v.created)),
+                shared::Row {
+                    label: "Mountpoint",
+                    value: shared::Value::Element(mountpoint),
+                    id: Some("volumes-mountpoint".into()),
+                },
+            ],
+            cx,
+        );
+        let mut column = div()
+            .id("volumes-detail")
+            .size_full()
+            .overflow_y_scroll()
+            .p(px(24.0))
+            .flex()
+            .flex_col()
+            .gap(px(18.0))
+            .child(shared::section("Info", info, &theme));
+        let users: Vec<(String, Option<String>, Click, String)> = v
+            .used_by
+            .iter()
+            .map(|name| {
+                (
+                    name.clone(),
+                    Some("Show".to_string()),
+                    shared::send(me, Action::ShowContainerTapped(name.clone()), d),
+                    format!("volumes-show-{name}"),
+                )
+            })
+            .collect();
+        column = column.child(shared::section(
+            "Used by",
+            if users.is_empty() {
+                shared::info_card(vec![shared::Row::text("Containers", "Unused")], cx)
+            } else {
+                shared::link_card(users, cx)
+            },
+            &theme,
+        ));
+        if !v.labels.is_empty() {
+            let rows = v
+                .labels
+                .iter()
+                .map(|(k, val)| shared::Row {
+                    label: "",
+                    value: shared::Value::Text(format!("{k} = {val}")),
+                    id: None,
+                })
+                .collect();
+            column = column.child(shared::section("Labels", shared::info_card(rows, cx), &theme));
+        }
+        let delete = {
+            let c = shared::send(me, Action::DeleteTapped(v.name.clone()), d);
+            Button::new("volumes-delete", ButtonRole::Destructive)
+                .label("Delete Volume")
+                .on_click(move |e, w, a| c(e, w, a))
+                .test_id("volumes-delete")
+        };
+        column.child(div().flex().flex_row().child(delete)).test_id("volumes-details").into_any_element()
+    }
+
+    fn sheet(&self, kind: &SheetKind, me: &Entity<Self>, window: &mut Window, cx: &mut App) -> AnyElement {
+        let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
+        let click = |a: Action| {
+            let c = shared::send(me, a, d);
+            move |e: &gpui::ClickEvent, w: &mut Window, app: &mut App| c(e, w, app)
+        };
+        let theme = cx.theme();
+        match (kind, &self.state.dialog) {
+            (SheetKind::Delete, Some(Dialog::ConfirmDelete(name))) => shared::confirm(
+                "volumes-delete-confirm",
+                &format!("Delete {name}?"),
+                "The data in this volume is removed. This cannot be undone.",
+                vec![
+                    SheetButton::new("Cancel", SheetRole::Cancel, click(Action::DialogDismissed)).test_id("volumes-delete-confirm-cancel"),
+                    SheetButton::new("Delete", SheetRole::Danger, click(Action::ConfirmDeleteTapped)).test_id("volumes-delete-confirm-confirm"),
+                ],
+                None,
+            ),
+            (SheetKind::Blocked, Some(Dialog::Blocked { name, users })) => shared::confirm(
+                "volumes-blocked",
+                &format!("{name} is in use"),
+                &format!("{} use it. Remove them first.", users.join(", ")),
+                vec![SheetButton::new("OK", SheetRole::Cancel, click(Action::DialogDismissed))
+                    .default_button(true)
+                    .test_id("volumes-blocked-ok")],
+                None,
+            ),
+            (SheetKind::Prune, Some(Dialog::ConfirmPrune { count, bytes })) => shared::confirm(
+                "volumes-prune-confirm",
+                "Remove unused volumes?",
+                &format!(
+                    "This removes {} and frees {}. This cannot be undone.",
+                    fmt::count(*count, "volume"),
+                    fmt::disk(*bytes)
+                ),
+                vec![
+                    SheetButton::new("Cancel", SheetRole::Cancel, click(Action::DialogDismissed)).test_id("volumes-prune-confirm-cancel"),
+                    SheetButton::new("Remove", SheetRole::Danger, click(Action::ConfirmPruneTapped)).test_id("volumes-prune-confirm-confirm"),
+                ],
+                None,
+            ),
+            (SheetKind::New, _) => {
+                let Some(c) = self.state.create.as_ref() else {
+                    return div().into_any_element();
+                };
+                self.new_sheet(c, me, window, cx)
+            }
+            _ => div().into_any_element(),
+        }
+        .into_any_element()
+        .tap(|_| {
+            let _ = &theme;
+        })
+    }
+
+    fn new_sheet(&self, c: &NewVolumeState, me: &Entity<Self>, window: &mut Window, cx: &mut App) -> AnyElement {
+        let theme = cx.theme();
+        let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
+        let sheet_action = |a: NewVolumeAction| Action::Create(PresentationAction::Presented(a));
+        let click = |a: Action| {
+            let c = shared::send(me, a, d);
+            move |e: &gpui::ClickEvent, w: &mut Window, app: &mut App| c(e, w, app)
+        };
+        let mut sheet = Sheet::new("volumes-new-sheet", "New Volume", SheetWidth::Form);
+        if c.choosing_file {
+            let path = c.file_path.trim().to_string();
+            let can = !path.is_empty();
+            let pick = {
+                let me = me.clone();
+                move |_: &gpui::ClickEvent, _: &mut Window, app: &mut App| {
+                    let p = path.clone();
+                    me.update(app, |v, cx| {
+                        v.dispatch(
+                            Action::Create(PresentationAction::Presented(NewVolumeAction::ImportFileChosen(Some(p.into())))),
+                            cx,
+                        )
+                    })
+                }
+            };
+            return sheet
+                .message("Fill the new volume from a .tar archive.")
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(metrics::S4))
+                        .child(validation::field_label("Archive file", &theme))
+                        .child(text_field(&self.file).build(window, cx))
+                        .into_any_element(),
+                )
+                .buttons(vec![
+                    SheetButton::new("Back", SheetRole::Cancel, click(sheet_action(NewVolumeAction::ImportFileChosen(None))))
+                        .test_id("volumes-import-back"),
+                    SheetButton::new("Import", SheetRole::Action, pick)
+                        .default_button(true)
+                        .enabled(can)
+                        .test_id("volumes-import-start"),
+                ])
+                .into_any_element();
+        }
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap(px(metrics::S8))
+            .child(validation::field_label("Name", &theme))
+            .child(
+                div()
+                    .child(text_field(&self.name).build(window, cx))
+                    .test_id("volumes-new-name"),
+            );
+        if let Some(problem) = c.problem() {
+            body = body.child(validation::problem(problem, &theme).test_id("volumes-new-problem"));
+        }
+        if let Some(line) = c.import_line() {
+            body = body.child(
+                text_style(div(), TextStyle::Caption)
+                    .text_color(theme.color(&color::TEXT2))
+                    .child(line)
+                    .test_id("volumes-new-importing"),
+            );
+            if let Some(p) = c.import_progress.as_ref().filter(|p| p.total_bytes > 0) {
+                body = body.child(shared::bar(p.sent_bytes as f64 / p.total_bytes as f64, &theme));
+            }
+        }
+        let import = {
+            let cl = click(sheet_action(NewVolumeAction::ImportTapped));
+            Button::new("volumes-new-import", ButtonRole::Plain)
+                .label("Import from .tar…")
+                .on_click(move |e, w, a| cl(e, w, a))
+                .test_id("volumes-new-import")
+        };
+        body = body.child(div().flex().flex_row().child(import));
+        sheet = sheet.child(body.into_any_element()).buttons(vec![
+            SheetButton::new("Cancel", SheetRole::Cancel, click(sheet_action(NewVolumeAction::CancelTapped)))
+                .test_id("volumes-new-cancel"),
+            SheetButton::new("Create", SheetRole::Action, click(sheet_action(NewVolumeAction::CreateTapped)))
+                .default_button(true)
+                .enabled(c.can_create() && !c.name.is_empty())
+                .test_id("volumes-new-create"),
+        ]);
+        sheet.into_any_element()
+    }
+}
+
+/// Small helper so `match` arms of different element types end as one `AnyElement`.
+trait Tap: Sized {
+    fn tap(self, f: impl FnOnce(&Self)) -> Self {
+        f(&self);
+        self
+    }
+}
+impl Tap for AnyElement {}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Named states
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+fn pick(s: &VolumesState, name: &str) -> Option<String> {
+    s.volumes.iter().find(|v| v.name == name).map(|v| v.name.clone())
+}
+
+fn first_used(s: &VolumesState) -> Option<String> {
+    s.volumes.iter().find(|v| !v.used_by.is_empty()).map(|v| v.name.clone())
+}
+
+fn first_unused(s: &VolumesState) -> Option<String> {
+    s.volumes.iter().find(|v| v.used_by.is_empty()).map(|v| v.name.clone())
+}
+
+fn new_sheet_state(s: &VolumesState) -> NewVolumeState {
+    NewVolumeState::new(
+        s.target.get().unwrap_or_else(|| desk_model::TargetId::colima("default")),
+        s.volumes.iter().map(|v| v.name.clone()).collect(),
+    )
+}
+
+fn script_for(name: &str) -> Vec<Step> {
+    match name {
+        "list-selected" => vec![|s| s.selection = pick(s, "shop_db-data").or_else(|| first_used(s))],
+        "info-unused" => vec![|s| s.selection = first_unused(s).or_else(|| first_used(s))],
+        "list-search" => vec![|s| s.query = "data".into()],
+        "search-no-match" => vec![|s| s.query = "zzz".into()],
+        "list-sorted-size" => vec![|s| {
+            s.sort = VolumeSort::Size;
+            s.ascending = false;
+        }],
+        "unused-open" => vec![|s| s.inactive_open = true],
+        "files-tab" => vec![|s| {
+            s.selection = first_used(s);
+            s.detail_tab = DetailTab::Files;
+            s.files = Some(sample_files());
+        }],
+        "empty" => vec![|s| s.volumes.clear()],
+        "delete-confirm" => vec![|s| {
+            if let Some(n) = first_unused(s) {
+                s.dialog = Some(Dialog::ConfirmDelete(n))
+            }
+        }],
+        "delete-blocked" => vec![|s| {
+            if let Some(v) = s.volumes.iter().find(|v| !v.used_by.is_empty()) {
+                s.dialog = Some(Dialog::Blocked { name: v.name.clone(), users: v.used_by.clone() })
+            }
+        }],
+        "prune-confirm" => vec![|s| {
+            s.dialog = Some(Dialog::ConfirmPrune { count: s.unused().len(), bytes: s.unused_bytes() })
+        }],
+        "toast" => vec![|s| s.toast = Some("Created reports-data".into())],
+        "new-volume" => vec![|s| s.create.present(new_sheet_state(s))],
+        "new-volume-invalid" => vec![|s| {
+            let mut c = new_sheet_state(s);
+            c.name = "-bad".into();
+            s.create.present(c)
+        }],
+        "new-volume-import" => vec![|s| {
+            let mut c = new_sheet_state(s);
+            c.name = "restored".into();
+            c.choosing_file = true;
+            s.create.present(c)
+        }],
+        "new-volume-importing" => vec![|s| {
+            let mut c = new_sheet_state(s);
+            c.name = "restored".into();
+            c.import_file = Some("/tmp/backup.tar".into());
+            c.is_creating = true;
+            c.import_progress = Some(desk_model::UploadProgress { sent_bytes: 2_100_000, total_bytes: 4_000_000, made: None });
+            s.create.present(c)
+        }],
+        "new-volume-failed" => vec![|s| {
+            let mut c = new_sheet_state(s);
+            c.name = "restored".into();
+            c.import_file = Some("/tmp/backup.zip".into());
+            c.failure = Some("Docker could not unpack this file: unexpected EOF. Choose a .tar archive.".into());
+            s.create.present(c)
+        }],
+        "engine-off.stopped" | "engine-off.stopped-other" => vec![|s| {
+            s.status = Status::Failed(desk_model::DeskError::machine_not_running("default"))
+        }],
+        "engine-off.none" => vec![|s| s.status = Status::Failed(desk_model::DeskError::machine_not_found("default"))],
+        "engine-off.no-colima" => vec![|s| s.status = Status::Failed(desk_model::DeskError::colima_not_installed())],
+        "engine-off.starting" | "waiting-docker" => vec![|s| {
+            s.status = Status::Failed(desk_model::DeskError::machine_not_running("default"));
+            s.engine_starting = true;
+        }],
+        "engine-off.failed" | "error" => vec![|s| {
+            s.status = Status::Failed(desk_model::DeskError::new(
+                desk_model::ErrorCode::CommandFailed,
+                "Docker refused the list of volumes",
+            ))
+        }],
+        _ => vec![],
+    }
+}
+
+fn sample_files() -> desk_state::images::FilesState {
+    use desk_model::{FileEntry, FileKind};
+    let e = |name: &str, kind: FileKind, size: i64| FileEntry {
+        path: format!("/{name}"),
+        name: name.into(),
+        kind,
+        size,
+        modified: None,
+        mode: String::new(),
+        link_target: None,
+    };
+    desk_state::images::FilesState {
+        container: Some("helper".into()),
+        path: "/".into(),
+        entries: vec![
+            e("base", FileKind::Directory, 0),
+            e("pg_wal", FileKind::Directory, 0),
+            e("PG_VERSION", FileKind::File, 3),
+            e("postgresql.conf", FileKind::File, 29_300),
+        ],
+        truncated: false,
+        loading: false,
+        error: None,
+    }
+}
+
+pub const STATES: &[&str] = &[
+    "loading", "empty", "error", "list-selected", "info-unused", "list-search", "search-no-match", "list-sorted-size",
+    "unused-open", "files-tab", "sort-menu", "delete-confirm", "delete-blocked", "prune-confirm", "toast", "new-volume",
+    "new-volume-invalid", "new-volume-import", "new-volume-importing", "new-volume-failed", "engine-off.stopped",
+    "engine-off.stopped-other", "engine-off.none", "engine-off.no-colima", "engine-off.starting", "engine-off.failed",
+    "waiting-docker",
+];

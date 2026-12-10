@@ -703,3 +703,115 @@ pub fn sync_field(editor: &FieldEditor, value: &str, window: &mut Window, cx: &m
         editor.set_value(value, window, cx);
     }
 }
+
+/// The screen a page shows when its list could not be read: engine stopped, no machine, no Colima, or a plain error.
+/// `prefix` is the page's test-id stem (`volumes`), `noun` what the list holds (`volumes`).
+pub fn engine_screen(
+    prefix: &str,
+    noun: &str,
+    error: &DeskError,
+    machine: &str,
+    starting: bool,
+    tap: &dyn Fn(desk_state::images::EngineOffTap) -> Click,
+    retry: Click,
+    cx: &App,
+) -> AnyElement {
+    use desk_state::images::EngineOffTap as T;
+    let btn = |suffix: &str, role: ButtonRole, label: String, click: Click| -> AnyElement {
+        let id = format!("{prefix}-{suffix}");
+        Button::new(SharedString::from(id.clone()), role)
+            .label(label)
+            .on_click(move |e, w, a| click(e, w, a))
+            .test_id(id)
+            .into_any_element()
+    };
+    if starting {
+        return StatusScreen {
+            id: format!("{prefix}-engine-starting"),
+            glyph: "power",
+            warn: false,
+            title: format!("Starting {machine}…"),
+            message: "Starting Docker…".into(),
+            buttons: vec![],
+            detail: None,
+        }
+        .build(cx);
+    }
+    match engine_kind(error) {
+        Some(EngineKind::Stopped) => StatusScreen {
+            id: format!("{prefix}-engine-off"),
+            glyph: "power",
+            warn: false,
+            title: format!("{machine} is stopped"),
+            message: format!("Docker runs inside this machine. Start it to see your {noun}."),
+            buttons: vec![
+                btn("engine-start", ButtonRole::Primary, format!("Start {machine}"), tap(T::Start)),
+                btn("engine-machines", ButtonRole::Plain, "Machines…".into(), tap(T::OpenMachines)),
+            ],
+            detail: None,
+        }
+        .build(cx),
+        Some(EngineKind::NoMachine) => StatusScreen {
+            id: format!("{prefix}-engine-off"),
+            glyph: "server",
+            warn: false,
+            title: "No Colima machine yet".into(),
+            message: format!("Docker runs inside a Colima machine. Create one to see your {noun}."),
+            buttons: vec![
+                btn("engine-create", ButtonRole::Primary, "Create Default Machine".into(), tap(T::OpenMachines)),
+                btn("engine-machines", ButtonRole::Plain, "Customize…".into(), tap(T::OpenMachines)),
+            ],
+            detail: None,
+        }
+        .build(cx),
+        Some(EngineKind::NoColima) => StatusScreen {
+            id: format!("{prefix}-engine-off"),
+            glyph: "terminal",
+            warn: true,
+            title: "Colima is not installed".into(),
+            message: "Install it with Homebrew: brew install colima".into(),
+            buttons: vec![btn("engine-check", ButtonRole::Primary, "Check Again".into(), tap(T::CheckAgain))],
+            detail: None,
+        }
+        .build(cx),
+        None => {
+            let mut cap = noun.to_string();
+            if let Some(c) = cap.get_mut(0..1) {
+                c.make_ascii_uppercase();
+            }
+            StatusScreen {
+                id: format!("{prefix}-error"),
+                glyph: "triangle-alert",
+                warn: true,
+                title: format!("{cap} are not available"),
+                message: format!("Docker refused the list of {noun}"),
+                buttons: vec![btn("retry", ButtonRole::Primary, "Try Again".into(), retry)],
+                detail: Some(error.message.clone()),
+            }
+            .build(cx)
+        }
+    }
+}
+
+/// A text-only centred line (loading).
+pub fn centre_text(text: &str, id: &str, theme: &Theme) -> AnyElement {
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            text_style(div(), TextStyle::Body)
+                .text_color(theme.color(&color::TEXT3))
+                .child(text.to_string()),
+        )
+        .test_id(id.to_string())
+        .into_any_element()
+}
+
+/// The name of the machine in a target ("colima/default" gives "default").
+pub fn machine_name(target: Option<desk_model::TargetId>) -> String {
+    target
+        .map(|t| t.as_str().rsplit('/').next().unwrap_or("default").to_string())
+        .unwrap_or_else(|| "default".into())
+}
