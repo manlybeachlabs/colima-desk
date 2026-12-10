@@ -74,7 +74,14 @@ const START_LINES: [&str; 6] = [
     "",
 ];
 
-fn remote(world: &str, control: Option<Arc<Scripted>>) -> (Arc<RemoteMachines>, Arc<deskd::ops::OpManager>, tempfile::TempDir) {
+fn remote(
+    world: &str,
+    control: Option<Arc<Scripted>>,
+) -> (
+    Arc<RemoteMachines>,
+    Arc<deskd::ops::OpManager>,
+    tempfile::TempDir,
+) {
     let dir = tempfile::tempdir().unwrap();
     let m = manager(dir.path());
     let clients = World::load(world).unwrap().clients();
@@ -196,7 +203,9 @@ fn case_colima_04_stop_and_delete() {
     assert!(op.steps.is_empty());
     assert_eq!(op.state, OperationState::Succeeded);
     assert_eq!(
-        block_on(machines.details(&default_machine())).unwrap().status,
+        block_on(machines.details(&default_machine()))
+            .unwrap()
+            .status,
         MachineStatus::Stopped
     );
     block_on(machines.delete(&default_machine(), true)).unwrap();
@@ -211,7 +220,9 @@ fn case_colima_05_machines_trait_waits() {
     block_on(machines.start(&default_machine())).unwrap();
     // it returned after the end: the machine runs and the operation is over
     assert_eq!(
-        block_on(machines.details(&default_machine())).unwrap().status,
+        block_on(machines.details(&default_machine()))
+            .unwrap()
+            .status,
         MachineStatus::Running
     );
     assert_eq!(m.current()[0].state, OperationState::Succeeded);
@@ -220,7 +231,10 @@ fn case_colima_05_machines_trait_waits() {
     assert!(block_on(machines.config(&default_machine())).is_ok());
     assert!(block_on(machines.version()).is_ok());
     // an error of the action comes back as the call's error
-    let control = Scripted::new(vec![], Err(DeskError::new(ErrorCode::CommandFailed, "nope")));
+    let control = Scripted::new(
+        vec![],
+        Err(DeskError::new(ErrorCode::CommandFailed, "nope")),
+    );
     let (machines, _m, _dir) = remote("all-stopped", Some(control));
     let error = block_on(machines.start(&default_machine())).unwrap_err();
     assert_eq!(error.message, "nope");
@@ -230,7 +244,10 @@ fn case_colima_05_machines_trait_waits() {
 fn case_colima_06_line_reader() {
     let read = |l: &str| steps::read(l).unwrap();
     let vm = read("time=\"x\" level=info msg=\"starting ...\" context=vm");
-    assert_eq!((vm.text.as_str(), vm.step), ("starting ...", Some(MachineStep::Vm)));
+    assert_eq!(
+        (vm.text.as_str(), vm.step),
+        ("starting ...", Some(MachineStep::Vm))
+    );
     assert_eq!(
         read("level=info msg=\"provisioning in VM ...\" context=docker").step,
         Some(MachineStep::Docker)
@@ -253,9 +270,15 @@ fn case_colima_06_line_reader() {
     );
     // Lima's own lines while the machine boots
     assert_eq!(read("( 1/5) SSH connection").step, Some(MachineStep::Vm));
-    assert_eq!(read("READY. Run `limactl shell colima`").text, "Machine ready");
+    assert_eq!(
+        read("READY. Run `limactl shell colima`").text,
+        "Machine ready"
+    );
     // a stop (first half of a restart) starts no step; a plain line has none
-    assert_eq!(read("level=info msg=\"stopping ...\" context=vm").step, None);
+    assert_eq!(
+        read("level=info msg=\"stopping ...\" context=vm").step,
+        None
+    );
     assert_eq!(read("level=info msg=\"starting colima\"").step, None);
     // blank and failure lines are not progress
     assert!(steps::read("   ").is_none());

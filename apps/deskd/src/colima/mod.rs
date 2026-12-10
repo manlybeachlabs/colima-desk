@@ -2,6 +2,7 @@
 //! Colima adapter; a start, stop, restart, create, edit or delete becomes a durable operation (see [`crate::ops`]) with Colima's progress
 //! lines and steps, so the app shows them as for a local machine and finds them again after the link drops. Cases: `CASE-COLIMA-*`.
 
+mod adapter;
 mod control;
 pub mod steps;
 
