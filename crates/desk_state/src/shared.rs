@@ -13,20 +13,25 @@
 use crate::deps::lock;
 use crate::effect::Effect;
 use async_channel::Receiver;
-use std::cell::Cell;
+use std::any::Any;
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+type DetachMap = HashMap<usize, Box<dyn Any>>;
+
 thread_local! {
-    static DETACH: Cell<bool> = const { Cell::new(false) };
+    /// While a snapshot is taken: the copies made so far, by the address of the original (handles to one value stay one value).
+    static DETACH: RefCell<Option<DetachMap>> = const { RefCell::new(None) };
 }
 
 /// Runs `f` with `Shared::clone` making an independent copy (the test store's snapshot of the expected state).
 pub(crate) fn with_detached_clones<R>(f: impl FnOnce() -> R) -> R {
-    let old = DETACH.with(|d| d.replace(true));
+    let old = DETACH.with(|d| d.replace(Some(HashMap::new())));
     let r = f();
-    DETACH.with(|d| d.set(old));
+    DETACH.with(|d| *d.borrow_mut() = old);
     r
 }
 
@@ -142,13 +147,20 @@ impl<T> Drop for SharedSubscription<T> {
     }
 }
 
-impl<T: Clone> Clone for Shared<T> {
+impl<T: Clone + 'static> Clone for Shared<T> {
     fn clone(&self) -> Self {
-        if DETACH.with(Cell::get) {
-            Shared::new(self.get())
-        } else {
-            Shared(self.0.clone())
-        }
+        let key = Arc::as_ptr(&self.0) as usize;
+        let detached = DETACH.with(|d| {
+            let mut d = d.borrow_mut();
+            let map = d.as_mut()?;
+            let copy = map
+                .entry(key)
+                .or_insert_with(|| Box::new(Shared::new(self.get())))
+                .downcast_ref::<Shared<T>>()
+                .map(|c| Shared(c.0.clone()));
+            Some(copy.expect("a Shared copy of another type"))
+        });
+        detached.unwrap_or_else(|| Shared(self.0.clone()))
     }
 }
 impl<T: Default> Default for Shared<T> {
