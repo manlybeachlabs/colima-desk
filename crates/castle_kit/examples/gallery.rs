@@ -11,6 +11,10 @@
 //!
 //! `--shoot` draws headless (GPUI's `Window::render_to_image`), writes the picture and quits; no window opens.
 
+#[path = "gallery/charts_section.rs"]
+mod charts_section;
+#[path = "gallery/forms_section.rs"]
+mod forms_section;
 #[path = "gallery/page.rs"]
 mod page;
 #[path = "gallery/resource_list.rs"]
@@ -30,6 +34,9 @@ pub const WIDTH: f32 = 1280.0;
 pub const HEIGHT: f32 = 2540.0;
 /// The height of the table section's picture.
 pub const TABLE_HEIGHT: f32 = 2940.0;
+/// The heights of the forms and charts sections' pictures.
+pub const FORMS_HEIGHT: f32 = 2300.0;
+pub const CHARTS_HEIGHT: f32 = 1500.0;
 
 struct Args {
     dark: bool,
@@ -112,8 +119,15 @@ fn main() {
                 ..Default::default()
             };
             let table = args.section.as_deref() == Some("table");
+            let section = args.section.clone();
             cx.open_window(options, move |window, cx| {
-                if table {
+                if section.as_deref() == Some("forms") {
+                    let v = cx.new(|cx| forms_section::FormsGallery::new(window, cx));
+                    cx.new(|_| table_section::Root(v.into()))
+                } else if section.as_deref() == Some("charts") {
+                    let v = cx.new(|cx| charts_section::ChartsGallery::new(true, window, cx));
+                    cx.new(|_| table_section::Root(v.into()))
+                } else if table {
                     let v = cx.new(|cx| table_section::TableGallery::new(window, cx));
                     cx.new(|_| table_section::Root(v.into()))
                 } else {

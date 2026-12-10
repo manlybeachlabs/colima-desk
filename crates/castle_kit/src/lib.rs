@@ -4,6 +4,7 @@
 pub mod assets;
 pub mod badge;
 pub mod button;
+pub mod charts;
 pub mod checkbox;
 pub mod choice_menu;
 pub mod compact_menu;
@@ -15,6 +16,7 @@ pub mod floating;
 pub mod focus_areas;
 pub mod focus_ring;
 pub mod fold;
+pub mod forms;
 pub mod glide;
 pub mod hover_fade;
 pub mod icon;
