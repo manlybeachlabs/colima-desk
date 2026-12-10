@@ -378,11 +378,7 @@ fn click_ctrl_click_and_shift_click_select_lines_and_copy_writes_them(cx: &mut T
             .collect::<Vec<_>>()),
         vec![55, 56, 57]
     );
-    let secondary = if cfg!(target_os = "macos") {
-        Modifiers::command()
-    } else {
-        Modifiers::control()
-    };
+    let secondary = Modifiers::control();
     vcx.simulate_click(centre("logs-row-56"), secondary);
     assert_eq!(
         st.read_with(vcx, |s, _| s

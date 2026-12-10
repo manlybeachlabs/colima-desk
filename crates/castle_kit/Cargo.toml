@@ -15,11 +15,11 @@ gpui.workspace = true
 gpui-base.workspace = true
 anyhow.workspace = true
 alacritty_terminal.workspace = true
-desk_model = { path = "../desk_model" }
 async-channel.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 
 [dev-dependencies]
+desk_model = { path = "../desk_model" }
 desk_fakes = { path = "../desk_fakes" }
 portable-pty.workspace = true
 futures-lite.workspace = true

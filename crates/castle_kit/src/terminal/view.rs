@@ -125,14 +125,11 @@ fn key_of(name: &str) -> Option<Key> {
 pub fn handle_key(state: &Entity<TerminalState>, ev: &gpui::KeyDownEvent, cx: &mut App) -> bool {
     let k = &ev.keystroke;
     let m = k.modifiers;
-    let mac = cfg!(target_os = "macos");
     state.update(cx, |s, cx| {
         // The app's own shortcuts: Command on the Mac, Control+Shift elsewhere.
-        let command = if mac {
-            m.platform
-        } else {
-            m.control && m.shift
-        };
+        // ⌘ is the platform key; elsewhere Ctrl+Shift, so Ctrl+C stays an interrupt.
+        let mac = m.platform;
+        let command = m.platform || (m.control && m.shift);
         if command {
             match k.key.as_str() {
                 "c" => {
@@ -166,7 +163,7 @@ pub fn handle_key(state: &Entity<TerminalState>, ev: &gpui::KeyDownEvent, cx: &m
                 _ => {}
             }
         }
-        if m.platform && mac {
+        if m.platform {
             return false;
         }
         if m.shift && matches!(k.key.as_str(), "pageup" | "pagedown") {

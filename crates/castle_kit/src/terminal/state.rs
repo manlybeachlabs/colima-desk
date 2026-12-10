@@ -4,7 +4,7 @@
 use super::grid::{GridEvent, TermGrid};
 use super::keys::{encode_key, Key, Mods};
 use super::selection::SelectionKind;
-use desk_model::{TerminalSession, TerminalSize};
+use super::session::{TerminalLink, TerminalSize};
 use gpui::{AppContext as _, Context, EventEmitter, FocusHandle, Pixels, Point, Size, Task};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -61,7 +61,7 @@ pub struct TerminalState {
     pub(crate) title: String,
     pub(crate) font_size: u16,
     pub(crate) focus: FocusHandle,
-    pub(crate) session: Option<Arc<dyn TerminalSession>>,
+    pub(crate) session: Option<Arc<dyn TerminalLink>>,
     pump: Option<Task<()>>,
     /// What the person types, in order, to the task that writes it to the session (writes must not overtake each other).
     writes: Option<async_channel::Sender<Vec<u8>>>,
@@ -149,7 +149,7 @@ impl TerminalState {
     // ---- the session
 
     /// Attaches a session: its output is fed to the grid until it ends, then the status says how.
-    pub fn connect(&mut self, session: Arc<dyn TerminalSession>, cx: &mut Context<Self>) {
+    pub fn connect(&mut self, session: Arc<dyn TerminalLink>, cx: &mut Context<Self>) {
         self.detach();
         self.grid = TermGrid::new(
             self.grid.columns(),

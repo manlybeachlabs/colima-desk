@@ -2,11 +2,12 @@
 //! The terminal over the `TerminalSession` trait: the scripted session of `desk_fakes`, a real `bash` on a pty, the keys, paste, copy,
 //! resize and the status line. (The grid, key encoding and selection have their own tests in `grid.rs`, `keys.rs` and below.)
 
+use super::session::LinkFuture;
 use super::*;
 use crate::{test_id, Theme};
 use async_channel::Receiver;
 use castle_tokens::Appearance;
-use desk_model::{DeskResult, TargetId, TerminalSession, TerminalSize};
+use desk_model::{TargetId, TerminalSession};
 use gpui::{
     div, point, prelude::*, px, size, Context, Entity, IntoElement, Modifiers, Render,
     TestAppContext, VisualTestContext, Window,
@@ -261,7 +262,7 @@ fn the_scripted_session_of_desk_fakes_runs_in_the_view(cx: &mut TestAppContext) 
     let clients = world.clients();
     let session = futures_lite::future::block_on(clients.exec.machine(
         &TargetId::colima("default"),
-        TerminalSize {
+        desk_model::TerminalSize {
             columns: 80,
             rows: 24,
         },
@@ -269,7 +270,7 @@ fn the_scripted_session_of_desk_fakes_runs_in_the_view(cx: &mut TestAppContext) 
     .expect("a session in the default machine");
     st.update(vcx, |s, cx| {
         s.set_title("colima default", cx);
-        s.connect(session.clone(), cx);
+        s.connect(Arc::new(DeskLink(session.clone())), cx);
     });
     let screen = wait_for(vcx, &st, "colima:~$", 5);
     assert!(screen.contains("Welcome to Ubuntu"), "{screen}");
@@ -308,39 +309,73 @@ struct PtySession {
     child: Mutex<Box<dyn portable_pty::Child + Send + Sync>>,
 }
 
-#[async_trait::async_trait]
-impl TerminalSession for PtySession {
+impl TerminalLink for PtySession {
     fn output(&self) -> Receiver<Vec<u8>> {
         self.rx.clone()
     }
-    async fn write(&self, bytes: &[u8]) -> DeskResult<()> {
-        use std::io::Write;
-        let mut w = self.writer.lock().unwrap();
-        let _ = w.write_all(bytes);
-        let _ = w.flush();
-        Ok(())
+    fn write<'a>(&'a self, bytes: &'a [u8]) -> LinkFuture<'a, Result<(), String>> {
+        Box::pin(async move {
+            use std::io::Write;
+            let mut w = self.writer.lock().unwrap();
+            let _ = w.write_all(bytes);
+            let _ = w.flush();
+            Ok(())
+        })
     }
-    async fn resize(&self, size: TerminalSize) -> DeskResult<()> {
-        let _ = self.master.lock().unwrap().resize(portable_pty::PtySize {
-            rows: size.rows,
-            cols: size.columns,
-            pixel_width: 0,
-            pixel_height: 0,
-        });
-        Ok(())
+    fn resize(&self, size: TerminalSize) -> LinkFuture<'_, Result<(), String>> {
+        Box::pin(async move {
+            let _ = self.master.lock().unwrap().resize(portable_pty::PtySize {
+                rows: size.rows,
+                cols: size.columns,
+                pixel_width: 0,
+                pixel_height: 0,
+            });
+            Ok(())
+        })
     }
-    async fn exit_code(&self) -> Option<i32> {
-        // The output closed: the child is ending; give it a moment to be reaped.
-        for _ in 0..100 {
-            if let Ok(Some(status)) = self.child.lock().unwrap().try_wait() {
-                return Some(status.exit_code() as i32);
+    fn exit_code(&self) -> LinkFuture<'_, Option<i32>> {
+        Box::pin(async move {
+            // The output closed: the child is ending; give it a moment to be reaped.
+            for _ in 0..100 {
+                if let Ok(Some(status)) = self.child.lock().unwrap().try_wait() {
+                    return Some(status.exit_code() as i32);
+                }
+                async_io::Timer::after(Duration::from_millis(20)).await;
             }
-            async_io::Timer::after(Duration::from_millis(20)).await;
-        }
-        None
+            None
+        })
     }
-    async fn close(&self) {
-        let _ = self.child.lock().unwrap().kill();
+    fn close(&self) -> LinkFuture<'_, ()> {
+        Box::pin(async move {
+            let _ = self.child.lock().unwrap().kill();
+        })
+    }
+}
+
+/// How a page adapts the model's session to the view (desk_ui does the same).
+struct DeskLink(Arc<dyn TerminalSession>);
+
+impl TerminalLink for DeskLink {
+    fn output(&self) -> Receiver<Vec<u8>> {
+        self.0.output()
+    }
+    fn write<'a>(&'a self, bytes: &'a [u8]) -> LinkFuture<'a, Result<(), String>> {
+        Box::pin(async move { self.0.write(bytes).await.map_err(|e| format!("{e:?}")) })
+    }
+    fn resize(&self, size: TerminalSize) -> LinkFuture<'_, Result<(), String>> {
+        Box::pin(async move {
+            let size = desk_model::TerminalSize {
+                columns: size.columns,
+                rows: size.rows,
+            };
+            self.0.resize(size).await.map_err(|e| format!("{e:?}"))
+        })
+    }
+    fn exit_code(&self) -> LinkFuture<'_, Option<i32>> {
+        Box::pin(self.0.exit_code())
+    }
+    fn close(&self) -> LinkFuture<'_, ()> {
+        Box::pin(self.0.close())
     }
 }
 

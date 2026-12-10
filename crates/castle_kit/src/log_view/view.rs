@@ -24,11 +24,7 @@ const LINE_FACTOR: f32 = 1.45;
 
 /// The command key of the system: ⌘ on the Mac, Ctrl elsewhere.
 fn secondary(m: &gpui::Modifiers) -> bool {
-    if cfg!(target_os = "macos") {
-        m.platform
-    } else {
-        m.control
-    }
+    m.platform || m.control
 }
 
 /// The lines, the empty state, the error screen and the footer notes of the Logs tab. `LogView::new("logs", &state)`.
