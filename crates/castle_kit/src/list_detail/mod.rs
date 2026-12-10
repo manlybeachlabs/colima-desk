@@ -106,6 +106,55 @@ pub fn tab_for_digit(key: &str, count: usize) -> Option<usize> {
     (n >= 1 && n <= count.min(9)).then(|| n - 1)
 }
 
+/// The tab bar as one element: put it in the pane (the default of [`ListDetail`]) or hand it to `PageToolbar::tabs` (the Swift app's
+/// place for it, centred over the detail in the toolbar row). Ids `<id>-tabs` and `<id>-tab-<tab id>`.
+pub fn tab_bar(
+    id: &str,
+    state: &Entity<ListDetailState>,
+    tabs: &[DetailTab],
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let theme = cx.theme();
+    let (chosen, tabs_focus) = {
+        let s = state.read(cx);
+        (
+            s.tab.min(tabs.len().saturating_sub(1)),
+            s.tabs_focus.clone(),
+        )
+    };
+    let titles: Vec<TextSegment> = tabs
+        .iter()
+        .map(|t| TextSegment::new(t.title.to_string()).test_id(format!("{id}-tab-{}", t.id)))
+        .collect();
+    let pick_state = state.clone();
+    let bar = text_segmented_sized(
+        ElementId::from(SharedString::from(format!("{id}-tabs"))),
+        &titles,
+        chosen,
+        false,
+        None,
+        &theme,
+        window,
+        cx,
+        Rc::new(move |ix, window, cx| {
+            pick_state.update(cx, |s, cx| {
+                window.focus(&s.tabs_focus, cx);
+                s.set_tab(ix, cx);
+            });
+        }),
+    );
+    div()
+        .id(ElementId::from(SharedString::from(format!(
+            "{id}-tabs-focus"
+        ))))
+        .track_focus(&tabs_focus)
+        .flex()
+        .child(bar)
+        .test_id(format!("{id}-tabs"))
+        .into_any_element()
+}
+
 /// The layout. `ListDetail::new("containers", &state).list(table).detail(Some(pane)).tabs(tabs)`: pass `None` as the detail when nothing is
 /// selected (the pane says "No Selection" and has no tab bar).
 #[derive(IntoElement)]
@@ -117,6 +166,7 @@ pub struct ListDetail {
     tabs: Vec<DetailTab>,
     list_width: f32,
     empty: SharedString,
+    tabs_in_pane: bool,
 }
 
 impl ListDetail {
@@ -129,6 +179,7 @@ impl ListDetail {
             tabs: Vec::new(),
             list_width: LIST_WIDTH,
             empty: SharedString::from(NO_SELECTION),
+            tabs_in_pane: true,
         }
     }
     /// The list column's content (a search row and a [`Table`](crate::table::Table), say).
@@ -144,6 +195,11 @@ impl ListDetail {
     /// The tabs of the detail. With none, the detail has no tab bar.
     pub fn tabs(mut self, tabs: impl IntoIterator<Item = DetailTab>) -> Self {
         self.tabs = tabs.into_iter().collect();
+        self
+    }
+    /// Draws the tab bar over the detail (default). A page that puts it in its toolbar row (`PageToolbar::tabs`) turns this off.
+    pub fn tabs_in_pane(mut self, on: bool) -> Self {
+        self.tabs_in_pane = on;
         self
     }
     pub fn list_width(mut self, points: f32) -> Self {
@@ -168,45 +224,16 @@ impl RenderOnce for ListDetail {
             tabs,
             list_width,
             empty,
+            tabs_in_pane,
         } = self;
         let has_detail = detail.is_some();
-        let (chosen, tabs_focus) = {
-            let s = state.read(cx);
-            (
-                s.tab.min(tabs.len().saturating_sub(1)),
-                s.tabs_focus.clone(),
-            )
-        };
         let count = tabs.len();
 
         let pane: AnyElement = match detail {
             Some(content) => {
                 let mut pane = div().size_full().flex().flex_col().min_w_0();
-                if count > 0 {
-                    let titles: Vec<TextSegment> = tabs
-                        .iter()
-                        .map(|t| {
-                            TextSegment::new(t.title.to_string())
-                                .test_id(format!("{id}-tab-{}", t.id))
-                        })
-                        .collect();
-                    let pick_state = state.clone();
-                    let bar = text_segmented_sized(
-                        ElementId::from(SharedString::from(format!("{id}-tabs"))),
-                        &titles,
-                        chosen,
-                        false,
-                        None,
-                        &theme,
-                        window,
-                        cx,
-                        Rc::new(move |ix, window, cx| {
-                            pick_state.update(cx, |s, cx| {
-                                window.focus(&s.tabs_focus, cx);
-                                s.set_tab(ix, cx);
-                            });
-                        }),
-                    );
+                if count > 0 && tabs_in_pane {
+                    let bar = tab_bar(&id, &state, &tabs, window, cx);
                     pane = pane.child(
                         div()
                             .flex_none()
@@ -214,16 +241,7 @@ impl RenderOnce for ListDetail {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .child(
-                                div()
-                                    .id(ElementId::from(SharedString::from(format!(
-                                        "{id}-tabs-focus"
-                                    ))))
-                                    .track_focus(&tabs_focus)
-                                    .flex()
-                                    .child(bar),
-                            )
-                            .test_id(format!("{id}-tabs")),
+                            .child(bar),
                     );
                 }
                 pane.child(div().flex_1().min_h_0().child(content))
@@ -322,6 +340,138 @@ impl RenderOnce for ListDetail {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{test_id, Theme};
+    use castle_tokens::Appearance;
+    use gpui::{point, px, size, Modifiers, Render, TestAppContext, VisualTestContext};
+
+    struct Host {
+        state: Entity<ListDetailState>,
+        open: bool,
+        list_focus: FocusHandle,
+    }
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            ListDetail::new("c", &self.state)
+                .list(
+                    div()
+                        .id("the-list")
+                        .size_full()
+                        .track_focus(&self.list_focus)
+                        .child("list"),
+                )
+                .detail(self.open.then(|| div().child("detail")))
+                .tabs(["Info", "Logs", "Terminal"].map(|t| DetailTab::new(t.to_lowercase(), t)))
+        }
+    }
+
+    fn setup(cx: &mut TestAppContext) -> (Entity<Host>, &mut VisualTestContext) {
+        test_id::enable();
+        cx.update(|app| app.set_global(Theme::new(Appearance::Light)));
+        let (host, vcx) = cx.add_window_view(|_, cx| {
+            let state = cx.new(ListDetailState::new);
+            let list_focus = cx.focus_handle();
+            state.update(cx, |s, _| s.set_list_focus(list_focus.clone()));
+            Host {
+                state,
+                open: true,
+                list_focus,
+            }
+        });
+        vcx.simulate_resize(size(px(900.0), px(500.0)));
+        vcx.run_until_parked();
+        (host, vcx)
+    }
+
+    fn bounds(id: &str) -> Option<(f32, f32, f32, f32)> {
+        test_id::snapshot()
+            .into_iter()
+            .rev()
+            .find(|e| e.id == id)
+            .map(|e| (e.x, e.y, e.w, e.h))
+    }
+
+    fn redraw(vcx: &mut VisualTestContext) {
+        vcx.run_until_parked();
+        let w = vcx.update(|w, _| w.window_handle().window_id().as_u64());
+        test_id::clear_window(w);
+        vcx.update(|w, _| w.refresh());
+        vcx.run_until_parked();
+    }
+
+    fn tab_of(host: &Entity<Host>, vcx: &mut VisualTestContext) -> usize {
+        host.read_with(vcx, |h, cx| h.state.read(cx).tab())
+    }
+
+    #[gpui::test]
+    fn the_list_keeps_its_width_and_the_detail_takes_the_rest(cx: &mut TestAppContext) {
+        let (_host, vcx) = setup(cx);
+        let (_, _, w, _) = bounds("c-list").unwrap();
+        assert_eq!(w, LIST_WIDTH);
+        vcx.simulate_resize(size(px(1400.0), px(500.0)));
+        redraw(vcx);
+        assert_eq!(
+            bounds("c-list").unwrap().2,
+            LIST_WIDTH,
+            "a wider window gives the detail the room"
+        );
+        let (x, _, dw, _) = bounds("c-detail").unwrap();
+        assert!((x + dw - 1400.0).abs() < 1.5);
+    }
+
+    #[gpui::test]
+    fn nothing_selected_closes_the_detail(cx: &mut TestAppContext) {
+        let (host, vcx) = setup(cx);
+        assert!(bounds("c-tab-info").is_some());
+        assert!(bounds("c-detail-empty").is_none());
+        host.update(vcx, |h, cx| {
+            h.open = false;
+            cx.notify();
+        });
+        redraw(vcx);
+        assert!(
+            bounds("c-tab-info").is_none(),
+            "no tab bar without a detail"
+        );
+        assert!(bounds("c-detail-empty").is_some());
+    }
+
+    #[gpui::test]
+    fn the_keyboard_moves_between_list_and_tabs(cx: &mut TestAppContext) {
+        let (host, vcx) = setup(cx);
+        // A tab press picks the tab.
+        let (x, y, w, h) = bounds("c-tab-logs").unwrap();
+        vcx.simulate_click(
+            point(px(x + w / 2.0), px(y + h / 2.0)),
+            Modifiers::default(),
+        );
+        redraw(vcx);
+        assert_eq!(tab_of(&host, vcx), 1);
+        // The press left the keyboard on the tab bar: arrows change tab.
+        vcx.simulate_keystrokes("right");
+        assert_eq!(tab_of(&host, vcx), 2);
+        vcx.simulate_keystrokes("right");
+        assert_eq!(tab_of(&host, vcx), 2, "stops at the last");
+        vcx.simulate_keystrokes("home");
+        assert_eq!(tab_of(&host, vcx), 0);
+        // Ctrl+number from anywhere.
+        vcx.simulate_keystrokes("ctrl-3");
+        assert_eq!(tab_of(&host, vcx), 2);
+        vcx.simulate_keystrokes("ctrl-1");
+        assert_eq!(tab_of(&host, vcx), 0);
+        // Tab from the list goes to the tab bar; escape comes back to the list.
+        let list_focus = host.read_with(vcx, |h, _| h.list_focus.clone());
+        vcx.update(|w, cx| w.focus(&list_focus, cx));
+        let on_tabs = |vcx: &mut VisualTestContext, host: &Entity<Host>| {
+            let f = host.read_with(vcx, |h, cx| h.state.read(cx).tabs_focus.clone());
+            vcx.update(|w, _| f.is_focused(w))
+        };
+        assert!(!on_tabs(vcx, &host));
+        vcx.simulate_keystrokes("tab");
+        assert!(on_tabs(vcx, &host), "Tab goes to the tab bar");
+        vcx.simulate_keystrokes("escape");
+        assert!(!on_tabs(vcx, &host), "Esc goes back to the list");
+        assert!(vcx.update(|w, _| list_focus.is_focused(w)));
+    }
 
     #[test]
     fn arrows_change_tab_and_stop_at_the_ends() {

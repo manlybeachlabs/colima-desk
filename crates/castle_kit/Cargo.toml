@@ -24,3 +24,8 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 [[example]]
 name = "gallery"
 path = "examples/gallery.rs"
+
+[[example]]
+name = "table_pacing"
+path = "examples/table_pacing.rs"
+required-features = ["pictures"]

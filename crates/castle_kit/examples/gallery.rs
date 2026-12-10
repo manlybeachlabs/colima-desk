@@ -13,6 +13,8 @@
 
 #[path = "gallery/page.rs"]
 mod page;
+#[path = "gallery/resource_list.rs"]
+mod resource_list;
 #[cfg(feature = "pictures")]
 #[path = "gallery/shoot.rs"]
 mod shoot;
@@ -27,7 +29,7 @@ use gpui::{prelude::*, px, size, App, Bounds, WindowBounds, WindowOptions};
 pub const WIDTH: f32 = 1280.0;
 pub const HEIGHT: f32 = 2540.0;
 /// The height of the table section's picture.
-pub const TABLE_HEIGHT: f32 = 1980.0;
+pub const TABLE_HEIGHT: f32 = 2940.0;
 
 struct Args {
     dark: bool,

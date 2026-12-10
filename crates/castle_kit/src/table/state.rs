@@ -24,6 +24,11 @@ pub enum TableEvent {
         group: SharedString,
         collapsed: bool,
     },
+    /// A button of a rich group header was pressed: the group and the action's id.
+    GroupAction {
+        group: SharedString,
+        action: SharedString,
+    },
     /// A hover action of a row was pressed: the row and the action's id.
     RowAction {
         key: SharedString,

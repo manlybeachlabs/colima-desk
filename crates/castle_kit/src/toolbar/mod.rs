@@ -1,5 +1,5 @@
 // Colima Desk's own: written for castle_kit (MIT).
-//! The page toolbar (KIT-006): one row, 52 points tall, with the page title (and a quiet subtitle), a slot for the target chip, then
+//! The page toolbar (KIT-006): one row, 52 points tall, with the page title over a quiet subtitle, a slot for the target chip, then
 //! to the trailing side the search field and the page's actions. A page draws it above its content; the shell's own toolbar parts
 //! (sidebar toggle, window buttons) are not here.
 //!
@@ -108,6 +108,10 @@ pub struct PageToolbar {
     search: Option<AnyElement>,
     items: Vec<ToolbarItem>,
     leading: Vec<AnyElement>,
+    split: Option<f32>,
+    list_items: Vec<ToolbarItem>,
+    detail_leading: Vec<ToolbarItem>,
+    tabs: Option<AnyElement>,
 }
 
 impl PageToolbar {
@@ -120,6 +124,10 @@ impl PageToolbar {
             search: None,
             items: Vec::new(),
             leading: Vec::new(),
+            split: None,
+            list_items: Vec::new(),
+            detail_leading: Vec::new(),
+            tabs: None,
         }
     }
     /// A quiet line after the title ("20 running").
@@ -146,6 +154,28 @@ impl PageToolbar {
         self.items.extend(items);
         self
     }
+    /// The layout of a list-and-detail page: the row is split at the list column's width (352), as `Sources/CastleDesign/PageToolbar.swift`
+    /// does: over the list the title block and `list_item`s (sort, refresh); over the detail `detail_item`s (New), the tabs centred, then
+    /// `item`s (the actions of the selected item) at the trailing end.
+    pub fn split(mut self, list_width: f32) -> Self {
+        self.split = Some(list_width);
+        self
+    }
+    /// A button at the end of the list column (split layout), or before the other actions (plain layout).
+    pub fn list_item(mut self, item: ToolbarItem) -> Self {
+        self.list_items.push(item);
+        self
+    }
+    /// A button at the start of the detail column (the New button; split layout only).
+    pub fn detail_item(mut self, item: ToolbarItem) -> Self {
+        self.detail_leading.push(item);
+        self
+    }
+    /// The tabs, centred over the detail (build them with `list_detail::tab_bar`).
+    pub fn tabs(mut self, tabs: impl IntoElement) -> Self {
+        self.tabs = Some(tabs.into_any_element());
+        self
+    }
     /// Something at the very start, before the title.
     pub fn leading(mut self, el: impl IntoElement) -> Self {
         self.leading.push(el.into_any_element());
@@ -153,27 +183,85 @@ impl PageToolbar {
     }
 }
 
+fn item_element(id: &str, item: ToolbarItem, window: &mut Window, cx: &mut App) -> AnyElement {
+    let theme = cx.theme();
+    match item {
+        ToolbarItem::Icon {
+            id: item_id,
+            icon,
+            label,
+            on,
+            enabled,
+            on_click,
+        } => {
+            let full = format!("{id}-{item_id}");
+            let b = toolbar_icon_button(
+                SharedString::from(full.clone()),
+                icon,
+                on,
+                1.0,
+                &theme,
+                window,
+                cx,
+            )
+            .on_click(move |e, w, c| {
+                if enabled {
+                    on_click(e, w, c)
+                }
+            });
+            b.test_id(full)
+                .text(label)
+                .enabled(enabled)
+                .into_any_element()
+        }
+        ToolbarItem::Label {
+            id: item_id,
+            icon,
+            label,
+            enabled,
+            on_click,
+        } => {
+            let full = format!("{id}-{item_id}");
+            let b = toolbar_label_button(
+                SharedString::from(full.clone()),
+                icon,
+                label.clone(),
+                false,
+                1.0,
+                &theme,
+                window,
+                cx,
+            )
+            .on_click(move |e, w, c| {
+                if enabled {
+                    on_click(e, w, c)
+                }
+            });
+            b.test_id(full)
+                .text(label)
+                .enabled(enabled)
+                .into_any_element()
+        }
+        ToolbarItem::Custom(el) => el,
+    }
+}
+
 impl RenderOnce for PageToolbar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let id = self.id;
-        let mut title = div()
-            .flex()
-            .flex_row()
-            .items_baseline()
-            .gap(px(8.0))
-            .min_w_0()
-            .child(
-                text_style(div(), TextStyle::Title)
-                    .text_color(theme.color(&color::TEXT))
-                    .whitespace_nowrap()
-                    .child(self.title.clone())
-                    .test_id(format!("{id}-title"))
-                    .text(self.title),
-            );
+        // The title block: the title over a quiet subtitle (the Swift page toolbar), or the title alone, centred.
+        let mut title = div().flex().flex_col().justify_center().min_w_0().child(
+            text_style(div(), TextStyle::CalloutSemibold)
+                .text_color(theme.color(&color::TEXT))
+                .whitespace_nowrap()
+                .child(self.title.clone())
+                .test_id(format!("{id}-title"))
+                .text(self.title),
+        );
         if let Some(sub) = self.subtitle {
             title = title.child(
-                text_style(div(), TextStyle::Body)
+                text_style(div(), TextStyle::Caption)
                     .text_color(theme.color(&color::TEXT2))
                     .whitespace_nowrap()
                     .child(sub.clone())
@@ -181,93 +269,157 @@ impl RenderOnce for PageToolbar {
                     .text(sub),
             );
         }
-        let mut band = div()
-            .flex_none()
-            .w_full()
-            .h(px(BAND_HEIGHT))
-            .px(px(SIDE_INSET))
+        let mut head = div()
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(12.0));
+            .gap(px(10.0))
+            .min_w_0();
         for lead in self.leading {
-            band = band.child(lead);
+            head = head.child(lead);
         }
-        band = band.child(title);
+        head = head.child(title);
         if let Some(chip) = self.chip {
-            band = band.child(div().flex_none().child(chip));
+            head = head.child(div().flex_none().child(chip));
         }
-        band = band.child(div().flex_1());
-        if let Some(field) = self.search {
-            band = band.child(
-                div()
+        let search = self.search.map(|field| {
+            div()
+                .flex_none()
+                .w(px(SEARCH_WIDTH))
+                .child(field)
+                .test_id(format!("{id}-search"))
+        });
+        let row = || {
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(8.0))
+                .h(px(BAND_HEIGHT))
+        };
+        let band = div()
+            .flex_none()
+            .w_full()
+            .h(px(BAND_HEIGHT))
+            .flex()
+            .flex_row()
+            .items_center();
+        match self.split {
+            // One row over the list column and the detail column of a `ListDetail`.
+            Some(list_width) => {
+                let mut left = row()
                     .flex_none()
-                    .w(px(SEARCH_WIDTH))
-                    .child(field)
-                    .test_id(format!("{id}-search")),
+                    .w(px(list_width))
+                    .pl(px(SIDE_INSET - 4.0))
+                    .pr(px(8.0))
+                    .child(head)
+                    .child(div().flex_1());
+                for item in self.list_items {
+                    left = left.child(item_element(&id, item, window, cx));
+                }
+                let mut right = row().flex_1().min_w_0().px(px(8.0));
+                for item in self.detail_leading {
+                    right = right.child(item_element(&id, item, window, cx));
+                }
+                right = right.child(div().flex_1());
+                if let Some(tabs) = self.tabs {
+                    right = right.child(div().flex_none().child(tabs));
+                }
+                right = right.child(div().flex_1());
+                if let Some(s) = search {
+                    right = right.child(s);
+                }
+                for item in self.items {
+                    right = right.child(item_element(&id, item, window, cx));
+                }
+                band.child(left).child(right)
+            }
+            // A page with no detail: the title, then to the trailing side the search and the actions.
+            None => {
+                let mut all = row()
+                    .flex_1()
+                    .min_w_0()
+                    .px(px(SIDE_INSET))
+                    .child(head)
+                    .child(div().flex_1());
+                if let Some(tabs) = self.tabs {
+                    all = all.child(div().flex_none().child(tabs));
+                }
+                if let Some(s) = search {
+                    all = all.child(s);
+                }
+                for item in self.list_items.into_iter().chain(self.items) {
+                    all = all.child(item_element(&id, item, window, cx));
+                }
+                band.child(all)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{test_id, Theme};
+    use castle_tokens::Appearance;
+    use gpui::{point, px, size, Context, Modifiers, Render, TestAppContext};
+    use std::cell::Cell;
+
+    struct Host(Rc<Cell<u32>>);
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let n = self.0.clone();
+            PageToolbar::new("p", "Containers")
+                .subtitle("3 running")
+                .chip(div().child("chip"))
+                .search(div().h(px(30.0)).child("search"))
+                .item(ToolbarItem::icon(
+                    "refresh",
+                    "refresh-cw",
+                    "Refresh",
+                    move |_, _, _| n.set(n.get() + 1),
+                ))
+                .item(ToolbarItem::label("new", "plus", "New", |_, _, _| {}))
+        }
+    }
+
+    #[gpui::test]
+    fn the_toolbar_is_one_row_with_every_part(cx: &mut TestAppContext) {
+        test_id::enable();
+        cx.update(|app| app.set_global(Theme::new(Appearance::Light)));
+        let hits = Rc::new(Cell::new(0));
+        let h = hits.clone();
+        let (_, vcx) = cx.add_window_view(move |_, _| Host(h));
+        vcx.simulate_resize(size(px(1000.0), px(200.0)));
+        vcx.run_until_parked();
+        let at = |id: &str| {
+            test_id::snapshot()
+                .into_iter()
+                .rev()
+                .find(|e| e.id == id)
+                .unwrap_or_else(|| panic!("{id}"))
+        };
+        let title = at("p-title");
+        let sub = at("p-subtitle");
+        let search = at("p-search");
+        let refresh = at("p-refresh");
+        let new = at("p-new");
+        // The subtitle stands under the title, at its start; then the search and the actions, left to right.
+        assert!(sub.y > title.y && (sub.x - title.x).abs() < 1.0);
+        assert!(title.x < search.x && search.x < refresh.x && refresh.x < new.x);
+        for e in [&title, &search, &refresh, &new] {
+            let mid = e.y + e.h / 2.0;
+            assert!(
+                (mid - BAND_HEIGHT / 2.0).abs() < 12.0,
+                "{} sits in the one row (y {mid})",
+                e.id
             );
         }
-        for item in self.items {
-            band = band.child(match item {
-                ToolbarItem::Icon {
-                    id: item_id,
-                    icon,
-                    label,
-                    on,
-                    enabled,
-                    on_click,
-                } => {
-                    let full = format!("{id}-{item_id}");
-                    let b = toolbar_icon_button(
-                        SharedString::from(full.clone()),
-                        icon,
-                        on,
-                        1.0,
-                        &theme,
-                        window,
-                        cx,
-                    )
-                    .on_click(move |e, w, c| {
-                        if enabled {
-                            on_click(e, w, c)
-                        }
-                    });
-                    b.test_id(full)
-                        .text(label)
-                        .enabled(enabled)
-                        .into_any_element()
-                }
-                ToolbarItem::Label {
-                    id: item_id,
-                    icon,
-                    label,
-                    enabled,
-                    on_click,
-                } => {
-                    let full = format!("{id}-{item_id}");
-                    let b = toolbar_label_button(
-                        SharedString::from(full.clone()),
-                        icon,
-                        label.clone(),
-                        false,
-                        1.0,
-                        &theme,
-                        window,
-                        cx,
-                    )
-                    .on_click(move |e, w, c| {
-                        if enabled {
-                            on_click(e, w, c)
-                        }
-                    });
-                    b.test_id(full)
-                        .text(label)
-                        .enabled(enabled)
-                        .into_any_element()
-                }
-                ToolbarItem::Custom(el) => el,
-            });
-        }
-        band
+        assert!(sub.y + sub.h <= BAND_HEIGHT, "the two title lines fit the band");
+        vcx.simulate_click(
+            point(px(refresh.x + 5.0), px(refresh.y + 5.0)),
+            Modifiers::default(),
+        );
+        assert_eq!(hits.get(), 1);
     }
 }

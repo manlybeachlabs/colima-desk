@@ -194,6 +194,7 @@ pub struct TableGallery {
     hover_menu: DemoTable,
     empty: DemoTable,
     big: DemoTable,
+    resource: DemoTable,
     list_state: Entity<ListDetailState>,
     list_table: DemoTable,
     search: castle_kit::FieldEditor,
@@ -246,6 +247,13 @@ impl TableGallery {
         }
         let empty = DemoTable::new(fake(0), cx);
         let big = DemoTable::new(fake(10_000), cx);
+        let resource = DemoTable::new(fake(40), cx);
+        {
+            let rows = resource.rows.clone();
+            resource.state.update(cx, |s, cx| {
+                s.click_row(&rows[2].key.clone(), ClickMods::default(), &rows, cx)
+            });
+        }
         let list_state = cx.new(ListDetailState::new);
         let list_table = DemoTable::new(fake(12), cx);
         list_table.state.update(cx, |s, cx| {
@@ -261,6 +269,7 @@ impl TableGallery {
             hover_menu,
             empty,
             big,
+            resource,
             list_state,
             list_table,
             search,
@@ -344,6 +353,41 @@ impl Render for TableGallery {
             .item(ToolbarItem::icon("refresh", "refresh-cw", "Refresh", |_, _, _| {}).on(true))
             .item(ToolbarItem::icon("filter", "funnel", "Filter", |_, _, _| {}).enabled(false));
 
+        let split_bar = PageToolbar::new("containers", "Containers")
+            .subtitle("default · 14 running")
+            .split(castle_kit::list_detail::LIST_WIDTH)
+            .list_item(ToolbarItem::icon(
+                "filter",
+                "list-filter-sf",
+                "Sort and filter",
+                |_, _, _| {},
+            ))
+            .list_item(ToolbarItem::icon(
+                "refresh",
+                "refresh-cw",
+                "Refresh",
+                |_, _, _| {},
+            ))
+            .detail_item(ToolbarItem::icon(
+                "new",
+                "plus",
+                "New container",
+                |_, _, _| {},
+            ))
+            .tabs(castle_kit::list_detail::tab_bar(
+                "containers",
+                &self.list_state,
+                &["Info", "Stats", "Logs", "Terminal", "Files"]
+                    .map(|t| DetailTab::new(t.to_lowercase(), t)),
+                window,
+                cx,
+            ))
+            .item(ToolbarItem::icon(
+                "window",
+                "panel-right",
+                "Open in new window",
+                |_, _, _| {},
+            ));
         let detail_pane = div().p(px(24.0)).child(
             text_style(div(), TextStyle::Body)
                 .text_color(theme.color(&color::TEXT))
@@ -372,6 +416,13 @@ impl Render for TableGallery {
                 1232.0,
                 52.0,
                 bar_full,
+            ))
+            .child(card(
+                "Page toolbar, list-and-detail split (title block and list buttons over the list, New, tabs and actions over the detail)",
+                &theme,
+                1232.0,
+                52.0,
+                split_bar,
             ))
             .child(card(
                 "Page toolbar: title and two actions (one on, one disabled)",
@@ -426,6 +477,13 @@ impl Render for TableGallery {
                 1232.0,
                 330.0,
                 self.big.view("t-big", false),
+            ))
+            .child(card(
+                "Resource list (the Containers look): 48 pt rows, tile and two lines, buttons, project header",
+                &theme,
+                400.0,
+                420.0,
+                self.resource.resource_view("t-res"),
             ))
             .child(card(
                 "List and detail: row selected, tab bar",

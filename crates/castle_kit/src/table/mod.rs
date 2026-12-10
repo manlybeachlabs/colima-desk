@@ -11,6 +11,9 @@ pub use model::{
 };
 pub use state::{OpenMenu, TableEvent, TableState};
 pub use view::{
-    mono_cell, secondary_cell, status_cell, text_cell, RowAction, Table, CELL_INSET, HEADER_HEIGHT,
-    ROW_HEIGHT, ROW_INSET,
+    mono_cell, secondary_cell, status_cell, text_cell, GroupHead, RowAction, Table, CELL_INSET,
+    HEADER_HEIGHT, ROW_HEIGHT, ROW_INSET,
 };
+
+#[cfg(test)]
+mod tests;

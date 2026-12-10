@@ -33,6 +33,38 @@ pub const CELL_INSET: f32 = 10.0;
 /// The grip of a column's right edge.
 pub const RESIZE_GRIP: f32 = 8.0;
 
+/// A rich group header, as the Containers page draws a Compose project: an icon, the name, a quiet count ("3/4") and buttons that are
+/// always shown at the trailing end. A press sends [`TableEvent::GroupAction`].
+pub struct GroupHead {
+    pub leading: Option<AnyElement>,
+    pub title: SharedString,
+    pub trailing: Option<SharedString>,
+    pub actions: Vec<RowAction>,
+}
+
+impl GroupHead {
+    pub fn new(title: impl Into<SharedString>) -> Self {
+        Self {
+            leading: None,
+            title: title.into(),
+            trailing: None,
+            actions: Vec::new(),
+        }
+    }
+    pub fn leading(mut self, el: impl IntoElement) -> Self {
+        self.leading = Some(el.into_any_element());
+        self
+    }
+    pub fn trailing(mut self, text: impl Into<SharedString>) -> Self {
+        self.trailing = Some(text.into());
+        self
+    }
+    pub fn action(mut self, action: RowAction) -> Self {
+        self.actions.push(action);
+        self
+    }
+}
+
 /// A button that shows on a row under the pointer or when it is selected.
 #[derive(Clone, Debug)]
 pub struct RowAction {
@@ -59,6 +91,10 @@ type CellFn = Rc<dyn Fn(&str, &str, &mut Window, &mut App) -> AnyElement>;
 type ActionsFn = Rc<dyn Fn(&str, &mut App) -> Vec<RowAction>>;
 type MenuFn = Rc<dyn Fn(&[SharedString], &mut App) -> Vec<MenuRow>>;
 type GroupFn = Rc<dyn Fn(&str, usize) -> SharedString>;
+type CellRef<'a> = Option<&'a dyn Fn(&str, &str, &mut Window, &mut App) -> AnyElement>;
+type ActionsRef<'a> = Option<&'a dyn Fn(&str, &mut App) -> Vec<RowAction>>;
+type GroupHeadFn = Rc<dyn Fn(&str, usize, &mut Window, &mut App) -> GroupHead>;
+type GroupRef<'a> = Option<&'a dyn Fn(&str, usize) -> SharedString>;
 
 /// The table. Build it each frame from the page's state: `Table::new("containers", &state).columns(..).rows(..).cell(..)`.
 #[derive(IntoElement)]
@@ -71,6 +107,10 @@ pub struct Table {
     actions: Option<ActionsFn>,
     menu: Option<MenuFn>,
     group_label: Option<GroupFn>,
+    group_head: Option<GroupHeadFn>,
+    row_height: f32,
+    header: bool,
+    always_actions: bool,
     empty: Option<EmptyState>,
     flush: bool,
     backdrop: color::ColorToken,
@@ -87,6 +127,10 @@ impl Table {
             actions: None,
             menu: None,
             group_label: None,
+            group_head: None,
+            row_height: ROW_HEIGHT,
+            header: true,
+            always_actions: false,
             empty: None,
             flush: false,
             backdrop: color::CARD,
@@ -127,6 +171,29 @@ impl Table {
     /// The words of a group header from the group and the number of rows in it; the default is the group and the number.
     pub fn group_label(mut self, f: impl Fn(&str, usize) -> SharedString + 'static) -> Self {
         self.group_label = Some(Rc::new(f));
+        self
+    }
+    /// A rich header for each group (replaces the plain one of `group_label`).
+    pub fn group_head(
+        mut self,
+        f: impl Fn(&str, usize, &mut Window, &mut App) -> GroupHead + 'static,
+    ) -> Self {
+        self.group_head = Some(Rc::new(f));
+        self
+    }
+    /// The height of every row and group header (default 40; the resource lists with two lines use 48). Fixed: the rows are virtualised.
+    pub fn row_height(mut self, points: f32) -> Self {
+        self.row_height = points;
+        self
+    }
+    /// Draws the column titles (default). A list page that sorts from its toolbar turns them off.
+    pub fn header(mut self, on: bool) -> Self {
+        self.header = on;
+        self
+    }
+    /// Shows the row buttons on every row, not only the hovered and selected ones (the resource lists of the Swift app).
+    pub fn actions_always(mut self, on: bool) -> Self {
+        self.always_actions = on;
         self
     }
     /// What shows when there are no rows.
@@ -226,6 +293,10 @@ impl RenderOnce for Table {
             actions,
             menu,
             group_label,
+            group_head,
+            row_height,
+            header: show_header,
+            always_actions,
             empty,
             flush,
             backdrop,
@@ -310,7 +381,7 @@ impl RenderOnce for Table {
                         .absolute()
                         .top_0()
                         .bottom_0()
-                        .right(px(-RESIZE_GRIP / 2.0))
+                        .right_0()
                         .w(px(RESIZE_GRIP))
                         .cursor_col_resize()
                         .on_mouse_down(MouseButton::Left, move |_, _, cx| {
@@ -324,7 +395,7 @@ impl RenderOnce for Table {
                                 .absolute()
                                 .top(px(7.0))
                                 .bottom(px(7.0))
-                                .left(px(RESIZE_GRIP / 2.0 - 0.25))
+                                .right(px(0.0))
                                 .w(px(0.5))
                                 .bg(sep),
                         )
@@ -362,32 +433,51 @@ impl RenderOnce for Table {
                 ElementId::from(SharedString::from(format!("{id}-list"))),
                 lines.len(),
                 move |range, window, cx| {
-                    let selected_now = list_state.read(cx).selection.clone();
+                    let flags: Vec<bool> = {
+                        let sel = &list_state.read(cx).selection;
+                        range
+                            .clone()
+                            .map(|ix| match &list_lines[ix] {
+                                DisplayRow::Item(i) => sel.contains(&list_rows[*i].key),
+                                _ => false,
+                            })
+                            .collect()
+                    };
+                    let first = range.start;
                     range
                         .map(|ix| match &list_lines[ix] {
                             DisplayRow::Group {
                                 group,
                                 count,
                                 collapsed,
-                            } => group_row(
-                                &table_id,
-                                group,
-                                *count,
-                                *collapsed,
-                                group_label.as_deref(),
-                                inset,
-                                &list_state,
-                                &theme_row,
-                            )
-                            .into_any_element(),
+                            } => {
+                                let head =
+                                    group_head.as_ref().map(|f| f(group, *count, window, cx));
+                                group_row(
+                                    &table_id,
+                                    group,
+                                    *count,
+                                    *collapsed,
+                                    group_label.as_deref(),
+                                    head,
+                                    row_height,
+                                    inset,
+                                    &list_state,
+                                    &theme_row,
+                                    window,
+                                    cx,
+                                )
+                            }
                             DisplayRow::Item(i) => {
                                 let key = list_rows[*i].key.clone();
                                 item_row(
                                     &table_id,
                                     &key,
-                                    selected_now.contains(&key),
+                                    flags[ix - first],
                                     hovered.as_ref() == Some(&key),
                                     inset,
+                                    row_height,
+                                    always_actions,
                                     &list_columns,
                                     &list_widths,
                                     backdrop,
@@ -441,7 +531,7 @@ impl RenderOnce for Table {
                     // The page size follows the viewport.
                     let rows_in_view = {
                         let h = key_scroll.0.borrow().base_handle.bounds().size.height;
-                        ((f32::from(h) / ROW_HEIGHT) as usize)
+                        ((f32::from(h) / row_height) as usize)
                             .saturating_sub(1)
                             .max(1)
                     };
@@ -496,7 +586,7 @@ impl RenderOnce for Table {
                     _ => {}
                 }
             })
-            .child(header)
+            .when(show_header, |d| d.child(header))
             .child(body);
 
         // The drag of a column's edge: the width follows the pointer, from where the column starts.
@@ -606,68 +696,135 @@ fn group_row(
     group: &SharedString,
     count: usize,
     collapsed: bool,
-    label: Option<&dyn Fn(&str, usize) -> SharedString>,
+    label: GroupRef,
+    head: Option<GroupHead>,
+    row_height: f32,
     inset: f32,
     state: &Entity<TableState>,
     theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
 ) -> AnyElement {
-    let words = match label {
-        Some(f) => f(group, count),
-        None => SharedString::from(format!("{group}")),
-    };
     let row_id = format!("{table}-group-{group}");
     let toggle_id = format!("{row_id}-toggle");
     let toggle_state = state.clone();
     let g = group.clone();
-    div()
+    let chevron = div()
+        .id(ElementId::from(SharedString::from(toggle_id.clone())))
+        .flex_none()
+        .child(icon(
+            if collapsed {
+                "chevron-right"
+            } else {
+                "chevron-down"
+            },
+            castle_tokens::icon::CHEVRON,
+            theme.color(&color::TEXT2),
+        ))
+        .test_id(toggle_id);
+    let row = div()
         .id(ElementId::from(SharedString::from(row_id.clone())))
-        .h(px(ROW_HEIGHT))
+        .h(px(row_height))
         .w_full()
         .px(px(inset))
-        .flex()
-        .flex_row()
-        .items_end()
-        .pb(px(6.0))
         .cursor_pointer()
         .on_click(move |_, _, cx| {
             toggle_state.update(cx, |s, cx| s.toggle_group(&g, cx));
-        })
-        .child(
-            div()
+        });
+    let row = match head {
+        // The plain header: small quiet words low in the row.
+        None => {
+            let words = match label {
+                Some(f) => f(group, count),
+                None => SharedString::from(format!("{group}")),
+            };
+            row.flex().flex_row().items_end().pb(px(6.0)).child(
+                div()
+                    .px(px(CELL_INSET))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(chevron)
+                    .child(
+                        text_style(div(), TextStyle::CaptionSemibold)
+                            .text_color(theme.color(&color::TEXT2))
+                            .child(words),
+                    )
+                    .when(label.is_none(), |d| {
+                        d.child(
+                            text_style(div(), TextStyle::Caption)
+                                .text_color(theme.color(&color::TEXT3))
+                                .child(SharedString::from(count.to_string())),
+                        )
+                    }),
+            )
+        }
+        // The rich header (a Compose project): chevron, icon, name, count, then the buttons.
+        Some(head) => {
+            let mut inner = div()
+                .size_full()
                 .px(px(CELL_INSET))
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap(px(6.0))
-                .child(
-                    div()
-                        .id(ElementId::from(SharedString::from(toggle_id.clone())))
-                        .child(icon(
-                            if collapsed {
-                                "chevron-right"
-                            } else {
-                                "chevron-down"
-                            },
-                            castle_tokens::icon::CHEVRON,
-                            theme.color(&color::TEXT2),
-                        ))
-                        .test_id(toggle_id),
-                )
-                .child(
-                    text_style(div(), TextStyle::CaptionSemibold)
+                .gap(px(8.0))
+                .child(chevron);
+            if let Some(lead) = head.leading {
+                inner = inner.child(lead);
+            }
+            inner = inner.child(
+                text_style(div(), TextStyle::Body)
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_color(theme.color(&color::TEXT))
+                    .child(head.title),
+            );
+            if let Some(t) = head.trailing {
+                inner = inner.child(
+                    text_style(div(), TextStyle::Body)
+                        .flex_none()
                         .text_color(theme.color(&color::TEXT2))
-                        .child(words),
-                )
-                .when(label.is_none(), |d| {
-                    d.child(
-                        text_style(div(), TextStyle::Caption)
-                            .text_color(theme.color(&color::TEXT3))
-                            .child(SharedString::from(count.to_string())),
+                        .child(t),
+                );
+            }
+            for a in head.actions {
+                let button_id = format!("{row_id}-{}", a.id);
+                let st = state.clone();
+                let g = group.clone();
+                let action = a.id.clone();
+                inner = inner.child(
+                    icon_button(
+                        ElementId::from(SharedString::from(button_id.clone())),
+                        a.icon,
+                        false,
+                        false,
+                        1.0,
+                        theme,
+                        window,
+                        cx,
                     )
-                }),
-        )
-        .test_id(row_id)
-        .into_any_element()
+                    .on_click(move |_, window, cx| {
+                        cx.stop_propagation();
+                        st.update(cx, |_, cx| {
+                            cx.emit(TableEvent::GroupAction {
+                                group: g.clone(),
+                                action: action.clone(),
+                            })
+                        });
+                        window.refresh();
+                    })
+                    .test_id(button_id)
+                    .text(a.label.clone()),
+                );
+            }
+            row.child(inner)
+        }
+    };
+    row.test_id(row_id).into_any_element()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -677,11 +834,13 @@ fn item_row(
     selected: bool,
     hovered: bool,
     inset: f32,
+    row_height: f32,
+    always_actions: bool,
     columns: &Rc<Vec<Column>>,
     widths: &Rc<Vec<f32>>,
     backdrop: gpui::Hsla,
-    cell: Option<&dyn Fn(&str, &str, &mut Window, &mut App) -> AnyElement>,
-    actions: Option<&dyn Fn(&str, &mut App) -> Vec<RowAction>>,
+    cell: CellRef,
+    actions: ActionsRef,
     has_menu: bool,
     rows: &Rc<[TableRow]>,
     state: &Entity<TableState>,
@@ -727,7 +886,7 @@ fn item_row(
             .child(content),
         );
     }
-    if let (true, Some(actions)) = (hovered || selected, actions) {
+    if let (true, Some(actions)) = (hovered || selected || always_actions, actions) {
         let list = actions(key, cx);
         if !list.is_empty() {
             let mut bar = div()
@@ -760,7 +919,7 @@ fn item_row(
                 let b = icon_button(
                     ElementId::from(SharedString::from(button_id.clone())),
                     a.icon,
-                    true,
+                    false,
                     false,
                     1.0,
                     theme,
@@ -796,7 +955,7 @@ fn item_row(
     let activate_key = key.clone();
     let mut outer = div()
         .id(ElementId::from(SharedString::from(row_id.clone())))
-        .h(px(ROW_HEIGHT))
+        .h(px(row_height))
         .w_full()
         .px(px(inset))
         .py(px(2.0))
