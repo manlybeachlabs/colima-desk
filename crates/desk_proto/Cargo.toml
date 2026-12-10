@@ -11,3 +11,6 @@ desk_model = { path = "../desk_model" }
 serde.workspace = true
 serde_json.workspace = true
 async-channel.workspace = true
+async-trait.workspace = true
+futures-lite.workspace = true
+chrono.workspace = true

@@ -1,0 +1,63 @@
+#!/bin/bash
+# fake-ssh: a stand-in for `ssh` in tests. It never opens a network connection and never reads ~/.ssh.
+#
+# Pick what it does with FAKE_SSH_MODE:
+#   ok                (default) act like a host that answers: run the engine and pipe stdin/stdout to it.
+#   host-key-unknown  fail like a host whose key is not in known_hosts ("Host key verification failed.", exit 255).
+#   auth-failed       fail like a refused login ("Permission denied (publickey).", exit 255).
+#   <name>            any other golden text of fixtures/golden/ssh/<name>.txt (changed-key, refused, timeout, ...).
+#
+# In mode ok, the engine is the first of:
+#   FAKE_SSH_ENGINE   a shell command whose stdin and stdout are the stream (for example the Swift package's `fake-dockerd --stdio`).
+#   FAKE_SSH_SOCKET   a unix socket path of a running fake engine (the stream is bridged with `nc -U`).
+#   (neither)         the remote command is run as given by ssh, locally: use only with a harmless command.
+#
+# Other variables: FAKE_SSH_LOG (a file that gets the arguments, one per line), FAKE_SSH_GOLDEN (the golden directory;
+# default: fixtures/golden/ssh two levels above this script).
+#
+# It refuses `StrictHostKeyChecking=no` (exit 2): the app must never accept a host key for the person.
+set -u
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+golden="${FAKE_SSH_GOLDEN:-$here/../../fixtures/golden/ssh}"
+mode="${FAKE_SSH_MODE:-ok}"
+
+if [[ -n "${FAKE_SSH_LOG:-}" ]]; then
+  for a in "$@"; do printf '%s\n' "$a" >> "$FAKE_SSH_LOG"; done
+fi
+
+# Walk the arguments the way ssh does: options first (some take a value), then the destination, then the remote command.
+dest="" remote=()
+while (($#)); do
+  case "$1" in
+    -V) echo "OpenSSH_9.9p1 fake-ssh (not a real ssh)"; exit 0 ;;
+    -o) shift; case "${1:-}" in
+          [Ss]trict[Hh]ost[Kk]ey[Cc]hecking=no|[Ss]trict[Hh]ost[Kk]ey[Cc]hecking=off|[Ss]trict[Hh]ost[Kk]ey[Cc]hecking=accept-new)
+            echo "fake-ssh: refused ${1}: the app must never accept a host key for the person" >&2; exit 2 ;;
+        esac ;;
+    -[bcDEeFIiJLlmOopQRSWw]) shift ;;   # options with a value
+    -*) ;;
+    *) dest="$1"; shift; remote=("$@"); break ;;
+  esac
+  shift
+done
+
+if [[ "$mode" != ok ]]; then
+  case "$mode" in
+    host-key-unknown) mode=unknown-hostkey ;;
+  esac
+  file="$golden/$mode.txt"
+  if [[ ! "$mode" =~ ^[a-z0-9-]+$ || ! -f "$file" ]]; then
+    echo "fake-ssh: unknown FAKE_SSH_MODE '$mode' (no $file)" >&2; exit 2
+  fi
+  code=255
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^exit\ ([0-9]+)$ ]]; then code="${BASH_REMATCH[1]}"; else printf '%s\n' "$line" >&2; fi
+  done < "$file"
+  exit "$code"
+fi
+
+if [[ -z "$dest" ]]; then echo "fake-ssh: no destination given" >&2; exit 2; fi
+if [[ -n "${FAKE_SSH_ENGINE:-}" ]]; then exec bash -c "$FAKE_SSH_ENGINE"; fi
+if [[ -n "${FAKE_SSH_SOCKET:-}" ]]; then exec nc -U "$FAKE_SSH_SOCKET"; fi
+if ((${#remote[@]})); then exec "${remote[@]}"; fi
+echo "fake-ssh: no remote command and no engine" >&2; exit 2

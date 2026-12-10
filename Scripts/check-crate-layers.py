@@ -24,7 +24,7 @@ ALL = ["desk_model", "desk_proto", "desk_core", "desk_fakes", "desk_state", "cas
 ALLOWED = {
     "desk_model": [],                                       # domain types: depends on nothing of ours
     "desk_proto": ["desk_model"],
-    "desk_core": ["desk_model"],
+    "desk_core": ["desk_model", "desk_proto"],        # the agent client speaks desk_proto
     "desk_fakes": ["desk_model"],
     "desk_state": ["desk_model", "desk_core"],              # the client traits live in desk_core or desk_model
     "castle_tokens": [],                                    # GPUI only
