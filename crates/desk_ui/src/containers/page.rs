@@ -155,7 +155,7 @@ impl ContainersView {
             .run_effect(effects, cx, |this, action, cx| this.dispatch(action, cx));
         for out in std::mem::take(&mut self.state.outbox) {
             match out {
-                Outside::OpenUrl(url) => cx.open_url(&url),
+                Outside::OpenUrl(url) => crate::launch::open_link(cx, &url),
                 Outside::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             }
         }

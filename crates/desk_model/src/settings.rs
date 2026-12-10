@@ -72,3 +72,31 @@ impl Default for DeskSettings {
         }
     }
 }
+
+/// General > Updates as the updater reports it (`Settings::updates`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdatesInfo {
+    /// This copy updates itself; when not, `reason` says why (a sentence without a trailing period).
+    pub can_update: bool,
+    pub reason: Option<String>,
+    pub automatic_checks: bool,
+    pub automatic_downloads: bool,
+    /// Seconds since 1970 (UTC); none: never checked.
+    pub last_checked: Option<i64>,
+    /// The version that was found and is waiting, when there is one.
+    pub available_version: Option<String>,
+    /// The feed address in use; empty is the default feed.
+    pub feed_url: String,
+}
+
+/// What one Check for Updates found.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UpdateCheck {
+    UpToDate,
+    /// A newer version exists.
+    Available {
+        version: String,
+    },
+    /// The check could not finish: one plain sentence, no codes.
+    Failed(String),
+}

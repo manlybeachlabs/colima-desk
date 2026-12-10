@@ -1,0 +1,358 @@
+// Colima Desk's own: written for the v0.3 Rust app (MIT).
+//! The app on its live clients, end to end, with no real engine: `colima_desk` with no flag, a temporary home, a fake `colima` on PATH and a
+//! fake Docker engine on the machine's socket. The window is driven through the ids socket (`COLIMA_DESK_TEST_IDS`): no screenshots.
+//!
+//! Safety: the child gets a cleared environment (its own HOME, config, runtime folder, COLIMA_HOME, DOCKER_CONFIG, and the system Docker socket
+//! pointed at a file that does not exist), so the person's Docker, Colima, Kubernetes, `~/.ssh`, keyring, autostart folder and tray are never
+//! reached. Where no display exists (a Linux box with no X server) the test says so and passes without checking; set
+//! `COLIMA_DESK_REQUIRE_DISPLAY=1` (the gate on a box that has Xvfb) to make that a failure.
+
+use castle_xrun::client::{Client, Snapshot};
+use std::io::{Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+const VERSION: &str = include_str!("../../../fixtures/golden/docker/version.json");
+const CONTAINERS: &str = include_str!("../../../fixtures/golden/docker/containers.json");
+const COLIMA_LIST: &str = include_str!("../../../crates/desk_core/src/colima/golden/list.ndjson");
+
+/// A short folder (a unix socket path is limited to about 100 bytes), removed at the end.
+struct Dir(PathBuf);
+
+impl Dir {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join("cd-e2e").join(format!(
+            "{}-{}",
+            std::process::id(),
+            unique()
+        ));
+        std::fs::create_dir_all(&path).unwrap();
+        Dir(path)
+    }
+}
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn unique() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    N.fetch_add(1, Ordering::SeqCst)
+}
+
+/// A fake Docker engine: answers `/version`, `/containers/json` and an empty list for everything else.
+fn fake_engine(socket: &Path) {
+    let listener = UnixListener::bind(socket).unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            std::thread::spawn(move || serve(stream));
+        }
+    });
+}
+
+fn serve(mut stream: UnixStream) {
+    let mut buf = vec![0u8; 8192];
+    let Ok(n) = stream.read(&mut buf) else { return };
+    let head = String::from_utf8_lossy(&buf[..n]).to_string();
+    let target = head
+        .lines()
+        .next()
+        .and_then(|l| l.split_whitespace().nth(1))
+        .unwrap_or("/")
+        .to_string();
+    let path = target
+        .split_once('?')
+        .map_or(target.as_str(), |(p, _)| p)
+        .rsplit_once("/v1.")
+        .map_or(target.as_str(), |(_, rest)| {
+            rest.split_once('/').map_or("/", |(_, p)| p)
+        });
+    let path = if path.starts_with('/') {
+        path.to_string()
+    } else {
+        format!("/{path}")
+    };
+    let body = match path.as_str() {
+        "/version" => VERSION.to_string(),
+        "/containers/json" => CONTAINERS.to_string(),
+        "/info" => {
+            r#"{"ServerVersion":"27.3.1","Containers":4,"ContainersRunning":3,"Images":2}"#.into()
+        }
+        "/networks" | "/images/json" => "[]".into(),
+        "/volumes" => r#"{"Volumes":[],"Warnings":null}"#.into(),
+        _ => "[]".into(),
+    };
+    let _ = write!(
+        stream,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+}
+
+/// A fake `colima`: `list --json` prints the golden machines; every other command succeeds quietly.
+fn fake_colima(bin: &Path) {
+    std::fs::create_dir_all(bin).unwrap();
+    let script = bin.join("colima");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nif [ \"$1\" = list ]; then cat <<'EOF'\n{COLIMA_LIST}EOF\nelse echo colima version 0.8.1; fi\n"
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// One window at a time: the tests share a display (a private Xvfb on Linux) and the screen.
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+struct Rig {
+    dir: Dir,
+    config: PathBuf,
+    ids: String,
+    child: Option<Child>,
+    xvfb: Option<Child>,
+    _one: Option<std::sync::MutexGuard<'static, ()>>,
+}
+
+impl Drop for Rig {
+    fn drop(&mut self) {
+        let _ = Client::new(&self.ids).request("quit");
+        for c in [self.child.as_mut(), self.xvfb.as_mut()]
+            .into_iter()
+            .flatten()
+        {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+}
+
+/// A display to open the window on: the one there is, or a private Xvfb on Linux. `None` when there is none.
+type Screen = (Vec<(String, String)>, Option<Child>);
+
+fn display() -> Option<Screen> {
+    if std::env::consts::OS != "linux" {
+        return Some((vec![], None)); // the window opens through the system's own windowing; nothing to point at
+    }
+    if let Ok(d) = std::env::var("DISPLAY") {
+        if !d.is_empty() {
+            return Some((vec![("DISPLAY".into(), d)], None));
+        }
+    }
+    let number = 90 + (std::process::id() % 9);
+    let name = format!(":{number}");
+    let child = Command::new("Xvfb")
+        .args([name.as_str(), "-screen", "0", "1400x900x24"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    std::thread::sleep(Duration::from_millis(800));
+    Some((vec![("DISPLAY".into(), name)], Some(child)))
+}
+
+fn start(first_run_done: bool, extra: &[(&str, &str)]) -> Option<Rig> {
+    let one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((display_env, xvfb)) = display() else {
+        assert!(
+            std::env::var("COLIMA_DESK_REQUIRE_DISPLAY").is_err(),
+            "no display and no Xvfb to open the window on"
+        );
+        eprintln!("SKIPPED: no display and no Xvfb to open the window on");
+        return None;
+    };
+    let dir = Dir::new();
+    let root = dir.0.clone();
+    let (home, run, bin, colima) = (
+        root.join("h"),
+        root.join("r"),
+        root.join("b"),
+        root.join("c"),
+    );
+    for d in [&home, &run, &colima.join("default")] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    fake_colima(&bin);
+    fake_engine(&colima.join("default/docker.sock"));
+    let config = home.join(".config/colima-desk");
+    if first_run_done {
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::write(config.join("settings.json"), r#"{"first_run_done": true}"#).unwrap();
+    }
+    let ids = root.join("i.sock").to_string_lossy().to_string();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_colima_desk"));
+    command
+        .env_clear()
+        .envs(display_env)
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .env("HOME", &home)
+        .env("XDG_RUNTIME_DIR", &run)
+        .env("COLIMA_HOME", &colima)
+        .env("COLIMA_PATH", bin.join("colima"))
+        .env("DOCKER_CONFIG", home.join(".docker"))
+        .env("DESK_SYSTEM_DOCKER_SOCKET", root.join("none.sock"))
+        .env("DESK_FAKE_HUB", "offline")
+        .env("COLIMA_DESK_TEST_IDS", &ids)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    for (k, v) in extra {
+        command.env(k, v);
+    }
+    let child = command.spawn().expect("start colima_desk");
+    Some(Rig {
+        dir,
+        config,
+        ids,
+        child: Some(child),
+        xvfb,
+        _one: Some(one),
+    })
+}
+
+fn wait_for(rig: &Rig, what: &str, check: impl Fn(&Snapshot) -> bool) -> Snapshot {
+    let client = Client::new(&rig.ids);
+    let until = Instant::now() + Duration::from_secs(40);
+    let mut last = String::from("no answer from the test socket");
+    while Instant::now() < until {
+        match client.snapshot() {
+            Ok(s) if check(&s) => return s,
+            Ok(s) => {
+                last = format!(
+                    "page {}, {} ids, e.g. {:?}",
+                    s.page,
+                    s.ids.len(),
+                    s.ids
+                        .iter()
+                        .take(8)
+                        .map(|e| e.id.as_str())
+                        .collect::<Vec<_>>()
+                )
+            }
+            Err(e) => last = e,
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    panic!("waited 40 s for {what}; last seen: {last}");
+}
+
+#[test]
+fn case_wire_90_no_flag_starts_on_live_clients_and_lists_the_fake_tools_containers() {
+    let Some(rig) = start(true, &[]) else { return };
+    let s = wait_for(&rig, "the fake engine's container rows", |s| {
+        s.find("containers.row.shop-web-1").is_some()
+    });
+    assert_eq!(s.page, "containers");
+    // Rows of the golden file; the world of the demo (busy-20) has none of these names, so this is the live engine.
+    assert!(s.find("containers.row.shop-db-1").is_some());
+    assert!(s.find("containers.row.blog-app-1").is_some());
+    // The target chip names the machine the fake colima lists.
+    assert!(
+        s.find("toolbar.target")
+            .is_some_and(|e| e.text.contains("default")),
+        "{:?}",
+        s.find("toolbar.target")
+    );
+    let _ = &rig.dir;
+}
+
+#[test]
+fn case_wire_91_the_first_run_page_shows_when_no_engine_was_chosen_yet_and_its_choice_is_kept() {
+    let Some(rig) = start(false, &[]) else { return };
+    let s = wait_for(&rig, "the first-run page", |s| s.page == "first_run");
+    assert_eq!(s.page, "first_run");
+    // Choosing the running machine finishes the first run: settings.json says so, and the app opens Containers on that target.
+    wait_for(&rig, "the Use button of the default machine", |s| {
+        s.find("first-run.use-colima-default")
+            .is_some_and(|e| e.enabled)
+    });
+    Client::new(&rig.ids)
+        .command("press first-run.use-colima-default")
+        .unwrap();
+    wait_for(&rig, "Containers after the choice", |s| {
+        s.page == "containers"
+    });
+    let settings = std::fs::read_to_string(rig.config.join("settings.json")).unwrap();
+    assert!(settings.contains("\"first_run_done\": true"), "{settings}");
+    let state = {
+        let until = Instant::now() + Duration::from_secs(10);
+        loop {
+            let text = std::fs::read_to_string(rig.config.join("state.json")).unwrap_or_default();
+            if text.contains("colima/default") || Instant::now() > until {
+                break text;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    };
+    assert!(
+        state.contains("colima/default"),
+        "the choice was not kept: {state:?}"
+    );
+}
+
+#[test]
+fn case_wire_92_a_second_launch_brings_the_first_forward_and_ends() {
+    let Some(rig) = start(true, &[]) else { return };
+    wait_for(&rig, "the first window", |s| s.page == "containers");
+    // The second launch uses the same runtime folder: it must end by itself (it is told the first one is there).
+    let socket = rig.dir.0.join("r/colima-desk.sock");
+    assert!(
+        socket.exists(),
+        "the one-process socket is {}",
+        socket.display()
+    );
+    let mut second = Command::new(env!("CARGO_BIN_EXE_colima_desk"))
+        .env_clear()
+        .env("HOME", rig.dir.0.join("h"))
+        .env("XDG_RUNTIME_DIR", rig.dir.0.join("r"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(status) = second.try_wait().unwrap() {
+            assert!(status.success());
+            break;
+        }
+        assert!(Instant::now() < until, "the second launch did not end");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[test]
+fn case_wire_93_the_demo_still_runs_on_a_fake_world() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    // Its own rig: the fake backend needs no engine and no config.
+    let Some((display_env, xvfb)) = display() else {
+        return;
+    };
+    let dir = Dir::new();
+    let ids = dir.0.join("i.sock").to_string_lossy().to_string();
+    let child = Command::new(env!("CARGO_BIN_EXE_colima_desk"))
+        .args(["--backend", "fake", "--world", "busy-20"])
+        .env_clear()
+        .envs(display_env)
+        .env("COLIMA_DESK_TEST_IDS", &ids)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let rig = Rig {
+        dir,
+        config: PathBuf::new(),
+        ids,
+        child: Some(child),
+        xvfb,
+        _one: None,
+    };
+    wait_for(&rig, "the busy-20 world's rows", |s| {
+        s.find("containers.row.blog-proxy-1").is_some()
+    });
+}

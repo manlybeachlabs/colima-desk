@@ -38,6 +38,31 @@ pub fn parse_appearance(text: &str) -> Result<Appearance, String> {
     }
 }
 
+/// How a link the pages ask for is opened. The app sets one that goes through the desktop (`xdg-open`, or the portal in a sandbox);
+/// without one (a picture, a test) GPUI's own opener is used.
+#[derive(Clone)]
+pub struct LinkOpener(pub std::rc::Rc<OpenLink>);
+
+/// What opens a link: the desktop's opener, which says why it could not.
+pub type OpenLink = dyn Fn(&str) -> Result<(), String>;
+
+impl gpui::Global for LinkOpener {}
+
+/// Opens `url` the way the app chose: its [`LinkOpener`] when there is one (a failure is said on the error output and the platform's
+/// opener is tried), else the platform's.
+pub fn open_link(cx: &mut App, url: &str) {
+    let opener = cx.try_global::<LinkOpener>().cloned();
+    match opener {
+        Some(LinkOpener(open)) => {
+            if let Err(why) = open(url) {
+                eprintln!("colima_desk: {why}");
+                cx.open_url(url);
+            }
+        }
+        None => cx.open_url(url),
+    }
+}
+
 /// Starts the kit in an app: the bundled fonts, the kit's own setup and the theme.
 pub fn init(cx: &mut App, appearance: Appearance) -> Result<(), String> {
     register_fonts(cx).map_err(|e| format!("The bundled fonts did not load: {e:#}"))?;

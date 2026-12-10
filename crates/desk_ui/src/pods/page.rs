@@ -89,7 +89,7 @@ impl KubePage {
         let mut page = Self {
             state: KubeState::new(target, section),
             reducer: Box::new(reducer()),
-            runner: EffectRunner::new(env.clients.clone()),
+            runner: EffectRunner::for_page(env),
             table,
             list_detail,
             log_scroll: ScrollHandle::new(),
@@ -155,7 +155,7 @@ impl KubePage {
     pub(crate) fn dispatch(&mut self, action: KubeAction, cx: &mut Context<Self>) {
         // The jumps out of the page: the browser is the platform's, so the view opens it.
         if let KubeAction::Delegate(Delegate::OpenUrl(url)) = &action {
-            cx.open_url(url);
+            crate::launch::open_link(cx, url);
         }
         let effect: Effect<KubeAction> = self.reducer.reduce(&mut self.state, action);
         self.runner

@@ -280,9 +280,12 @@ impl Shell {
             .run_effect(effect, cx, |this, action, cx| this.dispatch(action, cx));
         if loaded {
             if let Some(id) = self.wanted_target.take() {
-                self.dispatch(ShellAction::SelectTarget(id), cx);
-                // `--target` is the start, not a choice: no toast for it.
-                self.state.toast = None;
+                // A target that is not in the list (a connection removed since the last run) is not chosen: the first choice stays.
+                if self.state.targets.iter().any(|t| t.connection.id() == id) {
+                    self.dispatch(ShellAction::SelectTarget(id), cx);
+                    // `--target` is the start, not a choice: no toast for it.
+                    self.state.toast = None;
+                }
             }
         }
         let wants_docker = self.pending_state.as_deref().is_some_and(|n| {

@@ -1,0 +1,160 @@
+// Colima Desk's own: written for the v0.3 Rust app (MIT).
+//! The app's windows: the one main window (opened again from the tray after it was closed, or brought forward by a second launch) and
+//! what the tray, the launcher panel and the alerts ask of it. Shared by the live app and the fake-world demo.
+
+use crate::tray_host::Availability;
+use desk_core::backend::Backend;
+use desk_state::menubar::HostCommand;
+use desk_ui::{Shell, ShellEnv};
+use gpui::{prelude::*, px, size, App, Bounds, WindowBounds, WindowHandle, WindowOptions};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+/// What happens when the last main window closes (linux-S37): with a tray host the app stays (the tray's Open brings a window back);
+/// without one the window was the only way in, so the app quits.
+pub fn stays_after_last_window(tray: Availability) -> bool {
+    tray == Availability::Available
+}
+
+pub struct Ctl {
+    /// What a new main window starts with; the page and target of a later window are the ones asked for.
+    pub env: ShellEnv,
+    pub page: desk_ui::PageId,
+    pub size: (u32, u32),
+    pub tray: Rc<Cell<Availability>>,
+    /// What must live as long as the app (the tray host).
+    pub keep: RefCell<Vec<Box<dyn std::any::Any>>>,
+    pub main: RefCell<Option<WindowHandle<Shell>>>,
+    /// The live backend, told when no window is open (it polls slower then). `None` on the fake world.
+    pub backend: Option<Backend>,
+    /// Called with every new main window (the test driver and the saved target are attached here).
+    pub on_window: RefCell<Option<WindowHook>>,
+}
+
+/// What runs on every new main window.
+pub type WindowHook = Box<dyn Fn(WindowHandle<Shell>, &mut App)>;
+
+impl Ctl {
+    pub fn new(
+        env: ShellEnv,
+        page: desk_ui::PageId,
+        size: (u32, u32),
+        backend: Option<Backend>,
+    ) -> Rc<Self> {
+        Rc::new(Self {
+            env,
+            page,
+            size,
+            tray: Rc::new(Cell::new(Availability::Unknown)),
+            keep: RefCell::new(vec![]),
+            main: RefCell::new(None),
+            backend,
+            on_window: RefCell::new(None),
+        })
+    }
+
+    /// The main window, when it is open.
+    pub fn main_window(&self, cx: &mut App) -> Option<WindowHandle<Shell>> {
+        let handle = (*self.main.borrow())?;
+        handle.is_active(cx).map(|_| handle)
+    }
+
+    /// Whether the person is looking at the main window now.
+    pub fn window_active(&self, cx: &mut App) -> bool {
+        self.main
+            .borrow()
+            .and_then(|h| h.is_active(cx))
+            .unwrap_or(false)
+    }
+
+    /// Brings the main window forward, on `page` when one is named; opens it when only the tray is left.
+    pub fn open_main(self: &Rc<Self>, page: Option<desk_ui::PageId>, cx: &mut App) {
+        if let Some(handle) = self.main_window(cx) {
+            let shown = handle.update(cx, |shell, window, cx| {
+                if let Some(page) = page {
+                    shell.show(page, window, cx);
+                }
+                window.activate_window();
+            });
+            if shown.is_ok() {
+                cx.activate(true);
+                return;
+            }
+        }
+        let mut env = self.env.clone();
+        env.state = None;
+        let first = page.unwrap_or(self.page);
+        let (w, h) = self.size;
+        let bounds = Bounds::centered(None, size(px(w as f32), px(h as f32)), cx);
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_min_size: Some(size(
+                px(desk_ui::MIN_SIZE.0 as f32),
+                px(desk_ui::MIN_SIZE.1 as f32),
+            )),
+            app_id: Some("colima-desk".into()),
+            ..Default::default()
+        };
+        match cx.open_window(options, move |window, cx| {
+            cx.new(|cx| Shell::new(env, first, window, cx))
+        }) {
+            Ok(handle) => {
+                *self.main.borrow_mut() = Some(handle);
+                if let Some(backend) = &self.backend {
+                    backend.set_window_open(true);
+                }
+                if let Some(on_window) = &*self.on_window.borrow() {
+                    on_window(handle, cx);
+                }
+                cx.activate(true);
+            }
+            Err(e) => eprintln!("colima_desk: the window did not open: {e:#}"),
+        }
+    }
+
+    /// What the tray and the panel ask of the app.
+    pub fn command(self: &Rc<Self>, command: HostCommand, cx: &mut App) {
+        use desk_ui::PageId;
+        match command {
+            HostCommand::OpenWindow => self.open_main(None, cx),
+            HostCommand::OpenSettings => self.open_main(Some(PageId::Settings), cx),
+            HostCommand::OpenMachines(_) | HostCommand::AskStop { .. } => {
+                self.open_main(Some(PageId::Machines), cx)
+            }
+            HostCommand::Quit => cx.quit(),
+            HostCommand::HideWindow => {
+                if let Some(handle) = self.main_window(cx) {
+                    let _ = handle.update(cx, |_, window, _| window.remove_window());
+                }
+            }
+            HostCommand::ClosePanel => {}
+        }
+    }
+
+    /// The last main window went away: the app stays in the tray when there is one, and quits when there is none.
+    pub fn window_closed(self: &Rc<Self>, cx: &mut App) {
+        if self.main_window(cx).is_some() {
+            return;
+        }
+        *self.main.borrow_mut() = None;
+        if let Some(backend) = &self.backend {
+            backend.set_window_open(false);
+        }
+        if !stays_after_last_window(self.tray.get()) {
+            cx.quit();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn case_wire_73_closing_the_last_window_keeps_the_app_with_a_tray_and_quits_without_one() {
+        assert!(stays_after_last_window(Availability::Available));
+        assert!(!stays_after_last_window(Availability::Missing));
+        // Not asked yet counts as no tray: a window that closes before the tray answered must not leave a process nobody can reach.
+        assert!(!stays_after_last_window(Availability::Unknown));
+    }
+}

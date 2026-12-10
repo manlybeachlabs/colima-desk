@@ -31,6 +31,6 @@ pub mod services;
 pub mod settings;
 pub mod volumes;
 
-pub use launch::{init, parse_appearance, parse_size, WorldInfo, MIN_SIZE};
+pub use launch::{init, open_link, parse_appearance, parse_size, LinkOpener, WorldInfo, MIN_SIZE};
 pub use pages::{entry, Group, PageEntry, PageEnv, PageId};
 pub use shell::{Shell, ShellEnv};
