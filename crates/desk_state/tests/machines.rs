@@ -1,6 +1,12 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! Reducer tests of the Machines page and its sheet, on the fake world, translated from `Tests/FeatureMachinesTests`. Names carry the
 //! spec ids (`machines-Snn`, `machines-sheet-Snn`) listed in `docs/test-cases-machines*.md`.
+//!
+//! Exhaustive, as the Swift tests: `store_with` builds a `TcaStore` with exhaustivity ON. Every `send` states the state change, every
+//! action an effect sends is `receive`d, and each test ends with `OnDisappear` + `finish()` (nothing left running). The one place
+//! exhaustivity goes OFF is `run_world`: a start, stop, restart, delete, edit or create on the fake world publishes a long run of
+//! operation snapshots and list reloads, and stating each one would take dozens of lines for no gain; the test turns it ON again
+//! as soon as the world is at rest and asserts what the run ended in.
 
 use desk_model::*;
 use desk_state::app::Page;
@@ -9,6 +15,7 @@ use desk_state::{
     Deps, Effect, Exhaustivity, Navigator, PresentationAction, Presents, Reducer, Shared, TcaStore,
 };
 use futures_lite::future::block_on;
+use std::cell::RefCell;
 use std::time::Duration;
 
 type Store = TcaStore<MachinesState, Action>;
@@ -20,6 +27,7 @@ fn world(name: &str) -> DeskClients {
         .clients()
 }
 
+/// A store on a fake world, exhaustive (`TcaStore`'s default; nothing switches it off here).
 fn store_with(name: &str) -> (Store, DeskClients, Navigator) {
     let clients = world(name);
     let nav = Navigator::default();
@@ -29,25 +37,141 @@ fn store_with(name: &str) -> (Store, DeskClients, Navigator) {
         .with_navigator(nav.clone());
     let mut state = MachinesState::new(Shared::new(None));
     state.mac_engines = true;
-    let mut store = TcaStore::with_reducer(state, machines_reducer(), deps);
-    store.exhaustivity(Exhaustivity::Off);
+    let store = TcaStore::with_reducer(state, machines_reducer(), deps);
     (store, clients, nav)
 }
 
-/// Lets every effect finish and processes what it sent (Swift: `await store.finish()` with exhaustivity off).
-fn settle(store: &mut Store) {
+fn colima(name: &str) -> TargetId {
+    TargetId::colima(name)
+}
+
+fn docker_now(clients: &DeskClients) -> Option<String> {
+    block_on(clients.system.docker_contexts())
+        .ok()
+        .and_then(|c| c.into_iter().find(|c| c.is_current).map(|c| c.name))
+}
+
+/// What the page reads for the detail of `name`: its configuration, and live use when it runs.
+fn detail_of(clients: &DeskClients, name: &str) -> (Option<MachineConfig>, Option<VmUsage>) {
+    let running = block_on(clients.machines.list())
+        .unwrap()
+        .iter()
+        .any(|m| m.name == name && m.status == MachineStatus::Running);
+    let config = block_on(clients.machines.config(&colima(name))).ok();
+    let usage = if running {
+        block_on(clients.machines.usage(&colima(name))).ok()
+    } else {
+        None
+    };
+    (config, usage)
+}
+
+fn receive_detail(store: &mut Store, clients: &DeskClients, name: &str) {
+    let (config, usage) = detail_of(clients, name);
+    store.receive(
+        Action::DetailLoaded {
+            name: name.into(),
+            config: config.clone(),
+            usage,
+        },
+        |s| {
+            s.detail.config = config;
+            s.detail.usage = usage;
+        },
+    );
+}
+
+/// Every action `OnAppear` brings back, in order: the list (first machine selected, or the error), the operations twice (the current
+/// ones, then the stream's first), the docker target, the delegate to the shell, and the detail of the selected machine.
+fn receive_open(store: &mut Store, clients: &DeskClients) {
+    let list = block_on(clients.machines.list());
+    let ops = block_on(clients.operations.current());
+    let docker = docker_now(clients);
+    let mut first = None;
+    let mut missing = false;
+    let mut listed = false;
+    match list {
+        Ok(list) => {
+            listed = true;
+            first = list.first().map(|m| m.name.clone());
+            store.receive(Action::Loaded(Ok(list.clone())), |s| {
+                s.is_loading = false;
+                s.has_loaded = true;
+                s.machines = list.clone();
+                if let Some(n) = &first {
+                    s.selection = Some(n.clone());
+                    s.target.set(Some(colima(n)));
+                }
+            });
+        }
+        Err(e) => {
+            missing = e.code == ErrorCode::ColimaNotInstalled;
+            store.receive(Action::Loaded(Err(e.clone())), |s| {
+                s.is_loading = false;
+                s.has_loaded = true;
+                s.colima_missing = missing;
+                s.error = Some(e.clone());
+            });
+        }
+    }
+    for _ in 0..2 {
+        store.receive(Action::OperationsUpdated(ops.clone()), |s| {
+            s.ops = ops.clone()
+        });
+    }
+    store.receive(Action::DockerTargetLoaded(docker.clone()), |s| {
+        s.docker_target = docker.clone()
+    });
+    if listed || missing {
+        store.receive(
+            Action::Delegate(Delegate::ColimaAvailable(!missing)),
+            |_| {},
+        );
+    }
+    if let Some(n) = first {
+        receive_detail(store, clients, &n);
+    }
+}
+
+/// The page opened on a world, everything it read received. Only the operations stream is still running.
+fn opened(name: &str) -> (Store, DeskClients, Navigator) {
+    let (mut store, clients, nav) = store_with(name);
+    store.send(Action::OnAppear, |s| s.is_loading = true);
+    receive_open(&mut store, &clients);
+    (store, clients, nav)
+}
+
+/// Leaving the page stops every read; nothing is left running or unreceived.
+fn close(store: &mut Store) {
+    store.send(Action::OnDisappear, |_| {});
+    store.finish();
+}
+
+/// Lets the fake world finish what was asked (an operation publishes a long run of snapshots and reloads). The only place the tests
+/// switch exhaustivity off; it is on again when this returns.
+fn run_world(store: &mut Store) {
+    store.exhaustivity(Exhaustivity::Off);
     for _ in 0..40 {
         store.skip_received();
         std::thread::sleep(Duration::from_millis(2));
     }
     store.skip_received();
+    store.exhaustivity(Exhaustivity::On);
 }
 
-fn opened(name: &str) -> (Store, DeskClients, Navigator) {
-    let (mut store, clients, nav) = store_with(name);
-    store.send(Action::OnAppear, |_| {});
-    settle(&mut store);
-    (store, clients, nav)
+/// Selects a machine and receives its detail (a machine already selected changes nothing).
+fn select(store: &mut Store, clients: &DeskClients, name: &str) {
+    if store.state().selection.as_deref() == Some(name) {
+        store.send(Action::Selected(Some(name.into())), |_| {});
+        return;
+    }
+    store.send(Action::Selected(Some(name.into())), |s| {
+        s.selection = Some(name.into());
+        s.tab = DetailTab::Info;
+        s.target.set(Some(colima(name)));
+        s.detail = DetailState::default();
+    });
+    receive_detail(store, clients, name);
 }
 
 fn names(store: &Store) -> Vec<String> {
@@ -61,12 +185,15 @@ fn names(store: &Store) -> Vec<String> {
 
 #[test]
 fn machines_s01_loading_state() {
-    let (mut store, _, _) = store_with("busy-20");
-    store.send(Action::OnAppear, |_| {});
+    let (mut store, clients, _) = store_with("busy-20");
+    store.send(Action::OnAppear, |s| s.is_loading = true);
+    // Before the list arrives the page is loading, with no rows.
     assert!(store.state().is_loading);
     assert!(store.state().load_state_is_loading());
     assert!(store.state().machines.is_empty());
-    store.skip_in_flight();
+    receive_open(&mut store, &clients);
+    assert!(!store.state().load_state_is_loading());
+    close(&mut store);
 }
 
 #[test]
@@ -79,7 +206,7 @@ fn machines_s02_rows_show_the_machines_and_first_is_selected() {
         Some(store.state().machines[0].name.as_str())
     );
     assert!(store.state().subtitle().contains("running"));
-    store.skip_in_flight();
+    close(&mut store);
 }
 
 #[test]
@@ -89,7 +216,7 @@ fn machines_s03_no_machine_yet() {
     assert!(store.state().machines.is_empty());
     assert_eq!(store.state().subtitle(), "No machines");
     assert!(store.state().error.is_none());
-    store.skip_in_flight();
+    close(&mut store);
 }
 
 #[test]
@@ -100,7 +227,7 @@ fn machines_s04_colima_is_not_installed() {
         store.state().error.as_ref().map(|e| e.code),
         Some(ErrorCode::ColimaNotInstalled)
     );
-    store.skip_in_flight();
+    close(&mut store);
 }
 
 #[test]
@@ -126,47 +253,67 @@ fn machines_s04_the_shell_is_told_colima_is_missing() {
 
 #[test]
 fn machines_s05_the_list_cannot_be_read_and_try_again() {
-    let (mut store, _, _) = opened("error");
+    let (mut store, clients, _) = opened("error");
     assert!(store.state().error.is_some());
     assert!(!store.state().colima_missing);
-    store.send(Action::RetryTapped, |_| {});
+    store.send(Action::RetryTapped, |s| s.is_loading = true);
     assert!(store.state().is_loading);
-    settle(&mut store);
-    store.skip_in_flight();
+    let e = block_on(clients.machines.list()).unwrap_err();
+    store.receive(Action::Loaded(Err(e)), |s| s.is_loading = false);
+    assert!(!store.state().is_loading);
+    close(&mut store);
 }
 
 #[test]
 fn machines_s06_selecting_a_machine_shows_its_detail() {
-    let (mut store, _, _) = opened("busy-20");
+    let (mut store, clients, _) = opened("busy-20");
     let target = store.state().target.clone();
-    store.send(Action::Selected(Some("work".into())), |_| {});
-    settle(&mut store);
+    select(&mut store, &clients, "work");
     assert_eq!(store.state().selection.as_deref(), Some("work"));
     assert_eq!(store.state().tab, DetailTab::Info);
     assert_eq!(target.get(), Some(TargetId::colima("work")));
     assert!(store.state().detail.config.is_some());
-    store.skip_in_flight();
+    close(&mut store);
 }
 
 #[test]
 fn machines_s06_arrow_keys_move_the_selection_and_the_ends_stop() {
-    let (mut store, _, _) = opened("busy-20");
+    let (mut store, clients, _) = opened("busy-20");
     let first = names(&store)[0].clone();
+    // At the first row, up changes nothing.
     store.send(Action::SelectStep(-1), |_| {});
     assert_eq!(store.state().selection.as_deref(), Some(first.as_str()));
-    store.send(Action::SelectStep(1), |_| {});
+    let second = names(&store)[1].clone();
+    store.send(Action::SelectStep(1), |s| {
+        s.selection = Some(second.clone());
+        s.target.set(Some(colima(&second)));
+        s.detail = DetailState::default();
+    });
+    receive_detail(&mut store, &clients, &second);
     assert_eq!(
         store.state().selection.as_deref(),
         Some(names(&store)[1].as_str())
     );
-    for _ in 0..50 {
-        store.send(Action::SelectStep(1), |_| {});
+    // Down 50 times: one machine per press until the last, which stops.
+    let all = names(&store);
+    for step in 2..52 {
+        match all.get(step) {
+            Some(next) => {
+                store.send(Action::SelectStep(1), |s| {
+                    s.selection = Some(next.clone());
+                    s.target.set(Some(colima(next)));
+                    s.detail = DetailState::default();
+                });
+                receive_detail(&mut store, &clients, next);
+            }
+            None => store.send(Action::SelectStep(1), |_| {}),
+        }
     }
     assert_eq!(
         store.state().selection.as_deref(),
         names(&store).last().map(|s| s.as_str())
     );
-    store.skip_in_flight();
+    close(&mut store);
 }
 
 fn stopped_name(store: &Store) -> String {
@@ -196,7 +343,7 @@ fn machines_s07_starting_a_machine_shows_progress_then_running() {
         store.state().pending.get(&name),
         Some(&OperationKind::Start)
     );
-    settle(&mut store);
+    run_world(&mut store);
     let after = block_on(clients.machines.list()).unwrap();
     assert_eq!(
         after.iter().find(|m| m.name == name).unwrap().status,
@@ -207,7 +354,7 @@ fn machines_s07_starting_a_machine_shows_progress_then_running() {
         store.state().machine(&name).map(|m| m.status),
         Some(MachineStatus::Running)
     );
-    store.skip_in_flight();
+    close(&mut store);
 }
 
 fn running_name(store: &Store) -> String {
@@ -233,12 +380,12 @@ fn machines_s08_stopping_a_machine() {
             s.pending.insert(name.clone(), OperationKind::Stop);
         },
     );
-    settle(&mut store);
+    run_world(&mut store);
     assert_eq!(
         store.state().machine(&name).map(|m| m.status),
         Some(MachineStatus::Stopped)
     );
-    store.skip_in_flight();
+    close(&mut store);
 }
 
 #[test]
@@ -254,12 +401,12 @@ fn machines_s09_restarting_a_machine_ends_running() {
             s.pending.insert(name.clone(), OperationKind::Restart);
         },
     );
-    settle(&mut store);
+    run_world(&mut store);
     assert_eq!(
         store.state().machine(&name).map(|m| m.status),
         Some(MachineStatus::Running)
     );
-    store.skip_in_flight();
+    close(&mut store);
 }
 
 #[test]
@@ -280,18 +427,23 @@ fn machines_s10_delete_asks_first_and_keeps_the_data() {
             s.pending.insert(name.clone(), OperationKind::Delete);
         },
     );
-    settle(&mut store);
+    run_world(&mut store);
     assert!(!names(&store).contains(&name));
     let left = block_on(clients.machines.list()).unwrap();
     assert!(left.iter().all(|m| m.name != name));
-    store.skip_in_flight();
+    close(&mut store);
 }
 
 #[test]
 fn machines_s11_delete_can_also_delete_the_data() {
     let (mut store, _, _) = opened("busy-20");
     let name = stopped_name(&store);
-    store.send(Action::DeleteTapped(name.clone()), |_| {});
+    store.send(Action::DeleteTapped(name.clone()), |s| {
+        s.delete = Presents::some(DeleteState {
+            name: name.clone(),
+            with_data: false,
+        });
+    });
     store.send(
         Action::Delete(PresentationAction::Presented(
             DeleteAction::WithDataToggled(true),
@@ -306,9 +458,9 @@ fn machines_s11_delete_can_also_delete_the_data() {
             s.pending.insert(name.clone(), OperationKind::Delete);
         },
     );
-    settle(&mut store);
+    run_world(&mut store);
     assert!(!names(&store).contains(&name));
-    store.skip_in_flight();
+    close(&mut store);
 }
 
 #[test]
@@ -316,13 +468,18 @@ fn machines_s12_cancelling_the_delete_changes_nothing() {
     let (mut store, _, _) = opened("busy-20");
     let before = names(&store);
     let name = stopped_name(&store);
-    store.send(Action::DeleteTapped(name), |_| {});
+    store.send(Action::DeleteTapped(name.clone()), |s| {
+        s.delete = Presents::some(DeleteState {
+            name,
+            with_data: false,
+        });
+    });
     store.send(Action::Delete(PresentationAction::Dismiss), |s| {
         s.delete = Presents::none()
     });
     assert!(!store.state().delete.is_presented());
     assert_eq!(names(&store), before);
-    store.skip_in_flight();
+    close(&mut store);
 }
 
 #[test]
@@ -342,107 +499,150 @@ fn machines_s13_a_failed_action_says_why_in_colimas_words() {
         "Machine work is busy. Wait for it to finish"
     );
 
-    let (mut store, _, _) = opened("busy-20");
+    let (mut store, clients, _) = opened("busy-20");
     let name = running_name(&store);
+    let text = failure_text(&raw);
     store.send(
         Action::ActionFinished {
             name: name.clone(),
             result: Err(raw),
         },
-        |_| {},
+        |s| {
+            s.is_loading = true;
+            s.row_errors.insert(name.clone(), text.clone());
+            s.toast = Some(text.clone());
+        },
     );
     assert!(store.state().row_errors[&name].starts_with("error stopping vm"));
     assert!(store.state().toast.is_some());
+    // The list is read again; the failed action changed nothing in the world.
+    let list = block_on(clients.machines.list()).unwrap();
+    store.receive(Action::Loaded(Ok(list)), |s| s.is_loading = false);
+    store.receive(Action::Delegate(Delegate::ColimaAvailable(true)), |_| {});
     store.advance(Duration::from_secs(4));
-    store.skip_received();
+    store.receive(Action::ToastDismissed, |s| s.toast = None);
     assert!(store.state().toast.is_none());
-    store.skip_in_flight();
+    close(&mut store);
 }
 
 #[test]
 fn machines_s14_info_loads_the_configuration_and_usage() {
-    let (mut store, _, _) = opened("busy-20");
+    let (mut store, clients, _) = opened("busy-20");
     let name = running_name(&store);
-    store.send(Action::Selected(Some(name)), |_| {});
-    settle(&mut store);
+    select(&mut store, &clients, &name);
     let d = &store.state().detail;
     assert!(d.config.is_some());
     assert!(d.usage.is_some(), "a running machine shows live use");
-    store.skip_in_flight();
+    close(&mut store);
+}
+
+/// The terminal handle the page got, taken out of the action that carried it.
+fn receive_terminal_opened(store: &mut Store) -> SessionHandle {
+    let seen: RefCell<Option<SessionHandle>> = RefCell::new(None);
+    store.receive_where(
+        |a| match a {
+            Action::TerminalOpened(Ok(h)) => {
+                *seen.borrow_mut() = Some(h.clone());
+                true
+            }
+            _ => false,
+        },
+        |s| s.detail.session = seen.borrow().clone(),
+    );
+    let handle = seen.borrow().clone().expect("a session");
+    handle
 }
 
 #[test]
 fn machines_s15_terminal_opens_a_session_in_a_running_machine() {
-    let (mut store, _, _) = opened("busy-20");
+    let (mut store, clients, _) = opened("busy-20");
     let name = running_name(&store);
-    store.send(Action::Selected(Some(name)), |_| {});
-    settle(&mut store);
-    store.send(Action::TabSelected(DetailTab::Terminal), |_| {});
-    settle(&mut store);
+    select(&mut store, &clients, &name);
+    store.send(Action::TabSelected(DetailTab::Terminal), |s| {
+        s.tab = DetailTab::Terminal
+    });
+    receive_terminal_opened(&mut store);
+    let banner = vec![
+        format!("Welcome to Ubuntu 24.04.3 LTS (colima {name})"),
+        "colima:~$ ".to_string(),
+    ];
+    store.receive_where(
+        |a| matches!(a, Action::TerminalOutput(_)),
+        |s| s.detail.terminal_lines = banner.clone(),
+    );
     assert!(store.state().detail.session.is_some());
     assert!(
         !store.state().detail.terminal_lines.is_empty(),
         "the banner shows"
     );
-    store.skip_in_flight();
+    close(&mut store);
 }
 
 #[test]
 fn machines_s16_terminal_input_and_end() {
     let (mut store, _, _) = store_with("busy-20");
-    store.send(Action::TerminalOutput(b"hello\r\nworld".to_vec()), |_| {});
+    store.send(Action::TerminalOutput(b"hello\r\nworld".to_vec()), |s| {
+        s.detail.terminal_lines = vec!["hello".into(), "world".into()]
+    });
     assert_eq!(store.state().detail.terminal_lines, vec!["hello", "world"]);
-    store.send(Action::TerminalEnded(Some(3)), |_| {});
+    store.send(Action::TerminalEnded(Some(3)), |s| {
+        s.detail.terminal_exit = Some(3)
+    });
     assert_eq!(store.state().detail.terminal_exit, Some(3));
-    store.skip_in_flight();
+    store.finish();
 }
 
 #[test]
 fn machines_s17_terminal_of_a_stopped_machine_opens_nothing() {
-    let (mut store, _, _) = opened("busy-20");
+    let (mut store, clients, _) = opened("busy-20");
     let name = stopped_name(&store);
-    store.send(Action::Selected(Some(name)), |_| {});
-    settle(&mut store);
-    store.send(Action::TabSelected(DetailTab::Terminal), |_| {});
-    settle(&mut store);
+    select(&mut store, &clients, &name);
+    store.send(Action::TabSelected(DetailTab::Terminal), |s| {
+        s.tab = DetailTab::Terminal
+    });
     assert!(store.state().detail.session.is_none());
-    store.skip_in_flight();
+    close(&mut store);
 }
 
 #[test]
 fn machines_s30_stats_reads_usage_for_a_running_machine_only() {
-    let (mut store, _, _) = opened("busy-20");
+    let (mut store, clients, _) = opened("busy-20");
     let name = running_name(&store);
-    store.send(Action::Selected(Some(name)), |_| {});
-    settle(&mut store);
-    store.send(Action::TabSelected(DetailTab::Stats), |_| {});
-    for _ in 0..20 {
-        store.skip_received();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    select(&mut store, &clients, &name);
+    store.send(Action::TabSelected(DetailTab::Stats), |s| {
+        s.tab = DetailTab::Stats
+    });
+    // The stream reads once at once, then once a second (the world's tick).
+    let u = block_on(clients.machines.usage(&colima(&name))).unwrap();
+    store.receive(Action::UsageReceived(u), |s| {
+        s.detail.usage = Some(u);
+        s.detail.history.push(u);
+    });
     assert!(!store.state().detail.history.is_empty());
     // Leaving the tab stops the reads.
-    store.send(Action::TabSelected(DetailTab::Info), |_| {});
-    store.skip_in_flight();
+    store.send(Action::TabSelected(DetailTab::Info), |s| {
+        s.tab = DetailTab::Info
+    });
+    close(&mut store);
 }
 
 #[test]
 fn machines_s34_kubernetes_on_asks_first_and_cancel_leaves_everything() {
-    let (mut store, _, _) = opened("busy-20");
+    let (mut store, clients, _) = opened("busy-20");
     let name = running_name(&store);
-    store.send(Action::Selected(Some(name.clone())), |_| {});
-    settle(&mut store);
+    select(&mut store, &clients, &name);
+    let notice = || {
+        Presents::some(KubeNotice {
+            name: name.clone(),
+            on: true,
+        })
+    };
     store.send(
         Action::KubernetesToggleTapped {
             name: name.clone(),
             on: true,
         },
-        |s| {
-            s.kube_notice = Presents::some(KubeNotice {
-                name: name.clone(),
-                on: true,
-            })
-        },
+        |s| s.kube_notice = notice(),
     );
     store.send(Action::KubeNotice(PresentationAction::Dismiss), |s| {
         s.kube_notice = Presents::none()
@@ -453,94 +653,180 @@ fn machines_s34_kubernetes_on_asks_first_and_cancel_leaves_everything() {
             name: name.clone(),
             on: true,
         },
-        |_| {},
+        |s| s.kube_notice = notice(),
     );
     store.send(
         Action::KubeNotice(PresentationAction::Presented(KubeNoticeAction::Confirm)),
         |s| s.kube_notice = Presents::none(),
     );
-    settle(&mut store);
-    store.skip_in_flight();
+    // The confirmed notice runs the edit: the machine restarts with Kubernetes on.
+    run_world(&mut store);
+    assert!(
+        store
+            .state()
+            .toast
+            .as_deref()
+            .unwrap()
+            .contains(&format!("{name} is ready")),
+        "{:?}",
+        store.state().toast
+    );
+    store.advance(Duration::from_secs(4));
+    store.receive(Action::ToastDismissed, |s| s.toast = None);
+    close(&mut store);
+}
+
+/// What opening the sheet reads from the world, as the page sends it on.
+fn sheet_reply(clients: &DeskClients, mode: &SheetMode) -> SheetLoadReply {
+    let list = block_on(clients.machines.list()).unwrap();
+    let (config, running) = match mode {
+        SheetMode::Create => (None, false),
+        SheetMode::Edit(n) => (
+            block_on(clients.machines.config(&colima(n))).ok(),
+            list.iter()
+                .any(|m| &m.name == n && m.status == MachineStatus::Running),
+        ),
+    };
+    SheetLoadReply {
+        host: block_on(clients.system.host_resources()).unwrap(),
+        names: list.iter().map(|m| m.name.clone()).collect(),
+        config,
+        running,
+        docker_target: docker_now(clients),
+    }
+}
+
+/// `SheetOpened` and the sheet's `Loaded` that the page forwards: the form fills from the world.
+fn receive_sheet_open(store: &mut Store, clients: &DeskClients, mode: SheetMode) {
+    let reply = sheet_reply(clients, &mode);
+    store.receive(
+        Action::SheetOpened {
+            mode,
+            result: Ok(reply.clone()),
+        },
+        |_| {},
+    );
+    let r = reply.clone();
+    assert!(r.host.cpu_count >= 2 && (r.host.memory_bytes >> 30) >= 2);
+    store.receive(
+        Action::Sheet(PresentationAction::Presented(SheetAction::Loaded {
+            host: reply.host,
+            names: reply.names,
+            config: reply.config,
+            running: reply.running,
+            docker_target: reply.docker_target,
+        })),
+        |s| {
+            let sh = s.sheet.as_mut().unwrap();
+            sh.existing_names = r.names.clone();
+            sh.docker_target = r.docker_target.clone();
+            sh.machine_running = r.running;
+            match &r.config {
+                Some(c) => {
+                    sh.original = Some(c.clone());
+                    sh.config = c.clone();
+                }
+                None => sh.config.activate = r.names.is_empty(),
+            }
+            sh.host = Some(r.host);
+            sh.load = SheetLoad::Ready;
+        },
+    );
 }
 
 #[test]
 fn machines_s18_new_machine_and_edit_ask_for_the_sheet() {
-    let (mut store, _, _) = opened("busy-20");
-    store.send(Action::NewTapped, |_| {});
+    let (mut store, clients, _) = opened("busy-20");
+    store.send(Action::NewTapped, |s| {
+        s.sheet = Presents::some(SheetState::new(SheetMode::Create, true))
+    });
     assert_eq!(
         store.state().sheet.as_ref().unwrap().mode,
         SheetMode::Create
     );
-    settle(&mut store);
+    receive_sheet_open(&mut store, &clients, SheetMode::Create);
     assert_eq!(store.state().sheet.as_ref().unwrap().load, SheetLoad::Ready);
     store.send(
         Action::Sheet(PresentationAction::Presented(SheetAction::CancelTapped)),
         |_| {},
     );
-    settle(&mut store);
+    store.receive(
+        Action::Sheet(PresentationAction::Presented(SheetAction::Delegate(
+            SheetDelegate::Cancelled,
+        ))),
+        |s| s.sheet = Presents::none(),
+    );
     assert!(!store.state().sheet.is_presented());
     let name = running_name(&store);
-    store.send(Action::EditTapped(name.clone()), |_| {});
-    settle(&mut store);
+    store.send(Action::EditTapped(name.clone()), |s| {
+        s.sheet = Presents::some(SheetState::new(SheetMode::Edit(name.clone()), true))
+    });
+    receive_sheet_open(&mut store, &clients, SheetMode::Edit(name.clone()));
     let sheet = store.state().sheet.as_ref().unwrap();
     assert_eq!(sheet.mode, SheetMode::Edit(name.clone()));
     assert_eq!(sheet.config.name, name);
     assert!(sheet.machine_running);
-    store.skip_in_flight();
+    close(&mut store);
 }
 
 #[test]
 fn machines_s19_show_containers_opens_the_page_through_the_navigator() {
     let (mut store, _, nav) = opened("busy-20");
     let name = running_name(&store);
-    store.send(Action::ShowContainersTapped(name.clone()), |_| {});
-    settle(&mut store);
+    store.send(Action::ShowContainersTapped(name.clone()), |s| {
+        s.target.set(Some(colima(&name)))
+    });
     let log = nav.opened();
     assert_eq!(log.len(), 1);
     assert_eq!(log[0].page, Page::Containers);
     assert_eq!(log[0].target, Some(TargetId::colima(&name)));
-    store.skip_in_flight();
+    close(&mut store);
 }
 
 #[test]
 fn machines_s20_leaving_the_page_stops_the_live_reads() {
     let (mut store, _, _) = opened("busy-20");
     store.send(Action::OnDisappear, |_| {});
-    store.skip_received();
     store.finish();
 }
 
 #[test]
 fn machines_s21_a_create_runs_from_the_press_and_shows_its_steps() {
     let (mut store, clients, _) = opened("empty");
-    store.send(Action::NewTapped, |_| {});
-    settle(&mut store);
+    store.send(Action::NewTapped, |s| {
+        s.sheet = Presents::some(SheetState::new(SheetMode::Create, true))
+    });
+    receive_sheet_open(&mut store, &clients, SheetMode::Create);
     let sheet_name = |s: &str| {
         Action::Sheet(PresentationAction::Presented(SheetAction::NameChanged(
             s.into(),
         )))
     };
-    store.send(sheet_name("work-2"), |_| {});
+    store.send(sheet_name("work-2"), |s| {
+        s.sheet.as_mut().unwrap().config.name = "work-2".into()
+    });
     store.send(
         Action::Sheet(PresentationAction::Presented(SheetAction::SaveTapped)),
-        |_| {},
+        |s| s.sheet.as_mut().unwrap().phase = Phase::Creating,
     );
     assert_eq!(store.state().sheet.as_ref().unwrap().phase, Phase::Creating);
-    store.receive_where(
-        |a| {
-            matches!(
-                a,
-                Action::Sheet(PresentationAction::Presented(SheetAction::Delegate(
-                    SheetDelegate::Create(_)
-                )))
-            )
+    let config = store.state().sheet.as_ref().unwrap().config.clone();
+    store.receive(
+        Action::Sheet(PresentationAction::Presented(SheetAction::Delegate(
+            SheetDelegate::Create(config.clone()),
+        ))),
+        |s| {
+            s.creating = Some("work-2".into());
+            s.creating_config = Some(config.clone());
+            s.selection = Some("work-2".into());
+            s.target.set(Some(colima("work-2")));
         },
-        |_| {},
     );
     assert_eq!(store.state().creating.as_deref(), Some("work-2"));
     assert_eq!(store.state().subtitle(), "0 machines · creating work-2");
     assert_eq!(store.state().selection.as_deref(), Some("work-2"));
-    // Steps appear while it runs.
+    // Steps appear while it runs (the world publishes them; each snapshot and reload is processed, not stated).
+    store.exhaustivity(Exhaustivity::Off);
     let mut saw_steps = false;
     for _ in 0..200 {
         store.skip_received();
@@ -552,6 +838,7 @@ fn machines_s21_a_create_runs_from_the_press_and_shows_its_steps() {
         }
         std::thread::sleep(Duration::from_millis(5));
     }
+    run_world(&mut store);
     assert!(saw_steps);
     let list = block_on(clients.machines.list()).unwrap();
     assert!(list
@@ -567,7 +854,9 @@ fn machines_s21_a_create_runs_from_the_press_and_shows_its_steps() {
         .as_deref()
         .unwrap()
         .contains("work-2 is ready"));
-    store.skip_in_flight();
+    store.advance(Duration::from_secs(4));
+    store.receive(Action::ToastDismissed, |s| s.toast = None);
+    close(&mut store);
 }
 
 // ---- the sheet (machines-sheet-Snn): the child reducer alone, exhaustive ------------------------------------------------------------
@@ -1051,10 +1340,10 @@ fn machines_s36_linux_without_colima_hides_the_group() {
     // Missing Colima tells the shell `false`; Check Again with Colima present tells it `true`.
     let (mut store, _, _) = opened("no-colima");
     assert!(store.state().colima_missing);
-    store.skip_in_flight();
+    close(&mut store);
     // The world now has Colima: a second store on the same state, loaded with machines.
     let (mut again, _, _) = opened("two-running");
     assert!(!again.state().colima_missing);
     assert!(again.state().error.is_none());
-    again.skip_in_flight();
+    close(&mut again);
 }

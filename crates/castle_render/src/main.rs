@@ -6,10 +6,12 @@ use castle_tokens::Appearance;
 use desk_ui::{parse_appearance, parse_size, PageId};
 use std::path::PathBuf;
 
-const HELP: &str = "castle_render --page <id|all> --world <name|path|all> --appearance light|dark|both [--size 1280x800] [--scale 2] [--out tmp/snaps] [--state <name>] [--target <id>]";
+const HELP: &str = "castle_render --page <id|menubar|all> --world <name|path|all> --appearance light|dark|both [--size 1280x800] [--scale 2] [--out tmp/snaps] [--state <name>] [--target <id>]";
 
 struct Args {
     pages: Vec<PageId>,
+    /// The tray's launcher panel too (`--page menubar`, and `--page all`): a window of its own size.
+    panel: bool,
     worlds: Vec<String>,
     appearances: Vec<Appearance>,
     size: (u32, u32),
@@ -51,13 +53,17 @@ fn parse() -> Result<Args, String> {
             other => return Err(format!("Unknown argument {other}\n{HELP}")),
         }
     }
+    let panel = page == "all" || page == castle_render::PANEL_PAGE;
     let pages = if page == "all" {
         PageId::ALL.to_vec()
+    } else if page == castle_render::PANEL_PAGE {
+        vec![]
     } else {
         vec![PageId::from_id(&page).ok_or_else(|| {
             format!(
-                "No page \"{page}\"; the pages are {}",
-                PageId::ALL.map(|p| p.id()).join(", ")
+                "No page \"{page}\"; the pages are {}, {}",
+                PageId::ALL.map(|p| p.id()).join(", "),
+                castle_render::PANEL_PAGE
             )
         })?]
     };
@@ -75,6 +81,7 @@ fn parse() -> Result<Args, String> {
     };
     Ok(Args {
         pages,
+        panel,
         worlds,
         appearances,
         size: parse_size(&size)?,
@@ -95,14 +102,24 @@ fn main() {
     };
     let mut failed = 0;
     let mut made = 0;
-    for page in &args.pages {
+    // Every page, then the tray panel (a window of its own size, not the page size).
+    let mut jobs: Vec<(PageId, bool)> = args.pages.iter().map(|p| (*p, false)).collect();
+    if args.panel {
+        jobs.push((PageId::Containers, true));
+    }
+    for (page, panel) in &jobs {
         for world in &args.worlds {
             for appearance in &args.appearances {
                 let spec = Spec {
+                    panel: *panel,
                     page: *page,
                     world: world.clone(),
                     appearance: *appearance,
-                    size: args.size,
+                    size: if *panel {
+                        castle_render::panel_size()
+                    } else {
+                        args.size
+                    },
                     scale: args.scale,
                     state: args.state.clone(),
                     target: args.target.clone(),

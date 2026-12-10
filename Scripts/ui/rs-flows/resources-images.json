@@ -79,16 +79,10 @@
    "waitFor": "images-run"
   },
   {
-   "press": "images-row-sha256:590a407b6dfd13d541578e213602b0b23575ecbe984e50fabdad75c29171f7e5|nginx:1.27-delete"
+   "note": "An image in use cannot be deleted: its delete button is on the row but grey (review finding L4)"
   },
   {
-   "waitFor": "images-blocked-ok"
-  },
-  {
-   "press": "images-blocked-ok"
-  },
-  {
-   "expectAbsent": "images-blocked-ok"
+   "waitFor": "images-row-sha256:590a407b6dfd13d541578e213602b0b23575ecbe984e50fabdad75c29171f7e5|nginx:1.27-delete"
   },
   {
    "press": "images-refresh"

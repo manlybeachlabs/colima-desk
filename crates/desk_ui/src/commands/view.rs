@@ -231,6 +231,19 @@ fn t(
         .child(s.into())
 }
 
+/// A command or an address in the mono face. The face's `//` and `///` ligatures stay off: in `unix:///tmp/...` they draw the three
+/// slashes with wide gaps.
+fn code(
+    theme: &Theme,
+    ink: &'static castle_tokens::ColorToken,
+    s: impl Into<gpui::SharedString>,
+) -> gpui::Div {
+    t(theme, TextStyle::Mono, ink, s).font_features(gpui::FontFeatures(std::sync::Arc::new(vec![
+        ("calt".to_string(), 0),
+        ("liga".to_string(), 0),
+    ])))
+}
+
 impl CommandsView {
     fn loaded(
         &self,
@@ -416,9 +429,19 @@ impl CommandsView {
                             .items_center()
                             .gap(px(metrics::S8))
                             .child(
-                                t(theme, TextStyle::Mono, &color::TEXT, value.clone())
-                                    .test_id("commands.socket-value")
-                                    .text(value),
+                                // The same grey chip as every other command on the page.
+                                div()
+                                    .min_w_0()
+                                    .px(px(metrics::S8))
+                                    .py(px(metrics::S4))
+                                    .rounded(px(metrics::RADIUS_CONTROL))
+                                    .bg(theme.color(&color::FILL2))
+                                    .child(
+                                        code(theme, &color::TEXT, value.clone())
+                                            .test_id("commands.socket-value")
+                                            .text(value),
+                                    )
+                                    .test_id("commands.socket-chip"),
                             )
                             .child(copy),
                     )
@@ -511,12 +534,7 @@ impl CommandsView {
                             .py(px(metrics::S4))
                             .rounded(px(metrics::RADIUS_CONTROL))
                             .bg(theme.color(&color::FILL2))
-                            .child(t(
-                                theme,
-                                TextStyle::Mono,
-                                &color::TEXT,
-                                item.command.clone(),
-                            ))
+                            .child(code(theme, &color::TEXT, item.command.clone()))
                             .test_id(format!("commands.text-{}", item.id))
                             .text(item.command.clone()),
                     )

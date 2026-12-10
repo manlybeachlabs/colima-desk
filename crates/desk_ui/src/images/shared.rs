@@ -50,12 +50,25 @@ pub fn tile(glyph: &'static str, theme: &Theme) -> gpui::Div {
 
 /// The name cell of a list row: tile, a name over a quiet second line.
 pub fn name_cell(glyph: &'static str, title: &str, subtitle: &str, cx: &App) -> AnyElement {
+    name_cell_with_badge(glyph, title, subtitle, None, cx)
+}
+
+/// The name cell with a small badge at its end (the architecture of an image that is not the engine's own). The badge lives in the cell, not
+/// in a column of its own, so the rows without one keep the room for their words.
+pub fn name_cell_with_badge(
+    glyph: &'static str,
+    title: &str,
+    subtitle: &str,
+    badge: Option<(&str, Tone)>,
+    cx: &App,
+) -> AnyElement {
     let theme = cx.theme();
     div()
         .flex()
         .flex_row()
         .items_center()
         .gap(px(10.0))
+        .w_full()
         .min_w_0()
         .overflow_hidden()
         .child(tile(glyph, &theme))
@@ -63,6 +76,7 @@ pub fn name_cell(glyph: &'static str, title: &str, subtitle: &str, cx: &App) -> 
             div()
                 .flex()
                 .flex_col()
+                .flex_1()
                 .min_w_0()
                 .child(
                     text_style(div(), TextStyle::BodyMedium)
@@ -77,15 +91,22 @@ pub fn name_cell(glyph: &'static str, title: &str, subtitle: &str, cx: &App) -> 
                         .child(subtitle.to_string()),
                 ),
         )
+        .children(badge.map(|(text, tone)| text_badge(text, tone, false, &theme)))
         .into_any_element()
 }
+
+/// The room a size keeps free at the right of its cell: the table's cell margin (8) and the delete button that always sits over the
+/// row's end (48 wide, with its fill), or the last letter ("8.4 MB") is hidden under it.
+pub const FIGURE_RIGHT_ROOM: f32 = 52.0;
+/// The Size column: the widest figure ("888.8 MB") and that room.
+pub const SIZE_COLUMN: f32 = 112.0;
 
 /// A quiet right-aligned figure (a size).
 pub fn figure_cell(text: &str, cx: &App) -> AnyElement {
     let theme = cx.theme();
     div()
         .w_full()
-        .pr(px(30.0))
+        .pr(px(FIGURE_RIGHT_ROOM - 8.0))
         .flex()
         .justify_end()
         .child(
@@ -962,4 +983,19 @@ pub fn empty_screen(
         detail: None,
     }
     .build(cx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// "8.4 MB" lost its last letter under the delete button: the room kept at the right clears the button (6 + 8 + 28 + 4 + 2 wide in
+    /// the table) and the column still holds the widest figure ("888.8 MB" is about 60 points in the body face).
+    #[test]
+    fn images_s91_a_size_figure_clears_the_delete_button() {
+        // The figures are measured from the constants themselves (read at run time so the test names its numbers).
+        let (room, column) = std::hint::black_box((FIGURE_RIGHT_ROOM, SIZE_COLUMN));
+        assert!(room >= 48.0 + 4.0, "the button would hide the figure");
+        assert!(column - room >= 60.0, "the figure would be cut");
+    }
 }

@@ -34,6 +34,21 @@ pub struct Spec {
     pub state: Option<String>,
     /// The target to start on (an id as `--target` takes it).
     pub target: Option<String>,
+    /// The tray's launcher panel (`--page menubar`) instead of a page: a small window of its own size, the machines of the world.
+    /// `page` is not used then.
+    pub panel: bool,
+}
+
+/// The name `--page` takes for the tray panel, which is not a page of the sidebar.
+pub const PANEL_PAGE: &str = "menubar";
+
+/// The window of a panel picture, in points: the panel's width with a margin each side, and its estimated height (the panel itself is
+/// about 250 tall with two machines; the rest is the desktop behind it).
+pub fn panel_size() -> (u32, u32) {
+    (
+        desk_ui::menubar::PANEL_WIDTH as u32 + 2 * 24,
+        desk_ui::menubar::ESTIMATED_HEIGHT as u32,
+    )
 }
 
 pub fn appearance_name(a: Appearance) -> &'static str {
@@ -54,9 +69,14 @@ pub fn world_label(world: &str) -> String {
 
 /// Where the picture goes: `<out>/<page>/<world>-<appearance>-<w>x<h>.png`, or `<out>/<page>.<state>/…` for a named state.
 pub fn out_path(out: &Path, spec: &Spec) -> PathBuf {
+    let name = if spec.panel {
+        PANEL_PAGE
+    } else {
+        spec.page.id()
+    };
     let folder = match &spec.state {
-        Some(state) => format!("{}.{}", spec.page.id(), state),
-        None => spec.page.id().to_string(),
+        Some(state) => format!("{name}.{state}"),
+        None => name.to_string(),
     };
     out.join(folder).join(format!(
         "{}-{}-{}x{}.png",
@@ -99,7 +119,21 @@ mod tests {
             scale: 2.0,
             state: state.map(String::from),
             target: None,
+            panel: false,
         }
+    }
+
+    #[test]
+    fn the_tray_panel_has_a_folder_of_its_own() {
+        let mut s = spec(None);
+        s.panel = true;
+        s.size = panel_size();
+        assert_eq!(
+            out_path(Path::new("tmp/snaps"), &s),
+            Path::new("tmp/snaps/menubar/busy-20-dark-368x300.png")
+        );
+        s.state = Some("stop-asks".into());
+        assert!(out_path(Path::new("tmp/snaps"), &s).starts_with("tmp/snaps/menubar.stop-asks"));
     }
 
     #[test]
