@@ -328,3 +328,17 @@ fn case_shell_61_the_spec_and_the_code_give_every_digit_the_same_page() {
     }
     assert_eq!(title_of_digit('0'), zero, "Ctrl+0");
 }
+
+/// CASE-SHELL-75: the Containers list is a Tab stop (it was reached only by a click before).
+#[gpui::test]
+fn case_shell_75_the_containers_list_is_a_tab_stop(cx: &mut TestAppContext) {
+    let (_shell, cx) = open(cx, PageId::Containers, "busy-20");
+    tab_to(cx, "page.containers", 40);
+}
+
+/// CASE-SHELL-75: the Activity Monitor list is a Tab stop.
+#[gpui::test]
+fn case_shell_75_the_monitor_list_is_a_tab_stop(cx: &mut TestAppContext) {
+    let (_shell, cx) = open(cx, PageId::Monitor, "busy-20");
+    tab_to(cx, "page.monitor", 40);
+}

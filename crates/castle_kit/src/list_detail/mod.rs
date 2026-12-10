@@ -159,6 +159,9 @@ pub fn tab_bar(
         .track_focus(&tabs_focus)
         .flex()
         .w(px(tab_bar_width(tabs.len())))
+        // In a narrow toolbar the segments get narrower rather than run over the buttons after them.
+        .flex_shrink(1.0)
+        .min_w_0()
         .child(bar)
         .test_id(format!("{id}-tabs"))
         .into_any_element()

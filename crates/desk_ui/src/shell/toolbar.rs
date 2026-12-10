@@ -449,7 +449,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
                 .items_center()
                 .overflow_hidden()
                 // Auto margins centre the tabs while there is room and let them run to the right when there is not.
-                .child(div().mx_auto().child(tabs(window, cx)))
+                .child(div().mx_auto().flex().min_w_0().child(tabs(window, cx)))
                 .test_id("toolbar.tabs"),
         );
     }

@@ -460,3 +460,35 @@ fn a_growing_cell_ends_before_the_buttons_that_stay_on_its_row(cx: &mut TestAppC
         cx0 + cw
     );
 }
+
+/// Return and Space on the cursor row open it (`Activate`), as a double click does.
+#[gpui::test]
+fn return_and_space_activate_the_cursor_row(cx: &mut TestAppContext) {
+    let (_host, vcx, events) = setup(cx, 10, false);
+    click(vcx, "t-row-r00002", Modifiers::default());
+    events.borrow_mut().clear();
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    assert!(events
+        .borrow()
+        .contains(&TableEvent::Activate("r00002".into())));
+    events.borrow_mut().clear();
+    vcx.simulate_keystrokes("space");
+    redraw(vcx);
+    assert!(events
+        .borrow()
+        .contains(&TableEvent::Activate("r00002".into())));
+}
+
+/// A list is one Tab stop: Tab from outside reaches it, and the ids table says it is focused.
+#[gpui::test]
+fn the_list_is_a_tab_stop_and_reports_focus(cx: &mut TestAppContext) {
+    let (_host, vcx, _) = setup(cx, 10, false);
+    crate::keyboard_navigation::install(&mut vcx.app.borrow_mut());
+    vcx.simulate_keystrokes("tab");
+    redraw(vcx);
+    let focused = test_id::snapshot()
+        .into_iter()
+        .any(|e| e.id == "t-table" && e.focused);
+    assert!(focused, "Tab reaches the list");
+}

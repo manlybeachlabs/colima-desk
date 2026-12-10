@@ -632,7 +632,8 @@ impl RenderOnce for Table {
                             }
                         });
                     }
-                    "enter" => {
+                    // Return or Space on the cursor row opens it (as a press does).
+                    "enter" | "space" if !m.modified() => {
                         let key = key_state.read(cx).selection.cursor().cloned();
                         if let Some(key) = key {
                             key_state.update(cx, |_, cx| cx.emit(TableEvent::Activate(key)));

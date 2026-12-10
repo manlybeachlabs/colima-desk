@@ -599,7 +599,8 @@ impl Render for ContainersView {
         let mut root = div()
             .id("containers.page")
             .key_context("Containers")
-            .track_focus(&self.focus)
+            // A Tab stop: the keyboard reaches the list (Up and Down choose, Return opens) without a click first (finding H7).
+            .track_focus(&self.focus.clone().tab_stop(true))
             .on_key_down(
                 cx.listener(|this, ev: &KeyDownEvent, window, cx| this.on_key(ev, window, cx)),
             )
@@ -609,7 +610,15 @@ impl Render for ContainersView {
             .flex_col()
             .bg(page_fill(&theme))
             .child(head)
-            .child(div().flex_1().min_h_0().child(body));
+            .child(div().flex_1().min_h_0().child(body))
+            .child(castle_kit::focus_edge(
+                "containers-page-edge",
+                self.focus.is_focused(window) && castle_kit::keyboard_navigation::is_navigating(cx),
+                0.0,
+                &theme,
+                window,
+                cx,
+            ));
         if self.filter_menu || self.state.menu.is_some() {
             root = root.child(
                 div()
@@ -684,6 +693,8 @@ impl Render for ContainersView {
         ) {
             root = root.child(sheet);
         }
-        root.test_id("page.containers").text("Containers")
+        root.test_id("page.containers")
+            .focus(&self.focus)
+            .text("Containers")
     }
 }

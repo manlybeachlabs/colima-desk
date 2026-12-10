@@ -58,6 +58,8 @@ pub const STATES: &[&str] = &[
     "unreachable",
     "loading",
     "targets-failed",
+    // The keyboard is on the Images row of the sidebar after Tab: the focus ring (finding H7).
+    "tab-focus",
 ];
 
 /// Every test id the shell puts on screen with the busy-20 world (the registry test checks each is drawn).
@@ -125,6 +127,8 @@ pub struct Shell {
     /// The answers a named state waits for (the targets and the Docker context arrive in either order).
     seen_targets: bool,
     seen_docker: bool,
+    /// The sidebar row (by id) to give the keyboard at the next draw, with Tab's navigation on (the `tab-focus` picture).
+    pending_focus: Option<&'static str>,
 }
 
 pub(crate) fn dot_tone(t: &ConnectionStatus) -> Tone {
@@ -187,6 +191,8 @@ impl Shell {
             sidebar_open: shell_state.as_deref() != Some("sidebar-hidden"),
             ..ShellState::default()
         };
+        let pending_focus =
+            (shell_state.as_deref() == Some("tab-focus")).then_some("sidebar.images");
         let mut this = Self {
             reducer: Box::new(desk_state::shell::reducer()),
             navigator: navigator.clone(),
@@ -215,6 +221,7 @@ impl Shell {
             shell_state,
             seen_targets: false,
             seen_docker: false,
+            pending_focus,
         };
         match this.shell_state.as_deref() {
             // These draw the shell before or without the answer of the targets.
@@ -318,7 +325,12 @@ impl Shell {
         let wants_docker = self.pending_state.as_deref().is_some_and(|n| {
             !matches!(
                 n,
-                "toast" | "unreachable" | "badges" | "targets-failed" | "sidebar-hidden"
+                "toast"
+                    | "unreachable"
+                    | "badges"
+                    | "targets-failed"
+                    | "sidebar-hidden"
+                    | "tab-focus"
             )
         });
         if self.seen_targets && (self.seen_docker || !wants_docker) {
@@ -559,6 +571,16 @@ impl Render for Shell {
                 cx,
             );
             self.built_for = want;
+        }
+        if let Some(id) = self.pending_focus.take() {
+            // As if the person had pressed Tab until this row: the ring shows while the keyboard navigates.
+            castle_kit::focus_ring::keyed_focus_handle(
+                gpui::ElementId::from((gpui::ElementId::from(id), "focus")),
+                window,
+                cx,
+            )
+            .focus(window, cx);
+            castle_kit::keyboard_navigation::note_key(&gpui::Keystroke::parse("tab").unwrap(), cx);
         }
         let theme = cx.theme();
         let sidebar = self

@@ -177,7 +177,8 @@ impl Render for MonitorView {
             .flex()
             .flex_col()
             .bg(ui::page_bg(&theme))
-            .track_focus(&self.focus)
+            // A Tab stop: Up, Down and Return work in the list after Tab, not only after a click (finding H7).
+            .track_focus(&self.focus.clone().tab_stop(true))
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
                 let k = ev.keystroke.key.as_str();
                 let m = &ev.keystroke.modifiers;
@@ -193,7 +194,15 @@ impl Render for MonitorView {
                     _ => {}
                 }
             }))
-            .child(div().flex_1().min_h_0().child(body));
+            .child(div().flex_1().min_h_0().child(body))
+            .child(castle_kit::focus_edge(
+                "monitor-page-edge",
+                self.focus.is_focused(window) && castle_kit::keyboard_navigation::is_navigating(cx),
+                0.0,
+                &theme,
+                window,
+                cx,
+            ));
         if let Some(t) = &self.state.toast {
             root = root.child(ui::toast_overlay(t, &theme));
         }
@@ -212,6 +221,7 @@ impl Render for MonitorView {
         );
         root.children(host)
             .test_id("page.monitor")
+            .focus(&self.focus)
             .text("Activity Monitor")
     }
 }
