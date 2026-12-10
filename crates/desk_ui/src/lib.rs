@@ -24,6 +24,7 @@ pub mod images;
 pub mod machines;
 pub mod monitor;
 pub mod networks;
+pub mod permissions;
 pub mod pods;
 pub mod services;
 pub mod settings;
