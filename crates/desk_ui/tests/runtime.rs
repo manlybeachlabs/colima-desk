@@ -273,3 +273,22 @@ fn case_skel_19_containers_and_images_draw_why_there_is_no_target_in_the_error_e
         }
     }
 }
+
+#[gpui::test]
+fn case_skel_10_no_page_leaves_a_stream_open_after_the_shell_moves_on(cx: &mut TestAppContext) {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let (shell, cx) = open(cx, "k8s-on", PageId::About, Some("colima/default"));
+    let rest = show(&shell, ShellPage::About, cx);
+    let mut leaks = vec![];
+    for page in ShellPage::NUMBERED.into_iter().chain([ShellPage::Settings]) {
+        for _ in 0..2 {
+            show(&shell, page, cx);
+            show(&shell, ShellPage::About, cx);
+        }
+        let after = show(&shell, ShellPage::About, cx);
+        if after != rest {
+            leaks.push(format!("{}: {} open, {} at rest", page.id(), after, rest));
+        }
+    }
+    assert!(leaks.is_empty(), "streams left open by pages: {leaks:?}");
+}
