@@ -893,8 +893,9 @@ fn advanced(
                 div()
                     .id("machines-sheet-copy-summary")
                     .cursor_pointer()
-                    .on_click(move |_, _, cx| {
-                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_text.clone()))
+                    .on_click({
+                        let d = d.clone();
+                        move |_, _, cx| d(Action::CopyTapped(copy_text.clone()), cx)
                     })
                     .child(castle_kit::icon("copy", 14.0, theme.color(&color::TEXT2)))
                     .test_id("machines-sheet-copy-summary"),
@@ -960,11 +961,11 @@ fn progress(
                     .text(msg.clone()),
             )
             .child(lead(step_hint, cx));
-        let (d1, d2, d3) = (d.clone(), d.clone(), d.clone());
+        let (d1, d2, d3, d4) = (d.clone(), d.clone(), d.clone(), d.clone());
         let copy = msg.clone();
         vec![
             SheetButton::new("Copy Log", SheetRole::Secondary, move |_, _, cx| {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone()))
+                d4(Action::CopyTapped(copy.clone()), cx)
             })
             .test_id("machines-sheet-copy-log"),
             SheetButton::new("Close", SheetRole::Cancel, move |_, _, cx| {

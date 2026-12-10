@@ -6,7 +6,9 @@
 //! effects (list machines, start, stop) and leaves what only the app can do (open the window, quit) as [`HostCommand`]s in `outbox`.
 
 use crate::{Effect, Reduce, Reducer};
-use desk_model::{DeskError, ErrorCode, Machine, MachineStatus, QuitMachines, TargetId};
+use desk_model::{
+    DeskError, ErrorCode, Machine, MachineStatus, QuitMachines, TargetId, UpdateCheck,
+};
 
 /// At most this many machines show; the rest are "N more in Colima Desk…" (menubar-S14).
 pub const MAX_MACHINES: usize = 8;
@@ -57,6 +59,64 @@ pub enum Phase {
     },
 }
 
+/// A running container as the panel lists it (menubar-S24): the name, its Compose project, its published TCP ports.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunningContainer {
+    pub name: String,
+    pub project: Option<String>,
+    pub ports: Vec<u16>,
+}
+
+/// At most this many projects and lone containers show per machine; the rest are "N more in Colima Desk…" (menubar-S26).
+pub const MAX_CONTAINER_ENTRIES: usize = 10;
+
+/// One entry of the Containers section: a Compose project (its running containers inside) or a lone container.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ContainerEntry {
+    Project {
+        name: String,
+        containers: Vec<RunningContainer>,
+    },
+    Container(RunningContainer),
+}
+
+impl ContainerEntry {
+    pub fn label(&self) -> String {
+        match self {
+            ContainerEntry::Project { name, .. } => shortened(name, NAME_LIMIT),
+            ContainerEntry::Container(c) => shortened(&c.name, NAME_LIMIT),
+        }
+    }
+
+    /// The quiet words after the label: "5 running" for a project, "localhost:8080" for a container that publishes a port.
+    pub fn detail(&self) -> Option<String> {
+        match self {
+            ContainerEntry::Project { containers, .. } => Some(format!("{} running", containers.len())),
+            ContainerEntry::Container(c) => c.ports.first().map(|p| format!("localhost:{p}")),
+        }
+    }
+
+    /// How many running containers the entry stands for.
+    pub fn count(&self) -> usize {
+        match self {
+            ContainerEntry::Project { containers, .. } => containers.len(),
+            ContainerEntry::Container(_) => 1,
+        }
+    }
+}
+
+/// What the Containers section says of one running machine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MachineContainers {
+    pub machine: String,
+    /// Projects by name, then lone containers by name; at most [`MAX_CONTAINER_ENTRIES`].
+    pub entries: Vec<ContainerEntry>,
+    /// The running containers not listed.
+    pub more: usize,
+    /// The list is not read yet (a machine that runs, no answer so far).
+    pub unknown: bool,
+}
+
 /// One machine row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MachineRow {
@@ -64,6 +124,8 @@ pub struct MachineRow {
     pub status: MachineStatus,
     /// Running containers, once read (`None` while unknown or when the machine does not run).
     pub running_containers: Option<usize>,
+    /// The running containers themselves, as last read (menubar-S24).
+    pub containers: Vec<RunningContainer>,
     /// The sentence of a failed start or stop; the row keeps its state (menubar-S09).
     pub problem: Option<String>,
 }
@@ -117,6 +179,9 @@ pub struct MenuBarState {
     pub tray: TrayAvailability,
     pub notice: Notice,
     pub panel_open: bool,
+    /// What "Check for Updates…" last said, as one line under it (menubar-S34); `None` before the first check.
+    pub update_line: Option<String>,
+    pub checking_updates: bool,
     /// Commands for the app, in order. The app takes them with [`MenuBarState::take_outbox`].
     pub outbox: Vec<HostCommand>,
 }
@@ -132,8 +197,16 @@ pub enum MenuBarAction {
     /// The running containers of a machine, counted (menubar-S22); a failure leaves the count unknown.
     ContainersRead {
         machine: String,
-        result: Result<usize, DeskError>,
+        result: Result<Vec<RunningContainer>, DeskError>,
     },
+    /// A container or project of the Containers section: the window opens on the Containers page (menubar-S27).
+    ContainerPressed {
+        machine: String,
+        name: String,
+    },
+    /// "Check for Updates…" (menubar-S34): the updater answers, the panel says what it found.
+    CheckForUpdatesPressed,
+    UpdateChecked(UpdateCheck),
     StartPressed(String),
     StopPressed(String),
     /// A machine start or stop finished.
@@ -253,6 +326,50 @@ impl MenuBarState {
         (&self.machines[..shown], self.machines.len() - shown)
     }
 
+    /// The Containers section (menubar-S24 to S29): for each running machine, its Compose projects by name, then its lone containers by
+    /// name, ten entries at most. Stopped machines, paused containers and Kubernetes' own (`k8s_*`) are not listed.
+    pub fn containers_section(&self) -> Vec<MachineContainers> {
+        self.machines
+            .iter()
+            .filter(|m| m.status == MachineStatus::Running)
+            .map(|m| {
+                let mut projects: std::collections::BTreeMap<&str, Vec<RunningContainer>> =
+                    Default::default();
+                let mut lone: Vec<&RunningContainer> = vec![];
+                for c in m.containers.iter().filter(|c| !c.name.starts_with("k8s_")) {
+                    match &c.project {
+                        Some(p) => projects.entry(p.as_str()).or_default().push(c.clone()),
+                        None => lone.push(c),
+                    }
+                }
+                lone.sort_by(|a, b| a.name.cmp(&b.name));
+                let mut all: Vec<ContainerEntry> = projects
+                    .into_iter()
+                    .map(|(name, mut containers)| {
+                        containers.sort_by(|a, b| a.name.cmp(&b.name));
+                        ContainerEntry::Project {
+                            name: name.to_string(),
+                            containers,
+                        }
+                    })
+                    .collect();
+                all.extend(lone.into_iter().map(|c| ContainerEntry::Container(c.clone())));
+                let more = all
+                    .iter()
+                    .skip(MAX_CONTAINER_ENTRIES)
+                    .map(ContainerEntry::count)
+                    .sum();
+                all.truncate(MAX_CONTAINER_ENTRIES);
+                MachineContainers {
+                    machine: m.name.clone(),
+                    entries: all,
+                    more,
+                    unknown: m.running_containers.is_none(),
+                }
+            })
+            .collect()
+    }
+
     /// The words of a machine's state in its row (menubar-S05).
     pub fn state_word(&self, row: &MachineRow) -> &'static str {
         match row.status {
@@ -369,7 +486,13 @@ impl MenuBarState {
                 }
             }
         }
+        out.extend(self.containers_menu());
         out.push(MenuEntry::Separator);
+        out.push(MenuEntry::Item {
+            id: "menubar-updates".into(),
+            label: "Check for Updates…".into(),
+            enabled: !self.checking_updates,
+        });
         out.push(MenuEntry::Item {
             id: "menubar-settings".into(),
             label: "Settings…".into(),
@@ -383,6 +506,59 @@ impl MenuBarState {
         out
     }
 
+    /// The Containers section as menu entries (menubar-S24 to S29); empty when no machine runs.
+    fn containers_menu(&self) -> Vec<MenuEntry> {
+        let sections = self.containers_section();
+        let several = sections.len() > 1;
+        let mut out = vec![];
+        for section in sections {
+            if out.is_empty() {
+                out.push(MenuEntry::Separator);
+            }
+            out.push(MenuEntry::Header(if several {
+                format!("Containers on {}", shortened(&section.machine, NAME_LIMIT))
+            } else {
+                "Containers".into()
+            }));
+            if section.entries.is_empty() {
+                out.push(MenuEntry::Header(
+                    if section.unknown {
+                        "Updating…"
+                    } else {
+                        "No containers running"
+                    }
+                    .into(),
+                ));
+                continue;
+            }
+            let item = |machine: &str, c: &RunningContainer| MenuEntry::Item {
+                id: format!("menubar-container-{machine}/{}", c.name),
+                label: match c.ports.first() {
+                    Some(p) => format!("{} · localhost:{p}", shortened(&c.name, NAME_LIMIT)),
+                    None => shortened(&c.name, NAME_LIMIT),
+                },
+                enabled: true,
+            };
+            for entry in &section.entries {
+                out.push(match entry {
+                    ContainerEntry::Project { name, containers } => MenuEntry::Submenu {
+                        label: format!("{} · {} running", shortened(name, NAME_LIMIT), containers.len()),
+                        items: containers.iter().map(|c| item(&section.machine, c)).collect(),
+                    },
+                    ContainerEntry::Container(c) => item(&section.machine, c),
+                });
+            }
+            if section.more > 0 {
+                out.push(MenuEntry::Item {
+                    id: "menubar-containers-more".into(),
+                    label: format!("{} more in Colima Desk…", section.more),
+                    enabled: true,
+                });
+            }
+        }
+        out
+    }
+
     /// The action a tray menu item id stands for (the same ids as [`MenuBarState::menu`]); `None` for an id the menu does not have.
     pub fn action_for(&self, id: &str) -> Option<MenuBarAction> {
         match id {
@@ -391,7 +567,16 @@ impl MenuBarState {
             "menubar-quit" => return Some(MenuBarAction::QuitPressed),
             "menubar-retry" => return Some(MenuBarAction::RetryPressed),
             "menubar-machines-more" => return Some(MenuBarAction::MorePressed),
+            "menubar-containers-more" => return Some(MenuBarAction::OpenPressed),
+            "menubar-updates" => return Some(MenuBarAction::CheckForUpdatesPressed),
             _ => {}
+        }
+        if let Some(rest) = id.strip_prefix("menubar-container-") {
+            let (machine, name) = rest.split_once('/')?;
+            return Some(MenuBarAction::ContainerPressed {
+                machine: machine.to_string(),
+                name: name.to_string(),
+            });
         }
         let rest = id.strip_prefix("menubar-machine-")?;
         for row in &self.machines {
@@ -463,6 +648,19 @@ fn load() -> Vec<Effect<MenuBarAction>> {
     ]
 }
 
+/// The host ports a container publishes over TCP, lowest first, each once.
+fn running_tcp_ports(c: &desk_model::Container) -> Vec<u16> {
+    let mut ports: Vec<u16> = c
+        .ports
+        .iter()
+        .filter(|p| p.proto == "tcp")
+        .filter_map(|p| p.host_port)
+        .collect();
+    ports.sort_unstable();
+    ports.dedup();
+    ports
+}
+
 fn count_containers(machine: String) -> Effect<MenuBarAction> {
     let id = CancelID::Count(machine.clone());
     Effect::run_with(
@@ -473,7 +671,16 @@ fn count_containers(machine: String) -> Effect<MenuBarAction> {
                 .containers
                 .list(&TargetId::colima(&machine))
                 .await
-                .map(|list| list.iter().filter(|c| c.state.is_running()).count());
+                .map(|list| {
+                    list.iter()
+                        .filter(|c| c.state.is_running())
+                        .map(|c| RunningContainer {
+                            name: c.name.clone(),
+                            project: c.compose_project.clone(),
+                            ports: running_tcp_ports(c),
+                        })
+                        .collect()
+                });
             send.send(MenuBarAction::ContainersRead { machine, result });
         },
     )
@@ -524,6 +731,10 @@ pub fn reduce(state: &mut MenuBarState, action: MenuBarAction) -> Vec<Effect<Men
                         running_containers: before
                             .filter(|_| m.status == MachineStatus::Running)
                             .and_then(|o| o.running_containers),
+                        containers: before
+                            .filter(|_| m.status == MachineStatus::Running)
+                            .map(|o| o.containers.clone())
+                            .unwrap_or_default(),
                         problem: before
                             .filter(|o| o.status == m.status)
                             .and_then(|o| o.problem.clone()),
@@ -548,8 +759,43 @@ pub fn reduce(state: &mut MenuBarState, action: MenuBarAction) -> Vec<Effect<Men
         }
         ContainersRead { machine, result } => {
             if let Some(row) = state.machines.iter_mut().find(|m| m.name == machine) {
-                row.running_containers = result.ok();
+                match result {
+                    Ok(list) => {
+                        row.running_containers = Some(list.len());
+                        row.containers = list;
+                    }
+                    // A failed read leaves the last list (menubar-S30) and the count unknown.
+                    Err(_) => row.running_containers = None,
+                }
             }
+            vec![]
+        }
+        ContainerPressed { .. } => {
+            state.outbox.push(HostCommand::OpenWindow);
+            state.outbox.push(HostCommand::ClosePanel);
+            vec![]
+        }
+        CheckForUpdatesPressed => {
+            if state.checking_updates {
+                return vec![];
+            }
+            state.checking_updates = true;
+            state.update_line = Some("Checking for updates…".into());
+            vec![Effect::run_with("check for updates", |deps, send| async move {
+                let found = match deps.clients.settings.check_for_updates().await {
+                    Ok(found) => found,
+                    Err(error) => UpdateCheck::Failed(error.message),
+                };
+                send.send(UpdateChecked(found));
+            })]
+        }
+        UpdateChecked(found) => {
+            state.checking_updates = false;
+            state.update_line = Some(match found {
+                UpdateCheck::UpToDate => "Colima Desk is up to date".into(),
+                UpdateCheck::Available { version } => format!("Colima Desk {version} is available"),
+                UpdateCheck::Failed(sentence) => format!("Could not check for updates: {sentence}"),
+            });
             vec![]
         }
         StartPressed(name) => {
@@ -763,6 +1009,7 @@ mod tests {
                 name: format!("m{i}"),
                 status: MachineStatus::Stopped,
                 running_containers: None,
+                containers: vec![],
                 problem: None,
             });
         }
@@ -892,11 +1139,12 @@ mod tests {
         s.send(
             MenuBarAction::ContainersRead {
                 machine: "default".into(),
-                result: Ok(0),
+                result: Ok(vec![]),
             },
             |s| {
                 let r = s.machines.iter_mut().find(|m| m.name == "default").unwrap();
                 r.running_containers = Some(0);
+                r.containers = vec![];
             },
         );
         s.send(MenuBarAction::StopPressed("default".into()), |s| {

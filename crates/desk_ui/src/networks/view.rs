@@ -25,7 +25,7 @@ use desk_state::networks::{
 };
 use desk_state::{PresentationAction, Reducer};
 use gpui::{
-    div, prelude::*, px, AnyElement, App, ClipboardItem, Context, Entity, FocusHandle,
+    div, prelude::*, px, AnyElement, App, Context, Entity, FocusHandle,
     KeyDownEvent, Render, SharedString, Window,
 };
 use std::rc::Rc;
@@ -124,11 +124,6 @@ impl NetworksView {
     }
 
     fn dispatch(&mut self, action: Action, cx: &mut Context<Self>) {
-        if matches!(action, Action::CopyIdTapped) {
-            if let Some(n) = self.state.selected() {
-                cx.write_to_clipboard(ClipboardItem::new_string(n.id.clone()));
-            }
-        }
         let effect = desk_state::networks::reducer().reduce(&mut self.state, action);
         self.runner
             .run_effect(effect, cx, |this, a, cx| this.dispatch(a, cx));
@@ -288,6 +283,7 @@ impl Render for NetworksView {
                     self.state.engine_starting,
                     &move |t| shared::send(&m2, Action::EngineOff(t), d),
                     shared::send(&me, Action::RefreshTapped, d),
+                    window,
                     cx,
                 )
             }
@@ -397,9 +393,6 @@ impl NetworksView {
                     .grow()
                     .min_width(90.0)
                     .sortable(false),
-                Column::new("badge", "Containers")
-                    .width(140.0)
-                    .sortable(false),
             ])
             .rows(rows)
             .header(false)
@@ -411,12 +404,17 @@ impl NetworksView {
                     return div().into_any_element();
                 };
                 match column {
-                    "name" => {
+                    _ => {
+                        // The badge ends the name cell (Swift `networks.list`): a column of its own was cut to "Bu".
                         let second = n.subnet.clone().unwrap_or_else(|| n.driver.clone());
-                        shared::name_cell("network", &n.name, &second, cx)
+                        shared::name_cell_with_badge(
+                            "network",
+                            &n.name,
+                            &second,
+                            n.is_built_in().then_some(("Built-in", Tone::Gray)),
+                            cx,
+                        )
                     }
-                    _ if n.is_built_in() => shared::badge_cell(Some("Built-in"), Tone::Gray, cx),
-                    _ => div().into_any_element(),
                 }
             })
             .row_actions({
@@ -502,7 +500,7 @@ impl NetworksView {
         let theme = cx.theme();
         let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
         let mut rows = vec![
-            shared::Row::bold("Name", n.name.clone()).id("networks-detail-name"),
+            name_row(n, &theme),
             shared::Row::mono("ID", middle(&n.id)),
             shared::Row::text("Driver", n.driver.clone()),
             shared::Row::text("Scope", n.scope.clone()),
@@ -582,20 +580,29 @@ impl NetworksView {
                 .on_click(move |e, w, a| c(e, w, a))
                 .test_id("networks-copy-id")
         };
-        let mut buttons = div().flex().flex_row().gap(px(10.0)).child(copy);
-        if !n.is_built_in() {
-            let c = shared::send(me, Action::DeleteTapped(n.id.clone()), d);
-            buttons = buttons.child(
-                Button::new("networks-delete", ButtonRole::Destructive)
-                    .label("Delete")
-                    .on_click(move |e, w, a| c(e, w, a))
-                    .test_id("networks-delete"),
+        // A built-in network cannot be deleted: Delete is drawn grey and a line says why (Swift `networks.selected-builtin`).
+        let c = shared::send(me, Action::DeleteTapped(n.id.clone()), d);
+        let delete = Button::new("networks-delete", ButtonRole::Destructive)
+            .label("Delete")
+            .disabled(n.is_built_in())
+            .on_click(move |e, w, a| c(e, w, a))
+            .test_id("networks-delete");
+        let buttons = div()
+            .flex()
+            .flex_row()
+            .gap(px(10.0))
+            .child(copy)
+            .child(delete);
+        column = column.child(buttons);
+        if let Some(note) = desk_state::networks::delete_note(n) {
+            column = column.child(
+                castle_kit::text_style(div(), castle_tokens::TextStyle::Caption)
+                    .text_color(theme.color(&color::TEXT2))
+                    .child(note)
+                    .test_id("networks-builtin-note"),
             );
         }
-        column
-            .child(buttons)
-            .test_id("networks-details")
-            .into_any_element()
+        column.test_id("networks-details").into_any_element()
     }
 
     fn sheet(
@@ -990,6 +997,26 @@ pub const STATES: &[&str] = &[
 ];
 
 /// An id kept on one line: the start, an ellipsis and the end.
+/// The Name row: the whole name in bold, its badges after it (Built-in, Internal), as Swift `networks.detail`.
+fn name_row(n: &Network, theme: &castle_kit::Theme) -> shared::Row {
+    let mut line = div().flex().flex_row().items_center().gap(px(8.0)).child(
+        castle_kit::text_style(div(), castle_tokens::TextStyle::BodySemibold)
+            .text_color(theme.color(&color::TEXT))
+            .child(n.name.clone()),
+    );
+    if n.is_built_in() {
+        line = line.child(castle_kit::text_badge("Built-in", Tone::Gray, false, theme));
+    }
+    if n.is_internal {
+        line = line.child(castle_kit::text_badge("Internal", Tone::Orange, false, theme));
+    }
+    shared::Row {
+        label: "Name".into(),
+        value: shared::Value::Element(line.into_any_element()),
+        id: Some("networks-detail-name".into()),
+    }
+}
+
 fn middle(id: &str) -> String {
     let chars: Vec<char> = id.chars().collect();
     if chars.len() <= 44 {

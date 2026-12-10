@@ -241,6 +241,12 @@ pub(crate) fn item_element(
                     on_click(e, w, c)
                 }
             });
+            // A button that does nothing looks like it (the one disabled opacity, as in Swift).
+            let b = if enabled {
+                b
+            } else {
+                b.opacity(castle_tokens::DISABLED_OPACITY)
+            };
             b.test_id(full)
                 .text(label)
                 .enabled(enabled)
@@ -269,6 +275,12 @@ pub(crate) fn item_element(
                     on_click(e, w, c)
                 }
             });
+            // A button that does nothing looks like it (the one disabled opacity, as in Swift).
+            let b = if enabled {
+                b
+            } else {
+                b.opacity(castle_tokens::DISABLED_OPACITY)
+            };
             b.test_id(full)
                 .text(label)
                 .enabled(enabled)

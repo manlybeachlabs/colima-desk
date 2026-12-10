@@ -24,7 +24,7 @@ use desk_state::volumes::{
 };
 use desk_state::{PresentationAction, Reducer};
 use gpui::{
-    div, prelude::*, px, AnyElement, App, ClipboardItem, Context, Entity, FocusHandle,
+    div, prelude::*, px, AnyElement, App, Context, Entity, FocusHandle,
     KeyDownEvent, Render, SharedString, Window,
 };
 use std::rc::Rc;
@@ -131,11 +131,6 @@ impl VolumesView {
     }
 
     fn dispatch(&mut self, action: Action, cx: &mut Context<Self>) {
-        if matches!(action, Action::CopyMountpointTapped) {
-            if let Some(v) = self.state.selected() {
-                cx.write_to_clipboard(ClipboardItem::new_string(v.mountpoint.clone()));
-            }
-        }
         let effect = desk_state::volumes::reducer().reduce(&mut self.state, action);
         self.runner
             .run_effect(effect, cx, |this, a, cx| this.dispatch(a, cx));
@@ -317,6 +312,7 @@ impl Render for VolumesView {
                     self.state.engine_starting,
                     &move |t| shared::send(&m2, Action::EngineOff(t), d),
                     shared::send(&me, Action::RetryTapped, d),
+                    window,
                     cx,
                 )
             }

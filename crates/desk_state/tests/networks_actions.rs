@@ -1201,12 +1201,22 @@ fn networks_s149_prune_confirmed_without_a_machine_does_nothing() {
 
 // ---- small things -----------------------------------------------------------------------------------------------------------------------
 
-/// Copy ID: the page changes nothing (the view puts the id on the pasteboard)
+/// Copy ID: the id goes to the clipboard through `deps.host` (not from the view); with nothing selected nothing is asked
 #[test]
-fn networks_s150_copy_id_tapped_changes_nothing() {
+fn networks_s150_copy_id_tapped_asks_the_host_for_the_selected_networks_id() {
     let (mut store, _, _) = store_from("busy-20", loaded_state(busy_list()));
     store.send(Action::CopyIdTapped, |_| {});
     store.finish();
+    let host = desk_state::RecordingHost::new();
+    let list = busy_list();
+    let mut state = loaded_state(list.clone());
+    state.selection = Some(list[0].id.clone());
+    let (clients, nav) = (world("busy-20"), Navigator::new());
+    let deps = deps(&clients, &nav).with_host(Arc::new(host.clone()));
+    let mut store = TcaStore::with_reducer(state, reducer(), deps);
+    store.send(Action::CopyIdTapped, |_| {});
+    store.finish();
+    assert_eq!(host.copied(), vec![list[0].id.clone()]);
 }
 
 /// Search field: focus is kept in the state both ways

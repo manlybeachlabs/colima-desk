@@ -135,7 +135,19 @@ impl<A: Send + 'static> EffectRunner<A> {
                             HostRequest::Copy(text) => {
                                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text))
                             }
-                            HostRequest::OpenUrl(url) => cx.open_url(&url),
+                            HostRequest::OpenUrl(url) => crate::launch::open_link(cx, &url),
+                            // The desktop's save prompt, in Downloads; the answer goes back to the effect that asked.
+                            HostRequest::PickSavePath {
+                                suggested_name,
+                                reply,
+                            } => {
+                                let dir = std::env::home_dir().unwrap_or_default().join("Downloads");
+                                let wait = cx.prompt_for_new_path(&dir, Some(&suggested_name));
+                                cx.spawn(async move |_this, _cx| {
+                                    reply.send(wait.await.ok().and_then(|r| r.ok()).flatten());
+                                })
+                                .detach();
+                            }
                         })
                         .is_ok();
                     if !alive {

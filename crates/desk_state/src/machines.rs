@@ -806,6 +806,8 @@ pub struct MachinesState {
     pub docker_target: Option<String>,
     /// Machines whose "docker commands still go to ..." banner was answered with Not now (S35).
     pub docker_dismissed: Vec<String>,
+    /// The error screen's Details button was pressed: the page says more under the sentence (the colima words, or where to look).
+    pub error_details_open: bool,
 }
 
 impl MachinesState {
@@ -833,6 +835,7 @@ impl MachinesState {
             mac_engines: std::env::consts::OS == "macos",
             docker_target: None,
             docker_dismissed: vec![],
+            error_details_open: false,
         }
     }
     /// The context name docker commands use for a machine (`colima` for `default`).
@@ -915,6 +918,14 @@ impl RowAction {
 pub enum Action {
     OnAppear,
     OnDisappear,
+    /// The error screen's Details button: show or hide the lines under the sentence.
+    ErrorDetailsTapped,
+    /// Follow the shared target (the shell's chip); sent with `OnAppear` by the page's view.
+    ObserveTarget,
+    /// Copy this text (an address, the command, the failed run's log): the host puts it on the clipboard.
+    CopyTapped(String),
+    /// The chosen target changed (the chip in the shell, or this page's own selection written back): a machine of the list is selected.
+    TargetChanged(Option<TargetId>),
     Loaded(Result<Vec<Machine>, DeskError>),
     RetryTapped,
     OperationsUpdated(Vec<DeskOperation>),
@@ -998,6 +1009,7 @@ enum CancelID {
     Terminal,
     Ticker,
     Toast,
+    Target,
 }
 
 const TOAST_FOR: Duration = Duration::from_secs(3);
@@ -1245,6 +1257,7 @@ fn logic(state: &mut MachinesState, action: Action) -> Effect<Action> {
             Effect::merge([load(state), ops, docker])
         }
         Action::OnDisappear => Effect::merge([
+            Effect::cancel(CancelID::Target),
             Effect::cancel(CancelID::Operations),
             Effect::cancel(CancelID::Usage),
             Effect::cancel(CancelID::Logs),
@@ -1253,7 +1266,39 @@ fn logic(state: &mut MachinesState, action: Action) -> Effect<Action> {
             Effect::cancel(CancelID::Detail),
             Effect::cancel(CancelID::Load),
         ]),
-        Action::RetryTapped => load(state),
+        Action::CopyTapped(text) => Effect::copy(text),
+        // The shell shares one handle for the chosen target: a change made there (the chip) reaches this page as `TargetChanged`. The
+        // page's own writes (a selection) come back too and change nothing, so the live page starts this with `OnAppear`, apart from it.
+        Action::ObserveTarget => {
+            Effect::observe_shared("target changed", &state.target, Action::TargetChanged)
+                .cancellable(CancelID::Target, true)
+        }
+        Action::TargetChanged(t) => {
+            // A machine of the list that is not selected yet is selected (the page's own write comes back here and changes nothing).
+            let name = t.as_ref().and_then(|t| {
+                state
+                    .machines
+                    .iter()
+                    .find(|m| TargetId::colima(&m.name) == *t)
+                    .map(|m| m.name.clone())
+            });
+            match name {
+                Some(n) if state.selection.as_deref() != Some(n.as_str()) => {
+                    state.selection = Some(n);
+                    state.tab = DetailTab::Info;
+                    load_detail(state)
+                }
+                _ => Effect::none(),
+            }
+        }
+        Action::RetryTapped => {
+            state.error_details_open = false;
+            load(state)
+        }
+        Action::ErrorDetailsTapped => {
+            state.error_details_open = !state.error_details_open;
+            Effect::none()
+        }
         Action::Loaded(Ok(list)) => {
             state.is_loading = false;
             state.has_loaded = true;

@@ -15,12 +15,12 @@ use castle_kit::{
     test_id::TestIdExt as _,
     text_field, text_style,
     toolbar::{ToolbarItem, ToolbarSpec},
-    Button, ButtonRole, CheckState, EmptyState, FieldEditor, MenuRow, ThemeExt as _,
+    CheckState, EmptyState, FieldEditor, MenuRow, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::TargetId;
 use desk_state::images::{
-    arch_badge, direction, fmt, is_engine_off, Action, DetailTab, Dialog, EngineOffTap,
+    arch_badge, direction, fmt, is_engine_off, Action, DetailTab, Dialog,
     FilesAction, ImageRow, ImagesState, ImportAction, ImportPhase, Layer, Phase, PullAction,
     PullPhase, PullState, RefCheck, SortField,
 };
@@ -346,7 +346,7 @@ impl Render for ImagesView {
         let body: AnyElement = match self.state.phase.clone() {
             Phase::Idle => div().size_full().into_any_element(),
             Phase::Loading => centre_text("Loading images…", "images-loading", &theme),
-            Phase::Failed(error) => self.failure_screen(error, &me, cx),
+            Phase::Failed(error) => self.failure_screen(error, &me, window, cx),
             Phase::Loaded if self.state.images.is_empty() => shared::empty_screen(
                 "images-empty",
                 "box",
@@ -409,17 +409,10 @@ impl ImagesView {
         &self,
         error: desk_model::DeskError,
         me: &Entity<Self>,
-        cx: &App,
+        window: &mut Window,
+        cx: &mut App,
     ) -> AnyElement {
         let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
-        let btn = |id: &str, role: ButtonRole, label: &str, a: Action| -> AnyElement {
-            let c = send(me, a, d);
-            Button::new(SharedString::from(id.to_string()), role)
-                .label(label.to_string())
-                .on_click(move |e, w, a| c(e, w, a))
-                .test_id(id.to_string())
-                .into_any_element()
-        };
         let machine = self
             .state
             .target
@@ -432,105 +425,18 @@ impl ImagesView {
                     .to_string()
             })
             .unwrap_or_else(|| "default".into());
-        if self.state.engine_starting {
-            return shared::StatusScreen {
-                id: "images-engine-starting".into(),
-                glyph: "power",
-                warn: false,
-                title: format!("Starting {machine}…"),
-                message: "Starting Docker…".into(),
-                buttons: vec![],
-                detail: None,
-            }
-            .build(cx);
-        }
-        match shared::engine_kind(&error) {
-            Some(shared::EngineKind::Stopped) => shared::StatusScreen {
-                id: "images-engine-off".into(),
-                glyph: "power",
-                warn: false,
-                title: format!("{machine} is stopped"),
-                message: "Docker runs inside this machine. Start it to see your images.".into(),
-                buttons: vec![
-                    btn(
-                        "images-engine-start",
-                        ButtonRole::Primary,
-                        &format!("Start {machine}"),
-                        Action::EngineOff(EngineOffTap::Start),
-                    ),
-                    btn(
-                        "images-engine-machines",
-                        ButtonRole::Plain,
-                        "Machines…",
-                        Action::EngineOff(EngineOffTap::OpenMachines),
-                    ),
-                ],
-                detail: None,
-            }
-            .build(cx),
-            Some(shared::EngineKind::NoMachine) => shared::StatusScreen {
-                id: "images-engine-off".into(),
-                glyph: "server",
-                warn: false,
-                title: "No Colima machine yet".into(),
-                message: "Docker runs inside a Colima machine. Create one to see your images."
-                    .into(),
-                buttons: vec![
-                    btn(
-                        "images-engine-create",
-                        ButtonRole::Primary,
-                        "Create Default Machine",
-                        Action::EngineOff(EngineOffTap::OpenMachines),
-                    ),
-                    btn(
-                        "images-engine-machines",
-                        ButtonRole::Plain,
-                        "Customize…",
-                        Action::EngineOff(EngineOffTap::OpenMachines),
-                    ),
-                ],
-                detail: None,
-            }
-            .build(cx),
-            Some(shared::EngineKind::NoColima) => shared::StatusScreen {
-                id: "images-engine-off".into(),
-                glyph: "terminal",
-                warn: true,
-                title: "Colima is not installed".into(),
-                message: desk_model::install_colima_words().into(),
-                buttons: vec![btn(
-                    "images-engine-check",
-                    ButtonRole::Primary,
-                    "Check Again",
-                    Action::EngineOff(EngineOffTap::CheckAgain),
-                )],
-                detail: None,
-            }
-            .build(cx),
-            None => shared::StatusScreen {
-                id: "images-error".into(),
-                glyph: "triangle-alert",
-                warn: true,
-                title: "Images are not available".into(),
-                message: "Docker refused the list of images".into(),
-                buttons: vec![
-                    btn(
-                        "images-retry",
-                        ButtonRole::Primary,
-                        "Try Again",
-                        Action::RefreshTapped,
-                    ),
-                    btn(
-                        "images-details",
-                        ButtonRole::Secondary,
-                        "Details",
-                        Action::DialogDismissed,
-                    ),
-                ],
-                detail: Some(error.message.clone()),
-            }
-            .build(cx),
-        }
+        let m2 = me.clone();
+        shared::engine_screen(
+            "images",
+            "images",
+            &error,
+            &machine,
+            self.state.engine_starting,
+            &move |t| send(&m2, Action::EngineOff(t), d),
+            send(me, Action::RefreshTapped, d),
+            window,
+            cx,
+        )
     }
 
     fn list_and_detail(

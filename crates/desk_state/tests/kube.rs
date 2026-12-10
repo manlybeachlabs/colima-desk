@@ -6,7 +6,7 @@ use desk_model::*;
 use desk_state::kube::*;
 use desk_state::{
     AlertState, ButtonRole, Deps, Exhaustivity, Page, PresentationAction, Presents, Shared,
-    TcaStore,
+    RecordingHost, TcaStore,
 };
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -59,12 +59,24 @@ fn store_dated(
     let mut state = KubeState::new(Shared::new(Some(target)), section);
     // Each test has a memory of its own: the namespaces are kept per cluster for the run of the app.
     state.namespace_memory = Shared::new(BTreeMap::new());
+    let recorder = RecordingHost::new();
+    HOST.with(|h| *h.borrow_mut() = recorder.clone());
     let deps = Deps::test()
         .with_clients(world(world_name))
         .with_test_clock()
         .with_date(date)
+        .with_host(std::sync::Arc::new(recorder))
         .with_navigator(Default::default());
     TcaStore::with_reducer(state, reducer(), deps)
+}
+
+thread_local! {
+    /// The host of this test's store: the links it opened are read from here (a test runs on one thread).
+    static HOST: std::cell::RefCell<RecordingHost> = std::cell::RefCell::new(RecordingHost::new());
+}
+
+fn host() -> RecordingHost {
+    HOST.with(|h| h.borrow().clone())
 }
 
 /// The cluster of a Colima machine called `default`.
@@ -334,12 +346,9 @@ fn open_web(store: &mut Store) -> PortForward {
         ));
         st.forwards.push(shown);
     });
-    store.receive(
-        KubeAction::Delegate(Delegate::OpenUrl(format!(
-            "http://localhost:{}",
-            forward.local_port
-        ))),
-        |_| {},
+    assert_eq!(
+        host().opened().last(),
+        Some(&format!("http://localhost:{}", forward.local_port))
     );
     forward
 }
@@ -698,12 +707,9 @@ fn kubernetes_s13_open_forwards_a_port_and_opens_the_browser() {
             forward.local_port
         ))
     );
-    s.receive(
-        KubeAction::Delegate(Delegate::OpenUrl(format!(
-            "http://localhost:{}",
-            forward.local_port
-        ))),
-        |_| {},
+    assert_eq!(
+        host().opened().last(),
+        Some(&format!("http://localhost:{}", forward.local_port))
     );
     dismiss_toast(&mut s);
     leave(&mut s);
@@ -721,12 +727,9 @@ fn kubernetes_s14_open_again_reuses_the_forward() {
         },
         |_| {},
     );
-    s.receive(
-        KubeAction::Delegate(Delegate::OpenUrl(format!(
-            "http://localhost:{}",
-            forward.local_port
-        ))),
-        |_| {},
+    assert_eq!(
+        host().opened().last(),
+        Some(&format!("http://localhost:{}", forward.local_port))
     );
     assert_eq!(s.state().forwards.len(), 1, "no second forward");
     dismiss_toast(&mut s);
@@ -2002,12 +2005,9 @@ fn kubernetes_s111_open_does_not_reuse_a_dead_forward() {
         st.toast = Some(forward_toast(&made));
         st.forwards.push(made);
     });
-    s.receive(
-        KubeAction::Delegate(Delegate::OpenUrl(format!(
-            "http://localhost:{}",
-            new.local_port
-        ))),
-        |_| {},
+    assert_eq!(
+        host().opened().last(),
+        Some(&format!("http://localhost:{}", new.local_port))
     );
     let ended = old.clone();
     s.receive(
@@ -2078,12 +2078,9 @@ fn kubernetes_s113_open_on_a_chosen_port_uses_that_port() {
         st.toast = Some(forward_toast(&made));
         st.forwards.push(made);
     });
-    s.receive(
-        KubeAction::Delegate(Delegate::OpenUrl(format!(
-            "https://localhost:{}",
-            forward.local_port
-        ))),
-        |_| {},
+    assert_eq!(
+        host().opened().last(),
+        Some(&format!("https://localhost:{}", forward.local_port))
     );
     dismiss_toast(&mut s);
     leave(&mut s);

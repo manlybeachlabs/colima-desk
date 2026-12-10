@@ -271,12 +271,13 @@ impl AboutState {
     }
 }
 
+/// What a picture of the page shows (`--state`): made up, nothing is read. It goes in as [`AboutAction::Seed`], so a picture changes
+/// the state the way the app does, through the reducer (finding TQ4).
 #[derive(Clone, Debug, PartialEq)]
-pub enum Delegate {
-    /// Open this address in the browser.
-    OpenUrl(String),
-    /// Put this text on the clipboard.
-    Copy(String),
+pub struct Seed {
+    pub load: Load,
+    pub tools: Vec<InstalledTool>,
+    pub toast: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -293,7 +294,8 @@ pub enum AboutAction {
     ToastCleared,
     ShowLicences,
     Licences(PresentationAction<LicencesAction>),
-    Delegate(Delegate),
+    /// A picture's made-up state (see [`Seed`]).
+    Seed(Seed),
 }
 
 const TOAST_FOR: Duration = Duration::from_secs(3);
@@ -340,11 +342,12 @@ fn logic(state: &mut AboutState, action: AboutAction) -> Effect<AboutAction> {
             state.tools = tools;
             Effect::none()
         }
-        A::LinkTapped(link) => Effect::send(A::Delegate(Delegate::OpenUrl(link.url()))),
+        // The browser is the host's (`deps.host`), not a delegate the view carries out.
+        A::LinkTapped(link) => Effect::open_url(link.url()),
         A::CopyVersionInfoTapped => {
             state.toast = Some(COPIED.into());
             Effect::merge([
-                Effect::send(A::Delegate(Delegate::Copy(state.version_info()))),
+                Effect::copy(state.version_info()),
                 Effect::run_with("toast", |deps, send| async move {
                     deps.clock.sleep(TOAST_FOR).await;
                     send.send(A::ToastCleared);
@@ -363,7 +366,14 @@ fn logic(state: &mut AboutState, action: AboutAction) -> Effect<AboutAction> {
             });
             Effect::none()
         }
-        A::Licences(_) | A::Delegate(_) => Effect::none(),
+        A::Seed(seed) => {
+            state.load = seed.load;
+            state.colima_version = seed.tools.first().and_then(|t| t.version.clone());
+            state.tools = seed.tools;
+            state.toast = seed.toast;
+            Effect::none()
+        }
+        A::Licences(_) => Effect::none(),
     }
 }
 
@@ -404,7 +414,18 @@ mod tests {
     }
 
     fn store(world: &str, target: Option<TargetId>) -> TcaStore<AboutState, AboutAction> {
-        let deps = Deps::test().with_clients(clients(world)).with_test_clock();
+        store_with_host(world, target, crate::RecordingHost::new())
+    }
+
+    fn store_with_host(
+        world: &str,
+        target: Option<TargetId>,
+        host: crate::RecordingHost,
+    ) -> TcaStore<AboutState, AboutAction> {
+        let deps = Deps::test()
+            .with_clients(clients(world))
+            .with_test_clock()
+            .with_host(std::sync::Arc::new(host));
         TcaStore::with_reducer(
             AboutState::new("0.3.0 (1)", "Linux 6.8", target),
             about_reducer(),
@@ -446,7 +467,8 @@ mod tests {
 
     #[test]
     fn case_about_04_copy_version_info_copies_and_toasts() {
-        let mut store = store("busy-20", None);
+        let host = crate::RecordingHost::new();
+        let mut store = store_with_host("busy-20", None, host.clone());
         store.exhaustivity(crate::Exhaustivity::Off);
         store.send(
             AboutAction::VersionsLoaded {
@@ -468,22 +490,22 @@ mod tests {
             s.toast = Some(COPIED.into())
         });
         let text = "Colima Desk 0.3.0 (1)\nLinux 6.8\nColima 0.8.1\n".to_string();
-        store.receive(AboutAction::Delegate(Delegate::Copy(text)), |_| {});
         store.advance(TOAST_FOR);
         store.receive(AboutAction::ToastCleared, |s| s.toast = None);
         store.finish();
+        // The host put the text on the clipboard; the page's state holds no request for the view to carry out.
+        assert_eq!(host.copied(), vec![text]);
     }
 
     #[test]
     fn case_about_05_links_open_their_pages() {
-        let mut store = store("busy-20", None);
+        let host = crate::RecordingHost::new();
+        let mut store = store_with_host("busy-20", None, host.clone());
         for link in Link::ALL {
             let url = link.url();
             store.send(AboutAction::LinkTapped(link), |_| {});
-            store.receive(
-                AboutAction::Delegate(Delegate::OpenUrl(url.clone())),
-                |_| {},
-            );
+            store.finish();
+            assert_eq!(host.opened().last(), Some(&url));
             if matches!(link, Link::ColimaGitHub | Link::ColimaDocs | Link::Lima) {
                 assert!(!url.contains("utm_"), "{url}: not ours, so not tagged");
             } else {
@@ -544,5 +566,26 @@ mod tests {
         assert!(!all.contains("macOS"));
         assert!(licence_rows().iter().any(|r| r.name == "GPUI (Zed)"));
         assert!(!licence_rows().iter().any(|r| r.name.contains("Sparkle")));
+    }
+
+    #[test]
+    fn case_about_02_a_picture_seeds_the_state_through_the_reducer() {
+        let mut store = store("busy-20", None);
+        let tools = vec![InstalledTool {
+            name: ToolName::Colima,
+            version: Some("0.10.3".into()),
+        }];
+        let seed = Seed {
+            load: Load::Loaded,
+            tools: tools.clone(),
+            toast: Some(COPIED.into()),
+        };
+        store.send(AboutAction::Seed(seed), |s| {
+            s.load = Load::Loaded;
+            s.colima_version = Some("0.10.3".into());
+            s.tools = tools.clone();
+            s.toast = Some(COPIED.into());
+        });
+        store.finish();
     }
 }

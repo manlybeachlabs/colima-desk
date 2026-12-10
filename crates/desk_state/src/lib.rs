@@ -50,7 +50,7 @@ pub use deps::{
     RandomUuid, SystemClock, SystemDate, TestClock, Uuid, UuidClient,
 };
 pub use effect::{CancelId, Effect, Sender};
-pub use host::{DetachedHost, FnHost, HostClient, HostRequest, RecordingHost};
+pub use host::{DetachedHost, FnHost, HostClient, HostRequest, RecordingHost, Reply};
 pub use select::{Selection, Sort, SortDir};
 pub use shared::Shared;
 pub use store::{Engine, Spawn, Store, Subscription, ThreadSpawn};

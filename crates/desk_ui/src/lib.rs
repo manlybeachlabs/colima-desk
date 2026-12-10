@@ -13,6 +13,7 @@ pub mod launch;
 pub mod pages;
 pub mod placeholder;
 pub mod runtime;
+pub mod screens;
 pub mod shell;
 
 pub mod about;

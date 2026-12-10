@@ -94,6 +94,7 @@ impl MachinesView {
             cx.notify();
         } else {
             me.dispatch(Action::OnAppear, cx);
+            me.dispatch(Action::ObserveTarget, cx);
         }
         me
     }
@@ -275,7 +276,7 @@ impl Render for MachinesView {
         } else if let (true, Some(err)) = (s.colima_missing, s.error.as_ref()) {
             self.not_installed(err, &dispatch, window, cx)
         } else if let Some(err) = s.error.as_ref().filter(|_| s.machines.is_empty()) {
-            self.failed(err, &dispatch, cx)
+            self.failed(err, s.error_details_open, &dispatch, cx)
         } else if s.machines.is_empty() && s.creating.is_none() {
             self.empty(&dispatch, window, cx)
         } else {
@@ -465,11 +466,12 @@ impl MachinesView {
     fn failed(
         &mut self,
         err: &DeskError,
+        details_open: bool,
         dispatch: &Dispatch,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = cx.theme();
-        let d = dispatch.clone();
+        let (d, d2) = (dispatch.clone(), dispatch.clone());
         let msg = if err.message.is_empty() {
             "Colima did not answer. Try again in a moment.".to_string()
         } else {
@@ -486,8 +488,20 @@ impl MachinesView {
                 .on_click(move |_, _, cx| d(Action::RetryTapped, cx))
                 .test_id("machines-retry")
                 .text("Try Again")
-                .into_any_element()],
-            None,
+                .into_any_element(),
+                // Swift has Try Again and Details; Details says more under the sentence.
+                Button::new("machines-error-details", ButtonRole::Secondary)
+                    .size(ButtonSize::Regular)
+                    .label("Details")
+                    .on_click(move |_, _, cx| d2(Action::ErrorDetailsTapped, cx))
+                    .test_id("machines-error-details")
+                    .text("Details")
+                    .into_any_element()],
+            details_open.then(|| {
+                err.recovery
+                    .clone()
+                    .unwrap_or_else(|| "Run colima list in a terminal for the full output.".into())
+            }),
         )
         .test_id("machines-error")
         .text(msg)

@@ -80,6 +80,20 @@ pub mod words {
         }
     }
     pub const WAITING: &str = "Waiting for the first reading";
+
+    /// The quiet line in the header. A container that is not running says so once, in the empty state below, so the header says nothing
+    /// then (review L-new 8: "Not running" and "This container is not running" under each other).
+    pub fn subtitle(phase: &super::Phase, group: bool, members: usize) -> Option<String> {
+        use super::Phase;
+        Some(match phase {
+            Phase::Paused => "Paused · last 2 minutes".to_string(),
+            Phase::Live if group => format!("Last 2 minutes · {}", self::members(members)),
+            Phase::Live => "Last 2 minutes".into(),
+            Phase::Loading | Phase::Idle => WAITING.into(),
+            Phase::NotRunning => return None,
+            Phase::Failed(_) => "Could not read".into(),
+        })
+    }
     pub const NOT_RUNNING_TITLE: &str = "This container is not running";
     pub const NOT_RUNNING: &str = "Start it to see CPU, memory, network and disk activity.";
     pub const GROUP_NOT_RUNNING: &str =
@@ -88,6 +102,21 @@ pub mod words {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn s46_a_container_that_is_not_running_says_so_once_not_in_the_header() {
+            use super::super::Phase;
+            assert_eq!(subtitle(&Phase::NotRunning, false, 0), None);
+            assert_eq!(subtitle(&Phase::NotRunning, true, 3), None);
+            assert_eq!(
+                subtitle(&Phase::Live, true, 2).as_deref(),
+                Some("Last 2 minutes · 2 containers summed")
+            );
+            assert_eq!(
+                subtitle(&Phase::Idle, false, 0).as_deref(),
+                Some(words::WAITING)
+            );
+        }
 
         #[test]
         fn s41_memory_is_in_mb_below_one_gb() {
@@ -210,16 +239,7 @@ fn draw(state: &mut StatsState, name: &str) {
 impl StatsTab {
     fn header(&self, s: &StatsState, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
-        let subtitle = match s.phase {
-            Phase::Paused => "Paused · last 2 minutes".to_string(),
-            Phase::Live if s.target.is_group() => {
-                format!("Last 2 minutes · {}", words::members(s.members))
-            }
-            Phase::Live => "Last 2 minutes".into(),
-            Phase::Loading | Phase::Idle => words::WAITING.into(),
-            Phase::NotRunning => "Not running".into(),
-            Phase::Failed(_) => "Could not read".into(),
-        };
+        let subtitle = words::subtitle(&s.phase, s.target.is_group(), s.members);
         // The name is cut in the middle (S49): the room is what is left of the window beside the list and the button.
         let room = (f32::from(window.viewport_size().width) - 640.0).max(160.0);
         let title = fit_middle(window, s.target.title(), TextStyle::CalloutSemibold, room);
@@ -245,14 +265,14 @@ impl StatsTab {
                                 .text(s.target.title().to_string()),
                         )
                     })
-                    .child(
+                    .children(subtitle.map(|subtitle| {
                         text_style(div(), TextStyle::Body)
                             .text_color(theme.color(&color::TEXT2))
                             .truncate()
                             .child(subtitle.clone())
                             .test_id("containers-stats-subtitle")
-                            .text(subtitle),
-                    ),
+                            .text(subtitle)
+                    })),
             );
         if matches!(s.phase, Phase::Live | Phase::Loading | Phase::Paused) {
             let label = if s.phase == Phase::Paused {

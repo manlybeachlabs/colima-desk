@@ -161,14 +161,6 @@ pub enum PermissionsAction {
     Copy(&'static str),
     /// The "Copied" mark timed out.
     ClearCopied,
-    Delegate(Delegate),
-}
-
-/// What the page asks of the host.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Delegate {
-    /// Put this text on the clipboard.
-    Copy(String),
 }
 
 /// Where the facts come from: a connect to the socket, `/etc/group`, `/etc/passwd`, the process's groups, the rootless socket. The app
@@ -248,20 +240,18 @@ impl Reducer for Permissions {
                     return Effect::none();
                 };
                 state.copied = Some(id);
-                Effect::merge([
-                    Effect::send(PermissionsAction::Delegate(Delegate::Copy(text))),
-                    Effect::run_with("copied mark", |deps, send| async move {
-                        deps.clock.sleep(COPIED_FOR).await;
-                        send.send(PermissionsAction::ClearCopied);
-                    })
-                    .cancellable(CancelID::Copied, true),
-                ])
+                // The host puts it on the clipboard; the mark stays a moment after.
+                Effect::run_with("copied mark", move |deps, send| async move {
+                    deps.host.copy(text);
+                    deps.clock.sleep(COPIED_FOR).await;
+                    send.send(PermissionsAction::ClearCopied);
+                })
+                .cancellable(CancelID::Copied, true)
             }
             PermissionsAction::ClearCopied => {
                 state.copied = None;
                 Effect::none()
             }
-            PermissionsAction::Delegate(_) => Effect::none(),
         }
     }
 }
@@ -341,10 +331,13 @@ mod tests {
     /// linux-S20: no command is ever run, only copied; and the page reads and times through effects with the test clock.
     #[test]
     fn linux_s20_no_command_is_ever_run_by_the_reducer_only_copied() {
+        let host = crate::RecordingHost::new();
         let mut store = TcaStore::with_reducer(
             PermissionsState::default(),
             Permissions::new(Arc::new(FixedFacts(facts(Connect::Denied)))),
-            Deps::test().with_test_clock(),
+            Deps::test()
+                .with_test_clock()
+                .with_host(Arc::new(host.clone())),
         );
         store.send(PermissionsAction::Check, |_| {});
         store.receive(PermissionsAction::Checked(facts(Connect::Denied)), |s| {
@@ -353,12 +346,9 @@ mod tests {
         store.send(PermissionsAction::Copy("add-user"), |s| {
             s.copied = Some("add-user")
         });
-        store.receive(
-            PermissionsAction::Delegate(Delegate::Copy("sudo usermod -aG docker alice".into())),
-            |_| {},
-        );
         store.advance(COPIED_FOR);
         store.receive(PermissionsAction::ClearCopied, |s| s.copied = None);
+        assert_eq!(host.copied(), vec!["sudo usermod -aG docker alice".to_string()]);
         // A command that is not on the page cannot be copied.
         store.send(PermissionsAction::Copy("rm-rf"), |_| {});
         store.finish();
@@ -370,7 +360,9 @@ mod tests {
         let mut store = TcaStore::with_reducer(
             PermissionsState::default(),
             Permissions::new(Arc::new(FixedFacts(facts(Connect::Refused)))),
-            Deps::test().with_test_clock(),
+            Deps::test()
+                .with_test_clock()
+                .with_host(Arc::new(crate::RecordingHost::new())),
         );
         store.exhaustivity(crate::Exhaustivity::Off);
         store.send(PermissionsAction::Check, |_| {});

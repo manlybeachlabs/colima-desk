@@ -85,6 +85,8 @@ struct Rig {
     closed: Arc<Mutex<Vec<String>>>,
     /// The feed of the import when the rig was made with one.
     feed: Option<Sender<DeskResult<UploadProgress>>>,
+    /// What the page asked of the desktop (a copy to the clipboard).
+    host: desk_state::RecordingHost,
 }
 impl Rig {
     fn closed(&self) -> Vec<String> {
@@ -113,14 +115,17 @@ fn rig_with(world: &str, state: VolumesState, fed_import: bool) -> Rig {
         ..base
     };
     let nav = Navigator::new();
+    let host = desk_state::RecordingHost::new();
     let deps = Deps::test()
         .with_clients(clients.clone())
         .with_test_clock()
         .with_date(Arc::new(ConstantDate(
             UNIX_EPOCH + Duration::from_secs(1_796_115_600),
         )))
-        .with_navigator(nav.clone());
+        .with_navigator(nav.clone())
+        .with_host(Arc::new(host.clone()));
     Rig {
+        host,
         store: TcaStore::with_reducer(state, reducer(), deps),
         clients,
         nav,
@@ -1708,11 +1713,17 @@ fn volumes_s150_confirming_without_a_machine_does_nothing() {
 
 // ---- small things -----------------------------------------------------------------------------------------------------------------------
 
-/// Copy mountpoint: toasts only with a volume selected (the view puts it on the pasteboard)
+/// Copy mountpoint: with a volume selected the host puts its mountpoint on the clipboard and the page toasts; with none, nothing
 #[test]
 fn volumes_s151_copy_mountpoint_tapped_toasts_when_a_volume_is_selected() {
     let mut r = rig_from("busy-20", loaded_state(busy_list()));
     r.store.send(Action::CopyMountpointTapped, |_| {});
+    assert_eq!(r.host.copied(), Vec::<String>::new());
+    let mountpoint = busy_list()
+        .into_iter()
+        .find(|v| v.name == "scratch")
+        .map(|v| v.mountpoint)
+        .unwrap();
     r.store.send(Action::RowTapped("scratch".into()), |s| {
         s.selection = Some("scratch".into())
     });
@@ -1722,6 +1733,7 @@ fn volumes_s151_copy_mountpoint_tapped_toasts_when_a_volume_is_selected() {
     r.store.advance(TOAST_FOR);
     r.store.receive(Action::ToastCleared, |s| s.toast = None);
     r.store.finish();
+    assert_eq!(r.host.copied(), vec![mountpoint]);
 }
 
 /// Containers jump: the blocked dialog's container closes it and opens the Containers page on that container's id

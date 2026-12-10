@@ -843,10 +843,10 @@ fn logic(state: &mut VolumesState, action: Action) -> Effect<Action> {
             Effect::none()
         }
         Action::CopyMountpointTapped => {
-            if state.selected().is_none() {
+            let Some(mountpoint) = state.selected().map(|v| v.mountpoint.clone()) else {
                 return Effect::none();
-            }
-            show(state, "Mountpoint copied")
+            };
+            Effect::merge([Effect::copy(mountpoint), show(state, "Mountpoint copied")])
         }
         Action::ShowContainerTapped(name) => {
             state.dialog = None;
@@ -919,7 +919,8 @@ mod tests {
             .with_date(std::sync::Arc::new(crate::ConstantDate(
                 std::time::UNIX_EPOCH + Duration::from_secs(1_796_115_600),
             )))
-            .with_navigator(nav.clone());
+            .with_navigator(nav.clone())
+            .with_host(std::sync::Arc::new(crate::RecordingHost::new()));
         let store = TcaStore::with_reducer(
             VolumesState::new(Shared::new(Some(target()))),
             reducer(),

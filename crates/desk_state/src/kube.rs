@@ -4,7 +4,7 @@
 //!
 //! The target is `Shared<Option<TargetId>>` (the shell's); a Colima machine or a kubeconfig context is resolved to the cluster the
 //! `Kube` client reads (S46). The delete question and the Turn On/Off notice are `Presents<AlertState<..>>`. Jumps out of the page are
-//! `deps.navigator` (Machines) and `Delegate::OpenUrl` (the browser, which the view opens). The namespace chosen is kept per cluster in a
+//! `deps.navigator` (Machines) and `deps.host` (the browser). The namespace chosen is kept per cluster in a
 //! `Shared` map (S50). Every stream and timer has a `CancelID`.
 
 use crate::app::Page;
@@ -505,13 +505,6 @@ pub enum AlertAction {
     ConfirmTurn,
 }
 
-/// What the page asks of the view or the shell.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Delegate {
-    /// Open this address in the browser (the view calls the platform).
-    OpenUrl(String),
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct KubeState {
     /// `@Shared(.selectedTarget)`.
@@ -760,6 +753,8 @@ pub fn shared_namespaces() -> Shared<BTreeMap<String, String>> {
 pub enum KubeAction {
     OnAppear,
     OnDisappear,
+    /// Copy this text (the install command on the "Colima is not installed" screen): the host puts it on the clipboard.
+    CopyTapped(String),
     /// The shell picked another target.
     TargetChanged(Option<TargetId>),
     /// The picked target, read: its cluster, or no cluster.
@@ -828,7 +823,6 @@ pub enum KubeAction {
     MenuCommand(String),
     /// Picture only: a state the world cannot make (`castle_render --state ...`). The live app never sends it.
     Stage(Stage),
-    Delegate(Delegate),
 }
 
 /// What a picture of a named state sets directly (`KubeAction::Stage`). Kept apart from the live actions so that the live path has no
@@ -1134,8 +1128,9 @@ fn start_forward(target: TargetId, service: KubeService, remote: u16) -> Effect<
         {
             Ok(forward) => {
                 let url = url_of(forward.local_port, remote);
+                // The browser first: the test that reads the host after the answer arrives finds the link already asked for.
+                deps.host.open_url(url);
                 send.send(KubeAction::Forwarded(Ok(forward)));
-                send.send(KubeAction::Delegate(Delegate::OpenUrl(url)));
             }
             Err(e) => send.send(KubeAction::Forwarded(Err(e))),
         }
@@ -1729,10 +1724,7 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
                     // The forward may have died since the last read: ask before opening a dead port (S14, S28).
                     let live = deps.clients.kube.port_forwards().await.unwrap_or_default();
                     if live.iter().any(|f| f.id == existing.id) {
-                        send.send(A::Delegate(Delegate::OpenUrl(url_of(
-                            existing.local_port,
-                            remote,
-                        ))));
+                        deps.host.open_url(url_of(existing.local_port, remote));
                         return;
                     }
                     send.send(A::ForwardsChecked(
@@ -1746,8 +1738,8 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
                     {
                         Ok(forward) => {
                             let url = url_of(forward.local_port, remote);
+                            deps.host.open_url(url);
                             send.send(A::Forwarded(Ok(forward)));
-                            send.send(A::Delegate(Delegate::OpenUrl(url)));
                         }
                         Err(e) => send.send(A::Forwarded(Err(e))),
                     }
@@ -1886,6 +1878,6 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
             }
             _ => Effect::none(),
         },
-        A::Delegate(_) => Effect::none(),
+        A::CopyTapped(text) => Effect::copy(text),
     }
 }

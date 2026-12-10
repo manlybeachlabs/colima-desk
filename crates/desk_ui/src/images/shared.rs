@@ -118,19 +118,6 @@ pub fn figure_cell(text: &str, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// The small architecture or "Built-in" badge of a row.
-pub fn badge_cell(text: Option<&str>, tone: Tone, cx: &App) -> AnyElement {
-    match text {
-        Some(t) => div()
-            .w_full()
-            .flex()
-            .justify_end()
-            .child(text_badge(t, tone, false, &cx.theme()))
-            .into_any_element(),
-        None => div().into_any_element(),
-    }
-}
-
 /// "In Use" / "Unused" group title.
 pub fn section_title(text: &str, theme: &Theme) -> gpui::Div {
     div().pl(px(4.0)).pb(px(6.0)).child(
@@ -774,8 +761,9 @@ pub fn sync_field(editor: &FieldEditor, value: &str, window: &mut Window, cx: &m
     }
 }
 
-/// The screen a page shows when its list could not be read: engine stopped, no machine, no Colima, or a plain error.
-/// `prefix` is the page's test-id stem (`volumes`), `noun` what the list holds (`volumes`).
+/// The screen a page shows when its list could not be read: engine stopped, no machine, no Colima, or a plain error. It is the app's one
+/// full-page screen (`crate::screens`), the same on Containers and Monitor (finding N12). `prefix` is the page's test-id stem
+/// (`volumes`), `noun` what the list holds (`volumes`).
 #[allow(clippy::too_many_arguments)]
 pub fn engine_screen(
     prefix: &str,
@@ -785,108 +773,48 @@ pub fn engine_screen(
     starting: bool,
     tap: &dyn Fn(desk_state::images::EngineOffTap) -> Click,
     retry: Click,
-    cx: &App,
+    window: &mut Window,
+    cx: &mut App,
 ) -> AnyElement {
+    use crate::screens::{self, Go};
     use desk_state::images::EngineOffTap as T;
-    let btn = |suffix: &str, role: ButtonRole, label: String, click: Click| -> AnyElement {
-        let id = format!("{prefix}-{suffix}");
-        Button::new(SharedString::from(id.clone()), role)
-            .label(label)
-            .on_click(move |e, w, a| click(e, w, a))
-            .test_id(id)
-            .into_any_element()
+    let off = format!("{prefix}-engine-off");
+    let sc = if starting {
+        screens::starting(format!("{prefix}-engine-starting"), machine)
+    } else {
+        match engine_kind(error) {
+            Some(EngineKind::Stopped) => screens::stopped(
+                off,
+                machine,
+                &format!("Docker runs inside this machine. Start it to see your {noun}."),
+            ),
+            Some(EngineKind::NoMachine) => screens::no_machine(off),
+            Some(EngineKind::NoColima) => screens::no_colima(off),
+            None => {
+                let mut cap = noun.to_string();
+                if let Some(c) = cap.get_mut(0..1) {
+                    c.make_ascii_uppercase();
+                }
+                let line = match &error.recovery {
+                    Some(r) => format!("{}. {r}", error.message),
+                    None => error.message.clone(),
+                };
+                screens::list_error(
+                    format!("{prefix}-error"),
+                    &format!("{cap} are not available"),
+                    &line,
+                    None,
+                )
+            }
+        }
     };
-    if starting {
-        return StatusScreen {
-            id: format!("{prefix}-engine-starting"),
-            glyph: "power",
-            warn: false,
-            title: format!("Starting {machine}…"),
-            message: "Starting Docker…".into(),
-            buttons: vec![],
-            detail: None,
-        }
-        .build(cx);
-    }
-    match engine_kind(error) {
-        Some(EngineKind::Stopped) => StatusScreen {
-            id: format!("{prefix}-engine-off"),
-            glyph: "power",
-            warn: false,
-            title: format!("{machine} is stopped"),
-            message: format!("Docker runs inside this machine. Start it to see your {noun}."),
-            buttons: vec![
-                btn(
-                    "engine-start",
-                    ButtonRole::Primary,
-                    format!("Start {machine}"),
-                    tap(T::Start),
-                ),
-                btn(
-                    "engine-machines",
-                    ButtonRole::Plain,
-                    "Machines…".into(),
-                    tap(T::OpenMachines),
-                ),
-            ],
-            detail: None,
-        }
-        .build(cx),
-        Some(EngineKind::NoMachine) => StatusScreen {
-            id: format!("{prefix}-engine-off"),
-            glyph: "server",
-            warn: false,
-            title: "No Colima machine yet".into(),
-            message: format!("Docker runs inside a Colima machine. Create one to see your {noun}."),
-            buttons: vec![
-                btn(
-                    "engine-create",
-                    ButtonRole::Primary,
-                    "Create Default Machine".into(),
-                    tap(T::OpenMachines),
-                ),
-                btn(
-                    "engine-machines",
-                    ButtonRole::Plain,
-                    "Customize…".into(),
-                    tap(T::OpenMachines),
-                ),
-            ],
-            detail: None,
-        }
-        .build(cx),
-        Some(EngineKind::NoColima) => StatusScreen {
-            id: format!("{prefix}-engine-off"),
-            glyph: "terminal",
-            warn: true,
-            title: "Colima is not installed".into(),
-            message: desk_model::install_colima_words().into(),
-            buttons: vec![btn(
-                "engine-check",
-                ButtonRole::Primary,
-                "Check Again".into(),
-                tap(T::CheckAgain),
-            )],
-            detail: None,
-        }
-        .build(cx),
-        None => {
-            let mut cap = noun.to_string();
-            if let Some(c) = cap.get_mut(0..1) {
-                c.make_ascii_uppercase();
-            }
-            StatusScreen {
-                id: format!("{prefix}-error"),
-                glyph: "triangle-alert",
-                warn: true,
-                title: format!("{cap} are not available"),
-                message: format!("Docker refused the list of {noun}"),
-                buttons: vec![btn("retry", ButtonRole::Primary, "Try Again".into(), retry)],
-                detail: Some(error.message.clone()),
-            }
-            .build(cx)
-        }
-    }
+    screens::draw(sc, &format!("{prefix}-engine"), window, cx, &|g| match g {
+        Go::Start => tap(T::Start),
+        Go::Machines => tap(T::OpenMachines),
+        Go::CheckAgain => tap(T::CheckAgain),
+        Go::Reload => retry.clone(),
+        Go::New | Go::Copy(_) | Go::Nothing => Rc::new(|_, _, _| {}),
+    })
 }
 
 /// A text-only centred line (loading).

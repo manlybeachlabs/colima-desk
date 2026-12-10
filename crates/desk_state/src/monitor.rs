@@ -229,6 +229,13 @@ pub struct HistoryPoint {
 
 pub const HISTORY_SECONDS: f64 = 120.0;
 
+/// The top of the CPU chart in percent and of the memory chart in bytes ([`MonitorState::chart_tops`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChartTops {
+    pub cpu: f64,
+    pub memory_bytes: i64,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct MonitorState {
     pub target: Shared<Option<TargetId>>,
@@ -316,30 +323,64 @@ impl MonitorState {
         t
     }
 
+    /// Where the CPU and memory charts end (finding N10). CPU: 100 %, or the next hundred above what was seen (a host's containers
+    /// can use several cores). Memory: the memory of the running machines, or, where the engine does not say (Docker, a remote host),
+    /// the next whole gigabyte above what was seen; never zero, so the axis is in GB and not "0 MB" at every tick.
+    pub fn chart_tops(&self) -> ChartTops {
+        let t = self.totals();
+        let seen_cpu = self.history.iter().map(|p| p.cpu).fold(t.cpu, f64::max);
+        let seen_memory = self
+            .history
+            .iter()
+            .map(|p| p.memory_bytes)
+            .fold(t.memory_bytes, i64::max);
+        const GIB: i64 = 1 << 30;
+        let memory_bytes = if t.memory_limit_bytes > 0 {
+            t.memory_limit_bytes.max(seen_memory)
+        } else {
+            ((seen_memory + GIB - 1) / GIB).max(1) * GIB
+        };
+        ChartTops {
+            cpu: ((seen_cpu / 100.0).ceil().max(1.0)) * 100.0,
+            memory_bytes,
+        }
+    }
+
     pub fn running_count(&self) -> usize {
         self.targets.iter().filter(|r| r.running()).count()
     }
 
-    /// "2 machines running · 24 containers".
+    /// "2 machines running · 24 containers"; for a Docker or SSH target, which is not a machine, only "24 containers" (finding L-new 3).
     pub fn subtitle(&self) -> Option<String> {
         if self.phase != Phase::Loaded {
             return None;
         }
         let t = self.totals();
-        Some(format!(
-            "{} {} running · {} {}",
-            t.machines,
-            if t.machines == 1 {
-                "machine"
-            } else {
-                "machines"
-            },
+        let containers = format!(
+            "{} {}",
             t.containers,
             if t.containers == 1 {
                 "container"
             } else {
                 "containers"
             }
+        );
+        let machines = self
+            .targets
+            .iter()
+            .filter(|r| r.running() && r.is_colima)
+            .count();
+        if machines == 0 && t.machines > 0 {
+            return Some(containers);
+        }
+        Some(format!(
+            "{} {} running · {containers}",
+            t.machines,
+            if t.machines == 1 {
+                "machine"
+            } else {
+                "machines"
+            },
         ))
     }
 
@@ -1563,6 +1604,53 @@ mod tests {
         let mut none = state(vec![row("default", MachineStatus::Stopped, vec![])]);
         step(&mut none, MonitorAction::ChartTick(1.0));
         assert!(none.history.is_empty());
+    }
+
+    #[test]
+    fn monitor_s30_chart_axes_end_at_the_machine_memory_and_above_the_cpu_seen() {
+        // A machine: the memory it has (8 GB in the fixture), CPU to 100 %.
+        let mut machine = state(vec![row("work", MachineStatus::Running, vec![])]);
+        machine.targets[0].figures = Some(Figures {
+            memory_limit_bytes: 8 << 30,
+            ..fig(20.0, 2 << 30)
+        });
+        let tops = machine.chart_tops();
+        assert_eq!(tops.memory_bytes, 8 << 30);
+        assert_eq!(tops.cpu, 100.0);
+        // A Docker host says no memory limit and its containers use 1.25 cores of a host whose cores are not known: the axis is in
+        // whole gigabytes above the use, and CPU goes to the next hundred, so the value is on the chart.
+        let mut host = row("prod-1", MachineStatus::Running, vec![]);
+        host.is_colima = false;
+        host.cpus = 1;
+        host.figures = Some(Figures {
+            memory_limit_bytes: 0,
+            ..fig(124.8, (2 << 30) + (400 << 20))
+        });
+        let tops = state(vec![host]).chart_tops();
+        assert_eq!(tops.memory_bytes, 3 << 30, "2.4 GB reads on a 3 GB axis");
+        assert_eq!(tops.cpu, 200.0);
+        // Nothing runs: still an axis, never zero.
+        let idle = state(vec![row("idle", MachineStatus::Stopped, vec![])]);
+        assert_eq!(idle.chart_tops().memory_bytes, 1 << 30);
+        assert_eq!(idle.chart_tops().cpu, 100.0);
+    }
+
+    #[test]
+    fn monitor_s30_a_docker_target_is_not_a_machine_in_the_subtitle() {
+        let mut host = row(
+            "prod-1",
+            MachineStatus::Running,
+            vec![container("h1", "ci", 40.0), container("h2", "db", 2.0)],
+        );
+        host.is_colima = false;
+        assert_eq!(
+            state(vec![host]).subtitle().as_deref(),
+            Some("2 containers")
+        );
+        assert_eq!(
+            busy().subtitle().as_deref(),
+            Some("2 machines running · 4 containers")
+        );
     }
 
     #[test]

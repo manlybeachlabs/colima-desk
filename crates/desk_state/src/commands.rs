@@ -536,12 +536,6 @@ impl CommandsState {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Delegate {
-    /// Put this text on the clipboard.
-    Copy(String),
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub enum CommandsAction {
     OnAppear,
     RetryTapped,
@@ -565,7 +559,6 @@ pub enum CommandsAction {
     StartFinished(Option<DeskError>),
     /// No machine: Customize… opens Machines on the new machine sheet.
     CreateMachineTapped,
-    Delegate(Delegate),
 }
 
 #[derive(Hash, PartialEq, Eq, Debug)]
@@ -661,10 +654,13 @@ pub fn reduce(state: &mut CommandsState, action: CommandsAction) -> Vec<Effect<C
             };
             Effect::none()
         }
-        A::CopyTapped { id, command } => Effect::merge([
-            Effect::send(A::Delegate(Delegate::Copy(command))),
-            Effect::send(A::CopyDone(id)),
-        ]),
+        // The clipboard is the host's; the mark follows the copy.
+        A::CopyTapped { id, command } => {
+            Effect::run_with("copy a command", move |deps, send| async move {
+                deps.host.copy(command);
+                send.send(A::CopyDone(id));
+            })
+        }
         A::CopyDone(id) => {
             state.copied = Some(id);
             Effect::none()
@@ -736,7 +732,6 @@ pub fn reduce(state: &mut CommandsState, action: CommandsAction) -> Vec<Effect<C
             deps.navigator
                 .open(NavigationRequest::page(Page::Machines).with_selection("new?name=default"));
         }),
-        A::Delegate(_) => Effect::none(),
     };
     vec![effect]
 }
@@ -915,8 +910,18 @@ mod tests {
 
     #[test]
     fn case_cmd_01_copy_puts_the_command_on_the_clipboard_and_marks_it() {
+        let host = crate::RecordingHost::new();
         let nav = Navigator::new();
-        let mut store = store("busy-20", "colima", Some(TargetId::colima("default")), &nav);
+        let mut store = TcaStore::with_reducer(
+            CommandsState::new(Shared::new(Some(TargetId::colima("default")))),
+            Reduce::new(reduce),
+            Deps::test()
+                .with_clients(clients("busy-20", "colima"))
+                .with_test_clock()
+                .with_navigator(nav.clone())
+                .with_host(std::sync::Arc::new(host.clone())),
+        );
+        store.exhaustivity(Exhaustivity::Off);
         store.send(
             CommandsAction::CopyTapped {
                 id: "ps".into(),
@@ -924,12 +929,9 @@ mod tests {
             },
             |_| {},
         );
-        store.receive(
-            CommandsAction::Delegate(Delegate::Copy("docker ps".into())),
-            |_| {},
-        );
         store.receive(CommandsAction::CopyDone("ps".into()), |_| {});
         assert_eq!(store.state().copied.as_deref(), Some("ps"));
+        assert_eq!(host.copied(), vec!["docker ps".to_string()]);
     }
 
     #[test]
