@@ -385,6 +385,8 @@ fn images_s111_on_appear_without_a_target_loads_nothing() {
         s.target = Shared::new(None);
     });
     store.send(Action::OnAppear, |_| {});
+    // Nothing is read; the only effect is the watch on the shared target, which lives as long as the page (cancelled when it goes).
+    store.skip_in_flight();
     store.finish();
 }
 
