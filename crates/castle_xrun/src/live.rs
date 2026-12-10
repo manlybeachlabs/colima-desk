@@ -30,7 +30,8 @@ pub struct Live {
 
 fn link(from: &Path, to: &Path) -> Result<(), String> {
     let _ = std::fs::remove_file(to);
-    std::os::unix::fs::symlink(from, to).map_err(|e| format!("cannot link {} to {}: {e}", from.display(), to.display()))
+    std::os::unix::fs::symlink(from, to)
+        .map_err(|e| format!("cannot link {} to {}: {e}", from.display(), to.display()))
 }
 
 fn text<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
@@ -53,7 +54,15 @@ impl Live {
         let dir = PathBuf::from(format!("/tmp/dk-xrun-{stamp}"));
         let _ = std::fs::remove_dir_all(&dir);
         let (home, run, bindir) = (dir.join("home"), dir.join("run"), dir.join("bin"));
-        for d in [&home, &run, &bindir, &dir.join("colima"), &dir.join("docker"), &dir.join("kube"), &dir.join("config")] {
+        for d in [
+            &home,
+            &run,
+            &bindir,
+            &dir.join("colima"),
+            &dir.join("docker"),
+            &dir.join("kube"),
+            &dir.join("config"),
+        ] {
             std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
         }
         let world = text(launch, "world").unwrap_or("busy-20").to_string();
@@ -73,33 +82,64 @@ impl Live {
         set("PATH", format!("{}:/usr/bin:/bin", bindir.display()));
         set("HOME", home.display().to_string());
         set("XDG_RUNTIME_DIR", run.display().to_string());
-        set("XDG_CONFIG_HOME", home.join(".config").display().to_string());
-        set("COLIMA_DESK_CONFIG_DIR", dir.join("config").display().to_string());
+        set(
+            "XDG_CONFIG_HOME",
+            home.join(".config").display().to_string(),
+        );
+        set(
+            "COLIMA_DESK_CONFIG_DIR",
+            dir.join("config").display().to_string(),
+        );
         set("COLIMA_HOME", dir.join("colima").display().to_string());
         set("DOCKER_CONFIG", dir.join("docker").display().to_string());
         set("KUBECONFIG", dir.join("kube/config").display().to_string());
         set("COLIMA_PATH", bindir.join("colima").display().to_string());
         set("DESK_NO_DEFAULT_COLIMA", "1".into());
         set("DESK_TOOLS_DIR", bindir.display().to_string());
-        set("DESK_SYSTEM_DOCKER_SOCKET", dir.join("no-system-docker.sock").display().to_string());
-        set("DESK_COLIMA_CACHE_DIR", dir.join("cache/colima/caches").display().to_string());
+        set(
+            "DESK_SYSTEM_DOCKER_SOCKET",
+            dir.join("no-system-docker.sock").display().to_string(),
+        );
+        set(
+            "DESK_COLIMA_CACHE_DIR",
+            dir.join("cache/colima/caches").display().to_string(),
+        );
         set("DESK_FAKE_HUB", "canned".into());
-        set("FAKE_DOCKERD_PATH", bindir.join("fake-dockerd").display().to_string());
+        set(
+            "FAKE_DOCKERD_PATH",
+            bindir.join("fake-dockerd").display().to_string(),
+        );
         set("FAKE_DOCKER_SCENARIO", world.clone());
         set("FAKE_COLIMA_SCENARIO", world.clone());
         set("FAKE_KUBE_SCENARIO", world.clone());
-        set("FAKE_COLIMA_SPEED", text(launch, "speed").unwrap_or("fast").to_string());
+        set(
+            "FAKE_COLIMA_SPEED",
+            text(launch, "speed").unwrap_or("fast").to_string(),
+        );
         set("FAKE_DOCKER_TICK", "0.3".into());
-        if launch.get("firstRunDone").and_then(|b| b.as_bool()).unwrap_or(true) {
-            std::fs::write(dir.join("config/settings.json"), r#"{"first_run_done": true}"#).map_err(|e| e.to_string())?;
+        if launch
+            .get("firstRunDone")
+            .and_then(|b| b.as_bool())
+            .unwrap_or(true)
+        {
+            std::fs::write(
+                dir.join("config/settings.json"),
+                r#"{"first_run_done": true}"#,
+            )
+            .map_err(|e| e.to_string())?;
         }
         // `connections`: saved connections to start with (the same JSON as in `connections.json`), so the page has rows and its toolbar.
         if let Some(list) = launch.get("connections").filter(|c| c.is_array()) {
             let file = serde_json::json!({"version": 1, "connections": list});
-            std::fs::write(dir.join("config/connections.json"), file.to_string()).map_err(|e| e.to_string())?;
+            std::fs::write(dir.join("config/connections.json"), file.to_string())
+                .map_err(|e| e.to_string())?;
         }
         if let Some(ssh) = launch.get("ssh") {
-            let hosts: Vec<&str> = ssh.get("hosts").and_then(|h| h.as_array()).map(|a| a.iter().filter_map(|h| h.as_str()).collect()).unwrap_or_default();
+            let hosts: Vec<&str> = ssh
+                .get("hosts")
+                .and_then(|h| h.as_array())
+                .map(|a| a.iter().filter_map(|h| h.as_str()).collect())
+                .unwrap_or_default();
             std::fs::create_dir_all(home.join(".ssh")).map_err(|e| e.to_string())?;
             let config: String = hosts
                 .iter()
@@ -109,7 +149,10 @@ impl Live {
             link(&tool("fake-ssh")?, &bindir.join("ssh"))?;
             let mode = text(ssh, "mode").unwrap_or("ok");
             set("FAKE_SSH_MODE", mode.to_string());
-            set("FAKE_SSH_LOG", dir.join("ssh-args.log").display().to_string());
+            set(
+                "FAKE_SSH_LOG",
+                dir.join("ssh-args.log").display().to_string(),
+            );
             if mode == "ok" {
                 // The host's engine: a fake daemon on a socket in the folder; fake-ssh pipes the app's `docker system dial-stdio` to it.
                 let socket = dir.join("ssh-engine.sock");
@@ -120,12 +163,20 @@ impl Live {
                     .arg("--scenario")
                     .arg(text(ssh, "world").unwrap_or("remote"))
                     .arg("--remote")
-                    .arg(text(ssh, "remote").or(hosts.first().copied()).unwrap_or("prod-1"))
+                    .arg(
+                        text(ssh, "remote")
+                            .or(hosts.first().copied())
+                            .unwrap_or("prod-1"),
+                    )
                     .env("FAKE_DOCKER_TICK", "0.3")
                     .stdin(Stdio::null())
                     .stdout(Stdio::null())
                     .stderr(Stdio::null());
-                children.push(command.spawn().map_err(|e| format!("fake-dockerd for the SSH host did not start: {e}"))?);
+                children.push(
+                    command
+                        .spawn()
+                        .map_err(|e| format!("fake-dockerd for the SSH host did not start: {e}"))?,
+                );
                 let until = Instant::now() + Duration::from_secs(10);
                 while !socket.exists() {
                     if Instant::now() > until {
@@ -142,7 +193,12 @@ impl Live {
                 envs.push((k.clone(), v.as_str().unwrap_or_default().to_string()));
             }
         }
-        Ok(Live { dir, envs, removed: vec!["DOCKER_HOST", "DOCKER_CONTEXT", "SSH_AUTH_SOCK"], children })
+        Ok(Live {
+            dir,
+            envs,
+            removed: vec!["DOCKER_HOST", "DOCKER_CONTEXT", "SSH_AUTH_SOCK"],
+            children,
+        })
     }
 }
 
@@ -155,13 +211,22 @@ impl Drop for Live {
         // The fake daemons of the machines (they leave by themselves when their socket is gone; this is sooner).
         if let Ok(machines) = std::fs::read_dir(self.dir.join("colima")) {
             for m in machines.flatten() {
-                if let Some(pid) = std::fs::read_to_string(m.path().join("dockerd.pid")).ok().and_then(|t| t.trim().parse::<u32>().ok()) {
-                    let _ = Command::new("kill").args(["-TERM", &pid.to_string()]).stderr(Stdio::null()).status();
+                if let Some(pid) = std::fs::read_to_string(m.path().join("dockerd.pid"))
+                    .ok()
+                    .and_then(|t| t.trim().parse::<u32>().ok())
+                {
+                    let _ = Command::new("kill")
+                        .args(["-TERM", &pid.to_string()])
+                        .stderr(Stdio::null())
+                        .status();
                 }
             }
         }
         // Anything else started inside the folder (a port-forward).
-        let _ = Command::new("pkill").args(["-f", &format!("{}/", self.dir.display())]).stderr(Stdio::null()).status();
+        let _ = Command::new("pkill")
+            .args(["-f", &format!("{}/", self.dir.display())])
+            .stderr(Stdio::null())
+            .status();
         // DESK_XRUN_KEEP=1 leaves the folder (logs, saved state) to look at after a failure.
         if std::env::var("DESK_XRUN_KEEP").is_err() {
             let _ = std::fs::remove_dir_all(&self.dir);

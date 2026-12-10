@@ -119,7 +119,10 @@ pub fn home() -> PathBuf {
     };
     let path = PathBuf::from(raw);
     if within(&path, &real_home().join(".colima")) {
-        die("fake-colima refuses to run: COLIMA_HOME is the real ~/.colima", 1);
+        die(
+            "fake-colima refuses to run: COLIMA_HOME is the real ~/.colima",
+            1,
+        );
     }
     path
 }
@@ -141,7 +144,10 @@ pub fn lima_home() -> PathBuf {
     if let Some(raw) = env("LIMA_HOME") {
         let path = PathBuf::from(raw);
         if within(&path, &real_home().join(".lima")) {
-            die("fake-colima refuses to run: LIMA_HOME is the real ~/.lima", 1);
+            die(
+                "fake-colima refuses to run: LIMA_HOME is the real ~/.lima",
+                1,
+            );
         }
         return path;
     }
@@ -149,14 +155,20 @@ pub fn lima_home() -> PathBuf {
 }
 /// The host agent's pid file Colima Desk reads for the machine Stats tab (`<LIMA_HOME>/colima[-<profile>]/ha.pid`).
 pub fn host_agent_pid_file(p: &str) -> PathBuf {
-    let dir = if p == "default" { "colima".to_string() } else { format!("colima-{p}") };
+    let dir = if p == "default" {
+        "colima".to_string()
+    } else {
+        format!("colima-{p}")
+    };
     lima_home().join(dir).join("ha.pid")
 }
 
 // ---- logging: logrus text format on stderr ----
 
 fn log_quote(s: &str) -> String {
-    let plain = !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || "-._/@^+".contains(c));
+    let plain = !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_alphanumeric() || "-._/@^+".contains(c));
     if plain {
         s.to_string()
     } else {
@@ -288,7 +300,12 @@ pub fn seed_state() -> FakeState {
     for entry in &world.machines {
         let (m, c) = (&entry.machine, &entry.config);
         let mut machine = Machine::new(&m.name, &m.arch, m.cpus, m.memory_bytes, m.disk_bytes);
-        machine.status = if m.status == MachineStatus::Running { "Running" } else { "Stopped" }.into();
+        machine.status = if m.status == MachineStatus::Running {
+            "Running"
+        } else {
+            "Stopped"
+        }
+        .into();
         machine.root_disk = i64::from(c.root_disk_gib) * GIB;
         machine.runtime = enum_text(&m.runtime);
         machine.vm_type = enum_text(&m.vm_type);
@@ -357,7 +374,12 @@ pub fn context_name(p: &str) -> String {
 pub fn json_object(pairs: &[(&str, serde_json::Value)]) -> String {
     let parts: Vec<String> = pairs
         .iter()
-        .map(|(k, v)| format!("\"{k}\":{}", serde_json::to_string(v).unwrap_or_else(|_| "null".into())))
+        .map(|(k, v)| {
+            format!(
+                "\"{k}\":{}",
+                serde_json::to_string(v).unwrap_or_else(|_| "null".into())
+            )
+        })
         .collect();
     format!("{{{}}}", parts.join(","))
 }

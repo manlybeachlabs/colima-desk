@@ -18,7 +18,10 @@ use std::time::Duration;
 fn fake_bin_folder() -> PathBuf {
     let invoked = std::env::args().next().unwrap_or_default();
     if invoked.contains('/') {
-        return Path::new(&invoked).parent().map(Path::to_path_buf).unwrap_or_default();
+        return Path::new(&invoked)
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
     }
     std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
         .find(|d| d.join(&invoked).is_file())
@@ -39,7 +42,10 @@ pub fn run_engine_tool(name: &str, args: &[String]) -> ! {
                 &["krunkit", "qemu", "vz"]
             };
             let list: Vec<String> = types.iter().map(|t| format!("\"{t}\"")).collect();
-            out(&format!("{{\"version\":\"2.3.0\",\"vmTypes\":[{}],\"defaultTemplate\":{{}}}}\n", list.join(",")));
+            out(&format!(
+                "{{\"version\":\"2.3.0\",\"vmTypes\":[{}],\"defaultTemplate\":{{}}}}\n",
+                list.join(",")
+            ));
             std::process::exit(0)
         }
         "krunkit" => {
@@ -70,14 +76,17 @@ pub fn run_engine_tool(name: &str, args: &[String]) -> ! {
 }
 
 fn krunkit_installed() -> bool {
-    env("FAKE_KRUNKIT").as_deref() != Some("missing") || fake_bin_folder().join(KRUNKIT_MARKER).exists()
+    env("FAKE_KRUNKIT").as_deref() != Some("missing")
+        || fake_bin_folder().join(KRUNKIT_MARKER).exists()
 }
 
 /// Real Colima fails a krunkit start when the krunkit program is missing.
 pub fn krunkit_on_path() -> bool {
     std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
         .filter(|d| d.join("krunkit").is_file())
-        .any(|d| env("FAKE_KRUNKIT").as_deref() != Some("missing") || d.join(KRUNKIT_MARKER).exists())
+        .any(|d| {
+            env("FAKE_KRUNKIT").as_deref() != Some("missing") || d.join(KRUNKIT_MARKER).exists()
+        })
 }
 
 /// The lines of the fake `brew install <formula>` (Homebrew 4's shape).
@@ -110,11 +119,18 @@ fn brew_lines(formula: &str) -> Vec<&'static str> {
 }
 
 fn run_fake_brew(args: &[String]) -> ! {
-    let formulas: Vec<&String> = args.iter().skip(1).filter(|a| !a.starts_with('-')).collect();
+    let formulas: Vec<&String> = args
+        .iter()
+        .skip(1)
+        .filter(|a| !a.starts_with('-'))
+        .collect();
     if args.first().map(String::as_str) != Some("install") || formulas.is_empty() {
         die("fake brew: only `brew install <formula>...` is answered", 1);
     }
-    if let Some(unknown) = formulas.iter().find(|f| !["colima", "docker", "krunkit"].contains(&f.as_str())) {
+    if let Some(unknown) = formulas
+        .iter()
+        .find(|f| !["colima", "docker", "krunkit"].contains(&f.as_str()))
+    {
         die(
             &format!("Error: No available formula with the name \"{unknown}\". (fake brew knows colima, docker, krunkit)"),
             1,
@@ -124,7 +140,11 @@ fn run_fake_brew(args: &[String]) -> ! {
     let fail = env("FAKE_BREW_FAIL").unwrap_or_default();
     let folder = fake_bin_folder();
     let invoked = std::env::args().next().unwrap_or_default();
-    let me = if invoked.contains('/') { PathBuf::from(&invoked) } else { folder.join("brew") };
+    let me = if invoked.contains('/') {
+        PathBuf::from(&invoked)
+    } else {
+        folder.join("brew")
+    };
     let me = me.canonicalize().unwrap_or(me);
     for formula in formulas {
         let lines = brew_lines(formula);
@@ -139,7 +159,9 @@ fn run_fake_brew(args: &[String]) -> ! {
             };
             std::thread::sleep(Duration::from_secs_f64(seconds));
             if i == 1 && (fail == "1" || fail.split(',').any(|f| f == formula)) {
-                err_raw(&format!("Error: {formula}: Failed to download resource (fake)\n"));
+                err_raw(&format!(
+                    "Error: {formula}: Failed to download resource (fake)\n"
+                ));
                 std::process::exit(1);
             }
         }
@@ -163,20 +185,29 @@ fn run_fake_brew(args: &[String]) -> ! {
 /// `docker ps` (and `info`, `compose ls`) on a Colima context connects to its socket and fails as docker does when nothing listens; on any
 /// other context it says that engine answered: never a real socket, never a real engine.
 fn fake_docker_context_command(args: &[String]) {
-    let Some(cfg) = docker_config_dir() else { return };
+    let Some(cfg) = docker_config_dir() else {
+        return;
+    };
     let config: serde_json::Value = fs::read_to_string(cfg.join("config.json"))
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or(serde_json::Value::Null);
     let named = env("DOCKER_CONTEXT")
-        .or_else(|| config.get("currentContext").and_then(|v| v.as_str()).map(String::from))
+        .or_else(|| {
+            config
+                .get("currentContext")
+                .and_then(|v| v.as_str())
+                .map(String::from)
+        })
         .unwrap_or_else(|| "default".into());
     let first = args.first().map(String::as_str).unwrap_or("");
     if args.starts_with(&["context".to_string(), "show".to_string()]) {
         out(&format!("{named}\n"));
         std::process::exit(0);
     }
-    if !(["ps", "info"].contains(&first) || args.starts_with(&["compose".to_string(), "ls".to_string()])) {
+    if !(["ps", "info"].contains(&first)
+        || args.starts_with(&["compose".to_string(), "ls".to_string()]))
+    {
         return;
     }
     let meta_path = context_dir(&cfg, &named).join("meta.json");
@@ -191,10 +222,18 @@ fn fake_docker_context_command(args: &[String]) {
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or(serde_json::Value::Null);
-    let host = meta["Endpoints"]["docker"]["Host"].as_str().unwrap_or("").to_string();
+    let host = meta["Endpoints"]["docker"]["Host"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
     let path = host.strip_prefix("unix://").unwrap_or(&host).to_string();
     if !private_socket(&path) || UnixStream::connect(&path).is_err() {
-        die(&format!("Cannot connect to the Docker daemon at {host}. Is the docker daemon running?"), 1);
+        die(
+            &format!(
+                "Cannot connect to the Docker daemon at {host}. Is the docker daemon running?"
+            ),
+            1,
+        );
     }
     out(&format!("fake docker: {named} answered\n"));
     std::process::exit(0);
@@ -235,7 +274,10 @@ fn tokens(s: &str) -> Vec<String> {
 
 impl VmShell {
     pub fn new(machine: Machine) -> Self {
-        VmShell { machine, last_exit: 0 }
+        VmShell {
+            machine,
+            last_exit: 0,
+        }
     }
 
     /// Returns an exit code when the shell should stop.
@@ -253,12 +295,25 @@ impl VmShell {
                 let args = &t[1..];
                 self.last_exit = 0;
                 match cmd.as_str() {
-                    "exit" => return Some(args.first().and_then(|a| a.parse().ok()).unwrap_or(self.last_exit)),
+                    "exit" => {
+                        return Some(
+                            args.first()
+                                .and_then(|a| a.parse().ok())
+                                .unwrap_or(self.last_exit),
+                        )
+                    }
                     "echo" => out(&format!("{}\n", args.join(" "))),
                     "nproc" => out(&format!("{}\n", m.cpus)),
                     "hostname" => {
                         let host = if m.hostname.is_empty() {
-                            format!("colima{}", if m.name == "default" { String::new() } else { format!("-{}", m.name) })
+                            format!(
+                                "colima{}",
+                                if m.name == "default" {
+                                    String::new()
+                                } else {
+                                    format!("-{}", m.name)
+                                }
+                            )
                         } else {
                             m.hostname.clone()
                         };
@@ -284,12 +339,26 @@ impl VmShell {
                     }
                     "df" => {
                         let total = m.disk;
-                        let path = args.iter().rev().find(|a| !a.starts_with('-')).cloned().unwrap_or_else(|| "/".into());
+                        let path = args
+                            .iter()
+                            .rev()
+                            .find(|a| !a.starts_with('-'))
+                            .cloned()
+                            .unwrap_or_else(|| "/".into());
                         out("Filesystem     1-blocks      Used Available Capacity Mounted on\n");
                         if path.starts_with("/var/lib/docker") {
-                            out(&format!("/dev/vdb1   {total}  {}  {}      20% /var/lib/docker\n", total / 5, total * 4 / 5));
+                            out(&format!(
+                                "/dev/vdb1   {total}  {}  {}      20% /var/lib/docker\n",
+                                total / 5,
+                                total * 4 / 5
+                            ));
                         } else {
-                            out(&format!("/dev/vda1   {}  {}  {}      30% /\n", m.root_disk, m.root_disk * 3 / 10, m.root_disk * 7 / 10));
+                            out(&format!(
+                                "/dev/vda1   {}  {}  {}      30% /\n",
+                                m.root_disk,
+                                m.root_disk * 3 / 10,
+                                m.root_disk * 7 / 10
+                            ));
                         }
                     }
                     "sudo" if args.len() >= 2 && args[0] == "k3s" && args[1] == "kubectl" => {
@@ -321,12 +390,22 @@ fn exec_fake_kubectl(arguments: &[String], context: &str) -> ! {
         let real = exe.canonicalize().unwrap_or(exe);
         folders.extend(real.parent().map(Path::to_path_buf));
     }
-    folders.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
-    let Some(path) = folders.iter().map(|f| f.join("fake-kubectl")).find(|p| p.is_file()) else {
+    folders.extend(std::env::split_paths(
+        &std::env::var_os("PATH").unwrap_or_default(),
+    ));
+    let Some(path) = folders
+        .iter()
+        .map(|f| f.join("fake-kubectl"))
+        .find(|p| p.is_file())
+    else {
         err_raw("sudo: k3s: fake-kubectl not found\n");
         std::process::exit(127)
     };
-    let error = std::process::Command::new(path).arg("--context").arg(context).args(arguments).exec();
+    let error = std::process::Command::new(path)
+        .arg("--context")
+        .arg(context)
+        .args(arguments)
+        .exec();
     err_raw(&format!("sudo: could not run kubectl: {error}\n"));
     std::process::exit(126)
 }

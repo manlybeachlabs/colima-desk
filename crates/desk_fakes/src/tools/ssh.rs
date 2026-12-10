@@ -12,18 +12,54 @@ use std::os::unix::net::UnixStream;
 use std::process::{Command, Stdio};
 
 const GOLDEN: [(&str, &str); 12] = [
-    ("auth-failed", include_str!("../../../../fixtures/golden/ssh/auth-failed.txt")),
-    ("changed-key", include_str!("../../../../fixtures/golden/ssh/changed-key.txt")),
-    ("closed-by-host", include_str!("../../../../fixtures/golden/ssh/closed-by-host.txt")),
-    ("docker-daemon-down", include_str!("../../../../fixtures/golden/ssh/docker-daemon-down.txt")),
-    ("docker-missing-bash", include_str!("../../../../fixtures/golden/ssh/docker-missing-bash.txt")),
-    ("docker-missing-sh", include_str!("../../../../fixtures/golden/ssh/docker-missing-sh.txt")),
-    ("docker-missing-zsh", include_str!("../../../../fixtures/golden/ssh/docker-missing-zsh.txt")),
-    ("docker-permission-denied", include_str!("../../../../fixtures/golden/ssh/docker-permission-denied.txt")),
-    ("refused", include_str!("../../../../fixtures/golden/ssh/refused.txt")),
-    ("resolve", include_str!("../../../../fixtures/golden/ssh/resolve.txt")),
-    ("timeout", include_str!("../../../../fixtures/golden/ssh/timeout.txt")),
-    ("unknown-hostkey", include_str!("../../../../fixtures/golden/ssh/unknown-hostkey.txt")),
+    (
+        "auth-failed",
+        include_str!("../../../../fixtures/golden/ssh/auth-failed.txt"),
+    ),
+    (
+        "changed-key",
+        include_str!("../../../../fixtures/golden/ssh/changed-key.txt"),
+    ),
+    (
+        "closed-by-host",
+        include_str!("../../../../fixtures/golden/ssh/closed-by-host.txt"),
+    ),
+    (
+        "docker-daemon-down",
+        include_str!("../../../../fixtures/golden/ssh/docker-daemon-down.txt"),
+    ),
+    (
+        "docker-missing-bash",
+        include_str!("../../../../fixtures/golden/ssh/docker-missing-bash.txt"),
+    ),
+    (
+        "docker-missing-sh",
+        include_str!("../../../../fixtures/golden/ssh/docker-missing-sh.txt"),
+    ),
+    (
+        "docker-missing-zsh",
+        include_str!("../../../../fixtures/golden/ssh/docker-missing-zsh.txt"),
+    ),
+    (
+        "docker-permission-denied",
+        include_str!("../../../../fixtures/golden/ssh/docker-permission-denied.txt"),
+    ),
+    (
+        "refused",
+        include_str!("../../../../fixtures/golden/ssh/refused.txt"),
+    ),
+    (
+        "resolve",
+        include_str!("../../../../fixtures/golden/ssh/resolve.txt"),
+    ),
+    (
+        "timeout",
+        include_str!("../../../../fixtures/golden/ssh/timeout.txt"),
+    ),
+    (
+        "unknown-hostkey",
+        include_str!("../../../../fixtures/golden/ssh/unknown-hostkey.txt"),
+    ),
 ];
 
 fn fail(message: &str, code: i32) -> i32 {
@@ -38,7 +74,11 @@ pub fn main() -> i32 {
 pub fn run(args: Vec<String>) -> i32 {
     let var = |n: &str| std::env::var(n).ok().filter(|v| !v.is_empty());
     if let Some(log) = var("FAKE_SSH_LOG") {
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log)
+        {
             for a in &args {
                 let _ = writeln!(f, "{a}");
             }
@@ -57,14 +97,22 @@ pub fn run(args: Vec<String>) -> i32 {
             "-o" => {
                 i += 1;
                 let option = args.get(i).map(|s| s.to_lowercase()).unwrap_or_default();
-                if ["stricthostkeychecking=no", "stricthostkeychecking=off", "stricthostkeychecking=accept-new"].contains(&option.as_str()) {
+                if [
+                    "stricthostkeychecking=no",
+                    "stricthostkeychecking=off",
+                    "stricthostkeychecking=accept-new",
+                ]
+                .contains(&option.as_str())
+                {
                     return fail(
                         &format!("fake-ssh: refused {}: the app must never accept a host key for the person", args[i]),
                         2,
                     );
                 }
             }
-            _ if a.len() == 2 && a.starts_with('-') && "bcDEeFIiJLlmOopQRSWw".contains(&a[1..]) => i += 1,
+            _ if a.len() == 2 && a.starts_with('-') && "bcDEeFIiJLlmOopQRSWw".contains(&a[1..]) => {
+                i += 1
+            }
             _ if a.starts_with('-') => {}
             _ => {
                 dest = a.to_string();
@@ -76,13 +124,20 @@ pub fn run(args: Vec<String>) -> i32 {
     }
     let mode = var("FAKE_SSH_MODE").unwrap_or_else(|| "ok".into());
     if mode != "ok" {
-        let name = if mode == "host-key-unknown" { "unknown-hostkey".to_string() } else { mode };
+        let name = if mode == "host-key-unknown" {
+            "unknown-hostkey".to_string()
+        } else {
+            mode
+        };
         let Some((_, text)) = GOLDEN.iter().find(|(n, _)| *n == name) else {
             return fail(&format!("fake-ssh: unknown FAKE_SSH_MODE '{name}'"), 2);
         };
         let mut code = 255;
         for line in text.lines() {
-            match line.strip_prefix("exit ").and_then(|c| c.trim().parse::<i32>().ok()) {
+            match line
+                .strip_prefix("exit ")
+                .and_then(|c| c.trim().parse::<i32>().ok())
+            {
                 Some(c) => code = c,
                 None => eprintln!("{line}"),
             }
@@ -122,7 +177,11 @@ pub fn run(args: Vec<String>) -> i32 {
 fn fake_host_shell(remote: &[String]) -> i32 {
     let command = remote.join(" ");
     // The agent is not installed: the shell says so, as it does for any missing program, and the app falls back to Docker over ssh.
-    if let Some(program) = command.split_whitespace().next().filter(|p| p.contains("deskd")) {
+    if let Some(program) = command
+        .split_whitespace()
+        .next()
+        .filter(|p| p.contains("deskd"))
+    {
         eprintln!("sh: 1: {program}: not found");
         return 127;
     }
@@ -139,7 +198,9 @@ fn bridge(path: &str) -> i32 {
     let Ok(stream) = UnixStream::connect(path) else {
         return fail(&format!("fake-ssh: cannot connect to {path}"), 1);
     };
-    let Ok(mut write_half) = stream.try_clone() else { return 1 };
+    let Ok(mut write_half) = stream.try_clone() else {
+        return 1;
+    };
     std::thread::spawn(move || {
         let mut stdin = std::io::stdin().lock();
         let mut buf = [0u8; 16 * 1024];

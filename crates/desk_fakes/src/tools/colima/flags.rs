@@ -93,16 +93,27 @@ impl Flags {
         self.values.get(n).cloned().unwrap_or_default()
     }
     pub fn bool(&self, n: &str) -> Option<bool> {
-        self.values.get(n).and_then(|v| v.last()).map(|v| v != "false")
+        self.values
+            .get(n)
+            .and_then(|v| v.last())
+            .map(|v| v != "false")
     }
 }
 
 pub fn parse_flags(args: &[String], extra: Spec, command: &str) -> Flags {
     let fail = |m: &str| -> ! {
-        err_raw(&format!("Error: {m}\nRun 'colima {command} --help' for usage.\n"));
+        err_raw(&format!(
+            "Error: {m}\nRun 'colima {command} --help' for usage.\n"
+        ));
         std::process::exit(1)
     };
-    let find = |name: &str| GLOBAL.iter().chain(extra.iter()).find(|(n, _, _)| *n == name).map(|(_, k, _)| *k);
+    let find = |name: &str| {
+        GLOBAL
+            .iter()
+            .chain(extra.iter())
+            .find(|(n, _, _)| *n == name)
+            .map(|(_, k, _)| *k)
+    };
     let long_of = |short: &str| {
         GLOBAL
             .iter()
@@ -128,9 +139,13 @@ pub fn parse_flags(args: &[String], extra: Spec, command: &str) -> Flags {
                 name = n.to_string();
             }
             if !long_form {
-                name = long_of(&name).unwrap_or_else(|| fail(&format!("unknown shorthand flag: '{name}' in -{name}")));
+                name = long_of(&name).unwrap_or_else(|| {
+                    fail(&format!("unknown shorthand flag: '{name}' in -{name}"))
+                });
             }
-            let Some(kind) = find(&name) else { fail(&format!("unknown flag: --{name}")) };
+            let Some(kind) = find(&name) else {
+                fail(&format!("unknown flag: --{name}"))
+            };
             let entry = f.values.entry(name.clone()).or_default();
             match kind {
                 Bool => entry.push(inline.unwrap_or_else(|| "true".into())),

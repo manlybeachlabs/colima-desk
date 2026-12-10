@@ -146,7 +146,8 @@ fn start(s: &Scenario, o: &Options, arg: &serde_json::Value) -> Result<Session, 
     } else {
         None
     };
-    cmd.arg("--backend").arg(if live.is_some() { "live" } else { "fake" });
+    cmd.arg("--backend")
+        .arg(if live.is_some() { "live" } else { "fake" });
     for (flag, key) in [
         ("--world", "world"),
         ("--page", "page"),

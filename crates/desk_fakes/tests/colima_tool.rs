@@ -55,7 +55,10 @@ impl Drop for Home {
         if let Ok(profiles) = std::fs::read_dir(self.0.join("colima")) {
             for p in profiles.flatten() {
                 if let Ok(pid) = std::fs::read_to_string(p.path().join("dockerd.pid")) {
-                    let _ = Command::new("kill").args(["-TERM", pid.trim()]).stderr(Stdio::null()).status();
+                    let _ = Command::new("kill")
+                        .args(["-TERM", pid.trim()])
+                        .stderr(Stdio::null())
+                        .status();
                 }
             }
         }
@@ -70,12 +73,18 @@ fn text(bytes: &[u8]) -> String {
 fn list_json(home: &Home, world: &str) -> Vec<serde_json::Value> {
     let out = home.colima(world, &["list", "--json"]);
     assert!(out.status.success(), "{}", text(&out.stderr));
-    text(&out.stdout).lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+    text(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
 }
 
 fn get(path: &Path, request: &str) -> String {
     let mut s = UnixStream::connect(path).unwrap();
-    s.write_all(format!("GET {request} HTTP/1.1\r\nHost: docker\r\nConnection: close\r\n\r\n").as_bytes()).unwrap();
+    s.write_all(
+        format!("GET {request} HTTP/1.1\r\nHost: docker\r\nConnection: close\r\n\r\n").as_bytes(),
+    )
+    .unwrap();
     let mut out = String::new();
     s.read_to_string(&mut out).unwrap();
     out
@@ -85,13 +94,19 @@ fn get(path: &Path, request: &str) -> String {
 fn case_fkc_01_list_json_has_the_machines_of_the_world_in_colimas_shape() {
     let home = Home::new();
     let machines = list_json(&home, "busy-20");
-    let names: Vec<&str> = machines.iter().map(|m| m["name"].as_str().unwrap()).collect();
+    let names: Vec<&str> = machines
+        .iter()
+        .map(|m| m["name"].as_str().unwrap())
+        .collect();
     assert_eq!(names, ["default", "work"]);
     assert_eq!(machines[0]["status"], "Running");
     assert_eq!(machines[1]["status"], "Stopped");
     assert_eq!(machines[0]["cpus"], 4);
     assert_eq!(machines[0]["runtime"], "docker");
-    assert!(machines[0].get("address").is_some(), "a running machine with a network address lists it");
+    assert!(
+        machines[0].get("address").is_some(),
+        "a running machine with a network address lists it"
+    );
     assert!(machines[1].get("address").is_none());
 }
 
@@ -100,10 +115,16 @@ fn case_fkc_02_a_running_machine_has_its_docker_daemon_and_context() {
     let home = Home::new();
     list_json(&home, "busy-20");
     // `colima list` brings the daemon of a machine the world runs up, with the socket where `colima status` says it is.
-    assert!(home.socket("default").exists(), "no docker.sock of the running machine");
+    assert!(
+        home.socket("default").exists(),
+        "no docker.sock of the running machine"
+    );
     let status = home.colima("busy-20", &["status", "--json"]);
     let status: serde_json::Value = serde_json::from_str(&text(&status.stdout)).unwrap();
-    assert_eq!(status["docker_socket"], format!("unix://{}", home.socket("default").display()));
+    assert_eq!(
+        status["docker_socket"],
+        format!("unix://{}", home.socket("default").display())
+    );
     let ping = get(&home.socket("default"), "/_ping");
     assert!(ping.contains("200 OK") && ping.ends_with("OK"), "{ping}");
     let version = get(&home.socket("default"), "/version");
@@ -116,7 +137,11 @@ fn case_fkc_03_stop_then_start_changes_the_list_and_the_socket() {
     list_json(&home, "busy-20");
     let stop = home.colima("busy-20", &["stop"]);
     assert!(stop.status.success(), "{}", text(&stop.stderr));
-    assert!(text(&stop.stderr).contains("msg=\"stopping colima\""), "{}", text(&stop.stderr));
+    assert!(
+        text(&stop.stderr).contains("msg=\"stopping colima\""),
+        "{}",
+        text(&stop.stderr)
+    );
     assert_eq!(list_json(&home, "busy-20")[0]["status"], "Stopped");
     assert!(!home.socket("default").exists());
     let start = home.colima("busy-20", &["start"]);
@@ -125,23 +150,49 @@ fn case_fkc_03_stop_then_start_changes_the_list_and_the_socket() {
     assert!(home.socket("default").exists());
     // The Docker context of the machine is written on start (and made current), as Colima does.
     let config = std::fs::read_to_string(home.0.join("docker/config.json")).unwrap();
-    assert!(config.contains("\"currentContext\": \"colima\""), "{config}");
+    assert!(
+        config.contains("\"currentContext\": \"colima\""),
+        "{config}"
+    );
 }
 
 #[test]
 fn case_fkc_04_a_new_profile_is_created_with_its_flags_and_its_log_lines() {
     let home = Home::new();
-    let out = home.colima("empty", &["start", "--profile", "dev", "--cpus", "3", "--memory", "6", "--runtime", "docker"]);
+    let out = home.colima(
+        "empty",
+        &[
+            "start",
+            "--profile",
+            "dev",
+            "--cpus",
+            "3",
+            "--memory",
+            "6",
+            "--runtime",
+            "docker",
+        ],
+    );
     assert!(out.status.success(), "{}", text(&out.stderr));
     let log = text(&out.stderr);
-    for line in ["msg=\"starting colima [profile=dev]\"", "msg=\"creating and starting ...\" context=vm", "msg=done"] {
+    for line in [
+        "msg=\"starting colima [profile=dev]\"",
+        "msg=\"creating and starting ...\" context=vm",
+        "msg=done",
+    ] {
         assert!(log.contains(line), "{line} is not in\n{log}");
     }
     let machines = list_json(&home, "empty");
-    assert_eq!((machines[0]["name"].as_str(), machines[0]["cpus"].as_u64()), (Some("dev"), Some(3)));
+    assert_eq!(
+        (machines[0]["name"].as_str(), machines[0]["cpus"].as_u64()),
+        (Some("dev"), Some(3))
+    );
     assert_eq!(machines[0]["memory"].as_i64(), Some(6 * 1024 * 1024 * 1024));
     let yaml = std::fs::read_to_string(home.0.join("colima/dev/colima.yaml")).unwrap();
-    assert!(yaml.contains("cpu: 3") && yaml.contains("memory: 6"), "{yaml}");
+    assert!(
+        yaml.contains("cpu: 3") && yaml.contains("memory: 6"),
+        "{yaml}"
+    );
 }
 
 #[test]
@@ -149,7 +200,11 @@ fn case_fkc_05_an_unknown_flag_or_command_is_refused_as_colima_does() {
     let home = Home::new();
     let flag = home.colima("empty", &["start", "--nope"]);
     assert_eq!(flag.status.code(), Some(1));
-    assert!(text(&flag.stderr).contains("unknown flag: --nope"), "{}", text(&flag.stderr));
+    assert!(
+        text(&flag.stderr).contains("unknown flag: --nope"),
+        "{}",
+        text(&flag.stderr)
+    );
     let command = home.colima("empty", &["bogus"]);
     assert_eq!(command.status.code(), Some(1));
     assert!(text(&command.stderr).contains("unknown command \"bogus\""));
@@ -160,7 +215,11 @@ fn case_fkc_06_the_error_world_fails_every_command_but_version() {
     let home = Home::new();
     let list = home.colima("error", &["list"]);
     assert_eq!(list.status.code(), Some(1));
-    assert!(text(&list.stderr).contains("scenario error"), "{}", text(&list.stderr));
+    assert!(
+        text(&list.stderr).contains("scenario error"),
+        "{}",
+        text(&list.stderr)
+    );
     assert!(home.colima("error", &["version"]).status.success());
 }
 
@@ -173,7 +232,11 @@ fn case_fkc_07_it_refuses_to_run_without_a_private_home() {
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(1));
-    assert!(text(&out.stderr).contains("COLIMA_HOME is not set"), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("COLIMA_HOME is not set"),
+        "{}",
+        text(&out.stderr)
+    );
 }
 
 #[test]
@@ -182,13 +245,23 @@ fn case_fkc_08_a_scripted_failure_leaves_what_colima_leaves() {
     let out = home.colima_env(
         "empty",
         &["start", "--profile", "half"],
-        &[("FAKE_COLIMA_FAIL", "start:disk is full"), ("FAKE_COLIMA_FAIL_STEP", "vm")],
+        &[
+            ("FAKE_COLIMA_FAIL", "start:disk is full"),
+            ("FAKE_COLIMA_FAIL_STEP", "vm"),
+        ],
     );
     assert_eq!(out.status.code(), Some(1));
-    assert!(text(&out.stderr).contains("disk is full"), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("disk is full"),
+        "{}",
+        text(&out.stderr)
+    );
     // A machine that `list` shows Stopped: a retry meets an existing profile.
     let machines = list_json(&home, "empty");
-    assert_eq!((machines[0]["name"].as_str(), machines[0]["status"].as_str()), (Some("half"), Some("Stopped")));
+    assert_eq!(
+        (machines[0]["name"].as_str(), machines[0]["status"].as_str()),
+        (Some("half"), Some("Stopped"))
+    );
 }
 
 #[test]
@@ -201,13 +274,19 @@ fn case_fkc_09_colima_ssh_answers_the_usage_probe_and_delete_removes_the_profile
     assert_eq!(missing.status.code(), Some(127));
     let delete = home.colima("busy-20", &["delete", "--profile", "work", "--force"]);
     assert!(delete.status.success(), "{}", text(&delete.stderr));
-    let names: Vec<String> = list_json(&home, "busy-20").iter().map(|m| m["name"].as_str().unwrap().to_string()).collect();
+    let names: Vec<String> = list_json(&home, "busy-20")
+        .iter()
+        .map(|m| m["name"].as_str().unwrap().to_string())
+        .collect();
     assert_eq!(names, ["default"]);
 }
 
 fn fake_ssh(env: &[(&str, &str)], args: &[&str]) -> Output {
     let mut c = Command::new(env!("CARGO_BIN_EXE_fake-ssh"));
-    c.args(args).env_clear().env("PATH", "/usr/bin:/bin").stdin(Stdio::null());
+    c.args(args)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .stdin(Stdio::null());
     for (k, v) in env {
         c.env(k, v);
     }
@@ -218,10 +297,17 @@ fn fake_ssh(env: &[(&str, &str)], args: &[&str]) -> Output {
 fn case_fkc_10_fake_ssh_fails_the_way_a_real_one_does_and_never_accepts_a_host_key() {
     let out = fake_ssh(&[("FAKE_SSH_MODE", "host-key-unknown")], &["box", "docker"]);
     assert_eq!(out.status.code(), Some(255));
-    assert!(text(&out.stderr).contains("Host key verification failed."), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("Host key verification failed."),
+        "{}",
+        text(&out.stderr)
+    );
     let out = fake_ssh(&[("FAKE_SSH_MODE", "auth-failed")], &["box", "docker"]);
     assert!(text(&out.stderr).contains("Permission denied (publickey)."));
-    let out = fake_ssh(&[], &["-o", "StrictHostKeyChecking=accept-new", "box", "docker"]);
+    let out = fake_ssh(
+        &[],
+        &["-o", "StrictHostKeyChecking=accept-new", "box", "docker"],
+    );
     assert_eq!(out.status.code(), Some(2));
     assert!(text(&out.stderr).contains("never accept a host key"));
     let out = fake_ssh(&[("FAKE_SSH_MODE", "nope")], &["box"]);
@@ -230,22 +316,40 @@ fn case_fkc_10_fake_ssh_fails_the_way_a_real_one_does_and_never_accepts_a_host_k
 }
 
 #[test]
-fn case_fkc_11_fake_ssh_pipes_the_docker_stream_to_a_fake_engine_and_answers_the_host_shell_itself() {
+fn case_fkc_11_fake_ssh_pipes_the_docker_stream_to_a_fake_engine_and_answers_the_host_shell_itself()
+{
     let home = Home::new();
     list_json(&home, "busy-20");
     let socket = home.socket("default");
     let socket = socket.to_str().unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_fake-ssh"))
-        .args(["-o", "BatchMode=yes", "dev@box", "docker", "system", "dial-stdio"])
+        .args([
+            "-o",
+            "BatchMode=yes",
+            "dev@box",
+            "docker",
+            "system",
+            "dial-stdio",
+        ])
         .env_clear()
         .env("FAKE_SSH_SOCKET", socket)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(b"GET /_ping HTTP/1.1\r\nHost: docker\r\nConnection: close\r\n\r\n").unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"GET /_ping HTTP/1.1\r\nHost: docker\r\nConnection: close\r\n\r\n")
+        .unwrap();
     let mut answer = String::new();
-    child.stdout.take().unwrap().read_to_string(&mut answer).unwrap();
+    child
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_string(&mut answer)
+        .unwrap();
     child.wait().unwrap();
     assert!(answer.contains("200 OK"), "{answer}");
     // The agent probe is a `sh -s` on the host: the fake host has no agent, and the Docker stream is not confused by it.
@@ -257,10 +361,24 @@ fn case_fkc_11_fake_ssh_pipes_the_docker_stream_to_a_fake_engine_and_answers_the
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    shell.stdin.take().unwrap().write_all(b"echo \"system:$(uname -sm)\"\n").unwrap();
+    shell
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"echo \"system:$(uname -sm)\"\n")
+        .unwrap();
     let mut probe = String::new();
-    shell.stdout.take().unwrap().read_to_string(&mut probe).unwrap();
+    shell
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_string(&mut probe)
+        .unwrap();
+    shell.wait().unwrap();
     assert!(probe.starts_with("system:Linux"), "{probe}");
-    let deskd = fake_ssh(&[("FAKE_SSH_SOCKET", socket)], &["dev@box", "~/.local/bin/deskd serve"]);
+    let deskd = fake_ssh(
+        &[("FAKE_SSH_SOCKET", socket)],
+        &["dev@box", "~/.local/bin/deskd serve"],
+    );
     assert_eq!(deskd.status.code(), Some(127));
 }

@@ -78,7 +78,12 @@ pub fn main() -> i32 {
     let mut args = std::env::args();
     let invoked = args
         .next()
-        .map(|a| PathBuf::from(a).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())
+        .map(|a| {
+            PathBuf::from(a)
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default()
+        })
         .unwrap_or_default();
     let argv: Vec<String> = args.collect();
     if ["limactl", "krunkit", "brew", "docker"].contains(&invoked.as_str()) {
@@ -88,7 +93,10 @@ pub fn main() -> i32 {
         .iter()
         .find(|a| !a.starts_with('-'))
         .cloned()
-        .or_else(|| argv.contains(&"--version".to_string()).then(|| "version".to_string()));
+        .or_else(|| {
+            argv.contains(&"--version".to_string())
+                .then(|| "version".to_string())
+        });
     let Some(command) = command else {
         let _ = home();
         usage()
@@ -125,7 +133,13 @@ pub fn main() -> i32 {
 
 /// The profile: `-p`/`--profile`, or the first positional (`colima stop work`), as real Colima; both given and different is an error.
 fn profile_of(f: &Flags) -> String {
-    let norm = |n: String| if n == "colima" { "default".to_string() } else { n };
+    let norm = |n: String| {
+        if n == "colima" {
+            "default".to_string()
+        } else {
+            n
+        }
+    };
     let flag = f.string("profile").map(norm);
     let positional = f.positional.first().cloned().map(norm);
     if let (Some(a), Some(b)) = (&flag, &positional) {
@@ -147,12 +161,21 @@ fn fail_if_scripted(cmd: &str) {
 fn cmd_list(f: &Flags) {
     fail_if_scripted("list");
     // FAKE_COLIMA_LIST_DELAY=<seconds>: the real `colima list` takes a second or more while a machine starts (it asks Lima).
-    if let Some(s) = env("FAKE_COLIMA_LIST_DELAY").and_then(|r| r.parse::<f64>().ok()).filter(|s| *s > 0.0) {
+    if let Some(s) = env("FAKE_COLIMA_LIST_DELAY")
+        .and_then(|r| r.parse::<f64>().ok())
+        .filter(|s| *s > 0.0)
+    {
         std::thread::sleep(Duration::from_secs_f64(s));
     }
     reconcile();
     let mut machines = with_lock(|| load_state().machines);
-    machines.sort_by_key(|m| if m.name == "default" { String::new() } else { m.name.clone() });
+    machines.sort_by_key(|m| {
+        if m.name == "default" {
+            String::new()
+        } else {
+            m.name.clone()
+        }
+    });
     if f.bool("json") == Some(true) {
         for m in &machines {
             let mut pairs: Vec<(&str, serde_json::Value)> = vec![
@@ -175,7 +198,11 @@ fn cmd_list(f: &Flags) {
         info("No instance found", None);
         return;
     }
-    let mut rows = vec![["PROFILE", "STATUS", "ARCH", "CPUS", "MEMORY", "DISK", "RUNTIME", "ADDRESS"].map(String::from).to_vec()];
+    let mut rows = vec![[
+        "PROFILE", "STATUS", "ARCH", "CPUS", "MEMORY", "DISK", "RUNTIME", "ADDRESS",
+    ]
+    .map(String::from)
+    .to_vec()];
     for m in &machines {
         rows.push(vec![
             m.name.clone(),
@@ -184,8 +211,16 @@ fn cmd_list(f: &Flags) {
             m.cpus.to_string(),
             gib(m.memory),
             gib(m.disk),
-            if m.kubernetes { format!("{}+k3s", m.runtime) } else { m.runtime.clone() },
-            if m.status == "Running" && m.network_address { "192.168.106.2".into() } else { String::new() },
+            if m.kubernetes {
+                format!("{}+k3s", m.runtime)
+            } else {
+                m.runtime.clone()
+            },
+            if m.status == "Running" && m.network_address {
+                "192.168.106.2".into()
+            } else {
+                String::new()
+            },
         ]);
     }
     let mut widths = [0usize; 8];
@@ -195,7 +230,11 @@ fn cmd_list(f: &Flags) {
         }
     }
     for r in &rows {
-        let line: String = r.iter().enumerate().map(|(i, c)| format!("{c:<w$}", w = widths[i] + 4)).collect();
+        let line: String = r
+            .iter()
+            .enumerate()
+            .map(|(i, c)| format!("{c:<w$}", w = widths[i] + 4))
+            .collect();
         out(&format!("{line}\n"));
     }
 }
@@ -218,16 +257,27 @@ fn cmd_status(f: &Flags) {
             ("runtime", m.runtime.clone().into()),
             ("mount_type", m.mount_type.clone().into()),
             ("docker_socket", sock.clone().into()),
-            ("containerd_socket", format!("unix://{}/containerd.sock", profile_dir(&p).display()).into()),
+            (
+                "containerd_socket",
+                format!("unix://{}/containerd.sock", profile_dir(&p).display()).into(),
+            ),
         ];
         if m.network_address {
             pairs.push(("ip_address", "192.168.106.2".into()));
         }
-        pairs.extend([("kubernetes", m.kubernetes.into()), ("cpu", m.cpus.into()), ("memory", m.memory.into()), ("disk", m.disk.into())]);
+        pairs.extend([
+            ("kubernetes", m.kubernetes.into()),
+            ("cpu", m.cpus.into()),
+            ("memory", m.memory.into()),
+            ("disk", m.disk.into()),
+        ]);
         out(&format!("{}\n", json_object(&pairs)));
         return;
     }
-    info(&format!("{} is running using {}", display_name(&p), driver_name(&m)), None);
+    info(
+        &format!("{} is running using {}", display_name(&p), driver_name(&m)),
+        None,
+    );
     info(&format!("arch: {}", m.arch), None);
     info(&format!("runtime: {}", m.runtime), None);
     info(&format!("mountType: {}", m.mount_type), None);
@@ -264,7 +314,11 @@ fn apply(f: &Flags, m: &mut Machine, creating: bool) {
         if creating || !f.has(flag) {
             return false;
         }
-        log_line("warning", &format!("'{flag}' cannot be updated after initial setup, discarded"), None);
+        log_line(
+            "warning",
+            &format!("'{flag}' cannot be updated after initial setup, discarded"),
+            None,
+        );
         true
     };
     if let Some(v) = f.string("cpus") {
@@ -289,7 +343,10 @@ fn apply(f: &Flags, m: &mut Machine, creating: bool) {
     }
     if let Some(v) = f.string("vm-type") {
         if !["qemu", "vz", "krunkit"].contains(&v.as_str()) {
-            die(&format!("invalid vm-type {v}: must be qemu, vz or krunkit"), 1);
+            die(
+                &format!("invalid vm-type {v}: must be qemu, vz or krunkit"),
+                1,
+            );
         }
         if v == "krunkit" && f.bool("vz-rosetta") == Some(true) {
             die("--vz-rosetta is only for the vz VM type", 1);
@@ -326,7 +383,11 @@ fn apply(f: &Flags, m: &mut Machine, creating: bool) {
         m.vz_rosetta = v;
     }
     if f.has("mount") {
-        m.mounts = f.list("mount").into_iter().filter(|x| x != "none" && !x.is_empty()).collect();
+        m.mounts = f
+            .list("mount")
+            .into_iter()
+            .filter(|x| x != "none" && !x.is_empty())
+            .collect();
     }
     if let Some(v) = f.string("mount-type") {
         if !["sshfs", "9p", "virtiofs"].contains(&v.as_str()) {
@@ -340,7 +401,11 @@ fn apply(f: &Flags, m: &mut Machine, creating: bool) {
         if creating || v || !m.network_address {
             m.network_address = v;
         } else {
-            log_line("warning", "'network-address' cannot be updated after initial setup, discarded", None);
+            log_line(
+                "warning",
+                "'network-address' cannot be updated after initial setup, discarded",
+                None,
+            );
         }
     }
     if let Some(v) = f.string("arch") {
@@ -350,10 +415,18 @@ fn apply(f: &Flags, m: &mut Machine, creating: bool) {
         }
     }
     if f.has("dns") {
-        m.dns = f.list("dns").into_iter().filter(|x| !x.is_empty()).collect();
+        m.dns = f
+            .list("dns")
+            .into_iter()
+            .filter(|x| !x.is_empty())
+            .collect();
     }
     if f.has("env") {
-        m.env = f.list("env").into_iter().filter(|x| !x.is_empty()).collect();
+        m.env = f
+            .list("env")
+            .into_iter()
+            .filter(|x| !x.is_empty())
+            .collect();
     }
     if let Some(v) = f.string("hostname") {
         m.hostname = v;
@@ -383,7 +456,14 @@ fn cmd_start(f: &Flags) {
     let creating = existing.is_none();
     let mut m = existing.unwrap_or_else(|| Machine::new(&p, &host_arch(), 2, 2 * GIB, 100 * GIB));
     apply(f, &mut m, creating);
-    info(&format!("runtime: {}{}", m.runtime, if m.kubernetes { "+k3s" } else { "" }), None);
+    info(
+        &format!(
+            "runtime: {}{}",
+            m.runtime,
+            if m.kubernetes { "+k3s" } else { "" }
+        ),
+        None,
+    );
     let activate = f.bool("activate").unwrap_or(true);
     // FAKE_COLIMA_FAIL=start:<message> fails the start. FAKE_COLIMA_FAIL_STEP=download|vm|docker lets the steps before it run first and then
     // fails, leaving what Colima leaves: after `download` a profile folder with its colima.yaml but no machine in `list`; after `vm` or
@@ -409,7 +489,9 @@ fn cmd_start(f: &Flags) {
     let first_create = creating && !with_lock(|| load_state().retained.contains(&p));
     if creating && first_create && speed_real() {
         info("downloading disk image ...", Some("vm"));
-        let secs = env("FAKE_COLIMA_FIRST_CREATE").and_then(|v| v.parse().ok()).unwrap_or(60.0);
+        let secs = env("FAKE_COLIMA_FIRST_CREATE")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(60.0);
         let fail_at = (failure.is_some() && fail_step.as_deref() == Some("download")).then_some(40);
         download_bar(secs, fail_at, image_cache_file(&p));
         if let (Some(msg), Some("download")) = (&failure, fail_step.as_deref()) {
@@ -417,7 +499,12 @@ fn cmd_start(f: &Flags) {
             die(msg, 1);
         }
         // Colima unpacks and checks the image before its next line and prints nothing meanwhile.
-        pause(env("FAKE_COLIMA_UNPACK").and_then(|v| v.parse().ok()).unwrap_or(5.0), 0.03);
+        pause(
+            env("FAKE_COLIMA_UNPACK")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(5.0),
+            0.03,
+        );
     } else if let (Some(msg), Some("download")) = (&failure, fail_step.as_deref()) {
         write_colima_yaml(&m, activate);
         pause(1.0, 0.02);
@@ -442,7 +529,11 @@ fn cmd_start(f: &Flags) {
     // Colima makes the profile's Docker context while it provisions Docker, with the docker command's own two lines (no `time=`).
     if creating && m.runtime == "docker" {
         pause(1.0, 0.03);
-        err_raw(&format!("{}\nSuccessfully created context \"{}\"\n", context_name(&p), context_name(&p)));
+        err_raw(&format!(
+            "{}\nSuccessfully created context \"{}\"\n",
+            context_name(&p),
+            context_name(&p)
+        ));
         pause(1.0, 0.03);
     } else {
         pause(2.0, 0.03);
@@ -461,7 +552,11 @@ fn cmd_start(f: &Flags) {
         let marker = profile_dir(&p).join("k3s-installed");
         if !marker.exists() {
             info("downloading and installing ...", Some("kubernetes"));
-            k3s_download(env("FAKE_COLIMA_K3S_SECONDS").and_then(|v| v.parse().ok()).unwrap_or(40.0));
+            k3s_download(
+                env("FAKE_COLIMA_K3S_SECONDS")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(40.0),
+            );
             info("loading oci images ...", Some("kubernetes"));
             pause(6.0, 0.03);
             let _ = fs::create_dir_all(profile_dir(&p));
@@ -486,7 +581,10 @@ fn cmd_start(f: &Flags) {
         write_colima_yaml(&m, activate);
     }
     // FAKE_COLIMA_DOCKER_DELAY=<seconds>: the machine lists as Running this long before Docker answers.
-    if let Some(d) = env("FAKE_COLIMA_DOCKER_DELAY").and_then(|v| v.parse::<f64>().ok()).filter(|d| *d > 0.0) {
+    if let Some(d) = env("FAKE_COLIMA_DOCKER_DELAY")
+        .and_then(|v| v.parse::<f64>().ok())
+        .filter(|d| *d > 0.0)
+    {
         std::thread::sleep(Duration::from_secs_f64(d));
     }
     start_daemon(&m);
@@ -501,7 +599,9 @@ fn cmd_start(f: &Flags) {
 /// real cache; none without one.
 fn image_cache_file(profile: &str) -> Option<PathBuf> {
     let dir = env("DESK_COLIMA_CACHE_DIR")?;
-    let private = dir.starts_with("/tmp/dk-") || dir.starts_with("/tmp/dkt-") || dir.starts_with(&std::env::temp_dir().to_string_lossy().to_string());
+    let private = dir.starts_with("/tmp/dk-")
+        || dir.starts_with("/tmp/dkt-")
+        || dir.starts_with(&std::env::temp_dir().to_string_lossy().to_string());
     if !private || dir.contains("..") {
         return None;
     }
@@ -512,11 +612,18 @@ fn image_cache_file(profile: &str) -> Option<PathBuf> {
 /// k3s as Colima downloads it into its cache: the program then the images, each growing as `<name>.downloading` and renamed when done,
 /// sparse, only in the fake's private cache. Real speed takes `seconds`.
 fn k3s_download(seconds: f64) {
-    let files: [(&str, u64); 2] = [("fake-k3s-arm64", 69_009_592), ("fake-k3s-airgap-images-arm64.tar.gz", 170_695_526)];
+    let files: [(&str, u64); 2] = [
+        ("fake-k3s-arm64", 69_009_592),
+        ("fake-k3s-airgap-images-arm64.tar.gz", 170_695_526),
+    ];
     let total: u64 = files.iter().map(|f| f.1).sum();
     let dir = image_cache_file("k3s").and_then(|f| f.parent().map(|d| d.to_path_buf()));
     for (name, size) in files {
-        let share = if speed_real() { seconds * size as f64 / total as f64 } else { 0.02 };
+        let share = if speed_real() {
+            seconds * size as f64 / total as f64
+        } else {
+            0.02
+        };
         let Some(dir) = &dir else {
             std::thread::sleep(Duration::from_secs_f64(share));
             continue;
@@ -563,7 +670,12 @@ fn download_bar(seconds: f64, fail_at_percent: Option<u32>, cache_file: Option<P
                 if filled > 0 { ">" } else { "" },
                 " ".repeat(width - filled)
             );
-            err_raw(&format!("\r{:.2} MiB / {:.2} MiB [{bar}] {:.2}%", total * percent / 100.0, total, percent));
+            err_raw(&format!(
+                "\r{:.2} MiB / {:.2} MiB [{bar}] {:.2}%",
+                total * percent / 100.0,
+                total,
+                percent
+            ));
         }
         std::thread::sleep(Duration::from_secs_f64(seconds / f64::from(frames)));
     }
@@ -576,7 +688,11 @@ fn cmd_stop(f: &Flags, quiet: bool) {
     let p = profile_of(f);
     fail_if_scripted("stop");
     let Some(m) = find_machine(&p).filter(|m| m.status == "Running") else {
-        log_line("warning", &format!("{} is not running", display_name(&p)), None);
+        log_line(
+            "warning",
+            &format!("{} is not running", display_name(&p)),
+            None,
+        );
         return;
     };
     if !quiet {
@@ -611,7 +727,10 @@ fn cmd_restart(f: &Flags) {
     let p = profile_of(f);
     fail_if_scripted("restart");
     if find_machine(&p).is_none() {
-        die(&format!("colima [profile={p}] has not been started before; run start first"), 1);
+        die(
+            &format!("colima [profile={p}] has not been started before; run start first"),
+            1,
+        );
     }
     info(&format!("restarting {}", display_name(&p)), None);
     let mut stop_flags = Flags::default();
@@ -623,9 +742,14 @@ fn cmd_restart(f: &Flags) {
 fn cmd_delete(f: &Flags) {
     let p = profile_of(f);
     fail_if_scripted("delete");
-    let Some(m) = find_machine(&p) else { die(&format!("colima [profile={p}] does not exist"), 1) };
+    let Some(m) = find_machine(&p) else {
+        die(&format!("colima [profile={p}] does not exist"), 1)
+    };
     if f.bool("force") != Some(true) {
-        out(&format!("are you sure you want to delete {} and all settings? [y/N] ", display_name(&p)));
+        out(&format!(
+            "are you sure you want to delete {} and all settings? [y/N] ",
+            display_name(&p)
+        ));
         let mut answer = String::new();
         let _ = std::io::stdin().lock().read_line(&mut answer);
         let answer = answer.trim().to_lowercase();
@@ -695,7 +819,10 @@ fn cmd_ssh(f: &Flags) {
         }
         std::process::exit(shell.last_exit);
     }
-    let line = if ["sh", "bash", "/bin/sh", "/bin/bash"].contains(&cmd[0].as_str()) && cmd.len() >= 3 && cmd[1] == "-c" {
+    let line = if ["sh", "bash", "/bin/sh", "/bin/bash"].contains(&cmd[0].as_str())
+        && cmd.len() >= 3
+        && cmd[1] == "-c"
+    {
         cmd[2].clone()
     } else {
         cmd.join(" ")
