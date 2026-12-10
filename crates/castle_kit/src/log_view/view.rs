@@ -368,7 +368,6 @@ fn row(state: &Entity<LogViewState>, id: &str, ix: usize, cx: &mut App) -> AnyEl
         ))))
         .w_full()
         .px(px(ROW_PAD))
-        .py(px(1.0))
         .overflow_hidden()
         .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
             window.focus(&focus, cx);

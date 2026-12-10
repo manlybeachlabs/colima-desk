@@ -574,7 +574,7 @@ fn header(
             .flex_row()
             .items_center()
             .gap(px(metrics::S8))
-            .child(div().w(px(0.5)).h(px(16.0)).bg(sep))
+            .child(div().w(px(1.0)).h(px(14.0)).bg(sep))
             .child(content)
     };
     div()
@@ -824,7 +824,7 @@ fn preview_pane(id: &str, row: &FileRow, preview: &Preview, theme: &crate::Theme
                 .text_ellipsis()
                 .child(SharedString::from(facts.join(". "))),
         )
-        .child(div().h(px(0.5)).w_full().bg(theme.color(&color::SEP)));
+        .child(div().h(px(1.0)).w_full().bg(theme.color(&color::SEP)));
     pane = match preview {
         Preview::None => pane,
         Preview::Loading => pane.child(
