@@ -1,0 +1,14 @@
+[
+ {"Id":"aaaaaaaaaaaa1111111111111111111111111111111111111111111111111111","Names":["/shop-web-1"],"Image":"nginx:1.27","ImageID":"sha256:1","Command":"nginx","Created":1764900000,
+  "Ports":[{"IP":"0.0.0.0","PrivatePort":80,"PublicPort":8080,"Type":"tcp"},{"IP":"::","PrivatePort":80,"PublicPort":8080,"Type":"tcp"},{"PrivatePort":443,"Type":"tcp"}],
+  "Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"web","com.docker.compose.project.working_dir":"/work/shop"},
+  "State":"running","Status":"Up 2 hours","NetworkSettings":{"Networks":{"shop_default":{"IPAddress":"172.18.0.2"},"bridge":{"IPAddress":""}}},
+  "Mounts":[{"Type":"volume","Name":"shop_data","Source":"/var/lib/docker/volumes/shop_data/_data","Destination":"/data","RW":true},{"Type":"bind","Source":"/work/shop","Destination":"/srv","RW":false}]},
+ {"Id":"bbbbbbbbbbbb2222222222222222222222222222222222222222222222222222","Names":["/shop-db-1"],"Image":"postgres:16","Created":1764900100,"Ports":[],
+  "Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"db"},"State":"running","Status":"Up 2 hours (healthy)",
+  "NetworkSettings":{"Networks":{"shop_default":{"IPAddress":"172.18.0.3"}}},"Mounts":[]},
+ {"Id":"cccccccccccc3333333333333333333333333333333333333333333333333333","Names":["/hello"],"Image":"alpine:3.20","Created":1764900200,"Ports":[],"Labels":{},
+  "State":"exited","Status":"Exited (0) 5 minutes ago","NetworkSettings":{"Networks":{"bridge":{"IPAddress":""}}},"Mounts":[]},
+ {"Id":"dddddddddddd4444444444444444444444444444444444444444444444444444","Names":["/blog-app-1"],"Image":"node:22","Created":1764900300,"Ports":[],
+  "Labels":{"com.docker.compose.project":"blog","com.docker.compose.service":"app"},"State":"running","Status":"Up 1 hour (unhealthy)","Mounts":[]}
+]
