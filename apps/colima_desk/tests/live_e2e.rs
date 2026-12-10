@@ -143,7 +143,12 @@ fn display() -> Option<Screen> {
     }
     if let Ok(d) = std::env::var("DISPLAY") {
         if !d.is_empty() {
-            return Some((vec![("DISPLAY".into(), d)], None));
+            // The app runs with a cleared environment: an X server that needs a cookie (xvfb-run, a desktop session) also needs XAUTHORITY.
+            let mut env = vec![("DISPLAY".into(), d)];
+            if let Ok(a) = std::env::var("XAUTHORITY") {
+                env.push(("XAUTHORITY".into(), a));
+            }
+            return Some((env, None));
         }
     }
     let number = 90 + (std::process::id() % 9);
