@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Colima Desk
+GenericName=Container Manager
+Comment=Containers, images, volumes, networks and Kubernetes, on this computer and on remote hosts
+Exec=colima-desk
+Icon=cx.castle.colima-desk
+Terminal=false
+Categories=Development;
+Keywords=docker;podman;colima;containers;kubernetes;images;
+StartupNotify=true
+StartupWMClass=cx.castle.colima-desk

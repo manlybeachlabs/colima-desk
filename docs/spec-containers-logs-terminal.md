@@ -118,3 +118,10 @@ Feature: Terminal tab
     Then the log text grows or shrinks by 1 pt between 9 and 24, or goes back to 12
     And both are kept across launches in the app's settings suite
 ```
+
+## Platform notes (the Rust app, Linux first)
+
+- Platform note (S23, S24, S29, S40): the Logs and Terminal shortcuts use Ctrl on Linux and Windows and Command on macOS: Ctrl-F search, Ctrl-G and Shift-Ctrl-G next and previous, Shift-Ctrl-C copy all, Ctrl-C copy the selection, Ctrl-S save, Ctrl-K clear, Ctrl-+, Ctrl-- and Ctrl-0 text size.
+- Platform note (terminal, S37): in the Terminal tab Ctrl-C belongs to the shell (it interrupts the program), so copy and paste are Shift-Ctrl-C and Shift-Ctrl-V on Linux and Windows; the text size keys are Shift-Ctrl-+, Shift-Ctrl-- and Shift-Ctrl-0. Shift-PageUp and Shift-PageDown scroll the scrollback.
+- Platform note (S30): Save opens the system's file chooser (the portal dialog on Linux), which starts in the Downloads folder of the person.
+- Platform note (S36): the shell is `sh` in every container; a container without `sh` shows the engine's refusal with Reconnect (S39).

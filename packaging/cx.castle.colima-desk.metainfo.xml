@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>cx.castle.colima-desk</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Colima Desk</name>
+  <summary>Containers, images, volumes, networks and Kubernetes in one window</summary>
+  <description>
+    <p>Colima Desk shows the containers, images, volumes, networks, pods and services of this computer and of remote hosts,
+    and lets you start, stop, inspect and remove them, read their logs and open a terminal in them.</p>
+    <p>It is a native app with a tray icon, a quick panel and notifications.</p>
+  </description>
+  <launchable type="desktop-id">cx.castle.colima-desk.desktop</launchable>
+  <provides><binary>colima-desk</binary></provides>
+  <url type="homepage">https://github.com/manlybeachlabs/colima-desk</url>
+  <url type="bugtracker">https://github.com/manlybeachlabs/colima-desk/issues</url>
+  <developer id="cx.castle"><name>Manly Beach Labs</name></developer>
+  <categories><category>Development</category><category>System</category></categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

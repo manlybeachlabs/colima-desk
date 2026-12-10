@@ -136,3 +136,10 @@ Feature: Container files
     Given a Files browser with a root ("/" for a container or an image, "/volume" for a volume's helper)
     Then Up is off at the root, the path bar starts at the root, and a path above it opens the root
 ```
+
+## Platform notes (the Rust app, Linux first)
+
+- Platform note (S41): memory shows in MB below 1 GB ("48 MB of 8 GB") and in GB above, on every platform.
+- Platform note (S56): Download opens the system's file chooser, which starts in the person's Downloads folder; a taken name gets a number ("app (2).json"). On Linux the chooser is the desktop portal dialog.
+- Platform note (S57, S63): Copy Path writes to the system clipboard (on Linux the clipboard and the primary selection are separate; only the clipboard is written). "Open in Terminal" switches to the Terminal tab of the same container, started in the folder; it does not open a terminal program of the computer.
+- Platform note (S62): dates read "Nov 16, 2026 at 12:22 AM" in the person's time zone and the 12-hour form of the Swift page; the machine's locale does not change the order.

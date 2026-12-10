@@ -22,6 +22,7 @@ pub mod about;
 pub mod commands;
 pub mod connections;
 pub mod containers;
+pub mod containers_tabs;
 pub mod first_run;
 pub mod images;
 pub mod kube;
