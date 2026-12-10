@@ -9,8 +9,13 @@
 //! Page jobs add their code to their own file; this file never changes (every page is declared below).
 
 pub mod app;
+pub mod binding;
+pub mod compose;
+pub mod deps;
 pub mod effect;
 pub mod select;
+pub mod shared;
+pub mod store;
 pub mod testing;
 
 pub mod about;
@@ -30,5 +35,17 @@ pub mod shell;
 pub mod volumes;
 
 pub use app::{AppAction, AppState, Page};
-pub use effect::Effect;
+pub use binding::{BindingAction, BindingReducer};
+pub use compose::{
+    report_issue, AlertButton, AlertState, ButtonRole, CasePath, Empty, IdAction, Identified,
+    PresentationAction, Presents, Reduce, Reducer, ReducerExt, Scope,
+};
+pub use deps::{
+    Clock, ConstantDate, DateClient, Dep, Deps, IncrementingUuid, NavigationRequest, Navigator,
+    RandomUuid, SystemClock, SystemDate, TestClock, Uuid, UuidClient,
+};
+pub use effect::{CancelId, Effect, Sender};
 pub use select::{Selection, Sort, SortDir};
+pub use shared::Shared;
+pub use store::{Engine, Spawn, Store, Subscription, ThreadSpawn};
+pub use testing::{Exhaustivity, TcaStore};
