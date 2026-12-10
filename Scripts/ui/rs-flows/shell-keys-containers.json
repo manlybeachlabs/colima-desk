@@ -13,9 +13,6 @@
    }
   },
   {
-   "note": "Passes once job fx1 fixes review finding H1: until then the first key crashes the Containers page (containers/page.rs on_key)."
-  },
-  {
    "waitFor": "page.containers"
   },
   {
