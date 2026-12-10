@@ -1,17 +1,17 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The about page. A placeholder until its page job: replace `view` and fill `DRIVER_IDS` and `STATES`. Keep the three names, their
-//! types and `mod.rs` as the entry point (see `crates/desk_ui/src/pages.rs`); add your own files in this folder.
+//! The About page (D-041): Colima Desk first (icon, version, what it is, links), Made by Manly Beach Labs, then Colima in plain words
+//! with what is installed. Twin of `Sources/FeatureAbout`. Platform notes (Linux): "desktop app" for "Mac app", QEMU named beside the
+//! Mac engines, the system line of the copied version info is the Linux release.
 
-use crate::{placeholder, PageEnv, PageId};
-use gpui::{AnyView, App, Window};
+mod view;
 
-/// The page's view. Draws the sheet or menu named by `env.state` open (one of [`STATES`]).
-pub fn view(env: &PageEnv, _window: &mut Window, cx: &mut App) -> AnyView {
-    placeholder::view(PageId::About, env, cx)
+use crate::PageEnv;
+use gpui::{AnyView, App, AppContext as _, Window};
+
+pub fn view(env: &PageEnv, window: &mut Window, cx: &mut App) -> AnyView {
+    cx.new(|cx| view::AboutView::new(env, window, cx)).into()
 }
 
-/// Every test id the page puts on screen (the registry test checks each one is drawn).
 pub const DRIVER_IDS: &[&str] = &["page.about"];
 
-/// The names `castle_render --state <name>` accepts for this page.
-pub const STATES: &[&str] = &[];
+pub const STATES: &[&str] = view::STATES;

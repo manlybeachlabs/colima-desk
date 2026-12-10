@@ -145,4 +145,18 @@ Feature: Commands
     Given Colima or the docker command is gone after first run (also with no machine picked)
     Then Commands shows first run's list "What Colima Desk needs" with "Install with Homebrew" (ids `commands-tools`, …); once everything
       is back the page reads again
+      *Platform note: on Linux Commands shows "Colima is not installed" with Check Again; it never installs anything.*
+
+  Scenario: monitor-S30 Live charts of the totals (the Rust app)
+    Given a machine runs
+    Then four small charts above the table (CPU, Memory, Network, Disk) draw the totals of the last two minutes and slide by themselves once a second
+    And pausing stops them, and with nothing running the charts are not drawn
+
+  Scenario: monitor-S31 Docker hosts are rows too (the Rust app)
+    Given a Docker host that is not a Colima machine (a remote host, a local socket) is reachable
+    Then it is a row with its containers under it and the sum of their figures; it has no Stop (only Colima machines and containers stop) and Open shows Connections
+
+  Scenario: monitor-S32 Commands for a Docker host that is not a Colima machine (the Rust app)
+    Given the selected target is a Docker host
+    Then Commands lists one Docker group built with --host and DOCKER_HOST, and no Colima or Kubernetes group
 ```

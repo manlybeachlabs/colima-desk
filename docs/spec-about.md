@@ -66,6 +66,11 @@ Feature: About
   Scenario: about-S11 The maker before About Colima (owner's last notes, T3)
     Then the page reads top to bottom: Colima Desk's header and what the app is, then "Made by Manly Beach Labs" with Website, Follow on X
     and GitHub, then "About Colima" with what is installed and its links (as Calendar Desk's Settings & More ends its own part with the maker)
+  Scenario: about-S12 The Linux page (the Rust app)
+    Then the page is the same page with these words changed for Linux: "A desktop app for Colima" (not "A native Mac app"), the engines line names QEMU on Linux
+    and the copied version info names the Linux release instead of macOS
+    And the Installed table lists Colima and the Docker command (read from the selected target's engine); Krunkit is a Mac engine and is not listed
+    And the Licences sheet lists the Rust app's packages
 ```
 
 ## Ids

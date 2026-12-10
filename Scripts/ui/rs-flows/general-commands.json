@@ -1,0 +1,10 @@
+{
+ "name": "general-commands",
+ "tags": ["general", "commands"],
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "commands", "appearance": "light", "target": "colima/default"}},
+  {"waitFor": "page.commands"},
+  {"waitFor": "commands.get-started"},
+  {"quit": true}
+]
+}

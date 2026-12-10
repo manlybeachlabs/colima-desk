@@ -1,0 +1,18 @@
+{
+ "name": "general-settings",
+ "tags": ["general", "settings"],
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "settings", "appearance": "light"}},
+  {"waitFor": "page.settings"},
+  {"waitFor": "settings.pane.general"},
+  {"press": "settings.appearance-dark"},
+  {"press": "settings.show-colima"},
+  {"waitFor": "settings.pane.colima"},
+  {"press": "settings.show-docker"},
+  {"waitFor": "settings.pane.docker"},
+  {"press": "settings.show-general"},
+  {"waitFor": "settings.pane.general"},
+  {"pictures": {"out": "tmp/snaps-flow", "world": "busy-20"}},
+  {"quit": true}
+]
+}

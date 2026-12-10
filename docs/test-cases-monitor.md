@@ -36,3 +36,6 @@ Folders: FeatureMonitorTests, FeatureCommandsTests
 | monitor-S27 CASE-MONITOR-28 | Stop (OrbStack's ⓧ) on the selected running machine or container: off with nothing running selected; asks "Stop <name>?" (Cancel / Stop), then stops it and says "Stopped <name>" | P0 | `FeatureMonitorTests.CASE_MONITOR_28_stopAsksThenStopsTheSelectedRow`, surface `monitor.stop-dialog`, flow `monitor-stop` |
 | monitor-S27 CASE-MONITOR-29 | A Stop that fails says why in a toast | P1 | `FeatureMonitorTests.CASE_MONITOR_29_stopThatFailsSaysWhy` |
 | monitor-S28 CASE-MONITOR-30 | Activity Monitor and Commands draw the one toolbar row (no title row); every page but Settings owns it and shows the picker | P1 | `ShellFeatureTests` (ownsToolbar, showsPickerInToolbar), flow `pages-one-toolbar-row`, surfaces `monitor.selected`, `commands.default` |
+| monitor-S30 CASE-MONITOR-31 | The chart history takes a point a second, keeps two minutes, stops when paused | P1 | `monitor_s30_chart_history_follows_the_clock` |
+| monitor-S31 CASE-MONITOR-32 | A Docker host is a row, has no Stop, Open shows Connections | P1 | `monitor_s31_docker_host_rows` |
+| monitor-S32 CASE-MONITOR-33 | Commands of a Docker host | P2 | `monitor_s32_docker_host_commands` |
