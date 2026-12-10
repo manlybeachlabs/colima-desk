@@ -6,7 +6,9 @@
 //! The page jumps out only by delegate: copying the install command and the appearance the window must draw.
 
 use crate::{Effect, Sender};
-use desk_model::{Appearance, DeskContext, DeskError, DeskSettings, QuitMachines};
+use desk_model::{
+    Appearance, DeskContext, DeskError, DeskSettings, QuitMachines, UpdateCheck, UpdatesInfo,
+};
 use std::time::{Duration, SystemTime};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -219,6 +221,12 @@ pub enum SettingsAction {
     // General > Updates
     CheckForUpdatesTapped,
     UpdatesChecked(SystemTime),
+    /// The updater's own account of General > Updates, read with the settings (a fake world has none).
+    UpdatesRead(UpdatesInfo),
+    /// A check found this version.
+    UpdateFound(String, SystemTime),
+    /// A check could not finish: the sentence to show.
+    UpdateCheckFailed(String),
     SetAutomaticChecks(bool),
     SetAutomaticDownloads(bool),
     // Colima
@@ -275,10 +283,20 @@ fn load() -> Effect<SettingsAction> {
                         machines,
                         contexts,
                     }));
+                    if let Ok(Some(info)) = c.settings.updates().await {
+                        send.send(SettingsAction::UpdatesRead(info));
+                    }
                 }
             }
         },
     )
+}
+
+/// Tells the updater the two switches of General > Updates.
+fn update_switches(checks: bool, downloads: bool) -> Effect<SettingsAction> {
+    Effect::fire_and_forget("set update switches", move |deps| async move {
+        let _ = deps.clients.settings.set_updates(checks, downloads).await;
+    })
 }
 
 fn check_colima(state: &mut SettingsState) -> Effect<SettingsAction> {
@@ -388,7 +406,14 @@ pub fn reduce(state: &mut SettingsState, action: SettingsAction) -> Vec<Effect<S
             state.updates.checking = true;
             Effect::run_with("check for updates", |deps, send| async move {
                 deps.clock.sleep(Duration::from_millis(800)).await;
-                send.send(A::UpdatesChecked(deps.date.now()));
+                match deps.clients.settings.check_for_updates().await {
+                    Ok(UpdateCheck::UpToDate) => send.send(A::UpdatesChecked(deps.date.now())),
+                    Ok(UpdateCheck::Available { version }) => {
+                        send.send(A::UpdateFound(version, deps.date.now()))
+                    }
+                    Ok(UpdateCheck::Failed(sentence)) => send.send(A::UpdateCheckFailed(sentence)),
+                    Err(error) => send.send(A::UpdateCheckFailed(error.message)),
+                }
             })
         }
         A::UpdatesChecked(at) => {
@@ -396,19 +421,41 @@ pub fn reduce(state: &mut SettingsState, action: SettingsAction) -> Vec<Effect<S
             state.updates.last_check = Some(at);
             show_toast(state, "Colima Desk is up to date")
         }
+        A::UpdatesRead(info) => {
+            state.updates.can_update = info.can_update;
+            state.updates.reason = info.reason;
+            state.updates.automatic_checks = info.automatic_checks;
+            state.updates.automatic_downloads = info.automatic_downloads;
+            state.updates.last_check = info
+                .last_checked
+                .and_then(|s| u64::try_from(s).ok())
+                .map(|s| SystemTime::UNIX_EPOCH + Duration::from_secs(s));
+            Effect::none()
+        }
+        A::UpdateFound(version, at) => {
+            state.updates.checking = false;
+            state.updates.last_check = Some(at);
+            show_toast(state, format!("Colima Desk {version} is available"))
+        }
+        A::UpdateCheckFailed(sentence) => {
+            state.updates.checking = false;
+            show_toast(state, format!("Could not check for updates: {sentence}"))
+        }
         A::SetAutomaticChecks(on) => {
             if !state.updates.can_update || state.updates.automatic_checks == on {
                 return vec![];
             }
             state.updates.automatic_checks = on;
-            Effect::none()
+            let downloads = state.updates.automatic_downloads;
+            update_switches(on, downloads)
         }
         A::SetAutomaticDownloads(on) => {
             if !state.updates.can_update || state.updates.automatic_downloads == on {
                 return vec![];
             }
             state.updates.automatic_downloads = on;
-            Effect::none()
+            let checks = state.updates.automatic_checks;
+            update_switches(checks, on)
         }
 
         A::SetColimaPath(path) => {

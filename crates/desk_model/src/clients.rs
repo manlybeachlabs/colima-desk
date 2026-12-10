@@ -305,6 +305,19 @@ pub trait Settings: Send + Sync {
     async fn save(&self, settings: DeskSettings) -> DeskResult<()>;
     async fn launch_at_login(&self) -> DeskResult<bool>;
     async fn set_launch_at_login(&self, on: bool) -> DeskResult<()>;
+
+    /// General > Updates: what the updater says. `None` when this client has no updater (a fake world): the page keeps its own value.
+    async fn updates(&self) -> DeskResult<Option<UpdatesInfo>> {
+        Ok(None)
+    }
+    /// Check for Updates. A client with no updater says the copy is up to date.
+    async fn check_for_updates(&self) -> DeskResult<UpdateCheck> {
+        Ok(UpdateCheck::UpToDate)
+    }
+    /// The two switches of General > Updates: automatic checks and automatic downloads.
+    async fn set_updates(&self, _automatic_checks: bool, _automatic_downloads: bool) -> DeskResult<()> {
+        Ok(())
+    }
 }
 
 /// The host computer and facts about a target's engine.

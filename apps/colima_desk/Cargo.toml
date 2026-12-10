@@ -18,10 +18,23 @@ pictures = ["dep:castle_render", "castle_render/pictures"]
 castle_kit = { path = "../../crates/castle_kit" }
 castle_render = { path = "../../crates/castle_render", optional = true }
 castle_tokens = { path = "../../crates/castle_tokens" }
+desk_core = { path = "../../crates/desk_core" }
 desk_fakes = { path = "../../crates/desk_fakes" }
 desk_model = { path = "../../crates/desk_model" }
+desk_platform = { path = "../../crates/desk_platform" }
+desk_state = { path = "../../crates/desk_state" }
 desk_ui = { path = "../../crates/desk_ui" }
+desk_update = { path = "../../crates/desk_update" }
 gpui.workspace = true
 gpui_platform.workspace = true
 async-channel.workspace = true
 serde_json.workspace = true
+async-trait.workspace = true
+async-io.workspace = true
+chrono.workspace = true
+serde.workspace = true
+futures-lite.workspace = true
+
+[dev-dependencies]
+castle_xrun = { path = "../../crates/castle_xrun" }
+tempfile.workspace = true

@@ -56,6 +56,14 @@ impl<A: Send + 'static> EffectRunner<A> {
         Self::with_deps(Deps::live(clients))
     }
 
+    /// For a page: the live dependencies over the page's clients, with the shell's navigator, so that a jump to another page asked by one
+    /// of its effects (`deps.navigator.open(..)`) reaches the shell. A page whose effects never navigate may use [`EffectRunner::new`].
+    pub fn for_page(env: &crate::PageEnv) -> Self {
+        Self::with_deps(
+            Deps::live(env.clients.clone()).with_navigator(env.toolbar.navigator()),
+        )
+    }
+
     /// With explicit dependencies (a clock, a navigator shared with the shell, a date).
     pub fn with_deps(deps: Deps) -> Self {
         let (tx, incoming) = async_channel::unbounded::<(A, PendingGuard)>();

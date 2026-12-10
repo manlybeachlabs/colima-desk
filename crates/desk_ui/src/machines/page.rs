@@ -74,7 +74,7 @@ impl MachinesView {
         subs.extend(forms.subscribe(window, cx));
         let loading = env.state.as_deref() == Some("loading");
         let mut me = Self {
-            runner: EffectRunner::new(env.clients.clone()),
+            runner: EffectRunner::for_page(&env),
             reducer: Box::new(machines_reducer()),
             pending_state: env.state.clone(),
             frozen: loading,

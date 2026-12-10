@@ -89,7 +89,7 @@ impl KubePage {
         let mut page = Self {
             state: KubeState::new(target, section),
             reducer: Box::new(reducer()),
-            runner: EffectRunner::new(env.clients.clone()),
+            runner: EffectRunner::for_page(env),
             table,
             list_detail,
             log_scroll: ScrollHandle::new(),

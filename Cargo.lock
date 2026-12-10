@@ -1110,15 +1110,26 @@ name = "colima_desk"
 version = "0.3.0"
 dependencies = [
  "async-channel",
+ "async-io",
+ "async-trait",
  "castle_kit",
  "castle_render",
  "castle_tokens",
+ "castle_xrun",
+ "chrono",
+ "desk_core",
  "desk_fakes",
  "desk_model",
+ "desk_platform",
+ "desk_state",
  "desk_ui",
+ "desk_update",
+ "futures-lite",
  "gpui-pre",
  "gpui-pre-platform",
+ "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

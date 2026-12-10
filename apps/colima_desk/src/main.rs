@@ -1,9 +1,18 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! `colima_desk`: the Colima Desk app in Rust. See `--help`.
 
+mod alerts;
+mod app;
 mod args;
+mod env;
 mod ids_socket;
+mod live;
 mod root;
+mod single;
+mod state;
+mod tray_host;
+mod updates;
+mod watch;
 
 fn main() {
     let args = match args::parse(std::env::args().skip(1)) {

@@ -133,7 +133,7 @@ impl FirstRunView {
     pub fn new(env: &PageEnv, _window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
             state: FirstRunState::new(),
-            runner: EffectRunner::new(env.clients.clone()),
+            runner: EffectRunner::for_page(env),
         };
         match env.state.as_deref().and_then(sample) {
             Some(s) => this.state = s,

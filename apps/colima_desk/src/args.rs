@@ -5,21 +5,37 @@ use castle_tokens::Appearance;
 use desk_ui::{parse_appearance, parse_size, PageId};
 use std::path::PathBuf;
 
-pub const HELP: &str = "colima_desk [--backend fake] [--world <name|path>] [--page <id>] [--target <id>] [--appearance light|dark] [--size 1280x800] [--shoot <file.png> [--scale n]]
+pub const HELP: &str = "colima_desk [--backend live|fake] [--world <name|path>] [--page <id>] [--target <id>] [--appearance light|dark] [--size 1280x800] [--shoot <file.png> [--scale n]]
 
-  --backend fake      the only backend for now: a fake world, nothing real is touched
-  --world             busy-20 (default), two-running, compose-3, k8s-on, all-stopped, empty, no-colima, error, busy-200, remote; or a path to a world file
+  --backend live      (the default) your engines: the local Docker, Podman and Colima, and your saved SSH, TLS and Kubernetes connections
+  --backend fake      a fake world, nothing real is touched; --world (or --shoot) alone means fake
+  --world             with fake: busy-20 (default), two-running, compose-3, k8s-on, all-stopped, empty, no-colima, error, busy-200, remote; or a path to a world file
   --page              the page to open on: containers, images, volumes, networks, pods, services, machines, connections, monitor, commands, settings, about, first_run
   --target            the target to start on (an id from the Connections page)
   --appearance        light or dark (default light)
   --size              window size in points, at least 900x600 (default 1280x800)
   --shoot <file.png>  draw one picture with no window and quit (needs a build with the pictures feature); --scale sets the pixel scale
-environment: COLIMA_DESK_TEST_IDS=<unix socket path or tcp://127.0.0.1:port> starts the test driver";
+environment: COLIMA_DESK_TEST_IDS=<unix socket path or tcp://127.0.0.1:port> starts the test driver
+             COLIMA_DESK_CONFIG_DIR=<folder> keeps connections, settings and the saved target there (default ~/.config/colima-desk)
+             COLIMA_DESK_UPDATE_FEED=<https address, 127.0.0.1 address or folder> sets the update feed (kept as the feed setting)
+             DESK_SYSTEM_DOCKER_SOCKET=<path> is the system Docker socket to look for (default /var/run/docker.sock)";
+
+/// Which engines the app runs on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackendKind {
+    /// The live clients of `desk_core`.
+    Live,
+    /// A fake world of `desk_fakes`.
+    Fake,
+}
 
 #[derive(Debug, PartialEq)]
 pub struct Args {
+    pub backend: BackendKind,
     pub world: String,
     pub page: PageId,
+    /// `--page` was given (the live app otherwise opens the first-run page when no engine was chosen yet).
+    pub page_given: bool,
     pub target: Option<String>,
     pub appearance: Appearance,
     pub size: (u32, u32),
@@ -29,9 +45,13 @@ pub struct Args {
 }
 
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Args>, String> {
+    let mut backend = None;
+    let mut world_given = false;
     let mut a = Args {
+        backend: BackendKind::Live,
         world: "busy-20".into(),
         page: PageId::Containers,
+        page_given: false,
         target: None,
         appearance: Appearance::Light,
         size: (1280, 800),
@@ -44,14 +64,20 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Args>, Str
         let mut value = |name: &str| it.next().ok_or_else(|| format!("{name} needs a value"));
         match arg.as_str() {
             "--backend" => {
-                let b = value("--backend")?;
-                if b != "fake" {
-                    return Err(format!(
-                        "The backend \"{b}\" does not exist yet; only fake does"
-                    ));
-                }
+                backend = Some(match value("--backend")?.as_str() {
+                    "live" => BackendKind::Live,
+                    "fake" => BackendKind::Fake,
+                    b => {
+                        return Err(format!(
+                            "The backend \"{b}\" does not exist yet; the backends are live and fake"
+                        ))
+                    }
+                });
             }
-            "--world" => a.world = value("--world")?,
+            "--world" => {
+                a.world = value("--world")?;
+                world_given = true;
+            }
             "--page" => {
                 let p = value("--page")?;
                 a.page = PageId::from_id(&p).ok_or_else(|| {
@@ -60,6 +86,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Args>, Str
                         PageId::ALL.map(|p| p.id()).join(", ")
                     )
                 })?;
+                a.page_given = true;
             }
             "--target" => a.target = Some(value("--target")?),
             "--appearance" => a.appearance = parse_appearance(&value("--appearance")?)?,
@@ -75,6 +102,15 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Args>, Str
             other => return Err(format!("Unknown argument {other}")),
         }
     }
+    a.backend = match backend {
+        Some(BackendKind::Live) if world_given => {
+            return Err("--world is a fake world: use it with --backend fake".into())
+        }
+        Some(b) => b,
+        // A world or a picture is the demo; nothing else asks for the fake backend by itself.
+        None if world_given || a.shoot.is_some() => BackendKind::Fake,
+        None => BackendKind::Live,
+    };
     Ok(Some(a))
 }
 
@@ -141,5 +177,41 @@ mod tests {
             .contains("does not exist yet"));
         assert!(p(&["--world"]).unwrap_err().contains("needs a value"));
         assert!(p(&["--what"]).unwrap_err().contains("Unknown argument"));
+    }
+
+    #[test]
+    fn case_wire_80_no_flag_is_live_and_a_world_or_a_picture_means_fake() {
+        assert_eq!(p(&[]).unwrap().unwrap().backend, BackendKind::Live);
+        assert_eq!(
+            p(&["--world", "busy-20"]).unwrap().unwrap().backend,
+            BackendKind::Fake
+        );
+        assert_eq!(
+            p(&["--shoot", "a.png"]).unwrap().unwrap().backend,
+            BackendKind::Fake
+        );
+        assert_eq!(
+            p(&["--backend", "fake", "--world", "busy-20"])
+                .unwrap()
+                .unwrap()
+                .backend,
+            BackendKind::Fake
+        );
+        assert_eq!(
+            p(&["--backend", "live"]).unwrap().unwrap().backend,
+            BackendKind::Live
+        );
+    }
+
+    #[test]
+    fn case_wire_81_a_world_on_the_live_backend_is_refused_in_words() {
+        let e = p(&["--backend", "live", "--world", "busy-20"]).unwrap_err();
+        assert!(e.contains("--world is a fake world"), "{e}");
+    }
+
+    #[test]
+    fn case_wire_82_a_given_page_is_remembered() {
+        assert!(!p(&[]).unwrap().unwrap().page_given);
+        assert!(p(&["--page", "images"]).unwrap().unwrap().page_given);
     }
 }
