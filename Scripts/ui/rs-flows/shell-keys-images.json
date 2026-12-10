@@ -44,14 +44,58 @@
    "expectFocused": "images-table"
   },
   {
-   "key": [
-    "down",
-    "down",
-    "up",
-    "home",
-    "end",
-    "escape"
-   ]
+   "key": "down"
+  },
+  {
+   "expectFocused": "images-table"
+  },
+  {
+   "expectAbsent": "images-detail-empty"
+  },
+  {
+   "key": "down"
+  },
+  {
+   "expectFocused": "images-table"
+  },
+  {
+   "expectAbsent": "images-detail-empty"
+  },
+  {
+   "key": "up"
+  },
+  {
+   "expectFocused": "images-table"
+  },
+  {
+   "expectAbsent": "images-detail-empty"
+  },
+  {
+   "key": "home"
+  },
+  {
+   "expectFocused": "images-table"
+  },
+  {
+   "expectAbsent": "images-detail-empty"
+  },
+  {
+   "key": "end"
+  },
+  {
+   "expectFocused": "images-table"
+  },
+  {
+   "expectAbsent": "images-detail-empty"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectFocused": "images-table"
+  },
+  {
+   "waitFor": "images-detail-empty"
   },
   {
    "expectPage": "images"

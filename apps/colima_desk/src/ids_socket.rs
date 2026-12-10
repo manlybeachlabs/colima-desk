@@ -102,8 +102,12 @@ fn key(w: &mut Window, cx: &mut App, chord: &str) -> Result<(), String> {
     // A key is a press and a release, as a keyboard sends them: GPUI turns a focused element's Enter or Space into a click on the
     // release, so a driver that only pressed would miss the clicks (and the double handling of one key) that real input shows. The
     // press goes through `dispatch_keystroke`, which also hands a printable key's text to the focused field, as the platform does.
+    // The release is its own update, after the press's effects (a table's selection event) have reached the page: sent in the same
+    // update, GPUI draws the page before that event is heard and the page's own sync undoes the key (Down on Volumes selected nothing).
     w.dispatch_keystroke(keystroke.clone(), cx);
-    w.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke }), cx);
+    w.defer(cx, move |w, cx| {
+        w.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke }), cx);
+    });
     Ok(())
 }
 

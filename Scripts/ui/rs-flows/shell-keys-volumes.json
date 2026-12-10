@@ -43,14 +43,58 @@
    "expectFocused": "volumes-table"
   },
   {
-   "key": [
-    "down",
-    "down",
-    "up",
-    "home",
-    "end",
-    "escape"
-   ]
+   "key": "down"
+  },
+  {
+   "expectFocused": "volumes-table"
+  },
+  {
+   "expectAbsent": "volumes-detail-empty"
+  },
+  {
+   "key": "down"
+  },
+  {
+   "expectFocused": "volumes-table"
+  },
+  {
+   "expectAbsent": "volumes-detail-empty"
+  },
+  {
+   "key": "up"
+  },
+  {
+   "expectFocused": "volumes-table"
+  },
+  {
+   "expectAbsent": "volumes-detail-empty"
+  },
+  {
+   "key": "home"
+  },
+  {
+   "expectFocused": "volumes-table"
+  },
+  {
+   "expectAbsent": "volumes-detail-empty"
+  },
+  {
+   "key": "end"
+  },
+  {
+   "expectFocused": "volumes-table"
+  },
+  {
+   "expectAbsent": "volumes-detail-empty"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectFocused": "volumes-table"
+  },
+  {
+   "waitFor": "volumes-detail-empty"
   },
   {
    "expectPage": "volumes"
