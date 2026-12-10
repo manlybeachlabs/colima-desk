@@ -1,6 +1,6 @@
 # Spec: Connections page and Add connection sheet (CON-T1)
 
-The Connections page lists the remote machines the app can manage: SSH hosts, TLS hosts and Kubernetes clusters (never the local Colima machines, which have the Machines page). The Add connection sheet puts a new one in. Both run on the fake world through the `Connections` client (`desk_model::clients::Connections`). Issues CON-001, CON-002, CON-003, CON-004, CON-009. Ids `connections-S01` to `connections-S32`; test ids are `connections.<thing>`.
+The Connections page lists the remote machines the app can manage: SSH hosts, TLS hosts and Kubernetes clusters (never the local Colima machines, which have the Machines page). The Add connection sheet puts a new one in. Both run on the fake world through the `Connections` client (`desk_model::clients::Connections`). Issues CON-001, CON-002, CON-003, CON-004, CON-009; S33 to S42 are the fleet actions and the watch on favourites (CON-007, CON-010). Ids `connections-S01` to `connections-S42`; test ids are `connections.<thing>`.
 
 Words: a **connection** is a remote Docker host (over ssh or TLS) or a Kubernetes cluster that Colima Desk can show next to your local machines. Reachability reads "Reachable", "Connecting" or "Unreachable".
 
@@ -195,3 +195,66 @@ Feature: Keyboard and states
     Given Remove or Edit fails
     Then a banner at the top of the list gives the plain cause and how to go on, and the list is unchanged
 ```
+
+Feature: Fleet actions (CON-007)
+
+  Scenario: connections-S33 Several connections can be selected
+    When the person presses Select in the toolbar, or Ctrl-clicks (⌘-clicks on the Mac) a row, or Shift-clicks a row
+    Then a checkbox column shows at the left of the rows, only while selecting
+    And Ctrl or the checkbox adds or takes out one row, Shift ticks every row between the last ticked one and this one, in the order of the list
+    And a bar over the list says "3 selected" with Select All, Select None and Done, and the toolbar offers "Run on 3 connections"
+    When the person presses Done
+    Then the column and the ticks go, and a plain click selects one row again
+
+  Scenario: connections-S34 Run on N connections asks what to run
+    Given three connections are ticked
+    When the person presses "Run on 3 connections"
+    Then a sheet with that title offers: Prune images (with "Also remove images no container uses"), Pull an image (a field for the image name), Restart containers (by name, or by label, one field), Check connections
+    And it offers how many run together (1 to 8, 3 at first)
+    And Run is off while the choice is not complete (no image name, no container name or label)
+
+  Scenario: connections-S35 Each target runs as its own operation, a few at a time
+    When the person presses Run
+    Then a progress sheet shows one row per connection: its name, then Waiting, a spinner with the last progress line, or its result ("Removed 4 images, freed 1.2 GB", "Pulled nginx:1.27", "Restarted 2 containers", "Reachable · 38 ms · Docker 28.4.0")
+    And no more targets run together than the limit chosen
+    And the line under the rows reads "2 of 4 finished" while it runs
+
+  Scenario: connections-S36 A failure on one target does not stop the others, and the summary names it
+    Given staging-2 does not answer
+    When the run ends
+    Then the other rows show their results, staging-2's row is red with its plain cause
+    And the summary reads "3 done, 1 failed: staging-2: Connection timed out after 10 s"
+    And with more than three failures it names three and says "and 2 more"
+
+  Scenario: connections-S37 Cancel stops the run
+    When the person presses Cancel (or Esc) while it runs
+    Then what runs is stopped, what waits never starts, both rows read Cancelled, and the summary says "2 cancelled"
+    And the button becomes Done; Esc presses Cancel
+
+  Scenario: connections-S38 A prod-tagged target asks a second time
+    Given one of the ticked connections is tagged prod
+    When the person presses Run on an action that changes something
+    Then an alert asks "Prune images on prod-1?" with "prod-1 is tagged prod. The action also runs on 2 other connections." and the buttons Run and Cancel
+    And nothing runs until Run is pressed; Check connections changes nothing and does not ask
+
+  Scenario: connections-S39 A cluster is skipped by actions that need Docker
+    Given a Kubernetes cluster is ticked with Docker hosts
+    When Prune images, Pull or Restart runs
+    Then the cluster's row says "Skipped" with "A Kubernetes cluster has no Docker images or containers", and the summary counts "1 skipped"
+
+Feature: Favourites that stop answering (CON-010)
+
+  Scenario: connections-S40 A favourite that is unreachable for a minute is announced once
+    Given prod-1 is a favourite and answers
+    When it stops answering for a minute (the page asks for the list every 15 s)
+    Then one desktop notification says "prod-1 is unreachable" with the cause, and a banner on the page says the same
+    And a later list that still says it is unreachable sends no second notification
+    And a favourite that is not a favourite, or that is back within the minute, sends none
+
+  Scenario: connections-S41 The same favourite coming back is announced once
+    Given the banner of prod-1 is showing
+    When it answers again
+    Then one notification and the banner say "prod-1 is back", and no more follow
+
+  Scenario: connections-S42 Every fleet state can be drawn
+    Then the page can be drawn selecting with some rows ticked, with the Run sheet on each action, with the prod question, with the progress sheet running, finished with a failure, finished well and cancelled, and with the banner of a favourite down and back (`castle_render --state`)

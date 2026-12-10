@@ -6,6 +6,7 @@
 //! * `date`: the wall-clock date ([`SystemDate`], [`ConstantDate`]).
 //! * `uuid`: ids ([`RandomUuid`], [`IncrementingUuid`]).
 //! * `navigator`: cross-page jumps ([`Navigator`], the twin of `Navigator.swift`).
+//! * `notifier`: desktop notifications ([`Notifier`]: nothing until the app hands over the real one; a test passes a `RecordingNotifier`).
 //!
 //! In tests start from [`Deps::test`]: every dependency is *unset* and panics with its name when an effect touches it (TCA
 //! `testValue`), so a test says which ones it needs: `Deps::test().with_clients(world.clients()).with_test_clock()`.
@@ -13,7 +14,7 @@
 use crate::app::Page;
 use crate::effect::BoxFuture;
 use async_channel::Receiver;
-use desk_model::{DeskClients, TargetId};
+use desk_model::{DeskClients, Notifier, NullNotifier, TargetId};
 use std::collections::hash_map::RandomState;
 use std::fmt;
 use std::hash::{BuildHasher, Hasher};
@@ -70,6 +71,7 @@ pub struct Deps {
     pub date: Dep<Arc<dyn DateClient>>,
     pub uuid: Dep<Arc<dyn UuidClient>>,
     pub navigator: Dep<Navigator>,
+    pub notifier: Dep<Arc<dyn Notifier>>,
     test_clock: Option<TestClock>,
 }
 
@@ -82,6 +84,7 @@ impl Deps {
             date: Dep::set("date", Arc::new(SystemDate)),
             uuid: Dep::set("uuid", Arc::new(RandomUuid)),
             navigator: Dep::set("navigator", Navigator::new()),
+            notifier: Dep::set("notifier", Arc::new(NullNotifier)),
             test_clock: None,
         }
     }
@@ -94,6 +97,7 @@ impl Deps {
             date: Dep::unset("date"),
             uuid: Dep::unset("uuid"),
             navigator: Dep::unset("navigator"),
+            notifier: Dep::unset("notifier"),
             test_clock: None,
         }
     }
@@ -124,6 +128,11 @@ impl Deps {
     }
     pub fn with_navigator(mut self, navigator: Navigator) -> Self {
         self.navigator = Dep::set("navigator", navigator);
+        self
+    }
+
+    pub fn with_notifier(mut self, notifier: Arc<dyn Notifier>) -> Self {
+        self.notifier = Dep::set("notifier", notifier);
         self
     }
 

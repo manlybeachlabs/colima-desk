@@ -24,6 +24,7 @@ pub mod connections;
 pub mod containers;
 pub mod containers_tabs;
 pub mod first_run;
+pub mod fleet;
 pub mod images;
 pub mod kube;
 pub mod machines;

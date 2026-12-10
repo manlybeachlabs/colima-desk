@@ -1661,6 +1661,8 @@ version = "0.3.0"
 dependencies = [
  "async-channel",
  "async-io",
+ "async-trait",
+ "desk_core",
  "desk_fakes",
  "desk_model",
  "futures-lite",
