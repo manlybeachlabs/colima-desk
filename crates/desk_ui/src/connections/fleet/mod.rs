@@ -18,7 +18,6 @@ pub(in crate::connections) use parts::{banners, selection_bar, selection_detail,
 pub(in crate::connections) use sheets::overlay;
 
 use super::view::ConnectionsView;
-use crate::runtime::EffectRunner;
 use crate::PageEnv;
 use castle_kit::gpui_base::input::InputEvent;
 use castle_kit::table::{ClickMods, TableRow};
@@ -27,8 +26,8 @@ use desk_model::TargetId;
 use desk_model::{Notifier, NullNotifier};
 use desk_state::binding;
 use desk_state::connections::ConnectionsAction;
-use desk_state::fleet::{ChooseAction, ChooseSheet, Delegate, FleetAction, FleetState};
-use desk_state::{Deps, Reducer};
+use desk_state::fleet::{ChooseAction, ChooseSheet, FleetAction};
+use desk_state::Deps;
 use gpui::{Context, SharedString, Subscription, Window};
 use std::sync::{Arc, OnceLock};
 
@@ -44,7 +43,8 @@ pub fn set_notifier(notifier: Arc<dyn Notifier>) {
     let _ = NOTIFIER.set(notifier);
 }
 
-fn deps_for(env: &PageEnv) -> Deps {
+/// The page's dependencies: the live ones over the page's clients, with the desktop notifier the app handed over.
+pub(super) fn deps_for(env: &PageEnv) -> Deps {
     let notifier = NOTIFIER
         .get()
         .cloned()
@@ -52,20 +52,16 @@ fn deps_for(env: &PageEnv) -> Deps {
     Deps::live(env.clients.clone()).with_notifier(notifier)
 }
 
+/// The fleet child's text fields. Its state is `ConnectionsState::fleet` and its actions go through the page's reducer
+/// (`ConnectionsAction::Fleet`); this keeps only what the view owns: the editors of the Run sheet.
 pub struct FleetHost {
-    pub(super) state: FleetState,
-    runner: EffectRunner<A>,
-    reducer: Arc<dyn Reducer<State = FleetState, Action = A>>,
     pub(super) reference: FieldEditor,
     pub(super) names: FieldEditor,
     pub(super) label: FieldEditor,
 }
 
 impl FleetHost {
-    /// The host of a page view. `seeded` is a named state of the pictures; the watch starts only when there is none.
     pub(super) fn new(
-        env: &PageEnv,
-        seeded: Option<FleetState>,
         window: &mut Window,
         cx: &mut Context<ConnectionsView>,
         subs: &mut Vec<Subscription>,
@@ -103,38 +99,19 @@ impl FleetHost {
             |t| A::choose(ChooseAction::Binding(binding!(ChooseSheet, label, t))),
             window,
         );
-        let mut host = Self {
-            state: FleetState::default(),
-            runner: EffectRunner::with_deps(deps_for(env)),
-            reducer: Arc::new(desk_state::fleet::reducer()),
+        Self {
             reference,
             names,
             label,
-        };
-        if let Some(state) = seeded {
-            host.state = state;
         }
-        host
     }
 }
 
 impl ConnectionsView {
-    /// Sends an action to the fleet feature and carries out its effects. A finished run asks the page to read its list again.
+    /// Sends an action to the fleet child, through the page's reducer (`ConnectionsAction::Fleet`). A finished run reaches the page as the
+    /// child's delegate, and the page reads its list again.
     pub(super) fn fleet_dispatch(&mut self, action: A, cx: &mut Context<Self>) {
-        let reload = matches!(&action, A::Delegate(Delegate::RunFinished));
-        let reducer = self.fleet.reducer.clone();
-        let effect = reducer.reduce(&mut self.fleet.state, action);
-        self.fleet
-            .runner
-            .run_effect(effect, cx, |this, action, cx| {
-                this.fleet_dispatch(action, cx)
-            });
-        if reload {
-            self.dispatch(ConnectionsAction::Load, cx);
-        }
-        self.sync_selection_to_table(cx);
-        self.sync_table(cx);
-        cx.notify();
+        self.dispatch(ConnectionsAction::Fleet(action), cx);
     }
 
     /// The list's rows as the table keys them (the name of a connection), in sections.
@@ -151,14 +128,14 @@ impl ConnectionsView {
     }
 
     /// While selecting, the table shows the fleet's ticks (a checkbox, Select All and Done change them from outside the table).
-    fn sync_selection_to_table(&mut self, cx: &mut Context<Self>) {
-        if !self.fleet.state.selecting {
+    pub(super) fn sync_selection_to_table(&mut self, cx: &mut Context<Self>) {
+        if !self.state.fleet.selecting {
             return;
         }
         let rows = self.table_rows();
         let want: Vec<SharedString> = self
-            .fleet
             .state
+            .fleet
             .selected
             .iter()
             .filter_map(|id| self.state.rows.iter().find(|r| &r.connection.id() == id))
@@ -193,7 +170,7 @@ impl ConnectionsView {
     pub(super) fn fleet_takes_table_selection(&mut self, cx: &mut Context<Self>) -> bool {
         let rows = self.table_rows();
         let keys = self.table.read(cx).selection().keys_in(&rows);
-        if keys.len() < 2 && !self.fleet.state.selecting {
+        if keys.len() < 2 && !self.state.fleet.selecting {
             return false;
         }
         let ids: Vec<TargetId> = keys
@@ -201,20 +178,12 @@ impl ConnectionsView {
             .filter_map(|k| self.state.rows.iter().find(|r| r.connection.name == **k))
             .map(|r| r.connection.id())
             .collect();
-        let same = ids.len() == self.fleet.state.selected.len()
-            && ids.iter().all(|i| self.fleet.state.selected.contains(i));
+        let same = ids.len() == self.state.fleet.selected.len()
+            && ids.iter().all(|i| self.state.fleet.selected.contains(i));
         if !same {
             self.fleet_dispatch(A::SelectionSet(ids), cx);
         }
         true
-    }
-
-    /// The page's list changed: the fleet reads the same rows (names, tags, favourites for the sheets and the selection).
-    pub(super) fn sync_fleet_rows(&mut self, cx: &mut Context<Self>) {
-        if self.fleet.state.rows != self.state.rows {
-            let rows = self.state.rows.clone();
-            self.fleet_dispatch(A::RowsRefreshed(rows), cx);
-        }
     }
 
     /// "Run on N connections": the sheet opens with empty fields.
@@ -225,7 +194,7 @@ impl ConnectionsView {
 
     /// A seeded sheet shows the words it was seeded with.
     pub(super) fn fill_fleet_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(sheet) = self.fleet.state.choose.as_ref() {
+        if let Some(sheet) = self.state.fleet.choose.as_ref() {
             let (r, n, l) = (
                 sheet.reference.clone(),
                 sheet.names.clone(),

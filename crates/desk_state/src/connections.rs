@@ -7,8 +7,9 @@
 
 use crate::binding::{BindingAction, BindingReducer};
 use crate::compose::{
-    AlertState, ButtonRole, PresentationAction, Presents, Reduce, Reducer, ReducerExt,
+    AlertState, ButtonRole, PresentationAction, Presents, Reduce, Reducer, ReducerExt, Scope,
 };
+use crate::fleet::{self, FleetAction, FleetState};
 use crate::{case_path, Effect};
 use desk_model::{
     Connection, ConnectionStatus, DeskContext, DeskError, DockerEndpoint, ErrorCode, Kubeconfig,
@@ -166,6 +167,8 @@ pub struct ConnectionsState {
     pub testing: Option<TargetId>,
     /// The answer of the last Test of a stored connection.
     pub last_test: Option<(TargetId, TestState)>,
+    /// Selecting several connections, the Run sheet and the watch on favourites: a child feature (`desk_state::fleet`).
+    pub fleet: FleetState,
 }
 
 /// What the page asks of the shell above it (`ConnectionsFeature.Delegate`).
@@ -243,6 +246,8 @@ pub enum ConnectionsAction {
     // Add
     AddPressed,
     Sheet(PresentationAction<SheetAction>),
+    /// An action of the fleet child (selection, Run on N connections, the watch).
+    Fleet(FleetAction),
     Delegate(Delegate),
 }
 
@@ -683,7 +688,13 @@ pub fn error_title(e: &DeskError) -> &'static str {
 
 /// The page's reducer, with the Remove alert, the Edit sheet and the Add sheet presented from it.
 pub fn reducer() -> impl Reducer<State = ConnectionsState, Action = ConnectionsAction> {
-    Reduce::new(logic)
+    // The child first (it sees its own actions), then the page's own reducer (it sees the same action and listens for its delegate).
+    Scope::new(
+        |s: &mut ConnectionsState| &mut s.fleet,
+        case_path!(ConnectionsAction::Fleet),
+        fleet::reducer(),
+    )
+    .then(Reduce::new(logic))
         .presents_alert(|s| &mut s.remove, case_path!(ConnectionsAction::Remove))
         .presents(
             |s| &mut s.edit,
@@ -714,15 +725,22 @@ fn logic(state: &mut ConnectionsState, action: ConnectionsAction) -> Fx {
             Effect::cancel(CancelID::Retest),
         ]),
         A::Loaded(Ok(rows)) => {
-            state.rows = rows;
+            state.rows = rows.clone();
             state.load = Load::Loaded;
             let existing = state.connections();
             if let Some(sheet) = state.sheet.as_mut() {
                 sheet.existing = existing;
             }
             state.keep_selection_valid();
+            // The fleet child reads the same rows (names, tags, favourites for the selection and the sheets).
+            if state.fleet.rows != rows {
+                return Effect::send(A::Fleet(FleetAction::RowsRefreshed(rows)));
+            }
             Effect::none()
         }
+        // A run ended: versions and counts may have changed, so the list is read again.
+        A::Fleet(FleetAction::Delegate(fleet::Delegate::RunFinished)) => Effect::send(A::Load),
+        A::Fleet(_) => Effect::none(),
         A::Loaded(Err(e)) => {
             state.load = Load::Failed(e);
             Effect::none()
@@ -1151,6 +1169,11 @@ mod tests {
             st.rows = r;
             st.load = Load::Loaded;
             st.selected = sel;
+        });
+        // The page hands the same rows to its fleet child.
+        let r = rows.clone();
+        s.receive(A::Fleet(FleetAction::RowsRefreshed(rows.clone())), move |st| {
+            st.fleet.rows = r
         });
         rows
     }

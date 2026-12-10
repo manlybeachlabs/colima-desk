@@ -826,7 +826,23 @@ pub enum KubeAction {
     DismissToast,
     /// A menu command (`kubernetes-refresh`, `kubernetes-pods`, `kubernetes-services`, `kubernetes-logs`, `kubernetes-delete`).
     MenuCommand(String),
+    /// Picture only: a state the world cannot make (`castle_render --state ...`). The live app never sends it.
+    Stage(Stage),
     Delegate(Delegate),
+}
+
+/// What a picture of a named state sets directly (`KubeAction::Stage`). Kept apart from the live actions so that the live path has no
+/// way to reach it by accident: only the page's `--state` script sends it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Stage {
+    Pods(Vec<desk_model::Pod>),
+    Services(Vec<desk_model::KubeService>),
+    PodStats(PodStats),
+    Toast(String),
+    TurnOn(TurnOn),
+    Load(Load),
+    Cluster(ClusterState),
+    Opening(String),
 }
 
 #[derive(Hash, PartialEq, Eq, Debug)]
@@ -1529,6 +1545,19 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
         }
         A::Now(now) => {
             state.now = now;
+            Effect::none()
+        }
+        A::Stage(stage) => {
+            match stage {
+                Stage::Pods(pods) => state.pods = pods,
+                Stage::Services(services) => state.services = services,
+                Stage::PodStats(stats) => state.pod_stats = Some(stats),
+                Stage::Toast(text) => state.toast = Some(text),
+                Stage::TurnOn(t) => state.turn_on = Some(t),
+                Stage::Load(l) => state.load = l,
+                Stage::Cluster(c) => state.cluster = c,
+                Stage::Opening(id) => state.opening = Some(id),
+            }
             Effect::none()
         }
         A::ForwardsChecked(live) => report_ended(apply_forwards(state, live)),

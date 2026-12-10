@@ -26,11 +26,11 @@ pub(in crate::connections) fn overlay(
     window: &mut Window,
     cx: &mut Context<ConnectionsView>,
 ) -> Option<(u8, AnyElement)> {
-    if this.fleet.state.progress.is_presented() {
+    if this.state.fleet.progress.is_presented() {
         Some((6, progress_sheet(this, cx)))
-    } else if this.fleet.state.confirm.is_presented() {
+    } else if this.state.fleet.confirm.is_presented() {
         Some((5, confirm_alert(this, cx)))
-    } else if this.fleet.state.choose.is_presented() {
+    } else if this.state.fleet.choose.is_presented() {
         Some((4, choose_sheet(this, window, cx)))
     } else {
         None
@@ -52,8 +52,8 @@ fn choose_sheet(
     let theme = cx.theme();
     let me = cx.entity();
     let sheet = this
-        .fleet
         .state
+        .fleet
         .choose
         .as_ref()
         .cloned()
@@ -312,8 +312,8 @@ fn choose_sheet(
 fn confirm_alert(this: &mut ConnectionsView, cx: &mut Context<ConnectionsView>) -> AnyElement {
     let me = cx.entity();
     let alert = this
-        .fleet
         .state
+        .fleet
         .confirm
         .as_ref()
         .cloned()
@@ -443,8 +443,8 @@ fn progress_sheet(this: &mut ConnectionsView, cx: &mut Context<ConnectionsView>)
     let theme = cx.theme();
     let me = cx.entity();
     let p = this
-        .fleet
         .state
+        .fleet
         .progress
         .as_ref()
         .cloned()

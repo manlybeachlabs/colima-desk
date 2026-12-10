@@ -134,10 +134,10 @@ impl ConnectionsView {
             |this: &mut Self, _, event: &TableEvent, window, cx| this.on_table(event, window, cx),
         ));
         let fleet_seed = fleet::state_for(env.state.as_deref(), &env.clients);
-        let fleet = FleetHost::new(env, fleet_seed, window, cx, &mut subs);
+        let fleet = FleetHost::new(window, cx, &mut subs);
         let mut view = Self {
             state: ConnectionsState::default(),
-            runner: EffectRunner::new(env.clients.clone()),
+            runner: EffectRunner::with_deps(fleet::deps_for(env)),
             toolbar: env.toolbar.clone(),
             reducer: Arc::new(reducer()),
             filter,
@@ -180,6 +180,11 @@ impl ConnectionsView {
                 view.fleet_dispatch(desk_state::fleet::FleetAction::OnAppear, cx);
             }
         }
+        // A picture of a fleet state (`--state fleet-...`) starts from the state its seed made.
+        if let Some(seed) = fleet_seed {
+            view.state.fleet = seed;
+            view.fill_fleet_fields(window, cx);
+        }
         view
     }
 
@@ -187,8 +192,8 @@ impl ConnectionsView {
         let effect = self.reducer.reduce(&mut self.state, action);
         self.runner
             .run_effect(effect, cx, |this, action, cx| this.dispatch(action, cx));
+        self.sync_selection_to_table(cx);
         self.sync_table(cx);
-        self.sync_fleet_rows(cx);
         cx.notify();
     }
 
@@ -200,7 +205,7 @@ impl ConnectionsView {
     /// Makes the table's selection the page's (the table keeps rows that left out of it).
     pub(super) fn sync_table(&mut self, cx: &mut Context<Self>) {
         // While rows are ticked the table holds several; the fleet keeps it in step with its ticks.
-        if self.fleet.state.selecting {
+        if self.state.fleet.selecting {
             return;
         }
         let want = self.selected_name();
@@ -415,7 +420,7 @@ impl ConnectionsView {
     fn loaded_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity();
         let filter = self.filter.clone();
-        let selecting = self.fleet.state.selecting;
+        let selecting = self.state.fleet.selecting;
         let mut toolbar = ToolbarSpec::new()
             .list_item(ToolbarItem::icon(
                 "refresh",
@@ -428,7 +433,7 @@ impl ConnectionsView {
                     let me = me.downgrade();
                     move |_, _, cx| {
                         me.update(cx, |this, cx| {
-                            let action = if this.fleet.state.selecting {
+                            let action = if this.state.fleet.selecting {
                                 desk_state::fleet::FleetAction::SelectDonePressed
                             } else {
                                 desk_state::fleet::FleetAction::SelectPressed
@@ -440,7 +445,7 @@ impl ConnectionsView {
                 })
                 .on(selecting),
             );
-        if let Some(label) = self.fleet.state.run_button() {
+        if let Some(label) = self.state.fleet.run_button() {
             toolbar = toolbar.lead_item(ToolbarItem::label("run", "play", label, {
                 let me = me.downgrade();
                 move |_, window, cx| {
@@ -459,7 +464,7 @@ impl ConnectionsView {
         self.toolbar.set_toolbar("connections", toolbar, cx);
         self.toolbar.set_subtitle(Some(self.state.subtitle()), cx);
         let list = self.list_column(window, cx);
-        let detail = if self.fleet.state.selecting {
+        let detail = if self.state.fleet.selecting {
             Some(fleet::selection_detail(self, window, cx))
         } else {
             self.state
@@ -564,8 +569,8 @@ impl ConnectionsView {
                 .backdrop(color::PAGE)
                 .cell({
                     let me = me.clone();
-                    let selecting = self.fleet.state.selecting;
-                    let ticked = self.fleet.state.selected.clone();
+                    let selecting = self.state.fleet.selecting;
+                    let ticked = self.state.fleet.selected.clone();
                     move |key, _, window, cx| {
                         let row = &by_name[key];
                         let content = Self::cell(row, now, cx);

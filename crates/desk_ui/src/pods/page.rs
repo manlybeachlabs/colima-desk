@@ -90,7 +90,13 @@ impl KubePage {
         let mut page = Self {
             state: KubeState::new(target, section),
             reducer: Box::new(reducer()),
-            runner: EffectRunner::for_page(env),
+            runner: EffectRunner::with_deps(
+                desk_state::Deps::live(env.clients.clone())
+                    .with_navigator(env.toolbar.navigator())
+                    .with_clock(std::sync::Arc::new(GpuiClock(
+                        cx.background_executor().clone(),
+                    ))),
+            ),
             toolbar: env.toolbar.clone(),
             table,
             list_detail,
@@ -230,7 +236,7 @@ impl KubePage {
 
     /// A named state: what to do once the lists have come (open a pod, a tab, a question), or what to fake.
     fn run_script(&mut self, name: &str, cx: &mut Context<Self>) {
-        use desk_state::kube::{PodFilter, PodSort, PodStats, PodTab};
+        use desk_state::kube::{PodFilter, PodSort, PodStats, PodTab, Stage};
         let pod = |s: &KubeState, f: &dyn Fn(&desk_model::Pod) -> bool| {
             s.pods.iter().find(|p| f(p)).map(|p| p.id())
         };
@@ -260,11 +266,12 @@ impl KubePage {
                 self.dispatch(KubeAction::SelectPod(first_running), cx);
                 self.dispatch(KubeAction::SetPodTab(PodTab::Stats), cx);
                 if name != "pod-stats" {
-                    self.state.pod_stats = Some(if name == "pod-stats-no-metrics" {
+                    let stats = if name == "pod-stats-no-metrics" {
                         PodStats::NoMetricsServer
                     } else {
                         PodStats::NotYet
-                    });
+                    };
+                    self.dispatch(KubeAction::Stage(Stage::PodStats(stats)), cx);
                 }
             }
             "delete-confirm" => {
@@ -286,53 +293,73 @@ impl KubePage {
                 self.menu = Some(MenuKind::Sort);
             }
             "filter-running-empty" => {
-                self.state.pods.retain(|p| p.phase != "Running");
+                let pods = self
+                    .state
+                    .pods
+                    .iter()
+                    .filter(|p| p.phase != "Running")
+                    .cloned()
+                    .collect();
+                self.dispatch(KubeAction::Stage(Stage::Pods(pods)), cx);
                 self.dispatch(KubeAction::SetPodFilter(PodFilter::Running), cx);
             }
             "pods-finished-open" => self.dispatch(KubeAction::InactiveFoldToggled, cx),
-            "toast" => {
-                self.state.toast = Some("Deleted pod web-7d4b9c8f6d-2xkqj".into());
-            }
-            "empty-pods" => self.state.pods.clear(),
-            "empty-services" => self.state.services.clear(),
+            "toast" => self.dispatch(
+                KubeAction::Stage(Stage::Toast("Deleted pod web-7d4b9c8f6d-2xkqj".into())),
+                cx,
+            ),
+            "empty-pods" => self.dispatch(KubeAction::Stage(Stage::Pods(vec![])), cx),
+            "empty-services" => self.dispatch(KubeAction::Stage(Stage::Services(vec![])), cx),
             "long-names" => {
-                for p in &mut self.state.pods {
+                let mut pods = self.state.pods.clone();
+                for p in &mut pods {
                     p.name = format!(
                         "{}-a-very-long-generated-pod-name-from-a-deployment",
                         p.name
                     );
                 }
-                for s in &mut self.state.services {
+                let mut services = self.state.services.clone();
+                for s in &mut services {
                     s.name = format!("{}-a-very-long-service-name-from-a-chart", s.name);
                 }
+                self.dispatch(KubeAction::Stage(Stage::Pods(pods)), cx);
+                self.dispatch(KubeAction::Stage(Stage::Services(services)), cx);
             }
             "many-rows" => {
-                let base = self.state.pods.clone();
+                let mut pods = self.state.pods.clone();
+                let base = pods.clone();
                 for i in 0..3 {
                     for p in &base {
                         let mut q = p.clone();
                         q.name = format!("{}-{i}", p.name);
-                        self.state.pods.push(q);
+                        pods.push(q);
                     }
                 }
-                let base = self.state.services.clone();
+                let mut services = self.state.services.clone();
+                let base = services.clone();
                 for i in 0..4 {
                     for s in &base {
                         let mut q = s.clone();
                         q.name = format!("{}-{i}", s.name);
-                        self.state.services.push(q);
+                        services.push(q);
                     }
                 }
+                self.dispatch(KubeAction::Stage(Stage::Pods(pods)), cx);
+                self.dispatch(KubeAction::Stage(Stage::Services(services)), cx);
             }
             "turn-on-confirm" => self.dispatch(KubeAction::TurnOnTapped, cx),
             "turn-off-confirm" => self.dispatch(KubeAction::TurnOffTapped, cx),
             "turn-on-progress" | "turn-on-downloading" => {
                 self.starting_only = name == "turn-on-progress";
-                self.state.turn_on = Some(TurnOn::Running)
+                self.dispatch(KubeAction::Stage(Stage::TurnOn(TurnOn::Running)), cx)
             }
             "turn-on-failed" => {
-                self.state.turn_on =
-                    Some(TurnOn::Failed("Colima could not start Kubernetes".into()))
+                self.dispatch(
+                    KubeAction::Stage(Stage::TurnOn(TurnOn::Failed(
+                        "Colima could not start Kubernetes".into(),
+                    ))),
+                    cx,
+                )
             }
             "service-selected" => {
                 self.dispatch(KubeAction::SelectService(Some("default/web".into())), cx)
@@ -343,7 +370,7 @@ impl KubePage {
             ),
             "service-open-failed" => {
                 self.dispatch(KubeAction::SelectService(Some("default/web".into())), cx);
-                self.state.opening = Some("default/web".into());
+                self.dispatch(KubeAction::Stage(Stage::Opening("default/web".into())), cx);
                 self.dispatch(
                     KubeAction::Forwarded(Err(desk_model::DeskError::new(
                         desk_model::ErrorCode::CommandFailed,
@@ -354,10 +381,11 @@ impl KubePage {
                 self.details_open = true;
             }
             "error" => {
-                self.state.load = Load::Failed(desk_model::DeskError::new(
+                let failed = Load::Failed(desk_model::DeskError::new(
                     desk_model::ErrorCode::CommandFailed,
                     "The cluster did not return its pods",
                 ));
+                self.dispatch(KubeAction::Stage(Stage::Load(failed)), cx);
             }
             "expired-token" | "no-kubectl" | "unreachable" => {
                 let (code, message) = match name {
@@ -374,12 +402,14 @@ impl KubePage {
                         "Connection timed out after 10 s",
                     ),
                 };
-                self.state.load = Load::Failed(desk_model::DeskError::new(code, message));
+                let failed = Load::Failed(desk_model::DeskError::new(code, message));
+                self.dispatch(KubeAction::Stage(Stage::Load(failed)), cx);
             }
             "no-cluster" => {
-                self.state.cluster = ClusterState::NoCluster {
+                let none = ClusterState::NoCluster {
                     target_name: "prod-1".into(),
                 };
+                self.dispatch(KubeAction::Stage(Stage::Cluster(none)), cx);
             }
             _ => {}
         }
@@ -893,5 +923,20 @@ impl KubePage {
             .detail(detail)
             .tabs_in_pane(false)
             .into_any_element()
+    }
+}
+
+/// The page's clock on GPUI's executor: real time in the app, and in a GPUI test the scheduler's own, so the page clock never wakes a
+/// test from another thread.
+struct GpuiClock(gpui::BackgroundExecutor);
+
+impl desk_state::Clock for GpuiClock {
+    fn now(&self) -> std::time::Duration {
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        START.get_or_init(std::time::Instant::now).elapsed()
+    }
+    fn sleep(&self, duration: std::time::Duration) -> desk_state::effect::BoxFuture<()> {
+        let executor = self.0.clone();
+        Box::pin(async move { executor.timer(duration).await })
     }
 }
