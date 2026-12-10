@@ -5,7 +5,7 @@
 use super::form::{CentredState, StateButton};
 use super::page::KubePage;
 use castle_kit::{test_id::TestIdExt as _, text_style, ButtonRole, ButtonSize, ThemeExt as _};
-use castle_tokens::{color, metrics, TextStyle};
+use castle_tokens::{color, TextStyle};
 use desk_state::kube::{words, KubeAction, Problem, Section, TurnOn};
 use gpui::{div, prelude::*, px, AnyElement, Context, SharedString, Window};
 
