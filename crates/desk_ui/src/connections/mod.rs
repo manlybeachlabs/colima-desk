@@ -17,36 +17,9 @@ pub fn view(env: &PageEnv, window: &mut Window, cx: &mut App) -> AnyView {
     view::build(env, window, cx)
 }
 
-/// Every test id the page puts on screen (the registry test checks each one is drawn).
-pub const DRIVER_IDS: &[&str] = &[
-    "page.connections",
-    "connections-add",
-    "connections-refresh",
-    "connections-search",
-    "connections.tag.all",
-    "connections-list",
-    "connections.detail",
-    "connections.detail.edit",
-    "connections.detail.test",
-    "connections.detail.remove",
-    "connections.empty.add",
-    "connections.retry",
-    "connections.sheet.cancel",
-    "connections.sheet.tab.ssh",
-    "connections.sheet.tab.kubernetes",
-    "connections.sheet.tab.import",
-    "connections.sheet.add",
-    "connections.sheet.test",
-    "connections.sheet.terminal",
-    "connections.sheet.typed",
-    "connections.sheet.socket",
-    "connections.alert.remove",
-    "connections.alert.cancel",
-    "connections.edit.name",
-    "connections.edit.tags",
-    "connections.edit.save",
-    "connections.edit.cancel",
-];
+/// The ids the page draws in its first frame, before the list has come (the registry test draws each page once, without waiting). The
+/// rest are checked by `tests/connections.rs` (`connections_s29_ids_are_drawn`, every state).
+pub const DRIVER_IDS: &[&str] = &["page.connections", "connections.loading"];
 
 /// The names `castle_render --state <name>` accepts for this page.
 pub const STATES: &[&str] = seed::STATES;
