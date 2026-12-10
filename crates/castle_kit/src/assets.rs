@@ -16,12 +16,40 @@ const FONT_FILES: &[&[u8]] = &[
 // One line per file of `assets/icons/`; the test `every_icon_file_is_embedded` fails when a file is missing here.
 const ICON_FILES: &[(&str, &[u8])] = &[
     (
+        "icons/a-arrow-down.svg",
+        include_bytes!("../assets/icons/a-arrow-down.svg"),
+    ),
+    (
+        "icons/a-arrow-up.svg",
+        include_bytes!("../assets/icons/a-arrow-up.svg"),
+    ),
+    (
+        "icons/clipboard.svg",
+        include_bytes!("../assets/icons/clipboard.svg"),
+    ),
+    (
+        "icons/eraser.svg",
+        include_bytes!("../assets/icons/eraser.svg"),
+    ),
+    (
         "icons/archive.svg",
         include_bytes!("../assets/icons/archive.svg"),
     ),
     (
         "icons/arrow-down.svg",
         include_bytes!("../assets/icons/arrow-down.svg"),
+    ),
+    (
+        "icons/arrow-down-to-line.svg",
+        include_bytes!("../assets/icons/arrow-down-to-line.svg"),
+    ),
+    (
+        "icons/download.svg",
+        include_bytes!("../assets/icons/download.svg"),
+    ),
+    (
+        "icons/pause.svg",
+        include_bytes!("../assets/icons/pause.svg"),
     ),
     (
         "icons/arrow-left.svg",
