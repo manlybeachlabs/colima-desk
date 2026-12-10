@@ -46,3 +46,6 @@ Case ids are `CASE-IMAGES-nn`; each belongs to the scenario `images-Snn` of `doc
 | CASE-IMAGES-38 | images-S31 | The Files tab browses a created (never started) container of the image, removed when the tab closes | P1 | `ImagesTests.CASE_IMAGES_38_files_tab_on_a_created_container`, smoke `images` |
 | CASE-IMAGES-39 | images-S32 | "Used by" links use the link colour; `accentInk` only on a filled button (source scan) | P1 | `PolishR2Tests.accentInkOnlyOnFilledButtons`, `PolishR2Tests.linkIsNotTheInk`, surface `images.info-used-by` |
 | CASE-IMAGES-40 | images-S33 | Unused images under a folded "Unused" header at the end; the choice kept; a search shows the matches (owner's last notes, T2) | P1 | `CASE_IMAGES_40_unusedFolded`, flow `resources-inactive-fold`, surface `images.list` |
+| CASE-IMAGES-41 | images-S34 | Import asks for a path and shows progress, then what Docker loaded (Rust) | P1 | `case_images_30_import_loads_an_archive_and_a_bad_file_says_why`, flow `resources-images` |
+| CASE-IMAGES-42 | images-S35 | Terminal tab shows the placeholder until the kit terminal view lands (Rust) | P2 | surface `images.terminal-tab` |
+| CASE-IMAGES-43 | images-S36 | Engine off is recognised from the error code (Rust) | P0 | `images_s24_engine_off_is_recognised_from_the_error`, surface `images.engine-off.stopped` |

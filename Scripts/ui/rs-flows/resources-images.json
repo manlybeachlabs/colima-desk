@@ -1,0 +1,109 @@
+{
+ "name": "resources-images",
+ "tags": [
+  "resources",
+  "images"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "images",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.images"
+  },
+  {
+   "expectText": {
+    "id": "page.images",
+    "text": "Images"
+   }
+  },
+  {
+   "waitFor": "images-subtitle"
+  },
+  {
+   "expectText": {
+    "id": "images-subtitle",
+    "text": "12 images \u00b7 3.5 GB"
+   }
+  },
+  {
+   "press": "images-pull"
+  },
+  {
+   "waitFor": "images-pull-cancel"
+  },
+  {
+   "press": "images-pull-cancel"
+  },
+  {
+   "expectAbsent": "images-pull-cancel"
+  },
+  {
+   "press": "images-prune"
+  },
+  {
+   "waitFor": "images-prune-confirm-cancel"
+  },
+  {
+   "press": "images-prune-confirm-cancel"
+  },
+  {
+   "expectAbsent": "images-prune-confirm-cancel"
+  },
+  {
+   "press": "images-import"
+  },
+  {
+   "waitFor": "images-import-cancel"
+  },
+  {
+   "press": "images-import-cancel"
+  },
+  {
+   "expectAbsent": "images-import-cancel"
+  },
+  {
+   "press": "images-row-sha256:590a407b6dfd13d541578e213602b0b23575ecbe984e50fabdad75c29171f7e5|nginx:1.27"
+  },
+  {
+   "waitFor": "images-details"
+  },
+  {
+   "note": "Run is a toolbar item once a row is selected"
+  },
+  {
+   "waitFor": "images-run"
+  },
+  {
+   "press": "images-row-sha256:590a407b6dfd13d541578e213602b0b23575ecbe984e50fabdad75c29171f7e5|nginx:1.27-delete"
+  },
+  {
+   "waitFor": "images-blocked-ok"
+  },
+  {
+   "press": "images-blocked-ok"
+  },
+  {
+   "expectAbsent": "images-blocked-ok"
+  },
+  {
+   "press": "images-refresh"
+  },
+  {
+   "waitFor": "images-details"
+  },
+  {
+   "pictures": {
+    "out": "tmp/snaps-flow",
+    "world": "busy-20"
+   }
+  },
+  {
+   "quit": true
+  }
+ ]
+}

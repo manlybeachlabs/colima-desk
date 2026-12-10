@@ -186,3 +186,23 @@ Feature: New Volume like OrbStack
       "No volume is in use." above the header
 
 ```
+
+## Rust app (v0.3): platform notes and added scenarios
+
+The Rust page (`crates/desk_ui/src/volumes`, state in `crates/desk_state/src/volumes.rs`) follows the Swift page. Platform notes:
+
+- **Import takes a path** in the New Volume sheet (no portable file picker): "Import from .tar…" asks for the archive path.
+- **No export.** The volumes client has no export call, so the page has none; the Swift page has none either.
+- **Copy Mountpoint writes the clipboard** and shows the toast "Mountpoint copied".
+- Test ids are `volumes-<thing>`.
+
+```gherkin
+  Scenario: volumes-S33 Import from a path in the New Volume sheet (Rust)
+    Given the New Volume sheet is open with a valid name
+    When "Import from .tar…" is pressed and a path is given
+    Then the volume is created from the archive with "Importing x.tar… A of B", and the toast says "Imported x.tar into <name>"
+    And a path that is not a .tar says "Docker could not unpack this file: unexpected EOF. Choose a .tar archive."
+
+  Scenario: volumes-S34 No export (Rust)
+    Then the page offers no export; the client has no call for it
+```

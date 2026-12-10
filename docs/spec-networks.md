@@ -171,3 +171,22 @@ Page `page-networks`; `networks-list`, `networks-row-<name>`, `networks-filter`,
 ## Menu commands
 
 File: New Network (Command-N), Prune Unused Networks (Shift-Command-K); View: Refresh Networks (Command-R). Command-Delete deletes the selected network (off while Search has the keyboard); Escape closes the panel.
+
+## Rust app (v0.3): platform notes and added scenarios
+
+The Rust page (`crates/desk_ui/src/networks`, state in `crates/desk_state/src/networks.rs`) follows the Swift page. Platform notes:
+
+- The driver choice is the kit's segmented row (bridge, macvlan, ipvlan); the subnet sits under "Advanced options" and must be an IPv4 range like 172.30.30.0/24.
+- Built-in networks (bridge, host, none) have no delete button and no row action; Copy ID is always there and writes the clipboard.
+- Test ids are `networks-<thing>`.
+
+```gherkin
+  Scenario: networks-S30 New Network takes a name, driver and subnet (Rust)
+    Given the New Network sheet is open
+    Then Create is off until a name is typed; a bad subnet says "Use an IPv4 range like 172.30.30.0/24" and keeps Create off
+    And creating adds the network, selects it and shows "Created <name>"
+
+  Scenario: networks-S31 Built-in networks cannot be deleted (Rust)
+    Given bridge, host or none is selected
+    Then the detail shows Copy ID only, and the row has no trash action
+```

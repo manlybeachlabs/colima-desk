@@ -1,17 +1,28 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The images page. A placeholder until its page job: replace `view` and fill `DRIVER_IDS` and `STATES`. Keep the three names, their
-//! types and `mod.rs` as the entry point (see `crates/desk_ui/src/pages.rs`); add your own files in this folder.
+//! The images page: list, detail (Info, Terminal, Files), Pull and Import sheets, delete and prune dialogs. State and reducer live
+//! in `desk_state::images`; this folder draws them.
 
-use crate::{placeholder, PageEnv, PageId};
-use gpui::{AnyView, App, Window};
+pub(crate) mod shared;
+mod view;
+pub(crate) use view::files_tab;
+
+use crate::PageEnv;
+use gpui::{AnyView, App, AppContext as _, Window};
 
 /// The page's view. Draws the sheet or menu named by `env.state` open (one of [`STATES`]).
-pub fn view(env: &PageEnv, _window: &mut Window, cx: &mut App) -> AnyView {
-    placeholder::view(PageId::Images, env, cx)
+pub fn view(env: &PageEnv, window: &mut Window, cx: &mut App) -> AnyView {
+    cx.new(|cx| view::ImagesView::new(env, window, cx)).into()
 }
 
-/// Every test id the page puts on screen (the registry test checks each one is drawn).
-pub const DRIVER_IDS: &[&str] = &["page.images"];
+/// Every test id the page always puts on screen (the registry test checks each one is drawn).
+pub const DRIVER_IDS: &[&str] = &[
+    "page.images",
+    "images-title",
+    "images-refresh",
+    "images-prune",
+    "images-import",
+    "images-pull",
+];
 
 /// The names `castle_render --state <name>` accepts for this page.
-pub const STATES: &[&str] = &[];
+pub const STATES: &[&str] = view::STATES;
