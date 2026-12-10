@@ -421,10 +421,7 @@ impl ContainersView {
 
     /// The context the Logs, Terminal, Stats and Files tabs get.
     /// What the Files tab calls for "Open in Terminal": the page shows its Terminal tab, which starts in that folder.
-    fn open_terminal_in(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> Option<std::rc::Rc<dyn Fn(String, &mut gpui::App)>> {
+    fn open_terminal_in(&self, cx: &mut Context<Self>) -> Option<super::tabs::OpenTerminal> {
         if self.env.state.is_some() {
             return None;
         }
@@ -438,11 +435,7 @@ impl ContainersView {
         }))
     }
 
-    fn tab_context(
-        &self,
-        c: &desk_model::Container,
-        cx: &mut Context<Self>,
-    ) -> Option<TabContext> {
+    fn tab_context(&self, c: &desk_model::Container, cx: &mut Context<Self>) -> Option<TabContext> {
         Some(TabContext {
             clients: self.env.clients.clone(),
             target: self.state.target()?,

@@ -20,8 +20,8 @@ use desk_state::containers_tabs::stats::{
 };
 use desk_state::Deps;
 use gpui::{
-    div, prelude::*, px, AnyElement, AnyView, App, Context, IntoElement,
-    Render, ScrollHandle, Window,
+    div, prelude::*, px, AnyElement, AnyView, App, Context, IntoElement, Render, ScrollHandle,
+    Window,
 };
 
 pub fn view(ctx: TabContext, _window: &mut Window, cx: &mut App) -> AnyView {
@@ -50,7 +50,11 @@ pub mod words {
     }
     pub fn memory(used: i64, limit: i64) -> String {
         if limit > 0 {
-            format!("{} of {}", format::memory_in_use(used), format::memory_in_use(limit))
+            format!(
+                "{} of {}",
+                format::memory_in_use(used),
+                format::memory_in_use(limit)
+            )
         } else {
             format::memory_in_use(used)
         }
@@ -94,14 +98,14 @@ pub mod words {
         use super::*;
 
         #[test]
-        fn memory_is_in_mb_below_one_gb() {
+        fn s41_memory_is_in_mb_below_one_gb() {
             assert_eq!(memory(48 << 20, 8 << 30), "48 MB of 8 GB");
             assert_eq!(memory(1536 << 20, 8 << 30), "1.5 GB of 8 GB");
             assert_eq!(memory(300 << 20, 0), "300 MB");
         }
 
         #[test]
-        fn speeds_and_cpu() {
+        fn s41_speeds_and_cpu() {
             assert_eq!(speed(0.0), "0 KB/s");
             assert_eq!(speed(2048.0), "2 KB/s");
             assert_eq!(cpu(3.25), "3.3 %");
@@ -118,7 +122,10 @@ impl StatsTab {
         let picture = ctx.state.clone();
         let state = StatsState::new(
             ctx.target.clone(),
-            StatsTarget::Container { id: c.id.clone(), name: c.name.clone() },
+            StatsTarget::Container {
+                id: c.id.clone(),
+                name: c.name.clone(),
+            },
             c.state.is_running(),
         );
         let deps = if picture.is_some() {
@@ -126,7 +133,11 @@ impl StatsTab {
         } else {
             Deps::live(ctx.clients.clone())
         };
-        let mut tab = Self { state, runner: EffectRunner::with_deps(deps), scroll: ScrollHandle::new() };
+        let mut tab = Self {
+            state,
+            runner: EffectRunner::with_deps(deps),
+            scroll: ScrollHandle::new(),
+        };
         match picture {
             Some(name) => tab.draw_state(&name),
             None => tab.dispatch(StatsAction::OnAppear, cx),
@@ -136,7 +147,8 @@ impl StatsTab {
 
     fn dispatch(&mut self, action: StatsAction, cx: &mut Context<Self>) {
         let fx = reduce(&mut self.state, action);
-        self.runner.run_effect(fx, cx, |this, a, cx| this.dispatch(a, cx));
+        self.runner
+            .run_effect(fx, cx, |this, a, cx| this.dispatch(a, cx));
         cx.notify();
     }
 
@@ -172,8 +184,11 @@ impl StatsTab {
             }
             "stats-error" => {
                 let _ = reduce(&mut self.state, StatsAction::OnAppear);
-                let e = desk_model::DeskError::new(desk_model::ErrorCode::CommandFailed, "The engine stopped answering")
-                    .with_recovery("Check that Docker is running");
+                let e = desk_model::DeskError::new(
+                    desk_model::ErrorCode::CommandFailed,
+                    "The engine stopped answering",
+                )
+                .with_recovery("Check that Docker is running");
                 let _ = reduce(&mut self.state, StatsAction::Failed(e));
             }
             _ => {
@@ -239,7 +254,11 @@ impl StatsTab {
                     ),
             );
         if matches!(s.phase, Phase::Live | Phase::Loading | Phase::Paused) {
-            let label = if s.phase == Phase::Paused { "Resume" } else { "Pause" };
+            let label = if s.phase == Phase::Paused {
+                "Resume"
+            } else {
+                "Pause"
+            };
             let view = cx.entity();
             row = row.child(
                 Button::new("containers-stats-pause", ButtonRole::Secondary)
@@ -259,7 +278,11 @@ impl StatsTab {
         let latest = s.latest();
         let dash = || "–".to_string();
         let series = |name: &str, tone: Tone, f: &dyn Fn(&StatsPoint) -> f64| {
-            Series::from_points(name.to_string(), tone, s.points.iter().map(|p| (p.time, f(p))))
+            Series::from_points(
+                name.to_string(),
+                tone,
+                s.points.iter().map(|p| (p.time, f(p))),
+            )
         };
         let cpu = series("CPU", Tone::Accent, &|p| p.cpu_percent);
         let mem = series("Memory", Tone::Accent, &|p| {
@@ -273,7 +296,9 @@ impl StatsTab {
             "containers-stats",
             "cpu",
             "CPU",
-            latest.map(|p| words::cpu(p.cpu_percent)).unwrap_or_else(dash),
+            latest
+                .map(|p| words::cpu(p.cpu_percent))
+                .unwrap_or_else(dash),
             WINDOW_SECONDS,
             cx,
         )
@@ -323,7 +348,12 @@ impl StatsTab {
         .build();
         let cell = |el: AnyElement| div().flex_1().min_w_0().child(el);
         let row = |a: AnyElement, b: AnyElement| {
-            div().flex().flex_row().gap(px(metrics::S12)).child(cell(a)).child(cell(b))
+            div()
+                .flex()
+                .flex_row()
+                .gap(px(metrics::S12))
+                .child(cell(a))
+                .child(cell(b))
         };
         scroll_area(
             "containers-stats-scroll",
@@ -356,7 +386,11 @@ impl Render for StatsTab {
                 .items_center()
                 .justify_center()
                 .gap(px(metrics::S12))
-                .child(div().w(px(160.0)).child(indeterminate_meter("containers-stats-meter", 4.0, &theme)))
+                .child(div().w(px(160.0)).child(indeterminate_meter(
+                    "containers-stats-meter",
+                    4.0,
+                    &theme,
+                )))
                 .child(
                     text_style(div(), TextStyle::Body)
                         .text_color(theme.color(&color::TEXT2))

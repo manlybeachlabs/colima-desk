@@ -125,7 +125,10 @@ pub mod logs {
         /// The person cleared the view.
         Cleared,
         /// The person chose where to save; the text is the lines in view.
-        SaveTo { path: PathBuf, text: String },
+        SaveTo {
+            path: PathBuf,
+            text: String,
+        },
         Saved(Result<String, String>),
         DismissToast,
     }
@@ -172,22 +175,24 @@ pub mod logs {
                 state.last_time = None;
                 Effect::none()
             }
-            A::SaveTo { path, text } => Effect::run_with("save log", move |_deps, send| async move {
-                let name = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| path.display().to_string());
-                let text = if text.ends_with('\n') || text.is_empty() {
-                    text
-                } else {
-                    text + "\n"
-                };
-                send.send(A::Saved(
-                    std::fs::write(&path, text)
-                        .map(|_| name)
-                        .map_err(|e| e.to_string()),
-                ));
-            }),
+            A::SaveTo { path, text } => {
+                Effect::run_with("save log", move |_deps, send| async move {
+                    let name = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| path.display().to_string());
+                    let text = if text.ends_with('\n') || text.is_empty() {
+                        text
+                    } else {
+                        text + "\n"
+                    };
+                    send.send(A::Saved(
+                        std::fs::write(&path, text)
+                            .map(|_| name)
+                            .map_err(|e| e.to_string()),
+                    ));
+                })
+            }
             A::Saved(Ok(name)) => say(state, format!("Saved {name}")),
             A::Saved(Err(why)) => say(state, format!("Could not save: {why}")),
             A::DismissToast => {
@@ -299,7 +304,12 @@ pub mod terminal {
     }
 
     impl TerminalState {
-        pub fn new(target: TargetId, id: impl Into<String>, name: impl Into<String>, running: bool) -> Self {
+        pub fn new(
+            target: TargetId,
+            id: impl Into<String>,
+            name: impl Into<String>,
+            running: bool,
+        ) -> Self {
             Self {
                 target,
                 id: id.into(),
@@ -356,7 +366,10 @@ pub mod terminal {
                 if matches!(state.phase, Phase::Connecting) {
                     state.phase = Phase::Idle;
                 }
-                Effect::merge([Effect::cancel(CancelID::Open), Effect::cancel(CancelID::Reload)])
+                Effect::merge([
+                    Effect::cancel(CancelID::Open),
+                    Effect::cancel(CancelID::Reload),
+                ])
             }
             A::Opened(Ok(_)) => {
                 state.phase = Phase::Open;
@@ -370,7 +383,10 @@ pub mod terminal {
             A::TryAgain(size) => {
                 let (target, id) = (state.target.clone(), state.id.clone());
                 Effect::run_with("reload containers", move |deps, send| async move {
-                    send.send(A::Reloaded(size, deps.clients.containers.list(&target).await));
+                    send.send(A::Reloaded(
+                        size,
+                        deps.clients.containers.list(&target).await,
+                    ));
                     let _ = id;
                 })
                 .cancellable(CancelID::Reload, true)
@@ -536,7 +552,11 @@ pub mod stats {
     }
 
     /// Adds one tick of readings (one per member) to the series and drops what is older than the window.
-    pub fn append(readings: &[ContainerStats], points: &mut Vec<StatsPoint>, previous: &mut Option<StatsTotals>) {
+    pub fn append(
+        readings: &[ContainerStats],
+        points: &mut Vec<StatsPoint>,
+        previous: &mut Option<StatsTotals>,
+    ) {
         let Some(time) = readings.iter().map(|r| seconds_of(r.time)).reduce(f64::max) else {
             return;
         };
@@ -669,18 +689,20 @@ pub mod stats {
         let (target_id, target) = (state.target_id.clone(), state.target.clone());
         Effect::run_with("stats stream", move |deps, send| async move {
             match target {
-                StatsTarget::Container { id, .. } => match deps.clients.stats.container(&target_id, &id).await {
-                    Err(e) => send.send(StatsAction::Failed(e)),
-                    Ok(rx) => {
-                        while let Ok(r) = rx.recv().await {
-                            match r {
-                                Ok(one) => send.send(StatsAction::Readings(vec![one])),
-                                Err(e) => return send.send(StatsAction::Failed(e)),
+                StatsTarget::Container { id, .. } => {
+                    match deps.clients.stats.container(&target_id, &id).await {
+                        Err(e) => send.send(StatsAction::Failed(e)),
+                        Ok(rx) => {
+                            while let Ok(r) = rx.recv().await {
+                                match r {
+                                    Ok(one) => send.send(StatsAction::Readings(vec![one])),
+                                    Err(e) => return send.send(StatsAction::Failed(e)),
+                                }
                             }
+                            send.send(StatsAction::StreamEnded);
                         }
-                        send.send(StatsAction::StreamEnded);
                     }
-                },
+                }
                 StatsTarget::Group { .. } => match deps.clients.stats.all(&target_id).await {
                     Err(e) => send.send(StatsAction::Failed(e)),
                     Ok(rx) => {
@@ -839,7 +861,11 @@ pub mod files {
                 target,
                 container_id: container_id.into(),
                 name: name.into(),
-                path: if is_inside(path, root) { path.into() } else { root.into() },
+                path: if is_inside(path, root) {
+                    path.into()
+                } else {
+                    root.into()
+                },
                 root: root.into(),
                 listing: Listing::Idle,
                 truncated: false,
@@ -896,16 +922,35 @@ pub mod files {
         Navigate(String),
         Up,
         Refresh,
-        Listed { path: String, entries: Vec<FileEntry>, truncated: bool },
-        ListFailed { path: String, error: DeskError },
+        Listed {
+            path: String,
+            entries: Vec<FileEntry>,
+            truncated: bool,
+        },
+        ListFailed {
+            path: String,
+            error: DeskError,
+        },
         Select(Option<String>),
         Open(String),
-        PreviewLoaded { path: String, bytes: Vec<u8> },
-        PreviewFailed { path: String, error: DeskError },
+        PreviewLoaded {
+            path: String,
+            bytes: Vec<u8>,
+        },
+        PreviewFailed {
+            path: String,
+            error: DeskError,
+        },
         Sort(Column),
         Toggle(String),
-        ChildrenListed { folder: String, entries: Vec<FileEntry> },
-        ChildrenFailed { folder: String, error: DeskError },
+        ChildrenListed {
+            folder: String,
+            entries: Vec<FileEntry>,
+        },
+        ChildrenFailed {
+            folder: String,
+            error: DeskError,
+        },
         /// Download the selection to a folder (the Downloads folder of the person).
         Download,
         Downloaded(String),
@@ -1020,8 +1065,16 @@ pub mod files {
                 ])
             }
             A::Navigate(path) => {
-                let wanted = if path.is_empty() { "/".to_string() } else { path };
-                state.path = if is_inside(&wanted, &state.root) { wanted } else { state.root.clone() };
+                let wanted = if path.is_empty() {
+                    "/".to_string()
+                } else {
+                    path
+                };
+                state.path = if is_inside(&wanted, &state.root) {
+                    wanted
+                } else {
+                    state.root.clone()
+                };
                 state.selection = None;
                 state.preview = Preview::None;
                 state.expanded.clear();
@@ -1041,7 +1094,11 @@ pub mod files {
             }
             A::Toggle(folder) => {
                 if state.expanded.remove(&folder) {
-                    if state.selection.as_deref().is_some_and(|s| s.starts_with(&format!("{folder}/"))) {
+                    if state
+                        .selection
+                        .as_deref()
+                        .is_some_and(|s| s.starts_with(&format!("{folder}/")))
+                    {
                         state.selection = None;
                         state.preview = Preview::None;
                     }
@@ -1058,7 +1115,10 @@ pub mod files {
                 let (target, id) = (state.target.clone(), state.container_id.clone());
                 Effect::run_with("list folder", move |deps, send| async move {
                     match deps.clients.archive.listing(&target, &id, &folder).await {
-                        Ok(l) => send.send(A::ChildrenListed { folder, entries: l.entries }),
+                        Ok(l) => send.send(A::ChildrenListed {
+                            folder,
+                            entries: l.entries,
+                        }),
                         Err(error) => send.send(A::ChildrenFailed { folder, error }),
                     }
                 })
@@ -1072,7 +1132,9 @@ pub mod files {
             }
             A::ChildrenFailed { folder, error } => {
                 if state.expanded.contains(&folder) {
-                    state.children.insert(folder, Listing::Failed(failure_words(&error)));
+                    state
+                        .children
+                        .insert(folder, Listing::Failed(failure_words(&error)));
                 }
                 Effect::none()
             }
@@ -1105,7 +1167,11 @@ pub mod files {
                     }
                 }
             }
-            A::Listed { path, entries, truncated } => {
+            A::Listed {
+                path,
+                entries,
+                truncated,
+            } => {
                 if path != state.path {
                     return Effect::none();
                 }
@@ -1136,9 +1202,15 @@ pub mod files {
                     return Effect::cancel(CancelID::Preview);
                 }
                 state.preview = Preview::Loading;
-                let (target, id, file) = (state.target.clone(), state.container_id.clone(), entry.path);
+                let (target, id, file) =
+                    (state.target.clone(), state.container_id.clone(), entry.path);
                 Effect::run_with("read preview", move |deps, send| async move {
-                    match deps.clients.archive.read(&target, &id, &file, PREVIEW_LIMIT).await {
+                    match deps
+                        .clients
+                        .archive
+                        .read(&target, &id, &file, PREVIEW_LIMIT)
+                        .await
+                    {
                         Ok(bytes) => send.send(A::PreviewLoaded { path: file, bytes }),
                         Err(error) => send.send(A::PreviewFailed { path: file, error }),
                     }
@@ -1164,8 +1236,14 @@ pub mod files {
                 }
                 state.preview = match text_of(&bytes) {
                     Some(text) => {
-                        let size = state.selected_entry().map(|e| e.size).unwrap_or(bytes.len() as i64);
-                        Preview::Text { text, truncated: size > bytes.len() as i64 }
+                        let size = state
+                            .selected_entry()
+                            .map(|e| e.size)
+                            .unwrap_or(bytes.len() as i64);
+                        Preview::Text {
+                            text,
+                            truncated: size > bytes.len() as i64,
+                        }
                     }
                     None => Preview::Unavailable(NO_PREVIEW_BINARY.into()),
                 };
@@ -1193,7 +1271,10 @@ pub mod files {
             A::Downloaded(name) => say(state, saved(&name)),
             A::DownloadFailed(message) => say(state, message),
             A::CopyPath => {
-                let text = state.selection.clone().unwrap_or_else(|| state.path.clone());
+                let text = state
+                    .selection
+                    .clone()
+                    .unwrap_or_else(|| state.path.clone());
                 state.outbox.push(Outside::Copy(text));
                 say(state, COPIED.into())
             }
@@ -1212,10 +1293,18 @@ pub mod files {
         if entry.size > DOWNLOAD_LIMIT as i64 {
             return say(
                 state,
-                format!("{} is too big to download here ({})", entry.name, size_text(entry.size)),
+                format!(
+                    "{} is too big to download here ({})",
+                    entry.name,
+                    size_text(entry.size)
+                ),
             );
         }
-        let (target, id, entry) = (state.target.clone(), state.container_id.clone(), entry.clone());
+        let (target, id, entry) = (
+            state.target.clone(),
+            state.container_id.clone(),
+            entry.clone(),
+        );
         Effect::run_with("download file", move |deps, send| async move {
             let result = async {
                 let bytes = deps
@@ -1224,23 +1313,34 @@ pub mod files {
                     .read(&target, &id, &entry.path, DOWNLOAD_LIMIT)
                     .await
                     .map_err(|e| e.message)?;
-                let dir = downloads_dir().ok_or_else(|| "There is no Downloads folder".to_string())?;
+                let dir =
+                    downloads_dir().ok_or_else(|| "There is no Downloads folder".to_string())?;
                 save_into(&dir, &entry.name, &bytes)
             }
             .await;
             send.send(match result {
                 Ok(name) => FilesAction::Downloaded(name),
-                Err(why) => FilesAction::DownloadFailed(format!("Could not save {}: {why}", entry.name)),
+                Err(why) => {
+                    FilesAction::DownloadFailed(format!("Could not save {}: {why}", entry.name))
+                }
             });
         })
     }
 
     fn load(state: &mut FilesState) -> Effect<FilesAction> {
         state.listing = Listing::Loading;
-        let (target, id, path) = (state.target.clone(), state.container_id.clone(), state.path.clone());
+        let (target, id, path) = (
+            state.target.clone(),
+            state.container_id.clone(),
+            state.path.clone(),
+        );
         Effect::run_with("list files", move |deps, send| async move {
             match deps.clients.archive.listing(&target, &id, &path).await {
-                Ok(l) => send.send(FilesAction::Listed { path, entries: l.entries, truncated: l.truncated }),
+                Ok(l) => send.send(FilesAction::Listed {
+                    path,
+                    entries: l.entries,
+                    truncated: l.truncated,
+                }),
                 Err(error) => send.send(FilesAction::ListFailed { path, error }),
             }
         })
@@ -1263,12 +1363,13 @@ pub mod files {
 // =================================================================================================================================
 
 #[cfg(test)]
-#[allow(non_snake_case)]
 mod tests {
     use super::*;
     use crate::{Deps, Exhaustivity, TcaStore};
     use desk_fakes::World;
-    use desk_model::{ContainerStats, DeskClients, ErrorCode, FileEntry, FileKind, LogLine, LogStream, Timestamp};
+    use desk_model::{
+        ContainerStats, DeskClients, ErrorCode, FileEntry, FileKind, LogLine, LogStream, Timestamp,
+    };
     use futures_lite::future::block_on;
 
     fn target() -> TargetId {
@@ -1316,26 +1417,32 @@ mod tests {
         }
 
         #[test]
-        fn S20_opens_and_streams_the_tail() {
+        fn s20_opens_and_streams_the_tail() {
             let c = clients();
             let mut s = store(&c, "shop-web-1");
             s.exhaustivity(Exhaustivity::Off);
             s.send(LogsAction::OnAppear, |_| {});
-            s.receive_where(|a| matches!(a, LogsAction::Lines(_)), |st| {
-                st.phase = Phase::Streaming;
-                st.lines = 120;
-            });
+            s.receive_where(
+                |a| matches!(a, LogsAction::Lines(_)),
+                |st| {
+                    st.phase = Phase::Streaming;
+                    st.lines = 120;
+                },
+            );
             assert!(s.state().lines >= 1);
             assert!(s.state().last_time.is_some());
             s.skip_in_flight();
         }
 
         #[test]
-        fn S20_asks_for_the_last_500_the_first_time_and_for_what_came_after_on_a_reconnect() {
+        fn s20_asks_for_the_last_500_the_first_time_and_for_what_came_after_on_a_reconnect() {
             let mut st = LogsState::new(target(), "x", "x");
             assert_eq!(st.options().tail, Some(TAIL));
             assert_eq!(st.options().since, None);
-            let _ = reduce(&mut st, LogsAction::Lines(vec![line(1, "a"), line(5, "b"), line(3, "c")]));
+            let _ = reduce(
+                &mut st,
+                LogsAction::Lines(vec![line(1, "a"), line(5, "b"), line(3, "c")]),
+            );
             let o = st.options();
             assert_eq!(o.tail, None);
             assert!(o.follow);
@@ -1346,7 +1453,7 @@ mod tests {
         }
 
         #[test]
-        fn S21_new_lines_are_counted_while_following() {
+        fn s21_new_lines_are_counted_while_following() {
             let mut st = LogsState::new(target(), "x", "x");
             let _ = reduce(&mut st, LogsAction::Lines(vec![line(1, "a"), line(2, "b")]));
             let _ = reduce(&mut st, LogsAction::Lines(vec![line(3, "c")]));
@@ -1354,7 +1461,7 @@ mod tests {
         }
 
         #[test]
-        fn S31_clear_forgets_the_lines_and_the_resume_point() {
+        fn s31_clear_forgets_the_lines_and_the_resume_point() {
             let mut st = LogsState::new(target(), "x", "x");
             let _ = reduce(&mut st, LogsAction::Lines(vec![line(1, "a")]));
             let _ = reduce(&mut st, LogsAction::Cleared);
@@ -1363,14 +1470,20 @@ mod tests {
         }
 
         #[test]
-        fn S30_save_writes_the_text_and_a_toast_says_where() {
+        fn s30_save_writes_the_text_and_a_toast_says_where() {
             let c = clients();
             let mut s = store(&c, "shop-web-1");
             let dir = std::env::temp_dir().join(format!("desk-logs-s30-{}", std::process::id()));
             std::fs::create_dir_all(&dir).unwrap();
             let path = dir.join("shop-web-1.log");
             let want = path.clone();
-            s.send(LogsAction::SaveTo { path, text: "one\ntwo".into() }, |_| {});
+            s.send(
+                LogsAction::SaveTo {
+                    path,
+                    text: "one\ntwo".into(),
+                },
+                |_| {},
+            );
             s.receive(LogsAction::Saved(Ok("shop-web-1.log".into())), |st| {
                 st.toast = Some("Saved shop-web-1.log".into())
             });
@@ -1382,21 +1495,29 @@ mod tests {
         }
 
         #[test]
-        fn S30_a_file_that_cannot_be_written_says_why() {
+        fn s30_a_file_that_cannot_be_written_says_why() {
             let c = clients();
             let mut s = store(&c, "shop-web-1");
             let path = std::path::PathBuf::from("/nonexistent-folder-for-the-test/x.log");
-            s.send(LogsAction::SaveTo { path, text: "one".into() }, |_| {});
+            s.send(
+                LogsAction::SaveTo {
+                    path,
+                    text: "one".into(),
+                },
+                |_| {},
+            );
             s.receive_where(
                 |a| matches!(a, LogsAction::Saved(Err(_))),
-                |st| st.toast = Some("Could not save: No such file or directory (os error 2)".into()),
+                |st| {
+                    st.toast = Some("Could not save: No such file or directory (os error 2)".into())
+                },
             );
             s.exhaustivity(Exhaustivity::Off);
             s.skip_in_flight();
         }
 
         #[test]
-        fn S33_a_stopped_container_ends_the_stream_and_reconnect_starts_again() {
+        fn s33_a_stopped_container_ends_the_stream_and_reconnect_starts_again() {
             let c = clients();
             // A stopped container streams its tail and ends.
             let stopped = block_on(c.containers.list(&target()))
@@ -1417,7 +1538,7 @@ mod tests {
         }
 
         #[test]
-        fn S33_a_broken_stream_shows_the_problem() {
+        fn s33_a_broken_stream_shows_the_problem() {
             let c = clients();
             let mut s = TcaStore::new(
                 LogsState::new(target(), "no-such-container", "ghost"),
@@ -1437,14 +1558,15 @@ mod tests {
         }
 
         #[test]
-        fn leaving_the_tab_stops_the_stream_and_coming_back_starts_it_again() {
+        fn s38_leaving_the_tab_stops_the_stream_and_coming_back_starts_it_again() {
             let c = clients();
             let mut s = store(&c, "shop-web-1");
             s.exhaustivity(Exhaustivity::Off);
             s.send(LogsAction::OnAppear, |_| {});
-            s.receive_where(|a| matches!(a, LogsAction::Lines(_)), |st| {
-                st.phase = Phase::Streaming
-            });
+            s.receive_where(
+                |a| matches!(a, LogsAction::Lines(_)),
+                |st| st.phase = Phase::Streaming,
+            );
             s.send(LogsAction::OnDisappear, |st| st.phase = Phase::Connecting);
             s.skip_in_flight();
             assert_eq!(s.state().phase, Phase::Connecting);
@@ -1458,17 +1580,27 @@ mod tests {
         use crate::containers_tabs::terminal::*;
         use desk_model::TerminalSize;
 
-        fn store(c: &DeskClients, name: &str, running: bool) -> TcaStore<TerminalState, TerminalAction> {
+        fn store(
+            c: &DeskClients,
+            name: &str,
+            running: bool,
+        ) -> TcaStore<TerminalState, TerminalAction> {
             let id = id_of(c, name);
-            TcaStore::new(TerminalState::new(target(), id, name, running), reduce, deps(c))
+            TcaStore::new(
+                TerminalState::new(target(), id, name, running),
+                reduce,
+                deps(c),
+            )
         }
 
         #[test]
-        fn S36_opening_starts_a_shell() {
+        fn s36_opening_starts_a_shell() {
             let c = clients();
             let mut s = store(&c, "shop-web-1", true);
             let size = TerminalSize::default();
-            s.send(TerminalAction::OnAppear(size), |st| st.phase = Phase::Connecting);
+            s.send(TerminalAction::OnAppear(size), |st| {
+                st.phase = Phase::Connecting
+            });
             s.receive_where(
                 |a| matches!(a, TerminalAction::Opened(Ok(_))),
                 |st| st.phase = Phase::Open,
@@ -1477,7 +1609,7 @@ mod tests {
         }
 
         #[test]
-        fn S63_open_in_terminal_starts_the_shell_in_the_folder() {
+        fn s63_open_in_terminal_starts_the_shell_in_the_folder() {
             let mut st = TerminalState::new(target(), "id", "web", true);
             assert_eq!(st.command(), ["/bin/sh"]);
             st.dir = Some("/etc".into());
@@ -1486,13 +1618,13 @@ mod tests {
         }
 
         #[test]
-        fn S38_the_title_names_the_container_and_the_shell() {
+        fn s38_the_title_names_the_container_and_the_shell() {
             let st = TerminalState::new(target(), "id", "shop-web-1", true);
             assert_eq!(st.title(), "shop-web-1 · sh");
         }
 
         #[test]
-        fn S39_a_container_that_is_not_running_says_so_and_try_again_reads_the_list() {
+        fn s39_a_container_that_is_not_running_says_so_and_try_again_reads_the_list() {
             let c = clients();
             let stopped = block_on(c.containers.list(&target()))
                 .unwrap()
@@ -1505,24 +1637,37 @@ mod tests {
                 deps(&c),
             );
             let size = TerminalSize::default();
-            s.send(TerminalAction::OnAppear(size), |st| st.phase = Phase::NotRunning);
-            s.send(TerminalAction::TryAgain(size), |_| {});
-            s.receive_where(|a| matches!(a, TerminalAction::Reloaded(_, Ok(_))), |st| {
+            s.send(TerminalAction::OnAppear(size), |st| {
                 st.phase = Phase::NotRunning
             });
-            // It runs again: the shell opens by itself.
-            block_on(c.containers.act(&target(), &stopped.id, desk_model::ContainerAction::Start)).unwrap();
             s.send(TerminalAction::TryAgain(size), |_| {});
-            s.receive_where(|a| matches!(a, TerminalAction::Reloaded(_, Ok(_))), |st| {
-                st.running = true;
-                st.phase = Phase::Connecting
-            });
-            s.receive_where(|a| matches!(a, TerminalAction::Opened(Ok(_))), |st| st.phase = Phase::Open);
+            s.receive_where(
+                |a| matches!(a, TerminalAction::Reloaded(_, Ok(_))),
+                |st| st.phase = Phase::NotRunning,
+            );
+            // It runs again: the shell opens by itself.
+            block_on(
+                c.containers
+                    .act(&target(), &stopped.id, desk_model::ContainerAction::Start),
+            )
+            .unwrap();
+            s.send(TerminalAction::TryAgain(size), |_| {});
+            s.receive_where(
+                |a| matches!(a, TerminalAction::Reloaded(_, Ok(_))),
+                |st| {
+                    st.running = true;
+                    st.phase = Phase::Connecting
+                },
+            );
+            s.receive_where(
+                |a| matches!(a, TerminalAction::Opened(Ok(_))),
+                |st| st.phase = Phase::Open,
+            );
             s.finish();
         }
 
         #[test]
-        fn S39_a_refused_shell_says_why_and_reconnect_tries_again() {
+        fn s39_a_refused_shell_says_why_and_reconnect_tries_again() {
             let c = clients();
             let mut s = TcaStore::new(
                 TerminalState::new(target(), "no-such", "ghost", true),
@@ -1530,14 +1675,20 @@ mod tests {
                 deps(&c),
             );
             let size = TerminalSize::default();
-            s.send(TerminalAction::OnAppear(size), |st| st.phase = Phase::Connecting);
-            s.receive_where(|a| matches!(a, TerminalAction::Opened(Err(_))), |st| {
-                st.phase = Phase::Failed("No container no-such on default".into())
+            s.send(TerminalAction::OnAppear(size), |st| {
+                st.phase = Phase::Connecting
             });
-            s.send(TerminalAction::Reconnect(size), |st| st.phase = Phase::Connecting);
-            s.receive_where(|a| matches!(a, TerminalAction::Opened(Err(_))), |st| {
-                st.phase = Phase::Failed("No container no-such on default".into())
+            s.receive_where(
+                |a| matches!(a, TerminalAction::Opened(Err(_))),
+                |st| st.phase = Phase::Failed("No container no-such on default".into()),
+            );
+            s.send(TerminalAction::Reconnect(size), |st| {
+                st.phase = Phase::Connecting
             });
+            s.receive_where(
+                |a| matches!(a, TerminalAction::Opened(Err(_))),
+                |st| st.phase = Phase::Failed("No container no-such on default".into()),
+            );
         }
     }
 
@@ -1565,28 +1716,40 @@ mod tests {
         fn state(running: bool) -> StatsState {
             StatsState::new(
                 target(),
-                StatsTarget::Container { id: "web".into(), name: "web".into() },
+                StatsTarget::Container {
+                    id: "web".into(),
+                    name: "web".into(),
+                },
                 running,
             )
         }
 
         #[test]
-        fn S40_waits_for_the_first_reading_then_goes_live() {
+        fn s40_waits_for_the_first_reading_then_goes_live() {
             let mut st = state(true);
             let _ = reduce(&mut st, StatsAction::OnAppear);
             assert_eq!(st.phase, Phase::Loading);
             assert!(st.latest().is_none());
-            let _ = reduce(&mut st, StatsAction::Readings(vec![reading("web", 0, 1000, 3.0, 100)]));
+            let _ = reduce(
+                &mut st,
+                StatsAction::Readings(vec![reading("web", 0, 1000, 3.0, 100)]),
+            );
             assert_eq!(st.phase, Phase::Live);
             assert_eq!(st.latest().unwrap().cpu_percent, 3.0);
         }
 
         #[test]
-        fn S41_the_figures_come_from_the_newest_reading() {
+        fn s41_the_figures_come_from_the_newest_reading() {
             let mut st = state(true);
             let _ = reduce(&mut st, StatsAction::OnAppear);
-            let _ = reduce(&mut st, StatsAction::Readings(vec![reading("web", 0, 1000, 3.0, 100)]));
-            let _ = reduce(&mut st, StatsAction::Readings(vec![reading("web", 2, 5000, 7.5, 200)]));
+            let _ = reduce(
+                &mut st,
+                StatsAction::Readings(vec![reading("web", 0, 1000, 3.0, 100)]),
+            );
+            let _ = reduce(
+                &mut st,
+                StatsAction::Readings(vec![reading("web", 2, 5000, 7.5, 200)]),
+            );
             let p = st.latest().unwrap();
             assert_eq!((p.cpu_percent, p.memory_bytes), (7.5, 200));
             assert_eq!(p.receive_rate, 2000.0);
@@ -1594,11 +1757,14 @@ mod tests {
         }
 
         #[test]
-        fn S42_readings_older_than_two_minutes_are_dropped() {
+        fn s42_readings_older_than_two_minutes_are_dropped() {
             let mut st = state(true);
             let _ = reduce(&mut st, StatsAction::OnAppear);
             for t in 0..200 {
-                let _ = reduce(&mut st, StatsAction::Readings(vec![reading("web", t, t * 10, 1.0, 1)]));
+                let _ = reduce(
+                    &mut st,
+                    StatsAction::Readings(vec![reading("web", t, t * 10, 1.0, 1)]),
+                );
             }
             let first = st.points.first().unwrap().time;
             let last = st.points.last().unwrap().time;
@@ -1607,21 +1773,34 @@ mod tests {
         }
 
         #[test]
-        fn S43_a_total_that_goes_down_shows_zero_never_a_negative_speed() {
+        fn s43_a_total_that_goes_down_shows_zero_never_a_negative_speed() {
             assert_eq!(rate(5000, 1000, 2.0), 0.0);
             assert_eq!(rate(1000, 5000, 2.0), 2000.0);
             assert_eq!(rate(1000, 5000, 0.0), 0.0);
             let mut st = state(true);
             let _ = reduce(&mut st, StatsAction::OnAppear);
-            let _ = reduce(&mut st, StatsAction::Readings(vec![reading("web", 0, 9000, 1.0, 1)]));
-            let _ = reduce(&mut st, StatsAction::Readings(vec![reading("web", 1, 100, 1.0, 1)]));
+            let _ = reduce(
+                &mut st,
+                StatsAction::Readings(vec![reading("web", 0, 9000, 1.0, 1)]),
+            );
+            let _ = reduce(
+                &mut st,
+                StatsAction::Readings(vec![reading("web", 1, 100, 1.0, 1)]),
+            );
             assert_eq!(st.latest().unwrap().receive_rate, 0.0);
         }
 
         #[test]
-        fn S44_a_group_sums_its_members() {
+        fn s44_a_group_sums_its_members() {
             let ids = ["a", "b"].map(String::from).into_iter().collect();
-            let mut st = StatsState::new(target(), StatsTarget::Group { name: "shop".into(), ids }, true);
+            let mut st = StatsState::new(
+                target(),
+                StatsTarget::Group {
+                    name: "shop".into(),
+                    ids,
+                },
+                true,
+            );
             let _ = reduce(&mut st, StatsAction::OnAppear);
             let tick = vec![
                 reading("a", 0, 1000, 2.0, 100),
@@ -1634,7 +1813,7 @@ mod tests {
         }
 
         #[test]
-        fn S45_a_container_that_is_not_running_asks_for_no_readings() {
+        fn s45_a_container_that_is_not_running_asks_for_no_readings() {
             let c = clients();
             let mut s = TcaStore::new(state(false), reduce, deps(&c));
             s.send(StatsAction::OnAppear, |st| st.phase = Phase::NotRunning);
@@ -1642,35 +1821,43 @@ mod tests {
         }
 
         #[test]
-        fn S46_a_failed_reading_shows_the_problem_and_try_again_starts_over() {
+        fn s46_a_failed_reading_shows_the_problem_and_try_again_starts_over() {
             let c = clients();
             let mut s = TcaStore::new(
                 StatsState::new(
                     target(),
-                    StatsTarget::Container { id: "no-such".into(), name: "ghost".into() },
+                    StatsTarget::Container {
+                        id: "no-such".into(),
+                        name: "ghost".into(),
+                    },
                     true,
                 ),
                 reduce,
                 deps(&c),
             );
             s.send(StatsAction::OnAppear, |st| st.phase = Phase::Loading);
-            s.receive_where(|a| matches!(a, StatsAction::Failed(_)), |st| {
-                st.phase = Phase::Failed("No container no-such on default".into())
-            });
+            s.receive_where(
+                |a| matches!(a, StatsAction::Failed(_)),
+                |st| st.phase = Phase::Failed("No container no-such on default".into()),
+            );
             s.send(StatsAction::Retry, |st| st.phase = Phase::Loading);
-            s.receive_where(|a| matches!(a, StatsAction::Failed(_)), |st| {
-                st.phase = Phase::Failed("No container no-such on default".into())
-            });
+            s.receive_where(
+                |a| matches!(a, StatsAction::Failed(_)),
+                |st| st.phase = Phase::Failed("No container no-such on default".into()),
+            );
         }
 
         #[test]
-        fn S47_pause_freezes_the_charts_and_resume_goes_on() {
+        fn s47_pause_freezes_the_charts_and_resume_goes_on() {
             let c = clients();
             let id = id_of(&c, "shop-web-1");
             let mut s = TcaStore::new(
                 StatsState::new(
                     target(),
-                    StatsTarget::Container { id: id.clone(), name: "shop-web-1".into() },
+                    StatsTarget::Container {
+                        id: id.clone(),
+                        name: "shop-web-1".into(),
+                    },
                     true,
                 ),
                 reduce,
@@ -1678,24 +1865,34 @@ mod tests {
             );
             s.exhaustivity(Exhaustivity::Off);
             s.send(StatsAction::OnAppear, |_| {});
-            s.receive_where(|a| matches!(a, StatsAction::Readings(_)), |st| st.phase = Phase::Live);
+            s.receive_where(
+                |a| matches!(a, StatsAction::Readings(_)),
+                |st| st.phase = Phase::Live,
+            );
             s.send(StatsAction::TogglePause, |st| st.phase = Phase::Paused);
             let kept = s.state().points.len();
             s.skip_in_flight();
             assert_eq!(s.state().points.len(), kept);
             s.send(StatsAction::TogglePause, |st| st.phase = Phase::Loading);
-            assert_eq!(s.state().points.len(), kept, "the old points stay when resuming");
+            assert_eq!(
+                s.state().points.len(),
+                kept,
+                "the old points stay when resuming"
+            );
             s.skip_in_flight();
         }
 
         #[test]
-        fn S48_leaving_the_tab_stops_the_readings() {
+        fn s48_leaving_the_tab_stops_the_readings() {
             let c = clients();
             let id = id_of(&c, "shop-web-1");
             let mut s = TcaStore::new(
                 StatsState::new(
                     target(),
-                    StatsTarget::Container { id, name: "shop-web-1".into() },
+                    StatsTarget::Container {
+                        id,
+                        name: "shop-web-1".into(),
+                    },
                     true,
                 ),
                 reduce,
@@ -1708,10 +1905,13 @@ mod tests {
         }
 
         #[test]
-        fn a_container_that_stops_while_charted_says_it_is_not_running() {
+        fn s45_a_container_that_stops_while_charted_says_it_is_not_running() {
             let mut st = state(true);
             let _ = reduce(&mut st, StatsAction::OnAppear);
-            let _ = reduce(&mut st, StatsAction::Readings(vec![reading("web", 0, 1, 1.0, 1)]));
+            let _ = reduce(
+                &mut st,
+                StatsAction::Readings(vec![reading("web", 0, 1, 1.0, 1)]),
+            );
             let _ = reduce(&mut st, StatsAction::RunningChanged(false));
             assert_eq!(st.phase, Phase::NotRunning);
         }
@@ -1725,7 +1925,11 @@ mod tests {
 
         fn store(c: &DeskClients) -> TcaStore<FilesState, FilesAction> {
             let id = id_of(c, "shop-web-1");
-            TcaStore::new(FilesState::new(target(), id, "shop-web-1", "/", "/"), reduce, deps(c))
+            TcaStore::new(
+                FilesState::new(target(), id, "shop-web-1", "/", "/"),
+                reduce,
+                deps(c),
+            )
         }
 
         /// The state after the top folder is listed.
@@ -1734,19 +1938,25 @@ mod tests {
             s.exhaustivity(Exhaustivity::Off);
             s.send(FilesAction::OnAppear, |_| {});
             s.skip_received();
-            assert!(matches!(s.state().listing, Listing::Loaded(_)), "{:?}", s.state().listing);
+            assert!(
+                matches!(s.state().listing, Listing::Loaded(_)),
+                "{:?}",
+                s.state().listing
+            );
             s.exhaustivity(Exhaustivity::On);
             s
         }
 
         #[test]
-        fn S50_opens_at_the_top_folder() {
+        fn s50_opens_at_the_top_folder() {
             let c = clients();
             let mut s = store(&c);
             s.exhaustivity(Exhaustivity::Off);
             s.send(FilesAction::OnAppear, |st| st.listing = Listing::Loading);
             s.receive_where(|a| matches!(a, FilesAction::Listed { .. }), |_| {});
-            let Listing::Loaded(entries) = &s.state().listing else { panic!("not loaded") };
+            let Listing::Loaded(entries) = &s.state().listing else {
+                panic!("not loaded")
+            };
             assert_eq!(
                 entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
                 ["app", "bin", "etc", "var"]
@@ -1754,14 +1964,16 @@ mod tests {
         }
 
         #[test]
-        fn S51_a_folder_opens_in_place_and_closes_again() {
+        fn s51_a_folder_opens_in_place_and_closes_again() {
             let c = clients();
             let mut s = opened(&c);
             s.exhaustivity(Exhaustivity::Off);
             s.send(FilesAction::Toggle("/etc".into()), |_| {});
             assert_eq!(s.state().children.get("/etc"), Some(&Listing::Loading));
             s.skip_received();
-            let Some(Listing::Loaded(inner)) = s.state().children.get("/etc") else { panic!("not read") };
+            let Some(Listing::Loaded(inner)) = s.state().children.get("/etc") else {
+                panic!("not read")
+            };
             assert_eq!(inner.len(), 2);
             s.send(FilesAction::Select(Some("/etc/hostname".into())), |_| {});
             // Closing the folder takes a selection inside it away.
@@ -1771,7 +1983,7 @@ mod tests {
         }
 
         #[test]
-        fn S51_a_link_to_a_folder_takes_the_table_into_it_and_up_leads_back() {
+        fn s51_a_link_to_a_folder_takes_the_table_into_it_and_up_leads_back() {
             let c = clients();
             let mut s = opened(&c);
             s.exhaustivity(Exhaustivity::Off);
@@ -1787,7 +1999,7 @@ mod tests {
         }
 
         #[test]
-        fn S52_sorting_flips_on_the_second_press_and_a_new_column_starts_ascending() {
+        fn s52_sorting_flips_on_the_second_press_and_a_new_column_starts_ascending() {
             let mut st = FilesState::new(target(), "x", "x", "/", "/");
             let _ = reduce(&mut st, FilesAction::Sort(Column::Size));
             assert_eq!((st.sort, st.ascending), (Column::Size, true));
@@ -1798,7 +2010,7 @@ mod tests {
         }
 
         #[test]
-        fn S53_an_empty_folder_lists_nothing() {
+        fn s53_an_empty_folder_lists_nothing() {
             let c = clients();
             let mut s = opened(&c);
             s.exhaustivity(Exhaustivity::Off);
@@ -1806,11 +2018,14 @@ mod tests {
             s.skip_received();
             s.send(FilesAction::Toggle("/var/log".into()), |_| {});
             s.skip_received();
-            assert_eq!(s.state().children.get("/var/log"), Some(&Listing::Loaded(vec![])));
+            assert_eq!(
+                s.state().children.get("/var/log"),
+                Some(&Listing::Loaded(vec![]))
+            );
         }
 
         #[test]
-        fn S54_a_small_text_file_shows_a_preview() {
+        fn s54_a_small_text_file_shows_a_preview() {
             let c = clients();
             let mut s = opened(&c);
             s.exhaustivity(Exhaustivity::Off);
@@ -1823,12 +2038,15 @@ mod tests {
             s.skip_received();
             assert_eq!(
                 s.state().preview,
-                Preview::Text { text: "fake-container\n".into(), truncated: false }
+                Preview::Text {
+                    text: "fake-container\n".into(),
+                    truncated: false
+                }
             );
         }
 
         #[test]
-        fn S55_a_binary_or_big_file_has_no_preview() {
+        fn s55_a_binary_or_big_file_has_no_preview() {
             let entry = |kind, size, link: Option<&str>| FileEntry {
                 path: "/x".into(),
                 name: "x".into(),
@@ -1838,19 +2056,34 @@ mod tests {
                 mode: String::new(),
                 link_target: link.map(String::from),
             };
-            assert_eq!(no_preview_reason(&entry(FileKind::File, 300_000, None)).unwrap(), "Too big to preview (300 KB)");
+            assert_eq!(
+                no_preview_reason(&entry(FileKind::File, 300_000, None)).unwrap(),
+                "Too big to preview (300 KB)"
+            );
             assert_eq!(no_preview_reason(&entry(FileKind::File, 10, None)), None);
-            assert_eq!(no_preview_reason(&entry(FileKind::Directory, 0, None)).unwrap(), "This is a folder");
-            assert_eq!(no_preview_reason(&entry(FileKind::Symlink, 0, Some("usr/bin"))).unwrap(), "This is a link to usr/bin");
+            assert_eq!(
+                no_preview_reason(&entry(FileKind::Directory, 0, None)).unwrap(),
+                "This is a folder"
+            );
+            assert_eq!(
+                no_preview_reason(&entry(FileKind::Symlink, 0, Some("usr/bin"))).unwrap(),
+                "This is a link to usr/bin"
+            );
             let mut st = FilesState::new(target(), "x", "x", "/", "/");
             st.listing = Listing::Loaded(vec![entry(FileKind::File, 4, None)]);
             st.selection = Some("/x".into());
-            let _ = reduce(&mut st, FilesAction::PreviewLoaded { path: "/x".into(), bytes: vec![0, 1, 2, 3] });
+            let _ = reduce(
+                &mut st,
+                FilesAction::PreviewLoaded {
+                    path: "/x".into(),
+                    bytes: vec![0, 1, 2, 3],
+                },
+            );
             assert_eq!(st.preview, Preview::Unavailable(NO_PREVIEW_BINARY.into()));
         }
 
         #[test]
-        fn S56_download_puts_the_file_in_a_folder_and_a_taken_name_gets_a_number() {
+        fn s56_download_puts_the_file_in_a_folder_and_a_taken_name_gets_a_number() {
             let dir = std::env::temp_dir().join(format!("desk-files-s56-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             assert_eq!(save_into(&dir, "hostname", b"a").unwrap(), "hostname");
@@ -1863,7 +2096,7 @@ mod tests {
         }
 
         #[test]
-        fn S56_a_file_over_the_limit_says_it_is_too_big() {
+        fn s56_a_file_over_the_limit_says_it_is_too_big() {
             let mut st = FilesState::new(target(), "x", "x", "/", "/");
             let big = FileEntry {
                 path: "/big".into(),
@@ -1877,11 +2110,14 @@ mod tests {
             st.listing = Listing::Loaded(vec![big]);
             st.selection = Some("/big".into());
             let _ = reduce(&mut st, FilesAction::Download);
-            assert_eq!(st.toast.as_deref(), Some("big is too big to download here (70 MB)"));
+            assert_eq!(
+                st.toast.as_deref(),
+                Some("big is too big to download here (70 MB)")
+            );
         }
 
         #[test]
-        fn S57_copy_path_copies_the_selection_or_the_open_folder_and_says_so() {
+        fn s57_copy_path_copies_the_selection_or_the_open_folder_and_says_so() {
             let mut st = FilesState::new(target(), "x", "x", "/etc", "/");
             let _ = reduce(&mut st, FilesAction::CopyPath);
             assert_eq!(st.outbox, vec![Outside::Copy("/etc".into())]);
@@ -1893,7 +2129,7 @@ mod tests {
         }
 
         #[test]
-        fn S58_a_folder_that_cannot_be_read_shows_the_problem() {
+        fn s58_a_folder_that_cannot_be_read_shows_the_problem() {
             let c = clients();
             let id = id_of(&c, "shop-web-1");
             let mut s = TcaStore::new(
@@ -1902,14 +2138,15 @@ mod tests {
                 deps(&c),
             );
             s.send(FilesAction::OnAppear, |st| st.listing = Listing::Loading);
-            s.receive_where(|a| matches!(a, FilesAction::ListFailed { .. }), |st| {
-                st.listing = Listing::Failed("No folder /nowhere in the container".into())
-            });
+            s.receive_where(
+                |a| matches!(a, FilesAction::ListFailed { .. }),
+                |st| st.listing = Listing::Failed("No folder /nowhere in the container".into()),
+            );
             s.finish();
         }
 
         #[test]
-        fn S61_the_root_stops_up_and_a_path_above_it_opens_the_root() {
+        fn s61_the_root_stops_up_and_a_path_above_it_opens_the_root() {
             let mut st = FilesState::new(target(), "x", "x", "/volume/data", "/volume");
             assert!(st.can_go_up());
             let _ = reduce(&mut st, FilesAction::Navigate("/etc".into()));
@@ -1920,14 +2157,14 @@ mod tests {
         }
 
         #[test]
-        fn S63_open_in_terminal_names_the_folder() {
+        fn s63_open_in_terminal_names_the_folder() {
             let mut st = FilesState::new(target(), "x", "x", "/etc", "/");
             let _ = reduce(&mut st, FilesAction::OpenInTerminal);
             assert_eq!(st.terminal_request.as_deref(), Some("/etc"));
         }
 
         #[test]
-        fn resolve_link_handles_relative_and_absolute_targets() {
+        fn s51_resolve_link_handles_relative_and_absolute_targets() {
             let link = |path: &str, target: &str| FileEntry {
                 path: path.into(),
                 name: "l".into(),
@@ -1937,8 +2174,14 @@ mod tests {
                 mode: String::new(),
                 link_target: Some(target.into()),
             };
-            assert_eq!(resolve_link(&link("/bin", "usr/bin")).as_deref(), Some("/usr/bin"));
-            assert_eq!(resolve_link(&link("/a/b/l", "../c")).as_deref(), Some("/a/c"));
+            assert_eq!(
+                resolve_link(&link("/bin", "usr/bin")).as_deref(),
+                Some("/usr/bin")
+            );
+            assert_eq!(
+                resolve_link(&link("/a/b/l", "../c")).as_deref(),
+                Some("/a/c")
+            );
             assert_eq!(resolve_link(&link("/a/l", "/etc")).as_deref(), Some("/etc"));
         }
     }

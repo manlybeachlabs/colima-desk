@@ -7,16 +7,14 @@ use super::TabContext;
 use crate::runtime::EffectRunner;
 use castle_kit::empty_state::EmptyState;
 use castle_kit::terminal::{
-    LinkFuture, TermStatus, TerminalEvent, TerminalLink, TerminalSize as KitSize, TerminalState as Screen,
-    TerminalView,
+    LinkFuture, TermStatus, TerminalEvent, TerminalLink, TerminalSize as KitSize,
+    TerminalState as Screen, TerminalView,
 };
 use castle_kit::test_id::TestIdExt as _;
 use desk_model::TerminalSession;
 use desk_state::containers_tabs::terminal::{reduce, Phase, TerminalAction, TerminalState};
 use desk_state::Deps;
-use gpui::{
-    div, prelude::*, AnyView, App, Context, Entity, IntoElement, Render, Window,
-};
+use gpui::{div, prelude::*, AnyView, App, Context, Entity, IntoElement, Render, Window};
 use std::sync::Arc;
 
 pub fn view(ctx: TabContext, window: &mut Window, cx: &mut App) -> AnyView {
@@ -35,7 +33,10 @@ impl TerminalLink for DeskLink {
     }
     fn resize(&self, size: KitSize) -> LinkFuture<'_, Result<(), String>> {
         Box::pin(async move {
-            let size = desk_model::TerminalSize { columns: size.columns, rows: size.rows };
+            let size = desk_model::TerminalSize {
+                columns: size.columns,
+                rows: size.rows,
+            };
             self.0.resize(size).await.map_err(|e| e.message)
         })
     }
@@ -61,14 +62,22 @@ impl Drop for TerminalTab {
 }
 
 fn size_of(s: KitSize) -> desk_model::TerminalSize {
-    desk_model::TerminalSize { columns: s.columns, rows: s.rows }
+    desk_model::TerminalSize {
+        columns: s.columns,
+        rows: s.rows,
+    }
 }
 
 impl TerminalTab {
     fn new(ctx: TabContext, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let picture = ctx.state.clone();
         let c = &ctx.container;
-        let mut state = TerminalState::new(ctx.target.clone(), c.id.clone(), c.name.clone(), c.state.is_running());
+        let mut state = TerminalState::new(
+            ctx.target.clone(),
+            c.id.clone(),
+            c.name.clone(),
+            c.state.is_running(),
+        );
         state.dir = ctx.terminal_dir.clone();
         let term = cx.new(Screen::new);
         term.update(cx, |t, cx| t.set_title(state.title(), cx));
@@ -77,7 +86,11 @@ impl TerminalTab {
         } else {
             Deps::live(ctx.clients.clone())
         };
-        let mut tab = Self { state, runner: EffectRunner::with_deps(deps), term };
+        let mut tab = Self {
+            state,
+            runner: EffectRunner::with_deps(deps),
+            term,
+        };
         cx.subscribe(&tab.term, |this, term, ev: &TerminalEvent, cx| {
             if let TerminalEvent::ReconnectRequested = ev {
                 let size = size_of(term.read(cx).last_size());
@@ -110,7 +123,8 @@ impl TerminalTab {
             }
             _ => {}
         }
-        self.runner.run_effect(fx, cx, |this, a, cx| this.dispatch(a, cx));
+        self.runner
+            .run_effect(fx, cx, |this, a, cx| this.dispatch(a, cx));
         cx.notify();
     }
 

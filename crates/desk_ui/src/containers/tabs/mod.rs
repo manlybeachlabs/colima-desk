@@ -32,8 +32,11 @@ pub struct TabContext {
     /// The folder the Terminal tab starts in (the Files tab's "Open in Terminal"); `None`: the shell's own start.
     pub terminal_dir: Option<String>,
     /// How a tab asks the page to show the Terminal tab in a folder (Files: Open in Terminal). `None` in a picture.
-    pub open_terminal: Option<std::rc::Rc<dyn Fn(String, &mut gpui::App)>>,
+    pub open_terminal: Option<OpenTerminal>,
 }
+
+/// What a tab calls to have the page show its Terminal tab in a folder.
+pub type OpenTerminal = std::rc::Rc<dyn Fn(String, &mut gpui::App)>;
 
 /// The tab each named state of this folder shows, and the names themselves. The page selects the tab and builds it with the name.
 pub const STATES: &[(&str, desk_state::containers::Tab)] = &[
@@ -91,5 +94,3 @@ pub fn tab_of_state(name: &str) -> Option<desk_state::containers::Tab> {
 }
 
 pub(crate) mod common;
-
-

@@ -31,3 +31,17 @@ Folders: none (FeatureContainersTests is already covered by docs/test-cases-cont
 | containers-stats-files-S62 | Date Modified is absolute, never "in …" (a date at or after now included) | P1 | `FilesFeatureTests.S62_datesAreAbsolute` |
 | containers-stats-files-S63 | Copy Path, Download, Open in Terminal in the row menu and the toolbar's ⋯ | P1 | `FilesFeatureTests.S63_openInTerminalAsksThePage`, flow `containers-stats-files` |
 | containers-stats-files-S64 | Image and volume Files trees on the in-memory world | P1 | `FilesFeatureTests.S64_fakeWorldServesScratchAndHelperTrees`, flows `images`, `volumes-import` (`--backend fake`) |
+
+## Rust app (v0.3): tests by case id
+
+Reducer tests are in `crates/desk_state/src/containers_tabs.rs` (`stats_tests`, `files_tests`, `TcaStore`, fake world `busy-20`), view helpers in `crates/desk_ui/src/containers/tabs/`.
+
+| Id | Rust test |
+|---|---|
+| containers-stats-files-S40 to S48 | `stats_tests::s40_*` to `s48_*` |
+| containers-stats-files-S41 (MB below 1 GB) | `tabs::stats::tests::memory_is_in_mb_below_one_gb` |
+| containers-stats-files-S49, S60 | pictures `stats-long-name`, `stats-live` (the charts come from invented, smooth readings) |
+| containers-stats-files-S50 to S58, S61, S63 | `files_tests::s50_*` to `s63_*` |
+| containers-stats-files-S59 | pictures `files-long-names`, `files-many-rows`; `castle_kit` file browser tests |
+| containers-stats-files-S62 | `tabs::common::tests::s62_dates_are_absolute_and_unknown_is_a_dash` |
+| flow | `Scripts/ui/rs-flows/containers-tabs-main.json` |

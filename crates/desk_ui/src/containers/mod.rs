@@ -129,7 +129,7 @@ pub const STATES: &[&str] = &[
 #[cfg(test)]
 mod tab_states {
     #[test]
-    fn states_list_holds_every_tab_state() {
+    fn s20_states_list_holds_every_tab_state() {
         for (n, _) in super::tabs::STATES {
             assert!(super::STATES.contains(n), "{n}");
         }

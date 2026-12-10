@@ -7,8 +7,9 @@ use super::common::{absolute_date, toast_overlay};
 use super::TabContext;
 use crate::runtime::EffectRunner;
 use castle_kit::files::{
-    FileNode, FileRow, FilesData, FilesEvent, FilesMenuCommand, FilesView, FilesViewState,
-    FolderState, Listing as KitListing, NodeKind, Preview as KitPreview, SortColumn, sort_nodes,
+    sort_nodes, FileNode, FileRow, FilesData, FilesEvent, FilesMenuCommand, FilesView,
+    FilesViewState, FolderState, Listing as KitListing, NodeKind, Preview as KitPreview,
+    SortColumn,
 };
 use castle_kit::test_id::TestIdExt as _;
 use desk_model::{FileEntry, FileKind};
@@ -20,7 +21,6 @@ use desk_state::Deps;
 use gpui::{
     div, point, prelude::*, px, AnyView, App, Context, Entity, IntoElement, Render, Window,
 };
-use std::rc::Rc;
 
 pub fn view(ctx: TabContext, window: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| FilesTab::new(ctx, window, cx)).into()
@@ -30,7 +30,7 @@ struct FilesTab {
     state: FilesState,
     runner: EffectRunner<FilesAction>,
     screen: Entity<FilesViewState>,
-    open_terminal: Option<Rc<dyn Fn(String, &mut App)>>,
+    open_terminal: Option<super::OpenTerminal>,
     /// A picture writes its dates in UTC, so they are the same on every machine.
     picture: bool,
 }
@@ -60,7 +60,9 @@ fn column_of(c: SortColumn) -> Column {
 }
 
 fn node_of(e: &FileEntry, utc: bool) -> FileNode {
-    let mut n = FileNode::new(e.path.clone(), kind_of(e.kind)).size(e.size).mode(e.mode.clone());
+    let mut n = FileNode::new(e.path.clone(), kind_of(e.kind))
+        .size(e.size)
+        .mode(e.mode.clone());
     n.name = e.name.clone();
     if let Some(t) = e.modified {
         n = n.modified(t.timestamp(), absolute_date(Some(t), utc));
@@ -101,7 +103,11 @@ fn rows_of(state: &FilesState, utc: bool) -> Vec<FileRow> {
                 }
                 Some(Listing::Failed(why)) => out.push(row.state(FolderState::Failed(why.clone()))),
                 Some(Listing::Loaded(inner)) => {
-                    out.push(row.state(if inner.is_empty() { FolderState::Empty } else { FolderState::Open }));
+                    out.push(row.state(if inner.is_empty() {
+                        FolderState::Empty
+                    } else {
+                        FolderState::Open
+                    }));
                     add(inner, depth + 1, state, sort, utc, out);
                 }
             }
@@ -141,7 +147,8 @@ impl FilesTab {
 
     fn dispatch(&mut self, action: FilesAction, cx: &mut Context<Self>) {
         let fx = reduce(&mut self.state, action);
-        self.runner.run_effect(fx, cx, |this, a, cx| this.dispatch(a, cx));
+        self.runner
+            .run_effect(fx, cx, |this, a, cx| this.dispatch(a, cx));
         for out in std::mem::take(&mut self.state.outbox) {
             match out {
                 Outside::Copy(text) => cx.write_to_clipboard(gpui::ClipboardItem::new_string(text)),
@@ -164,8 +171,12 @@ impl FilesTab {
             FilesEvent::Up => FilesAction::Up,
             FilesEvent::Navigate(p) => FilesAction::Navigate(p),
             FilesEvent::Retry => FilesAction::Refresh,
-            FilesEvent::Menu(p, FilesMenuCommand::CopyPath) => FilesAction::RowMenu(p, RowCommand::CopyPath),
-            FilesEvent::Menu(p, FilesMenuCommand::Download) => FilesAction::RowMenu(p, RowCommand::Download),
+            FilesEvent::Menu(p, FilesMenuCommand::CopyPath) => {
+                FilesAction::RowMenu(p, RowCommand::CopyPath)
+            }
+            FilesEvent::Menu(p, FilesMenuCommand::Download) => {
+                FilesAction::RowMenu(p, RowCommand::Download)
+            }
             FilesEvent::Menu(p, FilesMenuCommand::OpenInTerminal) => {
                 FilesAction::RowMenu(p, RowCommand::OpenInTerminal)
             }
@@ -192,7 +203,14 @@ impl FilesTab {
             e("/etc", Directory, 0, 7_200, "drwxr-xr-x", None),
             e("/var", Directory, 0, 604_800, "drwxr-xr-x", None),
             e("/entrypoint.sh", File, 1_204, 2_592_000, "-rwxr-xr-x", None),
-            e("/image.tar", File, 12_400_000, 2_592_000, "-rw-r--r--", None),
+            e(
+                "/image.tar",
+                File,
+                12_400_000,
+                2_592_000,
+                "-rw-r--r--",
+                None,
+            ),
         ];
         let etc = vec![
             e("/etc/hostname", File, 13, 7_200, "-rw-r--r--", None),
@@ -202,15 +220,30 @@ impl FilesTab {
         s.listing = Listing::Loaded(root.clone());
         let open_etc = |s: &mut FilesState| {
             s.expanded.insert("/etc".into());
-            s.children.insert("/etc".into(), Listing::Loaded(etc.clone()));
+            s.children
+                .insert("/etc".into(), Listing::Loaded(etc.clone()));
         };
         match name {
             "files-folder" => open_etc(s),
             "files-deep-path" => {
                 s.path = "/var/log/nginx/archive".into();
                 s.listing = Listing::Loaded(vec![
-                    e("/var/log/nginx/archive/access.log.1", File, 482_000, 86_400, "-rw-r--r--", None),
-                    e("/var/log/nginx/archive/error.log.1", File, 3_100, 86_400, "-rw-r--r--", None),
+                    e(
+                        "/var/log/nginx/archive/access.log.1",
+                        File,
+                        482_000,
+                        86_400,
+                        "-rw-r--r--",
+                        None,
+                    ),
+                    e(
+                        "/var/log/nginx/archive/error.log.1",
+                        File,
+                        3_100,
+                        86_400,
+                        "-rw-r--r--",
+                        None,
+                    ),
                 ]);
             }
             "files-empty" => {
@@ -218,7 +251,10 @@ impl FilesTab {
                 s.listing = Listing::Loaded(vec![]);
             }
             "files-error" => {
-                s.listing = Listing::Failed("No folder /nowhere in the container. Check that the container is running".into())
+                s.listing = Listing::Failed(
+                    "No folder /nowhere in the container. Check that the container is running"
+                        .into(),
+                )
             }
             "files-loading" => s.listing = Listing::Loading,
             "files-long-names" => {
@@ -234,9 +270,23 @@ impl FilesTab {
                     (0..500)
                         .map(|i| {
                             if i % 7 == 0 {
-                                e(&format!("/dir-{i:03}"), Directory, 0, 3_600 + i, "drwxr-xr-x", None)
+                                e(
+                                    &format!("/dir-{i:03}"),
+                                    Directory,
+                                    0,
+                                    3_600 + i,
+                                    "drwxr-xr-x",
+                                    None,
+                                )
                             } else {
-                                e(&format!("/file-{i:03}.txt"), File, 1_000 + i * 37, 3_600 + i * 60, "-rw-r--r--", None)
+                                e(
+                                    &format!("/file-{i:03}.txt"),
+                                    File,
+                                    1_000 + i * 37,
+                                    3_600 + i * 60,
+                                    "-rw-r--r--",
+                                    None,
+                                )
                             }
                         })
                         .collect(),
@@ -261,7 +311,9 @@ impl FilesTab {
             "files-menu" => {
                 open_etc(s);
                 s.selection = Some("/etc/hostname".into());
-                self.screen.update(cx, |v, cx| v.open_menu("/etc/hostname", point(px(260.0), px(190.0)), cx));
+                self.screen.update(cx, |v, cx| {
+                    v.open_menu("/etc/hostname", point(px(260.0), px(190.0)), cx)
+                });
             }
             "files-toast" => {
                 let _ = reduce(s, FilesAction::CopyPath);
@@ -295,7 +347,10 @@ impl Render for FilesTab {
         data.preview = match &s.preview {
             Preview::None => KitPreview::None,
             Preview::Loading => KitPreview::Loading,
-            Preview::Text { text, truncated } => KitPreview::Text { text: text.clone(), truncated: *truncated },
+            Preview::Text { text, truncated } => KitPreview::Text {
+                text: text.clone(),
+                truncated: *truncated,
+            },
             Preview::Unavailable(why) => KitPreview::Unavailable(why.clone()),
         };
         data.terminal = self.open_terminal.is_some() || self.picture;

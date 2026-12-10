@@ -9,12 +9,10 @@ use crate::runtime::EffectRunner;
 use castle_kit::log_view::{LogEntry, LogEvent, LogToolbar, LogView, LogViewState, StreamState};
 use castle_kit::test_id::TestIdExt as _;
 use desk_model::{LogLine, LogStream};
-use desk_state::containers_tabs::logs::{reduce, LogsAction, LogsState, Phase};
 use desk_state::containers_tabs::failure_words;
+use desk_state::containers_tabs::logs::{reduce, LogsAction, LogsState, Phase};
 use desk_state::Deps;
-use gpui::{
-    div, prelude::*, AnyView, App, Context, Entity, IntoElement, Render, Window,
-};
+use gpui::{div, prelude::*, AnyView, App, Context, Entity, IntoElement, Render, Window};
 
 pub fn view(ctx: TabContext, window: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| LogsTab::new(ctx, window, cx)).into()
@@ -65,7 +63,11 @@ impl LogsTab {
         };
         let logs = cx.new(|cx| LogViewState::new(window, cx));
         let mut tab = Self {
-            state: LogsState::new(ctx.target.clone(), ctx.container.id.clone(), ctx.container.name.clone()),
+            state: LogsState::new(
+                ctx.target.clone(),
+                ctx.container.id.clone(),
+                ctx.container.name.clone(),
+            ),
             runner: EffectRunner::with_deps(deps),
             logs,
         };
@@ -82,7 +84,10 @@ impl LogsTab {
                 let text = text.clone();
                 cx.spawn(async move |this, cx| {
                     if let Ok(Ok(Some(path))) = wait.await {
-                        this.update(cx, |t, cx| t.dispatch(LogsAction::SaveTo { path, text }, cx)).ok();
+                        this.update(cx, |t, cx| {
+                            t.dispatch(LogsAction::SaveTo { path, text }, cx)
+                        })
+                        .ok();
                     }
                 })
                 .detach();
@@ -110,7 +115,8 @@ impl LogsTab {
                 s.set_stream(stream, cx);
             }
         });
-        self.runner.run_effect(fx, cx, |this, a, cx| this.dispatch(a, cx));
+        self.runner
+            .run_effect(fx, cx, |this, a, cx| this.dispatch(a, cx));
         for out in std::mem::take(&mut self.state.outbox) {
             match out {
                 desk_state::containers_tabs::Outside::Copy(text) => {
@@ -137,12 +143,16 @@ impl LogsTab {
         match name {
             "logs-empty" => {
                 quiet(self, LogsAction::Lines(vec![]), cx);
-                self.logs.update(cx, |s, cx| s.set_stream(StreamState::Streaming, cx));
+                self.logs
+                    .update(cx, |s, cx| s.set_stream(StreamState::Streaming, cx));
             }
             "logs-connecting" => {}
             "logs-error" => {
-                let e = desk_model::DeskError::new(desk_model::ErrorCode::CommandFailed, "The engine stopped answering")
-                    .with_recovery("Check that Docker is running");
+                let e = desk_model::DeskError::new(
+                    desk_model::ErrorCode::CommandFailed,
+                    "The engine stopped answering",
+                )
+                .with_recovery("Check that Docker is running");
                 quiet(self, LogsAction::StreamFailed(e), cx);
             }
             "logs-many-rows" => quiet(self, LogsAction::Lines(lines(100_000)), cx),
@@ -171,8 +181,12 @@ impl LogsTab {
                     "logs-ended" => quiet(self, LogsAction::StreamEnded, cx),
                     "logs-paused" => self.logs.update(cx, |s, cx| s.pause(cx)),
                     "logs-search" => self.logs.update(cx, |s, cx| s.set_search("slow query", cx)),
-                    "logs-search-none" => self.logs.update(cx, |s, cx| s.set_search("no such text", cx)),
-                    "logs-no-timestamps" => self.logs.update(cx, |s, cx| s.set_timestamps(false, cx)),
+                    "logs-search-none" => self
+                        .logs
+                        .update(cx, |s, cx| s.set_search("no such text", cx)),
+                    "logs-no-timestamps" => {
+                        self.logs.update(cx, |s, cx| s.set_timestamps(false, cx))
+                    }
                     "logs-no-wrap" => self.logs.update(cx, |s, cx| s.set_wrap(false, cx)),
                     "logs-text-bigger" => self.logs.update(cx, |s, cx| {
                         for _ in 0..3 {
@@ -181,12 +195,21 @@ impl LogsTab {
                     }),
                     "logs-colours" => self.logs.update(cx, |s, cx| s.set_colours(true, cx)),
                     "logs-selected" => self.logs.update(cx, |s, cx| {
-                        let ids: Vec<u64> = s.buffer().lines().iter().rev().take(3).map(|l| l.id).collect();
+                        let ids: Vec<u64> = s
+                            .buffer()
+                            .lines()
+                            .iter()
+                            .rev()
+                            .take(3)
+                            .map(|l| l.id)
+                            .collect();
                         for (i, id) in ids.into_iter().enumerate() {
                             s.click_line(id, i > 0, false, cx);
                         }
                     }),
-                    "logs-toast" => quiet(self, LogsAction::Saved(Ok(format!("{container}.log"))), cx),
+                    "logs-toast" => {
+                        quiet(self, LogsAction::Saved(Ok(format!("{container}.log"))), cx)
+                    }
                     _ => {}
                 }
             }
@@ -214,7 +237,11 @@ fn picture_lines(container: &str, n: i64) -> Vec<LogLine> {
                 format!("{container} | {m}")
             };
             LogLine {
-                stream: if i % 9 == 8 { LogStream::Stderr } else { LogStream::Stdout },
+                stream: if i % 9 == 8 {
+                    LogStream::Stderr
+                } else {
+                    LogStream::Stdout
+                },
                 time: desk_model::Timestamp::from_timestamp(1_795_000_000 - (n - i), 123_000_000),
                 text,
             }
@@ -230,7 +257,12 @@ impl Render for LogsTab {
             .flex()
             .flex_col()
             .child(LogToolbar::new("logs", &self.logs))
-            .child(div().flex_1().min_h_0().child(LogView::new("logs", &self.logs)));
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(LogView::new("logs", &self.logs)),
+            );
         if let Some(text) = self.state.toast.clone() {
             root = root.child(toast_overlay(&text, "logs-toast", cx));
         }

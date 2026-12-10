@@ -1,7 +1,7 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! Small pieces the four tabs share: the toast, the clock time of a log line, a picture's fixed clock.
 
-use castle_kit::{toast, test_id::TestIdExt as _, ThemeExt as _};
+use castle_kit::{test_id::TestIdExt as _, toast, ThemeExt as _};
 use castle_tokens::metrics;
 use desk_model::Timestamp;
 use gpui::{div, prelude::*, px, AnyElement, App, SharedString};
@@ -50,7 +50,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn S62_dates_are_absolute_and_unknown_is_a_dash() {
+    fn s62_dates_are_absolute_and_unknown_is_a_dash() {
         let t = Timestamp::from_timestamp(1_700_000_000, 0);
         assert_eq!(absolute_date(t, true), "Nov 14, 2023 at 10:13 PM");
         assert_eq!(absolute_date(None, true), "–");
@@ -60,7 +60,7 @@ mod tests {
     }
 
     #[test]
-    fn log_times_have_milliseconds() {
+    fn s26_log_times_have_milliseconds() {
         let t = Timestamp::from_timestamp_millis(1_700_000_000_250).unwrap();
         assert_eq!(clock_time(t, true), "22:13:20.250");
     }
