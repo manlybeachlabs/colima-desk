@@ -75,6 +75,10 @@ pub fn services_from_environment() -> Services {
         services.pod_exec = Some(Arc::new(kube.exec()));
         services.kube = Some(Arc::new(kube));
     }
-    // Colima (`services.machines`) and the operation queue (`services.operations`) join here when apps/deskd/src/{colima,ops} land.
+    // The queue of long operations is the folder of state files: it shows what every deskd process of this host runs (AGT-004).
+    if let Some(manager) = crate::ops::process_manager(&var) {
+        services.operations = Some(Arc::new(crate::ops::DurableOperations::new(manager)));
+    }
+    // Colima (`services.machines`): `colima::RemoteMachines` over the Colima adapter of desk_core joins here when that adapter lands.
     services
 }

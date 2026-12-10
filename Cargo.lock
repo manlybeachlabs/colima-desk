@@ -1492,7 +1492,9 @@ dependencies = [
  "desk_model",
  "desk_proto",
  "futures-lite",
+ "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

@@ -126,3 +126,28 @@ Feature: the agent protocol
 `deskd serve --stdio` reads its engines from the environment of the host: Docker at `DOCKER_HOST=unix://<path>` (else `/var/run/docker.sock`, then
 `$XDG_RUNTIME_DIR/docker.sock`, then `$HOME/.colima/default/docker.sock`); kubectl from `PATH` with the host's own kubeconfig; Colima from `PATH`. It never
 writes outside its own process: no files, no ports. `deskd --version` prints `deskd <version> protocol <n>`.
+
+## Durable operations (AGT-004, AGT-007)
+
+A long action (an image pull, a prune, a Colima start, stop, restart, create, edit or delete) runs in a worker of the `deskd` process that
+was asked, not in the SSH session. When the stream ends, `deskd serve` leaves its operations running and exits when the last one ends
+(`DESKD_OPS_GRACE_SECS`, four hours by default). Cases: `docs/test-cases-agent-ops.md`.
+
+* **State files.** Each operation is one file `<data>/ops/<id>.json` (`$DESKD_DATA_DIR`, else `$XDG_DATA_HOME/deskd`, else
+  `~/.local/share/deskd`): the `DeskOperation` (progress lines, fraction, steps, state, error), the time of the last write and the owner.
+  The worker writes it whole (a temporary file, then a rename) at each change, at most ten times a second, and at least once a second while
+  it runs. A file of a finished operation is removed after a day, when any `deskd` opens the folder.
+* **Reattaching.** `operations.list`, the `operations` part of the snapshot and the `operations` events read the folder, so a new session
+  (a new `deskd` process on the same host) shows what the old one still runs, with its progress, and then its result.
+* **A lost owner.** A running file not written for ten seconds belongs to a `deskd` that died (a reboot, a kill): it is shown, and written,
+  as failed with "The agent that ran this stopped before it finished" and the hint "Start it again".
+* **Cancel.** `operations.cancel {id}`: the process that runs it stops the work (another process finds a `<id>.cancel` mark in the folder).
+  A finished operation cancels to `{}`; an unknown id is `invalid_input`; one nobody runs any more is marked cancelled.
+* **One at a time.** A second operation on the same target and subject while one runs is refused: "default is already starting",
+  hint "Wait for it to finish" (code `in_use`).
+* **Machine operations** carry the steps of the Swift app (`plan_steps`): the machine, Docker, Kubernetes, and for a create the image
+  download. Colima's lines are read into steps, words and the download fraction; the operation's lines are Colima's own words.
+* **Starting an operation** is `ops::OpRequest` (`pull`, `prune_images`, `machine` with an action) to `ops::OpsHost::start`, which returns
+  the id at once. The protocol method that carries it (`operations.start`) is for the owner of `desk_proto`; until then no app call starts one.
+* **Not covered.** A host that gives `deskd` a terminal (`ssh -t`) sends it a hangup when the session drops, which ends it and its work.
+  The app runs `deskd` without a terminal.
