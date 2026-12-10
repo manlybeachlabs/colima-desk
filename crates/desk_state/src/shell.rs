@@ -145,7 +145,6 @@ impl TargetGroup {
     }
 }
 
-
 /// Where `docker` in Terminal points (the Docker context), as the picker and the chip say it (spec `docs/spec-docker-target.md`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum DockerTarget {
@@ -249,7 +248,9 @@ pub enum PickerDelegate {
 
 fn picker_reducer() -> impl Reducer<State = PickerState, Action = PickerAction> {
     Reduce::new(|_: &mut PickerState, action: PickerAction| match action {
-        PickerAction::Picked(id) => Effect::send(PickerAction::Delegate(PickerDelegate::Picked(id))),
+        PickerAction::Picked(id) => {
+            Effect::send(PickerAction::Delegate(PickerDelegate::Picked(id)))
+        }
         PickerAction::UseForDockerTapped(n) => {
             Effect::send(PickerAction::Delegate(PickerDelegate::UseForDocker(n)))
         }
@@ -278,12 +279,13 @@ pub enum DockerPopoverDelegate {
     Start(String),
 }
 
-fn docker_popover_reducer() -> impl Reducer<State = DockerPopoverState, Action = DockerPopoverAction> {
+fn docker_popover_reducer() -> impl Reducer<State = DockerPopoverState, Action = DockerPopoverAction>
+{
     Reduce::new(
         |_: &mut DockerPopoverState, action: DockerPopoverAction| match action {
-            DockerPopoverAction::UseTapped(n) => Effect::send(DockerPopoverAction::Delegate(
-                DockerPopoverDelegate::Use(n),
-            )),
+            DockerPopoverAction::UseTapped(n) => {
+                Effect::send(DockerPopoverAction::Delegate(DockerPopoverDelegate::Use(n)))
+            }
             DockerPopoverAction::StartTapped(n) => Effect::send(DockerPopoverAction::Delegate(
                 DockerPopoverDelegate::Start(n),
             )),
@@ -458,7 +460,10 @@ impl ShellState {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ShellDelegate {
     /// Open the page on show, with the target chosen, in its own window (⌘I / Ctrl+I).
-    OpenInNewWindow { page: ShellPage, target: Option<TargetId> },
+    OpenInNewWindow {
+        page: ShellPage,
+        target: Option<TargetId>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -533,7 +538,8 @@ fn load_badges(state: &ShellState) -> Effect<ShellAction> {
         return Effect::none();
     };
     // A Colima machine may run Kubernetes (the Pods page says when it does not), so it is asked too; an error is no badge.
-    let kube = state.capabilities().is_some_and(|c| c.kubernetes) || state.picked_machine().is_some();
+    let kube =
+        state.capabilities().is_some_and(|c| c.kubernetes) || state.picked_machine().is_some();
     let containers = state.capabilities().is_some_and(|c| c.containers);
     Effect::run_with("load badges", move |deps, send| async move {
         let mut badges = Badges::default();
@@ -709,12 +715,12 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
         ShellAction::DockerSwitched(Err(e)) => toast(state, e.plain_text()),
         ShellAction::DockerMachineStarted(Ok(())) => Effect::send(ShellAction::Load),
         ShellAction::DockerMachineStarted(Err(e)) => toast(state, e.plain_text()),
-        ShellAction::OpenInNewWindowTapped => Effect::send(ShellAction::Delegate(
-            ShellDelegate::OpenInNewWindow {
+        ShellAction::OpenInNewWindowTapped => {
+            Effect::send(ShellAction::Delegate(ShellDelegate::OpenInNewWindow {
                 page: state.page,
                 target: state.target.get(),
-            },
-        )),
+            }))
+        }
         ShellAction::DismissToast => {
             state.toast = None;
             Effect::none()
@@ -877,4 +883,3 @@ pub fn dot_of(t: &ConnectionStatus) -> DotTone {
         }
     }
 }
-

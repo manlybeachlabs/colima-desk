@@ -294,7 +294,12 @@ impl Shell {
     }
 
     /// Open in New Window: the page on show and the chosen target, in a window of its own (the same fake world and clients).
-    fn open_in_new_window(&mut self, page: ShellPage, target: Option<TargetId>, cx: &mut Context<Self>) {
+    fn open_in_new_window(
+        &mut self,
+        page: ShellPage,
+        target: Option<TargetId>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(page) = PageId::from_id(page.id()) else {
             return;
         };
@@ -463,7 +468,10 @@ fn synthetic_machines() -> Vec<ConnectionStatus> {
         since,
     };
     let rows: Vec<(&str, Reachability)> = vec![
-        ("integration-tests-with-a-very-long-project-name", up.clone()),
+        (
+            "integration-tests-with-a-very-long-project-name",
+            up.clone(),
+        ),
         ("default", up.clone()),
         ("work", stopped()),
         ("builder", Reachability::Connecting),

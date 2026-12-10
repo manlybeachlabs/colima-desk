@@ -6,9 +6,9 @@ use desk_model::*;
 use desk_state::app::Page;
 use desk_state::deps::NavigationRequest;
 use desk_state::shell::{
-    self, dot_of, reachability_words, Badges, DockerChip, DockerPopoverAction, DockerPopoverDelegate,
-    DockerPopoverState, DockerTarget, DotTone, PickerAction, PickerDelegate, PickerState, ShellAction,
-    ShellDelegate, ShellPage, ShellState, TargetGroup, TargetsLoad,
+    self, dot_of, reachability_words, Badges, DockerChip, DockerPopoverAction,
+    DockerPopoverDelegate, DockerPopoverState, DockerTarget, DotTone, PickerAction, PickerDelegate,
+    PickerState, ShellAction, ShellDelegate, ShellPage, ShellState, TargetGroup, TargetsLoad,
 };
 use desk_state::{Deps, Exhaustivity, PresentationAction, Presents, Shared, TcaStore};
 use futures_lite::future::block_on;
@@ -126,7 +126,14 @@ fn case_shell_60_the_connections_group_has_a_row_per_host_and_cluster() {
 fn case_shell_61_digits_reach_the_pages_the_swift_app_gives_them_and_ctrl_comma_is_settings() {
     // Swift (Commands.swift): 1 to 9 in sidebar order; Connections, which Swift has not, takes the next free key, 0.
     let ids = [
-        "containers", "volumes", "images", "networks", "pods", "services", "machines", "monitor",
+        "containers",
+        "volumes",
+        "images",
+        "networks",
+        "pods",
+        "services",
+        "machines",
+        "monitor",
         "commands",
     ];
     for (i, id) in ids.into_iter().enumerate() {
@@ -158,7 +165,11 @@ fn case_shell_62_the_chip_names_the_target_and_opens_a_menu_of_three_groups() {
         .collect();
     assert_eq!(
         groups,
-        [TargetGroup::Machine, TargetGroup::Host, TargetGroup::Cluster]
+        [
+            TargetGroup::Machine,
+            TargetGroup::Host,
+            TargetGroup::Cluster
+        ]
     );
     store.send(ShellAction::Picker(PresentationAction::Dismiss), |s| {
         s.picker = Presents::none()
@@ -208,7 +219,7 @@ fn case_shell_63_switching_the_chip_changes_the_target_every_page_reads() {
 }
 
 #[test]
-fn case_shell_63b_a_cluster_gives_the_docker_page_way_to_pods_and_a_host_gives_pods_way_back() {
+fn case_shell_63_a_cluster_gives_the_docker_page_way_to_pods_and_a_host_gives_pods_way_back() {
     let (mut store, _) = opened("remote");
     store.exhaustivity(Exhaustivity::Off);
     store.send(ShellAction::SelectTarget(kind_cluster()), |_| {});
@@ -251,7 +262,9 @@ fn case_shell_64_loading_failing_and_empty_target_lists_have_a_state() {
     let mut store = TcaStore::with_reducer(
         ShellState::default(),
         shell::reducer(),
-        Deps::test().with_clients(clients("empty")).with_test_clock(),
+        Deps::test()
+            .with_clients(clients("empty"))
+            .with_test_clock(),
     );
     store.send(ShellAction::Loaded(Ok(vec![])), |s| {
         s.load = TargetsLoad::Loaded
@@ -282,7 +295,10 @@ fn case_shell_66_the_sidebar_folds_and_comes_back_and_dims_what_the_target_canno
     store.exhaustivity(Exhaustivity::Off);
     store.send(ShellAction::SelectTarget(ssh()), |_| {});
     let s = store.state();
-    assert!(s.page_dimmed(ShellPage::Machines), "a host has no machine life cycle");
+    assert!(
+        s.page_dimmed(ShellPage::Machines),
+        "a host has no machine life cycle"
+    );
     assert!(s.page_dimmed(ShellPage::Pods));
     assert!(!s.page_dimmed(ShellPage::Settings));
 }
@@ -299,10 +315,13 @@ fn case_shell_67_a_toast_goes_after_its_time_and_a_new_one_replaces_it() {
     store.advance(Duration::from_secs(2));
     let b = expected_badges(&clients, store.state());
     store.receive(ShellAction::BadgesLoaded(b), |s| s.badges = b);
-    store.send(ShellAction::SelectTarget(TargetId::colima("default")), |s| {
-        s.target.set(Some(TargetId::colima("default")));
-        s.toast = Some("Showing default".into());
-    });
+    store.send(
+        ShellAction::SelectTarget(TargetId::colima("default")),
+        |s| {
+            s.target.set(Some(TargetId::colima("default")));
+            s.toast = Some("Showing default".into());
+        },
+    );
     let b = expected_badges(&clients, store.state());
     store.receive(ShellAction::BadgesLoaded(b), |s| s.badges = b);
     store.advance(Duration::from_secs(2));
@@ -396,7 +415,10 @@ fn case_shell_41_a_docker_target_that_differs_shows_a_chip_and_use_switches_it()
     let (mut store, clients) = opened("two-running");
     // docker points at `default`; the picker shows `default`: the same.
     assert_eq!(store.state().picked_machine(), Some("default"));
-    assert_eq!(store.state().docker_chip(), DockerChip::Same("default".into()));
+    assert_eq!(
+        store.state().docker_chip(),
+        DockerChip::Same("default".into())
+    );
     // The person picks `work`: docker points elsewhere, a quiet chip says where.
     let work = TargetId::colima("work");
     store.exhaustivity(Exhaustivity::Off);
@@ -405,7 +427,10 @@ fn case_shell_41_a_docker_target_that_differs_shows_a_chip_and_use_switches_it()
     store.skip_received();
     assert_eq!(
         store.state().docker_chip(),
-        DockerChip::Differs { words: "default".into(), other_app: false }
+        DockerChip::Differs {
+            words: "default".into(),
+            other_app: false
+        }
     );
     assert_eq!(
         store.state().docker_sentence().as_deref(),
@@ -416,9 +441,9 @@ fn case_shell_41_a_docker_target_that_differs_shows_a_chip_and_use_switches_it()
         s.docker_popover = Presents::some(DockerPopoverState::default())
     });
     store.send(
-        ShellAction::DockerPopover(PresentationAction::Presented(DockerPopoverAction::UseTapped(
-            "work".into(),
-        ))),
+        ShellAction::DockerPopover(PresentationAction::Presented(
+            DockerPopoverAction::UseTapped("work".into()),
+        )),
         |_| {},
     );
     store.receive(
@@ -450,7 +475,10 @@ fn case_shell_53_a_context_that_is_not_colima_says_not_colima_and_a_stopped_mach
     });
     assert_eq!(
         store.state().docker_chip(),
-        DockerChip::Differs { words: "Not Colima".into(), other_app: true }
+        DockerChip::Differs {
+            words: "Not Colima".into(),
+            other_app: true
+        }
     );
     assert_eq!(
         store.state().docker_sentence().as_deref(),
@@ -468,7 +496,7 @@ fn case_shell_53_a_context_that_is_not_colima_says_not_colima_and_a_stopped_mach
 }
 
 #[test]
-fn case_shell_53b_docker_waits_for_a_stopped_machine_and_start_starts_it() {
+fn case_shell_53_docker_waits_for_a_stopped_machine_and_start_starts_it() {
     let (mut store, _) = opened("all-stopped");
     store.exhaustivity(Exhaustivity::Off);
     let stopped = TargetId::colima("default");
@@ -477,12 +505,18 @@ fn case_shell_53b_docker_waits_for_a_stopped_machine_and_start_starts_it() {
         ShellAction::DockerRead(Some(DockerTarget::Colima("default".into()))),
         |_| {},
     );
-    assert_eq!(store.state().docker_chip(), DockerChip::Waiting("default".into()));
+    assert_eq!(
+        store.state().docker_chip(),
+        DockerChip::Waiting("default".into())
+    );
     assert_eq!(
         store.state().docker_sentence().as_deref(),
         Some("default is stopped. docker commands wait for it.")
     );
-    assert!(!store.state().picked_can_serve_docker(), "no Use for a stopped machine");
+    assert!(
+        !store.state().picked_can_serve_docker(),
+        "no Use for a stopped machine"
+    );
 }
 
 #[test]
@@ -496,7 +530,7 @@ fn case_shell_48_a_machine_being_created_cannot_serve_docker() {
 }
 
 #[test]
-fn case_shell_20_open_in_new_window_asks_the_window_for_the_page_and_target_on_show() {
+fn case_shell_72_open_in_new_window_asks_the_window_for_the_page_and_target_on_show() {
     let (mut store, _) = opened("busy-20");
     store.send(ShellAction::OpenInNewWindowTapped, |_| {});
     store.receive(
@@ -516,7 +550,10 @@ fn case_tgt_01_the_window_opens_on_default_when_it_answers_else_the_first_that_d
         Some(TargetId::colima("default"))
     );
     let (s, _) = opened("all-stopped");
-    assert!(s.state().target_id().is_some(), "with every machine stopped the first target is chosen");
+    assert!(
+        s.state().target_id().is_some(),
+        "with every machine stopped the first target is chosen"
+    );
     assert_eq!(opened("empty").0.state().load, TargetsLoad::Loaded);
 }
 
@@ -549,7 +586,10 @@ fn case_tgt_03_an_unreachable_target_says_why_in_words() {
 #[test]
 fn case_tgt_04_the_error_world_leaves_a_state_the_shell_can_draw() {
     let (store, _) = opened("error");
-    assert!(matches!(store.state().load, TargetsLoad::Failed(_) | TargetsLoad::Loaded));
+    assert!(matches!(
+        store.state().load,
+        TargetsLoad::Failed(_) | TargetsLoad::Loaded
+    ));
 }
 
 #[test]

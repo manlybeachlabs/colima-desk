@@ -35,7 +35,8 @@ impl Render for PlusButton {
 pub fn view(page: PageId, env: &PageEnv, cx: &mut App) -> AnyView {
     if !matches!(page, PageId::Settings | PageId::About | PageId::FirstRun) {
         env.toolbar.set_subtitle(Some("4 rows"), cx);
-        env.toolbar.set_actions(Some(cx.new(|_| PlusButton).into()), cx);
+        env.toolbar
+            .set_actions(Some(cx.new(|_| PlusButton).into()), cx);
     }
     cx.new(|_| Placeholder::new(page, env)).into()
 }

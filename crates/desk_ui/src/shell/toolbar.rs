@@ -19,9 +19,7 @@ use desk_state::shell::{
     TargetGroup, TargetsLoad,
 };
 use desk_state::PresentationAction;
-use gpui::{
-    div, prelude::*, px, AnyElement, Context, ElementId, FontWeight, SharedString, Window,
-};
+use gpui::{div, prelude::*, px, AnyElement, Context, ElementId, FontWeight, SharedString, Window};
 
 const PANEL_RADIUS: f32 = 18.0;
 const ROW_RADIUS: f32 = metrics::RADIUS_CONTROL;
@@ -228,8 +226,18 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
             .whitespace_nowrap()
             .text_color(theme.color(&color::TEXT3));
         subtitle = subtitle
-            .when(follows_target, |d| d.child(text_style(div(), TextStyle::Caption).text_color(theme.color(&color::TEXT3)).child("·")))
-            .child(text.child(words.clone()).test_id("toolbar.subtitle").text(words));
+            .when(follows_target, |d| {
+                d.child(
+                    text_style(div(), TextStyle::Caption)
+                        .text_color(theme.color(&color::TEXT3))
+                        .child("·"),
+                )
+            })
+            .child(
+                text.child(words.clone())
+                    .test_id("toolbar.subtitle")
+                    .text(words),
+            );
     }
 
     let title = div()
@@ -480,11 +488,7 @@ pub fn menu(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Opti
         docker_panel(shell, window, cx)
     };
     let left = if picker_open { left } else { left + 70.0 };
-    let panel = div()
-        .absolute()
-        .top(px(-4.0))
-        .left(px(left))
-        .child(panel);
+    let panel = div().absolute().top(px(-4.0)).left(px(left)).child(panel);
     let dismiss = if picker_open {
         ShellAction::Picker(PresentationAction::Dismiss)
     } else {
@@ -594,21 +598,22 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
             let slug_ = slug(&name);
             let id = format!("toolbar.target.{slug_}");
             let tag = docker.then(|| docker_tag(">_ docker", &theme).into_any_element());
-            let use_slot = (offers_use && running && !docker && state.creating.is_none()).then(|| {
-                let machine = name.clone();
-                use_for_docker_link(
-                    format!("toolbar.target.use.{slug_}"),
-                    move |s, cx| {
-                        s.act(
-                            ShellAction::Picker(PresentationAction::Presented(
-                                PickerAction::UseForDockerTapped(machine.clone()),
-                            )),
-                            cx,
-                        )
-                    },
-                    cx,
-                )
-            });
+            let use_slot =
+                (offers_use && running && !docker && state.creating.is_none()).then(|| {
+                    let machine = name.clone();
+                    use_for_docker_link(
+                        format!("toolbar.target.use.{slug_}"),
+                        move |s, cx| {
+                            s.act(
+                                ShellAction::Picker(PresentationAction::Presented(
+                                    PickerAction::UseForDockerTapped(machine.clone()),
+                                )),
+                                cx,
+                            )
+                        },
+                        cx,
+                    )
+                });
             let use_slot = if offers_use && use_slot.is_none() {
                 Some(div().into_any_element())
             } else {
@@ -721,11 +726,15 @@ fn reachability_words_picker(t: &desk_model::ConnectionStatus) -> String {
     reachability_words(t)
 }
 
-fn machine_uses_docker(state: &desk_state::shell::ShellState, kind: &desk_model::TargetKind) -> bool {
+fn machine_uses_docker(
+    state: &desk_state::shell::ShellState,
+    kind: &desk_model::TargetKind,
+) -> bool {
     match (kind, &state.docker) {
-        (desk_model::TargetKind::Colima { profile }, desk_state::shell::DockerTarget::Colima(n)) => {
-            profile == n
-        }
+        (
+            desk_model::TargetKind::Colima { profile },
+            desk_state::shell::DockerTarget::Colima(n),
+        ) => profile == n,
         _ => false,
     }
 }
