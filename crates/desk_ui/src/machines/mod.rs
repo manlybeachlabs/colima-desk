@@ -1,17 +1,41 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The machines page. A placeholder until its page job: replace `view` and fill `DRIVER_IDS` and `STATES`. Keep the three names, their
-//! types and `mod.rs` as the entry point (see `crates/desk_ui/src/pages.rs`); add your own files in this folder.
+//! The Machines page (MCH-T1): the list of Colima machines with a detail pane (Info, Terminal, Stats, Logs), Start, Stop, Restart and
+//! Delete with progress, Use for docker, and the New and Edit Machine sheet. Specs: `docs/spec-machines.md`,
+//! `docs/spec-machines-sheet.md`. The state is `desk_state::machines`.
 
-use crate::{placeholder, PageEnv, PageId};
-use gpui::{AnyView, App, Window};
+mod detail;
+mod page;
+mod sample;
+mod sheet;
+mod words;
 
-/// The page's view. Draws the sheet or menu named by `env.state` open (one of [`STATES`]).
-pub fn view(env: &PageEnv, _window: &mut Window, cx: &mut App) -> AnyView {
-    placeholder::view(PageId::Machines, env, cx)
-}
+pub use page::view;
 
-/// Every test id the page puts on screen (the registry test checks each one is drawn).
-pub const DRIVER_IDS: &[&str] = &["page.machines"];
+/// Every test id the page puts on screen (the registry test checks each one is drawn in the default picture).
+pub const DRIVER_IDS: &[&str] = &[
+    "page.machines",
+    "machines-title",
+    "machines-subtitle",
+    "machines-refresh",
+    "machines-new",
+    "machines-tabs",
+    "machines-tab-info",
+    "machines-tab-terminal",
+    "machines-tab-stats",
+    "machines-tab-logs",
+    "machines-restart",
+    "machines-stop",
+    "machines-detail",
+    "machines-info",
+    "machines-detail-name",
+    "machines-detail-state",
+    "machines-edit",
+    "machines-show-containers",
+    "machines-delete",
+    "machines-info-state",
+    "machines-info-engine",
+    "machines-kubernetes-switch",
+];
 
-/// The names `castle_render --state <name>` accepts for this page.
-pub const STATES: &[&str] = &[];
+/// The names `castle_render --state <name>` accepts for this page: the Swift surfaces `machines.<name>` and `machines-sheet.<name>`.
+pub const STATES: &[&str] = sample::STATES;
