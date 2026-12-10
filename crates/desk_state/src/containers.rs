@@ -5,6 +5,7 @@
 //! The reducer is pure. What the platform must do (open a URL, copy text) is put in [`ContainersState::outbox`]; the view takes it
 //! out after each action. Everything else that touches an engine is an [`Effect`] against the client traits.
 
+use crate::containers_tabs::{tabs_reducer, ActiveTab, TabsAction, TabsKey, TabsState};
 use crate::{
     AlertState, ButtonRole, Effect, PresentationAction, Presents, Reduce, Reducer, ReducerExt,
     Selection, Shared, Sort, SortDir,
@@ -226,6 +227,11 @@ pub struct ContainersState {
     pub toast: Option<String>,
     pub outbox: Vec<Outside>,
     pub new: Presents<NewSheet>,
+    /// The open tab of the selected container (Logs, Terminal, Stats or Files); `None` on the Info tab, with no or several rows
+    /// selected, or when the container is gone. A child of this reducer (`if_let`): its streams stop when it goes.
+    pub tabs: Option<TabsState>,
+    /// The folder the next Terminal tab starts in (Files: Open in Terminal); used once.
+    pub terminal_dir: Option<String>,
     select_after: Option<RowKey>,
 }
 
@@ -251,6 +257,8 @@ impl ContainersState {
             toast: None,
             outbox: vec![],
             new: Presents::none(),
+            tabs: None,
+            terminal_dir: None,
             select_after: None,
         }
     }
@@ -932,6 +940,10 @@ pub enum ContainersAction {
     /// Open the New Container sheet ("Run…" on the Images page passes the image).
     OpenNew(Option<String>),
     New(PresentationAction<NewAction>),
+    /// The open tab's own actions (Logs, Terminal, Stats, Files).
+    Tabs(TabsAction),
+    /// The tab child is made again for the key the selection and the tab now ask for (after the old child went away).
+    TabsSync,
 }
 
 type Fx = Vec<Effect<ContainersAction>>;
@@ -1004,6 +1016,11 @@ fn say(state: &mut ContainersState, text: String) -> Effect<ContainersAction> {
 /// The page's reducer: the logic, then the remove question and the New Container sheet as presentations.
 pub fn reducer() -> impl Reducer<State = ContainersState, Action = ContainersAction> {
     Reduce::new(logic)
+        .if_let(
+            |s| &mut s.tabs,
+            crate::case_path!(ContainersAction::Tabs),
+            tabs_reducer(),
+        )
         .presents_alert(
             |s| &mut s.confirm,
             crate::case_path!(ContainersAction::Remove),
@@ -1020,10 +1037,67 @@ pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Effect<C
     reducer().reduce(state, action)
 }
 
-/// The page's own logic.
+/// The page's own logic, then the tab child follows the selection.
 fn logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
+    let mut fx = page_logic(state, action);
+    fx.extend(sync_tabs(state));
+    fx
+}
+
+/// The key the tab child wants now: the one selected container (still in the list) and a tab that is not Info.
+fn tabs_key(state: &ContainersState) -> Option<TabsKey> {
+    if state.tab == Tab::Info {
+        return None;
+    }
+    let target = state.target()?;
+    let Some(RowKey::Container(id)) = state.selection.single() else {
+        return None;
+    };
+    let c = state.container(id)?;
+    Some(TabsKey {
+        target,
+        id: c.id.clone(),
+        name: c.name.clone(),
+        running: c.state.is_running(),
+        tab: state.tab,
+    })
+}
+
+/// Keeps `tabs` equal to what [`tabs_key`] asks. A child that is no longer wanted goes first (`if_let` stops its effects); the
+/// new one is made by the `TabsSync` that follows, so no stream is ever shared by two containers.
+fn sync_tabs(state: &mut ContainersState) -> Fx {
+    let want = tabs_key(state);
+    let have = state.tabs.as_ref().map(|t| &t.key);
+    if want.as_ref() == have {
+        return vec![];
+    }
+    if state.tabs.is_some() {
+        state.tabs = None;
+        return if want.is_some() {
+            vec![Effect::send(ContainersAction::TabsSync)]
+        } else {
+            vec![]
+        };
+    }
+    state.tabs = want.and_then(|k| TabsState::new(k, state.terminal_dir.take()));
+    vec![]
+}
+
+fn page_logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
     use ContainersAction as A;
     match action {
+        A::TabsSync => vec![],
+        // Files > Open in Terminal: the Terminal tab of the same container, starting in that folder (the child asks, the page decides).
+        A::Tabs(TabsAction::Files(_)) => {
+            if let Some(ActiveTab::Files(f)) = state.tabs.as_mut().map(|t| &mut t.tab) {
+                if let Some(dir) = f.terminal_request.take() {
+                    state.terminal_dir = Some(dir);
+                    state.tab = Tab::Terminal;
+                }
+            }
+            vec![]
+        }
+        A::Tabs(_) => vec![],
         A::OnAppear => match state.target() {
             None => {
                 state.phase = Phase::NoTarget;
@@ -1202,6 +1276,9 @@ fn logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
         }
         A::SelectTab(t) => {
             state.tab = t;
+            if t != Tab::Terminal {
+                state.terminal_dir = None;
+            }
             vec![]
         }
         A::Inspected(id, r) => {
@@ -3292,6 +3369,154 @@ mod tests {
             store.send(ContainersAction::New(PresentationAction::Dismiss), |s| {
                 s.new.dismiss()
             });
+            store.skip_in_flight();
+        }
+
+        /// Clicks a container and takes its details in; returns the container.
+        fn pick(
+            store: &mut Store,
+            c: &desk_model::DeskClients,
+            list: &[Container],
+            name: &str,
+        ) -> Container {
+            let con = list.iter().find(|x| x.name == name).unwrap().clone();
+            let key = RowKey::Container(con.id.clone());
+            let (k, id) = (key.clone(), con.id.clone());
+            store.send(
+                ContainersAction::Click {
+                    key,
+                    mods: Mods::default(),
+                },
+                move |s| {
+                    s.selection.select_only(k.clone());
+                    s.detail = Detail::Loading(id.clone());
+                },
+            );
+            let details =
+                block_on(c.containers.inspect(&TargetId::colima("default"), &con.id)).unwrap();
+            let d = details.clone();
+            store.receive(
+                ContainersAction::Inspected(con.id.clone(), Ok(Box::new(details))),
+                move |s| s.detail = Detail::Ready(Box::new(d.clone())),
+            );
+            con
+        }
+
+        fn key_of(con: &Container, tab: Tab) -> TabsKey {
+            TabsKey {
+                target: TargetId::colima("default"),
+                id: con.id.clone(),
+                name: con.name.clone(),
+                running: con.state.is_running(),
+                tab,
+            }
+        }
+
+        #[test]
+        fn case_ctrlist_97_a_tab_is_a_child_that_another_container_replaces() {
+            let (mut store, c) = store();
+            let list = load(&mut store, &c);
+            let web = pick(&mut store, &c, &list, "shop-web-1");
+            // The Logs tab: the child is made at once, with the container's own key.
+            let key = key_of(&web, Tab::Logs);
+            let k = key.clone();
+            store.send(ContainersAction::SelectTab(Tab::Logs), move |s| {
+                s.tab = Tab::Logs;
+                s.tabs = TabsState::new(k.clone(), None);
+            });
+            assert!(store.state().tabs.as_ref().unwrap().logs().is_some());
+            // Another container: the old child goes first (its stream with it); the new one is made for the new container by the next step.
+            let api = list
+                .iter()
+                .find(|x| x.name == "shop-api-1")
+                .unwrap()
+                .clone();
+            let (ak, id) = (RowKey::Container(api.id.clone()), api.id.clone());
+            store.send(
+                ContainersAction::Click {
+                    key: ak.clone(),
+                    mods: Mods::default(),
+                },
+                move |s| {
+                    s.selection.select_only(ak.clone());
+                    s.detail = Detail::Loading(id.clone());
+                    s.tabs = None;
+                },
+            );
+            let new_key = key_of(&api, Tab::Logs);
+            let details =
+                block_on(c.containers.inspect(&TargetId::colima("default"), &api.id)).unwrap();
+            let d = details.clone();
+            store.receive(
+                ContainersAction::Inspected(api.id.clone(), Ok(Box::new(details))),
+                move |s| {
+                    s.detail = Detail::Ready(Box::new(d.clone()));
+                    // The next step of the page finds no child for the selected container and makes it.
+                    s.tabs = TabsState::new(new_key.clone(), None);
+                },
+            );
+            store.receive(ContainersAction::TabsSync, |_| {});
+            assert_eq!(store.state().tabs.as_ref().unwrap().key.id, api.id);
+            // Back to Info: no child.
+            store.send(ContainersAction::SelectTab(Tab::Info), |s| {
+                s.tab = Tab::Info;
+                s.tabs = None;
+            });
+            store.finish();
+        }
+
+        #[test]
+        fn case_ctrlist_97_the_logs_child_streams_through_the_page_and_stops_with_it() {
+            let (mut store, c) = store();
+            store.exhaustivity(Exhaustivity::Off);
+            let list = load(&mut store, &c);
+            let web = pick(&mut store, &c, &list, "shop-web-1");
+            assert!(web.state.is_running());
+            store.send(ContainersAction::SelectTab(Tab::Logs), |_| {});
+            store.send(
+                ContainersAction::Tabs(TabsAction::Logs(
+                    crate::containers_tabs::logs::LogsAction::OnAppear,
+                )),
+                |_| {},
+            );
+            std::thread::sleep(Duration::from_millis(30));
+            store.skip_received();
+            let st = store.state().tabs.as_ref().unwrap().logs().unwrap().clone();
+            assert!(
+                st.lines > 0,
+                "the fake stream brought lines through the page: {st:?}"
+            );
+            // The container leaves the selection: the child is gone and nothing the stream sends later is let in.
+            store.send(ContainersAction::SelectAll, |_| {});
+            assert!(store.state().tabs.is_none());
+            std::thread::sleep(Duration::from_millis(30));
+            store.skip_received();
+            assert!(store.state().tabs.is_none());
+            store.skip_in_flight();
+        }
+
+        #[test]
+        fn case_ctrlist_97_open_in_terminal_makes_the_terminal_child_start_in_that_folder() {
+            let (mut store, c) = store();
+            store.exhaustivity(Exhaustivity::Off);
+            let list = load(&mut store, &c);
+            let web = pick(&mut store, &c, &list, "shop-web-1");
+            store.send(ContainersAction::SelectTab(Tab::Files), |_| {});
+            store.send(
+                ContainersAction::Tabs(TabsAction::Files(
+                    crate::containers_tabs::files::FilesAction::OpenInTerminal,
+                )),
+                |_| {},
+            );
+            // The Files child asked; the page chose the Terminal tab, and the child it makes starts in the folder (once).
+            std::thread::sleep(Duration::from_millis(30));
+            store.skip_received();
+            let st = store.state();
+            assert_eq!(st.tab, Tab::Terminal);
+            let t = st.tabs.as_ref().unwrap();
+            assert_eq!(t.key, key_of(&web, Tab::Terminal));
+            assert_eq!(t.terminal().unwrap().dir.as_deref(), Some("/"));
+            assert_eq!(st.terminal_dir, None);
             store.skip_in_flight();
         }
     }

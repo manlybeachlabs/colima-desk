@@ -132,7 +132,7 @@ impl ContainersView {
         let body: AnyElement = if tab == Tab::Info {
             self.info_tab(&c, window, cx)
         } else {
-            match self.tab_body(&c, tab, window, cx) {
+            match self.tab_body(&c, window, cx) {
                 Some(v) => div().size_full().child(v).into_any_element(),
                 None => div().into_any_element(),
             }

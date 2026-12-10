@@ -392,3 +392,45 @@ fn case_ctrlist_78_the_delete_question_has_cancel_and_delete_side_by_side(cx: &m
     assert!((cancel.y - delete.y).abs() < 4.0, "the buttons are stacked");
     assert!(cancel.x < delete.x);
 }
+
+/// Clicks the first container row and waits for its pane.
+fn pick_first(cx: &mut VisualTestContext) {
+    let row = ids(cx)
+        .into_iter()
+        .find(|e| e.id.starts_with("containers.row.") && e.h > 40.0)
+        .expect("a row");
+    cx.simulate_click(
+        gpui::point(px(row.x + 40.0), px(row.y + row.h / 2.0)),
+        Modifiers::default(),
+    );
+    settle(cx);
+}
+
+#[gpui::test]
+fn case_ctrlist_97_the_logs_tab_streams_through_the_pages_child_and_the_files_tab_replaces_it(
+    cx: &mut TestAppContext,
+) {
+    let (_shell, vcx) = open(cx, "busy-20", "colima/default", None);
+    pick_first(vcx);
+    press(vcx, "containers-tab-logs");
+    settle(vcx);
+    let table = ids(vcx);
+    assert!(
+        table.iter().any(|e| e.id == "containers.logs"),
+        "the Logs tab is drawn"
+    );
+    // The page's child opened the stream and its lines reached the kit's view: rows are drawn.
+    assert!(
+        table.iter().any(|e| e.id.starts_with("logs-row-")),
+        "no log line is drawn"
+    );
+    // Another tab: the page's child is made again for it and the Files tab is drawn (the id list keeps the ids of earlier frames, so
+    // only what is drawn now can be asked for).
+    press(vcx, "containers-tab-files");
+    settle(vcx);
+    let table = ids(vcx);
+    assert!(
+        table.iter().any(|e| e.id == "containers-files"),
+        "the Files tab is drawn"
+    );
+}
