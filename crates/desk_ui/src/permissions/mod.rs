@@ -7,21 +7,22 @@
 
 mod probe;
 
+use crate::runtime::EffectRunner;
+use crate::settings::ui;
 use crate::PageEnv;
 use castle_kit::{
     surface::SurfaceExt as _, test_id::TestIdExt as _, text_style, Button, ButtonRole, ButtonSize,
     ThemeExt as _,
 };
 use castle_tokens::{color, metrics, shadow::SurfaceLevel, TextStyle};
+use desk_state::compose::Reducer as _;
 use desk_state::permissions::{
-    commands, diagnose, reduce, rootless_commands, CommandLine, Connect, Diagnosis, Facts,
-    PermissionsAction, PermissionsEffect, PermissionsState, Phase,
+    commands, diagnose, rootless_commands, CommandLine, Connect, Delegate, Diagnosis, Facts,
+    FactsSource, FixedFacts, Permissions, PermissionsAction, PermissionsState, Phase,
 };
-use gpui::{
-    div, prelude::*, px, AnyElement, AnyView, App, ClipboardItem, Context, IntoElement, Render,
-    Window,
-};
-use std::time::Duration;
+use desk_state::Deps;
+use gpui::{div, prelude::*, px, AnyElement, AnyView, App, Context, IntoElement, Render, Window};
+use std::sync::Arc;
 
 pub use probe::{read_facts, Sources};
 
@@ -100,36 +101,39 @@ pub fn words(d: &Diagnosis) -> (String, String) {
 
 pub struct PermissionsView {
     state: PermissionsState,
-    sources: Option<Sources>,
+    reducer: Permissions,
+    /// Made on the first dispatch, when there is a context to take GPUI's clock from.
+    runner: Option<EffectRunner<PermissionsAction>>,
 }
 
 impl PermissionsView {
     /// A page that reads the real system now, and again on Check again.
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let mut this = Self {
-            state: PermissionsState::default(),
-            sources: Some(Sources::system()),
-        };
-        this.dispatch(PermissionsAction::Check, cx);
-        this
+        Self::with_sources(Sources::system(), cx)
     }
 
     /// A page that shows these facts (a picture, a test); Check again shows them again.
     pub fn with_facts(facts: Facts) -> Self {
         Self {
             state: PermissionsState {
-                phase: Phase::Done(facts),
+                phase: Phase::Done(facts.clone()),
                 copied: None,
             },
-            sources: None,
+            reducer: Permissions::new(Arc::new(FixedFacts(facts))),
+            runner: None,
         }
     }
 
     /// A page that reads these sources.
     pub fn with_sources(sources: Sources, cx: &mut Context<Self>) -> Self {
+        Self::reading(Arc::new(sources), cx)
+    }
+
+    fn reading(source: Arc<dyn FactsSource>, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
             state: PermissionsState::default(),
-            sources: Some(sources),
+            reducer: Permissions::new(source),
+            runner: None,
         };
         this.dispatch(PermissionsAction::Check, cx);
         this
@@ -140,30 +144,15 @@ impl PermissionsView {
     }
 
     pub fn dispatch(&mut self, action: PermissionsAction, cx: &mut Context<Self>) {
-        for effect in reduce(&mut self.state, action) {
-            match effect {
-                PermissionsEffect::ReadFacts => {
-                    let facts = match (&self.sources, &self.state.phase) {
-                        (Some(s), _) => read_facts(s),
-                        // A fixed page keeps showing its facts.
-                        (None, Phase::Done(f)) => f.clone(),
-                        (None, Phase::Checking) => unreachable!("a fixed page starts done"),
-                    };
-                    self.dispatch(PermissionsAction::Checked(facts), cx);
-                }
-                PermissionsEffect::Clipboard(text) => {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text));
-                    cx.spawn(async move |this, cx| {
-                        cx.background_executor().timer(Duration::from_secs(2)).await;
-                        this.update(cx, |this, cx| {
-                            this.dispatch(PermissionsAction::ClearCopied, cx)
-                        })
-                        .ok();
-                    })
-                    .detach();
-                }
-            }
+        // The reducer is pure: the facts are read and the mark is timed by effects the runner carries out, off the UI thread. What it
+        // asks of the host (the clipboard) is a delegate, done here.
+        if let PermissionsAction::Delegate(Delegate::Copy(text)) = &action {
+            ui::copy_to_clipboard(cx, text);
         }
+        let effect = self.reducer.reduce(&mut self.state, action);
+        self.runner
+            .get_or_insert_with(|| EffectRunner::with_deps(page_deps(cx)))
+            .run_effect(effect, cx, |this, action, cx| this.dispatch(action, cx));
         cx.notify();
     }
 
@@ -305,6 +294,12 @@ impl Render for PermissionsView {
             .test_id("page.permissions")
             .text("Docker permission")
     }
+}
+
+/// The page's effects touch only the clock (the clients stay unset: touching one panics, naming it), and the clock sleeps on GPUI's
+/// executor so a headless test can move it.
+fn page_deps(cx: &App) -> Deps {
+    Deps::test().with_clock(Arc::new(ui::GpuiClock::new(cx)))
 }
 
 /// The page's view. With `env.state` set to one of [`STATES`] it shows that state's facts; otherwise it reads the real system.

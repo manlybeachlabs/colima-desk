@@ -649,6 +649,10 @@ const ICON_FILES: &[(&str, &[u8])] = &[
         include_bytes!("../assets/icons/square-and-pencil.svg"),
     ),
     (
+        "icons/square-arrow-out-up-right.svg",
+        include_bytes!("../assets/icons/square-arrow-out-up-right.svg"),
+    ),
+    (
         "icons/square-pen.svg",
         include_bytes!("../assets/icons/square-pen.svg"),
     ),

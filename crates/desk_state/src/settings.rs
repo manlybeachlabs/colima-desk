@@ -94,6 +94,8 @@ pub struct SettingsState {
     pub updates: UpdatesStatus,
     /// "0.3.0 (1)": the running version, for the Updates group.
     pub app_version: String,
+    /// This is a Mac: the words say "menu bar icon", "Launch Colima Desk at login" and name Homebrew. Elsewhere they are the Linux words.
+    pub mac: bool,
 }
 
 impl SettingsState {
@@ -109,7 +111,41 @@ impl SettingsState {
             toast: None,
             updates: UpdatesStatus::available(),
             app_version: app_version.into(),
+            mac: std::env::consts::OS == "macos",
         }
+    }
+
+    /// The title of the switch that starts the app at login: the Mac's words, or "Start at login" (spec-linux-platform).
+    pub fn launch_at_login_title(&self) -> &'static str {
+        if self.mac {
+            "Launch Colima Desk at login"
+        } else {
+            "Start at login"
+        }
+    }
+
+    /// The title of the switch for the icon in the system's bar: the menu bar on a Mac, the tray elsewhere.
+    pub fn tray_icon_title(&self) -> &'static str {
+        if self.mac {
+            "Show the menu bar icon"
+        } else {
+            "Show the tray icon"
+        }
+    }
+
+    /// What the "Colima was not found" notice says to do.
+    pub fn colima_missing_hint(&self) -> &'static str {
+        if self.mac {
+            "Install it with Homebrew, or choose where it is below."
+        } else {
+            "Install Colima with your package manager or from github.com/abiosoft/colima/releases, or choose where it is below."
+        }
+    }
+
+    /// The command the notice offers to copy: Homebrew's on a Mac; none elsewhere (the one Linux sentence says how, and Colima Desk
+    /// never installs it).
+    pub fn install_command(&self) -> Option<&'static str> {
+        self.mac.then_some(INSTALL_COMMAND)
     }
 
     /// The path in use: the person's choice, else the detected one.
@@ -472,7 +508,10 @@ pub fn reduce(state: &mut SettingsState, action: SettingsAction) -> Vec<Effect<S
             return vec![saved, check_colima(state)];
         }
         A::CheckColimaAgain => check_colima(state),
-        A::CopyInstallCommand => Effect::send(A::Delegate(Delegate::Copy(INSTALL_COMMAND.into()))),
+        A::CopyInstallCommand => match state.install_command() {
+            Some(command) => Effect::send(A::Delegate(Delegate::Copy(command.into()))),
+            None => Effect::none(),
+        },
         A::ColimaChecked(path) => {
             state.is_checking_colima = false;
             state.detected_colima_path = path;
@@ -700,6 +739,32 @@ mod tests {
         store.finish();
     }
 
+    /// L1 and M12 on Linux: the tray icon and "Start at login", and a Colima notice that names no Homebrew and offers no command.
+    #[test]
+    fn settings_s06_the_linux_words_say_tray_icon_and_start_at_login() {
+        let mut s = loaded(Pane::General);
+        s.mac = false;
+        assert_eq!(s.tray_icon_title(), "Show the tray icon");
+        assert_eq!(s.launch_at_login_title(), "Start at login");
+        assert_eq!(s.install_command(), None);
+        assert!(!s.colima_missing_hint().contains("Homebrew"));
+        s.mac = true;
+        assert_eq!(s.tray_icon_title(), "Show the menu bar icon");
+        assert_eq!(s.launch_at_login_title(), "Launch Colima Desk at login");
+        assert_eq!(s.install_command(), Some("brew install colima"));
+        assert!(s.colima_missing_hint().contains("Homebrew"));
+    }
+
+    /// settings-S08 on Linux: there is no install command to copy, so pressing Copy sends nothing.
+    #[test]
+    fn settings_s08_on_linux_nothing_is_copied_because_no_command_is_offered() {
+        let mut state = loaded(Pane::Colima);
+        state.mac = false;
+        let (mut store, _) = store("no-colima", state);
+        store.send(SettingsAction::CopyInstallCommand, |_| {});
+        store.finish();
+    }
+
     #[test]
     fn settings_s07_the_colima_pane_shows_where_colima_is() {
         let mut s = loaded(Pane::Colima);
@@ -712,7 +777,10 @@ mod tests {
 
     #[test]
     fn settings_s08_colima_that_is_not_found_says_so() {
-        let (mut store, _c) = store("no-colima", loaded(Pane::Colima));
+        // The Homebrew command to copy is the Mac's words; the Linux words are in the test below.
+        let mut mac = loaded(Pane::Colima);
+        mac.mac = true;
+        let (mut store, _c) = store("no-colima", mac);
         assert!(!store.state().colima_found());
         store.send(SettingsAction::CheckColimaAgain, |s| {
             s.is_checking_colima = true

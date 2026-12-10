@@ -11,6 +11,7 @@ use gpui::{
     ObjectFit, SharedString, Window,
 };
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 /// The Colima Desk app icon: the Swift app's AppIcon (`assets/colima-desk.png`, 512 px; the same picture is shipped as
 /// `colima-desk.svg` and in the hicolor sizes). GPUI's `svg()` paints one colour, so the app draws the picture itself.
@@ -26,6 +27,32 @@ pub fn app_icon(size: f32) -> impl IntoElement {
         .size(px(size))
         .flex_none()
         .object_fit(ObjectFit::Contain)
+}
+
+/// The page's clock sleeps on GPUI's executor, so a test that parks the app sees the poll and the chart tick as its own tasks
+/// (the system clock's timer thread would make a headless test non-deterministic).
+pub struct GpuiClock {
+    executor: gpui::BackgroundExecutor,
+    start: std::time::Instant,
+}
+
+impl GpuiClock {
+    pub fn new(cx: &App) -> Self {
+        Self {
+            executor: cx.background_executor().clone(),
+            start: std::time::Instant::now(),
+        }
+    }
+}
+
+impl desk_state::deps::Clock for GpuiClock {
+    fn now(&self) -> Duration {
+        self.start.elapsed()
+    }
+    fn sleep(&self, duration: Duration) -> desk_state::effect::BoxFuture<()> {
+        let timer = self.executor.timer(duration);
+        Box::pin(timer)
+    }
 }
 
 /// A section: a small title over a card (the Settings look of the Swift `FormGroup`).

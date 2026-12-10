@@ -159,4 +159,10 @@ Feature: Commands
   Scenario: monitor-S32 Commands for a Docker host that is not a Colima machine (the Rust app)
     Given the selected target is a Docker host
     Then Commands lists one Docker group built with --host and DOCKER_HOST, and no Colima or Kubernetes group
+
+  Scenario: monitor-S33 The page on a target that is not a Colima machine (the Rust app)
+    Given the chosen target is a Docker engine (the system socket, rootless Docker, Podman or a remote host), with or without Colima installed
+    Then the table shows one group named after the target with that engine's containers; the page never asks Colima for its machines, so a missing Colima is not an error here
+    And on no chosen target a missing Colima counts as no machines: the Docker hosts still show, and only a real failure of the machine list is the error "Can't read the machines"
+    And choosing another target reads the page again for it, and leaving the page stops the poll, the chart clock and every stream
 ```

@@ -2,7 +2,7 @@
 //! Reads the facts the Docker permission page needs: a connect to the socket, `/etc/group`, `/etc/passwd`, the process's groups and the
 //! rootless socket. Only reads; nothing is changed. Every source is a parameter so a test can point them at a temporary folder.
 
-use desk_state::permissions::{safe_user, Connect, Facts};
+use desk_state::permissions::{safe_user, Connect, Facts, FactsSource};
 use std::io::ErrorKind;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -56,6 +56,13 @@ fn ids(status: &str) -> (Option<u32>, Vec<u32>) {
             .unwrap_or_default()
     };
     (field("Uid:").first().copied(), field("Groups:"))
+}
+
+/// The real reader: blocking file and socket reads, so the page calls it from an effect, never from the UI thread.
+impl FactsSource for Sources {
+    fn read(&self) -> Facts {
+        read_facts(self)
+    }
 }
 
 pub fn read_facts(src: &Sources) -> Facts {

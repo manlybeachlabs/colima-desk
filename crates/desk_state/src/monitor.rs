@@ -709,8 +709,7 @@ fn load(state: &MonitorState) -> Effect<MonitorAction> {
             }
         }
         // Colima is only asked about when the page is about machines.
-        let colima_installed =
-            engine_only || c.system.colima_path().await.ok().flatten().is_some();
+        let colima_installed = engine_only || c.system.colima_path().await.ok().flatten().is_some();
         send.send(MonitorAction::TargetsLoaded {
             targets,
             colima_installed,
@@ -830,8 +829,9 @@ pub fn reduce(state: &mut MonitorState, action: MonitorAction) -> Vec<Effect<Mon
     use MonitorAction as A;
     let effect = match action {
         A::OnAppear => {
-            let watch_target = Effect::observe_shared("target changed", &state.target, A::TargetChanged)
-                .cancellable(CancelID::Watch, true);
+            let watch_target =
+                Effect::observe_shared("target changed", &state.target, A::TargetChanged)
+                    .cancellable(CancelID::Watch, true);
             if state.paused {
                 return vec![watch_target];
             }
