@@ -44,6 +44,7 @@ pub struct Inner {
     pub now: Timestamp,
     pub colima_installed: bool,
     pub failing: bool,
+    pub linux_host: bool,
     pub nodes: Vec<Node>,
     pub operations: Vec<DeskOperation>,
     pub op_seq: u32,
@@ -171,6 +172,7 @@ impl Inner {
             now: file.now,
             colima_installed: file.colima_installed,
             failing: file.failing,
+            linux_host: file.linux_host,
             nodes,
             operations: vec![],
             op_seq: 0,
@@ -190,6 +192,24 @@ impl Inner {
 
     pub fn ago(&self, seconds: i64) -> Timestamp {
         self.now - ChronoDuration::seconds(seconds)
+    }
+
+    /// The architecture of images the host pulls (`amd64` on Linux, `arm64` on the Mac the worlds were made on).
+    pub fn image_arch(&self) -> &'static str {
+        if self.linux_host {
+            "amd64"
+        } else {
+            "arm64"
+        }
+    }
+
+    /// Colima's word for the host's architecture.
+    pub fn machine_arch(&self) -> &'static str {
+        if self.linux_host {
+            "x86_64"
+        } else {
+            "aarch64"
+        }
     }
 
     /// Fails when the world is `error`.

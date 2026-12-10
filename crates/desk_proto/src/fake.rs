@@ -20,6 +20,7 @@ struct Shared {
     logs: Vec<Sender<DeskResult<LogLine>>>,
     last_size: Option<TerminalSize>,
     terminals_closed: usize,
+    started: Vec<OpRequest>,
 }
 
 #[derive(Clone, Default)]
@@ -180,6 +181,11 @@ impl FakeAgent {
         self.shared.lock().unwrap().last_size
     }
 
+    /// The operations the app asked this agent to start, in order.
+    pub fn started_operations(&self) -> Vec<OpRequest> {
+        self.shared.lock().unwrap().started.clone()
+    }
+
     pub fn terminals_closed(&self) -> usize {
         self.shared.lock().unwrap().terminals_closed
     }
@@ -293,6 +299,34 @@ impl Agent for FakeAgent {
         let mut bytes = fake_file(path);
         bytes.truncate(max_bytes);
         Ok(bytes)
+    }
+
+    async fn start_operation(&self, request: OpRequest) -> DeskResult<String> {
+        if matches!(&request, OpRequest::Pull { reference } if reference.trim().is_empty()) {
+            return Err(DeskError::invalid_input("Say which image to pull")
+                .with_recovery("Type an image name such as nginx:latest"));
+        }
+        let mut shared = self.shared.lock().unwrap();
+        shared.started.push(request);
+        Ok(format!("op-{}", shared.started.len()))
+    }
+
+    async fn machine_version(&self) -> DeskResult<String> {
+        Ok("0.8.1".into())
+    }
+
+    async fn machine_logs(&self, target: &TargetId) -> DeskResult<Vec<MachineLog>> {
+        if target.as_str() != "colima/default" {
+            return Err(DeskError::machine_not_found(
+                target.as_str().trim_start_matches("colima/"),
+            ));
+        }
+        Ok(vec![MachineLog {
+            title: "Colima".into(),
+            path: "/home/fake/.colima/default/colima.log".into(),
+            lines: vec!["level=info msg=\"done\"".into()],
+            exists: true,
+        }])
     }
 }
 

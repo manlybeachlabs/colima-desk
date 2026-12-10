@@ -528,6 +528,7 @@ impl Images for World {
                 // The image appears before the last message, so a page that reloads on "Status: Downloaded" finds it.
                 w.with(|i| {
                     let created = i.now;
+                    let arch = i.image_arch();
                     let node = &mut i.nodes[n];
                     if !node.content.images.iter().any(|im| im.tags.contains(&tag)) {
                         node.content.images.push(ContainerImage {
@@ -536,7 +537,7 @@ impl Images for World {
                             size_bytes: total * 3,
                             created,
                             containers: 0,
-                            architecture: "arm64".into(),
+                            architecture: arch.into(),
                         });
                     }
                     i.record(n, format!("Pulled image {tag}"), ActivityResult::Ok);
@@ -702,6 +703,7 @@ impl Images for World {
             w.with(|i| -> DeskResult<()> {
                 let n = i.docker(&target)?;
                 let created = i.now;
+                let arch = i.image_arch();
                 if !i.nodes[n]
                     .content
                     .images
@@ -714,7 +716,7 @@ impl Images for World {
                         size_bytes: total.max(1 << 20),
                         created,
                         containers: 0,
-                        architecture: "arm64".into(),
+                        architecture: arch.into(),
                     });
                 }
                 Ok(())

@@ -17,7 +17,7 @@
 //! cheap to clone and plain to test.
 
 use crate::*;
-use async_channel::Receiver;
+use async_channel::{Receiver, Sender};
 use async_trait::async_trait;
 use std::path::Path;
 use std::sync::Arc;
@@ -59,6 +59,38 @@ pub trait Machines: Send + Sync {
     async fn version(&self) -> DeskResult<String>;
     async fn logs(&self, target: &TargetId) -> DeskResult<Vec<MachineLog>>;
     async fn process(&self, target: &TargetId) -> DeskResult<MachineProcessSample>;
+    /// What runs the long calls (`start`, `stop`, `restart`, `create`, `edit`, `delete`) and says what the command prints while it runs.
+    /// None (the default) when the client has no lines to tell: the backend then runs the plain calls above.
+    fn runner(&self) -> Option<Arc<dyn MachineRunner>> {
+        None
+    }
+}
+
+/// The long machine calls with the lines the command prints as they come (Colima's own words), so an operation can show its progress.
+/// Every call sends the lines to `progress` while it runs and returns when the command ends.
+#[async_trait]
+pub trait MachineRunner: Send + Sync {
+    async fn start(&self, target: &TargetId, progress: &Sender<String>) -> DeskResult<()>;
+    async fn stop(
+        &self,
+        target: &TargetId,
+        force: bool,
+        progress: &Sender<String>,
+    ) -> DeskResult<()>;
+    async fn restart(&self, target: &TargetId, progress: &Sender<String>) -> DeskResult<()>;
+    async fn delete(
+        &self,
+        target: &TargetId,
+        with_data: bool,
+        progress: &Sender<String>,
+    ) -> DeskResult<()>;
+    /// Creates and starts; returns the machine's target.
+    async fn create(
+        &self,
+        config: MachineConfig,
+        progress: &Sender<String>,
+    ) -> DeskResult<TargetId>;
+    async fn edit(&self, config: MachineConfig, progress: &Sender<String>) -> DeskResult<()>;
 }
 
 /// Containers of a Docker target.

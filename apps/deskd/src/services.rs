@@ -1,5 +1,6 @@
 //! The engines of one host, as the client traits of `desk_model`. Each is optional: the agent serves what the host has and says so in hello.
 
+use crate::ops::OpsHost;
 use desk_model::*;
 use std::sync::Arc;
 
@@ -24,6 +25,8 @@ pub struct Services {
     /// Colima machines.
     pub machines: Option<Arc<dyn Machines>>,
     pub operations: Option<Arc<dyn Operations>>,
+    /// What the app may start on this host (`operations.start`).
+    pub ops: Option<Arc<OpsHost>>,
 }
 
 impl Services {
@@ -44,6 +47,7 @@ impl Services {
             pod_exec: Some(clients.exec.clone()),
             machines: Some(clients.machines.clone()),
             operations: Some(clients.operations.clone()),
+            ops: None,
         }
     }
 }

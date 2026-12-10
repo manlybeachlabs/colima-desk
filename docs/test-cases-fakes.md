@@ -47,3 +47,5 @@ a one-line summary of each (run it with `-- --nocapture`).
 | CASE-STATE-06 | Sort: header clicks flip and apply stably | P1 | `case_state_06_sort_clicks_flip_and_apply_stably` |
 | CASE-STATE-07 | Streams open as effects, are read with `pump` and stop on cancel | P1 | `case_state_07_effect_streams_are_read_with_pump_and_cancelled` |
 | CASE-STATE-08 | `Effect::map` wraps a child page's actions | P2 | `case_state_08_effect_map_wraps_the_actions_of_a_child_page` |
+| CASE-FAKES-24 | The `*-linux` worlds are the Mac worlds on a Linux host: QEMU machines on x86_64 with sshfs, no Rosetta, amd64 images, `/home` paths, no "Apple Virtualization"; a pull, a new machine and the Lima log follow the host | `case_fakes_24_linux_worlds_describe_a_linux_host` |
+| CASE-FAKES-25 | The default world is `busy-20-linux` on Linux and `busy-20` elsewhere; a Mac world name asks for the host's variant; the Mac worlds stay | `case_fakes_25_the_default_world_follows_the_host` |

@@ -19,6 +19,15 @@ pub mod method {
     pub const FILES_READ: &str = "files.read";
     pub const OPERATIONS_LIST: &str = "operations.list";
     pub const OPERATIONS_CANCEL: &str = "operations.cancel";
+    /// `{request: OpRequest}` to `{id}`: starts a durable operation on the host and answers at once.
+    pub const OPERATIONS_START: &str = "operations.start";
+    /// The reads of the host's Colima machines (starting, stopping and editing one are `operations.start` with a machine action).
+    pub const MACHINES_DETAILS: &str = "machines.details";
+    pub const MACHINES_CONFIG: &str = "machines.config";
+    pub const MACHINES_USAGE: &str = "machines.usage";
+    pub const MACHINES_VERSION: &str = "machines.version";
+    pub const MACHINES_LOGS: &str = "machines.logs";
+    pub const MACHINES_PROCESS: &str = "machines.process";
     /// Notification, app to agent.
     pub const CHANNEL_CLOSE: &str = "channel.close";
     /// Notification, agent to app.
@@ -209,6 +218,66 @@ pub struct ReadFileParams {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CancelParams {
     pub id: String,
+}
+
+/// An operation the app asks the host to run (`operations.start`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum OpRequest {
+    /// Pull an image into the host's Docker.
+    Pull { reference: String },
+    /// Remove unused images (`all`: not only the dangling ones).
+    PruneImages {
+        #[serde(default)]
+        all: bool,
+    },
+    /// A Colima machine action.
+    Machine { action: MachineAction },
+}
+
+/// A machine action the app asks for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum MachineAction {
+    Start {
+        target: TargetId,
+    },
+    Stop {
+        target: TargetId,
+        #[serde(default)]
+        force: bool,
+    },
+    Restart {
+        target: TargetId,
+    },
+    Create {
+        config: MachineConfig,
+    },
+    Edit {
+        config: MachineConfig,
+    },
+    Delete {
+        target: TargetId,
+        #[serde(default)]
+        with_data: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StartOperationParams {
+    pub request: OpRequest,
+}
+
+/// The answer of `operations.start`: the id of the operation, which goes on in the host's queue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartedOperation {
+    pub id: String,
+}
+
+/// The parameters of the `machines.*` reads that name a machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MachineParams {
+    pub target: TargetId,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

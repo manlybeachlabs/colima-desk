@@ -2,26 +2,12 @@
 //! protocol's "start an operation" call).
 
 use super::manager::{OpHandle, OpManager, OpSpec};
-use crate::colima::{MachineAction, RemoteMachines};
+use crate::colima::RemoteMachines;
 use desk_model::*;
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// An operation the app asks the host to run.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum OpRequest {
-    /// Pull an image into the host's Docker.
-    Pull { reference: String },
-    /// Remove unused images (`all`: not only the dangling ones).
-    PruneImages {
-        #[serde(default)]
-        all: bool,
-    },
-    /// A Colima machine action.
-    Machine { action: MachineAction },
-}
+pub use desk_proto::OpRequest;
 
 pub struct OpsHost {
     manager: Arc<OpManager>,

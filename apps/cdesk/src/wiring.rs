@@ -1,10 +1,9 @@
-//! The live clients of `cdesk`: the adapters of `desk_core` over the process environment, wrapped by `DeskClients::live` so long actions
-//! run as operations. What `desk_core` has no adapter for yet (the connection list, Settings, System) is answered here over the same files.
+//! The live clients of `cdesk`: the adapters of `desk_core` over the process environment (`Cx::clients` puts the backend's
+//! wrapper `DeskClients::live` on them, so long actions run as operations). What `desk_core` has no adapter for yet (the connection list, Settings, System) is answered here over the same files.
 
 use crate::contexts;
 use async_channel::Receiver;
 use async_trait::async_trait;
-use desk_core::backend::{thread_spawner, Backend, BackendConfig, DeskClientsLive};
 use desk_core::colima::ColimaMachines;
 use desk_core::discover::{discover, DiscoverEnv};
 use desk_core::docker::archive::DockerArchive;
@@ -67,8 +66,7 @@ pub fn live(env: BTreeMap<String, String>) -> DeskResult<DeskClients> {
         settings: system.clone(),
         system,
     };
-    let backend = Backend::new(engine, thread_spawner(), BackendConfig::default());
-    Ok(DeskClients::live(&backend))
+    Ok(engine)
 }
 
 struct KubeClients {
@@ -77,100 +75,16 @@ struct KubeClients {
     logs: Arc<dyn Logs>,
 }
 
-/// kubectl from the PATH; without it, reads and deletes go through `colima ssh -- sudo k3s kubectl` (kube-engine S14, S15) and a port forward
-/// says kubectl is missing.
+/// kubectl from the PATH; without it, a Colima machine's cluster is read through `colima ssh -- sudo k3s kubectl` (kube-engine S14, done by
+/// the adapter) and a port forward says kubectl is missing (S15).
 fn kube_client(env: &BTreeMap<String, String>, colima: &ColimaMachines) -> KubeClients {
-    let plain = KubeAdapter::new(kube_config(env));
-    if find_in_path(env, "kubectl").is_some() {
-        return KubeClients {
-            kube: Arc::new(plain.clone()),
-            exec: Arc::new(plain.exec()),
-            logs: Arc::new(plain.logs()),
-        };
-    }
-    let Some(colima_path) = colima.colima_path() else {
-        return KubeClients {
-            kube: Arc::new(plain.clone()),
-            exec: Arc::new(plain.exec()),
-            logs: Arc::new(plain.logs()),
-        };
-    };
-    let dir = std::env::temp_dir().join(format!("cdesk-kubectl-{}", std::process::id()));
-    let shim = dir.join("kubectl");
-    let script = format!(
-        "#!/bin/sh\nn=$#; i=0; c=colima\nwhile [ $i -lt $n ]; do a=\"$1\"; shift; i=$((i+1))\n  case \"$a\" in\n    --context) c=\"$1\"; shift; i=$((i+1));;\n    --context=*) c=\"${{a#--context=}}\";;\n    --kubeconfig) shift; i=$((i+1));;\n    *) set -- \"$@\" \"$a\";;\n  esac\ndone\ncase \"$c\" in colima) p=default;; colima-*) p=\"${{c#colima-}}\";; *) p=default;; esac\nexec '{}' ssh -p \"$p\" -- sudo k3s kubectl \"$@\"\n",
-        colima_path.display()
-    );
-    let written = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&shim, script));
-    if written.is_err() {
-        return KubeClients {
-            kube: Arc::new(plain.clone()),
-            exec: Arc::new(plain.exec()),
-            logs: Arc::new(plain.logs()),
-        };
-    }
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755));
-    }
     let mut config = kube_config(env);
-    config.kubectl = Some(shim);
-    let inner = KubeAdapter::new(config);
+    config.colima = colima.colima_path();
+    let adapter = KubeAdapter::new(config);
     KubeClients {
-        kube: Arc::new(NoKubectl {
-            inner: inner.clone(),
-        }),
-        exec: Arc::new(inner.exec()),
-        logs: Arc::new(inner.logs()),
-    }
-}
-
-/// The Kubernetes client over the machine's own kubectl: everything but a port forward, which needs the real one.
-struct NoKubectl {
-    inner: KubeAdapter,
-}
-
-#[async_trait]
-impl desk_model::Kube for NoKubectl {
-    async fn namespaces(&self, t: &TargetId) -> DeskResult<Vec<String>> {
-        self.inner.namespaces(t).await
-    }
-    async fn pods(&self, t: &TargetId, ns: Option<&str>) -> DeskResult<Vec<Pod>> {
-        self.inner.pods(t, ns).await
-    }
-    async fn services(&self, t: &TargetId, ns: Option<&str>) -> DeskResult<Vec<KubeService>> {
-        self.inner.services(t, ns).await
-    }
-    async fn delete(
-        &self,
-        t: &TargetId,
-        kind: KubeObjectKind,
-        ns: &str,
-        name: &str,
-    ) -> DeskResult<()> {
-        self.inner.delete(t, kind, ns, name).await
-    }
-    async fn port_forward(
-        &self,
-        _t: &TargetId,
-        _ns: &str,
-        _service: &str,
-        _remote: u16,
-        _local: Option<u16>,
-    ) -> DeskResult<PortForward> {
-        Err(
-            DeskError::new(ErrorCode::KubectlMissing, "kubectl is not installed")
-                .with_recovery("Install kubectl (on a Mac: brew install kubectl), then try again"),
-        )
-    }
-    async fn stop_port_forward(&self, id: &str) -> DeskResult<()> {
-        self.inner.stop_port_forward(id).await
-    }
-    async fn port_forwards(&self) -> DeskResult<Vec<PortForward>> {
-        self.inner.port_forwards().await
-    }
-    async fn top(&self, t: &TargetId, ns: &str, pod: &str) -> DeskResult<PodMetrics> {
-        self.inner.top(t, ns, pod).await
+        kube: Arc::new(adapter.clone()),
+        exec: Arc::new(adapter.exec()),
+        logs: Arc::new(adapter.logs()),
     }
 }
 

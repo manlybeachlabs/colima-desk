@@ -53,6 +53,9 @@ can serve on this host (no `kube` without kubectl, no `colima` without Colima).
 | `files.list` | `{id, path}` | `FileListing` |
 | `files.read` | `{channel, id, path, max_bytes}` | `{}`; then raw bytes in data frames, then `channel.closed` |
 | `operations.list` / `operations.cancel` | none / `{id}` | the queue / `{}` |
+| `operations.start` | `{request: OpRequest}`: `{"kind": "pull", "reference"}`, `{"kind": "prune_images", "all"}` or `{"kind": "machine", "action": {"action": "start" or "stop" or "restart" or "create" or "edit" or "delete", ...}}` | `{id}` at once; the operation goes on in the host's queue (`operations.list`, the events channel) |
+| `machines.details` / `machines.config` / `machines.usage` / `machines.logs` / `machines.process` | `{target}` | `Machine` / `MachineConfig` / `VmUsage` / `[MachineLog]` / `MachineProcessSample`; a host with no Colima answers "unsupported" |
+| `machines.version` | none | Colima's version, as a string |
 | `channel.close` | notification `{channel}` | the app is done with the channel (stops the log, closes the terminal) |
 
 `target` fields default to the host's own engine (`docker/local`); a `TargetId` can name a Kubernetes context.
@@ -147,7 +150,9 @@ was asked, not in the SSH session. When the stream ends, `deskd serve` leaves it
   hint "Wait for it to finish" (code `in_use`).
 * **Machine operations** carry the steps of the Swift app (`plan_steps`): the machine, Docker, Kubernetes, and for a create the image
   download. Colima's lines are read into steps, words and the download fraction; the operation's lines are Colima's own words.
-* **Starting an operation** is `ops::OpRequest` (`pull`, `prune_images`, `machine` with an action) to `ops::OpsHost::start`, which returns
-  the id at once. The protocol method that carries it (`operations.start`) is for the owner of `desk_proto`; until then no app call starts one.
+* **Starting an operation** is `operations.start {request}` (`desk_proto::OpRequest`: `pull`, `prune_images`, `machine` with an action),
+  which the agent hands to `ops::OpsHost::start`; it returns the id at once. A machine start, stop, create, edit or delete runs the Colima
+  adapter of `desk_core` (`MachineControl`), so the host's machines change as they do on the Mac. The reads of a machine (`machines.*`) go to
+  the same adapter.
 * **Not covered.** A host that gives `deskd` a terminal (`ssh -t`) sends it a hangup when the session drops, which ends it and its work.
   The app runs `deskd` without a terminal.

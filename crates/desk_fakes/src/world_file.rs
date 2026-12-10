@@ -54,6 +54,10 @@ pub struct WorldFile {
     /// The fake clock: every date of the world is relative to it, so pictures never change.
     pub now: Timestamp,
     pub colima_installed: bool,
+    /// The host is a Linux computer (Colima with QEMU on x86_64): what the fake makes (a pulled image's architecture, a new machine's
+    /// architecture, the Lima log) is that host's, not a Mac's. The `*-linux` worlds say so.
+    #[serde(default)]
+    pub linux_host: bool,
     /// Every call fails (world `error`).
     #[serde(default)]
     pub failing: bool,

@@ -56,6 +56,41 @@ pub trait Agent: Send + Sync {
             format!("No operation {id} on this host"),
         ))
     }
+    /// Starts an operation on the host (a pull, a prune, a machine action) and returns its id at once; it goes on in the queue.
+    async fn start_operation(&self, request: OpRequest) -> DeskResult<String> {
+        let _ = request;
+        Err(unsupported("Starting operations"))
+    }
+    async fn machine_details(&self, target: &TargetId) -> DeskResult<Machine> {
+        let _ = target;
+        Err(unsupported("Colima"))
+    }
+    async fn machine_config(&self, target: &TargetId) -> DeskResult<MachineConfig> {
+        let _ = target;
+        Err(unsupported("Colima"))
+    }
+    async fn machine_usage(&self, target: &TargetId) -> DeskResult<VmUsage> {
+        let _ = target;
+        Err(unsupported("Colima"))
+    }
+    async fn machine_version(&self) -> DeskResult<String> {
+        Err(unsupported("Colima"))
+    }
+    async fn machine_logs(&self, target: &TargetId) -> DeskResult<Vec<MachineLog>> {
+        let _ = target;
+        Err(unsupported("Colima"))
+    }
+    async fn machine_process(&self, target: &TargetId) -> DeskResult<MachineProcessSample> {
+        let _ = target;
+        Err(unsupported("Colima"))
+    }
+}
+
+fn unsupported(what: &str) -> DeskError {
+    DeskError::new(
+        ErrorCode::Unsupported,
+        format!("{what} is not available on this host"),
+    )
 }
 
 /// Who the server says it is in hello.
@@ -397,6 +432,36 @@ impl Session {
             method::OPERATIONS_CANCEL => {
                 let p: CancelParams = parse(name, params)?;
                 value(self.agent.cancel_operation(&p.id).await.map(|_| json!({})))
+            }
+            method::OPERATIONS_START => {
+                let p: StartOperationParams = parse(name, params)?;
+                value(
+                    self.agent
+                        .start_operation(p.request)
+                        .await
+                        .map(|id| StartedOperation { id }),
+                )
+            }
+            method::MACHINES_DETAILS => {
+                let p: MachineParams = parse(name, params)?;
+                value(self.agent.machine_details(&p.target).await)
+            }
+            method::MACHINES_CONFIG => {
+                let p: MachineParams = parse(name, params)?;
+                value(self.agent.machine_config(&p.target).await)
+            }
+            method::MACHINES_USAGE => {
+                let p: MachineParams = parse(name, params)?;
+                value(self.agent.machine_usage(&p.target).await)
+            }
+            method::MACHINES_VERSION => value(self.agent.machine_version().await),
+            method::MACHINES_LOGS => {
+                let p: MachineParams = parse(name, params)?;
+                value(self.agent.machine_logs(&p.target).await)
+            }
+            method::MACHINES_PROCESS => {
+                let p: MachineParams = parse(name, params)?;
+                value(self.agent.machine_process(&p.target).await)
             }
             other => Err(RpcError::new(
                 METHOD_NOT_FOUND,

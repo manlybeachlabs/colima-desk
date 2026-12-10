@@ -1125,3 +1125,101 @@ fn case_ekube_29_quantities() {
     assert_eq!(line.text, "listening on :80");
     assert_eq!(line.time.unwrap().timestamp_subsec_millis(), 123);
 }
+
+// ---- the fallback through `colima ssh` (kube-engine S14, S15) -------------------------------------------------------------------
+
+/// A `colima` that logs its arguments and answers like the k3s kubectl inside the machine.
+const SH_COLIMA: &str = r#"#!/bin/sh
+echo "$*" >> "$FAKE_LOG"
+case "$*" in
+  *"get pods"*) /bin/cat "$FAKE_GOLDEN/pods.json";;
+  *"get namespaces"*) echo '{"items":[{"metadata":{"name":"default"}}]}';;
+  *"get services"*) /bin/cat "$FAKE_GOLDEN/services.json";;
+  *delete*) echo 'pod "web-1" deleted';;
+esac
+"#;
+
+fn no_kubectl_lab(name: &str) -> (Lab, PathBuf) {
+    let mut lab = Lab::new(name);
+    lab.env
+        .insert("PATH".into(), lab.dir.join("empty").display().to_string());
+    let colima = lab.dir.join("colima");
+    std::fs::write(&colima, SH_COLIMA).unwrap();
+    make_executable(&colima);
+    (lab, colima)
+}
+
+fn fallback_adapter(lab: &Lab, colima: &Path) -> KubeAdapter {
+    let mut config = KubeConfig::from_process();
+    config.env = lab.env.clone();
+    config.login_shell_path = false;
+    config.colima = Some(colima.to_path_buf());
+
+    KubeAdapter::new(config)
+}
+
+#[test]
+fn case_ekube_30_colima_ssh_fallback() {
+    let (lab, colima) = no_kubectl_lab("fallback");
+    let adapter = fallback_adapter(&lab, &colima);
+    // The default machine and a named one: lists, namespaces and delete run through `colima ssh` on the machine's profile, with no
+    // --context or --kubeconfig (the machine's own kubectl reads its own file).
+    let pods = block_on(adapter.pods(&TargetId::new("colima/default"), None)).unwrap();
+    assert!(!pods.is_empty());
+    let target = TargetId::new("colima/work");
+    assert_eq!(block_on(adapter.namespaces(&target)).unwrap(), ["default"]);
+    block_on(adapter.services(&target, Some("default"))).unwrap();
+    block_on(adapter.delete(&target, KubeObjectKind::Pod, "default", "web-1")).unwrap();
+    let calls = lab.calls();
+    assert_eq!(calls.len(), 4, "{calls:?}");
+    assert!(
+        calls[0].starts_with(
+            "ssh --profile default -- sudo k3s kubectl get pods --all-namespaces -o json"
+        ),
+        "{}",
+        calls[0]
+    );
+    assert!(
+        calls[1].starts_with("ssh --profile work -- sudo k3s kubectl get namespaces"),
+        "{}",
+        calls[1]
+    );
+    assert!(
+        calls[3].starts_with("ssh --profile work -- sudo k3s kubectl delete pod web-1 -n default"),
+        "{}",
+        calls[3]
+    );
+    assert!(
+        calls
+            .iter()
+            .all(|c| !c.contains("--context") && !c.contains("--kubeconfig")),
+        "{calls:?}"
+    );
+}
+
+#[test]
+fn case_ekube_31_fallback_needs_a_colima_cluster_and_no_port_forward() {
+    let (lab, colima) = no_kubectl_lab("fallback-limits");
+    let adapter = fallback_adapter(&lab, &colima);
+    // S15: a port forward needs the Mac's own kubectl, even when the machine could answer reads.
+    let e = first_error(block_on(adapter.port_forward(
+        &TargetId::new("colima/default"),
+        "default",
+        "web",
+        80,
+        None,
+    )));
+    assert_eq!(e.code, ErrorCode::KubectlMissing);
+    // A cluster that is not a Colima machine's has no machine to ask.
+    let e = first_error(block_on(adapter.pods(&default_target("kind-dev"), None)));
+    assert_eq!(e.code, ErrorCode::KubectlMissing);
+    // Without a colima there is no fallback either (S16).
+    let mut config = KubeConfig::from_process();
+    config.env = lab.env.clone();
+    config.login_shell_path = false;
+    let e = first_error(block_on(
+        KubeAdapter::new(config).pods(&TargetId::new("colima/default"), None),
+    ));
+    assert_eq!(e.code, ErrorCode::KubectlMissing);
+    assert!(lab.calls().is_empty(), "{:?}", lab.calls());
+}

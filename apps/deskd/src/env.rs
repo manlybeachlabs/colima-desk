@@ -1,10 +1,12 @@
 //! Finding this host's engines from its environment. Nothing here reads a file of the person's config: it looks for sockets and programs.
 
 use crate::colima::RemoteMachines;
+use crate::ops::OpsHost;
 use crate::services::Services;
 use desk_core::colima::ColimaMachines;
 use desk_core::docker::containers::{DockerContainers, StaticEngines};
 use desk_core::docker::http::DockerEngine;
+use desk_core::docker::images::{CurlHub, DockerImages};
 use desk_core::docker::transport::UnixTransport;
 use desk_core::kube::{KubeAdapter, KubeConfig};
 use desk_model::TargetId;
@@ -59,12 +61,17 @@ pub fn services_from_environment() -> Services {
     let var = |name: &str| std::env::var(name).ok();
     let exists = |path: &Path| path.exists();
     let mut services = Services::default();
+    let mut docker_images: Option<(Arc<dyn desk_model::Images>, TargetId)> = None;
     if let Some(socket) = docker_socket(&var, &exists) {
         let target = TargetId::new(LOCAL_DOCKER);
         let engine = Arc::new(DockerEngine::new(Arc::new(UnixTransport::new(socket))));
-        let docker = Arc::new(DockerContainers::new(Arc::new(
-            StaticEngines::new().with(target.clone(), engine),
-        )));
+        let engines = Arc::new(StaticEngines::new().with(target.clone(), engine));
+        let docker = Arc::new(DockerContainers::new(engines.clone()));
+        // Pulls and prunes the app starts (`operations.start`) run through this; the snapshot's image list joins when it is wired
+        docker_images = Some((
+            Arc::new(DockerImages::new(engines, Arc::new(CurlHub))) as Arc<dyn desk_model::Images>,
+            target.clone(),
+        ));
         services.docker_target = Some(target);
         services.containers = Some(docker.clone());
         services.logs = Some(docker.clone());
@@ -82,13 +89,19 @@ pub fn services_from_environment() -> Services {
         services.operations = Some(Arc::new(crate::ops::DurableOperations::new(
             manager.clone(),
         )));
+        let mut ops = OpsHost::new(manager.clone());
+        if let Some((images, target)) = docker_images {
+            ops = ops.with_images(images, target);
+        }
         // Colima: reads from the adapter of desk_core; start, stop, create and the rest run as operations with Colima's progress (AGT-007)
         if on_path("colima", &var, &exists) {
             let colima = Arc::new(ColimaMachines::from_process_env());
-            services.machines = Some(Arc::new(
-                RemoteMachines::new(colima.clone(), manager).with_control(colima),
-            ));
+            let machines =
+                Arc::new(RemoteMachines::new(colima.clone(), manager).with_control(colima));
+            ops = ops.with_machines(machines.clone());
+            services.machines = Some(machines);
         }
+        services.ops = Some(Arc::new(ops));
     }
     services
 }

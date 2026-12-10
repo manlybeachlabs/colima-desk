@@ -13,36 +13,9 @@ use async_channel::Receiver;
 use async_trait::async_trait;
 use desk_model::*;
 use futures_lite::future::zip;
-use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-/// A machine action the app asks for.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "action", rename_all = "snake_case")]
-pub enum MachineAction {
-    Start {
-        target: TargetId,
-    },
-    Stop {
-        target: TargetId,
-        #[serde(default)]
-        force: bool,
-    },
-    Restart {
-        target: TargetId,
-    },
-    Create {
-        config: MachineConfig,
-    },
-    Edit {
-        config: MachineConfig,
-    },
-    Delete {
-        target: TargetId,
-        #[serde(default)]
-        with_data: bool,
-    },
-}
+pub use desk_proto::MachineAction;
 
 pub struct RemoteMachines {
     reads: Arc<dyn Machines>,

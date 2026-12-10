@@ -255,6 +255,52 @@ impl Client {
         Ok(())
     }
 
+    /// Starts an operation on the host; returns its id at once. Follow it in [`Client::operations`] or the events channel.
+    pub async fn start_operation(&self, request: OpRequest) -> DeskResult<String> {
+        let started: StartedOperation = self
+            .call(method::OPERATIONS_START, &StartOperationParams { request })
+            .await?;
+        Ok(started.id)
+    }
+
+    pub async fn machine_details(&self, target: &TargetId) -> DeskResult<Machine> {
+        self.machine_call(method::MACHINES_DETAILS, target).await
+    }
+
+    pub async fn machine_config(&self, target: &TargetId) -> DeskResult<MachineConfig> {
+        self.machine_call(method::MACHINES_CONFIG, target).await
+    }
+
+    pub async fn machine_usage(&self, target: &TargetId) -> DeskResult<VmUsage> {
+        self.machine_call(method::MACHINES_USAGE, target).await
+    }
+
+    pub async fn machine_version(&self) -> DeskResult<String> {
+        self.call(method::MACHINES_VERSION, &json!({})).await
+    }
+
+    pub async fn machine_logs(&self, target: &TargetId) -> DeskResult<Vec<MachineLog>> {
+        self.machine_call(method::MACHINES_LOGS, target).await
+    }
+
+    pub async fn machine_process(&self, target: &TargetId) -> DeskResult<MachineProcessSample> {
+        self.machine_call(method::MACHINES_PROCESS, target).await
+    }
+
+    async fn machine_call<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        target: &TargetId,
+    ) -> DeskResult<T> {
+        self.call(
+            method,
+            &MachineParams {
+                target: target.clone(),
+            },
+        )
+        .await
+    }
+
     async fn call<P: Serialize, T: DeserializeOwned>(
         &self,
         method: &str,

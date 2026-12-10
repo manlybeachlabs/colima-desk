@@ -27,6 +27,9 @@ pub struct KubeConfig {
     pub env: BTreeMap<String, String>,
     /// Add the PATH of the login shell and the usual tool folders (for auth plugins when a launcher started the app).
     pub login_shell_path: bool,
+    /// The `colima` to fall back on: with no kubectl on the Mac, a Colima machine's cluster is read through
+    /// `colima ssh --profile <profile> -- sudo k3s kubectl` (kube-engine S14). Port forwards still need the Mac's kubectl (S15).
+    pub colima: Option<PathBuf>,
     /// kubectl reads and deletes must end within this (the API server may hang for ever otherwise).
     pub call_timeout: Duration,
     /// A port forward must say "Forwarding from" within this.
@@ -38,6 +41,7 @@ impl KubeConfig {
     pub fn from_process() -> Self {
         Self {
             kubectl: None,
+            colima: None,
             env: std::env::vars().collect(),
             login_shell_path: true,
             call_timeout: Duration::from_secs(30),
@@ -49,6 +53,7 @@ impl KubeConfig {
     pub fn pinned(kubectl: PathBuf, env: BTreeMap<String, String>) -> Self {
         Self {
             kubectl: Some(kubectl),
+            colima: None,
             env,
             login_shell_path: false,
             call_timeout: Duration::from_secs(30),
@@ -174,14 +179,39 @@ impl Inner {
         proc::merge_path(&process, &login, self.home())
     }
 
+    /// The program for a call: kubectl, or (kubectl missing, a Colima machine's cluster, `colima` known) the machine's own k3s kubectl
+    /// through `colima ssh`; that one reads the machine's kubeconfig, so the context and file arguments are not passed.
     async fn prepare(&self, target: &KubeTarget, extra: Vec<String>) -> DeskResult<Spawn> {
+        self.prepare_with(target, extra, true).await
+    }
+
+    /// Like `prepare`; `fallback: false` is for a call that must run on the Mac (a port forward).
+    async fn prepare_with(
+        &self,
+        target: &KubeTarget,
+        extra: Vec<String>,
+        fallback: bool,
+    ) -> DeskResult<Spawn> {
         let path = self.path().await;
         let kubectl = match &self.config.kubectl {
-            Some(pinned) => pinned.clone(),
-            None => proc::find_in_path("kubectl", &path).ok_or_else(kubectl_missing)?,
+            Some(pinned) => Some(pinned.clone()),
+            None => proc::find_in_path("kubectl", &path),
         };
         let mut env = self.config.env.clone();
         env.insert("PATH".into(), path);
+        let Some(kubectl) = kubectl else {
+            if let (true, Some(colima), Some(profile)) =
+                (fallback, &self.config.colima, &target.colima_profile)
+            {
+                let mut args: Vec<String> =
+                    ["ssh", "--profile", profile, "--", "sudo", "k3s", "kubectl"]
+                        .map(String::from)
+                        .to_vec();
+                args.extend(extra);
+                return Ok(Spawn::new(colima.clone(), args, env));
+            }
+            return Err(kubectl_missing());
+        };
         let mut args = target.base_args(self.home());
         args.extend(extra);
         Ok(Spawn::new(kubectl, args, env))
@@ -307,7 +337,7 @@ impl Kube for KubeAdapter {
         };
         let mut spec = self
             .inner
-            .prepare(
+            .prepare_with(
                 &kube,
                 vec![
                     "port-forward".into(),
@@ -316,6 +346,7 @@ impl Kube for KubeAdapter {
                     what,
                     format!("{local}:{remote_port}"),
                 ],
+                false,
             )
             .await?;
         let ready = Arc::new(AtomicBool::new(false));

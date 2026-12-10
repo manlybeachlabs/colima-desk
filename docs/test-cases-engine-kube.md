@@ -40,3 +40,5 @@ Every test uses a temp `HOME` and `KUBECONFIG`; none reads `~/.kube`, `~/.colima
 | CASE-EKUBE-27 | A pinned run never looks at the real PATH or the login shell | P0 | `case_ekube_27_pinned_run_ignores_real_path` |
 | CASE-EKUBE-28 | The Docker side of `Logs` and `Exec` is refused as unsupported | P2 | `case_ekube_28_docker_side_unsupported` |
 | CASE-EKUBE-29 | Top figures and quantities parse (`3m`, `250000000n`, `12Mi`, `1Gi`) | P2 | `case_ekube_29_quantities` |
+| CASE-EKUBE-30 | No kubectl on the Mac, a Colima machine's cluster: lists and delete run through `colima ssh --profile <p> -- sudo k3s kubectl` (kube-engine S14) | P0 | `case_ekube_30_colima_ssh_fallback` |
+| CASE-EKUBE-31 | The fallback does not cover a port forward (S15), a cluster that is not a Colima machine's, or a Mac without `colima` (S16) | P1 | `case_ekube_31_fallback_needs_a_colima_cluster_and_no_port_forward` |

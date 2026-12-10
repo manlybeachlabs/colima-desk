@@ -1,6 +1,6 @@
 //! Tests of the fake worlds. Case ids are in `docs/test-cases-fakes.md`.
 
-use desk_fakes::{World, WORLD_NAMES};
+use desk_fakes::{default_world_name, world_for_host, World, LINUX_WORLD_NAMES, WORLD_NAMES};
 use desk_model::*;
 use futures_lite::future::block_on;
 use std::time::Duration;
@@ -840,4 +840,112 @@ fn case_fakes_23_busy_200_and_two_running_and_compose_3_content() {
     let cs = block_on(c3.containers.list(&id)).unwrap();
     assert_eq!((cs.len(), ComposeProject::group(&cs).1.len()), (14, 0));
     assert_eq!(block_on(c3.networks.list(&id)).unwrap().len(), 6);
+}
+
+#[test]
+fn case_fakes_24_linux_worlds_describe_a_linux_host() {
+    for name in LINUX_WORLD_NAMES {
+        let w = World::load(name).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(w.name(), name);
+        assert!(w.description().contains("Linux"), "{name}");
+        // Nothing of a Mac is left in the file.
+        let text = std::fs::read_to_string(format!(
+            "{}/../../fixtures/worlds/{name}.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        for mac in [
+            "aarch64",
+            "arm64",
+            "\"vz\"",
+            "virtiofs",
+            "/Users/",
+            "rosetta\": true",
+        ] {
+            assert!(!text.contains(mac), "{name} still has {mac}");
+        }
+    }
+    // The same content as the Mac world, on QEMU and x86_64.
+    let (_, mac) = world("busy-20");
+    let (_, linux) = world("busy-20-linux");
+    let (mac_machines, machines) = (
+        block_on(mac.machines.list()).unwrap(),
+        block_on(linux.machines.list()).unwrap(),
+    );
+    assert_eq!(mac_machines.len(), machines.len());
+    assert_eq!(mac_machines[0].vm_type, VmType::Vz);
+    assert_eq!(mac_machines[0].arch, "aarch64");
+    for m in &machines {
+        assert_eq!(
+            (m.vm_type, m.arch.as_str()),
+            (VmType::Qemu, "x86_64"),
+            "{}",
+            m.name
+        );
+        assert_eq!(m.mount_type, MountType::Sshfs, "{}", m.name);
+        let config = block_on(linux.machines.config(&colima(&m.name))).unwrap();
+        assert_eq!((config.vm_type, config.vz_rosetta), (VmType::Qemu, false));
+        assert_eq!(config.mount_type, MountType::Sshfs);
+    }
+    let on_mac = block_on(mac.containers.list(&colima("default"))).unwrap();
+    let on_linux = block_on(linux.containers.list(&colima("default"))).unwrap();
+    assert_eq!(on_mac.len(), on_linux.len());
+    let images = block_on(linux.images.list(&colima("default"))).unwrap();
+    assert!(images.iter().any(|i| i.architecture == "amd64"));
+    assert!(images
+        .iter()
+        .all(|i| i.architecture.is_empty() || i.architecture == "amd64"));
+    assert!(on_linux
+        .iter()
+        .all(|c| c.labels.values().all(|v| !v.contains("/Users/"))));
+    // What the fake makes follows the host: a Linux pull gives amd64, a Mac pull arm64; a new machine's arch likewise.
+    for (name, arch, machine_arch) in [
+        ("busy-20-linux", "amd64", "x86_64"),
+        ("busy-20", "arm64", "aarch64"),
+    ] {
+        let (_, c) = world(name);
+        let stream = block_on(c.images.pull(&colima("default"), "alpine:3.19")).unwrap();
+        drain(stream);
+        let pulled = block_on(c.images.list(&colima("default"))).unwrap();
+        let image = pulled
+            .iter()
+            .find(|i| i.tags.iter().any(|t| t == "alpine:3.19"))
+            .expect("pulled");
+        assert_eq!(image.architecture, arch, "{name}");
+        let id = block_on(c.machines.create(MachineConfig::new("fresh"))).unwrap();
+        assert_eq!(
+            block_on(c.machines.details(&id)).unwrap().arch,
+            machine_arch,
+            "{name}"
+        );
+        let logs = block_on(c.machines.logs(&colima("default"))).unwrap();
+        let lima = logs[1].lines.join("\n");
+        assert_eq!(lima.contains("[VZ]"), name == "busy-20", "{name}: {lima}");
+    }
+}
+
+#[test]
+fn case_fakes_25_the_default_world_follows_the_host() {
+    let linux = std::env::consts::OS == "linux";
+    assert_eq!(
+        default_world_name(),
+        if linux { "busy-20-linux" } else { "busy-20" }
+    );
+    assert_eq!(
+        World::load(default_world_name()).unwrap().name(),
+        default_world_name()
+    );
+    // A Mac world name asks for the host's variant; a Linux world, a path and every name on a Mac stay as they are.
+    assert_eq!(
+        world_for_host("busy-20"),
+        if linux { "busy-20-linux" } else { "busy-20" }
+    );
+    assert_eq!(
+        world_for_host("remote"),
+        if linux { "remote-linux" } else { "remote" }
+    );
+    assert_eq!(world_for_host("busy-20-linux"), "busy-20-linux");
+    assert_eq!(world_for_host("/tmp/mine.json"), "/tmp/mine.json");
+    // The Mac worlds are still there for the Mac pictures.
+    assert_eq!(World::load("busy-20").unwrap().name(), "busy-20");
 }

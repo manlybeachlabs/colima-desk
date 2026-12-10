@@ -29,6 +29,13 @@ impl HostAgent {
         }
     }
 
+    fn machines(&self) -> DeskResult<&Arc<dyn Machines>> {
+        self.services
+            .machines
+            .as_ref()
+            .ok_or_else(|| missing("Colima"))
+    }
+
     fn docker_target(&self) -> DeskResult<&TargetId> {
         self.services.docker_target.as_ref().ok_or_else(no_docker)
     }
@@ -318,6 +325,37 @@ impl Agent for HostAgent {
             Some(operations) => Ok(operations.current().await),
             None => Ok(Vec::new()),
         }
+    }
+
+    async fn start_operation(&self, request: OpRequest) -> DeskResult<String> {
+        match &self.services.ops {
+            Some(ops) => ops.start(request).await,
+            None => Err(missing("Starting operations")),
+        }
+    }
+
+    async fn machine_details(&self, target: &TargetId) -> DeskResult<Machine> {
+        self.machines()?.details(target).await
+    }
+
+    async fn machine_config(&self, target: &TargetId) -> DeskResult<MachineConfig> {
+        self.machines()?.config(target).await
+    }
+
+    async fn machine_usage(&self, target: &TargetId) -> DeskResult<VmUsage> {
+        self.machines()?.usage(target).await
+    }
+
+    async fn machine_version(&self) -> DeskResult<String> {
+        self.machines()?.version().await
+    }
+
+    async fn machine_logs(&self, target: &TargetId) -> DeskResult<Vec<MachineLog>> {
+        self.machines()?.logs(target).await
+    }
+
+    async fn machine_process(&self, target: &TargetId) -> DeskResult<MachineProcessSample> {
+        self.machines()?.process(target).await
     }
 
     async fn cancel_operation(&self, id: &str) -> DeskResult<()> {

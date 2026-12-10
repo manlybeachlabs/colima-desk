@@ -1,0 +1,701 @@
+{
+ "name": "k8s-on-linux",
+ "description": "one machine with Kubernetes on: k3s system containers, ten pods, six services (a Linux host: QEMU machines on x86_64)",
+ "now": "2026-12-01T09:00:00Z",
+ "colima_installed": true,
+ "failing": false,
+ "machines": [
+  {
+   "machine": {
+    "name": "default",
+    "status": "running",
+    "arch": "x86_64",
+    "cpus": 4,
+    "memory_bytes": 8589934592,
+    "disk_bytes": 107374182400,
+    "runtime": "docker",
+    "vm_type": "qemu",
+    "mount_type": "sshfs",
+    "kubernetes": true,
+    "docker_socket": "/tmp/colima-desk-fake/default/docker.sock",
+    "address": null
+   },
+   "config": {
+    "name": "default",
+    "cpus": 4,
+    "memory_gib": 8.0,
+    "disk_gib": 100,
+    "root_disk_gib": 20,
+    "vm_type": "qemu",
+    "runtime": "docker",
+    "arch": "host",
+    "kubernetes": true,
+    "kubernetes_version": "v1.33.4+k3s1",
+    "vz_rosetta": false,
+    "mounts": [],
+    "mount_type": "sshfs",
+    "network_address": false,
+    "dns": [],
+    "env": {},
+    "hostname": null,
+    "ssh_agent": false,
+    "port_forwarder": "ssh",
+    "activate": false
+   },
+   "containers": [
+    {
+     "id": "68b7550e64ec27e02d69ffdd5a0062106dc061d4574cb07941a1d3e67c5f934d",
+     "name": "dev-ubuntu",
+     "image": "ubuntu:24.04",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T07:00:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "d82ffbc320403fcf09af5e1f67cfd676cfb40c78050cd9b25061a45aad8a0879",
+     "name": "cache",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T08:00:00Z",
+     "ports": [
+      {
+       "host_ip": "127.0.0.1",
+       "host_port": 6380,
+       "container_port": 6379,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "4370d8ab7380b726243a724e4fdd0740afa102b35787256f0cb885a95bae86d1",
+     "name": "docs",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T08:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8090,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "380b06e7dc2ee9bbd77bc8b9e71c599a5b2c196bfcb21e4ca8a1277b5cc28349",
+     "name": "hello-alpine",
+     "image": "alpine:3.20",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-12-01T08:45:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "bf5b14be480e330c2b1731ebc5f65e585d1606424d03dc0504e09bf4f6b28a85",
+     "name": "scratch-node",
+     "image": "node:22-alpine",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-12-01T08:30:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "14bcc48f3bee078776834110970bbc12ed85d03dead83912a6512c682c92a7c5",
+     "name": "temp-alpine",
+     "image": "alpine:3.20",
+     "state": "created",
+     "status": "Created",
+     "created": "2026-12-01T08:59:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "d81764d08ab7956f20887e2c922f55e23d6b8909c20be412bcb439d8a965afb5",
+     "name": "k8s_POD_coredns-7f496c8d7d-x2k9p_kube-system_6d3f0a1e-2c4b-4f7a-9e1d-0b8c5a7d3e21_0",
+     "image": "rancher/mirrored-pause:3.6",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T07:30:00Z",
+     "ports": [],
+     "labels": {
+      "io.kubernetes.pod.name": "coredns-7f496c8d7d-x2k9p",
+      "io.kubernetes.pod.namespace": "kube-system"
+     },
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "none"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "7d06b89ea6831c444eb586597d84d286819899f7470426f525bf64029f54d40d",
+     "name": "k8s_coredns_coredns-7f496c8d7d-x2k9p_kube-system_6d3f0a1e-2c4b-4f7a-9e1d-0b8c5a7d3e21_0",
+     "image": "rancher/mirrored-coredns-coredns:1.12.0",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T07:30:00Z",
+     "ports": [],
+     "labels": {
+      "io.kubernetes.pod.name": "coredns-7f496c8d7d-x2k9p",
+      "io.kubernetes.pod.namespace": "kube-system"
+     },
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "none"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "36c375405537d0cd8dd994ed91f8a80260695f0a3da43728f96cc24bcde4f231",
+     "name": "k8s_POD_helm-install-traefik-crd-6kq7v_kube-system_1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d_0",
+     "image": "rancher/mirrored-pause:3.6",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-12-01T07:30:00Z",
+     "ports": [],
+     "labels": {
+      "io.kubernetes.pod.name": "helm-install-traefik-crd-6kq7v",
+      "io.kubernetes.pod.namespace": "kube-system"
+     },
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "none"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "fa3326659c8e9858e3792c13e63eca184e8fdc507daf2df19dc761eb1785d5f5",
+     "name": "k8s_helm_helm-install-traefik-crd-6kq7v_kube-system_1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d_0",
+     "image": "rancher/klipper-helm:v0.9.3",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-12-01T07:30:00Z",
+     "ports": [],
+     "labels": {
+      "io.kubernetes.pod.name": "helm-install-traefik-crd-6kq7v",
+      "io.kubernetes.pod.namespace": "kube-system"
+     },
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "none"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "5bbac159719b0a43c4c317216b1f660e1b03f80c7698d48ec5d112a54ed690c1",
+     "name": "k8s_POD_helm-install-traefik-9xw2d_kube-system_7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f_0",
+     "image": "rancher/mirrored-pause:3.6",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-12-01T07:30:00Z",
+     "ports": [],
+     "labels": {
+      "io.kubernetes.pod.name": "helm-install-traefik-9xw2d",
+      "io.kubernetes.pod.namespace": "kube-system"
+     },
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "none"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "dae930e32f7306a36ad378e9890f83ae21776f227ec35bbce54f6bdfe5734d49",
+     "name": "k8s_helm_helm-install-traefik-9xw2d_kube-system_7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f_1",
+     "image": "rancher/klipper-helm:v0.9.3",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-12-01T07:30:00Z",
+     "ports": [],
+     "labels": {
+      "io.kubernetes.pod.name": "helm-install-traefik-9xw2d",
+      "io.kubernetes.pod.namespace": "kube-system"
+     },
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "none"
+     ],
+     "mounts": []
+    }
+   ],
+   "images": [
+    {
+     "id": "sha256:bf3b9b2af6b2401910d7a04862267bda717d8e27a7d2d9d85fabd3a098cd7539",
+     "tags": [
+      "alpine:3.20"
+     ],
+     "size_bytes": 8388608,
+     "created": "2026-11-28T09:00:00Z",
+     "containers": 2,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:590a407b6dfd13d541578e213602b0b23575ecbe984e50fabdad75c29171f7e5",
+     "tags": [
+      "nginx:1.27"
+     ],
+     "size_bytes": 201326592,
+     "created": "2026-11-19T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:12ffa9cf14d0a9697e04adc1ab5b4b2202b373d4c8e99d225d88ebc9d46e84d5",
+     "tags": [
+      "node:22-alpine"
+     ],
+     "size_bytes": 167772160,
+     "created": "2026-11-16T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:9c4d5603da6cff15813b659b48e175b2976b15783b7399007c7b3b22e05cb6dd",
+     "tags": [
+      "redis:7"
+     ],
+     "size_bytes": 122683392,
+     "created": "2026-11-04T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:a090c2db0442c5849092b28d2e086a50bb71ae166e25551d3a2a4b040d818435",
+     "tags": [
+      "ubuntu:24.04"
+     ],
+     "size_bytes": 105906176,
+     "created": "2026-11-01T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    }
+   ],
+   "volumes": [],
+   "networks": [
+    {
+     "id": "5833c0fee31028e075c2060511303bbc5cefc933ad7b26f1f7eff08b51e87c55",
+     "name": "bridge",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.17.0.0/16",
+     "gateway": "172.17.0.1",
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "3b29227b43e0786d0051dcdaa77741729d53645d202d962a4b416bbfc97b5645",
+     "name": "host",
+     "driver": "host",
+     "scope": "local",
+     "subnet": null,
+     "gateway": null,
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "73949d71d5fbee71798a3f6968812462ef8c268fc66f9c5ea481cbf528d5dbc5",
+     "name": "none",
+     "driver": "null",
+     "scope": "local",
+     "subnet": null,
+     "gateway": null,
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    }
+   ],
+   "pods": [
+    {
+     "namespace": "kube-system",
+     "name": "coredns-ccb96694c-7xk2p",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-30T09:00:00Z",
+     "node": "colima",
+     "ip": "10.42.0.23",
+     "containers": [
+      "coredns"
+     ],
+     "labels": {
+      "app": "coredns"
+     }
+    },
+    {
+     "namespace": "kube-system",
+     "name": "local-path-provisioner-5cf85fd84d-9wq4z",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-30T09:00:00Z",
+     "node": "colima",
+     "ip": "10.42.0.39",
+     "containers": [
+      "local-path-provisioner"
+     ],
+     "labels": {
+      "app": "local-path-provisioner"
+     }
+    },
+    {
+     "namespace": "kube-system",
+     "name": "metrics-server-5985cbc9d7-k8m2d",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-30T09:00:00Z",
+     "node": "colima",
+     "ip": "10.42.0.31",
+     "containers": [
+      "metrics-server"
+     ],
+     "labels": {
+      "app": "metrics-server"
+     }
+    },
+    {
+     "namespace": "kube-system",
+     "name": "traefik-57b79cf995-hq9vl",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-30T09:00:00Z",
+     "node": "colima",
+     "ip": "10.42.0.24",
+     "containers": [
+      "traefik"
+     ],
+     "labels": {
+      "app": "traefik"
+     }
+    },
+    {
+     "namespace": "kube-system",
+     "name": "helm-install-traefik-crd-6kq7v",
+     "phase": "Succeeded",
+     "ready": 0,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-30T09:00:00Z",
+     "node": "colima",
+     "ip": "10.42.0.30",
+     "containers": [
+      "helm-install-traefik-crd"
+     ],
+     "labels": {
+      "app": "helm-install-traefik-crd"
+     }
+    },
+    {
+     "namespace": "kube-system",
+     "name": "helm-install-traefik-9xw2d",
+     "phase": "Succeeded",
+     "ready": 0,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-30T09:00:00Z",
+     "node": "colima",
+     "ip": "10.42.0.26",
+     "containers": [
+      "helm-install-traefik"
+     ],
+     "labels": {
+      "app": "helm-install-traefik"
+     }
+    },
+    {
+     "namespace": "default",
+     "name": "web-7d4b9c8f6d-2xkqj",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-30T09:00:00Z",
+     "node": "colima",
+     "ip": "10.42.0.20",
+     "containers": [
+      "web"
+     ],
+     "labels": {
+      "app": "web"
+     }
+    },
+    {
+     "namespace": "default",
+     "name": "web-7d4b9c8f6d-q8w7n",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-30T09:00:00Z",
+     "node": "colima",
+     "ip": "10.42.0.20",
+     "containers": [
+      "web"
+     ],
+     "labels": {
+      "app": "web"
+     }
+    },
+    {
+     "namespace": "default",
+     "name": "api-5f6c7b8d9-lm3np",
+     "phase": "CrashLoopBackOff",
+     "ready": 0,
+     "total": 1,
+     "restarts": 4,
+     "created": "2026-11-30T09:00:00Z",
+     "node": "colima",
+     "ip": "10.42.0.19",
+     "containers": [
+      "api"
+     ],
+     "labels": {
+      "app": "api"
+     }
+    },
+    {
+     "namespace": "default",
+     "name": "redis-0",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-30T09:00:00Z",
+     "node": "colima",
+     "ip": "10.42.0.7",
+     "containers": [
+      "redis"
+     ],
+     "labels": {
+      "app": "redis"
+     }
+    }
+   ],
+   "services": [
+    {
+     "namespace": "default",
+     "name": "kubernetes",
+     "type": "ClusterIP",
+     "cluster_ip": "10.43.0.1",
+     "external_ip": null,
+     "ports": [
+      {
+       "name": "https",
+       "port": 443,
+       "target_port": "6443",
+       "node_port": null,
+       "proto": "TCP"
+      }
+     ],
+     "created": "2026-11-30T09:00:00Z",
+     "selector": {}
+    },
+    {
+     "namespace": "default",
+     "name": "web",
+     "type": "NodePort",
+     "cluster_ip": "10.43.12.7",
+     "external_ip": null,
+     "ports": [
+      {
+       "name": null,
+       "port": 80,
+       "target_port": "8080",
+       "node_port": 30080,
+       "proto": "TCP"
+      }
+     ],
+     "created": "2026-11-30T09:00:00Z",
+     "selector": {
+      "app": "web"
+     }
+    },
+    {
+     "namespace": "default",
+     "name": "api",
+     "type": "ClusterIP",
+     "cluster_ip": "10.43.40.2",
+     "external_ip": null,
+     "ports": [
+      {
+       "name": null,
+       "port": 3000,
+       "target_port": "3000",
+       "node_port": null,
+       "proto": "TCP"
+      }
+     ],
+     "created": "2026-11-30T09:00:00Z",
+     "selector": {
+      "app": "api"
+     }
+    },
+    {
+     "namespace": "default",
+     "name": "redis",
+     "type": "ClusterIP",
+     "cluster_ip": "None",
+     "external_ip": null,
+     "ports": [
+      {
+       "name": null,
+       "port": 6379,
+       "target_port": "6379",
+       "node_port": null,
+       "proto": "TCP"
+      }
+     ],
+     "created": "2026-11-30T09:00:00Z",
+     "selector": {
+      "app": "redis"
+     }
+    },
+    {
+     "namespace": "kube-system",
+     "name": "kube-dns",
+     "type": "ClusterIP",
+     "cluster_ip": "10.43.0.10",
+     "external_ip": null,
+     "ports": [
+      {
+       "name": "dns",
+       "port": 53,
+       "target_port": "53",
+       "node_port": null,
+       "proto": "UDP"
+      },
+      {
+       "name": "dns-tcp",
+       "port": 53,
+       "target_port": "53",
+       "node_port": null,
+       "proto": "TCP"
+      }
+     ],
+     "created": "2026-11-30T09:00:00Z",
+     "selector": {
+      "k8s-app": "kube-dns"
+     }
+    },
+    {
+     "namespace": "kube-system",
+     "name": "traefik",
+     "type": "LoadBalancer",
+     "cluster_ip": "10.43.88.1",
+     "external_ip": "192.168.5.15",
+     "ports": [
+      {
+       "name": "web",
+       "port": 80,
+       "target_port": "web",
+       "node_port": 31080,
+       "proto": "TCP"
+      }
+     ],
+     "created": "2026-11-30T09:00:00Z",
+     "selector": {
+      "app": "traefik"
+     }
+    }
+   ]
+  }
+ ],
+ "remote": [],
+ "ssh_hosts": [],
+ "kubeconfig": {
+  "path": "~/.kube/config",
+  "contexts": []
+ },
+ "docker_contexts": [],
+ "settings": null,
+ "host": {
+  "cpu_count": 10,
+  "memory_bytes": 34359738368,
+  "disk_free_bytes": 442381631488
+ },
+ "linux_host": true
+}
