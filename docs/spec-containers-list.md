@@ -262,6 +262,49 @@ Feature: Detail column and Info tab
     And a page with nothing running says "No container is running." above the header
     And the sort orders each part (active, then inactive) by itself
 
+```gherkin
+Feature: Containers list in the Rust app (v0.3 demo, Linux first)
+
+  Scenario: containers-list-S49 Several rows with Shift and Ctrl (CTR-001)
+    Given the list shows rows in their order
+    When the person clicks a row, Shift-clicks another, then Ctrl-clicks a third
+    Then Shift selects every row between them, Ctrl adds or removes one row, a plain click selects one row again
+    And the detail says "N containers selected" when several are chosen, and the row actions of the toolbar act on all of them
+    And Platform note: Ctrl on Linux and Windows, Command on macOS (the Swift page uses Command-click)
+
+  Scenario: containers-list-S50 Actions from the row, the menu and the keyboard (CTR-002)
+    When the person presses a row's Stop, Start, Restart, Pause, Kill or Remove, or chooses it in the right-click menu, or types its key on the selected rows
+    Then the action runs on every selected container (a Compose project on all its members), the rows are busy until the answer, the list reloads and a toast says what happened
+    And keys: S start or stop, R restart, P pause or resume, K kill, Delete remove (asks first), Ctrl-A select all, Ctrl-F search
+    And Platform note: the Swift page uses Command-Delete for Remove; Linux has no Command key, so Delete alone asks and Shift-Delete removes with no question
+
+  Scenario: containers-list-S51 The confirmation names the host (CTR-002)
+    Given the target is an SSH host "prod-1"
+    When the person asks to remove 3 containers
+    Then the question reads "Remove 3 containers on prod-1?" and a local target's reads "Remove 3 containers?"; one container is named: "Remove shop-web-1 on prod-1?"
+    And the button says Remove in red, Cancel keeps everything
+
+  Scenario: containers-list-S52 Open in browser uses the target's host (CTR-003)
+    Given "shop-web-1" publishes port 8080 on the target
+    When the person presses Open in browser
+    Then http://localhost:8080 opens for a local target, and http://prod-1:8080 for the SSH host prod-1 (the host name of the target, not localhost)
+
+  Scenario: containers-list-S53 The detail pane and its tab bar (CTR-001, CTR-003)
+    Given one container is selected
+    Then the pane shows the container's name, the tab bar Info, Logs, Terminal, Stats and Files with Info chosen, and the Info tab
+    And Info shows image, status, health, restarts, created, ports with Open in browser, mounts, environment, labels and command, each copyable value with a Copy button
+    And the other four tabs are filled by their own modules; until then each shows a plain placeholder line
+
+  Scenario: containers-list-S54 Unreachable and error states (CTR-001)
+    Given the target answers with an error (the error world, or an SSH host that does not answer)
+    Then the page shows the engine's plain message and its hint with Try Again, and no list
+    And with no target chosen the page says "No target. Choose one in the toolbar."
+
+  Scenario: containers-list-S55 A big list scrolls smoothly (CTR-001)
+    Given busy-200 (200 containers)
+    Then the list draws only the rows on screen, and scrolling a release build holds the frame rate of the window
+```
+
 ## Accessibility ids
 
 | Control | Id |
@@ -284,3 +327,10 @@ Feature: Detail column and Info tab
 | Show in Finder | `containers-info-show-in-finder` |
 | Group member | `containers-info-member-<name>` |
 | Empty, error, no machine | `containers-empty`, `containers-error`, `containers-no-machine`, `containers-no-colima`, `containers-machines-error` |
+
+### Ids in the Rust app
+
+The Rust page uses `containers.<thing>` ids (the page contract): `page.containers`, `containers.search`, `containers.sort`, `containers.filter.<all|running|stopped>`, `containers.new`,
+`containers.row.<name>` (and `-start`, `-stop`, `-restart`, `-pause`, `-remove`, `-open`), `containers.group.<project>` (and `-toggle`, `-start`, `-stop`, `-remove`),
+`containers.inactive.toggle`, `containers.menu.<action>`, `containers.confirm` (`-confirm`, `-cancel`), `containers.tabs`, `containers.tab.<info,logs,terminal,stats,files>`,
+`containers.info.<field>` (`-copy`, `containers.info.port.<n>.open`), `containers.empty`, `containers.error`, `containers.no-target`, `containers.toast`, `containers.new.*`.
