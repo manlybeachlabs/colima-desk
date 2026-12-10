@@ -161,6 +161,39 @@
    "expectFocused": "terminal-root"
   },
   {
+   "tabTo": {
+    "id": "containers-tabs",
+    "back": true
+   }
+  },
+  {
+   "tabTo": "terminal-font-smaller"
+  },
+  {
+   "tabTo": "terminal-font-reset"
+  },
+  {
+   "tabTo": "terminal-font-bigger"
+  },
+  {
+   "tabTo": "terminal-copy"
+  },
+  {
+   "tabTo": "terminal-paste"
+  },
+  {
+   "tabTo": "terminal-clear"
+  },
+  {
+   "expectFocused": "terminal-clear"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectFocused": "terminal-clear"
+  },
+  {
    "press": "containers-tab-logs"
   },
   {
@@ -174,6 +207,30 @@
   },
   {
    "expectFocused": "terminal-root"
+  },
+  {
+   "press": "containers-tab-files"
+  },
+  {
+   "waitFor": "containers-files-sort-name"
+  },
+  {
+   "tabTo": "containers-files-sort-name"
+  },
+  {
+   "tabTo": "containers-files-sort-modified"
+  },
+  {
+   "tabTo": "containers-files-sort-size"
+  },
+  {
+   "expectFocused": "containers-files-sort-size"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectFocused": "containers-files-sort-size"
   },
   {
    "quit": {}

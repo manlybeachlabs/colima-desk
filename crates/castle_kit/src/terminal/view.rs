@@ -8,7 +8,8 @@ use super::keys::{Key, Mods};
 use super::selection::SelectionKind;
 use super::state::{TermStatus, TerminalState};
 use crate::{
-    icon, test_id::TestIdExt as _, text_style, Button, ButtonRole, ButtonSize, Theme, ThemeExt as _,
+    icon, test_id::TestIdExt as _, text_style, with_focus_ring, Button, ButtonRole, ButtonSize,
+    Theme, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use gpui::{
@@ -241,28 +242,40 @@ impl RenderOnce for TerminalView {
             let s = self.state.clone();
             let ink = theme.color(&color::LINK);
             let dim = theme.color(&color::TEXT3);
-            let btn =
-                |name: &str,
-                 content: AnyElement,
-                 disabled: bool,
-                 f: fn(&mut TerminalState, &mut gpui::Context<TerminalState>)| {
-                    let s = s.clone();
-                    let mut b = div()
-                        .id(SharedString::from(format!("{id}-{name}")))
-                        .size(px(26.0))
-                        .rounded(px(8.0))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(content);
-                    if !disabled {
-                        b = b
-                            .cursor_pointer()
-                            .hover(|d| d.bg(theme.color(&color::HOVER)))
-                            .on_click(move |_, _, cx| s.update(cx, f));
-                    }
-                    b.test_id(format!("terminal-{name}"))
-                };
+            let btn = |name: &str,
+                       content: AnyElement,
+                       disabled: bool,
+                       f: fn(&mut TerminalState, &mut gpui::Context<TerminalState>),
+                       window: &mut Window,
+                       cx: &mut App| {
+                let s = s.clone();
+                let mut b = div()
+                    .id(SharedString::from(format!("{id}-{name}")))
+                    .size(px(26.0))
+                    .rounded(px(8.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(content);
+                if !disabled {
+                    b = b
+                        .cursor_pointer()
+                        .hover(|d| d.bg(theme.color(&color::HOVER)))
+                        .on_click(move |_, _, cx| s.update(cx, f));
+                }
+                // A button is a Tab stop (a disabled one is not), and the ids table says when it has the keyboard.
+                with_focus_ring(
+                    b,
+                    SharedString::from(format!("{id}-{name}")),
+                    8.0,
+                    disabled,
+                    false,
+                    &theme,
+                    window,
+                    cx,
+                )
+                .test_id(format!("terminal-{name}"))
+            };
             let letter = |size: f32, off: bool| {
                 text_style(div(), TextStyle::BodySemibold)
                     .text_size(px(size))
@@ -273,7 +286,7 @@ impl RenderOnce for TerminalView {
             let glyph = |name: &'static str| icon(name, 15.0, ink).into_any_element();
             let size_button = {
                 let s = self.state.clone();
-                div()
+                let root = div()
                     .id(SharedString::from(format!("{id}-font-reset")))
                     .px(px(metrics::S8))
                     .h(px(24.0))
@@ -287,8 +300,18 @@ impl RenderOnce for TerminalView {
                         text_style(div(), TextStyle::BodySemibold)
                             .text_color(ink)
                             .child(SharedString::from(format!("{}", font_size as u16))),
-                    )
-                    .test_id("terminal-font-reset")
+                    );
+                with_focus_ring(
+                    root,
+                    SharedString::from(format!("{id}-font-reset")),
+                    8.0,
+                    false,
+                    false,
+                    &theme,
+                    window,
+                    cx,
+                )
+                .test_id("terminal-font-reset")
             };
             let bar = div()
                 .flex_none()
@@ -314,6 +337,8 @@ impl RenderOnce for TerminalView {
                     letter(10.0, !can_shrink),
                     !can_shrink,
                     |s, cx| s.smaller(cx),
+                    window,
+                    cx,
                 ))
                 .child(size_button)
                 .child(btn(
@@ -321,17 +346,33 @@ impl RenderOnce for TerminalView {
                     letter(14.0, !can_grow),
                     !can_grow,
                     |s, cx| s.bigger(cx),
+                    window,
+                    cx,
                 ))
                 .child(btn(
                     "copy",
                     glyph(if copied { "check" } else { "copy" }),
                     false,
                     |s, cx| s.copy(cx),
+                    window,
+                    cx,
                 ))
-                .child(btn("paste", glyph("clipboard"), false, |s, cx| {
-                    s.paste_from_clipboard(cx)
-                }))
-                .child(btn("clear", glyph("eraser"), false, |s, cx| s.clear(cx)));
+                .child(btn(
+                    "paste",
+                    glyph("clipboard"),
+                    false,
+                    |s, cx| s.paste_from_clipboard(cx),
+                    window,
+                    cx,
+                ))
+                .child(btn(
+                    "clear",
+                    glyph("eraser"),
+                    false,
+                    |s, cx| s.clear(cx),
+                    window,
+                    cx,
+                ));
             pane = pane.child(bar).child(div().flex_none().h(px(1.0)).bg(sep));
         }
 
