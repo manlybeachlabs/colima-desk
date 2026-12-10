@@ -259,7 +259,7 @@ fn case_ecol_04_colima_not_installed() {
     );
     let err = block_on(adapter.list()).unwrap_err();
     assert_eq!(err.message, "Colima is not installed");
-    assert!(err.recovery.unwrap().contains("brew install colima"));
+    assert_eq!(err.recovery.as_deref(), Some(desk_model::install_colima_words()));
 }
 
 #[test]
