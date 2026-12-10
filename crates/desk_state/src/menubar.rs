@@ -313,7 +313,7 @@ impl MenuBarState {
                 not_installed,
             } => {
                 out.push(MenuEntry::Header(if *not_installed {
-                    "Install it with Homebrew: brew install colima".into()
+                    desk_model::install_colima_words().into()
                 } else {
                     message.clone()
                 }));

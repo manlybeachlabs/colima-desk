@@ -558,7 +558,7 @@ impl MachinesView {
         let how = if mac {
             "brew install colima docker"
         } else {
-            "Install colima and docker from your package manager, or from github.com/abiosoft/colima, then press Check Again."
+            desk_model::install_colima_words()
         };
         let card = div()
             .w(px(520.0))

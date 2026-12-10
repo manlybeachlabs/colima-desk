@@ -2,8 +2,14 @@
 //! The Docker socket permission page (Linux): what the app found when it tried `/var/run/docker.sock`, what that means, and the exact
 //! commands to copy. Spec: `docs/spec-linux-platform.md` (linux-S16..S24).
 //!
-//! The reducer is pure. The page's view reads the facts (a connect attempt, `/etc/group`, the process's groups) and sends them in as
-//! [`PermissionsAction::Checked`]; the app never runs `sudo`: it only shows the command.
+//! The reducer is pure. Reading the facts (a connect attempt, `/etc/group`, the process's groups) is an effect over a [`FactsSource`]
+//! that the app gives, and it answers with [`PermissionsAction::Checked`]; the clipboard is a delegate the page performs. The app never
+//! runs `sudo`: it only shows the command.
+
+use crate::compose::Reducer;
+use crate::Effect;
+use std::sync::Arc;
+use std::time::Duration;
 
 /// What a connect to the Docker socket did.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -148,55 +154,114 @@ pub struct PermissionsState {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PermissionsAction {
-    /// Start (or restart) the check: the view reads the facts and answers with `Checked`.
+    /// Start (or restart) the check: an effect reads the facts and answers with `Checked`.
     Check,
     Checked(Facts),
-    /// A Copy button was pressed: the view puts the command on the clipboard.
+    /// A Copy button was pressed: the page puts the command on the clipboard (a delegate), and the button reads "Copied" for a moment.
     Copy(&'static str),
     /// The "Copied" mark timed out.
     ClearCopied,
+    Delegate(Delegate),
 }
 
-/// What the app must do next.
+/// What the page asks of the host.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PermissionsEffect {
-    /// Read the facts (connect, groups) and send `Checked`.
-    ReadFacts,
+pub enum Delegate {
     /// Put this text on the clipboard.
-    Clipboard(String),
+    Copy(String),
 }
 
-pub fn reduce(state: &mut PermissionsState, action: PermissionsAction) -> Vec<PermissionsEffect> {
-    match action {
-        PermissionsAction::Check => {
-            state.phase = Phase::Checking;
-            state.copied = None;
-            vec![PermissionsEffect::ReadFacts]
-        }
-        PermissionsAction::Checked(f) => {
-            state.phase = Phase::Done(f);
-            vec![]
-        }
-        PermissionsAction::Copy(id) => {
-            let Phase::Done(f) = &state.phase else {
-                return vec![];
-            };
-            let text = commands(f)
-                .into_iter()
-                .chain(rootless_commands())
-                .find(|c| c.id == id)
-                .map(|c| c.text);
-            match text {
-                Some(t) => {
-                    state.copied = Some(id);
-                    vec![PermissionsEffect::Clipboard(t)]
-                }
-                None => vec![],
+/// Where the facts come from: a connect to the socket, `/etc/group`, `/etc/passwd`, the process's groups, the rootless socket. The app
+/// gives the real reader (`desk_ui::permissions::Sources`); a test gives a fixed one. It blocks, so the effect calls it on the
+/// background executor, never on the UI thread.
+pub trait FactsSource: Send + Sync + 'static {
+    fn read(&self) -> Facts;
+}
+
+/// A source that always gives the same facts (the pictures and the tests).
+pub struct FixedFacts(pub Facts);
+
+impl FactsSource for FixedFacts {
+    fn read(&self) -> Facts {
+        self.0.clone()
+    }
+}
+
+#[derive(Hash, PartialEq, Eq, Debug)]
+enum CancelID {
+    Check,
+    Copied,
+}
+
+/// How long a Copy button reads "Copied".
+pub const COPIED_FOR: Duration = Duration::from_secs(2);
+
+/// The page's reducer. It holds the reader of the facts (a dependency of the page, given by the app), and never reads anything itself:
+/// the read is an [`Effect`] run by the store.
+pub struct Permissions {
+    source: Arc<dyn FactsSource>,
+}
+
+impl Permissions {
+    pub fn new(source: Arc<dyn FactsSource>) -> Self {
+        Self { source }
+    }
+
+    fn read_facts(&self) -> Effect<PermissionsAction> {
+        let source = self.source.clone();
+        Effect::run_with("read facts", move |_deps, send| async move {
+            send.send(PermissionsAction::Checked(source.read()));
+        })
+        .cancellable(CancelID::Check, true)
+    }
+}
+
+impl Reducer for Permissions {
+    type State = PermissionsState;
+    type Action = PermissionsAction;
+
+    fn reduce(
+        &self,
+        state: &mut PermissionsState,
+        action: PermissionsAction,
+    ) -> Effect<PermissionsAction> {
+        match action {
+            PermissionsAction::Check => {
+                state.phase = Phase::Checking;
+                state.copied = None;
+                Effect::merge([Effect::cancel(CancelID::Copied), self.read_facts()])
             }
-        }
-        PermissionsAction::ClearCopied => {
-            state.copied = None;
-            vec![]
+            PermissionsAction::Checked(f) => {
+                state.phase = Phase::Done(f);
+                Effect::none()
+            }
+            PermissionsAction::Copy(id) => {
+                let Phase::Done(f) = &state.phase else {
+                    return Effect::none();
+                };
+                let text = commands(f)
+                    .into_iter()
+                    .chain(rootless_commands())
+                    .find(|c| c.id == id)
+                    .map(|c| c.text);
+                let Some(text) = text else {
+                    return Effect::none();
+                };
+                state.copied = Some(id);
+                Effect::merge([
+                    Effect::send(PermissionsAction::Delegate(Delegate::Copy(text))),
+                    Effect::run_with("copied mark", |deps, send| async move {
+                        deps.clock.sleep(COPIED_FOR).await;
+                        send.send(PermissionsAction::ClearCopied);
+                    })
+                    .cancellable(CancelID::Copied, true),
+                ])
+            }
+            PermissionsAction::ClearCopied => {
+                state.copied = None;
+                Effect::none()
+            }
+            PermissionsAction::Delegate(_) => Effect::none(),
         }
     }
 }
@@ -215,6 +280,7 @@ pub fn safe_user(name: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Deps, TcaStore};
 
     fn facts(connect: Connect) -> Facts {
         Facts {
@@ -272,26 +338,55 @@ mod tests {
         assert!(commands(&facts(Connect::Ok)).is_empty());
     }
 
+    /// linux-S20: no command is ever run, only copied; and the page reads and times through effects with the test clock.
     #[test]
     fn linux_s20_no_command_is_ever_run_by_the_reducer_only_copied() {
-        let mut s = PermissionsState::default();
-        assert_eq!(
-            reduce(&mut s, PermissionsAction::Check),
-            vec![PermissionsEffect::ReadFacts]
+        let mut store = TcaStore::with_reducer(
+            PermissionsState::default(),
+            Permissions::new(Arc::new(FixedFacts(facts(Connect::Denied)))),
+            Deps::test().with_test_clock(),
         );
-        assert!(reduce(&mut s, PermissionsAction::Checked(facts(Connect::Denied))).is_empty());
-        assert_eq!(
-            reduce(&mut s, PermissionsAction::Copy("add-user")),
-            vec![PermissionsEffect::Clipboard(
-                "sudo usermod -aG docker alice".into()
-            )]
+        store.send(PermissionsAction::Check, |_| {});
+        store.receive(PermissionsAction::Checked(facts(Connect::Denied)), |s| {
+            s.phase = Phase::Done(facts(Connect::Denied))
+        });
+        store.send(PermissionsAction::Copy("add-user"), |s| {
+            s.copied = Some("add-user")
+        });
+        store.receive(
+            PermissionsAction::Delegate(Delegate::Copy("sudo usermod -aG docker alice".into())),
+            |_| {},
         );
-        assert_eq!(s.copied, Some("add-user"));
-        reduce(&mut s, PermissionsAction::ClearCopied);
-        assert_eq!(s.copied, None);
+        store.advance(COPIED_FOR);
+        store.receive(PermissionsAction::ClearCopied, |s| s.copied = None);
         // A command that is not on the page cannot be copied.
-        assert!(reduce(&mut s, PermissionsAction::Copy("rm-rf")).is_empty());
-        assert_eq!(s.copied, None);
+        store.send(PermissionsAction::Copy("rm-rf"), |_| {});
+        store.finish();
+    }
+
+    /// linux-S23: Check again reads the facts again, and a Copy mark does not outlive it.
+    #[test]
+    fn linux_s23_check_again_reads_again_and_drops_the_copied_mark() {
+        let mut store = TcaStore::with_reducer(
+            PermissionsState::default(),
+            Permissions::new(Arc::new(FixedFacts(facts(Connect::Refused)))),
+            Deps::test().with_test_clock(),
+        );
+        store.exhaustivity(crate::Exhaustivity::Off);
+        store.send(PermissionsAction::Check, |_| {});
+        store.skip_received();
+        store.send(PermissionsAction::Copy("start-docker"), |_| {});
+        store.skip_received();
+        assert_eq!(store.state().copied, Some("start-docker"));
+        store.send(PermissionsAction::Check, |s| {
+            s.phase = Phase::Checking;
+            s.copied = None;
+        });
+        store.skip_received();
+        assert_eq!(store.state().phase, Phase::Done(facts(Connect::Refused)));
+        store.advance(COPIED_FOR * 2);
+        assert_eq!(store.state().copied, None);
+        store.finish();
     }
 
     #[test]

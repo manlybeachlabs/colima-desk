@@ -252,7 +252,7 @@ impl Render for PanelView {
                 not_installed,
             } => {
                 let sentence = if *not_installed {
-                    "Install it with Homebrew: brew install colima".to_string()
+                    desk_model::install_colima_words().to_string()
                 } else {
                     message.clone()
                 };

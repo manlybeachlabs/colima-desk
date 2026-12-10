@@ -39,3 +39,14 @@ Folders: FeatureMonitorTests, FeatureCommandsTests
 | monitor-S30 CASE-MONITOR-31 | The chart history takes a point a second, keeps two minutes, stops when paused | P1 | `monitor_s30_chart_history_follows_the_clock` |
 | monitor-S31 CASE-MONITOR-32 | A Docker host is a row, has no Stop, Open shows Connections | P1 | `monitor_s31_docker_host_rows` |
 | monitor-S32 CASE-MONITOR-33 | Commands of a Docker host | P2 | `monitor_s32_docker_host_commands` |
+| monitor-S01 CASE-MONITOR-34 | A visit loads, samples, and leaving the page stops the poll, the chart clock and the streams (test clock) | P0 | `case_monitor_34_a_visit_loads_samples_and_stops_everything_when_the_page_goes` |
+| monitor-S01 CASE-MONITOR-35 | The poll reads the targets again every ten seconds | P1 | `case_monitor_35_the_poll_reads_the_targets_again_every_ten_seconds` |
+| monitor-S20 CASE-MONITOR-36 | Samples fill the rows; a dead stream goes to dashes | P1 | `case_monitor_36_samples_fill_the_rows_and_a_dead_stream_goes_to_dashes` |
+| monitor-S08 CASE-MONITOR-37 | Refresh starts over; Open goes through the navigator | P1 | `case_monitor_37_refresh_starts_over_and_opening_a_row_goes_through_the_navigator` |
+| monitor-S25 CASE-MONITOR-38 | The engine-off buttons go to Machines | P1 | `case_monitor_38_the_engine_off_buttons_go_to_the_machines_page` |
+| monitor-S33 CASE-MONITOR-39 | A Docker target without Colima: one group of its containers (H4) | P0 | `case_monitor_39_a_docker_target_without_colima_is_one_group_of_its_containers` |
+| monitor-S33 CASE-MONITOR-40 | Colima missing, no target chosen: zero machines, not an error | P0 | `case_monitor_40_colima_missing_with_no_chosen_target_is_zero_machines_not_an_error` |
+| monitor-S11 CASE-MONITOR-41 | A real failure of the machine list is still the error | P1 | `case_monitor_41_a_real_failure_of_the_machine_list_is_still_an_error` |
+| monitor-S33 CASE-MONITOR-42 | A new target reads the page again for it | P1 | `case_monitor_42_a_new_target_reads_the_page_again_for_it` |
+| monitor-S21 CASE-MONITOR-43 | Unknown ids are named from the container list | P1 | `case_monitor_43_unknown_ids_are_named_from_the_container_list` |
+| monitor-S20 CASE-MONITOR-44 | A stream that ends clears the row and reads the list again | P1 | `case_monitor_44_a_stream_that_ends_clears_the_row_and_reads_the_list_again` |

@@ -224,7 +224,8 @@ Feature: First run on Linux
 ## Platform notes (Linux) for the Settings window
 
 - settings-S03 Launch at login: on Linux the client writes an autostart entry (`~/.config/autostart/colima-desk.desktop`); a refusal reverts as S04.
-- settings-S06 The menu bar icon is the system tray icon.
-- settings-S08 The "Colima was not found" notice keeps the Homebrew command (Homebrew runs on Linux); the person may choose the program by hand.
+- settings-S03 The switch reads "Start at login" on Linux ("Launch Colima Desk at login" on a Mac).
+- settings-S06 The menu bar icon is the system tray icon; the switch reads "Show the tray icon".
+- settings-S08 The "Colima was not found" notice names no Homebrew on Linux and offers no command to copy: it says "Install Colima with your package manager or from github.com/abiosoft/colima/releases" (the one Linux sentence every page uses, `desk_model::install_colima_words`); the person may choose the program by hand. (Changed from keeping Homebrew, by the review finding M12.)
 - settings-S01 Updates: on Linux the updater is Velopack; the group is the same. Until its client exists the page keeps its own switches.
 - The Settings window is the page's content (a 150 pt pane sidebar and the pane); the shell may show it in its own window.
