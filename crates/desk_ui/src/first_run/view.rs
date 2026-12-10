@@ -18,6 +18,7 @@ use gpui::{div, prelude::*, px, AnyElement, App, Context, Entity, IntoElement, R
 pub const STATES: &[&str] = &[
     "all-ready",
     "mixed",
+    "docker-only",
     "no-machine",
     "checking",
     "loading",
@@ -93,6 +94,18 @@ fn sample(name: &str) -> Option<FirstRunState> {
                     EngineKind::Colima,
                     "work",
                     "unix:///home/dev/.colima/work/docker.sock",
+                    EngineState::NotRunning,
+                ),
+            ]
+        }
+        // A Linux host with Docker and no Colima (H3): Docker is the one suggested engine.
+        "docker-only" => {
+            s.engines = vec![
+                docker,
+                engine(
+                    EngineKind::Podman,
+                    "Podman",
+                    "unix:///run/user/1000/podman/podman.sock",
                     EngineState::NotRunning,
                 ),
             ]
@@ -211,6 +224,7 @@ impl FirstRunView {
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(theme.color(&color::TEXT))
                     .pt(px(metrics::S8))
+                    .pb(px(metrics::S8))
                     .child("Welcome to Colima Desk"),
             )
             .child(
