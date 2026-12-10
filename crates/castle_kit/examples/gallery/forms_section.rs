@@ -8,7 +8,7 @@ use castle_kit::{
     },
     keyed_single_line,
     sheet::{Sheet, SheetWidth},
-    text_style, Theme, ThemeExt as _,
+    text_style, PreviewState, Theme, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, Render, SharedString, Window};
@@ -258,6 +258,52 @@ impl Render for FormsGallery {
                     .build(window, cx),
             ));
         let stepper_states = section("Stepper", &theme, stepper_states);
+
+        let held = div()
+            .flex()
+            .flex_col()
+            .child(labelled(
+                "plus hovered",
+                &theme,
+                StepperRow::new("hs-hover", "CPUs", 4, 1..=8)
+                    .forced(PreviewState::HOVERED)
+                    .divider(false)
+                    .build(window, cx),
+            ))
+            .child(labelled(
+                "plus with the keyboard focus ring",
+                &theme,
+                StepperRow::new("hs-focus", "CPUs", 4, 1..=8)
+                    .forced(PreviewState::FOCUSED)
+                    .divider(false)
+                    .build(window, cx),
+            ))
+            .child(labelled(
+                "slider with the keyboard focus ring",
+                &theme,
+                SliderRow::new("hs-slider", "Memory", 6.0, 1.0..=16.0)
+                    .format(gb)
+                    .forced_focus(true)
+                    .divider(false)
+                    .build(window, cx),
+            ))
+            .child(labelled(
+                "picker hovered",
+                &theme,
+                Picker::new("hs-pk-hover", "Architecture", ["aarch64", "x86_64"], 0)
+                    .forced(PreviewState::HOVERED)
+                    .divider(false)
+                    .build(window, cx),
+            ))
+            .child(labelled(
+                "picker with the keyboard focus ring",
+                &theme,
+                Picker::new("hs-pk-focus", "Architecture", ["aarch64", "x86_64"], 0)
+                    .forced(PreviewState::FOCUSED)
+                    .divider(false)
+                    .build(window, cx),
+            ));
+        let held = section("Hover and keyboard focus", &theme, held);
 
         let slider_states = div()
             .flex()
@@ -576,6 +622,7 @@ impl Render for FormsGallery {
                     .flex_none()
                     .child(settings)
                     .child(stepper_states)
+                    .child(held)
                     .child(slider_states)
                     .child(toggles),
             )

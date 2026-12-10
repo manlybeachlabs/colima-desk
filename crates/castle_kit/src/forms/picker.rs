@@ -8,7 +8,7 @@ use crate::{
     icon,
     popover::{Align, Popover},
     test_id::TestIdExt as _,
-    text_style, with_focus_ring, ThemeExt as _,
+    text_style, with_focus_ring, PreviewState, ThemeExt as _,
 };
 use castle_tokens::{color, TextStyle};
 use gpui::{div, prelude::*, px, AnyElement, App, ElementId, KeyDownEvent, SharedString, Window};
@@ -53,6 +53,7 @@ pub struct Picker {
     disabled: bool,
     /// Pictures: draw the list open.
     forced_open: bool,
+    forced: PreviewState,
     on_change: Option<OnChange<usize>>,
 }
 
@@ -78,6 +79,7 @@ impl Picker {
             divider: true,
             disabled: false,
             forced_open: false,
+            forced: PreviewState::NONE,
             on_change: None,
         }
     }
@@ -91,6 +93,11 @@ impl Picker {
     }
     pub fn disabled(mut self, on: bool) -> Self {
         self.disabled = on;
+        self
+    }
+    /// Pictures: holds hover or the focus ring.
+    pub fn forced(mut self, forced: PreviewState) -> Self {
+        self.forced = forced;
         self
     }
     pub fn forced_open(mut self, on: bool) -> Self {
@@ -136,7 +143,11 @@ impl Picker {
             .pl(px(12.0))
             .pr(px(8.0))
             .rounded(px(castle_tokens::metrics::RADIUS_CONTROL))
-            .bg(theme.color(&color::FILL))
+            .bg(theme.color(if self.forced.hovered {
+                &color::FILL2
+            } else {
+                &color::FILL
+            }))
             .child(
                 text_style(div(), TextStyle::Body)
                     .text_color(theme.color(&color::TEXT))
@@ -163,7 +174,7 @@ impl Picker {
             super::sub(&id.clone(), "ring"),
             castle_tokens::metrics::RADIUS_CONTROL,
             self.disabled,
-            false,
+            self.forced.focused,
             &theme,
             window,
             cx,

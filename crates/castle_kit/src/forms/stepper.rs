@@ -3,7 +3,9 @@
 //! `<id>-plus`, `<id>-value`.
 
 use super::{math, row::FormRow, OnChange};
-use crate::{icon, test_id::TestIdExt as _, text_style, with_focus_ring, ThemeExt as _};
+use crate::{
+    icon, test_id::TestIdExt as _, text_style, with_focus_ring, PreviewState, ThemeExt as _,
+};
 use castle_tokens::{color, TextStyle};
 use gpui::{div, prelude::*, px, AnyElement, App, ElementId, SharedString, Window};
 use std::{ops::RangeInclusive, rc::Rc};
@@ -20,6 +22,7 @@ pub struct StepperRow {
     unit: Option<SharedString>,
     divider: bool,
     disabled: bool,
+    forced: PreviewState,
     on_change: Option<OnChange<i64>>,
 }
 
@@ -40,6 +43,7 @@ impl StepperRow {
             unit: None,
             divider: true,
             disabled: false,
+            forced: PreviewState::NONE,
             on_change: None,
         }
     }
@@ -62,6 +66,11 @@ impl StepperRow {
     }
     pub fn disabled(mut self, on: bool) -> Self {
         self.disabled = on;
+        self
+    }
+    /// Pictures: holds hover, press or the focus ring on the plus button.
+    pub fn forced(mut self, forced: PreviewState) -> Self {
+        self.forced = forced;
         self
     }
     pub fn on_change(mut self, f: impl Fn(i64, &mut Window, &mut App) + 'static) -> Self {
@@ -95,6 +104,11 @@ impl StepperRow {
         };
         let (value, step, range) = (self.value, self.step, self.range.clone());
         let cb = self.on_change.clone();
+        let forced = if suffix == "plus" {
+            self.forced
+        } else {
+            PreviewState::NONE
+        };
         let mut el = div()
             .id(ElementId::from(SharedString::from(id.clone())))
             .debug_selector({
@@ -108,7 +122,13 @@ impl StepperRow {
             .items_center()
             .justify_center()
             .rounded_full()
-            .bg(theme.color(&color::FILL))
+            .bg(
+                theme.color(if enabled && (forced.hovered || forced.pressed) {
+                    &color::FILL2
+                } else {
+                    &color::FILL
+                }),
+            )
             .child(icon(glyph, 13.0, ink));
         if enabled {
             el = el
@@ -125,7 +145,7 @@ impl StepperRow {
             SharedString::from(id.clone()),
             BUTTON / 2.0,
             !enabled,
-            false,
+            forced.focused,
             &theme,
             window,
             cx,

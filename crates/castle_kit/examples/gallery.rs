@@ -35,7 +35,7 @@ pub const HEIGHT: f32 = 2540.0;
 /// The height of the table section's picture.
 pub const TABLE_HEIGHT: f32 = 2940.0;
 /// The heights of the forms and charts sections' pictures.
-pub const FORMS_HEIGHT: f32 = 2300.0;
+pub const FORMS_HEIGHT: f32 = 2650.0;
 pub const CHARTS_HEIGHT: f32 = 1500.0;
 
 struct Args {

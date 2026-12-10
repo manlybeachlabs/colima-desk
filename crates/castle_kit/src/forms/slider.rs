@@ -36,6 +36,7 @@ pub struct SliderRow {
     format: Format,
     divider: bool,
     disabled: bool,
+    forced_focus: bool,
     on_change: Option<OnChange<f64>>,
 }
 
@@ -81,6 +82,7 @@ impl SliderRow {
             format: Rc::new(|v| format!("{}", v.round() as i64)),
             divider: true,
             disabled: false,
+            forced_focus: false,
             on_change: None,
         }
     }
@@ -103,6 +105,11 @@ impl SliderRow {
     }
     pub fn disabled(mut self, on: bool) -> Self {
         self.disabled = on;
+        self
+    }
+    /// Pictures: draws the focus ring.
+    pub fn forced_focus(mut self, on: bool) -> Self {
+        self.forced_focus = on;
         self
     }
     pub fn on_change(mut self, f: impl Fn(f64, &mut Window, &mut App) + 'static) -> Self {
@@ -235,7 +242,7 @@ impl SliderRow {
             super::sub(&id.clone(), "slider-ring"),
             BOX_HEIGHT / 2.0,
             disabled,
-            false,
+            self.forced_focus,
             &theme,
             window,
             cx,
