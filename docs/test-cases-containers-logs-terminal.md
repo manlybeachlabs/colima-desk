@@ -28,3 +28,18 @@ Folders: none (the case-id lint only knows ids of the form CASE-<AREA>-<n>; thes
 | containers-logs-terminal-S38 | Another container gets its own shell | P0 | `FixRoundTests.CASE_CTRLIST_21_switchKeepsTabAndStopsOldStreams` |
 | containers-logs-terminal-S39 | Not running: Start the container first, Try Again | P0 | `FixRoundTests.CASE_CTRLIST_24_terminalTab` |
 | containers-logs-terminal-S40 | View > Wrap Log Lines, Bigger / Smaller / Actual Log Text Size (⌘+ ⌘- ⌘0), kept across launches | P1 | `LogsFeatureTests.S40_wrapAndTextSize` |
+
+## Rust app (v0.3): tests by case id
+
+Reducer tests (`crates/desk_state/src/containers_tabs.rs`, `TcaStore`, on the fake world `busy-20`) and kit tests carry the case id in their names.
+
+| Id | Rust test |
+|---|---|
+| containers-logs-terminal-S20, S21 | `containers_tabs::tests::logs_tests::s20_*`, `s21_*` |
+| containers-logs-terminal-S22 to S29, S32, S34, S35, S40 | `castle_kit` log view tests (`log_view::tests`: following sticks to the bottom, search and next/previous wrap, ANSI runs, export, wrap and text size, empty and error states); the pictures `logs-paused`, `logs-search`, `logs-search-none`, `logs-no-timestamps`, `logs-no-wrap`, `logs-text-bigger`, `logs-colours`, `logs-colours-stripped`, `logs-empty` |
+| containers-logs-terminal-S30 | `logs_tests::s30_save_writes_the_text_and_a_toast_says_where`, `s30_a_file_that_cannot_be_written_says_why` |
+| containers-logs-terminal-S31 | `logs_tests::s31_clear_forgets_the_lines_and_the_resume_point` |
+| containers-logs-terminal-S33 | `logs_tests::s33_*` (ended, failed, reconnect, resume after the last line) |
+| containers-logs-terminal-S36, S38, S39 | `terminal_tests::s36_*`, `s38_*`, `s39_*` |
+| containers-logs-terminal-S37 | `castle_kit` terminal tests (typing, keys and paste reach the session) |
+| flow | `Scripts/ui/rs-flows/containers-tabs-main.json` (Logs, Terminal, Stats, Files by test id) |
