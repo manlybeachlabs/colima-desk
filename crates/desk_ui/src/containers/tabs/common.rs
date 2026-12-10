@@ -45,27 +45,6 @@ pub fn absolute_date(t: Option<Timestamp>, utc: bool) -> String {
     text
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn s62_dates_are_absolute_and_unknown_is_a_dash() {
-        let t = Timestamp::from_timestamp(1_700_000_000, 0);
-        assert_eq!(absolute_date(t, true), "Nov 14, 2023 at 10:13 PM");
-        assert_eq!(absolute_date(None, true), "–");
-        // A clock ahead of the Mac reads the same way: a date, never "in …".
-        let future = Timestamp::from_timestamp(4_000_000_000, 0);
-        assert!(!absolute_date(future, true).contains("in "));
-    }
-
-    #[test]
-    fn s26_log_times_have_milliseconds() {
-        let t = Timestamp::from_timestamp_millis(1_700_000_000_250).unwrap();
-        assert_eq!(clock_time(t, true), "22:13:20.250");
-    }
-}
-
 /// Where the keyboard goes when a tab's content first draws: onto the content (`handle`), so typing and the keys of a log or a
 /// terminal work at once, except when a person is arrowing along the tab bar with the keyboard. Then it stays on the bar, so the next
 /// Right still reaches the next tab (q2 N5); Tab walks into the content from there. Call it from the view's first `render` (the page
@@ -86,5 +65,26 @@ pub(super) fn take_keyboard(
         });
     if !bar_has_it {
         window.focus(handle, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn s62_dates_are_absolute_and_unknown_is_a_dash() {
+        let t = Timestamp::from_timestamp(1_700_000_000, 0);
+        assert_eq!(absolute_date(t, true), "Nov 14, 2023 at 10:13 PM");
+        assert_eq!(absolute_date(None, true), "–");
+        // A clock ahead of the Mac reads the same way: a date, never "in …".
+        let future = Timestamp::from_timestamp(4_000_000_000, 0);
+        assert!(!absolute_date(future, true).contains("in "));
+    }
+
+    #[test]
+    fn s26_log_times_have_milliseconds() {
+        let t = Timestamp::from_timestamp_millis(1_700_000_000_250).unwrap();
+        assert_eq!(clock_time(t, true), "22:13:20.250");
     }
 }

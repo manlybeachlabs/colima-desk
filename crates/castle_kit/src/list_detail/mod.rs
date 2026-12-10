@@ -163,8 +163,9 @@ pub fn tab_bar(
             "{id}-tabs-focus"
         ))))
         .track_focus(&tabs_focus)
-        // A click leaves the keyboard on this frame (the nearest handle the press reached): the arrows work from there too.
-        .on_key_down(move |ev, _window, cx| {
+        // The arrows are taken here, before the segmented control's own (which wraps round): the detail's tabs stop at the ends, and a
+        // click that left the keyboard on this frame has its arrows too.
+        .capture_key_down(move |ev, _window, cx| {
             if ev.keystroke.modifiers.modified() {
                 return;
             }
