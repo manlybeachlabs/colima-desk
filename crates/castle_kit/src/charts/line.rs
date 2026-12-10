@@ -285,7 +285,7 @@ impl StatsCard {
         self
     }
     pub fn build(self) -> AnyElement {
-        let theme = self.theme.clone();
+        let theme = self.theme;
         let mut head = div()
             .flex()
             .flex_row()

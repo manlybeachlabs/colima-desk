@@ -81,7 +81,6 @@ impl StepperRow {
         &self,
         suffix: &'static str,
         glyph: &'static str,
-        label: String,
         delta: i64,
         enabled: bool,
         window: &mut Window,
@@ -121,7 +120,6 @@ impl StepperRow {
                 }
             });
         }
-        let _ = label;
         with_focus_ring(
             el,
             SharedString::from(id.clone()),
@@ -142,24 +140,8 @@ impl StepperRow {
         let lock = self.disabled;
         let can_down = !lock && self.value > *self.range.start();
         let can_up = !lock && self.value < *self.range.end();
-        let minus = self.button(
-            "minus",
-            "minus",
-            format!("Decrease {}", self.term),
-            -1,
-            can_down,
-            window,
-            cx,
-        );
-        let plus = self.button(
-            "plus",
-            "plus",
-            format!("Increase {}", self.term),
-            1,
-            can_up,
-            window,
-            cx,
-        );
+        let minus = self.button("minus", "minus", -1, can_down, window, cx);
+        let plus = self.button("plus", "plus", 1, can_up, window, cx);
         let value = text_style(div(), TextStyle::BodyMedium)
             .min_w(px(44.0))
             .flex()
