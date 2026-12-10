@@ -5,7 +5,7 @@
 use crate::images::{files_tab, shared};
 use crate::{runtime::EffectRunner, PageEnv};
 use castle_kit::{
-    forms::LabelledField,
+    forms::{FormCard, LabelledField, SheetRow},
     list_detail::{self, DetailTab as KitTab, ListDetail, ListDetailEvent, ListDetailState},
     new_single_line,
     sheet::{Sheet, SheetButton, SheetRole, SheetWidth},
@@ -63,7 +63,7 @@ impl VolumesView {
         let focus_table = table.read(cx).focus_handle().clone();
         ld.update(cx, |s, _| s.set_list_focus(focus_table));
         let search = new_single_line("Search", window, cx);
-        let name = new_single_line("my-volume", window, cx);
+        let name = new_single_line("my-data", window, cx);
         let file = new_single_line("/path/to/archive.tar", window, cx);
         for editor in [&search, &name, &file] {
             if let Some(input) = editor.single_state() {
@@ -105,6 +105,12 @@ impl VolumesView {
         if forced_loading {
             me.state.status = Status::Loading;
             me.scripted = true;
+        } else if env.state.as_deref() == Some("empty") {
+            me.state.status = Status::Loaded;
+            me.scripted = true;
+            for step in std::mem::take(&mut me.script) {
+                step(&mut me.state);
+            }
         } else {
             me.dispatch(Action::OnAppear, cx);
         }
@@ -294,16 +300,16 @@ impl Render for VolumesView {
                     cx,
                 )
             }
-            Status::Loaded if self.state.volumes.is_empty() => {
-                EmptyState::new("volumes-empty", "No volumes yet")
-                    .glyph("hard-drive")
-                    .message("Volumes keep data after a container is removed.")
-                    .action("New Volume", {
-                        let c = shared::send(&me, Action::NewVolumeTapped, d);
-                        move |e, w, a| c(e, w, a)
-                    })
-                    .into_any_element()
-            }
+            Status::Loaded if self.state.volumes.is_empty() => shared::empty_screen(
+                "volumes-empty",
+                "hard-drive",
+                "No volumes",
+                "A volume keeps a container's data after the container is gone.",
+                "New Volume",
+                "volumes-empty-new",
+                shared::send(&me, Action::NewVolumeTapped, d),
+                cx,
+            ),
             Status::Loaded => self.list_and_detail(&tabs, selected.as_ref(), &me, window, cx),
         };
 
@@ -380,7 +386,6 @@ impl VolumesView {
                 .collect(),
         );
         let counts = (used.len(), unused.len());
-        let now = fmt::now_secs();
         let shown = self.state.inactive_shown();
         let selection = self.state.selection.clone();
         self.table.update(cx, |t, cx| {
@@ -398,31 +403,27 @@ impl VolumesView {
         });
         let cells = by_key.clone();
         let table = Table::new("volumes", &self.table)
-            .columns([
-                Column::new("name", "Name")
-                    .grow()
-                    .min_width(90.0)
-                    .sortable(false),
-                Column::new("size", "Size").width(90.0).sortable(false),
-            ])
+            .columns([Column::new("name", "Name")
+                .grow()
+                .min_width(90.0)
+                .sortable(false)])
             .rows(rows)
             .header(false)
             .row_height(48.0)
             .actions_always(true)
             .backdrop(color::PAGE)
-            .cell(move |key, column, _, cx| {
+            .cell(move |key, _, _, cx| {
                 let Some(v) = cells.get(key) else {
                     return div().into_any_element();
                 };
-                match column {
-                    "name" => {
-                        shared::name_cell("hard-drive", &v.name, &fmt::created(v.created, now), cx)
-                    }
-                    _ => shared::figure_cell(
-                        &v.size_bytes.map(fmt::disk).unwrap_or_else(|| "—".into()),
-                        cx,
-                    ),
-                }
+                shared::name_cell(
+                    "hard-drive",
+                    &v.name,
+                    &v.size_bytes
+                        .map(fmt::disk)
+                        .unwrap_or_else(|| "Size unknown".into()),
+                    cx,
+                )
             })
             .row_actions(|_, _| vec![RowAction::new("delete", "trash", "Delete")])
             .context_menu(|_, _| {
@@ -575,14 +576,14 @@ impl VolumesView {
             &theme,
         ));
         if !v.labels.is_empty() {
-            let rows = v
+            let items = v
                 .labels
                 .iter()
-                .map(|(k, val)| shared::Row::text(k.clone(), val.clone()))
+                .map(|(k, val)| (k.clone(), val.clone()))
                 .collect();
             column = column.child(shared::section(
                 "Labels",
-                shared::info_card(rows, cx),
+                shared::stack_card(items, cx),
                 &theme,
             ));
         }
@@ -734,11 +735,29 @@ impl VolumesView {
                 ])
                 .into_any_element();
         }
+        let machine = shared::machine_name(self.state.target.get());
+        sheet = sheet.message(format!(
+            "A volume keeps container data inside the machine {machine}, apart from any container, so it survives when the container is deleted."
+        ));
         let mut body = div().flex().flex_col().gap(px(metrics::S8)).child(
-            LabelledField::new("volumes-new-name", "Name", &self.name)
-                .problem(c.problem())
-                .build(window, cx),
+            FormCard::new().child(
+                SheetRow::new("Name")
+                    .divider(false)
+                    .control(
+                        div().w(px(236.0)).child(
+                            text_field(&self.name)
+                                .error(c.problem().is_some())
+                                .build(window, cx),
+                        ),
+                    )
+                    .build(cx),
+            ),
         );
+        if let Some(problem) = c.problem() {
+            body = body.child(
+                castle_kit::validation::problem(problem, &theme).test_id("volumes-new-problem"),
+            );
+        }
         if let Some(line) = c.import_line() {
             body = body.child(
                 text_style(div(), TextStyle::Caption)
@@ -756,7 +775,7 @@ impl VolumesView {
         let import = {
             let cl = click(sheet_action(NewVolumeAction::ImportTapped));
             Button::new("volumes-new-import", ButtonRole::Plain)
-                .label("Import from .tar…")
+                .label("Import from File…")
                 .on_click(move |e, w, a| cl(e, w, a))
                 .test_id("volumes-new-import")
         };
@@ -826,13 +845,13 @@ fn new_sheet_state(s: &VolumesState) -> NewVolumeState {
 
 fn script_for(name: &str) -> Vec<Step> {
     match name {
-        "list-selected" => {
+        "selected" => {
             vec![|s| s.selection = pick(s, "shop_db-data").or_else(|| first_used(s))]
         }
-        "info-unused" => vec![|s| s.selection = first_unused(s).or_else(|| first_used(s))],
+        "selected-unused" => vec![|s| s.selection = first_unused(s).or_else(|| first_used(s))],
         "list-search" => vec![|s| s.query = "data".into()],
-        "search-no-match" => vec![|s| s.query = "zzz".into()],
-        "list-sorted-size" => vec![|s| {
+        "search-none" => vec![|s| s.query = "zzz".into()],
+        "sorted-size" => vec![|s| {
             s.sort = VolumeSort::Size;
             s.ascending = false;
         }],
@@ -843,12 +862,12 @@ fn script_for(name: &str) -> Vec<Step> {
             s.files = Some(sample_files());
         }],
         "empty" => vec![|s| s.volumes.clear()],
-        "delete-confirm" => vec![|s| {
+        "confirm-delete" => vec![|s| {
             if let Some(n) = first_unused(s) {
                 s.dialog = Some(Dialog::ConfirmDelete(n))
             }
         }],
-        "delete-blocked" => vec![|s| {
+        "blocked-in-use" => vec![|s| {
             if let Some(v) = s.volumes.iter().find(|v| !v.used_by.is_empty()) {
                 s.dialog = Some(Dialog::Blocked {
                     name: v.name.clone(),
@@ -856,26 +875,26 @@ fn script_for(name: &str) -> Vec<Step> {
                 })
             }
         }],
-        "prune-confirm" => vec![|s| {
+        "confirm-prune" => vec![|s| {
             s.dialog = Some(Dialog::ConfirmPrune {
                 count: s.unused().len(),
                 bytes: s.unused_bytes(),
             })
         }],
         "toast" => vec![|s| s.toast = Some("Created reports-data".into())],
-        "new-volume" => vec![|s| s.create.present(new_sheet_state(s))],
-        "new-volume-invalid" => vec![|s| {
+        "sheet-new" => vec![|s| s.create.present(new_sheet_state(s))],
+        "sheet-invalid" => vec![|s| {
             let mut c = new_sheet_state(s);
             c.name = "-bad".into();
             s.create.present(c)
         }],
-        "new-volume-import" => vec![|s| {
+        "sheet-import-path" => vec![|s| {
             let mut c = new_sheet_state(s);
             c.name = "restored".into();
             c.choosing_file = true;
             s.create.present(c)
         }],
-        "new-volume-importing" => vec![|s| {
+        "sheet-importing" => vec![|s| {
             let mut c = new_sheet_state(s);
             c.name = "restored".into();
             c.import_file = Some("/tmp/backup.tar".into());
@@ -887,7 +906,7 @@ fn script_for(name: &str) -> Vec<Step> {
             });
             s.create.present(c)
         }],
-        "new-volume-failed" => vec![|s| {
+        "sheet-import-failed" => vec![|s| {
             let mut c = new_sheet_state(s);
             c.name = "restored".into();
             c.import_file = Some("/tmp/backup.zip".into());
@@ -914,6 +933,35 @@ fn script_for(name: &str) -> Vec<Step> {
                 desk_model::ErrorCode::CommandFailed,
                 "Docker refused the list of volumes",
             ))
+        }],
+        "long-names" => vec![|s| {
+            for v in s.volumes.iter_mut() {
+                v.name = format!(
+                    "platform-team-internal-services-{}-persistent-storage-volume",
+                    v.name
+                );
+            }
+        }],
+        "many" => vec![|s| {
+            let base = s.volumes.clone();
+            for k in 1..5 {
+                for v in &base {
+                    let mut c = v.clone();
+                    c.name = format!("{}-{k}", c.name);
+                    s.volumes.push(c);
+                }
+            }
+        }],
+        "none-in-use" => vec![|s| {
+            for v in s.volumes.iter_mut() {
+                v.used_by.clear();
+            }
+        }],
+        "prune-none" => vec![|s| {
+            for v in s.volumes.iter_mut().filter(|v| v.used_by.is_empty()) {
+                v.used_by.push("kept-1".into());
+            }
+            s.toast = Some("Nothing to remove".into());
         }],
         _ => vec![],
     }
@@ -949,23 +997,23 @@ pub const STATES: &[&str] = &[
     "loading",
     "empty",
     "error",
-    "list-selected",
-    "info-unused",
+    "selected",
+    "selected-unused",
     "list-search",
-    "search-no-match",
-    "list-sorted-size",
+    "search-none",
+    "sorted-size",
     "unused-open",
     "files-tab",
     "sort-menu",
-    "delete-confirm",
-    "delete-blocked",
-    "prune-confirm",
+    "confirm-delete",
+    "blocked-in-use",
+    "confirm-prune",
     "toast",
-    "new-volume",
-    "new-volume-invalid",
-    "new-volume-import",
-    "new-volume-importing",
-    "new-volume-failed",
+    "sheet-new",
+    "sheet-invalid",
+    "sheet-import-path",
+    "sheet-importing",
+    "sheet-import-failed",
     "engine-off.stopped",
     "engine-off.stopped-other",
     "engine-off.none",
@@ -973,4 +1021,8 @@ pub const STATES: &[&str] = &[
     "engine-off.starting",
     "engine-off.failed",
     "waiting-docker",
+    "long-names",
+    "many",
+    "none-in-use",
+    "prune-none",
 ];

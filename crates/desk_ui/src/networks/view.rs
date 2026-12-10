@@ -5,7 +5,7 @@
 use crate::images::shared;
 use crate::{runtime::EffectRunner, PageEnv};
 use castle_kit::{
-    forms::{ChoiceRow, LabelledField, ToggleRow},
+    forms::{FormCard, Picker, SheetRow, ToggleRow},
     list_detail::{self, ListDetail, ListDetailState},
     new_single_line,
     pill::Tone,
@@ -98,6 +98,12 @@ impl NetworksView {
         if state_name == "loading" {
             me.state.phase = Phase::Loading;
             me.scripted = true;
+        } else if state_name == "empty" {
+            me.state.phase = Phase::Loaded;
+            me.scripted = true;
+            for step in std::mem::take(&mut me.script) {
+                step(&mut me.state);
+            }
         } else {
             me.dispatch(Action::OnAppear, cx);
         }
@@ -271,14 +277,16 @@ impl Render for NetworksView {
                 )
             }
             Phase::Loaded if self.state.networks.is_empty() => {
-                EmptyState::new("networks-empty", "No networks")
-                    .glyph("network")
-                    .message("Containers on the same network can reach each other by name.")
-                    .action("New Network", {
-                        let c = shared::send(&me, Action::NewTapped, d);
-                        move |e, w, a| c(e, w, a)
-                    })
-                    .into_any_element()
+                shared::empty_screen(
+                    "networks-empty",
+                    "network",
+                    "No networks",
+                    "Containers on the same network reach each other by name. Compose makes one for each project.",
+                    "New Network",
+                    "networks-empty-new",
+                    shared::send(&me, Action::NewTapped, d),
+                    cx,
+                )
             }
             Phase::Loaded => self.list_and_detail(&me, window, cx),
         };
@@ -390,21 +398,11 @@ impl NetworksView {
                 };
                 match column {
                     "name" => {
-                        let second = match n.subnet.as_deref() {
-                            Some(s) => format!("{} · {s}", n.driver),
-                            None => n.driver.clone(),
-                        };
+                        let second = n.subnet.clone().unwrap_or_else(|| n.driver.clone());
                         shared::name_cell("network", &n.name, &second, cx)
                     }
                     _ if n.is_built_in() => shared::badge_cell(Some("Built-in"), Tone::Gray, cx),
-                    _ => shared::figure_cell(
-                        &match n.containers.len() {
-                            0 => String::new(),
-                            1 => "1 container".to_string(),
-                            c => format!("{c} containers"),
-                        },
-                        cx,
-                    ),
+                    _ => div().into_any_element(),
                 }
             })
             .row_actions({
@@ -490,6 +488,7 @@ impl NetworksView {
         let d: fn(&mut Self, Action, &mut Context<Self>) = Self::dispatch;
         let mut rows = vec![
             shared::Row::bold("Name", n.name.clone()).id("networks-detail-name"),
+            shared::Row::mono("ID", middle(&n.id)),
             shared::Row::text("Driver", n.driver.clone()),
             shared::Row::text("Scope", n.scope.clone()),
         ];
@@ -499,14 +498,34 @@ impl NetworksView {
         if let Some(g) = &n.gateway {
             rows.push(shared::Row::text("Gateway", g.clone()));
         }
-        if n.is_internal {
-            rows.push(shared::Row::text("Internal", "Yes"));
-        }
-        rows.push(shared::Row::text("Created", fmt::date(n.created)));
-        rows.push(shared::Row::mono(
-            "ID",
-            n.id.chars().take(12).collect::<String>(),
+        rows.push(shared::Row::text(
+            "Internal",
+            if n.is_internal { "Yes" } else { "No" },
         ));
+        rows.push(shared::Row::text("Created", fmt::date(n.created)));
+        if !n.labels.is_empty() {
+            let lines = n
+                .labels
+                .iter()
+                .map(|(k, v)| {
+                    castle_kit::text_style(div(), castle_tokens::TextStyle::Body)
+                        .text_color(theme.color(&color::TEXT2))
+                        .child(format!("{k}={v}"))
+                })
+                .collect::<Vec<_>>();
+            rows.push(shared::Row {
+                label: "Labels".into(),
+                value: shared::Value::Element(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_end()
+                        .children(lines)
+                        .into_any_element(),
+                ),
+                id: None,
+            });
+        }
         let mut column = div()
             .id("networks-detail")
             .size_full()
@@ -526,7 +545,7 @@ impl NetworksView {
             .map(|c| {
                 (
                     c.clone(),
-                    Some("Show".to_string()),
+                    None,
                     shared::send(me, Action::OpenContainerTapped(c.clone()), d),
                     format!("networks-show-{c}"),
                 )
@@ -677,57 +696,94 @@ impl NetworksView {
             let c = shared::send(me, a, d);
             move |e: &gpui::ClickEvent, w: &mut Window, app: &mut App| c(e, w, app)
         };
-        let act = |f: fn(usize) -> CreateAction| {
-            let me = me.clone();
-            move |i: usize, _: &mut Window, app: &mut App| {
-                me.update(app, |v, cx| v.create_action(f(i), cx))
-            }
+        let me_c = me.clone();
+        let adv_click = move |_: &gpui::ClickEvent, _: &mut Window, app: &mut App| {
+            me_c.update(app, |v, cx| {
+                v.create_action(CreateAction::AdvancedToggled, cx)
+            })
         };
-        let tog = |f: fn(bool) -> CreateAction| {
-            let me = me.clone();
-            move |on: bool, _: &mut Window, app: &mut App| {
-                me.update(app, |v, cx| v.create_action(f(on), cx))
-            }
-        };
-        let mut body = div()
-            .flex()
-            .flex_col()
-            .gap(px(metrics::S8))
-            .child(LabelledField::new("networks-new-name", "Name", &self.name).build(window, cx))
-            .child(
-                ChoiceRow::new("networks-new-driver", "Driver", DRIVERS, c.driver_index)
-                    .segment_ids(DRIVERS)
-                    .on_change(act(CreateAction::DriverSelected))
-                    .build(window, cx),
-            )
-            .child(
-                ToggleRow::new(
-                    "networks-new-advanced",
-                    "Advanced options",
-                    c.shows_advanced,
+        let mut body = div().flex().flex_col().gap(px(metrics::S8)).child(
+            FormCard::new().child(
+                SheetRow::new("Name")
+                    .divider(false)
+                    .control(
+                        div().w(px(236.0)).child(
+                            text_field(&self.name)
+                                .error(c.problem().is_some())
+                                .build(window, cx),
+                        ),
+                    )
+                    .build(cx),
+            ),
+        );
+        if let Some(why) = c.problem() {
+            body = body.child(validation::problem(why, &theme).test_id("networks-new-problem"));
+        }
+        body = body.child(
+            div()
+                .id("networks-new-advanced")
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(6.0))
+                .cursor_pointer()
+                .on_click(adv_click)
+                .child(castle_kit::icon(
+                    if c.shows_advanced {
+                        "chevron-down"
+                    } else {
+                        "chevron-right"
+                    },
+                    12.0,
+                    theme.color(&color::TEXT2),
+                ))
+                .child(
+                    castle_kit::text_style(div(), castle_tokens::TextStyle::BodyMedium)
+                        .text_color(theme.color(&color::TEXT))
+                        .child("Advanced"),
                 )
-                .on_change({
-                    let me = me.clone();
-                    move |_, _, app| {
-                        me.update(app, |v, cx| {
-                            v.create_action(CreateAction::AdvancedToggled, cx)
-                        })
-                    }
-                })
-                .build(window, cx),
-            );
+                .test_id("networks-new-advanced"),
+        );
         if c.shows_advanced {
-            body = body
-                .child(
-                    LabelledField::new("networks-new-subnet", "Subnet", &self.subnet)
-                        .problem(c.subnet_problem())
+            let me_d = me.clone();
+            let me_6 = me.clone();
+            let ipv6 = ToggleRow::new("networks-new-ipv6", "IPv6", c.ipv6)
+                .on_change(move |on, _, app| {
+                    me_6.update(app, |v, cx| {
+                        v.create_action(CreateAction::Ipv6Changed(on), cx)
+                    })
+                })
+                .control(window, cx);
+            let driver = Picker::new("networks-new-driver", "Driver", DRIVERS, c.driver_index)
+                .help("macvlan and ipvlan attach to the machine's network, not your Mac's.")
+                .on_change(move |i, _, app| {
+                    me_d.update(app, |v, cx| {
+                        v.create_action(CreateAction::DriverSelected(i), cx)
+                    })
+                })
+                .build(window, cx);
+            let help = c
+                .subnet_problem()
+                .unwrap_or_else(|| "Leave empty to let Docker choose.".into());
+            let subnet = SheetRow::new("Subnet (IPv4)").help(help).control(
+                div().w(px(236.0)).child(
+                    text_field(&self.subnet)
+                        .error(c.subnet_problem().is_some())
                         .build(window, cx),
-                )
-                .child(
-                    ToggleRow::new("networks-new-ipv6", "Enable IPv6", c.ipv6)
-                        .on_change(tog(CreateAction::Ipv6Changed))
-                        .build(window, cx),
-                );
+                ),
+            );
+            body = body.child(
+                FormCard::new()
+                    .child(
+                        SheetRow::new("IPv6")
+                            .divider(false)
+                            .switch_height()
+                            .control(ipv6)
+                            .build(cx),
+                    )
+                    .child(subnet.build(cx))
+                    .child(driver),
+            );
         }
         if let Some(e) = &c.failure {
             body = body.child(
@@ -736,6 +792,7 @@ impl NetworksView {
         }
         let can = !c.trimmed_name().is_empty() && !c.is_creating && c.subnet_problem().is_none();
         Sheet::new("networks-new-sheet", "New Network", SheetWidth::Form)
+            .message("Containers on the same network reach each other by name. Compose makes one for each project, so you rarely need to make one yourself.")
             .child(body.into_any_element())
             .buttons(vec![
                 SheetButton::new(
@@ -779,12 +836,12 @@ fn new_state(s: &NetworksState) -> CreateNetworkState {
 
 fn script_for(name: &str) -> Vec<Step> {
     match name {
-        "list-selected" => vec![|s| s.selection = by_name(s, "shop_default")],
-        "info-builtin" => vec![|s| s.selection = by_name(s, "bridge")],
-        "list-search" => vec![|s| s.filter = "shop".into()],
-        "search-no-match" => vec![|s| s.filter = "zzz".into()],
+        "selected" => vec![|s| s.selection = by_name(s, "shop_default")],
+        "selected-builtin" => vec![|s| s.selection = by_name(s, "bridge")],
+        "filtered" => vec![|s| s.filter = "shop".into()],
+        "filter-no-match" => vec![|s| s.filter = "zzz".into()],
         "unused-open" => vec![|s| s.inactive_open = true],
-        "empty" => vec![|s| s.networks.clear()],
+        "empty-list" => vec![|s| s.networks.clear()],
         "delete-confirm" => vec![|s| s.confirming_delete = by_name(s, "shop_default")],
         "delete-blocked" => vec![|s| s.blocked_delete = by_name(s, "shop_default")],
         "prune-confirm" => vec![|s| s.confirming_prune = true],
@@ -795,22 +852,22 @@ fn script_for(name: &str) -> Vec<Step> {
                 "Could not delete shop_default: network has active endpoints",
             ))
         }],
-        "new-network" => vec![|s| s.create.present(new_state(s))],
-        "new-network-advanced" => vec![|s| {
+        "create-sheet" => vec![|s| s.create.present(new_state(s))],
+        "create-sheet-advanced" => vec![|s| {
             let mut c = new_state(s);
             c.name = "reports_net".into();
             c.shows_advanced = true;
             c.subnet = "172.30.30.0/24".into();
             s.create.present(c)
         }],
-        "new-network-invalid" => vec![|s| {
+        "create-sheet-bad-subnet" => vec![|s| {
             let mut c = new_state(s);
             c.name = "reports_net".into();
             c.shows_advanced = true;
             c.subnet = "not-a-range".into();
             s.create.present(c)
         }],
-        "new-network-failed" => vec![|s| {
+        "create-sheet-failed" => vec![|s| {
             let mut c = new_state(s);
             c.name = "reports_net".into();
             c.failure = Some(desk_model::DeskError::new(
@@ -838,18 +895,59 @@ fn script_for(name: &str) -> Vec<Step> {
                 "Docker refused the list of networks",
             ))
         }],
+        "create-sheet-problem" => vec![|s| {
+            let mut c = new_state(s);
+            c.name = "-bad name".into();
+            s.create.present(c)
+        }],
+        "long-names" => vec![|s| {
+            for n in s.networks.iter_mut().filter(|n| !n.is_built_in()) {
+                n.name = format!(
+                    "platform-team-internal-services-{}-backend-overlay-network",
+                    n.name
+                );
+            }
+        }],
+        "many-rows" => vec![|s| {
+            let base: Vec<_> = s
+                .networks
+                .iter()
+                .filter(|n| !n.is_built_in())
+                .cloned()
+                .collect();
+            for k in 1..14 {
+                for n in &base {
+                    let mut c = n.clone();
+                    c.id = format!("{}{k}", c.id);
+                    c.name = format!("{}-{k}", c.name);
+                    s.networks.push(c);
+                }
+            }
+        }],
+        "selected-no-containers" => vec![|s| {
+            if let Some(n) = s.networks.iter_mut().find(|n| n.name == "shop_default") {
+                n.containers.clear();
+                s.selection = Some(n.id.clone());
+            }
+        }],
+        "unused-folded" => vec![|s| {
+            if let Some(n) = s.networks.iter_mut().find(|n| n.name == "shop_default") {
+                n.containers.clear();
+            }
+        }],
+        "sorted-driver" => vec![|s| s.sort = NetworkSort::Driver],
         _ => vec![],
     }
 }
 
 pub const STATES: &[&str] = &[
     "loading",
-    "empty",
+    "empty-list",
     "error",
-    "list-selected",
-    "info-builtin",
-    "list-search",
-    "search-no-match",
+    "selected",
+    "selected-builtin",
+    "filtered",
+    "filter-no-match",
     "unused-open",
     "sort-menu",
     "delete-confirm",
@@ -857,10 +955,10 @@ pub const STATES: &[&str] = &[
     "prune-confirm",
     "toast",
     "notice",
-    "new-network",
-    "new-network-advanced",
-    "new-network-invalid",
-    "new-network-failed",
+    "create-sheet",
+    "create-sheet-advanced",
+    "create-sheet-bad-subnet",
+    "create-sheet-failed",
     "engine-off.stopped",
     "engine-off.stopped-other",
     "engine-off.none",
@@ -868,4 +966,23 @@ pub const STATES: &[&str] = &[
     "engine-off.starting",
     "engine-off.failed",
     "waiting-docker",
+    "long-names",
+    "many-rows",
+    "selected-no-containers",
+    "unused-folded",
+    "sorted-driver",
+    "create-sheet-problem",
 ];
+
+/// An id kept on one line: the start, an ellipsis and the end.
+fn middle(id: &str) -> String {
+    let chars: Vec<char> = id.chars().collect();
+    if chars.len() <= 44 {
+        return id.to_string();
+    }
+    format!(
+        "{}…{}",
+        chars[..22].iter().collect::<String>(),
+        chars[chars.len() - 14..].iter().collect::<String>()
+    )
+}

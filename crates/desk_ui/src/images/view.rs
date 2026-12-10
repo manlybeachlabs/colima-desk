@@ -114,6 +114,12 @@ impl ImagesView {
         if forced_loading {
             me.state.phase = Phase::Loading;
             me.scripted = true;
+        } else if env.state.as_deref() == Some("empty") {
+            me.state.phase = Phase::Loaded;
+            me.scripted = true;
+            for step in std::mem::take(&mut me.script) {
+                step(&mut me.state);
+            }
         } else {
             me.dispatch(Action::OnAppear, cx);
         }
@@ -316,16 +322,16 @@ impl Render for ImagesView {
             Phase::Idle => div().size_full().into_any_element(),
             Phase::Loading => centre_text("Loading images…", "images-loading", &theme),
             Phase::Failed(error) => self.failure_screen(error, &me, cx),
-            Phase::Loaded if self.state.images.is_empty() => {
-                EmptyState::new("images-empty", "No images yet")
-                    .glyph("layers")
-                    .message("Pull an image and it shows here.")
-                    .action("Pull Image", {
-                        let c = send(&me, Action::PullTapped, d);
-                        move |e, w, a| c(e, w, a)
-                    })
-                    .into_any_element()
-            }
+            Phase::Loaded if self.state.images.is_empty() => shared::empty_screen(
+                "images-empty",
+                "box",
+                "No images",
+                "Pull an image and it shows up here.",
+                "Pull Image",
+                "images-empty-pull",
+                send(&me, Action::PullTapped, d),
+                cx,
+            ),
             Phase::Loaded => self.list_and_detail(&tabs, &me, window, cx),
         };
 
@@ -713,7 +719,7 @@ impl ImagesView {
                 };
                 let mut rows = vec![
                     Row::bold("Name", row.display_name()).id("images-detail-name"),
-                    Row::text("Image ID", image.id.clone()),
+                    Row::text("Image ID", middle(&image.id)),
                     Row::text(
                         "Tags",
                         if image.tags.is_empty() {
@@ -1515,6 +1521,25 @@ pub fn script_for(name: &str) -> Vec<Step> {
                 "Docker refused the list of images",
             ))
         }],
+        "list-busy" => vec![],
+        "list-long-names" => vec![|s| {
+            for (n, i) in s.images.iter_mut().enumerate() {
+                if let Some(t) = i.tags.first_mut() {
+                    *t = format!("registry.example.com/platform-team/internal-services/{}:2026.12.{n}-rc1-build-4471", t.split(':').next().unwrap_or("app").replace('/', "-"));
+                }
+            }
+        }],
+        "list-many" => vec![|s| {
+            let base = s.images.clone();
+            for k in 1..5 {
+                for i in &base {
+                    let mut c = i.clone();
+                    c.id = format!("{}{k}", c.id);
+                    c.tags = c.tags.iter().map(|t| format!("{t}-{k}")).collect();
+                    s.images.push(c);
+                }
+            }
+        }],
         _ => vec![],
     };
     steps
@@ -1607,4 +1632,20 @@ pub const STATES: &[&str] = &[
     "engine-off.starting",
     "engine-off.failed",
     "waiting-docker",
+    "list-busy",
+    "list-long-names",
+    "list-many",
 ];
+
+/// An id kept on one line: the start, an ellipsis and the end.
+fn middle(id: &str) -> String {
+    let chars: Vec<char> = id.chars().collect();
+    if chars.len() <= 44 {
+        return id.to_string();
+    }
+    format!(
+        "{}…{}",
+        chars[..22].iter().collect::<String>(),
+        chars[chars.len() - 14..].iter().collect::<String>()
+    )
+}

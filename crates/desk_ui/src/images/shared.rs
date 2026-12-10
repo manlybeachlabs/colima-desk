@@ -279,6 +279,8 @@ pub fn link_card(rows: Vec<(String, Option<String>, Click, String)>, cx: &App) -
         .border_color(theme.color(&color::SEP))
         .px(px(14.0));
     for (i, (title, button, click, id)) in rows.into_iter().enumerate() {
+        let button_less = button.is_none();
+        let row_click = Some(click.clone());
         let trailing: AnyElement = match button {
             Some(label) => Button::new(SharedString::from(id.clone()), ButtonRole::Secondary)
                 .label(label)
@@ -287,7 +289,9 @@ pub fn link_card(rows: Vec<(String, Option<String>, Click, String)>, cx: &App) -
                 .into_any_element(),
             None => icon("chevron-right", 12.0, theme.color(&color::TEXT3)).into_any_element(),
         };
+        let whole_row = button_less;
         let mut row = div()
+            .id(SharedString::from(format!("{id}-row")))
             .min_h(px(38.0))
             .py(px(6.0))
             .flex()
@@ -300,10 +304,17 @@ pub fn link_card(rows: Vec<(String, Option<String>, Click, String)>, cx: &App) -
                     .child(title),
             )
             .child(trailing);
+        if let Some(c) = row_click.filter(|_| whole_row) {
+            row = row.cursor_pointer().on_click(move |e, w, a| c(e, w, a));
+        }
         if i + 1 < count {
             row = row.border_b(px(0.5)).border_color(theme.color(&color::SEP));
         }
-        card = card.child(row);
+        card = card.child(if button_less {
+            row.test_id(id.clone()).into_any_element()
+        } else {
+            row.into_any_element()
+        });
     }
     card
 }
@@ -363,9 +374,9 @@ impl StatusScreen {
                     .text_color(theme.color(&color::TEXT2))
                     .max_w(px(420.0))
                     .text_center()
-                    .child(self.message),
+                    .child(self.message.clone()),
             );
-        if let Some(d) = self.detail {
+        if let Some(d) = self.detail.filter(|d| *d != self.message) {
             column = column.child(
                 text_style(div(), TextStyle::Caption)
                     .text_color(theme.color(&color::TEXT3))
@@ -591,7 +602,7 @@ pub fn confirm(
     let mut sheet = Sheet::new(
         SharedString::from(id.to_string()),
         title.to_string(),
-        SheetWidth::Alert,
+        SheetWidth::Form,
     )
     .message(message.to_string())
     .layout(castle_kit::sheet::SheetButtonLayout::Row)
@@ -884,4 +895,71 @@ pub fn machine_name(target: Option<desk_model::TargetId>) -> String {
                 .to_string()
         })
         .unwrap_or_else(|| "default".into())
+}
+
+/// A card of stacked pairs: the key in ink, its value under it in a quieter line (labels).
+pub fn stack_card(items: Vec<(String, String)>, cx: &App) -> gpui::Div {
+    let theme = cx.theme();
+    let count = items.len();
+    let mut card = div()
+        .flex()
+        .flex_col()
+        .rounded(px(metrics::RADIUS_CARD))
+        .bg(theme.color(&color::CARD))
+        .border(px(0.5))
+        .border_color(theme.color(&color::SEP))
+        .px(px(14.0));
+    for (i, (k, v)) in items.into_iter().enumerate() {
+        let mut row = div()
+            .py(px(7.0))
+            .flex()
+            .flex_col()
+            .child(
+                text_style(div(), TextStyle::Body)
+                    .text_color(theme.color(&color::TEXT))
+                    .child(k),
+            )
+            .child(
+                text_style(div(), TextStyle::Caption)
+                    .text_color(theme.color(&color::TEXT2))
+                    .child(v),
+            );
+        if i + 1 < count {
+            row = row.border_b(px(0.5)).border_color(theme.color(&color::SEP));
+        }
+        card = card.child(row);
+    }
+    card
+}
+
+/// The screen of a list with nothing in it: a glyph tile, a title, a sentence and the one action that fills it.
+#[allow(clippy::too_many_arguments)]
+pub fn empty_screen(
+    id: &str,
+    glyph: &'static str,
+    title: &str,
+    message: &str,
+    action: &str,
+    action_id: &str,
+    click: Click,
+    cx: &App,
+) -> AnyElement {
+    let button = Button::new(
+        SharedString::from(action_id.to_string()),
+        ButtonRole::Primary,
+    )
+    .label(action.to_string())
+    .on_click(move |e, w, a| click(e, w, a))
+    .test_id(action_id.to_string())
+    .into_any_element();
+    StatusScreen {
+        id: id.into(),
+        glyph,
+        warn: false,
+        title: title.into(),
+        message: message.into(),
+        buttons: vec![button],
+        detail: None,
+    }
+    .build(cx)
 }

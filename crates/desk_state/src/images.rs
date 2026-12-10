@@ -446,18 +446,15 @@ impl Layer {
             _ => (self.status.starts_with("Pulling fs") || self.status == "Waiting").then_some(0.0),
         }
     }
-    /// "Waiting", "Downloading 4 MB of 8 MB", "Done".
+    /// "Waiting", "4 MB of 8 MB", "Done".
     pub fn words(&self) -> String {
         if self.is_done() {
             return "Done".into();
         }
         match (self.current, self.total) {
-            (Some(c), Some(t)) if t > 0 => format!(
-                "{} {} of {}",
-                self.status,
-                fmt::megabytes(c),
-                fmt::megabytes(t)
-            ),
+            (Some(c), Some(t)) if t > 0 => {
+                format!("{} of {}", fmt::megabytes(c), fmt::megabytes(t))
+            }
             _ if self.status.starts_with("Pulling fs") => "Waiting".into(),
             _ => self.status.clone(),
         }
