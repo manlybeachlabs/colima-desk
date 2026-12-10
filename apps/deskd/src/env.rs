@@ -1,0 +1,80 @@
+//! Finding this host's engines from its environment. Nothing here reads a file of the person's config: it looks for sockets and programs.
+
+use crate::services::Services;
+use desk_core::docker::containers::{DockerContainers, StaticEngines};
+use desk_core::docker::http::DockerEngine;
+use desk_core::docker::transport::UnixTransport;
+use desk_core::kube::{KubeAdapter, KubeConfig};
+use desk_model::TargetId;
+use desk_proto::LOCAL_DOCKER;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// The Docker socket: `DOCKER_HOST=unix://<path>` when set (even when the file is missing, so the error names it), else the first of
+/// `/var/run/docker.sock`, `$XDG_RUNTIME_DIR/docker.sock`, `$HOME/.colima/default/docker.sock` that exists.
+pub fn docker_socket(
+    var: &dyn Fn(&str) -> Option<String>,
+    exists: &dyn Fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    if let Some(host) = var("DOCKER_HOST").filter(|h| !h.is_empty()) {
+        return host.strip_prefix("unix://").map(PathBuf::from);
+    }
+    let mut candidates = vec![PathBuf::from("/var/run/docker.sock")];
+    if let Some(dir) = var("XDG_RUNTIME_DIR") {
+        candidates.push(Path::new(&dir).join("docker.sock"));
+    }
+    if let Some(home) = var("HOME") {
+        candidates.push(Path::new(&home).join(".colima/default/docker.sock"));
+    }
+    candidates.into_iter().find(|p| exists(p))
+}
+
+/// Whether a program is on the `PATH` (and in the usual tool folders a non-login ssh command misses).
+pub fn on_path(
+    program: &str,
+    var: &dyn Fn(&str) -> Option<String>,
+    exists: &dyn Fn(&Path) -> bool,
+) -> bool {
+    let mut folders: Vec<PathBuf> = var("PATH")
+        .unwrap_or_default()
+        .split(':')
+        .filter(|f| !f.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    folders.extend(
+        ["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin"]
+            .iter()
+            .map(PathBuf::from),
+    );
+    if let Some(home) = var("HOME") {
+        folders.push(Path::new(&home).join(".local/bin"));
+    }
+    folders.iter().any(|f| exists(&f.join(program)))
+}
+
+/// The services of this host, from the process environment.
+pub fn services_from_environment() -> Services {
+    let var = |name: &str| std::env::var(name).ok();
+    let exists = |path: &Path| path.exists();
+    let mut services = Services::default();
+    if let Some(socket) = docker_socket(&var, &exists) {
+        let target = TargetId::new(LOCAL_DOCKER);
+        let engine = Arc::new(DockerEngine::new(Arc::new(UnixTransport::new(socket))));
+        let docker = Arc::new(DockerContainers::new(Arc::new(
+            StaticEngines::new().with(target.clone(), engine),
+        )));
+        services.docker_target = Some(target);
+        services.containers = Some(docker.clone());
+        services.logs = Some(docker.clone());
+        services.exec = Some(docker);
+        // images, volumes, networks and files join here when their adapters of desk_core land (docker::images, ::volumes, ::networks, ::archive)
+    }
+    if on_path("kubectl", &var, &exists) {
+        let kube = KubeAdapter::new(KubeConfig::from_process());
+        services.pod_logs = Some(Arc::new(kube.logs()));
+        services.pod_exec = Some(Arc::new(kube.exec()));
+        services.kube = Some(Arc::new(kube));
+    }
+    // Colima (`services.machines`) and the operation queue (`services.operations`) join here when apps/deskd/src/{colima,ops} land.
+    services
+}

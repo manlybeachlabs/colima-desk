@@ -1434,7 +1434,10 @@ name = "desk_proto"
 version = "0.3.0"
 dependencies = [
  "async-channel",
+ "async-trait",
+ "chrono",
  "desk_model",
+ "futures-lite",
  "serde",
  "serde_json",
 ]
@@ -1479,9 +1482,15 @@ name = "deskd"
 version = "0.3.0"
 dependencies = [
  "anyhow",
+ "async-channel",
+ "async-io",
+ "async-trait",
+ "chrono",
  "desk_core",
+ "desk_fakes",
  "desk_model",
  "desk_proto",
+ "futures-lite",
  "serde_json",
 ]
 
