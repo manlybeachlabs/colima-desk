@@ -2172,4 +2172,39 @@ mod tests {
         assert_eq!(fmt::count(1, "image"), "1 image");
         assert_eq!(fmt::in_use(2), "2 containers");
     }
+
+    /// "3 weeks ago" counts from the date the dependency gave when the list was read, not from the wall clock (review T10).
+    #[test]
+    fn images_s93_ages_count_from_the_date_dependency() {
+        let (mut store, clients, _) = store_in("busy-20");
+        load(&mut store, &clients);
+        assert_eq!(store.state().now, now());
+        let twelve_days_before = Timestamp::from(
+            std::time::UNIX_EPOCH + Duration::from_secs(1_796_115_600 - 12 * 86_400),
+        );
+        assert_eq!(
+            fmt::created(twelve_days_before, store.state().now.timestamp()),
+            "12 days ago"
+        );
+        store.finish();
+    }
+
+    /// The toolbar's Prune is live only when the list is read, nothing runs, and an image is unused (Swift `ImagesView`).
+    #[test]
+    fn images_s94_prune_is_live_only_when_an_image_is_unused() {
+        let (mut store, clients, _) = store_in("busy-20");
+        assert!(!store.state().can_prune(), "nothing read yet");
+        load(&mut store, &clients);
+        assert!(store.state().can_prune());
+        store.send(Action::PruneTapped, |s| s.dialog = Some(Dialog::Prune));
+        store.send(Action::PruneConfirmed, |s| {
+            s.dialog = None;
+            s.is_working = true;
+        });
+        assert!(!store.state().can_prune(), "a prune is running");
+        store.skip_received();
+        store.send(Action::Loaded(Ok(vec![]), now()), |s| s.images.clear());
+        assert!(!store.state().can_prune(), "no image at all");
+        store.finish();
+    }
 }

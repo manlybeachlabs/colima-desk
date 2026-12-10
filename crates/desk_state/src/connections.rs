@@ -1844,4 +1844,68 @@ mod tests {
         go(&mut s, A::DismissBanner);
         assert!(s.state().banner.is_none());
     }
+
+    // ---- the fleet is a child of the page (review T7) --------------------------------------------------------------------------
+
+    /// The page hands the rows of its list to the fleet child, and the child's selection is the page's state in `fleet`.
+    #[test]
+    fn connections_s90_the_page_scopes_the_fleet_child() {
+        let clients = world("remote");
+        let mut s = make_with(clients.clone());
+        let rows = load_exhaustive(&mut s, &clients);
+        assert_eq!(s.state().fleet.rows, rows);
+        let ids: Vec<TargetId> = rows.iter().take(2).map(|r| r.connection.id()).collect();
+        let picked = ids.clone();
+        s.send(A::Fleet(FleetAction::SelectionSet(ids)), move |st| {
+            st.fleet.selecting = true;
+            st.fleet.anchor = picked.last().cloned();
+            st.fleet.selected = picked;
+        });
+        // an action of the child touches nothing of the page
+        s.send(A::Fleet(FleetAction::SelectNonePressed), |st| {
+            st.fleet.selected.clear();
+            st.fleet.anchor = None;
+        });
+        s.finish();
+    }
+
+    /// A finished run is the child's delegate; the page answers by reading its list again (it used to be wired in the view).
+    #[test]
+    fn connections_s91_a_finished_run_reads_the_list_again() {
+        let clients = world("remote");
+        let mut s = make_with(clients.clone());
+        let rows = load_exhaustive(&mut s, &clients);
+        s.send(A::Fleet(FleetAction::Delegate(fleet::Delegate::RunFinished)), |_| {});
+        s.receive(A::Load, |_| {});
+        let again = rows.clone();
+        s.receive(A::Loaded(Ok(again)), |_| {});
+        s.finish();
+    }
+
+    /// A connection that left the list leaves the child's rows and ticks with it.
+    #[test]
+    fn connections_s92_rows_that_leave_leave_the_fleet_ticks() {
+        let clients = world("remote");
+        let mut s = make_with(clients.clone());
+        let rows = load_exhaustive(&mut s, &clients);
+        let gone = rows[0].connection.id();
+        let ticked = gone.clone();
+        s.send(A::Fleet(FleetAction::Toggled(ticked.clone())), move |st| {
+            st.fleet.selecting = true;
+            st.fleet.selected = vec![ticked.clone()];
+            st.fleet.anchor = Some(ticked);
+        });
+        let rest: Vec<ConnectionStatus> = rows.iter().skip(1).cloned().collect();
+        let (a, b) = (rest.clone(), rest.clone());
+        s.send(A::Loaded(Ok(rest.clone())), move |st| {
+            st.rows = a;
+            st.selected = first_visible(&b);
+        });
+        s.receive(A::Fleet(FleetAction::RowsRefreshed(rest.clone())), move |st| {
+            st.fleet.rows = rest;
+            st.fleet.selected.clear();
+        });
+        assert!(!s.state().fleet.selected.contains(&gone));
+        s.finish();
+    }
 }

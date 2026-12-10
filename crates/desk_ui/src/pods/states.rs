@@ -160,57 +160,55 @@ pub fn engine_off(
             ))
             .caption("2 CPUs · 4 GB memory limit · 100 GB disk limit\nabout 300 MB to download, 1 to 5 minutes"),
         EngineOff::NoColima => {
-            let theme = cx.theme();
-            let copy = castle_kit::Button::new(
-                if pods { "pods.engine-off-copy" } else { "services.engine-off-copy" },
-                ButtonRole::Secondary,
-            )
-            .size(ButtonSize::Small)
-            .label("Copy")
-            .on_click(|_, _, cx| {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string("brew install colima".into()))
-            })
-            .build(window, cx)
-            .test_id(if pods { "pods.engine-off-copy" } else { "services.engine-off-copy" })
-            .text("Copy");
-            // On a Mac: the Homebrew line with a Copy chip. Elsewhere: the one Linux sentence, no command to copy.
-            let mac = std::env::consts::OS == "macos";
-            let state = CentredState::new(id, "package", "Colima is not installed").line(if mac {
-                "Install it with Homebrew:"
-            } else {
-                desk_model::INSTALL_COLIMA_LINUX
-            });
-            let state = if !mac {
-                state
-            } else {
-                state
-                .body(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(8.0))
-                        .px(px(10.0))
-                        .py(px(4.0))
-                        .rounded(px(8.0))
-                        .bg(theme.color(&color::CARD))
-                        .child(
-                            text_style(div(), TextStyle::Mono)
-                                .text_color(theme.color(&color::TEXT))
-                                .child("brew install colima"),
+            let check = StateButton::new(
+                if pods { "pods.engine-off-check" } else { "services.engine-off-check" },
+                "Check Again",
+                ButtonRole::Primary,
+                ButtonSize::Large,
+                send(page, cx, KubeAction::Reload),
+            );
+            match install_how(desk_model::install_colima_words()) {
+                // No Homebrew on this computer: the one sentence, no command to copy.
+                InstallHow::Sentence(words) => {
+                    CentredState::new(id, "package", "Colima is not installed").line(words).button(check)
+                }
+                InstallHow::Homebrew(command) => {
+                    let theme = cx.theme();
+                    let copy = castle_kit::Button::new(
+                        if pods { "pods.engine-off-copy" } else { "services.engine-off-copy" },
+                        ButtonRole::Secondary,
+                    )
+                    .size(ButtonSize::Small)
+                    .label("Copy")
+                    .on_click(move |_, _, cx| {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(command.into()))
+                    })
+                    .build(window, cx)
+                    .test_id(if pods { "pods.engine-off-copy" } else { "services.engine-off-copy" })
+                    .text("Copy");
+                    CentredState::new(id, "package", "Colima is not installed")
+                        .line("Install it with Homebrew:")
+                        .body(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap(px(8.0))
+                                .px(px(10.0))
+                                .py(px(4.0))
+                                .rounded(px(8.0))
+                                .bg(theme.color(&color::CARD))
+                                .child(
+                                    text_style(div(), TextStyle::Mono)
+                                        .text_color(theme.color(&color::TEXT))
+                                        .child(command),
+                                )
+                                .child(copy)
+                                .into_any_element(),
                         )
-                        .child(copy)
-                        .into_any_element(),
-                )
-            };
-            state
-                .button(StateButton::new(
-                    if pods { "pods.engine-off-check" } else { "services.engine-off-check" },
-                    "Check Again",
-                    ButtonRole::Primary,
-                    ButtonSize::Large,
-                    send(page, cx, KubeAction::Reload),
-                ))
+                        .button(check)
+                }
+            }
         }
         EngineOff::Failed { machine, message } => {
             CentredState::new(id, "power", format!("{machine} didn't start"))
@@ -457,4 +455,37 @@ pub fn loading(section: Section, cx: &mut Context<KubePage>) -> AnyElement {
                 .text(text),
         )
         .into_any_element()
+}
+
+/// How the page says to install Colima: the Homebrew command in a chip with a Copy button, or the Linux sentence on its own.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum InstallHow {
+    Homebrew(&'static str),
+    Sentence(&'static str),
+}
+
+/// `words` is `desk_model::install_colima_words()`; only the Mac words name Homebrew and a command worth copying.
+pub(super) fn install_how(words: &'static str) -> InstallHow {
+    match words.strip_prefix("Install it with Homebrew: ") {
+        Some(command) => InstallHow::Homebrew(command),
+        None => InstallHow::Sentence(words),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// pods-S92 (case_pods_92): the Linux words are a sentence with no Homebrew chip; the Mac words keep the command to copy.
+    #[test]
+    fn pods_s92_no_homebrew_chip_off_the_mac() {
+        assert_eq!(
+            install_how(desk_model::INSTALL_COLIMA_MAC),
+            InstallHow::Homebrew("brew install colima")
+        );
+        assert_eq!(
+            install_how(desk_model::INSTALL_COLIMA_LINUX),
+            InstallHow::Sentence(desk_model::INSTALL_COLIMA_LINUX)
+        );
+    }
 }

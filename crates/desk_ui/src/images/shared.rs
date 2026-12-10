@@ -50,12 +50,25 @@ pub fn tile(glyph: &'static str, theme: &Theme) -> gpui::Div {
 
 /// The name cell of a list row: tile, a name over a quiet second line.
 pub fn name_cell(glyph: &'static str, title: &str, subtitle: &str, cx: &App) -> AnyElement {
+    name_cell_with_badge(glyph, title, subtitle, None, cx)
+}
+
+/// The name cell with a small badge at its end (the architecture of an image that is not the engine's own). The badge lives in the cell, not
+/// in a column of its own, so the rows without one keep the room for their words.
+pub fn name_cell_with_badge(
+    glyph: &'static str,
+    title: &str,
+    subtitle: &str,
+    badge: Option<(&str, Tone)>,
+    cx: &App,
+) -> AnyElement {
     let theme = cx.theme();
     div()
         .flex()
         .flex_row()
         .items_center()
         .gap(px(10.0))
+        .w_full()
         .min_w_0()
         .overflow_hidden()
         .child(tile(glyph, &theme))
@@ -63,6 +76,7 @@ pub fn name_cell(glyph: &'static str, title: &str, subtitle: &str, cx: &App) -> 
             div()
                 .flex()
                 .flex_col()
+                .flex_1()
                 .min_w_0()
                 .child(
                     text_style(div(), TextStyle::BodyMedium)
@@ -77,6 +91,7 @@ pub fn name_cell(glyph: &'static str, title: &str, subtitle: &str, cx: &App) -> 
                         .child(subtitle.to_string()),
                 ),
         )
+        .children(badge.map(|(text, tone)| text_badge(text, tone, false, &theme)))
         .into_any_element()
 }
 

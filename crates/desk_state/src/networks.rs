@@ -994,4 +994,23 @@ mod tests {
         );
         store.finish();
     }
+
+    /// The toolbar's Prune is live only when the list is read, nothing runs, and a network is unused (Swift `NetworksView`).
+    #[test]
+    fn networks_s32_prune_is_live_only_when_a_network_is_unused() {
+        let (mut store, clients, _) = store_in("busy-20");
+        assert!(!store.state().can_prune(), "nothing read yet");
+        let list = load(&mut store, &clients);
+        // busy-20 has no unused network: nothing to prune
+        assert!(!store.state().can_prune());
+        let mut loose = list[0].clone();
+        loose.containers.clear();
+        loose.id = "loose".into();
+        loose.name = "loose".into();
+        store.send(Action::Loaded(Ok(vec![loose.clone()])), |s| {
+            s.networks = vec![loose.clone()]
+        });
+        assert!(store.state().can_prune());
+        store.finish();
+    }
 }

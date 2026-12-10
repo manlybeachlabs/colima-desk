@@ -1203,4 +1203,41 @@ mod tests {
         assert!(store.state().inactive_shown());
         store.finish();
     }
+
+    /// An imported volume is stamped with the date the dependency gave while the import ran, not with the wall clock (review T10).
+    #[test]
+    fn volumes_s93_an_imported_volume_carries_the_dependency_date() {
+        let (mut store, clients, _) = store_in("busy-20");
+        let before = load(&mut store, &clients);
+        let existing: Vec<String> = before.iter().map(|v| v.name.clone()).collect();
+        let sheet = |a| Action::Create(PresentationAction::Presented(a));
+        store.send(Action::NewVolumeTapped, |s| {
+            s.create
+                .present(NewVolumeState::new(target(), existing.clone()))
+        });
+        store.exhaustivity(Exhaustivity::Off);
+        store.send(
+            sheet(NewVolumeAction::NameChanged("dated".into())),
+            |_| {},
+        );
+        store.send(
+            sheet(NewVolumeAction::ImportFileChosen(Some(
+                "/tmp/notes.tar".into(),
+            ))),
+            |_| {},
+        );
+        settle(&mut store, |s| !s.create.is_presented());
+        let made = store
+            .state()
+            .volumes
+            .iter()
+            .find(|v| v.name == "dated")
+            .expect("the imported volume is in the list")
+            .created;
+        let date = desk_model::Timestamp::from(
+            std::time::UNIX_EPOCH + Duration::from_secs(1_796_115_600),
+        );
+        assert_eq!(made, date);
+        store.skip_in_flight();
+    }
 }

@@ -88,21 +88,39 @@ fn two_lines(
         .into_any_element()
 }
 
-/// The width of the Status column: the mark, its gap and the longest word (`CrashLoopBackOff`) whole.
-const STATUS_COLUMN: f32 = 156.0;
-/// What the status word may take of that column (the mark is 10 points and the gap 8, the rest is margin).
-const STATUS_WORD_BUDGET: f32 = STATUS_COLUMN - 22.0;
-/// How wide a pod name may be before it is cut in the middle (Swift cuts `api-5c7b8d6f9-m4t2q` to `api-5...m4t2q`).
-const NAME_BUDGET: f32 = 112.0;
+/// The mark of a status is 10 points wide and its gap 8; this is what the column keeps beyond the word.
+const STATUS_MARK_ROOM: f32 = 22.0;
+/// The status column is never narrower than this ("Pending") nor wider than this.
+const STATUS_COLUMN_RANGE: (f32, f32) = (84.0, 190.0);
+/// The width of the age column ("196d").
+const AGE_COLUMN: f32 = 30.0;
+/// What of the list's width the margins, the card and the gaps take.
+const LIST_MARGINS: f32 = 58.0;
+
+/// The status column is as wide as the longest status word on show (so `CrashLoopBackOff` is written whole when a pod has it, and a list of
+/// `Running` pods leaves the room to the names): the word's width and the room of its mark.
+fn status_column(window: &Window, words: impl Iterator<Item = String>) -> f32 {
+    let widest = words
+        .map(|w| castle_kit::text_fit::text_width(window, &w, TextStyle::Body))
+        .fold(0.0_f32, f32::max);
+    (widest + STATUS_MARK_ROOM)
+        .ceil()
+        .clamp(STATUS_COLUMN_RANGE.0, STATUS_COLUMN_RANGE.1)
+}
 
 /// The pods table.
-pub fn pods_table(page: &KubePage, _cx: &mut Context<KubePage>) -> Table {
+pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>) -> Table {
     let state = &page.state;
     let pods = Rc::new(state.visible_pods());
     let namespace = state.namespace.clone();
     let now = state.now;
     let finished_count = state.finished_pods().len();
     let rows: Rc<[TableRow]> = pod_rows(state).into();
+    let status_width = status_column(window, pods.iter().map(|p| status_of(p).word));
+    let status_budget = status_width - STATUS_MARK_ROOM;
+    // A long name is cut in the middle to what is left of the list.
+    let name_budget = (castle_kit::list_detail::LIST_WIDTH - LIST_MARGINS - status_width - AGE_COLUMN)
+        .max(64.0);
     Table::new("pods-table", &page.table)
         .columns([
             Column::new("name", "Name")
@@ -110,11 +128,11 @@ pub fn pods_table(page: &KubePage, _cx: &mut Context<KubePage>) -> Table {
                 .sortable(false)
                 .min_width(70.0),
             Column::new("status", "Status")
-                .width(STATUS_COLUMN)
+                .width(status_width)
                 .sortable(false)
                 .resizable(false),
             Column::new("age", "Age")
-                .width(30.0)
+                .width(AGE_COLUMN)
                 .sortable(false)
                 .resizable(false)
                 .align(Align::End),
@@ -135,7 +153,7 @@ pub fn pods_table(page: &KubePage, _cx: &mut Context<KubePage>) -> Table {
                         }
                         Some(_) => ("No restarts".to_string(), &color::TEXT2),
                     };
-                    two_lines(window, NAME_BUDGET, pod.name.clone(), line, ink, cx)
+                    two_lines(window, name_budget, pod.name.clone(), line, ink, cx)
                 }
                 "status" => {
                     let s = status_of(pod);
@@ -143,7 +161,7 @@ pub fn pods_table(page: &KubePage, _cx: &mut Context<KubePage>) -> Table {
                         window,
                         &s.word,
                         TextStyle::Body,
-                        STATUS_WORD_BUDGET,
+                        status_budget,
                     );
                     div()
                         .child(status_cell(
@@ -241,9 +259,9 @@ pub fn services_table(page: &KubePage, cx: &mut Context<KubePage>) -> Table {
 }
 
 /// Which table the page shows.
-pub fn table(page: &KubePage, cx: &mut Context<KubePage>) -> Table {
+pub fn table(page: &KubePage, window: &Window, cx: &mut Context<KubePage>) -> Table {
     match page.state.section {
-        Section::Pods => pods_table(page, cx),
+        Section::Pods => pods_table(page, window, cx),
         Section::Services => services_table(page, cx),
     }
 }

@@ -886,7 +886,7 @@ impl KubePage {
                 .line(line)
                 .build(window, cx)
         } else {
-            let table = rows::table(self, cx);
+            let table = rows::table(self, window, cx);
             div()
                 .size_full()
                 .px(px(metrics::size::PAGE_MARGIN))

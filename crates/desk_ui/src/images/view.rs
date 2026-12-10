@@ -590,9 +590,6 @@ impl ImagesView {
                     .grow()
                     .min_width(90.0)
                     .sortable(false),
-                castle_kit::table::Column::new("arch", "Arch")
-                    .width(60.0)
-                    .sortable(false),
                 castle_kit::table::Column::new("size", "Size")
                     .width(shared::SIZE_COLUMN)
                     .sortable(false),
@@ -609,18 +606,15 @@ impl ImagesView {
                 match column {
                     "name" => {
                         let created = fmt::created(row.image.created, now);
-                        shared::name_cell(
+                        let badge = arch_badge(&row.image.architecture, &native);
+                        shared::name_cell_with_badge(
                             "box",
                             &row.repository(),
                             &format!("{} · {created}", row.tag()),
+                            badge.as_deref().map(|b| (b, Tone::Orange)),
                             cx,
                         )
                     }
-                    "arch" => shared::badge_cell(
-                        arch_badge(&row.image.architecture, &native).as_deref(),
-                        Tone::Orange,
-                        cx,
-                    ),
                     _ => shared::figure_cell(&fmt::disk(row.image.size_bytes), cx),
                 }
             })
