@@ -1,0 +1,109 @@
+// Colima Desk's own: written for the v0.3 Rust app (MIT); the method is the kit gallery's `shoot.rs`.
+//! The headless draw: GPUI's `HeadlessAppContext` renders the shell with the real renderer into a texture at any scale.
+
+use crate::{check_state, Spec};
+use anyhow::{anyhow, Context as _, Result};
+use castle_kit::{register_fonts, Assets, Theme};
+use desk_fakes::World;
+use desk_ui::{Shell, ShellEnv, WorldInfo};
+use gpui::{px, size, AnyWindowHandle, AppContext as _, HeadlessAppContext};
+use image::RgbaImage;
+use std::{path::Path, sync::Arc, time::Duration};
+
+/// The most frames the motion clock runs before a picture.
+const SETTLE_LIMIT: usize = 90;
+/// The longest the effects of a page may take to answer (real time) before the picture is taken anyway.
+const EFFECT_WAIT: Duration = Duration::from_secs(5);
+
+/// A picture with one flat colour has nothing drawn: every pixel equals the first one.
+pub fn looks_drawn(img: &RgbaImage) -> bool {
+    let first = img.get_pixel(0, 0);
+    img.pixels().any(|p| p != first)
+}
+
+pub fn save(img: &RgbaImage, path: &Path) -> Result<()> {
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).with_context(|| format!("making {}", dir.display()))?;
+    }
+    img.save(path)
+        .map_err(|e| anyhow!("writing {}: {e}", path.display()))
+}
+
+/// Draws one picture of `spec`. Fails when the world or state is unknown, or when the picture is one flat colour.
+pub fn picture(spec: &Spec) -> Result<RgbaImage> {
+    if let Some(state) = &spec.state {
+        check_state(spec.page, state).map_err(|e| anyhow!(e))?;
+    }
+    let world = World::load(&spec.world).map_err(|e| anyhow!(e))?;
+    let env = ShellEnv {
+        clients: world.clients(),
+        world: WorldInfo {
+            name: world.name().to_string(),
+            summary: world.summary(),
+        },
+        target: spec.target.clone(),
+        state: spec.state.clone(),
+    };
+    // Two pictures of the same screen are the same bytes: nothing breathes or turns.
+    castle_kit::freeze_breath(Some(0.5));
+    let platform = gpui_platform::current_platform(true);
+    let mut cx = HeadlessAppContext::with_platform(
+        platform.text_system(),
+        Arc::new(Assets),
+        gpui_platform::current_headless_renderer,
+    );
+    let appearance = spec.appearance;
+    cx.update(|app| -> Result<()> {
+        register_fonts(app).context("registering the bundled fonts")?;
+        castle_kit::gpui_base::init(app);
+        app.set_global(Theme::new(appearance));
+        Ok(())
+    })?;
+    let page = spec.page;
+    let window = cx
+        .open_window(
+            size(px(spec.size.0 as f32), px(spec.size.1 as f32)),
+            move |window, app| app.new(|cx| Shell::new(env, page, window, cx)),
+        )
+        .map_err(|e| anyhow!("{e:#}"))?;
+    let any: AnyWindowHandle = window.into();
+    cx.simulate_window_scale_factor_change(any, spec.scale);
+
+    // The page's effects (loading its lists) answer on other threads: wait for them, then let the motion clock run to rest.
+    let started = std::time::Instant::now();
+    let frame = Duration::from_micros(16_667);
+    let mut quiet = 0;
+    for i in 0..(2 + SETTLE_LIMIT + 600) {
+        if i >= 2 {
+            cx.advance_clock(frame);
+        }
+        let ran = cx.update_window(any, |_, window, app| {
+            window.refresh();
+            window.draw(app).clear(app);
+            window.simulate_next_frame(app)
+        })?;
+        cx.run_until_parked();
+        let waiting = desk_ui::runtime::pending() > 0 && started.elapsed() < EFFECT_WAIT;
+        if waiting {
+            std::thread::sleep(Duration::from_millis(5));
+            quiet = 0;
+            continue;
+        }
+        if i >= 3 && ran == 0 {
+            quiet += 1;
+            if quiet >= 2 {
+                break;
+            }
+        }
+    }
+    let img = cx
+        .capture_screenshot(any)
+        .context("render_to_image failed")?;
+    if !looks_drawn(&img) {
+        return Err(anyhow!(
+            "the picture of {} is one flat colour: nothing was drawn",
+            spec.page.id()
+        ));
+    }
+    Ok(img)
+}

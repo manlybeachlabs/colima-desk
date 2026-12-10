@@ -1,0 +1,21 @@
+[package]
+name = "desk_ui"
+description = "Colima Desk's screens: the page registry, the shell and one folder per page, drawn with castle_kit."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+castle_kit = { path = "../castle_kit" }
+castle_tokens = { path = "../castle_tokens" }
+desk_model = { path = "../desk_model" }
+desk_state = { path = "../desk_state" }
+gpui.workspace = true
+async-channel.workspace = true
+
+[dev-dependencies]
+desk_fakes = { path = "../desk_fakes" }
+gpui = { workspace = true, features = ["test-support"] }
+gpui_platform = { workspace = true, features = ["test-support"] }
+futures-lite.workspace = true

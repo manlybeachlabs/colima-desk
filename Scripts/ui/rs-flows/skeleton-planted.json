@@ -1,0 +1,25 @@
+{
+ "name": "skeleton-planted-missing-id",
+ "tags": [
+  "planted-defect"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20"
+   }
+  },
+  {
+   "waitFor": "sidebar.containers"
+  },
+  {
+   "press": {
+    "id": "sidebar.nonexistent",
+    "timeout": 1
+   }
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

@@ -20,7 +20,7 @@ import sys
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 ALL = ["desk_model", "desk_proto", "desk_core", "desk_fakes", "desk_state", "castle_tokens", "castle_kit", "castle_render",
-       "desk_ui", "desk_platform", "deskd", "cdesk"]
+       "desk_ui", "desk_platform", "deskd", "cdesk", "castle_xrun", "colima_desk"]
 ALLOWED = {
     "desk_model": [],                                       # domain types: depends on nothing of ours
     "desk_proto": ["desk_model"],
@@ -34,10 +34,11 @@ ALLOWED = {
     "desk_platform": [],                                    # the OS; the only crate with cfg(target_os)
     "deskd": ["desk_core", "desk_proto", "desk_model"],
     "cdesk": ["desk_core", "desk_model"],
-    "colima-desk": ALL,                                     # the app binary: everything
+    "castle_xrun": [],                                      # the UI scenario runner: talks to the app over a socket, links none of it
+    "colima_desk": ALL,                                     # the app binary: everything
 }
 DEV_EXTRA = ["desk_fakes", "desk_model"]
-GPUI_CRATES = {"castle_tokens", "castle_kit", "castle_render", "desk_ui", "colima-desk"}
+GPUI_CRATES = {"castle_tokens", "castle_kit", "castle_render", "desk_ui", "colima_desk"}
 GPUI_NAMES = re.compile(r"^gpui([-_].*)?$")
 TARGET_OS = re.compile(r"\bcfg(?:_attr)?!?\s*\(.*\btarget_os\b")
 PLATFORM = "desk_platform"

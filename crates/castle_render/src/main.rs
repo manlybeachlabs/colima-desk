@@ -1,0 +1,128 @@
+// Colima Desk's own: written for the v0.3 Rust app (MIT).
+//! `castle_render --page <id|all> --world <w|all> --appearance light|dark|both --size 1280x800 --scale 2 --out tmp/snaps [--state <name>]`
+
+use castle_render::{out_path, picture, save, Spec};
+use castle_tokens::Appearance;
+use desk_ui::{parse_appearance, parse_size, PageId};
+use std::path::PathBuf;
+
+const HELP: &str = "castle_render --page <id|all> --world <name|path|all> --appearance light|dark|both [--size 1280x800] [--scale 2] [--out tmp/snaps] [--state <name>] [--target <id>]";
+
+struct Args {
+    pages: Vec<PageId>,
+    worlds: Vec<String>,
+    appearances: Vec<Appearance>,
+    size: (u32, u32),
+    scale: f32,
+    out: PathBuf,
+    state: Option<String>,
+    target: Option<String>,
+}
+
+fn parse() -> Result<Args, String> {
+    let (mut page, mut world, mut appearance) =
+        ("all".to_string(), "busy-20".to_string(), "both".to_string());
+    let (mut size, mut scale, mut out) =
+        ("1280x800".to_string(), 2.0_f32, PathBuf::from("tmp/snaps"));
+    let (mut state, mut target) = (None, None);
+    let mut it = std::env::args().skip(1);
+    while let Some(arg) = it.next() {
+        let mut value = |name: &str| {
+            it.next()
+                .ok_or_else(|| format!("{name} needs a value\n{HELP}"))
+        };
+        match arg.as_str() {
+            "--page" => page = value("--page")?,
+            "--world" => world = value("--world")?,
+            "--appearance" => appearance = value("--appearance")?,
+            "--size" => size = value("--size")?,
+            "--scale" => {
+                scale = value("--scale")?
+                    .parse()
+                    .map_err(|_| "--scale is a number, like 2".to_string())?
+            }
+            "--out" => out = PathBuf::from(value("--out")?),
+            "--state" => state = Some(value("--state")?),
+            "--target" => target = Some(value("--target")?),
+            "--help" | "-h" => {
+                println!("{HELP}");
+                std::process::exit(0);
+            }
+            other => return Err(format!("Unknown argument {other}\n{HELP}")),
+        }
+    }
+    let pages = if page == "all" {
+        PageId::ALL.to_vec()
+    } else {
+        vec![PageId::from_id(&page).ok_or_else(|| {
+            format!(
+                "No page \"{page}\"; the pages are {}",
+                PageId::ALL.map(|p| p.id()).join(", ")
+            )
+        })?]
+    };
+    let worlds = if world == "all" {
+        desk_fakes::WORLD_NAMES
+            .iter()
+            .map(|w| w.to_string())
+            .collect()
+    } else {
+        vec![world]
+    };
+    let appearances = match appearance.as_str() {
+        "both" => vec![Appearance::Light, Appearance::Dark],
+        one => vec![parse_appearance(one)?],
+    };
+    Ok(Args {
+        pages,
+        worlds,
+        appearances,
+        size: parse_size(&size)?,
+        scale,
+        out,
+        state,
+        target,
+    })
+}
+
+fn main() {
+    let args = match parse() {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("castle_render: {e}");
+            std::process::exit(2);
+        }
+    };
+    let mut failed = 0;
+    let mut made = 0;
+    for page in &args.pages {
+        for world in &args.worlds {
+            for appearance in &args.appearances {
+                let spec = Spec {
+                    page: *page,
+                    world: world.clone(),
+                    appearance: *appearance,
+                    size: args.size,
+                    scale: args.scale,
+                    state: args.state.clone(),
+                    target: args.target.clone(),
+                };
+                let path = out_path(&args.out, &spec);
+                match picture(&spec).and_then(|img| save(&img, &path).map(|_| img)) {
+                    Ok(img) => {
+                        made += 1;
+                        println!("{}: {}x{} px", path.display(), img.width(), img.height());
+                    }
+                    Err(e) => {
+                        failed += 1;
+                        eprintln!("castle_render: {}: {e:#}", path.display());
+                    }
+                }
+            }
+        }
+    }
+    println!("{made} pictures, {failed} failed");
+    if failed > 0 || made == 0 {
+        std::process::exit(1);
+    }
+}

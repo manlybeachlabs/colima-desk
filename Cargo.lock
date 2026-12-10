@@ -775,8 +775,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "castle_render"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "castle_kit",
+ "castle_tokens",
+ "desk_fakes",
+ "desk_model",
+ "desk_state",
+ "desk_ui",
+ "gpui-pre",
+ "gpui-pre-platform",
+ "image",
+]
+
+[[package]]
 name = "castle_tokens"
 version = "0.3.0"
+
+[[package]]
+name = "castle_xrun"
+version = "0.3.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "cbc"
@@ -956,6 +979,22 @@ dependencies = [
  "serde",
  "termcolor",
  "unicode-width",
+]
+
+[[package]]
+name = "colima_desk"
+version = "0.3.0"
+dependencies = [
+ "async-channel",
+ "castle_kit",
+ "castle_render",
+ "castle_tokens",
+ "desk_fakes",
+ "desk_model",
+ "desk_ui",
+ "gpui-pre",
+ "gpui-pre-platform",
+ "serde_json",
 ]
 
 [[package]]
@@ -1348,6 +1387,21 @@ dependencies = [
  "desk_fakes",
  "desk_model",
  "futures-lite",
+]
+
+[[package]]
+name = "desk_ui"
+version = "0.3.0"
+dependencies = [
+ "async-channel",
+ "castle_kit",
+ "castle_tokens",
+ "desk_fakes",
+ "desk_model",
+ "desk_state",
+ "futures-lite",
+ "gpui-pre",
+ "gpui-pre-platform",
 ]
 
 [[package]]
