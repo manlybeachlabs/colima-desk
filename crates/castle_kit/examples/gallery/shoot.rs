@@ -43,14 +43,26 @@ fn picture(appearance: Appearance, scale: f32, section: Option<&str>) -> Result<
         Ok(())
     })?;
     let table = section == Some("table");
+    let forms = section == Some("forms");
+    let charts = section == Some("charts");
     let height = if table {
         crate::TABLE_HEIGHT
+    } else if forms {
+        crate::FORMS_HEIGHT
+    } else if charts {
+        crate::CHARTS_HEIGHT
     } else {
         crate::HEIGHT
     };
     let window = cx
         .open_window(size(px(crate::WIDTH), px(height)), move |window, app| {
-            if table {
+            if forms {
+                let v = app.new(|cx| crate::forms_section::FormsGallery::new(window, cx));
+                app.new(|_| crate::table_section::Root(v.into()))
+            } else if charts {
+                let v = app.new(|cx| crate::charts_section::ChartsGallery::new(false, window, cx));
+                app.new(|_| crate::table_section::Root(v.into()))
+            } else if table {
                 {
                     let v = app.new(|cx| crate::table_section::TableGallery::new(window, cx));
                     app.new(|_| crate::table_section::Root(v.into()))
