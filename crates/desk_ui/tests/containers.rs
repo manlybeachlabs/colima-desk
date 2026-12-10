@@ -119,6 +119,7 @@ fn case_ctrlist_81_an_error_world_shows_the_message_and_try_again(cx: &mut TestA
         },
         target: Some(desk_model::TargetId::new("colima/default")),
         state: None,
+        toolbar: Default::default(),
     };
     let entry = desk_ui::entry(PageId::Containers);
     let (_view, vcx) = cx.add_window_view(move |window, cx| Bare((entry.view)(&env, window, cx)));
