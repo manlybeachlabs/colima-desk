@@ -1,0 +1,1277 @@
+diff --git a/src/glass.rs b/src/glass.rs
+new file mode 100644
+index 0000000..c7a37e9
+--- /dev/null
++++ b/src/glass.rs
+@@ -0,0 +1,569 @@
++// SPDX-License-Identifier: AGPL-3.0-only
++//! RUI-GLASS0 patch: draws `PrimitiveBatch::Glass`. For each pane the frame drawn so far is
++//! copied under the pane's sample area, blurred by a few half-size passes (dual Kawase), and
++//! drawn back inside the pane's shape by `fs_glass_composite` (see `glass.wgsl`).
++//! The frame texture must allow copies (`TextureUsages::COPY_SRC`); without that every pane
++//! draws its opaque fallback.
++
++use bytemuck::{Pod, Zeroable};
++use gpui::{Glass, Rgba};
++use std::num::NonZeroU64;
++
++const SHADER: &str = include_str!("glass.wgsl");
++/// Half-size levels the blur can go down to.
++const MAX_LEVELS: usize = 5;
++/// Uniform slots one pane can use: down and up passes plus the composite.
++const SLOTS_PER_PANE: usize = 2 * MAX_LEVELS;
++
++#[repr(C)]
++#[derive(Clone, Copy, Pod, Zeroable, Default)]
++struct GlassUniforms {
++    src_size: [f32; 2],
++    src_valid: [f32; 2],
++    target_size: [f32; 2],
++    offset: f32,
++    scale: f32,
++    rect: [f32; 4],
++    region: [f32; 4],
++    shape_a: [f32; 4],
++    shape_b: [f32; 4],
++    shape: [f32; 4],
++    tint: [f32; 4],
++    fallback: [f32; 4],
++    lens: [f32; 4],
++    light: [f32; 4],
++    flags: [f32; 4],
++}
++
++struct Level {
++    texture: wgpu::Texture,
++    view: wgpu::TextureView,
++    bind_group: wgpu::BindGroup,
++    size: [u32; 2],
++}
++
++struct Textures {
++    frame_size: [u32; 2],
++    format: wgpu::TextureFormat,
++    copy: Level,
++    down: Vec<Level>,
++    up: Vec<Level>,
++}
++
++/// A pane made ready by [`GlassRenderer::prepare`]: what its composite binds.
++pub(crate) struct PreparedGlass {
++    slot: u32,
++    source: Source,
++}
++
++#[derive(Clone, Copy)]
++enum Source {
++    Copy,
++    Down(usize),
++    Up(usize),
++}
++
++pub(crate) struct GlassRenderer {
++    uniform_layout: wgpu::BindGroupLayout,
++    texture_layout: wgpu::BindGroupLayout,
++    sampler: wgpu::Sampler,
++    shader: wgpu::ShaderModule,
++    blur_pipelines: Option<(wgpu::TextureFormat, wgpu::RenderPipeline, wgpu::RenderPipeline)>,
++    composite_pipeline: Option<(wgpu::TextureFormat, bool, wgpu::RenderPipeline)>,
++    uniform_buffer: Option<(wgpu::Buffer, wgpu::BindGroup, usize)>,
++    stride: u64,
++    staged: Vec<u8>,
++    textures: Option<Textures>,
++}
++
++impl GlassRenderer {
++    pub(crate) fn new(device: &wgpu::Device) -> Self {
++        let uniform_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
++            label: Some("glass_uniforms_layout"),
++            entries: &[wgpu::BindGroupLayoutEntry {
++                binding: 0,
++                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
++                ty: wgpu::BindingType::Buffer {
++                    ty: wgpu::BufferBindingType::Uniform,
++                    has_dynamic_offset: true,
++                    min_binding_size: NonZeroU64::new(std::mem::size_of::<GlassUniforms>() as u64),
++                },
++                count: None,
++            }],
++        });
++        let texture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
++            label: Some("glass_texture_layout"),
++            entries: &[
++                wgpu::BindGroupLayoutEntry {
++                    binding: 0,
++                    visibility: wgpu::ShaderStages::FRAGMENT,
++                    ty: wgpu::BindingType::Texture {
++                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
++                        view_dimension: wgpu::TextureViewDimension::D2,
++                        multisampled: false,
++                    },
++                    count: None,
++                },
++                wgpu::BindGroupLayoutEntry {
++                    binding: 1,
++                    visibility: wgpu::ShaderStages::FRAGMENT,
++                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
++                    count: None,
++                },
++            ],
++        });
++        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
++            label: Some("glass_sampler"),
++            mag_filter: wgpu::FilterMode::Linear,
++            min_filter: wgpu::FilterMode::Linear,
++            address_mode_u: wgpu::AddressMode::ClampToEdge,
++            address_mode_v: wgpu::AddressMode::ClampToEdge,
++            ..Default::default()
++        });
++        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
++            label: Some("glass_shader"),
++            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
++        });
++        let alignment = u64::from(device.limits().min_uniform_buffer_offset_alignment);
++        let stride = (std::mem::size_of::<GlassUniforms>() as u64).next_multiple_of(alignment.max(16));
++        Self {
++            uniform_layout,
++            texture_layout,
++            sampler,
++            shader,
++            blur_pipelines: None,
++            composite_pipeline: None,
++            uniform_buffer: None,
++            stride,
++            staged: Vec::new(),
++            textures: None,
++        }
++    }
++
++    fn pipeline(
++        &self,
++        device: &wgpu::Device,
++        name: &str,
++        fragment: &str,
++        format: wgpu::TextureFormat,
++        blend: Option<wgpu::BlendState>,
++        depth: Option<wgpu::TextureFormat>,
++    ) -> wgpu::RenderPipeline {
++        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
++            label: Some(name),
++            bind_group_layouts: &[Some(&self.uniform_layout), Some(&self.texture_layout)],
++            immediate_size: 0,
++        });
++        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
++            label: Some(name),
++            layout: Some(&layout),
++            vertex: wgpu::VertexState {
++                module: &self.shader,
++                entry_point: Some("vs_glass"),
++                buffers: &[],
++                compilation_options: wgpu::PipelineCompilationOptions::default(),
++            },
++            fragment: Some(wgpu::FragmentState {
++                module: &self.shader,
++                entry_point: Some(fragment),
++                targets: &[Some(wgpu::ColorTargetState {
++                    format,
++                    blend,
++                    write_mask: wgpu::ColorWrites::ALL,
++                })],
++                compilation_options: wgpu::PipelineCompilationOptions::default(),
++            }),
++            primitive: wgpu::PrimitiveState {
++                topology: wgpu::PrimitiveTopology::TriangleStrip,
++                ..Default::default()
++            },
++            depth_stencil: depth.map(|format| wgpu::DepthStencilState {
++                format,
++                depth_write_enabled: Some(false),
++                depth_compare: Some(wgpu::CompareFunction::Always),
++                stencil: wgpu::StencilState::default(),
++                bias: wgpu::DepthBiasState::default(),
++            }),
++            multisample: wgpu::MultisampleState::default(),
++            multiview_mask: None,
++            cache: None,
++        })
++    }
++
++    /// Readies textures, pipelines and uniform space for a frame with `panes` panes.
++    pub(crate) fn begin_frame(
++        &mut self,
++        device: &wgpu::Device,
++        frame_size: [u32; 2],
++        format: wgpu::TextureFormat,
++        premultiplied: bool,
++        depth_format: wgpu::TextureFormat,
++        panes: usize,
++    ) {
++        self.staged.clear();
++        if self.blur_pipelines.as_ref().is_none_or(|(f, ..)| *f != format) {
++            let down = self.pipeline(device, "glass_down", "fs_glass_down", format, None, None);
++            let up = self.pipeline(device, "glass_up", "fs_glass_up", format, None, None);
++            self.blur_pipelines = Some((format, down, up));
++        }
++        if self
++            .composite_pipeline
++            .as_ref()
++            .is_none_or(|(f, p, _)| *f != format || *p != premultiplied)
++        {
++            let blend = if premultiplied {
++                wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING
++            } else {
++                wgpu::BlendState::ALPHA_BLENDING
++            };
++            let composite = self.pipeline(
++                device,
++                "glass_composite",
++                "fs_glass_composite",
++                format,
++                Some(blend),
++                Some(depth_format),
++            );
++            self.composite_pipeline = Some((format, premultiplied, composite));
++        }
++        let slots = panes * SLOTS_PER_PANE;
++        if self.uniform_buffer.as_ref().is_none_or(|(_, _, capacity)| *capacity < slots) {
++            let capacity = slots.next_power_of_two().max(SLOTS_PER_PANE * 2);
++            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
++                label: Some("glass_uniforms"),
++                size: capacity as u64 * self.stride,
++                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
++                mapped_at_creation: false,
++            });
++            let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
++                label: Some("glass_uniforms"),
++                layout: &self.uniform_layout,
++                entries: &[wgpu::BindGroupEntry {
++                    binding: 0,
++                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
++                        buffer: &buffer,
++                        offset: 0,
++                        size: NonZeroU64::new(std::mem::size_of::<GlassUniforms>() as u64),
++                    }),
++                }],
++            });
++            self.uniform_buffer = Some((buffer, bind_group, capacity));
++        }
++        if self
++            .textures
++            .as_ref()
++            .is_none_or(|t| t.frame_size != frame_size || t.format != format)
++        {
++            self.textures = Some(self.create_textures(device, frame_size, format));
++        }
++    }
++
++    fn create_level(&self, device: &wgpu::Device, size: [u32; 2], format: wgpu::TextureFormat, render: bool) -> Level {
++        let usage = if render {
++            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING
++        } else {
++            wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING
++        };
++        let texture = device.create_texture(&wgpu::TextureDescriptor {
++            label: Some("glass_level"),
++            size: wgpu::Extent3d {
++                width: size[0].max(1),
++                height: size[1].max(1),
++                depth_or_array_layers: 1,
++            },
++            mip_level_count: 1,
++            sample_count: 1,
++            dimension: wgpu::TextureDimension::D2,
++            format,
++            usage,
++            view_formats: &[],
++        });
++        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
++        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
++            label: Some("glass_level"),
++            layout: &self.texture_layout,
++            entries: &[
++                wgpu::BindGroupEntry {
++                    binding: 0,
++                    resource: wgpu::BindingResource::TextureView(&view),
++                },
++                wgpu::BindGroupEntry {
++                    binding: 1,
++                    resource: wgpu::BindingResource::Sampler(&self.sampler),
++                },
++            ],
++        });
++        Level {
++            texture,
++            view,
++            bind_group,
++            size: [size[0].max(1), size[1].max(1)],
++        }
++    }
++
++    fn create_textures(&self, device: &wgpu::Device, frame_size: [u32; 2], format: wgpu::TextureFormat) -> Textures {
++        let copy = self.create_level(device, frame_size, format, false);
++        let mut down = Vec::new();
++        let mut up = Vec::new();
++        for level in 1..=MAX_LEVELS {
++            let size = [frame_size[0].div_ceil(1 << level), frame_size[1].div_ceil(1 << level)];
++            down.push(self.create_level(device, size, format, true));
++            if level < MAX_LEVELS {
++                up.push(self.create_level(device, size, format, true));
++            }
++        }
++        Textures {
++            frame_size,
++            format,
++            copy,
++            down,
++            up,
++        }
++    }
++
++    fn stage(&mut self, uniforms: GlassUniforms) -> u32 {
++        let slot = (self.staged.len() as u64 / self.stride) as u32;
++        self.staged.extend_from_slice(bytemuck::bytes_of(&uniforms));
++        self.staged.resize(((slot as u64 + 1) * self.stride) as usize, 0);
++        slot
++    }
++
++    /// Writes the uniforms staged this frame. Call before the frame's commands are submitted.
++    pub(crate) fn finish_frame(&mut self, queue: &wgpu::Queue) {
++        if let Some((buffer, ..)) = &self.uniform_buffer
++            && !self.staged.is_empty()
++        {
++            queue.write_buffer(buffer, 0, &self.staged);
++        }
++    }
++
++    /// Copies and blurs what lies under `glass`. `frame` is the texture drawn so far, or
++    /// `None` when it cannot be copied: then the pane draws its fallback.
++    pub(crate) fn prepare(
++        &mut self,
++        encoder: &mut wgpu::CommandEncoder,
++        frame: Option<&wgpu::Texture>,
++        glass: &Glass,
++        premultiplied: bool,
++    ) -> PreparedGlass {
++        let textures = self.textures.as_ref().expect("begin_frame first");
++        let frame_size = textures.frame_size;
++        let copy_size = textures.copy.size;
++        let down_sizes: Vec<[u32; 2]> = textures.down.iter().map(|level| level.size).collect();
++        let up_sizes: Vec<[u32; 2]> = textures.up.iter().map(|level| level.size).collect();
++        let mut base = composite_uniforms(glass, frame_size, premultiplied);
++
++        let left = glass.sample_bounds.origin.x.0.floor().max(0.0) as u32;
++        let top = glass.sample_bounds.origin.y.0.floor().max(0.0) as u32;
++        let right = (glass.sample_bounds.origin.x.0 + glass.sample_bounds.size.width.0)
++            .ceil()
++            .min(frame_size[0] as f32)
++            .max(0.0) as u32;
++        let bottom = (glass.sample_bounds.origin.y.0 + glass.sample_bounds.size.height.0)
++            .ceil()
++            .min(frame_size[1] as f32)
++            .max(0.0) as u32;
++        let Some(frame) = frame.filter(|_| right > left && bottom > top) else {
++            base.flags[1] = 1.0;
++            base.src_size = [1.0, 1.0];
++            base.src_valid = [1.0, 1.0];
++            let slot = self.stage(base);
++            return PreparedGlass {
++                slot,
++                source: Source::Copy,
++            };
++        };
++        let region = [right - left, bottom - top];
++        encoder.copy_texture_to_texture(
++            wgpu::TexelCopyTextureInfo {
++                texture: frame,
++                mip_level: 0,
++                origin: wgpu::Origin3d { x: left, y: top, z: 0 },
++                aspect: wgpu::TextureAspect::All,
++            },
++            wgpu::TexelCopyTextureInfo {
++                texture: &textures.copy.texture,
++                mip_level: 0,
++                origin: wgpu::Origin3d::ZERO,
++                aspect: wgpu::TextureAspect::All,
++            },
++            wgpu::Extent3d {
++                width: region[0],
++                height: region[1],
++                depth_or_array_layers: 1,
++            },
++        );
++
++        // Each level halves the size and about doubles the blur.
++        let blur = glass.blur.0.max(0.0);
++        let levels = if blur < 1.0 {
++            0
++        } else {
++            ((blur / 2.0).log2().ceil() as usize).clamp(1, MAX_LEVELS)
++        };
++        let offset = if levels == 0 {
++            1.0
++        } else {
++            (blur / (1u32 << (levels + 1)) as f32 * 1.5).clamp(0.5, 2.0)
++        };
++
++        let mut valid = region;
++        let mut sizes = vec![region];
++        let mut passes = Vec::new();
++        for level in 0..levels {
++            let src_size = if level == 0 { copy_size } else { down_sizes[level - 1] };
++            let dst = [valid[0].div_ceil(2).max(1), valid[1].div_ceil(2).max(1)];
++            let slot = self.stage(GlassUniforms {
++                src_size: [src_size[0] as f32, src_size[1] as f32],
++                src_valid: [valid[0] as f32, valid[1] as f32],
++                target_size: [down_sizes[level][0] as f32, down_sizes[level][1] as f32],
++                offset,
++                rect: [0.0, 0.0, dst[0] as f32, dst[1] as f32],
++                ..Default::default()
++            });
++            passes.push((true, level, slot));
++            valid = dst;
++            sizes.push(dst);
++        }
++        // Up again to level 1 (half size).
++        let mut source = if levels == 0 { Source::Copy } else { Source::Down(levels - 1) };
++        for level in (1..levels).rev() {
++            // From level `level` (index level) up to index level - 1.
++            let src_size = match source {
++                Source::Down(i) => down_sizes[i],
++                Source::Up(i) => up_sizes[i],
++                Source::Copy => copy_size,
++            };
++            let dst = sizes[level];
++            let target = up_sizes[level - 1];
++            let slot = self.stage(GlassUniforms {
++                src_size: [src_size[0] as f32, src_size[1] as f32],
++                src_valid: [sizes[level + 1][0] as f32, sizes[level + 1][1] as f32],
++                target_size: [target[0] as f32, target[1] as f32],
++                offset,
++                rect: [0.0, 0.0, dst[0] as f32, dst[1] as f32],
++                ..Default::default()
++            });
++            passes.push((false, level - 1, slot));
++            source = Source::Up(level - 1);
++        }
++
++        let textures = self.textures.as_ref().expect("textures");
++        let (pipelines, bind_group) = (
++            self.blur_pipelines.as_ref().expect("pipelines"),
++            &self.uniform_buffer.as_ref().expect("uniforms").1,
++        );
++        let mut current = Source::Copy;
++        for (down, index, slot) in passes {
++            let (target, pipeline) = if down {
++                (&textures.down[index], &pipelines.1)
++            } else {
++                (&textures.up[index], &pipelines.2)
++            };
++            let src = match current {
++                Source::Copy => &textures.copy,
++                Source::Down(i) => &textures.down[i],
++                Source::Up(i) => &textures.up[i],
++            };
++            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
++                label: Some("glass_blur"),
++                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
++                    view: &target.view,
++                    resolve_target: None,
++                    ops: wgpu::Operations {
++                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
++                        store: wgpu::StoreOp::Store,
++                    },
++                    depth_slice: None,
++                })],
++                ..Default::default()
++            });
++            pass.set_pipeline(pipeline);
++            pass.set_bind_group(0, bind_group, &[slot * self.stride as u32]);
++            pass.set_bind_group(1, &src.bind_group, &[]);
++            pass.draw(0..4, 0..1);
++            drop(pass);
++            current = if down { Source::Down(index) } else { Source::Up(index) };
++        }
++
++        let final_level = match current {
++            Source::Copy => 0,
++            Source::Down(i) | Source::Up(i) => i + 1,
++        };
++        let final_size = match current {
++            Source::Copy => textures.copy.size,
++            Source::Down(i) => textures.down[i].size,
++            Source::Up(i) => textures.up[i].size,
++        };
++        let final_valid = sizes[final_level];
++        base.src_size = [final_size[0] as f32, final_size[1] as f32];
++        base.src_valid = [final_valid[0] as f32, final_valid[1] as f32];
++        base.scale = (1u32 << final_level) as f32;
++        base.region = [left as f32, top as f32, final_valid[0] as f32, final_valid[1] as f32];
++        let slot = self.stage(base);
++        PreparedGlass {
++            slot,
++            source: current,
++        }
++    }
++
++    /// Draws a prepared pane into the open pass. The pass's bind groups must be set again after.
++    pub(crate) fn draw<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, prepared: &PreparedGlass) {
++        let (Some(textures), Some((_, _, pipeline)), Some((_, bind_group, _))) =
++            (&self.textures, &self.composite_pipeline, &self.uniform_buffer)
++        else {
++            return;
++        };
++        let source = match prepared.source {
++            Source::Copy => &textures.copy,
++            Source::Down(i) => &textures.down[i],
++            Source::Up(i) => &textures.up[i],
++        };
++        pass.set_pipeline(pipeline);
++        pass.set_bind_group(0, bind_group, &[prepared.slot * self.stride as u32]);
++        pass.set_bind_group(1, &source.bind_group, &[]);
++        pass.draw(0..4, 0..1);
++    }
++}
++
++fn rgba(color: Rgba) -> [f32; 4] {
++    [color.r, color.g, color.b, color.a]
++}
++
++fn composite_uniforms(glass: &Glass, frame_size: [u32; 2], premultiplied: bool) -> GlassUniforms {
++    let mask = glass.content_mask.bounds;
++    let area = glass.bounds.intersect(&mask);
++    let b = |bounds: gpui::Bounds<gpui::ScaledPixels>| {
++        [
++            bounds.origin.x.0,
++            bounds.origin.y.0,
++            bounds.size.width.0,
++            bounds.size.height.0,
++        ]
++    };
++    let has_second = glass.shapes[1].size.width.0 > 0.0 && glass.shapes[1].size.height.0 > 0.0;
++    GlassUniforms {
++        target_size: [frame_size[0] as f32, frame_size[1] as f32],
++        rect: b(area),
++        shape_a: b(glass.shapes[0]),
++        shape_b: b(glass.shapes[1]),
++        shape: [
++            glass.radii[0].0,
++            glass.radii[1].0,
++            glass.blend.0,
++            if has_second { 1.0 } else { 0.0 },
++        ],
++        tint: rgba(glass.tint.to_rgb()),
++        fallback: rgba(glass.fallback.to_rgb()),
++        lens: [glass.refraction.0, glass.bevel.0, glass.saturation, glass.rim],
++        light: [glass.light.x.0, glass.light.y.0, glass.light_strength, glass.specular],
++        flags: [
++            if premultiplied { 1.0 } else { 0.0 },
++            0.0,
++            glass.opacity,
++            glass.scale_factor,
++        ],
++        scale: 1.0,
++        ..Default::default()
++    }
++}
+diff --git a/src/glass.wgsl b/src/glass.wgsl
+new file mode 100644
+index 0000000..e4e84c7
+--- /dev/null
++++ b/src/glass.wgsl
+@@ -0,0 +1,159 @@
++// RUI-GLASS0 patch: the glass pane. Blur passes (dual Kawase, down then up) and the composite
++// that draws the blurred backdrop inside a rounded rectangle (or the smooth union of two),
++// bent near the rim, tinted, saturated and lit. Positions are target pixels.
++
++struct GlassUniforms {
++    src_size: vec2<f32>,    // size of the bound texture
++    src_valid: vec2<f32>,   // the part of it that holds this pane's pixels
++    target_size: vec2<f32>,
++    offset: f32,            // blur tap distance, in source texels
++    scale: f32,             // composite: frame pixels per texel of the blurred texture
++    rect: vec4<f32>,        // area drawn: x, y, width, height
++    region: vec4<f32>,      // composite: origin of the copied region in the frame, valid texels
++    shape_a: vec4<f32>,
++    shape_b: vec4<f32>,
++    shape: vec4<f32>,       // radius a, radius b, blend, has b
++    tint: vec4<f32>,
++    fallback: vec4<f32>,
++    lens: vec4<f32>,        // refraction, bevel, saturation, rim
++    light: vec4<f32>,       // x, y, strength, specular
++    flags: vec4<f32>,       // premultiplied alpha, use fallback, opacity, device pixels per point
++}
++
++@group(0) @binding(0) var<uniform> u: GlassUniforms;
++@group(1) @binding(0) var t_src: texture_2d<f32>;
++@group(1) @binding(1) var s_src: sampler;
++
++struct GlassVarying {
++    @builtin(position) position: vec4<f32>,
++}
++
++@vertex
++fn vs_glass(@builtin(vertex_index) vertex_id: u32) -> GlassVarying {
++    let unit = vec2<f32>(f32(vertex_id & 1u), 0.5 * f32(vertex_id & 2u));
++    let p = u.rect.xy + unit * u.rect.zw;
++    let ndc = p / u.target_size * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0);
++    var out: GlassVarying;
++    out.position = vec4<f32>(ndc, 0.0, 1.0);
++    return out;
++}
++
++fn glass_tap(p: vec2<f32>) -> vec4<f32> {
++    let c = clamp(p, vec2<f32>(0.5), u.src_valid - vec2<f32>(0.5));
++    return textureSampleLevel(t_src, s_src, c / u.src_size, 0.0);
++}
++
++@fragment
++fn fs_glass_down(input: GlassVarying) -> @location(0) vec4<f32> {
++    let p = input.position.xy * 2.0;
++    let o = u.offset;
++    var sum = glass_tap(p) * 4.0;
++    sum += glass_tap(p + vec2<f32>(-o, -o));
++    sum += glass_tap(p + vec2<f32>(o, -o));
++    sum += glass_tap(p + vec2<f32>(-o, o));
++    sum += glass_tap(p + vec2<f32>(o, o));
++    return sum / 8.0;
++}
++
++@fragment
++fn fs_glass_up(input: GlassVarying) -> @location(0) vec4<f32> {
++    let p = input.position.xy * 0.5;
++    let o = u.offset;
++    var sum = glass_tap(p + vec2<f32>(-2.0 * o, 0.0));
++    sum += glass_tap(p + vec2<f32>(2.0 * o, 0.0));
++    sum += glass_tap(p + vec2<f32>(0.0, -2.0 * o));
++    sum += glass_tap(p + vec2<f32>(0.0, 2.0 * o));
++    sum += glass_tap(p + vec2<f32>(-o, -o)) * 2.0;
++    sum += glass_tap(p + vec2<f32>(o, -o)) * 2.0;
++    sum += glass_tap(p + vec2<f32>(-o, o)) * 2.0;
++    sum += glass_tap(p + vec2<f32>(o, o)) * 2.0;
++    return sum / 12.0;
++}
++
++fn glass_round_box(p: vec2<f32>, b: vec4<f32>, r: f32) -> f32 {
++    let half = b.zw * 0.5;
++    let rr = min(r, min(half.x, half.y));
++    let q = abs(p - (b.xy + half)) - half + vec2<f32>(rr);
++    return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - rr;
++}
++
++// Signed distance to the pane: negative inside. Two shapes melt into one (smooth union).
++fn glass_distance(p: vec2<f32>) -> f32 {
++    var d = glass_round_box(p, u.shape_a, u.shape.x);
++    if (u.shape.w > 0.5) {
++        let d2 = glass_round_box(p, u.shape_b, u.shape.y);
++        let k = max(u.shape.z, 0.0001);
++        let h = max(k - abs(d - d2), 0.0) / k;
++        d = min(d, d2) - h * h * k * 0.25;
++    }
++    return d;
++}
++
++fn glass_backdrop(p: vec2<f32>) -> vec3<f32> {
++    let q = (p - u.region.xy) / u.scale;
++    let c = clamp(q, vec2<f32>(0.5), u.region.zw - vec2<f32>(0.5));
++    return textureSampleLevel(t_src, s_src, c / u.src_size, 0.0).rgb;
++}
++
++@fragment
++fn fs_glass_composite(input: GlassVarying) -> @location(0) vec4<f32> {
++    let p = input.position.xy;
++    let d = glass_distance(p);
++    let coverage = clamp(0.5 - d, 0.0, 1.0);
++    if (coverage <= 0.0) {
++        discard;
++    }
++    let e = 0.75;
++    let gradient = vec2<f32>(
++        glass_distance(p + vec2<f32>(e, 0.0)) - glass_distance(p - vec2<f32>(e, 0.0)),
++        glass_distance(p + vec2<f32>(0.0, e)) - glass_distance(p - vec2<f32>(0.0, e)),
++    );
++    var n = vec2<f32>(0.0, -1.0);
++    if (length(gradient) > 0.0001) {
++        n = normalize(gradient);
++    }
++    let unit = max(u.flags.w, 0.5);
++    let inside = max(-d, 0.0);
++    let t = clamp(inside / max(u.lens.y, 1.0), 0.0, 1.0);
++    // Strongest at the rim, gone past the bevel: a convex edge.
++    let bend = (1.0 - t) * (1.0 - t);
++
++    var color: vec3<f32>;
++    if (u.flags.y > 0.5) {
++        color = u.fallback.rgb;
++    } else {
++        // The rim shows what lies just beyond it, squeezed in; a hint of dispersion.
++        let shift = n * u.lens.x * bend;
++        color = vec3<f32>(
++            glass_backdrop(p + shift * 1.08).r,
++            glass_backdrop(p + shift).g,
++            glass_backdrop(p + shift * 0.92).b,
++        );
++        let luma = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
++        color = clamp(mix(vec3<f32>(luma), color, u.lens.z), vec3<f32>(0.0), vec3<f32>(1.0));
++        color = mix(color, u.tint.rgb, u.tint.a);
++    }
++
++    let light_dir = normalize(vec2<f32>(-0.45, -1.0));
++    let facing = dot(n, light_dir);
++    let rim_band = 1.0 - smoothstep(0.0, 1.5 * unit, inside);
++    let rim = u.lens.w * rim_band * (0.25 + 0.75 * abs(facing));
++    let sheen = u.light.w * bend * max(facing, 0.0) * 0.35;
++    var glow = 0.0;
++    if (u.light.z > 0.0) {
++        let radius = max(min(u.shape_a.z, u.shape_a.w) * 0.9, 24.0 * unit);
++        let dl = length(p - u.light.xy) / radius;
++        glow = u.light.z * (exp(-dl * dl) * 0.22 + rim_band * exp(-dl * dl * 0.5) * 0.5);
++    }
++    let add = clamp(rim + sheen + glow, 0.0, 1.0);
++    color = color + (vec3<f32>(1.0) - color) * add;
++
++    var alpha = coverage * u.flags.z;
++    if (u.flags.y > 0.5) {
++        alpha = alpha * u.fallback.a;
++    }
++    if (u.flags.x > 0.5) {
++        return vec4<f32>(color * alpha, alpha);
++    }
++    return vec4<f32>(color, alpha);
++}
+diff --git a/src/gpui_wgpu.rs b/src/gpui_wgpu.rs
+index 29a79af..bd45809 100644
+--- a/src/gpui_wgpu.rs
++++ b/src/gpui_wgpu.rs
+@@ -1,4 +1,6 @@
+ mod cosmic_text_system;
++// RUI-GLASS0 patch.
++mod glass;
+ mod wgpu_atlas;
+ mod wgpu_context;
+ mod wgpu_renderer;
+diff --git a/src/wgpu_renderer.rs b/src/wgpu_renderer.rs
+index 41be0d3..a86b656 100644
+--- a/src/wgpu_renderer.rs
++++ b/src/wgpu_renderer.rs
+@@ -223,6 +223,9 @@ struct WgpuRendererCore {
+     transient_attachments: bool,
+     adapter_info: wgpu::AdapterInfo,
+     depth_texture: Option<DepthTexture>,
++    /// RUI-GLASS0 patch: draws panes of glass; made on the first frame that has one.
++    glass: Option<crate::glass::GlassRenderer>,
++    target_format_for_glass: wgpu::TextureFormat,
+     /// Read by the headless renderer to create its render target.
+     #[cfg(all(
+         not(target_family = "wasm"),
+@@ -465,8 +468,11 @@ impl WgpuRenderer {
+             );
+         }
+ 
++        // RUI-GLASS0 patch: glass copies from the frame, so ask for copies where allowed.
++        let usage = wgpu::TextureUsages::RENDER_ATTACHMENT
++            | (surface_caps.usages & wgpu::TextureUsages::COPY_SRC);
+         let surface_config = wgpu::SurfaceConfiguration {
+-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
++            usage,
+             format: surface_format,
+             color_space: wgpu::SurfaceColorSpace::Auto,
+             width: clamped_width.max(1),
+@@ -1158,7 +1164,15 @@ impl WgpuRenderer {
+         let frame_view = frame
+             .texture
+             .create_view(&wgpu::TextureViewDescriptor::default());
+-        if let Err(error) = core.render_frame(scene, &frame_view, size, wgpu::Color::TRANSPARENT) {
++        // RUI-GLASS0 patch: glass copies from the frame when the surface allows it.
++        let copyable = self
++            .surface_config
++            .usage
++            .contains(wgpu::TextureUsages::COPY_SRC)
++            .then_some(&frame.texture);
++        if let Err(error) =
++            core.render_frame(scene, &frame_view, copyable, size, wgpu::Color::TRANSPARENT)
++        {
+             log::error!("{error:#}");
+             return false;
+         }
+@@ -1293,6 +1307,8 @@ impl WgpuRendererCore {
+             transient_attachments: context.supports_transient_attachments(),
+             adapter_info: context.adapter.get_info(),
+             depth_texture: None,
++            glass: None,
++            target_format_for_glass: target_format,
+             #[cfg(all(
+                 not(target_family = "wasm"),
+                 any(test, feature = "bench-support", feature = "test-support")
+@@ -1329,6 +1345,7 @@ impl WgpuRendererCore {
+         &mut self,
+         scene: &Scene,
+         target_view: &wgpu::TextureView,
++        target_texture: Option<&wgpu::Texture>,
+         size: Size<DevicePixels>,
+         clear_color: wgpu::Color,
+     ) -> Result<wgpu::SubmissionIndex> {
+@@ -1358,7 +1375,7 @@ impl WgpuRendererCore {
+             bytemuck::bytes_of(&gamma_params),
+         );
+ 
+-        self.record_frame(scene, target_view, size, clear_color)
++        self.record_frame(scene, target_view, target_texture, size, clear_color)
+             .inspect_err(|_| {
+                 // Queue writes are staged before encoding; flush them even if the frame fails.
+                 self.resources.queue.submit(std::iter::empty());
+@@ -1369,6 +1386,7 @@ impl WgpuRendererCore {
+         &mut self,
+         scene: &Scene,
+         frame_view: &wgpu::TextureView,
++        frame_texture: Option<&wgpu::Texture>,
+         size: Size<DevicePixels>,
+         clear_color: wgpu::Color,
+     ) -> Result<wgpu::SubmissionIndex> {
+@@ -1421,133 +1439,128 @@ impl WgpuRendererCore {
+                     label: Some("main_encoder"),
+                 });
+ 
+-        {
+-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+-                label: Some("main_pass"),
+-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+-                    view: frame_view,
+-                    resolve_target: None,
+-                    ops: wgpu::Operations {
+-                        load: wgpu::LoadOp::Clear(clear_color),
+-                        store: wgpu::StoreOp::Store,
+-                    },
+-                    depth_slice: None,
+-                })],
+-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+-                    view: depth_view,
+-                    depth_ops: Some(wgpu::Operations {
+-                        load: wgpu::LoadOp::Clear(0.0),
+-                        store: wgpu::StoreOp::Discard,
+-                    }),
+-                    stencil_ops: None,
+-                }),
+-                ..Default::default()
++        // RUI-GLASS0 patch: a pane of glass ends the pass, so the frame drawn so far can be
++        // copied and blurred; the next pass starts with the pane. Without glass this is the
++        // one pass it always was.
++        let batches: Vec<PrimitiveBatch> = scene.batches().collect();
++        let premultiplied = self.resources().pipelines.premultiplied_alpha;
++        if !scene.glasses.is_empty() {
++            let glass = self.glass.get_or_insert_with(|| {
++                crate::glass::GlassRenderer::new(&self.resources.device)
+             });
+-            pass.set_bind_group(0, &self.resources().globals_bind_group, &[]);
+-
+-            self.draw_instances(
+-                &instance_bindings.quads,
+-                &self.resources().pipelines.opaque_quads,
+-                instance_range(0..scene.quads.len()),
+-                &mut pass,
++            glass.begin_frame(
++                &self.resources.device,
++                [size.width.0 as u32, size.height.0 as u32],
++                self.target_format_for_glass,
++                premultiplied,
++                DEPTH_FORMAT,
++                scene.glasses.len(),
+             );
+-
+-            let viewport_width = size.width.0 as f32;
+-            let viewport_height = size.height.0 as f32;
+-            let mut quad_cursor: u32 = 0;
+-            let mut path_tile_cursor = 0;
+-            for batch in scene.batches() {
+-                // Quad shaders assign each quad its own depth.
+-                // In every other batch type, the depth is fixed to the position of the quad cursor.
+-                let (minimum_depth, maximum_depth) = if matches!(&batch, PrimitiveBatch::Quads(_)) {
+-                    (0.0, 1.0)
+-                } else {
+-                    let depth = quad_depth(quad_cursor, depth_scale);
+-                    (depth, depth)
+-                };
+-                pass.set_viewport(
+-                    0.0,
+-                    0.0,
+-                    viewport_width,
+-                    viewport_height,
+-                    minimum_depth,
+-                    maximum_depth,
++        }
++        let viewport_width = size.width.0 as f32;
++        let viewport_height = size.height.0 as f32;
++        let quad_count = scene.quads.len() as u32;
++        let mut quad_cursor: u32 = 0;
++        let mut path_tile_cursor = 0;
++        let mut next_batch = 0;
++        let mut pending_glass = None;
++        let mut first_pass = true;
++        while first_pass || next_batch < batches.len() || pending_glass.is_some() {
++            let segment_end = batches[next_batch..]
++                .iter()
++                .position(Self::is_glass_batch)
++                .map_or(batches.len(), |offset| next_batch + offset);
++            let segment_quads: u32 = batches[next_batch..segment_end]
++                .iter()
++                .map(|batch| match batch {
++                    PrimitiveBatch::Quads(range) => range.len() as u32,
++                    _ => 0,
++                })
++                .sum();
++            {
++                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
++                    label: Some("main_pass"),
++                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
++                        view: frame_view,
++                        resolve_target: None,
++                        ops: wgpu::Operations {
++                            load: if first_pass {
++                                wgpu::LoadOp::Clear(clear_color)
++                            } else {
++                                wgpu::LoadOp::Load
++                            },
++                            store: wgpu::StoreOp::Store,
++                        },
++                        depth_slice: None,
++                    })],
++                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
++                        view: depth_view,
++                        depth_ops: Some(wgpu::Operations {
++                            load: wgpu::LoadOp::Clear(0.0),
++                            store: wgpu::StoreOp::Discard,
++                        }),
++                        stencil_ops: None,
++                    }),
++                    ..Default::default()
++                });
++                if let (Some(prepared), Some(glass)) = (pending_glass.take(), self.glass.as_ref()) {
++                    glass.draw(&mut pass, &prepared);
++                }
++                pass.set_bind_group(0, &self.resources().globals_bind_group, &[]);
++
++                // Opaque rectangles of this pass only, so a pane never covers what lies on it.
++                let first_opaque = quad_count - quad_cursor - segment_quads;
++                self.draw_instances(
++                    &instance_bindings.quads,
++                    &self.resources().pipelines.opaque_quads,
++                    first_opaque..quad_count - quad_cursor,
++                    &mut pass,
+                 );
+ 
+-                match batch {
+-                    PrimitiveBatch::Quads(range) => {
+-                        quad_cursor += range.len() as u32;
+-                        self.draw_instances(
+-                            &instance_bindings.quads,
+-                            &self.resources().pipelines.quads,
+-                            instance_range(range),
+-                            &mut pass,
+-                        )
+-                    }
+-                    PrimitiveBatch::Shadows(range) => self.draw_instances(
+-                        &instance_bindings.shadows,
+-                        &self.resources().pipelines.shadows,
+-                        instance_range(range),
+-                        &mut pass,
+-                    ),
+-                    PrimitiveBatch::Paths(range) => {
+-                        let tiles_start = path_tile_cursor;
+-                        path_tile_cursor += scene.paths[range]
+-                            .iter()
+-                            .map(PaintedPath::tile_count)
+-                            .sum::<usize>();
+-                        self.draw_instances(
+-                            &instance_bindings.path_tiles.tiles,
+-                            &self.resources().pipelines.path_tiles,
+-                            instance_range(tiles_start..path_tile_cursor),
+-                            &mut pass,
+-                        )
+-                    }
+-                    PrimitiveBatch::Underlines(range) => self.draw_instances(
+-                        &instance_bindings.underlines,
+-                        &self.resources().pipelines.underlines,
+-                        instance_range(range),
++                for batch in batches[next_batch..segment_end].iter().cloned() {
++                    // Quad shaders assign each quad its own depth.
++                    // In every other batch type, the depth is fixed to the position of the quad cursor.
++                    let (minimum_depth, maximum_depth) =
++                        if matches!(&batch, PrimitiveBatch::Quads(_)) {
++                            (0.0, 1.0)
++                        } else {
++                            let depth = quad_depth(quad_cursor, depth_scale);
++                            (depth, depth)
++                        };
++                    pass.set_viewport(
++                        0.0,
++                        0.0,
++                        viewport_width,
++                        viewport_height,
++                        minimum_depth,
++                        maximum_depth,
++                    );
++                    self.draw_batch(
++                        batch,
++                        scene,
++                        &instance_bindings,
++                        &mut quad_cursor,
++                        &mut path_tile_cursor,
+                         &mut pass,
+-                    ),
+-                    PrimitiveBatch::MonochromeSprites { texture_id, range } => {
+-                        self.draw_sprites(
+-                            &instance_bindings.monochrome_sprites,
+-                            texture_id,
+-                            &self.resources().pipelines.mono_sprites,
+-                            instance_range(range),
+-                            &mut pass,
+-                        )?;
+-                    }
+-                    PrimitiveBatch::SubpixelSprites { texture_id, range } => {
+-                        let resources = self.resources();
+-                        self.draw_sprites(
+-                            &instance_bindings.subpixel_sprites,
+-                            texture_id,
+-                            resources
+-                                .pipelines
+-                                .subpixel_sprites
+-                                .as_ref()
+-                                .unwrap_or(&resources.pipelines.mono_sprites),
+-                            instance_range(range),
+-                            &mut pass,
+-                        )?;
+-                    }
+-                    PrimitiveBatch::PolychromeSprites { texture_id, range } => {
+-                        self.draw_sprites(
+-                            &instance_bindings.polychrome_sprites,
+-                            texture_id,
+-                            &self.resources().pipelines.poly_sprites,
+-                            instance_range(range),
+-                            &mut pass,
+-                        )?;
+-                    }
+-                    // Surfaces are macOS-only for video playback and are not
+-                    // implemented by the WGPU renderer.
+-                    PrimitiveBatch::Surfaces(_surfaces) => {}
+-                    // Native views are only composited by the Metal renderer.
+-                    PrimitiveBatch::NativeViews(_) => {}
++                    )?;
+                 }
+             }
++            first_pass = false;
++            next_batch = segment_end;
++            #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
++            if let Some(PrimitiveBatch::Glass(index)) = batches.get(next_batch) {
++                next_batch += 1;
++                let glass = self.glass.as_mut().expect("glass renderer");
++                pending_glass = Some(glass.prepare(
++                    &mut encoder,
++                    frame_texture,
++                    &scene.glasses[*index],
++                    premultiplied,
++                ));
++            }
++        }
++        if let Some(glass) = &mut self.glass {
++            glass.finish_frame(&self.resources.queue);
+         }
+ 
+         let submission = self
+@@ -1557,6 +1570,101 @@ impl WgpuRendererCore {
+         Ok(submission)
+     }
+ 
++    fn is_glass_batch(batch: &PrimitiveBatch) -> bool {
++        #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
++        return matches!(batch, PrimitiveBatch::Glass(_));
++        #[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "windows")))]
++        return { let _ = batch; false };
++    }
++
++    fn draw_batch(
++        &self,
++        batch: PrimitiveBatch,
++        scene: &Scene,
++        instance_bindings: &InstanceBindings,
++        quad_cursor: &mut u32,
++        path_tile_cursor: &mut usize,
++        pass: &mut wgpu::RenderPass<'_>,
++    ) -> Result<()> {
++        match batch {
++            PrimitiveBatch::Quads(range) => {
++                *quad_cursor += range.len() as u32;
++                self.draw_instances(
++                    &instance_bindings.quads,
++                    &self.resources().pipelines.quads,
++                    instance_range(range),
++                    pass,
++                )
++            }
++            PrimitiveBatch::Shadows(range) => self.draw_instances(
++                &instance_bindings.shadows,
++                &self.resources().pipelines.shadows,
++                instance_range(range),
++                pass,
++            ),
++            PrimitiveBatch::Paths(range) => {
++                let tiles_start = *path_tile_cursor;
++                *path_tile_cursor += scene.paths[range]
++                    .iter()
++                    .map(PaintedPath::tile_count)
++                    .sum::<usize>();
++                self.draw_instances(
++                    &instance_bindings.path_tiles.tiles,
++                    &self.resources().pipelines.path_tiles,
++                    instance_range(tiles_start..*path_tile_cursor),
++                    pass,
++                )
++            }
++            PrimitiveBatch::Underlines(range) => self.draw_instances(
++                &instance_bindings.underlines,
++                &self.resources().pipelines.underlines,
++                instance_range(range),
++                pass,
++            ),
++            PrimitiveBatch::MonochromeSprites { texture_id, range } => {
++                self.draw_sprites(
++                    &instance_bindings.monochrome_sprites,
++                    texture_id,
++                    &self.resources().pipelines.mono_sprites,
++                    instance_range(range),
++                    pass,
++                )?;
++            }
++            PrimitiveBatch::SubpixelSprites { texture_id, range } => {
++                let resources = self.resources();
++                self.draw_sprites(
++                    &instance_bindings.subpixel_sprites,
++                    texture_id,
++                    resources
++                        .pipelines
++                        .subpixel_sprites
++                        .as_ref()
++                        .unwrap_or(&resources.pipelines.mono_sprites),
++                    instance_range(range),
++                    pass,
++                )?;
++            }
++            PrimitiveBatch::PolychromeSprites { texture_id, range } => {
++                self.draw_sprites(
++                    &instance_bindings.polychrome_sprites,
++                    texture_id,
++                    &self.resources().pipelines.poly_sprites,
++                    instance_range(range),
++                    pass,
++                )?;
++            }
++            // Surfaces are macOS-only for video playback and are not
++            // implemented by the WGPU renderer.
++            PrimitiveBatch::Surfaces(_surfaces) => {}
++            // Native views are only composited by the Metal renderer.
++            PrimitiveBatch::NativeViews(_) => {}
++            // Drawn between passes by `record_frame`.
++            #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
++            PrimitiveBatch::Glass(_) => {}
++        }
++        Ok(())
++    }
++
+     fn ensure_depth_texture(&mut self, size: Size<DevicePixels>) {
+         let width = size.width.0 as u32;
+         let height = size.height.0 as u32;
+@@ -2367,14 +2475,13 @@ impl WgpuHeadlessRenderer {
+     fn render(&mut self, scene: &Scene, size: Size<DevicePixels>) -> anyhow::Result<()> {
+         self.check_gpu_errors()?;
+         self.ensure_render_target(size)?;
+-        let view = self
++        let target = self
+             .render_target
+             .as_ref()
+-            .ok_or_else(|| anyhow::anyhow!("Headless render target was not created"))?
+-            .view
+-            .clone();
++            .ok_or_else(|| anyhow::anyhow!("Headless render target was not created"))?;
++        let (view, texture) = (target.view.clone(), target.texture.clone());
+         self.core
+-            .render_frame(scene, &view, size, wgpu::Color::BLACK)?;
++            .render_frame(scene, &view, Some(&texture), size, wgpu::Color::BLACK)?;
+         Ok(())
+     }
+ 
+6cd3559ec8e80cfcff720af7e49da13bea783960
+diff --git a/src/glass.rs b/src/glass.rs
+index c7a37e9..be82a6f 100644
+--- a/src/glass.rs
++++ b/src/glass.rs
+@@ -33,6 +33,7 @@ struct GlassUniforms {
+     lens: [f32; 4],
+     light: [f32; 4],
+     flags: [f32; 4],
++    shadow: [f32; 4],
+ }
+ 
+ struct Level {
+@@ -563,6 +564,7 @@ fn composite_uniforms(glass: &Glass, frame_size: [u32; 2], premultiplied: bool)
+             glass.opacity,
+             glass.scale_factor,
+         ],
++        shadow: [glass.shadow, 0.0, 0.0, 0.0],
+         scale: 1.0,
+         ..Default::default()
+     }
+diff --git a/src/glass.wgsl b/src/glass.wgsl
+index e4e84c7..ea197ef 100644
+--- a/src/glass.wgsl
++++ b/src/glass.wgsl
+@@ -18,6 +18,7 @@ struct GlassUniforms {
+     lens: vec4<f32>,        // refraction, bevel, saturation, rim
+     light: vec4<f32>,       // x, y, strength, specular
+     flags: vec4<f32>,       // premultiplied alpha, use fallback, opacity, device pixels per point
++    shadow: vec4<f32>,      // strength, 0, 0, 0
+ }
+ 
+ @group(0) @binding(0) var<uniform> u: GlassUniforms;
+@@ -100,8 +101,21 @@ fn fs_glass_composite(input: GlassVarying) -> @location(0) vec4<f32> {
+     let p = input.position.xy;
+     let d = glass_distance(p);
+     let coverage = clamp(0.5 - d, 0.0, 1.0);
++    let unit = max(u.flags.w, 0.5);
++    // The soft shadow around the pane: two falloffs (a tight contact one and a wide one), a little lower than the pane.
++    var shadow_alpha = 0.0;
++    if (u.shadow.x > 0.0) {
++        let ds = max(glass_distance(p - vec2<f32>(0.0, 2.0 * unit)), 0.0) / unit;
++        shadow_alpha = u.shadow.x * (0.55 * exp(-ds * ds / 8.0) + 0.45 * exp(-ds * ds / 72.0)) * u.flags.z;
++    }
+     if (coverage <= 0.0) {
+-        discard;
++        if (shadow_alpha <= 0.002) {
++            discard;
++        }
++        if (u.flags.x > 0.5) {
++            return vec4<f32>(0.0, 0.0, 0.0, shadow_alpha);
++        }
++        return vec4<f32>(0.0, 0.0, 0.0, shadow_alpha);
+     }
+     let e = 0.75;
+     let gradient = vec2<f32>(
+@@ -112,7 +126,6 @@ fn fs_glass_composite(input: GlassVarying) -> @location(0) vec4<f32> {
+     if (length(gradient) > 0.0001) {
+         n = normalize(gradient);
+     }
+-    let unit = max(u.flags.w, 0.5);
+     let inside = max(-d, 0.0);
+     let t = clamp(inside / max(u.lens.y, 1.0), 0.0, 1.0);
+     // Strongest at the rim, gone past the bevel: a convex edge.
+@@ -152,8 +165,11 @@ fn fs_glass_composite(input: GlassVarying) -> @location(0) vec4<f32> {
+     if (u.flags.y > 0.5) {
+         alpha = alpha * u.fallback.a;
+     }
++    // At the anti-aliased edge the shadow fills what the pane leaves.
++    let a = alpha + shadow_alpha * (1.0 - alpha);
++    let c = color * alpha / max(a, 0.0001);
+     if (u.flags.x > 0.5) {
+-        return vec4<f32>(color * alpha, alpha);
++        return vec4<f32>(c * a, a);
+     }
+-    return vec4<f32>(color, alpha);
++    return vec4<f32>(c, a);
+ }

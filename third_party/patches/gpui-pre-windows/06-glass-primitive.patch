@@ -1,0 +1,757 @@
+diff --git a/src/directx_renderer.rs b/src/directx_renderer.rs
+index 5ab9167..0655d4a 100644
+--- a/src/directx_renderer.rs
++++ b/src/directx_renderer.rs
+@@ -53,6 +53,9 @@ pub(crate) struct DirectXRenderer {
+     /// In that case we want to discard the first frame that we draw as we got reset in the middle of a frame
+     /// meaning we lost all the allocated gpu textures and scene resources.
+     skip_draws: bool,
++
++    /// RUI-GLASS0 patch: draws panes of glass; made on the first frame that has one.
++    glass: Option<crate::glass::GlassRenderer>,
+ }
+ 
+ /// Direct3D objects
+@@ -194,6 +197,7 @@ impl DirectXRenderer {
+             width: 1,
+             height: 1,
+             skip_draws: false,
++            glass: None,
+         })
+     }
+ 
+@@ -291,6 +295,8 @@ impl DirectXRenderer {
+             }
+ 
+             self.resources.take();
++            // RUI-GLASS0 patch: the glass textures belong to the lost device.
++            self.glass = None;
+             if let Some(devices) = &self.devices {
+                 devices.device_context.OMSetRenderTargets(None, None);
+                 devices.device_context.ClearState();
+@@ -387,19 +393,23 @@ impl DirectXRenderer {
+             .and_then(|devices| devices.annotation.clone())
+             .filter(|annotation| unsafe { annotation.GetStatus().as_bool() });
+ 
+-        if !scene.quads.is_empty() {
++        // RUI-GLASS0 patch: a pane of glass splits the frame; each part draws its own opaque
++        // rectangles first, so a pane never covers what lies on it. Without glass there is one part.
++        let batches: Vec<PrimitiveBatch> = scene.batches().collect();
++        let first_part = segment_quads(&batches);
++        if first_part > 0 {
+             let _annotation = annotation.as_ref().map(|annotation| {
+                 Annotation::new(
+                     annotation,
+-                    HSTRING::from(format!("opaque quads ({})", scene.quads.len())),
++                    HSTRING::from(format!("opaque quads ({})", first_part)),
+                 )
+             });
+-            self.draw_opaque_quads(scene.quads.len())?;
++            self.draw_opaque_quads(0, first_part)?;
+         }
+ 
+         let mut quad_cursor: u32 = 0;
+         let mut path_tile_cursor = 0;
+-        for batch in scene.batches() {
++        for (index, batch) in batches.iter().cloned().enumerate() {
+             let _annotation = annotation
+                 .as_ref()
+                 .map(|annotation| Annotation::new(annotation, HSTRING::from(batch.label())));
+@@ -440,6 +450,12 @@ impl DirectXRenderer {
+                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
+                 // Native views are only composited on macOS.
+                 PrimitiveBatch::NativeViews(_) => Ok(()),
++                PrimitiveBatch::Glass(glass) => {
++                    self.draw_glass(&scene.glasses[glass]).and_then(|()| {
++                        let next = segment_quads(&batches[index + 1..]);
++                        self.draw_opaque_quads(quad_cursor as usize, next)
++                    })
++                }
+             }
+             .with_context(|| {
+                 format!(
+@@ -555,7 +571,7 @@ impl DirectXRenderer {
+         Ok(())
+     }
+ 
+-    fn draw_opaque_quads(&self, quad_count: usize) -> Result<()> {
++    fn draw_opaque_quads(&self, first: usize, quad_count: usize) -> Result<()> {
+         let devices = self.devices.as_ref().context("devices missing")?;
+         self.pipelines.opaque_quad_pipeline.draw(
+             &devices.device_context,
+@@ -564,10 +580,48 @@ impl DirectXRenderer {
+                 .batch_params_buffer
+                 .as_ref()
+                 .context("batch params buffer missing")?,
++            first as u32,
+             quad_count as u32,
+         )
+     }
+ 
++    /// RUI-GLASS0 patch: one pane of glass, drawn over what the frame holds so far.
++    fn draw_glass(&mut self, glass: &Glass) -> Result<()> {
++        let devices = self.devices.as_ref().context("devices missing")?;
++        let resources = self.resources.as_ref().context("resources missing")?;
++        if self.glass.is_none() {
++            match crate::glass::GlassRenderer::new(&devices.device) {
++                Ok(renderer) => self.glass = Some(renderer),
++                Err(error) => {
++                    log::error!("glass disabled: {error:#}");
++                    return Ok(());
++                }
++            }
++        }
++        let frame = resources.render_target.as_ref().context("render target missing")?;
++        let main = crate::glass::MainTarget {
++            frame,
++            rtv: &resources.render_target_view,
++            dsv: resources.depth_stencil_view.as_ref(),
++            viewport: &resources.viewport,
++        };
++        let renderer = self.glass.as_mut().context("glass renderer")?;
++        renderer.draw(&devices.device, &devices.device_context, &main, glass)?;
++        // GPUI's pipelines set their own shaders and states, but not the constant buffers.
++        unsafe {
++            devices
++                .device_context
++                .VSSetConstantBuffers(0, Some(slice::from_ref(&self.globals.global_params_buffer)));
++            devices
++                .device_context
++                .VSSetConstantBuffers(1, Some(slice::from_ref(&self.globals.batch_params_buffer)));
++            devices
++                .device_context
++                .PSSetConstantBuffers(0, Some(slice::from_ref(&self.globals.global_params_buffer)));
++        }
++        Ok(())
++    }
++
+     pub(crate) fn resize(&mut self, new_size: Size<DevicePixels>) -> Result<()> {
+         let width = new_size.width.0.max(1) as u32;
+         let height = new_size.height.0.max(1) as u32;
+@@ -1302,15 +1356,16 @@ impl OpaqueQuadPipeline {
+         device_context: &ID3D11DeviceContext,
+         quad_pipeline: &PipelineState<Quad>,
+         batch_params_buffer: &ID3D11Buffer,
++        first: u32,
+         quad_count: u32,
+     ) -> Result<()> {
+         if quad_count == 0 {
+             return Ok(());
+         }
+-        quad_pipeline.ensure_range(0, quad_count)?;
++        quad_pipeline.ensure_range(first, quad_count)?;
+         // Drawing front to back lets the depth test skip pixels that a later
+         // quad already covers.
+-        update_batch_start(device_context, batch_params_buffer, quad_count - 1)?;
++        update_batch_start(device_context, batch_params_buffer, first + quad_count - 1)?;
+         set_pipeline_state(
+             device_context,
+             slice::from_ref(&quad_pipeline.instances.view),
+@@ -1334,6 +1389,18 @@ impl Drop for DirectXRenderer {
+     }
+ }
+ 
++/// RUI-GLASS0 patch: how many quads the batches hold up to the first pane of glass.
++fn segment_quads(batches: &[PrimitiveBatch]) -> usize {
++    batches
++        .iter()
++        .take_while(|batch| !matches!(batch, PrimitiveBatch::Glass(_)))
++        .map(|batch| match batch {
++            PrimitiveBatch::Quads(range) => range.len(),
++            _ => 0,
++        })
++        .sum()
++}
++
+ #[inline]
+ fn get_comp_device(dxgi_device: &IDXGIDevice) -> Result<IDCompositionDevice> {
+     Ok(unsafe { DCompositionCreateDevice(dxgi_device)? })
+diff --git a/src/glass.hlsl b/src/glass.hlsl
+new file mode 100644
+index 0000000..16306eb
+--- /dev/null
++++ b/src/glass.hlsl
+@@ -0,0 +1,156 @@
++// RUI-GLASS0 patch: the glass pane on DirectX 11, the same steps as `gpui-pre-wgpu/src/glass.wgsl`.
++// Blur passes (dual Kawase, down then up) and the composite that draws the blurred backdrop inside
++// a rounded rectangle (or the smooth union of two), bent near the rim, tinted, saturated and lit.
++// Compiled at run time (D3DCompile) the first time a frame has glass. Positions are target pixels.
++
++cbuffer GlassParams: register(b2) {
++    float2 src_size;    // size of the bound texture
++    float2 src_valid;   // the part of it that holds this pane's pixels
++    float2 target_size;
++    float offset;       // blur tap distance, in source texels
++    float scale;        // composite: frame pixels per texel of the blurred texture
++    float4 rect;        // area drawn: x, y, width, height
++    float4 region;      // composite: origin of the copied region in the frame, valid texels
++    float4 shape_a;
++    float4 shape_b;
++    float4 shape;       // radius a, radius b, blend, has b
++    float4 tint;
++    float4 fallback;
++    float4 lens;        // refraction, bevel, saturation, rim
++    float4 light;       // x, y, strength, specular
++    float4 flags;       // premultiplied alpha, use fallback, opacity, device pixels per point
++    float4 shadow;      // strength, 0, 0, 0
++};
++
++Texture2D<float4> t_glass: register(t4);
++SamplerState s_glass: register(s1);
++
++float4 glass_vertex(uint vertex_id: SV_VertexID): SV_Position {
++    float2 unit = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
++    float2 p = rect.xy + unit * rect.zw;
++    float2 ndc = p / target_size * float2(2.0, -2.0) + float2(-1.0, 1.0);
++    return float4(ndc, 0.0, 1.0);
++}
++
++float4 glass_tap(float2 p) {
++    float2 c = clamp(p, float2(0.5, 0.5), src_valid - float2(0.5, 0.5));
++    return t_glass.SampleLevel(s_glass, c / src_size, 0.0);
++}
++
++float4 glass_down_fragment(float4 position: SV_Position): SV_Target {
++    float2 p = position.xy * 2.0;
++    float o = offset;
++    float4 sum = glass_tap(p) * 4.0;
++    sum += glass_tap(p + float2(-o, -o));
++    sum += glass_tap(p + float2(o, -o));
++    sum += glass_tap(p + float2(-o, o));
++    sum += glass_tap(p + float2(o, o));
++    return sum / 8.0;
++}
++
++float4 glass_up_fragment(float4 position: SV_Position): SV_Target {
++    float2 p = position.xy * 0.5;
++    float o = offset;
++    float4 sum = glass_tap(p + float2(-2.0 * o, 0.0));
++    sum += glass_tap(p + float2(2.0 * o, 0.0));
++    sum += glass_tap(p + float2(0.0, -2.0 * o));
++    sum += glass_tap(p + float2(0.0, 2.0 * o));
++    sum += glass_tap(p + float2(-o, -o)) * 2.0;
++    sum += glass_tap(p + float2(o, -o)) * 2.0;
++    sum += glass_tap(p + float2(-o, o)) * 2.0;
++    sum += glass_tap(p + float2(o, o)) * 2.0;
++    return sum / 12.0;
++}
++
++float glass_round_box(float2 p, float4 b, float r) {
++    float2 half_size = b.zw * 0.5;
++    float rr = min(r, min(half_size.x, half_size.y));
++    float2 q = abs(p - (b.xy + half_size)) - half_size + float2(rr, rr);
++    return length(max(q, float2(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - rr;
++}
++
++// Signed distance to the pane: negative inside. Two shapes melt into one (smooth union).
++float glass_distance(float2 p) {
++    float d = glass_round_box(p, shape_a, shape.x);
++    if (shape.w > 0.5) {
++        float d2 = glass_round_box(p, shape_b, shape.y);
++        float k = max(shape.z, 0.0001);
++        float h = max(k - abs(d - d2), 0.0) / k;
++        d = min(d, d2) - h * h * k * 0.25;
++    }
++    return d;
++}
++
++float3 glass_backdrop(float2 p) {
++    float2 q = (p - region.xy) / scale;
++    float2 c = clamp(q, float2(0.5, 0.5), region.zw - float2(0.5, 0.5));
++    return t_glass.SampleLevel(s_glass, c / src_size, 0.0).rgb;
++}
++
++float4 glass_composite_fragment(float4 position: SV_Position): SV_Target {
++    float2 p = position.xy;
++    float d = glass_distance(p);
++    float coverage = saturate(0.5 - d);
++    float unit = max(flags.w, 0.5);
++    float shadow_alpha = 0.0;
++    if (shadow.x > 0.0) {
++        float ds = max(glass_distance(p - float2(0.0, 2.0 * unit)), 0.0) / unit;
++        shadow_alpha = shadow.x * (0.55 * exp(-ds * ds / 8.0) + 0.45 * exp(-ds * ds / 72.0)) * flags.z;
++    }
++    if (coverage <= 0.0) {
++        if (shadow_alpha <= 0.002) {
++            discard;
++        }
++        return float4(0.0, 0.0, 0.0, shadow_alpha);
++    }
++    float e = 0.75;
++    float2 gradient = float2(
++        glass_distance(p + float2(e, 0.0)) - glass_distance(p - float2(e, 0.0)),
++        glass_distance(p + float2(0.0, e)) - glass_distance(p - float2(0.0, e)));
++    float2 n = float2(0.0, -1.0);
++    if (length(gradient) > 0.0001) {
++        n = normalize(gradient);
++    }
++    float inside = max(-d, 0.0);
++    float t = saturate(inside / max(lens.y, 1.0));
++    float bend = (1.0 - t) * (1.0 - t);
++
++    float3 color;
++    if (flags.y > 0.5) {
++        color = fallback.rgb;
++    } else {
++        float2 shift = n * lens.x * bend;
++        color = float3(
++            glass_backdrop(p + shift * 1.08).r,
++            glass_backdrop(p + shift).g,
++            glass_backdrop(p + shift * 0.92).b);
++        float luma = dot(color, float3(0.2126, 0.7152, 0.0722));
++        color = saturate(lerp(float3(luma, luma, luma), color, lens.z));
++        color = lerp(color, tint.rgb, tint.a);
++    }
++
++    float2 light_dir = normalize(float2(-0.45, -1.0));
++    float facing = dot(n, light_dir);
++    float rim_band = 1.0 - smoothstep(0.0, 1.5 * unit, inside);
++    float rim = lens.w * rim_band * (0.25 + 0.75 * abs(facing));
++    float sheen = light.w * bend * max(facing, 0.0) * 0.35;
++    float glow = 0.0;
++    if (light.z > 0.0) {
++        float radius = max(min(shape_a.z, shape_a.w) * 0.9, 24.0 * unit);
++        float dl = length(p - light.xy) / radius;
++        glow = light.z * (exp(-dl * dl) * 0.22 + rim_band * exp(-dl * dl * 0.5) * 0.5);
++    }
++    float add = saturate(rim + sheen + glow);
++    color = color + (float3(1.0, 1.0, 1.0) - color) * add;
++
++    float alpha = coverage * flags.z;
++    if (flags.y > 0.5) {
++        alpha = alpha * fallback.a;
++    }
++    float a = alpha + shadow_alpha * (1.0 - alpha);
++    float3 c = color * alpha / max(a, 0.0001);
++    if (flags.x > 0.5) {
++        return float4(c * a, a);
++    }
++    return float4(c, a);
++}
+diff --git a/src/glass.rs b/src/glass.rs
+new file mode 100644
+index 0000000..3eccb6a
+--- /dev/null
++++ b/src/glass.rs
+@@ -0,0 +1,386 @@
++// SPDX-License-Identifier: AGPL-3.0-only
++//! RUI-GLASS0 patch: draws `PrimitiveBatch::Glass` with DirectX 11, the same steps as the wgpu
++//! renderer (`gpui-pre-wgpu/src/glass.rs`): the frame drawn so far is copied under the pane's
++//! sample area, blurred by half-size passes (dual Kawase), and drawn back inside the pane's shape
++//! by `glass_composite_fragment` (`glass.hlsl`). The shaders are compiled at run time the first
++//! time a frame has glass, so the build script is untouched.
++
++use anyhow::{Context as _, Result};
++use gpui::{Glass, Rgba};
++use std::slice;
++use windows::{
++    Win32::Graphics::{
++        Direct3D::{Fxc::D3DCompile, ID3DBlob, D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP},
++        Direct3D11::*,
++        Dxgi::Common::*,
++    },
++    core::PCSTR,
++};
++
++const SOURCE: &str = include_str!("glass.hlsl");
++/// Half-size levels the blur can go down to.
++const MAX_LEVELS: usize = 5;
++
++#[repr(C)]
++#[derive(Clone, Copy, Default)]
++struct GlassParams {
++    src_size: [f32; 2],
++    src_valid: [f32; 2],
++    target_size: [f32; 2],
++    offset: f32,
++    scale: f32,
++    rect: [f32; 4],
++    region: [f32; 4],
++    shape_a: [f32; 4],
++    shape_b: [f32; 4],
++    shape: [f32; 4],
++    tint: [f32; 4],
++    fallback: [f32; 4],
++    lens: [f32; 4],
++    light: [f32; 4],
++    flags: [f32; 4],
++    shadow: [f32; 4],
++}
++
++struct Level {
++    texture: ID3D11Texture2D,
++    srv: Option<ID3D11ShaderResourceView>,
++    rtv: Option<ID3D11RenderTargetView>,
++    size: [u32; 2],
++}
++
++struct Textures {
++    frame_size: [u32; 2],
++    format: DXGI_FORMAT,
++    copy: Level,
++    down: Vec<Level>,
++    up: Vec<Level>,
++}
++
++/// The state the main pass is in when a pane is reached, restored after the blur passes.
++pub(crate) struct MainTarget<'a> {
++    pub frame: &'a ID3D11Texture2D,
++    pub rtv: &'a Option<ID3D11RenderTargetView>,
++    pub dsv: Option<&'a ID3D11DepthStencilView>,
++    pub viewport: &'a D3D11_VIEWPORT,
++}
++
++pub(crate) struct GlassRenderer {
++    vertex: ID3D11VertexShader,
++    down: ID3D11PixelShader,
++    up: ID3D11PixelShader,
++    composite: ID3D11PixelShader,
++    params: Option<ID3D11Buffer>,
++    sampler: Option<ID3D11SamplerState>,
++    blend: ID3D11BlendState,
++    no_blend: ID3D11BlendState,
++    no_depth: ID3D11DepthStencilState,
++    textures: Option<Textures>,
++}
++
++fn compile(entry: &str, target: &str) -> Result<ID3DBlob> {
++    let entry = format!("{entry}\0");
++    let target = format!("{target}\0");
++    let mut code = None;
++    let mut errors = None;
++    // SAFETY: the source, entry and target strings outlive the call; the blobs are out-parameters.
++    let result = unsafe {
++        D3DCompile(
++            SOURCE.as_ptr() as *const _,
++            SOURCE.len(),
++            PCSTR(c"glass.hlsl".as_ptr() as *const u8),
++            None,
++            None,
++            PCSTR(entry.as_ptr()),
++            PCSTR(target.as_ptr()),
++            0,
++            0,
++            &mut code,
++            Some(&mut errors),
++        )
++    };
++    if let Err(error) = result {
++        let message = errors
++            .map(|blob| unsafe {
++                let bytes = slice::from_raw_parts(blob.GetBufferPointer() as *const u8, blob.GetBufferSize());
++                String::from_utf8_lossy(bytes).into_owned()
++            })
++            .unwrap_or_default();
++        anyhow::bail!("glass shader {entry}: {error} {message}");
++    }
++    code.context("glass shader: no code")
++}
++
++fn bytes(blob: &ID3DBlob) -> &[u8] {
++    // SAFETY: the blob owns this many bytes for as long as it lives.
++    unsafe { slice::from_raw_parts(blob.GetBufferPointer() as *const u8, blob.GetBufferSize()) }
++}
++
++fn blend_state(device: &ID3D11Device, enabled: bool) -> Result<ID3D11BlendState> {
++    // The same blending as GPUI's own pipelines (`create_blend_state`).
++    let mut desc = D3D11_BLEND_DESC::default();
++    desc.RenderTarget[0].BlendEnable = enabled.into();
++    desc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
++    desc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
++    desc.RenderTarget[0].SrcBlend = if enabled { D3D11_BLEND_SRC_ALPHA } else { D3D11_BLEND_ONE };
++    desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
++    desc.RenderTarget[0].DestBlend = if enabled { D3D11_BLEND_INV_SRC_ALPHA } else { D3D11_BLEND_ZERO };
++    desc.RenderTarget[0].DestBlendAlpha = if enabled { D3D11_BLEND_INV_SRC_ALPHA } else { D3D11_BLEND_ZERO };
++    desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL.0 as u8;
++    let mut state = None;
++    unsafe { device.CreateBlendState(&desc, Some(&mut state))? };
++    state.context("blend state")
++}
++
++impl GlassRenderer {
++    pub(crate) fn new(device: &ID3D11Device) -> Result<Self> {
++        let vertex_blob = compile("glass_vertex", "vs_4_1")?;
++        let mut vertex = None;
++        unsafe { device.CreateVertexShader(bytes(&vertex_blob), None, Some(&mut vertex))? };
++        let pixel = |entry: &str| -> Result<ID3D11PixelShader> {
++            let blob = compile(entry, "ps_4_1")?;
++            let mut shader = None;
++            unsafe { device.CreatePixelShader(bytes(&blob), None, Some(&mut shader))? };
++            shader.context("pixel shader")
++        };
++        let params = {
++            let desc = D3D11_BUFFER_DESC {
++                ByteWidth: std::mem::size_of::<GlassParams>() as u32,
++                Usage: D3D11_USAGE_DYNAMIC,
++                BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
++                CPUAccessFlags: D3D11_CPU_ACCESS_WRITE.0 as u32,
++                ..Default::default()
++            };
++            let mut buffer = None;
++            unsafe { device.CreateBuffer(&desc, None, Some(&mut buffer))? };
++            buffer
++        };
++        let sampler = {
++            let desc = D3D11_SAMPLER_DESC {
++                Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR,
++                AddressU: D3D11_TEXTURE_ADDRESS_CLAMP,
++                AddressV: D3D11_TEXTURE_ADDRESS_CLAMP,
++                AddressW: D3D11_TEXTURE_ADDRESS_CLAMP,
++                MaxLOD: D3D11_FLOAT32_MAX,
++                ..Default::default()
++            };
++            let mut sampler = None;
++            unsafe { device.CreateSamplerState(&desc, Some(&mut sampler))? };
++            sampler
++        };
++        let no_depth = {
++            let desc = D3D11_DEPTH_STENCIL_DESC { DepthEnable: false.into(), DepthWriteMask: D3D11_DEPTH_WRITE_MASK_ZERO, DepthFunc: D3D11_COMPARISON_ALWAYS, ..Default::default() };
++            let mut state = None;
++            unsafe { device.CreateDepthStencilState(&desc, Some(&mut state))? };
++            state.context("depth state")?
++        };
++        Ok(Self {
++            vertex: vertex.context("vertex shader")?,
++            down: pixel("glass_down_fragment")?,
++            up: pixel("glass_up_fragment")?,
++            composite: pixel("glass_composite_fragment")?,
++            params,
++            sampler,
++            blend: blend_state(device, true)?,
++            no_blend: blend_state(device, false)?,
++            no_depth,
++            textures: None,
++        })
++    }
++
++    fn level(device: &ID3D11Device, size: [u32; 2], format: DXGI_FORMAT, render: bool) -> Result<Level> {
++        let size = [size[0].max(1), size[1].max(1)];
++        let desc = D3D11_TEXTURE2D_DESC {
++            Width: size[0],
++            Height: size[1],
++            MipLevels: 1,
++            ArraySize: 1,
++            Format: format,
++            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
++            Usage: D3D11_USAGE_DEFAULT,
++            BindFlags: (D3D11_BIND_SHADER_RESOURCE.0 | if render { D3D11_BIND_RENDER_TARGET.0 } else { 0 }) as u32,
++            CPUAccessFlags: 0,
++            MiscFlags: 0,
++        };
++        let mut texture = None;
++        unsafe { device.CreateTexture2D(&desc, None, Some(&mut texture))? };
++        let texture: ID3D11Texture2D = texture.context("glass texture")?;
++        let mut srv = None;
++        unsafe { device.CreateShaderResourceView(&texture, None, Some(&mut srv))? };
++        let mut rtv = None;
++        if render {
++            unsafe { device.CreateRenderTargetView(&texture, None, Some(&mut rtv))? };
++        }
++        Ok(Level { texture, srv, rtv, size })
++    }
++
++    fn ensure_textures(&mut self, device: &ID3D11Device, frame_size: [u32; 2], format: DXGI_FORMAT) -> Result<()> {
++        if self.textures.as_ref().is_some_and(|t| t.frame_size == frame_size && t.format == format) {
++            return Ok(());
++        }
++        let copy = Self::level(device, frame_size, format, false)?;
++        let mut down = Vec::new();
++        let mut up = Vec::new();
++        for level in 1..=MAX_LEVELS {
++            let size = [frame_size[0].div_ceil(1 << level), frame_size[1].div_ceil(1 << level)];
++            down.push(Self::level(device, size, format, true)?);
++            if level < MAX_LEVELS {
++                up.push(Self::level(device, size, format, true)?);
++            }
++        }
++        self.textures = Some(Textures { frame_size, format, copy, down, up });
++        Ok(())
++    }
++
++    fn write_params(&self, context: &ID3D11DeviceContext, params: &GlassParams) -> Result<()> {
++        let buffer = self.params.as_ref().context("glass params")?;
++        unsafe {
++            let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
++            context.Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut mapped))?;
++            std::ptr::copy_nonoverlapping(params as *const GlassParams as *const u8, mapped.pData as *mut u8, std::mem::size_of::<GlassParams>());
++            context.Unmap(buffer, 0);
++        }
++        Ok(())
++    }
++
++    fn bind_common(&self, context: &ID3D11DeviceContext) {
++        unsafe {
++            context.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
++            context.VSSetShader(&self.vertex, None);
++            context.VSSetConstantBuffers(2, Some(slice::from_ref(&self.params)));
++            context.PSSetConstantBuffers(2, Some(slice::from_ref(&self.params)));
++            context.PSSetSamplers(1, Some(slice::from_ref(&self.sampler)));
++        }
++    }
++
++    /// Copies and blurs what lies under `glass`, then draws it into the main target, leaving
++    /// the main target, viewport and an empty depth buffer bound for the next part of the frame.
++    pub(crate) fn draw(&mut self, device: &ID3D11Device, context: &ID3D11DeviceContext, main: &MainTarget, glass: &Glass) -> Result<()> {
++        let mut desc = D3D11_TEXTURE2D_DESC::default();
++        unsafe { main.frame.GetDesc(&mut desc) };
++        let frame_size = [desc.Width, desc.Height];
++        self.ensure_textures(device, frame_size, desc.Format)?;
++        let mut base = composite_params(glass, frame_size);
++
++        let left = glass.sample_bounds.origin.x.0.floor().max(0.0) as u32;
++        let top = glass.sample_bounds.origin.y.0.floor().max(0.0) as u32;
++        let right = (glass.sample_bounds.origin.x.0 + glass.sample_bounds.size.width.0).ceil().clamp(0.0, frame_size[0] as f32) as u32;
++        let bottom = (glass.sample_bounds.origin.y.0 + glass.sample_bounds.size.height.0).ceil().clamp(0.0, frame_size[1] as f32) as u32;
++        let null_srv: [Option<ID3D11ShaderResourceView>; 1] = [None];
++
++        self.bind_common(context);
++        let textures = self.textures.as_ref().context("glass textures")?;
++        let mut source: &Level = &textures.copy;
++        let mut final_level = 0usize;
++        let mut sizes = vec![[0u32; 2]];
++        if right > left && bottom > top && desc.SampleDesc.Count == 1 {
++            let region = [right - left, bottom - top];
++            sizes[0] = region;
++            let area = D3D11_BOX { left, top, front: 0, right, bottom, back: 1 };
++            unsafe { context.CopySubresourceRegion(&textures.copy.texture, 0, 0, 0, 0, main.frame, 0, Some(&area)) };
++
++            let blur = glass.blur.0.max(0.0);
++            let levels = if blur < 1.0 { 0 } else { ((blur / 2.0).log2().ceil() as usize).clamp(1, MAX_LEVELS) };
++            let offset = if levels == 0 { 1.0 } else { (blur / (1u32 << (levels + 1)) as f32 * 1.5).clamp(0.5, 2.0) };
++            let mut valid = region;
++            unsafe {
++                context.OMSetBlendState(&self.no_blend, None, 0xFFFF_FFFF);
++                context.OMSetDepthStencilState(&self.no_depth, 0);
++                context.PSSetShader(&self.down, None);
++            }
++            for level in 0..levels {
++                let target = &textures.down[level];
++                let dst = [valid[0].div_ceil(2).max(1), valid[1].div_ceil(2).max(1)];
++                self.blur_pass(context, source, target, valid, dst, offset)?;
++                valid = dst;
++                sizes.push(dst);
++                source = target;
++            }
++            final_level = levels;
++            if levels > 1 {
++                unsafe { context.PSSetShader(&self.up, None) };
++                for level in (1..levels).rev() {
++                    let target = &textures.up[level - 1];
++                    self.blur_pass(context, source, target, sizes[level + 1], sizes[level], offset)?;
++                    source = target;
++                }
++                final_level = 1;
++            }
++            base.src_size = [source.size[0] as f32, source.size[1] as f32];
++            base.scale = (1u32 << final_level) as f32;
++            base.region = [left as f32, top as f32, sizes[final_level][0] as f32, sizes[final_level][1] as f32];
++        } else {
++            base.flags[1] = 1.0;
++            base.src_size = [1.0, 1.0];
++        }
++
++        // Back to the frame: its target, its viewport, and an empty depth buffer for what follows.
++        unsafe {
++            context.PSSetShaderResources(4, Some(&null_srv));
++            context.OMSetRenderTargets(Some(slice::from_ref(main.rtv)), main.dsv);
++            context.RSSetViewports(Some(slice::from_ref(main.viewport)));
++            if let Some(dsv) = main.dsv {
++                context.ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH.0 as u32, 0.0, 0);
++            }
++            context.OMSetBlendState(&self.blend, None, 0xFFFF_FFFF);
++            context.OMSetDepthStencilState(&self.no_depth, 0);
++            context.PSSetShader(&self.composite, None);
++        }
++        self.write_params(context, &base)?;
++        unsafe {
++            context.PSSetShaderResources(4, Some(slice::from_ref(&source.srv)));
++            context.Draw(4, 0);
++            context.PSSetShaderResources(4, Some(&null_srv));
++        }
++        Ok(())
++    }
++
++    fn blur_pass(&self, context: &ID3D11DeviceContext, source: &Level, target: &Level, src_valid: [u32; 2], dst: [u32; 2], offset: f32) -> Result<()> {
++        let null_srv: [Option<ID3D11ShaderResourceView>; 1] = [None];
++        self.write_params(
++            context,
++            &GlassParams {
++                src_size: [source.size[0] as f32, source.size[1] as f32],
++                src_valid: [src_valid[0] as f32, src_valid[1] as f32],
++                target_size: [target.size[0] as f32, target.size[1] as f32],
++                offset,
++                rect: [0.0, 0.0, dst[0] as f32, dst[1] as f32],
++                ..Default::default()
++            },
++        )?;
++        let viewport = D3D11_VIEWPORT { TopLeftX: 0.0, TopLeftY: 0.0, Width: target.size[0] as f32, Height: target.size[1] as f32, MinDepth: 0.0, MaxDepth: 1.0 };
++        unsafe {
++            context.PSSetShaderResources(4, Some(&null_srv));
++            context.OMSetRenderTargets(Some(slice::from_ref(&target.rtv)), None);
++            context.RSSetViewports(Some(slice::from_ref(&viewport)));
++            context.PSSetShaderResources(4, Some(slice::from_ref(&source.srv)));
++            context.Draw(4, 0);
++        }
++        Ok(())
++    }
++}
++
++fn rgba(color: Rgba) -> [f32; 4] {
++    [color.r, color.g, color.b, color.a]
++}
++
++fn composite_params(glass: &Glass, frame_size: [u32; 2]) -> GlassParams {
++    let area = glass.bounds.intersect(&glass.content_mask.bounds);
++    let b = |bounds: gpui::Bounds<gpui::ScaledPixels>| [bounds.origin.x.0, bounds.origin.y.0, bounds.size.width.0, bounds.size.height.0];
++    let has_second = glass.shapes[1].size.width.0 > 0.0 && glass.shapes[1].size.height.0 > 0.0;
++    GlassParams {
++        target_size: [frame_size[0] as f32, frame_size[1] as f32],
++        rect: b(area),
++        shape_a: b(glass.shapes[0]),
++        shape_b: b(glass.shapes[1]),
++        shape: [glass.radii[0].0, glass.radii[1].0, glass.blend.0, if has_second { 1.0 } else { 0.0 }],
++        tint: rgba(glass.tint.to_rgb()),
++        fallback: rgba(glass.fallback.to_rgb()),
++        lens: [glass.refraction.0, glass.bevel.0, glass.saturation, glass.rim],
++        light: [glass.light.x.0, glass.light.y.0, glass.light_strength, glass.specular],
++        flags: [0.0, 0.0, glass.opacity, glass.scale_factor],
++        shadow: [glass.shadow, 0.0, 0.0, 0.0],
++        scale: 1.0,
++        ..Default::default()
++    }
++}
+diff --git a/src/gpui_windows.rs b/src/gpui_windows.rs
+index e7a45a0..a5a79c2 100644
+--- a/src/gpui_windows.rs
++++ b/src/gpui_windows.rs
+@@ -11,6 +11,8 @@ mod directx_renderer;
+ mod dispatcher;
+ mod display;
+ mod events;
++// RUI-GLASS0 patch.
++mod glass;
+ mod keyboard;
+ mod platform;
+ mod system_notifications;
+543a3de5a5aeeeedd02257f8ab4a1c1c6951af92
+diff --git a/src/glass.rs b/src/glass.rs
+index 3eccb6a..f995a1f 100644
+--- a/src/glass.rs
++++ b/src/glass.rs
+@@ -271,7 +271,6 @@ impl GlassRenderer {
+         self.bind_common(context);
+         let textures = self.textures.as_ref().context("glass textures")?;
+         let mut source: &Level = &textures.copy;
+-        let mut final_level = 0usize;
+         let mut sizes = vec![[0u32; 2]];
+         if right > left && bottom > top && desc.SampleDesc.Count == 1 {
+             let region = [right - left, bottom - top];
+@@ -296,7 +295,7 @@ impl GlassRenderer {
+                 sizes.push(dst);
+                 source = target;
+             }
+-            final_level = levels;
++            let mut final_level = levels;
+             if levels > 1 {
+                 unsafe { context.PSSetShader(&self.up, None) };
+                 for level in (1..levels).rev() {

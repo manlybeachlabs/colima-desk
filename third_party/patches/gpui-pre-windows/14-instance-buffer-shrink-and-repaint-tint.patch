@@ -1,0 +1,59 @@
+diff --git a/src/directx_renderer.rs b/src/directx_renderer.rs
+index 54d9b14..e741b19 100644
+--- a/src/directx_renderer.rs
++++ b/src/directx_renderer.rs
+@@ -1167,6 +1167,11 @@ struct StructuredBuffer<T> {
+     label: &'static str,
+     buffer: ID3D11Buffer,
+     capacity: usize,
++    /// The capacity it started with: it never shrinks below it (RUI-PERF-B).
++    initial: usize,
++    /// The most elements any write has needed since `window` began.
++    peak: usize,
++    window: std::time::Instant,
+     view: Option<ID3D11ShaderResourceView>,
+     _marker: std::marker::PhantomData<T>,
+ }
+@@ -1179,6 +1184,9 @@ impl<T> StructuredBuffer<T> {
+             label,
+             buffer,
+             capacity,
++            initial: capacity,
++            peak: 0,
++            window: std::time::Instant::now(),
+             view,
+             _marker: std::marker::PhantomData,
+         })
+@@ -1191,9 +1199,32 @@ impl<T> StructuredBuffer<T> {
+         data: &[T],
+     ) -> Result<()> {
+         self.ensure_capacity(device, data.len())?;
++        self.settle(device, data.len())?;
+         update_buffer(device_context, &self.buffer, data)
+     }
+ 
++    // RUI-PERF-B, after Sonora's GPUI fork (commit 2c1b6cc, Apache-2.0, see NOTICE): a buffer that every write of the last five seconds
++    // used under a quarter of gives back down to twice the peak (a power of two, at least what it started with).
++    fn settle(&mut self, device: &ID3D11Device, len: usize) -> Result<()> {
++        self.peak = self.peak.max(len);
++        if self.window.elapsed() < std::time::Duration::from_secs(5) {
++            return Ok(());
++        }
++        let peak = std::mem::take(&mut self.peak);
++        self.window = std::time::Instant::now();
++        let wanted = (peak * 2).next_power_of_two().max(self.initial);
++        if peak * 4 > self.capacity || wanted >= self.capacity {
++            return Ok(());
++        }
++        log::debug!("Shrinking {} buffer from {} to {}", self.label, self.capacity, wanted);
++        let buffer = create_buffer(device, std::mem::size_of::<T>(), wanted)?;
++        let view = create_buffer_view(device, &buffer)?;
++        self.buffer = buffer;
++        self.view = view;
++        self.capacity = wanted;
++        Ok(())
++    }
++
+     fn ensure_capacity(&mut self, device: &ID3D11Device, len: usize) -> Result<()> {
+         if self.capacity < len {
+             let element_size = std::mem::size_of::<T>().max(1);

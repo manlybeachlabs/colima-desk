@@ -1,0 +1,49 @@
+# Colima Desk in Rust (v0.3). The Swift package (Package.swift, Sources/) stays beside this workspace until the Swift app is retired.
+# Every crate lives in crates/ or apps/ and is picked up by the globs below, so a new crate never edits this file.
+# Layering (which crate may depend on which) is checked by Scripts/check-crate-layers.py (phase 0).
+[workspace]
+resolver = "2"
+members = ["crates/*", "apps/*"]
+
+[workspace.package]
+version = "0.3.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+# GPUI: exact pins, as in Blitz Code's Rust app (its decision D-06): gpui-base 0.11.0 is built against this exact gpui-pre snapshot.
+gpui-base = "=0.11.0"
+gpui = { package = "gpui-pre", version = "=0.3.14" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", features = ["font-kit", "wayland", "x11", "runtime_shaders"] }
+
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+async-channel = "2"
+alacritty_terminal = "0.25"   # terminal grid (Apache-2.0)
+portable-pty = "0.9"          # pty (MIT)
+
+[profile.dev]
+debug = "limited"
+
+# GPUI and its text and layout helpers are slow at opt-level 0; the window would stutter in debug runs.
+[profile.dev.package.gpui-pre]
+opt-level = 3
+[profile.dev.package.taffy]
+opt-level = 3
+[profile.dev.package.ttf-parser]
+opt-level = 3
+[profile.dev.package.rustybuzz]
+opt-level = 3
+
+# Vendored GPUI (Apache-2.0), patched, copied from Blitz Code's Rust app (castle/blitz-rust-ui windows/integ 72d00e86) with its patch
+# series in third_party/patches/; `tools/gpui/patches.sh verify` proves the series rebuilds third_party/ (decision D-054).
+[patch.crates-io]
+gpui-pre-windows = { path = "third_party/gpui-pre-windows" }
+gpui-pre = { path = "third_party/gpui-pre" }
+gpui-pre-wgpu = { path = "third_party/gpui-pre-wgpu" }
+gpui-pre-apple = { path = "third_party/gpui-pre-apple" }
+xim-ctext = { path = "third_party/xim-ctext" }

@@ -1,0 +1,492 @@
+diff --git a/build.rs b/build.rs
+index 3fdbb0f..b6fe604 100644
+--- a/build.rs
++++ b/build.rs
+@@ -18,6 +18,13 @@ fn main() {
+ 
+     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+ 
++    // RUI-GLASS0 patch: the renderers that draw `PrimitiveBatch::Glass` (wgpu, DirectX 11).
++    // Metal keeps the stock batch list, so `Window::paint_glass` draws the opaque fallback there.
++    println!("cargo::rustc-check-cfg=cfg(gpui_glass)");
++    if matches!(target_os.as_str(), "linux" | "freebsd" | "windows") {
++        println!("cargo::rustc-cfg=gpui_glass");
++    }
++
+     // Hot reloading is limited to debug builds so the feature can't ship in release binaries,
+     // and to the platforms whose patch transport is implemented.
+     println!("cargo::rustc-check-cfg=cfg(gpui_hot_reload)");
+diff --git a/src/scene.rs b/src/scene.rs
+index cccc924..37fe313 100644
+--- a/src/scene.rs
++++ b/src/scene.rs
+@@ -64,6 +64,8 @@ pub struct Scene {
+     pub polychrome_sprites: Vec<PolychromeSprite>,
+     pub surfaces: Vec<PaintSurface>,
+     pub native_views: Vec<PaintNativeView>,
++    /// Panes of glass (RUI-GLASS0 patch): each samples what is drawn behind it.
++    pub glasses: Vec<Glass>,
+     animations: Vec<SpriteAnimation>,
+ }
+ 
+@@ -83,6 +85,7 @@ impl Scene {
+         self.polychrome_sprites.clear();
+         self.surfaces.clear();
+         self.native_views.clear();
++        self.glasses.clear();
+         self.animations.clear();
+     }
+ 
+@@ -186,7 +189,7 @@ impl Scene {
+                 continue;
+             };
+             let primitive = primitive.clone();
+-            if primitive.kind() == PrimitiveKind::NativeView {
++            if primitive.kind().splits_layer() {
+                 self.insert_layer_part(std::mem::take(&mut part));
+                 self.insert_layer_part(vec![primitive]);
+             } else {
+@@ -235,7 +238,7 @@ impl Scene {
+             layer.bounds = layer.bounds.join(&clipped_bounds);
+             layer.max_kind = layer.max_kind.max(kind);
+             layer.max_shared_kind = layer.max_shared_kind.min(kind.max_shared_kind());
+-            layer.has_native_view |= kind == PrimitiveKind::NativeView;
++            layer.has_native_view |= kind.splits_layer();
+             let index = self.paint_operations.len();
+             match layer.primitives.last_mut() {
+                 Some(range) if range.end == index => range.end += 1,
+@@ -280,6 +283,7 @@ impl Scene {
+                 order,
+                 ..native_view
+             }),
++            Primitive::Glass(glass) => self.glasses.push(Glass { order, ..glass }),
+         }
+     }
+ 
+@@ -320,6 +324,7 @@ impl Scene {
+             (sprite.order, sprite.tile.texture_id.index)
+         });
+         self.surfaces.sort_by_key(|surface| surface.order);
++        self.glasses.sort_by_key(|glass| glass.order);
+         self.native_views
+             .sort_by_key(|native_view| native_view.order);
+         self.keep_first_painted_native_views();
+@@ -389,6 +394,8 @@ impl Scene {
+             surfaces_iter: self.surfaces.iter().peekable(),
+             native_views_start: 0,
+             native_views_iter: self.native_views.iter().peekable(),
++            glasses_start: 0,
++            glasses_iter: self.glasses.iter().peekable(),
+         }
+     }
+ }
+@@ -463,6 +470,7 @@ pub(crate) enum PrimitiveKind {
+     PolychromeSprite,
+     Surface,
+     NativeView,
++    Glass,
+ }
+ 
+ impl PrimitiveKind {
+@@ -477,11 +485,20 @@ impl PrimitiveKind {
+             Self::MonochromeSprite => Self::Underline,
+             Self::SubpixelSprite => Self::MonochromeSprite,
+             Self::PolychromeSprite => Self::SubpixelSprite,
++            // Glass samples everything drawn before it, so it never shares a draw order.
++            Self::Glass => Self::Shadow,
+             kind => kind,
+         }
+     }
+ }
+ 
++impl PrimitiveKind {
++    /// Kinds that must be drawn exactly where they were painted inside a layer.
++    fn splits_layer(self) -> bool {
++        matches!(self, Self::NativeView | Self::Glass)
++    }
++}
++
+ pub(crate) enum PaintOperation {
+     Primitive(Primitive),
+     StartLayer,
+@@ -500,6 +517,7 @@ pub enum Primitive {
+     PolychromeSprite(PolychromeSprite),
+     Surface(PaintSurface),
+     NativeView(PaintNativeView),
++    Glass(Glass),
+ }
+ 
+ #[expect(missing_docs)]
+@@ -515,6 +533,7 @@ impl Primitive {
+             Primitive::PolychromeSprite(_) => PrimitiveKind::PolychromeSprite,
+             Primitive::Surface(_) => PrimitiveKind::Surface,
+             Primitive::NativeView(_) => PrimitiveKind::NativeView,
++            Primitive::Glass(_) => PrimitiveKind::Glass,
+         }
+     }
+ 
+@@ -529,6 +548,8 @@ impl Primitive {
+             Primitive::PolychromeSprite(sprite) => &sprite.bounds,
+             Primitive::Surface(surface) => &surface.bounds,
+             Primitive::NativeView(native_view) => &native_view.bounds,
++            // The area it samples, so what is painted later over that area draws after it.
++            Primitive::Glass(glass) => &glass.sample_bounds,
+         }
+     }
+ 
+@@ -557,6 +578,7 @@ impl Primitive {
+             Primitive::PolychromeSprite(sprite) => &sprite.content_mask,
+             Primitive::Surface(surface) => &surface.content_mask,
+             Primitive::NativeView(native_view) => &native_view.content_mask,
++            Primitive::Glass(glass) => &glass.sample_mask,
+         }
+     }
+ }
+@@ -587,6 +609,8 @@ struct BatchIterator<'a> {
+     surfaces_iter: Peekable<slice::Iter<'a, PaintSurface>>,
+     native_views_start: usize,
+     native_views_iter: Peekable<slice::Iter<'a, PaintNativeView>>,
++    glasses_start: usize,
++    glasses_iter: Peekable<slice::Iter<'a, Glass>>,
+ }
+ 
+ impl<'a> Iterator for BatchIterator<'a> {
+@@ -629,6 +653,7 @@ impl<'a> Iterator for BatchIterator<'a> {
+                     .map(|native_view| native_view.order),
+                 PrimitiveKind::NativeView,
+             ),
++            (self.glasses_iter.peek().map(|g| g.order), PrimitiveKind::Glass),
+         ];
+         orders_and_kinds.sort_by_key(|(order, kind)| (order.unwrap_or(u32::MAX), *kind));
+ 
+@@ -790,11 +815,21 @@ impl<'a> Iterator for BatchIterator<'a> {
+                     native_views_start..native_views_end,
+                 ))
+             }
++            // One pane per batch: each one samples the frame as drawn up to it.
++            PrimitiveKind::Glass => {
++                let start = self.glasses_start;
++                self.glasses_iter.next();
++                self.glasses_start = start + 1;
++                #[cfg(gpui_glass)]
++                return Some(PrimitiveBatch::Glass(start));
++                #[cfg(not(gpui_glass))]
++                return self.next();
++            }
+         }
+     }
+ }
+ 
+-#[derive(Debug)]
++#[derive(Debug, Clone)]
+ #[cfg_attr(
+     all(
+         any(target_os = "linux", target_os = "freebsd"),
+@@ -823,6 +858,9 @@ pub enum PrimitiveBatch {
+     },
+     Surfaces(Range<usize>),
+     NativeViews(Range<usize>),
++    /// One pane of glass, its index in [`Scene::glasses`] (RUI-GLASS0 patch).
++    #[cfg(gpui_glass)]
++    Glass(usize),
+ }
+ 
+ impl PrimitiveBatch {
+@@ -856,6 +894,8 @@ impl PrimitiveBatch {
+             }
+             Self::Surfaces(range) => format!("surfaces ({})", range.len()),
+             Self::NativeViews(range) => format!("native views ({})", range.len()),
++            #[cfg(gpui_glass)]
++            Self::Glass(index) => format!("glass #{index}"),
+         }
+     }
+ }
+@@ -880,6 +920,55 @@ impl From<Quad> for Primitive {
+     }
+ }
+ 
++/// A pane of glass (RUI-GLASS0 patch): the renderer copies what is already drawn under
++/// `sample_bounds`, blurs it, and draws it back inside one rounded rectangle, or the smooth
++/// union of two, bent near the rim, tinted and lit. A renderer that cannot sample draws
++/// `fallback` in the same shape. Lengths are device pixels.
++#[derive(Debug, Copy, Clone, Default)]
++#[allow(missing_docs)]
++pub struct Glass {
++    pub order: DrawOrder,
++    /// The area drawn: both shapes, clipped by `content_mask`.
++    pub bounds: Bounds<ScaledPixels>,
++    pub content_mask: ContentMask<ScaledPixels>,
++    /// The area read from the frame: `bounds` grown by the blur and the bend.
++    pub sample_bounds: Bounds<ScaledPixels>,
++    /// `sample_bounds` as a mask, for the scene's ordering.
++    pub sample_mask: ContentMask<ScaledPixels>,
++    /// The shapes; the second has zero size when there is only one.
++    pub shapes: [Bounds<ScaledPixels>; 2],
++    pub radii: [ScaledPixels; 2],
++    /// Smooth-union distance: shapes closer than this melt into one.
++    pub blend: ScaledPixels,
++    /// Blur radius of the backdrop.
++    pub blur: ScaledPixels,
++    /// How far the backdrop bends at the rim, and the width of the band that bends.
++    pub refraction: ScaledPixels,
++    pub bevel: ScaledPixels,
++    /// Colour laid over the blurred backdrop; its alpha is the strength.
++    pub tint: Hsla,
++    /// Opaque look when the backdrop cannot be sampled.
++    pub fallback: Hsla,
++    /// 1 leaves the colours, above 1 makes them richer.
++    pub saturation: f32,
++    /// Strength of the bright rim and of the highlight along the top edge.
++    pub rim: f32,
++    pub specular: f32,
++    /// A light where the pane is pressed, and its strength (0 = none).
++    pub light: Point<ScaledPixels>,
++    pub light_strength: f32,
++    /// Whole-pane opacity, for fades.
++    pub opacity: f32,
++    /// Device pixels per logical pixel, for hairline widths.
++    pub scale_factor: f32,
++}
++
++impl From<Glass> for Primitive {
++    fn from(glass: Glass) -> Self {
++        Primitive::Glass(glass)
++    }
++}
++
+ #[derive(Debug, Copy, Clone)]
+ #[repr(C)]
+ #[expect(missing_docs)]
+diff --git a/src/window.rs b/src/window.rs
+index 775021f..be072d3 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -5128,6 +5128,79 @@ impl Window {
+         self.insert_quad(quad);
+     }
+ 
++    /// Paints a pane of glass (RUI-GLASS0 patch): what is already drawn behind it, blurred,
++    /// bent near the rim, tinted and lit. Where the renderer cannot sample (Metal in this
++    /// patch) the shapes are filled with `glass.fallback` instead.
++    pub fn paint_glass(&mut self, glass: PaintGlass) {
++        self.invalidator.debug_assert_paint();
++        let scale = self.scale_factor();
++        let opacity = self.element_opacity() * glass.opacity;
++        let has_second = !glass.shapes[1].is_empty();
++        let union = if has_second {
++            glass.shapes[0].union(&glass.shapes[1])
++        } else {
++            glass.shapes[0]
++        };
++        if union.is_empty() || opacity <= 0.0 {
++            return;
++        }
++        #[cfg(not(gpui_glass))]
++        {
++            let count = if has_second { 2 } else { 1 };
++            for index in 0..count {
++                self.paint_quad(quad(
++                    glass.shapes[index],
++                    glass.radii[index],
++                    glass.fallback.opacity(glass.opacity),
++                    Edges::default(),
++                    crate::transparent_black(),
++                    BorderStyle::Solid,
++                ));
++            }
++        }
++        #[cfg(gpui_glass)]
++        {
++            let content_mask = self.snapped_content_mask();
++            let bounds = self.cover_bounds(union.dilate(glass.blend * 0.25));
++            if bounds.intersect(&content_mask.bounds).is_empty() {
++                return;
++            }
++            let reach = glass.blur * 3.0 + glass.refraction + px(2.0);
++            let sample_bounds = self
++                .cover_bounds(union.dilate(reach))
++                .intersect(&content_mask.bounds.dilate(reach.scale(scale)));
++            let shapes = if has_second {
++                [glass.shapes[0].scale(scale), glass.shapes[1].scale(scale)]
++            } else {
++                [glass.shapes[0].scale(scale), Bounds::default()]
++            };
++            self.next_frame.scene.insert_primitive(crate::Glass {
++                order: 0,
++                bounds,
++                content_mask,
++                sample_bounds,
++                sample_mask: ContentMask {
++                    bounds: sample_bounds,
++                },
++                shapes,
++                radii: [glass.radii[0].scale(scale), glass.radii[1].scale(scale)],
++                blend: glass.blend.scale(scale),
++                blur: glass.blur.scale(scale),
++                refraction: glass.refraction.scale(scale),
++                bevel: glass.bevel.scale(scale),
++                tint: glass.tint,
++                fallback: glass.fallback,
++                saturation: glass.saturation,
++                rim: glass.rim,
++                specular: glass.specular,
++                light: glass.light.scale(scale),
++                light_strength: glass.light_strength,
++                opacity,
++                scale_factor: scale,
++            });
++        }
++    }
++
+     fn insert_quad(&mut self, quad: Quad) {
+         let has_background = !quad.background.is_transparent();
+         let has_border =
+@@ -8297,6 +8370,62 @@ impl From<[u8; 20]> for ElementId {
+     }
+ }
+ 
++/// A pane of glass for [`Window::paint_glass`] (RUI-GLASS0 patch). One rounded rectangle, or
++/// two that melt into one shape where they come closer than `blend`.
++#[derive(Clone, Copy, Debug)]
++pub struct PaintGlass {
++    /// The shapes; leave the second empty for one shape.
++    pub shapes: [Bounds<Pixels>; 2],
++    /// Corner radius of each shape.
++    pub radii: [Pixels; 2],
++    /// Smooth-union distance between the two shapes.
++    pub blend: Pixels,
++    /// Blur radius of what is behind.
++    pub blur: Pixels,
++    /// How far the backdrop bends at the rim.
++    pub refraction: Pixels,
++    /// Width of the band along the rim that bends.
++    pub bevel: Pixels,
++    /// Colour over the blurred backdrop; its alpha is the strength.
++    pub tint: Hsla,
++    /// What is drawn where the backdrop cannot be read.
++    pub fallback: Hsla,
++    /// Colour richness, 1 = unchanged.
++    pub saturation: f32,
++    /// Strength of the bright rim.
++    pub rim: f32,
++    /// Strength of the highlight along the top edge.
++    pub specular: f32,
++    /// Where a press lights the pane, and how strongly (0 = no press).
++    pub light: Point<Pixels>,
++    /// Strength of the press light.
++    pub light_strength: f32,
++    /// Whole-pane opacity.
++    pub opacity: f32,
++}
++
++impl PaintGlass {
++    /// One rounded rectangle with neutral settings.
++    pub fn new(bounds: Bounds<Pixels>, radius: Pixels) -> Self {
++        Self {
++            shapes: [bounds, Bounds::default()],
++            radii: [radius, Pixels::ZERO],
++            blend: Pixels::ZERO,
++            blur: px(12.0),
++            refraction: px(8.0),
++            bevel: px(12.0),
++            tint: crate::transparent_black(),
++            fallback: crate::white(),
++            saturation: 1.5,
++            rim: 0.5,
++            specular: 0.5,
++            light: Point::default(),
++            light_strength: 0.0,
++            opacity: 1.0,
++        }
++    }
++}
++
+ /// A rectangle to be rendered in the window at the given position and size.
+ /// Passed as an argument [`Window::paint_quad`].
+ #[derive(Clone)]
+6cd3559ec8e80cfcff720af7e49da13bea783960
+diff --git a/src/scene.rs b/src/scene.rs
+index 37fe313..13cceb4 100644
+--- a/src/scene.rs
++++ b/src/scene.rs
+@@ -961,6 +961,9 @@ pub struct Glass {
+     pub opacity: f32,
+     /// Device pixels per logical pixel, for hairline widths.
+     pub scale_factor: f32,
++    /// Strength of the soft shadow the pane casts around itself (0 = none). The shader draws it,
++    /// outside the shape only, so it never darkens what the pane samples.
++    pub shadow: f32,
+ }
+ 
+ impl From<Glass> for Primitive {
+diff --git a/src/window.rs b/src/window.rs
+index be072d3..fa3a1fd 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -5161,7 +5161,8 @@ impl Window {
+         #[cfg(gpui_glass)]
+         {
+             let content_mask = self.snapped_content_mask();
+-            let bounds = self.cover_bounds(union.dilate(glass.blend * 0.25));
++            let shadow_reach = if glass.shadow > 0.0 { GLASS_SHADOW_REACH } else { Pixels::ZERO };
++            let bounds = self.cover_bounds(union.dilate(glass.blend * 0.25 + shadow_reach));
+             if bounds.intersect(&content_mask.bounds).is_empty() {
+                 return;
+             }
+@@ -5197,6 +5198,7 @@ impl Window {
+                 light_strength: glass.light_strength,
+                 opacity,
+                 scale_factor: scale,
++                shadow: glass.shadow,
+             });
+         }
+     }
+@@ -8370,6 +8372,10 @@ impl From<[u8; 20]> for ElementId {
+     }
+ }
+ 
++/// How far a pane's shadow reaches past its shape (RUI-GLASS0 patch).
++#[cfg(gpui_glass)]
++const GLASS_SHADOW_REACH: Pixels = px(14.0);
++
+ /// A pane of glass for [`Window::paint_glass`] (RUI-GLASS0 patch). One rounded rectangle, or
+ /// two that melt into one shape where they come closer than `blend`.
+ #[derive(Clone, Copy, Debug)]
+@@ -8402,6 +8408,8 @@ pub struct PaintGlass {
+     pub light_strength: f32,
+     /// Whole-pane opacity.
+     pub opacity: f32,
++    /// Strength of the soft shadow around the pane (0 = none).
++    pub shadow: f32,
+ }
+ 
+ impl PaintGlass {
+@@ -8422,6 +8430,7 @@ impl PaintGlass {
+             light: Point::default(),
+             light_strength: 0.0,
+             opacity: 1.0,
++            shadow: 0.0,
+         }
+     }
+ }
+3c310b2170948aec7c9d8d568ae01fed94e9bcfc
+diff --git a/src/window.rs b/src/window.rs
+index fa3a1fd..f806ed5 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -5133,7 +5133,6 @@ impl Window {
+     /// patch) the shapes are filled with `glass.fallback` instead.
+     pub fn paint_glass(&mut self, glass: PaintGlass) {
+         self.invalidator.debug_assert_paint();
+-        let scale = self.scale_factor();
+         let opacity = self.element_opacity() * glass.opacity;
+         let has_second = !glass.shapes[1].is_empty();
+         let union = if has_second {
+@@ -5160,6 +5159,7 @@ impl Window {
+         }
+         #[cfg(gpui_glass)]
+         {
++            let scale = self.scale_factor();
+             let content_mask = self.snapped_content_mask();
+             let shadow_reach = if glass.shadow > 0.0 { GLASS_SHADOW_REACH } else { Pixels::ZERO };
+             let bounds = self.cover_bounds(union.dilate(glass.blend * 0.25 + shadow_reach));

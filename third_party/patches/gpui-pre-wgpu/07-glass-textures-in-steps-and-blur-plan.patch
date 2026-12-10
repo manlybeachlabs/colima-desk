@@ -1,0 +1,101 @@
+diff --git a/src/glass.rs b/src/glass.rs
+index be82a6f..ed656ea 100644
+--- a/src/glass.rs
++++ b/src/glass.rs
+@@ -45,6 +45,8 @@ struct Level {
+ 
+ struct Textures {
+     frame_size: [u32; 2],
++    /// RUI-SONORA0: the size the textures were made at (`glass_texture_size`), at least `frame_size`.
++    alloc_size: [u32; 2],
+     format: wgpu::TextureFormat,
+     copy: Level,
+     down: Vec<Level>,
+@@ -75,6 +77,8 @@ pub(crate) struct GlassRenderer {
+     stride: u64,
+     staged: Vec<u8>,
+     textures: Option<Textures>,
++    /// RUI-SONORA0: when a frame last had a pane; the textures go after `GLASS_IDLE_RELEASE`.
++    last_used: std::time::Instant,
+ }
+ 
+ impl GlassRenderer {
+@@ -138,6 +142,7 @@ impl GlassRenderer {
+             stride,
+             staged: Vec::new(),
+             textures: None,
++            last_used: std::time::Instant::now(),
+         }
+     }
+ 
+@@ -250,12 +255,26 @@ impl GlassRenderer {
+             });
+             self.uniform_buffer = Some((buffer, bind_group, capacity));
+         }
++        // RUI-SONORA0: textures in steps of 256 px, so a live resize reuses them.
++        self.last_used = std::time::Instant::now();
++        let alloc = gpui::glass_texture_size(frame_size);
+         if self
+             .textures
+             .as_ref()
+-            .is_none_or(|t| t.frame_size != frame_size || t.format != format)
++            .is_none_or(|t| t.alloc_size != alloc || t.format != format)
+         {
+-            self.textures = Some(self.create_textures(device, frame_size, format));
++            self.textures = Some(self.create_textures(device, alloc, format));
++        }
++        if let Some(t) = self.textures.as_mut() {
++            t.frame_size = frame_size;
++        }
++    }
++
++    /// RUI-SONORA0: called on frames without glass; gives the textures back once no pane has been
++    /// drawn for `GLASS_IDLE_RELEASE`. Pipelines stay (small); the next pane makes textures again.
++    pub(crate) fn idle(&mut self) {
++        if self.textures.is_some() && self.last_used.elapsed() >= gpui::GLASS_IDLE_RELEASE {
++            self.textures = None;
+         }
+     }
+ 
+@@ -315,6 +334,7 @@ impl GlassRenderer {
+         }
+         Textures {
+             frame_size,
++            alloc_size: frame_size,
+             format,
+             copy,
+             down,
+@@ -396,17 +416,8 @@ impl GlassRenderer {
+         );
+ 
+         // Each level halves the size and about doubles the blur.
+-        let blur = glass.blur.0.max(0.0);
+-        let levels = if blur < 1.0 {
+-            0
+-        } else {
+-            ((blur / 2.0).log2().ceil() as usize).clamp(1, MAX_LEVELS)
+-        };
+-        let offset = if levels == 0 {
+-            1.0
+-        } else {
+-            (blur / (1u32 << (levels + 1)) as f32 * 1.5).clamp(0.5, 2.0)
+-        };
++        // RUI-SONORA0: levels and offset from the shared plan (a spread continuous in the radius).
++        let (levels, offset) = gpui::glass_blur_plan(glass.blur.0, MAX_LEVELS);
+ 
+         let mut valid = region;
+         let mut sizes = vec![region];
+diff --git a/src/wgpu_renderer.rs b/src/wgpu_renderer.rs
+index a86b656..784e192 100644
+--- a/src/wgpu_renderer.rs
++++ b/src/wgpu_renderer.rs
+@@ -1456,6 +1456,9 @@ impl WgpuRendererCore {
+                 DEPTH_FORMAT,
+                 scene.glasses.len(),
+             );
++        } else if let Some(glass) = self.glass.as_mut() {
++            // RUI-SONORA0: no pane this frame: free the glass textures once idle.
++            glass.idle();
+         }
+         let viewport_width = size.width.0 as f32;
+         let viewport_height = size.height.0 as f32;

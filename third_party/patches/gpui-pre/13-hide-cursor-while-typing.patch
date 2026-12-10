@@ -1,0 +1,82 @@
+diff --git a/src/app.rs b/src/app.rs
+index 9e64eae..a84c200 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -1397,6 +1397,12 @@ impl App {
+         self.cursor_hide_mode = mode;
+     }
+ 
++    /// Hides the OS cursor until the mouse next moves (or the window loses focus). The kit calls this when a
++    /// character is typed in a text field. Adapted from Sonora's GPUI fork `83aa544` (Apache-2.0), RUI-POLISH-B.
++    pub fn hide_cursor(&self) {
++        self.platform.hide_cursor_until_mouse_moves();
++    }
++
+     /// Returns whether the cursor is currently visible according to the
+     /// platform. This will report `false` after a keyboard input has hidden
+     /// the cursor and the user has not yet moved the mouse to restore it.
+diff --git a/src/platform/test/platform.rs b/src/platform/test/platform.rs
+index 04ebbe9..3e6d419 100644
+--- a/src/platform/test/platform.rs
++++ b/src/platform/test/platform.rs
+@@ -35,6 +35,7 @@ pub(crate) struct TestPlatform {
+     displays: RefCell<Vec<TestDisplay>>,
+     displays_changed_callback: RefCell<Option<Box<dyn FnMut()>>>,
+     active_cursor: Mutex<CursorStyle>,
++    pub(crate) cursor_hidden: std::sync::atomic::AtomicBool,
+     current_clipboard_item: Mutex<Option<ClipboardItem>>,
+     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+     current_primary_item: Mutex<Option<ClipboardItem>>,
+@@ -246,6 +247,7 @@ impl TestPlatform {
+             prompts: Default::default(),
+             screen_capture_sources: Default::default(),
+             active_cursor: Default::default(),
++            cursor_hidden: Default::default(),
+             displays: RefCell::new(vec![TestDisplay::new()]),
+             displays_changed_callback: Default::default(),
+             active_window: Default::default(),
+@@ -781,10 +783,12 @@ impl Platform for TestPlatform {
+         *self.active_cursor.lock() = style;
+     }
+ 
+-    fn hide_cursor_until_mouse_moves(&self) {}
++    fn hide_cursor_until_mouse_moves(&self) {
++        self.cursor_hidden.store(true, Ordering::Relaxed);
++    }
+ 
+     fn is_cursor_visible(&self) -> bool {
+-        true
++        !self.cursor_hidden.load(Ordering::Relaxed)
+     }
+ 
+     fn should_auto_hide_scrollbars(&self) -> bool {
+diff --git a/src/platform/test/window.rs b/src/platform/test/window.rs
+index 32b2304..f1b3ee9 100644
+--- a/src/platform/test/window.rs
++++ b/src/platform/test/window.rs
+@@ -310,6 +310,12 @@ impl TestWindow {
+     }
+ 
+     pub(crate) fn simulate_active_status_change(&self, active: bool) {
++        // Like the real platforms: losing focus shows a hidden cursor again.
++        if !active
++            && let Some(platform) = self.0.lock().platform.upgrade()
++        {
++            platform.cursor_hidden.store(false, std::sync::atomic::Ordering::Relaxed);
++        }
+         let mut lock = self.0.lock();
+         let Some(mut callback) = lock.active_status_change_callback.take() else {
+             return;
+@@ -364,6 +370,12 @@ impl TestWindow {
+             return false;
+         };
+         drop(lock);
++        // Like the real platforms: a mouse move shows a cursor that typing hid.
++        if matches!(event, PlatformInput::MouseMove(_))
++            && let Some(platform) = self.0.lock().platform.upgrade()
++        {
++            platform.cursor_hidden.store(false, std::sync::atomic::Ordering::Relaxed);
++        }
+         let result = callback(event);
+         self.0.lock().input_callback = Some(callback);
+         !result.propagate

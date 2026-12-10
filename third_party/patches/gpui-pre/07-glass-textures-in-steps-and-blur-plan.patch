@@ -1,0 +1,50 @@
+diff --git a/src/scene.rs b/src/scene.rs
+index 13cceb4..4bac80f 100644
+--- a/src/scene.rs
++++ b/src/scene.rs
+@@ -920,6 +920,40 @@ impl From<Quad> for Primitive {
+     }
+ }
+ 
++/// RUI-SONORA0 patch: how a pane's backdrop blur of `blur` device pixels is made, shared by the
++/// wgpu and DirectX glass renderers: the number of half-size levels (dual Kawase) and the sample
++/// offset of each pass. The level count is a whole number, so the offset is chosen to keep the
++/// blur's spread proportional to the radius across a change of level count (measured on the wgpu
++/// renderer: the 10-90 % spread of an edge is about `2^levels * (3.3 * offset + 0.6)` device
++/// pixels, the same at 3, 4 and 5 levels; `crates/blitz_kit/tests/glass_cases.rs`); before,
++/// the spread jumped by a third where the count changed (radius 8 to 9 px). Lesson from Sonora's
++/// GPUI fork, which sizes its blur passes from the radius (`ca067e6`, `f2cf774`).
++pub fn glass_blur_plan(blur: f32, max_levels: usize) -> (usize, f32) {
++    const SPREAD_PER_RADIUS: f32 = 2.8;
++    const K: f32 = 3.3;
++    const C: f32 = 0.6;
++    let blur = blur.max(0.0);
++    if blur < 1.0 {
++        return (0, 1.0);
++    }
++    let levels = ((blur / 2.0).log2().ceil() as usize).clamp(1, max_levels.max(1));
++    let offset = (SPREAD_PER_RADIUS * blur / (1u32 << levels) as f32 - C) / K;
++    (levels, offset.clamp(0.5, 2.0))
++}
++
++/// RUI-SONORA0 patch: the size the glass renderers allocate their copy and blur textures at for a
++/// frame of `frame` device pixels: rounded up to a step of 256, so a window being resized does
++/// not make new textures on every frame (it did, in GLASS0 and in Sonora's fork alike).
++pub fn glass_texture_size(frame: [u32; 2]) -> [u32; 2] {
++    const STEP: u32 = 256;
++    [frame[0].max(1).div_ceil(STEP) * STEP, frame[1].max(1).div_ceil(STEP) * STEP]
++}
++
++/// RUI-SONORA0 patch: how long the glass renderers keep their textures after the last frame that
++/// had a pane (a closed menu, the glass turned off). Sonora's fork frees idle offscreen targets the
++/// same way (`c61e6ed`, `6b06e77`); ours stayed allocated for the life of the window.
++pub const GLASS_IDLE_RELEASE: std::time::Duration = std::time::Duration::from_secs(2);
++
+ /// A pane of glass (RUI-GLASS0 patch): the renderer copies what is already drawn under
+ /// `sample_bounds`, blurs it, and draws it back inside one rounded rectangle, or the smooth
+ /// union of two, bent near the rim, tinted and lit. A renderer that cannot sample draws
+@@ -1565,3 +1599,4 @@ mod tests {
+         assert_eq!(batch_labels(&mut scene), ["underlines (1)", "quads (1)"]);
+     }
+ }
++

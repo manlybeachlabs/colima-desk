@@ -1,0 +1,69 @@
+diff --git a/src/directx_renderer.rs b/src/directx_renderer.rs
+index 0655d4a..54d9b14 100644
+--- a/src/directx_renderer.rs
++++ b/src/directx_renderer.rs
+@@ -395,6 +395,12 @@ impl DirectXRenderer {
+ 
+         // RUI-GLASS0 patch: a pane of glass splits the frame; each part draws its own opaque
+         // rectangles first, so a pane never covers what lies on it. Without glass there is one part.
++        // RUI-SONORA0 patch: no pane this frame: free the glass textures once idle.
++        if scene.glasses.is_empty()
++            && let Some(glass) = self.glass.as_mut()
++        {
++            glass.idle();
++        }
+         let batches: Vec<PrimitiveBatch> = scene.batches().collect();
+         let first_part = segment_quads(&batches);
+         if first_part > 0 {
+diff --git a/src/glass.rs b/src/glass.rs
+index f995a1f..c6de733 100644
+--- a/src/glass.rs
++++ b/src/glass.rs
+@@ -76,6 +76,8 @@ pub(crate) struct GlassRenderer {
+     no_blend: ID3D11BlendState,
+     no_depth: ID3D11DepthStencilState,
+     textures: Option<Textures>,
++    /// RUI-SONORA0: when a frame last had a pane; the textures go after `GLASS_IDLE_RELEASE`.
++    last_used: std::time::Instant,
+ }
+ 
+ fn compile(entry: &str, target: &str) -> Result<ID3DBlob> {
+@@ -185,6 +187,7 @@ impl GlassRenderer {
+             no_blend: blend_state(device, false)?,
+             no_depth,
+             textures: None,
++            last_used: std::time::Instant::now(),
+         })
+     }
+ 
+@@ -214,7 +217,18 @@ impl GlassRenderer {
+         Ok(Level { texture, srv, rtv, size })
+     }
+ 
++    /// RUI-SONORA0: called on frames without glass; gives the textures back once no pane has been
++    /// drawn for `GLASS_IDLE_RELEASE`. The next pane makes them again.
++    pub(crate) fn idle(&mut self) {
++        if self.textures.is_some() && self.last_used.elapsed() >= gpui::GLASS_IDLE_RELEASE {
++            self.textures = None;
++        }
++    }
++
+     fn ensure_textures(&mut self, device: &ID3D11Device, frame_size: [u32; 2], format: DXGI_FORMAT) -> Result<()> {
++        // RUI-SONORA0: made in steps of 256 px (`glass_texture_size`), so a live resize reuses them.
++        self.last_used = std::time::Instant::now();
++        let frame_size = gpui::glass_texture_size(frame_size);
+         if self.textures.as_ref().is_some_and(|t| t.frame_size == frame_size && t.format == format) {
+             return Ok(());
+         }
+@@ -278,9 +292,8 @@ impl GlassRenderer {
+             let area = D3D11_BOX { left, top, front: 0, right, bottom, back: 1 };
+             unsafe { context.CopySubresourceRegion(&textures.copy.texture, 0, 0, 0, 0, main.frame, 0, Some(&area)) };
+ 
+-            let blur = glass.blur.0.max(0.0);
+-            let levels = if blur < 1.0 { 0 } else { ((blur / 2.0).log2().ceil() as usize).clamp(1, MAX_LEVELS) };
+-            let offset = if levels == 0 { 1.0 } else { (blur / (1u32 << (levels + 1)) as f32 * 1.5).clamp(0.5, 2.0) };
++            // RUI-SONORA0: levels and offset from the shared plan (a spread continuous in the radius).
++            let (levels, offset) = gpui::glass_blur_plan(glass.blur.0, MAX_LEVELS);
+             let mut valid = region;
+             unsafe {
+                 context.OMSetBlendState(&self.no_blend, None, 0xFFFF_FFFF);

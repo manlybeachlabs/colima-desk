@@ -1,0 +1,9 @@
+diff --git a/src/glass.hlsl b/src/glass.hlsl
+index f29b65a..c5860b5 100644
+--- a/src/glass.hlsl
++++ b/src/glass.hlsl
+@@ -1,3 +1,4 @@
++// SPDX-License-Identifier: AGPL-3.0-only
+ // RUI-KIT-SQ1 patch: continuous corners for glass panes.
+ // RUI-GLASS0 patch: the glass pane on DirectX 11, the same steps as `gpui-pre-wgpu/src/glass.wgsl`.
+ // Blur passes (dual Kawase, down then up) and the composite that draws the blurred backdrop inside

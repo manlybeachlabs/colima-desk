@@ -1,0 +1,128 @@
+diff --git a/src/elements/div.rs b/src/elements/div.rs
+index 754a975..7e23f84 100644
+--- a/src/elements/div.rs
++++ b/src/elements/div.rs
+@@ -2964,6 +2964,16 @@ impl Interactivity {
+             });
+             let current_view = window.current_view();
+ 
++            // RUI-POLISH-A (Sonora fork 877a74f, dafdb7f): layout reads this stored state, not the hitbox, so a
++            // sheet or menu that opens over a resting pointer would leave the element lit. Clear only a stale
++            // hover here: entering on paint could flip forever when a hover style moves the hitbox off the pointer.
++            if let Some(hover_state) = &hover_state {
++                if hover_state.borrow().element && !hitbox.is_hovered(window) {
++                    hover_state.borrow_mut().element = false;
++                    window.defer(cx, move |_, cx| cx.notify(current_view));
++                }
++            }
++
+             window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+                 let hovered = hitbox.is_hovered(window);
+                 let was_hovered = hover_state
+@@ -2986,6 +2996,14 @@ impl Interactivity {
+                     .cloned();
+                 let current_view = window.current_view();
+ 
++                // RUI-POLISH-A (Sonora fork 7b8dc83): the same for a group covered under a resting pointer.
++                if let Some(hover_state) = &hover_state {
++                    if hover_state.borrow().group && !group_hitbox_id.is_hovered(window) {
++                        hover_state.borrow_mut().group = false;
++                        window.defer(cx, move |_, cx| cx.notify(current_view));
++                    }
++                }
++
+                 window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+                     let group_hovered = group_hitbox_id.is_hovered(window);
+                     let was_group_hovered = hover_state
+@@ -3307,6 +3325,23 @@ impl Interactivity {
+                     .get_or_insert_with(Default::default)
+                     .clone();
+ 
++                // RUI-POLISH-A (Sonora fork 32a488c): the prepaint check sees only bounds, so a tooltip shown before
++                // something covered its element would stay up under a resting pointer. Drop it at paint.
++                let covered = pending_mouse_down.borrow().is_none()
++                    && hitbox.bounds.contains(&window.mouse_position())
++                    && !hitbox.is_hovered(window);
++                let stale = matches!(
++                    active_tooltip.borrow().as_ref(),
++                    Some(ActiveTooltip::Visible {
++                        is_hoverable: false,
++                        ..
++                    })
++                );
++                if covered && stale {
++                    active_tooltip.borrow_mut().take();
++                    window.defer(cx, |window, _| window.refresh());
++                }
++
+                 let tooltip_is_hoverable = tooltip_builder.hoverable;
+                 let build_tooltip = Rc::new(move |window: &mut Window, cx: &mut App| {
+                     Some(((tooltip_builder.build)(window, cx), tooltip_is_hoverable))
+diff --git a/src/window.rs b/src/window.rs
+index 8ecf435..f0fca20 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -1104,6 +1104,7 @@ pub(crate) struct PaintIndex {
+     mouse_listeners_index: usize,
+     input_handlers_index: usize,
+     cursor_styles_index: usize,
++    window_control_hitboxes_index: usize,
+     accessed_element_states_index: usize,
+     tab_handle_index: usize,
+     line_layout_index: LineLayoutIndex,
+@@ -2311,14 +2312,7 @@ impl Window {
+             let mut cx = cx.to_async();
+             Box::new(move || {
+                 handle
+-                    .update(&mut cx, |_, window, _cx| {
+-                        for (area, hitbox) in &window.rendered_frame.window_control_hitboxes {
+-                            if window.mouse_hit_test.ids.contains(&hitbox.id) {
+-                                return Some(*area);
+-                            }
+-                        }
+-                        None
+-                    })
++                    .update(&mut cx, |_, window, _cx| window.hit_test_window_control())
+                     .with_context(|| {
+                         format!(
+                             "hit-testing window controls for window {:?}",
+@@ -4491,6 +4485,7 @@ impl Window {
+             mouse_listeners_index: self.next_frame.mouse_listeners.len(),
+             input_handlers_index: self.next_frame.input_handlers.len(),
+             cursor_styles_index: self.next_frame.cursor_styles.len(),
++            window_control_hitboxes_index: self.next_frame.window_control_hitboxes.len(),
+             accessed_element_states_index: self.next_frame.accessed_element_states.len(),
+             tab_handle_index: self.next_frame.tab_stops.paint_index(),
+             line_layout_index: self.text_system.layout_index(),
+@@ -4512,6 +4507,13 @@ impl Window {
+                 .iter()
+                 .cloned(),
+         );
++        // RUI-POLISH-A: a cached view replays its window control hitboxes too (Sonora fork f60b329).
++        self.next_frame.window_control_hitboxes.extend(
++            self.rendered_frame.window_control_hitboxes[range.start.window_control_hitboxes_index
++                ..range.end.window_control_hitboxes_index]
++                .iter()
++                .cloned(),
++        );
+         self.next_frame.input_handlers.extend(
+             self.rendered_frame.input_handlers
+                 [range.start.input_handlers_index..range.end.input_handlers_index]
+@@ -5908,6 +5910,17 @@ impl Window {
+         hitbox
+     }
+ 
++    /// The window control area (caption button, drag area) under the pointer in the last rendered frame, if any.
++    /// RUI-POLISH-A: pulled out of the platform callback so a test can ask it.
++    pub fn hit_test_window_control(&self) -> Option<WindowControlArea> {
++        for (area, hitbox) in &self.rendered_frame.window_control_hitboxes {
++            if self.mouse_hit_test.ids.contains(&hitbox.id) {
++                return Some(*area);
++            }
++        }
++        None
++    }
++
+     /// Set a hitbox which will act as a control area of the platform window.
+     ///
+     /// This method should only be called as part of the paint phase of element drawing.

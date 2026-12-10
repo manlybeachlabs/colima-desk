@@ -1,0 +1,46 @@
+diff --git a/src/window.rs b/src/window.rs
+index 4dab18b..1175680 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -1654,6 +1654,32 @@ fn default_bounds(
+     window_bounds_ctor(Bounds::new(final_origin, base_size))
+ }
+ 
++thread_local! {
++    static DRAW_SCALE: Cell<f32> = const { Cell::new(0.0) };
++}
++
++/// The scale factor of the window whose frame is being drawn right now on this thread (a view's render, prepaint and paint all run
++/// inside [`Window::draw`]), or `None` outside a draw. RUI-FIX4-RULES N2: code without a `Window` in reach (text line heights,
++/// hairlines in layout helpers) reads this instead of a global "last painted scale", which is wrong on two screens of different scale.
++pub fn draw_scale() -> Option<f32> {
++    let s = DRAW_SCALE.with(Cell::get);
++    (s > 0.0).then_some(s)
++}
++
++struct DrawScaleScope(f32);
++
++impl DrawScaleScope {
++    fn enter(scale: f32) -> Self {
++        Self(DRAW_SCALE.with(|c| c.replace(scale)))
++    }
++}
++
++impl Drop for DrawScaleScope {
++    fn drop(&mut self) {
++        DRAW_SCALE.with(|c| c.set(self.0));
++    }
++}
++
+ impl Window {
+     pub(crate) fn new(
+         handle: AnyWindowHandle,
+@@ -3852,6 +3878,8 @@ impl Window {
+         // Set up the per-App arena for element allocation during this draw.
+         // This ensures that multiple test Apps have isolated arenas.
+         let arena_scope = ElementArenaScope::enter(&cx.element_arena);
++        // RUI-FIX4-RULES N2: views asked for "the scale of the window being drawn" get this window's, not the last one's.
++        let _draw_scale = DrawScaleScope::enter(self.scale_factor());
+ 
+         if self.platform_window.prepare_frame() {
+             self.refresh();

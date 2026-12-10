@@ -1,0 +1,356 @@
+diff --git a/src/path_builder.rs b/src/path_builder.rs
+index 0e54d0b..2cd6d7a 100644
+--- a/src/path_builder.rs
++++ b/src/path_builder.rs
+@@ -402,6 +402,23 @@ impl Path {
+         self.even_odd
+     }
+ 
++    /// The path scaled by `s` and then moved by `(dx, dy)` logical pixels (RUI-FIX4-MOTION, MO-1). The other two terms of
++    /// a curve are differences: they only scale.
++    pub(crate) fn transformed(&self, s: f32, dx: f32, dy: f32) -> Self {
++        let curves: Vec<PathCurve> = self
++            .curves
++            .iter()
++            .map(|c| PathCurve {
++                p0: point(c.p0.x * s + dx, c.p0.y * s + dy),
++                p1: point(c.p1.x * s + dx, c.p1.y * s + dy),
++                a: point(c.a.x * s, c.a.y * s),
++                b: point(c.b.x * s, c.b.y * s),
++                ..*c
++            })
++            .collect();
++        Self { curves: curves.into(), even_odd: self.even_odd }
++    }
++
+     /// Bin the curves into tiles in device pixels, for painting at the given
+     /// display scale.
+     pub(crate) fn bin(&self, scale: f32) -> PathTiles {
+diff --git a/src/scene.rs b/src/scene.rs
+index 4895108..edd9232 100644
+--- a/src/scene.rs
++++ b/src/scene.rs
+@@ -48,6 +48,39 @@ struct Layer {
+     has_native_view: bool,
+ }
+ 
++/// A scale and then a move, in device pixels: `p' = scale * p + offset`.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct PaintTransform {
++    /// Scale of every size and position.
++    pub scale: f32,
++    /// Added after the scale, in device pixels.
++    pub offset: Point<f32>,
++}
++
++impl Default for PaintTransform {
++    fn default() -> Self {
++        Self { scale: 1.0, offset: Point { x: 0.0, y: 0.0 } }
++    }
++}
++
++impl PaintTransform {
++    /// Whether it leaves everything where it is.
++    pub fn is_identity(&self) -> bool {
++        self.scale == 1.0 && self.offset.x == 0.0 && self.offset.y == 0.0
++    }
++
++    /// `self` applied after `inner`.
++    pub fn after(self, inner: PaintTransform) -> PaintTransform {
++        PaintTransform {
++            scale: self.scale * inner.scale,
++            offset: Point {
++                x: self.scale * inner.offset.x + self.offset.x,
++                y: self.scale * inner.offset.y + self.offset.y,
++            },
++        }
++    }
++}
++
+ #[derive(Default)]
+ #[expect(missing_docs)]
+ pub struct Scene {
+@@ -67,10 +100,118 @@ pub struct Scene {
+     /// Panes of glass (RUI-GLASS0 patch): each samples what is drawn behind it.
+     pub glasses: Vec<Glass>,
+     animations: Vec<SpriteAnimation>,
++    /// RUI-FIX4-MOTION (MO-1, MO-2): a paint-time scale and offset (device pixels) applied to every primitive after the
++    /// window has snapped it. Not rounded. The identity outside `Window::with_paint_transform`.
++    paint_transform: PaintTransform,
++    /// The clip in force where the offset began: primitives clipped by it keep their clip, any inner clip moves.
++    paint_offset_mask: ContentMask<ScaledPixels>,
+ }
+ 
+ #[expect(missing_docs)]
+ impl Scene {
++    /// Sets the paint-time transform and the clip in force outside it. Returns the previous ones.
++    pub(crate) fn set_paint_transform(
++        &mut self,
++        transform: PaintTransform,
++        outer_mask: ContentMask<ScaledPixels>,
++    ) -> (PaintTransform, ContentMask<ScaledPixels>) {
++        (
++            std::mem::replace(&mut self.paint_transform, transform),
++            std::mem::replace(&mut self.paint_offset_mask, outer_mask),
++        )
++    }
++
++    pub(crate) fn paint_transform(&self) -> PaintTransform {
++        self.paint_transform
++    }
++
++    /// The primitive moved and scaled by the paint-time transform (paths are done by the window before they are binned).
++    fn shifted(&self, mut primitive: Primitive) -> Primitive {
++        let xf = self.paint_transform;
++        if xf.is_identity() {
++            return primitive;
++        }
++        let outer = self.paint_offset_mask;
++        let s = xf.scale;
++        let mv = |b: &mut Bounds<ScaledPixels>| {
++            b.origin.x.0 = b.origin.x.0 * s + xf.offset.x;
++            b.origin.y.0 = b.origin.y.0 * s + xf.offset.y;
++            b.size.width.0 *= s;
++            b.size.height.0 *= s;
++        };
++        let mv_mask = |m: &mut ContentMask<ScaledPixels>| {
++            if *m != outer {
++                mv(&mut m.bounds);
++                m.bounds = m.bounds.intersect(&outer.bounds);
++            }
++        };
++        let sc = |v: &mut ScaledPixels| v.0 *= s;
++        let corners = |c: &mut Corners<ScaledPixels>| {
++            c.top_left.0 *= s;
++            c.top_right.0 *= s;
++            c.bottom_left.0 *= s;
++            c.bottom_right.0 *= s;
++        };
++        match &mut primitive {
++            Primitive::Shadow(v) => {
++                mv(&mut v.bounds);
++                mv(&mut v.shape_bounds);
++                sc(&mut v.blur_radius);
++                corners(&mut v.corner_radii);
++                corners(&mut v.shape_corner_radii);
++                mv_mask(&mut v.content_mask);
++            }
++            Primitive::Quad(v) => {
++                mv(&mut v.bounds);
++                corners(&mut v.corner_radii);
++                v.border_widths.top.0 *= s;
++                v.border_widths.right.0 *= s;
++                v.border_widths.bottom.0 *= s;
++                v.border_widths.left.0 *= s;
++                mv_mask(&mut v.content_mask);
++            }
++            Primitive::Path(_) => {}
++            Primitive::Underline(v) => {
++                mv(&mut v.bounds);
++                sc(&mut v.thickness);
++                mv_mask(&mut v.content_mask);
++            }
++            Primitive::MonochromeSprite(v) => {
++                mv(&mut v.bounds);
++                mv_mask(&mut v.content_mask);
++            }
++            Primitive::SubpixelSprite(v) => {
++                mv(&mut v.bounds);
++                mv_mask(&mut v.content_mask);
++            }
++            Primitive::PolychromeSprite(v) => {
++                mv(&mut v.bounds);
++                corners(&mut v.corner_radii);
++                mv_mask(&mut v.content_mask);
++            }
++            Primitive::Surface(v) => {
++                mv(&mut v.bounds);
++                mv_mask(&mut v.content_mask);
++            }
++            Primitive::NativeView(_) => {}
++            Primitive::Glass(v) => {
++                mv(&mut v.bounds);
++                mv(&mut v.sample_bounds);
++                mv(&mut v.shapes[0]);
++                mv(&mut v.shapes[1]);
++                sc(&mut v.radii[0]);
++                sc(&mut v.radii[1]);
++                sc(&mut v.blend);
++                sc(&mut v.blur);
++                sc(&mut v.refraction);
++                sc(&mut v.bevel);
++                mv_mask(&mut v.content_mask);
++                mv_mask(&mut v.sample_mask);
++            }
++        }
++        primitive
++    }
++
+     pub fn clear(&mut self) {
+         self.paint_operations.clear();
+         self.primitive_bounds.clear();
+@@ -87,11 +228,23 @@ impl Scene {
+         self.native_views.clear();
+         self.glasses.clear();
+         self.animations.clear();
++        self.paint_transform = PaintTransform::default();
+     }
+ 
+     /// Inserts a sprite that [`Self::advance_animations`] keeps moving. The
+     /// sprite's color is taken as its color before the animation's alpha.
+     pub(crate) fn insert_animated_sprite(
++        &mut self,
++        sprite: MonochromeSprite,
++        animation: SpriteAnimation,
++    ) {
++        let Primitive::MonochromeSprite(sprite) = self.shifted(sprite.into()) else {
++            return;
++        };
++        self.insert_animated_sprite_raw(sprite, animation);
++    }
++
++    fn insert_animated_sprite_raw(
+         &mut self,
+         mut sprite: MonochromeSprite,
+         mut animation: SpriteAnimation,
+@@ -221,7 +374,8 @@ impl Scene {
+     }
+ 
+     pub fn insert_primitive(&mut self, primitive: impl Into<Primitive>) {
+-        self.try_insert_primitive(primitive.into());
++        let primitive = self.shifted(primitive.into());
++        self.try_insert_primitive(primitive);
+     }
+ 
+     /// Returns whether the primitive was kept, rather than clipped away.
+@@ -296,9 +450,10 @@ impl Scene {
+                         && let Some(animation) =
+                             prev_scene.animations.get(sprite.animation.0 as usize)
+                     {
+-                        self.insert_animated_sprite(*sprite, *animation);
++                        self.insert_animated_sprite_raw(*sprite, *animation);
+                     } else {
+-                        self.insert_primitive(primitive.clone());
++                        // Already moved by the offset it was painted with.
++                        self.try_insert_primitive(primitive.clone());
+                     }
+                 }
+                 PaintOperation::StartLayer => self.push_layer(),
+diff --git a/src/window.rs b/src/window.rs
+index 4dab18b..63d15e3 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -21,7 +21,7 @@ use crate::{
+     Pixels, PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow,
+     Point, PolychromeSprite, Priority, PromptButton, PromptLevel, Quad, Render, RenderGlyphParams,
+     RenderImage, RenderImageParams, RenderSvgParams, Replay, ResizeEdge, SMOOTH_SVG_SCALE_FACTOR,
+-    SUBPIXEL_VARIANTS_X, SUBPIXEL_VARIANTS_Y, ScaledPixels, Scene, Shadow, SharedString, Size,
++    SUBPIXEL_VARIANTS_X, SUBPIXEL_VARIANTS_Y, PaintTransform, ScaledPixels, Scene, Shadow, SharedString, Size,
+     SpriteAnimation, SpriteAnimationId, StrikethroughStyle, Style, SubpixelSprite, Subscription,
+     SystemWindowTab, SystemWindowTabController, TabStopMap, Task, TextInputConfiguration,
+     TextInputStateChange, TextRenderingMode, TextStyle, TextStyleRefinement, ThermalState,
+@@ -1267,7 +1267,6 @@ pub struct Window {
+     pub(crate) text_style_stack: Vec<TextStyleRefinement>,
+     pub(crate) rendered_entity_stack: Vec<EntityId>,
+     pub(crate) element_offset_stack: Vec<Point<Pixels>>,
+-    pub(crate) snap_offsets: bool,
+     pub(crate) element_opacity: f32,
+     pub(crate) content_mask_stack: Vec<ContentMask<Pixels>>,
+     pub(crate) requested_autoscroll: Option<Bounds<Pixels>>,
+@@ -2456,7 +2455,6 @@ impl Window {
+             text_style_stack: Vec::new(),
+             rendered_entity_stack: Vec::new(),
+             element_offset_stack: Vec::new(),
+-            snap_offsets: true,
+             content_mask_stack: Vec::new(),
+             element_opacity: 1.0,
+             requested_autoscroll: None,
+@@ -3281,6 +3279,12 @@ impl Window {
+         self.rendered_frame.scene.quads.clone()
+     }
+ 
++    /// Returns the glyph and icon sprites in the most recently rendered frame's scene.
++    #[cfg(any(test, feature = "test-support"))]
++    pub fn painted_monochrome_sprites(&self) -> Vec<MonochromeSprite> {
++        self.rendered_frame.scene.monochrome_sprites.clone()
++    }
++
+     /// Returns the underlines in the most recently rendered frame's scene.
+     #[cfg(any(test, feature = "test-support"))]
+     pub fn painted_underlines(&self) -> Vec<Underline> {
+@@ -4637,16 +4641,40 @@ impl Window {
+         self.with_absolute_element_offset(abs_offset, f)
+     }
+ 
+-    /// Lays a subtree out at exactly the element offset it was given, instead of rounding that offset to the device
+-    /// pixel grid. An element that animates its own position wants this: rounding turns a smooth path into whole-pixel
+-    /// steps. Only the offset is left unsnapped; the layout boxes themselves stay on whole pixels, so a settled frame
+-    /// (offset zero) is identical to a snapped one. Adapted from Sonora's GPUI fork `cb1238e` (Apache-2.0), RUI-POLISH-B.
+-    /// This method should only be called during the prepaint phase of element drawing.
+-    pub fn with_pixel_snapping<R>(&mut self, snap: bool, f: impl FnOnce(&mut Self) -> R) -> R {
+-        self.invalidator.debug_assert_prepaint();
+-        let was = std::mem::replace(&mut self.snap_offsets, snap);
++    /// Paints a subtree scaled by `scale` about the point `about` and then moved by `(dx, dy)` logical pixels, **after**
++    /// GPUI has snapped every box, glyph and icon to the device pixel grid, so the move is not rounded
++    /// (RUI-FIX4-MOTION, MO-1 and MO-2). Layout, hitboxes and the focus order stay where they were; only what is drawn
++    /// changes. A clip set outside the subtree stays; a clip set inside it moves and scales with the content. Transforms
++    /// nest. Sprites are drawn at fractional positions while it is not the identity; a settled frame is untouched.
++    /// Call during paint.
++    pub fn with_paint_transform<R>(
++        &mut self,
++        scale: f32,
++        about: Point<Pixels>,
++        dx: f32,
++        dy: f32,
++        f: impl FnOnce(&mut Self) -> R,
++    ) -> R {
++        self.invalidator.debug_assert_paint();
++        if scale == 1.0 && dx == 0.0 && dy == 0.0 {
++            return f(self);
++        }
++        let sf = self.scale_factor();
++        let outer = self.snapped_content_mask();
++        let local = PaintTransform {
++            scale,
++            offset: point(
++                about.x.0 * sf * (1.0 - scale) + dx * sf,
++                about.y.0 * sf * (1.0 - scale) + dy * sf,
++            ),
++        };
++        let current = self.next_frame.scene.paint_transform();
++        let (prev, prev_mask) = self
++            .next_frame
++            .scene
++            .set_paint_transform(current.after(local), outer);
+         let result = f(self);
+-        self.snap_offsets = was;
++        self.next_frame.scene.set_paint_transform(prev, prev_mask);
+         result
+     }
+ 
+@@ -5351,6 +5379,12 @@ impl Window {
+         let content_mask = self.content_mask();
+         let opacity = self.element_opacity();
+         let color: Background = color.into();
++        let xf = self.next_frame.scene.paint_transform();
++        let path = if xf.is_identity() {
++            path
++        } else {
++            path.transformed(xf.scale, xf.offset.x / scale_factor, xf.offset.y / scale_factor)
++        };
+         self.next_frame.scene.insert_primitive(PaintedPath::new(
+             path,
+             scale_factor,
+@@ -5900,11 +5934,7 @@ impl Window {
+             .layout_bounds(layout_id, scale_factor)
+             .map(Into::into);
+         let offset = self.element_offset();
+-        // RUI-POLISH-B (L3): an element that animates its own position turns snapping off for its subtree.
+-        bounds.origin += match self.snap_offsets {
+-            true => self.pixel_snap_point(offset),
+-            false => offset,
+-        };
++        bounds.origin += self.pixel_snap_point(offset);
+         bounds
+     }
+ 

@@ -1,0 +1,77 @@
+diff --git a/src/clipboard.rs b/src/clipboard.rs
+index 7e2c7d6..4f04bd5 100644
+--- a/src/clipboard.rs
++++ b/src/clipboard.rs
+@@ -1,3 +1,4 @@
++// Modified for blitz-rust-ui: Zed PR #67309 applied (retry OpenClipboard), with a wider retry.
+ use std::sync::LazyLock;
+ 
+ use anyhow::Result;
+@@ -349,9 +350,11 @@ impl ClipboardGuard {
+         // Only one process can have the clipboard open at a time, and clipboard
+         // managers or history tools briefly open it after every change, so a
+         // failure is often transient.
+-        // This runs on the calling thread, so keep the worst case short.
+-        const ATTEMPTS: u32 = 5;
+-        const RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(5);
++        // This runs on the calling thread, so keep the worst case short: 20 tries with waits that grow from 3 ms to 21 ms, about 230 ms
++        // in all (blitz-rust-ui: widened from upstream's 5 x 5 ms, which a clipboard history tool that holds the clipboard most of the
++        // time still beat; RUI-KIT-P1W measured 14 of 100 copies kept with 5 x 5 ms).
++        const ATTEMPTS: u32 = 20;
++        const FIRST_DELAY_MS: u64 = 3;
+ 
+         for attempt in 1..=ATTEMPTS {
+             match unsafe { OpenClipboard(None) } {
+@@ -359,7 +362,7 @@ impl ClipboardGuard {
+                 Err(e) if attempt == ATTEMPTS => {
+                     log::error!("Failed to open clipboard: {e}");
+                 }
+-                Err(_) => std::thread::sleep(RETRY_DELAY),
++                Err(_) => std::thread::sleep(std::time::Duration::from_millis(FIRST_DELAY_MS + u64::from(attempt) - 1)),
+             }
+         }
+         None
+diff --git a/src/direct_write.rs b/src/direct_write.rs
+index fcefdfb..8f388c3 100644
+--- a/src/direct_write.rs
++++ b/src/direct_write.rs
+@@ -1,3 +1,4 @@
++// Modified for blitz-rust-ui: Zed PR #66001 applied (no synchronous system font refresh at start).
+ use std::{
+     borrow::Cow,
+     ffi::{c_uint, c_void},
+diff --git a/src/events.rs b/src/events.rs
+index d308bfa..aeefd52 100644
+--- a/src/events.rs
++++ b/src/events.rs
+@@ -939,6 +939,21 @@ impl WindowsWindowInner {
+                 .context("unable to set window position after dpi has changed")
+                 .log_err();
+             }
++            // blitz-rust-ui (G15, 175 % while running): do not rely on the `WM_SIZE` that `SetWindowPos` sends. At some scale steps the
++            // content stayed laid out for the old scale (cut off at the right and bottom). Read the client size the window really has
++            // now and run the size change with the new scale factor, so the logical size, the renderer and the resize callback (which
++            // carries the scale factor to the content) all see the new values; then ask for a repaint.
++            let mut client = RECT::default();
++            if unsafe { GetClientRect(handle, &mut client) }.is_ok() {
++                let device_size = size(
++                    DevicePixels((client.right - client.left).max(1)),
++                    DevicePixels((client.bottom - client.top).max(1)),
++                );
++                self.handle_size_change(device_size, new_scale_factor, true);
++                unsafe {
++                    let _ = InvalidateRect(Some(handle), None, false);
++                }
++            }
+         }
+ 
+         Some(0)
+diff --git a/src/window.rs b/src/window.rs
+index f992d26..28cad0e 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -1,3 +1,4 @@
++// Modified for blitz-rust-ui: Zed PR #65002 applied (create the window on its target monitor); WM_DPICHANGED re-lays out the content.
+ #![deny(unsafe_op_in_unsafe_fn)]
+ 
+ use std::{

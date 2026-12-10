@@ -1,0 +1,123 @@
+diff --git a/src/window.rs b/src/window.rs
+index 84034aee..3b705035 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -1301,6 +1301,8 @@ pub struct Window {
+     modifiers: Modifiers,
+     capslock: Capslock,
+     scale_factor: f32,
++    /// Whole-window zoom (1.0 = none), see [`Window::set_zoom`].
++    zoom: f32,
+     pub(crate) bounds_observers: SingleSubscriberSet<AnyObserver>,
+     appearance: WindowAppearance,
+     pub(crate) appearance_observers: SingleSubscriberSet<AnyObserver>,
+@@ -2515,6 +2517,7 @@ impl Window {
+             modifiers,
+             capslock,
+             scale_factor,
++            zoom: 1.0,
+             bounds_observers: SingleSubscriberSet::new(),
+             appearance,
+             appearance_observers: SingleSubscriberSet::new(),
+@@ -3202,11 +3205,11 @@ impl Window {
+     /// the platform window, then notifies observers. Normally called automatically
+     /// by the platform's resize callback, but exposed publicly for test infrastructure.
+     pub fn bounds_changed(&mut self, cx: &mut App) {
+-        self.scale_factor = self.platform_window.scale_factor();
+-        self.viewport_size = self.platform_window.content_size();
++        self.scale_factor = self.platform_window.scale_factor() * self.zoom;
++        self.viewport_size = self.platform_window.content_size().map(|v| v / self.zoom);
+         self.last_window_bounds = self.platform_window.window_bounds();
+         cx.sync_window_update_entry(self);
+-        self.mouse_position = self.platform_window.mouse_position();
++        self.mouse_position = self.platform_window.mouse_position().map(|v| v / self.zoom);
+ 
+         self.refresh();
+ 
+@@ -3436,7 +3439,7 @@ impl Window {
+ 
+     /// Opens the native title bar context menu, useful when implementing client side decorations (Wayland and X11)
+     pub fn show_window_menu(&self, position: Point<Pixels>) {
+-        self.platform_window.show_window_menu(position)
++        self.platform_window.show_window_menu(position.map(|v| v * self.zoom))
+     }
+ 
+     /// Handle window movement for Linux and macOS.
+@@ -3543,6 +3546,26 @@ impl Window {
+         self.scale_factor
+     }
+ 
++    /// Whole-window zoom: everything the window lays out, paints and hit-tests is scaled by `zoom` (1.0 is none).
++    /// The scale factor becomes the display's times `zoom`, the viewport is the platform's size divided by it, and mouse
++    /// positions are divided by it on the way in (and bounds multiplied on the way out to the IME and window menu).
++    pub fn set_zoom(&mut self, zoom: f32) {
++        let zoom = if zoom.is_finite() && zoom > 0.0 { zoom } else { 1.0 };
++        if (zoom - self.zoom).abs() < f32::EPSILON {
++            return;
++        }
++        self.zoom = zoom;
++        self.scale_factor = self.platform_window.scale_factor() * zoom;
++        self.viewport_size = self.platform_window.content_size().map(|v| v / zoom);
++        self.mouse_position = self.platform_window.mouse_position().map(|v| v / zoom);
++        self.refresh();
++    }
++
++    /// The whole-window zoom set by [`Window::set_zoom`] (1.0 by default).
++    pub fn zoom(&self) -> f32 {
++        self.zoom
++    }
++
+     /// Overrides the display scale factor for tests.
+     #[cfg(any(test, feature = "test-support"))]
+     pub fn set_scale_factor(&mut self, scale_factor: f32) {
+@@ -6396,6 +6419,29 @@ impl Window {
+             .unwrap_or_else(|| action.name().to_string())
+     }
+ 
++    /// Puts a platform event's mouse positions in the zoomed layout space (see [`Window::set_zoom`]).
++    fn unzoom_event(&self, mut event: PlatformInput) -> PlatformInput {
++        let z = self.zoom;
++        if z == 1.0 {
++            return event;
++        }
++        let un = |p: &mut Point<Pixels>| *p = p.map(|v| v / z);
++        match &mut event {
++            PlatformInput::MouseDown(e) => un(&mut e.position),
++            PlatformInput::MouseUp(e) => un(&mut e.position),
++            PlatformInput::MousePressure(e) => un(&mut e.position),
++            PlatformInput::MouseMove(e) => un(&mut e.position),
++            PlatformInput::MouseExited(e) => un(&mut e.position),
++            PlatformInput::Scroll(e) => un(&mut e.position),
++            PlatformInput::Pinch(e) => un(&mut e.position),
++            PlatformInput::FileDrop(FileDropEvent::Entered { position, .. })
++            | PlatformInput::FileDrop(FileDropEvent::Pending { position })
++            | PlatformInput::FileDrop(FileDropEvent::Submit { position }) => un(position),
++            _ => {}
++        }
++        event
++    }
++
+     /// Dispatch a mouse, keyboard, or touch event on the window.
+     #[profiling::function]
+     pub fn dispatch_event(&mut self, event: PlatformInput, cx: &mut App) -> DispatchEventResult {
+@@ -6421,6 +6467,7 @@ impl Window {
+         // Handlers may set this to true by calling `prevent_default`.
+         self.default_prevented = false;
+ 
++        let event = self.unzoom_event(event);
+         let event = match event {
+             // Track the mouse position with our own state, since accessing the platform
+             // API for the mouse position can only occur on the main thread.
+@@ -7492,7 +7539,11 @@ impl Window {
+         self.on_next_frame(|window, cx| {
+             if let Some(mut input_handler) = window.platform_window.take_input_handler() {
+                 if let Some(bounds) = input_handler.selected_bounds(window, cx) {
+-                    window.platform_window.update_ime_position(bounds);
++                    let z = window.zoom;
++                    window.platform_window.update_ime_position(Bounds {
++                        origin: bounds.origin.map(|v| v * z),
++                        size: bounds.size.map(|v| v * z),
++                    });
+                 }
+                 window.platform_window.set_input_handler(input_handler);
+             }

@@ -1,0 +1,37 @@
+diff --git a/src/events.rs b/src/events.rs
+index aeefd52..d09167f 100644
+--- a/src/events.rs
++++ b/src/events.rs
+@@ -110,7 +110,7 @@ impl WindowsWindowInner {
+             WM_DESTROY => self.handle_destroy_msg(handle),
+             WM_MOUSEMOVE => self.handle_mouse_move_msg(handle, lparam, wparam),
+             WM_MOUSELEAVE | WM_NCMOUSELEAVE => self.handle_mouse_leave_msg(),
+-            WM_NCMOUSEMOVE => self.handle_nc_mouse_move_msg(handle, lparam),
++            WM_NCMOUSEMOVE => self.handle_nc_mouse_move_msg(handle, wparam, lparam),
+             // Treat double click as a second single click, since we track the double clicks ourselves.
+             // If you don't interact with any elements, this will fall through to the windows default
+             // behavior of toggling whether the window is maximized.
+@@ -1054,7 +1054,7 @@ impl WindowsWindowInner {
+         drag_area
+     }
+ 
+-    fn handle_nc_mouse_move_msg(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
++    fn handle_nc_mouse_move_msg(&self, handle: HWND, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
+         self.start_tracking_mouse(handle, TME_LEAVE | TME_NONCLIENT);
+         self.restore_cursor_after_hide();
+ 
+@@ -1074,7 +1074,13 @@ impl WindowsWindowInner {
+         let handled = !func(input).propagate;
+         self.state.callbacks.input.set(Some(func));
+ 
+-        if handled { Some(0) } else { None }
++        // Over the maximise button the system must see the move too: its own handling of `WM_NCMOUSEMOVE` / `WM_NCMOUSEHOVER` is
++        // what opens the Windows 11 Snap Layouts flyout. We still told the app about the move above (for its hover fill).
++        if handled && wparam.0 as u32 != HTMAXBUTTON {
++            Some(0)
++        } else {
++            None
++        }
+     }
+ 
+     fn handle_nc_mouse_down_msg(

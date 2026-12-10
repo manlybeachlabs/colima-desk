@@ -1,0 +1,15 @@
+diff --git a/src/window.rs b/src/window.rs
+index 3b705035..f258cf5a 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -6454,7 +6454,9 @@ impl Window {
+         let old_modality = self.last_input_modality;
+         self.last_input_modality = match &event {
+             PlatformInput::KeyDown(_) => InputModality::Keyboard,
+-            PlatformInput::MouseMove(_) | PlatformInput::MouseDown(_) => InputModality::Mouse,
++            // A file dragged over the window is pointer input too (the event is turned into a mouse move below, after this
++            // read): without it, every hover reads false after a key press and the drop reaches no handler (LNX-FIX-F7, PROJ-05).
++            PlatformInput::MouseMove(_) | PlatformInput::MouseDown(_) | PlatformInput::FileDrop(_) => InputModality::Mouse,
+             PlatformInput::Touch(_) => InputModality::Touch,
+             _ => self.last_input_modality,
+         };

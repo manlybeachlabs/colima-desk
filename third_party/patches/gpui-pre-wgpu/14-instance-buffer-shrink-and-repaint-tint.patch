@@ -1,0 +1,135 @@
+diff --git a/src/wgpu_renderer.rs b/src/wgpu_renderer.rs
+index ceb116c..d2b8d6e 100644
+--- a/src/wgpu_renderer.rs
++++ b/src/wgpu_renderer.rs
+@@ -22,6 +22,20 @@ const MAX_INSTANCE_BUFFER_SIZE: u64 = 256 * 1024 * 1024;
+ 
+ const INSTANCE_TEXTURE_TEXEL_SIZE: u64 = 16;
+ 
++const INITIAL_INSTANCE_DATA_SIZE: u64 = 2 * 1024 * 1024;
++
++/// How long the instance data watches its peak use before deciding whether to shrink (RUI-PERF-B).
++const INSTANCE_DATA_SETTLE: std::time::Duration = std::time::Duration::from_secs(5);
++
++// Adapted from Sonora's GPUI fork (sonorahq/gpui, crates/gpui_wgpu/src/wgpu_renderer.rs, commit 2c1b6cc, Apache-2.0):
++// the instance data shrinks after a quiet period. The decision is a plain function so it can be tested.
++/// The capacity to shrink to, when every frame of the last window needed under a quarter of `capacity`: twice the peak, a power of
++/// two, at least `initial` and at most `max`, so the next busy frame does not grow it straight back. `None` keeps the buffer.
++pub fn shrunk_instance_capacity(peak: u64, capacity: u64, initial: u64, max: u64) -> Option<u64> {
++    let wanted = (peak * 2).next_power_of_two().max(initial).min(max);
++    (peak * 4 <= capacity && wanted < capacity).then_some(wanted)
++}
++
+ /// Shader variant for backends with storage buffer support: the shared shader
+ /// logic plus the storage-buffer instance transport.
+ const STORAGE_BUFFER_SHADERS: &str = concat!(
+@@ -215,6 +229,9 @@ struct WgpuRendererCore {
+     atlas: Arc<WgpuAtlas>,
+     gamma_offset: u64,
+     instance_data_capacity: u64,
++    /// The most instance data any frame has written since `instance_data_window` began.
++    instance_data_peak: u64,
++    instance_data_window: std::time::Instant,
+     max_instance_data_size: u64,
+     instance_data_alignment: u64,
+     uses_webgl_instance_data: bool,
+@@ -1231,7 +1248,7 @@ impl WgpuRendererCore {
+             let max_instance_data_size = (u64::from(max_texture_dimension).pow(2)
+                 * INSTANCE_TEXTURE_TEXEL_SIZE)
+                 .min(MAX_INSTANCE_BUFFER_SIZE);
+-            let initial_capacity = (2 * 1024 * 1024).min(max_instance_data_size);
++            let initial_capacity = INITIAL_INSTANCE_DATA_SIZE.min(max_instance_data_size);
+             let (instance_data, capacity) =
+                 Self::create_instance_texture(&device, initial_capacity, max_texture_dimension);
+             (
+@@ -1246,7 +1263,7 @@ impl WgpuRendererCore {
+                 .max_buffer_size
+                 .min(device.limits().max_storage_buffer_binding_size)
+                 .min(MAX_INSTANCE_BUFFER_SIZE);
+-            let initial_capacity = (2 * 1024 * 1024).min(max_buffer_size);
++            let initial_capacity = INITIAL_INSTANCE_DATA_SIZE.min(max_buffer_size);
+             let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                 label: Some("instance_buffer"),
+                 size: initial_capacity,
+@@ -1299,6 +1316,8 @@ impl WgpuRendererCore {
+             atlas,
+             gamma_offset,
+             instance_data_capacity,
++            instance_data_peak: 0,
++            instance_data_window: std::time::Instant::now(),
+             max_instance_data_size,
+             instance_data_alignment,
+             uses_webgl_instance_data,
+@@ -1391,6 +1410,7 @@ impl WgpuRendererCore {
+         size: Size<DevicePixels>,
+         clear_color: wgpu::Color,
+     ) -> Result<wgpu::SubmissionIndex> {
++        self.settle_instance_data();
+         let mut instance_offset = 0;
+         let instance_bindings = self
+             .write_instances(scene, &mut instance_offset)
+@@ -1406,6 +1426,7 @@ impl WgpuRendererCore {
+                     scene.polychrome_sprites.len(),
+                 )
+             })?;
++        self.instance_data_peak = self.instance_data_peak.max(instance_offset);
+         let depth_scale = quad_depth_scale(scene.quads.len());
+         let globals = GlobalParams {
+             viewport_size: [size.width.0 as f32, size.height.0 as f32],
+@@ -2157,6 +2178,28 @@ impl WgpuRendererCore {
+         // Bind groups created earlier in the frame keep the previous buffer or
+         // texture alive, so allocations written before the grow remain valid;
+         // only subsequent writes land in the new allocation.
++        self.replace_instance_data(capacity);
++        Ok(())
++    }
++
++    /// Shrinks the instance data once every frame of the last `INSTANCE_DATA_SETTLE` needed under a quarter of it. Called before a
++    /// frame writes, so no bind group of the frame in progress holds the old allocation.
++    fn settle_instance_data(&mut self) {
++        let now = std::time::Instant::now();
++        if now.duration_since(self.instance_data_window) < INSTANCE_DATA_SETTLE {
++            return;
++        }
++        let peak = std::mem::take(&mut self.instance_data_peak);
++        self.instance_data_window = now;
++        let Some(capacity) = shrunk_instance_capacity(peak, self.instance_data_capacity, INITIAL_INSTANCE_DATA_SIZE.min(self.max_instance_data_size), self.max_instance_data_size) else {
++            return;
++        };
++        log::debug!("instance data shrunk from {} to {capacity}", self.instance_data_capacity);
++        self.replace_instance_data(capacity);
++    }
++
++    /// Swaps the instance data for a fresh allocation of at least `capacity` bytes.
++    fn replace_instance_data(&mut self, capacity: u64) {
+         let uses_webgl_instance_data = self.uses_webgl_instance_data;
+         let resources = self.resources_mut();
+         if uses_webgl_instance_data {
+@@ -2175,7 +2218,6 @@ impl WgpuRendererCore {
+                 }));
+             self.instance_data_capacity = capacity;
+         }
+-        Ok(())
+     }
+ }
+ 
+@@ -2684,6 +2726,19 @@ impl RenderingParameters {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++
++    #[test]
++    fn instance_data_shrinks_only_after_a_quiet_window_and_keeps_twice_the_peak() {
++        const MB: u64 = 1024 * 1024;
++        // A busy window (peak above a quarter of the capacity) keeps its buffer.
++        assert_eq!(shrunk_instance_capacity(40 * MB, 128 * MB, 2 * MB, 256 * MB), None);
++        // A quiet one gives back down to twice the peak, rounded up to a power of two.
++        assert_eq!(shrunk_instance_capacity(5 * MB, 128 * MB, 2 * MB, 256 * MB), Some(16 * MB));
++        // Never below the starting size, and never when that is no smaller than now.
++        assert_eq!(shrunk_instance_capacity(0, 128 * MB, 2 * MB, 256 * MB), Some(2 * MB));
++        assert_eq!(shrunk_instance_capacity(0, 2 * MB, 2 * MB, 256 * MB), None);
++        assert_eq!(shrunk_instance_capacity(MB, 8 * MB, 2 * MB, 256 * MB), None, "a peak of a quarter or more keeps it");
++    }
+     use gpui::{
+         BorderStyle, ColorSpace, ContentMask, Corners, Edges, Hsla, MonochromeSprite, PathCurve,
+         PathPaint, PathTile, Point, PolychromeSprite, Quad, Shadow, Size, SubpixelSprite,

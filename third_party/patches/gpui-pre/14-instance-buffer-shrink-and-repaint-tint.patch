@@ -1,0 +1,243 @@
+diff --git a/src/view.rs b/src/view.rs
+index 733373a..10c868d 100644
+--- a/src/view.rs
++++ b/src/view.rs
+@@ -528,6 +528,7 @@ fn prepaint_view(
+     window.set_view_id(entity_id);
+     window.with_rendered_view(entity_id, |window| {
+         if let Some(mut element) = element.take() {
++            window.note_repaint(entity_id, bounds);
+             element.prepaint(window, cx);
+             return Some(element);
+         }
+@@ -559,6 +560,7 @@ fn prepaint_view(
+                     return (None, element_state);
+                 }
+ 
++                window.note_repaint(entity_id, bounds);
+                 let refreshing = mem::replace(&mut window.refreshing, true);
+                 let prepaint_start = window.prepaint_index();
+                 let (element, accessed_entities) = cx.detect_accessed_entities(|cx| {
+diff --git a/src/window.rs b/src/window.rs
+index f0fca20..e3d2ec4 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -1283,6 +1283,9 @@ pub struct Window {
+     next_native_view_id: u64,
+     pub(crate) next_tooltip_id: TooltipId,
+     pub(crate) tooltip_bounds: Option<TooltipBounds>,
++    /// Views that re-rendered lately, for `BLITZ_SHOW_REPAINTS` (empty and untouched unless that is set).
++    pub(crate) frame_count: (Option<Instant>, u32),
++    pub(crate) repaint_marks: Vec<(EntityId, Bounds<Pixels>, Instant)>,
+     pub(crate) next_frame_callbacks: Rc<RefCell<Vec<FrameCallback>>>,
+     pub(crate) dirty_views: FxHashSet<EntityId>,
+     focus_listeners: SingleSubscriberSet<AnyWindowFocusListener>,
+@@ -2468,6 +2471,8 @@ impl Window {
+             next_native_view_id: 0,
+             next_tooltip_id: TooltipId::default(),
+             tooltip_bounds: None,
++            repaint_marks: Vec::new(),
++            frame_count: (None, 0),
+             dirty_views: FxHashSet::default(),
+             focus_listeners: SingleSubscriberSet::new(),
+             focus_lost_listeners: SingleSubscriberSet::new(),
+@@ -4085,6 +4090,65 @@ impl Window {
+         self.refresh();
+     }
+ 
++    /// Whether `BLITZ_SHOW_REPAINTS` is set (read once per process).
++    pub fn show_repaints_enabled() -> bool {
++        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++        *ON.get_or_init(|| std::env::var("BLITZ_SHOW_REPAINTS").is_ok_and(|v| !v.is_empty() && v != "0"))
++    }
++
++    /// Notes that a view re-rendered this frame, so its bounds get a faint tint that fades (`BLITZ_SHOW_REPAINTS`).
++    pub(crate) fn note_repaint(&mut self, view: EntityId, bounds: Bounds<Pixels>) {
++        if !Self::show_repaints_enabled() {
++            return;
++        }
++        let now = Instant::now();
++        match self.repaint_marks.iter_mut().find(|m| m.0 == view) {
++            Some(m) => {
++                m.1 = bounds;
++                m.2 = now;
++            }
++            None => self.repaint_marks.push((view, bounds, now)),
++        }
++    }
++
++    /// Paints the fading tints over the frame and asks for another frame while any is left.
++    /// `BLITZ_LOG_FRAMES=1`: once a second, say on stderr how many frames this window drew (the idle cost check, `tools/idle-cost.sh`).
++    fn count_frame(&mut self) {
++        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++        if !*ON.get_or_init(|| std::env::var("BLITZ_LOG_FRAMES").is_ok_and(|v| !v.is_empty() && v != "0")) {
++            return;
++        }
++        let now = Instant::now();
++        let (since, n) = &mut self.frame_count;
++        *n += 1;
++        if since.is_none_or(|t| now.duration_since(t) >= Duration::from_secs(1)) {
++            if since.is_some() {
++                eprintln!("frames: {n} in the last second");
++            }
++            *since = Some(now);
++            *n = 0;
++        }
++    }
++
++    fn paint_repaint_marks(&mut self) {
++        const FADE: Duration = Duration::from_millis(300);
++        if self.repaint_marks.is_empty() {
++            return;
++        }
++        let now = Instant::now();
++        self.repaint_marks.retain(|m| now.duration_since(m.2) < FADE);
++        let marks = self.repaint_marks.clone();
++        for (view, bounds, at) in marks {
++            let left = 1.0 - now.duration_since(at).as_secs_f32() / FADE.as_secs_f32();
++            // One hue per view, so nested views can be told apart.
++            let hue = ((view.as_u64().wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) % 360) as f32 / 360.0;
++            self.paint_quad(fill(bounds, crate::hsla(hue, 0.9, 0.5, 0.16 * left.clamp(0.0, 1.0))));
++        }
++        if !self.repaint_marks.is_empty() {
++            self.request_animation_frame();
++        }
++    }
++
+     fn draw_roots(&mut self, cx: &mut App) {
+         self.invalidator.set_phase(DrawPhase::Prepaint);
+         self.tooltip_bounds.take();
+@@ -4177,6 +4241,9 @@ impl Window {
+             tooltip_element.paint(self, cx);
+         }
+ 
++        self.paint_repaint_marks();
++        self.count_frame();
++
+         #[cfg(any(feature = "inspector", debug_assertions))]
+         self.paint_inspector_hitbox(cx);
+ 
+f25b59018b90760fc9a58ca08f5fd2b26e008223
+diff --git a/src/view.rs b/src/view.rs
+index 10c868d..c42c595 100644
+--- a/src/view.rs
++++ b/src/view.rs
+@@ -410,6 +410,7 @@ impl<V: View> Element for ViewElement<V> {
+             #[cfg(feature = "profiler")]
+             let start = window.window_profiler.begin_view();
+             let prepainted = prepaint_view(
++                type_name::<V>(),
+                 entity_id,
+                 global_id,
+                 bounds,
+@@ -517,6 +518,7 @@ fn request_layout_component(
+ 
+ #[inline(never)]
+ fn prepaint_view(
++    name: &'static str,
+     entity_id: EntityId,
+     global_id: Option<&GlobalElementId>,
+     bounds: Bounds<Pixels>,
+@@ -528,7 +530,7 @@ fn prepaint_view(
+     window.set_view_id(entity_id);
+     window.with_rendered_view(entity_id, |window| {
+         if let Some(mut element) = element.take() {
+-            window.note_repaint(entity_id, bounds);
++            window.note_repaint(entity_id, name, bounds);
+             element.prepaint(window, cx);
+             return Some(element);
+         }
+@@ -560,7 +562,7 @@ fn prepaint_view(
+                     return (None, element_state);
+                 }
+ 
+-                window.note_repaint(entity_id, bounds);
++                window.note_repaint(entity_id, name, bounds);
+                 let refreshing = mem::replace(&mut window.refreshing, true);
+                 let prepaint_start = window.prepaint_index();
+                 let (element, accessed_entities) = cx.detect_accessed_entities(|cx| {
+diff --git a/src/window.rs b/src/window.rs
+index e3d2ec4..f8c3e57 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -1286,6 +1286,10 @@ pub struct Window {
+     /// Views that re-rendered lately, for `BLITZ_SHOW_REPAINTS` (empty and untouched unless that is set).
+     pub(crate) frame_count: (Option<Instant>, u32),
+     pub(crate) repaint_marks: Vec<(EntityId, Bounds<Pixels>, Instant)>,
++    /// `BLITZ_SHOW_REPAINTS=log`: the views that re-rendered since the last frame ended, by type name (RUI-PERF-B)
++    /// The frame in progress was asked for only to fade the tints: its re-renders are not marked (or the tints would never fade).
++    pub(crate) fade_frame: bool,
++    pub(crate) repaint_log: Vec<(&'static str, Bounds<Pixels>)>,
+     pub(crate) next_frame_callbacks: Rc<RefCell<Vec<FrameCallback>>>,
+     pub(crate) dirty_views: FxHashSet<EntityId>,
+     focus_listeners: SingleSubscriberSet<AnyWindowFocusListener>,
+@@ -2472,6 +2476,8 @@ impl Window {
+             next_tooltip_id: TooltipId::default(),
+             tooltip_bounds: None,
+             repaint_marks: Vec::new(),
++            repaint_log: Vec::new(),
++            fade_frame: false,
+             frame_count: (None, 0),
+             dirty_views: FxHashSet::default(),
+             focus_listeners: SingleSubscriberSet::new(),
+@@ -4096,11 +4102,24 @@ impl Window {
+         *ON.get_or_init(|| std::env::var("BLITZ_SHOW_REPAINTS").is_ok_and(|v| !v.is_empty() && v != "0"))
+     }
+ 
++    /// `BLITZ_SHOW_REPAINTS=log`: also print, after each frame, which views re-rendered in it.
++    fn show_repaints_log() -> bool {
++        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++        *ON.get_or_init(|| std::env::var("BLITZ_SHOW_REPAINTS").is_ok_and(|v| v == "log"))
++    }
++
+     /// Notes that a view re-rendered this frame, so its bounds get a faint tint that fades (`BLITZ_SHOW_REPAINTS`).
+-    pub(crate) fn note_repaint(&mut self, view: EntityId, bounds: Bounds<Pixels>) {
++    pub(crate) fn note_repaint(&mut self, view: EntityId, name: &'static str, bounds: Bounds<Pixels>) {
+         if !Self::show_repaints_enabled() {
+             return;
+         }
++        if Self::show_repaints_log() {
++            self.repaint_log.push((name, bounds));
++            return;
++        }
++        if self.fade_frame {
++            return;
++        }
+         let now = Instant::now();
+         match self.repaint_marks.iter_mut().find(|m| m.0 == view) {
+             Some(m) => {
+@@ -4131,7 +4150,12 @@ impl Window {
+     }
+ 
+     fn paint_repaint_marks(&mut self) {
++        if !self.repaint_log.is_empty() {
++            let names: Vec<String> = self.repaint_log.drain(..).map(|(n, b)| format!("{} {}x{}", n.rsplit("::").next().unwrap_or(n), b.size.width.0 as i32, b.size.height.0 as i32)).collect();
++            eprintln!("repaint: {}", names.join(", "));
++        }
+         const FADE: Duration = Duration::from_millis(300);
++        self.fade_frame = false;
+         if self.repaint_marks.is_empty() {
+             return;
+         }
+@@ -4145,6 +4169,7 @@ impl Window {
+             self.paint_quad(fill(bounds, crate::hsla(hue, 0.9, 0.5, 0.16 * left.clamp(0.0, 1.0))));
+         }
+         if !self.repaint_marks.is_empty() {
++            self.fade_frame = true;
+             self.request_animation_frame();
+         }
+     }
+ee53b1e2065cb30c8fdb4bd7b263069ed2fefcc6
+diff --git a/src/window.rs b/src/window.rs
+index f8c3e57..08b2e02 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -4170,7 +4170,7 @@ impl Window {
+         }
+         if !self.repaint_marks.is_empty() {
+             self.fade_frame = true;
+-            self.request_animation_frame();
++            self.on_next_frame(|window, _| window.refresh());
+         }
+     }
+ 

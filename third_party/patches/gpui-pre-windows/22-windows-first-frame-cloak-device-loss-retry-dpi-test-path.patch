@@ -1,0 +1,250 @@
+diff --git a/src/directx_renderer.rs b/src/directx_renderer.rs
+index e741b192..eab105fb 100644
+--- a/src/directx_renderer.rs
++++ b/src/directx_renderer.rs
+@@ -206,11 +206,12 @@ impl DirectXRenderer {
+     }
+ 
+     fn pre_draw(&self, clear_color: &[f32; 4], depth_scale: f32) -> Result<()> {
+-        let resources = self.resources.as_ref().expect("resources missing");
++        // blitz-rust-ui (G8): after a device loss whose recovery failed there are no resources yet: skip the frame, never panic.
++        let resources = self.resources.as_ref().context("resources missing")?;
+         let device_context = &self
+             .devices
+             .as_ref()
+-            .expect("devices missing")
++            .context("devices missing")?
+             .device_context;
+         update_buffer(
+             device_context,
+@@ -269,7 +270,7 @@ impl DirectXRenderer {
+         let result = unsafe {
+             self.resources
+                 .as_ref()
+-                .expect("resources missing")
++                .context("resources missing")?
+                 .swap_chain
+                 .Present(0, DXGI_PRESENT(0))
+         };
+diff --git a/src/events.rs b/src/events.rs
+index d09167f7..860bf64f 100644
+--- a/src/events.rs
++++ b/src/events.rs
+@@ -28,6 +28,10 @@ pub(crate) const WM_GPUI_FORCE_UPDATE_WINDOW: u32 = WM_USER + 5;
+ pub(crate) const WM_GPUI_KEYBOARD_LAYOUT_CHANGED: u32 = WM_USER + 6;
+ pub(crate) const WM_GPUI_GPU_DEVICE_LOST: u32 = WM_USER + 7;
+ pub(crate) const WM_GPUI_DISPLAYS_CHANGED: u32 = WM_USER + 10;
++/// blitz-rust-ui (G15, test path, debug builds only): `BLITZ_TEST_DPI_CHANGE=3000:168` posts this to the window 3 s after it was created,
++/// `wparam` the new dpi (168 is 175 %). The handler builds the rectangle the system would suggest and runs the `WM_DPICHANGED` handler.
++#[cfg(debug_assertions)]
++pub(crate) const WM_GPUI_TEST_DPI_CHANGE: u32 = WM_USER + 21;
+ 
+ const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
+ 
+@@ -155,6 +159,8 @@ impl WindowsWindowInner {
+             WM_SETTINGCHANGE => self.handle_system_settings_changed(handle, wparam, lparam),
+             WM_INPUTLANGCHANGE => self.handle_input_language_changed(),
+             WM_SHOWWINDOW => self.handle_window_visibility_changed(handle, wparam),
++            #[cfg(debug_assertions)]
++            WM_GPUI_TEST_DPI_CHANGE => self.handle_test_dpi_change(handle, wparam),
+             DM_POINTERHITTEST => self.handle_dm_pointer_hit_test(wparam),
+             WM_GETOBJECT => self.handle_wm_getobject(wparam, lparam),
+             WM_GPUI_CURSOR_STYLE_CHANGED
+@@ -959,6 +965,28 @@ impl WindowsWindowInner {
+         Some(0)
+     }
+ 
++    /// The test path of G15: the rectangle the system suggests when the dpi changes is the window's own size at the new scale.
++    #[cfg(debug_assertions)]
++    fn handle_test_dpi_change(self: &Rc<Self>, handle: HWND, wparam: WPARAM) -> Option<isize> {
++        let new_dpi = wparam.0 as f32;
++        let old_dpi = self.state.scale_factor.get() * USER_DEFAULT_SCREEN_DPI as f32;
++        let mut r = RECT::default();
++        unsafe { GetWindowRect(handle, &mut r).ok()? };
++        let k = new_dpi / old_dpi;
++        let suggested = RECT {
++            left: r.left,
++            top: r.top,
++            right: r.left + (((r.right - r.left) as f32) * k).round() as i32,
++            bottom: r.top + (((r.bottom - r.top) as f32) * k).round() as i32,
++        };
++        eprintln!("gpui-test: dpi {old_dpi} -> {new_dpi}");
++        self.handle_dpi_changed_msg(
++            handle,
++            WPARAM(new_dpi as usize),
++            LPARAM(&suggested as *const RECT as isize),
++        )
++    }
++
+     fn handle_display_change_msg(self: &Rc<Self>, handle: HWND) -> Option<isize> {
+         let new_monitor = unsafe { MonitorFromWindow(handle, MONITOR_DEFAULTTONULL) };
+         if new_monitor.is_invalid() {
+@@ -1363,7 +1391,17 @@ impl WindowsWindowInner {
+             .borrow_mut()
+             .handle_device_lost(&devices)
+         {
+-            panic!("Device lost: {err}");
++            // blitz-rust-ui (G8): a failed recovery used to panic inside the window procedure and end the app. Draw nothing for now
++            // and ask the vsync thread to recreate the devices again.
++            log::error!("Device lost, the renderer could not be recreated yet (will retry): {err:#}");
++            self.state
++                .invalidate_devices
++                .store(true, std::sync::atomic::Ordering::Release);
++            return Some(0);
++        }
++        #[cfg(debug_assertions)]
++        if std::env::var_os("BLITZ_TEST_GPU_RESET_MS").is_some() {
++            eprintln!("gpui-test: the renderer was recreated after the device loss");
+         }
+         // Make sure the first `draw_window` after recovery (whether it comes
+         // from the forced WM_GPUI_FORCE_UPDATE_WINDOW or a stray WM_PAINT in
+diff --git a/src/platform.rs b/src/platform.rs
+index b03e4141..3e8f6f9e 100644
+--- a/src/platform.rs
++++ b/src/platform.rs
+@@ -442,12 +442,32 @@ impl WindowsPlatform {
+             .name("VSyncProvider".to_owned())
+             .spawn(move || {
+                 let vsync_provider = VSyncProvider::new();
++                #[cfg(debug_assertions)]
++                let started = std::time::Instant::now();
++                #[cfg(debug_assertions)]
++                let mut forced_resets: Vec<u64> = std::env::var("BLITZ_TEST_GPU_RESET_MS")
++                    .ok()
++                    .map(|v| v.split(',').filter_map(|t| t.trim().parse().ok()).collect())
++                    .unwrap_or_default();
++                #[cfg(debug_assertions)]
++                forced_resets.sort_unstable();
+                 loop {
+                     let signal_source = vsync_provider.wait_for_vsync();
+                     let signal_at = PlatformFrameSignal::capture(scheduler::Instant::now);
+                     if stop.load(Ordering::Acquire) {
+                         break;
+                     }
++                    // blitz-rust-ui (G8, test path, debug builds only): `BLITZ_TEST_GPU_RESET_MS=2000,5000` loses the devices that many
++                    // milliseconds after start, once each, through the same recovery as a real DXGI_ERROR_DEVICE_REMOVED.
++                    #[cfg(debug_assertions)]
++                    if let Some(at) = forced_resets.first().copied()
++                        && started.elapsed().as_millis() as u64 >= at
++                    {
++                        forced_resets.remove(0);
++                        log::warn!("BLITZ_TEST_GPU_RESET_MS: losing the devices now (test path)");
++                        eprintln!("gpui-test: BLITZ_TEST_GPU_RESET_MS: losing the devices now");
++                        invalidate_devices.store(true, Ordering::Release);
++                    }
+                     if check_device_lost(&directx_device.device)
+                         || invalidate_devices.fetch_and(false, Ordering::Acquire)
+                     {
+@@ -457,7 +477,13 @@ impl WindowsPlatform {
+                             validation_number,
+                             &all_windows,
+                         ) {
+-                            panic!("Device lost: {err}");
++                            // blitz-rust-ui (G8): never end the app for a failed recovery: try again at the next vsync.
++                            log::error!("Device lost and not recovered yet (will retry): {err:#}");
++                            #[cfg(debug_assertions)]
++                            if started.elapsed().as_millis() > 0 && std::env::var_os("BLITZ_TEST_GPU_RESET_MS").is_some() {
++                                eprintln!("gpui-test: device lost, not recovered yet (will retry): {err:#}");
++                            }
++                            invalidate_devices.store(true, Ordering::Release);
+                         }
+                     }
+                     let Some(all_windows) = all_windows.upgrade() else {
+diff --git a/src/window.rs b/src/window.rs
+index 28cad0e0..770ae6f8 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -74,6 +74,9 @@ pub struct WindowsWindowState {
+     /// and when a forced render was requested while another draw was in
+     /// progress and had to be deferred.
+     pub force_render_pending: Cell<bool>,
++    /// blitz-rust-ui (G14): the window was shown cloaked (DWM keeps it off the screen) and is uncloaked after its first frame was
++    /// drawn, so the person never sees the empty (black) surface of a swap chain that has not been presented yet.
++    pub cloaked_until_first_frame: Cell<bool>,
+ 
+     pub click_state: ClickState,
+     pub current_cursor: Cell<Option<HCURSOR>>,
+@@ -181,6 +184,7 @@ impl WindowsWindowState {
+             last_visibility: Cell::new(None),
+             renderer: RefCell::new(renderer),
+             force_render_pending: Cell::new(false),
++            cloaked_until_first_frame: Cell::new(false),
+             click_state,
+             current_cursor: Cell::new(current_cursor),
+             cursor_visible,
+@@ -573,6 +577,34 @@ impl WindowsWindow {
+         let hwnd = creation_result?;
+         let this = this.unwrap();
+ 
++        // blitz-rust-ui (G15, test path, debug builds only): `BLITZ_TEST_DPI_CHANGE=3000:168,9000:144`, a dpi change after that many ms each.
++        #[cfg(debug_assertions)]
++        if let Some(v) = std::env::var_os("BLITZ_TEST_DPI_CHANGE") {
++            let h = hwnd.0 as isize;
++            let steps: Vec<(u64, usize)> = v
++                .to_string_lossy()
++                .split(',')
++                .filter_map(|p| {
++                    let (a, b) = p.split_once(':')?;
++                    Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
++                })
++                .collect();
++            std::thread::spawn(move || {
++                let mut last = 0;
++                for (at, dpi) in steps {
++                    std::thread::sleep(Duration::from_millis(at.saturating_sub(last)));
++                    last = at;
++                    unsafe {
++                        let _ = PostMessageW(
++                            Some(HWND(h as *mut _)),
++                            crate::events::WM_GPUI_TEST_DPI_CHANGE,
++                            WPARAM(dpi),
++                            LPARAM(0),
++                        );
++                    }
++                }
++            });
++        }
+         register_drag_drop(&this)?;
+         set_non_rude_hwnd(hwnd, true);
+         configure_dwm_dark_mode(hwnd, appearance);
+@@ -583,6 +615,8 @@ impl WindowsWindow {
+             if !params.focus {
+                 placement.showCmd = SW_SHOWNOACTIVATE.0 as u32;
+             }
++            // blitz-rust-ui (G14): show the window cloaked; `draw` lifts the cloak once the first frame is presented.
++            this.state.cloaked_until_first_frame.set(set_cloak(hwnd, true));
+             unsafe { SetWindowPlacement(hwnd, &placement)? };
+         } else {
+             this.state.initial_placement.set(Some(WindowOpenStatus {
+@@ -1042,6 +1076,10 @@ impl PlatformWindow for WindowsWindow {
+             .borrow_mut()
+             .draw(scene, self.state.background_appearance.get())
+             .log_err();
++        // blitz-rust-ui (G14): the first frame is on the surface (or failed: a window that never shows is worse than a blank one).
++        if self.state.cloaked_until_first_frame.take() {
++            set_cloak(self.0.hwnd, false);
++        }
+     }
+ 
+     #[cfg(feature = "test-support")]
+@@ -1633,6 +1671,20 @@ fn dwm_set_window_composition_attribute(hwnd: HWND, backdrop_type: u32) {
+     }
+ }
+ 
++/// blitz-rust-ui (G14): `DWMWA_CLOAK` on or off. True when the call worked.
++fn set_cloak(hwnd: HWND, cloaked: bool) -> bool {
++    let value = BOOL::from(cloaked);
++    unsafe {
++        DwmSetWindowAttribute(
++            hwnd,
++            DWMWA_CLOAK,
++            &value as *const _ as *const _,
++            std::mem::size_of_val(&value) as u32,
++        )
++        .is_ok()
++    }
++}
++
+ fn set_window_composition_attribute(hwnd: HWND, color: Option<Color>, state: u32) {
+     let mut version = unsafe { std::mem::zeroed() };
+     let status = unsafe { windows::Wdk::System::SystemServices::RtlGetVersion(&mut version) };

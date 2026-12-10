@@ -1,0 +1,16 @@
+diff --git a/src/elements/list.rs b/src/elements/list.rs
+index eaa72361..4ad2bdc7 100644
+--- a/src/elements/list.rs
++++ b/src/elements/list.rs
+@@ -769,6 +769,11 @@ impl ListState {
+         self.0.borrow_mut().set_offset_from_scrollbar(point);
+     }
+ 
++    /// The height of all the items, as measured so far (the list's content, however tall the viewport is).
++    pub fn content_height(&self) -> Pixels {
++        self.0.borrow().items.summary().height
++    }
++
+     /// Returns the maximum scroll offset according to the items we have measured.
+     /// This value remains constant while dragging to prevent the scrollbar from moving away unexpectedly.
+     pub fn max_offset_for_scrollbar(&self) -> Point<Pixels> {

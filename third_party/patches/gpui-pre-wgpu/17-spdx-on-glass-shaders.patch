@@ -1,0 +1,9 @@
+diff --git a/src/glass.wgsl b/src/glass.wgsl
+index 65c1370..701dbf9 100644
+--- a/src/glass.wgsl
++++ b/src/glass.wgsl
+@@ -1,3 +1,4 @@
++// SPDX-License-Identifier: AGPL-3.0-only
+ // RUI-KIT-SQ1 patch: continuous corners for glass panes (corner_smoothing).
+ // RUI-GLASS0 patch: the glass pane. Blur passes (dual Kawase, down then up) and the composite
+ // that draws the blurred backdrop inside a rounded rectangle (or the smooth union of two),

@@ -1,0 +1,12 @@
+diff --git a/src/direct_write.rs b/src/direct_write.rs
+--- a/src/direct_write.rs
++++ b/src/direct_write.rs
+@@ -97,7 +97,7 @@
+             let mut result = None;
+             components
+                 .factory
+-                .GetSystemFontCollection(false, &mut result, true)?;
++                .GetSystemFontCollection(false, &mut result, false)?;
+             result.context("Failed to get system font collection")?
+         };
+         let custom_font_set = unsafe { components.builder.CreateFontSet()? };

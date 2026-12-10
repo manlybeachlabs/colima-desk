@@ -1,0 +1,38 @@
+diff --git a/src/text_system.rs b/src/text_system.rs
+index 0b75b98..c2ba43c 100644
+--- a/src/text_system.rs
++++ b/src/text_system.rs
+@@ -4,6 +4,15 @@ mod line;
+ mod line_layout;
+ mod line_wrapper;
+ 
++/// RUI-TEXT-A (L12): a colour change splits a font run only when ligatures are on, because a ligature must not span two colours.
++/// With ligatures and contextual alternates off (code views do this) a colour cannot split a glyph, so one font stays one run
++/// across colour changes: a highlighted line of 9 colour runs shapes as one run, not nine. Painting still splits at colour
++/// boundaries (`decoration_runs`). Our own change; the idea comes from reading Sonora's PR "shape one font as one run".
++fn ligatures_off(font: &Font) -> bool {
++    let tag = |name: &str| font.features.tag_value_list().iter().any(|(t, v)| t == name && *v == 0);
++    tag("liga") && tag("calt")
++}
++
+ pub use font_fallbacks::*;
+ pub use font_features::*;
+ pub use line::*;
+@@ -763,7 +772,7 @@ impl WindowTextSystem {
+                 let font_id = self.resolve_font(&run.font);
+                 if let Some(font_run) = font_runs.last_mut()
+                     && font_id == font_run.font_id
+-                    && !decoration_changed
++                    && (!decoration_changed || ligatures_off(&run.font))
+                 {
+                     font_run.len += run_len_within_line;
+                 } else {
+@@ -890,7 +899,7 @@ impl WindowTextSystem {
+             let font_id = self.resolve_font(&run.font);
+             if let Some(font_run) = font_runs.last_mut()
+                 && font_id == font_run.font_id
+-                && !decoration_changed
++                && (!decoration_changed || ligatures_off(&run.font))
+             {
+                 font_run.len += run.len;
+             } else {
