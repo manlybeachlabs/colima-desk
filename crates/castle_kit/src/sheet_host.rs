@@ -145,6 +145,29 @@ pub fn place_focus(trap: &FocusHandle, window: &mut Window, cx: &mut App) {
     }
 }
 
+/// Puts the keyboard on the first stop of a panel drawn by [`modal_keys`] with `key`, once, when its content arrives after the panel
+/// opened (a sheet that first reads the Mac and then shows its fields). Call it on every frame the content is drawn.
+pub fn focus_content_once(key: impl Into<ElementId>, window: &mut Window, cx: &mut App) {
+    let key: ElementId = key.into();
+    let done = window.use_keyed_state(
+        ElementId::from((key.clone(), "content-placed")),
+        cx,
+        |_, _| false,
+    );
+    if *done.read(cx) {
+        return;
+    }
+    done.update(cx, |d, _| *d = true);
+    let trap = crate::focus_ring::keyed_focus_handle(ElementId::from((key, "trap")), window, cx);
+    window.on_next_frame(move |window, cx| {
+        trap.focus(window, cx);
+        window.focus_next(cx);
+        if !trap.contains_focused(window, cx) {
+            trap.focus(window, cx);
+        }
+    });
+}
+
 /// The host. `current` is the sheet on top (`None` when none), `build` draws the sheet of a kind. The host keeps the last kind while
 /// the sheet leaves, so it is drawn on the exit spring. Returns the overlay, or `None` when nothing shows. Put the result as the last
 /// child of the window root (it fills it).

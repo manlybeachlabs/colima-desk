@@ -298,7 +298,12 @@ impl RenderOnce for Sheet {
         let stacked = self.layout == SheetButtonLayout::Stacked;
         let centred = self.width == SheetWidth::Alert && !self.left_aligned;
         // Fields in the body keep the first focus (a delete question with a check box still starts on Cancel: it has a red button).
-        let focus = default_focus(self.width, self.focus, !self.content.is_empty(), &self.buttons);
+        let focus = default_focus(
+            self.width,
+            self.focus,
+            !self.content.is_empty(),
+            &self.buttons,
+        );
         let first = initial_focus(focus, &self.buttons);
         // First focus: a button takes the keyboard when it first appears (`Button::autofocus`); the content's own field takes it
         // itself; a sheet with neither keeps it on its own frame so Return and Esc reach it.
@@ -471,7 +476,10 @@ mod tests {
 
     #[test]
     fn a_question_with_a_red_button_starts_on_cancel() {
-        let red = vec![b("Cancel", SheetRole::Cancel), b("Delete", SheetRole::Danger)];
+        let red = vec![
+            b("Cancel", SheetRole::Cancel),
+            b("Delete", SheetRole::Danger),
+        ];
         assert_eq!(
             default_focus(SheetWidth::Alert, SheetFocus::Content, true, &red),
             SheetFocus::Cancel

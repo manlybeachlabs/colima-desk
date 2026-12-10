@@ -136,6 +136,15 @@ pub fn add_sheet(
         .as_ref()
         .cloned()
         .expect("the sheet is open");
+    // The sheet opens on its first field (the typed address), a frame after the host places the keyboard on the first stop.
+    let placed = window.use_keyed_state("connections-add-first-field", cx, |_, _| false);
+    if !*placed.read(cx) {
+        placed.update(cx, |p, _| *p = true);
+        let field = this.typed.clone();
+        window.on_next_frame(move |window, _cx| {
+            window.on_next_frame(move |window, cx| field.focus(window, cx));
+        });
+    }
     let segments: Vec<TextSegment> = SheetTab::ALL
         .iter()
         .map(|t| TextSegment {

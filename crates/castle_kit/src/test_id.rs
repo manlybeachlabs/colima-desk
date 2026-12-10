@@ -133,6 +133,15 @@ impl TestId {
         self
     }
 
+    /// The element is the control built under `control_id` (a kit control keeps its focus under `<control id>-focus`): the table says
+    /// `focused: true` while it has the keyboard, though its test id is another name.
+    pub fn focus_of(mut self, control_id: &str) -> Self {
+        if let Some(h) = registered_focus(control_id) {
+            self.focus = Some(h);
+        }
+        self
+    }
+
     /// The element owns this focus handle: the table says `focused: true` while it has the keyboard (`expectFocused`).
     pub fn focus(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());

@@ -1,0 +1,98 @@
+{
+ "name": "keys-alert-machines-delete",
+ "tags": [
+  "keyboard",
+  "fk1",
+  "alert"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "machines",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "machines-new"
+  },
+  {
+   "tabTo": "machines-delete"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "machines-delete-cancel"
+  },
+  {
+   "expectFocused": "machines-delete-cancel"
+  },
+  {
+   "expectText": {
+    "id": "sheet.scrim",
+    "text": "0.22"
+   }
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectNotFocused": "machines-delete"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "machines-delete-cancel"
+  },
+  {
+   "expectFocused": "machines-delete"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "machines-delete-cancel"
+  },
+  {
+   "expectFocused": "machines-delete-cancel"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "machines-delete-cancel"
+  },
+  {
+   "expectFocused": "machines-delete"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "machines-delete-cancel"
+  },
+  {
+   "tabTo": "machines-delete-confirm"
+  },
+  {
+   "expectFocused": "machines-delete-confirm"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "machines-delete-cancel"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

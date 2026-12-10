@@ -1,0 +1,87 @@
+{
+ "name": "keys-sheet-machines-edit",
+ "tags": [
+  "keyboard",
+  "fk1",
+  "sheet"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "machines",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "machines-new"
+  },
+  {
+   "tabTo": "machines-edit"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "machines-sheet-cpus-slider"
+  },
+  {
+   "expectFocused": "machines-sheet-cpus-slider"
+  },
+  {
+   "expectText": {
+    "id": "sheet.scrim",
+    "text": "0.22"
+   }
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectNotFocused": "machines-edit"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "machines-sheet-cpus-slider"
+  },
+  {
+   "expectFocused": "machines-edit"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "machines-sheet-cancel"
+  },
+  {
+   "tabTo": "machines-sheet-cancel"
+  },
+  {
+   "expectFocused": "machines-sheet-cancel"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "machines-sheet-cancel"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

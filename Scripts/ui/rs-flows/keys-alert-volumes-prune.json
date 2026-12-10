@@ -1,0 +1,98 @@
+{
+ "name": "keys-alert-volumes-prune",
+ "tags": [
+  "keyboard",
+  "fk1",
+  "alert"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "volumes",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.volumes"
+  },
+  {
+   "tabTo": "volumes-prune"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "volumes-prune-confirm-cancel"
+  },
+  {
+   "expectFocused": "volumes-prune-confirm-cancel"
+  },
+  {
+   "expectText": {
+    "id": "sheet.scrim",
+    "text": "0.22"
+   }
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectNotFocused": "volumes-prune"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "volumes-prune-confirm-cancel"
+  },
+  {
+   "expectFocused": "volumes-prune"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "volumes-prune-confirm-cancel"
+  },
+  {
+   "expectFocused": "volumes-prune-confirm-cancel"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "volumes-prune-confirm-cancel"
+  },
+  {
+   "expectFocused": "volumes-prune"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "volumes-prune-confirm-cancel"
+  },
+  {
+   "tabTo": "volumes-prune-confirm-confirm"
+  },
+  {
+   "expectFocused": "volumes-prune-confirm-confirm"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "volumes-prune-confirm-cancel"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

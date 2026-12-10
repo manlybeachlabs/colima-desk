@@ -237,9 +237,17 @@ impl SliderRow {
                 }
             });
         }
+        let ring_id = super::sub(&id.clone(), "slider-ring");
+        let handle = (!disabled).then(|| {
+            crate::focus_ring::keyed_focus_handle(
+                gpui::ElementId::from((ring_id.clone(), "focus")),
+                window,
+                cx,
+            )
+        });
         let root = with_focus_ring(
             root,
-            super::sub(&id.clone(), "slider-ring"),
+            ring_id,
             BOX_HEIGHT / 2.0,
             disabled,
             self.forced_focus,
@@ -248,6 +256,10 @@ impl SliderRow {
             cx,
         )
         .test_id(format!("{id}-slider"));
+        let root = match &handle {
+            Some(h) => root.focus(h),
+            None => root,
+        };
 
         let words = text_style(div(), TextStyle::BodyMedium)
             .min_w(px(60.0))
