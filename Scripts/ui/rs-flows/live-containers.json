@@ -101,13 +101,28 @@
    "press": "containers-tab-logs"
   },
   {
-   "waitFor": "containers.logs"
+   "waitFor": {
+    "id": "containers.logs",
+    "timeout": 20
+   }
   },
   {
-   "waitFor": "logs-list"
+   "waitFor": {
+    "id": "logs-list",
+    "timeout": 20
+   }
   },
   {
-   "waitFor": "logs-follow"
+   "waitFor": {
+    "id": "logs-follow",
+    "timeout": 20
+   }
+  },
+  {
+   "expectAbsent": "logs-error"
+  },
+  {
+   "expectAbsent": "logs-empty"
   },
   {
    "note": "the terminal opens a shell in the container over the engine's exec"
@@ -116,7 +131,22 @@
    "press": "containers-tab-terminal"
   },
   {
-   "waitFor": "terminal-view"
+   "waitFor": {
+    "id": "terminal-view",
+    "timeout": 20
+   }
+  },
+  {
+   "pause": 1
+  },
+  {
+   "expectAbsent": "terminal-failed"
+  },
+  {
+   "expectAbsent": "terminal-ended"
+  },
+  {
+   "expectAbsent": "terminal-not-running"
   },
   {
    "note": "another container is stopped from its row: the engine stops it, the running count drops"
