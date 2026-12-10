@@ -67,7 +67,7 @@
    "expectPage": "containers"
   },
   {
-   "expectFocused": "shell.root"
+   "expectFocused": "page.containers"
   },
   {
    "note": "A chord after a chord: the next page chord works"
