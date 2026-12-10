@@ -4,7 +4,8 @@
 
 use super::{detail, sample, sheet, words};
 use crate::runtime::EffectRunner;
-use crate::{PageEnv, PageId};
+use crate::PageEnv;
+use castle_kit::Tone;
 use castle_kit::{
     list_detail::{tab_bar, DetailTab as KitTab, ListDetail, ListDetailEvent, ListDetailState},
     table::{Column, Table, TableEvent, TableRow, TableState},
@@ -13,11 +14,10 @@ use castle_kit::{
     toolbar::{PageToolbar, ToolbarItem},
     Button, ButtonRole, ButtonSize, MenuRow, StatusSize, ThemeExt as _,
 };
-use castle_kit::Tone;
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::*;
 use desk_state::machines::*;
-use desk_state::{PresentationAction, Reducer, Shared};
+use desk_state::{Reducer, Shared};
 use gpui::{
     div, prelude::*, px, AnyElement, AnyView, App, Context, Entity, FocusHandle, IntoElement,
     Render, SharedString, Subscription, Window,
@@ -28,7 +28,6 @@ use std::rc::Rc;
 pub type Dispatch = Rc<dyn Fn(Action, &mut App)>;
 
 pub struct MachinesView {
-    pub(super) env: PageEnv,
     pub(super) state: MachinesState,
     runner: EffectRunner<Action>,
     reducer: Box<dyn Reducer<State = MachinesState, Action = Action>>,
@@ -73,12 +72,12 @@ impl MachinesView {
             }
         }));
         subs.extend(forms.subscribe(window, cx));
+        let loading = env.state.as_deref() == Some("loading");
         let mut me = Self {
             runner: EffectRunner::new(env.clients.clone()),
             reducer: Box::new(machines_reducer()),
             pending_state: env.state.clone(),
-            frozen: false,
-            env,
+            frozen: loading,
             state,
             table,
             ld,
@@ -88,7 +87,12 @@ impl MachinesView {
             focus: cx.focus_handle(),
             _subs: subs,
         };
-        me.dispatch(Action::OnAppear, cx);
+        if loading {
+            me.state.is_loading = true;
+            cx.notify();
+        } else {
+            me.dispatch(Action::OnAppear, cx);
+        }
         me
     }
 
@@ -114,7 +118,7 @@ impl MachinesView {
     }
 
     /// What follows every action: the table and tab bar follow the state, a named state is applied once there is a list.
-    fn after(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn after(&mut self, cx: &mut Context<Self>) {
         let want = self.state.selection.clone();
         let have = self
             .table
@@ -286,7 +290,16 @@ impl Render for MachinesView {
                 .justify_center()
                 .child(castle_kit::toast(t, &theme).test_id("machines-toast"))
         });
-        let delete = s.delete.as_ref().cloned().map(|d| detail::delete_dialog(&d, &dispatch, window, cx));
+        let delete = s
+            .delete
+            .as_ref()
+            .cloned()
+            .map(|d| detail::delete_dialog(&d, &dispatch, window, cx));
+        let kube = s
+            .kube_notice
+            .as_ref()
+            .cloned()
+            .map(|n| detail::kube_dialog(&n, &dispatch, cx));
         let sheet_el = sheet::host(self, &dispatch, window, cx);
         let d2 = dispatch.clone();
         div()
@@ -308,6 +321,7 @@ impl Render for MachinesView {
             .child(div().flex_1().min_h_0().child(page))
             .children(toast)
             .children(delete)
+            .children(kube)
             .children(sheet_el)
             .test_id("page.machines")
             .text("Machines")
@@ -315,7 +329,12 @@ impl Render for MachinesView {
 }
 
 impl MachinesView {
-    fn toolbar(&mut self, dispatch: &Dispatch, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn toolbar(
+        &mut self,
+        dispatch: &Dispatch,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let s = &self.state;
         let d = dispatch.clone();
         let d2 = dispatch.clone();
@@ -330,13 +349,22 @@ impl MachinesView {
                 s.subtitle()
             })
             .split(castle_kit::list_detail::LIST_WIDTH)
-            .list_item(ToolbarItem::icon("refresh", "refresh-cw", "Refresh", move |_, _, cx| {
-                d(Action::RetryTapped, cx)
-            }))
-            .list_item(ToolbarItem::icon("new", "plus", "New Machine", move |_, _, cx| {
-                d2(Action::NewTapped, cx)
-            }));
-        if let Some(m) = s.selected().filter(|_| s.creating.as_deref() != Some(s.selection.as_deref().unwrap_or(""))) {
+            .list_item(ToolbarItem::icon(
+                "refresh",
+                "refresh-cw",
+                "Refresh",
+                move |_, _, cx| d(Action::RetryTapped, cx),
+            ))
+            .list_item(ToolbarItem::icon(
+                "new",
+                "plus",
+                "New Machine",
+                move |_, _, cx| d2(Action::NewTapped, cx),
+            ));
+        if let Some(m) = s
+            .selected()
+            .filter(|_| s.creating.as_deref() != Some(s.selection.as_deref().unwrap_or("")))
+        {
             let tabs: Vec<KitTab> = DetailTab::ALL
                 .iter()
                 .map(|t| KitTab::new(t.id(), t.title()))
@@ -347,24 +375,59 @@ impl MachinesView {
             let (d3, d4) = (dispatch.clone(), dispatch.clone());
             let n3 = name.clone();
             bar = bar.detail_item(
-                ToolbarItem::icon("restart", "rotate-cw", format!("Restart {name}"), move |_, _, cx| {
-                    d3(Action::RowAction { name: n3.clone(), action: RowAction::Restart }, cx)
-                })
+                ToolbarItem::icon(
+                    "restart",
+                    "rotate-cw",
+                    format!("Restart {name}"),
+                    move |_, _, cx| {
+                        d3(
+                            Action::RowAction {
+                                name: n3.clone(),
+                                action: RowAction::Restart,
+                            },
+                            cx,
+                        )
+                    },
+                )
                 .enabled(m.status == MachineStatus::Running && !busy),
             );
             let running = m.status == MachineStatus::Running;
             let n4 = name.clone();
             bar = bar.detail_item(
                 if running {
-                    ToolbarItem::icon("stop", "stop-fill", format!("Stop {name}"), move |_, _, cx| {
-                        d4(Action::RowAction { name: n4.clone(), action: RowAction::Stop }, cx)
-                    })
+                    ToolbarItem::icon(
+                        "stop",
+                        "stop-fill",
+                        format!("Stop {name}"),
+                        move |_, _, cx| {
+                            d4(
+                                Action::RowAction {
+                                    name: n4.clone(),
+                                    action: RowAction::Stop,
+                                },
+                                cx,
+                            )
+                        },
+                    )
                 } else {
-                    ToolbarItem::icon("start", "play-fill", format!("Start {name}"), move |_, _, cx| {
-                        d4(Action::RowAction { name: n4.clone(), action: RowAction::Start }, cx)
-                    })
+                    ToolbarItem::icon(
+                        "start",
+                        "play-fill",
+                        format!("Start {name}"),
+                        move |_, _, cx| {
+                            d4(
+                                Action::RowAction {
+                                    name: n4.clone(),
+                                    action: RowAction::Start,
+                                },
+                                cx,
+                            )
+                        },
+                    )
                 }
-                .enabled(!busy && !matches!(m.status, MachineStatus::Starting | MachineStatus::Stopping)),
+                .enabled(
+                    !busy && !matches!(m.status, MachineStatus::Starting | MachineStatus::Stopping),
+                ),
             );
         }
         // KIT-SWAP: the shell's toolbar slots (`PageEnv::toolbar`, job u1b) take the title row; this page draws it itself until then.
@@ -388,14 +451,23 @@ impl MachinesView {
             .child(
                 div()
                     .w(px(160.0))
-                    .child(castle_kit::charts::indeterminate_meter("machines-loading-bar", 4.0, &theme)),
+                    .child(castle_kit::charts::indeterminate_meter(
+                        "machines-loading-bar",
+                        4.0,
+                        &theme,
+                    )),
             )
             .test_id("machines-loading")
             .text("Loading machines")
             .into_any_element()
     }
 
-    fn failed(&mut self, err: &DeskError, dispatch: &Dispatch, cx: &mut Context<Self>) -> AnyElement {
+    fn failed(
+        &mut self,
+        err: &DeskError,
+        dispatch: &Dispatch,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         let d = dispatch.clone();
         let msg = if err.message.is_empty() {
@@ -408,15 +480,13 @@ impl MachinesView {
             tile(&theme, "triangle-alert", true),
             "Machines cannot be read",
             Some(msg.clone()),
-            vec![
-                Button::new("machines-retry", ButtonRole::Primary)
-                    .size(ButtonSize::Regular)
-                    .label("Try Again")
-                    .on_click(move |_, _, cx| d(Action::RetryTapped, cx))
-                    .test_id("machines-retry")
-                    .text("Try Again")
-                    .into_any_element(),
-            ],
+            vec![Button::new("machines-retry", ButtonRole::Primary)
+                .size(ButtonSize::Regular)
+                .label("Try Again")
+                .on_click(move |_, _, cx| d(Action::RetryTapped, cx))
+                .test_id("machines-retry")
+                .text("Try Again")
+                .into_any_element()],
             None,
         )
         .test_id("machines-error")
@@ -424,7 +494,12 @@ impl MachinesView {
         .into_any_element()
     }
 
-    fn empty(&mut self, dispatch: &Dispatch, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn empty(
+        &mut self,
+        dispatch: &Dispatch,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         let (d1, d2) = (dispatch.clone(), dispatch.clone());
         let lines = vec![
@@ -443,7 +518,11 @@ impl MachinesView {
                 .text("Create Default Machine")
                 .into_any_element(),
         ];
-        let host = if self.state.mac_engines { "Mac" } else { "computer" };
+        let host = if self.state.mac_engines {
+            "Mac"
+        } else {
+            "computer"
+        };
         centered(
             &theme,
             tile(&theme, "server", false),
@@ -461,7 +540,13 @@ impl MachinesView {
 
     /// Colima is not there (S04). On Linux the Colima group is hidden by the shell (`Delegate::ColimaAvailable(false)`) and this
     /// page, reached by a link, says how to add it.
-    fn not_installed(&mut self, _err: &DeskError, dispatch: &Dispatch, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn not_installed(
+        &mut self,
+        _err: &DeskError,
+        dispatch: &Dispatch,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         let d = dispatch.clone();
         let mac = self.state.mac_engines;
@@ -488,7 +573,11 @@ impl MachinesView {
                     .flex()
                     .flex_row()
                     .justify_between()
-                    .child(text_style(div(), TextStyle::Body).text_color(theme.color(&color::TEXT)).child("Colima"))
+                    .child(
+                        text_style(div(), TextStyle::Body)
+                            .text_color(theme.color(&color::TEXT))
+                            .child("Colima"),
+                    )
                     .child(
                         text_style(div(), TextStyle::Caption)
                             .text_color(theme.color(&color::TEXT2))
@@ -546,18 +635,33 @@ impl MachinesView {
                     .child(intro),
             )
             .child(card)
-            .child(div().flex().flex_row().gap(px(metrics::S12)).children(buttons))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap(px(metrics::S12))
+                    .children(buttons),
+            )
             .test_id("machines-not-installed")
             .text("What Colima Desk needs")
             .into_any_element()
     }
 
-    fn list_and_detail(&mut self, dispatch: &Dispatch, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn list_and_detail(
+        &mut self,
+        dispatch: &Dispatch,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let rows = row_data(&self.state);
         let keys: Vec<TableRow> = rows.iter().map(|r| TableRow::new(r.name.clone())).collect();
         let data: Rc<Vec<RowData>> = Rc::new(rows);
-        let by_name: Rc<std::collections::HashMap<String, usize>> =
-            Rc::new(data.iter().enumerate().map(|(i, r)| (r.name.clone(), i)).collect());
+        let by_name: Rc<std::collections::HashMap<String, usize>> = Rc::new(
+            data.iter()
+                .enumerate()
+                .map(|(i, r)| (r.name.clone(), i))
+                .collect(),
+        );
         let machines = Rc::new(self.state.machines.clone());
         self.table.update(cx, |t, cx| t.rows_changed(&keys, cx));
         let table = Table::new("machines", &self.table)
@@ -572,7 +676,10 @@ impl MachinesView {
                 row_cell(&data[i], cx)
             })
             .context_menu(move |keys, _| {
-                let Some(m) = keys.first().and_then(|k| machines.iter().find(|m| m.name == k.as_ref())) else {
+                let Some(m) = keys
+                    .first()
+                    .and_then(|k| machines.iter().find(|m| m.name == k.as_ref()))
+                else {
                     return vec![];
                 };
                 menu_for(m)
@@ -592,7 +699,10 @@ impl MachinesView {
         } else {
             None
         };
-        let tabs: Vec<KitTab> = DetailTab::ALL.iter().map(|t| KitTab::new(t.id(), t.title())).collect();
+        let tabs: Vec<KitTab> = DetailTab::ALL
+            .iter()
+            .map(|t| KitTab::new(t.id(), t.title()))
+            .collect();
         ListDetail::new("machines", &self.ld)
             .list(table)
             .detail(detail)
@@ -634,7 +744,13 @@ fn centered(
         );
     }
     if !buttons.is_empty() {
-        col = col.child(div().flex().flex_row().gap(px(metrics::S12)).children(buttons));
+        col = col.child(
+            div()
+                .flex()
+                .flex_row()
+                .gap(px(metrics::S12))
+                .children(buttons),
+        );
     }
     if let Some(s) = small {
         col = col.child(
@@ -651,7 +767,10 @@ fn centered(
 /// The rounded tile with a glyph (the empty and error pages).
 fn tile(theme: &castle_kit::Theme, glyph: &'static str, warn: bool) -> AnyElement {
     let (bg, ink) = if warn {
-        (theme.color(&color::ORANGE_BG), theme.color(&color::ORANGE_INK))
+        (
+            theme.color(&color::ORANGE_BG),
+            theme.color(&color::ORANGE_INK),
+        )
     } else {
         (theme.color(&color::FILL), theme.color(&color::TEXT2))
     };
@@ -670,7 +789,11 @@ fn tile(theme: &castle_kit::Theme, glyph: &'static str, warn: bool) -> AnyElemen
 fn row_cell(r: &RowData, cx: &App) -> AnyElement {
     let theme = cx.theme();
     let warn = r.error.is_some();
-    let line_ink = if warn { &color::ORANGE_INK } else { &color::TEXT2 };
+    let line_ink = if warn {
+        &color::ORANGE_INK
+    } else {
+        &color::TEXT2
+    };
     let line = match (&r.error, &r.busy) {
         (Some(e), _) => e.clone(),
         (None, Some(b)) => b.line.clone(),
@@ -678,9 +801,17 @@ fn row_cell(r: &RowData, cx: &App) -> AnyElement {
     };
     let (shape, word) = match &r.busy {
         Some(b) => (castle_kit::StatusShape::Arc, b.word.clone()),
-        None => (words::status_shape(r.status), words::status_word(r.status).to_string()),
+        None => (
+            words::status_shape(r.status),
+            words::status_word(r.status).to_string(),
+        ),
     };
-    let mut right = div().flex().flex_row().items_center().gap(px(6.0)).flex_none();
+    let mut right = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(6.0))
+        .flex_none();
     for (text, docker) in &r.badges {
         let tone = if *docker { Tone::Green } else { Tone::Gray };
         right = right.child(castle_kit::text_badge(text, tone, false, &theme));
@@ -748,13 +879,29 @@ fn row_cell(r: &RowData, cx: &App) -> AnyElement {
                 .child(castle_kit::charts::meter(f, 4.0, &theme)),
         );
     }
-    cell.test_id(format!("machines-row-{}-cell", r.name)).into_any_element()
+    cell.test_id(format!("machines-row-{}-cell", r.name))
+        .into_any_element()
 }
 
-pub(super) fn dot_for(status: MachineStatus) -> PageId {
-    let _ = status;
-    PageId::Machines
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use desk_model::{Machine, MachineStatus};
 
-#[allow(unused)]
-fn _keep(_: PresentationAction<()>) {}
+    fn labels(status: MachineStatus) -> Vec<&'static str> {
+        let m = Machine::new("default", status);
+        menu_for(&m).into_iter().map(|(l, _)| l).collect()
+    }
+
+    #[test]
+    fn machines_s37_context_menu_by_state() {
+        assert_eq!(
+            labels(MachineStatus::Running),
+            ["Stop", "Restart", "Edit…", "Show Containers", "Delete…"]
+        );
+        assert_eq!(
+            labels(MachineStatus::Stopped),
+            ["Start", "Edit…", "Delete…"]
+        );
+    }
+}

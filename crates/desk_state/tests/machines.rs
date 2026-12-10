@@ -51,7 +51,12 @@ fn opened(name: &str) -> (Store, DeskClients, Navigator) {
 }
 
 fn names(store: &Store) -> Vec<String> {
-    store.state().machines.iter().map(|m| m.name.clone()).collect()
+    store
+        .state()
+        .machines
+        .iter()
+        .map(|m| m.name.clone())
+        .collect()
 }
 
 #[test]
@@ -104,7 +109,9 @@ fn machines_s04_the_shell_is_told_colima_is_missing() {
     let mut store: Store = TcaStore::with_reducer(
         MachinesState::new(Shared::new(None)),
         machines_reducer(),
-        Deps::test().with_clients(world("no-colima")).with_test_clock(),
+        Deps::test()
+            .with_clients(world("no-colima"))
+            .with_test_clock(),
     );
     let e = DeskError::colima_not_installed();
     store.send(Action::Loaded(Err(e.clone())), |s| {
@@ -113,10 +120,7 @@ fn machines_s04_the_shell_is_told_colima_is_missing() {
         s.colima_missing = true;
         s.error = Some(e.clone());
     });
-    store.receive(
-        Action::Delegate(Delegate::ColimaAvailable(false)),
-        |_| {},
-    );
+    store.receive(Action::Delegate(Delegate::ColimaAvailable(false)), |_| {});
     store.finish();
 }
 
@@ -145,7 +149,7 @@ fn machines_s06_selecting_a_machine_shows_its_detail() {
 }
 
 #[test]
-fn machines_s06b_arrow_keys_move_the_selection_and_the_ends_stop() {
+fn machines_s06_arrow_keys_move_the_selection_and_the_ends_stop() {
     let (mut store, _, _) = opened("busy-20");
     let first = names(&store)[0].clone();
     store.send(Action::SelectStep(-1), |_| {});
@@ -188,7 +192,10 @@ fn machines_s07_starting_a_machine_shows_progress_then_running() {
             s.pending.insert(name.clone(), OperationKind::Start);
         },
     );
-    assert_eq!(store.state().pending.get(&name), Some(&OperationKind::Start));
+    assert_eq!(
+        store.state().pending.get(&name),
+        Some(&OperationKind::Start)
+    );
     settle(&mut store);
     let after = block_on(clients.machines.list()).unwrap();
     assert_eq!(
@@ -265,7 +272,7 @@ fn machines_s10_delete_asks_first_and_keeps_the_data() {
             with_data: false,
         });
     });
-    assert_eq!(store.state().delete.as_ref().unwrap().with_data, false);
+    assert!(!store.state().delete.as_ref().unwrap().with_data);
     store.send(
         Action::Delete(PresentationAction::Presented(DeleteAction::Confirm)),
         |s| {
@@ -328,8 +335,12 @@ fn machines_s13_a_failed_action_says_why_in_colimas_words() {
         failure_text(&raw),
         format!("error stopping vm: exit status 1. {DEFAULT_NEXT_STEP}")
     );
-    let own = DeskError::new(ErrorCode::InUse, "Machine work is busy").with_recovery("Wait for it to finish");
-    assert_eq!(failure_text(&own), "Machine work is busy. Wait for it to finish");
+    let own = DeskError::new(ErrorCode::InUse, "Machine work is busy")
+        .with_recovery("Wait for it to finish");
+    assert_eq!(
+        failure_text(&own),
+        "Machine work is busy. Wait for it to finish"
+    );
 
     let (mut store, _, _) = opened("busy-20");
     let name = running_name(&store);
@@ -369,7 +380,10 @@ fn machines_s15_terminal_opens_a_session_in_a_running_machine() {
     store.send(Action::TabSelected(DetailTab::Terminal), |_| {});
     settle(&mut store);
     assert!(store.state().detail.session.is_some());
-    assert!(!store.state().detail.terminal_lines.is_empty(), "the banner shows");
+    assert!(
+        !store.state().detail.terminal_lines.is_empty(),
+        "the banner shows"
+    );
     store.skip_in_flight();
 }
 
@@ -413,13 +427,56 @@ fn machines_s30_stats_reads_usage_for_a_running_machine_only() {
 }
 
 #[test]
+fn machines_s34_kubernetes_on_asks_first_and_cancel_leaves_everything() {
+    let (mut store, _, _) = opened("busy-20");
+    let name = running_name(&store);
+    store.send(Action::Selected(Some(name.clone())), |_| {});
+    settle(&mut store);
+    store.send(
+        Action::KubernetesToggleTapped {
+            name: name.clone(),
+            on: true,
+        },
+        |s| {
+            s.kube_notice = Presents::some(KubeNotice {
+                name: name.clone(),
+                on: true,
+            })
+        },
+    );
+    store.send(Action::KubeNotice(PresentationAction::Dismiss), |s| {
+        s.kube_notice = Presents::none()
+    });
+    assert!(!store.state().kube_notice.is_presented());
+    store.send(
+        Action::KubernetesToggleTapped {
+            name: name.clone(),
+            on: true,
+        },
+        |_| {},
+    );
+    store.send(
+        Action::KubeNotice(PresentationAction::Presented(KubeNoticeAction::Confirm)),
+        |s| s.kube_notice = Presents::none(),
+    );
+    settle(&mut store);
+    store.skip_in_flight();
+}
+
+#[test]
 fn machines_s18_new_machine_and_edit_ask_for_the_sheet() {
     let (mut store, _, _) = opened("busy-20");
     store.send(Action::NewTapped, |_| {});
-    assert_eq!(store.state().sheet.as_ref().unwrap().mode, SheetMode::Create);
+    assert_eq!(
+        store.state().sheet.as_ref().unwrap().mode,
+        SheetMode::Create
+    );
     settle(&mut store);
     assert_eq!(store.state().sheet.as_ref().unwrap().load, SheetLoad::Ready);
-    store.send(Action::Sheet(PresentationAction::Presented(SheetAction::CancelTapped)), |_| {});
+    store.send(
+        Action::Sheet(PresentationAction::Presented(SheetAction::CancelTapped)),
+        |_| {},
+    );
     settle(&mut store);
     assert!(!store.state().sheet.is_presented());
     let name = running_name(&store);
@@ -459,7 +516,9 @@ fn machines_s21_a_create_runs_from_the_press_and_shows_its_steps() {
     store.send(Action::NewTapped, |_| {});
     settle(&mut store);
     let sheet_name = |s: &str| {
-        Action::Sheet(PresentationAction::Presented(SheetAction::NameChanged(s.into())))
+        Action::Sheet(PresentationAction::Presented(SheetAction::NameChanged(
+            s.into(),
+        )))
     };
     store.send(sheet_name("work-2"), |_| {});
     store.send(
@@ -468,7 +527,14 @@ fn machines_s21_a_create_runs_from_the_press_and_shows_its_steps() {
     );
     assert_eq!(store.state().sheet.as_ref().unwrap().phase, Phase::Creating);
     store.receive_where(
-        |a| matches!(a, Action::Sheet(PresentationAction::Presented(SheetAction::Delegate(SheetDelegate::Create(_))))),
+        |a| {
+            matches!(
+                a,
+                Action::Sheet(PresentationAction::Presented(SheetAction::Delegate(
+                    SheetDelegate::Create(_)
+                )))
+            )
+        },
         |_| {},
     );
     assert_eq!(store.state().creating.as_deref(), Some("work-2"));
@@ -488,9 +554,19 @@ fn machines_s21_a_create_runs_from_the_press_and_shows_its_steps() {
     }
     assert!(saw_steps);
     let list = block_on(clients.machines.list()).unwrap();
-    assert!(list.iter().any(|m| m.name == "work-2" && m.status == MachineStatus::Running));
-    assert!(!store.state().sheet.is_presented(), "the sheet closes when the create ends");
-    assert!(store.state().toast.as_deref().unwrap().contains("work-2 is ready"));
+    assert!(list
+        .iter()
+        .any(|m| m.name == "work-2" && m.status == MachineStatus::Running));
+    assert!(
+        !store.state().sheet.is_presented(),
+        "the sheet closes when the create ends"
+    );
+    assert!(store
+        .state()
+        .toast
+        .as_deref()
+        .unwrap()
+        .contains("work-2 is ready"));
     store.skip_in_flight();
 }
 
@@ -504,7 +580,12 @@ fn host() -> HostResources {
     }
 }
 
-fn sheet_store(mode: SheetMode, names: &[&str], config: Option<MachineConfig>, running: bool) -> TcaStore<SheetState, SheetAction> {
+fn sheet_store(
+    mode: SheetMode,
+    names: &[&str],
+    config: Option<MachineConfig>,
+    running: bool,
+) -> TcaStore<SheetState, SheetAction> {
     let mut store = TcaStore::with_reducer(
         SheetState::new(mode, true),
         sheet_reducer(),
@@ -540,7 +621,9 @@ fn sheet_store(mode: SheetMode, names: &[&str], config: Option<MachineConfig>, r
 
 fn set_name(store: &mut TcaStore<SheetState, SheetAction>, n: &str) {
     let n = n.to_string();
-    store.send(SheetAction::NameChanged(n.clone()), move |s| s.config.name = n);
+    store.send(SheetAction::NameChanged(n.clone()), move |s| {
+        s.config.name = n
+    });
 }
 
 #[test]
@@ -550,9 +633,15 @@ fn machines_sheet_s20_a_new_machine_starts_with_safe_defaults() {
     assert_eq!(s.config.name, "");
     assert!(!s.can_save(), "Create is dimmed");
     assert_eq!(s.config.runtime, ContainerRuntime::Docker);
-    assert_eq!((s.config.cpus, s.config.memory_gib, s.config.disk_gib), (2, 2.0, 100));
+    assert_eq!(
+        (s.config.cpus, s.config.memory_gib, s.config.disk_gib),
+        (2, 2.0, 100)
+    );
     assert!(!s.config.kubernetes);
-    assert!(s.config.activate, "the first machine becomes docker's target");
+    assert!(
+        s.config.activate,
+        "the first machine becomes docker's target"
+    );
     assert_eq!(
         s.estimate(),
         Some("The first machine downloads about 300 MB and takes 1 to 5 minutes.")
@@ -560,7 +649,10 @@ fn machines_sheet_s20_a_new_machine_starts_with_safe_defaults() {
     store.finish();
     let store = sheet_store(SheetMode::Create, &["default"], None, false);
     assert!(!store.state().config.activate);
-    assert_eq!(store.state().estimate(), Some("Usually takes under a minute."));
+    assert_eq!(
+        store.state().estimate(),
+        Some("Usually takes under a minute.")
+    );
 }
 
 #[test]
@@ -586,7 +678,10 @@ fn machines_sheet_s41_names_colima_reserves_are_refused() {
 
 #[test]
 fn machines_sheet_s22_a_name_is_unique() {
-    assert_eq!(name_problem("default", &["default".into()], true), Some(NAME_TAKEN));
+    assert_eq!(
+        name_problem("default", &["default".into()], true),
+        Some(NAME_TAKEN)
+    );
     assert_eq!(name_problem("other", &["default".into()], true), None);
 }
 
@@ -596,7 +691,9 @@ fn machines_sheet_s23_cpus_and_memory_stay_within_the_mac() {
     assert_eq!(store.state().cpu_range(), (1, 10));
     assert_eq!(store.state().memory_range(), (1, 32));
     store.send(SheetAction::CpusChanged(64), |s| s.config.cpus = 10);
-    store.send(SheetAction::MemoryChanged(99), |s| s.config.memory_gib = 32.0);
+    store.send(SheetAction::MemoryChanged(99), |s| {
+        s.config.memory_gib = 32.0
+    });
     store.finish();
 }
 
@@ -604,7 +701,12 @@ fn machines_sheet_s23_cpus_and_memory_stay_within_the_mac() {
 fn machines_sheet_s24_disk_only_grows_on_edit() {
     let mut cfg = MachineConfig::new("default");
     cfg.disk_gib = 100;
-    let mut store = sheet_store(SheetMode::Edit("default".into()), &["default"], Some(cfg), false);
+    let mut store = sheet_store(
+        SheetMode::Edit("default".into()),
+        &["default"],
+        Some(cfg),
+        false,
+    );
     assert_eq!(store.state().disk_range().0, 100);
     store.send(SheetAction::DiskChanged(40), |_| {});
     assert_eq!(store.state().config.disk_gib, 100);
@@ -615,14 +717,23 @@ fn machines_sheet_s24_disk_only_grows_on_edit() {
 fn machines_sheet_s25_runtime_vm_type_and_architecture_show_in_the_summary() {
     let mut store = sheet_store(SheetMode::Create, &[], None, false);
     set_name(&mut store, "w");
-    store.send(SheetAction::RuntimeChanged(ContainerRuntime::Containerd), |s| s.config.runtime = ContainerRuntime::Containerd);
+    store.send(
+        SheetAction::RuntimeChanged(ContainerRuntime::Containerd),
+        |s| s.config.runtime = ContainerRuntime::Containerd,
+    );
     store.send(SheetAction::VmTypeChanged(VmType::Qemu), |s| {
         s.config.vm_type = VmType::Qemu;
         s.config.mount_type = MountType::Sshfs;
     });
-    store.send(SheetAction::ArchChanged(MachineArch::X86_64), |s| s.config.arch = MachineArch::X86_64);
+    store.send(SheetAction::ArchChanged(MachineArch::X86_64), |s| {
+        s.config.arch = MachineArch::X86_64
+    });
     let sum = store.state().summary();
-    assert!(sum.contains("--runtime containerd") && sum.contains("--vm-type qemu") && sum.contains("--arch x86_64"));
+    assert!(
+        sum.contains("--runtime containerd")
+            && sum.contains("--vm-type qemu")
+            && sum.contains("--arch x86_64")
+    );
     store.finish();
 }
 
@@ -630,7 +741,9 @@ fn machines_sheet_s25_runtime_vm_type_and_architecture_show_in_the_summary() {
 fn machines_sheet_s26_rosetta_needs_vz_and_an_apple_silicon_guest() {
     let mut store = sheet_store(SheetMode::Create, &[], None, false);
     assert!(store.state().rosetta_allowed());
-    store.send(SheetAction::RosettaToggled(true), |s| s.config.vz_rosetta = true);
+    store.send(SheetAction::RosettaToggled(true), |s| {
+        s.config.vz_rosetta = true
+    });
     store.send(SheetAction::ArchChanged(MachineArch::X86_64), |s| {
         s.config.arch = MachineArch::X86_64;
         s.config.vz_rosetta = false;
@@ -642,10 +755,13 @@ fn machines_sheet_s26_rosetta_needs_vz_and_an_apple_silicon_guest() {
 #[test]
 fn machines_sheet_s27_kubernetes_has_an_optional_version_that_is_forgotten() {
     let mut store = sheet_store(SheetMode::Create, &[], None, false);
-    store.send(SheetAction::KubernetesToggled(true), |s| s.config.kubernetes = true);
-    store.send(SheetAction::KubernetesVersionChanged("v1.33.4+k3s1".into()), |s| {
-        s.config.kubernetes_version = Some("v1.33.4+k3s1".into())
+    store.send(SheetAction::KubernetesToggled(true), |s| {
+        s.config.kubernetes = true
     });
+    store.send(
+        SheetAction::KubernetesVersionChanged("v1.33.4+k3s1".into()),
+        |s| s.config.kubernetes_version = Some("v1.33.4+k3s1".into()),
+    );
     store.send(SheetAction::KubernetesToggled(false), |s| {
         s.config.kubernetes = false;
         s.config.kubernetes_version = None;
@@ -656,16 +772,29 @@ fn machines_sheet_s27_kubernetes_has_an_optional_version_that_is_forgotten() {
 #[test]
 fn machines_sheet_s28_mounts_are_a_list_of_folders() {
     let mut store = sheet_store(SheetMode::Create, &[], None, false);
-    store.send(SheetAction::NewMountPathChanged("/Users/me/src".into()), |s| s.new_mount_path = "/Users/me/src".into());
+    store.send(
+        SheetAction::NewMountPathChanged("/Users/me/src".into()),
+        |s| s.new_mount_path = "/Users/me/src".into(),
+    );
     store.send(SheetAction::AddMountTapped, |s| {
-        s.config.mounts.push(MachineMount { location: "/Users/me/src".into(), writable: false });
+        s.config.mounts.push(MachineMount {
+            location: "/Users/me/src".into(),
+            writable: false,
+        });
         s.new_mount_path.clear();
     });
     // The same folder twice, or an empty path, does nothing.
-    store.send(SheetAction::NewMountPathChanged("/Users/me/src".into()), |s| s.new_mount_path = "/Users/me/src".into());
+    store.send(
+        SheetAction::NewMountPathChanged("/Users/me/src".into()),
+        |s| s.new_mount_path = "/Users/me/src".into(),
+    );
     store.send(SheetAction::AddMountTapped, |_| {});
-    store.send(SheetAction::MountWritableToggled(0), |s| s.config.mounts[0].writable = true);
-    store.send(SheetAction::RemoveMountTapped(0), |s| s.config.mounts.clear());
+    store.send(SheetAction::MountWritableToggled(0), |s| {
+        s.config.mounts[0].writable = true
+    });
+    store.send(SheetAction::RemoveMountTapped(0), |s| {
+        s.config.mounts.clear()
+    });
     store.finish();
 }
 
@@ -676,7 +805,10 @@ fn machines_sheet_s29_the_mount_type_follows_the_vm_type() {
         s.config.vm_type = VmType::Qemu;
         s.config.mount_type = MountType::Sshfs;
     });
-    assert_eq!(store.state().mount_types(), vec![MountType::Sshfs, MountType::NineP]);
+    assert_eq!(
+        store.state().mount_types(),
+        vec![MountType::Sshfs, MountType::NineP]
+    );
     store.finish();
 }
 
@@ -692,11 +824,19 @@ fn machines_sheet_s30_the_active_docker_context_is_opt_in() {
 fn machines_sheet_s33_the_summary_of_an_edit_lists_only_what_changed() {
     let mut cfg = MachineConfig::new("default");
     cfg.cpus = 2;
-    let mut store = sheet_store(SheetMode::Edit("default".into()), &["default"], Some(cfg), false);
+    let mut store = sheet_store(
+        SheetMode::Edit("default".into()),
+        &["default"],
+        Some(cfg),
+        false,
+    );
     assert!(!store.state().has_changes());
     assert!(!store.state().can_save());
     store.send(SheetAction::CpusChanged(4), |s| s.config.cpus = 4);
-    assert_eq!(store.state().summary(), "colima start --profile default --cpus 4");
+    assert_eq!(
+        store.state().summary(),
+        "colima start --profile default --cpus 4"
+    );
     assert!(store.state().can_save());
     store.finish();
 }
@@ -707,13 +847,19 @@ fn machines_sheet_s34_create_becomes_its_steps_then_closes() {
     set_name(&mut store, "work-2");
     let cfg = store.state().config.clone();
     store.send(SheetAction::SaveTapped, |s| s.phase = Phase::Creating);
-    store.receive(
-        SheetAction::Delegate(SheetDelegate::Create(cfg)),
+    store.receive(SheetAction::Delegate(SheetDelegate::Create(cfg)), |_| {});
+    assert_eq!(store.state().title(), "Creating work-2");
+    store.send(
+        SheetAction::CreateFinished {
+            error: None,
+            leftover: false,
+        },
         |_| {},
     );
-    assert_eq!(store.state().title(), "Creating work-2");
-    store.send(SheetAction::CreateFinished { error: None, leftover: false }, |_| {});
-    store.receive(SheetAction::Delegate(SheetDelegate::Saved("work-2".into())), |_| {});
+    store.receive(
+        SheetAction::Delegate(SheetDelegate::Saved("work-2".into())),
+        |_| {},
+    );
     store.finish();
 }
 
@@ -721,37 +867,57 @@ fn machines_sheet_s34_create_becomes_its_steps_then_closes() {
 fn machines_sheet_s35_save_applies_the_edit() {
     let mut cfg = MachineConfig::new("default");
     cfg.memory_gib = 2.0;
-    let mut store = sheet_store(SheetMode::Edit("default".into()), &["default"], Some(cfg), false);
+    let mut store = sheet_store(
+        SheetMode::Edit("default".into()),
+        &["default"],
+        Some(cfg),
+        false,
+    );
     store.send(SheetAction::MemoryChanged(4), |s| s.config.memory_gib = 4.0);
     store.send(SheetAction::SaveTapped, |s| s.is_saving = true);
     store.send(SheetAction::Saved, |_| {});
-    store.receive(SheetAction::Delegate(SheetDelegate::Saved("default".into())), |_| {});
+    store.receive(
+        SheetAction::Delegate(SheetDelegate::Saved("default".into())),
+        |_| {},
+    );
     store.finish();
 }
 
 #[test]
-fn machines_sheet_s36_a_failed_create_offers_try_again_and_a_partly_made_machine_is_deleted_first() {
+fn machines_sheet_s36_a_failed_create_offers_try_again_and_a_partly_made_machine_is_deleted_first()
+{
     let mut store = sheet_store(SheetMode::Create, &[], None, false);
     set_name(&mut store, "work-2");
     let cfg = store.state().config.clone();
     store.send(SheetAction::SaveTapped, |s| s.phase = Phase::Creating);
-    store.receive(SheetAction::Delegate(SheetDelegate::Create(cfg.clone())), |_| {});
+    store.receive(
+        SheetAction::Delegate(SheetDelegate::Create(cfg.clone())),
+        |_| {},
+    );
     let err = DeskError::new(ErrorCode::CommandFailed, "boom");
     store.send(
-        SheetAction::CreateFinished { error: Some(err.clone()), leftover: true },
+        SheetAction::CreateFinished {
+            error: Some(err.clone()),
+            leftover: true,
+        },
         |s| {
             s.phase = Phase::Failed(err.clone());
             s.leftover = true;
         },
     );
     assert_eq!(store.state().title(), "Couldn't create work-2");
-    store.send(SheetAction::TryAgainTapped, |s| s.confirm = Some(Confirm::DeleteAndTryAgain));
+    store.send(SheetAction::TryAgainTapped, |s| {
+        s.confirm = Some(Confirm::DeleteAndTryAgain)
+    });
     store.send(SheetAction::DeleteAndTryAgainConfirmed, |s| {
         s.confirm = None;
         s.phase = Phase::Creating;
     });
     store.receive(
-        SheetAction::Delegate(SheetDelegate::TryAgain { config: cfg, delete_first: true }),
+        SheetAction::Delegate(SheetDelegate::TryAgain {
+            config: cfg,
+            delete_first: true,
+        }),
         |_| {},
     );
     store.finish();
@@ -772,7 +938,9 @@ fn machines_sheet_s38_the_host_cannot_be_read_and_retry() {
         sheet_reducer(),
         Deps::test().with_test_clock(),
     );
-    store.send(SheetAction::LoadFailed("no".into()), |s| s.load = SheetLoad::Failed("no".into()));
+    store.send(SheetAction::LoadFailed("no".into()), |s| {
+        s.load = SheetLoad::Failed("no".into())
+    });
     store.send(SheetAction::RetryTapped, |s| s.load = SheetLoad::Loading);
     store.finish();
 }
@@ -784,9 +952,19 @@ fn machines_sheet_s39_a_small_mac_brings_the_defaults_down() {
         sheet_reducer(),
         Deps::test().with_test_clock(),
     );
-    let small = HostResources { cpu_count: 1, memory_bytes: 1 << 30, disk_free_bytes: 50 << 30 };
+    let small = HostResources {
+        cpu_count: 1,
+        memory_bytes: 1 << 30,
+        disk_free_bytes: 50 << 30,
+    };
     store.send(
-        SheetAction::Loaded { host: small, names: vec![], config: None, running: false, docker_target: None },
+        SheetAction::Loaded {
+            host: small,
+            names: vec![],
+            config: None,
+            running: false,
+            docker_target: None,
+        },
         |s| {
             s.host = Some(small);
             s.config.cpus = 1;
@@ -801,10 +979,24 @@ fn machines_sheet_s39_a_small_mac_brings_the_defaults_down() {
 #[test]
 fn machines_sheet_s43_saving_a_running_machine_restarts_it_and_a_stopped_one_starts_it() {
     let cfg = MachineConfig::new("default");
-    let s = sheet_store(SheetMode::Edit("default".into()), &["default"], Some(cfg.clone()), true);
+    let s = sheet_store(
+        SheetMode::Edit("default".into()),
+        &["default"],
+        Some(cfg.clone()),
+        true,
+    );
     assert_eq!(s.state().save_title(), "Save and Restart");
-    assert!(s.state().start_note().unwrap().contains("Saving restarts it"));
-    let s = sheet_store(SheetMode::Edit("default".into()), &["default"], Some(cfg), false);
+    assert!(s
+        .state()
+        .start_note()
+        .unwrap()
+        .contains("Saving restarts it"));
+    let s = sheet_store(
+        SheetMode::Edit("default".into()),
+        &["default"],
+        Some(cfg),
+        false,
+    );
     assert_eq!(s.state().save_title(), "Save and Start");
     assert!(s.state().start_note().unwrap().contains("Saving starts it"));
 }
@@ -814,7 +1006,9 @@ fn machines_sheet_s45_the_free_space_of_the_mac_does_not_cap_the_disk() {
     let h = host();
     assert_eq!(disk_range(&h, None).0, 10);
     assert_eq!(disk_range(&h, None).1, 2000);
-    assert!(disk_warning(&h, 100, None).unwrap().starts_with("This Mac has 35 GB free."));
+    assert!(disk_warning(&h, 100, None)
+        .unwrap()
+        .starts_with("This Mac has 35 GB free."));
     assert!(disk_warning(&h, 20, None).is_none());
 }
 
@@ -825,11 +1019,18 @@ fn machines_sheet_s40_cancel_while_creating_asks_first() {
     let cfg = store.state().config.clone();
     store.send(SheetAction::SaveTapped, |s| s.phase = Phase::Creating);
     store.receive(SheetAction::Delegate(SheetDelegate::Create(cfg)), |_| {});
-    store.send(SheetAction::CancelTapped, |s| s.confirm = Some(Confirm::StopCreating));
+    store.send(SheetAction::CancelTapped, |s| {
+        s.confirm = Some(Confirm::StopCreating)
+    });
     store.send(SheetAction::KeepCreatingTapped, |s| s.confirm = None);
-    store.send(SheetAction::StopCreatingTapped, |s| s.confirm = Some(Confirm::StopCreating));
+    store.send(SheetAction::StopCreatingTapped, |s| {
+        s.confirm = Some(Confirm::StopCreating)
+    });
     store.send(SheetAction::StopCreatingConfirmed, |s| s.confirm = None);
-    store.receive(SheetAction::Delegate(SheetDelegate::StopCreating("w".into())), |_| {});
+    store.receive(
+        SheetAction::Delegate(SheetDelegate::StopCreating("w".into())),
+        |_| {},
+    );
     store.finish();
 }
 
@@ -844,3 +1045,16 @@ fn machines_sheet_s46_linux_offers_qemu_only() {
 
 #[allow(dead_code)]
 fn _unused(_: Effect<Action>, _: &dyn Reducer<State = MachinesState, Action = Action>) {}
+
+#[test]
+fn machines_s36_linux_without_colima_hides_the_group() {
+    // Missing Colima tells the shell `false`; Check Again with Colima present tells it `true`.
+    let (mut store, _, _) = opened("no-colima");
+    assert!(store.state().colima_missing);
+    store.skip_in_flight();
+    // The world now has Colima: a second store on the same state, loaded with machines.
+    let (mut again, _, _) = opened("two-running");
+    assert!(!again.state().colima_missing);
+    assert!(again.state().error.is_none());
+    again.skip_in_flight();
+}

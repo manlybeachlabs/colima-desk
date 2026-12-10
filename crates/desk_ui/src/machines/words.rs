@@ -129,7 +129,11 @@ pub fn busy(state: &MachinesState, m: &Machine) -> Option<Busy> {
         } else if let Some(step) = running_step(op) {
             with_time(short_step(step).to_string())
         } else if let Some(last) = op.progress.last() {
-            let mut l = last.trim_end_matches('…').trim_end_matches("...").trim().to_string();
+            let mut l = last
+                .trim_end_matches('…')
+                .trim_end_matches("...")
+                .trim()
+                .to_string();
             l.push('…');
             if creating {
                 with_time(l)
@@ -189,7 +193,11 @@ fn step_fraction(op: &DeskOperation) -> Option<f32> {
     if op.steps.is_empty() {
         return None;
     }
-    let done = op.steps.iter().filter(|s| s.status == StepStatus::Done).count() as f32;
+    let done = op
+        .steps
+        .iter()
+        .filter(|s| s.status == StepStatus::Done)
+        .count() as f32;
     Some((done + 0.4) / op.steps.len() as f32)
 }
 

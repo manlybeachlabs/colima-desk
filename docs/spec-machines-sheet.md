@@ -1,6 +1,6 @@
 # Spec: New and Edit Machine sheet
 
-The sheet creates a Colima machine or changes an existing one. It runs on the fake world through `MachinesClient` and `SystemClient`. Ids: `machines-sheet-S20` to `S39`. Control ids: `machines-sheet-<control>`.
+The sheet creates a Colima machine or changes an existing one. It runs on the fake world through `MachinesClient` and `SystemClient`. Ids: `machines-sheet-S20` to `S46`. Control ids: `machines-sheet-<control>`.
 
 ```gherkin
 Feature: New and Edit Machine sheet
@@ -11,8 +11,9 @@ Feature: New and Edit Machine sheet
     Then the name is empty and Create is dimmed
     And the sheet shows the name, CPUs, memory and disk first, then "Use this machine for docker commands in Terminal", how long it takes, and a folded "Advanced"
     And the runtime is Docker, CPUs are 2, memory is 2 GB and disk is 100 GB
+    Platform note (Linux): the Engine group offers "Standard (QEMU)" only, selected and fixed (machines-sheet-S46)
     And the Engine group shows the engine this Mac offers: "Lightweight (Krunkit) · recommended" on an eligible Mac, else "Compatibility (Apple Virtualization)" (spec-engine.md, engine-S06)
-    And Kubernetes is off; Rosetta shows only under Compatibility
+    And Kubernetes is off; Rosetta shows only under Compatibility (never on Linux)
     And with a machine already there the docker commands toggle is off, help "Off: Terminal keeps using <machine>.", and the time line says "Usually takes under a minute."
     And with no machine yet the toggle is on, help "On for your first machine.", and the time line says "The first machine downloads about 300 MB and takes 1 to 5 minutes." (D-037)
 
@@ -173,4 +174,11 @@ Feature: New and Edit Machine sheet
     When I press Stop and Delete
     Then the operation is cancelled, the partly made machine is deleted with its data, and the sheet closes
     And while an edit saves, Cancel stays off (an edit cannot be stopped half-way)
+
+  @machines-sheet-S46
+  Scenario: Linux offers QEMU only
+    Given Linux (no vz, no krunkit)
+    When I open New Machine
+    Then the VM type is qemu, the mount type is sshfs (9p is the other choice) and there is no Rosetta switch
+    And the Engine group says "Colima on Linux runs machines with QEMU."
 ```

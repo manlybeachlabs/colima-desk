@@ -89,7 +89,7 @@ pub fn disk_range(host: &HostResources, current: Option<u32>) -> (u32, u32) {
     }
 }
 pub fn disk_warning(host: &HostResources, size: u32, current: Option<u32>) -> Option<String> {
-    let free = (host.disk_free_bytes / GIB) as i64;
+    let free = host.disk_free_bytes / GIB;
     let needed = size as i64 - current.unwrap_or(0) as i64;
     (needed > free).then(|| {
         format!("This Mac has {free} GB free. The disk fills up as you use it; it may run out of space.")
@@ -241,7 +241,9 @@ pub enum Confirm {
     StopCreating,
     DeleteAndTryAgain,
     /// The one notice before Kubernetes turns on or off for a running machine.
-    Kubernetes { turning_on: bool },
+    Kubernetes {
+        turning_on: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -301,7 +303,12 @@ impl SheetState {
     }
     pub fn title(&self) -> String {
         match &self.phase {
-            Phase::Form => if self.is_new() { "New Machine" } else { "Edit Machine" }.into(),
+            Phase::Form => if self.is_new() {
+                "New Machine"
+            } else {
+                "Edit Machine"
+            }
+            .into(),
             Phase::Creating => format!("Creating {}", self.config.name),
             Phase::Failed(_) => format!("Couldn't create {}", self.config.name),
         }
@@ -352,7 +359,10 @@ impl SheetState {
         memory_range(&self.host_or_min())
     }
     pub fn disk_range(&self) -> (u32, u32) {
-        disk_range(&self.host_or_min(), self.original.as_ref().map(|o| o.disk_gib))
+        disk_range(
+            &self.host_or_min(),
+            self.original.as_ref().map(|o| o.disk_gib),
+        )
     }
     pub fn disk_warning(&self) -> Option<String> {
         disk_warning(
@@ -369,7 +379,9 @@ impl SheetState {
     }
     pub fn has_changes(&self) -> bool {
         match &self.original {
-            Some(o) => summary(&self.config, Some(o)) != format!("colima start --profile {}", o.name),
+            Some(o) => {
+                summary(&self.config, Some(o)) != format!("colima start --profile {}", o.name)
+            }
             None => true,
         }
     }
@@ -391,7 +403,8 @@ impl SheetState {
     /// Whether turning Kubernetes on or off needs the notice (a running machine restarts).
     fn kubernetes_changed(&self) -> Option<bool> {
         let o = self.original.as_ref()?;
-        (self.machine_running && o.kubernetes != self.config.kubernetes).then_some(self.config.kubernetes)
+        (self.machine_running && o.kubernetes != self.config.kubernetes)
+            .then_some(self.config.kubernetes)
     }
 }
 
@@ -402,7 +415,10 @@ pub enum SheetDelegate {
     Create(MachineConfig),
     Hide(String),
     StopCreating(String),
-    TryAgain { config: MachineConfig, delete_first: bool },
+    TryAgain {
+        config: MachineConfig,
+        delete_first: bool,
+    },
     /// A running machine's Kubernetes changed and the notice was confirmed: the page runs the edit.
     ApplyEdit(MachineConfig),
 }
@@ -436,7 +452,10 @@ pub enum SheetAction {
     ActivateToggled(bool),
     AdvancedToggled,
     /// The page reports the end of the create.
-    CreateFinished { error: Option<DeskError>, leftover: bool },
+    CreateFinished {
+        error: Option<DeskError>,
+        leftover: bool,
+    },
     HideTapped,
     StopCreatingTapped,
     KeepCreatingTapped,
@@ -710,6 +729,18 @@ pub struct DeleteState {
     pub with_data: bool,
 }
 
+/// The one Kubernetes notice asked before a running machine restarts to turn Kubernetes on or off (S34).
+#[derive(Clone, Debug, PartialEq)]
+pub struct KubeNotice {
+    pub name: String,
+    pub on: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum KubeNoticeAction {
+    Confirm,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum DeleteAction {
     WithDataToggled(bool),
@@ -761,6 +792,7 @@ pub struct MachinesState {
     /// Actions asked and not yet in the operation list: the row says "Starting…" at once.
     pub pending: BTreeMap<String, OperationKind>,
     pub delete: Presents<DeleteState>,
+    pub kube_notice: Presents<KubeNotice>,
     pub sheet: Presents<SheetState>,
     pub detail: DetailState,
     pub toast: Option<String>,
@@ -768,6 +800,8 @@ pub struct MachinesState {
     pub create_elapsed: u64,
     /// The name of the create the page runs (it outlives the sheet).
     pub creating: Option<String>,
+    /// What the create being run makes (the step view says it under its title).
+    pub creating_config: Option<MachineConfig>,
     pub mac_engines: bool,
     pub docker_target: Option<String>,
     /// Machines whose "docker commands still go to ..." banner was answered with Not now (S35).
@@ -789,11 +823,13 @@ impl MachinesState {
             row_errors: BTreeMap::new(),
             pending: BTreeMap::new(),
             delete: Presents::none(),
+            kube_notice: Presents::none(),
             sheet: Presents::none(),
             detail: DetailState::default(),
             toast: None,
             create_elapsed: 0,
             creating: None,
+            creating_config: None,
             mac_engines: std::env::consts::OS == "macos",
             docker_target: None,
             docker_dismissed: vec![],
@@ -885,19 +921,43 @@ pub enum Action {
     Selected(Option<String>),
     SelectStep(i32),
     TabSelected(DetailTab),
-    RowAction { name: String, action: RowAction },
-    ActionFinished { name: String, result: Result<(), DeskError> },
+    RowAction {
+        name: String,
+        action: RowAction,
+    },
+    ActionFinished {
+        name: String,
+        result: Result<(), DeskError>,
+    },
     DeleteTapped(String),
     Delete(PresentationAction<DeleteAction>),
-    DeleteFinished { name: String, result: Result<(), DeskError> },
+    KubeNotice(PresentationAction<KubeNoticeAction>),
+    DeleteFinished {
+        name: String,
+        result: Result<(), DeskError>,
+    },
     NewTapped,
     EditTapped(String),
     Sheet(PresentationAction<SheetAction>),
-    SheetOpened { mode: SheetMode, result: Result<SheetLoadReply, DeskError> },
-    CreateFinished { name: String, result: Result<(), DeskError>, leftover: bool },
-    EditFinished { name: String, result: Result<(), DeskError> },
+    SheetOpened {
+        mode: SheetMode,
+        result: Result<SheetLoadReply, DeskError>,
+    },
+    CreateFinished {
+        name: String,
+        result: Result<(), DeskError>,
+        leftover: bool,
+    },
+    EditFinished {
+        name: String,
+        result: Result<(), DeskError>,
+    },
     Tick,
-    DetailLoaded { name: String, config: Option<MachineConfig>, usage: Option<VmUsage> },
+    DetailLoaded {
+        name: String,
+        config: Option<MachineConfig>,
+        usage: Option<VmUsage>,
+    },
     UsageReceived(VmUsage),
     LogsLoaded(Vec<MachineLog>),
     TerminalOpened(Result<SessionHandle, DeskError>),
@@ -909,7 +969,10 @@ pub enum Action {
     UseForDockerTapped(String),
     DockerContextSet(Result<String, DeskError>),
     DockerTargetLoaded(Option<String>),
-    KubernetesToggleTapped { name: String, on: bool },
+    KubernetesToggleTapped {
+        name: String,
+        on: bool,
+    },
     DockerBannerDismissed(String),
     ToastDismissed,
     Delegate(Delegate),
@@ -940,8 +1003,7 @@ enum CancelID {
 const TOAST_FOR: Duration = Duration::from_secs(3);
 
 pub fn machines_reducer() -> impl Reducer<State = MachinesState, Action = Action> {
-    Reduce::new(logic)
-        .presents(|s| &mut s.sheet, case_path!(Action::Sheet), sheet_reducer())
+    Reduce::new(logic).presents(|s| &mut s.sheet, case_path!(Action::Sheet), sheet_reducer())
 }
 
 fn load(state: &mut MachinesState) -> Effect<Action> {
@@ -1049,7 +1111,10 @@ fn tab_effect(state: &MachinesState, tab: DetailTab) -> Effect<Action> {
 
 fn open_terminal(name: String) -> Effect<Action> {
     Effect::run_with("open terminal", move |deps, send| async move {
-        let size = TerminalSize { columns: 80, rows: 24 };
+        let size = TerminalSize {
+            columns: 80,
+            rows: 24,
+        };
         match deps
             .clients
             .exec
@@ -1137,7 +1202,10 @@ fn sheet_effect_for(name: Option<String>) -> Effect<Action> {
                 .docker_contexts()
                 .await
                 .unwrap_or_default();
-            let docker_target = contexts.iter().find(|c| c.is_current).map(|c| c.name.clone());
+            let docker_target = contexts
+                .iter()
+                .find(|c| c.is_current)
+                .map(|c| c.name.clone());
             Ok(SheetLoadReply {
                 host,
                 names,
@@ -1192,7 +1260,9 @@ fn logic(state: &mut MachinesState, action: Action) -> Effect<Action> {
             state.error = None;
             state.colima_missing = false;
             state.machines = list;
-            let mut fx = vec![Effect::send(Action::Delegate(Delegate::ColimaAvailable(true)))];
+            let mut fx = vec![Effect::send(Action::Delegate(Delegate::ColimaAvailable(
+                true,
+            )))];
             let gone = state
                 .selection
                 .as_ref()
@@ -1204,12 +1274,9 @@ fn logic(state: &mut MachinesState, action: Action) -> Effect<Action> {
                 // Swift selects the first machine when the page opens.
                 state.selection = state.machines.first().map(|m| m.name.clone());
                 if state.selection.is_some() {
-                    state.target.set(
-                        state
-                            .selection
-                            .as_ref()
-                            .map(|n| TargetId::colima(n)),
-                    );
+                    state
+                        .target
+                        .set(state.selection.as_ref().map(|n| TargetId::colima(n)));
                     fx.push(load_detail(state));
                 }
             }
@@ -1342,7 +1409,10 @@ fn logic(state: &mut MachinesState, action: Action) -> Effect<Action> {
                     .machines
                     .delete(&TargetId::colima(&d.name), d.with_data)
                     .await;
-                send.send(Action::DeleteFinished { name: d.name, result });
+                send.send(Action::DeleteFinished {
+                    name: d.name,
+                    result,
+                });
             })
         }
         Action::DeleteFinished { name, result } => {
@@ -1374,9 +1444,10 @@ fn logic(state: &mut MachinesState, action: Action) -> Effect<Action> {
             sheet_effect_for(None)
         }
         Action::EditTapped(name) => {
-            state
-                .sheet
-                .present(SheetState::new(SheetMode::Edit(name.clone()), state.mac_engines));
+            state.sheet.present(SheetState::new(
+                SheetMode::Edit(name.clone()),
+                state.mac_engines,
+            ));
             sheet_effect_for(Some(name))
         }
         Action::SheetOpened { mode, result } => {
@@ -1426,18 +1497,25 @@ fn logic(state: &mut MachinesState, action: Action) -> Effect<Action> {
                 } else {
                     format!("{name} is ready")
                 };
-                Effect::merge([toast(state, text), load(state), Effect::cancel(CancelID::Ticker)])
+                Effect::merge([
+                    toast(state, text),
+                    load(state),
+                    Effect::cancel(CancelID::Ticker),
+                ])
             }
             SheetDelegate::Hide(_) => {
                 state.sheet.dismiss();
                 Effect::none()
             }
-            SheetDelegate::Create(config) | SheetDelegate::TryAgain { config, delete_first: false } => {
-                run_create(state, config, false)
-            }
-            SheetDelegate::TryAgain { config, delete_first: true } => {
-                run_create(state, config, true)
-            }
+            SheetDelegate::Create(config)
+            | SheetDelegate::TryAgain {
+                config,
+                delete_first: false,
+            } => run_create(state, config, false),
+            SheetDelegate::TryAgain {
+                config,
+                delete_first: true,
+            } => run_create(state, config, true),
             SheetDelegate::StopCreating(name) => {
                 state.sheet.dismiss();
                 state.creating = None;
@@ -1480,7 +1558,9 @@ fn logic(state: &mut MachinesState, action: Action) -> Effect<Action> {
                         leftover,
                     },
                 };
-                fx.push(Effect::send(Action::Sheet(PresentationAction::Presented(a))));
+                fx.push(Effect::send(Action::Sheet(PresentationAction::Presented(
+                    a,
+                ))));
             } else {
                 state.creating = None;
                 fx.push(Effect::cancel(CancelID::Ticker));
@@ -1501,7 +1581,9 @@ fn logic(state: &mut MachinesState, action: Action) -> Effect<Action> {
         Action::EditFinished { name, result } => match result {
             Ok(()) => {
                 if state.sheet.is_presented() {
-                    Effect::send(Action::Sheet(PresentationAction::Presented(SheetAction::Saved)))
+                    Effect::send(Action::Sheet(PresentationAction::Presented(
+                        SheetAction::Saved,
+                    )))
                 } else {
                     Effect::merge([load(state), toast(state, format!("{name} is ready"))])
                 }
@@ -1626,17 +1708,25 @@ fn logic(state: &mut MachinesState, action: Action) -> Effect<Action> {
             Effect::none()
         }
         Action::KubernetesToggleTapped { name, on } => {
-            let Some(mut config) = (state.selection.as_deref() == Some(name.as_str()))
-                .then(|| state.detail.config.clone())
-                .flatten()
-            else {
+            let running = state
+                .machine(&name)
+                .is_some_and(|m| m.status == MachineStatus::Running);
+            if running {
+                state.kube_notice.present(KubeNotice { name, on });
+                return Effect::none();
+            }
+            kubernetes_edit(state, &name, on)
+        }
+        Action::KubeNotice(PresentationAction::Dismiss) => {
+            state.kube_notice.dismiss();
+            Effect::none()
+        }
+        Action::KubeNotice(PresentationAction::Presented(KubeNoticeAction::Confirm)) => {
+            let Some(n) = state.kube_notice.as_ref().cloned() else {
                 return Effect::none();
             };
-            config.kubernetes = on;
-            if !on {
-                config.kubernetes_version = None;
-            }
-            run_edit(config, false)
+            state.kube_notice.dismiss();
+            kubernetes_edit(state, &n.name, n.on)
         }
         Action::DockerBannerDismissed(name) => {
             if !state.docker_dismissed.contains(&name) {
@@ -1652,9 +1742,14 @@ fn logic(state: &mut MachinesState, action: Action) -> Effect<Action> {
     }
 }
 
-fn run_create(state: &mut MachinesState, config: MachineConfig, delete_first: bool) -> Effect<Action> {
+fn run_create(
+    state: &mut MachinesState,
+    config: MachineConfig,
+    delete_first: bool,
+) -> Effect<Action> {
     let name = config.name.clone();
     state.creating = Some(name.clone());
+    state.creating_config = Some(config.clone());
     state.create_elapsed = 0;
     state.row_errors.remove(&name);
     state.selection = Some(name.clone());
@@ -1694,4 +1789,18 @@ fn run_edit(config: MachineConfig, _from_sheet: bool) -> Effect<Action> {
         let result = deps.clients.machines.edit(config).await;
         send.send(Action::EditFinished { name, result });
     })
+}
+
+fn kubernetes_edit(state: &MachinesState, name: &str, on: bool) -> Effect<Action> {
+    let Some(mut config) = (state.selection.as_deref() == Some(name))
+        .then(|| state.detail.config.clone())
+        .flatten()
+    else {
+        return Effect::none();
+    };
+    config.kubernetes = on;
+    if !on {
+        config.kubernetes_version = None;
+    }
+    run_edit(config, false)
 }

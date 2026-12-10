@@ -8,7 +8,8 @@ use super::words;
 use castle_kit::{
     charts::{format, indeterminate_meter},
     forms::{
-        sheet_footer, FooterSpec, FormCard, LabelledField, Picker, PickerOption, SheetRow, SliderRow, StepList, ToggleRow,
+        sheet_footer, FooterSpec, FormCard, LabelledField, Picker, PickerOption, SheetRow,
+        SliderRow, StepList, ToggleRow,
     },
     sheet::SheetRole,
     test_id::TestIdExt as _,
@@ -41,32 +42,65 @@ impl SheetForms {
     }
 
     /// The fields' typing goes to the page as actions.
-    pub fn subscribe(&self, window: &mut Window, cx: &mut Context<MachinesView>) -> Vec<Subscription> {
+    pub fn subscribe(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<MachinesView>,
+    ) -> Vec<Subscription> {
         let mut subs = vec![];
-        let (n, m, k) = (self.name.clone(), self.mount.clone(), self.kube_version.clone());
-        subs.push(castle_kit::text_field::watch_composition(&self.name, window, cx, move |this: &mut MachinesView, _, _, _, cx| {
-            let v = n.value(cx);
-            if this.state.sheet.as_ref().is_some_and(|s| s.config.name != v && s.is_new()) {
-                this.dispatch(sa(SheetAction::NameChanged(v)), cx);
-            }
-        }));
-        subs.push(castle_kit::text_field::watch_composition(&self.mount, window, cx, move |this: &mut MachinesView, _, _, _, cx| {
-            let v = m.value(cx);
-            if this.state.sheet.as_ref().is_some_and(|s| s.new_mount_path != v) {
-                this.dispatch(sa(SheetAction::NewMountPathChanged(v)), cx);
-            }
-        }));
-        subs.push(castle_kit::text_field::watch_composition(&self.kube_version, window, cx, move |this: &mut MachinesView, _, _, _, cx| {
-            let v = k.value(cx);
-            if this
-                .state
-                .sheet
-                .as_ref()
-                .is_some_and(|s| s.config.kubernetes_version.clone().unwrap_or_default() != v)
-            {
-                this.dispatch(sa(SheetAction::KubernetesVersionChanged(v)), cx);
-            }
-        }));
+        let (n, m, k) = (
+            self.name.clone(),
+            self.mount.clone(),
+            self.kube_version.clone(),
+        );
+        subs.push(castle_kit::text_field::watch_composition(
+            &self.name,
+            window,
+            cx,
+            move |this: &mut MachinesView, _, _, _, cx| {
+                let v = n.value(cx);
+                if this
+                    .state
+                    .sheet
+                    .as_ref()
+                    .is_some_and(|s| s.config.name != v && s.is_new())
+                {
+                    this.dispatch(sa(SheetAction::NameChanged(v)), cx);
+                }
+            },
+        ));
+        subs.push(castle_kit::text_field::watch_composition(
+            &self.mount,
+            window,
+            cx,
+            move |this: &mut MachinesView, _, _, _, cx| {
+                let v = m.value(cx);
+                if this
+                    .state
+                    .sheet
+                    .as_ref()
+                    .is_some_and(|s| s.new_mount_path != v)
+                {
+                    this.dispatch(sa(SheetAction::NewMountPathChanged(v)), cx);
+                }
+            },
+        ));
+        subs.push(castle_kit::text_field::watch_composition(
+            &self.kube_version,
+            window,
+            cx,
+            move |this: &mut MachinesView, _, _, _, cx| {
+                let v = k.value(cx);
+                if this
+                    .state
+                    .sheet
+                    .as_ref()
+                    .is_some_and(|s| s.config.kubernetes_version.clone().unwrap_or_default() != v)
+                {
+                    this.dispatch(sa(SheetAction::KubernetesVersionChanged(v)), cx);
+                }
+            },
+        ));
         subs
     }
 
@@ -88,7 +122,12 @@ impl SheetForms {
 }
 
 /// The overlay: the sheet over a scrim (a sheet picture draws it the same way), or the question asked over it.
-pub fn host(view: &mut MachinesView, d: &Dispatch, window: &mut Window, cx: &mut Context<MachinesView>) -> Option<AnyElement> {
+pub fn host(
+    view: &mut MachinesView,
+    d: &Dispatch,
+    window: &mut Window,
+    cx: &mut Context<MachinesView>,
+) -> Option<AnyElement> {
     let s = view.state.sheet.as_ref()?.clone();
     view.forms.follow(&s, window, cx);
     let theme = cx.theme();
@@ -104,7 +143,9 @@ pub fn host(view: &mut MachinesView, d: &Dispatch, window: &mut Window, cx: &mut
         Some(c) => confirm(&s, c, d, window, cx),
         None => match &s.phase {
             Phase::Form => form(view, &s, d, window, cx),
-            Phase::Creating | Phase::Failed(_) => progress(&s, op.as_ref(), &elapsed, d, window, cx),
+            Phase::Creating | Phase::Failed(_) => {
+                progress(&s, op.as_ref(), &elapsed, d, window, cx)
+            }
         },
     };
     // A question sits over the form it asks about: the form stays under it (dimmed by its own scrim).
@@ -117,7 +158,17 @@ pub fn host(view: &mut MachinesView, d: &Dispatch, window: &mut Window, cx: &mut
         Some(base) => div()
             .relative()
             .child(div().opacity(0.0).child(base))
-            .child(div().absolute().top_0().left_0().size_full().flex().items_center().justify_center().child(body))
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(body),
+            )
             .into_any_element(),
         None => body,
     };
@@ -141,10 +192,23 @@ fn group_title(text: &str, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn radio_row(id: String, title: &str, help: &str, on: bool, enabled: bool, last: bool, click: impl Fn(&mut App) + 'static, cx: &App) -> AnyElement {
+fn radio_row(
+    id: String,
+    title: &str,
+    help: &str,
+    on: bool,
+    enabled: bool,
+    last: bool,
+    click: impl Fn(&mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
     let theme = cx.theme();
     let glyph = if on { "circle-check-fill" } else { "circle" };
-    let ink = if on { theme.color(&color::ACCENT) } else { theme.color(&color::TEXT3) };
+    let ink = if on {
+        theme.color(&color::ACCENT)
+    } else {
+        theme.color(&color::TEXT3)
+    };
     div()
         .id(gpui::SharedString::from(id.clone()))
         .flex()
@@ -171,12 +235,25 @@ fn radio_row(id: String, title: &str, help: &str, on: bool, enabled: bool, last:
                         .min_w_0()
                         .flex()
                         .flex_col()
-                        .child(text_style(div(), TextStyle::Body).text_color(theme.color(&color::TEXT)).child(title.to_string()))
-                        .child(text_style(div(), TextStyle::Caption).text_color(theme.color(&color::TEXT2)).child(help.to_string())),
+                        .child(
+                            text_style(div(), TextStyle::Body)
+                                .text_color(theme.color(&color::TEXT))
+                                .child(title.to_string()),
+                        )
+                        .child(
+                            text_style(div(), TextStyle::Caption)
+                                .text_color(theme.color(&color::TEXT2))
+                                .child(help.to_string()),
+                        ),
                 )
                 .child(castle_kit::icon(glyph, 18.0, ink)),
         )
-        .children((!last).then(|| div().h(px(0.5)).mx(px(metrics::S16)).bg(theme.color(&color::SEP))))
+        .children((!last).then(|| {
+            div()
+                .h(px(0.5))
+                .mx(px(metrics::S16))
+                .bg(theme.color(&color::SEP))
+        }))
         .test_id(id)
         .text(title.to_string())
         .enabled(enabled)
@@ -191,7 +268,13 @@ fn engine_help(v: VmType) -> &'static str {
     }
 }
 
-fn form(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut Window, cx: &mut Context<MachinesView>) -> AnyElement {
+fn form(
+    view: &mut MachinesView,
+    s: &SheetState,
+    d: &Dispatch,
+    window: &mut Window,
+    cx: &mut Context<MachinesView>,
+) -> AnyElement {
     let theme = cx.theme();
     let is_new = s.is_new();
     let mut body = div().flex().flex_col().gap(px(metrics::S16));
@@ -205,14 +288,22 @@ fn form(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut Wind
                     .items_center()
                     .gap(px(metrics::S8))
                     .child(lead("Reading this Mac…", cx))
-                    .child(div().w(px(140.0)).child(indeterminate_meter("machines-sheet-loading-bar", 4.0, &theme)))
+                    .child(div().w(px(140.0)).child(indeterminate_meter(
+                        "machines-sheet-loading-bar",
+                        4.0,
+                        &theme,
+                    )))
                     .test_id("machines-sheet-loading")
                     .text("Reading this Mac…"),
             );
             let d1 = d.clone();
             return Sheet::new("machines-sheet", s.title(), SheetWidth::Form)
-                .buttons(vec![SheetButton::new("Cancel", SheetRole::Cancel, move |_, _, cx| d1(sa(SheetAction::CancelTapped), cx))
-                    .test_id("machines-sheet-cancel")])
+                .buttons(vec![SheetButton::new(
+                    "Cancel",
+                    SheetRole::Cancel,
+                    move |_, _, cx| d1(sa(SheetAction::CancelTapped), cx),
+                )
+                .test_id("machines-sheet-cancel")])
                 .child(body.into_any_element())
                 .into_any_element();
         }
@@ -224,25 +315,41 @@ fn form(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut Wind
                     .flex()
                     .flex_col()
                     .gap(px(metrics::S4))
-                    .child(text_style(div(), TextStyle::BodyMedium).text_color(theme.color(&color::TEXT)).child("Could not read this Mac"))
-                    .child(text_style(div(), TextStyle::Body).text_color(theme.color(&color::TEXT2)).child(msg.clone()))
+                    .child(
+                        text_style(div(), TextStyle::BodyMedium)
+                            .text_color(theme.color(&color::TEXT))
+                            .child("Could not read this Mac"),
+                    )
+                    .child(
+                        text_style(div(), TextStyle::Body)
+                            .text_color(theme.color(&color::TEXT2))
+                            .child(msg.clone()),
+                    )
                     .test_id("machines-sheet-host-error")
                     .text(msg),
             );
             return Sheet::new("machines-sheet", s.title(), SheetWidth::Form)
                 .buttons(vec![
-                    SheetButton::new("Cancel", SheetRole::Cancel, move |_, _, cx| d1(sa(SheetAction::CancelTapped), cx))
-                        .test_id("machines-sheet-cancel"),
-                    SheetButton::new("Try again", SheetRole::Action, move |_, _, cx| d2(sa(SheetAction::RetryTapped), cx))
-                        .default_button(true)
-                        .test_id("machines-sheet-retry"),
+                    SheetButton::new("Cancel", SheetRole::Cancel, move |_, _, cx| {
+                        d1(sa(SheetAction::CancelTapped), cx)
+                    })
+                    .test_id("machines-sheet-cancel"),
+                    SheetButton::new("Try again", SheetRole::Action, move |_, _, cx| {
+                        d2(sa(SheetAction::RetryTapped), cx)
+                    })
+                    .default_button(true)
+                    .test_id("machines-sheet-retry"),
                 ])
                 .child(body.into_any_element())
                 .into_any_element();
         }
         SheetLoad::Ready => {}
     }
-    let host = s.host.unwrap_or(HostResources { cpu_count: 1, memory_bytes: 1 << 30, disk_free_bytes: 0 });
+    let host = s.host.unwrap_or(HostResources {
+        cpu_count: 1,
+        memory_bytes: 1 << 30,
+        disk_free_bytes: 0,
+    });
     let (cpu_lo, cpu_hi) = s.cpu_range();
     let (mem_lo, mem_hi) = s.memory_range();
     let (disk_lo, disk_hi) = s.disk_range();
@@ -255,7 +362,13 @@ fn form(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut Wind
                 .help("Lower case letters, digits and dashes.")
                 .problem(s.name_problem())
                 .build(window, cx);
-            card = card.child(div().px(px(metrics::S16)).pt(px(metrics::S12)).pb(px(metrics::S8)).child(field));
+            card = card.child(
+                div()
+                    .px(px(metrics::S16))
+                    .pt(px(metrics::S12))
+                    .pb(px(metrics::S8))
+                    .child(field),
+            );
         } else {
             card = card.child(
                 SheetRow::new("Name")
@@ -271,30 +384,66 @@ fn form(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut Wind
             );
         }
         let d1 = d.clone();
-        let cpus = SliderRow::new("machines-sheet-cpus", "CPUs", s.config.cpus as f64, cpu_lo as f64..=cpu_hi as f64)
-            .step(1.0)
-            .format(|v| format!("{}", v as i64))
-            .on_change(move |v, _, cx| d1(sa(SheetAction::CpusChanged(v as u32)), cx))
-            .control(window, cx);
+        let cpus = SliderRow::new(
+            "machines-sheet-cpus",
+            "CPUs",
+            s.config.cpus as f64,
+            cpu_lo as f64..=cpu_hi as f64,
+        )
+        .step(1.0)
+        .format(|v| format!("{}", v as i64))
+        .on_change(move |v, _, cx| d1(sa(SheetAction::CpusChanged(v as u32)), cx))
+        .control(window, cx);
         let d2 = d.clone();
-        let mem = SliderRow::new("machines-sheet-memory", "Memory", s.config.memory_gib, mem_lo as f64..=mem_hi as f64)
-            .step(1.0)
-            .format(|v| format!("{} GB", v as i64))
-            .on_change(move |v, _, cx| d2(sa(SheetAction::MemoryChanged(v as u32)), cx))
-            .control(window, cx);
+        let mem = SliderRow::new(
+            "machines-sheet-memory",
+            "Memory",
+            s.config.memory_gib,
+            mem_lo as f64..=mem_hi as f64,
+        )
+        .step(1.0)
+        .format(|v| format!("{} GB", v as i64))
+        .on_change(move |v, _, cx| d2(sa(SheetAction::MemoryChanged(v as u32)), cx))
+        .control(window, cx);
         let d3 = d.clone();
-        let disk = SliderRow::new("machines-sheet-disk", "Disk", s.config.disk_gib as f64, disk_lo as f64..=disk_hi as f64)
-            .step(if is_new { 10.0 } else { 1.0 })
-            .format(|v| format!("{} GB", v as i64))
-            .on_change(move |v, _, cx| d3(sa(SheetAction::DiskChanged(v as u32)), cx))
-            .control(window, cx);
-        let host_word = if view.state.mac_engines { "Mac" } else { "computer" };
+        let disk = SliderRow::new(
+            "machines-sheet-disk",
+            "Disk",
+            s.config.disk_gib as f64,
+            disk_lo as f64..=disk_hi as f64,
+        )
+        .step(if is_new { 10.0 } else { 1.0 })
+        .format(|v| format!("{} GB", v as i64))
+        .on_change(move |v, _, cx| d3(sa(SheetAction::DiskChanged(v as u32)), cx))
+        .control(window, cx);
+        let host_word = if view.state.mac_engines {
+            "Mac"
+        } else {
+            "computer"
+        };
         card = card
-            .child(SheetRow::new("CPUs").help(format!("This {host_word} has {}.", host.cpu_count)).control(cpus).build(cx))
-            .child(SheetRow::new("Memory").help(format!("This {host_word} has {} GB.", host.memory_bytes >> 30)).control(mem).build(cx))
+            .child(
+                SheetRow::new("CPUs")
+                    .help(format!("This {host_word} has {}.", host.cpu_count))
+                    .control(cpus)
+                    .build(cx),
+            )
+            .child(
+                SheetRow::new("Memory")
+                    .help(format!(
+                        "This {host_word} has {} GB.",
+                        host.memory_bytes >> 30
+                    ))
+                    .control(mem)
+                    .build(cx),
+            )
             .child(
                 SheetRow::new("Disk")
-                    .help(if is_new { "Space for images and volumes.".to_string() } else { "A disk can grow but not shrink.".to_string() })
+                    .help(if is_new {
+                        "Space for images and volumes.".to_string()
+                    } else {
+                        "A disk can grow but not shrink.".to_string()
+                    })
                     .divider(false)
                     .control(disk)
                     .build(cx),
@@ -324,10 +473,21 @@ fn form(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut Wind
     let n_eng = engines.len();
     for (i, v) in engines.into_iter().enumerate() {
         let d1 = d.clone();
-        let title = if v == VmType::Qemu && !s.mac_engines { "Standard (QEMU)" } else { words::engine_name(v) };
-        let help = if !s.mac_engines { "Colima on Linux runs machines with QEMU." } else { engine_help(v) };
+        let title = if v == VmType::Qemu && !s.mac_engines {
+            "Standard (QEMU)"
+        } else {
+            words::engine_name(v)
+        };
+        let help = if !s.mac_engines {
+            "Colima on Linux runs machines with QEMU."
+        } else {
+            engine_help(v)
+        };
         eng = eng.child(radio_row(
-            format!("machines-sheet-engine-{}", words::engine_badge(v).to_lowercase()),
+            format!(
+                "machines-sheet-engine-{}",
+                words::engine_badge(v).to_lowercase()
+            ),
             title,
             help,
             s.config.vm_type == v,
@@ -359,16 +519,25 @@ fn form(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut Wind
     let help = if s.is_first_machine() {
         "On for your first machine.".to_string()
     } else {
-        format!("Off: Terminal keeps using {}.", s.docker_target.clone().unwrap_or_else(|| "its current Docker".into()))
+        format!(
+            "Off: Terminal keeps using {}.",
+            s.docker_target
+                .clone()
+                .unwrap_or_else(|| "its current Docker".into())
+        )
     };
     body = body.child(
         FormCard::new().child(
             div().px(px(metrics::S16)).child(
-                ToggleRow::new("machines-sheet-activate", "Use this machine for docker commands in Terminal", s.config.activate)
-                    .help(help)
-                    .divider(false)
-                    .on_change(move |on, _, cx| d1(sa(SheetAction::ActivateToggled(on)), cx))
-                    .build(window, cx),
+                ToggleRow::new(
+                    "machines-sheet-activate",
+                    "Use this machine for docker commands in Terminal",
+                    s.config.activate,
+                )
+                .help(help)
+                .divider(false)
+                .on_change(move |on, _, cx| d1(sa(SheetAction::ActivateToggled(on)), cx))
+                .build(window, cx),
             ),
         ),
     );
@@ -408,8 +577,20 @@ fn form(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut Wind
             .gap(px(metrics::S4))
             .cursor_pointer()
             .on_click(move |_, _, cx| d_adv(sa(SheetAction::AdvancedToggled), cx))
-            .child(castle_kit::icon(if s.advanced_open { "chevron-down" } else { "chevron-right" }, 12.0, theme.color(&color::TEXT)))
-            .child(text_style(div(), TextStyle::BodySemibold).text_color(theme.color(&color::TEXT)).child("Advanced"))
+            .child(castle_kit::icon(
+                if s.advanced_open {
+                    "chevron-down"
+                } else {
+                    "chevron-right"
+                },
+                12.0,
+                theme.color(&color::TEXT),
+            ))
+            .child(
+                text_style(div(), TextStyle::BodySemibold)
+                    .text_color(theme.color(&color::TEXT))
+                    .child("Advanced"),
+            )
             .test_id("machines-sheet-advanced")
             .text("Advanced"),
     );
@@ -429,9 +610,12 @@ fn form(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut Wind
 
     let (d_save, d_cancel) = (d.clone(), d.clone());
     let buttons = sheet_footer(
-        FooterSpec::new("machines-sheet", s.save_title(), move |_, _, cx| d_save(sa(SheetAction::SaveTapped), cx), move |_, _, cx| {
-            d_cancel(sa(SheetAction::CancelTapped), cx)
-        })
+        FooterSpec::new(
+            "machines-sheet",
+            s.save_title(),
+            move |_, _, cx| d_save(sa(SheetAction::SaveTapped), cx),
+            move |_, _, cx| d_cancel(sa(SheetAction::CancelTapped), cx),
+        )
         .enabled(s.can_save()),
     );
     Sheet::new("machines-sheet", s.title(), SheetWidth::Form)
@@ -446,11 +630,20 @@ trait SheetId {
 }
 impl SheetId for Sheet {
     fn test_id_sheet(self) -> AnyElement {
-        div().child(self).test_id("machines-sheet").into_any_element()
+        div()
+            .child(self)
+            .test_id("machines-sheet")
+            .into_any_element()
     }
 }
 
-fn advanced(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut Window, cx: &mut Context<MachinesView>) -> AnyElement {
+fn advanced(
+    view: &mut MachinesView,
+    s: &SheetState,
+    d: &Dispatch,
+    window: &mut Window,
+    cx: &mut Context<MachinesView>,
+) -> AnyElement {
     let theme = cx.theme();
     let is_new = s.is_new();
     let mut col = div().flex().flex_col().gap(px(metrics::S12));
@@ -460,16 +653,32 @@ fn advanced(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut 
         SheetRow::new(label.to_string())
             .help("Fixed when the machine was created.")
             .divider(!last)
-            .control(text_style(div(), TextStyle::Body).text_color(cx.theme().color(&color::TEXT2)).child(value))
+            .control(
+                text_style(div(), TextStyle::Body)
+                    .text_color(cx.theme().color(&color::TEXT2))
+                    .child(value),
+            )
             .build(cx)
     };
-    let runtimes = [ContainerRuntime::Docker, ContainerRuntime::Containerd, ContainerRuntime::Incus];
+    let runtimes = [
+        ContainerRuntime::Docker,
+        ContainerRuntime::Containerd,
+        ContainerRuntime::Incus,
+    ];
     if is_new {
         let d1 = d.clone();
-        let sel = runtimes.iter().position(|r| *r == s.config.runtime).unwrap_or(0);
-        let pick = Picker::new("machines-sheet-runtime", "Runtime", runtimes.map(|r| PickerOption::new(words::runtime(r))), sel)
-            .on_change(move |i, _, cx| d1(sa(SheetAction::RuntimeChanged(runtimes[i])), cx))
-            .control(window, cx);
+        let sel = runtimes
+            .iter()
+            .position(|r| *r == s.config.runtime)
+            .unwrap_or(0);
+        let pick = Picker::new(
+            "machines-sheet-runtime",
+            "Runtime",
+            runtimes.map(|r| PickerOption::new(words::runtime(r))),
+            sel,
+        )
+        .on_change(move |i, _, cx| d1(sa(SheetAction::RuntimeChanged(runtimes[i])), cx))
+        .control(window, cx);
         card = card.child(SheetRow::new("Runtime").control(pick).build(cx));
         let archs = [MachineArch::Host, MachineArch::Aarch64, MachineArch::X86_64];
         let d2 = d.clone();
@@ -477,7 +686,11 @@ fn advanced(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut 
         let pick = Picker::new(
             "machines-sheet-arch",
             "Architecture",
-            [PickerOption::new("This computer's own").detail("default"), PickerOption::new("aarch64"), PickerOption::new("x86_64")],
+            [
+                PickerOption::new("This computer's own").detail("default"),
+                PickerOption::new("aarch64"),
+                PickerOption::new("x86_64"),
+            ],
             sel,
         )
         .on_change(move |i, _, cx| d2(sa(SheetAction::ArchChanged(archs[i])), cx))
@@ -485,21 +698,46 @@ fn advanced(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut 
         card = card.child(SheetRow::new("Architecture").control(pick).build(cx));
     } else {
         card = card
-            .child(fixed("Runtime", words::runtime(s.config.runtime).into(), false, cx))
-            .child(fixed("Architecture", format!("{:?}", s.config.arch).to_lowercase(), false, cx));
+            .child(fixed(
+                "Runtime",
+                words::runtime(s.config.runtime).into(),
+                false,
+                cx,
+            ))
+            .child(fixed(
+                "Architecture",
+                format!("{:?}", s.config.arch).to_lowercase(),
+                false,
+                cx,
+            ));
     }
     // Kubernetes.
     let d3 = d.clone();
-    let kube = ToggleRow::new("machines-sheet-kubernetes", "Kubernetes", s.config.kubernetes)
-        .on_change(move |on, _, cx| d3(sa(SheetAction::KubernetesToggled(on)), cx))
-        .control(window, cx);
-    card = card.child(SheetRow::new("Kubernetes").switch_height().divider(s.config.kubernetes).control(kube).build(cx));
+    let kube = ToggleRow::new(
+        "machines-sheet-kubernetes",
+        "Kubernetes",
+        s.config.kubernetes,
+    )
+    .on_change(move |on, _, cx| d3(sa(SheetAction::KubernetesToggled(on)), cx))
+    .control(window, cx);
+    card = card.child(
+        SheetRow::new("Kubernetes")
+            .switch_height()
+            .divider(s.config.kubernetes)
+            .control(kube)
+            .build(cx),
+    );
     if s.config.kubernetes {
         let field = castle_kit::text_field(&view.forms.kube_version).build(window, cx);
         card = card.child(
             SheetRow::new("Version")
                 .divider(false)
-                .control(div().w(px(200.0)).child(field).test_id("machines-sheet-kubernetes-version"))
+                .control(
+                    div()
+                        .w(px(200.0))
+                        .child(field)
+                        .test_id("machines-sheet-kubernetes-version"),
+                )
                 .build(cx),
         );
     }
@@ -519,21 +757,35 @@ fn advanced(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut 
                         .flex_row()
                         .items_center()
                         .gap(px(metrics::S8))
-                        .child(text_style(div(), TextStyle::Caption).text_color(theme.color(&color::TEXT2)).child("Writable"))
                         .child(
-                            ToggleRow::new(format!("machines-sheet-mount-{i}-writable"), "Writable", w)
-                                .on_change(move |_, _, cx| d1(sa(SheetAction::MountWritableToggled(i)), cx))
-                                .control(window, cx),
+                            text_style(div(), TextStyle::Caption)
+                                .text_color(theme.color(&color::TEXT2))
+                                .child("Writable"),
+                        )
+                        .child(
+                            ToggleRow::new(
+                                format!("machines-sheet-mount-{i}-writable"),
+                                "Writable",
+                                w,
+                            )
+                            .on_change(move |_, _, cx| {
+                                d1(sa(SheetAction::MountWritableToggled(i)), cx)
+                            })
+                            .control(window, cx),
                         )
                         .child(
                             div()
-                                .id(gpui::SharedString::from(format!("machines-sheet-mount-{i}-remove")))
+                                .id(gpui::SharedString::from(format!(
+                                    "machines-sheet-mount-{i}-remove"
+                                )))
                                 .size(px(26.0))
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .on_click(move |_, _, cx| d2(sa(SheetAction::RemoveMountTapped(i)), cx))
+                                .on_click(move |_, _, cx| {
+                                    d2(sa(SheetAction::RemoveMountTapped(i)), cx)
+                                })
                                 .child(castle_kit::icon("x", 12.0, theme.color(&color::TEXT2)))
                                 .test_id(format!("machines-sheet-mount-{i}-remove")),
                         ),
@@ -542,52 +794,80 @@ fn advanced(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut 
         );
     }
     let d4 = d.clone();
-    let add = castle_kit::Button::new("machines-sheet-mount-add", castle_kit::ButtonRole::Secondary)
-        .size(castle_kit::ButtonSize::Small)
-        .label("Add")
-        .disabled(s.new_mount_path.trim().is_empty())
-        .on_click(move |_, _, cx| d4(sa(SheetAction::AddMountTapped), cx))
-        .build(window, cx)
-        .test_id("machines-sheet-mount-add")
-        .text("Add");
+    let add = castle_kit::Button::new(
+        "machines-sheet-mount-add",
+        castle_kit::ButtonRole::Secondary,
+    )
+    .size(castle_kit::ButtonSize::Small)
+    .label("Add")
+    .disabled(s.new_mount_path.trim().is_empty())
+    .on_click(move |_, _, cx| d4(sa(SheetAction::AddMountTapped), cx))
+    .build(window, cx)
+    .test_id("machines-sheet-mount-add")
+    .text("Add");
     let field = castle_kit::text_field(&view.forms.mount).build(window, cx);
     mounts = mounts.child(
         SheetRow::new("Folder")
             .divider(false)
-            .control(div().flex().flex_row().gap(px(metrics::S8)).child(div().w(px(180.0)).child(field)).child(add))
+            .control(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap(px(metrics::S8))
+                    .child(div().w(px(180.0)).child(field))
+                    .child(add),
+            )
             .build(cx),
     );
     col = col.child(mounts);
 
     // Mount type.
     let types = s.mount_types();
-    let sel = types.iter().position(|t| *t == s.config.mount_type).unwrap_or(0);
+    let sel = types
+        .iter()
+        .position(|t| *t == s.config.mount_type)
+        .unwrap_or(0);
     let d5 = d.clone();
     let tys = types.clone();
     let mount_pick = if is_new {
         Picker::new(
             "machines-sheet-mount-type",
             "Mount type",
-            types.iter().map(|t| PickerOption::new(words::mount_type(*t))).collect::<Vec<_>>(),
+            types
+                .iter()
+                .map(|t| PickerOption::new(words::mount_type(*t)))
+                .collect::<Vec<_>>(),
             sel,
         )
         .on_change(move |i, _, cx| d5(sa(SheetAction::MountTypeChanged(tys[i])), cx))
         .control(window, cx)
     } else {
-        text_style(div(), TextStyle::Body).text_color(theme.color(&color::TEXT2)).child(words::mount_type(s.config.mount_type)).into_any_element()
+        text_style(div(), TextStyle::Body)
+            .text_color(theme.color(&color::TEXT2))
+            .child(words::mount_type(s.config.mount_type))
+            .into_any_element()
     };
-    col = col.child(FormCard::new().child(
-        SheetRow::new("Mount type")
-            .help(if is_new { "Which way folders are shared." } else { "Fixed when the machine was created." })
-            .divider(false)
-            .control(mount_pick)
-            .build(cx),
-    ));
+    col = col.child(
+        FormCard::new().child(
+            SheetRow::new("Mount type")
+                .help(if is_new {
+                    "Which way folders are shared."
+                } else {
+                    "Fixed when the machine was created."
+                })
+                .divider(false)
+                .control(mount_pick)
+                .build(cx),
+        ),
+    );
 
     // The command.
     let summary = s.summary();
     let copy_text = summary.clone();
-    col = col.child(group_title(if is_new { "Command" } else { "What changes" }, cx));
+    col = col.child(group_title(
+        if is_new { "Command" } else { "What changes" },
+        cx,
+    ));
     col = col.child(
         div()
             .rounded(px(metrics::RADIUS_CARD))
@@ -600,7 +880,11 @@ fn advanced(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut 
             .child(
                 text_style(div(), TextStyle::Mono)
                     .text_color(theme.color(&color::TEXT2))
-                    .child(if s.has_changes() { summary.clone() } else { "No changes yet.".to_string() })
+                    .child(if s.has_changes() {
+                        summary.clone()
+                    } else {
+                        "No changes yet.".to_string()
+                    })
                     .test_id("machines-sheet-summary")
                     .text(summary),
             )
@@ -608,7 +892,9 @@ fn advanced(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut 
                 div()
                     .id("machines-sheet-copy-summary")
                     .cursor_pointer()
-                    .on_click(move |_, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_text.clone())))
+                    .on_click(move |_, _, cx| {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_text.clone()))
+                    })
                     .child(castle_kit::icon("copy", 14.0, theme.color(&color::TEXT2)))
                     .test_id("machines-sheet-copy-summary"),
             ),
@@ -616,7 +902,14 @@ fn advanced(view: &mut MachinesView, s: &SheetState, d: &Dispatch, window: &mut 
     col.into_any_element()
 }
 
-fn progress(s: &SheetState, op: Option<&DeskOperation>, elapsed: &str, d: &Dispatch, window: &mut Window, cx: &mut Context<MachinesView>) -> AnyElement {
+fn progress(
+    s: &SheetState,
+    op: Option<&DeskOperation>,
+    elapsed: &str,
+    d: &Dispatch,
+    window: &mut Window,
+    cx: &mut Context<MachinesView>,
+) -> AnyElement {
     let theme = cx.theme();
     let failed = matches!(s.phase, Phase::Failed(_));
     let (mut rows, line, fraction) = step_rows(op, &s.config.name, elapsed);
@@ -625,7 +918,10 @@ fn progress(s: &SheetState, op: Option<&DeskOperation>, elapsed: &str, d: &Dispa
         if let Some(i) = rows
             .iter()
             .position(|r| r.status == castle_kit::forms::StepStatus::Running)
-            .or_else(|| rows.iter().position(|r| r.status != castle_kit::forms::StepStatus::Done))
+            .or_else(|| {
+                rows.iter()
+                    .position(|r| r.status != castle_kit::forms::StepStatus::Done)
+            })
         {
             rows[i].status = castle_kit::forms::StepStatus::Failed;
         }
@@ -645,7 +941,10 @@ fn progress(s: &SheetState, op: Option<&DeskOperation>, elapsed: &str, d: &Dispa
     );
     body = body.child(list.build(window, cx));
     let buttons = if let Phase::Failed(e) = &s.phase {
-        let step_hint = match op.and_then(|o| o.steps.iter().find(|st| st.status == StepStatus::Failed)).map(|st| st.step) {
+        let step_hint = match op
+            .and_then(|o| o.steps.iter().find(|st| st.status == StepStatus::Failed))
+            .map(|st| st.step)
+        {
             Some(MachineStep::Download) => "Check your internet connection and try again.",
             Some(MachineStep::Vm) => "Check free disk space and try again.",
             _ => "Open the log for details.",
@@ -663,10 +962,14 @@ fn progress(s: &SheetState, op: Option<&DeskOperation>, elapsed: &str, d: &Dispa
         let (d1, d2, d3) = (d.clone(), d.clone(), d.clone());
         let copy = msg.clone();
         vec![
-            SheetButton::new("Copy Log", SheetRole::Secondary, move |_, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone())))
-                .test_id("machines-sheet-copy-log"),
-            SheetButton::new("Close", SheetRole::Cancel, move |_, _, cx| d1(sa(SheetAction::CloseTapped), cx))
-                .test_id("machines-sheet-close"),
+            SheetButton::new("Copy Log", SheetRole::Secondary, move |_, _, cx| {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone()))
+            })
+            .test_id("machines-sheet-copy-log"),
+            SheetButton::new("Close", SheetRole::Cancel, move |_, _, cx| {
+                d1(sa(SheetAction::CloseTapped), cx)
+            })
+            .test_id("machines-sheet-close"),
             SheetButton::new("Try Again", SheetRole::Action, move |_, _, cx| {
                 d2(sa(SheetAction::TryAgainTapped), cx);
                 let _ = &d3;
@@ -685,21 +988,35 @@ fn progress(s: &SheetState, op: Option<&DeskOperation>, elapsed: &str, d: &Dispa
             cx,
         ));
         vec![
-            SheetButton::new("Cancel…", SheetRole::Cancel, move |_, _, cx| d1(sa(SheetAction::StopCreatingTapped), cx))
-                .test_id("machines-sheet-cancel"),
-            SheetButton::new("Hide", SheetRole::Action, move |_, _, cx| d2(sa(SheetAction::HideTapped), cx))
-                .default_button(true)
-                .test_id("machines-sheet-hide"),
+            SheetButton::new("Cancel…", SheetRole::Cancel, move |_, _, cx| {
+                d1(sa(SheetAction::StopCreatingTapped), cx)
+            })
+            .test_id("machines-sheet-cancel"),
+            SheetButton::new("Hide", SheetRole::Action, move |_, _, cx| {
+                d2(sa(SheetAction::HideTapped), cx)
+            })
+            .default_button(true)
+            .test_id("machines-sheet-hide"),
         ]
     };
     div()
-        .child(Sheet::new("machines-sheet", s.title(), SheetWidth::Form).buttons(buttons).child(body.into_any_element()))
+        .child(
+            Sheet::new("machines-sheet", s.title(), SheetWidth::Form)
+                .buttons(buttons)
+                .child(body.into_any_element()),
+        )
         .test_id("machines-sheet")
         .text(s.title())
         .into_any_element()
 }
 
-fn confirm(s: &SheetState, c: &Confirm, d: &Dispatch, _window: &mut Window, _cx: &mut Context<MachinesView>) -> AnyElement {
+fn confirm(
+    s: &SheetState,
+    c: &Confirm,
+    d: &Dispatch,
+    _window: &mut Window,
+    _cx: &mut Context<MachinesView>,
+) -> AnyElement {
     let name = s.config.name.clone();
     let (d1, d2) = (d.clone(), d.clone());
     let (title, message, keep, go, keep_id, go_id, a_keep, a_go): (String, String, &str, &str, &str, &str, SheetAction, SheetAction) = match c {
@@ -734,14 +1051,22 @@ fn confirm(s: &SheetState, c: &Confirm, d: &Dispatch, _window: &mut Window, _cx:
             SheetAction::KubernetesConfirmed,
         ),
     };
-    let role = if matches!(c, Confirm::Kubernetes { .. }) { SheetRole::Action } else { SheetRole::Danger };
+    let role = if matches!(c, Confirm::Kubernetes { .. }) {
+        SheetRole::Action
+    } else {
+        SheetRole::Danger
+    };
     div()
         .child(
             Sheet::new("machines-sheet-confirm", title.clone(), SheetWidth::Alert)
                 .message(message)
                 .buttons(vec![
-                    SheetButton::new(go, role, move |_, _, cx| d1(sa(a_go.clone()), cx)).test_id(go_id),
-                    SheetButton::new(keep, SheetRole::Cancel, move |_, _, cx| d2(sa(a_keep.clone()), cx)).test_id(keep_id),
+                    SheetButton::new(go, role, move |_, _, cx| d1(sa(a_go.clone()), cx))
+                        .test_id(go_id),
+                    SheetButton::new(keep, SheetRole::Cancel, move |_, _, cx| {
+                        d2(sa(a_keep.clone()), cx)
+                    })
+                    .test_id(keep_id),
                 ]),
         )
         .test_id("machines-sheet-confirm")
