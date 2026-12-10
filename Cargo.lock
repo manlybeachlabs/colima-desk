@@ -1378,6 +1378,7 @@ dependencies = [
  "async-io",
  "async-trait",
  "chrono",
+ "desk_fakes",
  "desk_model",
  "futures-lite",
  "portable-pty",
