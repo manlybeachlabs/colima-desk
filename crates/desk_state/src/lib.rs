@@ -23,6 +23,7 @@ pub mod commands;
 pub mod connections;
 pub mod containers;
 pub mod first_run;
+pub mod fleet;
 pub mod images;
 pub mod kube;
 pub mod machines;

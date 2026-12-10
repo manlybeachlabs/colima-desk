@@ -13,11 +13,11 @@ desk_model = { path = "../desk_model" }
 desk_state = { path = "../desk_state" }
 gpui.workspace = true
 async-channel.workspace = true
+futures-lite.workspace = true
 
 [dev-dependencies]
 desk_fakes = { path = "../desk_fakes" }
 gpui = { workspace = true, features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
-futures-lite.workspace = true
 # The pictures example saves PNGs (the same crate and features as castle_render).
 image = { version = "0.25", default-features = false, features = ["png"] }

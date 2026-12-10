@@ -5,9 +5,12 @@
 //! * `sheet.rs` is the Add connection sheet with its three tabs.
 //! * `seed.rs` builds the named states (`--state`) by running real actions on the fake world.
 
+mod fleet;
 mod seed;
 mod sheet;
 mod view;
+
+pub use fleet::set_notifier;
 
 use crate::PageEnv;
 use gpui::{AnyView, App, Window};
@@ -22,4 +25,44 @@ pub fn view(env: &PageEnv, window: &mut Window, cx: &mut App) -> AnyView {
 pub const DRIVER_IDS: &[&str] = &["page.connections", "connections.loading"];
 
 /// The names `castle_render --state <name>` accepts for this page.
-pub const STATES: &[&str] = seed::STATES;
+pub const STATES: &[&str] = &[
+    "loading",
+    "empty",
+    "error",
+    "unreachable",
+    "token-expired",
+    "no-match",
+    "tag-prod",
+    "banner",
+    "remove-confirm",
+    "edit",
+    "add-ssh",
+    "add-ssh-picked",
+    "add-ssh-typed",
+    "add-ssh-bad-address",
+    "add-ssh-tested",
+    "add-ssh-host-key",
+    "add-ssh-terminal",
+    "add-ssh-auth",
+    "add-ssh-no-docker",
+    "add-ssh-timeout",
+    "add-ssh-added",
+    "add-kube",
+    "add-kube-tested",
+    "add-kube-expired",
+    "add-kube-bad-file",
+    "add-import",
+    "add-import-none",
+    // The fleet states (`fleet/seed.rs`).
+    "fleet-select",
+    "fleet-run-prune",
+    "fleet-run-pull",
+    "fleet-run-restart",
+    "fleet-prod-ask",
+    "fleet-progress",
+    "fleet-failed",
+    "fleet-done",
+    "fleet-cancelled",
+    "fleet-banner-down",
+    "fleet-banner-back",
+];

@@ -8,9 +8,11 @@ publish.workspace = true
 
 [dependencies]
 desk_model = { path = "../desk_model" }
+desk_core = { path = "../desk_core" }
 async-channel.workspace = true
 futures-lite.workspace = true
 async-io.workspace = true
 
 [dev-dependencies]
+async-trait.workspace = true
 desk_fakes = { path = "../desk_fakes" }

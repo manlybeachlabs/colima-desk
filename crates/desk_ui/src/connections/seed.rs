@@ -44,36 +44,6 @@ impl Rig {
     }
 }
 
-pub const STATES: &[&str] = &[
-    "loading",
-    "empty",
-    "error",
-    "unreachable",
-    "token-expired",
-    "no-match",
-    "tag-prod",
-    "banner",
-    "remove-confirm",
-    "edit",
-    "add-ssh",
-    "add-ssh-picked",
-    "add-ssh-typed",
-    "add-ssh-bad-address",
-    "add-ssh-tested",
-    "add-ssh-host-key",
-    "add-ssh-terminal",
-    "add-ssh-auth",
-    "add-ssh-no-docker",
-    "add-ssh-timeout",
-    "add-ssh-added",
-    "add-kube",
-    "add-kube-tested",
-    "add-kube-expired",
-    "add-kube-bad-file",
-    "add-import",
-    "add-import-none",
-];
-
 fn id_of(name: &str) -> TargetId {
     match name {
         "prod-1" => TargetId::new("docker/ssh://deploy@prod-1"),

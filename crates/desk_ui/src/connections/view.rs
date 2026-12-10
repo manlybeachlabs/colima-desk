@@ -1,6 +1,7 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! The Connections page: the list in sections on the left, the detail of the selected connection on the right.
 
+use super::fleet::{self, FleetHost};
 use super::seed;
 use super::sheet;
 use crate::runtime::EffectRunner;
@@ -42,8 +43,10 @@ pub struct ConnectionsView {
     pub(super) kube_path: FieldEditor,
     pub(super) edit_name: FieldEditor,
     pub(super) edit_tags: FieldEditor,
+    /// Selecting several connections, the Run sheet and the watch on favourites (`fleet/`).
+    pub(super) fleet: FleetHost,
     focus: FocusHandle,
-    table: Entity<TableState>,
+    pub(super) table: Entity<TableState>,
     layout: Entity<ListDetailState>,
     _subs: Vec<Subscription>,
 }
@@ -129,6 +132,8 @@ impl ConnectionsView {
             window,
             |this: &mut Self, _, event: &TableEvent, window, cx| this.on_table(event, window, cx),
         ));
+        let fleet_seed = fleet::state_for(env.state.as_deref(), &env.clients);
+        let fleet = FleetHost::new(env, fleet_seed, window, cx, &mut subs);
         let mut view = Self {
             state: ConnectionsState::default(),
             runner: EffectRunner::new(env.clients.clone()),
@@ -139,6 +144,7 @@ impl ConnectionsView {
             kube_path,
             edit_name,
             edit_tags,
+            fleet,
             focus: cx.focus_handle(),
             table,
             layout,
@@ -165,8 +171,12 @@ impl ConnectionsView {
                 view.sync_table(cx);
                 let filter = view.state.filter.clone();
                 view.filter.set_value(&filter, window, cx);
+                view.fill_fleet_fields(window, cx);
             }
-            None => view.dispatch(A::OnAppear, cx),
+            None => {
+                view.dispatch(A::OnAppear, cx);
+                view.fleet_dispatch(desk_state::fleet::FleetAction::OnAppear, cx);
+            }
         }
         view
     }
@@ -176,6 +186,7 @@ impl ConnectionsView {
         self.runner
             .run_effect(effect, cx, |this, action, cx| this.dispatch(action, cx));
         self.sync_table(cx);
+        self.sync_fleet_rows(cx);
         cx.notify();
     }
 
@@ -185,7 +196,11 @@ impl ConnectionsView {
     }
 
     /// Makes the table's selection the page's (the table keeps rows that left out of it).
-    fn sync_table(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn sync_table(&mut self, cx: &mut Context<Self>) {
+        // While rows are ticked the table holds several; the fleet keeps it in step with its ticks.
+        if self.fleet.state.selecting {
+            return;
+        }
         let want = self.selected_name();
         let have = self
             .table
@@ -229,6 +244,9 @@ impl ConnectionsView {
     fn on_table(&mut self, event: &TableEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             TableEvent::SelectionChanged => {
+                if self.fleet_takes_table_selection(cx) {
+                    return;
+                }
                 let picked = self
                     .table
                     .read(cx)
@@ -394,7 +412,9 @@ impl ConnectionsView {
     /// The page with rows: the toolbar over the list and detail layout of the kit.
     fn loaded_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity();
-        let toolbar = PageToolbar::new("connections", "Connections")
+        let selecting = self.fleet.state.selecting;
+        let ticked = self.fleet.state.selected.len();
+        let mut toolbar = PageToolbar::new("connections", "Connections")
             .subtitle(self.state.subtitle())
             .split(LIST_WIDTH)
             .list_item(ToolbarItem::icon(
@@ -403,6 +423,33 @@ impl ConnectionsView {
                 "Refresh",
                 sender(&me, A::Load),
             ))
+            .list_item(
+                ToolbarItem::icon("select", "list-checks", "Select", {
+                    let me = me.downgrade();
+                    move |_, _, cx| {
+                        me.update(cx, |this, cx| {
+                            let action = if this.fleet.state.selecting {
+                                desk_state::fleet::FleetAction::SelectDonePressed
+                            } else {
+                                desk_state::fleet::FleetAction::SelectPressed
+                            };
+                            this.fleet_dispatch(action, cx)
+                        })
+                        .ok();
+                    }
+                })
+                .on(selecting),
+            );
+        if let Some(label) = self.fleet.state.run_button() {
+            toolbar = toolbar.detail_item(ToolbarItem::label("run", "play", label, {
+                let me = me.downgrade();
+                move |_, window, cx| {
+                    me.update(cx, |this, cx| this.open_run(window, cx)).ok();
+                }
+            }));
+        }
+        let _ = ticked;
+        let toolbar = toolbar
             .detail_item(ToolbarItem::label("add", "plus", "Add Connection", {
                 let me = me.downgrade();
                 move |_, window, cx| {
@@ -411,16 +458,21 @@ impl ConnectionsView {
             }))
             .search(text_field(&self.filter).icon("search").build(window, cx));
         let list = self.list_column(window, cx);
-        let detail = self
-            .state
-            .selected_row()
-            .is_some()
-            .then(|| self.detail_pane(window, cx));
+        let detail = if self.fleet.state.selecting {
+            Some(fleet::selection_detail(self, window, cx))
+        } else {
+            self.state
+                .selected_row()
+                .is_some()
+                .then(|| self.detail_pane(window, cx))
+        };
+        let watch_banners = fleet::banners(self, window, cx);
         div()
             .size_full()
             .flex()
             .flex_col()
             .child(toolbar)
+            .children(watch_banners)
             .child(
                 div().flex_1().min_h_0().child(
                     ListDetail::new("connections", &self.layout)
@@ -510,7 +562,22 @@ impl ConnectionsView {
                 .row_height(64.0)
                 .actions_always(true)
                 .backdrop(color::PAGE)
-                .cell(move |key, _, _, cx| Self::cell(&by_name[key], now, cx))
+                .cell({
+                    let me = me.clone();
+                    let selecting = self.fleet.state.selecting;
+                    let ticked = self.fleet.state.selected.clone();
+                    move |key, _, window, cx| {
+                        let row = &by_name[key];
+                        let content = Self::cell(row, now, cx);
+                        if selecting {
+                            let id = row.connection.id();
+                            let on = ticked.contains(&id);
+                            fleet::with_check(&me, id, key, on, content, window, cx)
+                        } else {
+                            content
+                        }
+                    }
+                })
                 .row_actions(move |key, _| {
                     let fav = for_actions.get(key).is_some_and(|r| r.connection.favourite);
                     vec![RowAction::new(
@@ -534,10 +601,18 @@ impl ConnectionsView {
                 })
                 .into_any_element()
         };
+        let visible: Vec<TargetId> = self
+            .state
+            .visible()
+            .iter()
+            .map(|r| r.connection.id())
+            .collect();
+        let bar = fleet::selection_bar(self, visible, window, cx);
         div()
             .size_full()
             .flex()
             .flex_col()
+            .children(bar)
             .child(chips)
             .child(div().flex_1().min_h_0().child(body))
             .into_any_element()
@@ -904,6 +979,8 @@ impl ConnectionsView {
             (2, Some(sheet.buttons(buttons).into_any_element()))
         } else if self.state.edit.is_presented() {
             (3, Some(sheet::edit_sheet(self, window, cx)))
+        } else if let Some((kind, overlay)) = fleet::overlay(self, window, cx) {
+            (kind, Some(overlay))
         } else {
             (0, None)
         };

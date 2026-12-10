@@ -1,0 +1,289 @@
+// Colima Desk's own: written for the v0.3 Rust app (MIT).
+//! The small pieces of the fleet feature on the page: the selection bar over the list, the checkbox in front of a row, the summary that
+//! takes the detail pane's place while rows are ticked, and the banners of favourites that went down or came back.
+
+use super::A;
+use crate::connections::view::ConnectionsView;
+use castle_kit::{
+    badge::text_badge, checkbox, icon, sentence_banner, status_dot, test_id::TestIdExt as _,
+    text_style, Button, ButtonRole, ButtonSize, CheckState, SentenceTone, ThemeExt as _, Tone,
+};
+use castle_tokens::{color, metrics, TextStyle};
+use desk_model::TargetId;
+use desk_state::fleet::{list_words, run_title, FleetAction};
+use gpui::{
+    div, prelude::*, px, AnyElement, App, ClickEvent, Context, Entity, SharedString, Window,
+};
+use std::rc::Rc;
+
+/// Sends a fleet action from a handler that has only the app.
+pub(super) fn send(
+    view: &Entity<ConnectionsView>,
+    action: FleetAction,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    let view = view.downgrade();
+    move |_, _, cx| {
+        let action = action.clone();
+        view.update(cx, |this, cx| this.fleet_dispatch(action, cx))
+            .ok();
+    }
+}
+
+/// The checkbox in front of a row while the column shows; the whole row's content follows it.
+pub(in crate::connections) fn with_check(
+    me: &Entity<ConnectionsView>,
+    id: TargetId,
+    name: &str,
+    on: bool,
+    content: AnyElement,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let theme = cx.theme();
+    let me = me.downgrade();
+    let toggle: castle_kit::interaction::Toggle = Rc::new(move |_, _, cx| {
+        let id = id.clone();
+        me.update(cx, |this, cx| this.fleet_dispatch(A::Toggled(id), cx))
+            .ok();
+    });
+    let check = checkbox(
+        SharedString::from(format!("connections-check-{name}")),
+        "",
+        on,
+        CheckState::default(),
+        &theme,
+        window,
+        cx,
+        toggle,
+    )
+    .test_id(format!("connections.check.{name}"));
+    div()
+        .flex()
+        .items_center()
+        .gap(px(metrics::S8))
+        .min_w_0()
+        // A press on the box is the box's, not the row's (the row would select itself alone).
+        .child(
+            div()
+                .flex_none()
+                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(check),
+        )
+        .child(div().flex_1().min_w_0().child(content))
+        .into_any_element()
+}
+
+/// "3 selected" with Select All, Select None and Done: over the list while the checkbox column shows.
+pub(in crate::connections) fn selection_bar(
+    this: &mut ConnectionsView,
+    visible: Vec<TargetId>,
+    window: &mut Window,
+    cx: &mut Context<ConnectionsView>,
+) -> Option<AnyElement> {
+    if !this.fleet.state.selecting {
+        return None;
+    }
+    let theme = cx.theme();
+    let me = cx.entity();
+    let text = this.fleet.state.selection_text();
+    let small = |id: &'static str, label: &'static str, role: ButtonRole| {
+        Button::new(id, role).size(ButtonSize::Small).label(label)
+    };
+    Some(
+        div()
+            .px(px(metrics::S16))
+            .py(px(metrics::S8))
+            .flex()
+            .items_center()
+            .gap(px(metrics::S8))
+            .child(
+                text_style(div(), TextStyle::BodyMedium)
+                    .flex_1()
+                    .text_color(theme.color(&color::TEXT))
+                    .child(text.clone())
+                    .test_id("connections.selection.count")
+                    .text(text),
+            )
+            .child(
+                small(
+                    "connections-select-all",
+                    "Select All",
+                    ButtonRole::Secondary,
+                )
+                .on_click(send(&me, A::SelectAllPressed(visible)))
+                .build(window, cx)
+                .test_id("connections.selection.all"),
+            )
+            .child(
+                small(
+                    "connections-select-none",
+                    "Select None",
+                    ButtonRole::Secondary,
+                )
+                .on_click(send(&me, A::SelectNonePressed))
+                .build(window, cx)
+                .test_id("connections.selection.none"),
+            )
+            .child(
+                small("connections-select-done", "Done", ButtonRole::Primary)
+                    .on_click(send(&me, A::SelectDonePressed))
+                    .build(window, cx)
+                    .test_id("connections.selection.done"),
+            )
+            .into_any_element(),
+    )
+}
+
+/// The detail pane while rows are ticked: what is selected, and the button that runs something on it.
+pub(in crate::connections) fn selection_detail(
+    this: &mut ConnectionsView,
+    window: &mut Window,
+    cx: &mut Context<ConnectionsView>,
+) -> AnyElement {
+    let theme = cx.theme();
+    let me = cx.entity();
+    let state = &this.fleet.state;
+    let rows: Vec<_> = state
+        .rows
+        .iter()
+        .filter(|r| state.is_selected(&r.connection.id()))
+        .cloned()
+        .collect();
+    let n = rows.len();
+    let title = if n == 0 {
+        "Nothing selected".to_string()
+    } else {
+        format!("{n} connection{} selected", if n == 1 { "" } else { "s" })
+    };
+    let prod: Vec<String> = rows
+        .iter()
+        .filter(|r| r.connection.is_prod())
+        .map(|r| r.connection.name.clone())
+        .collect();
+    let mut list = div()
+        .rounded(px(metrics::RADIUS_CARD))
+        .bg(theme.color(&color::CARD))
+        .flex()
+        .flex_col();
+    let count = rows.len();
+    for (i, r) in rows.iter().enumerate() {
+        let tone = match r.reachability {
+            desk_model::Reachability::Reachable { .. } => Tone::Green,
+            desk_model::Reachability::Connecting => Tone::Orange,
+            desk_model::Reachability::Unreachable { .. } => Tone::Red,
+        };
+        list = list.child(
+            div()
+                .h(px(40.0))
+                .px(px(metrics::S16))
+                .flex()
+                .items_center()
+                .gap(px(metrics::S8))
+                .when(i + 1 < count, |d| {
+                    d.border_b(px(metrics::size::HAIRLINE))
+                        .border_color(theme.color(&color::SEP))
+                })
+                .child(
+                    text_style(div(), TextStyle::Body)
+                        .text_color(theme.color(&color::TEXT))
+                        .child(r.connection.name.clone()),
+                )
+                .when(r.connection.is_prod(), |d| {
+                    d.child(text_badge("prod", Tone::Red, false, &theme))
+                })
+                .child(div().flex_1())
+                .child(status_dot(tone, metrics::size::DOT, &theme)),
+        );
+    }
+    let button = Button::new("connections-run", ButtonRole::Primary)
+        .glyph("play")
+        .label(run_title(n))
+        .disabled(n == 0)
+        .on_click(send(&me, A::RunOnPressed))
+        .build(window, cx)
+        .test_id("connections.selection.run")
+        .enabled(n > 0);
+    div()
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .flex()
+        .flex_col()
+        .gap(px(metrics::S12))
+        .p(px(metrics::size::PAGE_MARGIN))
+        .child(
+            text_style(div(), TextStyle::CalloutSemibold)
+                .text_color(theme.color(&color::TEXT))
+                .child(title.clone())
+                .test_id("connections.selection.title")
+                .text(title),
+        )
+        .child(div().flex().child(button))
+        .children((!prod.is_empty()).then(|| {
+            let words = format!(
+                "{} {} tagged prod. It asks again before anything runs.",
+                list_words(&prod),
+                if prod.len() == 1 { "is" } else { "are" }
+            );
+            text_style(div(), TextStyle::Caption)
+                .text_color(theme.color(&color::TEXT2))
+                .child(words.clone())
+                .test_id("connections.selection.prod")
+                .text(words)
+        }))
+        .child(list)
+        .test_id("connections.selection")
+        .into_any_element()
+}
+
+/// The banners of favourites that went down or came back, over the list and the detail.
+pub(in crate::connections) fn banners(
+    this: &mut ConnectionsView,
+    window: &mut Window,
+    cx: &mut Context<ConnectionsView>,
+) -> Option<AnyElement> {
+    if this.fleet.state.banners.is_empty() {
+        return None;
+    }
+    let theme = cx.theme();
+    let me = cx.entity();
+    let mut col = div()
+        .px(px(metrics::size::PAGE_MARGIN))
+        .pt(px(metrics::S8))
+        .flex()
+        .flex_col()
+        .gap(px(metrics::S8));
+    for b in this.fleet.state.banners.clone() {
+        let text = b.text();
+        let tone = match b.note {
+            desk_state::fleet::WatchNote::Down(_) => SentenceTone::Error,
+            desk_state::fleet::WatchNote::Back => SentenceTone::Info,
+        };
+        let id = b.id.clone();
+        let me = me.downgrade();
+        col = col.child(
+            sentence_banner(
+                SharedString::from(format!("connections-watch-{}", b.name)),
+                tone,
+                text.clone(),
+                Some((
+                    "Dismiss".into(),
+                    Box::new(move |_, _, cx| {
+                        let id = id.clone();
+                        me.update(cx, |this, cx| {
+                            this.fleet_dispatch(A::BannerDismissed(id), cx)
+                        })
+                        .ok();
+                    }),
+                )),
+                &theme,
+                window,
+                cx,
+            )
+            .test_id(format!("connections.watch.{}", b.name))
+            .text(text),
+        );
+    }
+    let _ = icon;
+    Some(col.into_any_element())
+}
