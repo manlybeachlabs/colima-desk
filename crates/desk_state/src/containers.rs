@@ -1369,9 +1369,10 @@ fn page_logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
             }
             vec![]
         }
-        A::Copy { label, text } => {
+        // The toast says "Copied" (the Swift app and the spec); the label is for the spoken name of the button.
+        A::Copy { label: _, text } => {
             state.outbox.push(Outside::Copy(text));
-            vec![say(state, format!("Copied {label}"))]
+            vec![say(state, "Copied".to_string())]
         }
         A::OpenMenu(key) => {
             if !state.selection.is_selected(&key) {
@@ -2246,7 +2247,7 @@ mod tests {
             text: id.clone(),
         });
         assert_eq!(s.state.outbox, vec![Outside::Copy(id)]);
-        assert_eq!(s.state.toast.as_deref(), Some("Copied ID"));
+        assert_eq!(s.state.toast.as_deref(), Some("Copied"));
     }
 
     #[test]
@@ -3306,7 +3307,7 @@ mod tests {
                 },
                 |s| {
                     s.outbox.push(Outside::Copy("abc".into()));
-                    s.toast = Some("Copied ID".into());
+                    s.toast = Some("Copied".into());
                 },
             );
             store.advance(TOAST_FOR - Duration::from_millis(1));
@@ -3325,7 +3326,7 @@ mod tests {
                 },
                 |s| {
                     s.outbox.push(Outside::Copy("a".into()));
-                    s.toast = Some("Copied ID".into());
+                    s.toast = Some("Copied".into());
                 },
             );
             store.advance(Duration::from_secs(3));
@@ -3336,7 +3337,7 @@ mod tests {
                 },
                 |s| {
                     s.outbox.push(Outside::Copy("b".into()));
-                    s.toast = Some("Copied name".into());
+                    s.toast = Some("Copied".into());
                 },
             );
             // The first timer was cancelled: 3 s later the second toast is still there.
