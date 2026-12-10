@@ -16,7 +16,7 @@ use desk_core::docker::stats::DockerStats;
 use desk_core::docker::transport::UnixTransport;
 use desk_core::docker::volumes::DockerVolumes;
 use desk_core::kube::{KubeAdapter, KubeConfig};
-use desk_model::clients::{EventStream, Exec, Kube as _, Logs, TerminalSession};
+use desk_model::clients::{EventStream, Exec, Logs, TerminalSession};
 use desk_model::*;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
