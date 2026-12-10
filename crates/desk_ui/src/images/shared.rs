@@ -1,0 +1,705 @@
+// Colima Desk's own: written for the v0.3 Rust app (MIT).
+//! What the Images, Volumes and Networks pages share: the row look, the detail cards, the engine-off and error screens, the toast
+//! and note, the search-and-sort bar, the Files tab and the confirm dialog. (A small set of widgets only these three pages need, so
+//! they live here, in the folder the three pages' job owns.)
+
+use castle_kit::{
+    compact_menu, icon, pill::Tone, sheet::{Sheet, SheetButton, SheetRole, SheetWidth}, test_id::TestIdExt as _, text_badge,
+    text_style, toast, Button, ButtonRole, CompactItem, FieldEditor, Theme, ThemeExt as _,
+};
+use castle_tokens::{color, metrics, TextStyle};
+use desk_model::{DeskError, ErrorCode, FileKind};
+use desk_state::images::{fmt, FilesAction, FilesState};
+use gpui::{
+    div, prelude::*, px, AnyElement, App, ClickEvent, Context, Entity, SharedString, Window,
+};
+use std::rc::Rc;
+
+pub type Click = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// A click handler that sends `action` to the view `me`: `dispatch(view, action, cx)`.
+pub fn send<V: 'static, A: Clone + 'static>(
+    me: &Entity<V>,
+    action: A,
+    dispatch: fn(&mut V, A, &mut Context<V>),
+) -> Click {
+    let me = me.clone();
+    Rc::new(move |_, _, app| {
+        let a = action.clone();
+        me.update(app, |v, cx| dispatch(v, a, cx));
+    })
+}
+
+/// The 32 pt tile of a row: a quiet fill with the resource's glyph.
+pub fn tile(glyph: &'static str, theme: &Theme) -> gpui::Div {
+    div()
+        .flex_none()
+        .size(px(32.0))
+        .rounded(px(8.0))
+        .bg(theme.color(&color::FILL))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(icon(glyph, 16.0, theme.color(&color::TEXT2)))
+}
+
+/// The name cell of a list row: tile, a name over a quiet second line.
+pub fn name_cell(glyph: &'static str, title: &str, subtitle: &str, cx: &App) -> AnyElement {
+    let theme = cx.theme();
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(10.0))
+        .min_w_0()
+        .overflow_hidden()
+        .child(tile(glyph, &theme))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .min_w_0()
+                .child(
+                    text_style(div(), TextStyle::BodyMedium)
+                        .text_color(theme.color(&color::TEXT))
+                        .truncate()
+                        .child(title.to_string()),
+                )
+                .child(
+                    text_style(div(), TextStyle::Caption)
+                        .text_color(theme.color(&color::TEXT2))
+                        .truncate()
+                        .child(subtitle.to_string()),
+                ),
+        )
+        .into_any_element()
+}
+
+/// A quiet right-aligned figure (a size).
+pub fn figure_cell(text: &str, cx: &App) -> AnyElement {
+    let theme = cx.theme();
+    div()
+        .w_full()
+        .pr(px(30.0))
+        .flex()
+        .justify_end()
+        .child(
+            text_style(div(), TextStyle::Body)
+                .text_color(theme.color(&color::TEXT2))
+                .whitespace_nowrap()
+                .child(text.to_string()),
+        )
+        .into_any_element()
+}
+
+/// The small architecture or "Built-in" badge of a row.
+pub fn badge_cell(text: Option<&str>, tone: Tone, cx: &App) -> AnyElement {
+    match text {
+        Some(t) => div()
+            .w_full()
+            .flex()
+            .justify_end()
+            .child(text_badge(t, tone, false, &cx.theme()))
+            .into_any_element(),
+        None => div().into_any_element(),
+    }
+}
+
+/// "In Use" / "Unused" group title.
+pub fn section_title(text: &str, theme: &Theme) -> gpui::Div {
+    div().pl(px(4.0)).pb(px(6.0)).child(
+        text_style(div(), TextStyle::CaptionSemibold)
+            .text_color(theme.color(&color::TEXT2))
+            .child(text.to_string()),
+    )
+}
+
+/// What a detail row shows at its right.
+pub enum Value {
+    Text(String),
+    Bold(String),
+    Mono(String),
+    Lines(Vec<String>),
+    Element(AnyElement),
+}
+
+pub struct Row {
+    pub label: &'static str,
+    pub value: Value,
+    pub id: Option<String>,
+}
+
+impl Row {
+    pub fn text(label: &'static str, value: impl Into<String>) -> Self {
+        Self {
+            label,
+            value: Value::Text(value.into()),
+            id: None,
+        }
+    }
+    pub fn bold(label: &'static str, value: impl Into<String>) -> Self {
+        Self {
+            label,
+            value: Value::Bold(value.into()),
+            id: None,
+        }
+    }
+    pub fn mono(label: &'static str, value: impl Into<String>) -> Self {
+        Self {
+            label,
+            value: Value::Mono(value.into()),
+            id: None,
+        }
+    }
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+}
+
+fn value_el(v: Value, theme: &Theme) -> AnyElement {
+    match v {
+        Value::Text(t) => text_style(div(), TextStyle::Body)
+            .text_color(theme.color(&color::TEXT2))
+            .child(t)
+            .into_any_element(),
+        Value::Bold(t) => text_style(div(), TextStyle::BodySemibold)
+            .text_color(theme.color(&color::TEXT))
+            .child(t)
+            .into_any_element(),
+        Value::Mono(t) => text_style(div(), TextStyle::Mono)
+            .text_color(theme.color(&color::TEXT2))
+            .min_w_0()
+            .truncate()
+            .child(t)
+            .into_any_element(),
+        Value::Lines(lines) => div()
+            .flex()
+            .flex_col()
+            .items_end()
+            .children(lines.into_iter().map(|l| {
+                text_style(div(), TextStyle::Body)
+                    .text_color(theme.color(&color::TEXT2))
+                    .child(l)
+            }))
+            .into_any_element(),
+        Value::Element(e) => e,
+    }
+}
+
+/// The white card of a detail pane: a label at the left, the value at the right, a hairline between rows.
+pub fn info_card(rows: Vec<Row>, cx: &App) -> gpui::Div {
+    let theme = cx.theme();
+    let count = rows.len();
+    let mut card = div()
+        .flex()
+        .flex_col()
+        .rounded(px(metrics::RADIUS_CARD))
+        .bg(theme.color(&color::CARD))
+        .border(px(0.5))
+        .border_color(theme.color(&color::SEP))
+        .px(px(14.0));
+    for (i, row) in rows.into_iter().enumerate() {
+        let mut el = div()
+            .min_h(px(38.0))
+            .py(px(8.0))
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(px(16.0))
+            .child(
+                text_style(div(), TextStyle::Body)
+                    .text_color(theme.color(&color::TEXT))
+                    .flex_none()
+                    .child(row.label),
+            )
+            .child(value_el(row.value, &theme));
+        if i + 1 < count {
+            el = el.border_b(px(0.5)).border_color(theme.color(&color::SEP));
+        }
+        card = card.child(match row.id {
+            Some(id) => el.test_id(id).into_any_element(),
+            None => el.into_any_element(),
+        });
+    }
+    card
+}
+
+/// The plain label/value grid of the Images Info tab (label grey at the left, value in ink).
+pub fn kv_grid(rows: Vec<Row>, cx: &App) -> gpui::Div {
+    let theme = cx.theme();
+    let mut grid = div().flex().flex_col().gap(px(8.0));
+    for row in rows {
+        let value = match row.value {
+            Value::Text(t) | Value::Bold(t) => text_style(div(), TextStyle::Body)
+                .text_color(theme.color(&color::TEXT))
+                .child(t)
+                .into_any_element(),
+            Value::Mono(t) => text_style(div(), TextStyle::Body)
+                .text_color(theme.color(&color::TEXT))
+                .child(t)
+                .into_any_element(),
+            other => value_el(other, &theme),
+        };
+        let line = div()
+            .flex()
+            .flex_row()
+            .items_start()
+            .gap(px(16.0))
+            .child(
+                div().w(px(96.0)).flex_none().child(
+                    text_style(div(), TextStyle::Body)
+                        .text_color(theme.color(&color::TEXT2))
+                        .child(row.label),
+                ),
+            )
+            .child(div().min_w_0().child(value));
+        grid = grid.child(match row.id {
+            Some(id) => line.test_id(id).into_any_element(),
+            None => line.into_any_element(),
+        });
+    }
+    grid
+}
+
+/// A card section: a small title over a card.
+pub fn section(title: &str, card: impl IntoElement, theme: &Theme) -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
+        .child(section_title(title, theme))
+        .child(card)
+}
+
+/// A card row with the name at the left and a button or chevron at the right.
+pub fn link_card(rows: Vec<(String, Option<String>, Click, String)>, cx: &App) -> gpui::Div {
+    let theme = cx.theme();
+    let count = rows.len();
+    let mut card = div()
+        .flex()
+        .flex_col()
+        .rounded(px(metrics::RADIUS_CARD))
+        .bg(theme.color(&color::CARD))
+        .border(px(0.5))
+        .border_color(theme.color(&color::SEP))
+        .px(px(14.0));
+    for (i, (title, button, click, id)) in rows.into_iter().enumerate() {
+        let trailing: AnyElement = match button {
+            Some(label) => Button::new(SharedString::from(id.clone()), ButtonRole::Secondary)
+                .label(label)
+                .on_click(move |e, w, c| click(e, w, c))
+                .into_any_element(),
+            None => icon("chevron-right", 12.0, theme.color(&color::TEXT3)).into_any_element(),
+        };
+        let mut row = div()
+            .min_h(px(38.0))
+            .py(px(6.0))
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .child(
+                text_style(div(), TextStyle::Body)
+                    .text_color(theme.color(&color::TEXT))
+                    .child(title),
+            )
+            .child(trailing);
+        if i + 1 < count {
+            row = row.border_b(px(0.5)).border_color(theme.color(&color::SEP));
+        }
+        card = card.child(row);
+    }
+    card
+}
+
+/// The centred screen of an error, an engine-off state or a wait: a glyph tile, a title, one sentence, buttons.
+pub struct StatusScreen {
+    pub id: String,
+    pub glyph: &'static str,
+    pub warn: bool,
+    pub title: String,
+    pub message: String,
+    pub buttons: Vec<AnyElement>,
+    pub detail: Option<String>,
+}
+
+impl StatusScreen {
+    pub fn build(self, cx: &App) -> AnyElement {
+        let theme = cx.theme();
+        let (tile_bg, ink) = if self.warn {
+            (theme.color(&color::ORANGE_BG), theme.color(&color::ORANGE_INK))
+        } else {
+            (theme.color(&color::FILL), theme.color(&color::TEXT2))
+        };
+        let mut column = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .size(px(56.0))
+                    .rounded(px(14.0))
+                    .bg(tile_bg)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(icon(self.glyph, 26.0, ink)),
+            )
+            .child(
+                text_style(div(), if self.warn { TextStyle::Title } else { TextStyle::CalloutSemibold })
+                    .text_color(theme.color(&color::TEXT))
+                    .mt(px(6.0))
+                    .child(self.title),
+            )
+            .child(
+                text_style(div(), TextStyle::Body)
+                    .text_color(theme.color(&color::TEXT2))
+                    .max_w(px(420.0))
+                    .text_center()
+                    .child(self.message),
+            );
+        if let Some(d) = self.detail {
+            column = column.child(
+                text_style(div(), TextStyle::Caption)
+                    .text_color(theme.color(&color::TEXT3))
+                    .max_w(px(520.0))
+                    .text_center()
+                    .child(d),
+            );
+        }
+        if !self.buttons.is_empty() {
+            column = column.child(
+                div()
+                    .mt(px(10.0))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(12.0))
+                    .children(self.buttons),
+            );
+        }
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(column)
+            .test_id(self.id)
+            .into_any_element()
+    }
+}
+
+/// What kind of engine-off screen an error is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EngineKind {
+    Stopped,
+    NoMachine,
+    NoColima,
+}
+
+pub fn engine_kind(error: &DeskError) -> Option<EngineKind> {
+    match error.code {
+        ErrorCode::MachineNotRunning | ErrorCode::DockerUnreachable => Some(EngineKind::Stopped),
+        ErrorCode::MachineNotFound | ErrorCode::TargetNotFound => Some(EngineKind::NoMachine),
+        ErrorCode::ColimaNotInstalled => Some(EngineKind::NoColima),
+        _ => None,
+    }
+}
+
+/// A short toast at the foot of the page.
+pub fn toast_layer(text: &str, theme: &Theme) -> AnyElement {
+    div()
+        .absolute()
+        .bottom(px(24.0))
+        .left_0()
+        .right_0()
+        .flex()
+        .justify_center()
+        .child(toast(text.to_string(), theme).test_id("toast").text(text.to_string()))
+        .into_any_element()
+}
+
+/// The sentence box under the toolbar ("Freed 88 MB · 1 image removed") with its dismiss.
+pub fn note_line(text: &str, id: &str, dismiss: Click, theme: &Theme) -> AnyElement {
+    div()
+        .mx(px(16.0))
+        .my(px(8.0))
+        .px(px(12.0))
+        .py(px(8.0))
+        .rounded(px(10.0))
+        .bg(theme.color(&color::GREEN_BG))
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .child(
+            text_style(div(), TextStyle::Body)
+                .text_color(theme.color(&color::GREEN_INK))
+                .child(text.to_string()),
+        )
+        .child(
+            div()
+                .id(SharedString::from(id.to_string()))
+                .cursor_pointer()
+                .on_click(move |e, w, c| dismiss(e, w, c))
+                .child(icon("x", 12.0, theme.color(&color::GREEN_INK)))
+                .test_id(id.to_string()),
+        )
+        .into_any_element()
+}
+
+/// An error banner (a failed delete or prune that is not a toast).
+pub fn error_note(error: &DeskError, id: &str, dismiss: Click, theme: &Theme) -> AnyElement {
+    div()
+        .mx(px(16.0))
+        .my(px(8.0))
+        .px(px(12.0))
+        .py(px(8.0))
+        .rounded(px(10.0))
+        .bg(theme.color(&color::RED_BG))
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .child(
+            text_style(div(), TextStyle::Body)
+                .text_color(theme.color(&color::RED_INK))
+                .child(error.message.clone()),
+        )
+        .child(
+            div()
+                .id(SharedString::from(id.to_string()))
+                .cursor_pointer()
+                .on_click(move |e, w, c| dismiss(e, w, c))
+                .child(icon("x", 12.0, theme.color(&color::RED_INK)))
+                .test_id(id.to_string()),
+        )
+        .into_any_element()
+}
+
+/// The search field and the sort button over the list.
+pub fn search_bar(
+    id: &str,
+    search: AnyElement,
+    sort_title: &str,
+    open_sort: Click,
+    theme: &Theme,
+) -> AnyElement {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(8.0))
+        .px(px(12.0))
+        .pt(px(10.0))
+        .pb(px(6.0))
+        .child(div().flex_1().min_w_0().child(search).test_id(format!("{id}.search")))
+        .child(
+            div()
+                .id(SharedString::from(format!("{id}.sort")))
+                .flex_none()
+                .h(px(28.0))
+                .px(px(10.0))
+                .rounded_full()
+                .bg(theme.color(&color::FILL))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(6.0))
+                .cursor_pointer()
+                .on_click(move |e, w, c| open_sort(e, w, c))
+                .child(icon("chevrons-up-down", 13.0, theme.color(&color::TEXT)))
+                .child(
+                    text_style(div(), TextStyle::BodyMedium)
+                        .text_color(theme.color(&color::TEXT))
+                        .child(sort_title.to_string()),
+                )
+                .test_id(format!("{id}.sort"))
+                .text(sort_title.to_string()),
+        )
+        .into_any_element()
+}
+
+/// The sort menu, drawn under the sort button at the top right of the list column.
+pub fn sort_menu(
+    id: &str,
+    fields: &[(&'static str, &'static str)],
+    chosen: &str,
+    ascending: bool,
+    on_pick: Rc<dyn Fn(usize, &mut Window, &mut App)>,
+    theme: &Theme,
+) -> AnyElement {
+    let items: Vec<CompactItem> = fields
+        .iter()
+        .map(|(_, title)| {
+            let mut item = CompactItem::new(*title);
+            item.checked = *title == chosen;
+            if item.checked {
+                item.detail = Some(if ascending { "A to Z".into() } else { "Z to A".into() });
+            }
+            item
+        })
+        .collect();
+    div()
+        .absolute()
+        .top(px(46.0))
+        .left(px(150.0))
+        .w(px(180.0))
+        .child(
+            compact_menu(
+                SharedString::from(format!("{id}.sort-menu")),
+                &items,
+                None,
+                theme,
+                on_pick,
+                Rc::new(|_, _, _| {}),
+            )
+            .test_id(format!("{id}.sort-menu")),
+        )
+        .into_any_element()
+}
+
+/// A confirm dialog in the kit's alert frame; the buttons say what they do.
+pub fn confirm(
+    id: &str,
+    title: &str,
+    message: &str,
+    buttons: Vec<SheetButton>,
+    extra: Option<AnyElement>,
+) -> AnyElement {
+    let mut sheet = Sheet::new(SharedString::from(id.to_string()), title.to_string(), SheetWidth::Alert)
+        .message(message.to_string())
+        .layout(castle_kit::sheet::SheetButtonLayout::Row)
+        .buttons(buttons);
+    if let Some(extra) = extra {
+        sheet = sheet.child(extra);
+    }
+    div().child(sheet).test_id(id.to_string()).into_any_element()
+}
+
+/// A progress bar (0..=1).
+pub fn bar(fraction: f64, theme: &Theme) -> gpui::Div {
+    let f = fraction.clamp(0.0, 1.0) as f32;
+    div()
+        .h(px(5.0))
+        .w_full()
+        .rounded_full()
+        .bg(theme.color(&color::FILL))
+        .child(
+            div()
+                .h_full()
+                .rounded_full()
+                .bg(theme.color(&color::ACCENT))
+                .w(gpui::relative(f.max(0.012))),
+        )
+}
+
+/// The Files tab: the path, the way up and the entries of one folder.
+pub fn files_pane(
+    id: &str,
+    files: &FilesState,
+    open_folder: &dyn Fn(String) -> Click,
+    up: Click,
+    cx: &App,
+) -> AnyElement {
+    let theme = cx.theme();
+    let at_root = files.path == "/" || files.path.is_empty();
+    let mut column = div()
+        .flex()
+        .flex_col()
+        .gap(px(8.0))
+        .p(px(16.0))
+        .children((!at_root).then(|| {
+            div()
+                .id(SharedString::from(format!("{id}.files-up")))
+                .cursor_pointer()
+                .on_click(move |ev, w, a| up(ev, w, a))
+                .child(
+                    text_style(div(), TextStyle::Body)
+                        .text_color(theme.color(&color::LINK))
+                        .child("‹ Up"),
+                )
+                .test_id(format!("{id}.files-up"))
+        }))
+        .child(
+            text_style(div(), TextStyle::Mono)
+                .text_color(theme.color(&color::TEXT2))
+                .child(files.path.clone())
+                .test_id(format!("{id}.files-path"))
+                .text(files.path.clone()),
+        );
+    if files.loading {
+        column = column.child(
+            text_style(div(), TextStyle::Body)
+                .text_color(theme.color(&color::TEXT3))
+                .child("Loading files…")
+                .test_id(format!("{id}.files-loading")),
+        );
+    } else if let Some(error) = &files.error {
+        column = column.child(
+            text_style(div(), TextStyle::Body)
+                .text_color(theme.color(&color::RED_INK))
+                .child(error.clone())
+                .test_id(format!("{id}.files-error")),
+        );
+    } else if files.entries.is_empty() {
+        column = column.child(
+            text_style(div(), TextStyle::Body)
+                .text_color(theme.color(&color::TEXT3))
+                .child("This folder is empty")
+                .test_id(format!("{id}.files-empty")),
+        );
+    } else {
+        let mut list = div()
+            .flex()
+            .flex_col()
+            .rounded(px(metrics::RADIUS_CARD))
+            .bg(theme.color(&color::CARD))
+            .border(px(0.5))
+            .border_color(theme.color(&color::SEP));
+        for e in files.sorted() {
+            let is_dir = e.kind == FileKind::Directory;
+            let open = open_folder(e.path.clone());
+            list = list.child(
+                div()
+                    .id(SharedString::from(format!("{id}.file.{}", e.name)))
+                    .when(is_dir, |d| d.cursor_pointer().on_click(move |ev, w, a| open(ev, w, a)))
+                    .h(px(34.0))
+                    .px(px(12.0))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(10.0))
+                    .child(icon(
+                        if is_dir { "folder" } else { "file" },
+                        15.0,
+                        theme.color(&color::TEXT2),
+                    ))
+                    .child(
+                        text_style(div(), TextStyle::Body)
+                            .text_color(theme.color(&color::TEXT))
+                            .flex_1()
+                            .truncate()
+                            .child(e.name.clone()),
+                    )
+                    .child(
+                        text_style(div(), TextStyle::Caption)
+                            .text_color(theme.color(&color::TEXT3))
+                            .child(if is_dir { String::new() } else { fmt::size_text(e.size) }),
+                    )
+                    .test_id(format!("{id}.file.{}", e.name)),
+            );
+        }
+        column = column.child(list);
+    }
+    div().id(SharedString::from(format!("{id}.files"))).size_full().overflow_y_scroll().child(column).test_id(format!("{id}.files")).into_any_element()
+}
+
+/// Binds a text editor to a value of the state: sets the editor when the state changed from outside (a picked result, a cleared search).
+pub fn sync_field(editor: &FieldEditor, value: &str, window: &mut Window, cx: &mut App) {
+    if editor.value(cx) != value {
+        editor.set_value(value, window, cx);
+    }
+}
