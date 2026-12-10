@@ -276,7 +276,7 @@ impl Render for ImagesView {
                         let c = send(&me, Action::PruneTapped, d);
                         move |e, w, a| c(e, w, a)
                     })
-                    .enabled(loaded),
+                    .enabled(self.state.can_prune()),
                 )
                 .list_item(
                     ToolbarItem::icon("import", "arrow-down", "Import Image…", {
@@ -573,6 +573,7 @@ impl ImagesView {
             }
         });
         let cell_rows = by_key.clone();
+        let action_rows = by_key.clone();
         let mut table = Table::new("images", &self.table)
             .columns([
                 castle_kit::table::Column::new("name", "Name")
@@ -583,7 +584,7 @@ impl ImagesView {
                     .width(60.0)
                     .sortable(false),
                 castle_kit::table::Column::new("size", "Size")
-                    .width(90.0)
+                    .width(shared::SIZE_COLUMN)
                     .sortable(false),
             ])
             .rows(table_rows)
@@ -613,7 +614,11 @@ impl ImagesView {
                     _ => shared::figure_cell(&fmt::disk(row.image.size_bytes), cx),
                 }
             })
-            .row_actions(|_, _| vec![RowAction::new("delete", "trash", "Delete")])
+            .row_actions(move |key, _| {
+                // An image a container uses cannot be deleted: the button is grey (Swift `images.list-selected`).
+                let in_use = action_rows.get(key).is_some_and(|r| r.image.containers > 0);
+                vec![RowAction::new("delete", "trash", "Delete").enabled(!in_use)]
+            })
             .context_menu(|_, _| vec![MenuRow::new("Run…"), MenuRow::new("Delete").danger(true)])
             .group_head(move |g, _, _, _| {
                 let (n, title) = if g == "unused" {

@@ -80,12 +80,18 @@ pub fn name_cell(glyph: &'static str, title: &str, subtitle: &str, cx: &App) -> 
         .into_any_element()
 }
 
+/// The room a size keeps free at the right of its cell: the table's cell margin (8) and the delete button that always sits over the
+/// row's end (48 wide, with its fill), or the last letter ("8.4 MB") is hidden under it.
+pub const FIGURE_RIGHT_ROOM: f32 = 52.0;
+/// The Size column: the widest figure ("888.8 MB") and that room.
+pub const SIZE_COLUMN: f32 = 112.0;
+
 /// A quiet right-aligned figure (a size).
 pub fn figure_cell(text: &str, cx: &App) -> AnyElement {
     let theme = cx.theme();
     div()
         .w_full()
-        .pr(px(30.0))
+        .pr(px(FIGURE_RIGHT_ROOM - 8.0))
         .flex()
         .justify_end()
         .child(
@@ -962,4 +968,17 @@ pub fn empty_screen(
         detail: None,
     }
     .build(cx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// "8.4 MB" lost its last letter under the delete button: the room kept at the right clears the button (6 + 8 + 28 + 4 + 2 wide in
+    /// the table) and the column still holds the widest figure ("888.8 MB" is about 60 points in the body face).
+    #[test]
+    fn images_s91_a_size_figure_clears_the_delete_button() {
+        assert!(FIGURE_RIGHT_ROOM >= 48.0 + 4.0, "the button would hide the figure");
+        assert!(SIZE_COLUMN - FIGURE_RIGHT_ROOM >= 60.0, "the figure would be cut");
+    }
 }

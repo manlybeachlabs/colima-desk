@@ -88,6 +88,13 @@ fn two_lines(
         .into_any_element()
 }
 
+/// The width of the Status column: the mark, its gap and the longest word (`CrashLoopBackOff`) whole.
+const STATUS_COLUMN: f32 = 156.0;
+/// What the status word may take of that column (the mark is 10 points and the gap 8, the rest is margin).
+const STATUS_WORD_BUDGET: f32 = STATUS_COLUMN - 22.0;
+/// How wide a pod name may be before it is cut in the middle (Swift cuts `api-5c7b8d6f9-m4t2q` to `api-5...m4t2q`).
+const NAME_BUDGET: f32 = 112.0;
+
 /// The pods table.
 pub fn pods_table(page: &KubePage, _cx: &mut Context<KubePage>) -> Table {
     let state = &page.state;
@@ -103,7 +110,7 @@ pub fn pods_table(page: &KubePage, _cx: &mut Context<KubePage>) -> Table {
                 .sortable(false)
                 .min_width(70.0),
             Column::new("status", "Status")
-                .width(112.0)
+                .width(STATUS_COLUMN)
                 .sortable(false)
                 .resizable(false),
             Column::new("age", "Age")
@@ -128,16 +135,26 @@ pub fn pods_table(page: &KubePage, _cx: &mut Context<KubePage>) -> Table {
                         }
                         Some(_) => ("No restarts".to_string(), &color::TEXT2),
                     };
-                    two_lines(window, 84.0, pod.name.clone(), line, ink, cx)
+                    two_lines(window, NAME_BUDGET, pod.name.clone(), line, ink, cx)
                 }
                 "status" => {
                     let s = status_of(pod);
-                    status_cell(
-                        SharedString::from(format!("pods.status.{key}")),
-                        shape_of(s.shape),
-                        &castle_kit::text_fit::fit_middle(window, &s.word, TextStyle::Body, 78.0),
-                        cx,
-                    )
+                    let word = castle_kit::text_fit::fit_middle(
+                        window,
+                        &s.word,
+                        TextStyle::Body,
+                        STATUS_WORD_BUDGET,
+                    );
+                    div()
+                        .child(status_cell(
+                            SharedString::from(format!("pods.status.{key}")),
+                            shape_of(s.shape),
+                            &word,
+                            cx,
+                        ))
+                        .test_id(format!("pods.status-word.{key}"))
+                        .text(word)
+                        .into_any_element()
                 }
                 _ => secondary_cell(age(pod.created, now), cx),
             }

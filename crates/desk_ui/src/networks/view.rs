@@ -252,7 +252,7 @@ impl Render for NetworksView {
                         let c = shared::send(&me, Action::PruneTapped, d);
                         move |e, w, a| c(e, w, a)
                     })
-                    .enabled(loaded),
+                    .enabled(self.state.can_prune()),
                 )
                 .lead_item(
                     ToolbarItem::icon("new", "plus", "New Network", {
@@ -412,11 +412,9 @@ impl NetworksView {
             .row_actions({
                 let cells = by_key.clone();
                 move |key, _| {
-                    if cells.get(key).is_some_and(|n| n.is_built_in()) {
-                        vec![]
-                    } else {
-                        vec![RowAction::new("delete", "trash", "Delete")]
-                    }
+                    // A built-in network cannot be deleted: the button is drawn grey (Swift `networks.list`).
+                    let built_in = cells.get(key).is_some_and(|n| n.is_built_in());
+                    vec![RowAction::new("delete", "trash", "Delete").enabled(!built_in)]
                 }
             })
             .context_menu(|_, _| vec![MenuRow::new("Copy ID"), MenuRow::new("Delete").danger(true)])

@@ -313,6 +313,10 @@ impl NetworksState {
     pub fn is_loaded(&self) -> bool {
         self.phase == Phase::Loaded
     }
+    /// The toolbar's Prune button is live: the list is read, nothing is running, and a network is unused (Swift `NetworksView`).
+    pub fn can_prune(&self) -> bool {
+        self.is_loaded() && !self.is_working && !self.unused().is_empty()
+    }
     pub fn subtitle(&self) -> String {
         match &self.phase {
             Phase::Idle | Phase::Loading => "Loading".into(),

@@ -1076,6 +1076,12 @@ impl ImagesState {
     pub fn is_loaded(&self) -> bool {
         self.phase == Phase::Loaded
     }
+
+    /// The toolbar's Prune button is live: the list is read, nothing is running, and an image is unused (Swift `ImagesView`: disabled
+    /// when `prunable(all: true)` is empty).
+    pub fn can_prune(&self) -> bool {
+        self.is_loaded() && !self.is_working && !self.prunable(true).is_empty()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

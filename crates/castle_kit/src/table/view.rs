@@ -71,6 +71,8 @@ pub struct RowAction {
     pub id: SharedString,
     pub icon: &'static str,
     pub label: SharedString,
+    /// A greyed button: drawn, not pressable (the ids table says `enabled: false`).
+    pub enabled: bool,
 }
 
 impl RowAction {
@@ -83,7 +85,13 @@ impl RowAction {
             id: id.into(),
             icon,
             label: label.into(),
+            enabled: true,
         }
+    }
+    /// Greys the button while nothing can be done with it (an image in use cannot be deleted).
+    pub fn enabled(mut self, on: bool) -> Self {
+        self.enabled = on;
+        self
     }
 }
 
@@ -1002,6 +1010,7 @@ fn item_row(
                 let state = state.clone();
                 let key = key.clone();
                 let action = a.id.clone();
+                let enabled = a.enabled;
                 let b = icon_button(
                     ElementId::from(SharedString::from(button_id.clone())),
                     a.icon,
@@ -1014,6 +1023,9 @@ fn item_row(
                 )
                 .on_click(move |_, window, cx| {
                     cx.stop_propagation();
+                    if !enabled {
+                        return;
+                    }
                     state.update(cx, |_, cx| {
                         cx.emit(TableEvent::RowAction {
                             key: key.clone(),
@@ -1021,9 +1033,12 @@ fn item_row(
                         })
                     });
                     window.refresh();
-                })
-                .test_id(button_id)
-                .text(a.label.clone());
+                });
+                let b = if enabled { b } else { b.opacity(0.35) };
+                let b = b
+                    .test_id(button_id)
+                    .enabled(enabled)
+                    .text(a.label.clone());
                 bar = bar.child(b);
             }
             inner = inner.child(bar);
