@@ -434,3 +434,32 @@ fn case_ctrlist_97_the_logs_tab_streams_through_the_pages_child_and_the_files_ta
         "the Files tab is drawn"
     );
 }
+
+#[gpui::test]
+fn case_ctrlist_99_the_info_tab_is_grouped_like_the_swift_app(cx: &mut TestAppContext) {
+    let (_shell, vcx) = open(cx, "busy-20", "colima/default", None);
+    pick_first(vcx);
+    let table = ids(vcx);
+    let text = |id: &str| {
+        table
+            .iter()
+            .rev()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("{id} is not drawn"))
+            .text
+            .clone()
+    };
+    // The Swift `ContainerInfo` rows: name, id, image, status, health in words, restarts, created as a date with its time.
+    assert!(!text("containers.info.name").is_empty());
+    assert!(!text("containers.info.id").is_empty());
+    assert!(!text("containers.info.image").is_empty());
+    let health = text("containers.info.health");
+    assert!(
+        health == "No health check" || health.chars().next().is_some_and(char::is_uppercase),
+        "health: {health}"
+    );
+    assert!(text("containers.info.created").contains(" at "));
+    // Names and ids can be copied; status and restarts cannot.
+    assert!(table.iter().any(|e| e.id == "containers.info.name-copy"));
+    assert!(!table.iter().any(|e| e.id == "containers.info.status-copy"));
+}

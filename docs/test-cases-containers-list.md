@@ -96,3 +96,4 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-96 | containers-list-S61 | Image glyphs, tile colours and state tones as the Swift app | P2 | `desk_ui` tests `case_ctrlist_96_*` |
 | CASE-CTRLIST-97 | containers-list-S53 | The detail is a child of the page: its four tabs live in the page's state and stop with it | P0 | `desk_state::containers` exhaustive tests `case_ctrlist_97_*` |
 | CASE-CTRLIST-98 | containers-list-S62 | The "Colima is not installed" screen says how to install it with the words of the OS: Homebrew and a command to copy on a Mac, a package-manager sentence with no command chip on Linux | P1 | `desk_ui::containers::screens` `case_ctrlist_98_*` |
+| CASE-CTRLIST-99 | containers-list-S63 | The Info tab is grouped into cards with the Swift rows and words | P2 | `crates/desk_ui/tests/containers.rs` `case_ctrlist_99_*` |

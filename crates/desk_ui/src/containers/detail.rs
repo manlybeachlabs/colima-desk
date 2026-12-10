@@ -1,7 +1,6 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! The detail pane: what is selected, the tab bar, and the Info tab.
 
-use super::list::ROW_HEIGHT;
 use super::page::ContainersView;
 use super::tile::{container_tile, project_stack, tone_of};
 use castle_kit::{
@@ -164,33 +163,52 @@ impl ContainersView {
             format!("{running} of {} running", members.len()),
             cx,
         );
-        let mut rows: Vec<AnyElement> = vec![];
-        rows.push(self.section("Containers", &theme));
-        for m in &members {
+        let mut member_rows: Vec<AnyElement> = vec![];
+        for (i, m) in members.iter().enumerate() {
             let key = RowKey::Container(m.id.clone());
             let name = m.name.clone();
-            rows.push(
+            member_rows.push(
                 div()
                     .id(SharedString::from(format!("containers.info.member.{name}")))
-                    .h(px(ROW_HEIGHT - 8.0))
-                    .px(px(metrics::size::PAGE_MARGIN))
                     .flex()
-                    .items_center()
-                    .gap(px(metrics::S12))
+                    .flex_col()
+                    .w_full()
                     .cursor_pointer()
                     .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
-                    .child(castle_kit::status_dot(tone_of(m), 8.0, &theme))
+                    .when(i > 0, |d| {
+                        d.child(
+                            div()
+                                .h(px(0.5))
+                                .ml(px(metrics::size::GROUP_PADDING))
+                                .bg(theme.color(&color::SEP)),
+                        )
+                    })
                     .child(
-                        text_style(div(), TextStyle::Body)
-                            .flex_1()
-                            .truncate()
-                            .text_color(theme.color(&color::TEXT))
-                            .child(m.name.clone()),
-                    )
-                    .child(
-                        text_style(div(), TextStyle::Caption)
-                            .text_color(theme.color(&color::TEXT3))
-                            .child(m.image.clone()),
+                        div()
+                            .min_h(px(40.0))
+                            .px(px(metrics::size::GROUP_PADDING))
+                            .py(px(metrics::S4))
+                            .flex()
+                            .items_center()
+                            .gap(px(metrics::S12))
+                            .child(
+                                text_style(div(), TextStyle::Body)
+                                    .w(px(160.0))
+                                    .flex_none()
+                                    .truncate()
+                                    .text_color(theme.color(&color::TEXT))
+                                    .child(
+                                        m.compose_service.clone().unwrap_or_else(|| m.name.clone()),
+                                    ),
+                            )
+                            .child(div().flex_1())
+                            .child(
+                                text_style(div(), TextStyle::Caption)
+                                    .truncate()
+                                    .text_color(theme.color(&color::TEXT2))
+                                    .child(m.image.clone()),
+                            )
+                            .child(castle_kit::status_dot(tone_of(m), 8.0, &theme)),
                     )
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.dispatch(
@@ -206,44 +224,82 @@ impl ContainersView {
                     .into_any_element(),
             );
         }
+        let mut groups: Vec<AnyElement> = vec![];
         if let Some(dir) = dir {
-            rows.push(self.section("Compose folder", &theme));
-            rows.push(self.value_row("working-dir", "Folder", &dir, true, cx));
+            let row = self.value_row("working-dir", "Folder", &dir, true, false, None, cx);
+            groups.push(self.group("Compose folder", vec![row], &theme));
         }
+        groups.push(self.group("Containers", member_rows, &theme));
         div()
             .size_full()
             .flex()
             .flex_col()
             .child(head)
-            .child(div().flex_1().min_h_0().child(scroll_area(
-                "containers.info.scroll",
-                &self.info_scroll,
-                Some(page_fill(&theme)),
-                rows,
-            )))
-            .into_any_element()
-    }
-
-    fn section(&self, title: &str, theme: &castle_kit::Theme) -> AnyElement {
-        div()
-            .px(px(metrics::size::PAGE_MARGIN))
-            .pt(px(metrics::S16))
-            .pb(px(metrics::S4))
             .child(
-                text_style(div(), TextStyle::CaptionSemibold)
-                    .text_color(theme.color(&color::TEXT3))
-                    .child(title.to_uppercase()),
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(self.info_page(groups, &theme)),
             )
             .into_any_element()
     }
 
-    /// One label and value; a copy button when the value can be copied.
+    /// A group of the Info tab: a small title over a card (the Swift `FormGroup`); the rows draw their own dividers.
+    fn group(&self, title: &str, rows: Vec<AnyElement>, theme: &castle_kit::Theme) -> AnyElement {
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(px(metrics::S4))
+            .w_full()
+            .child(
+                div().pl(px(metrics::S4)).child(
+                    text_style(div(), TextStyle::CaptionSemibold)
+                        .text_color(theme.color(&color::TEXT2))
+                        .child(title.to_string()),
+                ),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .overflow_hidden()
+                    .rounded(px(metrics::RADIUS_CARD))
+                    .bg(theme.color(&color::CARD))
+                    .border(px(0.5))
+                    .border_color(theme.color(&color::SEP))
+                    .children(rows),
+            )
+            .into_any_element()
+    }
+
+    /// The page of the Info tab: groups one under another, scrolling, with the page's margin around them.
+    fn info_page(&self, groups: Vec<AnyElement>, theme: &castle_kit::Theme) -> gpui::Div {
+        scroll_area(
+            "containers.info.scroll",
+            &self.info_scroll,
+            Some(page_fill(theme)),
+            [div()
+                .flex()
+                .flex_col()
+                .gap(px(metrics::S16))
+                .p(px(metrics::size::PAGE_MARGIN))
+                .children(groups)
+                .into_any_element()],
+        )
+    }
+
+    /// One row of a group: the label at the left (110 pt wide), the value at the right with a copy button when it can be copied, a
+    /// hairline above it unless it is the first row (the Swift `FormRow` and `InfoRow`).
     fn value_row(
         &self,
         field: &str,
         label: &str,
         value: &str,
         copy: bool,
+        divider: bool,
+        extra: Option<AnyElement>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = cx.theme();
@@ -254,7 +310,7 @@ impl ContainersView {
             let id = format!("containers.info.{field}-copy");
             div()
                 .id(SharedString::from(id.clone()))
-                .size(px(24.0))
+                .size(px(32.0))
                 .flex_none()
                 .flex()
                 .items_center()
@@ -262,7 +318,7 @@ impl ContainersView {
                 .rounded(px(metrics::RADIUS_CONTROL))
                 .cursor_pointer()
                 .hover(|d| d.bg(theme.color(&color::HOVER)))
-                .child(castle_kit::icon("copy", 13.0, theme.color(&color::TEXT3)))
+                .child(castle_kit::icon("copy", 14.0, theme.color(&color::ACCENT)))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.dispatch(
                         ContainersAction::Copy {
@@ -276,31 +332,63 @@ impl ContainersView {
                 .text(format!("Copy {label_text}"))
         });
         div()
-            .min_h(px(28.0))
-            .px(px(metrics::size::PAGE_MARGIN))
-            .py(px(metrics::S4))
             .flex()
-            .items_start()
-            .gap(px(metrics::S12))
+            .flex_col()
+            .w_full()
+            .when(divider, |d| {
+                d.child(
+                    div()
+                        .h(px(0.5))
+                        .ml(px(metrics::size::GROUP_PADDING))
+                        .bg(theme.color(&color::SEP)),
+                )
+            })
             .child(
-                text_style(div(), TextStyle::Body)
-                    .w(px(150.0))
-                    .flex_none()
-                    .truncate()
-                    .text_color(theme.color(&color::TEXT3))
-                    .child(label.to_string()),
+                div()
+                    .min_h(px(40.0))
+                    .px(px(metrics::size::GROUP_PADDING))
+                    .py(px(metrics::S4))
+                    .flex()
+                    .items_center()
+                    .gap(px(metrics::S12))
+                    .child(
+                        text_style(div(), TextStyle::Body)
+                            .w(px(110.0))
+                            .flex_none()
+                            .text_color(theme.color(&color::TEXT))
+                            .child(label.to_string()),
+                    )
+                    .child(
+                        text_style(div(), TextStyle::Body)
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .justify_end()
+                            .text_right()
+                            .text_color(theme.color(&color::TEXT))
+                            .child(value.to_string())
+                            .test_id(format!("containers.info.{field}"))
+                            .text(value.to_string()),
+                    )
+                    .children(extra)
+                    .children(copy_btn),
             )
-            .child(
-                text_style(div(), TextStyle::Body)
-                    .flex_1()
-                    .min_w_0()
-                    .text_color(theme.color(&color::TEXT))
-                    .child(value.to_string())
-                    .test_id(format!("containers.info.{field}"))
-                    .text(value.to_string()),
-            )
-            .children(copy_btn)
             .into_any_element()
+    }
+
+    /// The rows of a group from (field, label, value, copyable) lines; the first has no hairline above it.
+    fn value_rows(
+        &self,
+        lines: Vec<(String, String, String, bool)>,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        lines
+            .into_iter()
+            .enumerate()
+            .map(|(i, (field, label, value, copy))| {
+                self.value_row(&field, &label, &value, copy, i > 0, None, cx)
+            })
+            .collect()
     }
 
     fn info_tab(
@@ -314,150 +402,195 @@ impl ContainersView {
             Detail::Ready(d) if d.container.id == c.id => Some((**d).clone()),
             _ => None,
         };
-        let mut rows: Vec<AnyElement> = vec![self.value_row("image", "Image", &c.image, true, cx)];
-        rows.push(self.value_row("status", "Status", &c.status, false, cx));
-        rows.push(self.value_row("health", "Health", c.health.as_str(), false, cx));
-        rows.push(self.value_row("restarts", "Restarts", &c.restarts.to_string(), false, cx));
-        rows.push(self.value_row(
-            "created",
-            "Created",
-            &c.created.format("%Y-%m-%d %H:%M").to_string(),
-            false,
-            cx,
-        ));
-        rows.push(self.value_row("id", "ID", c.short_id(), true, cx));
-        if let Some(d) = &details {
-            if let Some(ip) = &d.ip_address {
-                rows.push(self.value_row("ip", "IP address", ip, true, cx));
+        let line = |field: &str, label: &str, value: String, copy: bool| {
+            (field.to_string(), label.to_string(), value, copy)
+        };
+        let mut groups: Vec<AnyElement> = vec![];
+
+        // Container: the words of the Swift `ContainerInfo`.
+        let health = match c.health {
+            desk_model::ContainerHealth::None => "No health check".to_string(),
+            h => {
+                let w = h.as_str();
+                let mut cs = w.chars();
+                cs.next()
+                    .map(|f| f.to_uppercase().collect::<String>() + cs.as_str())
+                    .unwrap_or_default()
             }
-            let cmd = d.command.join(" ");
+        };
+        let mut lines = vec![
+            line("name", "Name", c.name.clone(), true),
+            line("id", "ID", c.short_id().to_string(), true),
+            line("image", "Image", c.image.clone(), true),
+            line("status", "Status", c.status.clone(), false),
+            line("health", "Health", health, false),
+            line("restarts", "Restarts", c.restarts.to_string(), false),
+            line(
+                "created",
+                "Created",
+                c.created.format("%b %-d, %Y at %-I:%M %p").to_string(),
+                false,
+            ),
+        ];
+        if let Some(d) = &details {
+            let cmd = d
+                .entrypoint
+                .iter()
+                .chain(d.command.iter())
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(" ");
             if !cmd.is_empty() {
-                rows.push(self.value_row("command", "Command", &cmd, true, cx));
+                lines.push(line("command", "Command", cmd, true));
             }
             if !d.working_dir.is_empty() {
-                rows.push(self.value_row("working-dir", "Working dir", &d.working_dir, false, cx));
+                lines.push(line(
+                    "working-dir",
+                    "Working dir",
+                    d.working_dir.clone(),
+                    false,
+                ));
             }
-            rows.push(self.value_row(
+            lines.push(line(
                 "restart-policy",
                 "Restart policy",
-                &d.restart_policy,
+                d.restart_policy.clone(),
                 false,
-                cx,
             ));
         } else if matches!(self.state.detail, Detail::Loading(_)) {
-            rows.push(self.value_row("loading", "Details", "Loading…", false, cx));
+            lines.push(line("loading", "Details", "Loading…".into(), false));
         }
+        let rows = self.value_rows(lines, cx);
+        groups.push(self.group("Container", rows, &theme));
+
         // Ports, with Open in browser on the target's host.
-        let ports = self.state.port_urls(c);
-        rows.push(self.section("Ports", &theme));
+        let urls = self.state.port_urls(c);
+        let mut rows: Vec<AnyElement> = vec![];
         if c.ports.is_empty() {
-            rows.push(self.value_row("ports", "Published", "None", false, cx));
+            rows.push(self.value_row("ports", "Ports", "None published", false, false, None, cx));
         }
         for (n, p) in c.ports.iter().enumerate() {
             let words = match p.host_port {
                 Some(h) => format!("{h} → {}/{}", p.container_port, p.proto),
                 None => format!("{}/{}", p.container_port, p.proto),
             };
-            let url = p.host_port.and_then(|h| {
-                ports
-                    .iter()
-                    .find(|(hp, _, _)| *hp == h)
-                    .map(|x| (h, x.2.clone()))
-            });
-            let open = url.map(|(h, url)| {
-                let id = c.id.clone();
-                Button::new(
-                    SharedString::from(format!("containers.info.port.{n}.open")),
-                    ButtonRole::Secondary,
-                )
-                .size(ButtonSize::Small)
-                .glyph("globe")
-                .label(format!("Open {url}"))
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.dispatch(
-                        ContainersAction::OpenPort {
-                            id: id.clone(),
-                            host_port: h,
-                        },
-                        cx,
+            let label = match p.host_ip.as_deref() {
+                Some("0.0.0.0") => "All addresses".to_string(),
+                Some(ip) => ip.to_string(),
+                None => "Port".to_string(),
+            };
+            let open = p
+                .host_port
+                .and_then(|h| {
+                    urls.iter()
+                        .find(|(hp, _, _)| *hp == h)
+                        .map(|x| (h, x.2.clone()))
+                })
+                .map(|(h, url)| {
+                    let id = c.id.clone();
+                    Button::new(
+                        SharedString::from(format!("containers.info.port.{n}.open")),
+                        ButtonRole::Secondary,
                     )
-                }))
-            });
-            let mut row = div()
-                .min_h(px(28.0))
-                .px(px(metrics::size::PAGE_MARGIN))
-                .py(px(metrics::S4))
-                .flex()
-                .items_center()
-                .gap(px(metrics::S12))
-                .child(
-                    text_style(div(), TextStyle::Body)
-                        .flex_1()
-                        .text_color(theme.color(&color::TEXT))
-                        .child(words.clone())
-                        .test_id(format!("containers.info.port.{n}"))
-                        .text(words),
-                );
-            if let Some(b) = open {
-                row = row.child(
-                    b.build(window, cx)
-                        .test_id(format!("containers.info.port.{n}.open")),
-                );
+                    .size(ButtonSize::Small)
+                    .glyph("globe")
+                    .label(format!("Open {url}"))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.dispatch(
+                            ContainersAction::OpenPort {
+                                id: id.clone(),
+                                host_port: h,
+                            },
+                            cx,
+                        )
+                    }))
+                    .build(window, cx)
+                    .test_id(format!("containers.info.port.{n}.open"))
+                    .into_any_element()
+                });
+            rows.push(self.value_row(&format!("port.{n}"), &label, &words, true, n > 0, open, cx));
+        }
+        groups.push(self.group("Ports", rows, &theme));
+
+        // Mounts: the source above the destination, each on its own row.
+        if !c.mounts.is_empty() {
+            let mut lines = vec![];
+            for (n, m) in c.mounts.iter().enumerate() {
+                lines.push(line(
+                    &format!("mount.{n}.source"),
+                    "Source",
+                    m.source.clone(),
+                    true,
+                ));
+                lines.push(line(
+                    &format!("mount.{n}"),
+                    "Destination",
+                    format!(
+                        "{}{}",
+                        m.destination,
+                        if m.read_only { " (read only)" } else { "" }
+                    ),
+                    true,
+                ));
             }
-            rows.push(row.into_any_element());
+            let rows = self.value_rows(lines, cx);
+            groups.push(self.group("Mounts", rows, &theme));
         }
-        rows.push(self.section("Mounts", &theme));
-        if c.mounts.is_empty() {
-            rows.push(self.value_row("mounts", "Mounts", "None", false, cx));
+
+        // Networks: the first row is labelled with the container's address.
+        let rows = if c.networks.is_empty() {
+            vec![self.value_row("networks", "Networks", "None", false, false, None, cx)]
+        } else {
+            let ip = details.as_ref().and_then(|d| d.ip_address.clone());
+            let lines = c
+                .networks
+                .iter()
+                .enumerate()
+                .map(|(n, net)| {
+                    let label = match (n, &ip) {
+                        (0, Some(ip)) => ip.clone(),
+                        (0, None) => "Network".to_string(),
+                        _ => "Network".to_string(),
+                    };
+                    line(&format!("network.{n}"), &label, net.clone(), true)
+                })
+                .collect();
+            self.value_rows(lines, cx)
+        };
+        groups.push(self.group("Networks", rows, &theme));
+
+        // Environment (Rust shows it as the spec asks; it comes with the details).
+        if let Some(d) = details.as_ref().filter(|d| !d.env.is_empty()) {
+            let lines = d
+                .env
+                .iter()
+                .enumerate()
+                .map(|(n, e)| {
+                    let (k, v) = e.split_once('=').unwrap_or((e.as_str(), ""));
+                    line(&format!("env.{n}"), k, v.to_string(), true)
+                })
+                .collect();
+            let rows = self.value_rows(lines, cx);
+            groups.push(self.group("Environment", rows, &theme));
         }
-        for (n, m) in c.mounts.iter().enumerate() {
-            let value = format!(
-                "{} → {}{}",
-                m.source,
-                m.destination,
-                if m.read_only { " (read only)" } else { "" }
-            );
-            rows.push(self.value_row(&format!("mount.{n}"), &m.kind, &value, true, cx));
+
+        if !c.labels.is_empty() {
+            let lines = c
+                .labels
+                .iter()
+                .enumerate()
+                .map(|(n, (k, v))| line(&format!("label.{n}"), k, v.clone(), true))
+                .collect();
+            let rows = self.value_rows(lines, cx);
+            groups.push(self.group("Labels", rows, &theme));
         }
-        rows.push(self.section("Networks", &theme));
-        rows.push(self.value_row(
-            "networks",
-            "Networks",
-            &if c.networks.is_empty() {
-                "None".to_string()
-            } else {
-                c.networks.join(", ")
-            },
-            false,
-            cx,
-        ));
-        if let Some(d) = &details {
-            rows.push(self.section("Environment", &theme));
-            for (n, e) in d.env.iter().enumerate() {
-                let (k, v) = e.split_once('=').unwrap_or((e.as_str(), ""));
-                rows.push(self.value_row(&format!("env.{n}"), k, v, true, cx));
-            }
-        }
-        rows.push(self.section("Labels", &theme));
-        if c.labels.is_empty() {
-            rows.push(self.value_row("labels", "Labels", "None", false, cx));
-        }
-        for (n, (k, v)) in c.labels.iter().enumerate() {
-            rows.push(self.value_row(&format!("label.{n}"), k, v, true, cx));
-        }
-        rows.push(div().h(px(metrics::S24)).into_any_element());
         let _ = (
             FontWeight::NORMAL,
             ContainerState::Running,
             pill as fn(_, _, _, _) -> _,
         );
-        scroll_area(
-            "containers.info.scroll",
-            &self.info_scroll,
-            Some(page_fill(&theme)),
-            rows,
-        )
-        .test_id("containers.info")
-        .into_any_element()
+        self.info_page(groups, &theme)
+            .test_id("containers.info")
+            .into_any_element()
     }
 }
