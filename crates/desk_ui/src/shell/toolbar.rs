@@ -229,7 +229,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     let theme = cx.theme();
     let page = shell.page();
     let open = shell.state.sidebar_open;
-    let follows_target = shows_picker(shell.state.page);
+    let follows_target = shows_picker(shell.state.page) && !shell.no_target();
     let title_left = if open {
         TITLE_LEFT
     } else {
@@ -373,7 +373,8 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .justify_center()
         .gap(px(1.0))
         .child(
-            text_style(div(), TextStyle::BodySemibold)
+            // 15 semibold, as the Swift `PageToolbar` title (`.castle(.callout, .semibold)`); review finding L2.
+            text_style(div(), TextStyle::CalloutSemibold)
                 .whitespace_nowrap()
                 .text_color(theme.color(&color::TEXT))
                 .child(page.title())

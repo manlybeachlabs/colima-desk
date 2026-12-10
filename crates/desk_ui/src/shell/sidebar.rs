@@ -87,13 +87,14 @@ pub fn toggle_button(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>
 fn page_row(
     page: ShellPage,
     state: &ShellState,
+    no_target: bool,
     window: &mut Window,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
     let theme = cx.theme();
     let selected = state.page == page;
     let dimmed = state.page_dimmed(page);
-    let badge = state.badge(page);
+    let badge = if no_target { 0 } else { state.badge(page) };
     let id = format!("sidebar.{}", page.id());
     let (ink, glyph) = if selected {
         (
@@ -127,7 +128,13 @@ fn page_row(
                 .text_color(ink)
                 .child(title_of(page)),
         )
-        .when(badge > 0, |d| d.child(count_capsule(badge, &theme)))
+        .when(badge > 0, |d| {
+            d.child(
+                count_capsule(badge, &theme)
+                    .test_id(format!("shell.badge.{}", page.id()))
+                    .text(badge.to_string()),
+            )
+        })
         .on_click(cx.listener(move |s, _, _, cx| s.act(ShellAction::ShowPage(page), cx)));
     let row = with_focus_ring(
         row,
@@ -172,15 +179,14 @@ fn connection_row(
     let theme = cx.theme();
     let t = state.connection_rows().nth(index)?;
     let (target, name) = (t.connection.id(), t.connection.name.clone());
-    let selected = state.target_id().as_ref() == Some(&target)
+    let name_for_mark = name.clone();
+    // The connection in use is marked with a check, never with the selection fill: the page row (Containers, Pods) is the one selected
+    // row of the sidebar (GNOME HIG, one selected row; review finding M11).
+    let chosen = state.target_id().as_ref() == Some(&target)
         && matches!(state.page, ShellPage::Containers | ShellPage::Pods);
     let id = format!("shell.conn.{}", slug(&name));
     let words = reachability_words(t);
-    let ink = if selected {
-        theme.color(&color::ACCENT_INK)
-    } else {
-        theme.color(&color::TEXT)
-    };
+    let ink = theme.color(&color::TEXT);
     let go = {
         let target = target.clone();
         move |s: &mut Shell, cx: &mut Context<Shell>| {
@@ -197,10 +203,7 @@ fn connection_row(
         .gap(px(10.0))
         .rounded(px(metrics::RADIUS_CONTROL))
         .cursor_pointer()
-        .when(selected, |d| d.bg(theme.color(&color::ACCENT_FILL)))
-        .when(!selected, |d| {
-            d.hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
-        })
+        .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
         // The dot sits where the icons of the other rows are, 16 wide, so the names line up.
         .child(
             div()
@@ -218,6 +221,19 @@ fn connection_row(
                 .text_color(ink)
                 .child(name),
         )
+        .when(chosen, |d| {
+            d.child(
+                div()
+                    .flex_none()
+                    .child(icon("check", 14.0, theme.color(&color::ACCENT)))
+                    .test_id(format!("shell.conn.{}.chosen", slug(&name_for_mark))),
+            )
+        })
+        // The name may be cut at the sidebar's width ("colima (Kubern…"): the bubble says it whole, with how the connection stands.
+        .child(castle_kit::tooltip::anchor())
+        .tooltip(castle_kit::Tooltip::text(format!(
+            "{name_for_mark} · {words}"
+        )))
         .on_click(cx.listener({
             let go = go.clone();
             move |s, _, _, cx| go(s, cx)
@@ -250,6 +266,7 @@ fn group_title(text: &str, cx: &Context<Shell>) -> AnyElement {
 pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let theme = cx.theme();
     let state = shell.state.clone();
+    let no_target = shell.no_target();
     let mut scroll = div()
         .id("shell-sidebar-scroll")
         .flex_1()
@@ -262,7 +279,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     for (title, pages) in groups() {
         scroll = scroll.child(group_title(title, cx));
         for page in pages {
-            scroll = scroll.child(page_row(page, &state, window, cx));
+            scroll = scroll.child(page_row(page, &state, no_target, window, cx));
         }
         if title == "Connections" {
             for i in 0..state.connection_rows().count() {
@@ -280,8 +297,8 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .px(px(metrics::S8))
         .pb(px(metrics::S8))
         .pt(px(metrics::S8))
-        .child(page_row(ShellPage::About, &state, window, cx))
-        .child(page_row(ShellPage::Settings, &state, window, cx));
+        .child(page_row(ShellPage::About, &state, no_target, window, cx))
+        .child(page_row(ShellPage::Settings, &state, no_target, window, cx));
     div()
         .w(px(WIDTH))
         .h_full()

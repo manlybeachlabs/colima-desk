@@ -201,7 +201,20 @@ fn survives_the_keys(cx: &mut TestAppContext, page: PageId) {
         }
     }
     for key in [
-        "down", "down", "up", "home", "end", "left", "right", "enter", "space", "escape", "shift-tab", "pagedown", "pageup", "a",
+        "down",
+        "down",
+        "up",
+        "home",
+        "end",
+        "left",
+        "right",
+        "enter",
+        "space",
+        "escape",
+        "shift-tab",
+        "pagedown",
+        "pageup",
+        "a",
         "backspace",
     ] {
         press(cx, key);
@@ -253,9 +266,18 @@ fn case_shell_76_containers_survives_the_keys(cx: &mut TestAppContext) {
 #[test]
 fn case_shell_61_the_spec_and_the_code_give_every_digit_the_same_page() {
     use desk_ui::shell::{command_for, Command};
-    let spec = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/spec-shell.md")).unwrap();
-    let at = spec.find("Scenario: shell-S61").expect("S61 is in the spec");
-    let block = &spec[at..spec[at..].find("Scenario: shell-S66").map(|n| at + n).unwrap()];
+    let spec = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/spec-shell.md"
+    ))
+    .unwrap();
+    let at = spec
+        .find("Scenario: shell-S61")
+        .expect("S61 is in the spec");
+    let block = &spec[at..spec[at..]
+        .find("Scenario: shell-S66")
+        .map(|n| at + n)
+        .unwrap()];
     // "Then Containers, Volumes, ... and Commands show in that order" and "And Ctrl+0 shows Connections".
     let order = block
         .lines()
@@ -292,7 +314,10 @@ fn case_shell_61_the_spec_and_the_code_give_every_digit_the_same_page() {
         };
         let k = gpui::Keystroke::parse(text).unwrap();
         match command_for(&k, platform) {
-            Some(Command::Page(p)) => desk_ui::PageId::from_id(p.id()).unwrap().title().to_string(),
+            Some(Command::Page(p)) => desk_ui::PageId::from_id(p.id())
+                .unwrap()
+                .title()
+                .to_string(),
             other => panic!("Ctrl+{d} is {other:?}, not a page"),
         }
     };

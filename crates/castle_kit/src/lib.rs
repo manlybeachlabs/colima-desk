@@ -118,7 +118,8 @@ pub use text_field::{
 };
 pub use text_fit::text_width;
 pub use text_segmented::{
-    text_segmented, text_segmented_sized, thumb_span, SegmentChosen, TextSegment,
+    text_segmented, text_segmented_regular, text_segmented_sized, thumb_span, SegmentChosen,
+    TextSegment,
 };
 pub use theme::{rgba_of, Theme, ThemeExt};
 pub use toast::toast;

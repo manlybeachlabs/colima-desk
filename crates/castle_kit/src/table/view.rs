@@ -991,7 +991,9 @@ fn item_row(
     };
     let last = columns.len().saturating_sub(1);
     // A narrow last column (a size figure) is laid out around the buttons already: it keeps its room.
-    let reserved = if widths.get(last).copied().unwrap_or(0.0) > reserved + 100.0 {
+    // A last column that takes the room left over (`grow`) always keeps clear of the buttons: its words end in an ellipsis before them.
+    let last_grows = columns.get(last).is_some_and(|c| c.grow);
+    let reserved = if last_grows || widths.get(last).copied().unwrap_or(0.0) > reserved + 100.0 {
         reserved
     } else {
         0.0

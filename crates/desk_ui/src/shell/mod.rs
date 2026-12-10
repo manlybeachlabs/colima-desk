@@ -23,8 +23,8 @@ pub use slots::ToolbarSlots;
 
 use crate::{entry, runtime::EffectRunner, PageEnv, PageId, WorldInfo};
 use castle_kit::{
-    keyboard_navigation::KeyboardNavigationRoot as _, test_id::TestIdExt as _, toast, ThemeExt as _,
-    Tone,
+    keyboard_navigation::KeyboardNavigationRoot as _, test_id::TestIdExt as _, toast,
+    ThemeExt as _, Tone,
 };
 use castle_tokens::color;
 use desk_model::{
@@ -80,6 +80,20 @@ pub const DRIVER_IDS: &[&str] = &[
     "sidebar.about",
     "sidebar.settings",
 ];
+
+/// Whether a page's named state says "there is no usable machine" (the machines cannot be read, there is none, Colima is missing).
+/// The page then shows that in words, and the shell's toolbar and sidebar must not contradict it with a target chip and a count
+/// (Swift `containers.no-machine`: no target, no badge; review finding M14).
+pub fn state_has_no_target(page: ShellPage, state: &str) -> bool {
+    match page {
+        ShellPage::Containers => matches!(
+            state,
+            "machines-error" | "no-colima" | "no-machine" | "engine-off.none"
+        ),
+        ShellPage::Machines => matches!(state, "error" | "empty" | "not-installed"),
+        _ => false,
+    }
+}
 
 /// What the shell starts with.
 #[derive(Clone)]
@@ -258,6 +272,16 @@ impl Shell {
 
     pub fn state(&self) -> &ShellState {
         &self.state
+    }
+
+    /// The page on show is a "no machine" screen: no target chip in the toolbar and no counts in the sidebar.
+    pub(crate) fn no_target(&self) -> bool {
+        self.shell_state.is_none()
+            && self
+                .env
+                .state
+                .as_deref()
+                .is_some_and(|n| state_has_no_target(self.state.page, n))
     }
 
     /// Shows a page (a sidebar press).

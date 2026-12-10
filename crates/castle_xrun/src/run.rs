@@ -276,7 +276,10 @@ fn do_step(sess: &mut Session, o: &Options, step: &Step) -> Result<(), String> {
                             .filter(|e| e.focused)
                             .map(|e| e.id.as_str())
                             .collect();
-                        Err(format!("{id} has no focus (focused now: {})", now.join(", ")))
+                        Err(format!(
+                            "{id} has no focus (focused now: {})",
+                            now.join(", ")
+                        ))
                     }
                     None => Err(format!(
                         "there is no element with the id {id} ({})",

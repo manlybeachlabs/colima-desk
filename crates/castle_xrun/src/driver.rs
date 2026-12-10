@@ -63,10 +63,7 @@ fn split_chord(lower: &str) -> (Vec<&str>, &str) {
             None => ("", lower),
         }
     };
-    (
-        mods.split(is_sep).filter(|m| !m.is_empty()).collect(),
-        key,
-    )
+    (mods.split(is_sep).filter(|m| !m.is_empty()).collect(), key)
 }
 
 /// `ctrl+1` or `ctrl-1` as an `xdotool key` chord (`ctrl+1`); `cmd` is Ctrl on Linux. `None` for a key it does not know.
@@ -203,7 +200,10 @@ mod tests {
         assert_eq!(xdo_chord("cmd+/").as_deref(), Some("ctrl+slash"));
         assert_eq!(xdo_chord("cmd+-").as_deref(), Some("ctrl+minus"));
         assert_eq!(xdo_chord("ctrl+=").as_deref(), Some("ctrl+equal"));
-        assert_eq!(xdo_chord("ctrl-shift-,").as_deref(), Some("ctrl+shift+comma"));
+        assert_eq!(
+            xdo_chord("ctrl-shift-,").as_deref(),
+            Some("ctrl+shift+comma")
+        );
         assert_eq!(xdo_chord(",").as_deref(), Some("comma"));
         assert_eq!(xdo_chord("-").as_deref(), Some("minus"));
         assert_eq!(xdo_chord("shift+down").as_deref(), Some("shift+Down"));
