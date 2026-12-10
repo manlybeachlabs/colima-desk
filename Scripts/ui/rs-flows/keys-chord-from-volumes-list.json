@@ -1,0 +1,37 @@
+{
+ "name": "keys-chord-from-volumes-list",
+ "tags": [
+  "shell",
+  "keyboard"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "volumes",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "volumes-table"
+  },
+  {
+   "tabTo": "volumes-table"
+  },
+  {
+   "key": "down"
+  },
+  {
+   "expectFocused": "volumes-table"
+  },
+  {
+   "key": "cmd+1"
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

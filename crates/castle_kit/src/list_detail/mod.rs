@@ -355,7 +355,9 @@ impl RenderOnce for ListDetail {
                         s.tabs_focus.clone(),
                     )
                 };
-                if (m.control || m.platform) && !m.shift {
+                // Ctrl+digit picks a detail tab only while the tab bar has the keyboard. Anywhere else in the page (the list) it is the
+                // shell's page chord (spec-shell S61), so it must reach the shell (q3 R1).
+                if tabs_focused && (m.control || m.platform) && !m.shift {
                     if let Some(ix) = tab_for_digit(key, count) {
                         key_state.update(cx, |s, cx| s.set_tab(ix, cx));
                         cx.stop_propagation();

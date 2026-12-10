@@ -1,0 +1,37 @@
+{
+ "name": "keys-chord-from-images-list",
+ "tags": [
+  "shell",
+  "keyboard"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "images",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "images-table"
+  },
+  {
+   "tabTo": "images-table"
+  },
+  {
+   "key": "down"
+  },
+  {
+   "expectFocused": "images-table"
+  },
+  {
+   "key": "cmd+1"
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

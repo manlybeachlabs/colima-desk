@@ -1,0 +1,37 @@
+{
+ "name": "keys-chord-from-machines-list",
+ "tags": [
+  "shell",
+  "keyboard"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "machines",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "machines-table"
+  },
+  {
+   "tabTo": "machines-table"
+  },
+  {
+   "key": "down"
+  },
+  {
+   "expectFocused": "machines-table"
+  },
+  {
+   "key": "cmd+1"
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}
