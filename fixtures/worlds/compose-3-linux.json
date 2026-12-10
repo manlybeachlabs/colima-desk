@@ -1,0 +1,724 @@
+{
+ "name": "compose-3-linux",
+ "description": "one machine with the three Compose projects blog, metrics and shop (a Linux host: QEMU machines on x86_64)",
+ "now": "2026-12-01T09:00:00Z",
+ "colima_installed": true,
+ "failing": false,
+ "machines": [
+  {
+   "machine": {
+    "name": "default",
+    "status": "running",
+    "arch": "x86_64",
+    "cpus": 4,
+    "memory_bytes": 8589934592,
+    "disk_bytes": 107374182400,
+    "runtime": "docker",
+    "vm_type": "qemu",
+    "mount_type": "sshfs",
+    "kubernetes": false,
+    "docker_socket": "/tmp/colima-desk-fake/default/docker.sock",
+    "address": null
+   },
+   "config": {
+    "name": "default",
+    "cpus": 4,
+    "memory_gib": 8.0,
+    "disk_gib": 100,
+    "root_disk_gib": 20,
+    "vm_type": "qemu",
+    "runtime": "docker",
+    "arch": "host",
+    "kubernetes": false,
+    "kubernetes_version": null,
+    "vz_rosetta": false,
+    "mounts": [],
+    "mount_type": "sshfs",
+    "network_address": false,
+    "dns": [],
+    "env": {},
+    "hostname": null,
+    "ssh_agent": false,
+    "port_forwarder": "ssh",
+    "activate": false
+   },
+   "containers": [
+    {
+     "id": "cf80ed7abcd259a4a2dabb78760c526c50cd254c6cffeb3d58d5fc77cfc198e5",
+     "name": "shop-web-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8080,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "web",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "34cddbeb0e48413aeae78c4c0025476828ffd6ef7d48da6f200d201d3560f951",
+     "name": "shop-api-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 3000,
+       "container_port": 3000,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "api",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "api",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "12fd81bdbc5bf238151b40d0f4c2b456ea02ec0619d45ef966e64f9faa1110f5",
+     "name": "shop-db-1",
+     "image": "postgres:16",
+     "state": "running",
+     "status": "Up 2 hours (healthy)",
+     "created": "2026-11-30T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "db",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": [
+      {
+       "type": "volume",
+       "source": "shop_db-data",
+       "destination": "/var/lib/postgresql/data",
+       "read_only": false
+      }
+     ]
+    },
+    {
+     "id": "89feb0898b534cff5a323cf32715ef52dd7b7949f007b340d48e4fe551a878b9",
+     "name": "shop-redis-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "redis",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "redis",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": [
+      {
+       "type": "volume",
+       "source": "shop_redis-data",
+       "destination": "/data",
+       "read_only": false
+      }
+     ]
+    },
+    {
+     "id": "09bd0da5d7ce366c3d8348873ea963de92f4d9058b6c3f053ce2fdfe967d0965",
+     "name": "shop-worker-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "worker",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "worker",
+     "health": "none",
+     "restarts": 2,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "f7f2631605c3053d2d6a62d2aa1f7372f991474c7370c11a9939a488749c72a5",
+     "name": "shop-migrate-1",
+     "image": "node:22-alpine",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-30T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "migrate",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "migrate",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "a4a31bb08067aa836cd6163c2320c3d61ae3f552414f14c86744a3b331322f31",
+     "name": "blog-wordpress-1",
+     "image": "wordpress:6",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8081,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "wordpress",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "wordpress",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": [
+      {
+       "type": "volume",
+       "source": "blog_wp-content",
+       "destination": "/var/www/html/wp-content",
+       "read_only": false
+      }
+     ]
+    },
+    {
+     "id": "6171e8b17cb3691c0369ed6a99aefbdc40bee6cb3c3561b55446cf26b0fa25c5",
+     "name": "blog-mysql-1",
+     "image": "mysql:8.4",
+     "state": "running",
+     "status": "Up 2 hours (healthy)",
+     "created": "2026-11-29T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "mysql",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "mysql",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": [
+      {
+       "type": "volume",
+       "source": "blog_mysql-data",
+       "destination": "/var/lib/mysql",
+       "read_only": false
+      }
+     ]
+    },
+    {
+     "id": "bea51390fa95adbacbcc68fa90a439d8a65f01a0d4bddbfba2bb9163ff9f9b11",
+     "name": "blog-proxy-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8443,
+       "container_port": 443,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "proxy",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "198ca5344949b4840d00e408ac90b81ef0ceba5fc5c20339b7d2c0596cb952c1",
+     "name": "blog-backup-1",
+     "image": "alpine:3.20",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-29T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "backup",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "backup",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "c8fc2df2aeee2aa1f97974d29c03a90a4d2789c790568ab27ed08c512867cc2d",
+     "name": "metrics-prometheus-1",
+     "image": "prom/prometheus:v3.0.0",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-24T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 9090,
+       "container_port": 9090,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "prometheus",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "prometheus",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": [
+      {
+       "type": "volume",
+       "source": "metrics_prom-data",
+       "destination": "/prometheus",
+       "read_only": false
+      }
+     ]
+    },
+    {
+     "id": "7ea7830186298ce76b2a3ab3ce0b230ad8a33156b148b7faddc5f68e088c2cdd",
+     "name": "metrics-grafana-1",
+     "image": "grafana/grafana:11.3.0",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-24T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 3001,
+       "container_port": 3000,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "grafana",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "grafana",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "3f92c4aa669838e2473b0ccabed36a28104e4726ea8d5a178e9eca345bc25551",
+     "name": "metrics-exporter-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours (unhealthy)",
+     "created": "2026-11-24T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "exporter",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "exporter",
+     "health": "unhealthy",
+     "restarts": 5,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "0a477a2646ffd0e782a2a6fd1d18f4c2bbc9ed5971f5540219bc2f75e137aaf5",
+     "name": "metrics-proxy-1",
+     "image": "nginx:1.27",
+     "state": "paused",
+     "status": "Up 2 hours (Paused)",
+     "created": "2026-11-24T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "proxy",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    }
+   ],
+   "images": [
+    {
+     "id": "sha256:bf3b9b2af6b2401910d7a04862267bda717d8e27a7d2d9d85fabd3a098cd7539",
+     "tags": [
+      "alpine:3.20"
+     ],
+     "size_bytes": 8388608,
+     "created": "2026-11-28T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:828dd3c4927b7087274374c5b561c9a66b98e3c2dcdb90f889e0eb0463cc66c9",
+     "tags": [
+      "grafana/grafana:11.3.0"
+     ],
+     "size_bytes": 495976448,
+     "created": "2026-11-25T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:963f22e686f23747b99326734b6ed68a7a51a19f378facd6030945fdcad54e45",
+     "tags": [
+      "mysql:8.4"
+     ],
+     "size_bytes": 632291328,
+     "created": "2026-11-22T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:590a407b6dfd13d541578e213602b0b23575ecbe984e50fabdad75c29171f7e5",
+     "tags": [
+      "nginx:1.27"
+     ],
+     "size_bytes": 201326592,
+     "created": "2026-11-19T09:00:00Z",
+     "containers": 3,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:12ffa9cf14d0a9697e04adc1ab5b4b2202b373d4c8e99d225d88ebc9d46e84d5",
+     "tags": [
+      "node:22-alpine"
+     ],
+     "size_bytes": 167772160,
+     "created": "2026-11-16T09:00:00Z",
+     "containers": 2,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:0a2eb52525cb733972cf24f8baba6bc2a2a59aa859ec6364883b855cbab34529",
+     "tags": [
+      "postgres:16"
+     ],
+     "size_bytes": 459276288,
+     "created": "2026-11-13T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:c689a893dd8993fbd269efae56dd6c863bc7c49d1d81a8508681aaa2f3518c91",
+     "tags": [
+      "prom/prometheus:v3.0.0"
+     ],
+     "size_bytes": 314572800,
+     "created": "2026-11-10T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:106f08086f9f3dcfcf2aaf21782c656e93ad8fc7594e31041a81e31a2936ddc1",
+     "tags": [
+      "python:3.12-slim"
+     ],
+     "size_bytes": 162529280,
+     "created": "2026-11-07T09:00:00Z",
+     "containers": 2,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:9c4d5603da6cff15813b659b48e175b2976b15783b7399007c7b3b22e05cb6dd",
+     "tags": [
+      "redis:7"
+     ],
+     "size_bytes": 122683392,
+     "created": "2026-11-04T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:27ffc04f39dd5bf4b9d2e559b04802f2532a27e0af3440a9b10d7b0bd4af10e9",
+     "tags": [
+      "wordpress:6"
+     ],
+     "size_bytes": 736100352,
+     "created": "2026-10-29T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    }
+   ],
+   "volumes": [
+    {
+     "name": "shop_db-data",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/shop_db-data/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 432013312,
+     "used_by": [
+      "shop-db-1"
+     ],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.volume": "db-data"
+     }
+    },
+    {
+     "name": "shop_redis-data",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/shop_redis-data/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 18874368,
+     "used_by": [
+      "shop-redis-1"
+     ],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.volume": "redis-data"
+     }
+    },
+    {
+     "name": "blog_wp-content",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/blog_wp-content/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 100663296,
+     "used_by": [
+      "blog-wordpress-1"
+     ],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.volume": "wp-content"
+     }
+    },
+    {
+     "name": "blog_mysql-data",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/blog_mysql-data/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 241172480,
+     "used_by": [
+      "blog-mysql-1"
+     ],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.volume": "mysql-data"
+     }
+    },
+    {
+     "name": "metrics_prom-data",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/metrics_prom-data/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 1258291200,
+     "used_by": [
+      "metrics-prometheus-1"
+     ],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.volume": "prom-data"
+     }
+    }
+   ],
+   "networks": [
+    {
+     "id": "5833c0fee31028e075c2060511303bbc5cefc933ad7b26f1f7eff08b51e87c55",
+     "name": "bridge",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.17.0.0/16",
+     "gateway": "172.17.0.1",
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "3b29227b43e0786d0051dcdaa77741729d53645d202d962a4b416bbfc97b5645",
+     "name": "host",
+     "driver": "host",
+     "scope": "local",
+     "subnet": null,
+     "gateway": null,
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "73949d71d5fbee71798a3f6968812462ef8c268fc66f9c5ea481cbf528d5dbc5",
+     "name": "none",
+     "driver": "null",
+     "scope": "local",
+     "subnet": null,
+     "gateway": null,
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "c03ada204c6e1da51e56fa36857feb722b7f51b712697e96f643ce659c077175",
+     "name": "blog_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.18.0.0/16",
+     "gateway": "172.18.0.1",
+     "internal": false,
+     "containers": [
+      "blog-wordpress-1",
+      "blog-mysql-1",
+      "blog-proxy-1",
+      "blog-backup-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.network": "default"
+     }
+    },
+    {
+     "id": "05105dadbd1c5c04070db579aa2c5fdaa525aeafe15b9dc51e99a9d06a004bfd",
+     "name": "metrics_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.19.0.0/16",
+     "gateway": "172.19.0.1",
+     "internal": false,
+     "containers": [
+      "metrics-prometheus-1",
+      "metrics-grafana-1",
+      "metrics-exporter-1",
+      "metrics-proxy-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.network": "default"
+     }
+    },
+    {
+     "id": "aeb0fac8a34abded361c4b21000de2d2e73c5a2922d618f2523ad60f58631285",
+     "name": "shop_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.20.0.0/16",
+     "gateway": "172.20.0.1",
+     "internal": false,
+     "containers": [
+      "shop-web-1",
+      "shop-api-1",
+      "shop-db-1",
+      "shop-redis-1",
+      "shop-worker-1",
+      "shop-migrate-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.network": "default"
+     }
+    }
+   ],
+   "pods": [],
+   "services": []
+  }
+ ],
+ "remote": [],
+ "ssh_hosts": [],
+ "kubeconfig": {
+  "path": "~/.kube/config",
+  "contexts": []
+ },
+ "docker_contexts": [],
+ "settings": null,
+ "host": {
+  "cpu_count": 10,
+  "memory_bytes": 34359738368,
+  "disk_free_bytes": 442381631488
+ },
+ "linux_host": true
+}

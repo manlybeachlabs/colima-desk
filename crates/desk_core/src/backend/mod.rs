@@ -16,6 +16,7 @@
 mod error;
 mod flight;
 mod hub;
+pub mod lifecycle;
 mod live;
 mod poller;
 mod queue;

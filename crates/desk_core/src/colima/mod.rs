@@ -211,6 +211,13 @@ impl ColimaMachines {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
         {
+            // `colima` and `colima-<x>` already mean other machines to Colima (the default one and `<x>`).
+            if name == "colima" || name.starts_with("colima-") {
+                return Err(DeskError::invalid_input(
+                    "\"colima\" and names starting with \"colima-\" mean other machines to Colima",
+                )
+                .with_recovery("Choose another name"));
+            }
             Ok(())
         } else {
             Err(DeskError::invalid_input(
@@ -286,6 +293,51 @@ impl ColimaMachines {
             args.push("--data".into());
         }
         self.control(args, "delete", progress).await
+    }
+
+    /// Creates and starts a machine (refused when the name or the VM type is not allowed, or the machine exists); Colima's lines go to
+    /// `progress`.
+    pub async fn create_with_progress(
+        &self,
+        config: MachineConfig,
+        progress: Option<&Sender<String>>,
+    ) -> DeskResult<TargetId> {
+        Self::valid_name(&config.name)?;
+        Self::linux_vm_type(&config)?;
+        if self
+            .list_machines()
+            .await?
+            .iter()
+            .any(|m| m.name == config.name)
+        {
+            return Err(DeskError::new(
+                ErrorCode::MachineExists,
+                format!("A machine named {} exists", config.name),
+            )
+            .with_recovery("Choose another name"));
+        }
+        self.start_config(&config, progress).await?;
+        Ok(TargetId::colima(&config.name))
+    }
+
+    /// Saves a machine's config by starting it again from every field (refused when the machine is not there); Colima's lines go to
+    /// `progress`.
+    pub async fn edit_with_progress(
+        &self,
+        config: MachineConfig,
+        progress: Option<&Sender<String>>,
+    ) -> DeskResult<()> {
+        Self::valid_name(&config.name)?;
+        Self::linux_vm_type(&config)?;
+        if !self
+            .list_machines()
+            .await?
+            .iter()
+            .any(|m| m.name == config.name)
+        {
+            return Err(DeskError::machine_not_found(&config.name));
+        }
+        self.start_config(&config, progress).await
     }
 
     /// Create or edit: a running machine is stopped first, then started with every field as a flag.
@@ -443,36 +495,11 @@ impl Machines for ColimaMachines {
     }
 
     async fn create(&self, config: MachineConfig) -> DeskResult<TargetId> {
-        Self::valid_name(&config.name)?;
-        Self::linux_vm_type(&config)?;
-        if self
-            .list_machines()
-            .await?
-            .iter()
-            .any(|m| m.name == config.name)
-        {
-            return Err(DeskError::new(
-                ErrorCode::MachineExists,
-                format!("A machine named {} exists", config.name),
-            )
-            .with_recovery("Choose another name"));
-        }
-        self.start_config(&config, None).await?;
-        Ok(TargetId::colima(&config.name))
+        self.create_with_progress(config, None).await
     }
 
     async fn edit(&self, config: MachineConfig) -> DeskResult<()> {
-        Self::valid_name(&config.name)?;
-        Self::linux_vm_type(&config)?;
-        if !self
-            .list_machines()
-            .await?
-            .iter()
-            .any(|m| m.name == config.name)
-        {
-            return Err(DeskError::machine_not_found(&config.name));
-        }
-        self.start_config(&config, None).await
+        self.edit_with_progress(config, None).await
     }
 
     async fn delete(&self, target: &TargetId, with_data: bool) -> DeskResult<()> {
@@ -514,5 +541,62 @@ impl Machines for ColimaMachines {
     async fn process(&self, target: &TargetId) -> DeskResult<MachineProcessSample> {
         let name = self.profile(target)?;
         process::sample_profile(name, &self.env)
+    }
+
+    fn runner(&self) -> Option<Arc<dyn MachineRunner>> {
+        Some(Arc::new(ColimaRunner(self.clone())))
+    }
+}
+
+/// [`ColimaMachines`] as a [`MachineRunner`]: the long calls with Colima's lines (`activate: false`: an action never switches the person's
+/// Docker context; the app does that itself). A type of its own, so `start` and the rest are not two methods of one type.
+pub struct ColimaRunner(ColimaMachines);
+
+#[async_trait]
+impl MachineRunner for ColimaRunner {
+    async fn start(&self, target: &TargetId, progress: &Sender<String>) -> DeskResult<()> {
+        self.0
+            .start_with_progress(target, false, Some(progress))
+            .await
+    }
+
+    async fn stop(
+        &self,
+        target: &TargetId,
+        force: bool,
+        progress: &Sender<String>,
+    ) -> DeskResult<()> {
+        self.0
+            .stop_with_progress(target, force, Some(progress))
+            .await
+    }
+
+    async fn restart(&self, target: &TargetId, progress: &Sender<String>) -> DeskResult<()> {
+        self.0
+            .restart_with_progress(target, false, Some(progress))
+            .await
+    }
+
+    async fn delete(
+        &self,
+        target: &TargetId,
+        with_data: bool,
+        progress: &Sender<String>,
+    ) -> DeskResult<()> {
+        self.0
+            .delete_with_progress(target, with_data, Some(progress))
+            .await
+    }
+
+    async fn create(
+        &self,
+        config: MachineConfig,
+        progress: &Sender<String>,
+    ) -> DeskResult<TargetId> {
+        self.0.create_with_progress(config, Some(progress)).await
+    }
+
+    async fn edit(&self, config: MachineConfig, progress: &Sender<String>) -> DeskResult<()> {
+        self.0.edit_with_progress(config, Some(progress)).await
     }
 }

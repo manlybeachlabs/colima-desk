@@ -145,3 +145,60 @@ fn case_agent_18_host_metrics_parsers() {
         assert!((0.0..=100.0).contains(&percent));
     }
 }
+
+#[test]
+fn case_agent_20_deskd_starts_operations_and_reads_machines() {
+    use deskd::colima::{MachineAction, RemoteMachines};
+    use deskd::ops::{DurableOperations, OpManager, OpRequest, OpStore, OpsConfig, OpsHost};
+    let dir = tempfile::tempdir().unwrap();
+    let manager = OpManager::new(OpStore::new(dir.path()), OpsConfig::default());
+    let clients = World::load("all-stopped").unwrap().clients();
+    let machines = Arc::new(RemoteMachines::new(
+        clients.machines.clone(),
+        manager.clone(),
+    ));
+    let mut services = world_services("all-stopped", TargetId::colima("default"));
+    services.machines = Some(machines.clone());
+    services.operations = Some(Arc::new(DurableOperations::new(manager.clone())));
+    services.ops = Some(Arc::new(
+        OpsHost::new(manager.clone()).with_machines(machines),
+    ));
+    let client = session(services);
+    // The app starts a machine on the host through the protocol and finds it in the queue.
+    let id = block_on(client.start_operation(OpRequest::Machine {
+        action: MachineAction::Start {
+            target: TargetId::colima("default"),
+        },
+    }))
+    .unwrap();
+    let op = loop {
+        let op = block_on(client.operations())
+            .unwrap()
+            .into_iter()
+            .find(|o| o.id == id)
+            .expect("the operation is in the host's queue");
+        if op.state.is_finished() {
+            break op;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    assert_eq!(op.kind, OperationKind::Start);
+    assert_eq!(op.state, OperationState::Succeeded, "{:?}", op.error);
+    // A machine that is not there fails at once; an agent with no operation host says so in words.
+    let e = block_on(client.start_operation(OpRequest::Machine {
+        action: MachineAction::Start {
+            target: TargetId::colima("ghost"),
+        },
+    }))
+    .unwrap_err();
+    assert_eq!(e.code, ErrorCode::TargetNotFound);
+    // The machine reads go to the host's Colima.
+    let config = block_on(client.machine_config(&TargetId::colima("default"))).unwrap();
+    assert_eq!(config.name, "default");
+    let machine = block_on(client.machine_details(&TargetId::colima("default"))).unwrap();
+    assert_eq!(machine.name, "default");
+    assert!(block_on(client.machine_version()).is_ok());
+    let bare = session(world_services("all-stopped", TargetId::colima("default")));
+    let e = block_on(bare.start_operation(OpRequest::PruneImages { all: false })).unwrap_err();
+    assert_eq!(e.code, ErrorCode::Unsupported);
+}

@@ -35,3 +35,4 @@ Every test uses a temp folder for the state; none touches a real engine, `~/.col
 | CASE-COLIMA-08 | The caller of a start stops waiting (the session dropped): the operation still ends, and its result is in the queue | `case_colima_08_caller_gone_operation_goes_on` |
 | CASE-COLIMA-09 | An unknown machine fails at once with the adapter's "not found" error, before any operation starts | `case_colima_09_unknown_machine` |
 | CASE-COLIMA-10 | Over the real protocol: a start on the fake world, the app sees its progress and result in the operations queue | `case_colima_10_start_seen_through_the_agent` |
+| CASE-COLIMA-11 | `ColimaMachines` is the machine control of a remote host: a start, a stop and an edit run the real adapter (`colima start --profile ...`, the new CPU count in the edit), Colima's lines are the operation's lines | `case_colima_11_the_colima_adapter_is_the_control` |

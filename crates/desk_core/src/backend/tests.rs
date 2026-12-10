@@ -574,3 +574,185 @@ fn case_bkd_49_dropped_operation_frees_the_target() {
     // The target is free: the next one runs.
     block_on(q.run(OperationKind::Stop, &t, None, |_| async { Ok(()) })).unwrap();
 }
+
+#[test]
+fn case_bkd_50_lifecycle_refusals_in_the_swift_words() {
+    let t = local_target("alpha");
+    let engine = FakeEngine::new(vec![t.clone()]);
+    let b = backend(&engine, fast());
+    let live = DeskClients::live(&b);
+    // busy-20: `default` runs, `work` is stopped.
+    let running = TargetId::colima("default");
+    let stopped = TargetId::colima("work");
+    let said = |r: DeskResult<()>| r.expect_err("refused");
+    let e = said(block_on(live.machines.start(&running)));
+    assert_eq!(e.code, ErrorCode::InvalidInput);
+    assert_eq!(e.message, "Machine default is already running");
+    let e = said(block_on(live.machines.stop(&stopped)));
+    assert_eq!(e.code, ErrorCode::InvalidInput);
+    assert_eq!(e.message, "Machine work is already stopped");
+    let e = said(block_on(live.machines.restart(&stopped)));
+    assert_eq!(e.code, ErrorCode::MachineNotRunning);
+    let e = said(block_on(live.machines.start(&TargetId::colima("ghost"))));
+    assert_eq!(e.code, ErrorCode::MachineNotFound);
+    assert_eq!(e.message, "No machine named ghost");
+    // A name that exists is refused; the sheet's rule (lower case, digits, dashes) comes first, so `Work` is a bad name, not a duplicate.
+    let mut config = block_on(live.machines.config(&stopped)).unwrap();
+    let e = block_on(live.machines.create(config.clone())).expect_err("refused");
+    assert_eq!(e.code, ErrorCode::MachineExists);
+    assert_eq!(e.message, "A machine named work already exists");
+    assert_eq!(e.recovery.as_deref(), Some("Choose another name"));
+    for bad in ["Work", "a_b", "-x", ""] {
+        config.name = bad.into();
+        let e = block_on(live.machines.create(config.clone())).expect_err("refused");
+        assert_eq!(e.code, ErrorCode::InvalidInput, "{bad}");
+        assert_eq!(
+            e.message,
+            "A machine name has lower case letters, digits and dashes"
+        );
+    }
+    // What makes sense still goes through: the stopped machine starts, then it may stop.
+    block_on(live.machines.start(&stopped)).unwrap();
+    block_on(live.machines.stop(&stopped)).unwrap();
+    // The table itself (MachineLifecycle.isAllowed).
+    use crate::backend::lifecycle::is_allowed;
+    assert!(is_allowed(OperationKind::Create, None));
+    assert!(!is_allowed(OperationKind::Delete, None));
+    assert!(is_allowed(
+        OperationKind::Stop,
+        Some(MachineStatus::Starting)
+    ));
+    assert!(is_allowed(OperationKind::Start, Some(MachineStatus::Error)));
+    assert!(!is_allowed(
+        OperationKind::Restart,
+        Some(MachineStatus::Stopped)
+    ));
+}
+
+/// The world's machines, plus a runner that prints Colima's lines like the real one.
+struct Chatty {
+    world: Arc<dyn Machines>,
+}
+
+struct ChattyRunner;
+
+#[async_trait::async_trait]
+impl MachineRunner for ChattyRunner {
+    async fn start(
+        &self,
+        _: &TargetId,
+        progress: &async_channel::Sender<String>,
+    ) -> DeskResult<()> {
+        for line in [
+            "time=\"2026-12-10T08:00:00Z\" level=info msg=\"starting colima\" context=vm",
+            "time=\"2026-12-10T08:00:02Z\" level=info msg=\"provisioning ...\" context=docker",
+            "time=\"2026-12-10T08:00:03Z\" level=fatal msg=\"not a progress line\"",
+        ] {
+            let _ = progress.send(line.into()).await;
+        }
+        Ok(())
+    }
+    async fn stop(
+        &self,
+        _: &TargetId,
+        _: bool,
+        _: &async_channel::Sender<String>,
+    ) -> DeskResult<()> {
+        Ok(())
+    }
+    async fn restart(&self, _: &TargetId, _: &async_channel::Sender<String>) -> DeskResult<()> {
+        Ok(())
+    }
+    async fn delete(
+        &self,
+        _: &TargetId,
+        _: bool,
+        _: &async_channel::Sender<String>,
+    ) -> DeskResult<()> {
+        Ok(())
+    }
+    async fn create(
+        &self,
+        c: MachineConfig,
+        _: &async_channel::Sender<String>,
+    ) -> DeskResult<TargetId> {
+        Ok(TargetId::colima(&c.name))
+    }
+    async fn edit(&self, _: MachineConfig, _: &async_channel::Sender<String>) -> DeskResult<()> {
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl Machines for Chatty {
+    async fn list(&self) -> DeskResult<Vec<Machine>> {
+        self.world.list().await
+    }
+    async fn details(&self, t: &TargetId) -> DeskResult<Machine> {
+        self.world.details(t).await
+    }
+    async fn config(&self, t: &TargetId) -> DeskResult<MachineConfig> {
+        self.world.config(t).await
+    }
+    async fn start(&self, t: &TargetId) -> DeskResult<()> {
+        self.world.start(t).await
+    }
+    async fn stop(&self, t: &TargetId) -> DeskResult<()> {
+        self.world.stop(t).await
+    }
+    async fn force_stop(&self, t: &TargetId) -> DeskResult<()> {
+        self.world.force_stop(t).await
+    }
+    async fn restart(&self, t: &TargetId) -> DeskResult<()> {
+        self.world.restart(t).await
+    }
+    async fn create(&self, c: MachineConfig) -> DeskResult<TargetId> {
+        self.world.create(c).await
+    }
+    async fn edit(&self, c: MachineConfig) -> DeskResult<()> {
+        self.world.edit(c).await
+    }
+    async fn delete(&self, t: &TargetId, d: bool) -> DeskResult<()> {
+        self.world.delete(t, d).await
+    }
+    async fn usage(&self, t: &TargetId) -> DeskResult<VmUsage> {
+        self.world.usage(t).await
+    }
+    async fn version(&self) -> DeskResult<String> {
+        self.world.version().await
+    }
+    async fn logs(&self, t: &TargetId) -> DeskResult<Vec<MachineLog>> {
+        self.world.logs(t).await
+    }
+    async fn process(&self, t: &TargetId) -> DeskResult<MachineProcessSample> {
+        self.world.process(t).await
+    }
+    fn runner(&self) -> Option<Arc<dyn MachineRunner>> {
+        Some(Arc::new(ChattyRunner))
+    }
+}
+
+#[test]
+fn case_bkd_51_machine_operations_show_the_lines_the_command_prints() {
+    let engine = FakeEngine::new(vec![local_target("alpha")]);
+    let mut clients = engine.clients();
+    clients.machines = Arc::new(Chatty {
+        world: clients.machines.clone(),
+    });
+    let b = Backend::new(clients, thread_spawner(), fast());
+    let live = DeskClients::live(&b);
+    block_on(live.machines.start(&TargetId::colima("work"))).unwrap();
+    let op = block_on(live.operations.current())
+        .into_iter()
+        .find(|o| o.kind == OperationKind::Start)
+        .unwrap();
+    assert_eq!(op.state, OperationState::Succeeded);
+    // Colima's lines are the operation's lines, in plain words; a failure line is not progress; the steps follow the lines.
+    assert_eq!(op.progress.len(), 2, "{:?}", op.progress);
+    assert!(
+        op.progress[0].to_lowercase().contains("starting"),
+        "{:?}",
+        op.progress
+    );
+    assert!(op.steps_done(), "{:?}", op.steps);
+}

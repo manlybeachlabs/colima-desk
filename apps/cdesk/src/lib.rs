@@ -9,6 +9,7 @@ pub mod out;
 pub mod wiring;
 
 use args::{Parsed, Spec, UsageError};
+use desk_core::backend::{thread_spawner, Backend, BackendConfig, DeskClientsLive};
 use desk_model::{DeskClients, DeskError, DeskResult, ErrorCode, TargetId};
 use serde::Serialize;
 use std::io::{BufRead, Write};
@@ -49,7 +50,7 @@ pub struct Io<'a> {
     pub forward_stdin: bool,
 }
 
-/// Makes the clients on first use (`--world` names a fake world).
+/// Makes the engine clients on first use (`--world` names a fake world); `Cx::clients` puts the backend's wrapper on them.
 pub type Make<'a> = &'a dyn Fn(Option<&str>) -> DeskResult<DeskClients>;
 
 /// What a command works with.
@@ -64,7 +65,11 @@ pub struct Cx<'a, 'b> {
 impl<'a, 'b> Cx<'a, 'b> {
     pub fn clients(&mut self) -> Res<DeskClients> {
         if self.clients.is_none() {
-            self.clients = Some((self.make)(self.world.as_deref())?);
+            // Whatever the engine clients are (the adapters, a fake world), the backend's wrapper is on top: long actions are operations and
+            // a machine action that makes no sense (already running, a name that exists) is refused in the app's words.
+            let engine = (self.make)(self.world.as_deref())?;
+            let backend = Backend::new(engine, thread_spawner(), BackendConfig::default());
+            self.clients = Some(DeskClients::live(&backend));
         }
         Ok(self.clients.clone().expect("set above"))
     }

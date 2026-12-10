@@ -43,11 +43,12 @@ impl MachineControl for ColimaMachines {
         config: &MachineConfig,
         progress: &Sender<String>,
     ) -> DeskResult<TargetId> {
-        self.start_config(config, Some(progress)).await?;
-        Ok(TargetId::colima(&config.name))
+        self.create_with_progress(config.clone(), Some(progress))
+            .await
     }
 
     async fn edit(&self, config: &MachineConfig, progress: &Sender<String>) -> DeskResult<()> {
-        self.start_config(config, Some(progress)).await
+        self.edit_with_progress(config.clone(), Some(progress))
+            .await
     }
 }

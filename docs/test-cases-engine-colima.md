@@ -48,3 +48,4 @@ Folders: crates/desk_core/src/colima, crates/desk_core/src/discover
 | CASE-EDISC-10 | Nothing is started | P0 | Then discovery only connects and closes: the fake engine receives no bytes |
 | CASE-EDISC-11 | DOCKER_HOST | P1 | Given `DOCKER_HOST=unix://...` · Then it is a target "DOCKER_HOST" unless another source named the same socket |
 | CASE-EDISC-12 | The order | P2 | Then system Docker, rootless Docker, Podman, Colima (by profile), contexts, DOCKER_HOST |
+| CASE-ECOL-26 | Alias names | P1 | Given a new machine named `colima` or `colima-x` · Then it is refused (they mean other machines to Colima) before any command runs |

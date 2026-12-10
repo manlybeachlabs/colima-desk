@@ -543,3 +543,63 @@ fn case_agent_13_files() {
         ErrorCode::ContainerNotFound
     );
 }
+
+#[test]
+fn case_agent_19_start_operation_and_machine_reads() {
+    let rig = rig();
+    // `operations.start {request}` answers `{id}` and the agent got the request whole.
+    let pull = OpRequest::Pull {
+        reference: "nginx:latest".into(),
+    };
+    assert_eq!(
+        block_on(rig.client.start_operation(pull.clone())).unwrap(),
+        "op-1"
+    );
+    let start = OpRequest::Machine {
+        action: MachineAction::Start {
+            target: TargetId::colima("work"),
+        },
+    };
+    assert_eq!(
+        block_on(rig.client.start_operation(start.clone())).unwrap(),
+        "op-2"
+    );
+    assert_eq!(rig.agent.started_operations(), [pull, start]);
+    // An agent's refusal comes back as its own error.
+    let e = block_on(rig.client.start_operation(OpRequest::Pull {
+        reference: " ".into(),
+    }))
+    .unwrap_err();
+    assert_eq!(e.code, ErrorCode::InvalidInput);
+    // The wire form of the request and the answer.
+    assert_eq!(
+        serde_json::to_value(StartOperationParams {
+            request: OpRequest::Machine {
+                action: MachineAction::Stop {
+                    target: TargetId::colima("work"),
+                    force: true
+                }
+            }
+        })
+        .unwrap(),
+        json!({"request": {"kind": "machine", "action": {"action": "stop", "target": "colima/work", "force": true}}})
+    );
+    // The machine reads: the fake answers a version and the logs of `default`; the rest is not on this host.
+    assert_eq!(block_on(rig.client.machine_version()).unwrap(), "0.8.1");
+    let logs = block_on(rig.client.machine_logs(&TargetId::colima("default"))).unwrap();
+    assert_eq!(logs[0].title, "Colima");
+    assert_eq!(
+        block_on(rig.client.machine_logs(&TargetId::colima("ghost")))
+            .unwrap_err()
+            .code,
+        ErrorCode::MachineNotFound
+    );
+    for e in [
+        block_on(rig.client.machine_config(&TargetId::colima("default"))).unwrap_err(),
+        block_on(rig.client.machine_details(&TargetId::colima("default"))).unwrap_err(),
+        block_on(rig.client.machine_usage(&TargetId::colima("default"))).unwrap_err(),
+        block_on(rig.client.machine_process(&TargetId::colima("default"))).unwrap_err(),
+    ] {
+        assert_eq!(e.code, ErrorCode::Unsupported);
+    }
+}

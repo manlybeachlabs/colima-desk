@@ -47,18 +47,62 @@ pub const WORLD_NAMES: [&str; 10] = [
     "remote",
 ];
 
+/// The same worlds on a Linux host (`<name>-linux`): QEMU machines on x86_64, no Apple Virtualization, `/home` paths. Made from the Mac
+/// worlds by `fixtures/worlds/gen_linux_worlds.py`.
+pub const LINUX_WORLD_NAMES: [&str; 10] = [
+    "busy-20-linux",
+    "two-running-linux",
+    "compose-3-linux",
+    "k8s-on-linux",
+    "all-stopped-linux",
+    "empty-linux",
+    "no-colima-linux",
+    "error-linux",
+    "busy-200-linux",
+    "remote-linux",
+];
+
+/// The world an app starts with when none is asked for: `busy-20` on a Mac, `busy-20-linux` on Linux.
+pub fn default_world_name() -> &'static str {
+    if std::env::consts::OS == "linux" {
+        "busy-20-linux"
+    } else {
+        "busy-20"
+    }
+}
+
+/// The world of this host for a world name: on Linux a Mac world (`busy-20`) is its Linux variant (`busy-20-linux`); every other name
+/// (a Linux world, a path) is itself, as is every name on a Mac.
+pub fn world_for_host(name: &str) -> String {
+    if std::env::consts::OS == "linux" && WORLD_NAMES.contains(&name) {
+        format!("{name}-linux")
+    } else {
+        name.to_string()
+    }
+}
+
 fn embedded(name: &str) -> Option<&'static str> {
     Some(match name {
         "busy-20" => include_str!("../../../fixtures/worlds/busy-20.json"),
+        "busy-20-linux" => include_str!("../../../fixtures/worlds/busy-20-linux.json"),
         "two-running" => include_str!("../../../fixtures/worlds/two-running.json"),
+        "two-running-linux" => include_str!("../../../fixtures/worlds/two-running-linux.json"),
         "compose-3" => include_str!("../../../fixtures/worlds/compose-3.json"),
+        "compose-3-linux" => include_str!("../../../fixtures/worlds/compose-3-linux.json"),
         "k8s-on" => include_str!("../../../fixtures/worlds/k8s-on.json"),
+        "k8s-on-linux" => include_str!("../../../fixtures/worlds/k8s-on-linux.json"),
         "all-stopped" => include_str!("../../../fixtures/worlds/all-stopped.json"),
+        "all-stopped-linux" => include_str!("../../../fixtures/worlds/all-stopped-linux.json"),
         "empty" => include_str!("../../../fixtures/worlds/empty.json"),
+        "empty-linux" => include_str!("../../../fixtures/worlds/empty-linux.json"),
         "no-colima" => include_str!("../../../fixtures/worlds/no-colima.json"),
+        "no-colima-linux" => include_str!("../../../fixtures/worlds/no-colima-linux.json"),
         "error" => include_str!("../../../fixtures/worlds/error.json"),
+        "error-linux" => include_str!("../../../fixtures/worlds/error-linux.json"),
         "busy-200" => include_str!("../../../fixtures/worlds/busy-200.json"),
+        "busy-200-linux" => include_str!("../../../fixtures/worlds/busy-200-linux.json"),
         "remote" => include_str!("../../../fixtures/worlds/remote.json"),
+        "remote-linux" => include_str!("../../../fixtures/worlds/remote-linux.json"),
         _ => return None,
     })
 }
@@ -80,7 +124,7 @@ impl std::fmt::Debug for World {
 }
 
 impl World {
-    /// Loads a world by name (`busy-20`, …) or by path (a name with a `/` or ending in `.json`).
+    /// Loads a world by name (`busy-20`, `busy-20-linux`, …) or by path (a name with a `/` or ending in `.json`).
     pub fn load(name_or_path: &str) -> Result<World, String> {
         if name_or_path.contains('/') || name_or_path.ends_with(".json") {
             let text = std::fs::read_to_string(name_or_path)
@@ -90,8 +134,9 @@ impl World {
         match embedded(name_or_path) {
             Some(text) => Self::from_json(text),
             None => Err(format!(
-                "No world named {name_or_path}; the worlds are {}",
-                WORLD_NAMES.join(", ")
+                "No world named {name_or_path}; the worlds are {}, and on a Linux host the same with -linux ({})",
+                WORLD_NAMES.join(", "),
+                LINUX_WORLD_NAMES.join(", ")
             )),
         }
     }

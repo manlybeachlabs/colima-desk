@@ -1,0 +1,2376 @@
+{
+ "name": "remote-linux",
+ "description": "busy-20 plus SSH hosts, a TCP/TLS host and Kubernetes clusters (a Linux host: QEMU machines on x86_64)",
+ "now": "2026-12-01T09:00:00Z",
+ "colima_installed": true,
+ "failing": false,
+ "machines": [
+  {
+   "machine": {
+    "name": "default",
+    "status": "running",
+    "arch": "x86_64",
+    "cpus": 4,
+    "memory_bytes": 8589934592,
+    "disk_bytes": 107374182400,
+    "runtime": "docker",
+    "vm_type": "qemu",
+    "mount_type": "sshfs",
+    "kubernetes": false,
+    "docker_socket": "/tmp/colima-desk-fake/default/docker.sock",
+    "address": "192.168.106.2"
+   },
+   "config": {
+    "name": "default",
+    "cpus": 4,
+    "memory_gib": 8.0,
+    "disk_gib": 100,
+    "root_disk_gib": 20,
+    "vm_type": "qemu",
+    "runtime": "docker",
+    "arch": "host",
+    "kubernetes": false,
+    "kubernetes_version": null,
+    "vz_rosetta": false,
+    "mounts": [],
+    "mount_type": "sshfs",
+    "network_address": true,
+    "dns": [],
+    "env": {},
+    "hostname": null,
+    "ssh_agent": false,
+    "port_forwarder": "ssh",
+    "activate": false
+   },
+   "containers": [
+    {
+     "id": "cf80ed7abcd259a4a2dabb78760c526c50cd254c6cffeb3d58d5fc77cfc198e5",
+     "name": "shop-web-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8080,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "web",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "34cddbeb0e48413aeae78c4c0025476828ffd6ef7d48da6f200d201d3560f951",
+     "name": "shop-api-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 3000,
+       "container_port": 3000,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "api",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "api",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "12fd81bdbc5bf238151b40d0f4c2b456ea02ec0619d45ef966e64f9faa1110f5",
+     "name": "shop-db-1",
+     "image": "postgres:16",
+     "state": "running",
+     "status": "Up 2 hours (healthy)",
+     "created": "2026-11-30T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "db",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": [
+      {
+       "type": "volume",
+       "source": "shop_db-data",
+       "destination": "/var/lib/postgresql/data",
+       "read_only": false
+      }
+     ]
+    },
+    {
+     "id": "89feb0898b534cff5a323cf32715ef52dd7b7949f007b340d48e4fe551a878b9",
+     "name": "shop-redis-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "redis",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "redis",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": [
+      {
+       "type": "volume",
+       "source": "shop_redis-data",
+       "destination": "/data",
+       "read_only": false
+      }
+     ]
+    },
+    {
+     "id": "09bd0da5d7ce366c3d8348873ea963de92f4d9058b6c3f053ce2fdfe967d0965",
+     "name": "shop-worker-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "worker",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "worker",
+     "health": "none",
+     "restarts": 2,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "f7f2631605c3053d2d6a62d2aa1f7372f991474c7370c11a9939a488749c72a5",
+     "name": "shop-migrate-1",
+     "image": "node:22-alpine",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-30T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "migrate",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "migrate",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "a4a31bb08067aa836cd6163c2320c3d61ae3f552414f14c86744a3b331322f31",
+     "name": "blog-wordpress-1",
+     "image": "wordpress:6",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8081,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "wordpress",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "wordpress",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": [
+      {
+       "type": "volume",
+       "source": "blog_wp-content",
+       "destination": "/var/www/html/wp-content",
+       "read_only": false
+      }
+     ]
+    },
+    {
+     "id": "6171e8b17cb3691c0369ed6a99aefbdc40bee6cb3c3561b55446cf26b0fa25c5",
+     "name": "blog-mysql-1",
+     "image": "mysql:8.4",
+     "state": "running",
+     "status": "Up 2 hours (healthy)",
+     "created": "2026-11-29T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "mysql",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "mysql",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": [
+      {
+       "type": "volume",
+       "source": "blog_mysql-data",
+       "destination": "/var/lib/mysql",
+       "read_only": false
+      }
+     ]
+    },
+    {
+     "id": "bea51390fa95adbacbcc68fa90a439d8a65f01a0d4bddbfba2bb9163ff9f9b11",
+     "name": "blog-proxy-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8443,
+       "container_port": 443,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "proxy",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "198ca5344949b4840d00e408ac90b81ef0ceba5fc5c20339b7d2c0596cb952c1",
+     "name": "blog-backup-1",
+     "image": "alpine:3.20",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-29T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "backup",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "backup",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "c8fc2df2aeee2aa1f97974d29c03a90a4d2789c790568ab27ed08c512867cc2d",
+     "name": "metrics-prometheus-1",
+     "image": "prom/prometheus:v3.0.0",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-24T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 9090,
+       "container_port": 9090,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "prometheus",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "prometheus",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": [
+      {
+       "type": "volume",
+       "source": "metrics_prom-data",
+       "destination": "/prometheus",
+       "read_only": false
+      }
+     ]
+    },
+    {
+     "id": "7ea7830186298ce76b2a3ab3ce0b230ad8a33156b148b7faddc5f68e088c2cdd",
+     "name": "metrics-grafana-1",
+     "image": "grafana/grafana:11.3.0",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-24T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 3001,
+       "container_port": 3000,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "grafana",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "grafana",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "3f92c4aa669838e2473b0ccabed36a28104e4726ea8d5a178e9eca345bc25551",
+     "name": "metrics-exporter-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours (unhealthy)",
+     "created": "2026-11-24T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "exporter",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "exporter",
+     "health": "unhealthy",
+     "restarts": 5,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "0a477a2646ffd0e782a2a6fd1d18f4c2bbc9ed5971f5540219bc2f75e137aaf5",
+     "name": "metrics-proxy-1",
+     "image": "nginx:1.27",
+     "state": "paused",
+     "status": "Up 2 hours (Paused)",
+     "created": "2026-11-24T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "proxy",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "68b7550e64ec27e02d69ffdd5a0062106dc061d4574cb07941a1d3e67c5f934d",
+     "name": "dev-ubuntu",
+     "image": "ubuntu:24.04",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T07:00:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "d82ffbc320403fcf09af5e1f67cfd676cfb40c78050cd9b25061a45aad8a0879",
+     "name": "cache",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T08:00:00Z",
+     "ports": [
+      {
+       "host_ip": "127.0.0.1",
+       "host_port": 6380,
+       "container_port": 6379,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "4370d8ab7380b726243a724e4fdd0740afa102b35787256f0cb885a95bae86d1",
+     "name": "docs",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T08:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8090,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "380b06e7dc2ee9bbd77bc8b9e71c599a5b2c196bfcb21e4ca8a1277b5cc28349",
+     "name": "hello-alpine",
+     "image": "alpine:3.20",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-12-01T08:45:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "bf5b14be480e330c2b1731ebc5f65e585d1606424d03dc0504e09bf4f6b28a85",
+     "name": "scratch-node",
+     "image": "node:22-alpine",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-12-01T08:30:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "14bcc48f3bee078776834110970bbc12ed85d03dead83912a6512c682c92a7c5",
+     "name": "temp-alpine",
+     "image": "alpine:3.20",
+     "state": "created",
+     "status": "Created",
+     "created": "2026-12-01T08:59:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    }
+   ],
+   "images": [
+    {
+     "id": "sha256:bf3b9b2af6b2401910d7a04862267bda717d8e27a7d2d9d85fabd3a098cd7539",
+     "tags": [
+      "alpine:3.20"
+     ],
+     "size_bytes": 8388608,
+     "created": "2026-11-28T09:00:00Z",
+     "containers": 3,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:828dd3c4927b7087274374c5b561c9a66b98e3c2dcdb90f889e0eb0463cc66c9",
+     "tags": [
+      "grafana/grafana:11.3.0"
+     ],
+     "size_bytes": 495976448,
+     "created": "2026-11-25T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:963f22e686f23747b99326734b6ed68a7a51a19f378facd6030945fdcad54e45",
+     "tags": [
+      "mysql:8.4"
+     ],
+     "size_bytes": 632291328,
+     "created": "2026-11-22T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:590a407b6dfd13d541578e213602b0b23575ecbe984e50fabdad75c29171f7e5",
+     "tags": [
+      "nginx:1.27"
+     ],
+     "size_bytes": 201326592,
+     "created": "2026-11-19T09:00:00Z",
+     "containers": 4,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:12ffa9cf14d0a9697e04adc1ab5b4b2202b373d4c8e99d225d88ebc9d46e84d5",
+     "tags": [
+      "node:22-alpine"
+     ],
+     "size_bytes": 167772160,
+     "created": "2026-11-16T09:00:00Z",
+     "containers": 3,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:0a2eb52525cb733972cf24f8baba6bc2a2a59aa859ec6364883b855cbab34529",
+     "tags": [
+      "postgres:16"
+     ],
+     "size_bytes": 459276288,
+     "created": "2026-11-13T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:c689a893dd8993fbd269efae56dd6c863bc7c49d1d81a8508681aaa2f3518c91",
+     "tags": [
+      "prom/prometheus:v3.0.0"
+     ],
+     "size_bytes": 314572800,
+     "created": "2026-11-10T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:106f08086f9f3dcfcf2aaf21782c656e93ad8fc7594e31041a81e31a2936ddc1",
+     "tags": [
+      "python:3.12-slim"
+     ],
+     "size_bytes": 162529280,
+     "created": "2026-11-07T09:00:00Z",
+     "containers": 2,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:9c4d5603da6cff15813b659b48e175b2976b15783b7399007c7b3b22e05cb6dd",
+     "tags": [
+      "redis:7"
+     ],
+     "size_bytes": 122683392,
+     "created": "2026-11-04T09:00:00Z",
+     "containers": 2,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:a090c2db0442c5849092b28d2e086a50bb71ae166e25551d3a2a4b040d818435",
+     "tags": [
+      "ubuntu:24.04"
+     ],
+     "size_bytes": 105906176,
+     "created": "2026-11-01T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:27ffc04f39dd5bf4b9d2e559b04802f2532a27e0af3440a9b10d7b0bd4af10e9",
+     "tags": [
+      "wordpress:6"
+     ],
+     "size_bytes": 736100352,
+     "created": "2026-10-29T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:71aefe72e972a41ff6b4bdbe6d21afea5b2fc2960f53a8b848dffee6e9ec2e71",
+     "tags": [],
+     "size_bytes": 92274688,
+     "created": "2026-10-22T09:00:00Z",
+     "containers": 0,
+     "architecture": ""
+    }
+   ],
+   "volumes": [
+    {
+     "name": "shop_db-data",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/shop_db-data/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 432013312,
+     "used_by": [
+      "shop-db-1"
+     ],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.volume": "db-data"
+     }
+    },
+    {
+     "name": "shop_redis-data",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/shop_redis-data/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 18874368,
+     "used_by": [
+      "shop-redis-1"
+     ],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.volume": "redis-data"
+     }
+    },
+    {
+     "name": "blog_wp-content",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/blog_wp-content/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 100663296,
+     "used_by": [
+      "blog-wordpress-1"
+     ],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.volume": "wp-content"
+     }
+    },
+    {
+     "name": "blog_mysql-data",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/blog_mysql-data/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 241172480,
+     "used_by": [
+      "blog-mysql-1"
+     ],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.volume": "mysql-data"
+     }
+    },
+    {
+     "name": "metrics_prom-data",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/metrics_prom-data/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 1258291200,
+     "used_by": [
+      "metrics-prometheus-1"
+     ],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.volume": "prom-data"
+     }
+    },
+    {
+     "name": "scratch",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/scratch/_data",
+     "created": "2026-11-01T09:00:00Z",
+     "size_bytes": 4194304,
+     "used_by": [],
+     "labels": {}
+    }
+   ],
+   "networks": [
+    {
+     "id": "5833c0fee31028e075c2060511303bbc5cefc933ad7b26f1f7eff08b51e87c55",
+     "name": "bridge",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.17.0.0/16",
+     "gateway": "172.17.0.1",
+     "internal": false,
+     "containers": [
+      "dev-ubuntu",
+      "cache",
+      "docs",
+      "hello-alpine",
+      "scratch-node",
+      "temp-alpine"
+     ],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "3b29227b43e0786d0051dcdaa77741729d53645d202d962a4b416bbfc97b5645",
+     "name": "host",
+     "driver": "host",
+     "scope": "local",
+     "subnet": null,
+     "gateway": null,
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "73949d71d5fbee71798a3f6968812462ef8c268fc66f9c5ea481cbf528d5dbc5",
+     "name": "none",
+     "driver": "null",
+     "scope": "local",
+     "subnet": null,
+     "gateway": null,
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "aeb0fac8a34abded361c4b21000de2d2e73c5a2922d618f2523ad60f58631285",
+     "name": "shop_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.18.0.0/16",
+     "gateway": "172.18.0.1",
+     "internal": false,
+     "containers": [
+      "shop-web-1",
+      "shop-api-1",
+      "shop-db-1",
+      "shop-redis-1",
+      "shop-worker-1",
+      "shop-migrate-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.network": "default"
+     }
+    }
+   ],
+   "pods": [],
+   "services": []
+  },
+  {
+   "machine": {
+    "name": "work",
+    "status": "stopped",
+    "arch": "x86_64",
+    "cpus": 2,
+    "memory_bytes": 4294967296,
+    "disk_bytes": 64424509440,
+    "runtime": "docker",
+    "vm_type": "qemu",
+    "mount_type": "sshfs",
+    "kubernetes": false,
+    "docker_socket": null,
+    "address": null
+   },
+   "config": {
+    "name": "work",
+    "cpus": 2,
+    "memory_gib": 4.0,
+    "disk_gib": 60,
+    "root_disk_gib": 20,
+    "vm_type": "qemu",
+    "runtime": "docker",
+    "arch": "host",
+    "kubernetes": false,
+    "kubernetes_version": null,
+    "vz_rosetta": false,
+    "mounts": [],
+    "mount_type": "sshfs",
+    "network_address": false,
+    "dns": [],
+    "env": {},
+    "hostname": null,
+    "ssh_agent": false,
+    "port_forwarder": "ssh",
+    "activate": false
+   },
+   "containers": [],
+   "images": [],
+   "volumes": [],
+   "networks": [],
+   "pods": [],
+   "services": []
+  }
+ ],
+ "remote": [
+  {
+   "connection": {
+    "name": "prod-1",
+    "kind": {
+     "kind": "docker",
+     "endpoint": {
+      "transport": "ssh",
+      "destination": {
+       "user": "deploy",
+       "host": "prod-1",
+       "port": null
+      },
+      "socket": null
+     }
+    },
+    "group": "Production",
+    "tags": [
+     "prod"
+    ],
+    "favourite": true
+   },
+   "reachability": {
+    "state": "reachable",
+    "latency_ms": 38
+   },
+   "last_seen": "2026-12-01T09:00:00Z",
+   "engine_info": {
+    "version": "29.1.0",
+    "api_version": "1.52",
+    "os": "Ubuntu 24.04.3 LTS",
+    "kernel": "6.8.0-79-generic",
+    "containers": 14,
+    "running": 13,
+    "images": 8
+   },
+   "kube_version": null,
+   "namespaces": [],
+   "containers": [
+    {
+     "id": "82a003b40b1b737d6f973ef58864ff921a9dc3c13f7546f06ec46a3517a8e155",
+     "name": "api-web-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 80,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "api",
+      "com.docker.compose.service": "web",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/api"
+     },
+     "compose_project": "api",
+     "compose_service": "web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "api_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "923ce3b946c053a20a4f7c681b907b666c87bb189f5cef8f5f7f466f8723ed55",
+     "name": "api-app-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours (healthy)",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 3000,
+       "container_port": 3000,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "api",
+      "com.docker.compose.service": "app",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/api"
+     },
+     "compose_project": "api",
+     "compose_service": "app",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "api_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "5f3b043ecf43b323bcdcd6a99dabd3263c7959644529dd080d84b3c164471951",
+     "name": "api-db-1",
+     "image": "postgres:16",
+     "state": "running",
+     "status": "Up 2 hours (healthy)",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "api",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/api"
+     },
+     "compose_project": "api",
+     "compose_service": "db",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "api_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "8cbf99f8a33037aacb8a57f850ed7f4e817ed84fcdb47b0751a66fa5bdc7cdad",
+     "name": "api-redis-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "api",
+      "com.docker.compose.service": "redis",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/api"
+     },
+     "compose_project": "api",
+     "compose_service": "redis",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "api_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "25a13820335dd7a7c51dec749897a086cc42a235071a5ee408b9ad5b688d5979",
+     "name": "api-worker-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "api",
+      "com.docker.compose.service": "worker",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/api"
+     },
+     "compose_project": "api",
+     "compose_service": "worker",
+     "health": "none",
+     "restarts": 1,
+     "networks": [
+      "api_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "87ef5fc397cb27b55edce86719386712fe26ab07f14ddfb2487da9148e430f05",
+     "name": "api-cron-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "api",
+      "com.docker.compose.service": "cron",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/api"
+     },
+     "compose_project": "api",
+     "compose_service": "cron",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "api_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "8ae4ccd6c34d8a9ce87b422c73d6843617d119b5acd697957e15818607d1bfe5",
+     "name": "billing-web-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8081,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "web",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "c1db6192ed869cd7777dcad3346e1a4a4531813814532f467c9cbe1a69c4d5ed",
+     "name": "billing-app-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours (healthy)",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "app",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "app",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "06814d2e553e78005fdde3fbf0f83a88dfe212cd794edd095f40048e408d5595",
+     "name": "billing-db-1",
+     "image": "postgres:16",
+     "state": "running",
+     "status": "Up 2 hours (healthy)",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "db",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "cf0fd37d724951bbf488be3bc4c1047a30e07b1debfc0af2fa8a3c1fb39b82cd",
+     "name": "billing-queue-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "queue",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "queue",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "d3cf4e11a2d9ea601347e57fca17dfa078f8684a61dc5ef953f13507ebae33e5",
+     "name": "metrics-prometheus-1",
+     "image": "prom/prometheus:v3.0.0",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 9090,
+       "container_port": 9090,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "prometheus",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "prometheus",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "b2a7e478fe393c88ac770020973e8cce34b679860016dc191cdaa5059961e64d",
+     "name": "metrics-grafana-1",
+     "image": "grafana/grafana:11.3.0",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 3001,
+       "container_port": 3000,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "grafana",
+      "com.docker.compose.project.working_dir": "/home/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "grafana",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "43c1d7601709a8ce03e455dc096531d85f82bfb208b026bf9fbc6f84c25512c1",
+     "name": "edge-proxy",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 443,
+       "container_port": 443,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": "edge-proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "75383b6efe37c3f155db62d3b4c224a2237602582ff4f4a0bee966197690f389",
+     "name": "migrate-old",
+     "image": "alpine:3.20",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": "migrate-old",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    }
+   ],
+   "images": [
+    {
+     "id": "sha256:1f1c396686886b6298f17bc9a04f6e8ebd7b5635d5e6a25fd17afb1fde1179e1",
+     "tags": [
+      "alpine:3.20"
+     ],
+     "size_bytes": 8388608,
+     "created": "2026-11-28T09:00:00Z",
+     "containers": 2,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:f5d2aa57ed910a466105beec40b41a3805505cb47ce7343795db947111a31379",
+     "tags": [
+      "grafana/grafana:11.3.0"
+     ],
+     "size_bytes": 495976448,
+     "created": "2026-11-25T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:909cc2a65d671da077bafc3426ab4f381634bf54bbca0c793e92a108214df295",
+     "tags": [
+      "nginx:1.27"
+     ],
+     "size_bytes": 201326592,
+     "created": "2026-11-22T09:00:00Z",
+     "containers": 3,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:3e07cafe0acdc8c0e1a3d13f8c8bde78da09b766f193ac492c8cba0f1478a46d",
+     "tags": [
+      "node:22-alpine"
+     ],
+     "size_bytes": 167772160,
+     "created": "2026-11-19T09:00:00Z",
+     "containers": 2,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:54ae0cb8220ffa1ed71738d8ecf25f3a717bdbc57f9a966379edc62b5cbeb7e1",
+     "tags": [
+      "postgres:16"
+     ],
+     "size_bytes": 459276288,
+     "created": "2026-11-16T09:00:00Z",
+     "containers": 2,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:32846e54b4b848aec869f0e2ee8fc06c1a5b09f5c7350217021266d9b34c5829",
+     "tags": [
+      "prom/prometheus:v3.0.0"
+     ],
+     "size_bytes": 314572800,
+     "created": "2026-11-13T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:27fb52d1c0793eda6f73e2cbe58b7dac86203fd52dc689738acc15d896edbb59",
+     "tags": [
+      "python:3.12-slim"
+     ],
+     "size_bytes": 162529280,
+     "created": "2026-11-10T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:209d78666e59d5dadf7a349389d85c12d7ae9c076e515a97f0f0832d7f4d1aa5",
+     "tags": [
+      "redis:7"
+     ],
+     "size_bytes": 122683392,
+     "created": "2026-11-07T09:00:00Z",
+     "containers": 2,
+     "architecture": "amd64"
+    }
+   ],
+   "volumes": [
+    {
+     "name": "api_db-data",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/api_db-data/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 2202009600,
+     "used_by": [
+      "api-db-1"
+     ],
+     "labels": {}
+    },
+    {
+     "name": "billing_db-data",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/billing_db-data/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 922746880,
+     "used_by": [
+      "billing-db-1"
+     ],
+     "labels": {}
+    }
+   ],
+   "networks": [
+    {
+     "id": "5833c0fee31028e075c2060511303bbc5cefc933ad7b26f1f7eff08b51e87c55",
+     "name": "bridge",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.17.0.0/16",
+     "gateway": "172.17.0.1",
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "3b29227b43e0786d0051dcdaa77741729d53645d202d962a4b416bbfc97b5645",
+     "name": "host",
+     "driver": "host",
+     "scope": "local",
+     "subnet": null,
+     "gateway": null,
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "73949d71d5fbee71798a3f6968812462ef8c268fc66f9c5ea481cbf528d5dbc5",
+     "name": "none",
+     "driver": "null",
+     "scope": "local",
+     "subnet": null,
+     "gateway": null,
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "61581723681d056fe39a724519b47de65fae55e8c9845636057f139069745319",
+     "name": "api_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.18.0.0/16",
+     "gateway": "172.18.0.1",
+     "internal": false,
+     "containers": [
+      "api-web-1",
+      "api-app-1",
+      "api-db-1",
+      "api-redis-1",
+      "api-worker-1",
+      "api-cron-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "api",
+      "com.docker.compose.network": "default"
+     }
+    },
+    {
+     "id": "dc42239cb6b24a6ec8b1dc98f3d088c241be8110e645640bcb4c51b507111a41",
+     "name": "billing_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.19.0.0/16",
+     "gateway": "172.19.0.1",
+     "internal": false,
+     "containers": [
+      "billing-web-1",
+      "billing-app-1",
+      "billing-db-1",
+      "billing-queue-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.network": "default"
+     }
+    },
+    {
+     "id": "05105dadbd1c5c04070db579aa2c5fdaa525aeafe15b9dc51e99a9d06a004bfd",
+     "name": "metrics_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.20.0.0/16",
+     "gateway": "172.20.0.1",
+     "internal": false,
+     "containers": [
+      "metrics-prometheus-1",
+      "metrics-grafana-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.network": "default"
+     }
+    }
+   ],
+   "pods": [],
+   "services": []
+  },
+  {
+   "connection": {
+    "name": "build-box",
+    "kind": {
+     "kind": "docker",
+     "endpoint": {
+      "transport": "ssh",
+      "destination": {
+       "user": null,
+       "host": "build-box",
+       "port": null
+      },
+      "socket": null
+     }
+    },
+    "group": "Build",
+    "tags": [
+     "ci"
+    ],
+    "favourite": false
+   },
+   "reachability": {
+    "state": "reachable",
+    "latency_ms": 71
+   },
+   "last_seen": "2026-12-01T09:00:00Z",
+   "engine_info": {
+    "version": "28.4.0",
+    "api_version": "1.51",
+    "os": "Debian GNU/Linux 12",
+    "kernel": "6.1.0-25-amd64",
+    "containers": 6,
+    "running": 5,
+    "images": 4
+   },
+   "kube_version": null,
+   "namespaces": [],
+   "containers": [
+    {
+     "id": "a0925de37d4457896c2af3d2245d922ac3f6a7ebed992ee4605eec42d080a6d9",
+     "name": "runner-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": "runner-1",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "a095e3e37d47711264d73e05bbac9bf670742d0fd152b947dfed0b8ae3703e6d",
+     "name": "runner-2",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": "runner-2",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "d1509223eddb756014b2d000e7ff447ada8a26527187df392cda0f7cfd9c2bdd",
+     "name": "registry",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 5000,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": "registry",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "b1a731599d1993c1ba74f3296d3f1d723bbe45052d530c0618c35866a16fdc75",
+     "name": "cache",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": "cache",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "e22703bdab1299fd233d6ee2e50fe9f2f8fec21fb9d44914da03676a1dcacec9",
+     "name": "buildkit",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": "buildkit",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "06085c624adb162f249a4d5cf8d5e31644c47f29491d2f5234301c4193abc149",
+     "name": "old-runner",
+     "image": "alpine:3.20",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": "old-runner",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    }
+   ],
+   "images": [
+    {
+     "id": "sha256:ed7b7380c28a3d274d7c8d76ae99f66ad93628626b871668c327610dc79f6ae1",
+     "tags": [
+      "alpine:3.20"
+     ],
+     "size_bytes": 8388608,
+     "created": "2026-11-28T09:00:00Z",
+     "containers": 3,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:237de50d1052f11f42d6b6b8b1d1d5feaecf1f4928d8cf263b48ea9cf80a6ab1",
+     "tags": [
+      "nginx:1.27"
+     ],
+     "size_bytes": 201326592,
+     "created": "2026-11-25T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:88875c59b9ee36574eb9ae813ee51ab2868fb1454b72eaf25c93e65be85dc2e5",
+     "tags": [
+      "node:22-alpine"
+     ],
+     "size_bytes": 167772160,
+     "created": "2026-11-22T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:601262379cc192b772398b70f062295e080a0e5e232242f46b5e9fc1f3d13911",
+     "tags": [
+      "redis:7"
+     ],
+     "size_bytes": 122683392,
+     "created": "2026-11-19T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    }
+   ],
+   "volumes": [],
+   "networks": [
+    {
+     "id": "5833c0fee31028e075c2060511303bbc5cefc933ad7b26f1f7eff08b51e87c55",
+     "name": "bridge",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.17.0.0/16",
+     "gateway": "172.17.0.1",
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "3b29227b43e0786d0051dcdaa77741729d53645d202d962a4b416bbfc97b5645",
+     "name": "host",
+     "driver": "host",
+     "scope": "local",
+     "subnet": null,
+     "gateway": null,
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "73949d71d5fbee71798a3f6968812462ef8c268fc66f9c5ea481cbf528d5dbc5",
+     "name": "none",
+     "driver": "null",
+     "scope": "local",
+     "subnet": null,
+     "gateway": null,
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    }
+   ],
+   "pods": [],
+   "services": []
+  },
+  {
+   "connection": {
+    "name": "staging-2",
+    "kind": {
+     "kind": "docker",
+     "endpoint": {
+      "transport": "ssh",
+      "destination": {
+       "user": null,
+       "host": "staging-2",
+       "port": null
+      },
+      "socket": null
+     }
+    },
+    "group": "Staging",
+    "tags": [
+     "staging"
+    ],
+    "favourite": false
+   },
+   "reachability": {
+    "state": "unreachable",
+    "error": {
+     "code": "timeout",
+     "message": "Connection timed out after 10 s",
+     "recovery": "Check that the host is on and reachable, then press Test"
+    },
+    "since": "2026-12-01T07:00:00Z"
+   },
+   "last_seen": "2026-12-01T07:00:00Z",
+   "engine_info": null,
+   "kube_version": null,
+   "namespaces": [],
+   "containers": [],
+   "images": [],
+   "volumes": [],
+   "networks": [],
+   "pods": [],
+   "services": []
+  },
+  {
+   "connection": {
+    "name": "lab-tls",
+    "kind": {
+     "kind": "docker",
+     "endpoint": {
+      "transport": "tcp",
+      "url": "tcp://lab-tls.local:2376",
+      "tls": {
+       "ca": "~/.docker/lab/ca.pem",
+       "cert": "~/.docker/lab/cert.pem",
+       "key": "~/.docker/lab/key.pem",
+       "verify": true
+      }
+     }
+    },
+    "group": "Lab",
+    "tags": [
+     "lab"
+    ],
+    "favourite": false
+   },
+   "reachability": {
+    "state": "reachable",
+    "latency_ms": 12
+   },
+   "last_seen": "2026-12-01T09:00:00Z",
+   "engine_info": {
+    "version": "27.5.1",
+    "api_version": "1.47",
+    "os": "Alpine Linux v3.21",
+    "kernel": "6.12.4-0-lts",
+    "containers": 3,
+    "running": 2,
+    "images": 3
+   },
+   "kube_version": null,
+   "namespaces": [],
+   "containers": [
+    {
+     "id": "259b08870c53c76ca0f5ae713b41cd9e132e43ce0b36f639f9df65dd26f64c71",
+     "name": "lab-db",
+     "image": "postgres:16",
+     "state": "running",
+     "status": "Up 2 hours (healthy)",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": "lab-db",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "c56628f71832a02806be0e5ae2b9231cfd2ddc48144fe6c1213ebaacd676ef35",
+     "name": "lab-web",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8080,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": "lab-web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "7e07d3ab3b617a527179d812fd879c42867e8762bb29737fa89e2a64a4ca4db5",
+     "name": "lab-test",
+     "image": "alpine:3.20",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-27T09:00:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": "lab-test",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    }
+   ],
+   "images": [
+    {
+     "id": "sha256:00f27d9b26aac8a8e6a3113b533af244f55cb21a09f91a111d8f63d143407095",
+     "tags": [
+      "alpine:3.20"
+     ],
+     "size_bytes": 8388608,
+     "created": "2026-11-28T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:f7e586cc788ab532487be1cc8d76bdea10a82e4d70dd649f0f9b76583c1d1841",
+     "tags": [
+      "nginx:1.27"
+     ],
+     "size_bytes": 201326592,
+     "created": "2026-11-25T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:cfad1d6913699854795f26bd45faeae0ab1def6f2d5612a5bb202b2bedb637ed",
+     "tags": [
+      "postgres:16"
+     ],
+     "size_bytes": 459276288,
+     "created": "2026-11-22T09:00:00Z",
+     "containers": 1,
+     "architecture": "amd64"
+    }
+   ],
+   "volumes": [],
+   "networks": [
+    {
+     "id": "5833c0fee31028e075c2060511303bbc5cefc933ad7b26f1f7eff08b51e87c55",
+     "name": "bridge",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.17.0.0/16",
+     "gateway": "172.17.0.1",
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "3b29227b43e0786d0051dcdaa77741729d53645d202d962a4b416bbfc97b5645",
+     "name": "host",
+     "driver": "host",
+     "scope": "local",
+     "subnet": null,
+     "gateway": null,
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "73949d71d5fbee71798a3f6968812462ef8c268fc66f9c5ea481cbf528d5dbc5",
+     "name": "none",
+     "driver": "null",
+     "scope": "local",
+     "subnet": null,
+     "gateway": null,
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    }
+   ],
+   "pods": [],
+   "services": []
+  },
+  {
+   "connection": {
+    "name": "eks-staging",
+    "kind": {
+     "kind": "kube",
+     "kubeconfig": "~/.kube/config",
+     "context": "eks-staging",
+     "namespace": null
+    },
+    "group": "Kubernetes",
+    "tags": [
+     "staging"
+    ],
+    "favourite": false
+   },
+   "reachability": {
+    "state": "reachable",
+    "latency_ms": 84
+   },
+   "last_seen": "2026-12-01T09:00:00Z",
+   "engine_info": null,
+   "kube_version": "v1.31.4-eks-aeac579",
+   "namespaces": [
+    "default",
+    "kube-system",
+    "staging"
+   ],
+   "containers": [],
+   "images": [],
+   "volumes": [],
+   "networks": [],
+   "pods": [
+    {
+     "namespace": "default",
+     "name": "web-6d8f7c9b5-4xk2p",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-28T09:00:00Z",
+     "node": "eks-node-1",
+     "ip": "10.1.0.19",
+     "containers": [
+      "web"
+     ],
+     "labels": {
+      "app": "web"
+     }
+    },
+    {
+     "namespace": "default",
+     "name": "web-6d8f7c9b5-9qw7n",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-28T09:00:00Z",
+     "node": "eks-node-1",
+     "ip": "10.1.0.19",
+     "containers": [
+      "web"
+     ],
+     "labels": {
+      "app": "web"
+     }
+    },
+    {
+     "namespace": "default",
+     "name": "api-7c5d9b8f4-lm3np",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 1,
+     "created": "2026-11-28T09:00:00Z",
+     "node": "eks-node-1",
+     "ip": "10.1.0.19",
+     "containers": [
+      "api"
+     ],
+     "labels": {
+      "app": "api"
+     }
+    },
+    {
+     "namespace": "staging",
+     "name": "worker-5b7c8d9f6-k2m4n",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-28T09:00:00Z",
+     "node": "eks-node-1",
+     "ip": "10.1.0.22",
+     "containers": [
+      "worker"
+     ],
+     "labels": {
+      "app": "worker"
+     }
+    },
+    {
+     "namespace": "kube-system",
+     "name": "coredns-5d78c9869d-7xk2p",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-28T09:00:00Z",
+     "node": "eks-node-1",
+     "ip": "10.1.0.24",
+     "containers": [
+      "coredns"
+     ],
+     "labels": {
+      "app": "coredns"
+     }
+    },
+    {
+     "namespace": "kube-system",
+     "name": "aws-node-h8x2k",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-28T09:00:00Z",
+     "node": "eks-node-1",
+     "ip": "10.1.0.14",
+     "containers": [
+      "aws"
+     ],
+     "labels": {
+      "app": "aws"
+     }
+    }
+   ],
+   "services": [
+    {
+     "namespace": "default",
+     "name": "web",
+     "type": "LoadBalancer",
+     "cluster_ip": "10.100.12.7",
+     "external_ip": "a1b2c3.eu-west-1.elb.amazonaws.com",
+     "ports": [
+      {
+       "name": null,
+       "port": 80,
+       "target_port": "8080",
+       "node_port": 30080,
+       "proto": "TCP"
+      }
+     ],
+     "created": "2026-11-30T09:00:00Z",
+     "selector": {
+      "app": "web"
+     }
+    },
+    {
+     "namespace": "default",
+     "name": "api",
+     "type": "ClusterIP",
+     "cluster_ip": "10.100.40.2",
+     "external_ip": null,
+     "ports": [
+      {
+       "name": null,
+       "port": 3000,
+       "target_port": "3000",
+       "node_port": null,
+       "proto": "TCP"
+      }
+     ],
+     "created": "2026-11-30T09:00:00Z",
+     "selector": {
+      "app": "api"
+     }
+    }
+   ]
+  },
+  {
+   "connection": {
+    "name": "kind-dev",
+    "kind": {
+     "kind": "kube",
+     "kubeconfig": "~/.kube/config",
+     "context": "kind-dev",
+     "namespace": null
+    },
+    "group": "Kubernetes",
+    "tags": [],
+    "favourite": false
+   },
+   "reachability": {
+    "state": "reachable",
+    "latency_ms": 4
+   },
+   "last_seen": "2026-12-01T09:00:00Z",
+   "engine_info": null,
+   "kube_version": "v1.32.0",
+   "namespaces": [
+    "default",
+    "dev",
+    "kube-system"
+   ],
+   "containers": [],
+   "images": [],
+   "volumes": [],
+   "networks": [],
+   "pods": [
+    {
+     "namespace": "default",
+     "name": "hello-5f6c7b8d9-2xkqj",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-28T09:00:00Z",
+     "node": "kind-node-1",
+     "ip": "10.1.0.21",
+     "containers": [
+      "hello"
+     ],
+     "labels": {
+      "app": "hello"
+     }
+    },
+    {
+     "namespace": "default",
+     "name": "redis-0",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-28T09:00:00Z",
+     "node": "kind-node-1",
+     "ip": "10.1.0.7",
+     "containers": [
+      "redis"
+     ],
+     "labels": {
+      "app": "redis"
+     }
+    },
+    {
+     "namespace": "dev",
+     "name": "api-6b7c8d9f5-q8w7n",
+     "phase": "CrashLoopBackOff",
+     "ready": 0,
+     "total": 1,
+     "restarts": 6,
+     "created": "2026-11-28T09:00:00Z",
+     "node": "kind-node-1",
+     "ip": "10.1.0.19",
+     "containers": [
+      "api"
+     ],
+     "labels": {
+      "app": "api"
+     }
+    },
+    {
+     "namespace": "kube-system",
+     "name": "coredns-668d6bf9bc-x2k9p",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-28T09:00:00Z",
+     "node": "kind-node-1",
+     "ip": "10.1.0.24",
+     "containers": [
+      "coredns"
+     ],
+     "labels": {
+      "app": "coredns"
+     }
+    },
+    {
+     "namespace": "kube-system",
+     "name": "kindnet-4h7vl",
+     "phase": "Running",
+     "ready": 1,
+     "total": 1,
+     "restarts": 0,
+     "created": "2026-11-28T09:00:00Z",
+     "node": "kind-node-1",
+     "ip": "10.1.0.13",
+     "containers": [
+      "kindnet"
+     ],
+     "labels": {
+      "app": "kindnet"
+     }
+    }
+   ],
+   "services": [
+    {
+     "namespace": "default",
+     "name": "hello",
+     "type": "ClusterIP",
+     "cluster_ip": "10.96.12.7",
+     "external_ip": null,
+     "ports": [
+      {
+       "name": null,
+       "port": 80,
+       "target_port": "8080",
+       "node_port": null,
+       "proto": "TCP"
+      }
+     ],
+     "created": "2026-11-30T09:00:00Z",
+     "selector": {
+      "app": "hello"
+     }
+    },
+    {
+     "namespace": "dev",
+     "name": "api",
+     "type": "ClusterIP",
+     "cluster_ip": "10.96.40.2",
+     "external_ip": null,
+     "ports": [
+      {
+       "name": null,
+       "port": 3000,
+       "target_port": "3000",
+       "node_port": null,
+       "proto": "TCP"
+      }
+     ],
+     "created": "2026-11-30T09:00:00Z",
+     "selector": {
+      "app": "api"
+     }
+    }
+   ]
+  },
+  {
+   "connection": {
+    "name": "gke-prod",
+    "kind": {
+     "kind": "kube",
+     "kubeconfig": "~/.kube/config",
+     "context": "gke-prod",
+     "namespace": null
+    },
+    "group": "Kubernetes",
+    "tags": [
+     "prod"
+    ],
+    "favourite": false
+   },
+   "reachability": {
+    "state": "unreachable",
+    "error": {
+     "code": "kube-auth-expired",
+     "message": "The credentials for gke-prod have expired",
+     "recovery": "Sign in again with your cloud's command, then press Test"
+    },
+    "since": "2026-12-01T06:00:00Z"
+   },
+   "last_seen": "2026-12-01T06:00:00Z",
+   "engine_info": null,
+   "kube_version": null,
+   "namespaces": [],
+   "containers": [],
+   "images": [],
+   "volumes": [],
+   "networks": [],
+   "pods": [],
+   "services": []
+  }
+ ],
+ "ssh_hosts": [
+  {
+   "alias": "prod-1",
+   "hostname": "203.0.113.10",
+   "user": "deploy",
+   "port": null,
+   "proxy_jump": null
+  },
+  {
+   "alias": "build-box",
+   "hostname": "10.20.0.8",
+   "user": "ci",
+   "port": 2222,
+   "proxy_jump": "prod-1"
+  },
+  {
+   "alias": "staging-2",
+   "hostname": "198.51.100.22",
+   "user": "deploy",
+   "port": null,
+   "proxy_jump": null
+  },
+  {
+   "alias": "ci-runner-1",
+   "hostname": "10.20.0.31",
+   "user": "ci",
+   "port": null,
+   "proxy_jump": "prod-1"
+  },
+  {
+   "alias": "nas",
+   "hostname": "192.168.1.50",
+   "user": "admin",
+   "port": 22,
+   "proxy_jump": null
+  }
+ ],
+ "kubeconfig": {
+  "path": "~/.kube/config",
+  "contexts": [
+   {
+    "name": "eks-staging",
+    "cluster": "eks-staging.eu-west-1",
+    "server": "https://A1B2C3.gr7.eu-west-1.eks.amazonaws.com",
+    "namespace": "default",
+    "is_current": true,
+    "auth_expired": false
+   },
+   {
+    "name": "kind-dev",
+    "cluster": "kind-dev",
+    "server": "https://127.0.0.1:40123",
+    "namespace": null,
+    "is_current": false,
+    "auth_expired": false
+   },
+   {
+    "name": "gke-prod",
+    "cluster": "gke_acme_europe-west1_prod",
+    "server": "https://34.79.12.5",
+    "namespace": "default",
+    "is_current": false,
+    "auth_expired": true
+   }
+  ]
+ },
+ "docker_contexts": [
+  {
+   "name": "default",
+   "endpoint": "unix:///var/run/docker.sock",
+   "is_current": true
+  },
+  {
+   "name": "ci-ssh",
+   "endpoint": "ssh://ci@ci-runner-1",
+   "is_current": false
+  },
+  {
+   "name": "lab-tcp",
+   "endpoint": "tcp://10.0.5.20:2376",
+   "is_current": false
+  }
+ ],
+ "settings": null,
+ "host": {
+  "cpu_count": 10,
+  "memory_bytes": 34359738368,
+  "disk_free_bytes": 442381631488
+ },
+ "linux_host": true
+}

@@ -405,3 +405,86 @@ fn case_colima_10_start_seen_through_the_agent() {
     assert_eq!(op.state, OperationState::Succeeded);
     assert!(op.steps.iter().all(|s| s.status == StepStatus::Done));
 }
+
+/// A `colima` over a state file: `list` reads it, `start` and `stop` change it and print Colima's lines on stderr; every call is logged.
+const SH_COLIMA: &str = r#"#!/bin/sh
+echo "$*" >> "$COLIMA_HOME/calls.log"
+state="$COLIMA_HOME/state"
+case "$1" in
+  list) printf '{"name":"default","status":"%s","arch":"x86_64","cpus":2,"memory":2147483648,"disk":107374182400,"runtime":"docker"}\n' "$(cat "$state")";;
+  status)
+    if [ "$(cat "$state")" = Running ]; then
+      echo '{"display_name":"colima","driver":"QEMU","arch":"x86_64","runtime":"docker","mount_type":"sshfs","ip_address":"192.168.5.2","docker_socket":"unix:///tmp/dk/default/docker.sock","kubernetes":false,"cpu":2,"memory":2147483648,"disk":107374182400}'
+    else
+      echo 'time="2026-12-10T08:00:00Z" level=fatal msg="colima is not running"' >&2; exit 1
+    fi;;
+  start) echo "level=info msg=\"starting colima\" profile=default" >&2; echo "level=info msg=\"done\"" >&2; echo Running > "$state";;
+  stop) echo "level=info msg=\"stopping colima\" profile=default" >&2; echo Stopped > "$state";;
+esac
+exit 0
+"#;
+
+#[test]
+fn case_colima_11_the_colima_adapter_is_the_control() {
+    use desk_core::colima::ColimaMachines;
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("colima");
+    std::fs::create_dir_all(home.join("default")).unwrap();
+    std::fs::write(home.join("state"), "Stopped\n").unwrap();
+    std::fs::write(
+        home.join("default/colima.yaml"),
+        // A machine a Linux host can run (the test passes there too): QEMU with sshfs.
+        include_str!("../../../crates/desk_core/src/colima/golden/colima.yaml")
+            .replace("vmType: vz", "vmType: qemu")
+            .replace("mountType: virtiofs", "mountType: sshfs")
+            .replace("rosetta: true", "rosetta: false"),
+    )
+    .unwrap();
+    let fake = dir.path().join("colima-fake");
+    std::fs::write(&fake, SH_COLIMA).unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut env = std::collections::BTreeMap::new();
+    env.insert("HOME".to_string(), dir.path().display().to_string());
+    env.insert("COLIMA_HOME".to_string(), home.display().to_string());
+    env.insert("COLIMA_PATH".to_string(), fake.display().to_string());
+    env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+    let colima = Arc::new(ColimaMachines::new(env));
+    let m = manager(&dir.path().join("ops"));
+    let remote = RemoteMachines::new(colima.clone(), m.clone()).with_control(colima.clone());
+    let target = default_machine();
+    // A start through the agent runs `colima start`, and Colima's own lines are the operation's lines.
+    block_on(remote.start(&target)).unwrap();
+    let op = m
+        .current()
+        .into_iter()
+        .next()
+        .expect("the start is in the queue");
+    assert_eq!(op.kind, OperationKind::Start);
+    assert_eq!(op.state, OperationState::Succeeded, "{:?}", op.error);
+    assert!(
+        op.progress.iter().any(|l| l.contains("starting colima")),
+        "{:?}",
+        op.progress
+    );
+    // A stop, then an edit (a changed CPU count) starts the machine again from every field.
+    block_on(remote.stop(&target)).unwrap();
+    let mut config = block_on(remote.config(&target)).unwrap();
+    config.cpus = 3;
+    block_on(remote.edit(config)).unwrap();
+    let calls = std::fs::read_to_string(home.join("calls.log")).unwrap();
+    let starts: Vec<&str> = calls.lines().filter(|l| l.starts_with("start ")).collect();
+    assert_eq!(starts.len(), 2, "{calls}");
+    assert!(starts[0].contains("--profile default"), "{}", starts[0]);
+    assert!(starts[1].contains("--cpus 3"), "{}", starts[1]);
+    assert!(
+        calls
+            .lines()
+            .any(|l| l.starts_with("stop --profile default")),
+        "{calls}"
+    );
+    assert_eq!(
+        block_on(remote.details(&target)).unwrap().status,
+        MachineStatus::Running
+    );
+}

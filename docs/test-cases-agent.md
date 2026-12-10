@@ -28,3 +28,5 @@ The fake-dockerd tests need `swift build --product fake-dockerd` (found in `$FAK
 | CASE-AGENT-18 | Host numbers: `/proc` text parsers (memory, CPU, load) and `df` output | `case_agent_18_host_metrics_parsers` |
 
 Also: `case_agent_11b_pending_calls_fail_when_the_stream_ends` (CASE-AGENT-11: a call waiting when the stream ends fails with "The connection to the agent closed").
+| CASE-AGENT-19 | `operations.start {request}` answers `{id}` over the protocol; the `machines.*` reads (details, config, usage, version, logs, process) answer or say the host has no Colima | `case_agent_19_start_operation_and_machine_reads` |
+| CASE-AGENT-20 | deskd serves `operations.start` through `ops::OpsHost::start` (a machine start ends in the queue; a missing machine fails at once; a host with no operation host says unsupported) and the machine reads | `case_agent_20_deskd_starts_operations_and_reads_machines` |

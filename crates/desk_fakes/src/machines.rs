@@ -250,7 +250,7 @@ impl Machines for World {
             m.arch = if config.arch == MachineArch::X86_64 {
                 "x86_64"
             } else {
-                "aarch64"
+                i.machine_arch()
             }
             .into();
             m.cpus = config.cpus;
@@ -378,6 +378,8 @@ impl Machines for World {
             let name = mach(i, i.colima(target)?).0.name.clone();
             let lima = if name == "default" { "colima".to_string() } else { format!("colima-{name}") };
             let l = |s: &str| s.to_string();
+            // Lima's host agent names its driver: Apple Virtualization on a Mac, QEMU on Linux.
+            let driver = if i.linux_host { l("{\"level\":\"info\",\"msg\":\"[hostagent] QEMU started, waiting for the guest\",\"time\":\"2026-12-06T10:00:03+07:00\"}") } else { l("{\"level\":\"info\",\"msg\":\"[VZ] - vm state change: running\",\"time\":\"2026-12-06T10:00:03+07:00\"}") };
             Ok(vec![
                 MachineLog {
                     title: l("Colima"),
@@ -395,7 +397,7 @@ impl Machines for World {
                     path: format!("~/.colima/_lima/{lima}/ha.stderr.log"),
                     lines: vec![
                         l("{\"level\":\"info\",\"msg\":\"hostagent socket created\",\"time\":\"2026-12-06T10:00:02+07:00\"}"),
-                        l("{\"level\":\"info\",\"msg\":\"[VZ] - vm state change: running\",\"time\":\"2026-12-06T10:00:03+07:00\"}"),
+                        driver,
                     ],
                     exists: true,
                 },

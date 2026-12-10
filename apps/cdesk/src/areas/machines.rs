@@ -242,49 +242,6 @@ fn config_text(c: &MachineConfig) -> String {
     .join("\n")
 }
 
-/// Which operations make sense in which status (the Swift `MachineLifecycle.refusal`): the backend of desk_core has no such rule yet.
-fn refusal(kind: &str, name: &str, status: Option<MachineStatus>) -> Option<DeskError> {
-    use MachineStatus::*;
-    let Some(status) = status else {
-        return if kind == "create" {
-            None
-        } else {
-            Some(DeskError::machine_not_found(name))
-        };
-    };
-    let allowed = match kind {
-        "create" => false,
-        "start" => matches!(status, Stopped | Error),
-        "stop" => matches!(status, Running | Error | Starting | Stopping),
-        "restart" => status == Running,
-        _ => true,
-    };
-    if allowed {
-        return None;
-    }
-    Some(match kind {
-        "create" => DeskError::new(
-            ErrorCode::MachineExists,
-            format!("A machine named {name} already exists"),
-        )
-        .with_recovery("Choose another name"),
-        "start" => DeskError::invalid_input(format!("Machine {name} is already {}", word(&status))),
-        "stop" => DeskError::invalid_input(format!("Machine {name} is already stopped")),
-        _ => DeskError::machine_not_running(name),
-    })
-}
-
-fn check(clients: &DeskClients, kind: &str, name: &str) -> Res {
-    let status = block_on(clients.machines.list())?
-        .into_iter()
-        .find(|m| m.name == name)
-        .map(|m| m.status);
-    match refusal(kind, name, status) {
-        Some(e) => Err(e.into()),
-        None => Ok(()),
-    }
-}
-
 fn list(args: &[String], cx: &mut Cx<'_, '_>) -> Res {
     let s = spec("cdesk machines list", "", "List the machines.");
     let Some(_) = cx.parse(args, &s)? else {
@@ -366,9 +323,6 @@ fn lifecycle(
     let name = name_of(&p)?;
     let target = TargetId::colima(&name);
     let clients = cx.clients()?;
-    if !(stop && p.flag("force")) {
-        check(&clients, verb, &name)?;
-    }
     let machines = clients.machines.clone();
     with_progress(cx, &clients, async {
         match verb {
@@ -514,7 +468,6 @@ fn create(args: &[String], cx: &mut Cx<'_, '_>) -> Res {
     base.vm_type = VmType::Qemu;
     let config = apply(&p, base)?;
     let clients = cx.clients()?;
-    check(&clients, "create", &name)?;
     let machines = clients.machines.clone();
     with_progress(cx, &clients, async { machines.create(config).await })?;
     cx.print(

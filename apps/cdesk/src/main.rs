@@ -7,7 +7,9 @@ fn main() {
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
     let mut out = std::io::stdout().lock();
-    let mut err = std::io::stderr().lock();
+    // Not locked for the whole run: the progress lines of a long action are printed from a thread of their own (`eprintln!`), and a lock held
+    // here would stop it for ever while the command waits for it.
+    let mut err = std::io::stderr();
     let mut io = cdesk::Io {
         out: &mut out,
         err: &mut err,

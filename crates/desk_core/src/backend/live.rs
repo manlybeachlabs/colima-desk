@@ -2,7 +2,7 @@
 //! the connection list carries the backend's reachability. The clients the backend has nothing to add to (exec, logs, stats, files,
 //! settings, system, kube) pass through.
 
-use super::{Backend, Reporter};
+use super::{lifecycle, Backend, Reporter};
 use async_trait::async_trait;
 use desk_model::*;
 use std::path::Path;
@@ -325,6 +325,48 @@ impl Networks for LiveNetworks {
     }
 }
 
+/// Runs `work` with a sink for the lines the command prints; each line, read as Colima's words, is a progress line of the operation, and
+/// moves its steps and fraction.
+async fn with_lines<T, F, Fut>(reporter: &Reporter, work: F) -> DeskResult<T>
+where
+    F: FnOnce(async_channel::Sender<String>) -> Fut,
+    Fut: std::future::Future<Output = DeskResult<T>>,
+{
+    let (tx, rx) = async_channel::unbounded::<String>();
+    let run = async {
+        let result = work(tx.clone()).await;
+        tx.close();
+        result
+    };
+    let pump = async {
+        while let Ok(line) = rx.recv().await {
+            let Some(read) = crate::colima::progress(&line) else {
+                continue;
+            };
+            reporter.line(&read.text);
+            if let Some(step) = read.step {
+                reporter.begin_step(machine_step(step));
+            }
+            if let Some(fraction) = read.fraction {
+                reporter.fraction(fraction);
+            }
+        }
+    };
+    futures_lite::future::zip(run, pump).await.0
+}
+
+fn machine_step(step: crate::colima::Step) -> MachineStep {
+    use crate::colima::Step;
+    match step {
+        Step::Download => MachineStep::Download,
+        Step::Vm => MachineStep::Vm,
+        Step::Docker => MachineStep::Docker,
+        Step::KubernetesDownload => MachineStep::KubernetesDownload,
+        Step::Kubernetes => MachineStep::Kubernetes,
+        Step::DockerCommands => MachineStep::DockerCommands,
+    }
+}
+
 /// Machine life cycle: every long call is an operation on the machine's target, one at a time per machine.
 struct LiveMachines {
     b: Backend,
@@ -340,19 +382,34 @@ impl LiveMachines {
         call: F,
     ) -> DeskResult<()>
     where
-        F: FnOnce(Arc<dyn Machines>) -> Fut + Send,
+        F: FnOnce(Arc<dyn Machines>, Reporter) -> Fut + Send,
         Fut: std::future::Future<Output = DeskResult<()>> + Send,
     {
         let inner = self.inner.clone();
+        let name = target
+            .as_str()
+            .strip_prefix("colima/")
+            .unwrap_or(target.as_str())
+            .to_string();
         let result = self
             .b
             .queue()
             .run(kind, target, None, move |reporter: Reporter| async move {
+                // Once the operation's turn comes: does it make sense for the machine as Colima says it is now (S10)?
+                let status = inner
+                    .list()
+                    .await?
+                    .into_iter()
+                    .find(|m| m.name == name)
+                    .map(|m| m.status);
+                if let Some(refusal) = lifecycle::refusal(kind, &name, status) {
+                    return Err(refusal);
+                }
                 if let Some(first) = steps.first().map(|s| s.step) {
                     reporter.plan(steps);
                     reporter.begin_step(first);
                 }
-                call(inner).await
+                call(inner, reporter).await
             })
             .await;
         self.b.sync_soon();
@@ -384,15 +441,23 @@ impl Machines for LiveMachines {
         let kubernetes = self.has_kubernetes(target).await;
         let steps = plan_steps(OperationKind::Start, kubernetes, false, false);
         let t = target.clone();
-        self.op(OperationKind::Start, target, steps, |m| async move {
-            m.start(&t).await
+        self.op(OperationKind::Start, target, steps, |m, r| async move {
+            match m.runner() {
+                Some(run) => with_lines(&r, |tx| async move { run.start(&t, &tx).await }).await,
+                None => m.start(&t).await,
+            }
         })
         .await
     }
     async fn stop(&self, target: &TargetId) -> DeskResult<()> {
         let t = target.clone();
-        self.op(OperationKind::Stop, target, vec![], |m| async move {
-            m.stop(&t).await
+        self.op(OperationKind::Stop, target, vec![], |m, r| async move {
+            match m.runner() {
+                Some(run) => {
+                    with_lines(&r, |tx| async move { run.stop(&t, false, &tx).await }).await
+                }
+                None => m.stop(&t).await,
+            }
         })
         .await
     }
@@ -405,18 +470,44 @@ impl Machines for LiveMachines {
         let kubernetes = self.has_kubernetes(target).await;
         let steps = plan_steps(OperationKind::Restart, kubernetes, false, false);
         let t = target.clone();
-        self.op(OperationKind::Restart, target, steps, |m| async move {
-            m.restart(&t).await
+        self.op(OperationKind::Restart, target, steps, |m, r| async move {
+            match m.runner() {
+                Some(run) => with_lines(&r, |tx| async move { run.restart(&t, &tx).await }).await,
+                None => m.restart(&t).await,
+            }
         })
         .await
     }
     async fn create(&self, config: MachineConfig) -> DeskResult<TargetId> {
+        if let Some(problem) = lifecycle::new_name_problem(&config.name) {
+            return Err(problem);
+        }
+        // The file system ignores case: `Default` would write into the config of `default`.
+        let taken = self
+            .inner
+            .list()
+            .await?
+            .iter()
+            .any(|m| m.name.eq_ignore_ascii_case(&config.name));
+        if taken {
+            return Err(lifecycle::refusal(
+                OperationKind::Create,
+                &config.name,
+                Some(MachineStatus::Stopped),
+            )
+            .expect("a create on an existing machine is refused"));
+        }
         let target = TargetId::colima(&config.name);
         let steps = plan_steps(OperationKind::Create, config.kubernetes, true, false);
         let created = Arc::new(std::sync::Mutex::new(None));
         let slot = created.clone();
-        self.op(OperationKind::Create, &target, steps, |m| async move {
-            let id = m.create(config).await?;
+        self.op(OperationKind::Create, &target, steps, |m, r| async move {
+            let id = match m.runner() {
+                Some(run) => {
+                    with_lines(&r, |tx| async move { run.create(config, &tx).await }).await?
+                }
+                None => m.create(config).await?,
+            };
             *slot.lock().unwrap() = Some(id);
             Ok(())
         })
@@ -427,15 +518,23 @@ impl Machines for LiveMachines {
     async fn edit(&self, config: MachineConfig) -> DeskResult<()> {
         let target = TargetId::colima(&config.name);
         let steps = plan_steps(OperationKind::Edit, config.kubernetes, false, false);
-        self.op(OperationKind::Edit, &target, steps, |m| async move {
-            m.edit(config).await
+        self.op(OperationKind::Edit, &target, steps, |m, r| async move {
+            match m.runner() {
+                Some(run) => with_lines(&r, |tx| async move { run.edit(config, &tx).await }).await,
+                None => m.edit(config).await,
+            }
         })
         .await
     }
     async fn delete(&self, target: &TargetId, with_data: bool) -> DeskResult<()> {
         let t = target.clone();
-        self.op(OperationKind::Delete, target, vec![], |m| async move {
-            m.delete(&t, with_data).await
+        self.op(OperationKind::Delete, target, vec![], |m, r| async move {
+            match m.runner() {
+                Some(run) => {
+                    with_lines(&r, |tx| async move { run.delete(&t, with_data, &tx).await }).await
+                }
+                None => m.delete(&t, with_data).await,
+            }
         })
         .await
     }

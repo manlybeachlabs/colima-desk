@@ -1012,3 +1012,23 @@ fn case_ecol_25_swift_fake_worlds() {
     );
     assert!(err.recovery.unwrap().starts_with("Run colima list"));
 }
+
+#[test]
+fn case_ecol_26_alias_names_are_refused() {
+    let home = Home::new("ecol");
+    let adapter = home.adapter();
+    for name in ["colima", "colima-work"] {
+        let err = block_on(adapter.create(qemu_config(name))).unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidInput, "{name}");
+        assert!(
+            err.message.contains("mean other machines to Colima"),
+            "{name}"
+        );
+        assert_eq!(err.recovery.as_deref(), Some("Choose another name"));
+    }
+    // A name that only starts like one is fine.
+    home.script("list", &all_stopped(), "", 0);
+    let err = block_on(adapter.create(qemu_config("colimas"))).err();
+    assert!(err.is_none_or(|e| e.code != ErrorCode::InvalidInput));
+    assert!(!home.calls().iter().any(|c| c.contains("profile colima ")));
+}
