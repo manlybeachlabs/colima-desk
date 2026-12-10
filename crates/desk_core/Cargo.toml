@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 desk_model = { path = "../desk_model" }
+desk_proto = { path = "../desk_proto" }
 async-channel.workspace = true
 async-trait.workspace = true
 serde.workspace = true
@@ -24,6 +25,7 @@ futures-rustls.workspace = true
 rustls.workspace = true
 rustls-native-certs.workspace = true
 rustls-pki-types.workspace = true
+sha2.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

@@ -35,6 +35,7 @@ rcgen = "0.13"                # test certificates (MIT or Apache-2.0)
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }   # TLS (Apache-2.0, ISC or MIT)
 rustls-native-certs = "0.8"   # the system trust store (Apache-2.0, ISC or MIT)
 rustls-pki-types = "1"        # certificate and key types, PEM reading (MIT or Apache-2.0)
+sha2 = "0.10"                 # SHA-256 of the agent binaries (MIT or Apache-2.0)
 
 [profile.dev]
 debug = "limited"
