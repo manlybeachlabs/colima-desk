@@ -1506,7 +1506,7 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
                 return Effect::merge([now, forwards]);
             }
             state.stats_ticks += 1;
-            if state.stats_ticks % STATS_EVERY_TICKS != 0 {
+            if !state.stats_ticks.is_multiple_of(STATS_EVERY_TICKS) {
                 return Effect::merge([now, forwards]);
             }
             Effect::merge([now, forwards, read_stats(state)])

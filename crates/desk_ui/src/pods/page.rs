@@ -23,7 +23,9 @@ use desk_state::kube::{
     reducer, AlertAction, ClusterState, Delegate, KubeAction, KubeState, Load, Problem, Section,
     TurnOn, TICK,
 };
-use desk_state::{AlertState, ButtonRole as AlertRole, Effect, PresentationAction, Reducer, Shared};
+use desk_state::{
+    AlertState, ButtonRole as AlertRole, Effect, PresentationAction, Reducer, Shared,
+};
 use gpui::{
     div, prelude::*, px, AnyView, App, Context, Entity, IntoElement, ScrollHandle, SharedString,
     Window,
@@ -71,8 +73,10 @@ impl KubePage {
         let list_detail = cx.new(ListDetailState::new);
         let focus = table.read(cx).focus_handle().clone();
         list_detail.update(cx, |s, _| s.set_list_focus(focus));
-        cx.subscribe(&table, |this, _, ev: &TableEvent, cx| this.table_event(ev, cx))
-            .detach();
+        cx.subscribe(&table, |this, _, ev: &TableEvent, cx| {
+            this.table_event(ev, cx)
+        })
+        .detach();
         cx.subscribe(&list_detail, |this, _, ev: &ListDetailEvent, cx| {
             let ListDetailEvent::TabChanged(ix) = ev;
             if let Some(tab) = desk_state::kube::PodTab::ALL.get(*ix) {
@@ -117,13 +121,30 @@ impl KubePage {
         use states::EngineOff as E;
         self.fixed = match name {
             Some("loading") => Some(Fixed::Loading),
-            Some("engine-off.stopped") => Some(Fixed::EngineOff(E::Stopped { machine: "default".into(), other_running: None })),
-            Some("engine-off.stopped-other") => Some(Fixed::EngineOff(E::Stopped { machine: "default".into(), other_running: Some("work".into()) })),
-            Some("engine-off.starting") => Some(Fixed::EngineOff(E::Starting { machine: "default".into(), step: "Starting Docker…".into(), elapsed: "0:12".into() })),
-            Some("engine-off.restarting-kubernetes") => Some(Fixed::EngineOff(E::Restarting { machine: "default".into(), step: "Downloading Kubernetes · 42 of about 240 MB".into(), elapsed: "0:38".into() })),
+            Some("engine-off.stopped") => Some(Fixed::EngineOff(E::Stopped {
+                machine: "default".into(),
+                other_running: None,
+            })),
+            Some("engine-off.stopped-other") => Some(Fixed::EngineOff(E::Stopped {
+                machine: "default".into(),
+                other_running: Some("work".into()),
+            })),
+            Some("engine-off.starting") => Some(Fixed::EngineOff(E::Starting {
+                machine: "default".into(),
+                step: "Starting Docker…".into(),
+                elapsed: "0:12".into(),
+            })),
+            Some("engine-off.restarting-kubernetes") => Some(Fixed::EngineOff(E::Restarting {
+                machine: "default".into(),
+                step: "Downloading Kubernetes · 42 of about 240 MB".into(),
+                elapsed: "0:38".into(),
+            })),
             Some("engine-off.none") => Some(Fixed::EngineOff(E::NoMachine)),
             Some("engine-off.no-colima") => Some(Fixed::EngineOff(E::NoColima)),
-            Some("engine-off.failed") => Some(Fixed::EngineOff(E::Failed { machine: "default".into(), message: "The virtual machine could not start: not enough free disk space".into() })),
+            Some("engine-off.failed") => Some(Fixed::EngineOff(E::Failed {
+                machine: "default".into(),
+                message: "The virtual machine could not start: not enough free disk space".into(),
+            })),
             _ => None,
         };
     }
@@ -162,7 +183,8 @@ impl KubePage {
         let shown = self.state.inactive_shown();
         let collapsed = self.table.read(cx).is_collapsed(rows::FINISHED);
         if collapsed == shown {
-            self.table.update(cx, |t, cx| t.set_collapsed(rows::FINISHED, !shown, cx));
+            self.table
+                .update(cx, |t, cx| t.set_collapsed(rows::FINISHED, !shown, cx));
         }
         let tab = desk_state::kube::PodTab::ALL
             .iter()
@@ -181,7 +203,12 @@ impl KubePage {
     fn table_event(&mut self, ev: &TableEvent, cx: &mut Context<Self>) {
         match ev {
             TableEvent::SelectionChanged => {
-                let key = self.table.read(cx).selection().single().map(|k| k.to_string());
+                let key = self
+                    .table
+                    .read(cx)
+                    .selection()
+                    .single()
+                    .map(|k| k.to_string());
                 let (current, section) = match self.state.section {
                     Section::Pods => (self.state.selected_pod.clone(), Section::Pods),
                     Section::Services => (self.state.selected_service.clone(), Section::Services),
@@ -194,10 +221,11 @@ impl KubePage {
                     self.dispatch(action, cx);
                 }
             }
-            TableEvent::GroupToggled { group, collapsed } => {
-                if group.as_ref() == rows::FINISHED && *collapsed == self.state.inactive_shown() {
-                    self.dispatch(KubeAction::InactiveFoldToggled, cx);
-                }
+            TableEvent::GroupToggled { group, collapsed }
+                if group.as_ref() == rows::FINISHED
+                    && *collapsed == self.state.inactive_shown() =>
+            {
+                self.dispatch(KubeAction::InactiveFoldToggled, cx);
             }
             _ => {}
         }
@@ -206,9 +234,13 @@ impl KubePage {
     /// A named state: what to do once the lists have come (open a pod, a tab, a question), or what to fake.
     fn run_script(&mut self, name: &str, cx: &mut Context<Self>) {
         use desk_state::kube::{PodFilter, PodSort, PodStats, PodTab};
-        let pod = |s: &KubeState, f: &dyn Fn(&desk_model::Pod) -> bool| s.pods.iter().find(|p| f(p)).map(|p| p.id());
-        let first_running = pod(&self.state, &|p| p.phase == "Running" && p.restarts == 0 && p.name.starts_with("web"))
-            .or_else(|| pod(&self.state, &|p| p.phase == "Running"));
+        let pod = |s: &KubeState, f: &dyn Fn(&desk_model::Pod) -> bool| {
+            s.pods.iter().find(|p| f(p)).map(|p| p.id())
+        };
+        let first_running = pod(&self.state, &|p| {
+            p.phase == "Running" && p.restarts == 0 && p.name.starts_with("web")
+        })
+        .or_else(|| pod(&self.state, &|p| p.phase == "Running"));
         let crashing = pod(&self.state, &|p| p.restarts > 0);
         let pending = pod(&self.state, &|p| p.phase != "Running");
         let finished = pod(&self.state, &|p| desk_state::kube::is_finished(p));
@@ -268,7 +300,10 @@ impl KubePage {
             "empty-services" => self.state.services.clear(),
             "long-names" => {
                 for p in &mut self.state.pods {
-                    p.name = format!("{}-a-very-long-generated-pod-name-from-a-deployment", p.name);
+                    p.name = format!(
+                        "{}-a-very-long-generated-pod-name-from-a-deployment",
+                        p.name
+                    );
                 }
                 for s in &mut self.state.services {
                     s.name = format!("{}-a-very-long-service-name-from-a-chart", s.name);
@@ -294,14 +329,20 @@ impl KubePage {
             }
             "turn-on-confirm" => self.dispatch(KubeAction::TurnOnTapped, cx),
             "turn-off-confirm" => self.dispatch(KubeAction::TurnOffTapped, cx),
-            "turn-on-progress" | "turn-on-downloading" => self.state.turn_on = Some(TurnOn::Running),
+            "turn-on-progress" | "turn-on-downloading" => {
+                self.state.turn_on = Some(TurnOn::Running)
+            }
             "turn-on-failed" => {
-                self.state.turn_on = Some(TurnOn::Failed("Colima could not start Kubernetes".into()))
+                self.state.turn_on =
+                    Some(TurnOn::Failed("Colima could not start Kubernetes".into()))
             }
-            "service-selected" => self.dispatch(KubeAction::SelectService(Some("default/web".into())), cx),
-            "service-no-selector" => {
-                self.dispatch(KubeAction::SelectService(Some("default/kubernetes".into())), cx)
+            "service-selected" => {
+                self.dispatch(KubeAction::SelectService(Some("default/web".into())), cx)
             }
+            "service-no-selector" => self.dispatch(
+                KubeAction::SelectService(Some("default/kubernetes".into())),
+                cx,
+            ),
             "service-open-failed" => {
                 self.dispatch(KubeAction::SelectService(Some("default/web".into())), cx);
                 self.state.opening = Some("default/web".into());
@@ -322,14 +363,25 @@ impl KubePage {
             }
             "expired-token" | "no-kubectl" | "unreachable" => {
                 let (code, message) = match name {
-                    "expired-token" => (desk_model::ErrorCode::KubeAuthExpired, "The credentials have expired"),
-                    "no-kubectl" => (desk_model::ErrorCode::KubectlMissing, "kubectl was not found"),
-                    _ => (desk_model::ErrorCode::HostUnreachable, "Connection timed out after 10 s"),
+                    "expired-token" => (
+                        desk_model::ErrorCode::KubeAuthExpired,
+                        "The credentials have expired",
+                    ),
+                    "no-kubectl" => (
+                        desk_model::ErrorCode::KubectlMissing,
+                        "kubectl was not found",
+                    ),
+                    _ => (
+                        desk_model::ErrorCode::HostUnreachable,
+                        "Connection timed out after 10 s",
+                    ),
                 };
                 self.state.load = Load::Failed(desk_model::DeskError::new(code, message));
             }
             "no-cluster" => {
-                self.state.cluster = ClusterState::NoCluster { target_name: "prod-1".into() };
+                self.state.cluster = ClusterState::NoCluster {
+                    target_name: "prod-1".into(),
+                };
             }
             _ => {}
         }
@@ -341,7 +393,9 @@ impl KubePage {
         use desk_state::kube::{PodFilter, PodSort};
         match kind {
             MenuKind::Namespace => {
-                let mut items = vec![CompactItem::new("All namespaces").checked(self.state.namespace.is_none())];
+                let mut items = vec![
+                    CompactItem::new("All namespaces").checked(self.state.namespace.is_none())
+                ];
                 for (i, ns) in self.state.namespaces.iter().enumerate() {
                     items.push(
                         CompactItem::new(ns.clone())
@@ -356,9 +410,15 @@ impl KubePage {
                 for sort in PodSort::ALL {
                     items.push(CompactItem::new(sort.title()).checked(self.state.pod_sort == sort));
                 }
-                items.push(CompactItem::new("Show").disabled(true).separator_before(true));
+                items.push(
+                    CompactItem::new("Show")
+                        .disabled(true)
+                        .separator_before(true),
+                );
                 for filter in PodFilter::ALL {
-                    items.push(CompactItem::new(filter.title()).checked(self.state.pod_filter == filter));
+                    items.push(
+                        CompactItem::new(filter.title()).checked(self.state.pod_filter == filter),
+                    );
                 }
                 items
             }
@@ -370,7 +430,11 @@ impl KubePage {
         self.menu = None;
         match kind {
             MenuKind::Namespace => {
-                let ns = if row == 0 { None } else { self.state.namespaces.get(row - 1).cloned() };
+                let ns = if row == 0 {
+                    None
+                } else {
+                    self.state.namespaces.get(row - 1).cloned()
+                };
                 self.dispatch(KubeAction::SetNamespace(ns), cx);
             }
             MenuKind::Sort => match row {
@@ -391,7 +455,12 @@ impl KubePage {
     ) -> Option<gpui::AnyElement> {
         let theme = cx.theme();
         let open = self.menu == Some(kind);
-        let held = keep_menu(SharedString::from(format!("{id}-held")), open.then(|| self.menu_items(kind)), window, cx);
+        let held = keep_menu(
+            SharedString::from(format!("{id}-held")),
+            open.then(|| self.menu_items(kind)),
+            window,
+            cx,
+        );
         let (items, _) = held?;
         let this = cx.entity();
         let (p1, p2, p3, p4) = (this.clone(), this.clone(), this.clone(), this.clone());
@@ -415,7 +484,12 @@ impl KubePage {
         .on_key_down(move |ev, _, cx| {
             let k = &ev.keystroke;
             let cursor = p4.read(cx).cursor;
-            match compact_key(&k.key, castle_kit::key_chord::command_like(&k.modifiers), count, cursor) {
+            match compact_key(
+                &k.key,
+                castle_kit::key_chord::command_like(&k.modifiers),
+                count,
+                cursor,
+            ) {
                 MenuKey::Move(row) => p4.update(cx, |p, cx| {
                     p.cursor = row;
                     cx.notify();
@@ -449,7 +523,11 @@ impl Drop for KubePage {
 }
 
 fn alert_sheet(alert: &AlertState<AlertAction>, this: &Entity<KubePage>, delete: bool) -> Sheet {
-    let id = if delete { "pods.delete-dialog" } else { "pods.turn-dialog" };
+    let id = if delete {
+        "pods.delete-dialog"
+    } else {
+        "pods.turn-dialog"
+    };
     let mut buttons = vec![];
     for b in &alert.buttons {
         let role = match b.role {
@@ -462,7 +540,11 @@ fn alert_sheet(alert: &AlertState<AlertAction>, this: &Entity<KubePage>, delete:
             Some(a) => PresentationAction::Presented(a.clone()),
             None => PresentationAction::Dismiss,
         };
-        let tid = if role == SheetRole::Cancel { format!("{id}.cancel") } else { format!("{id}.confirm") };
+        let tid = if role == SheetRole::Cancel {
+            format!("{id}.cancel")
+        } else {
+            format!("{id}.confirm")
+        };
         buttons.push(
             SheetButton::new(b.label.clone(), role, move |_, _, cx| {
                 let action = action.clone();
@@ -501,7 +583,11 @@ impl Render for KubePage {
         let mut toolbar = PageToolbar::new(ids, page.title());
         if loaded {
             let subtitle = self.state.subtitle();
-            let sub = subtitle.split(" · ").skip(1).collect::<Vec<_>>().join(" · ");
+            let sub = subtitle
+                .split(" · ")
+                .skip(1)
+                .collect::<Vec<_>>()
+                .join(" · ");
             toolbar = toolbar
                 .subtitle(sub)
                 .split(castle_kit::list_detail::LIST_WIDTH);
@@ -509,7 +595,7 @@ impl Render for KubePage {
                 let filtered = self.state.pod_filter != desk_state::kube::PodFilter::All;
                 let button = toolbar_icon_button(
                     SharedString::from("pods-sort-filter"),
-                    if filtered { "list-filter-sf" } else { "list-filter-sf" },
+                    "list-filter-sf",
                     filtered,
                     1.0,
                     &theme,
@@ -520,7 +606,11 @@ impl Render for KubePage {
                     let this = this.clone();
                     move |_, _, cx| {
                         this.update(cx, |p, cx| {
-                            p.menu = if p.menu == Some(MenuKind::Sort) { None } else { Some(MenuKind::Sort) };
+                            p.menu = if p.menu == Some(MenuKind::Sort) {
+                                None
+                            } else {
+                                Some(MenuKind::Sort)
+                            };
                             cx.notify();
                         })
                     }
@@ -532,15 +622,10 @@ impl Render for KubePage {
                     div().relative().child(button).children(popover),
                 ));
             }
-            toolbar = toolbar.list_item(ToolbarItem::icon(
-                "refresh",
-                "refresh-cw",
-                "Refresh",
-                {
-                    let this = this.clone();
-                    move |_, _, cx| this.update(cx, |p, cx| p.dispatch(KubeAction::Reload, cx))
-                },
-            ));
+            toolbar = toolbar.list_item(ToolbarItem::icon("refresh", "refresh-cw", "Refresh", {
+                let this = this.clone();
+                move |_, _, cx| this.update(cx, |p, cx| p.dispatch(KubeAction::Reload, cx))
+            }));
             if self.state.cluster().is_some_and(|c| c.is_colima()) {
                 toolbar = toolbar.list_item(ToolbarItem::icon(
                     "turn-off",
@@ -548,7 +633,9 @@ impl Render for KubePage {
                     "Turn Off Kubernetes…",
                     {
                         let this = this.clone();
-                        move |_, _, cx| this.update(cx, |p, cx| p.dispatch(KubeAction::TurnOffTapped, cx))
+                        move |_, _, cx| {
+                            this.update(cx, |p, cx| p.dispatch(KubeAction::TurnOffTapped, cx))
+                        }
                     },
                 ));
             }
@@ -559,12 +646,14 @@ impl Render for KubePage {
                     DetailTab::new("terminal", "Terminal"),
                     DetailTab::new("stats", "Stats"),
                 ];
-                toolbar = toolbar.tabs(tab_bar(ids, &self.list_detail, &tabs, window, cx)).item(
-                    ToolbarItem::icon("delete", "trash", "Delete Pod…", {
+                toolbar = toolbar
+                    .tabs(tab_bar(ids, &self.list_detail, &tabs, window, cx))
+                    .item(ToolbarItem::icon("delete", "trash", "Delete Pod…", {
                         let this = this.clone();
-                        move |_, _, cx| this.update(cx, |p, cx| p.dispatch(KubeAction::DeleteTapped, cx))
-                    }),
-                );
+                        move |_, _, cx| {
+                            this.update(cx, |p, cx| p.dispatch(KubeAction::DeleteTapped, cx))
+                        }
+                    }));
             }
         }
 
@@ -582,18 +671,27 @@ impl Render for KubePage {
             match self.state.load.clone() {
                 Load::Idle | Load::Loading => states::loading(section, cx),
                 Load::Off => states::off(self, window, cx),
-                Load::Failed(error) => match desk_state::kube::problem_of(&error, self.state.machine_stopping) {
-                    Problem::MachineStopped { stopping } => {
-                        let machine = self.state.cluster().map(|c| c.name.clone()).unwrap_or_else(|| "default".into());
-                        let kind = if stopping {
-                            states::EngineOff::Stopping { machine }
-                        } else {
-                            states::EngineOff::Stopped { machine, other_running: None }
-                        };
-                        states::engine_off(&kind, section, self, window, cx)
+                Load::Failed(error) => {
+                    match desk_state::kube::problem_of(&error, self.state.machine_stopping) {
+                        Problem::MachineStopped { stopping } => {
+                            let machine = self
+                                .state
+                                .cluster()
+                                .map(|c| c.name.clone())
+                                .unwrap_or_else(|| "default".into());
+                            let kind = if stopping {
+                                states::EngineOff::Stopping { machine }
+                            } else {
+                                states::EngineOff::Stopped {
+                                    machine,
+                                    other_running: None,
+                                }
+                            };
+                            states::engine_off(&kind, section, self, window, cx)
+                        }
+                        p => states::problem(self, p, window, cx),
                     }
-                    p => states::problem(self, p, window, cx),
-                },
+                }
                 Load::Loaded => self.loaded(window, cx),
             }
         };
@@ -607,10 +705,16 @@ impl Render for KubePage {
                 .right_0()
                 .flex()
                 .justify_center()
-                .child(toast(text.clone(), &theme).test_id(format!("{ids}.toast")).text(text))
+                .child(
+                    toast(text.clone(), &theme)
+                        .test_id(format!("{ids}.toast"))
+                        .text(text),
+                )
         });
         let alert = self.state.alert.as_ref().cloned();
-        let delete = alert.as_ref().is_some_and(|a| a.title.starts_with("Delete"));
+        let delete = alert
+            .as_ref()
+            .is_some_and(|a| a.title.starts_with("Delete"));
         let sheet = sheet_host(
             SharedString::from(format!("{ids}-alert-host")),
             alert,
@@ -619,7 +723,9 @@ impl Render for KubePage {
             cx,
             {
                 let this = this.clone();
-                move |a: &AlertState<AlertAction>, _, _| alert_sheet(a, &this, delete).into_any_element()
+                move |a: &AlertState<AlertAction>, _, _| {
+                    alert_sheet(a, &this, delete).into_any_element()
+                }
             },
         );
 
@@ -667,7 +773,12 @@ impl KubePage {
             Section::Services => "services",
         };
         // The namespace button above the list.
-        let label: SharedString = self.state.namespace.clone().unwrap_or_else(|| "All namespaces".into()).into();
+        let label: SharedString = self
+            .state
+            .namespace
+            .clone()
+            .unwrap_or_else(|| "All namespaces".into())
+            .into();
         let ns_button = Button::new("pods.namespace-btn", ButtonRole::Secondary)
             .size(ButtonSize::Small)
             .label(label.clone())
@@ -675,7 +786,11 @@ impl KubePage {
                 let this = this.clone();
                 move |_, _, cx| {
                     this.update(cx, |p, cx| {
-                        p.menu = if p.menu == Some(MenuKind::Namespace) { None } else { Some(MenuKind::Namespace) };
+                        p.menu = if p.menu == Some(MenuKind::Namespace) {
+                            None
+                        } else {
+                            Some(MenuKind::Namespace)
+                        };
                         cx.notify();
                     })
                 }
@@ -697,7 +812,12 @@ impl KubePage {
         let empty_running = section == Section::Pods
             && self.state.visible_pods().is_empty()
             && self.state.pod_filter == desk_state::kube::PodFilter::Running
-            && self.state.pods.iter().any(|p| self.state.namespace.as_deref().is_none_or(|n| p.namespace == n));
+            && self.state.pods.iter().any(|p| {
+                self.state
+                    .namespace
+                    .as_deref()
+                    .is_none_or(|n| p.namespace == n)
+            });
         let nothing = match section {
             Section::Pods => self.state.visible_pods().is_empty(),
             Section::Services => self.state.visible_services().is_empty(),
@@ -713,7 +833,10 @@ impl KubePage {
                     ButtonSize::Regular,
                     move |_, _, cx| {
                         this.update(cx, |p, cx| {
-                            p.dispatch(KubeAction::SetPodFilter(desk_state::kube::PodFilter::All), cx)
+                            p.dispatch(
+                                KubeAction::SetPodFilter(desk_state::kube::PodFilter::All),
+                                cx,
+                            )
                         })
                     },
                 ))
@@ -750,7 +873,10 @@ impl KubePage {
             .child(div().flex_1().min_h_0().child(body));
 
         let detail: Option<gpui::AnyElement> = match section {
-            Section::Pods => self.state.pod_detail().map(|pod| detail::pod_detail(self, &pod, window, cx)),
+            Section::Pods => self
+                .state
+                .pod_detail()
+                .map(|pod| detail::pod_detail(self, &pod, window, cx)),
             Section::Services => self
                 .state
                 .service_detail()

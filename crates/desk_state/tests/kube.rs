@@ -867,3 +867,41 @@ fn kubernetes_s30_ages_count_to_the_date_read() {
     leave(&mut s);
     s.finish();
 }
+
+// ---- exhaustive: every change of state is spelled out (TCA `store.exhaustivity = .on`) ----
+
+/// Cancel on the delete question closes it and changes nothing else; the pod stays selected and listed.
+#[test]
+fn kubernetes_s08_cancel_closes_the_question_and_changes_nothing_exhaustive() {
+    let (mut s, id) = delete_store();
+    s.send(KubeAction::DeleteTapped, |_| {});
+    s.exhaustivity(Exhaustivity::On);
+    s.send(KubeAction::Alert(PresentationAction::Dismiss), |st| {
+        st.alert = Default::default();
+    });
+    assert_eq!(s.state().selected_pod.as_deref(), Some(id.as_str()));
+    assert_eq!(s.state().pods.len(), 10);
+    s.exhaustivity(Exhaustivity::Off);
+    leave(&mut s);
+    s.finish();
+}
+
+/// The sort and the filter are plain state changes with no effect: each send names exactly what moved.
+#[test]
+fn kubernetes_s44_sort_and_filter_change_only_their_own_field_exhaustive() {
+    use desk_state::kube::{PodFilter, PodSort};
+    let mut s = on();
+    s.exhaustivity(Exhaustivity::On);
+    s.send(KubeAction::SetPodSort(PodSort::Age), |st| {
+        st.pod_sort = PodSort::Age
+    });
+    s.send(KubeAction::SetPodFilter(PodFilter::Running), |st| {
+        st.pod_filter = PodFilter::Running
+    });
+    s.send(KubeAction::SetPodSort(PodSort::Name), |st| {
+        st.pod_sort = PodSort::Name
+    });
+    s.exhaustivity(Exhaustivity::Off);
+    leave(&mut s);
+    s.finish();
+}

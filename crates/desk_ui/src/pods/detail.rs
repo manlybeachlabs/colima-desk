@@ -8,8 +8,8 @@ use super::form::{info_group, info_row, quiet_note, value_text};
 use super::page::KubePage;
 use super::rows::shape_of;
 use castle_kit::{
-    checkbox, table::status_cell, test_id::TestIdExt as _, text_style, Button, ButtonRole, ButtonSize,
-    CheckState, ThemeExt as _,
+    checkbox, table::status_cell, test_id::TestIdExt as _, text_style, Button, ButtonRole,
+    ButtonSize, CheckState, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::{KubeService, LogStream, Pod};
@@ -47,7 +47,13 @@ pub fn pod_info(page: &KubePage, pod: &Pod, cx: &mut Context<KubePage>) -> AnyEl
             true,
             cx,
         ),
-        info_row("Namespace", None, value_text(pod.namespace.clone(), cx), true, cx),
+        info_row(
+            "Namespace",
+            None,
+            value_text(pod.namespace.clone(), cx),
+            true,
+            cx,
+        ),
         info_row(
             "Status",
             None,
@@ -60,11 +66,41 @@ pub fn pod_info(page: &KubePage, pod: &Pod, cx: &mut Context<KubePage>) -> AnyEl
             true,
             cx,
         ),
-        info_row("Ready", None, value_text(format!("{}/{}", pod.ready, pod.total), cx), true, cx),
-        info_row("Restarts", None, value_text(pod.restarts.to_string(), cx), true, cx),
-        info_row("IP", None, value_text(pod.ip.clone().unwrap_or_else(|| "-".into()), cx), true, cx),
-        info_row("Node", None, value_text(pod.node.clone().unwrap_or_else(|| "-".into()), cx), true, cx),
-        info_row("Containers", None, value_text(pod.containers.join(", "), cx), true, cx),
+        info_row(
+            "Ready",
+            None,
+            value_text(format!("{}/{}", pod.ready, pod.total), cx),
+            true,
+            cx,
+        ),
+        info_row(
+            "Restarts",
+            None,
+            value_text(pod.restarts.to_string(), cx),
+            true,
+            cx,
+        ),
+        info_row(
+            "IP",
+            None,
+            value_text(pod.ip.clone().unwrap_or_else(|| "-".into()), cx),
+            true,
+            cx,
+        ),
+        info_row(
+            "Node",
+            None,
+            value_text(pod.node.clone().unwrap_or_else(|| "-".into()), cx),
+            true,
+            cx,
+        ),
+        info_row(
+            "Containers",
+            None,
+            value_text(pod.containers.join(", "), cx),
+            true,
+            cx,
+        ),
         info_row(
             "Age",
             None,
@@ -106,7 +142,9 @@ pub fn logs_pane(
                 window,
                 cx,
                 Rc::new(move |value, _, cx| {
-                    this.update(cx, |p, cx| p.dispatch(KubeAction::SetPreviousLogs(value), cx));
+                    this.update(cx, |p, cx| {
+                        p.dispatch(KubeAction::SetPreviousLogs(value), cx)
+                    });
                 }),
             )
             .test_id("pods.logs-previous")
@@ -334,19 +372,28 @@ pub fn service_detail(
             true,
             cx,
         ),
-        info_row("Namespace", None, value_text(service.namespace.clone(), cx), true, cx),
         info_row(
-            "Type",
+            "Namespace",
             None,
-            value_text(service.kind.clone(), cx),
+            value_text(service.namespace.clone(), cx),
             true,
             cx,
         ),
-        info_row("Cluster IP", None, value_text(cluster_ip_of(service), cx), true, cx),
+        info_row("Type", None, value_text(service.kind.clone(), cx), true, cx),
+        info_row(
+            "Cluster IP",
+            None,
+            value_text(cluster_ip_of(service), cx),
+            true,
+            cx,
+        ),
         info_row(
             "External IP",
             None,
-            value_text(service.external_ip.clone().unwrap_or_else(|| "-".into()), cx),
+            value_text(
+                service.external_ip.clone().unwrap_or_else(|| "-".into()),
+                cx,
+            ),
             true,
             cx,
         ),
@@ -398,7 +445,14 @@ pub fn service_detail(
                         .flex_row()
                         .items_center()
                         .gap(px(4.0))
-                        .child(castle_kit::disclosure_chevron(open, "services.open-failure-chevron", 1.0, &theme, window, cx))
+                        .child(castle_kit::disclosure_chevron(
+                            open,
+                            "services.open-failure-chevron",
+                            1.0,
+                            &theme,
+                            window,
+                            cx,
+                        ))
                         .child(
                             text_style(div(), TextStyle::Caption)
                                 .text_color(theme.color(&color::TEXT2))
@@ -484,7 +538,13 @@ pub fn service_detail(
                     .on_click(move |_, _, cx| {
                         let id = id.clone();
                         this.update(cx, |p, cx| {
-                            p.dispatch(KubeAction::OpenService { id, port: Some(port) }, cx)
+                            p.dispatch(
+                                KubeAction::OpenService {
+                                    id,
+                                    port: Some(port),
+                                },
+                                cx,
+                            )
                         });
                     })
                     .build(window, cx)

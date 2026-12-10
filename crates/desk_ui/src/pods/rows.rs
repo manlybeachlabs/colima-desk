@@ -53,12 +53,16 @@ pub fn service_rows(state: &KubeState) -> Vec<TableRow> {
 
 /// A name over a quiet line, in the 48 pt row.
 fn two_lines(
+    window: &Window,
+    max_name: f32,
     name: String,
     line: String,
     line_ink: &castle_tokens::color::ColorToken,
     cx: &App,
 ) -> AnyElement {
     let theme = cx.theme();
+    // A long name is cut in the middle (as the Swift list does), so two pods of one deployment stay apart.
+    let name = castle_kit::text_fit::fit_middle(window, &name, TextStyle::BodyMedium, max_name);
     div()
         .flex()
         .flex_col()
@@ -99,7 +103,7 @@ pub fn pods_table(page: &KubePage, _cx: &mut Context<KubePage>) -> Table {
                 .sortable(false)
                 .min_width(70.0),
             Column::new("status", "Status")
-                .width(148.0)
+                .width(112.0)
                 .sortable(false)
                 .resizable(false),
             Column::new("age", "Age")
@@ -111,7 +115,7 @@ pub fn pods_table(page: &KubePage, _cx: &mut Context<KubePage>) -> Table {
         .rows(rows)
         .header(false)
         .row_height(47.0)
-        .cell(move |key, column, _, cx| {
+        .cell(move |key, column, window: &mut Window, cx| {
             let Some(pod) = pods.iter().find(|p| p.id() == key) else {
                 return div().into_any_element();
             };
@@ -124,23 +128,21 @@ pub fn pods_table(page: &KubePage, _cx: &mut Context<KubePage>) -> Table {
                         }
                         Some(_) => ("No restarts".to_string(), &color::TEXT2),
                     };
-                    two_lines(pod.name.clone(), line, ink, cx)
+                    two_lines(window, 84.0, pod.name.clone(), line, ink, cx)
                 }
                 "status" => {
                     let s = status_of(pod);
                     status_cell(
                         SharedString::from(format!("pods.status.{key}")),
                         shape_of(s.shape),
-                        &s.word,
+                        &castle_kit::text_fit::fit_middle(window, &s.word, TextStyle::Body, 78.0),
                         cx,
                     )
                 }
                 _ => secondary_cell(age(pod.created, now), cx),
             }
         })
-        .group_head(move |_, _, _, _| {
-            GroupHead::new(FINISHED).trailing(finished_count.to_string())
-        })
+        .group_head(move |_, _, _, _| GroupHead::new(FINISHED).trailing(finished_count.to_string()))
         .empty_state(castle_kit::empty_state::EmptyState::new(
             "pods.empty",
             "No pods here",
@@ -180,6 +182,8 @@ pub fn services_table(page: &KubePage, cx: &mut Context<KubePage>) -> Table {
                     String::new()
                 };
                 return two_lines(
+                    window,
+                    180.0,
                     service.name.clone(),
                     format!("{scope}{} · {}", service.kind, ports_of(service)),
                     &color::TEXT2,
@@ -191,24 +195,27 @@ pub fn services_table(page: &KubePage, cx: &mut Context<KubePage>) -> Table {
             let view = view.clone();
             let _ = cannot_open(service);
             let label: SharedString = "Open".into();
-            Button::new(SharedString::from(format!("services.open-btn.{id}")), ButtonRole::Secondary)
-                .size(ButtonSize::Small)
-                .label(label.clone())
-                .disabled(disabled)
-                .on_click({
+            Button::new(
+                SharedString::from(format!("services.open-btn.{id}")),
+                ButtonRole::Secondary,
+            )
+            .size(ButtonSize::Small)
+            .label(label.clone())
+            .disabled(disabled)
+            .on_click({
+                let id = id.clone();
+                move |_, _, cx| {
                     let id = id.clone();
-                    move |_, _, cx| {
-                        let id = id.clone();
-                        let _ = view.update(cx, |p, cx| {
-                            p.dispatch(KubeAction::OpenService { id, port: None }, cx)
-                        });
-                    }
-                })
-                .build(window, cx)
-                .test_id(format!("services.open.{id}"))
-                .text(label)
-                .enabled(!disabled)
-                .into_any_element()
+                    let _ = view.update(cx, |p, cx| {
+                        p.dispatch(KubeAction::OpenService { id, port: None }, cx)
+                    });
+                }
+            })
+            .build(window, cx)
+            .test_id(format!("services.open.{id}"))
+            .text(label)
+            .enabled(!disabled)
+            .into_any_element()
         })
         .empty_state(castle_kit::empty_state::EmptyState::new(
             "services.empty",

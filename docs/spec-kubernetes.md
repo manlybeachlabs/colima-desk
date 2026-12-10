@@ -252,7 +252,7 @@ Feature: Clusters from a kubeconfig file, and why a cluster does not answer (Rus
     Given the picked target is a context of a kubeconfig file (for example eks-staging), not a Colima machine
     When the person opens Pods or Services
     Then the page lists its namespaces, pods and services exactly like a Colima cluster, and the toolbar names the context
-    And there is no Turn Off and no Machine Settings… (the app does not own that cluster); a delete, a Turn On notice or a forward names the cluster ("Delete pod web-1 from eks-staging?")
+    And there is no Turn Off and no Machine Settings… (the app does not own that cluster); a delete, a Turn On notice or a forward names the cluster (the delete question is "Delete pod web-1?" and its text says "from eks-staging")
     And the namespace chosen is kept per cluster: coming back to eks-staging shows the namespace it had, and another cluster has its own
     And platform note: on Linux the kubeconfig is $KUBECONFIG or ~/.kube/config; Open uses xdg-open; the Terminal tab opens bash or sh in the pod's first container, as on macOS
 

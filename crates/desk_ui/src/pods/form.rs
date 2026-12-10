@@ -2,7 +2,8 @@
 //! The small widgets only the Kubernetes pages need: a card of label and value rows, a quiet note and a centred state with an icon,
 //! a title, a line and up to two buttons.
 //!
-//! KIT-SWAP: `info_group` and `info_row` are `FormGroup` / `FormRow` of the forms kit (job u5-kit-forms); the coordinator swaps them in.
+//! `info_row` is the forms kit's `FormRow` (job u5-kit-forms). `info_group` stays here: the kit has a sheet card (`FormCard`) but no page-level
+//! group card.
 
 use castle_kit::{
     icon, test_id::TestIdExt as _, text_style, Button, ButtonRole, ButtonSize, ThemeExt as _,
@@ -39,7 +40,7 @@ pub fn info_group(title: Option<&str>, rows: Vec<AnyElement>, cx: &App) -> gpui:
     )
 }
 
-/// One row of a group: the label at the start, the value at the end; a hairline under it unless it is the last.
+/// One row of a group: the label at the start, the value at the end; a hairline under it unless it is the last (the kit's `FormRow`).
 pub fn info_row(
     label: impl Into<SharedString>,
     detail: Option<SharedString>,
@@ -47,48 +48,15 @@ pub fn info_row(
     divider: bool,
     cx: &App,
 ) -> AnyElement {
-    let theme = cx.theme();
-    div()
-        .w_full()
-        .px(px(14.0))
-        .py(px(10.0))
-        .min_h(px(40.0))
-        .flex()
-        .flex_row()
-        .items_center()
-        .justify_between()
-        .gap(px(12.0))
-        .when(divider, |d| {
-            d.border_b(px(0.5)).border_color(theme.color(&color::SEP))
-        })
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_none()
-                .child(
-                    text_style(div(), TextStyle::Body)
-                        .text_color(theme.color(&color::TEXT))
-                        .child(label.into()),
-                )
-                .children(detail.map(|d| {
-                    text_style(div(), TextStyle::Caption)
-                        .text_color(theme.color(&color::TEXT2))
-                        .child(d)
-                })),
-        )
-        .child(
-            div()
-                .min_w_0()
-                .flex()
-                .flex_row()
-                .justify_end()
-                .items_center()
-                .gap(px(8.0))
-                .text_color(theme.color(&color::TEXT2))
-                .child(value),
-        )
-        .into_any_element()
+    let label: SharedString = label.into();
+    let id = format!("pods-info-{}", label.to_lowercase().replace(' ', "-"));
+    let mut row = castle_kit::forms::FormRow::new(id, label)
+        .divider(divider)
+        .control(value);
+    if let Some(detail) = detail {
+        row = row.help(detail);
+    }
+    row.build(cx)
 }
 
 /// A value in the quiet ink, cut with an ellipsis in the middle of a long word (names, nodes).

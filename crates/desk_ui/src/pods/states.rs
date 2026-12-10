@@ -12,16 +12,36 @@ use gpui::{div, prelude::*, px, AnyElement, Context, SharedString, Window};
 /// The engine-off states of the Docker pages' shared look (T12), drawn for Pods and Services.
 #[derive(Clone, Debug, PartialEq)]
 pub enum EngineOff {
-    Stopped { machine: String, other_running: Option<String> },
-    Stopping { machine: String },
-    Starting { machine: String, step: String, elapsed: String },
-    Restarting { machine: String, step: String, elapsed: String },
+    Stopped {
+        machine: String,
+        other_running: Option<String>,
+    },
+    Stopping {
+        machine: String,
+    },
+    Starting {
+        machine: String,
+        step: String,
+        elapsed: String,
+    },
+    Restarting {
+        machine: String,
+        step: String,
+        elapsed: String,
+    },
     NoMachine,
     NoColima,
-    Failed { machine: String, message: String },
+    Failed {
+        machine: String,
+        message: String,
+    },
 }
 
-fn send(page: &KubePage, cx: &mut Context<KubePage>, action: KubeAction) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static {
+fn send(
+    page: &KubePage,
+    cx: &mut Context<KubePage>,
+    action: KubeAction,
+) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static {
     let _ = page;
     let this = cx.entity();
     move |_, _, cx| {
@@ -40,9 +60,17 @@ pub fn engine_off(
 ) -> AnyElement {
     let noun = section.noun();
     let prefix = section.noun();
-    let id: &'static str = if section == Section::Pods { "pods.engine-off" } else { "services.engine-off" };
+    let id: &'static str = if section == Section::Pods {
+        "pods.engine-off"
+    } else {
+        "services.engine-off"
+    };
     let machines = StateButton::new(
-        if section == Section::Pods { "pods.engine-off-machines" } else { "services.engine-off-machines" },
+        if section == Section::Pods {
+            "pods.engine-off-machines"
+        } else {
+            "services.engine-off-machines"
+        },
         "Open Machines",
         ButtonRole::Plain,
         ButtonSize::Regular,
@@ -108,18 +136,27 @@ pub fn engine_off(
 
 /// Kubernetes is off for the machine (S16, S38): Turn On in place, or the link to the machine's settings.
 pub fn off(page: &KubePage, window: &mut Window, cx: &mut Context<KubePage>) -> AnyElement {
-    let name = page.state.cluster().map(|c| c.name.clone()).unwrap_or_else(|| "this machine".into());
+    let name = page
+        .state
+        .cluster()
+        .map(|c| c.name.clone())
+        .unwrap_or_else(|| "this machine".into());
     let failed = match &page.state.turn_on {
         Some(TurnOn::Failed(message)) => Some(message.clone()),
         _ => None,
     };
-    let mut s = CentredState::new("pods.off", "compass", words::off_title(&name)).line(words::off_line(&name));
+    let mut s = CentredState::new("pods.off", "compass", words::off_title(&name))
+        .line(words::off_line(&name));
     if let Some(message) = &failed {
         s = s.error(format!("Couldn't turn on Kubernetes: {message}."));
     }
     s.button(StateButton::new(
         "pods.turn-on",
-        if failed.is_some() { "Try Again" } else { "Turn On Kubernetes" },
+        if failed.is_some() {
+            "Try Again"
+        } else {
+            "Turn On Kubernetes"
+        },
         ButtonRole::Primary,
         ButtonSize::Large,
         send(page, cx, KubeAction::TurnOnTapped),
@@ -135,9 +172,17 @@ pub fn off(page: &KubePage, window: &mut Window, cx: &mut Context<KubePage>) -> 
 }
 
 /// Turn On or Off runs: the machine restarts; its steps and the time so far, in place of the off state (S38, S43).
-pub fn turn_progress(page: &KubePage, window: &mut Window, cx: &mut Context<KubePage>) -> AnyElement {
+pub fn turn_progress(
+    page: &KubePage,
+    window: &mut Window,
+    cx: &mut Context<KubePage>,
+) -> AnyElement {
     let theme = cx.theme();
-    let name = page.state.cluster().map(|c| c.name.clone()).unwrap_or_else(|| "this machine".into());
+    let name = page
+        .state
+        .cluster()
+        .map(|c| c.name.clone())
+        .unwrap_or_else(|| "this machine".into());
     let off = page.state.turning_off;
     let steps: [(&str, &str); 4] = [
         ("Restart the machine", "done"),
@@ -186,9 +231,17 @@ pub fn turn_progress(page: &KubePage, window: &mut Window, cx: &mut Context<Kube
     }
     let note = format!(
         "{name}'s containers come back when it is running again.{}",
-        if off { String::new() } else { format!(" {}", words::WHO_DOWNLOADS) }
+        if off {
+            String::new()
+        } else {
+            format!(" {}", words::WHO_DOWNLOADS)
+        }
     );
-    let title = if off { words::turning_off(&name) } else { words::turning_on(&name) };
+    let title = if off {
+        words::turning_off(&name)
+    } else {
+        words::turning_on(&name)
+    };
     let _ = window;
     div()
         .size_full()
@@ -198,7 +251,11 @@ pub fn turn_progress(page: &KubePage, window: &mut Window, cx: &mut Context<Kube
         .justify_center()
         .gap(px(metrics::S12))
         .p(px(metrics::size::PAGE_MARGIN))
-        .child(castle_kit::icon("compass", 40.0, theme.color(&color::TEXT3)))
+        .child(castle_kit::icon(
+            "compass",
+            40.0,
+            theme.color(&color::TEXT3),
+        ))
         .child(
             text_style(div(), TextStyle::Title)
                 .text_color(theme.color(&color::TEXT))
@@ -226,7 +283,11 @@ pub fn problem(
     window: &mut Window,
     cx: &mut Context<KubePage>,
 ) -> AnyElement {
-    let cluster = page.state.cluster().map(|c| c.name.clone()).unwrap_or_else(|| "the cluster".into());
+    let cluster = page
+        .state
+        .cluster()
+        .map(|c| c.name.clone())
+        .unwrap_or_else(|| "the cluster".into());
     let error = match &page.state.load {
         desk_state::kube::Load::Failed(e) => Some(e.clone()),
         _ => None,
@@ -239,15 +300,21 @@ pub fn problem(
         send(page, cx, KubeAction::Reload),
     );
     let state = match problem {
-        Problem::ExpiredToken => CentredState::new("pods.error", "key", words::expired_title(&cluster))
-            .line(words::expired_line(&cluster))
-            .button(retry),
+        Problem::ExpiredToken => {
+            CentredState::new("pods.error", "key", words::expired_title(&cluster))
+                .line(words::expired_line(&cluster))
+                .button(retry)
+        }
         Problem::NoKubectl => CentredState::new("pods.error", "terminal", words::NO_KUBECTL_TITLE)
             .line(words::NO_KUBECTL_LINE)
             .button(retry),
         Problem::Unreachable => {
-            let mut s = CentredState::new("pods.error", "wifi-alert", words::unreachable_title(&cluster))
-                .line(words::UNREACHABLE_LINE);
+            let mut s = CentredState::new(
+                "pods.error",
+                "wifi-alert",
+                words::unreachable_title(&cluster),
+            )
+            .line(words::UNREACHABLE_LINE);
             if let Some(e) = &error {
                 s = s.caption(format!("Details: {}", e.message));
             }
@@ -257,7 +324,12 @@ pub fn problem(
             let (sentence, details) = error
                 .map(|e| (e.message.clone(), e.recovery.clone()))
                 .unwrap_or_else(|| ("Kubernetes could not be read".into(), None));
-            let mut s = CentredState::new("pods.error", "triangle-alert", "Kubernetes could not be read").line(sentence);
+            let mut s = CentredState::new(
+                "pods.error",
+                "triangle-alert",
+                "Kubernetes could not be read",
+            )
+            .line(sentence);
             if let Some(d) = details {
                 s = s.caption(d);
             }
@@ -268,10 +340,18 @@ pub fn problem(
 }
 
 /// A target without a cluster (S51): one plain line, nothing to press.
-pub fn no_cluster(target_name: &str, window: &mut Window, cx: &mut Context<KubePage>) -> AnyElement {
-    CentredState::new("pods.no-cluster", "compass", words::no_cluster_title(target_name))
-        .line(words::NO_CLUSTER_LINE)
-        .build(window, cx)
+pub fn no_cluster(
+    target_name: &str,
+    window: &mut Window,
+    cx: &mut Context<KubePage>,
+) -> AnyElement {
+    CentredState::new(
+        "pods.no-cluster",
+        "compass",
+        words::no_cluster_title(target_name),
+    )
+    .line(words::NO_CLUSTER_LINE)
+    .build(window, cx)
 }
 
 /// "Loading pods…" (S18).
