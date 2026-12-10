@@ -2618,20 +2618,22 @@ mod tests {
 
     #[test]
     fn containers_new_s28_a_udp_port_reaches_the_spec_and_does_not_clash_with_tcp() {
-        let mut form = NewForm::default();
-        form.image = "dns:1".into();
-        form.ports = vec![
-            PortRow {
-                host: "53".into(),
-                container: "53".into(),
-                udp: false,
-            },
-            PortRow {
-                host: "53".into(),
-                container: "53".into(),
-                udp: true,
-            },
-        ];
+        let mut form = NewForm {
+            image: "dns:1".into(),
+            ports: vec![
+                PortRow {
+                    host: "53".into(),
+                    container: "53".into(),
+                    udp: false,
+                },
+                PortRow {
+                    host: "53".into(),
+                    container: "53".into(),
+                    udp: true,
+                },
+            ],
+            ..NewForm::default()
+        };
         assert!(form.problems().none(), "{:?}", form.problems());
         let protos: Vec<String> = form.spec().ports.iter().map(|p| p.proto.clone()).collect();
         assert_eq!(protos, ["tcp", "udp"]);
@@ -3163,7 +3165,7 @@ mod tests {
             store.send(ContainersAction::AskRemove(vec![]), move |s| {
                 s.confirm.present(
                     AlertState::new("Delete cache?")
-                        .message(cache_msg.clone())
+                        .message(cache_msg)
                         .button("Cancel", ButtonRole::Cancel, None)
                         .button(
                             "Delete",
@@ -3180,7 +3182,7 @@ mod tests {
             store.send(ContainersAction::AskRemove(vec![]), move |s| {
                 s.confirm.present(
                     AlertState::new("Delete cache?")
-                        .message(cache_msg.clone())
+                        .message(cache_msg)
                         .button("Cancel", ButtonRole::Cancel, None)
                         .button(
                             "Delete",

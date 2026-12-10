@@ -443,6 +443,8 @@ impl ContainersView {
                     ports: 1,
                     env: 1,
                     volumes: 1,
+                    // The Swift picture shows unless-stopped.
+                    restart: 2,
                     ..NewUi::default()
                 };
                 self.new_ui.prefill = vec![
@@ -451,7 +453,7 @@ impl ContainersView {
                     ("port-0-host".into(), "5432".into()),
                     ("port-0-container".into(), "5432".into()),
                     ("env-0-key".into(), "POSTGRES_PASSWORD".into()),
-                    ("env-0-value".into(), "secret".into()),
+                    ("env-0-value".into(), "example".into()),
                     ("volume-0-source".into(), "pgdata".into()),
                     ("volume-0-target".into(), "/var/lib/postgresql/data".into()),
                 ];
