@@ -298,7 +298,7 @@ fn the_path_row_shows_the_placeholder_and_asks_for_a_folder(cx: &mut TestAppCont
         "each press asks once"
     );
     assert_eq!(PathRow::new("p", "x", "").shown(), "Not chosen");
-    let long = "/Users/someone/Documents/projects/colima/very/deep/folder/name";
+    let long = "/Users/name/Documents/projects/colima/very/deep/folder/name";
     let shown = PathRow::new("p", "x", long).shown();
     assert!(shown.contains('…') && shown.ends_with("folder/name"));
 }

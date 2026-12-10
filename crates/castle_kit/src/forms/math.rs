@@ -78,12 +78,12 @@ mod tests {
 
     #[test]
     fn a_long_path_keeps_its_end_and_loses_its_middle() {
-        let long = "/Users/someone/Documents/projects/colima/very/deep/folder/name";
+        let long = "/Users/name/Documents/projects/colima/very/deep/folder/name";
         let s = shortened(long, 44);
         assert_eq!(s.chars().count(), 44);
         assert!(s.contains('…'));
         assert!(s.ends_with("deep/folder/name"));
-        assert!(s.starts_with("/Users/someone"));
+        assert!(s.starts_with("/Users/name"));
         assert_eq!(shortened("/tmp/x", 44), "/tmp/x");
     }
 }

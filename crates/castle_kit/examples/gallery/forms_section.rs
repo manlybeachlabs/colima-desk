@@ -75,7 +75,7 @@ impl FormsGallery {
             runtime: 0,
             arch: 0,
             kube: false,
-            path: "/Users/someone/Documents/projects/colima/very/deep/folder/name".into(),
+            path: "/Users/name/Documents/projects/colima/very/deep/folder/name".into(),
             mount: "".into(),
         }
     }
@@ -149,7 +149,7 @@ impl Render for FormsGallery {
             let t = this.clone();
             move |_: &mut Window, cx: &mut gpui::App| {
                 t.update(cx, |s, cx| {
-                    s.mount = "/Users/someone/code".into();
+                    s.mount = "/Users/name/code".into();
                     cx.notify()
                 })
             }
@@ -385,7 +385,7 @@ impl Render for FormsGallery {
             .child(labelled(
                 "a short folder",
                 &theme,
-                PathRow::new("pa-short", "Folder", "/Users/someone/code")
+                PathRow::new("pa-short", "Folder", "/Users/name/code")
                     .divider(false)
                     .build(window, cx),
             ))
@@ -399,7 +399,7 @@ impl Render for FormsGallery {
             .child(labelled(
                 "disabled",
                 &theme,
-                PathRow::new("pa-off", "Folder", "/Users/someone/code")
+                PathRow::new("pa-off", "Folder", "/Users/name/code")
                     .disabled(true)
                     .divider(false)
                     .build(window, cx),
