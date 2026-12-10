@@ -15,8 +15,12 @@ use std::time::Duration;
 type Filters = BTreeMap<String, Vec<String>>;
 
 fn strip_version(path: &str) -> &str {
-    let Some(rest) = path.strip_prefix("/v") else { return path };
-    let digits = rest.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(rest.len());
+    let Some(rest) = path.strip_prefix("/v") else {
+        return path;
+    };
+    let digits = rest
+        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .unwrap_or(rest.len());
     let version = &rest[..digits];
     if version.contains('.') && !version.starts_with('.') && !version.ends_with('.') {
         &rest[digits..]
@@ -27,12 +31,21 @@ fn strip_version(path: &str) -> &str {
 
 fn filters(req: &Request) -> Filters {
     let mut out = Filters::new();
-    let Some(raw) = req.q("filters").filter(|r| !r.is_empty()) else { return out };
-    let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(raw) else { return out };
+    let Some(raw) = req.q("filters").filter(|r| !r.is_empty()) else {
+        return out;
+    };
+    let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(raw) else {
+        return out;
+    };
     for (k, v) in obj {
         match v {
             Value::Array(a) => {
-                out.insert(k, a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect());
+                out.insert(
+                    k,
+                    a.iter()
+                        .filter_map(|s| s.as_str().map(str::to_string))
+                        .collect(),
+                );
             }
             Value::Object(m) => {
                 out.insert(k, m.keys().cloned().collect());
@@ -73,7 +86,10 @@ pub fn handle(engine: &Engine, req: &Request, conn: &mut Conn) -> bool {
             "text/plain; charset=utf-8",
             b"OK",
             &[
-                ("Cache-Control", "no-cache, no-store, must-revalidate".into()),
+                (
+                    "Cache-Control",
+                    "no-cache, no-store, must-revalidate".into(),
+                ),
                 ("Pragma", "no-cache".into()),
             ],
             head,
@@ -122,7 +138,14 @@ pub fn handle(engine: &Engine, req: &Request, conn: &mut Conn) -> bool {
 
 // ---- containers ----
 
-fn containers(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn: &mut Conn, head: bool) -> bool {
+fn containers(
+    engine: &Engine,
+    method: &str,
+    seg: &[&str],
+    req: &Request,
+    conn: &mut Conn,
+    head: bool,
+) -> bool {
     if seg.len() == 2 && seg[1] == "json" && method == "GET" {
         let all = req.flag("all", false);
         let f = filters(req);
@@ -167,7 +190,11 @@ fn containers(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn: 
             .cloned()
             .collect();
         list.sort_by(|a, b| b.created.cmp(&a.created).then(a.name.cmp(&b.name)));
-        if let Some(limit) = req.q("limit").and_then(|l| l.parse::<usize>().ok()).filter(|l| *l > 0) {
+        if let Some(limit) = req
+            .q("limit")
+            .and_then(|l| l.parse::<usize>().ok())
+            .filter(|l| *l > 0)
+        {
             list.truncate(limit);
         }
         let json: Vec<Value> = list.iter().map(|c| st.container_summary(c)).collect();
@@ -177,7 +204,10 @@ fn containers(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn: 
     }
     if seg.len() == 2 && seg[1] == "prune" && method == "POST" {
         let (deleted, reclaimed) = engine.with(|s| s.prune_containers());
-        conn.json(200, &json!({"ContainersDeleted": deleted, "SpaceReclaimed": reclaimed}));
+        conn.json(
+            200,
+            &json!({"ContainersDeleted": deleted, "SpaceReclaimed": reclaimed}),
+        );
         return true;
     }
     if seg.len() == 2 && seg[1] == "create" && method == "POST" {
@@ -216,7 +246,10 @@ fn containers(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn: 
         ("POST", "pause") => reply(engine.with(|s| s.pause(r)), conn),
         ("POST", "unpause") => reply(engine.with(|s| s.unpause(r)), conn),
         ("POST", "kill") => {
-            reply(engine.with(|s| s.kill(r, req.q("signal").unwrap_or("SIGKILL"))), conn);
+            reply(
+                engine.with(|s| s.kill(r, req.q("signal").unwrap_or("SIGKILL"))),
+                conn,
+            );
             engine.with(State::reap_auto_removed);
         }
         ("GET", "logs") => {
@@ -233,7 +266,8 @@ fn containers(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn: 
             if cmd.is_empty() {
                 conn.error(400, "No exec command specified");
             } else {
-                match engine.with(|s| s.create_exec(r, cmd, body["Tty"].as_bool().unwrap_or(false))) {
+                match engine.with(|s| s.create_exec(r, cmd, body["Tty"].as_bool().unwrap_or(false)))
+                {
                     Ok(id) => conn.json(201, &json!({"Id": id})),
                     Err((s, m)) => conn.error(s, &m),
                 }
@@ -252,8 +286,14 @@ fn logs(engine: &Engine, c: &Cont, req: &Request, conn: &mut Conn) {
     let want_out = req.flag("stdout", false);
     let want_err = req.flag("stderr", false);
     let timestamps = req.flag("timestamps", false);
-    let since = req.q("since").and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
-    let until = req.q("until").and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
+    let since = req
+        .q("since")
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    let until = req
+        .q("until")
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(0.0);
     let tail = req.q("tail").and_then(|t| t.parse::<i64>().ok());
     if !want_out && !want_err {
         conn.error(400, "Bad parameters: you must choose at least one stream");
@@ -269,7 +309,15 @@ fn logs(engine: &Engine, c: &Cont, req: &Request, conn: &mut Conn) {
         &[],
     );
     let render = |l: &LogLine| -> Vec<u8> {
-        let text = format!("{}{}\n", if timestamps { format!("{} ", iso(l.date)) } else { String::new() }, l.text);
+        let text = format!(
+            "{}{}\n",
+            if timestamps {
+                format!("{} ", iso(l.date))
+            } else {
+                String::new()
+            },
+            l.text
+        );
         if tty {
             text.into_bytes()
         } else {
@@ -284,7 +332,9 @@ fn logs(engine: &Engine, c: &Cont, req: &Request, conn: &mut Conn) {
     };
     let lines = {
         let g = engine.lock();
-        g.container_index(&c.id).map(|i| g.containers[i].logs.clone()).unwrap_or_default()
+        g.container_index(&c.id)
+            .map(|i| g.containers[i].logs.clone())
+            .unwrap_or_default()
     };
     let mut sent = lines.len();
     let mut first: Vec<LogLine> = lines.into_iter().filter(|l| accept(l)).collect();
@@ -306,7 +356,12 @@ fn logs(engine: &Engine, c: &Cont, req: &Request, conn: &mut Conn) {
                 let snapshot = |s: &State| match s.container_index(&c.id) {
                     None => (vec![], false),
                     Some(i) => (
-                        s.containers[i].logs.iter().skip(sent).cloned().collect::<Vec<_>>(),
+                        s.containers[i]
+                            .logs
+                            .iter()
+                            .skip(sent)
+                            .cloned()
+                            .collect::<Vec<_>>(),
                         s.containers[i].state == "running",
                     ),
                 };
@@ -338,7 +393,8 @@ fn stats(engine: &Engine, c: &Cont, req: &Request, conn: &mut Conn) {
     let stream = req.flag("stream", true);
     let sample = |engine: &Engine| {
         let g = engine.lock();
-        g.container_index(&c.id).map(|i| g.stats_json(&g.containers[i], g.stats_tick))
+        g.container_index(&c.id)
+            .map(|i| g.stats_json(&g.containers[i], g.stats_tick))
     };
     if !stream || req.flag("one-shot", false) {
         conn.json(200, &sample(engine).unwrap_or(json!({})));
@@ -366,14 +422,20 @@ fn archive(engine: &Engine, c: &Cont, method: &str, req: &Request, conn: &mut Co
     let p = req.q("path").unwrap_or("/").to_string();
     let mut norm = tar::normalize(&p);
     // PUT at / whose entries sit under a volume mount (`volume/<files>`, Migrate's copy of a volume): each mount gets its part.
-    if method == "PUT" && norm == "/" && tar::is_archive(&req.body) && c.mounts.iter().any(|m| m.kind == "volume") {
+    if method == "PUT"
+        && norm == "/"
+        && tar::is_archive(&req.body)
+        && c.mounts.iter().any(|m| m.kind == "volume")
+    {
         let files = tar::read(&req.body);
         for mount in c.mounts.iter().filter(|m| m.kind == "volume") {
             let Some(volume) = &mount.name else { continue };
             let prefix = format!("{}/", &tar::normalize(&mount.destination)[1..]);
             let inside: BTreeMap<String, Vec<u8>> = files
                 .iter()
-                .filter(|(k, _)| k.starts_with(&prefix) && !k.ends_with('/') && k.len() > prefix.len())
+                .filter(|(k, _)| {
+                    k.starts_with(&prefix) && !k.ends_with('/') && k.len() > prefix.len()
+                })
                 .map(|(k, v)| (k[prefix.len()..].to_string(), v.clone()))
                 .collect();
             engine.with(|s| s.put_files(volume, inside, req.body.len() as i64));
@@ -383,7 +445,10 @@ fn archive(engine: &Engine, c: &Cont, method: &str, req: &Request, conn: &mut Co
     }
     if method == "GET" {
         if let Some(fail) = &engine.fail_name {
-            if c.mounts.iter().any(|m| m.kind == "volume" && m.name.as_deref() == Some(fail)) {
+            if c.mounts
+                .iter()
+                .any(|m| m.kind == "volume" && m.name.as_deref() == Some(fail))
+            {
                 conn.error(500, "archive/tar: write too long");
                 return;
             }
@@ -397,7 +462,10 @@ fn archive(engine: &Engine, c: &Cont, method: &str, req: &Request, conn: &mut Co
             .and_then(|m| m.name.clone())
         {
             if !tar::is_archive(&req.body) {
-                conn.error(400, "Error processing tar file(exit status 1): unexpected EOF");
+                conn.error(
+                    400,
+                    "Error processing tar file(exit status 1): unexpected EOF",
+                );
                 return;
             }
             engine.with(|s| s.put_archive(&volume, &req.body));
@@ -418,7 +486,10 @@ fn archive(engine: &Engine, c: &Cont, method: &str, req: &Request, conn: &mut Co
         Tree::of(c, &files)
     };
     let Some(entries) = tree.entries(&norm) else {
-        conn.error(404, &format!("Could not find the file {p} in container {}", c.id));
+        conn.error(
+            404,
+            &format!("Could not find the file {p} in container {}", c.id),
+        );
         return;
     };
     let is_dir = tree.is_dir(&norm);
@@ -430,12 +501,19 @@ fn archive(engine: &Engine, c: &Cont, method: &str, req: &Request, conn: &mut Co
     } else {
         entries[0].content.len()
     };
-    let name = if norm == "/" { "/".to_string() } else { norm.rsplit('/').next().unwrap_or("").to_string() };
+    let name = if norm == "/" {
+        "/".to_string()
+    } else {
+        norm.rsplit('/').next().unwrap_or("").to_string()
+    };
     let stat = json!({
         "name": name, "size": size, "mode": if is_link { 134218239u64 } else if is_dir { 2147484141u64 } else { 420 },
         "mtime": iso(c.created).replace(".000000000Z", "Z"), "linkTarget": if is_link { link_target.as_str() } else { "" },
     });
-    let header = ("X-Docker-Container-Path-Stat", base64(&serde_json::to_vec(&stat).unwrap_or_default()));
+    let header = (
+        "X-Docker-Container-Path-Stat",
+        base64(&serde_json::to_vec(&stat).unwrap_or_default()),
+    );
     match method {
         "HEAD" => conn.respond(200, "application/x-tar", b"", &[header], true),
         "GET" => {
@@ -451,18 +529,34 @@ fn base64(bytes: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
     for chunk in bytes.chunks(3) {
-        let n = (chunk[0] as u32) << 16 | (*chunk.get(1).unwrap_or(&0) as u32) << 8 | *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (chunk[0] as u32) << 16
+            | (*chunk.get(1).unwrap_or(&0) as u32) << 8
+            | *chunk.get(2).unwrap_or(&0) as u32;
         out.push(T[(n >> 18 & 63) as usize] as char);
         out.push(T[(n >> 12 & 63) as usize] as char);
-        out.push(if chunk.len() > 1 { T[(n >> 6 & 63) as usize] as char } else { '=' });
-        out.push(if chunk.len() > 2 { T[(n & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            T[(n >> 6 & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            T[(n & 63) as usize] as char
+        } else {
+            '='
+        });
     }
     out
 }
 
 // ---- exec ----
 
-fn exec_routes(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn: &mut Conn) -> bool {
+fn exec_routes(
+    engine: &Engine,
+    method: &str,
+    seg: &[&str],
+    req: &Request,
+    conn: &mut Conn,
+) -> bool {
     if seg.len() != 3 {
         not_found(conn);
         return true;
@@ -487,8 +581,17 @@ fn exec_routes(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn:
                     }
                 }
                 let attrs = State::container_attributes(&container);
-                s.emit("container", &format!("exec_start: {}", exec.cmd.join(" ")), &container.id, Some(&container.image), attrs);
-                s.execs.get(&exec.id).cloned().unwrap_or_else(|| exec.clone())
+                s.emit(
+                    "container",
+                    &format!("exec_start: {}", exec.cmd.join(" ")),
+                    &container.id,
+                    Some(&container.image),
+                    attrs,
+                );
+                s.execs
+                    .get(&exec.id)
+                    .cloned()
+                    .unwrap_or_else(|| exec.clone())
             });
             if detach {
                 let mut shell = Shell::new(container);
@@ -557,7 +660,11 @@ fn images(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn: &mut
                     }
                 }
                 if let Some(r) = f.get("reference") {
-                    if !r.iter().any(|pat| img.tags.iter().any(|t| t.starts_with(pat.as_str()) || t == pat)) {
+                    if !r.iter().any(|pat| {
+                        img.tags
+                            .iter()
+                            .any(|t| t.starts_with(pat.as_str()) || t == pat)
+                    }) {
                         return false;
                     }
                 }
@@ -586,10 +693,18 @@ fn images(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn: &mut
             return true;
         };
         let (size, arch) = tar::manifest_facts(&req.body);
-        let names = engine.with(|s| s.load_images(&tags, size.unwrap_or(req.body.len() as i64), arch));
+        let names =
+            engine.with(|s| s.load_images(&tags, size.unwrap_or(req.body.len() as i64), arch));
         let mut body = vec![];
         for name in names {
-            let text = format!("{}{name}\n", if name.starts_with("sha256:") { "Loaded image ID: " } else { "Loaded image: " });
+            let text = format!(
+                "{}{name}\n",
+                if name.starts_with("sha256:") {
+                    "Loaded image ID: "
+                } else {
+                    "Loaded image: "
+                }
+            );
             body.extend(serde_json::to_vec(&json!({"stream": text})).unwrap_or_default());
             body.push(10);
         }
@@ -610,8 +725,22 @@ fn images(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn: &mut
     }
     if seg.len() == 2 && seg[1] == "search" && method == "GET" {
         let term = req.q("term").unwrap_or("");
-        let limit = req.q("limit").and_then(|l| l.parse::<usize>().ok()).unwrap_or(25);
-        let names = ["nginx", "postgres", "redis", "node", "python", "mysql", "alpine", "busybox", "traefik", "grafana/grafana"];
+        let limit = req
+            .q("limit")
+            .and_then(|l| l.parse::<usize>().ok())
+            .unwrap_or(25);
+        let names = [
+            "nginx",
+            "postgres",
+            "redis",
+            "node",
+            "python",
+            "mysql",
+            "alpine",
+            "busybox",
+            "traefik",
+            "grafana/grafana",
+        ];
         let hits: Vec<Value> = names
             .iter()
             .filter(|n| n.contains(term))
@@ -638,7 +767,10 @@ fn images(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn: &mut
         };
         if let Some(fail) = &engine.fail_name {
             if image.tags.contains(fail) || &name == fail {
-                conn.error(500, "write /var/lib/docker/tmp/docker-export: input/output error");
+                conn.error(
+                    500,
+                    "write /var/lib/docker/tmp/docker-export: input/output error",
+                );
                 return true;
             }
         }
@@ -648,7 +780,11 @@ fn images(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn: &mut
         let layer = vec![0x2eu8; (image.size / 1000).clamp(4096, 8 << 20) as usize];
         let now = super::state::now();
         let body = tar::archive(&[
-            Entry::file("manifest.json", serde_json::to_vec(&manifest).unwrap_or_default(), now),
+            Entry::file(
+                "manifest.json",
+                serde_json::to_vec(&manifest).unwrap_or_default(),
+                now,
+            ),
             Entry::file("blobs/sha256/layer", layer, now),
         ]);
         conn.respond(200, "application/x-tar", &body, &[], false);
@@ -707,17 +843,27 @@ fn pull(engine: &Engine, req: &Request, conn: &mut Conn) {
         }
     };
     conn.start_chunked("application/json", &[]);
-    let official = if repo.contains('/') { repo.clone() } else { format!("library/{repo}") };
+    let official = if repo.contains('/') {
+        repo.clone()
+    } else {
+        format!("library/{repo}")
+    };
     let line = |conn: &mut Conn, d: Value| -> bool {
         let mut b = serde_json::to_vec(&d).unwrap_or_default();
         b.extend_from_slice(b"\r\n");
         conn.chunk(&b)
     };
-    if !line(conn, json!({"status": format!("Pulling from {official}"), "id": tag})) {
+    if !line(
+        conn,
+        json!({"status": format!("Pulling from {official}"), "id": tag}),
+    ) {
         return;
     }
     for l in &layers {
-        if !line(conn, json!({"status": "Pulling fs layer", "progressDetail": {}, "id": l})) {
+        if !line(
+            conn,
+            json!({"status": "Pulling fs layer", "progressDetail": {}, "id": l}),
+        ) {
             return;
         }
     }
@@ -737,19 +883,31 @@ fn pull(engine: &Engine, req: &Request, conn: &mut Conn) {
             return;
         }
         if reference.contains("flaky") && step == 2 {
-            line(conn, json!({"errorDetail": {"message": "unexpected EOF"}, "error": "unexpected EOF"}));
+            line(
+                conn,
+                json!({"errorDetail": {"message": "unexpected EOF"}, "error": "unexpected EOF"}),
+            );
             conn.end_chunked();
             return;
         }
     }
     for l in &layers {
-        line(conn, json!({"status": "Verifying Checksum", "progressDetail": {}, "id": l}));
-        line(conn, json!({"status": "Download complete", "progressDetail": {}, "id": l}));
+        line(
+            conn,
+            json!({"status": "Verifying Checksum", "progressDetail": {}, "id": l}),
+        );
+        line(
+            conn,
+            json!({"status": "Download complete", "progressDetail": {}, "id": l}),
+        );
         line(
             conn,
             json!({"status": "Extracting", "progressDetail": {"current": total, "total": total}, "progress": format!("[==================================================>]  {}kB/{}kB", total / 1000, total / 1000), "id": l}),
         );
-        line(conn, json!({"status": "Pull complete", "progressDetail": {}, "id": l}));
+        line(
+            conn,
+            json!({"status": "Pull complete", "progressDetail": {}, "id": l}),
+        );
     }
     engine.with(|s| s.finish_pull(&reference, &digest));
     engine.persist();
@@ -779,7 +937,10 @@ fn volumes(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn: &mu
                         }
                     }
                     if let Some(l) = f.get("label") {
-                        if !l.iter().all(|x| v.labels.contains_key(x.split('=').next().unwrap_or(""))) {
+                        if !l
+                            .iter()
+                            .all(|x| v.labels.contains_key(x.split('=').next().unwrap_or("")))
+                        {
                             return false;
                         }
                     }
@@ -802,7 +963,9 @@ fn volumes(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn: &mu
             }
         }
         ("POST", 2, "prune") => {
-            let all = filters(req).get("all").is_some_and(|a| a.iter().any(|v| v == "true"));
+            let all = filters(req)
+                .get("all")
+                .is_some_and(|a| a.iter().any(|v| v == "true"));
             let (deleted, reclaimed) = engine.with(|s| s.prune_volumes(all));
             conn.json(
                 200,
@@ -823,7 +986,10 @@ fn volumes(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn: &mu
                 }
             }
         }
-        ("DELETE", 2, name) => reply(engine.with(|s| s.remove_volume(name, req.flag("force", false))), conn),
+        ("DELETE", 2, name) => reply(
+            engine.with(|s| s.remove_volume(name, req.flag("force", false))),
+            conn,
+        ),
         _ => not_found(conn),
     }
     true
@@ -845,7 +1011,9 @@ fn networks(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn: &m
                 conn.error(400, "network name is required");
                 return true;
             };
-            let subnet = b["IPAM"]["Config"][0]["Subnet"].as_str().filter(|s| !s.is_empty());
+            let subnet = b["IPAM"]["Config"][0]["Subnet"]
+                .as_str()
+                .filter(|s| !s.is_empty());
             match engine.with(|s| {
                 s.create_network(
                     name,
@@ -861,7 +1029,10 @@ fn networks(engine: &Engine, method: &str, seg: &[&str], req: &Request, conn: &m
         }
         ("POST", 2, "prune") => {
             let r = engine.with(|s| s.prune_networks());
-            conn.json(200, &json!({"NetworksDeleted": if r.is_empty() { Value::Null } else { json!(r) }}));
+            conn.json(
+                200,
+                &json!({"NetworksDeleted": if r.is_empty() { Value::Null } else { json!(r) }}),
+            );
         }
         ("GET", 2, r) => {
             let g = engine.lock();
@@ -889,13 +1060,20 @@ fn events(engine: &Engine, req: &Request, conn: &mut Conn) {
     let f = filters(req);
     let since = req.q("since").and_then(|s| s.parse::<f64>().ok());
     let until = req.q("until").and_then(|s| s.parse::<f64>().ok());
-    conn.start_chunked("application/json", &[("Api-Version", API_VERSION.to_string())]);
+    conn.start_chunked(
+        "application/json",
+        &[("Api-Version", API_VERSION.to_string())],
+    );
     let ts = |e: &Event| e.time.timestamp_millis() as f64 / 1000.0;
     let mut index = {
         let g = engine.lock();
         match since {
             None => g.events.len(),
-            Some(s) => g.events.iter().position(|e| ts(e) >= s).unwrap_or(g.events.len()),
+            Some(s) => g
+                .events
+                .iter()
+                .position(|e| ts(e) >= s)
+                .unwrap_or(g.events.len()),
         }
     };
     while !engine.is_shutdown() {
@@ -907,7 +1085,12 @@ fn events(engine: &Engine, req: &Request, conn: &mut Conn) {
             if g.events.len() <= index && !g.shutdown {
                 g = engine.wait(g, Duration::from_millis(300));
             }
-            let out: Vec<(Event, Value)> = g.events.iter().skip(index).map(|e| (e.clone(), g.event_json(e))).collect();
+            let out: Vec<(Event, Value)> = g
+                .events
+                .iter()
+                .skip(index)
+                .map(|e| (e.clone(), g.event_json(e)))
+                .collect();
             index += out.len();
             out
         };
@@ -918,10 +1101,10 @@ fn events(engine: &Engine, req: &Request, conn: &mut Conn) {
             if f.get("event").is_some_and(|a| !a.contains(&e.action)) {
                 continue;
             }
-            if f
-                .get("container")
-                .is_some_and(|c| !c.iter().any(|x| e.attributes.get("name") == Some(x) || e.id.starts_with(x.as_str())))
-            {
+            if f.get("container").is_some_and(|c| {
+                !c.iter()
+                    .any(|x| e.attributes.get("name") == Some(x) || e.id.starts_with(x.as_str()))
+            }) {
                 continue;
             }
             if until.is_some_and(|u| ts(&e) > u) {

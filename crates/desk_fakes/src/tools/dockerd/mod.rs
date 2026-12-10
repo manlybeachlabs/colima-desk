@@ -80,7 +80,7 @@ pub fn engine_for(
                 Machine {
                     profile: profile.to_string(),
                     cpus: m.machine.cpus as i64,
-                    memory: m.machine.memory_bytes as i64,
+                    memory: m.machine.memory_bytes,
                     arch: m.machine.arch.clone(),
                 },
             ),
@@ -120,24 +120,42 @@ pub fn main() -> i32 {
     let profile = args.value("--profile").unwrap_or_else(|| "default".into());
     let cpus = args.value("--cpus").and_then(|v| v.parse().ok());
     let memory = args.value("--memory").and_then(|v| v.parse().ok());
-    let (mut st, failing) = match engine_for(&scenario, &profile, args.value("--remote").as_deref(), cpus, memory) {
+    let (mut st, failing) = match engine_for(
+        &scenario,
+        &profile,
+        args.value("--remote").as_deref(),
+        cpus,
+        memory,
+    ) {
         Ok(x) => x,
         Err(e) => {
-            eprintln!("unknown scenario {scenario}: {e}; known: {}", crate::WORLD_NAMES.join(", "));
+            eprintln!(
+                "unknown scenario {scenario}: {e}; known: {}",
+                crate::WORLD_NAMES.join(", ")
+            );
             return 2;
         }
     };
     let fail_name = args.value("--fail").or_else(|| env("FAKE_DOCKER_FAIL"));
-    if let Some(n) = env("FAKE_DOCKER_BULK").and_then(|v| v.parse::<usize>().ok()).filter(|n| *n > 0) {
+    if let Some(n) = env("FAKE_DOCKER_BULK")
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|n| *n > 0)
+    {
         st.add_bulk(n, n * 3 / 8);
     }
     let state_path = args.value("--state").map(PathBuf::from);
     if let Some(path) = &state_path {
-        if let Some(saved) = std::fs::read(path).ok().and_then(|b| serde_json::from_slice::<Saved>(&b).ok()) {
+        if let Some(saved) = std::fs::read(path)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Saved>(&b).ok())
+        {
             st.restore(saved);
         }
     }
-    let tick = env("FAKE_DOCKER_TICK").and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0).max(0.001);
+    let tick = env("FAKE_DOCKER_TICK")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(1.0)
+        .max(0.001);
     let engine = Arc::new(Engine {
         state: Mutex::new(st),
         cv: Condvar::new(),
@@ -156,14 +174,21 @@ pub fn main() -> i32 {
         ("Api-Version".to_string(), json::API_VERSION.to_string()),
         ("Docker-Experimental".to_string(), "false".to_string()),
         ("Ostype".to_string(), "linux".to_string()),
-        ("Server".to_string(), format!("Docker/{} (linux)", json::SERVER_VERSION)),
+        (
+            "Server".to_string(),
+            format!("Docker/{} (linux)", json::SERVER_VERSION),
+        ),
     ];
     let socket_path = PathBuf::from(&socket);
     let served = {
         let engine = engine.clone();
-        http::serve(&socket_path, headers, warm, activity.clone(), move |req, conn| {
-            handler::handle(&engine, req, conn)
-        })
+        http::serve(
+            &socket_path,
+            headers,
+            warm,
+            activity.clone(),
+            move |req, conn| handler::handle(&engine, req, conn),
+        )
     };
     if let Err(e) = served {
         eprintln!("fake-dockerd: {e}");
@@ -180,7 +205,12 @@ pub fn main() -> i32 {
     println!("fake-dockerd ready on {socket} scenario={scenario}");
     // Orphan guard: leave when the socket file is gone (machine stopped, folder removed) or after FAKE_DOCKER_IDLE_MINUTES
     // (default 30) without any client.
-    let idle = Duration::from_secs_f64(env("FAKE_DOCKER_IDLE_MINUTES").and_then(|v| v.parse::<f64>().ok()).unwrap_or(30.0) * 60.0);
+    let idle = Duration::from_secs_f64(
+        env("FAKE_DOCKER_IDLE_MINUTES")
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(30.0)
+            * 60.0,
+    );
     loop {
         std::thread::sleep(Duration::from_secs(1));
         if !socket_path.exists() || !activity.is_active(idle) {

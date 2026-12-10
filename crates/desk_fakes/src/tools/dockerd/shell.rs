@@ -61,7 +61,11 @@ impl Shell {
     }
 
     fn resolve(&self, p: &str) -> String {
-        normalize(&if p.starts_with('/') { p.to_string() } else { format!("{}/{p}", self.cwd) })
+        normalize(&if p.starts_with('/') {
+            p.to_string()
+        } else {
+            format!("{}/{p}", self.cwd)
+        })
     }
 
     pub fn run(&mut self, engine: &Engine, line: &str) -> Output {
@@ -80,7 +84,9 @@ impl Shell {
 
     fn run_one(&mut self, engine: &Engine, line: &str) -> Output {
         let t = tokenize(line);
-        let Some(cmd) = t.first() else { return Output::default() };
+        let Some(cmd) = t.first() else {
+            return Output::default();
+        };
         let args = &t[1..];
         let mut o = Output::default();
         let c = &self.container;
@@ -134,22 +140,36 @@ impl Shell {
                     self.cwd = target;
                     self.last_exit = 0;
                 } else {
-                    o.stderr = format!("sh: cd: can't cd to {}: No such file or directory\n", args.first().map_or("", String::as_str));
+                    o.stderr = format!(
+                        "sh: cd: can't cd to {}: No such file or directory\n",
+                        args.first().map_or("", String::as_str)
+                    );
                     self.last_exit = 1;
                 }
             }
             "ls" => {
-                let target = self.resolve(args.iter().find(|a| !a.starts_with('-')).map_or(".", String::as_str));
+                let target = self.resolve(
+                    args.iter()
+                        .find(|a| !a.starts_with('-'))
+                        .map_or(".", String::as_str),
+                );
                 let tree = tree();
                 if tree.is_dir(&target) {
                     let names = tree.children(&target);
-                    o.stdout = if names.is_empty() { String::new() } else { names.join("\n") + "\n" };
+                    o.stdout = if names.is_empty() {
+                        String::new()
+                    } else {
+                        names.join("\n") + "\n"
+                    };
                     self.last_exit = 0;
                 } else if tree.files.contains_key(&target) {
                     o.stdout = format!("{}\n", args.last().cloned().unwrap_or(target));
                     self.last_exit = 0;
                 } else {
-                    o.stderr = format!("ls: {}: No such file or directory\n", args.last().cloned().unwrap_or(target));
+                    o.stderr = format!(
+                        "ls: {}: No such file or directory\n",
+                        args.last().cloned().unwrap_or(target)
+                    );
                     self.last_exit = 1;
                 }
             }
@@ -166,7 +186,11 @@ impl Shell {
                 }
             }
             "exit" => {
-                o.exit = Some(args.first().and_then(|a| a.parse().ok()).unwrap_or(self.last_exit));
+                o.exit = Some(
+                    args.first()
+                        .and_then(|a| a.parse().ok())
+                        .unwrap_or(self.last_exit),
+                );
             }
             "true" => self.last_exit = 0,
             "false" => self.last_exit = 1,
@@ -180,7 +204,9 @@ impl Shell {
 }
 
 pub fn is_shell(cmd: &[String]) -> bool {
-    let Some(first) = cmd.first() else { return false };
+    let Some(first) = cmd.first() else {
+        return false;
+    };
     let base = first.rsplit('/').next().unwrap_or(first);
     ["sh", "bash", "ash", "zsh"].contains(&base)
 }
@@ -220,8 +246,18 @@ pub fn serve_exec(engine: &Engine, exec: &Exec, container: Cont, conn: &mut Conn
                 e.running = false;
                 e.exit_code = Some(code);
             }
-            let attrs = [("execID".to_string(), exec.id.clone()), ("exitCode".to_string(), code.to_string())].into();
-            s.emit("container", "exec_die", &container.id, Some(&container.image), attrs);
+            let attrs = [
+                ("execID".to_string(), exec.id.clone()),
+                ("exitCode".to_string(), code.to_string()),
+            ]
+            .into();
+            s.emit(
+                "container",
+                "exec_die",
+                &container.id,
+                Some(&container.image),
+                attrs,
+            );
         });
         conn.close();
     };

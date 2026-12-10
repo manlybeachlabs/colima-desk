@@ -18,11 +18,18 @@ impl State {
             "running" => format!(
                 "Up {}{}",
                 human_age(since(c.started_at)),
-                c.health.as_ref().map(|h| format!(" ({h})")).unwrap_or_default()
+                c.health
+                    .as_ref()
+                    .map(|h| format!(" ({h})"))
+                    .unwrap_or_default()
             ),
             "paused" => format!("Up {} (Paused)", human_age(since(c.started_at))),
             "created" => "Created".into(),
-            _ => format!("Exited ({}) {} ago", c.exit_code, human_age(since(c.finished_at))),
+            _ => format!(
+                "Exited ({}) {} ago",
+                c.exit_code,
+                human_age(since(c.finished_at))
+            ),
         }
     }
 
@@ -103,8 +110,15 @@ impl State {
             let key = format!("{}/{}", p.private_port, p.kind);
             exposed.insert(key.clone(), json!({}));
             if let Some(public) = p.public_port {
-                let ip = if p.host_ip == "0.0.0.0" { "" } else { p.host_ip.as_str() };
-                bindings.insert(key.clone(), json!([{"HostIp": ip, "HostPort": public.to_string()}]));
+                let ip = if p.host_ip == "0.0.0.0" {
+                    ""
+                } else {
+                    p.host_ip.as_str()
+                };
+                bindings.insert(
+                    key.clone(),
+                    json!([{"HostIp": ip, "HostPort": public.to_string()}]),
+                );
                 port_map.insert(
                     key,
                     if running {
@@ -199,7 +213,11 @@ impl State {
 
     pub fn network_json(&self, n: &Network) -> Value {
         let mut members = Map::new();
-        for c in self.containers.iter().filter(|c| c.state == "running" && c.networks.contains(&n.name)) {
+        for c in self
+            .containers
+            .iter()
+            .filter(|c| c.state == "running" && c.networks.contains(&n.name))
+        {
             members.insert(
                 c.id.clone(),
                 json!({"Name": c.name, "EndpointID": hash(&format!("ep-{}-{}", c.id, n.name)), "MacAddress": "02:42:ac:11:00:02", "IPv4Address": format!("{}/16", c.ip), "IPv6Address": ""}),
@@ -240,8 +258,16 @@ impl State {
     }
 
     pub fn info_json(&self) -> Value {
-        let running = self.containers.iter().filter(|c| c.state == "running").count();
-        let paused = self.containers.iter().filter(|c| c.state == "paused").count();
+        let running = self
+            .containers
+            .iter()
+            .filter(|c| c.state == "running")
+            .count();
+        let paused = self
+            .containers
+            .iter()
+            .filter(|c| c.state == "paused")
+            .count();
         let m = &self.machine;
         json!({
             "ID": &hash(&format!("engine-{}", m.profile))[..36], "Containers": self.containers.len(),
@@ -280,7 +306,12 @@ impl State {
             .map(|c| {
                 let mut s = self.container_summary(c);
                 s["SizeRw"] = json!(c.size_rw);
-                s["SizeRootFs"] = json!(self.images.iter().find(|i| i.id == c.image_id).map(|i| i.size).unwrap_or(0));
+                s["SizeRootFs"] = json!(self
+                    .images
+                    .iter()
+                    .find(|i| i.id == c.image_id)
+                    .map(|i| i.size)
+                    .unwrap_or(0));
                 s
             })
             .collect();
@@ -306,7 +337,11 @@ impl State {
         }
         let t = tick;
         let cpus = self.machine.cpus;
-        let cpu_total: i64 = if running { 1_000_000_000 + c.cpu_seed * 5_000_000 * t } else { 0 };
+        let cpu_total: i64 = if running {
+            1_000_000_000 + c.cpu_seed * 5_000_000 * t
+        } else {
+            0
+        };
         let sys: i64 = 40_000_000_000_000 + t * cpus * 1_000_000_000;
         let cpu = |total: i64, s: i64| {
             json!({
@@ -315,7 +350,11 @@ impl State {
                 "throttling_data": {"periods": 0, "throttled_periods": 0, "throttled_time": 0},
             })
         };
-        let mem: i64 = if running { 20_000_000 * (c.cpu_seed + 1) + (t % 7) * 100_000 } else { 0 };
+        let mem: i64 = if running {
+            20_000_000 * (c.cpu_seed + 1) + (t % 7) * 100_000
+        } else {
+            0
+        };
         let when = now();
         json!({
             "read": iso(when), "preread": iso(when - chrono::Duration::seconds(1)),
@@ -332,7 +371,13 @@ impl State {
 
 /// The ports an image of this repository exposes (`EXPOSE` of the official images); none for the rest.
 pub fn exposed_ports(tag: &str) -> Value {
-    let repository = tag.split(':').next().unwrap_or("").rsplit('/').next().unwrap_or("");
+    let repository = tag
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .rsplit('/')
+        .next()
+        .unwrap_or("");
     let ports: &[&str] = match repository {
         "nginx" | "httpd" | "wordpress" => &["80/tcp"],
         "postgres" => &["5432/tcp"],
