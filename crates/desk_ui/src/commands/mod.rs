@@ -1,17 +1,17 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The commands page. A placeholder until its page job: replace `view` and fill `DRIVER_IDS` and `STATES`. Keep the three names, their
-//! types and `mod.rs` as the entry point (see `crates/desk_ui/src/pages.rs`); add your own files in this folder.
+//! The Commands page: copyable terminal commands for the selected target, in groups Docker, Colima and Kubernetes, with where docker
+//! commands go now ("Get started"). Twin of `Sources/FeatureCommands`. Platform note (Linux): when Colima is not installed the page says
+//! so and offers Check Again; it never installs anything.
 
-use crate::{placeholder, PageEnv, PageId};
-use gpui::{AnyView, App, Window};
+mod view;
 
-/// The page's view. Draws the sheet or menu named by `env.state` open (one of [`STATES`]).
-pub fn view(env: &PageEnv, _window: &mut Window, cx: &mut App) -> AnyView {
-    placeholder::view(PageId::Commands, env, cx)
+use crate::PageEnv;
+use gpui::{AnyView, App, AppContext as _, Window};
+
+pub fn view(env: &PageEnv, window: &mut Window, cx: &mut App) -> AnyView {
+    cx.new(|cx| view::CommandsView::new(env, window, cx)).into()
 }
 
-/// Every test id the page puts on screen (the registry test checks each one is drawn).
 pub const DRIVER_IDS: &[&str] = &["page.commands"];
 
-/// The names `castle_render --state <name>` accepts for this page.
-pub const STATES: &[&str] = &[];
+pub const STATES: &[&str] = view::STATES;

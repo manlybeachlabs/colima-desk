@@ -40,3 +40,12 @@ Test names start with the case id (`CASE_SET_<n>` is the lint form of `settings-
 | settings-S44 (CASE-SET-44) | Tools: Krunkit skipped for Apple Virtualization | P1 | `FirstRunToolsTests.CASE_SET_44_toolsKrunkitSkipped`; surface `first-run.tools-krunkit-skipped` |
 | settings-S45 (CASE-SET-45) | Tools: a Mac that cannot use Krunkit has no Krunkit row | P1 | `FirstRunToolsTests.CASE_SET_45_toolsNotEligibleNoKrunkitRow`; surface `first-run.tools-not-eligible` |
 | settings-S40 (CASE-SET-46) | Tools: Cancel ends the running brew | P1 | `FirstRunToolsTests.CASE_SET_46_toolsCancel` |
+| settings-S50 (CASE-SET-50) | Linux first run finds the engines of the world and lists each with its state | P0 | `case_set_50_first_run_lists_engines`, surfaces `first-run.all-ready`, `first-run.mixed` |
+| settings-S51 (CASE-SET-51) | Engines are told apart by socket; states in words | P1 | `case_set_51_sockets_are_classified`, `case_set_51_state_words` |
+| settings-S52 (CASE-SET-52) | Use on a running engine saves first run done and opens Containers on it | P0 | `case_set_52_use_running_engine`, flow `general-first-run` |
+| settings-S53 (CASE-SET-53) | Use on an engine that is not running starts nothing and says so | P0 | `case_set_53_not_running_is_not_started`, surface `first-run.not-running` |
+| settings-S54 (CASE-SET-54) | Add a Remote Host… opens Connections | P0 | `case_set_54_add_remote_host_opens_connections` |
+| settings-S55 (CASE-SET-55) | No engine found | P1 | `case_set_55_no_engine`, surface `first-run.no-machine` |
+| settings-S56 (CASE-SET-56) | Check Again reads again | P1 | `case_set_56_check_again`, surface `first-run.checking` |
+| settings-S57 (CASE-SET-57) | Skip for Now | P1 | `case_set_57_skip` |
+| settings-S58 (CASE-SET-58) | The engines cannot be read: error and Try Again | P1 | `case_set_58_load_failure_then_retry`, surface `first-run.error` |
