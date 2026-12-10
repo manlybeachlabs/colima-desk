@@ -245,10 +245,49 @@ fn do_step(sess: &mut Session, o: &Options, step: &Step) -> Result<(), String> {
             })?;
             sess.driver.press(&sess.client, id)
         }
-        "key" => sess.driver.key(
-            &sess.client,
-            step.arg.as_str().ok_or("key needs a chord like ctrl+1")?,
-        ),
+        // One chord, or a list of them pressed one after the other (`["tab", "tab", "enter"]`).
+        "key" => {
+            let chords: Vec<&str> = match &step.arg {
+                serde_json::Value::String(c) => vec![c.as_str()],
+                serde_json::Value::Array(list) => {
+                    list.iter().filter_map(|c| c.as_str()).collect::<Vec<_>>()
+                }
+                _ => Vec::new(),
+            };
+            if chords.is_empty() {
+                return Err("key needs a chord like ctrl+1, or a list of them".into());
+            }
+            for chord in chords {
+                sess.driver.key(&sess.client, chord)?;
+            }
+            Ok(())
+        }
+        // The element has the keyboard (after Tab or a click): the ids table says `focused`.
+        "expectFocused" => {
+            let id = need_id()?;
+            poll(step.timeout(3.0), || {
+                let snap = sess.client.snapshot()?;
+                match snap.find(id) {
+                    Some(e) if e.focused => Ok(()),
+                    Some(_) => {
+                        let now: Vec<&str> = snap
+                            .ids
+                            .iter()
+                            .filter(|e| e.focused)
+                            .map(|e| e.id.as_str())
+                            .collect();
+                        Err(format!(
+                            "{id} has no focus (focused now: {})",
+                            now.join(", ")
+                        ))
+                    }
+                    None => Err(format!(
+                        "there is no element with the id {id} ({})",
+                        context(&snap)
+                    )),
+                }
+            })
+        }
         "expectText" => {
             let id = need_id()?;
             let want = step.text_of("text").ok_or("expectText needs {id, text}")?;

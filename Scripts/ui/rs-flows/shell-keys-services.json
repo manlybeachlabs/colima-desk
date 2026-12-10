@@ -1,0 +1,57 @@
+{
+ "name": "shell-keys-services",
+ "tags": [
+  "shell",
+  "keyboard"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "services",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "sidebar.containers"
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectFocused": "pods.turn-on"
+  },
+  {
+   "key": [
+    "shift+tab",
+    "tab"
+   ]
+  },
+  {
+   "expectPage": "services"
+  },
+  {
+   "waitFor": "toolbar"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

@@ -79,8 +79,18 @@ fn body(
     } else {
         theme.color(&color::TEXT2)
     };
-    shape
-        .id(id)
+    // A keyboard stop: Tab reaches it, Enter and Space press it, and the ring shows while the keyboard moves focus.
+    let handle =
+        crate::focus_ring::keyed_focus_handle(ElementId::from((id.clone(), "focus")), window, cx);
+    let ring = crate::focus_ring::focus_ring(
+        ElementId::from((id.clone(), "ring")),
+        crate::focus_ring::ring_visible(&handle, false, window, cx),
+        size::TOOLBAR_ROUND / 2.0,
+        theme,
+        window,
+        cx,
+    );
+    crate::focus_ring::focus_stop(shape.id(id), &handle)
         .relative()
         .flex_none()
         .flex()
@@ -101,6 +111,7 @@ fn body(
         .child(overlay)
         .child(content(ink))
         .child(crate::tooltip::anchor())
+        .child(ring)
 }
 
 /// An icon alone in a 36 pt raised circle (the sheet header's "…").

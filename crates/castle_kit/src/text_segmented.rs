@@ -11,6 +11,9 @@ use castle_tokens::{
 use gpui::{div, prelude::*, px, App, ClickEvent, Div, ElementId, Window};
 use std::rc::Rc;
 
+/// A segment of the regular size is 30 pt high (the track adds 4 pt above and below).
+pub const REGULAR_SEGMENT: f32 = 30.0;
+
 /// One segment: words, or an icon (then the words are its tooltip).
 #[derive(Clone)]
 pub struct TextSegment {
@@ -101,7 +104,48 @@ pub fn text_segmented_sized(
     cx: &mut App,
     on_pick: SegmentChosen,
 ) -> gpui::Stateful<Div> {
+    segmented(
+        id, items, chosen, disabled, weights, false, theme, window, cx, on_pick,
+    )
+}
+
+/// The regular size, as the Swift segmented control in the toolbar (`containers.selected`): a 38 pt track, segments 30 pt high, every
+/// label 13 pt (the chosen one medium).
+#[allow(clippy::too_many_arguments)]
+pub fn text_segmented_regular(
+    id: impl Into<ElementId>,
+    items: &[TextSegment],
+    chosen: usize,
+    disabled: bool,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+    on_pick: SegmentChosen,
+) -> gpui::Stateful<Div> {
+    segmented(
+        id, items, chosen, disabled, None, true, theme, window, cx, on_pick,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn segmented(
+    id: impl Into<ElementId>,
+    items: &[TextSegment],
+    chosen: usize,
+    disabled: bool,
+    weights: Option<&[f32]>,
+    regular: bool,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+    on_pick: SegmentChosen,
+) -> gpui::Stateful<Div> {
     let id: ElementId = id.into();
+    let segment_height = if regular {
+        REGULAR_SEGMENT
+    } else {
+        size::CONTROL_SMALL - 4.0
+    };
     let total: f32 = weights.map(|w| w.iter().sum()).unwrap_or(1.0);
     // The thumb glides to the chosen segment on `smooth` (`motion.perform(.smooth)` and a matched thumb).
     let at = animate_to(
@@ -160,8 +204,9 @@ pub fn text_segmented_sized(
                 d.w(gpui::relative(w[i] / total)).flex_none()
             })
             .when(weights.is_none(), |d| d.flex_1())
-            .h(px(size::CONTROL_SMALL - 4.0))
-            .px(px(S4 * 3.0))
+            .h(px(segment_height))
+            // The Swift tabs have no side padding (a long word gets 8): every tab keeps its 73 pt.
+            .px(px(if regular { S4 } else { S4 * 3.0 }))
             .flex()
             .items_center()
             .justify_center()
@@ -177,6 +222,9 @@ pub fn text_segmented_sized(
         seg = text_style(
             seg,
             if selected {
+                TextStyle::BodyMedium
+            } else if regular {
+                // The Swift toolbar tabs are all body medium; the chosen one is told by its thumb and its darker ink.
                 TextStyle::BodyMedium
             } else {
                 TextStyle::Caption
@@ -220,7 +268,7 @@ pub fn text_segmented_sized(
     crate::with_focus_ring(
         track,
         id,
-        size::CONTROL_SMALL / 2.0 + S4,
+        segment_height / 2.0 + S4,
         disabled,
         false,
         theme,

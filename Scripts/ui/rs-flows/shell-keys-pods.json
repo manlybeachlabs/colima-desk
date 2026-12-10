@@ -1,0 +1,57 @@
+{
+ "name": "shell-keys-pods",
+ "tags": [
+  "shell",
+  "keyboard"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "pods",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "sidebar.containers"
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectFocused": "pods.turn-on"
+  },
+  {
+   "key": [
+    "shift+tab",
+    "tab"
+   ]
+  },
+  {
+   "expectPage": "pods"
+  },
+  {
+   "waitFor": "toolbar"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

@@ -129,10 +129,13 @@ pub fn keyed_focus_handle(
     window: &mut Window,
     cx: &mut App,
 ) -> FocusHandle {
-    window
-        .use_keyed_state(key, cx, |_, cx| cx.focus_handle())
+    let key = key.into();
+    let handle = window
+        .use_keyed_state(key.clone(), cx, |_, cx| cx.focus_handle())
         .read(cx)
-        .clone()
+        .clone();
+    crate::test_id::register_focus(&key, &handle);
+    handle
 }
 
 #[cfg(test)]

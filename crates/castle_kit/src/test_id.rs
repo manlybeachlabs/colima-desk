@@ -30,6 +30,24 @@ thread_local! {
     static TABLE: RefCell<BTreeMap<u64, Vec<Entry>>> = const { RefCell::new(BTreeMap::new()) };
 }
 
+thread_local! {
+    /// The focus handles of the kit's controls by their key (`<control id>-focus`), filled by [`register_focus`] while the recording is
+    /// on. An element whose test id is the control's own id reports `focused` through it, without each caller passing the handle.
+    static FOCUS: RefCell<BTreeMap<String, FocusHandle>> = const { RefCell::new(BTreeMap::new()) };
+}
+
+/// A control tells the table which focus handle it keeps under `key` (a no-op unless the recording is on).
+pub(crate) fn register_focus(key: &ElementId, handle: &FocusHandle) {
+    if is_enabled() {
+        FOCUS.with_borrow_mut(|m| m.insert(key.to_string().replace('.', "-"), handle.clone()));
+    }
+}
+
+fn registered_focus(id: &str) -> Option<FocusHandle> {
+    // `toolbar.target` (the test id) and `toolbar-target` (the control's own id) are the same control.
+    FOCUS.with_borrow(|m| m.get(&format!("{}-focus", id.replace('.', "-"))).cloned())
+}
+
 /// What the table knows of one element in the last frame, in window points (logical pixels, origin at the window's top left).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
@@ -171,7 +189,10 @@ impl Element for TestId {
     ) {
         self.child.prepaint(window, cx);
         if is_enabled() {
-            let focused = self.focus.as_ref().is_some_and(|f| f.is_focused(window));
+            let focused = match &self.focus {
+                Some(f) => f.is_focused(window),
+                None => registered_focus(&self.id).is_some_and(|f| f.is_focused(window)),
+            };
             record(
                 window.window_handle().window_id().as_u64(),
                 Entry {

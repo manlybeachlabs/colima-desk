@@ -1,0 +1,65 @@
+{
+ "name": "shell-keys-networks",
+ "tags": [
+  "shell",
+  "keyboard"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "networks",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "sidebar.containers"
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectFocused": "networks-table"
+  },
+  {
+   "key": [
+    "down",
+    "down",
+    "up",
+    "home",
+    "end",
+    "escape"
+   ]
+  },
+  {
+   "expectPage": "networks"
+  },
+  {
+   "waitFor": "toolbar"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

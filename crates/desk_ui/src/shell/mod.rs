@@ -22,7 +22,10 @@ pub use keys::{
 pub use slots::ToolbarSlots;
 
 use crate::{entry, runtime::EffectRunner, PageEnv, PageId, WorldInfo};
-use castle_kit::{test_id::TestIdExt as _, toast, ThemeExt as _, Tone};
+use castle_kit::{
+    keyboard_navigation::KeyboardNavigationRoot as _, test_id::TestIdExt as _, toast,
+    ThemeExt as _, Tone,
+};
 use castle_tokens::color;
 use desk_model::{
     Connection, ConnectionStatus, DeskClients, DeskError, ErrorCode, Reachability, TargetId,
@@ -55,6 +58,8 @@ pub const STATES: &[&str] = &[
     "unreachable",
     "loading",
     "targets-failed",
+    // The keyboard is on the Images row of the sidebar after Tab: the focus ring (finding H7).
+    "tab-focus",
 ];
 
 /// Every test id the shell puts on screen with the busy-20 world (the registry test checks each is drawn).
@@ -77,6 +82,20 @@ pub const DRIVER_IDS: &[&str] = &[
     "sidebar.about",
     "sidebar.settings",
 ];
+
+/// Whether a page's named state says "there is no usable machine" (the machines cannot be read, there is none, Colima is missing).
+/// The page then shows that in words, and the shell's toolbar and sidebar must not contradict it with a target chip and a count
+/// (Swift `containers.no-machine`: no target, no badge; review finding M14).
+pub fn state_has_no_target(page: ShellPage, state: &str) -> bool {
+    match page {
+        ShellPage::Containers => matches!(
+            state,
+            "machines-error" | "no-colima" | "no-machine" | "engine-off.none"
+        ),
+        ShellPage::Machines => matches!(state, "error" | "empty" | "not-installed"),
+        _ => false,
+    }
+}
 
 /// What the shell starts with.
 #[derive(Clone)]
@@ -109,6 +128,8 @@ pub struct Shell {
     /// The answers a named state waits for (the targets and the Docker context arrive in either order).
     seen_targets: bool,
     seen_docker: bool,
+    /// The sidebar row (by id) to give the keyboard at the next draw, with Tab's navigation on (the `tab-focus` picture).
+    pending_focus: Option<&'static str>,
 }
 
 /// What a page view is built for; the shell builds it again when this changes (see [`PageId::follows_target`]).
@@ -174,6 +195,8 @@ impl Shell {
             sidebar_open: shell_state.as_deref() != Some("sidebar-hidden"),
             ..ShellState::default()
         };
+        let pending_focus =
+            (shell_state.as_deref() == Some("tab-focus")).then_some("sidebar.images");
         let mut this = Self {
             reducer: Box::new(desk_state::shell::reducer()),
             navigator: navigator.clone(),
@@ -203,6 +226,7 @@ impl Shell {
             shell_state,
             seen_targets: false,
             seen_docker: false,
+            pending_focus,
         };
         match this.shell_state.as_deref() {
             // These draw the shell before or without the answer of the targets.
@@ -285,6 +309,16 @@ impl Shell {
         &self.state
     }
 
+    /// The page on show is a "no machine" screen: no target chip in the toolbar and no counts in the sidebar.
+    pub(crate) fn no_target(&self) -> bool {
+        self.shell_state.is_none()
+            && self
+                .env
+                .state
+                .as_deref()
+                .is_some_and(|n| state_has_no_target(self.state.page, n))
+    }
+
     /// Shows a page (a sidebar press).
     pub fn show(&mut self, page: PageId, _window: &mut Window, cx: &mut Context<Self>) {
         if let Some(p) = ShellPage::from_id(page.id()) {
@@ -326,7 +360,12 @@ impl Shell {
         let wants_docker = self.pending_state.as_deref().is_some_and(|n| {
             !matches!(
                 n,
-                "toast" | "unreachable" | "badges" | "targets-failed" | "sidebar-hidden"
+                "toast"
+                    | "unreachable"
+                    | "badges"
+                    | "targets-failed"
+                    | "sidebar-hidden"
+                    | "tab-focus"
             )
         });
         if self.seen_targets && (self.seen_docker || !wants_docker) {
@@ -570,6 +609,16 @@ impl Render for Shell {
             );
             self.built_for = want;
         }
+        if let Some(id) = self.pending_focus.take() {
+            // As if the person had pressed Tab until this row: the ring shows while the keyboard navigates.
+            castle_kit::focus_ring::keyed_focus_handle(
+                gpui::ElementId::from((gpui::ElementId::from(id), "focus")),
+                window,
+                cx,
+            )
+            .focus(window, cx);
+            castle_kit::keyboard_navigation::note_key(&gpui::Keystroke::parse("tab").unwrap(), cx);
+        }
         let theme = cx.theme();
         let sidebar = self
             .state
@@ -584,6 +633,8 @@ impl Render for Shell {
             .flex()
             .bg(theme.color(&color::PAGE))
             .track_focus(&self.focus)
+            // A mouse down turns the focus ring off; Tab and Shift+Tab move focus along the tab stops (spec shell-S60).
+            .keyboard_navigation()
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| this.key_down(e, cx)))
             .children(sidebar)
             .child(

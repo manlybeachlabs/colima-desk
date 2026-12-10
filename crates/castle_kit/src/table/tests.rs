@@ -413,3 +413,82 @@ fn the_menu_takes_the_arrow_keys_and_enter(cx: &mut TestAppContext) {
     );
     assert!(bounds("t-menu").is_none());
 }
+
+/// A table whose one column grows and whose rows keep a button (a star) on them, as the Connections list.
+struct StarHost {
+    state: Entity<TableState>,
+}
+
+impl Render for StarHost {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let long = "84 ms · Kubernetes v1.31.4-eks-aeac579 · 6 pods in the namespaces it can see and then some more words";
+        let t = Table::new("t", &self.state)
+            .columns([Column::new("name", "Name").grow()])
+            .rows([TableRow::new("r1")])
+            .header(false)
+            .actions_always(true)
+            .cell(move |_, _, _, _| {
+                use crate::test_id::TestIdExt as _;
+                gpui::div()
+                    .w_full()
+                    .truncate()
+                    .child(long)
+                    .test_id("cell.text")
+                    .into_any_element()
+            })
+            .row_actions(|_, _| vec![RowAction::new("star", "star", "Favourite")]);
+        gpui::div().size_full().child(t)
+    }
+}
+
+/// Review finding L10 / the Connections row ("6 p" cut mid-word, no ellipsis): in a row that keeps a button, a growing last column ends
+/// before the button, so its words are cut with an ellipsis and not hidden under the button.
+#[gpui::test]
+fn a_growing_cell_ends_before_the_buttons_that_stay_on_its_row(cx: &mut TestAppContext) {
+    test_id::enable();
+    cx.update(|app| app.set_global(Theme::new(Appearance::Light)));
+    let (_host, vcx) = cx.add_window_view(|_, cx| StarHost {
+        state: cx.new(TableState::new),
+    });
+    vcx.simulate_resize(size(px(500.0), px(300.0)));
+    redraw(vcx);
+    let (cx0, _, cw, _) = bounds("cell.text").expect("the cell is drawn");
+    let (sx, _, _, _) = bounds("t-row-r1-star").expect("the star stays on the row");
+    assert!(
+        cx0 + cw <= sx,
+        "the text box (to {}) ends before the star (at {sx})",
+        cx0 + cw
+    );
+}
+
+/// Return and Space on the cursor row open it (`Activate`), as a double click does.
+#[gpui::test]
+fn return_and_space_activate_the_cursor_row(cx: &mut TestAppContext) {
+    let (_host, vcx, events) = setup(cx, 10, false);
+    click(vcx, "t-row-r00002", Modifiers::default());
+    events.borrow_mut().clear();
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    assert!(events
+        .borrow()
+        .contains(&TableEvent::Activate("r00002".into())));
+    events.borrow_mut().clear();
+    vcx.simulate_keystrokes("space");
+    redraw(vcx);
+    assert!(events
+        .borrow()
+        .contains(&TableEvent::Activate("r00002".into())));
+}
+
+/// A list is one Tab stop: Tab from outside reaches it, and the ids table says it is focused.
+#[gpui::test]
+fn the_list_is_a_tab_stop_and_reports_focus(cx: &mut TestAppContext) {
+    let (_host, vcx, _) = setup(cx, 10, false);
+    crate::keyboard_navigation::install(&mut vcx.app.borrow_mut());
+    vcx.simulate_keystrokes("tab");
+    redraw(vcx);
+    let focused = test_id::snapshot()
+        .into_iter()
+        .any(|e| e.id == "t-table" && e.focused);
+    assert!(focused, "Tab reaches the list");
+}

@@ -1,0 +1,65 @@
+{
+ "name": "shell-keys-volumes",
+ "tags": [
+  "shell",
+  "keyboard"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "volumes",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "sidebar.containers"
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectFocused": "volumes-table"
+  },
+  {
+   "key": [
+    "down",
+    "down",
+    "up",
+    "home",
+    "end",
+    "escape"
+   ]
+  },
+  {
+   "expectPage": "volumes"
+  },
+  {
+   "waitFor": "toolbar"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

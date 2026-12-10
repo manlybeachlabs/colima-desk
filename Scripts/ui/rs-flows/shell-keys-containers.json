@@ -1,0 +1,43 @@
+{
+ "name": "shell-keys-containers",
+ "tags": [
+  "shell",
+  "keyboard"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "containers",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "Passes once job fx1 fixes review finding H1: until then the first key crashes the Containers page (containers/page.rs on_key)."
+  },
+  {
+   "waitFor": "page.containers"
+  },
+  {
+   "key": [
+    "down",
+    "up",
+    "a",
+    "enter",
+    "tab",
+    "tab",
+    "shift+tab",
+    "escape"
+   ]
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "waitFor": "toolbar"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

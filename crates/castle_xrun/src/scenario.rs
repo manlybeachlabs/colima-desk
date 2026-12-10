@@ -10,6 +10,7 @@ pub const STEPS: &[&str] = &[
     "waitFor",
     "press",
     "key",
+    "expectFocused",
     "expectText",
     "expectAbsent",
     "expectPage",

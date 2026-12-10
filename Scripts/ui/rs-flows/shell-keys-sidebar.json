@@ -1,0 +1,145 @@
+{
+ "name": "shell-keys-sidebar",
+ "tags": [
+  "shell",
+  "keyboard"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "images",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "sidebar.containers"
+  },
+  {
+   "key": "tab"
+  },
+  {
+   "expectFocused": "shell.toggle"
+  },
+  {
+   "key": "tab"
+  },
+  {
+   "expectFocused": "sidebar.containers"
+  },
+  {
+   "key": "tab"
+  },
+  {
+   "expectFocused": "sidebar.volumes"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectPage": "volumes"
+  },
+  {
+   "key": "tab"
+  },
+  {
+   "expectFocused": "sidebar.images"
+  },
+  {
+   "key": "space"
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "key": "shift+tab"
+  },
+  {
+   "expectFocused": "sidebar.volumes"
+  },
+  {
+   "key": [
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectFocused": "sidebar.networks"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectPage": "networks"
+  },
+  {
+   "key": "cmd+2"
+  },
+  {
+   "expectPage": "volumes"
+  },
+  {
+   "key": "cmd+3"
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "key": "cmd+4"
+  },
+  {
+   "expectPage": "networks"
+  },
+  {
+   "key": "cmd+5"
+  },
+  {
+   "expectPage": "pods"
+  },
+  {
+   "key": "cmd+6"
+  },
+  {
+   "expectPage": "services"
+  },
+  {
+   "key": "cmd+7"
+  },
+  {
+   "expectPage": "machines"
+  },
+  {
+   "key": "cmd+8"
+  },
+  {
+   "expectPage": "monitor"
+  },
+  {
+   "key": "cmd+9"
+  },
+  {
+   "expectPage": "commands"
+  },
+  {
+   "key": "cmd+0"
+  },
+  {
+   "expectPage": "connections"
+  },
+  {
+   "key": "cmd+,"
+  },
+  {
+   "expectPage": "settings"
+  },
+  {
+   "key": "cmd+1"
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

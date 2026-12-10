@@ -11,7 +11,7 @@
 //! `containers-tab-<tab id>`.
 
 use crate::{
-    test_id::TestIdExt as _, text_segmented_sized, text_style, TextSegment, ThemeExt as _,
+    test_id::TestIdExt as _, text_segmented_regular, text_style, TextSegment, ThemeExt as _,
 };
 use castle_tokens::{color, TextStyle};
 use gpui::{
@@ -106,9 +106,13 @@ pub fn tab_for_digit(key: &str, count: usize) -> Option<usize> {
     (n >= 1 && n <= count.min(9)).then(|| n - 1)
 }
 
+/// One tab's width in the bar (the Swift segmented control in the toolbar, `containers.selected`: 73 pt a tab) and the track's padding.
+const TAB_WIDTH: f32 = 73.0;
+const TAB_INSET: f32 = 4.0;
+
 /// How wide `tab_bar` is for `count` tabs, in points (each segment is the same width): what a toolbar keeps free for it.
 pub fn tab_bar_width(count: usize) -> f32 {
-    60.0 * count as f32 + 10.0
+    TAB_WIDTH * count as f32 + 2.0 * TAB_INSET
 }
 
 /// The tab bar as one element: put it in the pane (the default of [`ListDetail`]) or hand it to `PageToolbar::tabs` (the Swift app's
@@ -133,12 +137,11 @@ pub fn tab_bar(
         .map(|t| TextSegment::new(t.title.to_string()).test_id(format!("{id}-tab-{}", t.id)))
         .collect();
     let pick_state = state.clone();
-    let bar = text_segmented_sized(
+    let bar = text_segmented_regular(
         ElementId::from(SharedString::from(format!("{id}-tabs"))),
         &titles,
         chosen,
         false,
-        None,
         &theme,
         window,
         cx,
@@ -155,6 +158,10 @@ pub fn tab_bar(
         ))))
         .track_focus(&tabs_focus)
         .flex()
+        .w(px(tab_bar_width(tabs.len())))
+        // In a narrow toolbar the segments get narrower rather than run over the buttons after them.
+        .flex_shrink(1.0)
+        .min_w_0()
         .child(bar)
         .test_id(format!("{id}-tabs"))
         .into_any_element()

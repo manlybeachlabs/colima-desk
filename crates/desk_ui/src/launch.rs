@@ -67,6 +67,8 @@ pub fn open_link(cx: &mut App, url: &str) {
 pub fn init(cx: &mut App, appearance: Appearance) -> Result<(), String> {
     register_fonts(cx).map_err(|e| format!("The bundled fonts did not load: {e:#}"))?;
     castle_kit::gpui_base::init(cx);
+    // Tab and Shift+Tab move along the tab stops and turn the focus ring on (H7); the window's root wires the rest.
+    castle_kit::keyboard_navigation::install(cx);
     cx.set_global(Theme::system(appearance));
     Ok(())
 }
