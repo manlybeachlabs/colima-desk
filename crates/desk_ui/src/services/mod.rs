@@ -12,7 +12,7 @@ pub fn view(env: &PageEnv, window: &mut Window, cx: &mut App) -> AnyView {
 }
 
 /// The test ids the page draws as the registry test opens it; the whole list is in the spec and the flow files.
-pub const DRIVER_IDS: &[&str] = &["page.services", "services-title"];
+pub const DRIVER_IDS: &[&str] = &["page.services"];
 
 /// The names `castle_render --state <name>` accepts for this page.
 pub const STATES: &[&str] = &[

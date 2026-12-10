@@ -14,7 +14,7 @@ use castle_kit::{
     table::{GroupHead, RowAction, Table, TableEvent, TableRow, TableState},
     test_id::TestIdExt as _,
     text_field, text_style,
-    toolbar::{PageToolbar, ToolbarItem},
+    toolbar::{ToolbarItem, ToolbarSpec},
     Button, ButtonRole, CheckState, EmptyState, FieldEditor, MenuRow, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
@@ -57,6 +57,7 @@ pub struct ImagesView {
     script: Vec<Step>,
     scripted: bool,
     focus: FocusHandle,
+    toolbar: crate::shell::ToolbarSlots,
 }
 
 impl ImagesView {
@@ -101,6 +102,7 @@ impl ImagesView {
                 state
             },
             runner: EffectRunner::new(env.clients.clone()),
+            toolbar: env.toolbar.clone(),
             table,
             ld,
             search,
@@ -257,10 +259,11 @@ impl Render for ImagesView {
         let loaded = self.state.is_loaded();
         let has_selection = self.state.selected_row().is_some();
         let engine_off = matches!(&self.state.phase, Phase::Failed(e) if is_engine_off(e) || self.state.engine_starting);
-        let mut bar = PageToolbar::new("images", "Images").split(list_detail::LIST_WIDTH);
+        let mut bar = ToolbarSpec::new();
+        let mut subtitle = None;
         if !engine_off {
+            subtitle = Some(self.state.subtitle());
             bar = bar
-                .subtitle(self.state.subtitle())
                 .list_item(
                     ToolbarItem::icon("refresh", "refresh-cw", "Refresh Images", {
                         let c = send(&me, Action::RefreshTapped, d);
@@ -282,7 +285,7 @@ impl Render for ImagesView {
                     })
                     .enabled(loaded),
                 )
-                .list_item(
+                .lead_item(
                     ToolbarItem::icon("pull", "plus", "Pull Image", {
                         let c = send(&me, Action::PullTapped, d);
                         move |e, w, a| c(e, w, a)
@@ -305,9 +308,14 @@ impl Render for ImagesView {
             self.ld.update(cx, |s, cx| s.set_tab(want_tab, cx));
         }
         if has_selection && loaded {
+            let (ld, tab_set) = (self.ld.clone(), tabs.clone());
             bar = bar
-                .tabs(list_detail::tab_bar("images", &self.ld, &tabs, window, cx))
-                .item(ToolbarItem::icon("run", "play", "Run…", {
+                .tabs(
+                    "images-tabs",
+                    castle_kit::list_detail::tab_bar_width(tabs.len()),
+                    move |window, cx| list_detail::tab_bar("images", &ld, &tab_set, window, cx),
+                )
+                .tail_item(ToolbarItem::icon("run", "play", "Run…", {
                     let reference = self
                         .state
                         .selected_row()
@@ -317,6 +325,9 @@ impl Render for ImagesView {
                     move |e, w, a| c(e, w, a)
                 }));
         }
+
+        self.toolbar.set_toolbar("images", bar, cx);
+        self.toolbar.set_subtitle(subtitle, cx);
 
         let body: AnyElement = match self.state.phase.clone() {
             Phase::Idle => div().size_full().into_any_element(),
@@ -344,7 +355,6 @@ impl Render for ImagesView {
             .flex_col()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| this.key_down(ev, cx)))
-            .child(bar)
             .child(div().flex_1().min_h_0().relative().child(body));
         if let Some(text) = self.state.toast.clone() {
             root = root.child(shared::toast_layer(&text, &theme));

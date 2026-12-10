@@ -123,7 +123,8 @@ pub use text_segmented::{
 pub use theme::{rgba_of, Theme, ThemeExt};
 pub use toast::toast;
 pub use toolbar_button::{
-    bare_toolbar_button, toolbar_icon_button, toolbar_label_button, BARE_GLYPH, BARE_SIDE,
+    bare_toolbar_button, label_button_width, toolbar_icon_button, toolbar_label_button, BARE_GLYPH,
+    BARE_SIDE,
 };
 pub use tooltip::{Align as TooltipAlign, Tooltip};
 pub use tracked_text::{tracked_text, TrackedText};

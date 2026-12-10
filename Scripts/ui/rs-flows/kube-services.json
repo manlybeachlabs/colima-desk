@@ -20,7 +20,7 @@
   },
   {
    "expectText": {
-    "id": "services-title",
+    "id": "toolbar.title",
     "text": "Services"
    }
   },

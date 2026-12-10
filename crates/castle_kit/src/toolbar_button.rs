@@ -161,6 +161,11 @@ pub fn toolbar_label_button(
     )
 }
 
+/// How wide a capsule is with `text_width` points of words: padding, the small icon, the gap, the words, padding.
+pub fn label_button_width(text_width: f32) -> f32 {
+    LABEL_PADDING * 2.0 + castle_tokens::icon::SMALL + 4.0 + text_width + 2.0
+}
+
 /// Craft's bare toolbar button (the strip's right group): no raised body, a 28 pt hit area with a round fill that comes in at once under
 /// the pointer and fades out on `snappy` (`.kitBareToolbar()` of the Mac kit). `on` holds the selected fill. `content` draws the glyph
 /// (18 pt) in the ink it is given.

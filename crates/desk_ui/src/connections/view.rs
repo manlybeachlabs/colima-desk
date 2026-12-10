@@ -9,7 +9,7 @@ use crate::PageEnv;
 use castle_kit::gpui_base::input::InputEvent;
 use castle_kit::list_detail::{ListDetail, ListDetailState};
 use castle_kit::table::{Column, GroupHead, RowAction, Table, TableEvent, TableRow, TableState};
-use castle_kit::toolbar::{PageToolbar, ToolbarItem};
+use castle_kit::toolbar::{ToolbarItem, ToolbarSpec};
 use castle_kit::{
     badge::text_badge, icon, new_single_line, sentence_banner, status_dot, test_id::TestIdExt as _,
     text_field, text_style, Button, ButtonRole, ButtonSize, EmptyState, FieldEditor, MenuRow,
@@ -36,6 +36,7 @@ pub const LIST_WIDTH: f32 = 360.0;
 pub struct ConnectionsView {
     pub(super) state: ConnectionsState,
     runner: EffectRunner<A>,
+    toolbar: crate::shell::ToolbarSlots,
     reducer: Arc<dyn Reducer<State = ConnectionsState, Action = A>>,
     pub(super) filter: FieldEditor,
     pub(super) typed: FieldEditor,
@@ -137,6 +138,7 @@ impl ConnectionsView {
         let mut view = Self {
             state: ConnectionsState::default(),
             runner: EffectRunner::new(env.clients.clone()),
+            toolbar: env.toolbar.clone(),
             reducer: Arc::new(reducer()),
             filter,
             typed,
@@ -412,11 +414,9 @@ impl ConnectionsView {
     /// The page with rows: the toolbar over the list and detail layout of the kit.
     fn loaded_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity();
+        let filter = self.filter.clone();
         let selecting = self.fleet.state.selecting;
-        let ticked = self.fleet.state.selected.len();
-        let mut toolbar = PageToolbar::new("connections", "Connections")
-            .subtitle(self.state.subtitle())
-            .split(LIST_WIDTH)
+        let mut toolbar = ToolbarSpec::new()
             .list_item(ToolbarItem::icon(
                 "refresh",
                 "rotate-cw",
@@ -441,22 +441,23 @@ impl ConnectionsView {
                 .on(selecting),
             );
         if let Some(label) = self.fleet.state.run_button() {
-            toolbar = toolbar.detail_item(ToolbarItem::label("run", "play", label, {
+            toolbar = toolbar.lead_item(ToolbarItem::label("run", "play", label, {
                 let me = me.downgrade();
                 move |_, window, cx| {
                     me.update(cx, |this, cx| this.open_run(window, cx)).ok();
                 }
             }));
         }
-        let _ = ticked;
         let toolbar = toolbar
-            .detail_item(ToolbarItem::label("add", "plus", "Add Connection", {
+            .lead_item(ToolbarItem::label("add", "plus", "Add Connection", {
                 let me = me.downgrade();
                 move |_, window, cx| {
                     me.update(cx, |this, cx| this.open_add(window, cx)).ok();
                 }
             }))
-            .search(text_field(&self.filter).icon("search").build(window, cx));
+            .search(move |window, cx| text_field(&filter).icon("search").build(window, cx));
+        self.toolbar.set_toolbar("connections", toolbar, cx);
+        self.toolbar.set_subtitle(Some(self.state.subtitle()), cx);
         let list = self.list_column(window, cx);
         let detail = if self.fleet.state.selecting {
             Some(fleet::selection_detail(self, window, cx))
@@ -471,7 +472,6 @@ impl ConnectionsView {
             .size_full()
             .flex()
             .flex_col()
-            .child(toolbar)
             .children(watch_banners)
             .child(
                 div().flex_1().min_h_0().child(
@@ -642,10 +642,12 @@ impl ConnectionsView {
         });
         let third_is_error = error_of(row).is_some();
         div()
+            .w_full()
             .flex()
             .items_center()
             .gap(px(metrics::S12))
             .min_w_0()
+            .overflow_hidden()
             .child(
                 div()
                     .size(px(32.0))

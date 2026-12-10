@@ -40,6 +40,28 @@ env.toolbar.set_actions(Some(buttons_view), cx);       // the page's round butto
 env.toolbar.set_search(Some(search_view), cx);         // the search field, before the shell's Open in New Window button
 ```
 
+**The page's buttons and tabs (`set_toolbar`, job f1-toolbar).** A page draws no title row of its own: it builds a `castle_kit::toolbar::ToolbarSpec`
+in its render and hands it over, as the Swift pages do with `pageToolbar`:
+
+```rust
+let bar = ToolbarSpec::new()
+    .list_item(ToolbarItem::icon("refresh", "refresh-cw", "Refresh", move |_, _, cx| ..))   // over the list column, right-aligned to its end (x 348)
+    .lead_item(ToolbarItem::icon("new", "plus", "New Container", ..))                       // starts the detail column (x 356)
+    .tabs("containers-tabs", tab_bar_width(5), move |window, cx| tab_bar(..))               // centred after them
+    .tail_item(ToolbarItem::icon("run", "play", "Run…", ..))                                 // the chosen item's actions, before Open in New Window
+    .search(move |window, cx| text_field(&filter).icon("search").build(window, cx));         // 220 wide, before the trailing buttons
+env.toolbar.set_toolbar("containers", bar, cx);   // `containers` starts each button's test id: `containers-refresh`; an id with a dot is used whole
+env.toolbar.set_subtitle(Some("14 running"), cx);
+```
+
+Call both in every render (they redraw the window only when what shows has changed; the click handlers are replaced at once). Popovers a
+button opens (a sort menu) are drawn by the page, in its own area at the top, since the page's `Context` is not at hand in the shell.
+The shell fits each group in the room it has (`castle_kit::toolbar::toolbar_cluster`): the buttons with their words, then icons only, then
+the ones that still do not fit behind a round "…" menu. The subtitle line keeps the target label (cut with an ellipsis after 120 points), the
+docker chip (whole or gone) and the count (an ellipsis last). Ids the shell draws: `toolbar.list`, `toolbar.actions` (the lead group),
+`toolbar.tabs`, `toolbar.tail`, `toolbar.search` and `<prefix>-search`, `<prefix>-overflow` (the "…" button) and `<prefix>-overflow-menu`.
+At the app's least size (900x600) every page fits; the tabs of a page with its detail open need 960.
+
 To jump to another page from an effect, build the runner's dependencies with the shell's navigator
 (`EffectRunner::with_deps(Deps::live(env.clients.clone()).with_navigator(env.toolbar.navigator()))`); then
 `deps.navigator.open(NavigationRequest::page(Page::Machines))` in the effect shows Machines (a `Navigate` action of the shell).

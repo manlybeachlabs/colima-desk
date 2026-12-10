@@ -11,6 +11,7 @@
 //! A handle is cheap to clone and belongs to one page view: the shell makes a new one each time it builds a page, so the previous
 //! page's buttons go with it. The setters tell the shell to draw again; calling them with the value already set costs nothing.
 
+use castle_kit::toolbar::ToolbarSpec;
 use desk_state::Navigator;
 use gpui::{AnyView, App, EntityId, SharedString};
 use std::cell::RefCell;
@@ -21,6 +22,9 @@ struct Inner {
     actions: Option<AnyView>,
     search: Option<AnyView>,
     subtitle: Option<SharedString>,
+    /// The page's buttons and tabs (what `PageToolbar` drew in the page's own row before): the id prefix of its test ids, what it
+    /// shows and a number that changes when what it shows changes.
+    toolbar: Option<(SharedString, ToolbarSpec, u64)>,
     /// The shell view that draws these slots; `None` for a handle nobody draws (a page built on its own).
     owner: Option<EntityId>,
     /// The navigator the shell listens on; a page's effects open other pages through it.
@@ -92,6 +96,29 @@ impl ToolbarSlots {
             self.inner.borrow_mut().subtitle = text;
             self.changed(cx);
         }
+    }
+
+    /// The page's buttons and tabs as a [`ToolbarSpec`]; `prefix` starts their test ids (`containers` gives `containers-refresh`). Safe to call
+    /// in every render: the window is told to draw again only when what the toolbar shows has changed (the click handlers are replaced
+    /// at once, with no redraw, and the window uses the latest).
+    pub fn set_toolbar(&self, prefix: impl Into<SharedString>, spec: ToolbarSpec, cx: &mut App) {
+        let prefix = prefix.into();
+        let sig = spec.signature();
+        let same =
+            matches!(&self.inner.borrow().toolbar, Some((p, _, s)) if *p == prefix && *s == sig);
+        self.inner.borrow_mut().toolbar = Some((prefix, spec, sig));
+        if !same {
+            self.changed(cx);
+        }
+    }
+
+    /// The page's buttons and tabs, with their id prefix.
+    pub fn toolbar(&self) -> Option<(SharedString, ToolbarSpec)> {
+        self.inner
+            .borrow()
+            .toolbar
+            .as_ref()
+            .map(|(p, s, _)| (p.clone(), s.clone()))
     }
 
     pub fn actions(&self) -> Option<AnyView> {

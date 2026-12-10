@@ -4,6 +4,8 @@
 
 use super::model::*;
 use super::state::{LogViewState, StreamState};
+use crate::text_fit::text_width;
+use crate::toolbar::{overflow_more, OverflowLook, OverflowRow};
 use crate::{
     icon, test_id::TestIdExt as _, text_field, text_style, Button, ButtonRole, ButtonSize,
     ThemeExt as _,
@@ -16,6 +18,7 @@ use gpui::{
     HighlightStyle, IntoElement, MouseButton, SharedString, StyledText, Window,
 };
 use std::ops::Range;
+use std::rc::Rc;
 
 /// The room a row keeps at its sides (`CastleSpace.l`).
 pub const ROW_PAD: f32 = 16.0;
@@ -444,6 +447,24 @@ pub struct LogToolbar {
     compact: Option<bool>,
 }
 
+/// How the Logs tab's bar is drawn in the room it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BarLevel {
+    /// Buttons with their words.
+    Labels,
+    /// The same buttons as round icons.
+    Icons,
+    /// Follow and Copy as icons; Time, Colours, Wrap, Save and Clear in a "…" menu.
+    Overflow,
+}
+
+/// The least width the search field keeps.
+const SEARCH_MIN: f32 = 120.0;
+/// A round arrow button of the bar (`ButtonRole::RoundIcon`).
+const ARROW_SIDE: f32 = 30.0;
+/// A button of the bar with only its icon (a pill 46 points wide).
+const ICON_SIDE: f32 = 46.0;
+
 /// The width the full bar (labels on its buttons) needs; narrower than this it shows the same buttons as icons.
 pub const FULL_BAR_WIDTH: f32 = 1040.0;
 
@@ -467,14 +488,39 @@ impl RenderOnce for LogToolbar {
         let theme = cx.theme();
         let id = self.id.clone();
         let st = self.state.read(cx);
-        let compact = self
-            .compact
-            .unwrap_or(st.toolbar_width > 0.0 && st.toolbar_width < FULL_BAR_WIDTH);
+        let width = st.toolbar_width;
         let following = st.following;
         let (wrap, time, colours) = (st.wrap, st.timestamps, st.colours);
         let has_lines = !st.buffer.is_empty();
         let has_matches = st.match_count() > 0;
         let summary = st.search_summary();
+        let level = match self.compact {
+            Some(true) => BarLevel::Icons,
+            Some(false) => BarLevel::Labels,
+            None if width <= 0.0 || width >= FULL_BAR_WIDTH => BarLevel::Labels,
+            None => {
+                // The buttons as icons need: both paddings, the search at its least, the count of matches, the two arrows, the service
+                // button when there is one, and the seven round buttons; when they do not fit the less used go behind a "…".
+                let summary_w = summary
+                    .as_ref()
+                    .map(|t| text_width(window, t, TextStyle::Caption) + metrics::S8)
+                    .unwrap_or(0.0);
+                let service_w = if st.members.is_empty() { 0.0 } else { 140.0 };
+                let need = 2.0 * ROW_PAD
+                    + SEARCH_MIN
+                    + summary_w
+                    + 2.0 * (ARROW_SIDE + metrics::S8)
+                    + service_w
+                    + 7.0 * (ICON_SIDE + metrics::S8);
+                if width >= need {
+                    BarLevel::Icons
+                } else {
+                    BarLevel::Overflow
+                }
+            }
+        };
+        let compact = level != BarLevel::Labels;
+        let overflow = level == BarLevel::Overflow;
         let copied = st.copied;
         let members = st.members.clone();
         let filter = st.filter.clone();
@@ -512,7 +558,7 @@ impl RenderOnce for LogToolbar {
             .child(
                 div()
                     .flex_1()
-                    .min_w(px(120.0))
+                    .min_w(px(SEARCH_MIN))
                     .max_w(px(240.0))
                     .child(field)
                     .test_id(format!("{id}-search")),
@@ -605,30 +651,32 @@ impl RenderOnce for LogToolbar {
                     .test_id(format!("{id}-{}", name.to_lowercase())),
             )
         };
-        bar = switch(
-            bar,
-            "Time",
-            time,
-            window,
-            cx,
-            Box::new(move |s, cx| s.set_timestamps(!time, cx)),
-        );
-        bar = switch(
-            bar,
-            "Colours",
-            colours,
-            window,
-            cx,
-            Box::new(move |s, cx| s.set_colours(!colours, cx)),
-        );
-        bar = switch(
-            bar,
-            "Wrap",
-            wrap,
-            window,
-            cx,
-            Box::new(move |s, cx| s.set_wrap(!wrap, cx)),
-        );
+        if !overflow {
+            bar = switch(
+                bar,
+                "Time",
+                time,
+                window,
+                cx,
+                Box::new(move |s, cx| s.set_timestamps(!time, cx)),
+            );
+            bar = switch(
+                bar,
+                "Colours",
+                colours,
+                window,
+                cx,
+                Box::new(move |s, cx| s.set_colours(!colours, cx)),
+            );
+            bar = switch(
+                bar,
+                "Wrap",
+                wrap,
+                window,
+                cx,
+                Box::new(move |s, cx| s.set_wrap(!wrap, cx)),
+            );
+        }
 
         let s = self.state.clone();
         let follow = Button::new(
@@ -693,24 +741,79 @@ impl RenderOnce for LogToolbar {
                 s.selection = sel;
             }),
         );
-        bar = action(
-            bar,
-            "Save",
-            "download",
-            has_lines,
-            window,
-            cx,
-            Box::new(|s, cx| s.request_save(cx)),
-        );
-        bar = action(
-            bar,
-            "Clear",
-            "trash",
-            has_lines,
-            window,
-            cx,
-            Box::new(|s, cx| s.request_clear(cx)),
-        );
+        if !overflow {
+            bar = action(
+                bar,
+                "Save",
+                "download",
+                has_lines,
+                window,
+                cx,
+                Box::new(|s, cx| s.request_save(cx)),
+            );
+            bar = action(
+                bar,
+                "Clear",
+                "trash",
+                has_lines,
+                window,
+                cx,
+                Box::new(|s, cx| s.request_clear(cx)),
+            );
+        } else {
+            let (st1, st2, st3) = (self.state.clone(), self.state.clone(), self.state.clone());
+            let st4 = self.state.clone();
+            let st5 = self.state.clone();
+            let rows = vec![
+                OverflowRow {
+                    label: "Time".into(),
+                    icon: None,
+                    checked: time,
+                    enabled: true,
+                    on_pick: Rc::new(move |_, cx| {
+                        st1.update(cx, |s, cx| s.set_timestamps(!time, cx))
+                    }),
+                },
+                OverflowRow {
+                    label: "Colours".into(),
+                    icon: None,
+                    checked: colours,
+                    enabled: true,
+                    on_pick: Rc::new(move |_, cx| {
+                        st2.update(cx, |s, cx| s.set_colours(!colours, cx))
+                    }),
+                },
+                OverflowRow {
+                    label: "Wrap".into(),
+                    icon: None,
+                    checked: wrap,
+                    enabled: true,
+                    on_pick: Rc::new(move |_, cx| st3.update(cx, |s, cx| s.set_wrap(!wrap, cx))),
+                },
+                OverflowRow {
+                    label: "Save".into(),
+                    icon: Some("download"),
+                    checked: false,
+                    enabled: has_lines,
+                    on_pick: Rc::new(move |_, cx| st4.update(cx, |s, cx| s.request_save(cx))),
+                },
+                OverflowRow {
+                    label: "Clear".into(),
+                    icon: Some("trash"),
+                    checked: false,
+                    enabled: has_lines,
+                    on_pick: Rc::new(move |_, cx| st5.update(cx, |s, cx| s.request_clear(cx))),
+                },
+            ];
+            bar = bar.child(overflow_more(
+                &format!("{id}-more"),
+                &format!("{id}-more"),
+                rows,
+                OverflowLook::Round,
+                window,
+                cx,
+            ));
+        }
         let _ = icon;
         bar
     }

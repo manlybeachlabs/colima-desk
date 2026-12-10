@@ -940,23 +940,41 @@ fn item_row(
     if selected {
         inner = inner.border_color(theme.color(&color::ROW_SELECTED_OUTLINE));
     }
+    // Buttons that stay on the row (a star) sit over its last cell: the cell keeps clear of them, so its words end in an ellipsis before
+    // them and are never cut under them.
+    let list = match (hovered || selected || always_actions, actions) {
+        (true, Some(actions)) => actions(key, cx),
+        _ => Vec::new(),
+    };
+    let reserved = if always_actions && !list.is_empty() {
+        6.0 + 8.0 + list.len() as f32 * 28.0 + 4.0 + 2.0
+    } else {
+        0.0
+    };
+    let last = columns.len().saturating_sub(1);
+    // A narrow last column (a size figure) is laid out around the buttons already: it keeps its room.
+    let reserved = if widths.get(last).copied().unwrap_or(0.0) > reserved + 100.0 {
+        reserved
+    } else {
+        0.0
+    };
     for (ci, column) in columns.iter().enumerate() {
         let content = match cell {
             Some(f) => f(key, &column.id, window, cx),
             None => div().into_any_element(),
         };
+        let pad = if ci == last { 8.0 + reserved } else { 8.0 };
         inner = inner.child(
             slot(
                 column,
                 widths[ci],
-                aligned(div(), column.align).h_full().pr(px(8.0)),
+                aligned(div(), column.align).h_full().pr(px(pad)),
             )
             .child(content),
         );
     }
-    if let (true, Some(actions)) = (hovered || selected || always_actions, actions) {
-        let list = actions(key, cx);
-        if !list.is_empty() {
+    if !list.is_empty() {
+        {
             let mut bar = div()
                 .absolute()
                 .right(px(6.0))

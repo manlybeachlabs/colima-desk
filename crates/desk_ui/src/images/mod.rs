@@ -17,7 +17,6 @@ pub fn view(env: &PageEnv, window: &mut Window, cx: &mut App) -> AnyView {
 /// Every test id the page always puts on screen (the registry test checks each one is drawn).
 pub const DRIVER_IDS: &[&str] = &[
     "page.images",
-    "images-title",
     "images-refresh",
     "images-prune",
     "images-import",

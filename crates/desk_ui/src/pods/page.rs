@@ -15,8 +15,8 @@ use castle_kit::{
     table::{TableEvent, TableState},
     test_id::TestIdExt as _,
     toast::toast,
-    toolbar::{PageToolbar, ToolbarItem},
-    toolbar_icon_button, Button, ButtonRole, ButtonSize, MenuKey, ThemeExt as _,
+    toolbar::{ToolbarItem, ToolbarSpec},
+    Button, ButtonRole, ButtonSize, MenuKey, ThemeExt as _,
 };
 use castle_tokens::{color, metrics};
 use desk_state::kube::{
@@ -50,6 +50,7 @@ pub struct KubePage {
     pub(crate) state: KubeState,
     reducer: Box<dyn Reducer<State = KubeState, Action = KubeAction>>,
     runner: EffectRunner<KubeAction>,
+    toolbar: crate::shell::ToolbarSlots,
     pub(crate) table: Entity<TableState>,
     list_detail: Entity<ListDetailState>,
     pub(crate) log_scroll: ScrollHandle,
@@ -90,6 +91,7 @@ impl KubePage {
             state: KubeState::new(target, section),
             reducer: Box::new(reducer()),
             runner: EffectRunner::for_page(env),
+            toolbar: env.toolbar.clone(),
             table,
             list_detail,
             log_scroll: ScrollHandle::new(),
@@ -588,53 +590,40 @@ impl Render for KubePage {
             && self.state.turn_on.is_none()
             && self.state.cluster().is_some();
 
-        // ---- the toolbar ----
-        let mut toolbar = PageToolbar::new(ids, page.title());
+        // ---- the toolbar (the window's toolbar row draws it) ----
+        let mut toolbar = ToolbarSpec::new();
+        let mut subtitle = None;
+        let mut sort_popover = None;
+        let mut list_count = 0;
         if loaded {
-            let subtitle = self.state.subtitle();
-            let sub = subtitle
-                .split(" · ")
-                .skip(1)
-                .collect::<Vec<_>>()
-                .join(" · ");
-            toolbar = toolbar
-                .subtitle(sub)
-                .split(castle_kit::list_detail::LIST_WIDTH);
+            let words = self.state.subtitle();
+            subtitle = Some(words.split(" · ").skip(1).collect::<Vec<_>>().join(" · "));
             if section == Section::Pods {
                 let filtered = self.state.pod_filter != desk_state::kube::PodFilter::All;
-                let button = toolbar_icon_button(
-                    SharedString::from("pods-sort-filter"),
-                    "list-filter-sf",
-                    filtered,
-                    1.0,
-                    &theme,
-                    window,
-                    cx,
-                )
-                .on_click({
-                    let this = this.clone();
-                    move |_, _, cx| {
-                        this.update(cx, |p, cx| {
-                            p.menu = if p.menu == Some(MenuKind::Sort) {
-                                None
-                            } else {
-                                Some(MenuKind::Sort)
-                            };
-                            cx.notify();
-                        })
-                    }
-                })
-                .test_id("pods-sort-filter")
-                .text("Sort & Filter");
-                let popover = self.menu_popover(MenuKind::Sort, "pods-sort-menu", window, cx);
-                toolbar = toolbar.list_item(ToolbarItem::custom(
-                    div().relative().child(button).children(popover),
-                ));
+                toolbar = toolbar.list_item(
+                    ToolbarItem::icon("sort-filter", "list-filter-sf", "Sort & Filter", {
+                        let this = this.clone();
+                        move |_, _, cx| {
+                            this.update(cx, |p, cx| {
+                                p.menu = if p.menu == Some(MenuKind::Sort) {
+                                    None
+                                } else {
+                                    Some(MenuKind::Sort)
+                                };
+                                cx.notify();
+                            })
+                        }
+                    })
+                    .on(filtered),
+                );
+                list_count += 1;
+                sort_popover = self.menu_popover(MenuKind::Sort, "pods-sort-menu", window, cx);
             }
             toolbar = toolbar.list_item(ToolbarItem::icon("refresh", "refresh-cw", "Refresh", {
                 let this = this.clone();
                 move |_, _, cx| this.update(cx, |p, cx| p.dispatch(KubeAction::Reload, cx))
             }));
+            list_count += 1;
             if self.state.cluster().is_some_and(|c| c.is_colima()) {
                 toolbar = toolbar.list_item(ToolbarItem::icon(
                     "turn-off",
@@ -647,17 +636,25 @@ impl Render for KubePage {
                         }
                     },
                 ));
+                list_count += 1;
             }
             if section == Section::Pods && self.state.pod_detail().is_some() {
-                let tabs = [
-                    DetailTab::new("info", "Info"),
-                    DetailTab::new("logs", "Logs"),
-                    DetailTab::new("terminal", "Terminal"),
-                    DetailTab::new("stats", "Stats"),
-                ];
+                let (ld, ids_for_tabs) = (self.list_detail.clone(), ids);
                 toolbar = toolbar
-                    .tabs(tab_bar(ids, &self.list_detail, &tabs, window, cx))
-                    .item(ToolbarItem::icon("delete", "trash", "Delete Pod…", {
+                    .tabs(
+                        "pods-tabs",
+                        castle_kit::list_detail::tab_bar_width(4),
+                        move |window, cx| {
+                            let tabs = [
+                                DetailTab::new("info", "Info"),
+                                DetailTab::new("logs", "Logs"),
+                                DetailTab::new("terminal", "Terminal"),
+                                DetailTab::new("stats", "Stats"),
+                            ];
+                            tab_bar(ids_for_tabs, &ld, &tabs, window, cx)
+                        },
+                    )
+                    .tail_item(ToolbarItem::icon("delete", "trash", "Delete Pod…", {
                         let this = this.clone();
                         move |_, _, cx| {
                             this.update(cx, |p, cx| p.dispatch(KubeAction::DeleteTapped, cx))
@@ -665,6 +662,19 @@ impl Render for KubePage {
                     }));
             }
         }
+        self.toolbar.set_toolbar(ids, toolbar, cx);
+        self.toolbar.set_subtitle(subtitle, cx);
+        // The sort menu opens under its round button in the window's toolbar: the page puts it at the top of its own area, at the button.
+        let sort_popover = sort_popover.map(|pop| {
+            div()
+                .absolute()
+                .top_0()
+                .left(px((castle_kit::list_detail::LIST_WIDTH
+                    - 8.0
+                    - list_count as f32 * 48.0)
+                    .max(0.0)))
+                .child(pop)
+        });
 
         // ---- the content ----
         let content: gpui::AnyElement = if let Some(fixed) = self.fixed.clone() {
@@ -762,8 +772,8 @@ impl Render for KubePage {
                     cx.stop_propagation();
                 }
             })
-            .child(toolbar)
             .child(div().flex_1().min_h_0().child(content))
+            .children(sort_popover)
             .children(toast_el)
             .children(sheet)
             .test_id(format!("page.{ids}"))
