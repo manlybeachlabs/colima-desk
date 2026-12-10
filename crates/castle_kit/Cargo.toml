@@ -1,0 +1,26 @@
+[package]
+name = "castle_kit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The headless picture tool of the gallery (`--shoot`): GPUI's `Window::render_to_image`.
+pictures = ["gpui/test-support", "dep:image"]
+
+[dependencies]
+castle_tokens = { path = "../castle_tokens" }
+gpui.workspace = true
+gpui-base.workspace = true
+anyhow.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+gpui_platform = { workspace = true, features = ["test-support"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[[example]]
+name = "gallery"
+path = "examples/gallery.rs"
