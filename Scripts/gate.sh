@@ -2,7 +2,9 @@
 # The shared gate (copied from Castle's gate.sh, cut down to this repo). Every branch passes it before it is merged:
 #   checks (layering, TCA targets, case ids in test names, doc links, brand and privacy, only Colima named, notices), build, every test. Ends with GATE OK.
 #   Scripts/gate.sh            # everything
-#   Scripts/gate.sh --checks   # the Python checks only (seconds)
+#   Scripts/gate.sh --checks   # the Python checks only (seconds); includes the two Rust ones (crate layering, case ids of Rust tests)
+#   Scripts/gate.sh --rust     # the Rust gate only (the default on Linux): cargo fmt --check, clippy -D warnings, cargo test, cargo deny check licenses bans,
+#                              # crate layering, case ids of Rust tests, doc links, brand. On macOS the default run does the Swift gate and then this Rust part too.
 #   Scripts/gate.sh --ui       # also: the runner proofs, the accessibility smoke on the debug app (skeleton flow) and the cdesk flows (Scripts/ui, Scripts/e2e)
 #   Scripts/gate.sh --cli      # also: every cdesk flow on the fakes (Scripts/e2e/flows, no window needed); fails when a fake daemon of a flow is left
 #   Scripts/gate.sh --live    # also: every UI flow on the live backend over the fake binaries, each over its scenario (Scripts/ui/live-all.sh)
@@ -20,6 +22,8 @@ run_sheet=0
 run_cli=0
 run_live=0
 run_real=0
+rust_only=0
+[[ "$(uname -s)" == "Linux" ]] && rust_only=1   # no Swift toolchain on Linux: the Rust gate is the gate
 for argument in "$@"; do
   case "$argument" in
     --checks) checks_only=1 ;;
@@ -28,9 +32,38 @@ for argument in "$@"; do
     --cli) run_cli=1 ;;
     --live) run_live=1 ;;
     --real) run_real=1 ;;
-    *) echo "usage: Scripts/gate.sh [--checks] [--ui] [--cli] [--live] [--real] [--sheet]" >&2; exit 2 ;;
+    --rust) rust_only=1 ;;
+    *) echo "usage: Scripts/gate.sh [--checks] [--ui] [--cli] [--live] [--real] [--sheet] [--rust]" >&2; exit 2 ;;
   esac
 done
+export PATH="$HOME/.cargo/bin:$PATH"
+rust_crate_count() { ls -d crates/*/Cargo.toml apps/*/Cargo.toml 2>/dev/null | wc -l | tr -d ' '; }
+rust_step() {   # rust_step <label> <command...>: run it, stop at the first red
+  local label="$1"; shift
+  echo "[${SECONDS}s] == $label"
+  "$@" || { echo "GATE FAILED: $label"; exit 1; }
+}
+rust_checks() {   # the Python checks of the Rust workspace
+  rust_step "crate layering (Scripts/check-crate-layers.py)" python3 Scripts/check-crate-layers.py
+  rust_step "case ids in Rust test names (Scripts/check-case-test-names-rs.py)" python3 Scripts/check-case-test-names-rs.py
+}
+rust_cargo() {   # fmt, clippy, tests, deny; an empty workspace (no crate yet) passes
+  if [[ "$(rust_crate_count)" == "0" ]]; then echo "[${SECONDS}s] == cargo: no crate in crates/ or apps/ yet, nothing to build (passes)"; return 0; fi
+  command -v cargo >/dev/null || { echo "GATE FAILED: cargo is not installed (rustup, then rust-toolchain.toml picks the version)"; exit 1; }
+  if ! cargo deny --version >/dev/null 2>&1; then echo "[${SECONDS}s] == installing cargo-deny"; cargo install --locked cargo-deny || { echo "GATE FAILED: cargo install --locked cargo-deny"; exit 1; }; fi
+  rust_step "cargo fmt --check" cargo fmt --all --check
+  rust_step "cargo clippy --workspace --all-targets -- -D warnings" nice -n 10 cargo clippy --workspace --all-targets -j 4 -- -D warnings
+  rust_step "cargo test --workspace" nice -n 10 cargo test --workspace -j 4
+  rust_step "cargo deny check licenses bans (deny.toml)" cargo deny check licenses bans
+}
+if [[ $rust_only -eq 1 ]]; then
+  rust_cargo
+  rust_checks
+  rust_step "doc links (Scripts/check-doc-links.py)" python3 Scripts/check-doc-links.py
+  rust_step "brand and privacy (Scripts/check-brand.py)" python3 Scripts/check-brand.py
+  echo "[${SECONDS}s] GATE OK (rust)"
+  exit 0
+fi
 prefs_before="$(mktemp -t prefs-guard)"
 bash Scripts/prefs-guard.sh snapshot "$prefs_before"   # ~/Library/Preferences before the run; checked again before GATE OK (a run leaves nothing there)
 trap 'rm -f "$prefs_before"' EXIT
@@ -41,6 +74,7 @@ echo "[${SECONDS}s] == case ids in test names (Scripts/check-case-test-names.py)
 echo "[${SECONDS}s] == doc links (Scripts/check-doc-links.py)"; python3 Scripts/check-doc-links.py
 echo "[${SECONDS}s] == brand and privacy (Scripts/check-brand.py)"; python3 Scripts/check-brand.py
 echo "[${SECONDS}s] == only Colima named in shown text (Scripts/check-other-apps.py)"; python3 Scripts/check-other-apps.py
+rust_checks
 echo "[${SECONDS}s] == third-party notices up to date (Scripts/notices.py --check)"; python3 Scripts/notices.py --check
 echo "[${SECONDS}s] == script tests (Scripts/tests)"; python3 -m unittest discover -s Scripts/tests -p "test_*.py" 2>&1 | tail -1
 mkdir -p .build
@@ -129,6 +163,8 @@ if [[ $run_sheet -eq 1 ]]; then
   stages="$stages, sheet"
   fi
 fi
+rust_cargo
+[[ "$(rust_crate_count)" == "0" ]] || stages="$stages, rust"
 echo "[${SECONDS}s] == preferences guard (Scripts/prefs-guard.sh): no new or changed colima-desk file in ~/Library/Preferences"
 prefs_check
 echo "[${SECONDS}s] GATE OK ($stages)"

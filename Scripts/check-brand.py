@@ -25,7 +25,7 @@ SKIP_FILES = {"Package.resolved"}
 
 def tracked():
     out = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root, capture_output=True, text=True).stdout
-    return [root / p for p in out.split("\0") if p]
+    return [root / p for p in out.split("\0") if p and not p.startswith("third_party/")]   # vendored upstream code keeps its authors' own addresses
 
 
 def check(path):
