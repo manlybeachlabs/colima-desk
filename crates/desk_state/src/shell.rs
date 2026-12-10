@@ -63,6 +63,25 @@ impl ShellPage {
         }
     }
 
+    /// The title the sidebar shows (`desk_ui::PageId::title`: a test there proves it is the same).
+    pub fn title(self) -> &'static str {
+        match self {
+            ShellPage::Containers => "Containers",
+            ShellPage::Volumes => "Volumes",
+            ShellPage::Images => "Images",
+            ShellPage::Networks => "Networks",
+            ShellPage::Pods => "Pods",
+            ShellPage::Services => "Services",
+            ShellPage::Machines => "Machines",
+            ShellPage::Connections => "Connections",
+            ShellPage::Monitor => "Activity Monitor",
+            ShellPage::Commands => "Commands",
+            ShellPage::Settings => "Settings",
+            ShellPage::About => "About",
+            ShellPage::FirstRun => "First run",
+        }
+    }
+
     pub fn from_id(id: &str) -> Option<ShellPage> {
         Self::NUMBERED
             .into_iter()
@@ -354,6 +373,11 @@ pub struct ShellState {
     /// When the list of targets came back empty: what asking Colima for its machines said (`ShellAction::ExplainNoTarget`);
     /// `Some(None)` it answered (no machine), `Some(Some(error))` it did not (not installed, failed); `None` not asked yet.
     pub colima_check: Option<Option<DeskError>>,
+    /// The Connections page is asked to open on its Add connection sheet (first run's "Add a Remote Host…", shell-S69): the number of
+    /// the ask, while the page it was made for is on show. The view builds the page again with the sheet open when it changes.
+    pub open_add: Option<u32>,
+    /// How many times the Add sheet was asked for (the numbers of `open_add`).
+    pub add_asks: u32,
 }
 
 impl Default for ShellState {
@@ -378,6 +402,8 @@ impl ShellState {
             badges: Badges::default(),
             toast: None,
             colima_check: None,
+            open_add: None,
+            add_asks: 0,
         }
     }
 
@@ -455,6 +481,30 @@ impl ShellState {
             return false;
         }
         self.capabilities().is_some_and(|c| !page.available(&c))
+    }
+
+    /// Why a dimmed row does nothing, in words (its tooltip and the toast of a chord): "Machines is not on prod-1. Choose a Colima
+    /// machine to use it." `None` when the row is not dimmed.
+    pub fn dimmed_because(&self, page: ShellPage) -> Option<String> {
+        if !self.page_dimmed(page) {
+            return None;
+        }
+        let name = self.selected_name().unwrap_or("this target");
+        Some(match page {
+            ShellPage::Machines | ShellPage::Commands => {
+                format!(
+                    "{} is for Colima machines, and {name} is not one. Choose a machine to use it.",
+                    page.title()
+                )
+            }
+            ShellPage::Pods | ShellPage::Services => {
+                format!("{name} has no Kubernetes. Choose a cluster or a machine with Kubernetes to use {}.", page.title())
+            }
+            _ => format!(
+                "{} is not available on {name}. Choose another target to use it.",
+                page.title()
+            ),
+        })
     }
 
     /// The count on a sidebar row (0: none).
@@ -538,9 +588,14 @@ pub enum ShellAction {
     BadgesLoaded(Badges),
     /// A choice in the chip's menu: the pages now show this target, the menu closes, a toast names it.
     SelectTarget(TargetId),
+    /// The window starts on this target (`--target`): chosen as `SelectTarget`, without the toast.
+    StartOn(TargetId),
     /// A press on a connection row in the sidebar: choose the target and open the page it starts on.
     OpenTarget(TargetId),
+    /// A press on a sidebar row or a page chord. A page the chosen target cannot show does nothing but say why.
     ShowPage(ShellPage),
+    /// A jump from outside the sidebar (the tray, a menu): the page opens whether or not the target can show it.
+    Open(ShellPage),
     /// A page asked for another page (`deps.navigator`).
     Navigate(NavigationRequest),
     ToggleSidebar,
@@ -700,7 +755,8 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
             state.badges = badges;
             Effect::none()
         }
-        ShellAction::SelectTarget(id) => select(state, id),
+        ShellAction::SelectTarget(id) => select(state, id, true),
+        ShellAction::StartOn(id) => select(state, id, false),
         ShellAction::OpenTarget(id) => {
             let kind = state
                 .targets
@@ -710,23 +766,40 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
             let Some(kind) = kind else {
                 return Effect::none();
             };
-            let effect = select(state, id);
-            state.page = ShellPage::home_of(&kind);
+            let effect = select(state, id, true);
+            show_page(state, ShellPage::home_of(&kind));
             effect
         }
         ShellAction::ShowPage(page) => {
-            state.page = page;
             state.picker.dismiss();
+            // A page the chosen target cannot show does nothing but say why (shell-S60): it never switches the target behind
+            // the person's back. The sidebar row shows the same words as a tooltip; a chord has no hover, so it gets the toast.
+            if let Some(why) = state.dimmed_because(page) {
+                return toast(state, why);
+            }
+            show_page(state, page);
+            Effect::none()
+        }
+        ShellAction::Open(page) => {
+            state.picker.dismiss();
+            show_page(state, page);
             Effect::none()
         }
         ShellAction::Navigate(request) if request.reload_targets => reload_targets(state),
+        // The connections changed: read the list again, keeping what is on show (shell-S70).
+        ShellAction::Navigate(request) if request.refresh_targets => load_targets(),
         ShellAction::Navigate(request) => {
             let effect = match request.target.clone() {
-                Some(id) => select(state, id),
+                Some(id) => select(state, id, true),
                 None => Effect::none(),
             };
             if let Some(page) = page_of_request(&request) {
-                state.page = page;
+                show_page(state, page);
+                // "add" opens the Connections page on its Add connection sheet (first run, shell-S69).
+                if page == ShellPage::Connections && request.selection.as_deref() == Some("add") {
+                    state.add_asks += 1;
+                    state.open_add = Some(state.add_asks);
+                }
             }
             effect
         }
@@ -758,15 +831,15 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
             Effect::none()
         }
         ShellAction::Picker(PresentationAction::Presented(PickerAction::Delegate(d))) => match d {
-            PickerDelegate::Picked(id) => select(state, id),
+            PickerDelegate::Picked(id) => select(state, id, true),
             PickerDelegate::UseForDocker(name) => use_for_docker(name),
             PickerDelegate::NewMachine => {
-                state.page = ShellPage::Machines;
+                show_page(state, ShellPage::Machines);
                 Effect::none()
             }
             PickerDelegate::Manage => {
                 // The Swift picker says "Manage Machines…"; this one manages every connection (shell-S63).
-                state.page = ShellPage::Connections;
+                show_page(state, ShellPage::Connections);
                 Effect::none()
             }
         },
@@ -827,6 +900,14 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
     }
 }
 
+/// Shows `page`; the ask for the Add connection sheet lasts only while its page is on show.
+fn show_page(state: &mut ShellState, page: ShellPage) {
+    if page != ShellPage::Connections {
+        state.open_add = None;
+    }
+    state.page = page;
+}
+
 fn use_for_docker(machine: String) -> Effect<ShellAction> {
     Effect::run_with("use for docker", move |deps, send| async move {
         let context = DockerTarget::context_of(&machine);
@@ -866,7 +947,7 @@ fn page_of_request(request: &NavigationRequest) -> Option<ShellPage> {
     })
 }
 
-fn select(state: &mut ShellState, id: TargetId) -> Effect<ShellAction> {
+fn select(state: &mut ShellState, id: TargetId, announce: bool) -> Effect<ShellAction> {
     state.picker.dismiss();
     let Some(name) = state
         .targets
@@ -883,16 +964,20 @@ fn select(state: &mut ShellState, id: TargetId) -> Effect<ShellAction> {
         let kind = state.selected().map(|t| t.connection.kind.clone());
         let home = kind.as_ref().map(ShellPage::home_of);
         let caps = state.capabilities().unwrap_or_default();
-        state.page = home
+        let next = home
             .filter(|p| p.available(&caps))
             .or_else(|| ShellPage::NUMBERED.into_iter().find(|p| p.available(&caps)))
             .unwrap_or(ShellPage::Connections);
+        show_page(state, next);
     }
     if !changed {
         return Effect::none();
     }
     state.badges = Badges::default();
     let badges = load_badges(state);
+    if !announce {
+        return badges;
+    }
     Effect::merge([toast(state, format!("Showing {name}")), badges])
 }
 

@@ -1,9 +1,12 @@
 //! The shell's cases (docs/test-cases-shell.md CASE-SHELL-60..67, docs/test-cases-targets.md CASE-TGT-01..06), on the fake worlds,
 //! with the exhaustive `TcaStore`: every `send` says what changed, every action an effect sends is `receive`d, as the Swift
 //! `ShellFeatureTests` (`Tests/FeatureShellTests`) do with their `TestStore`.
+//!
+//! The store is the root's: `RootState` and `root_reducer`, the reducer the window runs (`desk_ui::Shell`). `Store` below sends the
+//! shell's actions through the root and shows the shell's state to the expectations, so each case reads as the shell's own.
 
 use desk_model::*;
-use desk_state::app::Page;
+use desk_state::app::{root_reducer, Page, RootAction, RootState};
 use desk_state::deps::NavigationRequest;
 use desk_state::shell::{
     self, dot_of, reachability_words, Badges, DockerChip, DockerPopoverAction,
@@ -14,7 +17,58 @@ use desk_state::{Deps, Exhaustivity, PresentationAction, Presents, Shared, TcaSt
 use futures_lite::future::block_on;
 use std::time::Duration;
 
-type Store = TcaStore<ShellState, ShellAction>;
+/// The root's store, spoken to in the shell's actions and states.
+struct Store(TcaStore<RootState, RootAction>);
+
+impl Store {
+    fn new(deps: Deps) -> Self {
+        Store(TcaStore::with_reducer(
+            RootState::default(),
+            root_reducer(),
+            deps,
+        ))
+    }
+    fn state(&self) -> &ShellState {
+        &self.0.state().shell
+    }
+    fn send(&mut self, action: ShellAction, expected: impl FnOnce(&mut ShellState)) {
+        self.0
+            .send(RootAction::Shell(action), |s| expected(&mut s.shell));
+    }
+    fn receive(&mut self, action: ShellAction, expected: impl FnOnce(&mut ShellState)) {
+        self.0
+            .receive(RootAction::Shell(action), |s| expected(&mut s.shell));
+    }
+    fn receive_where(
+        &mut self,
+        matches: impl Fn(&ShellAction) -> bool,
+        expected: impl FnOnce(&mut ShellState),
+    ) {
+        self.0.receive_where(
+            |a| matches!(a, RootAction::Shell(a) if matches(a)),
+            |s| expected(&mut s.shell),
+        );
+    }
+    fn deps(&self) -> &Deps {
+        self.0.deps()
+    }
+    fn exhaustivity(&mut self, e: Exhaustivity) -> &mut Self {
+        self.0.exhaustivity(e);
+        self
+    }
+    fn advance(&mut self, by: Duration) {
+        self.0.advance(by);
+    }
+    fn finish(&mut self) {
+        self.0.finish();
+    }
+    fn skip_received(&mut self) {
+        self.0.skip_received();
+    }
+    fn skip_in_flight(&mut self) {
+        self.0.skip_in_flight();
+    }
+}
 
 fn clients(world: &str) -> DeskClients {
     desk_fakes::World::load(world)
@@ -29,10 +83,7 @@ fn new_store(world: &str) -> (Store, DeskClients) {
         .with_clients(clients.clone())
         .with_test_clock()
         .with_navigator(Default::default());
-    (
-        TcaStore::with_reducer(ShellState::default(), shell::reducer(), deps),
-        clients,
-    )
+    (Store::new(deps), clients)
 }
 
 fn expected_badges(clients: &DeskClients, state: &ShellState) -> Badges {
@@ -230,9 +281,7 @@ fn case_shell_63_a_cluster_gives_the_docker_page_way_to_pods_and_a_host_gives_po
 
 #[test]
 fn case_shell_64_loading_failing_and_empty_target_lists_have_a_state() {
-    let mut store = TcaStore::with_reducer(
-        ShellState::default(),
-        shell::reducer(),
+    let mut store = Store::new(
         Deps::test()
             .with_clients(clients("busy-20"))
             .with_test_clock()
@@ -259,9 +308,7 @@ fn case_shell_64_loading_failing_and_empty_target_lists_have_a_state() {
     store.exhaustivity(Exhaustivity::On);
     drop(store);
     // No target at all: the picker opens and says so (New Machine… goes to Machines).
-    let mut store = TcaStore::with_reducer(
-        ShellState::default(),
-        shell::reducer(),
+    let mut store = Store::new(
         Deps::test()
             .with_clients(clients("empty"))
             .with_test_clock(),
@@ -269,12 +316,17 @@ fn case_shell_64_loading_failing_and_empty_target_lists_have_a_state() {
     store.send(ShellAction::Loaded(Ok(vec![])), |s| {
         s.load = TargetsLoad::Loaded
     });
+    // The root asks Colima why the list is empty (the machines list answers: there is none).
+    store.receive(ShellAction::ExplainNoTarget, |_| {});
+    store.receive(ShellAction::NoTargetExplained(None), |s| {
+        s.colima_check = Some(None)
+    });
     store.send(ShellAction::PickerTapped, |s| {
         s.picker = Presents::some(PickerState::default())
     });
     assert_eq!(store.state().target_id(), None);
     // While the list is still loading there is nothing to say yet: the picker stays shut.
-    let mut loading = TcaStore::with_reducer(ShellState::default(), shell::reducer(), Deps::test());
+    let mut loading = Store::new(Deps::test());
     loading.send(ShellAction::PickerTapped, |_| {});
     assert!(!loading.state().chip_open());
     store.finish();
@@ -620,4 +672,152 @@ fn case_tgt_06_the_ids_of_pages_round_trip() {
     }
     assert_eq!(ShellPage::from_id("first_run"), Some(ShellPage::FirstRun));
     assert_eq!(ShellPage::from_id("nope"), None);
+}
+
+// -- the second review (q2): N8, N9, N4 -------------------------------------------------------------------------------------------
+
+fn new_ssh_host() -> Connection {
+    Connection::new(
+        "deploy@10.0.0.9",
+        TargetKind::Docker {
+            endpoint: DockerEndpoint::Ssh {
+                destination: SshDestination::alias("deploy@10.0.0.9"),
+                socket: None,
+            },
+        },
+    )
+}
+
+#[test]
+fn case_shell_91_a_connection_added_on_the_connections_page_reaches_the_sidebar_and_the_chip_menu()
+{
+    // N8: the page says the connections changed (through the navigator); the shell reads the list again at once and keeps what it
+    // shows, so the sidebar's rows and the chip's menu list the new host without a restart.
+    let (mut store, clients) = opened("remote");
+    let host = new_ssh_host();
+    assert!(!store
+        .state()
+        .connection_rows()
+        .any(|t| t.connection.name == host.name));
+    block_on(clients.connections.add(host.clone())).unwrap();
+    let all = block_on(clients.connections.list()).unwrap();
+
+    store.send(
+        ShellAction::Navigate(NavigationRequest::refresh_targets()),
+        |_| {},
+    );
+    store.receive(ShellAction::Loaded(Ok(all.clone())), |s| {
+        s.targets = all.clone();
+    });
+    // The badges of the chosen target are read again with the list.
+    let b = expected_badges(&clients, store.state());
+    store.receive(ShellAction::BadgesLoaded(b), |s| s.badges = b);
+    store.finish();
+
+    let s = store.state();
+    assert_eq!(s.load, TargetsLoad::Loaded, "no loading state in between");
+    assert!(
+        s.connection_rows().any(|t| t.connection.id() == host.id()),
+        "a sidebar row"
+    );
+    assert!(
+        s.in_group(TargetGroup::Host)
+            .any(|t| t.connection.id() == host.id()),
+        "a row in the chip's SSH hosts"
+    );
+    // And it can be chosen as the target.
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(ShellAction::OpenTarget(host.id()), |_| {});
+    assert_eq!(store.state().target_id(), Some(host.id()));
+    store.skip_received();
+}
+
+#[test]
+fn case_shell_91_a_connection_removed_gives_the_target_back_to_the_first_choice() {
+    let (mut store, clients) = opened("remote");
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(ShellAction::SelectTarget(ssh()), |_| {});
+    store.skip_received();
+    assert_eq!(store.state().target_id(), Some(ssh()));
+    block_on(clients.connections.remove(&ssh())).unwrap();
+    store.send(
+        ShellAction::Navigate(NavigationRequest::refresh_targets()),
+        |_| {},
+    );
+    store.skip_received();
+    assert!(!store
+        .state()
+        .connection_rows()
+        .any(|t| t.connection.id() == ssh()));
+    assert_ne!(
+        store.state().target_id(),
+        Some(ssh()),
+        "the removed host is not the target"
+    );
+    assert!(store.state().target_id().is_some(), "another target is");
+}
+
+#[test]
+fn case_shell_92_a_dimmed_page_does_nothing_but_say_why() {
+    // N9: Machines on an SSH host. The page stays, the target stays (it never switches behind the person's back), and the words that
+    // the row shows as a tooltip are the toast of a chord.
+    let (mut store, _) = opened("remote");
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(ShellAction::SelectTarget(ssh()), |_| {});
+    store.skip_received();
+    let page = store.state().page;
+    assert!(store.state().page_dimmed(ShellPage::Machines));
+    let why = store
+        .state()
+        .dimmed_because(ShellPage::Machines)
+        .expect("dimmed rows say why");
+    assert!(why.contains("Machines") && why.contains("prod-1"), "{why}");
+    assert_eq!(store.state().dimmed_because(ShellPage::Containers), None);
+
+    store.exhaustivity(Exhaustivity::On);
+    store.send(ShellAction::ShowPage(ShellPage::Machines), |s| {
+        s.toast = Some(why.clone());
+    });
+    assert_eq!(store.state().page, page);
+    assert_eq!(store.state().target_id(), Some(ssh()));
+    store.advance(Duration::from_secs(3));
+    store.receive(ShellAction::DismissToast, |s| s.toast = None);
+    store.finish();
+}
+
+#[test]
+fn case_shell_92_a_jump_from_the_tray_or_a_menu_opens_a_dimmed_page_anyway() {
+    let (mut store, _) = opened("remote");
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(ShellAction::SelectTarget(ssh()), |_| {});
+    store.skip_received();
+    store.send(ShellAction::Open(ShellPage::Machines), |_| {});
+    assert_eq!(store.state().page, ShellPage::Machines);
+    assert_eq!(store.state().target_id(), Some(ssh()));
+}
+
+#[test]
+fn case_shell_93_add_a_remote_host_from_first_run_asks_connections_for_its_add_sheet() {
+    // N4: first run sends `Connections` with the selection "add"; the shell shows the page and the ask lives while it is on show.
+    let (mut store, _) = opened("remote");
+    store.exhaustivity(Exhaustivity::Off);
+    assert_eq!(store.state().open_add, None);
+    let ask = NavigationRequest::page(Page::Connections).with_selection("add");
+    store.send(ShellAction::Navigate(ask.clone()), |_| {});
+    assert_eq!(store.state().page, ShellPage::Connections);
+    assert_eq!(store.state().open_add, Some(1));
+    // A second ask while the page is on show is a new one: the page opens the sheet again.
+    store.send(ShellAction::Navigate(ask), |_| {});
+    assert_eq!(store.state().open_add, Some(2));
+    // Leaving the page ends the ask: coming back by the sidebar does not open the sheet.
+    store.send(ShellAction::ShowPage(ShellPage::Containers), |_| {});
+    assert_eq!(store.state().open_add, None);
+    store.send(ShellAction::ShowPage(ShellPage::Connections), |_| {});
+    assert_eq!(store.state().open_add, None);
+    // A plain jump to Connections (the picker's Manage Connections…) asks for nothing.
+    store.send(
+        ShellAction::Navigate(NavigationRequest::page(Page::Connections)),
+        |_| {},
+    );
+    assert_eq!(store.state().open_add, None);
 }

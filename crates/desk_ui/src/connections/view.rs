@@ -178,6 +178,10 @@ impl ConnectionsView {
             None => {
                 view.dispatch(A::OnAppear, cx);
                 view.fleet_dispatch(desk_state::fleet::FleetAction::OnAppear, cx);
+                // First run's "Add a Remote Host…" opens this page on its Add connection sheet (shell-S69).
+                if env.toolbar.open_add_asked() {
+                    view.open_add(window, cx);
+                }
             }
         }
         // A picture of a fleet state (`--state fleet-...`) starts from the state its seed made.
@@ -189,6 +193,16 @@ impl ConnectionsView {
     }
 
     pub(super) fn dispatch(&mut self, action: A, cx: &mut Context<Self>) {
+        // The page tells the window that connections were added, removed or edited: the sidebar rows and the chip's menu read the
+        // list again (shell-S70). The window is this page's parent; it hears through the navigator.
+        if matches!(
+            action,
+            A::Delegate(desk_state::connections::Delegate::ConnectionsChanged)
+        ) {
+            self.toolbar
+                .navigator()
+                .open(desk_state::deps::NavigationRequest::refresh_targets());
+        }
         let effect = self.reducer.reduce(&mut self.state, action);
         self.runner
             .run_effect(effect, cx, |this, action, cx| this.dispatch(action, cx));
@@ -840,6 +854,14 @@ impl ConnectionsView {
                 div()
                     .flex()
                     .gap(px(metrics::S8))
+                    .child(
+                        Button::new("connections-use", ButtonRole::Primary)
+                            .glyph("check")
+                            .label("Use")
+                            .on_click(sender(&me, A::UsePressed(id.clone())))
+                            .build(window, cx)
+                            .test_id("connections.detail.use"),
+                    )
                     .child(
                         Button::new("connections-edit", ButtonRole::Secondary)
                             .glyph("pencil")

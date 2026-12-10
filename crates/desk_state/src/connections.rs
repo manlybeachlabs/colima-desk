@@ -5,10 +5,12 @@
 //! form and Test) and the Edit sheet are `Presents` children; the Remove question is a `Presents<AlertState>`. Effects are closures
 //! over `Deps`, cancellable by a typed id. The page tells the shell that the list of connections changed with a delegate action.
 
+use crate::app::Page;
 use crate::binding::{BindingAction, BindingReducer};
 use crate::compose::{
     AlertState, ButtonRole, PresentationAction, Presents, Reduce, Reducer, ReducerExt, Scope,
 };
+use crate::deps::NavigationRequest;
 use crate::fleet::{self, FleetAction, FleetState};
 use crate::{case_path, Effect};
 use desk_model::{
@@ -236,6 +238,9 @@ pub enum ConnectionsAction {
     // Test a stored connection (the detail's Test button).
     RetestPressed(TargetId),
     Retested(TargetId, Result<TestReport, DeskError>),
+    /// The detail's Use: make this connection the target the pages show, and open the page it starts on (Containers, or Pods for a
+    /// cluster), as a press on its sidebar row does.
+    UsePressed(TargetId),
     // Remove
     RemovePressed(TargetId),
     Remove(PresentationAction<RemoveAlert>),
@@ -893,6 +898,22 @@ fn logic(state: &mut ConnectionsState, action: ConnectionsAction) -> Fx {
             update_effect(c)
         }
         A::Edit(_) => Effect::none(),
+        A::UsePressed(id) => {
+            let kube = state
+                .rows
+                .iter()
+                .find(|r| r.connection.id() == id)
+                .is_some_and(|r| matches!(r.connection.kind, TargetKind::Kube { .. }));
+            let page = if kube {
+                Page::Kubernetes
+            } else {
+                Page::Containers
+            };
+            Effect::fire_and_forget("use connection", move |deps| async move {
+                deps.navigator
+                    .open(NavigationRequest::page(page).with_target(id));
+            })
+        }
         A::AddPressed => {
             let sheet = AddSheet::new(state.connections());
             state.sheet.present(sheet);
@@ -1914,5 +1935,43 @@ mod tests {
         );
         assert!(!s.state().fleet.selected.contains(&gone));
         s.finish();
+    }
+
+    /// N8: the detail's Use makes the connection the target and opens its start page, through the navigator the shell listens on.
+    #[test]
+    fn connections_s93_use_opens_the_target_and_its_start_page() {
+        use crate::deps::Navigator;
+        let clients = world("remote");
+        let navigator = Navigator::new();
+        let mut s = TcaStore::with_reducer(
+            ConnectionsState::default(),
+            reducer(),
+            Deps::test()
+                .with_clients(clients.clone())
+                .with_navigator(navigator.clone()),
+        );
+        let rows = load_exhaustive(&mut s, &clients);
+        let host = rows
+            .iter()
+            .find(|r| matches!(r.connection.kind, TargetKind::Docker { .. }))
+            .expect("the remote world has an SSH host")
+            .connection
+            .id();
+        let cluster = rows
+            .iter()
+            .find(|r| matches!(r.connection.kind, TargetKind::Kube { .. }))
+            .expect("the remote world has a cluster")
+            .connection
+            .id();
+        s.send(A::UsePressed(host.clone()), |_| {});
+        s.send(A::UsePressed(cluster.clone()), |_| {});
+        s.finish();
+        assert_eq!(
+            navigator.opened(),
+            vec![
+                NavigationRequest::page(Page::Containers).with_target(host),
+                NavigationRequest::page(Page::Kubernetes).with_target(cluster),
+            ]
+        );
     }
 }

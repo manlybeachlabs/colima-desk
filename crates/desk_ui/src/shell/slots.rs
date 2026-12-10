@@ -29,6 +29,8 @@ struct Inner {
     owner: Option<EntityId>,
     /// The navigator the shell listens on; a page's effects open other pages through it.
     navigator: Navigator,
+    /// The page was built for an ask to open its Add connection sheet (first run's "Add a Remote Host…").
+    open_add: bool,
 }
 
 /// What a page may put in the toolbar row.
@@ -47,6 +49,16 @@ impl ToolbarSlots {
         let mut inner = self.inner.borrow_mut();
         inner.owner = Some(owner);
         inner.navigator = navigator;
+    }
+
+    pub(crate) fn set_open_add(&self, open_add: bool) {
+        self.inner.borrow_mut().open_add = open_add;
+    }
+
+    /// Whether the shell built this page because something asked for its Add connection sheet (shell-S69): the Connections page opens
+    /// it when it starts.
+    pub fn open_add_asked(&self) -> bool {
+        self.inner.borrow().open_add
     }
 
     /// The page that filled these slots is gone: let go of what it put in them. Its buttons hold click handlers that own the page's

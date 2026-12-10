@@ -41,7 +41,7 @@ const TITLE_LEFT: f32 = 19.0;
 
 /// What the picker's label says: the target's name, or a word for the states without one.
 pub fn chip_words(shell: &Shell) -> (String, Tone, Option<String>) {
-    let s = &shell.state;
+    let s = &shell.root.shell;
     match (&s.load, s.selected()) {
         (_, Some(t)) => {
             let note = (!t.reachability.is_reachable()).then(|| reachability_words(t));
@@ -94,7 +94,7 @@ fn docker_chip_view(
     cx: &mut Context<Shell>,
 ) -> Option<(AnyElement, f32)> {
     let theme = cx.theme();
-    let chip = shell.state.docker_chip();
+    let chip = shell.root.shell.docker_chip();
     let (words, dot, same) = match &chip {
         DockerChip::Hidden => return None,
         DockerChip::Same(_) => ("docker".to_string(), false, true),
@@ -178,7 +178,7 @@ fn picker_label(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
     let theme = cx.theme();
     let (name, tone, note) = chip_words(shell);
     let id = "toolbar-target";
-    let open = shell.state.chip_open();
+    let open = shell.root.shell.chip_open();
     let el = div()
         .id(ElementId::from(id))
         .relative()
@@ -228,8 +228,8 @@ fn picker_label(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
 pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let theme = cx.theme();
     let page = shell.page();
-    let open = shell.state.sidebar_open;
-    let follows_target = shows_picker(shell.state.page) && !shell.no_target();
+    let open = shell.root.shell.sidebar_open;
+    let follows_target = shows_picker(shell.root.shell.page) && !shell.no_target();
     let title_left = if open {
         TITLE_LEFT
     } else {
@@ -239,14 +239,14 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     // The page's buttons and tabs (the Swift `pageToolbar`): the ones over the list column are right-aligned to its end, the title
     // block keeps the room they leave; the ones that start the detail column stand at 356, the tabs are centred after them, and the
     // page's own actions come last, before the open-window button. Each group fits the room it has (icons only, then a "…" menu).
-    let open_now = shell.state.sidebar_open;
+    let open_now = shell.root.shell.sidebar_open;
     let content_w =
         f32::from(window.viewport_size().width) - if open_now { sidebar::WIDTH } else { 0.0 };
     let (prefix, spec) = match shell.slots.toolbar() {
         Some((p, s)) => (p.to_string(), s),
         None => (String::new(), ToolbarSpec::new()),
     };
-    let has_open_window = !matches!(page_kind(shell.state.page), PageKind::NoRow);
+    let has_open_window = !matches!(page_kind(shell.root.shell.page), PageKind::NoRow);
     let list_edge = ACTIONS_LEFT - 8.0;
     let (list_el, list_w) = if spec.list().is_empty() {
         (None, 0.0)
@@ -360,7 +360,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
             );
     }
 
-    let show_title = shell.state.page != ShellPage::Settings;
+    let show_title = shell.root.shell.page != ShellPage::Settings;
     let title = div()
         .absolute()
         .left(px(title_left))
@@ -390,7 +390,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .w_full()
         .bg(theme.color(&color::PAGE))
         // Settings draws its own title: the shell's band keeps the toggle and no line under it (Swift `ownsToolbar`).
-        .when(shell.state.page != ShellPage::Settings, |d| {
+        .when(shell.root.shell.page != ShellPage::Settings, |d| {
             d.border_b(px(metrics::size::HAIRLINE))
                 .border_color(theme.color(&color::SEP))
         });
@@ -524,13 +524,13 @@ fn page_kind(page: ShellPage) -> PageKind {
 }
 
 fn shows_picker(page: ShellPage) -> bool {
-    matches!(page_kind(page), PageKind::Follows) && page != ShellPage::Connections
+    matches!(page_kind(page), PageKind::Follows)
 }
 
 /// Open in New Window: the round button at the right end (Ctrl+I); off while no target is chosen.
 fn open_window_button(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let theme = cx.theme();
-    let can = shell.state.target_id().is_some();
+    let can = shell.root.shell.target_id().is_some();
     toolbar_icon_button(
         "toolbar-open-window",
         "arrow-up-right",
@@ -662,13 +662,13 @@ fn footer_row(
 
 /// The open picker under the label, with a transparent layer behind it that closes it on a press anywhere else.
 pub fn menu(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
-    let picker_open = shell.state.chip_open();
-    let docker_open = shell.state.docker_popover.is_presented();
+    let picker_open = shell.root.shell.chip_open();
+    let docker_open = shell.root.shell.docker_popover.is_presented();
     if !picker_open && !docker_open {
         return None;
     }
     // The panel hangs under the label, from the content column's left (the Swift popover starts 21 past the sidebar's edge).
-    let left = if shell.state.sidebar_open {
+    let left = if shell.root.shell.sidebar_open {
         21.0
     } else {
         sidebar::toggle_left() + metrics::size::TOOLBAR_ROUND + 16.0
@@ -704,7 +704,7 @@ pub fn menu(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Opti
 
 fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let theme = cx.theme();
-    let state = shell.state.clone();
+    let state = shell.root.shell.clone();
     let groups_shown = TargetGroup::ALL
         .into_iter()
         .filter(|g| state.in_group(*g).count() > 0)
@@ -1021,7 +1021,7 @@ fn use_for_docker_link(
 
 fn docker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let theme = cx.theme();
-    let state = &shell.state;
+    let state = &shell.root.shell;
     let sentence = state.docker_sentence().unwrap_or_default();
     let picked = state.picked_machine().unwrap_or_default().to_string();
     let waiting = matches!(state.docker_chip(), DockerChip::Waiting(_));

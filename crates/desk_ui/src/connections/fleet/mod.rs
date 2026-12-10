@@ -49,7 +49,9 @@ pub(super) fn deps_for(env: &PageEnv) -> Deps {
         .get()
         .cloned()
         .unwrap_or_else(|| Arc::new(NullNotifier));
-    Deps::live(env.clients.clone()).with_notifier(notifier)
+    Deps::live(env.clients.clone())
+        .with_navigator(env.toolbar.navigator())
+        .with_notifier(notifier)
 }
 
 /// The fleet child's text fields. Its state is `ConnectionsState::fleet` and its actions go through the page's reducer

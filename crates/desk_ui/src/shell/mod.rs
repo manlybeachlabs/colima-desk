@@ -2,8 +2,10 @@
 //! The window around the pages (SHL-T1): the sidebar, the toolbar row with the target picker, the keyboard shortcuts, the toast and
 //! the current page. `Shell::new(env, page, window, cx)` and `ShellEnv` are what the app and the picture tool call.
 //!
-//! State is `desk_state::shell` (one composed reducer: the picker and the docker popover are presented children, the chosen target is
-//! a `Shared` handle, page jumps arrive as `Navigate` from the navigator); this file only draws it and carries out its effects.
+//! State is `desk_state::app::RootState` and its `root_reducer` (the shell reducer with the picker and the docker popover as presented
+//! children, the chosen target as a `Shared` handle, page jumps arriving as `Navigate` from the navigator, and what only the root
+//! knows). This file holds that state, sends every action through that reducer, draws the result and carries out its effects: there is
+//! no second copy of the logic here, so the reducer the tests drive is the one that runs.
 //! The page on show is built again whenever the page or the chosen target changes, so every page reads `PageEnv::target` fresh,
 //! and gets a new `ToolbarSlots` handle to fill the toolbar row with.
 //!
@@ -31,6 +33,7 @@ use desk_model::{
     Connection, ConnectionStatus, DeskClients, DeskError, ErrorCode, Reachability, TargetId,
     TargetKind,
 };
+use desk_state::app::{root_reducer, RootAction, RootState};
 use desk_state::shell::{
     dot_of, DockerTarget, DotTone, NoTarget, ShellAction, ShellDelegate, ShellPage, ShellState,
 };
@@ -110,18 +113,22 @@ pub struct ShellEnv {
 
 pub struct Shell {
     env: ShellEnv,
-    pub(crate) state: ShellState,
+    /// The window's state: the shell's and what the root adds (`desk_state::app`). Only [`root_reducer`] changes it (a picture's
+    /// named state, [`Shell::seed`], aside).
+    pub(crate) root: RootState,
     /// The slots of the page on show (a new handle each time a page is built).
     pub(crate) slots: ToolbarSlots,
     page_view: AnyView,
     /// What the page view was built for: the page, the target (none for a page that follows the shared target, which is built once),
     /// and why there is no target.
     built_for: BuiltFor,
-    reducer: Box<dyn Reducer<State = ShellState, Action = ShellAction>>,
+    reducer: Box<dyn Reducer<State = RootState, Action = RootAction>>,
     navigator: desk_state::Navigator,
-    runner: EffectRunner<ShellAction>,
-    wanted_target: Option<TargetId>,
+    runner: EffectRunner<RootAction>,
+    /// The window's own keyboard handle: it has the keyboard whenever the control that had it is gone (a page change, the sidebar
+    /// folding, a sheet closing), so the chords always reach `key_down`.
     focus: FocusHandle,
+    sidebar_was_open: bool,
     /// A shell state still to apply once the targets are loaded.
     pending_state: Option<String>,
     shell_state: Option<String>,
@@ -132,8 +139,9 @@ pub struct Shell {
     pending_focus: Option<&'static str>,
 }
 
-/// What a page view is built for; the shell builds it again when this changes (see [`PageId::follows_target`]).
-type BuiltFor = (ShellPage, Option<TargetId>, Option<NoTarget>);
+/// What a page view is built for; the shell builds it again when this changes (see [`PageId::follows_target`]): the page, the target
+/// (for a page that does not follow it), why there is no target, and the ask for the Add connection sheet.
+type BuiltFor = (ShellPage, Option<TargetId>, Option<NoTarget>, Option<u32>);
 
 pub(crate) fn dot_tone(t: &ConnectionStatus) -> Tone {
     match dot_of(t) {
@@ -195,21 +203,22 @@ impl Shell {
             sidebar_open: shell_state.as_deref() != Some("sidebar-hidden"),
             ..ShellState::default()
         };
+        let root = RootState::new(state).starting_on(env.target.as_deref().map(TargetId::new));
         let pending_focus =
             (shell_state.as_deref() == Some("tab-focus")).then_some("sidebar.images");
         let mut this = Self {
-            reducer: Box::new(desk_state::shell::reducer()),
+            reducer: Box::new(root_reducer()),
             navigator: navigator.clone(),
             runner: EffectRunner::with_deps(
                 Deps::live(env.clients.clone()).with_navigator(navigator.clone()),
             ),
-            wanted_target: env.target.as_deref().map(TargetId::new),
             page_view: Self::build(
                 &env,
                 page,
-                &state.target,
+                &root.shell.target,
                 None,
-                state.no_target(),
+                root.shell.no_target(),
+                None,
                 page_state.clone(),
                 &slots,
                 cx.entity_id(),
@@ -217,11 +226,12 @@ impl Shell {
                 window,
                 cx,
             ),
-            state,
+            root,
             slots,
-            built_for: (first, None, Some(NoTarget::Loading)),
+            built_for: (first, None, Some(NoTarget::Loading), None),
             env,
             focus,
+            sidebar_was_open: true,
             pending_state: shell_state.clone(),
             shell_state,
             seen_targets: false,
@@ -239,7 +249,7 @@ impl Shell {
                 .with_recovery("Try again in a moment"))),
                 cx,
             ),
-            _ => this.dispatch(ShellAction::Load, cx),
+            _ => this.dispatch_root(RootAction::OnAppear, cx),
         }
         this
     }
@@ -251,6 +261,7 @@ impl Shell {
         handle: &desk_state::Shared<Option<TargetId>>,
         target: Option<TargetId>,
         no_target: Option<NoTarget>,
+        open_add: Option<u32>,
         state: Option<String>,
         slots: &ToolbarSlots,
         owner: EntityId,
@@ -259,6 +270,7 @@ impl Shell {
         cx: &mut gpui::App,
     ) -> AnyView {
         slots.attach(owner, navigator.clone());
+        slots.set_open_add(open_add.is_some());
         let page_env = PageEnv {
             clients: env.clients.clone(),
             world: env.world.clone(),
@@ -276,14 +288,48 @@ impl Shell {
     fn built_key(&self) -> BuiltFor {
         let follows = self.page().follows_target();
         (
-            self.state.page,
+            self.root.shell.page,
             if follows {
                 None
             } else {
-                self.state.target_id()
+                self.root.shell.target_id()
             },
-            self.state.no_target(),
+            self.root.shell.no_target(),
+            self.root.shell.open_add,
         )
+    }
+
+    /// Whether the keyboard is on one of the window's own controls, which stay when the page changes: a sidebar row, the target chip,
+    /// the docker chip, the toggle or the open-window button.
+    fn window_control_focused(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let mut ids: Vec<String> = ShellPage::NUMBERED
+            .into_iter()
+            .chain([ShellPage::About, ShellPage::Settings])
+            .map(|p| format!("sidebar.{}", p.id()))
+            .collect();
+        ids.extend(
+            self.root
+                .shell
+                .connection_rows()
+                .map(|t| format!("shell.conn.{}", slug(&t.connection.name))),
+        );
+        ids.extend(
+            [
+                "toolbar.target",
+                "toolbar.docker",
+                "toolbar-open-window",
+                "shell-toggle",
+            ]
+            .map(String::from),
+        );
+        ids.into_iter().any(|id| {
+            castle_kit::focus_ring::keyed_focus_handle(
+                gpui::ElementId::from((gpui::ElementId::from(id), "focus")),
+                window,
+                cx,
+            )
+            .is_focused(window)
+        })
     }
 
     /// The entity of the page view on show (a test sees whether the shell built the page again).
@@ -292,7 +338,7 @@ impl Shell {
     }
 
     pub fn page(&self) -> PageId {
-        PageId::from_id(self.state.page.id()).unwrap_or(PageId::Containers)
+        PageId::from_id(self.root.shell.page.id()).unwrap_or(PageId::Containers)
     }
 
     /// The navigator the shell listens on (the pages get it as `PageEnv::toolbar.navigator()`).
@@ -302,11 +348,16 @@ impl Shell {
 
     /// The target the pages show now.
     pub fn target(&self) -> Option<TargetId> {
-        self.state.target_id()
+        self.root.shell.target_id()
+    }
+
+    /// The window's state: the root's (`desk_state::app`).
+    pub fn root(&self) -> &RootState {
+        &self.root
     }
 
     pub fn state(&self) -> &ShellState {
-        &self.state
+        &self.root.shell
     }
 
     /// The page on show is a "no machine" screen: no target chip in the toolbar and no counts in the sidebar.
@@ -316,13 +367,13 @@ impl Shell {
                 .env
                 .state
                 .as_deref()
-                .is_some_and(|n| state_has_no_target(self.state.page, n))
+                .is_some_and(|n| state_has_no_target(self.root.shell.page, n))
     }
 
-    /// Shows a page (a sidebar press).
+    /// Shows a page from outside the sidebar (the tray, a menu): it opens whether or not the target can show it.
     pub fn show(&mut self, page: PageId, _window: &mut Window, cx: &mut Context<Self>) {
         if let Some(p) = ShellPage::from_id(page.id()) {
-            self.act(ShellAction::ShowPage(p), cx);
+            self.act(ShellAction::Open(p), cx);
         }
     }
 
@@ -331,32 +382,30 @@ impl Shell {
     }
 
     fn dispatch(&mut self, action: ShellAction, cx: &mut Context<Self>) {
-        let loaded = matches!(action, ShellAction::Loaded(_));
+        self.dispatch_root(RootAction::Shell(action), cx);
+    }
+
+    /// Every action of the window goes through `root_reducer`; the effects it returns are carried out here and what they send comes
+    /// back to this method.
+    fn dispatch_root(&mut self, action: RootAction, cx: &mut Context<Self>) {
+        let (loaded, docker_read) = match &action {
+            RootAction::Shell(ShellAction::Loaded(_)) => (true, false),
+            RootAction::Shell(ShellAction::DockerRead(_)) => (false, true),
+            _ => (false, false),
+        };
         self.seen_targets |= loaded;
-        self.seen_docker |= matches!(action, ShellAction::DockerRead(_));
-        if let ShellAction::Delegate(ShellDelegate::OpenInNewWindow { page, target }) = &action {
+        self.seen_docker |= docker_read;
+        if let RootAction::Shell(ShellAction::Delegate(ShellDelegate::OpenInNewWindow {
+            page,
+            target,
+        })) = &action
+        {
             self.open_in_new_window(*page, target.clone(), cx);
         }
-        let effect = self.reducer.reduce(&mut self.state, action);
-        self.runner
-            .run_effect(effect, cx, |this, action, cx| this.dispatch(action, cx));
-        if loaded
-            && self.state.no_target() == Some(NoTarget::Loading)
-            && self.state.colima_check.is_none()
-        {
-            // The list is in and empty: ask Colima why, so the pages can say it (the root does the same in `desk_state::app`).
-            self.dispatch(ShellAction::ExplainNoTarget, cx);
-        }
-        if loaded {
-            if let Some(id) = self.wanted_target.take() {
-                // A target that is not in the list (a connection removed since the last run) is not chosen: the first choice stays.
-                if self.state.targets.iter().any(|t| t.connection.id() == id) {
-                    self.dispatch(ShellAction::SelectTarget(id), cx);
-                    // `--target` is the start, not a choice: no toast for it.
-                    self.state.toast = None;
-                }
-            }
-        }
+        let effect = self.reducer.reduce(&mut self.root, action);
+        self.runner.run_effect(effect, cx, |this, action, cx| {
+            this.dispatch_root(action, cx)
+        });
         let wants_docker = self.pending_state.as_deref().is_some_and(|n| {
             !matches!(
                 n,
@@ -372,6 +421,11 @@ impl Shell {
             self.apply_pending_state(cx);
         }
         cx.notify();
+    }
+
+    /// A picture's named state writes the shell's state directly (`--state`; no live path calls this).
+    fn seed(&mut self, f: impl FnOnce(&mut ShellState)) {
+        f(&mut self.root.shell);
     }
 
     /// Open in New Window: the page on show and the chosen target, in a window of its own (the same fake world and clients).
@@ -424,14 +478,14 @@ impl Shell {
                 self.dispatch(ShellAction::PickerTapped, cx);
             }
             "picker-creating" | "chip-same" => {
-                if let Some(m) = self.state.picked_machine().map(str::to_string) {
+                if let Some(m) = self.root.shell.picked_machine().map(str::to_string) {
                     docker(self, DockerTarget::Colima(m), cx);
                 }
             }
             "chip-other-app" => docker(self, DockerTarget::Other, cx),
             "chip-waiting" => {
                 self.pick_stopped_machine(cx);
-                if let Some(m) = self.state.picked_machine().map(str::to_string) {
+                if let Some(m) = self.root.shell.picked_machine().map(str::to_string) {
                     docker(self, DockerTarget::Colima(m), cx);
                 }
             }
@@ -448,25 +502,28 @@ impl Shell {
                     self.dispatch(ShellAction::SelectTarget(first), cx);
                 }
                 self.runner.cancel_all();
-                self.state.toast = None;
+                self.seed(|s| s.toast = None);
             }
             "badges" => {
-                self.state.badges = desk_state::shell::Badges {
-                    unhealthy_containers: 3,
-                    pods_not_running: 12,
-                };
+                self.seed(|s| {
+                    s.badges = desk_state::shell::Badges {
+                        unhealthy_containers: 3,
+                        pods_not_running: 12,
+                    }
+                });
             }
             "toast" => {
                 self.pick_other_machine(cx);
                 // The picture keeps the toast: its timer would take it away before the picture is drawn.
                 self.runner.cancel_all();
-                if self.state.toast.is_none() {
-                    self.state.toast = Some("Showing work".into());
+                if self.root.shell.toast.is_none() {
+                    self.seed(|s| s.toast = Some("Showing work".into()));
                 }
             }
             "unreachable" => {
                 let down = self
-                    .state
+                    .root
+                    .shell
                     .targets
                     .iter()
                     .find(|t| matches!(dot_of(t), DotTone::Orange | DotTone::Red))
@@ -474,7 +531,7 @@ impl Shell {
                 if let Some(id) = down {
                     self.dispatch(ShellAction::SelectTarget(id), cx);
                     self.runner.cancel_all();
-                    self.state.toast = None;
+                    self.seed(|s| s.toast = None);
                 }
             }
             _ => {}
@@ -483,11 +540,12 @@ impl Shell {
 
     fn pick_other_machine(&mut self, cx: &mut Context<Self>) {
         let other = self
-            .state
+            .root
+            .shell
             .targets
             .iter()
             .map(|t| t.connection.id())
-            .find(|id| Some(id) != self.state.target_id().as_ref());
+            .find(|id| Some(id) != self.root.shell.target_id().as_ref());
         if let Some(id) = other {
             self.dispatch(ShellAction::SelectTarget(id), cx);
         }
@@ -495,7 +553,8 @@ impl Shell {
 
     fn pick_stopped_machine(&mut self, cx: &mut Context<Self>) {
         let stopped = self
-            .state
+            .root
+            .shell
             .targets
             .iter()
             .find(|t| dot_of(t) == DotTone::Gray)
@@ -508,11 +567,11 @@ impl Shell {
     fn key_down(&mut self, e: &KeyDownEvent, cx: &mut Context<Self>) {
         let platform = castle_kit::key_chord::Platform::current();
         if e.keystroke.key == "escape" {
-            if self.state.chip_open() {
+            if self.root.shell.chip_open() {
                 self.dispatch(ShellAction::Picker(PresentationAction::Dismiss), cx);
                 return;
             }
-            if self.state.docker_popover.is_presented() {
+            if self.root.shell.docker_popover.is_presented() {
                 self.dispatch(ShellAction::DockerPopover(PresentationAction::Dismiss), cx);
                 return;
             }
@@ -521,9 +580,9 @@ impl Shell {
             Some(Command::Page(p)) => self.dispatch(ShellAction::ShowPage(p), cx),
             Some(Command::ToggleSidebar) => self.dispatch(ShellAction::ToggleSidebar, cx),
             Some(Command::OpenInNewWindow)
-                if self.state.target_id().is_some()
+                if self.root.shell.target_id().is_some()
                     && !matches!(
-                        self.state.page,
+                        self.root.shell.page,
                         ShellPage::Settings | ShellPage::About | ShellPage::FirstRun
                     ) =>
             {
@@ -597,9 +656,10 @@ impl Render for Shell {
             self.page_view = Self::build(
                 &self.env,
                 self.page(),
-                &self.state.target,
-                self.state.target_id(),
+                &self.root.shell.target,
+                self.root.shell.target_id(),
                 want.2.clone(),
+                want.3,
                 page_state,
                 &self.slots,
                 cx.entity_id(),
@@ -608,6 +668,18 @@ impl Render for Shell {
                 cx,
             );
             self.built_for = want;
+            // The page that had the keyboard is gone with its controls (a button of its toolbar, a row of its list): unless the keyboard
+            // is on one of the window's own controls, which stay, the window takes it, so the next chord works (N1).
+            if !self.window_control_focused(window, cx) {
+                window.focus(&self.focus, cx);
+            }
+        }
+        // The control that had the keyboard is gone (the page changed, the sidebar folded, a sheet closed): the window takes it, so the
+        // next chord, Tab or Escape works (N1). A control that is still there (a sidebar row after a chord) keeps it.
+        let sidebar_open = self.root.shell.sidebar_open;
+        if self.sidebar_was_open != sidebar_open || window.focused(cx).is_none() {
+            self.sidebar_was_open = sidebar_open;
+            window.focus(&self.focus, cx);
         }
         if let Some(id) = self.pending_focus.take() {
             // As if the person had pressed Tab until this row: the ring shows while the keyboard navigates.
@@ -621,12 +693,13 @@ impl Render for Shell {
         }
         let theme = cx.theme();
         let sidebar = self
-            .state
+            .root
+            .shell
             .sidebar_open
             .then(|| sidebar::render(self, window, cx));
         let toolbar = toolbar::render(self, window, cx);
         let menu = toolbar::menu(self, window, cx);
-        let toast_line = self.state.toast.clone();
+        let toast_line = self.root.shell.toast.clone();
         div()
             .size_full()
             .relative()
@@ -662,5 +735,7 @@ impl Render for Shell {
                             .text(line),
                     )
             }))
+            .test_id("shell.root")
+            .focus(&self.focus)
     }
 }

@@ -63,10 +63,31 @@
    }
   },
   {
+   "note": "N9: Volumes is dimmed on a cluster: pressing it does nothing but say why; the page and the target stay"
+  },
+  {
    "press": "sidebar.volumes"
   },
   {
-   "expectPage": "volumes"
+   "expectText": {
+    "id": "shell.toast",
+    "text": "Volumes is not available on kind-dev. Choose another target to use it."
+   }
+  },
+  {
+   "expectPage": "pods"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.target",
+    "text": "kind-dev"
+   }
+  },
+  {
+   "press": "sidebar.services"
+  },
+  {
+   "expectPage": "services"
   },
   {
    "press": "shell.toggle"
@@ -75,10 +96,13 @@
    "expectAbsent": "sidebar.volumes"
   },
   {
-   "key": "cmd+1"
+   "note": "Containers is dimmed on a cluster (N9), so the chord that works with the sidebar folded is Pods, the cluster's own page"
   },
   {
-   "waitFor": "page.containers"
+   "key": "cmd+5"
+  },
+  {
+   "waitFor": "page.pods"
   },
   {
    "press": "shell.toggle"
