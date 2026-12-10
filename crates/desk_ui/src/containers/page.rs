@@ -4,16 +4,17 @@
 use crate::runtime::EffectRunner;
 use crate::{containers::tabs::TabContext, PageEnv};
 use castle_kit::{
-    scroll_area::page_fill, sheet_host, test_id::TestIdExt as _, text_field::keyed_single_line, toast,
-    ThemeExt as _,
+    scroll_area::page_fill, sheet_host, test_id::TestIdExt as _, text_field::keyed_single_line,
+    toast, ThemeExt as _,
 };
 use castle_tokens::metrics;
+use desk_model::{ContainerAction, ContainerCreateStep, DeskError, ErrorCode, PullProgress};
 use desk_state::containers::*;
 use desk_state::Effect;
-use desk_model::{ContainerAction, ContainerCreateStep, DeskError, ErrorCode, PullProgress};
 use gpui::{
-    anchored, deferred, div, point, prelude::*, px, AnyView, App, ClipboardItem, Context, FocusHandle, Focusable,
-    KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, ScrollHandle, UniformListScrollHandle, Window,
+    anchored, deferred, div, point, prelude::*, px, AnyView, App, ClipboardItem, Context,
+    FocusHandle, Focusable, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, ScrollHandle,
+    UniformListScrollHandle, Window,
 };
 
 /// What the sheets of the page are (the key of the sheet host).
@@ -96,7 +97,8 @@ impl ContainersView {
     }
 
     fn after(&mut self, effects: Vec<Effect<ContainersAction>>, cx: &mut Context<Self>) {
-        self.runner.run(effects, cx, |this, action, cx| this.dispatch(action, cx));
+        self.runner
+            .run(effects, cx, |this, action, cx| this.dispatch(action, cx));
         for out in std::mem::take(&mut self.state.outbox) {
             match out {
                 Outside::OpenUrl(url) => cx.open_url(&url),
@@ -109,7 +111,9 @@ impl ContainersView {
             if self.state.toast.is_some() && self.env.state.is_none() {
                 let text = self.state.toast.clone();
                 cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(std::time::Duration::from_secs(4)).await;
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(4))
+                        .await;
                     let _ = this.update(cx, |this, cx| {
                         if this.state.toast == text {
                             this.dispatch(ContainersAction::DismissToast, cx);
@@ -128,18 +132,31 @@ impl ContainersView {
     }
 
     fn key_of(&self, name: &str) -> Option<RowKey> {
-        self.state.containers.iter().find(|c| c.name == name).map(|c| RowKey::Container(c.id.clone()))
+        self.state
+            .containers
+            .iter()
+            .find(|c| c.name == name)
+            .map(|c| RowKey::Container(c.id.clone()))
     }
 
     /// Puts the page in the named state (`--state`), after the list loaded.
     fn apply_state(&mut self, name: &str, cx: &mut Context<Self>) {
         use ContainersAction as A;
-        let web = self.key_of("shop-web-1").or_else(|| self.state.keys().into_iter().find(|k| matches!(k, RowKey::Container(_))));
-        let click = |key: RowKey, shift: bool| A::Click { key, mods: Mods { shift, ctrl: false } };
+        let web = self.key_of("shop-web-1").or_else(|| {
+            self.state
+                .keys()
+                .into_iter()
+                .find(|k| matches!(k, RowKey::Container(_)))
+        });
+        let click = |key: RowKey, shift: bool| A::Click {
+            key,
+            mods: Mods { shift, ctrl: false },
+        };
         match name {
             "empty" => self.quiet(A::Loaded(Ok(vec![]))),
             "unreachable" => {
-                let e = DeskError::new(ErrorCode::HostUnreachable, "prod-1 does not answer").with_recovery("Check the network and try again");
+                let e = DeskError::new(ErrorCode::HostUnreachable, "prod-1 does not answer")
+                    .with_recovery("Check the network and try again");
                 self.quiet(A::Loaded(Err(e)));
             }
             "selected" => {
@@ -161,7 +178,11 @@ impl ContainersView {
             "removed" => {
                 if let Some(k) = self.key_of("cache") {
                     self.quiet(click(k.clone(), false));
-                    let id = if let RowKey::Container(id) = &k { id.clone() } else { String::new() };
+                    let id = if let RowKey::Container(id) = &k {
+                        id.clone()
+                    } else {
+                        String::new()
+                    };
                     // The container disappears outside the app.
                     let mut list = self.state.containers.clone();
                     list.retain(|c| c.id != id);
@@ -169,7 +190,10 @@ impl ContainersView {
                     self.state.detail = Detail::Removed("cache".into());
                 }
             }
-            "toast" => self.quiet(A::Copy { label: "ID".into(), text: String::new() }),
+            "toast" => self.quiet(A::Copy {
+                label: "ID".into(),
+                text: String::new(),
+            }),
             "menu-row" => {
                 if let Some(k) = web {
                     self.dispatch(A::OpenMenu(k), cx);
@@ -199,8 +223,8 @@ impl ContainersView {
     }
 
     fn apply_new_state(&mut self, name: &str) {
-        use ContainersAction as A;
         use desk_state::containers::NewAction as N;
+        use ContainersAction as A;
         self.quiet(A::New(N::Open(None)));
         let mut form = NewForm::default();
         form.image = "nginx:1.27".into();
@@ -208,7 +232,13 @@ impl ContainersView {
         match name {
             "new-sheet" => {}
             "new-filled" => {
-                self.new_ui = NewUi { ports: 1, env: 1, volumes: 1, advanced: true, ..NewUi::default() };
+                self.new_ui = NewUi {
+                    ports: 1,
+                    env: 1,
+                    volumes: 1,
+                    advanced: true,
+                    ..NewUi::default()
+                };
                 self.new_ui.prefill = vec![
                     ("image".into(), "postgres:17".into()),
                     ("name".into(), "db".into()),
@@ -221,26 +251,44 @@ impl ContainersView {
                 ];
             }
             "new-pulling" | "new-name-taken" | "new-failed" | "new-start-failed" => {
-                self.new_ui.prefill = vec![("image".into(), "nginx:1.27".into()), ("name".into(), "web".into())];
+                self.new_ui.prefill = vec![
+                    ("image".into(), "nginx:1.27".into()),
+                    ("name".into(), "web".into()),
+                ];
                 if name == "new-name-taken" {
                     form.name = "cache".into();
                     self.new_ui.prefill[1].1 = "cache".into();
                 }
-                self.quiet(A::New(N::Submit { form: Box::new(form), start: true }));
+                self.quiet(A::New(N::Submit {
+                    form: Box::new(form),
+                    start: true,
+                }));
                 match name {
-                    "new-pulling" => self.quiet(A::New(N::Step(Ok(ContainerCreateStep::Pulling(PullProgress {
-                        layer: None,
-                        status: "Downloading".into(),
-                        current_bytes: Some(40_000_000),
-                        total_bytes: Some(120_000_000),
-                    }))))),
-                    "new-name-taken" => self.quiet(A::New(N::Step(Err(DeskError::new(ErrorCode::InUse, "A container named cache already exists"))))),
-                    "new-failed" => self.quiet(A::New(N::Step(Err(
-                        DeskError::new(ErrorCode::CommandFailed, "Docker could not create the container").with_recovery("Check the image and try again"),
-                    )))),
+                    "new-pulling" => self.quiet(A::New(N::Step(Ok(ContainerCreateStep::Pulling(
+                        PullProgress {
+                            layer: None,
+                            status: "Downloading".into(),
+                            current_bytes: Some(40_000_000),
+                            total_bytes: Some(120_000_000),
+                        },
+                    ))))),
+                    "new-name-taken" => self.quiet(A::New(N::Step(Err(DeskError::new(
+                        ErrorCode::InUse,
+                        "A container named cache already exists",
+                    ))))),
+                    "new-failed" => self.quiet(A::New(N::Step(Err(DeskError::new(
+                        ErrorCode::CommandFailed,
+                        "Docker could not create the container",
+                    )
+                    .with_recovery("Check the image and try again"))))),
                     _ => {
-                        self.quiet(A::New(N::Step(Ok(ContainerCreateStep::Created { id: "x".into() }))));
-                        self.quiet(A::New(N::Started(Err(DeskError::new(ErrorCode::CommandFailed, "Port 8080 is already in use")))));
+                        self.quiet(A::New(N::Step(Ok(ContainerCreateStep::Created {
+                            id: "x".into(),
+                        }))));
+                        self.quiet(A::New(N::Started(Err(DeskError::new(
+                            ErrorCode::CommandFailed,
+                            "Port 8080 is already in use",
+                        )))));
                     }
                 }
             }
@@ -258,7 +306,13 @@ impl ContainersView {
         })
     }
 
-    pub(super) fn tab_body(&mut self, c: &desk_model::Container, tab: Tab, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyView> {
+    pub(super) fn tab_body(
+        &mut self,
+        c: &desk_model::Container,
+        tab: Tab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyView> {
         let same = matches!(&self.tab_view, Some((id, t, _)) if *id == c.id && *t == tab);
         if !same {
             let ctx = self.tab_context(c)?;
@@ -307,18 +361,54 @@ impl ContainersView {
                 }
             }
             ("s", false) => {
-                let running = self.state.containers_of(self.state.selection.ids()).iter().any(|c| c.state.is_running());
-                let action = if running { ContainerAction::Stop } else { ContainerAction::Start };
-                self.dispatch(A::Act { keys: vec![], action }, cx)
+                let running = self
+                    .state
+                    .containers_of(self.state.selection.ids())
+                    .iter()
+                    .any(|c| c.state.is_running());
+                let action = if running {
+                    ContainerAction::Stop
+                } else {
+                    ContainerAction::Start
+                };
+                self.dispatch(
+                    A::Act {
+                        keys: vec![],
+                        action,
+                    },
+                    cx,
+                )
             }
-            ("r", false) => self.dispatch(A::Act { keys: vec![], action: ContainerAction::Restart }, cx),
-            ("p", false) => self.dispatch(A::Act { keys: vec![], action: ContainerAction::Pause }, cx),
-            ("k", false) => self.dispatch(A::Act { keys: vec![], action: ContainerAction::Kill }, cx),
+            ("r", false) => self.dispatch(
+                A::Act {
+                    keys: vec![],
+                    action: ContainerAction::Restart,
+                },
+                cx,
+            ),
+            ("p", false) => self.dispatch(
+                A::Act {
+                    keys: vec![],
+                    action: ContainerAction::Pause,
+                },
+                cx,
+            ),
+            ("k", false) => self.dispatch(
+                A::Act {
+                    keys: vec![],
+                    action: ContainerAction::Kill,
+                },
+                cx,
+            ),
             _ => {}
         }
     }
 
-    pub(super) fn search_editor(&self, window: &mut Window, cx: &mut App) -> castle_kit::FieldEditor {
+    pub(super) fn search_editor(
+        &self,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> castle_kit::FieldEditor {
         keyed_single_line("containers.search.field", "Search", window, cx)
     }
 }
@@ -336,11 +426,19 @@ impl Render for ContainersView {
         let editor = self.search_editor(window, cx);
         let typed = editor.value(cx);
         if typed != self.state.search {
-            cx.defer_in(window, move |this, _, cx| this.dispatch(ContainersAction::SetSearch(typed), cx));
+            cx.defer_in(window, move |this, _, cx| {
+                this.dispatch(ContainersAction::SetSearch(typed), cx)
+            });
         }
         let head = self.head(window, cx);
         let body = match &self.state.phase {
-            Phase::NoTarget => self.message("containers.no-target", "No target", "Choose one in the toolbar.", None, cx),
+            Phase::NoTarget => self.message(
+                "containers.no-target",
+                "No target",
+                "Choose one in the toolbar.",
+                None,
+                cx,
+            ),
             Phase::Loading => self.loading(cx),
             Phase::Failed(e) => self.failed(e.clone(), cx),
             Phase::Ready => self.split(window, cx),
@@ -349,7 +447,9 @@ impl Render for ContainersView {
             .id("containers.page")
             .key_context("Containers")
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| this.on_key(ev, window, cx)))
+            .on_key_down(
+                cx.listener(|this, ev: &KeyDownEvent, window, cx| this.on_key(ev, window, cx)),
+            )
             .size_full()
             .relative()
             .flex()
@@ -364,18 +464,29 @@ impl Render for ContainersView {
                     .absolute()
                     .inset_0()
                     .occlude()
-                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                        this.filter_menu = false;
-                        this.dispatch(ContainersAction::CloseMenu, cx);
-                    }))
-                    .on_mouse_down(MouseButton::Right, cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                        this.filter_menu = false;
-                        this.dispatch(ContainersAction::CloseMenu, cx);
-                    })),
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                            this.filter_menu = false;
+                            this.dispatch(ContainersAction::CloseMenu, cx);
+                        }),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                            this.filter_menu = false;
+                            this.dispatch(ContainersAction::CloseMenu, cx);
+                        }),
+                    ),
             );
         }
         if let Some(menu) = self.context_menu(cx) {
-            root = root.child(deferred(anchored().position(self.menu_at).snap_to_window_with_margin(px(8.0)).child(menu)));
+            root = root.child(deferred(
+                anchored()
+                    .position(self.menu_at)
+                    .snap_to_window_with_margin(px(8.0))
+                    .child(menu),
+            ));
         }
         if let Some(text) = self.state.toast.clone() {
             root = root.child(
@@ -386,7 +497,11 @@ impl Render for ContainersView {
                     .right_0()
                     .flex()
                     .justify_center()
-                    .child(toast(text.clone(), &theme).test_id("containers.toast").text(text)),
+                    .child(
+                        toast(text.clone(), &theme)
+                            .test_id("containers.toast")
+                            .text(text),
+                    ),
             );
         }
         let current = if self.state.confirm.is_some() {
@@ -397,11 +512,23 @@ impl Render for ContainersView {
             None
         };
         let view = cx.entity();
-        let snapshot = (self.state.confirm.clone(), self.state.new.clone(), self.state.host.clone(), self.state.target.clone());
+        let snapshot = (
+            self.state.confirm.clone(),
+            self.state.new.clone(),
+            self.state.host.clone(),
+            self.state.target.clone(),
+        );
         let new_ui = self.new_ui.clone();
-        if let Some(sheet) = sheet_host("containers.sheet", current, &theme, window, cx, move |kind, window, cx| {
-            super::sheets::build(kind, &snapshot, &new_ui, &view, window, cx)
-        }) {
+        if let Some(sheet) = sheet_host(
+            "containers.sheet",
+            current,
+            &theme,
+            window,
+            cx,
+            move |kind, window, cx| {
+                super::sheets::build(kind, &snapshot, &new_ui, &view, window, cx)
+            },
+        ) {
             root = root.child(sheet);
         }
         root.test_id("page.containers").text("Containers")

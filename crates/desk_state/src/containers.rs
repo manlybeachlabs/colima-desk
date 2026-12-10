@@ -244,7 +244,10 @@ fn is_k8s(c: &Container) -> bool {
 }
 
 fn is_active(c: &Container) -> bool {
-    matches!(c.state, ContainerState::Running | ContainerState::Paused | ContainerState::Restarting)
+    matches!(
+        c.state,
+        ContainerState::Running | ContainerState::Paused | ContainerState::Restarting
+    )
 }
 
 fn status_rank(c: &Container) -> u8 {
@@ -261,7 +264,10 @@ impl ContainersState {
     }
 
     pub fn running_count(&self) -> usize {
-        self.containers.iter().filter(|c| c.state.is_running()).count()
+        self.containers
+            .iter()
+            .filter(|c| c.state.is_running())
+            .count()
     }
 
     pub fn is_busy(&self, id: &str) -> bool {
@@ -301,13 +307,17 @@ impl ContainersState {
         let q = self.search.trim().to_lowercase();
         c.name.to_lowercase().contains(&q)
             || c.image.to_lowercase().contains(&q)
-            || c.compose_project.as_deref().is_some_and(|p| p.to_lowercase().contains(&q))
+            || c.compose_project
+                .as_deref()
+                .is_some_and(|p| p.to_lowercase().contains(&q))
     }
 
     fn cmp_containers(&self, a: &Container, b: &Container) -> std::cmp::Ordering {
         let o = match self.sort.key {
             SortKey::Name => member_cmp(a, b),
-            SortKey::Status => status_rank(a).cmp(&status_rank(b)).then_with(|| member_cmp(a, b)),
+            SortKey::Status => status_rank(a)
+                .cmp(&status_rank(b))
+                .then_with(|| member_cmp(a, b)),
             SortKey::Created => b.created.cmp(&a.created).then_with(|| member_cmp(a, b)),
         };
         if self.sort.dir == SortDir::Descending {
@@ -356,8 +366,12 @@ impl ContainersState {
         };
         let order_projects = |list: &mut Vec<(&str, Vec<&Container>)>| match self.sort.key {
             SortKey::Name => list.sort_by(|a, b| a.0.cmp(b.0)),
-            SortKey::Status => list.sort_by(|a, b| best(&a.1).0.cmp(&best(&b.1).0).then(a.0.cmp(b.0))),
-            SortKey::Created => list.sort_by(|a, b| best(&a.1).1.cmp(&best(&b.1).1).then(a.0.cmp(b.0))),
+            SortKey::Status => {
+                list.sort_by(|a, b| best(&a.1).0.cmp(&best(&b.1).0).then(a.0.cmp(b.0)))
+            }
+            SortKey::Created => {
+                list.sort_by(|a, b| best(&a.1).1.cmp(&best(&b.1).1).then(a.0.cmp(b.0)))
+            }
         };
         order_projects(&mut active_projects);
         order_projects(&mut inactive_projects);
@@ -367,21 +381,23 @@ impl ContainersState {
         }
         loose.sort_by(|a, b| self.cmp_containers(a, b));
         k8s.sort_by(|a, b| self.cmp_containers(a, b));
-        let (loose_active, loose_inactive): (Vec<_>, Vec<_>) = loose.into_iter().partition(|c| is_active(c));
+        let (loose_active, loose_inactive): (Vec<_>, Vec<_>) =
+            loose.into_iter().partition(|c| is_active(c));
 
         let mut rows = vec![];
-        let project_rows = |rows: &mut Vec<Row>, name: &str, members: &[&Container], active: bool| {
-            let folded = self.project_folded(name, active);
-            rows.push(Row::Project {
-                name: name.to_string(),
-                running: members.iter().filter(|c| c.state.is_running()).count(),
-                total: members.len(),
-                folded,
-            });
-            if !folded {
-                rows.extend(members.iter().map(|c| Row::Member(c.id.clone())));
-            }
-        };
+        let project_rows =
+            |rows: &mut Vec<Row>, name: &str, members: &[&Container], active: bool| {
+                let folded = self.project_folded(name, active);
+                rows.push(Row::Project {
+                    name: name.to_string(),
+                    running: members.iter().filter(|c| c.state.is_running()).count(),
+                    total: members.len(),
+                    folded,
+                });
+                if !folded {
+                    rows.extend(members.iter().map(|c| Row::Member(c.id.clone())));
+                }
+            };
         for (name, members) in &active_projects {
             project_rows(&mut rows, name, members, true);
         }
@@ -392,7 +408,10 @@ impl ContainersState {
         let inactive_count = inactive_projects.len() + loose_inactive.len() + k8s.len();
         if inactive_count > 0 {
             let open = self.inactive_open || self.searching() || self.filter == Filter::Stopped;
-            rows.push(Row::InactiveHeader { count: inactive_count, open });
+            rows.push(Row::InactiveHeader {
+                count: inactive_count,
+                open,
+            });
             if open {
                 for (name, members) in &inactive_projects {
                     project_rows(&mut rows, name, members, false);
@@ -426,7 +445,10 @@ impl ContainersState {
     /// "3 containers selected", "2 projects and 4 containers selected".
     pub fn selection_words(&self) -> String {
         let ids = self.selection.ids();
-        let p = ids.iter().filter(|k| matches!(k, RowKey::Project(_))).count();
+        let p = ids
+            .iter()
+            .filter(|k| matches!(k, RowKey::Project(_)))
+            .count();
         let c = ids.len() - p;
         let words = count_words(p, c);
         format!("{words} selected")
@@ -446,12 +468,20 @@ impl ContainersState {
     }
 
     fn where_words(&self) -> String {
-        self.host.as_ref().map(|h| format!(" on {h}")).unwrap_or_default()
+        self.host
+            .as_ref()
+            .map(|h| format!(" on {h}"))
+            .unwrap_or_default()
     }
 }
 
 fn member_cmp(a: &Container, b: &Container) -> std::cmp::Ordering {
-    let svc = |c: &Container| c.compose_service.clone().or_else(|| c.labels.get(COMPOSE_SERVICE_LABEL).cloned()).unwrap_or_else(|| c.name.clone());
+    let svc = |c: &Container| {
+        c.compose_service
+            .clone()
+            .or_else(|| c.labels.get(COMPOSE_SERVICE_LABEL).cloned())
+            .unwrap_or_else(|| c.name.clone())
+    };
     svc(a).cmp(&svc(b)).then_with(|| a.name.cmp(&b.name))
 }
 
@@ -463,7 +493,11 @@ fn count_words(projects: usize, containers: usize) -> String {
     match (projects, containers) {
         (0, c) => plural(c, "container", "containers"),
         (p, 0) => plural(p, "project", "projects"),
-        (p, c) => format!("{} and {}", plural(p, "project", "projects"), plural(c, "container", "containers")),
+        (p, c) => format!(
+            "{} and {}",
+            plural(p, "project", "projects"),
+            plural(c, "container", "containers")
+        ),
     }
 }
 
@@ -541,7 +575,8 @@ fn valid_image(s: &str) -> bool {
         && !s.contains(char::is_whitespace)
         && !s.starts_with(['/', ':', '-'])
         && !s.ends_with([':', '/'])
-        && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-/:@".contains(c))
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-/:@".contains(c))
         && s.chars().any(|c| c.is_ascii_alphanumeric())
 }
 
@@ -568,8 +603,16 @@ impl NewForm {
         }
         let mut used = HashSet::new();
         for r in &self.ports {
-            let host = r.host.parse::<u32>().ok().filter(|n| (1..=65535).contains(n));
-            let cont = r.container.parse::<u32>().ok().filter(|n| (1..=65535).contains(n));
+            let host = r
+                .host
+                .parse::<u32>()
+                .ok()
+                .filter(|n| (1..=65535).contains(n));
+            let cont = r
+                .container
+                .parse::<u32>()
+                .ok()
+                .filter(|n| (1..=65535).contains(n));
             p.ports.push(if host.is_none() || cont.is_none() {
                 Some("Ports are numbers from 1 to 65535".into())
             } else if !used.insert((r.host.clone(), r.udp)) {
@@ -579,11 +622,13 @@ impl NewForm {
             });
         }
         for (k, _) in &self.env {
-            p.env.push(if k.is_empty() || k.contains(char::is_whitespace) || k.contains('=') {
-                Some("A name has no spaces or =".into())
-            } else {
-                None
-            });
+            p.env.push(
+                if k.is_empty() || k.contains(char::is_whitespace) || k.contains('=') {
+                    Some("A name has no spaces or =".into())
+                } else {
+                    None
+                },
+            );
         }
         for (src, dst) in &self.volumes {
             p.volumes.push(if src.is_empty() || !dst.starts_with('/') {
@@ -605,7 +650,11 @@ impl NewForm {
         s.platform = (self.platform != "auto").then(|| self.platform.clone());
         s.name = (!self.name.is_empty()).then(|| self.name.clone());
         s.auto_remove = self.auto_remove;
-        s.restart_policy = if self.auto_remove { "no".into() } else { self.restart.clone() };
+        s.restart_policy = if self.auto_remove {
+            "no".into()
+        } else {
+            self.restart.clone()
+        };
         s.ports = self
             .ports
             .iter()
@@ -621,7 +670,11 @@ impl NewForm {
         s.binds = self
             .volumes
             .iter()
-            .map(|(src, dst)| Bind { source: src.clone(), target: dst.clone(), read_only: false })
+            .map(|(src, dst)| Bind {
+                source: src.clone(),
+                target: dst.clone(),
+                read_only: false,
+            })
             .collect();
         s.cmd = shell_split(&self.command);
         s.entrypoint = shell_split(&self.entrypoint);
@@ -689,7 +742,11 @@ pub enum NewPhase {
     /// The create failed; the sheet stays with the words.
     Failed(String),
     /// The container exists but did not start.
-    StartFailed { id: String, name: String, message: String },
+    StartFailed {
+        id: String,
+        name: String,
+        message: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -714,7 +771,10 @@ pub enum NewAction {
     Open(Option<String>),
     Close,
     /// Create (`start: false`) or Create & Start with the fields as the view read them.
-    Submit { form: Box<NewForm>, start: bool },
+    Submit {
+        form: Box<NewForm>,
+        start: bool,
+    },
     Cancel,
     /// The name field changed: a taken-name message goes.
     NameEdited,
@@ -742,7 +802,10 @@ pub enum ContainersAction {
     /// A click on a sort entry: the same key flips the direction.
     SetSort(SortKey),
     SetFilter(Filter),
-    Click { key: RowKey, mods: Mods },
+    Click {
+        key: RowKey,
+        mods: Mods,
+    },
     SelectAll,
     /// The arrow keys: -1 up, 1 down; it stops at the ends.
     Move(i32),
@@ -751,17 +814,33 @@ pub enum ContainersAction {
     SelectTab(Tab),
     Inspected(String, Result<Box<ContainerDetails>, DeskError>),
     /// An action on these rows; an empty list means the selection.
-    Act { keys: Vec<RowKey>, action: ContainerAction },
-    Acted { ids: Vec<String>, done: String, errors: Vec<DeskError> },
+    Act {
+        keys: Vec<RowKey>,
+        action: ContainerAction,
+    },
+    Acted {
+        ids: Vec<String>,
+        done: String,
+        errors: Vec<DeskError>,
+    },
     /// Ask before removing these rows; an empty list means the selection.
     AskRemove(Vec<RowKey>),
     ConfirmRemove,
     CancelRemove,
     /// Remove with no question (Shift-Delete).
     RemoveNow(Vec<RowKey>),
-    Removed { count: usize, errors: Vec<DeskError> },
-    OpenPort { id: String, host_port: u16 },
-    Copy { label: String, text: String },
+    Removed {
+        count: usize,
+        errors: Vec<DeskError>,
+    },
+    OpenPort {
+        id: String,
+        host_port: u16,
+    },
+    Copy {
+        label: String,
+        text: String,
+    },
     OpenMenu(RowKey),
     CloseMenu,
     DismissToast,
@@ -862,7 +941,12 @@ pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Fx {
                 .into_iter()
                 .filter(|c| !c.labels.contains_key(HELPER_LABEL))
                 .collect();
-            state.index = state.containers.iter().enumerate().map(|(i, c)| (c.id.clone(), i)).collect();
+            state.index = state
+                .containers
+                .iter()
+                .enumerate()
+                .map(|(i, c)| (c.id.clone(), i))
+                .collect();
             state.phase = Phase::Ready;
             state.busy.retain(|id| state.index.contains_key(id));
             if let Some(next) = state.select_after.take() {
@@ -873,10 +957,19 @@ pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Fx {
             let keys = state.keys();
             // A selected project that is gone goes; a project is a key too.
             let project_alive = |k: &RowKey, s: &ContainersState| match k {
-                RowKey::Project(p) => s.containers.iter().any(|c| c.compose_project.as_deref() == Some(p)),
+                RowKey::Project(p) => s
+                    .containers
+                    .iter()
+                    .any(|c| c.compose_project.as_deref() == Some(p)),
                 RowKey::Container(id) => s.index.contains_key(id),
             };
-            let kept: Vec<RowKey> = state.selection.ids().iter().filter(|k| project_alive(k, state)).cloned().collect();
+            let kept: Vec<RowKey> = state
+                .selection
+                .ids()
+                .iter()
+                .filter(|k| project_alive(k, state))
+                .cloned()
+                .collect();
             if kept.len() != state.selection.len() {
                 let mut sel = Selection::default();
                 for k in kept {
@@ -935,16 +1028,29 @@ pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Fx {
             if order.is_empty() {
                 return vec![];
             }
-            let here = state.selection.ids().last().and_then(|k| order.iter().position(|o| o == k));
+            let here = state
+                .selection
+                .ids()
+                .last()
+                .and_then(|k| order.iter().position(|o| o == k));
             let next = match here {
-                None => if delta >= 0 { 0 } else { order.len() - 1 },
+                None => {
+                    if delta >= 0 {
+                        0
+                    } else {
+                        order.len() - 1
+                    }
+                }
                 Some(i) => (i as i64 + delta as i64).clamp(0, order.len() as i64 - 1) as usize,
             };
             state.selection.select_only(order[next].clone());
             detail_for_selection(state)
         }
         A::ToggleProject(name) => {
-            let active = state.containers.iter().any(|c| c.compose_project.as_deref() == Some(&name) && is_active(c));
+            let active = state
+                .containers
+                .iter()
+                .any(|c| c.compose_project.as_deref() == Some(&name) && is_active(c));
             let was_folded = state.project_folded(&name, active);
             if state.searching() {
                 return vec![];
@@ -955,7 +1061,12 @@ pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Fx {
             if !was_folded {
                 // Folding a project whose member is selected selects the project (S34).
                 let member_selected = state.selection.ids().iter().any(|k| match k {
-                    RowKey::Container(id) => state.container(id).and_then(|c| c.compose_project.as_deref()) == Some(&name),
+                    RowKey::Container(id) => {
+                        state
+                            .container(id)
+                            .and_then(|c| c.compose_project.as_deref())
+                            == Some(&name)
+                    }
                     _ => false,
                 });
                 if member_selected {
@@ -1003,7 +1114,11 @@ pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Fx {
             reload_with_detail(state)
         }
         A::AskRemove(keys) => {
-            let keys = if keys.is_empty() { state.selection.ids().to_vec() } else { keys };
+            let keys = if keys.is_empty() {
+                state.selection.ids().to_vec()
+            } else {
+                keys
+            };
             if keys.is_empty() {
                 return vec![];
             }
@@ -1021,7 +1136,11 @@ pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Fx {
             None => vec![],
         },
         A::RemoveNow(keys) => {
-            let keys = if keys.is_empty() { state.selection.ids().to_vec() } else { keys };
+            let keys = if keys.is_empty() {
+                state.selection.ids().to_vec()
+            } else {
+                keys
+            };
             remove(state, keys)
         }
         A::Removed { count, errors } => {
@@ -1037,7 +1156,11 @@ pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Fx {
         }
         A::OpenPort { id, host_port } => {
             if let Some(c) = state.container(&id) {
-                if let Some((_, _, url)) = state.port_urls(c).into_iter().find(|(h, _, _)| *h == host_port) {
+                if let Some((_, _, url)) = state
+                    .port_urls(c)
+                    .into_iter()
+                    .find(|(h, _, _)| *h == host_port)
+                {
                     state.outbox.push(Outside::OpenUrl(url));
                 }
             }
@@ -1150,8 +1273,14 @@ fn past(action: ContainerAction) -> &'static str {
 }
 
 fn act(state: &mut ContainersState, keys: Vec<RowKey>, action: ContainerAction) -> Fx {
-    let keys = if keys.is_empty() { state.selection.ids().to_vec() } else { keys };
-    let Some(target) = state.target.clone() else { return vec![] };
+    let keys = if keys.is_empty() {
+        state.selection.ids().to_vec()
+    } else {
+        keys
+    };
+    let Some(target) = state.target.clone() else {
+        return vec![];
+    };
     state.menu = None;
     // A project asked to start, stop or restart goes through one call; the rest one by one.
     let mut projects: Vec<(String, ContainerAction)> = vec![];
@@ -1159,7 +1288,17 @@ fn act(state: &mut ContainersState, keys: Vec<RowKey>, action: ContainerAction) 
     let mut ids: Vec<String> = vec![];
     for k in &keys {
         match k {
-            RowKey::Project(p) if matches!(action, ContainerAction::Start | ContainerAction::Stop | ContainerAction::Restart | ContainerAction::Kill | ContainerAction::Pause | ContainerAction::Unpause) => {
+            RowKey::Project(p)
+                if matches!(
+                    action,
+                    ContainerAction::Start
+                        | ContainerAction::Stop
+                        | ContainerAction::Restart
+                        | ContainerAction::Kill
+                        | ContainerAction::Pause
+                        | ContainerAction::Unpause
+                ) =>
+            {
                 let members = state.members_of(p);
                 if members.iter().any(|c| eligible(c, action).is_some()) {
                     ids.extend(members.iter().map(|c| c.id.clone()));
@@ -1181,7 +1320,11 @@ fn act(state: &mut ContainersState, keys: Vec<RowKey>, action: ContainerAction) 
         return vec![];
     }
     state.busy.extend(ids.iter().cloned());
-    let names: Vec<String> = ids.iter().filter_map(|i| state.container(i)).map(|c| c.name.clone()).collect();
+    let names: Vec<String> = ids
+        .iter()
+        .filter_map(|i| state.container(i))
+        .map(|c| c.name.clone())
+        .collect();
     let done = match (names.len(), keys.first()) {
         (1, _) => format!("{} {}", past(action), names[0]),
         (_, Some(RowKey::Project(p))) if keys.len() == 1 => format!("{} project {p}", past(action)),
@@ -1201,38 +1344,80 @@ fn act(state: &mut ContainersState, keys: Vec<RowKey>, action: ContainerAction) 
                 errors.push(e);
             }
         }
-        ContainersAction::Acted { ids: ids2, done, errors }
+        ContainersAction::Acted {
+            ids: ids2,
+            done,
+            errors,
+        }
     })]
 }
 
 /// "Remove 3 containers on prod-1?" (S51).
 pub fn remove_question(state: &ContainersState, keys: &[RowKey]) -> String {
     let at = state.where_words();
-    let projects: Vec<&String> = keys.iter().filter_map(|k| if let RowKey::Project(p) = k { Some(p) } else { None }).collect();
+    let projects: Vec<&String> = keys
+        .iter()
+        .filter_map(|k| {
+            if let RowKey::Project(p) = k {
+                Some(p)
+            } else {
+                None
+            }
+        })
+        .collect();
     let loose: Vec<&Container> = keys
         .iter()
-        .filter_map(|k| if let RowKey::Container(id) = k { state.container(id) } else { None })
+        .filter_map(|k| {
+            if let RowKey::Container(id) = k {
+                state.container(id)
+            } else {
+                None
+            }
+        })
         .collect();
     match (projects.len(), loose.len()) {
         (0, 1) => format!("Remove {}{at}?", loose[0].name),
-        (1, 0) => format!("Remove project {} ({}){at}?", projects[0], plural(state.members_of(projects[0]).len(), "container", "containers")),
+        (1, 0) => format!(
+            "Remove project {} ({}){at}?",
+            projects[0],
+            plural(
+                state.members_of(projects[0]).len(),
+                "container",
+                "containers"
+            )
+        ),
         (p, c) => format!("Remove {}{at}?", count_words(p, c)),
     }
 }
 
 fn remove(state: &mut ContainersState, keys: Vec<RowKey>) -> Fx {
-    let Some(target) = state.target.clone() else { return vec![] };
+    let Some(target) = state.target.clone() else {
+        return vec![];
+    };
     if keys.is_empty() {
         return vec![];
     }
-    let reached: Vec<String> = state.containers_of(&keys).iter().map(|c| c.id.clone()).collect();
+    let reached: Vec<String> = state
+        .containers_of(&keys)
+        .iter()
+        .map(|c| c.id.clone())
+        .collect();
     // The next row takes the selection (S11): the first selectable row after the removed ones.
     let order = state.keys();
     let removed_keys: HashSet<&RowKey> = keys.iter().collect();
     let last = order.iter().rposition(|k| removed_keys.contains(k));
     state.select_after = last.and_then(|i| {
-        order[i + 1..].iter().find(|k| !removed_keys.contains(k) && !is_member_of_removed(state, k, &keys)).cloned()
-            .or_else(|| order[..i].iter().rev().find(|k| !removed_keys.contains(k) && !is_member_of_removed(state, k, &keys)).cloned())
+        order[i + 1..]
+            .iter()
+            .find(|k| !removed_keys.contains(k) && !is_member_of_removed(state, k, &keys))
+            .cloned()
+            .or_else(|| {
+                order[..i]
+                    .iter()
+                    .rev()
+                    .find(|k| !removed_keys.contains(k) && !is_member_of_removed(state, k, &keys))
+                    .cloned()
+            })
     });
     state.busy.extend(reached.iter().cloned());
     let count = reached.len();
@@ -1318,7 +1503,9 @@ fn new_reduce(state: &mut ContainersState, action: NewAction) -> Fx {
             vec![]
         }
         NewAction::Submit { form, start } => {
-            let (Some(target), Some(sheet)) = (state.target.clone(), state.new.as_mut()) else { return vec![] };
+            let (Some(target), Some(sheet)) = (state.target.clone(), state.new.as_mut()) else {
+                return vec![];
+            };
             if !form.can_create() || sheet.working() {
                 return vec![];
             }
@@ -1327,20 +1514,24 @@ fn new_reduce(state: &mut ContainersState, action: NewAction) -> Fx {
             sheet.start = start;
             sheet.name_problem = None;
             sheet.form = *form;
-            vec![Effect::<NewAction>::stream("containers.new", move |c| async move {
-                match c.containers.create(&target, spec).await {
-                    Ok(rx) => forward(rx, NewAction::Step),
-                    Err(e) => {
-                        let (tx, rx) = async_channel::bounded(1);
-                        let _ = tx.send_blocking(NewAction::Step(Err(e)));
-                        rx
+            vec![
+                Effect::<NewAction>::stream("containers.new", move |c| async move {
+                    match c.containers.create(&target, spec).await {
+                        Ok(rx) => forward(rx, NewAction::Step),
+                        Err(e) => {
+                            let (tx, rx) = async_channel::bounded(1);
+                            let _ = tx.send_blocking(NewAction::Step(Err(e)));
+                            rx
+                        }
                     }
-                }
-            })
-            .map_new()]
+                })
+                .map_new(),
+            ]
         }
         NewAction::Step(Ok(step)) => {
-            let Some(sheet) = state.new.as_mut() else { return vec![] };
+            let Some(sheet) = state.new.as_mut() else {
+                return vec![];
+            };
             if !sheet.working() {
                 return vec![];
             }
@@ -1348,7 +1539,9 @@ fn new_reduce(state: &mut ContainersState, action: NewAction) -> Fx {
                 Step::Pulling(p) => {
                     let image = sheet.form.image.trim().to_string();
                     sheet.phase = NewPhase::Working(match (p.current_bytes, p.total_bytes) {
-                        (Some(c), Some(t)) if t > 0 => format!("Pulling {image} · {} of {} MB", mb(c), mb(t)),
+                        (Some(c), Some(t)) if t > 0 => {
+                            format!("Pulling {image} · {} of {} MB", mb(c), mb(t))
+                        }
                         _ => format!("Pulling {image}"),
                     });
                     vec![]
@@ -1361,13 +1554,22 @@ fn new_reduce(state: &mut ContainersState, action: NewAction) -> Fx {
                     let name = sheet.form.name.clone();
                     if sheet.start {
                         sheet.phase = NewPhase::Working("Starting…".into());
-                        let Some(target) = state.target.clone() else { return vec![] };
+                        let Some(target) = state.target.clone() else {
+                            return vec![];
+                        };
                         let id2 = id.clone();
                         state.select_after = Some(RowKey::Container(id.clone()));
                         let _ = name;
-                        vec![Effect::run_one("start new container", move |c| async move {
-                            ContainersAction::New(NewAction::Started(c.containers.act(&target, &id2, ContainerAction::Start).await))
-                        })]
+                        vec![Effect::run_one(
+                            "start new container",
+                            move |c| async move {
+                                ContainersAction::New(NewAction::Started(
+                                    c.containers
+                                        .act(&target, &id2, ContainerAction::Start)
+                                        .await,
+                                ))
+                            },
+                        )]
                     } else {
                         state.select_after = Some(RowKey::Container(id.clone()));
                         let n = created_name(state, &id);
@@ -1379,14 +1581,23 @@ fn new_reduce(state: &mut ContainersState, action: NewAction) -> Fx {
             }
         }
         NewAction::Step(Err(e)) => {
-            let host_name = state.target.as_ref().map(|t| state.host.clone().unwrap_or_else(|| local_name(t))).unwrap_or_default();
-            let Some(sheet) = state.new.as_mut() else { return vec![] };
+            let host_name = state
+                .target
+                .as_ref()
+                .map(|t| state.host.clone().unwrap_or_else(|| local_name(t)))
+                .unwrap_or_default();
+            let Some(sheet) = state.new.as_mut() else {
+                return vec![];
+            };
             if e.code == ErrorCode::Cancelled {
                 sheet.phase = NewPhase::Editing;
                 return vec![];
             }
             if e.code == ErrorCode::InUse && !sheet.form.name.is_empty() {
-                sheet.name_problem = Some(format!("A container named {} already exists on {host_name}.", sheet.form.name));
+                sheet.name_problem = Some(format!(
+                    "A container named {} already exists on {host_name}.",
+                    sheet.form.name
+                ));
                 sheet.phase = NewPhase::Editing;
             } else {
                 sheet.phase = NewPhase::Failed(failure_words(&e));
@@ -1394,11 +1605,21 @@ fn new_reduce(state: &mut ContainersState, action: NewAction) -> Fx {
             vec![]
         }
         NewAction::Started(Ok(())) => {
-            let Some(sheet) = state.new.take() else { return vec![] };
-            let name = if sheet.form.name.is_empty() { "the container".to_string() } else { sheet.form.name.clone() };
+            let Some(sheet) = state.new.take() else {
+                return vec![];
+            };
+            let name = if sheet.form.name.is_empty() {
+                "the container".to_string()
+            } else {
+                sheet.form.name.clone()
+            };
             if let Some(RowKey::Container(id)) = state.select_after.clone() {
                 state.tab = Tab::Logs;
-                let n = if sheet.form.name.is_empty() { created_name(state, &id) } else { name };
+                let n = if sheet.form.name.is_empty() {
+                    created_name(state, &id)
+                } else {
+                    name
+                };
                 state.toast = Some(format!("Started {n}"));
             }
             reload_with_detail(state)
@@ -1408,19 +1629,36 @@ fn new_reduce(state: &mut ContainersState, action: NewAction) -> Fx {
                 Some(RowKey::Container(id)) => id,
                 _ => String::new(),
             };
-            let Some(sheet) = state.new.as_mut() else { return vec![] };
-            let name = if sheet.form.name.is_empty() { "the container".to_string() } else { sheet.form.name.clone() };
-            sheet.phase = NewPhase::StartFailed { id, name: name.clone(), message: failure_words(&e) };
+            let Some(sheet) = state.new.as_mut() else {
+                return vec![];
+            };
+            let name = if sheet.form.name.is_empty() {
+                "the container".to_string()
+            } else {
+                sheet.form.name.clone()
+            };
+            sheet.phase = NewPhase::StartFailed {
+                id,
+                name: name.clone(),
+                message: failure_words(&e),
+            };
             // The container exists: the list shows it.
             reload_with_detail(state)
         }
         NewAction::TryAgain => {
-            let (Some(target), Some(sheet)) = (state.target.clone(), state.new.as_mut()) else { return vec![] };
+            let (Some(target), Some(sheet)) = (state.target.clone(), state.new.as_mut()) else {
+                return vec![];
+            };
             if let NewPhase::StartFailed { id, .. } = sheet.phase.clone() {
                 sheet.phase = NewPhase::Working("Starting…".into());
-                return vec![Effect::run_one("start new container", move |c| async move {
-                    ContainersAction::New(NewAction::Started(c.containers.act(&target, &id, ContainerAction::Start).await))
-                })];
+                return vec![Effect::run_one(
+                    "start new container",
+                    move |c| async move {
+                        ContainersAction::New(NewAction::Started(
+                            c.containers.act(&target, &id, ContainerAction::Start).await,
+                        ))
+                    },
+                )];
             }
             vec![]
         }
@@ -1431,12 +1669,22 @@ fn created_name(state: &ContainersState, id: &str) -> String {
     state
         .container(id)
         .map(|c| c.name.clone())
-        .or_else(|| state.new.as_ref().map(|s| s.form.name.clone()).filter(|n| !n.is_empty()))
+        .or_else(|| {
+            state
+                .new
+                .as_ref()
+                .map(|s| s.form.name.clone())
+                .filter(|n| !n.is_empty())
+        })
         .unwrap_or_else(|| "the container".to_string())
 }
 
 fn local_name(t: &TargetId) -> String {
-    t.as_str().rsplit('/').next().unwrap_or("this machine").to_string()
+    t.as_str()
+        .rsplit('/')
+        .next()
+        .unwrap_or("this machine")
+        .to_string()
 }
 
 trait MapNew {
@@ -1472,15 +1720,29 @@ mod tests {
     }
 
     fn cid(s: &TestStore<ContainersState, ContainersAction>, name: &str) -> String {
-        s.state.containers.iter().find(|c| c.name == name).unwrap().id.clone()
+        s.state
+            .containers
+            .iter()
+            .find(|c| c.name == name)
+            .unwrap()
+            .id
+            .clone()
     }
 
     fn ck(s: &TestStore<ContainersState, ContainersAction>, name: &str) -> RowKey {
         RowKey::Container(cid(s, name))
     }
 
-    fn click(s: &mut TestStore<ContainersState, ContainersAction>, key: RowKey, shift: bool, ctrl: bool) {
-        s.send(ContainersAction::Click { key, mods: Mods { shift, ctrl } });
+    fn click(
+        s: &mut TestStore<ContainersState, ContainersAction>,
+        key: RowKey,
+        shift: bool,
+        ctrl: bool,
+    ) {
+        s.send(ContainersAction::Click {
+            key,
+            mods: Mods { shift, ctrl },
+        });
     }
 
     fn open_inactive(s: &mut TestStore<ContainersState, ContainersAction>) {
@@ -1500,13 +1762,35 @@ mod tests {
     fn case_ctrlist_02_groups_by_project_loose_below() {
         let s = busy20();
         let rows = s.state.rows();
-        let projects: Vec<&str> = rows.iter().filter_map(|r| if let Row::Project { name, .. } = r { Some(name.as_str()) } else { None }).collect();
+        let projects: Vec<&str> = rows
+            .iter()
+            .filter_map(|r| {
+                if let Row::Project { name, .. } = r {
+                    Some(name.as_str())
+                } else {
+                    None
+                }
+            })
+            .collect();
         assert_eq!(projects, ["blog", "metrics", "shop"]);
         // Loose running containers come after every project's members.
-        let first_loose = rows.iter().position(|r| matches!(r, Row::Container(_))).unwrap();
-        let last_member = rows.iter().rposition(|r| matches!(r, Row::Member(_))).unwrap();
+        let first_loose = rows
+            .iter()
+            .position(|r| matches!(r, Row::Container(_)))
+            .unwrap();
+        let last_member = rows
+            .iter()
+            .rposition(|r| matches!(r, Row::Member(_)))
+            .unwrap();
         assert!(first_loose > last_member);
-        assert!(matches!(rows[0], Row::Project { total: 4, running: 3, .. }));
+        assert!(matches!(
+            rows[0],
+            Row::Project {
+                total: 4,
+                running: 3,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -1525,8 +1809,23 @@ mod tests {
         s.send(ContainersAction::SetSearch("nginx".into()));
         let ids: Vec<RowKey> = s.state.keys();
         // blog-proxy, metrics-proxy, shop-web, docs, plus their projects.
-        let names: HashSet<String> = ids.iter().filter_map(|k| if let RowKey::Container(i) = k { s.state.container(i).map(|c| c.name.clone()) } else { None }).collect();
-        assert_eq!(names, ["blog-proxy-1", "metrics-proxy-1", "shop-web-1", "docs"].map(String::from).into_iter().collect());
+        let names: HashSet<String> = ids
+            .iter()
+            .filter_map(|k| {
+                if let RowKey::Container(i) = k {
+                    s.state.container(i).map(|c| c.name.clone())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(
+            names,
+            ["blog-proxy-1", "metrics-proxy-1", "shop-web-1", "docs"]
+                .map(String::from)
+                .into_iter()
+                .collect()
+        );
         s.send(ContainersAction::SetSearch("shop".into()));
         assert_eq!(s.state.keys().len(), 1 + 6);
         s.send(ContainersAction::SetSearch("zzz".into()));
@@ -1538,7 +1837,14 @@ mod tests {
         let mut s = busy20();
         s.send(ContainersAction::SetFilter(Filter::Running));
         let shown = |s: &TestStore<ContainersState, ContainersAction>| -> Vec<Container> {
-            s.state.rows().iter().filter_map(|r| match r { Row::Member(i) | Row::Container(i) => s.state.container(i).cloned(), _ => None }).collect()
+            s.state
+                .rows()
+                .iter()
+                .filter_map(|r| match r {
+                    Row::Member(i) | Row::Container(i) => s.state.container(i).cloned(),
+                    _ => None,
+                })
+                .collect()
         };
         let running = shown(&s);
         assert!(running.iter().all(|c| c.state.is_running()));
@@ -1583,13 +1889,25 @@ mod tests {
         let k = ck(&s, "shop-web-1");
         let id = cid(&s, "shop-web-1");
         click(&mut s, k.clone(), false, false);
-        s.send(ContainersAction::Act { keys: vec![], action: ContainerAction::Stop });
-        assert_eq!(s.state.container(&id).unwrap().state, ContainerState::Exited);
+        s.send(ContainersAction::Act {
+            keys: vec![],
+            action: ContainerAction::Stop,
+        });
+        assert_eq!(
+            s.state.container(&id).unwrap().state,
+            ContainerState::Exited
+        );
         assert_eq!(s.state.running_count(), 13);
         assert_eq!(s.state.toast.as_deref(), Some("Stopped shop-web-1"));
         assert!(s.state.busy.is_empty());
-        s.send(ContainersAction::Act { keys: vec![k], action: ContainerAction::Start });
-        assert_eq!(s.state.container(&id).unwrap().state, ContainerState::Running);
+        s.send(ContainersAction::Act {
+            keys: vec![k],
+            action: ContainerAction::Start,
+        });
+        assert_eq!(
+            s.state.container(&id).unwrap().state,
+            ContainerState::Running
+        );
         assert_eq!(s.state.running_count(), 14);
     }
 
@@ -1597,8 +1915,14 @@ mod tests {
     fn case_ctrlist_10_open_port_uses_localhost_and_none_without_port() {
         let mut s = busy20();
         let id = cid(&s, "shop-web-1");
-        s.send(ContainersAction::OpenPort { id, host_port: 8080 });
-        assert_eq!(s.state.outbox, vec![Outside::OpenUrl("http://localhost:8080".into())]);
+        s.send(ContainersAction::OpenPort {
+            id,
+            host_port: 8080,
+        });
+        assert_eq!(
+            s.state.outbox,
+            vec![Outside::OpenUrl("http://localhost:8080".into())]
+        );
         let db = s.state.container(&cid(&s, "shop-db-1")).unwrap().clone();
         assert!(s.state.port_urls(&db).is_empty());
     }
@@ -1612,7 +1936,10 @@ mod tests {
         let next = order[order.iter().position(|o| *o == k).unwrap() + 1].clone();
         click(&mut s, k.clone(), false, false);
         s.send(ContainersAction::AskRemove(vec![]));
-        assert_eq!(s.state.confirm.as_ref().unwrap().message, "Remove dev-ubuntu?");
+        assert_eq!(
+            s.state.confirm.as_ref().unwrap().message,
+            "Remove dev-ubuntu?"
+        );
         s.send(ContainersAction::CancelRemove);
         assert!(s.state.confirm.is_none());
         assert_eq!(s.state.containers.len(), 20);
@@ -1635,7 +1962,10 @@ mod tests {
     fn case_ctrlist_12_copy_puts_text_in_the_outbox_and_toasts() {
         let mut s = busy20();
         let id = cid(&s, "shop-web-1");
-        s.send(ContainersAction::Copy { label: "ID".into(), text: id.clone() });
+        s.send(ContainersAction::Copy {
+            label: "ID".into(),
+            text: id.clone(),
+        });
         assert_eq!(s.state.outbox, vec![Outside::Copy(id)]);
         assert_eq!(s.state.toast.as_deref(), Some("Copied ID"));
     }
@@ -1643,13 +1973,21 @@ mod tests {
     #[test]
     fn case_ctrlist_13_group_actions_run_on_every_member() {
         let mut s = busy20();
-        s.send(ContainersAction::Act { keys: vec![RowKey::Project("blog".into())], action: ContainerAction::Stop });
+        s.send(ContainersAction::Act {
+            keys: vec![RowKey::Project("blog".into())],
+            action: ContainerAction::Stop,
+        });
         let blog: Vec<&Container> = s.state.members_of("blog");
         assert!(blog.iter().all(|c| !c.state.is_running()));
         assert_eq!(s.state.toast.as_deref(), Some("Stopped project blog"));
         // Removing the group asks first, naming the count.
-        s.send(ContainersAction::AskRemove(vec![RowKey::Project("blog".into())]));
-        assert_eq!(s.state.confirm.as_ref().unwrap().message, "Remove project blog (4 containers)?");
+        s.send(ContainersAction::AskRemove(vec![RowKey::Project(
+            "blog".into(),
+        )]));
+        assert_eq!(
+            s.state.confirm.as_ref().unwrap().message,
+            "Remove project blog (4 containers)?"
+        );
         s.send(ContainersAction::ConfirmRemove);
         assert!(s.state.members_of("blog").is_empty());
         assert_eq!(s.state.containers.len(), 16);
@@ -1671,10 +2009,21 @@ mod tests {
     fn case_ctrlist_16_a_failed_action_clears_busy_and_says_why() {
         let mut state = ContainersState::default();
         state.busy.insert("a".into());
-        let err = DeskError::new(ErrorCode::CommandFailed, "Could not stop shop-web-1").with_recovery("Try again");
-        reduce(&mut state, ContainersAction::Acted { ids: vec!["a".into()], done: "Stopped".into(), errors: vec![err] });
+        let err = DeskError::new(ErrorCode::CommandFailed, "Could not stop shop-web-1")
+            .with_recovery("Try again");
+        reduce(
+            &mut state,
+            ContainersAction::Acted {
+                ids: vec!["a".into()],
+                done: "Stopped".into(),
+                errors: vec![err],
+            },
+        );
         assert!(state.busy.is_empty());
-        assert_eq!(state.toast.as_deref(), Some("Could not stop shop-web-1. Try again"));
+        assert_eq!(
+            state.toast.as_deref(),
+            Some("Could not stop shop-web-1. Try again")
+        );
     }
 
     #[test]
@@ -1686,7 +2035,10 @@ mod tests {
         let k2 = ck(&s, "shop-api-1");
         click(&mut s, k2, false, false);
         assert_eq!(s.state.tab, Tab::Logs);
-        assert_eq!(Tab::ALL.map(Tab::title), ["Info", "Logs", "Terminal", "Stats", "Files"]);
+        assert_eq!(
+            Tab::ALL.map(Tab::title),
+            ["Info", "Logs", "Terminal", "Stats", "Files"]
+        );
     }
 
     #[test]
@@ -1694,7 +2046,9 @@ mod tests {
         let mut s = busy20();
         let k = ck(&s, "shop-db-1");
         click(&mut s, k, false, false);
-        let Detail::Ready(d) = &s.state.detail else { panic!() };
+        let Detail::Ready(d) = &s.state.detail else {
+            panic!()
+        };
         assert_eq!(d.container.image, "postgres:16");
         assert!(!d.env.is_empty());
     }
@@ -1703,11 +2057,26 @@ mod tests {
     fn case_ctrlist_41_a_paused_container_resumes_not_starts() {
         let mut s = busy20();
         let id = cid(&s, "metrics-proxy-1");
-        assert_eq!(s.state.container(&id).unwrap().state, ContainerState::Paused);
-        s.send(ContainersAction::Act { keys: vec![RowKey::Container(id.clone())], action: ContainerAction::Start });
-        assert_eq!(s.state.container(&id).unwrap().state, ContainerState::Running);
-        s.send(ContainersAction::Act { keys: vec![RowKey::Container(id.clone())], action: ContainerAction::Pause });
-        assert_eq!(s.state.container(&id).unwrap().state, ContainerState::Paused);
+        assert_eq!(
+            s.state.container(&id).unwrap().state,
+            ContainerState::Paused
+        );
+        s.send(ContainersAction::Act {
+            keys: vec![RowKey::Container(id.clone())],
+            action: ContainerAction::Start,
+        });
+        assert_eq!(
+            s.state.container(&id).unwrap().state,
+            ContainerState::Running
+        );
+        s.send(ContainersAction::Act {
+            keys: vec![RowKey::Container(id.clone())],
+            action: ContainerAction::Pause,
+        });
+        assert_eq!(
+            s.state.container(&id).unwrap().state,
+            ContainerState::Paused
+        );
         assert_eq!(s.state.toast.as_deref(), Some("Paused metrics-proxy-1"));
     }
 
@@ -1728,7 +2097,13 @@ mod tests {
     fn case_ctrlist_73_inactive_ones_sit_folded_under_stopped() {
         let s = busy20();
         let rows = s.state.rows();
-        assert!(matches!(rows.last(), Some(Row::InactiveHeader { count: 3, open: false })));
+        assert!(matches!(
+            rows.last(),
+            Some(Row::InactiveHeader {
+                count: 3,
+                open: false
+            })
+        ));
         assert!(!rows.iter().any(|r| matches!(r, Row::Container(id) if s.state.container(id).unwrap().name == "scratch-node")));
     }
 
@@ -1737,7 +2112,11 @@ mod tests {
         let mut s = busy20();
         open_inactive(&mut s);
         let rows = s.state.rows();
-        assert!(matches!(rows.iter().find(|r| matches!(r, Row::InactiveHeader { .. })), Some(Row::InactiveHeader { open: true, .. })));
+        assert!(matches!(
+            rows.iter()
+                .find(|r| matches!(r, Row::InactiveHeader { .. })),
+            Some(Row::InactiveHeader { open: true, .. })
+        ));
         let k = ck(&s, "scratch-node");
         click(&mut s, k, false, false);
         open_inactive(&mut s);
@@ -1763,25 +2142,59 @@ mod tests {
         assert_eq!(s.state.selection.len(), 5);
         click(&mut s, order[7].clone(), false, true);
         assert_eq!(s.state.selection.len(), 4);
-        assert_eq!(s.state.selection_words(), "4 containers selected".replace("4 containers", "1 project and 3 containers").replace("1 project and 3 containers", &count_words(
-            s.state.selection.ids().iter().filter(|k| matches!(k, RowKey::Project(_))).count(),
-            s.state.selection.ids().iter().filter(|k| matches!(k, RowKey::Container(_))).count())));
+        assert_eq!(
+            s.state.selection_words(),
+            "4 containers selected"
+                .replace("4 containers", "1 project and 3 containers")
+                .replace(
+                    "1 project and 3 containers",
+                    &count_words(
+                        s.state
+                            .selection
+                            .ids()
+                            .iter()
+                            .filter(|k| matches!(k, RowKey::Project(_)))
+                            .count(),
+                        s.state
+                            .selection
+                            .ids()
+                            .iter()
+                            .filter(|k| matches!(k, RowKey::Container(_)))
+                            .count()
+                    )
+                )
+        );
         click(&mut s, order[2].clone(), false, false);
         assert_eq!(s.state.selection.len(), 1);
-        assert_eq!(s.state.detail != Detail::None, matches!(order[2], RowKey::Container(_)));
+        assert_eq!(
+            s.state.detail != Detail::None,
+            matches!(order[2], RowKey::Container(_))
+        );
     }
 
     #[test]
     fn case_ctrlist_77_actions_on_many_rows_and_paused_offers_resume() {
         let mut s = busy20();
         let keys = vec![ck(&s, "cache"), ck(&s, "docs")];
-        s.send(ContainersAction::Act { keys: keys.clone(), action: ContainerAction::Stop });
+        s.send(ContainersAction::Act {
+            keys: keys.clone(),
+            action: ContainerAction::Stop,
+        });
         assert_eq!(s.state.toast.as_deref(), Some("Stopped 2 containers"));
-        s.send(ContainersAction::Act { keys: keys.clone(), action: ContainerAction::Start });
-        s.send(ContainersAction::Act { keys, action: ContainerAction::Restart });
+        s.send(ContainersAction::Act {
+            keys: keys.clone(),
+            action: ContainerAction::Start,
+        });
+        s.send(ContainersAction::Act {
+            keys,
+            action: ContainerAction::Restart,
+        });
         assert_eq!(s.state.toast.as_deref(), Some("Restarted 2 containers"));
         assert_eq!(s.state.running_count(), 14);
-        s.send(ContainersAction::Act { keys: vec![ck(&s, "dev-ubuntu")], action: ContainerAction::Kill });
+        s.send(ContainersAction::Act {
+            keys: vec![ck(&s, "dev-ubuntu")],
+            action: ContainerAction::Kill,
+        });
         assert_eq!(s.state.running_count(), 13);
     }
 
@@ -1789,22 +2202,61 @@ mod tests {
     fn case_ctrlist_78_the_remove_question_names_the_host() {
         let mut s = remote();
         assert_eq!(s.state.host.as_deref(), Some("prod-1"));
-        let keys: Vec<RowKey> = s.state.keys().into_iter().filter(|k| matches!(k, RowKey::Container(_))).take(3).collect();
+        let keys: Vec<RowKey> = s
+            .state
+            .keys()
+            .into_iter()
+            .filter(|k| matches!(k, RowKey::Container(_)))
+            .take(3)
+            .collect();
         s.send(ContainersAction::AskRemove(keys.clone()));
-        assert_eq!(s.state.confirm.as_ref().unwrap().message, "Remove 3 containers on prod-1?");
+        assert_eq!(
+            s.state.confirm.as_ref().unwrap().message,
+            "Remove 3 containers on prod-1?"
+        );
         s.send(ContainersAction::AskRemove(keys[..1].to_vec()));
-        assert!(s.state.confirm.as_ref().unwrap().message.ends_with(" on prod-1?"));
+        assert!(s
+            .state
+            .confirm
+            .as_ref()
+            .unwrap()
+            .message
+            .ends_with(" on prod-1?"));
         let local = busy20();
-        assert_eq!(remove_question(&local.state, &local.state.keys().into_iter().filter(|k| matches!(k, RowKey::Container(_))).take(3).collect::<Vec<_>>()), "Remove 3 containers?");
+        assert_eq!(
+            remove_question(
+                &local.state,
+                &local
+                    .state
+                    .keys()
+                    .into_iter()
+                    .filter(|k| matches!(k, RowKey::Container(_)))
+                    .take(3)
+                    .collect::<Vec<_>>()
+            ),
+            "Remove 3 containers?"
+        );
     }
 
     #[test]
     fn case_ctrlist_79_open_in_browser_uses_the_target_host() {
         let mut s = remote();
-        let web = s.state.containers.iter().find(|c| c.ports.iter().any(|p| p.host_port.is_some())).unwrap().clone();
+        let web = s
+            .state
+            .containers
+            .iter()
+            .find(|c| c.ports.iter().any(|p| p.host_port.is_some()))
+            .unwrap()
+            .clone();
         let port = web.ports.iter().find_map(|p| p.host_port).unwrap();
-        s.send(ContainersAction::OpenPort { id: web.id.clone(), host_port: port });
-        assert_eq!(s.state.outbox, vec![Outside::OpenUrl(format!("http://prod-1:{port}"))]);
+        s.send(ContainersAction::OpenPort {
+            id: web.id.clone(),
+            host_port: port,
+        });
+        assert_eq!(
+            s.state.outbox,
+            vec![Outside::OpenUrl(format!("http://prod-1:{port}"))]
+        );
     }
 
     #[test]
@@ -1812,15 +2264,24 @@ mod tests {
         let mut s = busy20();
         click(&mut s, RowKey::Project("shop".into()), false, false);
         assert_eq!(s.state.detail, Detail::None);
-        assert_eq!(s.state.selection.single(), Some(&RowKey::Project("shop".into())));
+        assert_eq!(
+            s.state.selection.single(),
+            Some(&RowKey::Project("shop".into()))
+        );
         s.send(ContainersAction::ToggleProject("shop".into()));
-        assert_eq!(s.state.selection.single(), Some(&RowKey::Project("shop".into())));
+        assert_eq!(
+            s.state.selection.single(),
+            Some(&RowKey::Project("shop".into()))
+        );
         // Folding a project whose member is selected selects the project.
         s.send(ContainersAction::ToggleProject("shop".into()));
         let k = ck(&s, "shop-web-1");
         click(&mut s, k, false, false);
         s.send(ContainersAction::ToggleProject("shop".into()));
-        assert_eq!(s.state.selection.single(), Some(&RowKey::Project("shop".into())));
+        assert_eq!(
+            s.state.selection.single(),
+            Some(&RowKey::Project("shop".into()))
+        );
     }
 
     #[test]
@@ -1834,7 +2295,12 @@ mod tests {
         list.retain(|c| c.id != id);
         s.send(ContainersAction::Loaded(Ok(list)));
         assert_eq!(s.state.detail, Detail::Removed("cache".into()));
-        s.send(ContainersAction::Event(ContainerEvent { kind: "container".into(), action: "die".into(), id, time: s.state.containers[0].created }));
+        s.send(ContainersAction::Event(ContainerEvent {
+            kind: "container".into(),
+            action: "die".into(),
+            id,
+            time: s.state.containers[0].created,
+        }));
         assert!(s.ran.last() == Some(&"load containers"));
     }
 
@@ -1854,7 +2320,10 @@ mod tests {
     // ----- New Container ----------------------------------------------------------------------------------------------------
 
     fn form(image: &str) -> NewForm {
-        NewForm { image: image.into(), ..NewForm::default() }
+        NewForm {
+            image: image.into(),
+            ..NewForm::default()
+        }
     }
 
     #[test]
@@ -1878,7 +2347,11 @@ mod tests {
         f.platform = "linux/amd64".into();
         f.name = "db".into();
         f.restart = "always".into();
-        f.ports = vec![PortRow { host: "5432".into(), container: "5432".into(), udp: false }];
+        f.ports = vec![PortRow {
+            host: "5432".into(),
+            container: "5432".into(),
+            udp: false,
+        }];
         f.env = vec![("POSTGRES_PASSWORD".into(), "x".into())];
         f.volumes = vec![("pgdata".into(), "/var/lib/postgresql/data".into())];
         f.command = "postgres -c 'max connections=5'".into();
@@ -1917,12 +2390,18 @@ mod tests {
         open_sheet(&mut s);
         let mut f = form("alpine:3.20");
         f.name = "web".into();
-        s.send(ContainersAction::New(NewAction::Submit { form: Box::new(f), start: true }));
+        s.send(ContainersAction::New(NewAction::Submit {
+            form: Box::new(f),
+            start: true,
+        }));
         s.pump("containers.new", 10);
         assert!(s.state.new.is_none(), "{:?}", s.state.new);
         let c = s.state.containers.iter().find(|c| c.name == "web").unwrap();
         assert_eq!(c.state, ContainerState::Running);
-        assert_eq!(s.state.selection.single(), Some(&RowKey::Container(c.id.clone())));
+        assert_eq!(
+            s.state.selection.single(),
+            Some(&RowKey::Container(c.id.clone()))
+        );
         assert_eq!(s.state.tab, Tab::Logs);
         assert_eq!(s.state.toast.as_deref(), Some("Started web"));
     }
@@ -1933,9 +2412,17 @@ mod tests {
         open_sheet(&mut s);
         let mut f = form("alpine:3.20");
         f.name = "idle".into();
-        s.send(ContainersAction::New(NewAction::Submit { form: Box::new(f), start: false }));
+        s.send(ContainersAction::New(NewAction::Submit {
+            form: Box::new(f),
+            start: false,
+        }));
         s.pump("containers.new", 10);
-        let c = s.state.containers.iter().find(|c| c.name == "idle").unwrap();
+        let c = s
+            .state
+            .containers
+            .iter()
+            .find(|c| c.name == "idle")
+            .unwrap();
         assert_eq!(c.state, ContainerState::Created);
         assert_eq!(s.state.toast.as_deref(), Some("Created idle"));
         assert!(s.state.new.is_none());
@@ -1947,10 +2434,16 @@ mod tests {
         open_sheet(&mut s);
         let mut f = form("alpine:3.20");
         f.name = "cache".into();
-        s.send(ContainersAction::New(NewAction::Submit { form: Box::new(f), start: false }));
+        s.send(ContainersAction::New(NewAction::Submit {
+            form: Box::new(f),
+            start: false,
+        }));
         s.pump("containers.new", 10);
         let sheet = s.state.new.as_ref().unwrap();
-        assert_eq!(sheet.name_problem.as_deref(), Some("A container named cache already exists on default."));
+        assert_eq!(
+            sheet.name_problem.as_deref(),
+            Some("A container named cache already exists on default.")
+        );
         assert_eq!(sheet.phase, NewPhase::Editing);
         s.send(ContainersAction::New(NewAction::NameEdited));
         assert_eq!(s.state.new.as_ref().unwrap().name_problem, None);
@@ -1962,9 +2455,15 @@ mod tests {
         open_sheet(&mut s);
         let mut f = form("mongo:8");
         f.name = "mongo".into();
-        s.send(ContainersAction::New(NewAction::Submit { form: Box::new(f), start: false }));
+        s.send(ContainersAction::New(NewAction::Submit {
+            form: Box::new(f),
+            start: false,
+        }));
         s.pump("containers.new", 1);
-        assert_eq!(s.state.new.as_ref().unwrap().phase, NewPhase::Working("Pulling mongo:8 · 40 of 120 MB".into()));
+        assert_eq!(
+            s.state.new.as_ref().unwrap().phase,
+            NewPhase::Working("Pulling mongo:8 · 40 of 120 MB".into())
+        );
         s.pump("containers.new", 10);
         assert!(s.state.containers.iter().any(|c| c.name == "mongo"));
     }
@@ -1975,11 +2474,18 @@ mod tests {
         open_sheet(&mut s);
         let mut f = form("alpine:3.20");
         f.name = "web".into();
-        s.send(ContainersAction::New(NewAction::Submit { form: Box::new(f), start: true }));
+        s.send(ContainersAction::New(NewAction::Submit {
+            form: Box::new(f),
+            start: true,
+        }));
         s.pump("containers.new", 10);
         // Replay a failed start by hand: the sheet keeps its place with the engine's words.
         s.send(ContainersAction::New(NewAction::Open(None)));
-        s.state.new.as_mut().unwrap().phase = NewPhase::StartFailed { id: cid(&s, "web"), name: "web".into(), message: "no".into() };
+        s.state.new.as_mut().unwrap().phase = NewPhase::StartFailed {
+            id: cid(&s, "web"),
+            name: "web".into(),
+            message: "no".into(),
+        };
         s.send(ContainersAction::New(NewAction::TryAgain));
         assert!(s.state.new.is_some() || s.state.toast.is_some());
     }
@@ -1988,7 +2494,11 @@ mod tests {
     fn containers_new_s09_closing_after_a_start_failure_keeps_the_container() {
         let mut s = busy20();
         open_sheet(&mut s);
-        s.state.new.as_mut().unwrap().phase = NewPhase::StartFailed { id: "x".into(), name: "web".into(), message: "m".into() };
+        s.state.new.as_mut().unwrap().phase = NewPhase::StartFailed {
+            id: "x".into(),
+            name: "web".into(),
+            message: "m".into(),
+        };
         s.send(ContainersAction::New(NewAction::Close));
         assert!(s.state.new.is_none());
         assert_eq!(s.state.containers.len(), 20);
@@ -1996,7 +2506,14 @@ mod tests {
 
     #[test]
     fn containers_new_s11_a_paste_of_env_lines_splits_and_an_empty_port_row_blocks() {
-        assert_eq!(split_env_paste("A=1\n\nB=two words\n# c\nC"), vec![("A".into(), "1".into()), ("B".into(), "two words".into()), ("C".into(), "".into())]);
+        assert_eq!(
+            split_env_paste("A=1\n\nB=two words\n# c\nC"),
+            vec![
+                ("A".into(), "1".into()),
+                ("B".into(), "two words".into()),
+                ("C".into(), "".into())
+            ]
+        );
         let mut f = form("nginx");
         f.ports = vec![PortRow::default()];
         assert!(!f.can_create());
@@ -2006,8 +2523,14 @@ mod tests {
     fn containers_new_s12_cancel_stops_a_pull_and_keeps_the_sheet() {
         let mut s = busy20();
         open_sheet(&mut s);
-        s.send(ContainersAction::New(NewAction::Submit { form: Box::new(form("mongo:8")), start: false }));
-        assert_eq!(s.state.new.as_ref().unwrap().phase, NewPhase::Working("Pulling mongo:8".into()));
+        s.send(ContainersAction::New(NewAction::Submit {
+            form: Box::new(form("mongo:8")),
+            start: false,
+        }));
+        assert_eq!(
+            s.state.new.as_ref().unwrap().phase,
+            NewPhase::Working("Pulling mongo:8".into())
+        );
         s.send(ContainersAction::New(NewAction::Cancel));
         assert_eq!(s.state.new.as_ref().unwrap().phase, NewPhase::Editing);
         assert!(s.open_streams().iter().all(|k| *k != "containers.new"));
@@ -2015,7 +2538,10 @@ mod tests {
 
     #[test]
     fn containers_new_s13_shell_split_keeps_quotes_and_escapes() {
-        assert_eq!(shell_split(r#"sh -c "echo hi there" 'a b' c\ d"#), ["sh", "-c", "echo hi there", "a b", "c d"]);
+        assert_eq!(
+            shell_split(r#"sh -c "echo hi there" 'a b' c\ d"#),
+            ["sh", "-c", "echo hi there", "a b", "c d"]
+        );
         assert!(shell_split("   ").is_empty());
     }
 
@@ -2028,18 +2554,42 @@ mod tests {
 
     #[test]
     fn containers_new_s24_the_footer_shows_creating_and_starting() {
-        let mut state = ContainersState { target: Some(TargetId::new("colima/default")), ..Default::default() };
-        reduce(&mut state, ContainersAction::New(NewAction::Open(Some("redis:7".into()))));
+        let mut state = ContainersState {
+            target: Some(TargetId::new("colima/default")),
+            ..Default::default()
+        };
+        reduce(
+            &mut state,
+            ContainersAction::New(NewAction::Open(Some("redis:7".into()))),
+        );
         assert_eq!(state.new.as_ref().unwrap().image, "redis:7");
-        reduce(&mut state, ContainersAction::New(NewAction::Submit { form: Box::new(form("redis:7")), start: true }));
-        reduce(&mut state, ContainersAction::New(NewAction::Step(Ok(ContainerCreateStep::Creating))));
-        assert_eq!(state.new.as_ref().unwrap().phase, NewPhase::Working("Creating…".into()));
+        reduce(
+            &mut state,
+            ContainersAction::New(NewAction::Submit {
+                form: Box::new(form("redis:7")),
+                start: true,
+            }),
+        );
+        reduce(
+            &mut state,
+            ContainersAction::New(NewAction::Step(Ok(ContainerCreateStep::Creating))),
+        );
+        assert_eq!(
+            state.new.as_ref().unwrap().phase,
+            NewPhase::Working("Creating…".into())
+        );
     }
 
     #[test]
     fn containers_new_s25_the_sheet_names_the_target_it_runs_on() {
-        assert_eq!(ssh_host_of(&TargetId::new("docker/ssh://deploy@prod-1:2222")).as_deref(), Some("prod-1"));
-        assert_eq!(ssh_host_of(&TargetId::new("docker/ssh://prod-1")).as_deref(), Some("prod-1"));
+        assert_eq!(
+            ssh_host_of(&TargetId::new("docker/ssh://deploy@prod-1:2222")).as_deref(),
+            Some("prod-1")
+        );
+        assert_eq!(
+            ssh_host_of(&TargetId::new("docker/ssh://prod-1")).as_deref(),
+            Some("prod-1")
+        );
         assert_eq!(ssh_host_of(&TargetId::new("colima/default")), None);
     }
 }

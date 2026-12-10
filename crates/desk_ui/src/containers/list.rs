@@ -4,14 +4,16 @@
 use super::page::ContainersView;
 use super::tile::{container_tile, project_stack};
 use castle_kit::{
-    choice_menu, icon, section_label::section_label, test_id::TestIdExt as _, text_field, text_style, Button, ButtonRole,
-    EmptyState, MenuEvent, MenuHandler, MenuRow, MenuSpec, MenuView, ThemeExt as _,
+    choice_menu, icon, section_label::section_label, test_id::TestIdExt as _, text_field,
+    text_style, Button, ButtonRole, EmptyState, MenuEvent, MenuHandler, MenuRow, MenuSpec,
+    MenuView, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::{ContainerAction, ContainerState, DeskError};
 use desk_state::containers::*;
 use gpui::{
-    div, prelude::*, px, AnyElement, ClickEvent, Context, MouseButton, MouseDownEvent, SharedString, Window,
+    div, prelude::*, px, AnyElement, ClickEvent, Context, MouseButton, MouseDownEvent,
+    SharedString, Window,
 };
 use std::rc::Rc;
 
@@ -36,18 +38,27 @@ impl ContainersView {
             Phase::Ready => format!("{} running", self.state.running_count()),
             _ => String::new(),
         };
-        let filter_label = format!("Show {}, sort by {}", self.state.filter.title().trim_start_matches("Show "), self.state.sort.key.title());
+        let filter_label = format!(
+            "Show {}, sort by {}",
+            self.state.filter.title().trim_start_matches("Show "),
+            self.state.sort.key.title()
+        );
         let btn = |id: &'static str, glyph: &'static str| {
             Button::new(id, ButtonRole::Toolbar).glyph(glyph)
         };
-        let filter = btn("containers.sort", "list-filter-sf").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-            this.filter_menu = !this.filter_menu;
-            cx.notify();
-        }));
-        let refresh = btn("containers.refresh", "refresh-cw").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.dispatch(ContainersAction::Load, cx)));
-        let new = btn("containers.new", "plus").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-            this.dispatch(ContainersAction::New(NewAction::Open(None)), cx)
-        }));
+        let filter = btn("containers.sort", "list-filter-sf").on_click(cx.listener(
+            |this, _: &ClickEvent, _, cx| {
+                this.filter_menu = !this.filter_menu;
+                cx.notify();
+            },
+        ));
+        let refresh = btn("containers.refresh", "refresh-cw").on_click(
+            cx.listener(|this, _: &ClickEvent, _, cx| this.dispatch(ContainersAction::Load, cx)),
+        );
+        let new =
+            btn("containers.new", "plus").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.dispatch(ContainersAction::New(NewAction::Open(None)), cx)
+            }));
         let enabled = self.state.target.is_some();
         div()
             .relative()
@@ -81,9 +92,24 @@ impl ContainersView {
                     .flex()
                     .items_center()
                     .gap(px(metrics::S8))
-                    .child(filter.build(window, cx).test_id("containers.sort").text(filter_label).enabled(enabled))
-                    .child(refresh.build(window, cx).test_id("containers.refresh").enabled(enabled))
-                    .child(new.build(window, cx).test_id("containers.new").enabled(enabled)),
+                    .child(
+                        filter
+                            .build(window, cx)
+                            .test_id("containers.sort")
+                            .text(filter_label)
+                            .enabled(enabled),
+                    )
+                    .child(
+                        refresh
+                            .build(window, cx)
+                            .test_id("containers.refresh")
+                            .enabled(enabled),
+                    )
+                    .child(
+                        new.build(window, cx)
+                            .test_id("containers.new")
+                            .enabled(enabled),
+                    ),
             )
             .when(self.filter_menu, |d| d.child(self.filter_menu_view(cx)))
             .into_any_element()
@@ -96,7 +122,8 @@ impl ContainersView {
         let filters = [Filter::All, Filter::Running, Filter::Stopped];
         let mut rows = vec![];
         for (i, s) in sorts.iter().enumerate() {
-            let mut r = MenuRow::new(format!("Sort by {}", s.title())).checked(self.state.sort.key == *s);
+            let mut r =
+                MenuRow::new(format!("Sort by {}", s.title())).checked(self.state.sort.key == *s);
             if i == 0 {
                 r = r.group(Some("Sort"));
             }
@@ -109,7 +136,10 @@ impl ContainersView {
             }
             rows.push(r);
         }
-        let spec = MenuSpec { rows, ..Default::default() };
+        let spec = MenuSpec {
+            rows,
+            ..Default::default()
+        };
         let on: MenuHandler = Rc::new(move |ev, _, cx| {
             if let MenuEvent::Pick(i) = ev {
                 me.update(cx, |this, cx| {
@@ -131,7 +161,13 @@ impl ContainersView {
             .top(px(52.0))
             .left(px(LIST_WIDTH - 120.0))
             .w(px(190.0))
-            .child(choice_menu("containers.filter-menu", &spec, &MenuView::default(), &theme, on))
+            .child(choice_menu(
+                "containers.filter-menu",
+                &spec,
+                &MenuView::default(),
+                &theme,
+                on,
+            ))
             .test_id("containers.filter-menu")
             .into_any_element()
     }
@@ -166,7 +202,11 @@ impl ContainersView {
             .justify_center()
             .gap(px(metrics::S8))
             .child(icon("loader", 16.0, theme.color(&color::TEXT3)))
-            .child(text_style(div(), TextStyle::Body).text_color(theme.color(&color::TEXT2)).child("Loading containers…"))
+            .child(
+                text_style(div(), TextStyle::Body)
+                    .text_color(theme.color(&color::TEXT2))
+                    .child("Loading containers…"),
+            )
             .test_id("containers.loading")
             .text("Loading containers…")
             .into_any_element()
@@ -182,9 +222,20 @@ impl ContainersView {
     ) -> AnyElement {
         let mut e = EmptyState::new(id, title.to_string()).message(message.to_string());
         if let Some((label, a)) = action {
-            e = e.action(label, cx.listener(move |this, _: &ClickEvent, _, cx| this.dispatch(a.clone(), cx)));
+            e = e.action(
+                label,
+                cx.listener(move |this, _: &ClickEvent, _, cx| this.dispatch(a.clone(), cx)),
+            );
         }
-        div().size_full().flex().items_center().justify_center().child(e).test_id(id).text(title.to_string()).into_any_element()
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(e)
+            .test_id(id)
+            .text(title.to_string())
+            .into_any_element()
     }
 
     pub(super) fn failed(&self, e: DeskError, cx: &mut Context<Self>) -> AnyElement {
@@ -192,8 +243,17 @@ impl ContainersView {
             desk_model::ErrorCode::MachineNotRunning => "Machine is stopped".to_string(),
             _ => e.message.clone(),
         };
-        let hint = e.recovery.clone().unwrap_or_else(|| "Check the connection and try again.".into());
-        self.message("containers.error", &title, &hint, Some(("Try Again", ContainersAction::Load)), cx)
+        let hint = e
+            .recovery
+            .clone()
+            .unwrap_or_else(|| "Check the connection and try again.".into());
+        self.message(
+            "containers.error",
+            &title,
+            &hint,
+            Some(("Try Again", ContainersAction::Load)),
+            cx,
+        )
     }
 
     fn list_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -201,34 +261,49 @@ impl ContainersView {
         let editor = self.search_editor(window, cx);
         let search = text_field(&editor).icon("search").build(window, cx);
         let rows = Rc::new(self.state.rows());
-        let body: AnyElement = if self.state.containers.is_empty() {
-            self.message(
+        let body: AnyElement =
+            if self.state.containers.is_empty() {
+                self.message(
                 "containers.empty",
                 "No containers",
                 "Run one with docker run or docker compose up in Terminal and it shows up here.",
                 Some(("New Container", ContainersAction::New(NewAction::Open(None)))),
                 cx,
             )
-        } else if rows.is_empty() {
-            self.message("containers.search-none", "No container matches", "Try another word.", None, cx)
-        } else {
-            let count = rows.len();
-            gpui::uniform_list(
-                "containers.list",
-                count,
-                cx.processor(move |this: &mut Self, range: std::ops::Range<usize>, _w, cx| {
-                    range.map(|i| this.row(&rows[i], cx)).collect::<Vec<_>>()
-                }),
-            )
-            .track_scroll(&self.list_scroll)
-            .size_full()
-            .into_any_element()
-        };
+            } else if rows.is_empty() {
+                self.message(
+                    "containers.search-none",
+                    "No container matches",
+                    "Try another word.",
+                    None,
+                    cx,
+                )
+            } else {
+                let count = rows.len();
+                gpui::uniform_list(
+                    "containers.list",
+                    count,
+                    cx.processor(
+                        move |this: &mut Self, range: std::ops::Range<usize>, _w, cx| {
+                            range.map(|i| this.row(&rows[i], cx)).collect::<Vec<_>>()
+                        },
+                    ),
+                )
+                .track_scroll(&self.list_scroll)
+                .size_full()
+                .into_any_element()
+            };
         div()
             .size_full()
             .flex()
             .flex_col()
-            .child(div().flex_none().px(px(metrics::S16)).pb(px(metrics::S8)).child(search))
+            .child(
+                div()
+                    .flex_none()
+                    .px(px(metrics::S16))
+                    .pb(px(metrics::S8))
+                    .child(search),
+            )
             .child(div().flex_1().min_h_0().child(body))
             .bg(theme.color(&color::PAGE))
             .into_any_element()
@@ -242,7 +317,11 @@ impl ContainersView {
                 .px(px(metrics::S16))
                 .flex()
                 .items_center()
-                .child(text_style(div(), TextStyle::Body).text_color(theme.color(&color::TEXT3)).child("No container is running."))
+                .child(
+                    text_style(div(), TextStyle::Body)
+                        .text_color(theme.color(&color::TEXT3))
+                        .child("No container is running."),
+                )
                 .test_id("containers.none-active")
                 .text("No container is running.")
                 .into_any_element(),
@@ -256,20 +335,41 @@ impl ContainersView {
                     .items_center()
                     .gap(px(metrics::S8))
                     .cursor_pointer()
-                    .child(icon(if open { "chevron-down" } else { "chevron-right" }, 12.0, theme.color(&color::TEXT3)))
+                    .child(icon(
+                        if open {
+                            "chevron-down"
+                        } else {
+                            "chevron-right"
+                        },
+                        12.0,
+                        theme.color(&color::TEXT3),
+                    ))
                     .child(section_label("Stopped", Some(*count), &theme))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.dispatch(ContainersAction::ToggleInactive, cx)))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.dispatch(ContainersAction::ToggleInactive, cx)
+                    }))
                     .test_id("containers.inactive.toggle")
                     .text(if open { "Open" } else { "Folded" })
                     .into_any_element()
             }
-            Row::Project { name, running, total, folded } => self.project_row(name, *running, *total, *folded, cx),
+            Row::Project {
+                name,
+                running,
+                total,
+                folded,
+            } => self.project_row(name, *running, *total, *folded, cx),
             Row::Member(id) => self.container_row(id, true, cx),
             Row::Container(id) => self.container_row(id, false, cx),
         }
     }
 
-    fn row_shell(&self, id: String, key: RowKey, selected: bool, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+    fn row_shell(
+        &self,
+        id: String,
+        key: RowKey,
+        selected: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
         let theme = cx.theme();
         let k1 = key.clone();
         let k2 = key;
@@ -282,20 +382,41 @@ impl ContainersView {
             .items_center()
             .cursor_pointer()
             .when(selected, |d| d.bg(theme.color(&color::LIST_SELECTED)))
-            .when(!selected, |d| d.hover(|d| d.bg(theme.color(&color::ROW_HOVER))))
+            .when(!selected, |d| {
+                d.hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
+            })
             .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
                 let m = ev.modifiers();
                 this.filter_menu = false;
-                this.dispatch(ContainersAction::Click { key: k1.clone(), mods: Mods { shift: m.shift, ctrl: m.control || m.platform } }, cx);
+                this.dispatch(
+                    ContainersAction::Click {
+                        key: k1.clone(),
+                        mods: Mods {
+                            shift: m.shift,
+                            ctrl: m.control || m.platform,
+                        },
+                    },
+                    cx,
+                );
                 window.focus(&this.focus, cx);
             }))
-            .on_mouse_down(MouseButton::Right, cx.listener(move |this, ev: &MouseDownEvent, _, cx| {
-                this.menu_at = ev.position;
-                this.dispatch(ContainersAction::OpenMenu(k2.clone()), cx);
-            }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, ev: &MouseDownEvent, _, cx| {
+                    this.menu_at = ev.position;
+                    this.dispatch(ContainersAction::OpenMenu(k2.clone()), cx);
+                }),
+            )
     }
 
-    fn slot(&self, id: String, glyph: &'static str, tip: &'static str, cx: &mut Context<Self>, on: impl Fn(&mut Self, &mut Context<Self>) + 'static) -> AnyElement {
+    fn slot(
+        &self,
+        id: String,
+        glyph: &'static str,
+        tip: &'static str,
+        cx: &mut Context<Self>,
+        on: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+    ) -> AnyElement {
         let theme = cx.theme();
         let _ = tip;
         div()
@@ -322,7 +443,14 @@ impl ContainersView {
         div().size(px(24.0)).flex_none().into_any_element()
     }
 
-    fn project_row(&self, name: &str, running: usize, total: usize, folded: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn project_row(
+        &self,
+        name: &str,
+        running: usize,
+        total: usize,
+        folded: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         let key = RowKey::Project(name.to_string());
         let selected = self.state.selection.is_selected(&key);
@@ -332,26 +460,69 @@ impl ContainersView {
         let n4 = name.to_string();
         let any_running = running > 0;
         let state_slot = if any_running {
-            self.slot(format!("containers.group.{name}-stop"), "stop-fill", "Stop", cx, move |this, cx| {
-                this.dispatch(ContainersAction::Act { keys: vec![RowKey::Project(n1.clone())], action: ContainerAction::Stop }, cx)
-            })
+            self.slot(
+                format!("containers.group.{name}-stop"),
+                "stop-fill",
+                "Stop",
+                cx,
+                move |this, cx| {
+                    this.dispatch(
+                        ContainersAction::Act {
+                            keys: vec![RowKey::Project(n1.clone())],
+                            action: ContainerAction::Stop,
+                        },
+                        cx,
+                    )
+                },
+            )
         } else {
-            self.slot(format!("containers.group.{name}-start"), "play-fill", "Start", cx, move |this, cx| {
-                this.dispatch(ContainersAction::Act { keys: vec![RowKey::Project(n2.clone())], action: ContainerAction::Start }, cx)
-            })
+            self.slot(
+                format!("containers.group.{name}-start"),
+                "play-fill",
+                "Start",
+                cx,
+                move |this, cx| {
+                    this.dispatch(
+                        ContainersAction::Act {
+                            keys: vec![RowKey::Project(n2.clone())],
+                            action: ContainerAction::Start,
+                        },
+                        cx,
+                    )
+                },
+            )
         };
-        let remove = self.slot(format!("containers.group.{name}-remove"), "trash", "Remove", cx, move |this, cx| {
-            this.dispatch(ContainersAction::AskRemove(vec![RowKey::Project(n3.clone())]), cx)
-        });
+        let remove = self.slot(
+            format!("containers.group.{name}-remove"),
+            "trash",
+            "Remove",
+            cx,
+            move |this, cx| {
+                this.dispatch(
+                    ContainersAction::AskRemove(vec![RowKey::Project(n3.clone())]),
+                    cx,
+                )
+            },
+        );
         let toggle = div()
-            .id(SharedString::from(format!("containers.group.{name}-toggle")))
+            .id(SharedString::from(format!(
+                "containers.group.{name}-toggle"
+            )))
             .w(px(26.0))
             .h_full()
             .flex_none()
             .flex()
             .items_center()
             .justify_center()
-            .child(icon(if folded { "chevron-right" } else { "chevron-down" }, 14.0, theme.color(&color::TEXT2)))
+            .child(icon(
+                if folded {
+                    "chevron-right"
+                } else {
+                    "chevron-down"
+                },
+                14.0,
+                theme.color(&color::TEXT2),
+            ))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 cx.stop_propagation();
                 this.dispatch(ContainersAction::ToggleProject(n4.clone()), cx)
@@ -390,7 +561,9 @@ impl ContainersView {
 
     fn container_row(&self, id: &str, member: bool, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
-        let Some(c) = self.state.container(id).cloned() else { return div().h(px(ROW_HEIGHT)).into_any_element() };
+        let Some(c) = self.state.container(id).cloned() else {
+            return div().h(px(ROW_HEIGHT)).into_any_element();
+        };
         let key = RowKey::Container(c.id.clone());
         let selected = self.state.selection.is_selected(&key);
         let busy = self.state.is_busy(&c.id);
@@ -409,28 +582,89 @@ impl ContainersView {
         let link = match ports.first() {
             Some((host_port, _, _)) => {
                 let (id1, hp) = (c.id.clone(), *host_port);
-                self.slot(format!("containers.row.{name}-open"), "link", "Open in browser", cx, move |this, cx| {
-                    this.dispatch(ContainersAction::OpenPort { id: id1.clone(), host_port: hp }, cx)
-                })
+                self.slot(
+                    format!("containers.row.{name}-open"),
+                    "link",
+                    "Open in browser",
+                    cx,
+                    move |this, cx| {
+                        this.dispatch(
+                            ContainersAction::OpenPort {
+                                id: id1.clone(),
+                                host_port: hp,
+                            },
+                            cx,
+                        )
+                    },
+                )
             }
             None => Self::empty_slot(),
         };
         let (a, b) = (c.id.clone(), c.id.clone());
         let state_slot = match c.state {
-            ContainerState::Paused => self.slot(format!("containers.row.{name}-resume"), "play-fill", "Resume", cx, move |this, cx| {
-                this.dispatch(ContainersAction::Act { keys: vec![RowKey::Container(a.clone())], action: ContainerAction::Unpause }, cx)
-            }),
-            s if s.is_running() => self.slot(format!("containers.row.{name}-stop"), "stop-fill", "Stop", cx, move |this, cx| {
-                this.dispatch(ContainersAction::Act { keys: vec![RowKey::Container(a.clone())], action: ContainerAction::Stop }, cx)
-            }),
-            _ => self.slot(format!("containers.row.{name}-start"), "play-fill", "Start", cx, move |this, cx| {
-                this.dispatch(ContainersAction::Act { keys: vec![RowKey::Container(a.clone())], action: ContainerAction::Start }, cx)
-            }),
+            ContainerState::Paused => self.slot(
+                format!("containers.row.{name}-resume"),
+                "play-fill",
+                "Resume",
+                cx,
+                move |this, cx| {
+                    this.dispatch(
+                        ContainersAction::Act {
+                            keys: vec![RowKey::Container(a.clone())],
+                            action: ContainerAction::Unpause,
+                        },
+                        cx,
+                    )
+                },
+            ),
+            s if s.is_running() => self.slot(
+                format!("containers.row.{name}-stop"),
+                "stop-fill",
+                "Stop",
+                cx,
+                move |this, cx| {
+                    this.dispatch(
+                        ContainersAction::Act {
+                            keys: vec![RowKey::Container(a.clone())],
+                            action: ContainerAction::Stop,
+                        },
+                        cx,
+                    )
+                },
+            ),
+            _ => self.slot(
+                format!("containers.row.{name}-start"),
+                "play-fill",
+                "Start",
+                cx,
+                move |this, cx| {
+                    this.dispatch(
+                        ContainersAction::Act {
+                            keys: vec![RowKey::Container(a.clone())],
+                            action: ContainerAction::Start,
+                        },
+                        cx,
+                    )
+                },
+            ),
         };
-        let remove = self.slot(format!("containers.row.{name}-remove"), "trash", "Remove", cx, move |this, cx| {
-            this.dispatch(ContainersAction::AskRemove(vec![RowKey::Container(b.clone())]), cx)
-        });
-        let cpu = self.state.cpu_of(&c.id).filter(|_| c.state.is_running()).map(|p| format!("{p:.1}%"));
+        let remove = self.slot(
+            format!("containers.row.{name}-remove"),
+            "trash",
+            "Remove",
+            cx,
+            move |this, cx| {
+                this.dispatch(
+                    ContainersAction::AskRemove(vec![RowKey::Container(b.clone())]),
+                    cx,
+                )
+            },
+        );
+        let cpu = self
+            .state
+            .cpu_of(&c.id)
+            .filter(|_| c.state.is_running())
+            .map(|p| format!("{p:.1}%"));
         let indent = if member { 42.0 } else { 29.0 };
         self.row_shell(format!("containers.row.{name}"), key, selected, cx)
             .child(div().w(px(indent)).flex_none())
@@ -488,11 +722,29 @@ impl ContainersView {
         };
         match &key {
             RowKey::Project(_) => {
-                push(MenuRow::new("Start All").icon("play-fill"), Cmd::Act(ContainerAction::Start));
-                push(MenuRow::new("Stop All").icon("stop-fill"), Cmd::Act(ContainerAction::Stop));
-                push(MenuRow::new("Restart All").icon("rotate-cw"), Cmd::Act(ContainerAction::Restart));
-                push(MenuRow::new("Logs").icon("file-text").group(None), Cmd::Tab(Tab::Logs));
-                push(MenuRow::new("Remove Project…").icon("trash").danger(true).group(None), Cmd::Remove);
+                push(
+                    MenuRow::new("Start All").icon("play-fill"),
+                    Cmd::Act(ContainerAction::Start),
+                );
+                push(
+                    MenuRow::new("Stop All").icon("stop-fill"),
+                    Cmd::Act(ContainerAction::Stop),
+                );
+                push(
+                    MenuRow::new("Restart All").icon("rotate-cw"),
+                    Cmd::Act(ContainerAction::Restart),
+                );
+                push(
+                    MenuRow::new("Logs").icon("file-text").group(None),
+                    Cmd::Tab(Tab::Logs),
+                );
+                push(
+                    MenuRow::new("Remove Project…")
+                        .icon("trash")
+                        .danger(true)
+                        .group(None),
+                    Cmd::Remove,
+                );
             }
             RowKey::Container(id) => {
                 let c = self.state.container(id)?.clone();
@@ -500,29 +752,82 @@ impl ContainersView {
                 let paused = c.state == ContainerState::Paused;
                 let several = self.state.selection.len() > 1;
                 if running || paused {
-                    push(MenuRow::new("Stop").icon("stop-fill"), Cmd::Act(ContainerAction::Stop));
+                    push(
+                        MenuRow::new("Stop").icon("stop-fill"),
+                        Cmd::Act(ContainerAction::Stop),
+                    );
                 } else {
-                    push(MenuRow::new("Start").icon("play-fill"), Cmd::Act(ContainerAction::Start));
+                    push(
+                        MenuRow::new("Start").icon("play-fill"),
+                        Cmd::Act(ContainerAction::Start),
+                    );
                 }
-                push(MenuRow::new("Restart").icon("rotate-cw"), Cmd::Act(ContainerAction::Restart));
-                push(MenuRow::new("Kill").icon("octagon-x").disabled(!(running || paused)), Cmd::Act(ContainerAction::Kill));
                 push(
-                    MenuRow::new(if paused { "Resume" } else { "Pause" }).icon(if paused { "play-fill" } else { "circle-dashed" }).disabled(!(running || paused)),
+                    MenuRow::new("Restart").icon("rotate-cw"),
+                    Cmd::Act(ContainerAction::Restart),
+                );
+                push(
+                    MenuRow::new("Kill")
+                        .icon("octagon-x")
+                        .disabled(!(running || paused)),
+                    Cmd::Act(ContainerAction::Kill),
+                );
+                push(
+                    MenuRow::new(if paused { "Resume" } else { "Pause" })
+                        .icon(if paused { "play-fill" } else { "circle-dashed" })
+                        .disabled(!(running || paused)),
                     Cmd::Act(ContainerAction::Pause),
                 );
-                push(MenuRow::new("Remove…").icon("trash").danger(true), Cmd::Remove);
-                push(MenuRow::new("Logs").icon("file-text").group(None).disabled(several), Cmd::Tab(Tab::Logs));
-                push(MenuRow::new("Terminal").icon("terminal").disabled(several || !running), Cmd::Tab(Tab::Terminal));
-                push(MenuRow::new("Files").icon("folder").disabled(several), Cmd::Tab(Tab::Files));
+                push(
+                    MenuRow::new("Remove…").icon("trash").danger(true),
+                    Cmd::Remove,
+                );
+                push(
+                    MenuRow::new("Logs")
+                        .icon("file-text")
+                        .group(None)
+                        .disabled(several),
+                    Cmd::Tab(Tab::Logs),
+                );
+                push(
+                    MenuRow::new("Terminal")
+                        .icon("terminal")
+                        .disabled(several || !running),
+                    Cmd::Tab(Tab::Terminal),
+                );
+                push(
+                    MenuRow::new("Files").icon("folder").disabled(several),
+                    Cmd::Tab(Tab::Files),
+                );
                 let port = self.state.port_urls(&c).first().map(|p| p.0);
-                push(MenuRow::new("Open in Browser").icon("globe").disabled(port.is_none() || several), Cmd::OpenBrowser(port.unwrap_or(0)));
-                push(MenuRow::new("Copy ID").icon("copy").group(None).disabled(several), Cmd::Copy("id"));
-                push(MenuRow::new("Copy Name").icon("copy").disabled(several), Cmd::Copy("name"));
-                push(MenuRow::new("Copy Image").icon("copy").disabled(several), Cmd::Copy("image"));
+                push(
+                    MenuRow::new("Open in Browser")
+                        .icon("globe")
+                        .disabled(port.is_none() || several),
+                    Cmd::OpenBrowser(port.unwrap_or(0)),
+                );
+                push(
+                    MenuRow::new("Copy ID")
+                        .icon("copy")
+                        .group(None)
+                        .disabled(several),
+                    Cmd::Copy("id"),
+                );
+                push(
+                    MenuRow::new("Copy Name").icon("copy").disabled(several),
+                    Cmd::Copy("name"),
+                );
+                push(
+                    MenuRow::new("Copy Image").icon("copy").disabled(several),
+                    Cmd::Copy("image"),
+                );
             }
         }
         let _ = Cmd::None;
-        let spec = MenuSpec { rows, ..Default::default() };
+        let spec = MenuSpec {
+            rows,
+            ..Default::default()
+        };
         let key2 = key.clone();
         let on: MenuHandler = Rc::new(move |ev, _, cx| {
             let MenuEvent::Pick(i) = ev else { return };
@@ -530,21 +835,37 @@ impl ContainersView {
             let key = key2.clone();
             me.update(cx, |this, cx| {
                 use ContainersAction as A;
-                let ids = if this.state.selection.is_selected(&key) { vec![] } else { vec![key.clone()] };
+                let ids = if this.state.selection.is_selected(&key) {
+                    vec![]
+                } else {
+                    vec![key.clone()]
+                };
                 let c = match &key {
                     RowKey::Container(id) => this.state.container(id).cloned(),
                     _ => None,
                 };
                 this.dispatch(A::CloseMenu, cx);
                 match cmd {
-                    Cmd::Act(a) => this.dispatch(A::Act { keys: ids, action: a }, cx),
+                    Cmd::Act(a) => this.dispatch(
+                        A::Act {
+                            keys: ids,
+                            action: a,
+                        },
+                        cx,
+                    ),
                     Cmd::Remove => this.dispatch(A::AskRemove(ids), cx),
                     Cmd::Tab(t) => {
                         this.dispatch(A::SelectTab(t), cx);
                     }
                     Cmd::OpenBrowser(p) => {
                         if let Some(c) = c {
-                            this.dispatch(A::OpenPort { id: c.id, host_port: p }, cx)
+                            this.dispatch(
+                                A::OpenPort {
+                                    id: c.id,
+                                    host_port: p,
+                                },
+                                cx,
+                            )
                         }
                     }
                     Cmd::Copy(what) => {
@@ -554,7 +875,11 @@ impl ContainersView {
                                 "name" => c.name.clone(),
                                 _ => c.image.clone(),
                             };
-                            let label = if what == "id" { "ID".to_string() } else { what.to_string() };
+                            let label = if what == "id" {
+                                "ID".to_string()
+                            } else {
+                                what.to_string()
+                            };
                             this.dispatch(A::Copy { label, text }, cx)
                         }
                     }
@@ -565,10 +890,15 @@ impl ContainersView {
         Some(
             div()
                 .w(px(210.0))
-                .child(choice_menu("containers.context-menu", &spec, &MenuView::default(), &theme, on))
+                .child(choice_menu(
+                    "containers.context-menu",
+                    &spec,
+                    &MenuView::default(),
+                    &theme,
+                    on,
+                ))
                 .test_id("containers.context-menu")
                 .into_any_element(),
         )
     }
 }
-

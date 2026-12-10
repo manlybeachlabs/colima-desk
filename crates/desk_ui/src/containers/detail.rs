@@ -5,13 +5,17 @@ use super::list::ROW_HEIGHT;
 use super::page::ContainersView;
 use super::tile::{container_tile, project_stack, tone_of};
 use castle_kit::{
-    pill, scroll_area::{page_fill, scroll_area}, test_id::TestIdExt as _, text_segmented, text_style, Button, ButtonRole, ButtonSize, TextSegment,
-    ThemeExt as _,
+    pill,
+    scroll_area::{page_fill, scroll_area},
+    test_id::TestIdExt as _,
+    text_segmented, text_style, Button, ButtonRole, ButtonSize, TextSegment, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::{Container, ContainerDetails, ContainerState, COMPOSE_WORKING_DIR_LABEL};
 use desk_state::containers::*;
-use gpui::{div, prelude::*, px, AnyElement, ClickEvent, Context, FontWeight, SharedString, Window};
+use gpui::{
+    div, prelude::*, px, AnyElement, ClickEvent, Context, FontWeight, SharedString, Window,
+};
 use std::rc::Rc;
 
 fn centred(text: &str, id: &'static str, cx: &mut Context<ContainersView>) -> AnyElement {
@@ -22,22 +26,38 @@ fn centred(text: &str, id: &'static str, cx: &mut Context<ContainersView>) -> An
         .items_center()
         .justify_center()
         .p(px(metrics::S24))
-        .child(text_style(div(), TextStyle::Body).text_color(theme.color(&color::TEXT2)).child(text.to_string()))
+        .child(
+            text_style(div(), TextStyle::Body)
+                .text_color(theme.color(&color::TEXT2))
+                .child(text.to_string()),
+        )
         .test_id(id)
         .text(text.to_string())
         .into_any_element()
 }
 
 impl ContainersView {
-    pub(super) fn detail_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn detail_pane(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         if self.state.selection.len() > 1 {
             let words = self.state.selection_words();
             return centred(&words, "containers.detail.multi", cx);
         }
         match self.state.selection.single().cloned() {
             None => match &self.state.detail {
-                Detail::Removed(name) => centred(&format!("{name} was removed."), "containers.detail.removed", cx),
-                _ => centred("Select a container or a project to see its details.", "containers.detail.none", cx),
+                Detail::Removed(name) => centred(
+                    &format!("{name} was removed."),
+                    "containers.detail.removed",
+                    cx,
+                ),
+                _ => centred(
+                    "Select a container or a project to see its details.",
+                    "containers.detail.none",
+                    cx,
+                ),
             },
             Some(RowKey::Project(p)) => self.project_detail(&p, cx),
             Some(RowKey::Container(id)) => {
@@ -49,7 +69,13 @@ impl ContainersView {
         }
     }
 
-    fn head_line(&self, tile: AnyElement, title: String, sub: String, cx: &mut Context<Self>) -> AnyElement {
+    fn head_line(
+        &self,
+        tile: AnyElement,
+        title: String,
+        sub: String,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         div()
             .flex_none()
@@ -66,13 +92,30 @@ impl ContainersView {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(text_style(div(), TextStyle::CalloutSemibold).truncate().text_color(theme.color(&color::TEXT)).child(title.clone()).test_id("containers.detail.title").text(title))
-                    .child(text_style(div(), TextStyle::Caption).truncate().text_color(theme.color(&color::TEXT2)).child(sub)),
+                    .child(
+                        text_style(div(), TextStyle::CalloutSemibold)
+                            .truncate()
+                            .text_color(theme.color(&color::TEXT))
+                            .child(title.clone())
+                            .test_id("containers.detail.title")
+                            .text(title),
+                    )
+                    .child(
+                        text_style(div(), TextStyle::Caption)
+                            .truncate()
+                            .text_color(theme.color(&color::TEXT2))
+                            .child(sub),
+                    ),
             )
             .into_any_element()
     }
 
-    fn container_detail(&mut self, c: Container, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn container_detail(
+        &mut self,
+        c: Container,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         let me = cx.entity();
         let tab = self.state.tab;
@@ -95,7 +138,9 @@ impl ContainersView {
             window,
             cx,
             Rc::new(move |i, _, cx| {
-                me.update(cx, |this, cx| this.dispatch(ContainersAction::SelectTab(Tab::ALL[i]), cx));
+                me.update(cx, |this, cx| {
+                    this.dispatch(ContainersAction::SelectTab(Tab::ALL[i]), cx)
+                });
             }),
         )
         .test_id("containers.tabs");
@@ -124,17 +169,35 @@ impl ContainersView {
             .flex()
             .flex_col()
             .child(head)
-            .child(div().flex_none().px(px(metrics::size::PAGE_MARGIN)).pb(px(metrics::S12)).child(tabs))
+            .child(
+                div()
+                    .flex_none()
+                    .px(px(metrics::size::PAGE_MARGIN))
+                    .pb(px(metrics::S12))
+                    .child(tabs),
+            )
             .child(div().flex_1().min_h_0().child(body))
             .into_any_element()
     }
 
     fn project_detail(&mut self, project: &str, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
-        let members: Vec<Container> = self.state.members_of(project).into_iter().cloned().collect();
+        let members: Vec<Container> = self
+            .state
+            .members_of(project)
+            .into_iter()
+            .cloned()
+            .collect();
         let running = members.iter().filter(|c| c.state.is_running()).count();
-        let dir = members.first().and_then(|m| m.labels.get(COMPOSE_WORKING_DIR_LABEL).cloned());
-        let head = self.head_line(project_stack(project).into_any_element(), project.to_string(), format!("{running} of {} running", members.len()), cx);
+        let dir = members
+            .first()
+            .and_then(|m| m.labels.get(COMPOSE_WORKING_DIR_LABEL).cloned());
+        let head = self.head_line(
+            project_stack(project).into_any_element(),
+            project.to_string(),
+            format!("{running} of {} running", members.len()),
+            cx,
+        );
         let mut rows: Vec<AnyElement> = vec![];
         rows.push(self.section("Containers", &theme));
         for m in &members {
@@ -151,10 +214,26 @@ impl ContainersView {
                     .cursor_pointer()
                     .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
                     .child(castle_kit::status_dot(tone_of(m), 8.0, &theme))
-                    .child(text_style(div(), TextStyle::Body).flex_1().truncate().text_color(theme.color(&color::TEXT)).child(m.name.clone()))
-                    .child(text_style(div(), TextStyle::Caption).text_color(theme.color(&color::TEXT3)).child(m.image.clone()))
+                    .child(
+                        text_style(div(), TextStyle::Body)
+                            .flex_1()
+                            .truncate()
+                            .text_color(theme.color(&color::TEXT))
+                            .child(m.name.clone()),
+                    )
+                    .child(
+                        text_style(div(), TextStyle::Caption)
+                            .text_color(theme.color(&color::TEXT3))
+                            .child(m.image.clone()),
+                    )
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.dispatch(ContainersAction::Click { key: key.clone(), mods: Mods::default() }, cx)
+                        this.dispatch(
+                            ContainersAction::Click {
+                                key: key.clone(),
+                                mods: Mods::default(),
+                            },
+                            cx,
+                        )
                     }))
                     .test_id(format!("containers.info.member.{name}"))
                     .text(m.name.clone())
@@ -170,7 +249,12 @@ impl ContainersView {
             .flex()
             .flex_col()
             .child(head)
-            .child(div().flex_1().min_h_0().child(scroll_area("containers.info.scroll", &self.info_scroll, Some(page_fill(&theme)), rows)))
+            .child(div().flex_1().min_h_0().child(scroll_area(
+                "containers.info.scroll",
+                &self.info_scroll,
+                Some(page_fill(&theme)),
+                rows,
+            )))
             .into_any_element()
     }
 
@@ -179,12 +263,23 @@ impl ContainersView {
             .px(px(metrics::size::PAGE_MARGIN))
             .pt(px(metrics::S16))
             .pb(px(metrics::S4))
-            .child(text_style(div(), TextStyle::CaptionSemibold).text_color(theme.color(&color::TEXT3)).child(title.to_uppercase()))
+            .child(
+                text_style(div(), TextStyle::CaptionSemibold)
+                    .text_color(theme.color(&color::TEXT3))
+                    .child(title.to_uppercase()),
+            )
             .into_any_element()
     }
 
     /// One label and value; a copy button when the value can be copied.
-    fn value_row(&self, field: &str, label: &str, value: &str, copy: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn value_row(
+        &self,
+        field: &str,
+        label: &str,
+        value: &str,
+        copy: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         let text = value.to_string();
         let label_text = label.to_string();
@@ -203,7 +298,13 @@ impl ContainersView {
                 .hover(|d| d.bg(theme.color(&color::HOVER)))
                 .child(castle_kit::icon("copy", 13.0, theme.color(&color::TEXT3)))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.dispatch(ContainersAction::Copy { label: l.clone(), text: t.clone() }, cx)
+                    this.dispatch(
+                        ContainersAction::Copy {
+                            label: l.clone(),
+                            text: t.clone(),
+                        },
+                        cx,
+                    )
                 }))
                 .test_id(id)
                 .text(format!("Copy {label_text}"))
@@ -215,7 +316,14 @@ impl ContainersView {
             .flex()
             .items_start()
             .gap(px(metrics::S12))
-            .child(text_style(div(), TextStyle::Body).w(px(150.0)).flex_none().truncate().text_color(theme.color(&color::TEXT3)).child(label.to_string()))
+            .child(
+                text_style(div(), TextStyle::Body)
+                    .w(px(150.0))
+                    .flex_none()
+                    .truncate()
+                    .text_color(theme.color(&color::TEXT3))
+                    .child(label.to_string()),
+            )
             .child(
                 text_style(div(), TextStyle::Body)
                     .flex_1()
@@ -229,7 +337,12 @@ impl ContainersView {
             .into_any_element()
     }
 
-    fn info_tab(&mut self, c: &Container, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn info_tab(
+        &mut self,
+        c: &Container,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         let details: Option<ContainerDetails> = match &self.state.detail {
             Detail::Ready(d) if d.container.id == c.id => Some((**d).clone()),
@@ -240,7 +353,13 @@ impl ContainersView {
         rows.push(self.value_row("status", "Status", &c.status, false, cx));
         rows.push(self.value_row("health", "Health", c.health.as_str(), false, cx));
         rows.push(self.value_row("restarts", "Restarts", &c.restarts.to_string(), false, cx));
-        rows.push(self.value_row("created", "Created", &c.created.format("%Y-%m-%d %H:%M").to_string(), false, cx));
+        rows.push(self.value_row(
+            "created",
+            "Created",
+            &c.created.format("%Y-%m-%d %H:%M").to_string(),
+            false,
+            cx,
+        ));
         rows.push(self.value_row("id", "ID", c.short_id(), true, cx));
         if let Some(d) = &details {
             if let Some(ip) = &d.ip_address {
@@ -253,7 +372,13 @@ impl ContainersView {
             if !d.working_dir.is_empty() {
                 rows.push(self.value_row("working-dir", "Working dir", &d.working_dir, false, cx));
             }
-            rows.push(self.value_row("restart-policy", "Restart policy", &d.restart_policy, false, cx));
+            rows.push(self.value_row(
+                "restart-policy",
+                "Restart policy",
+                &d.restart_policy,
+                false,
+                cx,
+            ));
         } else if matches!(self.state.detail, Detail::Loading(_)) {
             rows.push(self.value_row("loading", "Details", "Loading…", false, cx));
         }
@@ -268,16 +393,30 @@ impl ContainersView {
                 Some(h) => format!("{h} → {}/{}", p.container_port, p.proto),
                 None => format!("{}/{}", p.container_port, p.proto),
             };
-            let url = p.host_port.and_then(|h| ports.iter().find(|(hp, _, _)| *hp == h).map(|x| (h, x.2.clone())));
+            let url = p.host_port.and_then(|h| {
+                ports
+                    .iter()
+                    .find(|(hp, _, _)| *hp == h)
+                    .map(|x| (h, x.2.clone()))
+            });
             let open = url.map(|(h, url)| {
                 let id = c.id.clone();
-                Button::new(SharedString::from(format!("containers.info.port.{n}.open")), ButtonRole::Secondary)
-                    .size(ButtonSize::Small)
-                    .glyph("globe")
-                    .label(format!("Open {url}"))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.dispatch(ContainersAction::OpenPort { id: id.clone(), host_port: h }, cx)
-                    }))
+                Button::new(
+                    SharedString::from(format!("containers.info.port.{n}.open")),
+                    ButtonRole::Secondary,
+                )
+                .size(ButtonSize::Small)
+                .glyph("globe")
+                .label(format!("Open {url}"))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.dispatch(
+                        ContainersAction::OpenPort {
+                            id: id.clone(),
+                            host_port: h,
+                        },
+                        cx,
+                    )
+                }))
             });
             let mut row = div()
                 .min_h(px(28.0))
@@ -286,9 +425,19 @@ impl ContainersView {
                 .flex()
                 .items_center()
                 .gap(px(metrics::S12))
-                .child(text_style(div(), TextStyle::Body).flex_1().text_color(theme.color(&color::TEXT)).child(words.clone()).test_id(format!("containers.info.port.{n}")).text(words));
+                .child(
+                    text_style(div(), TextStyle::Body)
+                        .flex_1()
+                        .text_color(theme.color(&color::TEXT))
+                        .child(words.clone())
+                        .test_id(format!("containers.info.port.{n}"))
+                        .text(words),
+                );
             if let Some(b) = open {
-                row = row.child(b.build(window, cx).test_id(format!("containers.info.port.{n}.open")));
+                row = row.child(
+                    b.build(window, cx)
+                        .test_id(format!("containers.info.port.{n}.open")),
+                );
             }
             rows.push(row.into_any_element());
         }
@@ -297,11 +446,26 @@ impl ContainersView {
             rows.push(self.value_row("mounts", "Mounts", "None", false, cx));
         }
         for (n, m) in c.mounts.iter().enumerate() {
-            let value = format!("{} → {}{}", m.source, m.destination, if m.read_only { " (read only)" } else { "" });
+            let value = format!(
+                "{} → {}{}",
+                m.source,
+                m.destination,
+                if m.read_only { " (read only)" } else { "" }
+            );
             rows.push(self.value_row(&format!("mount.{n}"), &m.kind, &value, true, cx));
         }
         rows.push(self.section("Networks", &theme));
-        rows.push(self.value_row("networks", "Networks", &if c.networks.is_empty() { "None".to_string() } else { c.networks.join(", ") }, false, cx));
+        rows.push(self.value_row(
+            "networks",
+            "Networks",
+            &if c.networks.is_empty() {
+                "None".to_string()
+            } else {
+                c.networks.join(", ")
+            },
+            false,
+            cx,
+        ));
         if let Some(d) = &details {
             rows.push(self.section("Environment", &theme));
             for (n, e) in d.env.iter().enumerate() {
@@ -317,7 +481,18 @@ impl ContainersView {
             rows.push(self.value_row(&format!("label.{n}"), k, v, true, cx));
         }
         rows.push(div().h(px(metrics::S24)).into_any_element());
-        let _ = (FontWeight::NORMAL, ContainerState::Running, pill as fn(_, _, _, _) -> _);
-        scroll_area("containers.info.scroll", &self.info_scroll, Some(page_fill(&theme)), rows).test_id("containers.info").into_any_element()
+        let _ = (
+            FontWeight::NORMAL,
+            ContainerState::Running,
+            pill as fn(_, _, _, _) -> _,
+        );
+        scroll_area(
+            "containers.info.scroll",
+            &self.info_scroll,
+            Some(page_fill(&theme)),
+            rows,
+        )
+        .test_id("containers.info")
+        .into_any_element()
     }
 }

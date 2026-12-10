@@ -7,11 +7,14 @@ use desk_model::{Container, ContainerHealth, ContainerState};
 use gpui::{div, prelude::*, px, rgb, Div, Hsla};
 
 /// Seven far-apart hues (containers-list-S42): blog, metrics and shop differ.
-const HUES: [u32; 7] = [0x4CB26E, 0x3B82F6, 0xE0A820, 0xA855F7, 0xEF5350, 0xF59A3F, 0x14B8A6];
+const HUES: [u32; 7] = [
+    0x4CB26E, 0x3B82F6, 0xE0A820, 0xA855F7, 0xEF5350, 0xF59A3F, 0x14B8A6,
+];
 
 fn hash(text: &str) -> usize {
-    text.bytes()
-        .fold(5381usize, |h, b| h.wrapping_mul(33).wrapping_add(b as usize))
+    text.bytes().fold(5381usize, |h, b| {
+        h.wrapping_mul(33).wrapping_add(b as usize)
+    })
 }
 
 pub fn hue_of(text: &str) -> Hsla {

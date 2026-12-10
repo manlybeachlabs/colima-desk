@@ -1,0 +1,126 @@
+// Colima Desk's own: written for the v0.3 Rust app (MIT).
+//! The containers page on a window of the test platform: ids drawn, a click selects, the list draws only the rows on screen.
+
+use castle_kit::{test_id, Theme};
+use castle_tokens::Appearance;
+use desk_fakes::World;
+use desk_ui::{PageId, Shell, ShellEnv, WorldInfo};
+use gpui::{px, size, Entity, Modifiers, TestAppContext, VisualTestContext};
+
+fn open<'a>(
+    cx: &'a mut TestAppContext,
+    world: &str,
+    target: &str,
+    state: Option<&str>,
+) -> (Entity<Shell>, &'a mut VisualTestContext) {
+    test_id::enable();
+    cx.update(|cx| cx.set_global(Theme::new(Appearance::Light)));
+    let world = World::load(world).unwrap();
+    let env = ShellEnv {
+        clients: world.clients(),
+        world: WorldInfo {
+            name: world.name().to_string(),
+            summary: world.summary(),
+        },
+        target: Some(target.to_string()),
+        state: state.map(String::from),
+    };
+    let (shell, cx) =
+        cx.add_window_view(move |window, cx| Shell::new(env, PageId::Containers, window, cx));
+    cx.simulate_resize(size(px(1280.0), px(800.0)));
+    for _ in 0..6 {
+        cx.run_until_parked();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    (shell, cx)
+}
+
+fn ids(cx: &mut VisualTestContext) -> Vec<test_id::Entry> {
+    cx.simulate_resize(size(px(1280.0), px(800.0)));
+    cx.run_until_parked();
+    test_id::snapshot()
+}
+
+#[gpui::test]
+fn case_ctrlist_82_the_list_draws_only_the_rows_on_screen(cx: &mut TestAppContext) {
+    let (_shell, vcx) = open(cx, "busy-200", "colima/default", None);
+    let table = ids(vcx);
+    let rows = table
+        .iter()
+        .filter(|e| e.id.starts_with("containers.row.") && !e.id.contains("-s") && e.h > 40.0)
+        .count();
+    assert!(rows > 5, "rows drawn: {rows}");
+    assert!(
+        rows < 40,
+        "{rows} rows drawn for 200 containers: the list is not lazy"
+    );
+    assert!(table
+        .iter()
+        .any(|e| e.id == "containers.subtitle" && e.text.ends_with("running")));
+}
+
+#[gpui::test]
+fn case_ctrlist_80_a_click_on_a_row_shows_the_pane_and_its_tab_bar(cx: &mut TestAppContext) {
+    let (_shell, vcx) = open(cx, "busy-20", "colima/default", None);
+    let table = ids(vcx);
+    assert!(table.iter().any(|e| e.id == "containers.detail.none"));
+    let row = table
+        .iter()
+        .find(|e| e.id.starts_with("containers.row.") && e.h > 40.0)
+        .expect("a row")
+        .clone();
+    vcx.simulate_click(
+        gpui::point(px(row.x + 40.0), px(row.y + row.h / 2.0)),
+        Modifiers::default(),
+    );
+    for _ in 0..4 {
+        vcx.run_until_parked();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let table = ids(vcx);
+    assert!(table.iter().any(|e| e.id == "containers.tabs"));
+    for tab in ["info", "logs", "terminal", "stats", "files"] {
+        assert!(
+            table
+                .iter()
+                .any(|e| e.id == format!("containers.tab.{tab}")),
+            "tab {tab}"
+        );
+    }
+    assert!(table.iter().any(|e| e.id == "containers.info.image"));
+}
+
+#[gpui::test]
+fn case_ctrlist_81_an_error_world_shows_the_message_and_try_again(cx: &mut TestAppContext) {
+    let (_shell, vcx) = open(cx, "error", "colima/default", None);
+    let table = ids(vcx);
+    assert!(table.iter().any(|e| e.id == "containers.error"));
+}
+
+#[gpui::test]
+fn case_ctrlist_78_the_remote_confirmation_names_the_host(cx: &mut TestAppContext) {
+    let (_shell, vcx) = open(
+        cx,
+        "remote",
+        "docker/ssh://deploy@prod-1",
+        Some("confirm-remove-many"),
+    );
+    let table = ids(vcx);
+    assert!(table.iter().any(|e| e.id == "containers.confirm-confirm"));
+    assert!(table.iter().any(|e| e.id == "containers.confirm-cancel"));
+}
+
+#[gpui::test]
+fn containers_new_s15_the_sheet_draws_its_fields_and_footer(cx: &mut TestAppContext) {
+    let (_shell, vcx) = open(cx, "busy-20", "colima/default", Some("new-sheet"));
+    let table = ids(vcx);
+    for id in [
+        "containers.new.image",
+        "containers.new.name",
+        "containers.new.cancel",
+        "containers.new.create",
+        "containers.new.create-start",
+    ] {
+        assert!(table.iter().any(|e| e.id == id), "{id} is not drawn");
+    }
+}

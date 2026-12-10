@@ -15,7 +15,8 @@ use gpui::{AnyView, App, AppContext as _, Window};
 /// The page's view. Draws the sheet or menu named by `env.state` open (one of [`STATES`]).
 pub fn view(env: &PageEnv, window: &mut Window, cx: &mut App) -> AnyView {
     let env = env.clone();
-    cx.new(|cx| page::ContainersView::new(env, window, cx)).into()
+    cx.new(|cx| page::ContainersView::new(env, window, cx))
+        .into()
 }
 
 /// Every test id the page puts on screen (the registry test checks each one is drawn).

@@ -28,7 +28,12 @@ pub struct TabContext {
 }
 
 /// A plain placeholder line shared by the four modules until their job fills them.
-pub(crate) fn placeholder(title: &'static str, id: &'static str, ctx: &TabContext, cx: &mut gpui::App) -> gpui::AnyView {
+pub(crate) fn placeholder(
+    title: &'static str,
+    id: &'static str,
+    ctx: &TabContext,
+    cx: &mut gpui::App,
+) -> gpui::AnyView {
     use castle_kit::{test_id::TestIdExt as _, text_style, ThemeExt as _};
     use castle_tokens::{color, TextStyle};
     use gpui::{div, prelude::*, px, Context, IntoElement, Render, SharedString, Window};
@@ -45,11 +50,19 @@ pub(crate) fn placeholder(title: &'static str, id: &'static str, ctx: &TabContex
                 .items_center()
                 .justify_center()
                 .p(px(16.0))
-                .child(text_style(div(), TextStyle::Body).text_color(theme.color(&color::TEXT3)).child(self.text.clone()))
+                .child(
+                    text_style(div(), TextStyle::Body)
+                        .text_color(theme.color(&color::TEXT3))
+                        .child(self.text.clone()),
+                )
                 .test_id(self.id)
                 .text(self.text.clone())
         }
     }
-    let text: SharedString = format!("{title} of {} comes with the next build.", ctx.container.name).into();
+    let text: SharedString = format!(
+        "{title} of {} comes with the next build.",
+        ctx.container.name
+    )
+    .into();
     cx.new(|_| P { text, id }).into()
 }
