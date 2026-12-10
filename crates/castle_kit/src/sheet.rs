@@ -224,7 +224,8 @@ impl Sheet {
         self.layout = layout;
         self
     }
-    /// Starts an alert's title and message at the left instead of centring them.
+    /// Starts an alert's title and message at the left instead of centring them, with the message in body size (the Swift
+    /// confirmation sheet).
     pub fn left_aligned(mut self, on: bool) -> Self {
         self.left_aligned = on;
         self
@@ -306,10 +307,18 @@ impl RenderOnce for Sheet {
         if let Some(message) = self.message.clone() {
             col = col.child(
                 div().w_full().mt(px(-8.0)).child(
-                    text_style(div(), TextStyle::Caption)
-                        .text_color(theme.color(&color::TEXT2))
-                        .when(centred, |d| d.text_center())
-                        .child(message),
+                    // The left-aligned alert is the Swift confirmation sheet: its message is the size of body text.
+                    text_style(
+                        div(),
+                        if self.left_aligned {
+                            TextStyle::Body
+                        } else {
+                            TextStyle::Caption
+                        },
+                    )
+                    .text_color(theme.color(&color::TEXT2))
+                    .when(centred, |d| d.text_center())
+                    .child(message),
                 ),
             );
         }
