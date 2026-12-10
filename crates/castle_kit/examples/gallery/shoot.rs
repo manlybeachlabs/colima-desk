@@ -27,7 +27,7 @@ fn save(img: &RgbaImage, path: &Path) -> Result<()> {
 }
 
 /// One picture of the gallery at `scale` in `appearance`.
-fn picture(appearance: Appearance, scale: f32) -> Result<RgbaImage> {
+fn picture(appearance: Appearance, scale: f32, section: Option<&str>) -> Result<RgbaImage> {
     // Two pictures of the same screen are the same bytes: nothing breathes or turns.
     castle_kit::freeze_breath(Some(0.5));
     let platform = gpui_platform::current_platform(true);
@@ -42,9 +42,25 @@ fn picture(appearance: Appearance, scale: f32) -> Result<RgbaImage> {
         app.set_global(Theme::new(appearance));
         Ok(())
     })?;
+    let table = section == Some("table");
+    let height = if table {
+        crate::TABLE_HEIGHT
+    } else {
+        crate::HEIGHT
+    };
     let window = cx
-        .open_window(size(px(crate::WIDTH), px(crate::HEIGHT)), |_, app| {
-            app.new(Gallery::new)
+        .open_window(size(px(crate::WIDTH), px(height)), move |window, app| {
+            if table {
+                {
+                    let v = app.new(|cx| crate::table_section::TableGallery::new(window, cx));
+                    app.new(|_| crate::table_section::Root(v.into()))
+                }
+            } else {
+                {
+                    let v = app.new(Gallery::new);
+                    app.new(|_| crate::table_section::Root(v.into()))
+                }
+            }
         })
         .map_err(|e| anyhow!("{e:#}"))?;
     let any: AnyWindowHandle = window.into();
@@ -74,7 +90,13 @@ fn picture(appearance: Appearance, scale: f32) -> Result<RgbaImage> {
     Ok(img)
 }
 
-pub fn run(single: Option<&str>, pair: Option<&str>, dark: bool, scale: f32) -> Result<()> {
+pub fn run(
+    single: Option<&str>,
+    pair: Option<&str>,
+    dark: bool,
+    scale: f32,
+    section: Option<&str>,
+) -> Result<()> {
     if let Some(path) = single {
         let img = picture(
             if dark {
@@ -83,13 +105,14 @@ pub fn run(single: Option<&str>, pair: Option<&str>, dark: bool, scale: f32) -> 
                 Appearance::Light
             },
             scale,
+            section,
         )?;
         save(&img, Path::new(path))?;
         println!("{path}: {}x{} px", img.width(), img.height());
     }
     if let Some(path) = pair {
-        let light = picture(Appearance::Light, scale)?;
-        let dark = picture(Appearance::Dark, scale)?;
+        let light = picture(Appearance::Light, scale, section)?;
+        let dark = picture(Appearance::Dark, scale, section)?;
         let gap = 0u32;
         let mut both = RgbaImage::new(
             light.width() + gap + dark.width(),
