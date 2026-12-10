@@ -33,3 +33,33 @@ Folders: DeskBackendTests
 | CASE-BKD-24 | backend-S19 | Stats of all containers follow containers that start or stop | P1 | `LiveClientTests.CASE_BKD_24_statsAllFollowsStartAndStop` |
 | CASE-BKD-25 | backend-S10 | The create's download bytes move the download step and its bar, only while the download is the step; Colima's `done` finishes every step before the command ends | P0 | `OperationTests.CASE_BKD_25_downloadBytesAndTheDoneEdge` |
 | CASE-BKD-26 | backend-S10 | Turning Kubernetes on: the k3s lines move Download Kubernetes, the cache bytes count only while it runs, the edit carries its purpose | P0 | `OperationTests.CASE_BKD_26_kubernetesTurnOnStepsAndAmount` |
+
+## The Rust backend (`crates/desk_core/src/backend`, BKD-001..003)
+
+The same specs (`backend-S01..S19`) plus `docs/spec-targets.md` (reachability, polling per target), now per target and not only per
+Colima machine. Test names start with the case id in lower case (`case_bkd_<nn>_…`); the tests are in the modules of
+`crates/desk_core/src/backend/` and run on the scripted in-crate fake engine (`backend/testkit.rs`) and the `desk_fakes` world, never on
+a real engine. Intervals in tests are milliseconds (`BackendConfig`), so every test finishes within a second or two.
+
+| Id | Spec | Title | Priority | Test name |
+|---|---|---|---|---|
+| CASE-BKD-30 | backend-S01, S02 | A refresh of a Docker target holds its containers, images, volumes and networks and the time of the refresh | P0 | `case_bkd_30_refresh_holds_the_docker_objects` |
+| CASE-BKD-31 | backend-S03 | A stopped machine's store is empty and its problem reads "Machine work is not running" | P0 | `case_bkd_31_stopped_machine_has_a_problem` |
+| CASE-BKD-32 | backend-S05, S06, S07 | Local targets poll every 3 s with a window, 30 s without, 1 s during an operation; remote ones 10 s and 60 s | P0 | `case_bkd_32_each_target_kind_polls_at_its_own_pace` |
+| CASE-BKD-33 | backend-S08 | A burst of events refreshes the containers once | P0 | `case_bkd_33_event_burst_refreshes_once` |
+| CASE-BKD-34 | backend-S09 | A broken event stream is followed again on a later poll | P1 | `case_bkd_34_broken_event_stream_is_followed_again` |
+| CASE-BKD-35 | backend-S08 | Single flight runs a refresh once per burst and once more for callers that came during it | P1 | `case_bkd_35_single_flight_coalesces` |
+| CASE-BKD-36 | backend-S11, S12 | Two operations on one target queue, one on another runs at once | P0 | `case_bkd_36_one_operation_per_target_others_side_by_side` |
+| CASE-BKD-37 | backend-S10 | An operation shows its progress lines in order and ends succeeded with fraction 1 | P0 | `case_bkd_37_progress_lines_in_order_and_success` |
+| CASE-BKD-38 | backend-S13 | Cancelling a queued operation means it never runs | P0 | `case_bkd_38_cancel_queued_never_runs` |
+| CASE-BKD-39 | backend-S14 | Cancelling a running operation ends it cancelled and the caller hears "Cancelled" | P0 | `case_bkd_39_cancel_running` |
+| CASE-BKD-40 | backend-S15 | A failed operation keeps the error and its hint; the caller gets the same error | P0 | `case_bkd_40_failed_operation_keeps_the_error` |
+| CASE-BKD-41 | backend-S16 | A pull streams its progress into the operation and to the caller, then the images refresh | P0 | `case_bkd_41_pull_streams_progress_and_refreshes_images` |
+| CASE-BKD-42 | backend-S17, S18 | Foreign errors read in plain words (no trailing period); a cancellation reads "Cancelled" | P0 | `case_bkd_42_errors_read_plainly` |
+| CASE-BKD-43 | targets | A host that stops answering shows unreachable with the reason and the time it began, keeps that time while it stays down, and recovers alone | P0 | `case_bkd_43_unreachable_and_back` |
+| CASE-BKD-44 | targets | The back-off doubles from 2 s to a cap of 60 s and starts over after a success | P0 | `case_bkd_44_backoff_doubles_to_a_cap` |
+| CASE-BKD-45 | targets | An unreachable target never blocks the others | P0 | `case_bkd_45_unreachable_never_blocks_others` |
+| CASE-BKD-46 | targets | The connection list shows the backend's reachability and last known container count | P1 | `case_bkd_46_connections_show_backend_reachability` |
+| CASE-BKD-47 | backend-S10, S19 | `DeskClients::live`: machine start and image prune go through the queue; lists feed the store | P0 | `case_bkd_47_live_clients_use_the_queue_and_store` |
+| CASE-BKD-48 | backend-S10..S15, targets | Two targets, one going unreachable and back, an operation with progress and a cancel, all at once | P0 | `case_bkd_48_two_targets_unreachable_and_back_with_operations` |
+| CASE-BKD-49 | backend-S11 | A caller that drops a waiting or running operation frees the target for the next one | P1 | `case_bkd_49_dropped_operation_frees_the_target` |
