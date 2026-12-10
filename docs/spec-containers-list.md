@@ -330,6 +330,11 @@ Feature: Containers list in the Rust app (v0.3 demo, Linux first)
   Scenario: containers-list-S61 Image tiles use the Swift app's icons and colours (fix round)
     Then a database image shows a cylinder, a cache a bolt, a web server a globe, a language its code glyph, a metrics image a chart, a base image a terminal and the rest a box; the tile colour is the Swift app's, chosen from the image's name without registry and tag
     And the state dot is green when running, orange when unhealthy or paused, blue when restarting and red when dead
+
+  Scenario: containers-list-S62 The no-Colima screen says how to install it with the words of the OS (fix round)
+    Given Colima is not installed
+    Then on a Mac the screen says "Install it with Homebrew:" with `brew install colima` in a chip that can be copied
+    And on Linux it shows the package-manager sentence and no Homebrew command chip
 ```
 
 ## Accessibility ids

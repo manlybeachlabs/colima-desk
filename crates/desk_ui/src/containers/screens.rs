@@ -130,13 +130,27 @@ fn screen_of(name: &str, target: &str) -> Option<Screen> {
             primary: Some(("Try Again", Go::Reload)),
             ..s("containers.machines-error", "triangle-alert", "Could not read the machines", "fake colima fails every command (scenario error) Run colima list in a terminal for the full output")
         },
-        "no-colima" => Screen {
-            primary: Some(("Check Again", Go::Reload)),
-            code: Some("brew install colima"),
-            ..s("containers.no-colima", "box", "Colima is not installed", "Install it with Homebrew:")
-        },
+        "no-colima" => {
+            // The words come from one place (`desk_model::install_colima_words`): Homebrew with its command to copy on a Mac, a
+            // package-manager sentence without a command chip anywhere else.
+            let (line, code) = install_words(desk_model::install_colima_words());
+            Screen {
+                primary: Some(("Check Again", Go::Reload)),
+                code,
+                ..s("containers.no-colima", "box", "Colima is not installed", &line)
+            }
+        }
         _ => return None,
     })
+}
+
+/// The install sentence as the screen shows it: the words, and the command to copy when the sentence ends in one
+/// ("Install it with Homebrew: brew install colima" is the line "Install it with Homebrew:" and the command).
+fn install_words(words: &'static str) -> (String, Option<&'static str>) {
+    match words.split_once(": ") {
+        Some((line, command)) => (format!("{line}:"), Some(command)),
+        None => (words.to_string(), None),
+    }
 }
 
 /// Is `name` one of the full-page screens (a picture state)?
@@ -373,5 +387,25 @@ impl ContainersView {
             .test_id(sc.id)
             .text(sc.title.clone())
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn case_ctrlist_98_the_install_words_follow_the_os_and_only_a_mac_has_a_command_chip() {
+        let (line, code) = install_words(desk_model::INSTALL_COLIMA_MAC);
+        assert_eq!(line, "Install it with Homebrew:");
+        assert_eq!(code, Some("brew install colima"));
+        let (line, code) = install_words(desk_model::INSTALL_COLIMA_LINUX);
+        assert_eq!(line, desk_model::INSTALL_COLIMA_LINUX);
+        assert_eq!(code, None);
+        assert!(!line.contains("brew"));
+        // The screen takes the words of the OS it runs on.
+        let sc = screen_of("no-colima", "default").unwrap();
+        let (want, chip) = install_words(desk_model::install_colima_words());
+        assert_eq!((sc.line.as_str(), sc.code), (want.as_str(), chip));
     }
 }
