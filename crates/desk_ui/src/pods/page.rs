@@ -50,6 +50,7 @@ pub struct KubePage {
     toolbar: crate::shell::ToolbarSlots,
     pub(crate) table: Entity<TableState>,
     list_detail: Entity<ListDetailState>,
+    tab_sync: castle_kit::list_detail::TabSync,
     pub(crate) log_scroll: ScrollHandle,
     pub(crate) details_open: bool,
     menu: Option<MenuKind>,
@@ -77,10 +78,15 @@ impl KubePage {
             this.table_event(ev, cx)
         })
         .detach();
-        cx.subscribe(&list_detail, |this, _, ev: &ListDetailEvent, cx| {
-            let ListDetailEvent::TabChanged(ix) = ev;
-            if let Some(tab) = desk_state::kube::PodTab::ALL.get(*ix) {
-                this.dispatch(KubeAction::SetPodTab(*tab), cx);
+        cx.subscribe(&list_detail, |this, _, _: &ListDetailEvent, cx| {
+            let have = desk_state::kube::PodTab::ALL
+                .iter()
+                .position(|t| *t == this.state.pod_tab)
+                .unwrap_or(0);
+            if let Some(ix) = this.tab_sync.heard(&this.list_detail, have, cx) {
+                if let Some(tab) = desk_state::kube::PodTab::ALL.get(ix) {
+                    this.dispatch(KubeAction::SetPodTab(*tab), cx);
+                }
             }
         })
         .detach();
@@ -97,6 +103,7 @@ impl KubePage {
             toolbar: env.toolbar.clone(),
             table,
             list_detail,
+            tab_sync: castle_kit::list_detail::TabSync::new(),
             log_scroll: ScrollHandle::new(),
             details_open: false,
             menu: None,
@@ -186,9 +193,7 @@ impl KubePage {
             .iter()
             .position(|t| *t == self.state.pod_tab)
             .unwrap_or(0);
-        if self.list_detail.read(cx).tab() != tab {
-            self.list_detail.update(cx, |s, cx| s.set_tab(tab, cx));
-        }
+        self.tab_sync.follow(&self.list_detail, tab, cx);
         let lines = self.state.logs.as_ref().map(|l| l.lines.len()).unwrap_or(0);
         if lines != self.synced_logs {
             self.synced_logs = lines;

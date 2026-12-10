@@ -68,24 +68,8 @@ impl LogsTab {
                 this.send(LogsAction::Cleared, cx);
             }
             LogEvent::ReconnectRequested => this.send(LogsAction::Reconnect, cx),
-            LogEvent::SaveRequested(text) => {
-                let name = this
-                    .link
-                    .state(cx)
-                    .and_then(|t| t.logs())
-                    .map(|s| s.file_name())
-                    .unwrap_or_else(|| "logs.log".into());
-                let dir = std::env::home_dir().unwrap_or_default().join("Downloads");
-                let wait = cx.prompt_for_new_path(&dir, Some(&name));
-                let text = text.clone();
-                cx.spawn(async move |this, cx| {
-                    if let Ok(Ok(Some(path))) = wait.await {
-                        this.update(cx, |t, cx| t.send(LogsAction::SaveTo { path, text }, cx))
-                            .ok();
-                    }
-                })
-                .detach();
-            }
+            // The reducer asks the desktop where to save (`deps.host`) and the answer comes back as an action.
+            LogEvent::SaveRequested(text) => this.send(LogsAction::SaveRequested(text.clone()), cx),
             _ => {}
         })
         .detach();

@@ -82,7 +82,7 @@ impl Link {
         self.page.update(cx, |p, cx| p.tab_quiet(action, cx)).ok();
     }
 
-    /// A picture's state, set directly.
+    /// A picture's made-up state: it goes in as an action of the tab (`TabsAction::Stage`).
     pub fn draw(&self, f: impl FnOnce(&mut TabsState), cx: &mut App) {
         self.page.update(cx, |p, cx| p.tab_draw(f, cx)).ok();
     }

@@ -136,3 +136,28 @@ fn case_shell_79_a_no_machine_page_has_no_target_chip_and_no_badge(cx: &mut Test
         );
     }
 }
+
+/// CASE-FR3-09 (L10): a connection's name is whole in its sidebar row, or shorter in words ("colima (k8s)"), never cut at the end with
+/// "…": on `k8s-on` the Colima machine's Kubernetes target is in the list, and its row reads on the 168 pt sidebar.
+#[gpui::test]
+fn case_fr3_09_the_kubernetes_target_of_a_machine_reads_whole_in_the_sidebar(
+    cx: &mut TestAppContext,
+) {
+    let (_shell, cx) = open(cx, PageId::Pods, "k8s-on", None);
+    let label =
+        find("shell.conn.colima-kubernetes.label").expect("the Kubernetes target has a row");
+    let text = label.text.clone();
+    assert!(
+        !text.contains('…'),
+        "the name is not cut at the end: {text:?}"
+    );
+    assert_eq!(text, "colima (k8s)");
+    let wide = cx.update(|window, _| {
+        castle_kit::text_fit::text_width(window, &text, castle_tokens::TextStyle::Body)
+    });
+    assert!(
+        wide <= label.w + 0.5,
+        "the words ({wide} pt) fit the label ({} pt)",
+        label.w
+    );
+}

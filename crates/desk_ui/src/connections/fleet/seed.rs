@@ -2,7 +2,7 @@
 //! Named states of the fleet feature for the pictures (`--state fleet-…`): each is reached by running the feature's own reducer over the
 //! fake world's list, with the effects left unrun (a run's events are fed in by hand, so a "running" picture stays still).
 
-use desk_model::{DeskClients, DeskError, ErrorCode, Reachability, Timestamp};
+use desk_model::{ConnectionStatus, DeskError, ErrorCode, Reachability, Timestamp};
 use desk_state::compose::PresentationAction;
 use desk_state::fleet::{
     reducer, ChooseAction, ChooseSheet, FleetAction as A, FleetEvent, FleetState, OpKind,
@@ -57,10 +57,10 @@ fn unreachable_since(since: Timestamp) -> Reachability {
     }
 }
 
-/// The fleet state of `name`, or none for a name that is not one of [`STATES`].
-pub fn state_for(name: Option<&str>, clients: &DeskClients) -> Option<FleetState> {
+/// The fleet state of `name`, or none for a name that is not one of [`STATES`]. `rows` is the list the page already loaded (the page's
+/// own seed waited for it), so nothing here waits on a client: a picture's state is never made by blocking the window's thread.
+pub fn state_for(name: Option<&str>, rows: Vec<ConnectionStatus>) -> Option<FleetState> {
     let name = name.filter(|n| STATES.contains(n))?;
-    let rows = futures_lite::future::block_on(clients.connections.list()).unwrap_or_default();
     let mut rig = Rig {
         state: FleetState::default(),
     };
@@ -208,5 +208,24 @@ fn progress(rig: &mut Rig, name: &str) {
             rig.send(A::progress(desk_state::fleet::ProgressAction::CancelTapped));
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Second review TQ5: a fleet picture state is made from the rows the page already loaded; it never waits on a client.
+    #[test]
+    fn case_fr3_01_a_fleet_state_is_made_from_the_rows_it_is_given() {
+        let world = desk_fakes::World::load("remote").unwrap();
+        let rows = futures_lite::future::block_on(world.clients().connections.list()).unwrap();
+        assert!(!rows.is_empty());
+        let seeded = state_for(Some("fleet-select"), rows.clone()).unwrap();
+        // The fleet leaves the Colima machines out; every other row of the list is there.
+        assert!(!seeded.rows.is_empty() && seeded.rows.len() <= rows.len());
+        assert_eq!(seeded.selected.len(), 3);
+        // A name that is not a fleet state is not seeded, whatever the rows.
+        assert!(state_for(Some("list"), rows).is_none());
     }
 }

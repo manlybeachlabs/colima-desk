@@ -46,6 +46,7 @@ pub struct VolumesView {
     runner: EffectRunner<Action>,
     table: Entity<TableState>,
     ld: Entity<ListDetailState>,
+    tab_sync: castle_kit::list_detail::TabSync,
     search: FieldEditor,
     name: FieldEditor,
     file: FieldEditor,
@@ -93,10 +94,12 @@ impl VolumesView {
             this.table_event(table, ev, cx)
         })
         .detach();
-        cx.subscribe(&ld, |this, _, ev: &ListDetailEvent, cx| {
-            let ListDetailEvent::TabChanged(ix) = ev;
-            let tab = [DetailTab::Info, DetailTab::Files][(*ix).min(1)];
-            this.dispatch(Action::DetailTabSelected(tab), cx);
+        cx.subscribe(&ld, |this, _, _: &ListDetailEvent, cx| {
+            let have = usize::from(this.state.detail_tab != DetailTab::Info);
+            if let Some(ix) = this.tab_sync.heard(&this.ld, have, cx) {
+                let tab = [DetailTab::Info, DetailTab::Files][ix.min(1)];
+                this.dispatch(Action::DetailTabSelected(tab), cx);
+            }
         })
         .detach();
         let name_of_state = env.state.clone().unwrap_or_default();
@@ -108,6 +111,7 @@ impl VolumesView {
             toolbar: env.toolbar.clone(),
             table,
             ld,
+            tab_sync: castle_kit::list_detail::TabSync::new(),
             search,
             name,
             file,
@@ -285,9 +289,7 @@ impl Render for VolumesView {
         } else {
             1
         };
-        if self.ld.read(cx).tab() != want_tab {
-            self.ld.update(cx, |s, cx| s.set_tab(want_tab, cx));
-        }
+        self.tab_sync.follow(&self.ld, want_tab, cx);
         if selected.is_some() && loaded {
             let (ld, tab_set) = (self.ld.clone(), tabs.clone());
             bar = bar.tabs(

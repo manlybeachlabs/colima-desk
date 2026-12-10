@@ -50,6 +50,7 @@ pub struct ImagesView {
     runner: EffectRunner<Action>,
     table: Entity<TableState>,
     ld: Entity<ListDetailState>,
+    tab_sync: castle_kit::list_detail::TabSync,
     search: FieldEditor,
     pull_ref: FieldEditor,
     import_path: FieldEditor,
@@ -97,10 +98,16 @@ impl ImagesView {
             this.table_event(table, ev, cx)
         })
         .detach();
-        cx.subscribe(&ld, |this, _, ev: &ListDetailEvent, cx| {
-            let ListDetailEvent::TabChanged(ix) = ev;
-            let tab = [DetailTab::Info, DetailTab::Terminal, DetailTab::Files][(*ix).min(2)];
-            this.dispatch(Action::DetailTabSelected(tab), cx);
+        cx.subscribe(&ld, |this, _, _: &ListDetailEvent, cx| {
+            let have = match this.state.detail_tab {
+                DetailTab::Info => 0,
+                DetailTab::Terminal => 1,
+                DetailTab::Files => 2,
+            };
+            if let Some(ix) = this.tab_sync.heard(&this.ld, have, cx) {
+                let tab = [DetailTab::Info, DetailTab::Terminal, DetailTab::Files][ix.min(2)];
+                this.dispatch(Action::DetailTabSelected(tab), cx);
+            }
         })
         .detach();
         let mut state = ImagesState::new(env.target_handle.clone());
@@ -116,6 +123,7 @@ impl ImagesView {
             toolbar: env.toolbar.clone(),
             table,
             ld,
+            tab_sync: castle_kit::list_detail::TabSync::new(),
             search,
             pull_ref,
             import_path,
@@ -318,9 +326,7 @@ impl Render for ImagesView {
             DetailTab::Terminal => 1,
             DetailTab::Files => 2,
         };
-        if self.ld.read(cx).tab() != want_tab {
-            self.ld.update(cx, |s, cx| s.set_tab(want_tab, cx));
-        }
+        self.tab_sync.follow(&self.ld, want_tab, cx);
         if has_selection && loaded {
             let (ld, tab_set) = (self.ld.clone(), tabs.clone());
             bar = bar

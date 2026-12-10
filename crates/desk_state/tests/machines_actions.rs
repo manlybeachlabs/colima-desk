@@ -2021,3 +2021,19 @@ fn machines_s148_save_does_nothing_while_it_is_dimmed() {
     store.finish();
     edit.finish();
 }
+
+/// Second review TQ4: a picture's made-up state goes in as a reducer action (`Action::Stage`), like any change; the live app never
+/// sends it, and nothing else changes with it.
+#[test]
+fn case_fr3_07_a_made_up_state_goes_in_as_an_action() {
+    let (mut store, _clients, _scripted, _nav) = store_with("busy-20");
+    let mut made = store.state().clone();
+    made.has_loaded = true;
+    made.selection = Some("work".into());
+    made.row_errors
+        .insert("work".into(), "Colima could not stop work".into());
+    let staged = made.clone();
+    store.send(Action::Stage(Box::new(made)), move |s| *s = staged.clone());
+    assert_eq!(store.state().selection.as_deref(), Some("work"));
+    store.finish();
+}

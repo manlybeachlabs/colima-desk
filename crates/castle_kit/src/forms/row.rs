@@ -4,7 +4,9 @@
 //! at least 40 pt high, a hairline above it unless `divider(false)`.
 
 use super::OnChange;
-use crate::{kit_switch, text_segmented, text_style, SwitchState, TextSegment, ThemeExt as _};
+use crate::{
+    kit_switch, text_segmented_choice, text_style, SwitchState, TextSegment, ThemeExt as _,
+};
 use castle_tokens::{color, metrics::size, TextStyle, DISABLED_OPACITY};
 use gpui::{div, prelude::*, px, AnyElement, App, ElementId, SharedString, Window};
 
@@ -245,7 +247,7 @@ impl ChoiceRow {
             })
             .collect();
         let cb = self.on_change.clone();
-        text_segmented(
+        text_segmented_choice(
             ElementId::from(self.id.clone()),
             &items,
             self.selected,

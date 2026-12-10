@@ -189,6 +189,9 @@ fn connection_row(
     let t = state.connection_rows().nth(index)?;
     let (target, name) = (t.connection.id(), t.connection.name.clone());
     let name_for_mark = name.clone();
+    // The words of the row: whole when they fit the room the row leaves, else shorter ("colima (k8s)"), else cut in the middle (L10).
+    let room = label_room(state.target_id().as_ref() == Some(&target));
+    let label = row_label(window, &name, room);
     // The connection in use is marked with a check, never with the selection fill: the page row (Containers, Pods) is the one selected
     // row of the sidebar (GNOME HIG, one selected row; review finding M11).
     // It shows on every page, as the page's own chip does (L-new 7).
@@ -228,7 +231,9 @@ fn connection_row(
                 .min_w_0()
                 .truncate()
                 .text_color(ink)
-                .child(name),
+                .child(label.clone())
+                .test_id(format!("shell.conn.{}.label", slug(&name_for_mark)))
+                .text(label),
         )
         .when(chosen, |d| {
             d.child(
@@ -259,6 +264,27 @@ fn connection_row(
     );
     let row = act_on_enter(row, cx.listener(move |s, _, _, cx| go(s, cx)));
     Some(row.test_id(id).text(words).into_any_element())
+}
+
+/// The width a connection's name has in its row: the sidebar less the scroll area's and the row's padding, the dot and its gap, and the
+/// check of the connection in use.
+fn label_room(chosen: bool) -> f32 {
+    let check = if chosen { 14.0 + 8.0 } else { 0.0 };
+    (WIDTH - 1.0) - 2.0 * 8.0 - 2.0 * 8.0 - 16.0 - 8.0 - check
+}
+
+/// The name a connection's row shows in `room` points: the name itself when it fits; else the Kubernetes target's "(Kubernetes)" as
+/// "(k8s)" (the bubble still says the name whole); else the name cut in the middle, so the end of a long name stays (L10).
+pub(crate) fn row_label(window: &Window, name: &str, room: f32) -> String {
+    use castle_kit::text_fit::{fit_middle, text_width};
+    if text_width(window, name, TextStyle::Body) <= room {
+        return name.to_string();
+    }
+    let short = match name.strip_suffix(" (Kubernetes)") {
+        Some(base) => format!("{base} (k8s)"),
+        None => name.to_string(),
+    };
+    fit_middle(window, &short, TextStyle::Body, room)
 }
 
 fn group_title(text: &str, cx: &Context<Shell>) -> AnyElement {

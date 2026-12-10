@@ -50,6 +50,49 @@ pub enum ListDetailEvent {
     TabChanged(usize),
 }
 
+/// Keeps a page's chosen tab (its state) and the tab bar's ([`ListDetailState`]) in step, without a loop. Both change: the bar when a
+/// person presses a key or a tab, the page's state when its reducer moves the tab. Each tells the other, and the two messages can cross:
+/// a key sets the bar to 3 (and queues `TabChanged(3)`), a deferred action of the page runs before that event is heard and, seeing the
+/// bar differ from its own state (2), sets the bar back to 2 (and queues `TabChanged(2)`). Both events are then heard, each undoes the
+/// other, and the window spins forever (the freeze of `keys-containers-tabs` on Linux). So: the bar is only moved when the page's state
+/// moved since the two last agreed ([`TabSync::follow`]), and an event is answered with the bar's tab now, not the one the event
+/// carries ([`TabSync::heard`]), so every event that waits says the same thing.
+#[derive(Debug, Default)]
+pub struct TabSync {
+    agreed: usize,
+}
+
+impl TabSync {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The bar's `TabChanged` was heard: the tab the page's state should take (`state_tab`: its index now), or `None` when it has it
+    /// already. The bar's own tab is read, not the event's, so a stale event asks for nothing different from the latest one.
+    pub fn heard(
+        &mut self,
+        bar: &Entity<ListDetailState>,
+        state_tab: usize,
+        cx: &App,
+    ) -> Option<usize> {
+        let now = bar.read(cx).tab();
+        self.agreed = now;
+        (now != state_tab).then_some(now)
+    }
+
+    /// The page's state may have moved: the bar follows it, but only when the state's tab changed since they last agreed. A tab the bar
+    /// got from a person and the page has not heard yet is left alone.
+    pub fn follow(&mut self, bar: &Entity<ListDetailState>, state_tab: usize, cx: &mut App) {
+        if state_tab == self.agreed {
+            return;
+        }
+        self.agreed = state_tab;
+        if bar.read(cx).tab() != state_tab {
+            bar.update(cx, |s, cx| s.set_tab(state_tab, cx));
+        }
+    }
+}
+
 /// The tab chosen and the handles that say where the keyboard is. The page makes one with `cx.new(ListDetailState::new)`.
 pub struct ListDetailState {
     tab: usize,
@@ -501,6 +544,102 @@ mod tests {
         vcx.simulate_keystrokes("escape");
         assert!(!on_tabs(vcx, &host), "Esc goes back to the list");
         assert!(vcx.update(|w, _| list_focus.is_focused(w)));
+    }
+
+    /// A page that keeps its own tab (`state_tab`) and the bar's in step, the way every page with a tab bar does. `naive` is the old
+    /// two-way sync (each side copies the other's tab at once); otherwise it uses [`TabSync`]. `events` counts what the bar told it, and
+    /// it stops answering after 200, so a loop ends the test instead of hanging it.
+    struct Page {
+        bar: Entity<ListDetailState>,
+        sync: TabSync,
+        state_tab: usize,
+        events: usize,
+        naive: bool,
+    }
+    impl Page {
+        fn new(naive: bool, cx: &mut Context<Self>) -> Self {
+            let bar = cx.new(ListDetailState::new);
+            cx.subscribe(&bar, |this, _, ev: &ListDetailEvent, cx| {
+                this.events += 1;
+                if this.events > 200 {
+                    return;
+                }
+                let ListDetailEvent::TabChanged(i) = ev;
+                if this.naive {
+                    if this.state_tab != *i {
+                        this.state_tab = *i;
+                        this.after(cx);
+                    }
+                } else if let Some(want) = this.sync.heard(&this.bar, this.state_tab, cx) {
+                    this.state_tab = want;
+                    this.after(cx);
+                }
+            })
+            .detach();
+            Page {
+                bar,
+                sync: TabSync::new(),
+                state_tab: 0,
+                events: 0,
+                naive,
+            }
+        }
+        /// What the page does after every action: the bar follows the state.
+        fn after(&mut self, cx: &mut Context<Self>) {
+            if self.naive {
+                if self.bar.read(cx).tab() != self.state_tab {
+                    let t = self.state_tab;
+                    self.bar.update(cx, |s, cx| s.set_tab(t, cx));
+                }
+            } else {
+                self.sync.follow(&self.bar, self.state_tab, cx);
+            }
+        }
+    }
+
+    /// A key moves the bar, and an action of the page that was deferred runs before the bar's event is heard (a new tab's view sends
+    /// one as it appears).
+    fn key_then_deferred_action(page: &Entity<Page>, cx: &mut TestAppContext, to: usize) {
+        page.update(cx, |p, cx| {
+            let bar = p.bar.clone();
+            bar.update(cx, |s, cx| s.set_tab(to, cx));
+            p.after(cx);
+        });
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn the_old_two_way_sync_never_settles_when_a_key_and_an_action_cross(cx: &mut TestAppContext) {
+        let page = cx.new(|cx| Page::new(true, cx));
+        key_then_deferred_action(&page, cx, 2);
+        let events = page.read_with(cx, |p, _| p.events);
+        assert!(events > 200, "the two undo each other: {events} events");
+    }
+
+    #[gpui::test]
+    fn a_key_and_an_action_that_cross_settle_on_the_key(cx: &mut TestAppContext) {
+        let page = cx.new(|cx| Page::new(false, cx));
+        key_then_deferred_action(&page, cx, 2);
+        page.read_with(cx, |p, cx| {
+            assert!(p.events < 5, "{} events", p.events);
+            assert_eq!(p.state_tab, 2, "the person's tab is the page's");
+            assert_eq!(p.bar.read(cx).tab(), 2);
+        });
+    }
+
+    #[gpui::test]
+    fn a_tab_the_page_moves_reaches_the_bar_once(cx: &mut TestAppContext) {
+        let page = cx.new(|cx| Page::new(false, cx));
+        page.update(cx, |p, cx| {
+            p.state_tab = 1;
+            p.after(cx);
+        });
+        cx.run_until_parked();
+        page.read_with(cx, |p, cx| {
+            assert_eq!(p.bar.read(cx).tab(), 1);
+            assert_eq!(p.state_tab, 1);
+            assert!(p.events <= 1, "{} events", p.events);
+        });
     }
 
     #[test]

@@ -14,6 +14,15 @@ use std::rc::Rc;
 /// A segment of the regular size is 30 pt high (the track adds 4 pt above and below).
 pub const REGULAR_SEGMENT: f32 = 30.0;
 
+/// How big the labels and segments are: `Compact` (the default: the chosen label body medium, the others caption), `Choice` (every label
+/// body medium, as Swift's `SegmentedChoice` in a Settings row) and `Regular` (the toolbar's, 30 pt segments).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Look {
+    Compact,
+    Choice,
+    Regular,
+}
+
 /// One segment: words, or an icon (then the words are its tooltip).
 #[derive(Clone)]
 pub struct TextSegment {
@@ -105,7 +114,43 @@ pub fn text_segmented_sized(
     on_pick: SegmentChosen,
 ) -> gpui::Stateful<Div> {
     segmented(
-        id, items, chosen, disabled, weights, false, theme, window, cx, on_pick,
+        id,
+        items,
+        chosen,
+        disabled,
+        weights,
+        Look::Compact,
+        theme,
+        window,
+        cx,
+        on_pick,
+    )
+}
+
+/// The size of a segmented choice in a Settings row (Swift `SegmentedChoice`): every label is body medium, the chosen one told by its
+/// thumb, not by a bigger word; the segments are 22 pt high inside the 4 pt track.
+#[allow(clippy::too_many_arguments)]
+pub fn text_segmented_choice(
+    id: impl Into<ElementId>,
+    items: &[TextSegment],
+    chosen: usize,
+    disabled: bool,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+    on_pick: SegmentChosen,
+) -> gpui::Stateful<Div> {
+    segmented(
+        id,
+        items,
+        chosen,
+        disabled,
+        None,
+        Look::Choice,
+        theme,
+        window,
+        cx,
+        on_pick,
     )
 }
 
@@ -123,7 +168,16 @@ pub fn text_segmented_regular(
     on_pick: SegmentChosen,
 ) -> gpui::Stateful<Div> {
     segmented(
-        id, items, chosen, disabled, None, true, theme, window, cx, on_pick,
+        id,
+        items,
+        chosen,
+        disabled,
+        None,
+        Look::Regular,
+        theme,
+        window,
+        cx,
+        on_pick,
     )
 }
 
@@ -134,17 +188,18 @@ fn segmented(
     chosen: usize,
     disabled: bool,
     weights: Option<&[f32]>,
-    regular: bool,
+    look: Look,
     theme: &Theme,
     window: &mut Window,
     cx: &mut App,
     on_pick: SegmentChosen,
 ) -> gpui::Stateful<Div> {
     let id: ElementId = id.into();
-    let segment_height = if regular {
-        REGULAR_SEGMENT
-    } else {
-        size::CONTROL_SMALL - 4.0
+    let regular = look == Look::Regular;
+    let segment_height = match look {
+        Look::Regular => REGULAR_SEGMENT,
+        Look::Choice => size::CONTROL_SMALL - 2.0,
+        Look::Compact => size::CONTROL_SMALL - 4.0,
     };
     let total: f32 = weights.map(|w| w.iter().sum()).unwrap_or(1.0);
     // The thumb glides to the chosen segment on `smooth` (`motion.perform(.smooth)` and a matched thumb).
@@ -193,7 +248,8 @@ fn segmented(
     for (i, item) in items.iter().enumerate() {
         let selected = i == chosen;
         let pick = on_pick.clone();
-        let ink = theme.color(if selected {
+        // Swift's `SegmentedChoice` leaves every label in the main ink; the other sizes grey the sides that are not chosen.
+        let ink = theme.color(if selected || look == Look::Choice {
             &color::TEXT
         } else {
             &color::TEXT2
@@ -223,8 +279,9 @@ fn segmented(
             seg,
             if selected {
                 TextStyle::BodyMedium
-            } else if regular {
-                // The Swift toolbar tabs are all body medium; the chosen one is told by its thumb and its darker ink.
+            } else if look != Look::Compact {
+                // The Swift toolbar tabs and the Settings choices are all body medium; the chosen one is told by its thumb and its
+                // darker ink.
                 TextStyle::BodyMedium
             } else {
                 TextStyle::Caption
@@ -355,5 +412,66 @@ mod id_tests {
             2,
             "the unnamed segment adds nothing"
         );
+    }
+
+    struct Sizes;
+    impl Render for Sizes {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let theme = Theme::new(castle_tokens::Appearance::Light);
+            let items = |id: &'static str| {
+                [
+                    TextSegment::new("A").test_id(format!("{id}.first")),
+                    TextSegment::new("Words that are not chosen").test_id(format!("{id}.wide")),
+                ]
+            };
+            let pick: SegmentChosen = Rc::new(|_, _, _| {});
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(px(8.0))
+                .child(div().flex().child(text_segmented(
+                    "compact",
+                    &items("compact"),
+                    0,
+                    false,
+                    &theme,
+                    window,
+                    cx,
+                    pick.clone(),
+                )))
+                .child(div().flex().child(text_segmented_choice(
+                    "choice",
+                    &items("choice"),
+                    0,
+                    false,
+                    &theme,
+                    window,
+                    cx,
+                    pick,
+                )))
+        }
+    }
+
+    /// L2: a Settings choice (`text_segmented_choice`) reads at Swift's `SegmentedChoice` size, body medium on every side and segments
+    /// 2 pt taller than the compact control's; the compact one keeps the caption size on the sides that are not chosen.
+    #[gpui::test]
+    fn a_settings_choice_is_body_size_on_every_side(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_global(Theme::new(castle_tokens::Appearance::Light)));
+        enable();
+        let (_, cx) = cx.add_window_view(|_, _| Sizes);
+        let cx: &mut VisualTestContext = cx;
+        cx.simulate_resize(size(px(600.0), px(300.0)));
+        cx.run_until_parked();
+        let all = snapshot();
+        let get = |id: &str| all.iter().find(|e| e.id == id).unwrap().clone();
+        let (compact, choice) = (get("compact.wide"), get("choice.wide"));
+        assert!(
+            choice.w > compact.w + 2.0,
+            "the side that is not chosen is wider in body size: {} against {}",
+            choice.w,
+            compact.w
+        );
+        assert_eq!(choice.h, compact.h + 2.0, "and 2 pt taller");
     }
 }

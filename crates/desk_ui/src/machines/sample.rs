@@ -200,8 +200,8 @@ fn logs() -> Vec<MachineLog> {
     ]
 }
 
-fn sheet(view: &MachinesView, mode: SheetMode, names: &[&str]) -> SheetState {
-    let mut s = SheetState::new(mode, view.state.mac_engines);
+fn sheet(state: &MachinesState, mode: SheetMode, names: &[&str]) -> SheetState {
+    let mut s = SheetState::new(mode, state.mac_engines);
     s.host = Some(host());
     s.existing_names = names.iter().map(|n| n.to_string()).collect();
     s.load = SheetLoad::Ready;
@@ -212,10 +212,10 @@ fn sheet(view: &MachinesView, mode: SheetMode, names: &[&str]) -> SheetState {
     s
 }
 
-fn edit_sheet(view: &MachinesView, name: &str, running: bool) -> SheetState {
+fn edit_sheet(state: &MachinesState, name: &str, running: bool) -> SheetState {
     let m = mixed().into_iter().find(|m| m.name == name).unwrap();
     let mut s = sheet(
-        view,
+        state,
         SheetMode::Edit(name.into()),
         &["default", "work", "cluster", "staging", "legacy"],
     );
@@ -226,11 +226,14 @@ fn edit_sheet(view: &MachinesView, name: &str, running: bool) -> SheetState {
     s
 }
 
-pub fn apply(view: &mut MachinesView, name: &str, cx: &mut Context<MachinesView>) {
+/// The page's state in the named state, made from the state it has once the list has loaded.
+pub fn staged(loaded: &MachinesState, name: &str) -> MachinesState {
+    let mut made = loaded.clone();
+    let state = &mut made;
     // The states that are the world's own (`--world error`, `empty`, `no-colima`): made up here as well, so `--state error` on any
     // world draws the error page, not the list.
     if matches!(name, "error" | "empty" | "not-installed" | "loading") {
-        let s = &mut view.state;
+        let s = &mut *state;
         s.machines.clear();
         s.selection = None;
         s.creating = None;
@@ -258,14 +261,13 @@ pub fn apply(view: &mut MachinesView, name: &str, cx: &mut Context<MachinesView>
             }
             _ => {}
         }
-        cx.notify();
-        return;
+        return made;
     }
     let sheet_state = name.starts_with("new-") || name.starts_with("edit-");
     let many = name == "many-rows-long-name";
     let creating_page = name.starts_with("creating-");
     {
-        let s = &mut view.state;
+        let s = &mut *state;
         s.error = None;
         s.colima_missing = false;
         s.is_loading = false;
@@ -305,24 +307,23 @@ pub fn apply(view: &mut MachinesView, name: &str, cx: &mut Context<MachinesView>
         s.selection = Some("default".into());
         s.tab = DetailTab::Info;
     }
-    let sel = |view: &mut MachinesView, n: &str| {
-        view.state.selection = Some(n.into());
-        let cfg = view.state.machine(n).map(config_of);
-        view.state.detail.config = cfg;
-        let running = view
-            .state
+    let sel = |state: &mut MachinesState, n: &str| {
+        state.selection = Some(n.into());
+        let cfg = state.machine(n).map(config_of);
+        state.detail.config = cfg;
+        let running = state
             .machine(n)
             .is_some_and(|m| m.status == MachineStatus::Running);
         if running {
-            view.state.detail.usage = Some(usage(10, 8 * G, false));
+            state.detail.usage = Some(usage(10, 8 * G, false));
         }
     };
-    sel(view, "default");
+    sel(state, "default");
     match name {
         "list" | "many-rows-long-name" => {}
-        "list-selected-stopped" => sel(view, "work"),
+        "list-selected-stopped" => sel(state, "work"),
         "progress" => {
-            sel(view, "staging");
+            sel(state, "staging");
             let mut o = op(OperationKind::Start, "staging");
             o.progress = vec![
                 "INFO[0000] starting colima [profile=staging]".into(),
@@ -333,19 +334,19 @@ pub fn apply(view: &mut MachinesView, name: &str, cx: &mut Context<MachinesView>
                 (MachineStep::Vm, StepStatus::Running),
                 (MachineStep::Docker, StepStatus::Waiting),
             ]);
-            view.state.ops = vec![o];
+            state.ops = vec![o];
         }
         "row-error" => {
-            view.state.row_errors.insert(
+            state.row_errors.insert(
                 "default".into(),
                 "Colima could not stop default: the machine did not answer. Check the machine’s Logs tab, then try again.".into(),
             );
         }
         "placeholder-row" => {
-            view.state
+            state
                 .machines
                 .push(machine("fresh", MachineStatus::Starting, 2, 2, 100));
-            view.state.creating = Some("fresh".into());
+            state.creating = Some("fresh".into());
             let mut o = op(OperationKind::Create, "fresh");
             o.steps = steps(&[
                 (MachineStep::Download, StepStatus::Running),
@@ -354,12 +355,12 @@ pub fn apply(view: &mut MachinesView, name: &str, cx: &mut Context<MachinesView>
             ]);
             o.downloaded_bytes = Some(120 << 20);
             o.fraction = Some(0.4);
-            view.state.ops = vec![o];
-            view.state.create_elapsed = 119;
+            state.ops = vec![o];
+            state.create_elapsed = 119;
         }
         "restarting-kubernetes" => {
-            sel(view, "default");
-            view.state.machines[0].status = MachineStatus::Starting;
+            sel(state, "default");
+            state.machines[0].status = MachineStatus::Starting;
             let mut o = op(OperationKind::Edit, "default");
             o.purpose = Some(OperationPurpose::KubernetesOn);
             o.progress = vec!["INFO[0021] downloading kubernetes".into()];
@@ -371,17 +372,17 @@ pub fn apply(view: &mut MachinesView, name: &str, cx: &mut Context<MachinesView>
             ]);
             o.downloaded_bytes = Some(42 << 20);
             o.fraction = Some(0.6);
-            view.state.ops = vec![o];
-            view.state.create_elapsed = 38;
+            state.ops = vec![o];
+            state.create_elapsed = 38;
         }
         "creating-download" | "creating-vm" | "creating-failed" | "creating-done-edge" => {
             let n = "default";
-            view.state.machines = vec![machine(n, MachineStatus::Starting, 2, 4, 100)];
-            view.state.creating = Some(n.into());
+            state.machines = vec![machine(n, MachineStatus::Starting, 2, 4, 100)];
+            state.creating = Some(n.into());
             let mut c = MachineConfig::new(n);
             c.memory_gib = 4.0;
-            view.state.creating_config = Some(c);
-            view.state.selection = Some(n.into());
+            state.creating_config = Some(c);
+            state.selection = Some(n.into());
             let mut o = op(OperationKind::Create, n);
             let (a, b, c3, d) = match name {
                 "creating-download" => (
@@ -424,55 +425,55 @@ pub fn apply(view: &mut MachinesView, name: &str, cx: &mut Context<MachinesView>
             } else if name == "creating-done-edge" {
                 o.progress = vec!["Successfully created context \"colima\"".into()];
             }
-            view.state.create_elapsed = if name == "creating-download" { 119 } else { 47 };
+            state.create_elapsed = if name == "creating-download" { 119 } else { 47 };
             if name == "creating-failed" {
-                view.state.creating = None;
-                view.state.machines[0].status = MachineStatus::Error;
-                view.state.row_errors.insert(
+                state.creating = None;
+                state.machines[0].status = MachineStatus::Error;
+                state.row_errors.insert(
                     n.into(),
                     "Colima could not start the machine: no space left on device. Check free disk space and try again.".into(),
                 );
                 o.state = OperationState::Failed;
             }
-            view.state.ops = vec![o];
+            state.ops = vec![o];
         }
         "delete-dialog" => {
-            sel(view, "work");
-            view.state.delete.present(DeleteState {
+            sel(state, "work");
+            state.delete.present(DeleteState {
                 name: "work".into(),
                 with_data: false,
             });
         }
-        "kubernetes-notice" => view.state.kube_notice.present(KubeNotice {
+        "kubernetes-notice" => state.kube_notice.present(KubeNotice {
             name: "default".into(),
             on: true,
         }),
         "info-no-address" => {
-            view.state.machines[0].address = None;
-            sel(view, "default");
-            if let Some(c) = view.state.detail.config.as_mut() {
+            state.machines[0].address = None;
+            sel(state, "default");
+            if let Some(c) = state.detail.config.as_mut() {
                 c.network_address = false;
             }
         }
         "logs" => {
-            view.state.tab = DetailTab::Logs;
-            view.state.detail.logs = logs();
-            view.state.detail.logs_loaded = true;
+            state.tab = DetailTab::Logs;
+            state.detail.logs = logs();
+            state.detail.logs_loaded = true;
         }
         "stats" | "stats-small-memory" => {
-            view.state.tab = DetailTab::Stats;
+            state.tab = DetailTab::Stats;
             let small = name == "stats-small-memory";
             let total = if small { 512 * (1 << 20) } else { 8 * G };
-            view.state.detail.history = (0..150).map(|i| usage(i, total, small)).collect();
-            view.state.detail.usage = view.state.detail.history.last().copied();
+            state.detail.history = (0..150).map(|i| usage(i, total, small)).collect();
+            state.detail.usage = state.detail.history.last().copied();
         }
         "stats-stopped" => {
-            sel(view, "work");
-            view.state.tab = DetailTab::Stats;
+            sel(state, "work");
+            state.tab = DetailTab::Stats;
         }
         "terminal" | "terminal-ended" => {
-            view.state.tab = DetailTab::Terminal;
-            view.state.detail.terminal_lines = vec![
+            state.tab = DetailTab::Terminal;
+            state.detail.terminal_lines = vec![
                 "Welcome to Ubuntu 24.04.1 LTS (GNU/Linux 6.8.0-45-generic aarch64)".into(),
                 "".into(),
                 "Last login: Tue Dec  1 08:59:12 2026 from 192.168.5.2".into(),
@@ -485,23 +486,23 @@ pub fn apply(view: &mut MachinesView, name: &str, cx: &mut Context<MachinesView>
                 },
             ];
             if name == "terminal-ended" {
-                view.state.detail.terminal_exit = Some(0);
+                state.detail.terminal_exit = Some(0);
             }
         }
         "terminal-stopped" => {
-            sel(view, "work");
-            view.state.tab = DetailTab::Terminal;
+            sel(state, "work");
+            state.tab = DetailTab::Terminal;
         }
-        "use-for-docker" => view.state.docker_target = Some("desktop-linux".into()),
-        "use-for-docker-orbstack" => view.state.docker_target = Some("orbstack".into()),
+        "use-for-docker" => state.docker_target = Some("desktop-linux".into()),
+        "use-for-docker-orbstack" => state.docker_target = Some("orbstack".into()),
         _ => {}
     }
     if sheet_state {
         let names = ["default", "work", "cluster", "staging", "legacy"];
         let s = match name {
-            "new-empty" => sheet(view, SheetMode::Create, &names),
+            "new-empty" => sheet(state, SheetMode::Create, &names),
             "new-filled" => {
-                let mut s = sheet(view, SheetMode::Create, &names);
+                let mut s = sheet(state, SheetMode::Create, &names);
                 s.config.name = "work-2".into();
                 s.config.cpus = 4;
                 s.config.memory_gib = 8.0;
@@ -509,7 +510,7 @@ pub fn apply(view: &mut MachinesView, name: &str, cx: &mut Context<MachinesView>
                 s
             }
             "new-advanced" => {
-                let mut s = sheet(view, SheetMode::Create, &names);
+                let mut s = sheet(state, SheetMode::Create, &names);
                 s.config.name = "work-2".into();
                 s.advanced_open = true;
                 s.config.kubernetes = true;
@@ -527,43 +528,43 @@ pub fn apply(view: &mut MachinesView, name: &str, cx: &mut Context<MachinesView>
                 s
             }
             "new-name-bad" => {
-                let mut s = sheet(view, SheetMode::Create, &names);
+                let mut s = sheet(state, SheetMode::Create, &names);
                 s.config.name = "Work_Machine".into();
                 s
             }
             "new-name-taken" => {
-                let mut s = sheet(view, SheetMode::Create, &names);
+                let mut s = sheet(state, SheetMode::Create, &names);
                 s.config.name = "default".into();
                 s
             }
             "new-qemu" => {
-                let mut s = sheet(view, SheetMode::Create, &names);
+                let mut s = sheet(state, SheetMode::Create, &names);
                 s.config.name = "legacy-2".into();
                 s.config.vm_type = VmType::Qemu;
                 s.config.mount_type = MountType::Sshfs;
                 s
             }
             "new-rosetta" => {
-                let mut s = sheet(view, SheetMode::Create, &names);
+                let mut s = sheet(state, SheetMode::Create, &names);
                 s.config.name = "intel".into();
                 s.config.vm_type = VmType::Vz;
                 s.config.vz_rosetta = true;
                 s
             }
             "new-engine-krunkit" => {
-                let mut s = sheet(view, SheetMode::Create, &names);
+                let mut s = sheet(state, SheetMode::Create, &names);
                 s.config.name = "light".into();
                 s.config.vm_type = VmType::Krunkit;
                 s.config.mount_type = MountType::Sshfs;
                 s
             }
             "new-engine-vz" => {
-                let mut s = sheet(view, SheetMode::Create, &names);
+                let mut s = sheet(state, SheetMode::Create, &names);
                 s.config.name = "work-2".into();
                 s
             }
             "new-long-names" => {
-                let mut s = sheet(view, SheetMode::Create, &names);
+                let mut s = sheet(state, SheetMode::Create, &names);
                 s.config.name =
                     "team-platform-integration-environment-with-a-very-long-profile-name-01".into();
                 s.advanced_open = true;
@@ -574,22 +575,22 @@ pub fn apply(view: &mut MachinesView, name: &str, cx: &mut Context<MachinesView>
                 s
             }
             "new-first-machine" => {
-                let mut s = sheet(view, SheetMode::Create, &[]);
+                let mut s = sheet(state, SheetMode::Create, &[]);
                 s.config.name = "default".into();
                 s
             }
             "new-loading" => {
-                let mut s = SheetState::new(SheetMode::Create, view.state.mac_engines);
+                let mut s = SheetState::new(SheetMode::Create, state.mac_engines);
                 s.load = SheetLoad::Loading;
                 s
             }
             "new-host-error" => {
-                let mut s = SheetState::new(SheetMode::Create, view.state.mac_engines);
+                let mut s = SheetState::new(SheetMode::Create, state.mac_engines);
                 s.load = SheetLoad::Failed("The fake world fails every call".into());
                 s
             }
             "new-save-error" => {
-                let mut s = sheet(view, SheetMode::Create, &names);
+                let mut s = sheet(state, SheetMode::Create, &names);
                 s.config.name = "work-2".into();
                 s.save_error = Some("Colima could not save the machine: the profile file is read only. Check the machine’s Logs tab, then try again.".into());
                 s
@@ -599,7 +600,7 @@ pub fn apply(view: &mut MachinesView, name: &str, cx: &mut Context<MachinesView>
             | "new-create-failed"
             | "new-cancel-confirm"
             | "new-retry-confirm" => {
-                let mut s = sheet(view, SheetMode::Create, &names);
+                let mut s = sheet(state, SheetMode::Create, &names);
                 s.config.name = "work-2".into();
                 s.config.memory_gib = 4.0;
                 s.phase = if name == "new-create-failed" || name == "new-retry-confirm" {
@@ -648,33 +649,41 @@ pub fn apply(view: &mut MachinesView, name: &str, cx: &mut Context<MachinesView>
                 } else {
                     o.progress = vec!["waiting for ssh to be ready".into()];
                 }
-                view.state.ops = vec![o];
-                view.state.create_elapsed = 50;
+                state.ops = vec![o];
+                state.create_elapsed = 50;
                 s
             }
-            "edit-unchanged" => edit_sheet(view, "default", true),
+            "edit-unchanged" => edit_sheet(state, "default", true),
             "edit-changed" => {
-                let mut s = edit_sheet(view, "default", true);
+                let mut s = edit_sheet(state, "default", true);
                 s.config.cpus = 6;
                 s.config.memory_gib = 12.0;
                 s
             }
             "edit-kubernetes-notice" => {
-                let mut s = edit_sheet(view, "default", true);
+                let mut s = edit_sheet(state, "default", true);
                 s.config.kubernetes = true;
                 s.confirm = Some(Confirm::Kubernetes { turning_on: true });
                 s
             }
             "edit-engine" => {
-                let mut s = edit_sheet(view, "default", true);
+                let mut s = edit_sheet(state, "default", true);
                 s.advanced_open = true;
                 s
             }
-            _ => sheet(view, SheetMode::Create, &names),
+            _ => sheet(state, SheetMode::Create, &names),
         };
-        view.state.sheet = Presents::some(s);
+        state.sheet = Presents::some(s);
     }
     let _ = PresentationAction::<()>::Dismiss;
+    made
+}
+
+/// Puts the page in the named state: the made-up state goes in as an action like any change (`Action::Stage`), and the page is frozen
+/// so that nothing a client says changes it.
+pub fn apply(view: &mut MachinesView, name: &str, cx: &mut Context<MachinesView>) {
+    let made = staged(&view.state, name);
+    view.dispatch(Action::Stage(Box::new(made)), cx);
     view.frozen = true;
     view.after(cx);
 }

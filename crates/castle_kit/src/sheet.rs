@@ -205,6 +205,8 @@ pub struct Sheet {
     scroll: Option<ScrollHandle>,
     /// Pictures: draw the focus ring on this button.
     show_focus_on: Option<usize>,
+    /// The tallest the body grows, when the sheet is taller than the 448 of the rule (the New Container sheet's own 520).
+    body_cap: f32,
 }
 
 impl Sheet {
@@ -232,7 +234,14 @@ impl Sheet {
             body_fade: 0.0,
             scroll: None,
             show_focus_on: None,
+            body_cap: BODY_CAP,
         }
+    }
+
+    /// A sheet whose body may grow taller than the usual 448 (still within what the window leaves).
+    pub fn body_cap(mut self, points: f32) -> Self {
+        self.body_cap = points;
+        self
     }
     pub fn message(mut self, message: impl Into<SharedString>) -> Self {
         self.message = Some(message.into());
@@ -353,7 +362,7 @@ impl RenderOnce for Sheet {
         }
         if !self.content.is_empty() {
             // The body is capped to what the window leaves (Mac `sheetBodyLimit`) and scrolls past it (K-M8).
-            let limit = body_limit(f32::from(window.viewport_size().height));
+            let limit = body_limit_with(f32::from(window.viewport_size().height), self.body_cap);
             let scroll = self.scroll.clone();
             let body = text_style(div(), TextStyle::Body)
                 .id(ElementId::from((self.id.clone(), "body")))
@@ -463,7 +472,15 @@ pub fn handles_return(buttons: &[SheetButton]) -> bool {
 
 /// The tallest a sheet's body grows: `max(160, min(448, room - 220))` where `room` is the window's height (`Sheet.swift:419-426`).
 pub fn body_limit(window_height: f32) -> f32 {
-    160.0_f32.max(448.0_f32.min(window_height - 220.0))
+    body_limit_with(window_height, BODY_CAP)
+}
+
+/// The usual cap of a sheet's body.
+pub const BODY_CAP: f32 = 448.0;
+
+/// [`body_limit`] for a sheet with its own cap (`max(160, min(cap, room - 220))`).
+pub fn body_limit_with(window_height: f32, cap: f32) -> f32 {
+    160.0_f32.max(cap.min(window_height - 220.0))
 }
 
 #[cfg(test)]
@@ -577,6 +594,8 @@ mod tests {
         assert_eq!(body_limit(2000.0), 448.0);
         assert_eq!(body_limit(500.0), 280.0);
         assert_eq!(body_limit(300.0), 160.0);
+        assert_eq!(body_limit_with(800.0, 520.0), 520.0);
+        assert_eq!(body_limit_with(600.0, 520.0), 380.0);
     }
 
     #[test]
