@@ -4,11 +4,15 @@
 //! * [`services`]: which engines this host has (a set of optional client traits);
 //! * [`agent`]: [`agent::HostAgent`], the `desk_proto::Agent` over those services;
 //! * [`metrics`]: host CPU, memory and disk;
+//! * [`ops`]: durable operations (state files, a worker that outlives the SSH session, reattaching);
+//! * [`colima`]: Colima machines as operations on a remote host;
 //! * [`env`]: finding the engines from the environment (`DOCKER_HOST`, `PATH`, `HOME`).
 
 pub mod agent;
+pub mod colima;
 pub mod env;
 pub mod metrics;
+pub mod ops;
 pub mod services;
 
 /// The version in `deskd --version` and in hello.

@@ -19,6 +19,7 @@ desk_core = { path = "../../crates/desk_core" }
 desk_proto = { path = "../../crates/desk_proto" }
 desk_model = { path = "../../crates/desk_model" }
 anyhow.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 async-trait.workspace = true
 async-channel.workspace = true
@@ -27,4 +28,5 @@ futures-lite.workspace = true
 chrono.workspace = true
 
 [dev-dependencies]
+tempfile = "3"
 desk_fakes = { path = "../../crates/desk_fakes" }

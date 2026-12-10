@@ -1,6 +1,8 @@
 //! Finding this host's engines from its environment. Nothing here reads a file of the person's config: it looks for sockets and programs.
 
+use crate::colima::RemoteMachines;
 use crate::services::Services;
+use desk_core::colima::ColimaMachines;
 use desk_core::docker::containers::{DockerContainers, StaticEngines};
 use desk_core::docker::http::DockerEngine;
 use desk_core::docker::transport::UnixTransport;
@@ -75,6 +77,18 @@ pub fn services_from_environment() -> Services {
         services.pod_exec = Some(Arc::new(kube.exec()));
         services.kube = Some(Arc::new(kube));
     }
-    // Colima (`services.machines`) and the operation queue (`services.operations`) join here when apps/deskd/src/{colima,ops} land.
+    // The queue of long operations is the folder of state files: it shows what every deskd process of this host runs (AGT-004).
+    if let Some(manager) = crate::ops::process_manager(&var) {
+        services.operations = Some(Arc::new(crate::ops::DurableOperations::new(
+            manager.clone(),
+        )));
+        // Colima: reads from the adapter of desk_core; start, stop, create and the rest run as operations with Colima's progress (AGT-007)
+        if on_path("colima", &var, &exists) {
+            let colima = Arc::new(ColimaMachines::from_process_env());
+            services.machines = Some(Arc::new(
+                RemoteMachines::new(colima.clone(), manager).with_control(colima),
+            ));
+        }
+    }
     services
 }

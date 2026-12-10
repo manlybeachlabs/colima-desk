@@ -43,7 +43,17 @@ fn serve() -> ExitCode {
         name: "deskd".into(),
         version: deskd::VERSION.into(),
     };
-    match desk_proto::serve(agent, info, std::io::stdin().lock(), std::io::stdout()) {
+    let result = desk_proto::serve(agent, info, std::io::stdin().lock(), std::io::stdout());
+    // The stream ended (the app left or the SSH session dropped). A long operation goes on: it was started for the app, which may come back
+    // and read its state; the process ends when the last one does (or after the grace, `DESKD_OPS_GRACE_SECS`, four hours by default).
+    let grace = std::env::var("DESKD_OPS_GRACE_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(4 * 60 * 60);
+    if !deskd::ops::finish_running(std::time::Duration::from_secs(grace)) {
+        eprintln!("deskd: an operation was still running after {grace} s; leaving it");
+    }
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("deskd: the stream broke: {error}");
