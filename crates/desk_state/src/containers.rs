@@ -2617,7 +2617,7 @@ mod tests {
     }
 
     #[test]
-    fn containers_new_s08b_create_and_start_selects_the_new_container_while_it_starts() {
+    fn containers_new_s27_create_and_start_selects_the_new_container_while_it_starts() {
         let mut s = busy20();
         open_sheet(&mut s);
         let mut f = form("alpine:3.20");
