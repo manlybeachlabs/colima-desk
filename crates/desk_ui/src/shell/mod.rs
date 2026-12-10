@@ -553,6 +553,7 @@ impl Render for Shell {
                 self.env.state.clone()
             };
             // A page that is gone takes its buttons with it: the new page gets its own handle.
+            self.slots.release();
             self.slots = ToolbarSlots::new();
             self.page_view = Self::build(
                 &self.env,
