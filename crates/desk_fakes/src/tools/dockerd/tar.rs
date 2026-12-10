@@ -30,7 +30,9 @@ impl Entry {
 
 fn octal(value: u64, width: usize) -> Vec<u8> {
     let text = format!("{value:o}");
-    let mut out = "0".repeat(width.saturating_sub(1 + text.len())).into_bytes();
+    let mut out = "0"
+        .repeat(width.saturating_sub(1 + text.len()))
+        .into_bytes();
     out.extend(text.bytes());
     out.push(0);
     out
@@ -172,7 +174,10 @@ pub fn manifest_facts(bytes: &[u8]) -> (Option<i64>, Option<String>) {
 // ---- the file tree ----
 
 /// Symbolic links of the tree, as in Debian and Alpine images (`/bin` is `usr/bin`) plus a link to a file.
-pub const LINKS: [(&str, &str); 2] = [("/bin", "usr/bin"), ("/etc/localtime", "../usr/share/doc/README")];
+pub const LINKS: [(&str, &str); 2] = [
+    ("/bin", "usr/bin"),
+    ("/etc/localtime", "../usr/share/doc/README"),
+];
 
 pub fn link_of(path: &str) -> Option<&'static str> {
     LINKS.iter().find(|(p, _)| *p == path).map(|(_, t)| *t)
@@ -263,7 +268,11 @@ impl Tree {
 
     /// The names inside a folder, sorted.
     pub fn children(&self, dir: &str) -> Vec<String> {
-        let prefix = if dir == "/" { "/".to_string() } else { format!("{dir}/") };
+        let prefix = if dir == "/" {
+            "/".to_string()
+        } else {
+            format!("{dir}/")
+        };
         let mut out = BTreeSet::new();
         let direct = |rest: &str| !rest.contains('/');
         for d in self.dirs.iter().filter(|d| *d != dir) {
@@ -314,7 +323,11 @@ impl Tree {
         if !self.is_dir(&p) {
             return None;
         }
-        let prefix = if p == "/" { "/".to_string() } else { format!("{p}/") };
+        let prefix = if p == "/" {
+            "/".to_string()
+        } else {
+            format!("{p}/")
+        };
         let join = |rest: &str| {
             if base.is_empty() {
                 rest.to_string()
@@ -330,7 +343,11 @@ impl Tree {
             mtime,
             link_name: None,
         };
-        let mut out = vec![dir(if base.is_empty() { "./".into() } else { base.clone() })];
+        let mut out = vec![dir(if base.is_empty() {
+            "./".into()
+        } else {
+            base.clone()
+        })];
         for d in self.dirs.iter().filter(|d| **d != p) {
             if let Some(rest) = d.strip_prefix(&prefix) {
                 out.push(dir(join(rest)));
@@ -364,14 +381,21 @@ fn image_files(c: &Cont) -> BTreeMap<String, Vec<u8>> {
         m.insert(p.to_string(), t.into_bytes());
     };
     put("/etc/hostname", format!("{short}\n"));
-    put("/etc/hosts", format!("127.0.0.1\tlocalhost\n{}\t{short}\n", c.ip));
+    put(
+        "/etc/hosts",
+        format!("127.0.0.1\tlocalhost\n{}\t{short}\n", c.ip),
+    );
     put(
         "/etc/os-release",
-        "NAME=\"Alpine Linux\"\nID=alpine\nVERSION_ID=3.20.3\nPRETTY_NAME=\"Alpine Linux v3.20\"\n".into(),
+        "NAME=\"Alpine Linux\"\nID=alpine\nVERSION_ID=3.20.3\nPRETTY_NAME=\"Alpine Linux v3.20\"\n"
+            .into(),
     );
     put(
         "/app/index.html",
-        format!("<!doctype html><title>{0}</title><h1>Hello from {0}</h1>\n", c.name),
+        format!(
+            "<!doctype html><title>{0}</title><h1>Hello from {0}</h1>\n",
+            c.name
+        ),
     );
     put(
         "/app/config.json",

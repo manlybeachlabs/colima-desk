@@ -3,7 +3,7 @@
 
 use super::model::*;
 use super::tar;
-use super::util::{hash, strings, string_map};
+use super::util::{hash, string_map, strings};
 use crate::{EngineContent, WorldFile};
 use chrono::{Duration, Utc};
 use serde_json::Value;
@@ -66,7 +66,11 @@ impl Engine {
     }
 
     /// Waits up to `d` for a change; returns the guard.
-    pub fn wait<'a>(&'a self, g: MutexGuard<'a, State>, d: std::time::Duration) -> MutexGuard<'a, State> {
+    pub fn wait<'a>(
+        &'a self,
+        g: MutexGuard<'a, State>,
+        d: std::time::Duration,
+    ) -> MutexGuard<'a, State> {
         self.cv
             .wait_timeout(g, d)
             .map(|r| r.0)
@@ -86,7 +90,9 @@ impl Engine {
                 volume_files: s.volume_files.clone(),
             }
         };
-        let Ok(bytes) = serde_json::to_vec(&saved) else { return };
+        let Ok(bytes) = serde_json::to_vec(&saved) else {
+            return;
+        };
         let tmp = path.with_extension("tmp");
         if std::fs::write(&tmp, bytes).is_ok() {
             let _ = std::fs::rename(&tmp, path);
@@ -95,7 +101,10 @@ impl Engine {
 }
 
 fn labels_of(pairs: &[(&str, String)]) -> BTreeMap<String, String> {
-    pairs.iter().map(|(k, v)| (k.to_string(), v.clone())).collect()
+    pairs
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.clone()))
+        .collect()
 }
 
 impl State {
@@ -158,7 +167,8 @@ impl State {
             });
         }
         for i in &content.images {
-            let arch = (!i.architecture.is_empty() && i.architecture != own_arch).then(|| i.architecture.clone());
+            let arch = (!i.architecture.is_empty() && i.architecture != own_arch)
+                .then(|| i.architecture.clone());
             let digests = i
                 .tags
                 .first()
@@ -190,7 +200,9 @@ impl State {
             let created = c.created + shift;
             let age = (t - created).num_seconds().max(0);
             let state = match c.state {
-                desk_model::ContainerState::Running | desk_model::ContainerState::Restarting => "running",
+                desk_model::ContainerState::Running | desk_model::ContainerState::Restarting => {
+                    "running"
+                }
                 desk_model::ContainerState::Paused => "paused",
                 desk_model::ContainerState::Created => "created",
                 _ => "exited",
@@ -272,7 +284,13 @@ impl State {
             let two_hours = t - Duration::seconds(7200);
             let start = created.max(t - Duration::seconds(age.min(7200 + 1800)));
             match state {
-                "running" | "paused" => k.started_at = Some(if two_hours < created { created } else { two_hours }),
+                "running" | "paused" => {
+                    k.started_at = Some(if two_hours < created {
+                        created
+                    } else {
+                        two_hours
+                    })
+                }
                 "created" => {}
                 _ => {
                     k.started_at = Some(start);
@@ -284,7 +302,8 @@ impl State {
                 let end = k.finished_at.unwrap_or(t);
                 let span = ((end - first).num_milliseconds() as f64 / 1000.0 - 10.0).max(0.0);
                 for i in 0..25 {
-                    let at = first + Duration::milliseconds((span * 1000.0 * i as f64 / 25.0) as i64);
+                    let at =
+                        first + Duration::milliseconds((span * 1000.0 * i as f64 / 25.0) as i64);
                     let text = log_text(&k, i);
                     k.logs.push(LogLine {
                         date: at,
@@ -351,7 +370,14 @@ impl State {
 
     // ---- events ----
 
-    pub fn emit(&mut self, kind: &str, action: &str, id: &str, from: Option<&str>, attributes: BTreeMap<String, String>) {
+    pub fn emit(
+        &mut self,
+        kind: &str,
+        action: &str,
+        id: &str,
+        from: Option<&str>,
+        attributes: BTreeMap<String, String>,
+    ) {
         self.events.push(Event {
             kind: kind.into(),
             action: action.into(),
@@ -414,10 +440,11 @@ impl State {
         }
         let bare = r.strip_prefix("sha256:").unwrap_or(r);
         if bare.len() >= 4 {
-            return self
-                .images
-                .iter()
-                .position(|i| i.id.strip_prefix("sha256:").unwrap_or(&i.id).starts_with(bare));
+            return self.images.iter().position(|i| {
+                i.id.strip_prefix("sha256:")
+                    .unwrap_or(&i.id)
+                    .starts_with(bare)
+            });
         }
         None
     }
@@ -440,10 +467,17 @@ impl State {
 
     /// Ok(true) when the container changed state.
     pub fn start(&mut self, r: &str) -> Res<bool> {
-        let i = self.container_index(r).ok_or_else(|| Self::no_container(r))?;
+        let i = self
+            .container_index(r)
+            .ok_or_else(|| Self::no_container(r))?;
         match self.containers[i].state.as_str() {
             "running" => return Ok(false),
-            "paused" => return Err((409, "cannot start a paused container, try unpause instead".into())),
+            "paused" => {
+                return Err((
+                    409,
+                    "cannot start a paused container, try unpause instead".into(),
+                ))
+            }
             _ => {}
         }
         let t = now();
@@ -465,13 +499,17 @@ impl State {
         c.state = "exited".into();
         c.exit_code = exit_code;
         c.finished_at = Some(now());
-        let extra: Vec<(&str, String)> = signal.map(|s| vec![("signal", s.to_string())]).unwrap_or_default();
+        let extra: Vec<(&str, String)> = signal
+            .map(|s| vec![("signal", s.to_string())])
+            .unwrap_or_default();
         self.emit_container(i, "kill", &extra);
         self.emit_container(i, "die", &[("exitCode", exit_code.to_string())]);
     }
 
     pub fn stop(&mut self, r: &str) -> Res<bool> {
-        let i = self.container_index(r).ok_or_else(|| Self::no_container(r))?;
+        let i = self
+            .container_index(r)
+            .ok_or_else(|| Self::no_container(r))?;
         if self.containers[i].state != "running" && self.containers[i].state != "paused" {
             return Ok(false);
         }
@@ -481,7 +519,9 @@ impl State {
     }
 
     pub fn pause(&mut self, r: &str) -> Res<bool> {
-        let i = self.container_index(r).ok_or_else(|| Self::no_container(r))?;
+        let i = self
+            .container_index(r)
+            .ok_or_else(|| Self::no_container(r))?;
         let id = self.containers[i].id.clone();
         match self.containers[i].state.as_str() {
             "paused" => return Err((409, format!("Container {id} is already paused"))),
@@ -494,9 +534,14 @@ impl State {
     }
 
     pub fn unpause(&mut self, r: &str) -> Res<bool> {
-        let i = self.container_index(r).ok_or_else(|| Self::no_container(r))?;
+        let i = self
+            .container_index(r)
+            .ok_or_else(|| Self::no_container(r))?;
         if self.containers[i].state != "paused" {
-            return Err((409, format!("Container {} is not paused", self.containers[i].id)));
+            return Err((
+                409,
+                format!("Container {} is not paused", self.containers[i].id),
+            ));
         }
         self.containers[i].state = "running".into();
         self.emit_container(i, "unpause", &[]);
@@ -518,9 +563,14 @@ impl State {
     }
 
     pub fn kill(&mut self, r: &str, signal: &str) -> Res<bool> {
-        let i = self.container_index(r).ok_or_else(|| Self::no_container(r))?;
+        let i = self
+            .container_index(r)
+            .ok_or_else(|| Self::no_container(r))?;
         if self.containers[i].state != "running" {
-            return Err((409, format!("Container {} is not running", self.containers[i].id)));
+            return Err((
+                409,
+                format!("Container {} is not running", self.containers[i].id),
+            ));
         }
         // As a real engine: the signal is delivered, and only the ones that end a process end the container.
         let name = Self::signal_name(signal);
@@ -535,7 +585,9 @@ impl State {
     }
 
     pub fn restart(&mut self, r: &str) -> Res<bool> {
-        let i = self.container_index(r).ok_or_else(|| Self::no_container(r))?;
+        let i = self
+            .container_index(r)
+            .ok_or_else(|| Self::no_container(r))?;
         if self.containers[i].state == "running" {
             self.finish(i, 0, Some("15"));
         }
@@ -548,7 +600,9 @@ impl State {
     }
 
     pub fn remove(&mut self, r: &str, force: bool) -> Res<bool> {
-        let i = self.container_index(r).ok_or_else(|| Self::no_container(r))?;
+        let i = self
+            .container_index(r)
+            .ok_or_else(|| Self::no_container(r))?;
         if self.containers[i].state == "running" && !force {
             return Err((
                 409,
@@ -576,9 +630,16 @@ impl State {
             .cloned()
             .collect();
         for c in &gone {
-            self.emit("container", "destroy", &c.id, Some(&c.image), State::container_attributes(c));
+            self.emit(
+                "container",
+                "destroy",
+                &c.id,
+                Some(&c.image),
+                State::container_attributes(c),
+            );
         }
-        self.containers.retain(|c| !gone.iter().any(|g| g.id == c.id));
+        self.containers
+            .retain(|c| !gone.iter().any(|g| g.id == c.id));
     }
 
     pub fn prune_containers(&mut self) -> (Vec<String>, i64) {
@@ -589,30 +650,55 @@ impl State {
             .cloned()
             .collect();
         for c in &gone {
-            self.emit("container", "destroy", &c.id, Some(&c.image), State::container_attributes(c));
+            self.emit(
+                "container",
+                "destroy",
+                &c.id,
+                Some(&c.image),
+                State::container_attributes(c),
+            );
         }
-        self.containers.retain(|c| !gone.iter().any(|g| g.id == c.id));
-        (gone.iter().map(|c| c.id.clone()).collect(), gone.iter().map(|c| c.size_rw).sum())
+        self.containers
+            .retain(|c| !gone.iter().any(|g| g.id == c.id));
+        (
+            gone.iter().map(|c| c.id.clone()).collect(),
+            gone.iter().map(|c| c.size_rw).sum(),
+        )
     }
 
     /// `172.30.30.0/24` -> `172.30.30.1` (the gateway Docker picks).
     pub fn first_host(subnet: &str) -> String {
         let ip = subnet.split('/').next().unwrap_or("");
         let parts: Vec<&str> = ip.split('.').collect();
-        match (parts.len(), parts.get(3).and_then(|p| p.parse::<u32>().ok())) {
+        match (
+            parts.len(),
+            parts.get(3).and_then(|p| p.parse::<u32>().ok()),
+        ) {
             (4, Some(last)) => format!("{}.{}.{}.{}", parts[0], parts[1], parts[2], last + 1),
             _ => String::new(),
         }
     }
 
-    pub fn create(&mut self, name: Option<&str>, body: &Value, platform: Option<&str>) -> Res<String> {
+    pub fn create(
+        &mut self,
+        name: Option<&str>,
+        body: &Value,
+        platform: Option<&str>,
+    ) -> Res<String> {
         let image_ref = body["Image"].as_str().unwrap_or("").to_string();
         let ii = self
             .image_index(&image_ref)
             .ok_or_else(|| (404, format!("No such image: {image_ref}")))?;
         self.counter += 1;
-        let id = hash(&format!("create-{}-{}-{}", self.machine.profile, self.counter, name.unwrap_or("")));
-        let cname = name.map(str::to_string).unwrap_or_else(|| format!("fake_container_{}", self.counter));
+        let id = hash(&format!(
+            "create-{}-{}-{}",
+            self.machine.profile,
+            self.counter,
+            name.unwrap_or("")
+        ));
+        let cname = name
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("fake_container_{}", self.counter));
         if let Some(other) = self.containers.iter().find(|c| c.name == cname) {
             return Err((
                 409,
@@ -623,10 +709,16 @@ impl State {
             ));
         }
         let host = &body["HostConfig"];
-        let restart = host["RestartPolicy"]["Name"].as_str().unwrap_or("").to_string();
+        let restart = host["RestartPolicy"]["Name"]
+            .as_str()
+            .unwrap_or("")
+            .to_string();
         let auto_remove = host["AutoRemove"].as_bool().unwrap_or(false);
         if auto_remove && !restart.is_empty() && restart != "no" {
-            return Err((400, "conflicting options: cannot specify both --restart and --rm".into()));
+            return Err((
+                400,
+                "conflicting options: cannot specify both --restart and --rm".into(),
+            ));
         }
         let mut c = Cont {
             id: id.clone(),
@@ -657,7 +749,9 @@ impl State {
         if let Some(bindings) = host["PortBindings"].as_object() {
             for (key, value) in bindings {
                 let mut parts = key.split('/');
-                let Some(private) = parts.next().and_then(|p| p.parse::<u32>().ok()) else { continue };
+                let Some(private) = parts.next().and_then(|p| p.parse::<u32>().ok()) else {
+                    continue;
+                };
                 let public = value
                     .as_array()
                     .and_then(|a| a.first())
@@ -701,7 +795,13 @@ impl State {
                         labels: BTreeMap::new(),
                         size: 0,
                     });
-                    self.emit("volume", "create", p[0], None, labels_of(&[("driver", "local".into())]));
+                    self.emit(
+                        "volume",
+                        "create",
+                        p[0],
+                        None,
+                        labels_of(&[("driver", "local".into())]),
+                    );
                 }
             }
         }
@@ -722,7 +822,11 @@ impl State {
             let n = c.logs.len();
             let stream = if n % 9 == 8 { 2 } else { 1 };
             let text = log_text(c, n);
-            c.logs.push(LogLine { date: t, stream, text });
+            c.logs.push(LogLine {
+                date: t,
+                stream,
+                text,
+            });
         }
     }
 
@@ -756,21 +860,44 @@ impl State {
                 size: 120_000_000,
                 ..Default::default()
             });
-            self.emit("image", "pull", reference, None, labels_of(&[("name", reference.into())]));
+            self.emit(
+                "image",
+                "pull",
+                reference,
+                None,
+                labels_of(&[("name", reference.into())]),
+            );
         }
     }
 
     pub fn remove_image(&mut self, r: &str, force: bool) -> Res<Vec<Value>> {
-        let i = self.image_index(r).ok_or_else(|| (404, format!("No such image: {r}")))?;
+        let i = self
+            .image_index(r)
+            .ok_or_else(|| (404, format!("No such image: {r}")))?;
         let img = self.images[i].clone();
-        let tag = if r.contains(':') { r.to_string() } else { format!("{r}:latest") };
+        let tag = if r.contains(':') {
+            r.to_string()
+        } else {
+            format!("{r}:latest")
+        };
         let short = img.id.strip_prefix("sha256:").unwrap_or(&img.id)[..12].to_string();
-        if let Some(user) = self.containers.iter().find(|c| c.image_id == img.id).cloned() {
+        if let Some(user) = self
+            .containers
+            .iter()
+            .find(|c| c.image_id == img.id)
+            .cloned()
+        {
             if !force || user.state == "running" {
                 // Like dockerd: a forced remove by tag of an image a running container uses only untags it.
                 if force && !r.starts_with("sha256:") && img.tags.contains(&tag) {
                     self.images[i].tags.retain(|t| *t != tag);
-                    self.emit("image", "untag", &img.id, None, labels_of(&[("name", tag.clone())]));
+                    self.emit(
+                        "image",
+                        "untag",
+                        &img.id,
+                        None,
+                        labels_of(&[("name", tag.clone())]),
+                    );
                     return Ok(vec![serde_json::json!({"Untagged": tag})]);
                 }
                 return Err((
@@ -784,7 +911,11 @@ impl State {
             }
         }
         // Like dockerd: a delete by id of an image with several tags needs force.
-        if !force && img.tags.len() > 1 && !img.tags.contains(&r.to_string()) && !img.tags.contains(&tag) {
+        if !force
+            && img.tags.len() > 1
+            && !img.tags.contains(&r.to_string())
+            && !img.tags.contains(&tag)
+        {
             return Err((
                 409,
                 format!("conflict: unable to delete {short} (must be forced) - image is referenced in multiple repositories"),
@@ -801,7 +932,13 @@ impl State {
             }
             out.push(serde_json::json!({"Deleted": img.id}));
             self.images.remove(i);
-            self.emit("image", "delete", &img.id, None, labels_of(&[("name", img.id.clone())]));
+            self.emit(
+                "image",
+                "delete",
+                &img.id,
+                None,
+                labels_of(&[("name", img.id.clone())]),
+            );
         }
         Ok(out)
     }
@@ -829,7 +966,8 @@ impl State {
     pub fn load_images(&mut self, tags: &[String], size: i64, arch: Option<String>) -> Vec<String> {
         for tag in tags.iter().filter(|t| !t.starts_with("sha256:")) {
             let id = format!("sha256:{}", hash(&format!("image-{tag}")));
-            self.images.retain(|i| !(i.tags == [tag.clone()] && i.id != id));
+            self.images
+                .retain(|i| !(i.tags == [tag.clone()] && i.id != id));
             if !self.images.iter().any(|i| i.id == id) {
                 self.images.push(Image {
                     id: id.clone(),
@@ -840,7 +978,13 @@ impl State {
                     ..Default::default()
                 });
             }
-            self.emit("image", "load", &id, None, labels_of(&[("name", tag.clone())]));
+            self.emit(
+                "image",
+                "load",
+                &id,
+                None,
+                labels_of(&[("name", tag.clone())]),
+            );
         }
         tags.to_vec()
     }
@@ -861,7 +1005,11 @@ impl State {
             .count()
     }
 
-    pub fn create_volume(&mut self, name: Option<&str>, labels: BTreeMap<String, String>) -> Res<Volume> {
+    pub fn create_volume(
+        &mut self,
+        name: Option<&str>,
+        labels: BTreeMap<String, String>,
+    ) -> Res<Volume> {
         self.counter += 1;
         let n = name
             .map(str::to_string)
@@ -882,7 +1030,13 @@ impl State {
             size: 0,
         };
         self.volumes.push(v.clone());
-        self.emit("volume", "create", &n, None, labels_of(&[("driver", "local".into())]));
+        self.emit(
+            "volume",
+            "create",
+            &n,
+            None,
+            labels_of(&[("driver", "local".into())]),
+        );
         Ok(v)
     }
 
@@ -903,7 +1057,13 @@ impl State {
         }
         self.volumes.remove(i);
         self.volume_files.remove(name);
-        self.emit("volume", "destroy", name, None, labels_of(&[("driver", "local".into())]));
+        self.emit(
+            "volume",
+            "destroy",
+            name,
+            None,
+            labels_of(&[("driver", "local".into())]),
+        );
         Ok(true)
     }
 
@@ -914,11 +1074,21 @@ impl State {
             .filter(|v| self.volume_ref_count(&v.name) == 0 && (all || v.name.len() == 64))
             .cloned()
             .collect();
-        self.volumes.retain(|v| !gone.iter().any(|g| g.name == v.name));
+        self.volumes
+            .retain(|v| !gone.iter().any(|g| g.name == v.name));
         for v in &gone {
-            self.emit("volume", "destroy", &v.name, None, labels_of(&[("driver", "local".into())]));
+            self.emit(
+                "volume",
+                "destroy",
+                &v.name,
+                None,
+                labels_of(&[("driver", "local".into())]),
+            );
         }
-        (gone.iter().map(|v| v.name.clone()).collect(), gone.iter().map(|v| v.size).sum())
+        (
+            gone.iter().map(|v| v.name.clone()).collect(),
+            gone.iter().map(|v| v.size).sum(),
+        )
     }
 
     /// A PUT archive into a volume's mount: the volume holds its files (the Files tab lists them) and grows by the archive's size.
@@ -928,7 +1098,10 @@ impl State {
 
     /// Files unpacked into a volume: the volume holds them and grows by `size`.
     pub fn put_files(&mut self, name: &str, files: BTreeMap<String, Vec<u8>>, size: i64) {
-        self.volume_files.entry(name.to_string()).or_default().extend(files);
+        self.volume_files
+            .entry(name.to_string())
+            .or_default()
+            .extend(files);
         if let Some(v) = self.volumes.iter_mut().find(|v| v.name == name) {
             v.size += size;
         }
@@ -949,13 +1122,19 @@ impl State {
         }
         if let Some(subnet) = subnet {
             if self.networks.iter().any(|n| n.subnet == subnet) {
-                return Err((403, "Pool overlaps with other one on this address space".into()));
+                return Err((
+                    403,
+                    "Pool overlaps with other one on this address space".into(),
+                ));
             }
         }
         self.counter += 1;
         let third = 18 + self.networks.len();
         let mut n = Network {
-            id: hash(&format!("network-{}-{}-{name}", self.machine.profile, self.counter)),
+            id: hash(&format!(
+                "network-{}-{}-{name}",
+                self.machine.profile, self.counter
+            )),
             name: name.into(),
             driver: driver.into(),
             created: now(),
@@ -970,7 +1149,13 @@ impl State {
             n.gateway = Self::first_host(subnet);
         }
         self.networks.push(n.clone());
-        self.emit("network", "create", &n.id, None, labels_of(&[("name", name.into()), ("type", driver.into())]));
+        self.emit(
+            "network",
+            "create",
+            &n.id,
+            None,
+            labels_of(&[("name", name.into()), ("type", driver.into())]),
+        );
         Ok(n)
     }
 
@@ -980,16 +1165,28 @@ impl State {
             .ok_or_else(|| (404, format!("network {r} not found")))?;
         let n = self.networks[i].clone();
         if n.predefined {
-            return Err((403, format!("{} is a pre-defined network and cannot be removed", n.name)));
+            return Err((
+                403,
+                format!("{} is a pre-defined network and cannot be removed", n.name),
+            ));
         }
         if self.containers.iter().any(|c| c.networks.contains(&n.name)) {
             return Err((
                 403,
-                format!("error while removing network: network {} id {} has active endpoints", n.name, n.id),
+                format!(
+                    "error while removing network: network {} id {} has active endpoints",
+                    n.name, n.id
+                ),
             ));
         }
         self.networks.remove(i);
-        self.emit("network", "destroy", &n.id, None, labels_of(&[("name", n.name.clone()), ("type", n.driver.clone())]));
+        self.emit(
+            "network",
+            "destroy",
+            &n.id,
+            None,
+            labels_of(&[("name", n.name.clone()), ("type", n.driver.clone())]),
+        );
         Ok(true)
     }
 
@@ -997,12 +1194,20 @@ impl State {
         let gone: Vec<Network> = self
             .networks
             .iter()
-            .filter(|n| !n.predefined && !self.containers.iter().any(|c| c.networks.contains(&n.name)))
+            .filter(|n| {
+                !n.predefined && !self.containers.iter().any(|c| c.networks.contains(&n.name))
+            })
             .cloned()
             .collect();
         self.networks.retain(|n| !gone.iter().any(|g| g.id == n.id));
         for n in &gone {
-            self.emit("network", "destroy", &n.id, None, labels_of(&[("name", n.name.clone()), ("type", n.driver.clone())]));
+            self.emit(
+                "network",
+                "destroy",
+                &n.id,
+                None,
+                labels_of(&[("name", n.name.clone()), ("type", n.driver.clone())]),
+            );
         }
         gone.iter().map(|n| n.name.clone()).collect()
     }
@@ -1010,9 +1215,14 @@ impl State {
     // ---- exec ----
 
     pub fn create_exec(&mut self, r: &str, cmd: Vec<String>, tty: bool) -> Res<String> {
-        let i = self.container_index(r).ok_or_else(|| Self::no_container(r))?;
+        let i = self
+            .container_index(r)
+            .ok_or_else(|| Self::no_container(r))?;
         if self.containers[i].state != "running" {
-            return Err((409, format!("Container {} is not running", self.containers[i].id)));
+            return Err((
+                409,
+                format!("Container {} is not running", self.containers[i].id),
+            ));
         }
         self.counter += 1;
         let id = hash(&format!("exec-{}-{r}", self.counter));

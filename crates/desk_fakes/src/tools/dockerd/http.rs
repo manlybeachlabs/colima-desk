@@ -142,7 +142,9 @@ impl Conn {
                 };
                 let size_text = String::from_utf8_lossy(&self.buf[..line_end]).to_string();
                 self.buf.drain(..line_end + 2);
-                let size = usize::from_str_radix(size_text.split(';').next().unwrap_or("0").trim(), 16).unwrap_or(0);
+                let size =
+                    usize::from_str_radix(size_text.split(';').next().unwrap_or("0").trim(), 16)
+                        .unwrap_or(0);
                 while self.buf.len() < size + 2 {
                     if !self.fill() {
                         return None;
@@ -154,7 +156,10 @@ impl Conn {
                     break;
                 }
             }
-        } else if let Some(len) = headers.get("content-length").and_then(|l| l.parse::<usize>().ok()) {
+        } else if let Some(len) = headers
+            .get("content-length")
+            .and_then(|l| l.parse::<usize>().ok())
+        {
             while self.buf.len() < len {
                 if !self.fill() {
                     return None;
@@ -207,7 +212,14 @@ impl Conn {
     }
 
     /// A complete response with a body.
-    pub fn respond(&mut self, status: u16, content_type: &str, body: &[u8], headers: &[(&str, String)], head: bool) {
+    pub fn respond(
+        &mut self,
+        status: u16,
+        content_type: &str,
+        body: &[u8],
+        headers: &[(&str, String)],
+        head: bool,
+    ) {
         let mut h: Vec<(&str, String)> = vec![];
         if status != 204 && status != 304 {
             h.push(("Content-Type", content_type.to_string()));
@@ -239,7 +251,10 @@ impl Conn {
     }
 
     pub fn start_chunked(&mut self, content_type: &str, extra: &[(&str, String)]) {
-        let mut h = vec![("Content-Type", content_type.to_string()), ("Transfer-Encoding", "chunked".to_string())];
+        let mut h = vec![
+            ("Content-Type", content_type.to_string()),
+            ("Transfer-Encoding", "chunked".to_string()),
+        ];
         h.extend(extra.iter().cloned());
         let block = self.head_block(200, &h);
         self.write_text(&block);
@@ -302,7 +317,16 @@ impl Conn {
                 self.buf.extend_from_slice(&probe[..n]);
                 false
             }
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted) => false,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock
+                        | std::io::ErrorKind::TimedOut
+                        | std::io::ErrorKind::Interrupted
+                ) =>
+            {
+                false
+            }
             Err(_) => {
                 self.closed = true;
                 true
@@ -326,7 +350,16 @@ impl Conn {
                 None
             }
             Ok(n) => Some(chunk[..n].to_vec()),
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted) => Some(vec![]),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock
+                        | std::io::ErrorKind::TimedOut
+                        | std::io::ErrorKind::Interrupted
+                ) =>
+            {
+                Some(vec![])
+            }
             Err(_) => {
                 self.closed = true;
                 None
@@ -357,12 +390,14 @@ impl Activity {
     }
 
     fn touch(&self) {
-        self.last_touch_ms.store(self.start.elapsed().as_millis() as u64, Ordering::SeqCst);
+        self.last_touch_ms
+            .store(self.start.elapsed().as_millis() as u64, Ordering::SeqCst);
     }
 
     /// True while a connection is open or one was handled within `within`.
     pub fn is_active(&self, within: Duration) -> bool {
-        let idle = self.start.elapsed().as_millis() as u64 - self.last_touch_ms.load(Ordering::SeqCst);
+        let idle =
+            self.start.elapsed().as_millis() as u64 - self.last_touch_ms.load(Ordering::SeqCst);
         self.open.load(Ordering::SeqCst) > 0 || idle < within.as_millis() as u64
     }
 }
@@ -407,7 +442,10 @@ where
                     let keep = handler(&request, &mut conn);
                     if !keep
                         || conn.closed
-                        || request.headers.get("connection").is_some_and(|c| c.eq_ignore_ascii_case("close"))
+                        || request
+                            .headers
+                            .get("connection")
+                            .is_some_and(|c| c.eq_ignore_ascii_case("close"))
                     {
                         break;
                     }
