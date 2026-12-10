@@ -497,6 +497,14 @@ const ICON_FILES: &[(&str, &[u8])] = &[
         include_bytes!("../assets/icons/package.svg"),
     ),
     (
+        "icons/circle-minus.svg",
+        include_bytes!("../assets/icons/circle-minus.svg"),
+    ),
+    (
+        "icons/database.svg",
+        include_bytes!("../assets/icons/database.svg"),
+    ),
+    (
         "icons/paintbrush.svg",
         include_bytes!("../assets/icons/paintbrush.svg"),
     ),

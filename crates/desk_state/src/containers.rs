@@ -56,14 +56,15 @@ pub enum RowKey {
 pub enum Tab {
     #[default]
     Info,
+    Stats,
     Logs,
     Terminal,
-    Stats,
     Files,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 5] = [Tab::Info, Tab::Logs, Tab::Terminal, Tab::Stats, Tab::Files];
+    /// In the order of the Swift app's `DetailFeature`: Info, Stats, Logs, Terminal, Files.
+    pub const ALL: [Tab; 5] = [Tab::Info, Tab::Stats, Tab::Logs, Tab::Terminal, Tab::Files];
     pub fn id(self) -> &'static str {
         match self {
             Tab::Info => "info",
@@ -259,10 +260,42 @@ impl ContainersState {
         self.target.get()
     }
 
+    /// What the toolbar chip calls the target, for words like "No containers on <name>": a Colima profile, an SSH host, or "Docker" for
+    /// the engine of this computer.
+    pub fn target_name(&self) -> String {
+        match self.target.get() {
+            None => "default".to_string(),
+            Some(t) => target_name_of(&t),
+        }
+    }
+
     /// The host name of an SSH target (`prod-1`), where a published port is reached; `None` for a local target.
     pub fn host(&self) -> Option<String> {
         self.target.get().and_then(|t| ssh_host_of(&t))
     }
+}
+
+/// `colima/work` gives `work`, `docker/ssh://deploy@prod-1` gives `prod-1`, `docker/tcp://10.0.0.4:2376` gives `10.0.0.4`, and the
+/// socket of this computer gives `Docker`.
+pub fn target_name_of(target: &TargetId) -> String {
+    let id = target.as_str();
+    if let Some(profile) = id.strip_prefix("colima/") {
+        return profile.to_string();
+    }
+    if let Some(host) = ssh_host_of(target) {
+        return host;
+    }
+    if let Some(rest) = id
+        .strip_prefix("docker/tcp://")
+        .or_else(|| id.strip_prefix("docker/tls://"))
+    {
+        let host = rest.split('/').next().unwrap_or(rest);
+        return host.rsplit_once(':').map_or(host, |(h, _)| h).to_string();
+    }
+    if id.starts_with("docker/") {
+        return "Docker".to_string();
+    }
+    id.rsplit('/').next().unwrap_or(id).to_string()
 }
 
 /// `docker/ssh://deploy@prod-1:22` gives `prod-1`; anything else gives `None`.
@@ -1205,11 +1238,13 @@ fn logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
             }
             state.menu = None;
             let question = remove_question(state, &keys);
+            let message = remove_message(state, &keys);
             state.confirm.present(
                 AlertState::new(question)
+                    .message(message)
                     .button("Cancel", ButtonRole::Cancel, None)
                     .button(
-                        "Remove",
+                        "Delete",
                         ButtonRole::Destructive,
                         Some(ConfirmAction::Remove(keys)),
                     ),
@@ -1233,7 +1268,7 @@ fn logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
             state.busy.clear();
             let text = match errors.first() {
                 Some(e) => format!("{} failed: {}", errors.len(), failure_words(e)),
-                None => format!("Removed {}", plural(count, "container", "containers")),
+                None => format!("Deleted {}", plural(count, "container", "containers")),
             };
             let mut fx = vec![say(state, text)];
             fx.extend(reload_with_detail(state));
@@ -1483,33 +1518,14 @@ fn act(state: &mut ContainersState, keys: Vec<RowKey>, action: ContainerAction) 
     })]
 }
 
-/// "Remove 3 containers on prod-1?" (S51).
+/// "Delete 3 containers on prod-1?" (S51): the Swift app's words (`ContainersDeleteTarget.title`) plus the host of a remote target.
 pub fn remove_question(state: &ContainersState, keys: &[RowKey]) -> String {
     let at = state.where_words();
-    let projects: Vec<&String> = keys
-        .iter()
-        .filter_map(|k| {
-            if let RowKey::Project(p) = k {
-                Some(p)
-            } else {
-                None
-            }
-        })
-        .collect();
-    let loose: Vec<&Container> = keys
-        .iter()
-        .filter_map(|k| {
-            if let RowKey::Container(id) = k {
-                state.container(id)
-            } else {
-                None
-            }
-        })
-        .collect();
+    let (projects, loose) = split_keys(state, keys);
     match (projects.len(), loose.len()) {
-        (0, 1) => format!("Remove {}{at}?", loose[0].name),
+        (0, 1) => format!("Delete {}{at}?", loose[0].name),
         (1, 0) => format!(
-            "Remove project {} ({}){at}?",
+            "Delete {} and its {}{at}?",
             projects[0],
             plural(
                 state.members_of(projects[0]).len(),
@@ -1517,8 +1533,69 @@ pub fn remove_question(state: &ContainersState, keys: &[RowKey]) -> String {
                 "containers"
             )
         ),
-        (p, c) => format!("Remove {}{at}?", count_words(p, c)),
+        (p, c) => format!("Delete {}{at}?", count_words(p, c)),
     }
+}
+
+/// What the question says under its title (`ContainersDeleteTarget.message`): what happens, then "This can't be undone."
+pub fn remove_message(state: &ContainersState, keys: &[RowKey]) -> String {
+    let (projects, loose) = split_keys(state, keys);
+    let consequence = match (projects.len(), loose.len()) {
+        (0, 1) => {
+            let c = loose[0];
+            if c.state.is_running() || c.state == desk_model::ContainerState::Paused {
+                "The container is running. It is stopped and deleted; its volumes stay"
+            } else {
+                "The container is deleted; its volumes stay"
+            }
+            .to_string()
+        }
+        (1, 0) => {
+            "Every container of the project is stopped and deleted; its volumes stay".to_string()
+        }
+        _ => {
+            let any_running = loose
+                .iter()
+                .copied()
+                .chain(projects.iter().flat_map(|p| state.members_of(p)))
+                .any(|c| c.state.is_running() || c.state == desk_model::ContainerState::Paused);
+            format!(
+                "{}{}; their volumes stay",
+                if any_running {
+                    "Running containers are stopped and deleted"
+                } else {
+                    "The containers are deleted"
+                },
+                if projects.is_empty() {
+                    ""
+                } else {
+                    ", with every container of each project"
+                }
+            )
+        }
+    };
+    format!("{consequence}. This can't be undone.")
+}
+
+fn split_keys<'a>(
+    state: &'a ContainersState,
+    keys: &'a [RowKey],
+) -> (Vec<&'a String>, Vec<&'a Container>) {
+    let projects = keys
+        .iter()
+        .filter_map(|k| match k {
+            RowKey::Project(p) => Some(p),
+            _ => None,
+        })
+        .collect();
+    let loose = keys
+        .iter()
+        .filter_map(|k| match k {
+            RowKey::Container(id) => state.container(id),
+            _ => None,
+        })
+        .collect();
+    (projects, loose)
 }
 
 fn remove(state: &mut ContainersState, keys: Vec<RowKey>) -> Fx {
@@ -2043,7 +2120,7 @@ mod tests {
         s.send(ContainersAction::AskRemove(vec![]));
         assert_eq!(
             s.state.confirm.as_ref().unwrap().title,
-            "Remove dev-ubuntu?"
+            "Delete dev-ubuntu?"
         );
         s.send(ContainersAction::Remove(PresentationAction::Dismiss));
         assert!(!s.state.confirm.is_presented());
@@ -2053,7 +2130,7 @@ mod tests {
         assert_eq!(s.state.containers.len(), 19);
         assert!(s.state.container(&cid_of(&s, &k)).is_none() || true);
         assert_eq!(s.state.selection.single(), Some(&next));
-        assert_eq!(s.state.toast.as_deref(), Some("Removed 1 container"));
+        assert_eq!(s.state.toast.as_deref(), Some("Deleted 1 container"));
     }
 
     fn cid_of(_s: &H, k: &RowKey) -> String {
@@ -2091,7 +2168,7 @@ mod tests {
         )]));
         assert_eq!(
             s.state.confirm.as_ref().unwrap().title,
-            "Remove project blog (4 containers)?"
+            "Delete blog and its 4 containers?"
         );
         confirm_remove(&mut s);
         assert!(s.state.members_of("blog").is_empty());
@@ -2144,7 +2221,7 @@ mod tests {
         assert_eq!(s.state.tab, Tab::Logs);
         assert_eq!(
             Tab::ALL.map(Tab::title),
-            ["Info", "Logs", "Terminal", "Stats", "Files"]
+            ["Info", "Stats", "Logs", "Terminal", "Files"]
         );
     }
 
@@ -2319,7 +2396,7 @@ mod tests {
         s.send(ContainersAction::AskRemove(keys.clone()));
         assert_eq!(
             s.state.confirm.as_ref().unwrap().title,
-            "Remove 3 containers on prod-1?"
+            "Delete 3 containers on prod-1?"
         );
         s.send(ContainersAction::AskRemove(keys[..1].to_vec()));
         assert!(s
@@ -2341,7 +2418,7 @@ mod tests {
                     .take(3)
                     .collect::<Vec<_>>()
             ),
-            "Remove 3 containers?"
+            "Delete 3 containers?"
         );
     }
 
@@ -2831,6 +2908,12 @@ mod tests {
             let list = load(&mut store, &c);
             let loose = list.iter().find(|x| x.name == "cache").unwrap().clone();
             let key = RowKey::Container(loose.id.clone());
+            // The Swift app's words (`ContainersDeleteTarget.message`).
+            let cache_msg = if loose.state.is_running() {
+                "The container is running. It is stopped and deleted; its volumes stay. This can't be undone."
+            } else {
+                "The container is deleted; its volumes stay. This can't be undone."
+            };
 
             // The row is clicked: the selection moves and its details are asked for.
             let k = key.clone();
@@ -2862,10 +2945,11 @@ mod tests {
             let k = key.clone();
             store.send(ContainersAction::AskRemove(vec![]), move |s| {
                 s.confirm.present(
-                    AlertState::new("Remove cache?")
+                    AlertState::new("Delete cache?")
+                        .message(cache_msg.clone())
                         .button("Cancel", ButtonRole::Cancel, None)
                         .button(
-                            "Remove",
+                            "Delete",
                             ButtonRole::Destructive,
                             Some(ConfirmAction::Remove(vec![k.clone()])),
                         ),
@@ -2878,10 +2962,11 @@ mod tests {
             let k = key.clone();
             store.send(ContainersAction::AskRemove(vec![]), move |s| {
                 s.confirm.present(
-                    AlertState::new("Remove cache?")
+                    AlertState::new("Delete cache?")
+                        .message(cache_msg.clone())
                         .button("Cancel", ButtonRole::Cancel, None)
                         .button(
-                            "Remove",
+                            "Delete",
                             ButtonRole::Destructive,
                             Some(ConfirmAction::Remove(vec![k.clone()])),
                         ),
@@ -2915,7 +3000,7 @@ mod tests {
                 },
                 |s| {
                     s.busy.clear();
-                    s.toast = Some("Removed 1 container".into());
+                    s.toast = Some("Deleted 1 container".into());
                 },
             );
             let after = list_now(&c);

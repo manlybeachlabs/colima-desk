@@ -6,42 +6,59 @@ use castle_tokens::metrics;
 use desk_model::{Container, ContainerHealth, ContainerState};
 use gpui::{div, prelude::*, px, rgb, Div, Hsla};
 
-/// Seven far-apart hues (containers-list-S42): blog, metrics and shop differ.
-const HUES: [u32; 7] = [
-    0x4CB26E, 0x3B82F6, 0xE0A820, 0xA855F7, 0xEF5350, 0xF59A3F, 0x14B8A6,
+/// The ten tile colours of the Swift app's `OutlineHue`, in its order (blue, purple, pink, orange, teal, green, indigo, red, yellow, mint).
+const HUES: [u32; 10] = [
+    0x337DF5, 0x9E5CDB, 0xED548F, 0xF58F2E, 0x26A8BD, 0x45B35C, 0x5E61DB, 0xE64D45, 0xE0AD1A,
+    0x33BD9E,
 ];
+/// The seven colours of Compose project stacks, far apart (`OutlineHue.projectHues`: blue, purple, pink, orange, green, yellow, teal).
+const PROJECT_HUES: [usize; 7] = [0, 1, 2, 3, 5, 8, 4];
 
-fn hash(text: &str) -> usize {
-    text.bytes().fold(5381usize, |h, b| {
-        h.wrapping_mul(33).wrapping_add(b as usize)
+/// FNV-1a over the bytes, as `OutlineHue` (the same colour for the same name in both apps).
+fn fnv(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
     })
 }
 
-pub fn hue_of(text: &str) -> Hsla {
-    rgb(HUES[hash(text) % HUES.len()]).into()
+/// The name of an image without its registry and tag: `ghcr.io/acme/api:1.2` is `api`.
+pub fn image_name(image: &str) -> &str {
+    let name = image.rsplit('/').next().unwrap_or(image);
+    name.split(':').next().unwrap_or(name)
 }
 
-/// The glyph of an image: a database, a web server, a language, a queue.
+/// The tile colour of an image (`ContainersListModel.imageHue`).
+pub fn hue_of(image: &str) -> Hsla {
+    rgb(HUES[(fnv(image_name(image)) % HUES.len() as u64) as usize]).into()
+}
+
+/// The colour of a Compose project's stack (`OutlineHue.project`).
+pub fn project_hue(name: &str) -> Hsla {
+    rgb(HUES[PROJECT_HUES[(fnv(name) % PROJECT_HUES.len() as u64) as usize]]).into()
+}
+
+/// The glyph of an image (`ContainersListModel.imageSymbol`): a database, a bolt for a cache, a globe for a web server, code for a
+/// language, a chart for metrics, a terminal for a base image, a box for the rest.
 pub fn glyph_of(image: &str) -> &'static str {
-    let name = image.rsplit('/').next().unwrap_or(image);
-    let name = name.split(':').next().unwrap_or(name);
-    match name {
-        "postgres" | "mysql" | "mariadb" | "mongo" | "redis" | "memcached" => "hard-drive",
-        "nginx" | "httpd" | "caddy" | "traefik" | "wordpress" => "globe",
+    match image_name(image) {
+        "postgres" | "mysql" | "mariadb" | "mongo" => "database",
+        "redis" | "memcached" => "zap",
+        "nginx" | "httpd" | "caddy" | "traefik" => "globe",
+        "node" | "python" | "ruby" | "golang" => "code",
         "prometheus" | "grafana" => "chart-line",
-        "alpine" | "ubuntu" | "debian" | "busybox" => "terminal",
-        "node" | "python" | "golang" | "ruby" | "php" | "openjdk" => "code",
-        _ => "box",
+        "ubuntu" | "alpine" | "debian" | "busybox" => "terminal",
+        _ => "package",
     }
 }
 
-/// The tone of the state dot: green running, grey stopped, orange paused or unhealthy.
+/// The tone of the state dot (`ContainersListModel.tone`): green running, orange when unhealthy or paused, blue restarting, red dead.
 pub fn tone_of(c: &Container) -> Tone {
-    match (c.state, c.health) {
-        (_, ContainerHealth::Unhealthy) => Tone::Orange,
-        (ContainerState::Paused, _) => Tone::Orange,
-        (ContainerState::Running, _) => Tone::Green,
-        (ContainerState::Restarting, _) => Tone::Orange,
+    match c.state {
+        ContainerState::Running if c.health == ContainerHealth::Unhealthy => Tone::Orange,
+        ContainerState::Running => Tone::Green,
+        ContainerState::Restarting => Tone::Accent,
+        ContainerState::Paused => Tone::Orange,
+        ContainerState::Dead => Tone::Red,
         _ => Tone::Gray,
     }
 }
@@ -77,5 +94,5 @@ pub fn project_stack(name: &str) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .child(icon("layers", 24.0, hue_of(name)))
+        .child(icon("layers", 24.0, project_hue(name)))
 }

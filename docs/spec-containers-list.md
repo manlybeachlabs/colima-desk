@@ -281,8 +281,9 @@ Feature: Containers list in the Rust app (v0.3 demo, Linux first)
   Scenario: containers-list-S51 The confirmation names the host (CTR-002)
     Given the target is an SSH host "prod-1"
     When the person asks to remove 3 containers
-    Then the question reads "Remove 3 containers on prod-1?" and a local target's reads "Remove 3 containers?"; one container is named: "Remove shop-web-1 on prod-1?"
-    And the button says Remove in red, Cancel keeps everything
+    Then the question reads "Delete 3 containers on prod-1?" and a local target's reads "Delete 3 containers?"; one container is named: "Delete shop-web-1 on prod-1?"
+    And under it a sentence says what happens, as the Swift app does ("The container is running. It is stopped and deleted; its volumes stay. This can't be undone.")
+    And Cancel and Delete stand side by side, Delete in red; Cancel keeps everything
 
   Scenario: containers-list-S52 Open in browser uses the target's host (CTR-003)
     Given "shop-web-1" publishes port 8080 on the target
@@ -291,7 +292,7 @@ Feature: Containers list in the Rust app (v0.3 demo, Linux first)
 
   Scenario: containers-list-S53 The detail pane and its tab bar (CTR-001, CTR-003)
     Given one container is selected
-    Then the pane shows the container's name, the tab bar Info, Logs, Terminal, Stats and Files with Info chosen, and the Info tab
+    Then the pane shows the container's name, the tab bar Info, Stats, Logs, Terminal and Files with Info chosen, and the Info tab
     And Info shows image, status, health, restarts, created, ports with Open in browser, mounts, environment, labels and command, each copyable value with a Copy button
     And the other four tabs are filled by their own modules; until then each shows a plain placeholder line
 

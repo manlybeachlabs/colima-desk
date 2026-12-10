@@ -231,7 +231,12 @@ impl ContainersView {
             .into_any_element()
     }
 
-    pub(super) fn failed(&self, e: DeskError, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn failed(
+        &mut self,
+        e: DeskError,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let title = match e.code {
             desk_model::ErrorCode::MachineNotRunning => "Machine is stopped".to_string(),
             _ => e.message.clone(),
@@ -240,20 +245,28 @@ impl ContainersView {
             .recovery
             .clone()
             .unwrap_or_else(|| "Check the connection and try again.".into());
-        self.message(
-            "containers.error",
-            &title,
-            &hint,
-            Some(("Try Again", ContainersAction::Load)),
-            cx,
-        )
+        self.error_screen(&title, &hint, window, cx)
     }
 
     fn list_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
-        let editor = self.search_editor(window, cx);
+        let editor = self.search_editor();
         let search = text_field(&editor).icon("search").build(window, cx);
         let rows = Rc::new(self.state.rows());
+        // The chosen row comes into view when the choice changes (a state that selects a row far down the list, an arrow key).
+        let chosen = self.state.selection.single().cloned();
+        if self.scrolled_to != chosen {
+            match &chosen {
+                Some(key) => {
+                    if let Some(ix) = rows.iter().position(|r| r.key().as_ref() == Some(key)) {
+                        self.list_scroll
+                            .scroll_to_item(ix, gpui::ScrollStrategy::Nearest);
+                        self.scrolled_to = chosen;
+                    }
+                }
+                None => self.scrolled_to = None,
+            }
+        }
         let body: AnyElement = if self.state.containers.is_empty() {
             self.message(
                 "containers.empty",
@@ -662,11 +675,6 @@ impl ContainersView {
                 )
             },
         );
-        let cpu = self
-            .state
-            .cpu_of(&c.id)
-            .filter(|_| c.state.is_running())
-            .map(|p| format!("{p:.1}%"));
         let indent = if member { 42.0 } else { 29.0 };
         self.row_shell(format!("containers.row.{name}"), key, selected, cx)
             .child(div().w(px(indent)).flex_none())
@@ -691,16 +699,6 @@ impl ContainersView {
                             .child(second),
                     ),
             )
-            .when_some(cpu, |d, p| {
-                d.child(
-                    text_style(div(), TextStyle::Caption)
-                        .flex_none()
-                        .w(px(40.0))
-                        .text_color(theme.color(&color::TEXT3))
-                        .child(p)
-                        .test_id(format!("containers.row.{name}-cpu")),
-                )
-            })
             .child(link)
             .child(state_slot)
             .child(remove)
@@ -741,7 +739,7 @@ impl ContainersView {
                     Cmd::Tab(Tab::Logs),
                 );
                 push(
-                    MenuRow::new("Remove Project…")
+                    MenuRow::new("Delete Project…")
                         .icon("trash")
                         .danger(true)
                         .group(None),
@@ -781,7 +779,7 @@ impl ContainersView {
                     Cmd::Act(ContainerAction::Pause),
                 );
                 push(
-                    MenuRow::new("Remove…").icon("trash").danger(true),
+                    MenuRow::new("Delete…").icon("trash").danger(true),
                     Cmd::Remove,
                 );
                 push(

@@ -8,7 +8,7 @@ use castle_kit::{
     scroll_area::page_fill,
     sheet_host,
     test_id::TestIdExt as _,
-    text_field::keyed_single_line,
+    text_field::new_single_line,
     toast, ThemeExt as _,
 };
 use castle_tokens::metrics;
@@ -36,6 +36,11 @@ pub(super) struct NewUi {
     pub volumes: usize,
     pub platform: usize,
     pub restart: usize,
+    /// Whether each published port row is UDP (tcp when the row has no entry).
+    pub port_udp: Vec<bool>,
+    /// The editors of the sheet's fields by key (`image`, `port-0-host`…): made while the sheet draws, read when a button is pressed.
+    pub fields:
+        std::rc::Rc<std::cell::RefCell<std::collections::HashMap<String, castle_kit::FieldEditor>>>,
     pub auto_remove: bool,
     pub privileged: bool,
     /// Values a picture asks the fields to hold (applied at the next draw).
@@ -60,9 +65,13 @@ pub struct ContainersView {
     pub(super) state: ContainersState,
     runner: EffectRunner<ContainersAction>,
     pub(super) focus: FocusHandle,
+    /// The search field's editor: made once here, never in an event handler (a key press has no current view to key a state to).
+    search: castle_kit::FieldEditor,
     /// The kit's list-and-detail layout: which tab is chosen, and where the keys go.
     pub(super) ld: Entity<ListDetailState>,
     pub(super) list_scroll: UniformListScrollHandle,
+    /// The row the list last scrolled to (so a click on a visible row does not move the list).
+    pub(super) scrolled_to: Option<RowKey>,
     pub(super) info_scroll: ScrollHandle,
     pub(super) filter_menu: bool,
     pub(super) menu_at: Point<Pixels>,
@@ -79,7 +88,16 @@ pub struct ContainersView {
 
 impl ContainersView {
     pub fn new(env: PageEnv, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let search = new_single_line("Search", window, cx);
+        if let Some(input) = search.single_state() {
+            cx.subscribe(
+                input,
+                |_, _, _: &castle_kit::gpui_base::input::InputEvent, cx| cx.notify(),
+            )
+            .detach();
+        }
         let mut view = Self {
+            search,
             runner: EffectRunner::with_deps(if env.state.is_some() {
                 // A picture: the clock stands still, so a toast stays for the shot.
                 Deps::live(env.clients.clone()).with_test_clock()
@@ -90,6 +108,7 @@ impl ContainersView {
             focus: cx.focus_handle(),
             ld: cx.new(ListDetailState::new),
             list_scroll: UniformListScrollHandle::new(),
+            scrolled_to: None,
             info_scroll: ScrollHandle::new(),
             filter_menu: false,
             menu_at: point(px(300.0), px(260.0)),
@@ -157,6 +176,10 @@ impl ContainersView {
             .unwrap_or(0);
         if self.ld.read(cx).tab() != at {
             self.ld.update(cx, |s, cx| s.set_tab(at, cx));
+        }
+        if !self.state.new.is_presented() && !self.new_ui.fields.borrow().is_empty() {
+            // The sheet closed: the next one starts empty.
+            self.new_ui = NewUi::default();
         }
         self.runner
             .run_effect(effects, cx, |this, action, cx| this.dispatch(action, cx));
@@ -488,7 +511,7 @@ impl ContainersView {
         let key = k.key.as_str();
         let m = &k.modifiers;
         let ctrl = m.control || m.platform;
-        let typing = self.search_editor(window, cx).is_focused(window, cx);
+        let typing = self.search_editor().is_focused(window, cx);
         if self.state.new.is_presented() || self.state.confirm.is_presented() {
             return;
         }
@@ -501,7 +524,7 @@ impl ContainersView {
                     window.focus(&self.focus, cx);
                 }
             }
-            ("f", true) => self.search_editor(window, cx).focus(window, cx),
+            ("f", true) => self.search_editor().focus(window, cx),
             ("n", true) => self.dispatch(A::OpenNew(None), cx),
             _ if typing => {}
             ("a", true) => self.dispatch(A::SelectAll, cx),
@@ -558,12 +581,8 @@ impl ContainersView {
         }
     }
 
-    pub(super) fn search_editor(
-        &self,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> castle_kit::FieldEditor {
-        keyed_single_line("containers.search.field", "Search", window, cx)
+    pub(super) fn search_editor(&self) -> castle_kit::FieldEditor {
+        self.search.clone()
     }
 }
 
@@ -577,7 +596,7 @@ impl Render for ContainersView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         // The search field's words drive the list.
-        let editor = self.search_editor(window, cx);
+        let editor = self.search_editor();
         let typed = editor.value(cx);
         if typed != self.state.search {
             cx.defer_in(window, move |this, _, cx| {
@@ -600,7 +619,7 @@ impl Render for ContainersView {
                 cx,
             ),
             Phase::Loading => self.loading(cx),
-            Phase::Failed(e) => self.failed(e.clone(), cx),
+            Phase::Failed(e) => self.failed(e.clone(), window, cx),
             Phase::Ready => self.split(window, cx),
         };
         let mut root = div()

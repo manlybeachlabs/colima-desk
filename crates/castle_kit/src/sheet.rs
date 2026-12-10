@@ -169,6 +169,10 @@ pub struct Sheet {
     width: SheetWidth,
     focus: SheetFocus,
     layout: SheetButtonLayout,
+    /// An alert whose title and message start at the left (the Swift delete question), not centred.
+    left_aligned: bool,
+    /// A control at the left of the foot (the round ? of a form sheet).
+    foot_leading: Option<AnyElement>,
     buttons: Vec<SheetButton>,
     content: Vec<AnyElement>,
     /// One line between the body and the buttons (the host's inline question, `KitSheetInline`).
@@ -198,6 +202,8 @@ impl Sheet {
             } else {
                 SheetButtonLayout::Row
             },
+            left_aligned: false,
+            foot_leading: None,
             buttons: Vec::new(),
             content: Vec::new(),
             foot_line: None,
@@ -216,6 +222,16 @@ impl Sheet {
     }
     pub fn layout(mut self, layout: SheetButtonLayout) -> Self {
         self.layout = layout;
+        self
+    }
+    /// Starts an alert's title and message at the left instead of centring them.
+    pub fn left_aligned(mut self, on: bool) -> Self {
+        self.left_aligned = on;
+        self
+    }
+    /// Puts a control at the left of the foot, before the buttons (the help button).
+    pub fn foot_leading(mut self, el: AnyElement) -> Self {
+        self.foot_leading = Some(el);
         self
     }
     pub fn buttons(mut self, buttons: Vec<SheetButton>) -> Self {
@@ -257,7 +273,7 @@ impl RenderOnce for Sheet {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme: Theme = cx.theme();
         let stacked = self.layout == SheetButtonLayout::Stacked;
-        let centred = self.width == SheetWidth::Alert;
+        let centred = self.width == SheetWidth::Alert && !self.left_aligned;
         let first = initial_focus(self.focus, &self.buttons);
         // First focus: a button takes the keyboard when it first appears (`Button::autofocus`); the content's own field takes it
         // itself; a sheet with neither keeps it on its own frame so Return and Esc reach it.
@@ -342,8 +358,11 @@ impl RenderOnce for Sheet {
         foot = if stacked {
             foot.flex_col()
         } else {
-            foot.flex_row().justify_end()
+            foot.flex_row().justify_end().items_center()
         };
+        if let Some(lead) = self.foot_leading {
+            foot = foot.child(div().flex_1().child(lead));
+        }
         let answers = Rc::new(self.buttons.clone());
         for (i, b) in self.buttons.iter().enumerate() {
             let role = match b.role {
