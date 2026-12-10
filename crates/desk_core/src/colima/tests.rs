@@ -524,16 +524,18 @@ fn case_ecol_14_create_passes_every_field() {
 fn case_ecol_14_create_refusals() {
     let home = Home::new("ecol");
     let adapter = home.adapter();
-    // The default config is vz: Linux refuses it with a plain error.
-    let err = block_on(adapter.create(MachineConfig::new("dev"))).unwrap_err();
-    assert_eq!(err.code, ErrorCode::InvalidInput);
-    assert_eq!(err.message, "Colima on Linux runs machines with QEMU only");
-    let mut krun = qemu_config("dev");
-    krun.vm_type = VmType::Krunkit;
-    assert_eq!(
-        code(block_on(adapter.create(krun))),
-        ErrorCode::InvalidInput
-    );
+    // The default config is vz: Linux refuses it with a plain error (macOS leaves the VM type to Colima).
+    if std::env::consts::OS == "linux" {
+        let err = block_on(adapter.create(MachineConfig::new("dev"))).unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidInput);
+        assert_eq!(err.message, "Colima on Linux runs machines with QEMU only");
+        let mut krun = qemu_config("dev");
+        krun.vm_type = VmType::Krunkit;
+        assert_eq!(
+            code(block_on(adapter.create(krun))),
+            ErrorCode::InvalidInput
+        );
+    }
     // A bad name never reaches the command line.
     assert_eq!(
         code(block_on(adapter.create(qemu_config("../x")))),
