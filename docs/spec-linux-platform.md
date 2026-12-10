@@ -138,9 +138,7 @@ Feature: The Docker group page
 
 ## Part 2: the tray icon, the launcher panel and working without a tray (LNX-001, LNX-002, `linux-S25` to `linux-S42`)
 
-What only Linux needs. Ids `linux-S25`… . This file has one part per job; this part is **the tray icon, the launcher panel and working without a tray**
-(LNX-001, LNX-002, job v03-p1-tray: `linux-S25` to `linux-S42`). Autostart, notifications, links, secrets and the Docker group page add their own
-ids after S18 in their own parts. The behaviour and the words come from the Swift menu bar ([spec-menubar.md](spec-menubar.md), `Sources/FeatureMenuBar`);
+This part is **the tray icon, the launcher panel and working without a tray** (LNX-001, LNX-002: `linux-S25` to `linux-S42`). The behaviour and the words come from the Swift menu bar ([spec-menubar.md](spec-menubar.md), `Sources/FeatureMenuBar`);
 this part says what changes on Linux. Standards: freedesktop StatusNotifierItem (SNI) and its DBusMenu, over the session bus, with `ksni` on `zbus`
 (pure Rust, Unlicense; no C library, no GPL).
 
