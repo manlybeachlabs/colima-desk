@@ -262,6 +262,55 @@ fn do_step(sess: &mut Session, o: &Options, step: &Step) -> Result<(), String> {
             }
             Ok(())
         }
+        // Text typed into what has the keyboard (a field takes it as it takes a person's keys).
+        "type" => {
+            let text = step.arg.as_str().ok_or("type needs the text to type")?;
+            sess.driver.type_text(&sess.client, text)
+        }
+        // Tab (or Shift+Tab with `"back": true`) until the element has the keyboard: `{"id": "containers-new", "back": false}`.
+        "tabTo" => {
+            let id = need_id()?;
+            let back = step.arg.get("back").and_then(|b| b.as_bool()).unwrap_or(false);
+            let max = step.arg.get("max").and_then(|m| m.as_u64()).unwrap_or(80);
+            let chord = if back { "shift+tab" } else { "tab" };
+            // The element may only just have been drawn: wait for it before the first Tab.
+            poll(step.timeout(3.0), || {
+                let snap = sess.client.snapshot()?;
+                if snap.find(id).is_some() {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "there is no element with the id {id} to Tab to ({})",
+                        context(&snap)
+                    ))
+                }
+            })?;
+            for _ in 0..=max {
+                let snap = sess.client.snapshot()?;
+                match snap.find(id) {
+                    Some(e) if e.focused => return Ok(()),
+                    Some(_) => {}
+                    None => {
+                        return Err(format!(
+                            "there is no element with the id {id} to Tab to ({})",
+                            context(&snap)
+                        ))
+                    }
+                }
+                sess.driver.key(&sess.client, chord)?;
+            }
+            let snap = sess.client.snapshot()?;
+            let now: Vec<&str> = snap
+                .ids
+                .iter()
+                .filter(|e| e.focused)
+                .map(|e| e.id.as_str())
+                .collect();
+            Err(format!(
+                "{max} Tabs did not reach {id} (focused now: {})",
+                now.join(", ")
+            ))
+        }
         // The element has the keyboard (after Tab or a click): the ids table says `focused`.
         "expectFocused" => {
             let id = need_id()?;
@@ -288,13 +337,35 @@ fn do_step(sess: &mut Session, o: &Options, step: &Step) -> Result<(), String> {
                 }
             })
         }
-        "expectText" => {
+        // The element is drawn and does not have the keyboard (a sheet took it from the page under it).
+        "expectNotFocused" => {
             let id = need_id()?;
-            let want = step.text_of("text").ok_or("expectText needs {id, text}")?;
             poll(step.timeout(3.0), || {
                 let snap = sess.client.snapshot()?;
                 match snap.find(id) {
-                    Some(e) if e.text == want => Ok(()),
+                    Some(e) if !e.focused => Ok(()),
+                    Some(_) => Err(format!("{id} has the focus but should not")),
+                    None => Err(format!(
+                        "there is no element with the id {id} ({})",
+                        context(&snap)
+                    )),
+                }
+            })
+        }
+        // `{id, text}`: the words are exactly these; `{id, contains}`: they include these.
+        "expectText" => {
+            let id = need_id()?;
+            let exact = step.text_of("text");
+            let part = step.text_of("contains");
+            if exact.is_none() && part.is_none() {
+                return Err("expectText needs {id, text} or {id, contains}".into());
+            }
+            let want = exact.or(part).unwrap_or_default();
+            poll(step.timeout(3.0), || {
+                let snap = sess.client.snapshot()?;
+                match snap.find(id) {
+                    Some(e) if exact.is_some() && e.text == want => Ok(()),
+                    Some(e) if exact.is_none() && e.text.contains(want) => Ok(()),
                     Some(e) => Err(format!("{id} says \"{}\", not \"{want}\"", e.text)),
                     None => Err(format!(
                         "there is no element with the id {id} ({})",

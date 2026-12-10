@@ -1,0 +1,182 @@
+{
+ "name": "keys-containers-tabs",
+ "tags": [
+  "keyboard",
+  "tabs",
+  "fk1"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "containers",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "containers.row.blog-proxy-1"
+  },
+  {
+   "press": "containers.row.blog-proxy-1"
+  },
+  {
+   "waitFor": "containers-tabs"
+  },
+  {
+   "tabTo": "containers-tabs"
+  },
+  {
+   "key": "right"
+  },
+  {
+   "waitFor": "containers-stats"
+  },
+  {
+   "expectFocused": "containers-tabs"
+  },
+  {
+   "key": "right"
+  },
+  {
+   "waitFor": "containers.logs"
+  },
+  {
+   "expectFocused": "containers-tabs"
+  },
+  {
+   "expectAbsent": "logs-reconnect"
+  },
+  {
+   "key": "right"
+  },
+  {
+   "waitFor": "terminal-root"
+  },
+  {
+   "expectFocused": "containers-tabs"
+  },
+  {
+   "expectNotFocused": "terminal-root"
+  },
+  {
+   "key": "right"
+  },
+  {
+   "waitFor": "containers-files"
+  },
+  {
+   "expectFocused": "containers-tabs"
+  },
+  {
+   "key": [
+    "left",
+    "left",
+    "left",
+    "left"
+   ]
+  },
+  {
+   "waitFor": "containers.info.image"
+  },
+  {
+   "expectFocused": "containers-tabs"
+  },
+  {
+   "key": "right"
+  },
+  {
+   "waitFor": "containers-stats"
+  },
+  {
+   "expectFocused": "containers-tabs"
+  },
+  {
+   "tabTo": "containers-stats-pause"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectText": {
+    "id": "containers-stats-pause",
+    "text": "Resume"
+   }
+  },
+  {
+   "tabTo": {
+    "id": "containers-tabs",
+    "back": true
+   }
+  },
+  {
+   "key": "left"
+  },
+  {
+   "expectFocused": "containers-tabs"
+  },
+  {
+   "waitFor": "containers.info.image"
+  },
+  {
+   "tabTo": "containers.info.image-copy"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "containers.toast"
+  },
+  {
+   "expectText": {
+    "id": "containers.toast",
+    "contains": "Copied"
+   }
+  },
+  {
+   "tabTo": {
+    "id": "containers-tabs",
+    "back": true
+   }
+  },
+  {
+   "key": [
+    "right",
+    "right",
+    "right"
+   ]
+  },
+  {
+   "waitFor": "terminal-root"
+  },
+  {
+   "expectFocused": "containers-tabs"
+  },
+  {
+   "tabTo": "terminal-root"
+  },
+  {
+   "type": "ls"
+  },
+  {
+   "expectFocused": "terminal-root"
+  },
+  {
+   "press": "containers-tab-logs"
+  },
+  {
+   "waitFor": "containers.logs"
+  },
+  {
+   "press": "containers-tab-terminal"
+  },
+  {
+   "waitFor": "terminal-root"
+  },
+  {
+   "expectFocused": "terminal-root"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

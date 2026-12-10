@@ -129,6 +129,9 @@ impl ContainersView {
         );
         let _ = (tone, state_word);
         let body: AnyElement = if tab == Tab::Info {
+            // The tab left behind goes: back on it later, the view is built again and starts its stream (a kept one would stay
+            // "waiting for the first reading" for good).
+            self.tab_view = None;
             self.info_tab(&c, window, cx)
         } else {
             match self.tab_body(&c, window, cx) {
@@ -175,9 +178,9 @@ impl ContainersView {
         for (i, m) in members.iter().enumerate() {
             let key = RowKey::Container(m.id.clone());
             let name = m.name.clone();
-            member_rows.push(
-                div()
+            let row = div()
                     .id(SharedString::from(format!("containers.info.member.{name}")))
+                    .relative()
                     .flex()
                     .flex_col()
                     .w_full()
@@ -226,16 +229,27 @@ impl ContainersView {
                             },
                             cx,
                         )
-                    }))
-                    .test_id(format!("containers.info.member.{name}"))
-                    .text(m.name.clone())
-                    .into_any_element(),
+                    }));
+            member_rows.push(
+                castle_kit::with_focus_ring(
+                    row,
+                    SharedString::from(format!("containers.info.member.{name}")),
+                    metrics::RADIUS_CONTROL,
+                    false,
+                    false,
+                    &theme,
+                    window,
+                    cx,
+                )
+                .test_id(format!("containers.info.member.{name}"))
+                .text(m.name.clone())
+                .into_any_element(),
             );
         }
         // Project: name, how many run, and the Compose folder with a button that shows it in the file manager.
         let mut project_rows = vec![
-            self.value_row(("name", "Name", project), true, false, None, cx),
-            self.value_row(
+            self.value_row(window, ("name", "Name", project), true, false, None, cx),
+            self.value_row(window, 
                 (
                     "running",
                     "Running",
@@ -262,7 +276,7 @@ impl ContainersView {
                 .build(window, cx)
                 .test_id("containers.info.show-folder")
                 .into_any_element();
-            project_rows.push(self.value_row(
+            project_rows.push(self.value_row(window, 
                 ("working-dir", "Folder", &dir),
                 false,
                 true,
@@ -338,6 +352,7 @@ impl ContainersView {
     /// hairline above it unless it is the first row (the Swift `FormRow` and `InfoRow`).
     fn value_row(
         &self,
+        window: &mut Window,
         (field, label, value): (&str, &str, &str),
         copy: bool,
         divider: bool,
@@ -350,8 +365,9 @@ impl ContainersView {
         let copy_btn = copy.then(|| {
             let (t, l) = (text.clone(), label_text.clone());
             let id = format!("containers.info.{field}-copy");
-            div()
+            let button = div()
                 .id(SharedString::from(id.clone()))
+                .relative()
                 .size(px(32.0))
                 .flex_none()
                 .flex()
@@ -369,7 +385,18 @@ impl ContainersView {
                         },
                         cx,
                     )
-                }))
+                }));
+            // A Tab stop with the ring; Enter and Space press it.
+            castle_kit::with_focus_ring(
+                button,
+                SharedString::from(id.clone()),
+                metrics::RADIUS_CONTROL,
+                false,
+                false,
+                &theme,
+                window,
+                cx,
+            )
                 .test_id(id)
                 .text(format!("Copy {label_text}"))
         });
@@ -421,6 +448,7 @@ impl ContainersView {
     /// The rows of a group from (field, label, value, copyable) lines; the first has no hairline above it.
     fn value_rows(
         &self,
+        window: &mut Window,
         lines: Vec<(String, String, String, bool)>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
@@ -428,7 +456,7 @@ impl ContainersView {
             .into_iter()
             .enumerate()
             .map(|(i, (field, label, value, copy))| {
-                self.value_row((&field, &label, &value), copy, i > 0, None, cx)
+                self.value_row(window, (&field, &label, &value), copy, i > 0, None, cx)
             })
             .collect()
     }
@@ -502,14 +530,14 @@ impl ContainersView {
         } else if matches!(self.state.detail, Detail::Loading(_)) {
             lines.push(line("loading", "Details", "Loading…".into(), false));
         }
-        let rows = self.value_rows(lines, cx);
+        let rows = self.value_rows(window, lines, cx);
         groups.push(self.group("Container", rows, &theme));
 
         // Ports, with Open in browser on the target's host.
         let urls = self.state.port_urls(c);
         let mut rows: Vec<AnyElement> = vec![];
         if c.ports.is_empty() {
-            rows.push(self.value_row(("ports", "Ports", "None published"), false, false, None, cx));
+            rows.push(self.value_row(window, ("ports", "Ports", "None published"), false, false, None, cx));
         }
         for (n, p) in c.ports.iter().enumerate() {
             let words = match p.host_port {
@@ -550,7 +578,7 @@ impl ContainersView {
                     .test_id(format!("containers.info.port.{n}.open"))
                     .into_any_element()
                 });
-            rows.push(self.value_row(
+            rows.push(self.value_row(window, 
                 (&format!("port.{n}"), &label, &words),
                 true,
                 n > 0,
@@ -581,13 +609,13 @@ impl ContainersView {
                     true,
                 ));
             }
-            let rows = self.value_rows(lines, cx);
+            let rows = self.value_rows(window, lines, cx);
             groups.push(self.group("Mounts", rows, &theme));
         }
 
         // Networks: the first row is labelled with the container's address.
         let rows = if c.networks.is_empty() {
-            vec![self.value_row(("networks", "Networks", "None"), false, false, None, cx)]
+            vec![self.value_row(window, ("networks", "Networks", "None"), false, false, None, cx)]
         } else {
             let ip = details.as_ref().and_then(|d| d.ip_address.clone());
             let lines = c
@@ -603,7 +631,7 @@ impl ContainersView {
                     line(&format!("network.{n}"), &label, net.clone(), true)
                 })
                 .collect();
-            self.value_rows(lines, cx)
+            self.value_rows(window, lines, cx)
         };
         groups.push(self.group("Networks", rows, &theme));
 
@@ -618,7 +646,7 @@ impl ContainersView {
                     line(&format!("env.{n}"), k, v.to_string(), true)
                 })
                 .collect();
-            let rows = self.value_rows(lines, cx);
+            let rows = self.value_rows(window, lines, cx);
             groups.push(self.group("Environment", rows, &theme));
         }
 
@@ -629,7 +657,7 @@ impl ContainersView {
                 .enumerate()
                 .map(|(n, (k, v))| line(&format!("label.{n}"), k, v.clone(), true))
                 .collect();
-            let rows = self.value_rows(lines, cx);
+            let rows = self.value_rows(window, lines, cx);
             groups.push(self.group("Labels", rows, &theme));
         }
         let _ = (

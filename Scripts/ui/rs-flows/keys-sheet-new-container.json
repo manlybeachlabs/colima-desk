@@ -1,0 +1,129 @@
+{
+ "name": "keys-sheet-new-container",
+ "tags": [
+  "keyboard",
+  "sheet",
+  "fk1"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "containers",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.containers"
+  },
+  {
+   "tabTo": "containers-new"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "containers.new.image"
+  },
+  {
+   "expectFocused": "containers.new.image"
+  },
+  {
+   "expectNotFocused": "containers-new"
+  },
+  {
+   "type": "redis:7"
+  },
+  {
+   "expectText": {
+    "id": "containers.new.image",
+    "text": "redis:7"
+   }
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "waitFor": "containers.new.form"
+  },
+  {
+   "expectNotFocused": "containers-new"
+  },
+  {
+   "expectNotFocused": "containers-refresh"
+  },
+  {
+   "expectNotFocused": "toolbar.open-window"
+  },
+  {
+   "tabTo": {
+    "id": "containers.new.cancel",
+    "max": 60
+   }
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "containers.new.image"
+  },
+  {
+   "expectFocused": "containers-new"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "containers.new.image"
+  },
+  {
+   "expectFocused": "containers.new.image"
+  },
+  {
+   "expectText": {
+    "id": "containers.new.image",
+    "text": ""
+   }
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "containers.new.image"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

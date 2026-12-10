@@ -21,6 +21,8 @@ pub fn view(ctx: TabContext, window: &mut Window, cx: &mut App) -> AnyView {
 struct LogsTab {
     link: Link,
     logs: Entity<LogViewState>,
+    /// Whether the first draw has decided where the keyboard goes.
+    placed: bool,
 }
 
 /// One line of the stream as the kit shows it.
@@ -49,7 +51,11 @@ impl LogsTab {
     fn new(ctx: TabContext, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let link = Link::new(&ctx);
         let logs = cx.new(|cx| LogViewState::new(window, cx));
-        let tab = Self { link, logs };
+        let tab = Self {
+            link,
+            logs,
+            placed: false,
+        };
         let utc = tab.link.picture.is_some();
         tab.link.listen(cx, move |this: &mut Self, a, cx| {
             if let TabsAction::Logs(a) = a {
@@ -83,7 +89,6 @@ impl LogsTab {
             _ => {}
         })
         .detach();
-        window.focus(&tab.logs.read(cx).focus_handle().clone(), cx);
         // The page is drawing now: the first action goes in once it is done.
         match tab.link.picture.clone() {
             Some(name) => super::later(cx, move |this: &mut Self, cx| this.draw_state(&name, cx)),
@@ -238,7 +243,12 @@ fn picture_lines(container: &str, n: i64) -> Vec<LogLine> {
 }
 
 impl Render for LogsTab {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.placed {
+            self.placed = true;
+            let focus = self.logs.read(cx).focus_handle().clone();
+            super::common::take_keyboard(&self.link, &focus, window, cx);
+        }
         let mut root = div()
             .size_full()
             .relative()

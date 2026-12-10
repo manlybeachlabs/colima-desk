@@ -392,6 +392,8 @@ impl RenderOnce for Sheet {
             if self.show_focus_on == Some(i) {
                 button = button.forced(PreviewState::FOCUSED);
             }
+            // Built here, in the sheet's own element scope, so the handle read below is the one the button keeps.
+            let button = button.build(window, cx);
             let cell = if stacked {
                 div().w_full().child(button)
             } else {
@@ -401,7 +403,13 @@ impl RenderOnce for Sheet {
                 Some(id) => foot.child(
                     cell.test_id(id.clone())
                         .text(b.title.clone())
-                        .enabled(b.enabled),
+                        .enabled(b.enabled)
+                        // The same handle the button keeps, so the ids table says which button has the keyboard.
+                        .focus(&keyed_focus_handle(
+                            ElementId::from((button_id(&self.id, i), "focus")),
+                            window,
+                            cx,
+                        )),
                 ),
                 None => foot.child(cell),
             };

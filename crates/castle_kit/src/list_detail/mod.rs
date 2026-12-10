@@ -147,16 +147,33 @@ pub fn tab_bar(
         cx,
         Rc::new(move |ix, window, cx| {
             pick_state.update(cx, |s, cx| {
-                window.focus(&s.tabs_focus, cx);
+                // The keyboard stays where it is when it is already in the bar (the segmented control's own stop): pulling it out to
+                // the frame around it left Left and Right with nobody to hear them (q2 N5).
+                if !s.tabs_focus.contains_focused(window, cx) {
+                    window.focus(&s.tabs_focus, cx);
+                }
                 s.set_tab(ix, cx);
             });
         }),
     );
+    let key_state = state.clone();
+    let count = tabs.len();
     div()
         .id(ElementId::from(SharedString::from(format!(
             "{id}-tabs-focus"
         ))))
         .track_focus(&tabs_focus)
+        // A click leaves the keyboard on this frame (the nearest handle the press reached): the arrows work from there too.
+        .on_key_down(move |ev, _window, cx| {
+            if ev.keystroke.modifiers.modified() {
+                return;
+            }
+            let tab = key_state.read(cx).tab;
+            if let Some(ix) = tab_after_key(ev.keystroke.key.as_str(), tab, count) {
+                key_state.update(cx, |s, cx| s.set_tab(ix, cx));
+                cx.stop_propagation();
+            }
+        })
         .flex()
         .w(px(tab_bar_width(tabs.len())))
         // In a narrow toolbar the segments get narrower rather than run over the buttons after them.

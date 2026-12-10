@@ -368,7 +368,8 @@ impl RenderOnce for TerminalView {
             .min_h_0()
             .w_full()
             .overflow_hidden()
-            .track_focus(&focus)
+            // Tab reaches the terminal (and leaves it: the app's Tab binding runs before the terminal sees the key).
+            .track_focus(&focus.clone().tab_stop(true))
             .child(measuring)
             .on_key_down(move |ev, _, cx| {
                 if handle_key(&key, ev, cx) {

@@ -6,13 +6,14 @@
 //! * `press <id>` → `ok`, or `error: <words>`: a mouse move, press and release at the element's centre, sent into the window in this
 //!   process (no real input, no screen). The same press as a person's click reaches the element through GPUI's hit testing.
 //! * `key <chord>` → `ok` or `error: ...`: one key (`ctrl+1`, `down`, `enter`) sent into the window the same way.
+//! * `type <text>` → `ok`: the text typed into what has the keyboard, one key per character, each with its text (as a keyboard sends it).
 //! * `quit` → `ok`, and the app ends.
 //!
 //! The ids table is only filled while the socket is on (`castle_kit::test_id::enable`).
 
 use castle_kit::test_id;
 use gpui::{
-    point, px, App, KeyDownEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent,
+    point, px, App, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, PlatformInput, Window, WindowHandle,
 };
 use std::io::{BufRead, BufReader, Read, Write};
@@ -22,6 +23,7 @@ enum Request {
     Snapshot(mpsc::Sender<String>),
     Press(String, mpsc::Sender<String>),
     Key(String, mpsc::Sender<String>),
+    Type(String, mpsc::Sender<String>),
     Quit(mpsc::Sender<String>),
 }
 
@@ -97,15 +99,30 @@ fn key(w: &mut Window, cx: &mut App, chord: &str) -> Result<(), String> {
     let dashed = chord.replace('+', "-");
     let keystroke = Keystroke::parse_with_os(&dashed, gpui::OperatingSystem::Linux)
         .map_err(|e| format!("\"{chord}\" is not a key: {e}"))?;
-    w.dispatch_event(
-        PlatformInput::KeyDown(KeyDownEvent {
-            keystroke,
-            is_held: false,
-            prefer_character_input: false,
-        }),
-        cx,
-    );
+    // A key is a press and a release, as a keyboard sends them: GPUI turns a focused element's Enter or Space into a click on the
+    // release, so a driver that only pressed would miss the clicks (and the double handling of one key) that real input shows. The
+    // press goes through `dispatch_keystroke`, which also hands a printable key's text to the focused field, as the platform does.
+    w.dispatch_keystroke(keystroke.clone(), cx);
+    w.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke }), cx);
     Ok(())
+}
+
+/// One character typed: its key and its text. A letter's key is lowercase and a shifted one says so, as a keyboard does.
+fn type_char(w: &mut Window, cx: &mut App, c: char) {
+    let key = if c == ' ' {
+        "space".to_string()
+    } else {
+        c.to_lowercase().to_string()
+    };
+    let keystroke = Keystroke {
+        modifiers: Modifiers {
+            shift: c.is_uppercase(),
+            ..Modifiers::default()
+        },
+        key,
+        key_char: Some(c.to_string()),
+    };
+    w.dispatch_keystroke(keystroke, cx);
 }
 
 pub fn start<V: 'static>(target: &str, window: WindowHandle<V>, cx: &mut App) {
@@ -140,6 +157,14 @@ pub fn start<V: 'static>(target: &str, window: WindowHandle<V>, cx: &mut App) {
                         let _ = reply.send(format!("error: {e}"));
                     }
                 },
+                Request::Type(text, reply) => {
+                    for c in text.chars() {
+                        type_char(w, cx, c);
+                    }
+                    after_frame(w, move |_, _| {
+                        let _ = reply.send("ok".into());
+                    });
+                }
                 Request::Quit(reply) => {
                     let _ = reply.send("ok".into());
                     cx.quit();
@@ -200,6 +225,7 @@ fn serve(read: impl Read, mut write: impl Write, tx: async_channel::Sender<Reque
             "snapshot" => Request::Snapshot(rtx),
             "press" => Request::Press(arg.to_string(), rtx),
             "key" => Request::Key(arg.to_string(), rtx),
+            "type" => Request::Type(arg.to_string(), rtx),
             "quit" => Request::Quit(rtx),
             other => {
                 let _ = writeln!(write, "error: unknown command {other}");

@@ -1,0 +1,116 @@
+{
+ "name": "keys-alert-delete-container",
+ "tags": [
+  "keyboard",
+  "alert",
+  "fk1"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "containers",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "containers.row.blog-proxy-1"
+  },
+  {
+   "key": "down"
+  },
+  {
+   "key": "ctrl+backspace"
+  },
+  {
+   "waitFor": "containers.confirm-cancel"
+  },
+  {
+   "expectFocused": "containers.confirm-cancel"
+  },
+  {
+   "expectText": {
+    "id": "sheet.scrim",
+    "text": "0.22"
+   }
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectNotFocused": "containers-refresh"
+  },
+  {
+   "expectNotFocused": "containers-new"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "containers.confirm-cancel"
+  },
+  {
+   "expectAbsent": "containers.toast"
+  },
+  {
+   "key": "ctrl+backspace"
+  },
+  {
+   "waitFor": "containers.confirm-cancel"
+  },
+  {
+   "expectFocused": "containers.confirm-cancel"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "containers.confirm-cancel"
+  },
+  {
+   "expectAbsent": "containers.toast"
+  },
+  {
+   "key": "ctrl+backspace"
+  },
+  {
+   "waitFor": "containers.confirm-confirm"
+  },
+  {
+   "key": "tab"
+  },
+  {
+   "expectFocused": "containers.confirm-confirm"
+  },
+  {
+   "key": "shift+tab"
+  },
+  {
+   "expectFocused": "containers.confirm-cancel"
+  },
+  {
+   "key": "tab"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "containers.toast"
+  },
+  {
+   "expectText": {
+    "id": "containers.toast",
+    "contains": "Deleted"
+   }
+  },
+  {
+   "quit": {}
+  }
+ ]
+}
