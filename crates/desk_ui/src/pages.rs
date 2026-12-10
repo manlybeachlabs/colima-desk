@@ -12,6 +12,7 @@
 //! The page's effects are carried out by the page's own view with [`crate::runtime::EffectRunner`], so the app never changes when a
 //! page adds an effect.
 
+use crate::shell::ToolbarSlots;
 use crate::{
     about, commands, connections, containers, first_run, images, machines, monitor, networks, pods,
     services, settings, volumes, WorldInfo,
@@ -178,6 +179,9 @@ pub struct PageEnv {
     pub target: Option<TargetId>,
     /// A named state to draw (`--state`): a sheet or a menu open, a banner showing. One of the page's `STATES`.
     pub state: Option<String>,
+    /// The handle a page uses to fill the toolbar row: its round buttons, its subtitle and its search field (`ToolbarSlots`).
+    /// Added after the contract was frozen; a page that never touches it keeps the row with the title and the target chip only.
+    pub toolbar: ToolbarSlots,
 }
 
 /// The fixed entry point of a page, as the registry holds it.

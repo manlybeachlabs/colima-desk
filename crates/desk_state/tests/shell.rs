@@ -1,0 +1,623 @@
+//! The shell's cases (docs/test-cases-shell.md CASE-SHELL-60..67, docs/test-cases-targets.md CASE-TGT-01..06), on the fake worlds,
+//! with the exhaustive `TcaStore`: every `send` says what changed, every action an effect sends is `receive`d, as the Swift
+//! `ShellFeatureTests` (`Tests/FeatureShellTests`) do with their `TestStore`.
+
+use desk_model::*;
+use desk_state::app::Page;
+use desk_state::deps::NavigationRequest;
+use desk_state::shell::{
+    self, dot_of, reachability_words, Badges, DockerChip, DockerPopoverAction,
+    DockerPopoverDelegate, DockerPopoverState, DockerTarget, DotTone, PickerAction, PickerDelegate,
+    PickerState, ShellAction, ShellDelegate, ShellPage, ShellState, TargetGroup, TargetsLoad,
+};
+use desk_state::{Deps, Exhaustivity, PresentationAction, Presents, Shared, TcaStore};
+use futures_lite::future::block_on;
+use std::time::Duration;
+
+type Store = TcaStore<ShellState, ShellAction>;
+
+fn clients(world: &str) -> DeskClients {
+    desk_fakes::World::load(world)
+        .unwrap()
+        .with_delay(Duration::ZERO)
+        .clients()
+}
+
+fn new_store(world: &str) -> (Store, DeskClients) {
+    let clients = clients(world);
+    let deps = Deps::test()
+        .with_clients(clients.clone())
+        .with_test_clock()
+        .with_navigator(Default::default());
+    (
+        TcaStore::with_reducer(ShellState::default(), shell::reducer(), deps),
+        clients,
+    )
+}
+
+fn expected_badges(clients: &DeskClients, state: &ShellState) -> Badges {
+    let mut b = Badges::default();
+    if let Some(t) = state.target_id() {
+        if state.capabilities().is_some_and(|c| c.containers) {
+            b.unhealthy_containers = block_on(clients.containers.list(&t))
+                .map(|l| {
+                    l.iter()
+                        .filter(|c| c.health == ContainerHealth::Unhealthy)
+                        .count() as u32
+                })
+                .unwrap_or(0);
+        }
+        if state.capabilities().is_some_and(|c| c.kubernetes) || state.picked_machine().is_some() {
+            b.pods_not_running = block_on(clients.kube.pods(&t, None))
+                .map(|l| {
+                    l.iter()
+                        .filter(|p| p.phase != "Running" || p.ready < p.total)
+                        .count() as u32
+                })
+                .unwrap_or(0);
+        }
+    }
+    b
+}
+
+/// What the window does when it opens: `Load`, then the answers of the targets, the Docker context and the badges.
+/// The page-jump listener stays running (as in the app), so the store is told to leave it.
+fn opened(world: &str) -> (Store, DeskClients) {
+    let (mut store, clients) = new_store(world);
+    let targets = block_on(clients.connections.list());
+    let docker = block_on(clients.system.docker_contexts())
+        .ok()
+        .map(|c| DockerTarget::of_contexts(&c));
+    store.send(ShellAction::Load, |_| {});
+    let want = targets.clone().unwrap_or_default();
+    let ok = targets.is_ok();
+    let failed = targets.clone().err();
+    store.receive(ShellAction::Loaded(targets), |s| {
+        if let Some(e) = failed.clone() {
+            s.load = TargetsLoad::Failed(e);
+        } else {
+            s.load = TargetsLoad::Loaded;
+            s.targets = want.clone();
+            s.target.set(shell::first_choice(&want));
+        }
+    });
+    store.receive(ShellAction::DockerRead(docker.clone()), |s| {
+        if let Some(d) = docker.clone() {
+            s.docker = d;
+        }
+    });
+    if ok && store.state().target_id().is_some() {
+        let b = expected_badges(&clients, store.state());
+        store.receive(ShellAction::BadgesLoaded(b), |s| s.badges = b);
+    }
+    store.skip_in_flight();
+    store.skip_received();
+    (store, clients)
+}
+
+fn ssh() -> TargetId {
+    TargetId::new("docker/ssh://deploy@prod-1")
+}
+
+fn kind_cluster() -> TargetId {
+    TargetId::new("kube/kind-dev")
+}
+
+#[test]
+fn case_shell_60_the_connections_group_has_a_row_per_host_and_cluster() {
+    let (store, _) = opened("remote");
+    let s = store.state();
+    assert!(s.connection_rows().count() > 0);
+    for t in s.connection_rows() {
+        assert_ne!(TargetGroup::of(&t.connection.kind), TargetGroup::Machine);
+    }
+    let down = s
+        .connection_rows()
+        .find(|t| {
+            !t.reachability.is_reachable() && !matches!(t.reachability, Reachability::Connecting)
+        })
+        .expect("the remote world has an unreachable target");
+    assert_eq!(dot_of(down), DotTone::Orange);
+    assert!(!reachability_words(down).is_empty());
+    assert!(s.in_group(TargetGroup::Machine).count() >= 1);
+}
+
+#[test]
+fn case_shell_61_digits_reach_the_pages_the_swift_app_gives_them_and_ctrl_comma_is_settings() {
+    // Swift (Commands.swift): 1 to 9 in sidebar order; Connections, which Swift has not, takes the next free key, 0.
+    let ids = [
+        "containers",
+        "volumes",
+        "images",
+        "networks",
+        "pods",
+        "services",
+        "machines",
+        "monitor",
+        "commands",
+    ];
+    for (i, id) in ids.into_iter().enumerate() {
+        assert_eq!(ShellPage::for_digit(i as u8 + 1).unwrap().id(), id);
+    }
+    assert_eq!(ShellPage::for_digit(0), Some(ShellPage::Connections));
+    assert_eq!(ShellPage::for_digit(10), None);
+    let (mut store, _) = opened("busy-20");
+    store.send(ShellAction::ShowPage(ShellPage::Settings), |s| {
+        s.page = ShellPage::Settings
+    });
+    for p in ShellPage::NUMBERED {
+        assert_eq!(ShellPage::from_id(p.id()), Some(p));
+    }
+    store.finish();
+}
+
+#[test]
+fn case_shell_62_the_chip_names_the_target_and_opens_a_menu_of_three_groups() {
+    let (mut store, _) = opened("remote");
+    assert_eq!(store.state().selected_name(), Some("default"));
+    assert!(!store.state().chip_open());
+    store.send(ShellAction::PickerTapped, |s| {
+        s.picker = Presents::some(PickerState::default())
+    });
+    let groups: Vec<_> = TargetGroup::ALL
+        .into_iter()
+        .filter(|g| store.state().in_group(*g).count() > 0)
+        .collect();
+    assert_eq!(
+        groups,
+        [
+            TargetGroup::Machine,
+            TargetGroup::Host,
+            TargetGroup::Cluster
+        ]
+    );
+    store.send(ShellAction::Picker(PresentationAction::Dismiss), |s| {
+        s.picker = Presents::none()
+    });
+    store.finish();
+}
+
+#[test]
+fn case_shell_63_switching_the_chip_changes_the_target_every_page_reads() {
+    let (mut store, clients) = opened("remote");
+    // The shell's handle is the one every page state holds: a page reads the new target without being told.
+    let page_view: Shared<Option<TargetId>> = store.state().target.clone();
+    assert_eq!(page_view.get(), Some(TargetId::colima("default")));
+    store.send(ShellAction::PickerTapped, |s| {
+        s.picker = Presents::some(PickerState::default())
+    });
+    store.send(
+        ShellAction::Picker(PresentationAction::Presented(PickerAction::Picked(ssh()))),
+        |_| {},
+    );
+    store.receive(
+        ShellAction::Picker(PresentationAction::Presented(PickerAction::Delegate(
+            PickerDelegate::Picked(ssh()),
+        ))),
+        |s| {
+            s.picker = Presents::none();
+            s.target.set(Some(ssh()));
+            s.badges = Badges::default();
+            s.toast = Some("Showing prod-1".into());
+        },
+    );
+    assert_eq!(page_view.get(), Some(ssh()));
+    assert_eq!(store.state().selected_name(), Some("prod-1"));
+    let b = expected_badges(&clients, store.state());
+    store.receive(ShellAction::BadgesLoaded(b), |s| s.badges = b);
+    // The toast goes by the clock.
+    store.advance(Duration::from_secs(shell::TOAST_SECONDS));
+    store.receive(ShellAction::DismissToast, |s| s.toast = None);
+    // The same choice again changes nothing and says nothing new.
+    store.send(ShellAction::SelectTarget(ssh()), |_| {});
+    // An id that is not a target is ignored.
+    store.send(
+        ShellAction::SelectTarget(TargetId::new("docker/ssh://nope")),
+        |_| {},
+    );
+    store.finish();
+}
+
+#[test]
+fn case_shell_63_a_cluster_gives_the_docker_page_way_to_pods_and_a_host_gives_pods_way_back() {
+    let (mut store, _) = opened("remote");
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(ShellAction::SelectTarget(kind_cluster()), |_| {});
+    assert_eq!(store.state().page, ShellPage::Pods);
+    store.send(ShellAction::SelectTarget(ssh()), |_| {});
+    assert_eq!(store.state().page, ShellPage::Containers);
+}
+
+#[test]
+fn case_shell_64_loading_failing_and_empty_target_lists_have_a_state() {
+    let mut store = TcaStore::with_reducer(
+        ShellState::default(),
+        shell::reducer(),
+        Deps::test()
+            .with_clients(clients("busy-20"))
+            .with_test_clock()
+            .with_navigator(Default::default()),
+    );
+    assert_eq!(store.state().load, TargetsLoad::Loading);
+    assert_eq!(store.state().selected_name(), None);
+    // A failed list keeps its error; Try Again loads again.
+    let e = DeskError::colima_not_installed();
+    store.send(ShellAction::Loaded(Err(e.clone())), |s| {
+        s.load = TargetsLoad::Failed(e.clone())
+    });
+    // With a failed list the picker still opens, to say so and offer Try Again.
+    store.send(ShellAction::PickerTapped, |s| {
+        s.picker = Presents::some(PickerState::default())
+    });
+    store.send(ShellAction::Picker(PresentationAction::Dismiss), |s| {
+        s.picker = Presents::none()
+    });
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(ShellAction::Load, |s| s.load = TargetsLoad::Loading);
+    store.skip_received();
+    store.skip_in_flight();
+    store.exhaustivity(Exhaustivity::On);
+    drop(store);
+    // No target at all: the picker opens and says so (New Machine… goes to Machines).
+    let mut store = TcaStore::with_reducer(
+        ShellState::default(),
+        shell::reducer(),
+        Deps::test()
+            .with_clients(clients("empty"))
+            .with_test_clock(),
+    );
+    store.send(ShellAction::Loaded(Ok(vec![])), |s| {
+        s.load = TargetsLoad::Loaded
+    });
+    store.send(ShellAction::PickerTapped, |s| {
+        s.picker = Presents::some(PickerState::default())
+    });
+    assert_eq!(store.state().target_id(), None);
+    // While the list is still loading there is nothing to say yet: the picker stays shut.
+    let mut loading = TcaStore::with_reducer(ShellState::default(), shell::reducer(), Deps::test());
+    loading.send(ShellAction::PickerTapped, |_| {});
+    assert!(!loading.state().chip_open());
+    store.finish();
+}
+
+#[test]
+fn case_shell_65_a_connection_row_chooses_the_target_and_its_start_page() {
+    let (mut store, _) = opened("remote");
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(ShellAction::OpenTarget(kind_cluster()), |_| {});
+    assert_eq!(store.state().target_id(), Some(kind_cluster()));
+    assert_eq!(store.state().page, ShellPage::Pods);
+    store.send(ShellAction::OpenTarget(ssh()), |_| {});
+    assert_eq!(store.state().page, ShellPage::Containers);
+}
+
+#[test]
+fn case_shell_66_the_sidebar_folds_and_comes_back_and_dims_what_the_target_cannot_show() {
+    let (mut store, _) = opened("remote");
+    store.send(ShellAction::ToggleSidebar, |s| s.sidebar_open = false);
+    store.send(ShellAction::ToggleSidebar, |s| s.sidebar_open = true);
+    assert!(!store.state().page_dimmed(ShellPage::Containers));
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(ShellAction::SelectTarget(ssh()), |_| {});
+    let s = store.state();
+    assert!(
+        s.page_dimmed(ShellPage::Machines),
+        "a host has no machine life cycle"
+    );
+    assert!(s.page_dimmed(ShellPage::Pods));
+    assert!(!s.page_dimmed(ShellPage::Settings));
+}
+
+#[test]
+fn case_shell_67_a_toast_goes_after_its_time_and_a_new_one_replaces_it() {
+    let (mut store, clients) = opened("remote");
+    store.send(ShellAction::SelectTarget(ssh()), |s| {
+        s.target.set(Some(ssh()));
+        s.badges = Badges::default();
+        s.toast = Some("Showing prod-1".into());
+    });
+    // A second choice before the first toast is over: its timer is cancelled, the new line stays its full time.
+    store.advance(Duration::from_secs(2));
+    let b = expected_badges(&clients, store.state());
+    store.receive(ShellAction::BadgesLoaded(b), |s| s.badges = b);
+    store.send(
+        ShellAction::SelectTarget(TargetId::colima("default")),
+        |s| {
+            s.target.set(Some(TargetId::colima("default")));
+            s.toast = Some("Showing default".into());
+        },
+    );
+    let b = expected_badges(&clients, store.state());
+    store.receive(ShellAction::BadgesLoaded(b), |s| s.badges = b);
+    store.advance(Duration::from_secs(2));
+    assert_eq!(store.state().toast.as_deref(), Some("Showing default"));
+    store.advance(Duration::from_secs(1));
+    store.receive(ShellAction::DismissToast, |s| s.toast = None);
+    store.skip_received();
+    store.finish();
+}
+
+#[test]
+fn case_shell_13_the_containers_badge_counts_the_unhealthy_containers() {
+    let (store, clients) = opened("busy-20");
+    let unhealthy = block_on(clients.containers.list(&TargetId::colima("default")))
+        .unwrap()
+        .iter()
+        .filter(|c| c.health == ContainerHealth::Unhealthy)
+        .count() as u32;
+    assert_eq!(store.state().badge(ShellPage::Containers), unhealthy);
+    assert_eq!(store.state().badge(ShellPage::Volumes), 0);
+}
+
+#[test]
+fn case_shell_14_the_machines_badge_counts_the_machines_in_error() {
+    // Read off the list of targets: a machine in error is an unreachable machine that is not merely stopped.
+    let (store, clients) = opened("busy-20");
+    let errors = block_on(clients.machines.list())
+        .unwrap()
+        .iter()
+        .filter(|m| m.status == MachineStatus::Error)
+        .count() as u32;
+    assert_eq!(store.state().badge(ShellPage::Machines), errors);
+}
+
+#[test]
+fn case_shell_15_the_pods_badge_counts_pods_not_running_and_ready() {
+    let (store, clients) = opened("k8s-on");
+    let t = store.state().target_id().unwrap();
+    let down = block_on(clients.kube.pods(&t, None))
+        .unwrap_or_default()
+        .iter()
+        .filter(|p| p.phase != "Running" || p.ready < p.total)
+        .count() as u32;
+    assert_eq!(store.state().badge(ShellPage::Pods), down);
+}
+
+#[test]
+fn case_shell_16_a_page_jump_through_the_navigator_shows_the_page_and_the_target() {
+    let (mut store, _) = new_store("remote");
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(ShellAction::Load, |_| {});
+    store.skip_received();
+    let request = NavigationRequest::page(Page::Images).with_target(ssh());
+    store.send(ShellAction::Navigate(request), |_| {});
+    assert_eq!(store.state().page, ShellPage::Images);
+    assert_eq!(store.state().target_id(), Some(ssh()));
+    // Kubernetes lands on Services for `services/…`, any other request on Pods (Swift CASE_SHELL_17).
+    store.send(
+        ShellAction::Navigate(
+            NavigationRequest::page(Page::Kubernetes).with_selection("services/web"),
+        ),
+        |_| {},
+    );
+    assert_eq!(store.state().page, ShellPage::Services);
+    store.send(
+        ShellAction::Navigate(NavigationRequest::page(Page::Kubernetes)),
+        |_| {},
+    );
+    assert_eq!(store.state().page, ShellPage::Pods);
+}
+
+#[test]
+fn case_shell_21_the_shell_hears_the_navigator_without_a_page_asking() {
+    let (mut store, _) = new_store("remote");
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(ShellAction::Load, |_| {});
+    store.skip_received();
+    // The page jumps are heard from `Load` on: a page opens another with `deps.navigator`.
+    store
+        .deps()
+        .navigator
+        .open(NavigationRequest::page(Page::Machines));
+    store.receive_where(
+        |a| matches!(a, ShellAction::Navigate(r) if r.page == Page::Machines),
+        |s| s.page = ShellPage::Machines,
+    );
+}
+
+#[test]
+fn case_shell_41_a_docker_target_that_differs_shows_a_chip_and_use_switches_it() {
+    let (mut store, clients) = opened("two-running");
+    // docker points at `default`; the picker shows `default`: the same.
+    assert_eq!(store.state().picked_machine(), Some("default"));
+    assert_eq!(
+        store.state().docker_chip(),
+        DockerChip::Same("default".into())
+    );
+    // The person picks `work`: docker points elsewhere, a quiet chip says where.
+    let work = TargetId::colima("work");
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(ShellAction::SelectTarget(work), |_| {});
+    store.exhaustivity(Exhaustivity::On);
+    store.skip_received();
+    assert_eq!(
+        store.state().docker_chip(),
+        DockerChip::Differs {
+            words: "default".into(),
+            other_app: false
+        }
+    );
+    assert_eq!(
+        store.state().docker_sentence().as_deref(),
+        Some("docker commands in Terminal use the machine default, not work. This page shows what runs on work.")
+    );
+    // The chip opens its popover; "Use work for docker commands" switches the context and toasts.
+    store.send(ShellAction::DockerChipTapped, |s| {
+        s.docker_popover = Presents::some(DockerPopoverState::default())
+    });
+    store.send(
+        ShellAction::DockerPopover(PresentationAction::Presented(
+            DockerPopoverAction::UseTapped("work".into()),
+        )),
+        |_| {},
+    );
+    store.receive(
+        ShellAction::DockerPopover(PresentationAction::Presented(
+            DockerPopoverAction::Delegate(DockerPopoverDelegate::Use("work".into())),
+        )),
+        |s| s.docker_popover = Presents::none(),
+    );
+    store.receive(ShellAction::DockerSwitched(Ok("work".into())), |s| {
+        s.docker = DockerTarget::Colima("work".into());
+        s.toast = Some("docker commands now go to work.".into());
+    });
+    let read = block_on(clients.system.docker_contexts())
+        .ok()
+        .map(|c| DockerTarget::of_contexts(&c));
+    assert_eq!(read, Some(DockerTarget::Colima("work".into())));
+    store.receive(ShellAction::DockerRead(read), |_| {});
+    assert_eq!(store.state().docker_chip(), DockerChip::Same("work".into()));
+    store.advance(Duration::from_secs(shell::TOAST_SECONDS));
+    store.receive(ShellAction::DismissToast, |s| s.toast = None);
+    store.finish();
+}
+
+#[test]
+fn case_shell_53_a_context_that_is_not_colima_says_not_colima_and_a_stopped_machine_says_waiting() {
+    let (mut store, _) = opened("two-running");
+    store.send(ShellAction::DockerRead(Some(DockerTarget::Other)), |s| {
+        s.docker = DockerTarget::Other
+    });
+    assert_eq!(
+        store.state().docker_chip(),
+        DockerChip::Differs {
+            words: "Not Colima".into(),
+            other_app: true
+        }
+    );
+    assert_eq!(
+        store.state().docker_sentence().as_deref(),
+        Some("docker commands in Terminal don't use Colima. This page shows what runs on default.")
+    );
+    // The quiet chip has nothing to say while the context is unknown.
+    store.send(ShellAction::DockerRead(None), |_| {});
+    store.send(ShellAction::DockerRead(Some(DockerTarget::Unknown)), |s| {
+        s.docker = DockerTarget::Unknown
+    });
+    assert_eq!(store.state().docker_chip(), DockerChip::Hidden);
+    store.send(ShellAction::DockerChipTapped, |_| {});
+    assert!(!store.state().docker_popover.is_presented());
+    store.finish();
+}
+
+#[test]
+fn case_shell_53_docker_waits_for_a_stopped_machine_and_start_starts_it() {
+    let (mut store, _) = opened("all-stopped");
+    store.exhaustivity(Exhaustivity::Off);
+    let stopped = TargetId::colima("default");
+    store.send(ShellAction::SelectTarget(stopped), |_| {});
+    store.send(
+        ShellAction::DockerRead(Some(DockerTarget::Colima("default".into()))),
+        |_| {},
+    );
+    assert_eq!(
+        store.state().docker_chip(),
+        DockerChip::Waiting("default".into())
+    );
+    assert_eq!(
+        store.state().docker_sentence().as_deref(),
+        Some("default is stopped. docker commands wait for it.")
+    );
+    assert!(
+        !store.state().picked_can_serve_docker(),
+        "no Use for a stopped machine"
+    );
+}
+
+#[test]
+fn case_shell_48_a_machine_being_created_cannot_serve_docker() {
+    let (mut store, _) = opened("two-running");
+    assert!(store.state().picked_can_serve_docker());
+    store.send(ShellAction::DockerRead(None), |_| {});
+    let mut s = store.state().clone();
+    s.creating = Some("build".into());
+    assert!(!s.picked_can_serve_docker());
+}
+
+#[test]
+fn case_shell_72_open_in_new_window_asks_the_window_for_the_page_and_target_on_show() {
+    let (mut store, _) = opened("busy-20");
+    store.send(ShellAction::OpenInNewWindowTapped, |_| {});
+    store.receive(
+        ShellAction::Delegate(ShellDelegate::OpenInNewWindow {
+            page: ShellPage::Containers,
+            target: Some(TargetId::colima("default")),
+        }),
+        |_| {},
+    );
+    store.finish();
+}
+
+#[test]
+fn case_tgt_01_the_window_opens_on_default_when_it_answers_else_the_first_that_does() {
+    assert_eq!(
+        opened("busy-20").0.state().target_id(),
+        Some(TargetId::colima("default"))
+    );
+    let (s, _) = opened("all-stopped");
+    assert!(
+        s.state().target_id().is_some(),
+        "with every machine stopped the first target is chosen"
+    );
+    assert_eq!(opened("empty").0.state().load, TargetsLoad::Loaded);
+}
+
+#[test]
+fn case_tgt_02_a_target_chosen_before_stays_chosen_when_the_list_loads_again() {
+    let (mut store, _) = opened("remote");
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(ShellAction::SelectTarget(ssh()), |_| {});
+    store.send(ShellAction::Load, |_| {});
+    store.skip_received();
+    assert_eq!(store.state().target_id(), Some(ssh()));
+}
+
+#[test]
+fn case_tgt_03_an_unreachable_target_says_why_in_words() {
+    let (store, _) = opened("remote");
+    let words: Vec<_> = store
+        .state()
+        .targets
+        .iter()
+        .filter(|t| matches!(t.reachability, Reachability::Unreachable { .. }))
+        .map(reachability_words)
+        .collect();
+    assert!(!words.is_empty());
+    for w in words {
+        assert!(!w.is_empty() && !w.contains("::"), "{w}");
+    }
+}
+
+#[test]
+fn case_tgt_04_the_error_world_leaves_a_state_the_shell_can_draw() {
+    let (store, _) = opened("error");
+    assert!(matches!(
+        store.state().load,
+        TargetsLoad::Failed(_) | TargetsLoad::Loaded
+    ));
+}
+
+#[test]
+fn case_tgt_05_a_page_is_available_by_what_the_target_can_do() {
+    let host = Capabilities::for_kind(&TargetKind::Docker {
+        endpoint: DockerEndpoint::parse("ssh://prod-1").unwrap(),
+    });
+    assert!(ShellPage::Containers.available(&host));
+    assert!(!ShellPage::Machines.available(&host));
+    assert!(!ShellPage::Pods.available(&host));
+    let kube = Capabilities::for_kind(&TargetKind::Kube {
+        kubeconfig: DEFAULT_KUBECONFIG.into(),
+        context: "x".into(),
+        namespace: None,
+    });
+    assert!(ShellPage::Pods.available(&kube) && !ShellPage::Containers.available(&kube));
+}
+
+#[test]
+fn case_tgt_06_the_ids_of_pages_round_trip() {
+    for p in ShellPage::NUMBERED {
+        assert_eq!(ShellPage::from_id(p.id()), Some(p));
+    }
+    assert_eq!(ShellPage::from_id("first_run"), Some(ShellPage::FirstRun));
+    assert_eq!(ShellPage::from_id("nope"), None);
+}

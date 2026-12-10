@@ -21,8 +21,23 @@ impl Placeholder {
     }
 }
 
-/// The whole of a placeholder page's `view`.
+/// The round `+` a placeholder page puts in the toolbar: it shows the toolbar slots at work until the page's own buttons replace it.
+struct PlusButton;
+
+impl Render for PlusButton {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        castle_kit::toolbar_icon_button("placeholder-plus", "plus", false, 1.0, &theme, window, cx)
+    }
+}
+
+/// The whole of a placeholder page's `view`. It also fills the toolbar slots (a `+` and "4 rows"), the way a real page does.
 pub fn view(page: PageId, env: &PageEnv, cx: &mut App) -> AnyView {
+    if !matches!(page, PageId::Settings | PageId::About | PageId::FirstRun) {
+        env.toolbar.set_subtitle(Some("4 rows"), cx);
+        env.toolbar
+            .set_actions(Some(cx.new(|_| PlusButton).into()), cx);
+    }
     cx.new(|_| Placeholder::new(page, env)).into()
 }
 

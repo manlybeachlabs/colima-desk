@@ -25,9 +25,29 @@ pub const DRIVER_IDS: &[&str];   // every test id the page puts on screen; a tes
 pub const STATES: &[&str];       // names `castle_render --state <name>` accepts, e.g. "pull-sheet", "confirm-delete"
 ```
 
-`PageEnv { clients: DeskClients, world: WorldInfo, target: Option<TargetId>, state: Option<String> }`. The shell builds the page again
-when the person switches target, so a page reads `env.target` once. Today `view` shows the placeholder
+`PageEnv { clients: DeskClients, world: WorldInfo, target: Option<TargetId>, state: Option<String>, toolbar: ToolbarSlots }`. The shell
+builds the page again when the person switches target, so a page reads `env.target` once. Today `view` shows the placeholder
 (`crate::placeholder::view`); replace its body and keep the signature.
+
+## The toolbar row (`env.toolbar`, added by job u1b; additive)
+
+The shell draws the window's toolbar row in the Swift places and the page says what goes in it. `env.toolbar: ToolbarSlots` is a cheap
+clone-able handle that belongs to this page view (the shell hands a new one to every page it builds, so the previous page's buttons go with it):
+
+```rust
+env.toolbar.set_subtitle(Some("4 rows"), cx);          // the words after the target label under the title: "default ▾ · 4 rows"
+env.toolbar.set_actions(Some(buttons_view), cx);       // the page's round buttons, left edge 356 from the content's left (Swift: centre 376)
+env.toolbar.set_search(Some(search_view), cx);         // the search field, before the shell's Open in New Window button
+```
+
+To jump to another page from an effect, build the runner's dependencies with the shell's navigator
+(`EffectRunner::with_deps(Deps::live(env.clients.clone()).with_navigator(env.toolbar.navigator()))`); then
+`deps.navigator.open(NavigationRequest::page(Page::Machines))` in the effect shows Machines (a `Navigate` action of the shell).
+
+Call them from the view's constructor and again whenever the words change (they redraw only when the value differs). The shell owns the title,
+the target label with its picker, the docker chip and the round Open in New Window button (Ctrl+I); a page does not draw those. About and
+Settings show no row buttons and no subtitle. A page that never calls them gets the title and the target label only. Pages built outside
+a shell (a unit test) can use `ToolbarSlots::new()`: nothing draws it and the setters do nothing more than store.
 
 ## State and effects
 

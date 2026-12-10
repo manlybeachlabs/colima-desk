@@ -18,10 +18,10 @@ Folders: FeatureShellTests
 | CASE-SHELL-10 | shell-S10 | No machine: New Machine goes to Machines | P1 | `CASE_SHELL_10_noMachine` |
 | CASE-SHELL-11 | shell-S11 | Colima not installed | P1 | `CASE_SHELL_11_noColima` |
 | CASE-SHELL-12 | shell-S12 | Failed list, Try Again | P1 | `CASE_SHELL_12_retry` |
-| CASE-SHELL-13 | shell-S13 | Unhealthy containers badge | P1 | `CASE_SHELL_13_containersBadge` |
-| CASE-SHELL-14 | shell-S14 | Machines in error badge | P2 | `CASE_SHELL_14_machinesBadge` |
-| CASE-SHELL-15 | shell-S15 | Pods not running badge | P2 | `CASE_SHELL_15_podsBadge` |
-| CASE-SHELL-16 | shell-S16 | Navigation request with a machine | P0 | `CASE_SHELL_16_navigate` |
+| CASE-SHELL-13 | shell-S13 | Unhealthy containers badge | P1 | `CASE_SHELL_13_containersBadge`, `case_shell_13_the_containers_badge_counts_the_unhealthy_containers` |
+| CASE-SHELL-14 | shell-S14 | Machines in error badge | P2 | `CASE_SHELL_14_machinesBadge`, `case_shell_14_the_machines_badge_counts_the_machines_in_error` |
+| CASE-SHELL-15 | shell-S15 | Pods not running badge | P2 | `CASE_SHELL_15_podsBadge`, `case_shell_15_the_pods_badge_counts_pods_not_running_and_ready` |
+| CASE-SHELL-16 | shell-S16 | Navigation request with a machine | P0 | `CASE_SHELL_16_navigate`, `case_shell_16_a_page_jump_through_the_navigator_shows_the_page_and_the_target` |
 | CASE-SHELL-17 | shell-S17 | Navigation to services | P2 | `CASE_SHELL_17_services` |
 | CASE-SHELL-18 | shell-S18 | Operations reload the machines | P1 | `CASE_SHELL_18_operationsReload` |
 | CASE-SHELL-19 | shell-S19 | Toast hides after 3 s, new one replaces | P1 | `CASE_SHELL_19_toast` |
@@ -30,20 +30,40 @@ Folders: FeatureShellTests
 | CASE-SHELL-22 | shell-S21 | The saved default machine is the picker's first choice | P1 | `CASE_SHELL_22_savedDefaultMachine` |
 | CASE-SHELL-23 | shell-S22 | The saved refresh interval reads the machines again | P1 | `CASE_SHELL_23_refreshInterval` |
 | CASE-SHELL-40 | shell-S40 | The engine state is unknown before the first read, then follows the machines and a start operation (machine-ux A0) | P0 | `CASE_SHELL_40_engineStateFollowsMachines` |
-| CASE-SHELL-41 | shell-S41 | docker uses another machine than the one on show: the toolbar says so; Use switches the context, the target and toast follow (machine-ux A2, T2) | P0 | `CASE_SHELL_41_dockerTargetDiffersAndUse` |
+| CASE-SHELL-41 | shell-S41 | docker uses another machine than the one on show: the toolbar says so; Use switches the context, the target and toast follow (machine-ux A2, T2) | P0 | `CASE_SHELL_41_dockerTargetDiffersAndUse`, `case_shell_41_a_docker_target_that_differs_shows_a_chip_and_use_switches_it` |
 | CASE-SHELL-42 | shell-S05 | The app opens on the machine docker uses (M24); the target is read before the machines | P0 | `CASE_SHELL_42_opensOnDockersMachine` |
 | CASE-SHELL-43 | shell-S42 | Start on open: the stopped opening machine starts, the engine says starting in the same step, never stopped (T12) | P0 | `CASE_SHELL_43_startOnOpen` |
 | CASE-SHELL-44 | shell-S42 | Start on open with the settings read first | P1 | `CASE_SHELL_44_startOnOpenSettingsFirst` |
 | CASE-SHELL-45 | shell-S42 | Start on open off: nothing starts; a running machine is never started again | P0 | `CASE_SHELL_45_startOnOpenOff` |
 | CASE-SHELL-46 | shell-S40 | A failed machines read leaves the engine state unknown for "unavailable" (Colima missing: not installed), so pages always show something | P0 | `CASE_SHELL_46_failedReadLeavesUnknown` |
 | CASE-SHELL-47 | shell-S42 | Start on open, live ordering (settings after the first read, an operations update between the start's return and the next read): never a stopped frame | P0 | `CASE_SHELL_47_startOnOpenLiveOrderingNeverStopped` |
-| CASE-SHELL-48 | shell-S41 | No "docker uses … · Use" for a machine being created or started, or stopped (D-037: the first machine becomes docker's target by itself); a running idle machine shows a real difference | P0 | `CASE_SHELL_48_noUseForAMachineBeingCreated` |
+| CASE-SHELL-48 | shell-S41 | No "docker uses … · Use" for a machine being created or started, or stopped (D-037: the first machine becomes docker's target by itself); a running idle machine shows a real difference | P0 | `CASE_SHELL_48_noUseForAMachineBeingCreated`, `case_shell_48_a_machine_being_created_cannot_serve_docker` |
 | CASE-SHELL-49 | shell-S46 | Help menu: items with and without the project's home (hidden, not off), links open through the host client, Show Logs reveals the log folder, menu command ids | P1 | `CASE_SHELL_49_helpMenuItemsAndLinks`, flow `help-menu` |
 | CASE-SHELL-50 | shell-S46 | Copy Diagnostics: versions of the app, macOS, Colima and each running machine's Docker, no path or user name, a toast | P1 | `CASE_SHELL_50_copyDiagnosticsHasVersionsAndNoPaths`, flow `help-menu` |
 | CASE-SHELL-51 | shell-S47 | The picker and first run say each machine has its own containers, images, volumes and networks | P2 | `CASE_SHELL_51_eachMachineIsItsOwnEngine`, surface `shell.picker-open`, flow `help-menu` |
 | CASE-SHELL-52 | shell-S46 | Each finished Colima operation is written once to operations.log in the app's log folder (live backend only), so Show Logs has something to show | P2 | `CASE_SHELL_52_finishedOperationsGoToTheLogOnce` |
-| CASE-SHELL-53 | shell-S49 | One toolbar row: the docker notice is a quiet chip after the picker in the page subtitle (">_ Docker Desktop", amber dot) whose popover has the sentence and "Use <machine> for docker commands"; no inline Use; the pages that draw the row | P0 | `CASE_SHELL_53_quietDockerChipAndPopover`, flows `shell-docker-target`, `containers-two-machines`, `machines-use-for-docker`, surfaces `shell.*` |
+| CASE-SHELL-53 | shell-S49 | One toolbar row: the docker notice is a quiet chip after the picker in the page subtitle (">_ Docker Desktop", amber dot) whose popover has the sentence and "Use <machine> for docker commands"; no inline Use; the pages that draw the row | P0 | `CASE_SHELL_53_quietDockerChipAndPopover`, flows `shell-docker-target`, `containers-two-machines`, `machines-use-for-docker`, surfaces `shell.*`, `case_shell_53_a_context_that_is_not_colima_says_not_colima_and_a_stopped_machine_says_waiting`, `case_shell_53_docker_waits_for_a_stopped_machine_and_start_starts_it`, `case_shell_70_view_the_docker_chip_opens_its_popover_and_use_switches_the_context` |
 | CASE-SHELL-54 | shell-S50 | The About row sits at the foot just above Settings (info.circle, no key, tooltip "About") and shows the About page | P1 | `CASE_SHELL_01_sidebarGroups`, `CASE_SHELL_03_shortcuts`, flow `about` |
 | CASE-SHELL-55 | shell-S51 | Every Docker page's engine-off state is the Machines page's: caption with the time, engine block, why Create is off, the tool list (EV2-05, EV2-06, EV2-08) | P0 | `CASE_SHELL_55_engineOffBlocksLikeMachines`, `SharedPiecesTests.createDefaultMachineUsesTheChosenEngine`, surfaces `shell.engine-off-none`, `shell.engine-off-krunkit-missing`, `shell.engine-off-no-colima`, flows `containers-empty`, `monitor-empty`, `containers-no-colima` |
 | CASE-SHELL-56 | shell-S52 | The page title in line: 20 pt past the sidebar's edge (OrbStack's 188), its block centred on the round buttons, on every page including About, light and dark, 1280 x 800 and 1040 x 680, sidebar shown and hidden (owner review 1, T1) | P1 | `CASE_SHELL_56_toolbarTitleInLine`, flow `toolbar-title-in-line`, surfaces `shell.*` |
 | CASE-SHELL-57 | shell-S53 | The sidebar toggle is a true 38 pt circle (the round toolbar buttons' size and glass), 16 pt after the zoom button on its centre line, in the same place with the sidebar shown and hidden, light and dark, 1280 x 800 and 1040 x 680 (owner's last notes, T1) | P1 | `CASE_SHELL_57_sidebarToggleRound`, flows `shell-toggle-round`, `shell-toggle-round-dark`, surfaces `shell.*` |
+
+## The Rust window (SHL-T1, v0.3 demo)
+
+Tests of the Rust shell: reducer cases in `crates/desk_state/tests/shell.rs`, view cases in `crates/desk_ui/tests/shell.rs`. A platform note for a case is in its spec scenario.
+
+| Id | Spec | Title | Priority | Test name |
+|---|---|---|---|---|
+| CASE-SHELL-60 | shell-S60 | The Connections group has one row per SSH host and cluster, each with a reachability dot and words | P0 | `case_shell_60_the_connections_group_has_a_row_per_host_and_cluster`, `case_shell_60_view_sidebar_groups_rows_and_ids` |
+| CASE-SHELL-61 | shell-S61 | The same page per number as the Swift app (1 Containers … 9 Commands), Connections on 0, Ctrl+, Settings (⌘ on the Mac); the sidebar chord; Ctrl+I opens a new window; no reserved Linux key | P0 | `case_shell_61_digits_reach_the_pages_the_swift_app_gives_them_and_ctrl_comma_is_settings`, `case_shell_61_view_chords_per_platform`, `case_shell_61_view_keys_show_pages`, flow `shell-main` |
+| CASE-SHELL-62 | shell-S62 | The target chip names the target, shows its dot, and opens a menu of Machines, SSH hosts and Clusters | P0 | `case_shell_62_the_chip_names_the_target_and_opens_a_menu_of_three_groups`, `case_shell_62_view_chip_and_menu_are_drawn` |
+| CASE-SHELL-63 | shell-S63 | Switching the chip changes the target every page reads, closes the menu and toasts "Showing <name>" | P0 | `case_shell_63_switching_the_chip_changes_the_target_every_page_reads`, `case_shell_63_view_choosing_in_the_menu_rebuilds_the_page`, flow `shell-main`, `case_shell_63_a_cluster_gives_the_docker_page_way_to_pods_and_a_host_gives_pods_way_back` |
+| CASE-SHELL-64 | shell-S64 | Loading, failed and empty target lists each have a state; Try Again loads again | P1 | `case_shell_64_loading_failing_and_empty_target_lists_have_a_state` |
+| CASE-SHELL-65 | shell-S65 | A connection row in the sidebar chooses the target and opens its start page | P1 | `case_shell_65_a_connection_row_chooses_the_target_and_its_start_page` |
+| CASE-SHELL-66 | shell-S66 | The sidebar folds and comes back; rows the target cannot show are dimmed | P1 | `case_shell_66_the_sidebar_folds_and_comes_back_and_dims_what_the_target_cannot_show`, `case_shell_66_view_toggle_folds_the_sidebar`, flow `shell-main` |
+| CASE-SHELL-67 | shell-S67 | A toast goes after 3 seconds and a new one replaces it | P1 | `case_shell_67_a_toast_goes_after_its_time_and_a_new_one_replaces_it` |
+| CASE-SHELL-68 | shell-S68 | The toolbar row: title, actions slot, search slot, target chip; every state is drawn light and dark | P1 | `case_shell_68_view_toolbar_slots_and_every_state_draws` |
+| CASE-SHELL-69 | shell-S68 | A page fills the toolbar slots (`PageEnv::toolbar`): its subtitle after the target label, its round buttons, its search; a page that is gone takes them with it; Settings and About show none | P1 | `case_shell_69_view_a_page_fills_the_toolbar_slots` |
+| CASE-SHELL-70 | shell-S41 | The docker chip opens its popover with the sentence; Use for docker commands switches the context, closes it and toasts | P0 | `case_shell_70_view_the_docker_chip_opens_its_popover_and_use_switches_the_context` |
+| CASE-SHELL-71 | shell-S21 | A page opens another through the shell's navigator (`PageEnv::toolbar.navigator()`) | P1 | `case_shell_71_view_a_page_opens_another_through_the_shells_navigator`, `case_shell_21_the_shell_hears_the_navigator_without_a_page_asking` |
+| CASE-SHELL-72 | shell-S49 | Open in New Window (round button at the right end, Ctrl+I) asks the window for the page on show and the chosen target | P1 | `case_shell_72_open_in_new_window_asks_the_window_for_the_page_and_target_on_show` |
