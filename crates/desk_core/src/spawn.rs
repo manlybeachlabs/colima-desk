@@ -36,7 +36,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_normal_start_is_unchanged_and_a_missing_program_still_fails() {
+    fn case_ssh_18_start_retries_text_file_busy() {
         let out = Command::new("true")
             .spawn_retrying()
             .unwrap()

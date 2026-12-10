@@ -43,6 +43,7 @@ pipes to an in-process scripted engine or to the Swift package's `fake-dockerd`;
 | CASE-SSH-15 | A pending receive · close from another task · the receive ends with `None` and the process is gone | P0 | `case_ssh_15_close_ends_a_pending_receive` |
 | CASE-SSH-16 | A control dir that does not exist · connect · it is created private (0700) and passed to ssh | P1 | `case_ssh_16_control_dir_is_created_private` |
 | CASE-SSH-17 | A remote that ends cleanly · receive · end of stream, not an error | P1 | `case_ssh_17_clean_exit_is_end_of_stream` |
+| CASE-SSH-18 | A program just written while another thread forks · start it · the start is tried again on "Text file busy"; a missing program still fails at once | P1 | `case_ssh_18_start_retries_text_file_busy` |
 
 ## Spike S1: the cost of a new channel, with and without ControlMaster
 
