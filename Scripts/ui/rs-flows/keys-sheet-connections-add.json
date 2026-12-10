@@ -35,12 +35,12 @@
    }
   },
   {
-   "type": "root@nas.lan"
+   "type": "nas.lan:22"
   },
   {
    "expectText": {
     "id": "connections.sheet.typed",
-    "text": "root@nas.lan"
+    "text": "nas.lan:22"
    }
   },
   {
@@ -78,7 +78,7 @@
    "waitFor": "connections.sheet.cancel"
   },
   {
-   "type": "root@nas.lan"
+   "type": "nas.lan:22"
   },
   {
    "key": "enter"
