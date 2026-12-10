@@ -1,0 +1,12 @@
+{
+ "name": "live-machines",
+ "tags": ["live", "machines"],
+ "steps": [
+  {"launch": {"backend": "live", "world": "busy-20", "page": "machines", "appearance": "light"}},
+  {"waitFor": "page.machines"},
+  {"waitFor": "machines-detail"},
+  {"note": "stop"},
+  {"press": "machines-stop"},
+  {"pause": 1}
+ ]
+}
