@@ -1,0 +1,12 @@
+[package]
+name = "desk_platform"
+description = "The operating system: tray, start at login, notifications, opening links, secrets. The only crate with cfg(target_os)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true

@@ -1,0 +1,17 @@
+[package]
+name = "desk_core"
+description = "The live engine: Docker over unix, SSH and TLS, kubectl, Colima, discovery, the backend store, connections, the agent client, fleet actions."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+desk_model = { path = "../desk_model" }
+async-channel.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true

@@ -1,0 +1,13 @@
+[package]
+name = "desk_proto"
+description = "The JSON-RPC protocol between the app and the deskd agent over SSH stdio, and a fake agent for tests."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+desk_model = { path = "../desk_model" }
+serde.workspace = true
+serde_json.workspace = true
+async-channel.workspace = true
