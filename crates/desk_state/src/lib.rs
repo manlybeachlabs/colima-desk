@@ -13,6 +13,7 @@ pub mod binding;
 pub mod compose;
 pub mod deps;
 pub mod effect;
+pub mod host;
 pub mod select;
 pub mod shared;
 pub mod store;
@@ -49,6 +50,7 @@ pub use deps::{
     RandomUuid, SystemClock, SystemDate, TestClock, Uuid, UuidClient,
 };
 pub use effect::{CancelId, Effect, Sender};
+pub use host::{DetachedHost, FnHost, HostClient, HostRequest, RecordingHost};
 pub use select::{Selection, Sort, SortDir};
 pub use shared::Shared;
 pub use store::{Engine, Spawn, Store, Subscription, ThreadSpawn};

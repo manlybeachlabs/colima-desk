@@ -239,7 +239,9 @@ impl World {
         body: impl FnOnce(&Sender<DeskResult<T>>) -> DeskResult<()> + Send + 'static,
     ) -> Receiver<DeskResult<T>> {
         let (tx, rx) = async_channel::unbounded();
+        OPEN_STREAMS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         std::thread::spawn(move || {
+            let _open = OpenStream;
             if let Err(e) = body(&tx) {
                 let _ = tx.send_blocking(Err(e));
             }
@@ -247,9 +249,32 @@ impl World {
         rx
     }
 
-    pub(crate) fn sleep(&self, d: Duration) {
-        if !d.is_zero() {
-            std::thread::sleep(d);
+    /// Waits `d` inside a stream's thread, but wakes as soon as the receiver is dropped: a real engine ends a stream when its socket
+    /// closes, not at the next tick, so a page that goes away must not leave a stream thread asleep for a whole interval.
+    pub(crate) fn sleep_open<T>(&self, tx: &Sender<DeskResult<T>>, d: Duration) {
+        let end = std::time::Instant::now() + d;
+        while !tx.is_closed() {
+            let left = end.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            std::thread::sleep(left.min(Duration::from_millis(10)));
         }
+    }
+}
+
+/// How many fake streams are open right now (logs, stats, events and the rest): one starts with the call that returns its receiver
+/// and ends when its receiver is dropped or its body returns. A test that a page stops its streams when it goes reads this
+/// before and after (the count is process-wide, so such a test runs alone).
+pub fn open_streams() -> usize {
+    OPEN_STREAMS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+static OPEN_STREAMS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+struct OpenStream;
+impl Drop for OpenStream {
+    fn drop(&mut self) {
+        OPEN_STREAMS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
     }
 }

@@ -1141,6 +1141,7 @@ pub enum Delegate {
 
 #[derive(Hash, PartialEq, Eq, Debug)]
 enum CancelID {
+    Target,
     Load,
     Toast,
     Events,
@@ -1266,9 +1267,13 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
         Action::OnAppear => {
             let target = state.target.get();
             let load = load(state);
+            // The shell shares one handle for the chosen target: a change made there reaches this page as `TargetChanged`.
+            let watch =
+                Effect::observe_shared("target changed", &state.target, Action::TargetChanged)
+                    .cancellable(CancelID::Target, true);
             match target {
-                Some(t) => Effect::merge([load, events(t)]),
-                None => load,
+                Some(t) => Effect::merge([watch, load, events(t)]),
+                None => Effect::merge([watch, load]),
             }
         }
         Action::TargetChanged(_) => {
@@ -1284,6 +1289,14 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
                 Some(t) => Effect::merge([close, load, events(t)]),
                 None => Effect::merge([close, load, Effect::cancel(CancelID::Events)]),
             }
+        }
+        // No target (the machines failed, are absent, Colima is missing): the shell reads the targets again.
+        Action::RefreshTapped | Action::EngineOff(EngineOffTap::CheckAgain)
+            if state.target.get().is_none() =>
+        {
+            Effect::run_with("reload targets", |deps, _| async move {
+                deps.navigator.open(NavigationRequest::reload_targets());
+            })
         }
         Action::RefreshTapped => load(state),
         Action::Loaded(Ok(images), now) => {

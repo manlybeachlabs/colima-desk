@@ -7,12 +7,14 @@
 //! * `uuid`: ids ([`RandomUuid`], [`IncrementingUuid`]).
 //! * `navigator`: cross-page jumps ([`Navigator`], the twin of `Navigator.swift`).
 //! * `notifier`: desktop notifications ([`Notifier`]: nothing until the app hands over the real one; a test passes a `RecordingNotifier`).
+//! * `host`: the clipboard and the browser ([`HostClient`](crate::host::HostClient), the twin of `HostClient.swift`).
 //!
 //! In tests start from [`Deps::test`]: every dependency is *unset* and panics with its name when an effect touches it (TCA
 //! `testValue`), so a test says which ones it needs: `Deps::test().with_clients(world.clients()).with_test_clock()`.
 
 use crate::app::Page;
 use crate::effect::BoxFuture;
+use crate::host::{DetachedHost, HostClient};
 use async_channel::Receiver;
 use desk_model::{DeskClients, Notifier, NullNotifier, TargetId};
 use std::collections::hash_map::RandomState;
@@ -72,6 +74,7 @@ pub struct Deps {
     pub uuid: Dep<Arc<dyn UuidClient>>,
     pub navigator: Dep<Navigator>,
     pub notifier: Dep<Arc<dyn Notifier>>,
+    pub host: Dep<Arc<dyn HostClient>>,
     test_clock: Option<TestClock>,
 }
 
@@ -85,6 +88,7 @@ impl Deps {
             uuid: Dep::set("uuid", Arc::new(RandomUuid)),
             navigator: Dep::set("navigator", Navigator::new()),
             notifier: Dep::set("notifier", Arc::new(NullNotifier)),
+            host: Dep::set("host", Arc::new(DetachedHost)),
             test_clock: None,
         }
     }
@@ -98,6 +102,7 @@ impl Deps {
             uuid: Dep::unset("uuid"),
             navigator: Dep::unset("navigator"),
             notifier: Dep::unset("notifier"),
+            host: Dep::unset("host"),
             test_clock: None,
         }
     }
@@ -133,6 +138,10 @@ impl Deps {
 
     pub fn with_notifier(mut self, notifier: Arc<dyn Notifier>) -> Self {
         self.notifier = Dep::set("notifier", notifier);
+        self
+    }
+    pub fn with_host(mut self, host: Arc<dyn HostClient>) -> Self {
+        self.host = Dep::set("host", host);
         self
     }
 
@@ -393,6 +402,8 @@ pub struct NavigationRequest {
     pub selection: Option<String>,
     /// Switch to this target first; none keeps the selected one.
     pub target: Option<TargetId>,
+    /// Not a jump: the shell reads the list of targets again (Try Again on a page that has no target to load from).
+    pub reload_targets: bool,
 }
 
 impl NavigationRequest {
@@ -401,6 +412,14 @@ impl NavigationRequest {
             page,
             selection: None,
             target: None,
+            reload_targets: false,
+        }
+    }
+    /// "Read the targets again": a page with no target (the machines could not be read, Colima is missing) asks the shell for it.
+    pub fn reload_targets() -> Self {
+        NavigationRequest {
+            reload_targets: true,
+            ..Self::page(Page::Containers)
         }
     }
     pub fn with_selection(mut self, selection: impl Into<String>) -> Self {

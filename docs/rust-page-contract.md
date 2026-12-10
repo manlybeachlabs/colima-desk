@@ -25,9 +25,13 @@ pub const DRIVER_IDS: &[&str];   // every test id the page puts on screen; a tes
 pub const STATES: &[&str];       // names `castle_render --state <name>` accepts, e.g. "pull-sheet", "confirm-delete"
 ```
 
-`PageEnv { clients: DeskClients, world: WorldInfo, target: Option<TargetId>, state: Option<String>, toolbar: ToolbarSlots }`. The shell
-builds the page again when the person switches target, so a page reads `env.target` once. Today `view` shows the placeholder
-(`crate::placeholder::view`); replace its body and keep the signature.
+`PageEnv { clients, world, target: Option<TargetId>, target_handle: Shared<Option<TargetId>>, no_target: Option<NoTarget>, state,
+toolbar }`. `target_handle` is the shell's one shared target: a page puts a clone in its state (`XState::new(env.target_handle.clone())`),
+reads it with `.get()` and, when `PageId::follows_target()` is true for it, observes it (`Effect::observe_shared(.., TargetChanged)`
+in `OnAppear`); the shell then keeps its view when the target changes. Any other page is built again for the new target, and may read
+`env.target` once. `no_target` says why there is none (`Loading`, `MachinesFailed`, `NoMachine`, `NoColima`): a Docker page draws the
+screen of `no_target.screen()` and its Try Again sends `NavigationRequest::reload_targets()` (`env.toolbar.navigator().open(..)`). A
+page's effects stop when its view is dropped (`EffectRunner` has `Drop`); the clipboard and the browser are `deps.host`.
 
 ## The toolbar row (`env.toolbar`, added by job u1b; additive)
 

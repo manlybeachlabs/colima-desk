@@ -17,7 +17,7 @@ use castle_kit::{
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::*;
 use desk_state::machines::*;
-use desk_state::{Reducer, Shared};
+use desk_state::Reducer;
 use gpui::{
     div, prelude::*, px, AnyElement, AnyView, App, Context, Entity, FocusHandle, IntoElement,
     Render, SharedString, Subscription, Window,
@@ -53,7 +53,7 @@ pub fn view(env: &PageEnv, window: &mut Window, cx: &mut App) -> AnyView {
 
 impl MachinesView {
     fn new(env: PageEnv, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let target = Shared::new(env.target.clone());
+        let target = env.target_handle.clone();
         let state = MachinesState::new(target);
         let table = cx.new(TableState::new);
         let ld = cx.new(ListDetailState::new);

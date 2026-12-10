@@ -22,7 +22,7 @@ use desk_state::images::{fmt, is_engine_off};
 use desk_state::volumes::{
     Action, DetailTab, Dialog, NewVolumeAction, NewVolumeState, Status, VolumeSort, VolumesState,
 };
-use desk_state::{PresentationAction, Reducer, Shared};
+use desk_state::{PresentationAction, Reducer};
 use gpui::{
     div, prelude::*, px, AnyElement, App, ClipboardItem, Context, Entity, FocusHandle,
     KeyDownEvent, Render, SharedString, Window,
@@ -102,7 +102,7 @@ impl VolumesView {
         let script = script_for(&name_of_state);
         let forced_loading = name_of_state == "loading";
         let mut me = Self {
-            state: VolumesState::new(Shared::new(env.target.clone())),
+            state: VolumesState::new(env.target_handle.clone()),
             runner: EffectRunner::new(env.clients.clone()),
             toolbar: env.toolbar.clone(),
             table,

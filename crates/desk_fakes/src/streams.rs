@@ -84,7 +84,7 @@ impl Logs for World {
             }
             let mut n = total;
             loop {
-                w.sleep(w.tick);
+                w.sleep_open(tx, w.tick);
                 if tx.send_blocking(Ok(log_line(&name, n, now))).is_err() {
                     return Ok(());
                 }
@@ -144,7 +144,7 @@ impl Stats for World {
             let mut tick = 0;
             while tx.send_blocking(Ok(sample(&c, tick, now))).is_ok() {
                 tick += 1;
-                w.sleep(w.tick);
+                w.sleep_open(tx, w.tick);
             }
             Ok(())
         }))
@@ -177,7 +177,7 @@ impl Stats for World {
                     return Ok(());
                 }
                 tick += 1;
-                w.sleep(w.tick);
+                w.sleep_open(tx, w.tick);
             }
         }))
     }
@@ -191,7 +191,7 @@ impl Stats for World {
             if tx.send_blocking(Ok(u)).is_err() {
                 return Ok(());
             }
-            w.sleep(w.tick);
+            w.sleep_open(tx, w.tick);
         }))
     }
 }
