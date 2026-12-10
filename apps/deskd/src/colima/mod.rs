@@ -61,13 +61,25 @@ impl RemoteMachines {
     }
 
     async fn wait(&self, action: MachineAction) -> DeskResult<()> {
-        let (_, result) = self.begin(action).await?;
-        result.recv().await.unwrap_or_else(|_| {
+        let (id, result) = self.begin(action).await?;
+        let result = result.recv().await.unwrap_or_else(|_| {
             Err(DeskError::new(
                 ErrorCode::Cancelled,
                 "The operation was cancelled",
             ))
-        })
+        });
+        // The body hands its result over just before the queue records the end on its worker thread. A caller that returns here reads
+        // the queue next, so wait (briefly) until the end is recorded: a finished start never reads as Running.
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while std::time::Instant::now() < until
+            && self
+                .manager
+                .get(&id)
+                .is_some_and(|op| !op.state.is_finished())
+        {
+            async_io::Timer::after(std::time::Duration::from_millis(2)).await;
+        }
+        result
     }
 
     #[allow(clippy::type_complexity)]

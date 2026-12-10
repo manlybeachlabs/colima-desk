@@ -402,7 +402,7 @@ fn case_colima_10_start_seen_through_the_agent() {
         let op = block_on(client.operations()).ok()?.into_iter().next()?;
         op.state.is_finished().then_some(op)
     });
-    assert_eq!(op.state, OperationState::Succeeded);
+    assert_eq!(op.state, OperationState::Succeeded, "{:?}", op.error);
     assert!(op.steps.iter().all(|s| s.status == StepStatus::Done));
 }
 
