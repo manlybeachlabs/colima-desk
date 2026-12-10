@@ -247,3 +247,29 @@ Feature: Pods parity with OrbStack (K1)
     And Services are not folded
 
 ```
+
+
+## Targets and auth plugins (ENG-005, v0.3)
+
+The Kubernetes page works on any **kubeconfig file and context**, not only a Colima machine's cluster. A Kubernetes target is `kube/<context>` (a context of the default kubeconfig: `KUBECONFIG`, else `~/.kube/config`), `kube/<file>#<context>` (a context of another file) or `colima/<profile>` (the machine's own cluster: context `colima`, or `colima-<profile>`).
+
+```gherkin
+Feature: Kubeconfig file and context targets
+
+  Scenario: kube-engine-S28 Every call names the file and the context
+    Given the target kube/~/work/team.yaml#gke-prod
+    When the engine lists pods, reads services, deletes, follows logs, opens a terminal, forwards a port or reads top
+    Then kubectl runs with --kubeconfig <that file> --context gke-prod, and the default kubeconfig adds no --kubeconfig (kubectl reads KUBECONFIG itself)
+
+  Scenario: kube-engine-S29 Auth plugins are found as a login shell finds them
+    Given the app started from a desktop launcher with a short PATH, and the kubeconfig calls gke-gcloud-auth-plugin, aws or kubelogin
+    Then kubectl gets the PATH of the app, then the PATH of the login shell ($SHELL -l -i -c), then the usual tool folders
+    And a plugin that is still missing is named: "The sign-in tool gke-gcloud-auth-plugin for gke-prod is not installed"
+
+  Scenario: kube-engine-S30 Failures read plainly
+    Then no kubectl says "kubectl is not installed" with how to install it
+    And a cluster that does not answer says "The cluster <context> does not answer" (host-unreachable)
+    And an expired token or login says "The credentials for <context> have expired" (kube-auth-expired) with the way to sign in again
+    And a refusal says "The cluster <context> refused this: <kubectl's sentence>" (permission-denied)
+    And a context that is not in the file says so, and for a Colima machine says "Kubernetes is off on <machine>"
+```
