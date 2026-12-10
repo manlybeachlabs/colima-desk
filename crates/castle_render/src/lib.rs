@@ -70,7 +70,7 @@ pub fn out_path(out: &Path, spec: &Spec) -> PathBuf {
 /// Checks `--state` against the page's registered states, in words.
 pub fn check_state(page: PageId, state: &str) -> Result<(), String> {
     let states = desk_ui::entry(page).states;
-    if states.contains(&state) {
+    if states.contains(&state) || desk_ui::shell::STATES.contains(&state) {
         Ok(())
     } else if states.is_empty() {
         Err(format!(
