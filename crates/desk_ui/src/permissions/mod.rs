@@ -17,8 +17,8 @@ use castle_kit::{
 use castle_tokens::{color, metrics, shadow::SurfaceLevel, TextStyle};
 use desk_state::compose::Reducer as _;
 use desk_state::permissions::{
-    commands, diagnose, rootless_commands, CommandLine, Connect, Delegate, Diagnosis, Facts,
-    FactsSource, FixedFacts, Permissions, PermissionsAction, PermissionsState, Phase,
+    commands, diagnose, rootless_commands, CommandLine, Connect, Diagnosis, Facts, FactsSource,
+    FixedFacts, Permissions, PermissionsAction, PermissionsState, Phase,
 };
 use desk_state::Deps;
 use gpui::{div, prelude::*, px, AnyElement, AnyView, App, Context, IntoElement, Render, Window};
@@ -145,10 +145,7 @@ impl PermissionsView {
 
     pub fn dispatch(&mut self, action: PermissionsAction, cx: &mut Context<Self>) {
         // The reducer is pure: the facts are read and the mark is timed by effects the runner carries out, off the UI thread. What it
-        // asks of the host (the clipboard) is a delegate, done here.
-        if let PermissionsAction::Delegate(Delegate::Copy(text)) = &action {
-            ui::copy_to_clipboard(cx, text);
-        }
+        // asks of the host (the clipboard) goes through `deps.host`.
         let effect = self.reducer.reduce(&mut self.state, action);
         self.runner
             .get_or_insert_with(|| EffectRunner::with_deps(page_deps(cx)))

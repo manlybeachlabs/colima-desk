@@ -13,8 +13,8 @@ use castle_kit::{
 use castle_tokens::{color, color::Tone, metrics, Radius, TextStyle};
 use desk_model::{DeskClients, MachineStatus};
 use desk_state::menubar::{
-    reduce, shortened, HostCommand, IconState, MachineRow, MenuBarAction, MenuBarState, Phase,
-    NAME_LIMIT,
+    reduce, shortened, ContainerEntry, HostCommand, IconState, MachineRow, MenuBarAction,
+    MenuBarState, Phase, NAME_LIMIT,
 };
 use gpui::{
     div, prelude::*, px, App, ClickEvent, Context, FocusHandle, Focusable, IntoElement,
@@ -22,8 +22,42 @@ use gpui::{
 };
 use std::rc::Rc;
 
-/// The height the window opens with (the content is about this tall with two machines); the window does not resize.
-pub const ESTIMATED_HEIGHT: f32 = 300.0;
+/// The height the window opens with, before anything is read; a picture of the panel is this tall. The real window follows its content
+/// ([`content_height`]), up to [`MAX_HEIGHT`].
+pub const ESTIMATED_HEIGHT: f32 = 460.0;
+/// The tallest the panel grows; what does not fit scrolls.
+pub const MAX_HEIGHT: f32 = 640.0;
+
+/// How tall the panel's content is for `state`: the header, Open, the machine rows, the Containers section, Check for Updates…,
+/// Settings… and Quit. Pure, so a test states it.
+pub fn content_height(state: &MenuBarState) -> f32 {
+    const PADDING: f32 = 12.0;
+    const HEADER: f32 = 40.0;
+    const ROW: f32 = 32.0;
+    const MACHINE: f32 = 36.0;
+    const LABEL: f32 = 28.0;
+    const SEPARATOR: f32 = 9.0;
+    let mut h = PADDING + HEADER + ROW + SEPARATOR;
+    let (rows, hidden) = state.visible_machines();
+    h += if rows.is_empty() {
+        ROW
+    } else {
+        LABEL + MACHINE * rows.len() as f32 + if hidden > 0 { ROW } else { 0.0 }
+    };
+    let sections = state.containers_section();
+    if !sections.is_empty() {
+        h += SEPARATOR;
+    }
+    for section in &sections {
+        h += LABEL;
+        h += ROW * (section.entries.len().max(1) + usize::from(section.more > 0)) as f32;
+    }
+    h += SEPARATOR + ROW * 3.0;
+    if state.update_line.is_some() {
+        h += 20.0;
+    }
+    h.min(MAX_HEIGHT)
+}
 
 /// What the app gives the panel: where the commands that only the app can carry out go.
 type OnCommand = Box<dyn Fn(HostCommand, &mut App)>;
@@ -47,6 +81,8 @@ pub struct PanelView {
     focus: FocusHandle,
     /// The window closed by itself already (focus lost or Escape): not twice.
     closing: bool,
+    /// The height the window has now; it follows [`content_height`] (a real panel only).
+    height: f32,
     /// A picture of a named state: it keeps the first load on show.
     _subscription: Option<gpui::Subscription>,
 }
@@ -76,6 +112,7 @@ impl PanelView {
             host,
             focus,
             closing: false,
+            height: ESTIMATED_HEIGHT,
             _subscription: subscription,
         };
         this.dispatch(MenuBarAction::Opened, window, cx);
@@ -165,6 +202,12 @@ impl Render for PanelView {
         let theme = cx.theme();
         let scale = window.scale_factor();
         let state = self.state.clone();
+        // A real panel is as tall as what it shows (the containers arrive after the machines).
+        let want = content_height(&state);
+        if self.host.is_some() && (want - self.height).abs() > 0.5 {
+            self.height = want;
+            window.resize(gpui::size(px(PANEL_WIDTH), px(want)));
+        }
         let header_tone = tone(state.icon());
 
         let row = |id: &str,
@@ -313,7 +356,34 @@ impl Render for PanelView {
                 body = body.child(machines.test_id("menubar.machines"));
             }
         }
+        for section in state.containers_section() {
+            body = body.child(separator());
+            body = body.child(self.containers_block(
+                &section,
+                state.containers_section().len() > 1,
+                &theme,
+                cx,
+            ));
+        }
         body = body.child(separator());
+        body = body.child(row(
+            "menubar.updates",
+            "refresh-cw",
+            "Check for Updates…",
+            MenuBarAction::CheckForUpdatesPressed,
+            cx,
+        ));
+        if let Some(line) = &state.update_line {
+            body = body.child(
+                text_style(div(), TextStyle::Caption)
+                    .px(px(metrics::S8))
+                    .pb(px(metrics::S4))
+                    .text_color(theme.color(&color::TEXT3))
+                    .child(line.clone())
+                    .test_id("menubar.update-line")
+                    .text(line.clone()),
+            );
+        }
         body = body.child(row(
             "menubar.settings",
             "settings",
@@ -349,6 +419,111 @@ impl Render for PanelView {
 }
 
 impl PanelView {
+    /// The Containers section of one running machine (menubar-S24 to S29): its projects, then its lone containers.
+    fn containers_block(
+        &mut self,
+        section: &desk_state::menubar::MachineContainers,
+        several: bool,
+        theme: &castle_kit::Theme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let title = if several {
+            format!("Containers on {}", shortened(&section.machine, NAME_LIMIT))
+        } else {
+            "Containers".to_string()
+        };
+        let mut block = div().flex().flex_col().child(
+            text_style(div(), TextStyle::CaptionSemibold)
+                .px(px(metrics::S8))
+                .pt(px(metrics::S8))
+                .pb(px(metrics::S4))
+                .text_color(theme.color(&color::TEXT3))
+                .child(title),
+        );
+        if section.entries.is_empty() {
+            let words = if section.unknown {
+                "Updating…"
+            } else {
+                "No containers running"
+            };
+            block = block.child(
+                text_style(div(), TextStyle::Body)
+                    .px(px(metrics::S8))
+                    .h(px(32.0))
+                    .flex()
+                    .items_center()
+                    .text_color(theme.color(&color::TEXT3))
+                    .child(words)
+                    .test_id("menubar.containers.none")
+                    .text(words),
+            );
+        }
+        for entry in &section.entries {
+            let (glyph, name) = match entry {
+                ContainerEntry::Project { name, .. } => ("layers", name.clone()),
+                ContainerEntry::Container(c) => ("box", c.name.clone()),
+            };
+            let id = format!("menubar.container.{}.{name}", section.machine);
+            let mut line = div()
+                .id(SharedString::from(id.clone()))
+                .h(px(32.0))
+                .px(px(metrics::S8))
+                .flex()
+                .items_center()
+                .gap(px(metrics::S8))
+                .rounded(px(metrics::RADIUS_CONTROL))
+                .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
+                .cursor_pointer()
+                .child(icon(glyph, 16.0, theme.color(&color::TEXT2)))
+                .child(
+                    text_style(div(), TextStyle::Body)
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(theme.color(&color::TEXT))
+                        .whitespace_nowrap()
+                        .child(entry.label()),
+                );
+            if let Some(detail) = entry.detail() {
+                line = line.child(
+                    text_style(div(), TextStyle::Caption)
+                        .text_color(theme.color(&color::TEXT3))
+                        .child(detail),
+                );
+            }
+            block = block.child(
+                line.on_click(cx.listener(Self::press(MenuBarAction::ContainerPressed {
+                    machine: section.machine.clone(),
+                    name,
+                })))
+                .test_id(id)
+                .text(entry.label()),
+            );
+        }
+        if section.more > 0 {
+            let label = format!("{} more in Colima Desk…", section.more);
+            block = block.child(
+                div()
+                    .id("menubar.containers.more")
+                    .h(px(32.0))
+                    .px(px(metrics::S8))
+                    .flex()
+                    .items_center()
+                    .rounded(px(metrics::RADIUS_CONTROL))
+                    .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
+                    .cursor_pointer()
+                    .child(
+                        text_style(div(), TextStyle::Body)
+                            .text_color(theme.color(&color::TEXT2))
+                            .child(label.clone()),
+                    )
+                    .on_click(cx.listener(Self::press(MenuBarAction::OpenPressed)))
+                    .test_id("menubar.containers.more")
+                    .text(label),
+            );
+        }
+        block
+    }
+
     fn machine_row(
         &mut self,
         machine: &MachineRow,

@@ -119,12 +119,14 @@ fn copy_button(
     id: &str,
     label: &str,
     value: String,
+    dispatch: &Dispatch,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
     let _ = (window, label);
     let theme = cx.theme();
     let v = value.clone();
+    let dispatch = dispatch.clone();
     div()
         .id(SharedString::from(format!("machines-copy-{id}")))
         .size(px(30.0))
@@ -134,7 +136,7 @@ fn copy_button(
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .on_click(move |_, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(v.clone())))
+        .on_click(move |_, _, cx| dispatch(Action::CopyTapped(v.clone()), cx))
         .child(castle_kit::icon("copy", 14.0, theme.color(&color::TEXT)))
         .test_id(format!("machines-copy-{id}"))
         .into_any_element()
@@ -410,10 +412,11 @@ fn info(
             copy.map(|v| {
                 let id2 = id.to_string();
                 let label2 = label.to_string();
+                let dc = d.clone();
                 (
                     v.clone(),
                     Box::new(move |window: &mut Window, cx: &mut App| {
-                        copy_button(&id2, &label2, v.clone(), window, cx)
+                        copy_button(&id2, &label2, v.clone(), &dc, window, cx)
                     }) as Dispatchable,
                 )
             })

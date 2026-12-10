@@ -184,6 +184,8 @@ impl Render for FirstRunView {
                 &e.message,
                 e.recovery.as_deref(),
                 send(&this, A::CheckAgain),
+                window,
+                cx,
             ),
             Load::Loaded => self.loaded(&this, &theme, window, cx),
         };

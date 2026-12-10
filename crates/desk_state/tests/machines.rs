@@ -265,6 +265,24 @@ fn machines_s05_the_list_cannot_be_read_and_try_again() {
 }
 
 #[test]
+fn machines_s05_details_on_the_error_screen_shows_and_hides_more_and_try_again_closes_it() {
+    // review L-new 5: Swift's error has Try Again and Details; Details says more under the sentence.
+    let (mut store, clients, _) = opened("error");
+    assert!(!store.state().error_details_open);
+    store.send(Action::ErrorDetailsTapped, |s| s.error_details_open = true);
+    store.send(Action::ErrorDetailsTapped, |s| s.error_details_open = false);
+    store.send(Action::ErrorDetailsTapped, |s| s.error_details_open = true);
+    // Try Again starts over with the lines closed.
+    store.send(Action::RetryTapped, |s| {
+        s.error_details_open = false;
+        s.is_loading = true;
+    });
+    let e = block_on(clients.machines.list()).unwrap_err();
+    store.receive(Action::Loaded(Err(e)), |s| s.is_loading = false);
+    close(&mut store);
+}
+
+#[test]
 fn machines_s06_selecting_a_machine_shows_its_detail() {
     let (mut store, clients, _) = opened("busy-20");
     let target = store.state().target.clone();
@@ -313,6 +331,28 @@ fn machines_s06_arrow_keys_move_the_selection_and_the_ends_stop() {
         store.state().selection.as_deref(),
         names(&store).last().map(|s| s.as_str())
     );
+    close(&mut store);
+}
+
+#[test]
+fn machines_s06_a_target_chosen_in_the_shell_selects_that_machine_and_a_foreign_one_changes_nothing(
+) {
+    let (mut store, clients, _) = opened("busy-20");
+    store.send(Action::ObserveTarget, |_| {});
+    let second = names(&store)[1].clone();
+    // The chip in the shell writes the shared target: the page follows (it is not built again, so the table keeps its focus).
+    store.state().target.set(Some(colima(&second)));
+    store.receive(Action::TargetChanged(Some(colima(&second))), |s| {
+        s.selection = Some(second.clone());
+        s.tab = DetailTab::Info;
+        s.detail = DetailState::default();
+    });
+    receive_detail(&mut store, &clients, &second);
+    // A Docker target is not a machine: the selection stays.
+    let docker = TargetId::new("docker/unix:///var/run/docker.sock");
+    store.state().target.set(Some(docker.clone()));
+    store.receive(Action::TargetChanged(Some(docker)), |_| {});
+    assert_eq!(store.state().selection.as_deref(), Some(second.as_str()));
     close(&mut store);
 }
 

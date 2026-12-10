@@ -13,8 +13,8 @@ use desk_model::{
     ContainerRuntime, DeskError, ErrorCode, Machine, MachineConfig, MachineStatus, TargetId,
 };
 use desk_state::commands::{
-    self, CommandGroup, CommandItem, CommandsAction as A, CommandsState, Delegate, GetStarted,
-    Phase, Shown, StoppedBanner,
+    self, CommandGroup, CommandItem, CommandsAction as A, CommandsState, GetStarted, Phase, Shown,
+    StoppedBanner,
 };
 use desk_state::Shared;
 use gpui::{
@@ -146,9 +146,6 @@ impl CommandsView {
     }
 
     fn dispatch(&mut self, action: A, cx: &mut Context<Self>) {
-        if let A::Delegate(Delegate::Copy(text)) = &action {
-            ui::copy_to_clipboard(cx, text);
-        }
         let effects = commands::reduce(&mut self.state, action);
         self.runner
             .run(effects, cx, |this, action, cx| this.dispatch(action, cx));
@@ -195,6 +192,8 @@ impl Render for CommandsView {
                 &e.message,
                 e.recovery.as_deref(),
                 send(&this, A::RetryTapped),
+                window,
+                cx,
             ),
             Phase::NotInstalled => div()
                 .size_full()

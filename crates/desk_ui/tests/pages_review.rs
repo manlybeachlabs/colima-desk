@@ -138,3 +138,116 @@ fn machines_s91_state_error_draws_the_error_page(cx: &mut TestAppContext) {
     assert!(table.iter().any(|e| e.id == "machines-error"));
     assert!(table.iter().any(|e| e.id == "machines-retry"));
 }
+
+/// Activity Monitor · the Stop question is the kit alert Containers' delete question is: Cancel and Stop side by side, Cancel first (N11).
+#[gpui::test]
+fn monitor_s95_the_stop_question_has_its_buttons_side_by_side(cx: &mut TestAppContext) {
+    let (_s, vcx) = open(cx, PageId::Monitor, "busy-20", Some("stop-dialog"));
+    let table = ids(vcx);
+    let cancel = entry(&table, "monitor.stop-cancel");
+    let stop = entry(&table, "monitor.stop-confirm");
+    assert!((cancel.y - stop.y).abs() < 1.0, "stacked, not side by side");
+    assert!(cancel.x < stop.x, "Cancel comes first");
+    assert!(stop.w < 200.0, "Stop is not a full-width bar");
+}
+
+/// Networks · the selected built-in network says so: a badge by the name, Delete grey, and the line why (N13).
+#[gpui::test]
+fn networks_s92_a_built_in_network_has_its_badge_a_grey_delete_and_a_line(cx: &mut TestAppContext) {
+    let (_s, vcx) = open(cx, PageId::Networks, "busy-20", Some("selected-builtin"));
+    let table = ids(vcx);
+    let note = entry(&table, "networks-builtin-note");
+    assert_eq!(
+        note.text,
+        "Built-in networks come with Docker and cannot be deleted."
+    );
+    let rows: Vec<&test_id::Entry> = table
+        .iter()
+        .filter(|e| e.id.starts_with("badge."))
+        .collect();
+    assert!(!rows.is_empty(), "no Built-in badge in the list");
+    assert!(
+        rows.iter().all(|e| e.text == "Built-in" && e.w >= 40.0),
+        "the badge is cut: {:?}",
+        rows.iter().map(|e| (&e.text, e.w)).collect::<Vec<_>>()
+    );
+}
+
+/// Machines · the error page has Try Again and Details; Details shows more under the sentence (L-new 5).
+#[gpui::test]
+fn machines_s92_the_error_page_has_try_again_and_details(cx: &mut TestAppContext) {
+    let (_s, vcx) = open(cx, PageId::Machines, "busy-20", Some("error"));
+    let table = ids(vcx);
+    let retry = entry(&table, "machines-retry");
+    let details = entry(&table, "machines-error-details");
+    assert!(retry.x < details.x, "Try Again first, then Details");
+}
+
+/// Containers, Images and Activity Monitor · where there is no Colima they show one screen: the same primary button words (N12).
+#[gpui::test]
+fn screens_s95_no_colima_is_one_screen_on_containers_images_and_monitor(cx: &mut TestAppContext) {
+    let mut words = vec![];
+    for (page, prefix) in [
+        (PageId::Containers, "containers.screen"),
+        (PageId::Images, "images-engine"),
+        (PageId::Monitor, "monitor.engine-off"),
+    ] {
+        let (_s, vcx) = open(cx, page, "no-colima", None);
+        let table = ids(vcx);
+        words.push((
+            page,
+            entry(&table, &format!("{prefix}.primary")).text.clone(),
+        ));
+    }
+    assert!(
+        words.iter().all(|(_, w)| *w == words[0].1 && !w.is_empty()),
+        "{words:?}"
+    );
+}
+
+/// Containers and Images · with no machine to read, the new and import buttons are drawn grey (L-new 1, L4).
+#[gpui::test]
+fn toolbar_s95_with_no_machine_the_add_buttons_are_grey(cx: &mut TestAppContext) {
+    let (_s, vcx) = open(cx, PageId::Containers, "no-colima", None);
+    let table = ids(vcx);
+    assert!(!entry(&table, "containers-new").enabled);
+    let (_s, vcx) = open(cx, PageId::Images, "error", None);
+    let table = ids(vcx);
+    for id in ["images-prune", "images-import", "images-pull"] {
+        assert!(!entry(&table, id).enabled, "{id} is live with no list");
+    }
+}
+
+/// Pods · a long pod name is cut in the middle, so the two `web-` pods of one deployment still differ and the end of the name shows (M6).
+#[gpui::test]
+fn pods_s93_a_long_name_is_cut_in_the_middle_and_two_pods_stay_apart(cx: &mut TestAppContext) {
+    let (_s, vcx) = open(cx, PageId::Pods, "k8s-on", None);
+    let table = ids(vcx);
+    let names: Vec<&test_id::Entry> = table
+        .iter()
+        .filter(|e| e.id.starts_with("pods.name."))
+        .collect();
+    assert!(names.len() >= 6, "the list is not drawn");
+    let cut: Vec<&&test_id::Entry> = names
+        .iter()
+        .filter(|e| e.text.contains('\u{2026}'))
+        .collect();
+    assert!(!cut.is_empty(), "no name is long enough to be cut");
+    assert!(
+        cut.iter().all(|e| !e.text.ends_with('\u{2026}')),
+        "cut at the end: {:?}",
+        cut.iter().map(|e| &e.text).collect::<Vec<_>>()
+    );
+    let webs: Vec<&String> = names
+        .iter()
+        .filter(|e| e.text.starts_with("web"))
+        .map(|e| &e.text)
+        .collect();
+    assert!(webs.len() >= 2);
+    assert!(
+        webs.iter()
+            .enumerate()
+            .all(|(i, a)| webs.iter().skip(i + 1).all(|b| a != b)),
+        "two pods read the same: {webs:?}"
+    );
+}

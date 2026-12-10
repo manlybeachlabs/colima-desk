@@ -22,3 +22,9 @@ draw the page in `GPUI`'s test window and read the ids table; the reducer cases 
 | menubar-S90 | Tray panel: closing is an action (T4); the state hears it | P1 | `menubar_s90_closed_is_an_action_and_the_panel_is_not_open_after_it` |
 | menubar-S91 | Tray panel: Retry reads the machines again (T9) | P2 | `menubar_s91_retry_reads_the_machines_again` |
 | menubar-S92 | Tray panel: a failed count leaves the number unknown (T9) | P2 | `menubar_s92_a_failed_count_leaves_the_number_unknown` |
+| monitor-S95 | Activity Monitor: the Stop question is the kit alert, Cancel and Stop side by side (second review, N11) | P1 | `monitor_s95_the_stop_question_has_its_buttons_side_by_side` |
+| networks-S92 | Networks: a selected built-in network has its badge, a grey Delete and the line why (second review, N13) | P1 | `networks_s92_a_built_in_network_has_its_badge_a_grey_delete_and_a_line` |
+| machines-S92 | Machines: the error page has Try Again and Details (second review, L-new 5) | P2 | `machines_s92_the_error_page_has_try_again_and_details` |
+| screens-S95 | Containers, Images, Activity Monitor: no Colima is one screen (second review, N12) | P1 | `screens_s95_no_colima_is_one_screen_on_containers_images_and_monitor` |
+| toolbar-S95 | Containers, Images: with no machine the add buttons are grey (second review, L-new 1, L4) | P1 | `toolbar_s95_with_no_machine_the_add_buttons_are_grey` |
+| pods-S93 | Pods: a long name is cut in the middle, two pods of one deployment stay apart (second review, M6) | P1 | `pods_s93_a_long_name_is_cut_in_the_middle_and_two_pods_stay_apart` |

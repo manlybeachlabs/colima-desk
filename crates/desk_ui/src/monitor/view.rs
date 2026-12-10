@@ -126,7 +126,7 @@ impl Render for MonitorView {
         let this = cx.entity();
         let st = &self.state;
         let body: AnyElement = if let Some(off) = st.engine_off() {
-            self.engine_off(&this, &theme, off)
+            self.engine_off(&this, off, window, cx)
         } else {
             match &st.phase {
                 Phase::Loading => ui::loading("monitor.loading", "Loading machines", &theme),
@@ -136,6 +136,8 @@ impl Render for MonitorView {
                     &e.message,
                     e.recovery.as_deref(),
                     send(&this, A::RetryTapped),
+                    window,
+                    cx,
                 ),
                 Phase::Loaded if st.targets.is_empty() => div()
                     .size_full()
@@ -208,19 +210,22 @@ impl Render for MonitorView {
     }
 }
 
+/// "Stop work?": the kit alert Containers' delete question is (left-aligned, Cancel and the red action side by side), finding N11.
 fn stop_sheet(p: &StopTarget, this: &Entity<MonitorView>) -> AnyElement {
     let (t1, t2) = (this.clone(), this.clone());
     Sheet::new("monitor.stop-dialog", p.title(), SheetWidth::Alert)
         .message(p.message())
+        .left_aligned(true)
+        .layout(castle_kit::sheet::SheetButtonLayout::Row)
         .buttons(vec![
-            SheetButton::new("Stop", SheetRole::Danger, move |_, _, cx| {
-                t1.update(cx, |s, cx| s.dispatch(A::StopConfirmed, cx))
-            })
-            .test_id("monitor.stop-confirm"),
             SheetButton::new("Cancel", SheetRole::Cancel, move |_, _, cx| {
                 t2.update(cx, |s, cx| s.dispatch(A::StopCancelled, cx))
             })
             .test_id("monitor.stop-cancel"),
+            SheetButton::new("Stop", SheetRole::Danger, move |_, _, cx| {
+                t1.update(cx, |s, cx| s.dispatch(A::StopConfirmed, cx))
+            })
+            .test_id("monitor.stop-confirm"),
         ])
         .into_any_element()
 }
@@ -328,42 +333,41 @@ impl MonitorView {
 
     // ---- the engine-off state ---------------------------------------------------------------------------------------------------
 
-    fn engine_off(&self, this: &Entity<Self>, _theme: &Theme, off: EngineOff) -> AnyElement {
-        let tap = |t: EngineOffTap| send(this, A::EngineOffTapped(t));
-        let e = match &off {
-            EngineOff::NoColima => EmptyState::new("monitor.engine-off", "Colima is not installed")
-                .glyph("terminal")
-                .message("Install Colima with your package manager, then check again. There is no activity to show yet.")
-                .action("Check Again", tap(EngineOffTap::CheckAgain)),
-            EngineOff::NoMachine => EmptyState::new("monitor.engine-off", "No Colima machine yet")
-                .glyph("server")
-                .message("Create the default machine and its activity shows up here.")
-                .action("Create Default Machine", tap(EngineOffTap::CreateDefault)),
-            EngineOff::Stopped { machine, .. } => {
-                let e = EmptyState::new("monitor.engine-off", format!("{machine} is stopped"))
-                    .glyph("server")
-                    .message(match self.other_running {
-                        Some(o) => format!("Start it to see its activity. {o} is running; open Machines to look at it."),
-                        None => "Start it and its containers show up here.".to_string(),
-                    });
-                e.action(format!("Start {machine}"), tap(EngineOffTap::Start))
-            }
-            EngineOff::Starting { machine } => EmptyState::new("monitor.engine-off", format!("Starting {machine}…"))
-                .glyph("server")
-                .message("The activity shows up when Docker is ready."),
-            EngineOff::Failed { machine } => EmptyState::new("monitor.engine-off", format!("{machine} didn't start"))
-                .glyph("octagon-x")
-                .message("Colima stopped before Docker was running.")
-                .action("Try Again", tap(EngineOffTap::Start)),
+    /// Nothing runs: the app's one full-page screen (`crate::screens`), the same words, icon and button order as Containers and Images.
+    fn engine_off(
+        &self,
+        this: &Entity<Self>,
+        off: EngineOff,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        use crate::screens::{self, Go};
+        let id = "monitor.engine-off";
+        let sc = match &off {
+            EngineOff::NoColima => screens::no_colima(id),
+            EngineOff::NoMachine => screens::no_machine(id),
+            EngineOff::Stopped { machine, .. } => screens::stopped(
+                id,
+                machine,
+                &match self.other_running {
+                    Some(o) => format!("Start it to see its activity. {o} is running; open Machines to look at it."),
+                    None => "Start it and its containers show up here.".to_string(),
+                },
+            ),
+            EngineOff::Starting { machine } => screens::starting(id, machine),
+            EngineOff::Failed { machine } => screens::start_failed(id, machine),
         };
-        div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(e)
-            .test_id("monitor.engine-off")
-            .into_any_element()
+        screens::draw(sc, "monitor.engine-off", window, cx, &|g| {
+            let tap = match g {
+                Go::Start => EngineOffTap::Start,
+                Go::Machines if matches!(off, EngineOff::NoMachine) => EngineOffTap::CreateDefault,
+                Go::Machines => EngineOffTap::Machines,
+                Go::CheckAgain | Go::Reload => EngineOffTap::CheckAgain,
+                Go::New | Go::Copy(_) | Go::Nothing => return Rc::new(|_, _, _| {}),
+            };
+            let click = send(this, A::EngineOffTapped(tap));
+            Rc::new(move |e, w, a| click(e, w, a))
+        })
     }
 
     // ---- the table --------------------------------------------------------------------------------------------------------------
@@ -435,7 +439,7 @@ impl MonitorView {
         let mem = make("Memory", &|p| p.memory_bytes as f64);
         let net = make("Network", &|p| p.network);
         let disk = make("Disk", &|p| p.disk);
-        let limit = (t.memory_limit_bytes.max(1)) as f64;
+        let tops = st.chart_tops();
         let cards = [
             StatsCard::new(
                 "monitor",
@@ -446,7 +450,7 @@ impl MonitorView {
                 cx,
             )
             .series(&cpu)
-            .fixed_top(100.0)
+            .fixed_top(tops.cpu)
             .now(now)
             .axis_label(format::percent)
             .build(),
@@ -459,7 +463,7 @@ impl MonitorView {
                 cx,
             )
             .series(&mem)
-            .fixed_top(limit)
+            .fixed_top(tops.memory_bytes as f64)
             .now(now)
             .axis_label(|v| format::memory_in_use(v as i64))
             .build(),

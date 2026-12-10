@@ -174,6 +174,7 @@ impl PageId {
                 | PageId::Pods
                 | PageId::Services
                 | PageId::Commands
+                | PageId::Machines
         )
     }
 

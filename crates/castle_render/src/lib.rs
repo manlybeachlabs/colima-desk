@@ -130,7 +130,7 @@ mod tests {
         s.size = panel_size();
         assert_eq!(
             out_path(Path::new("tmp/snaps"), &s),
-            Path::new("tmp/snaps/menubar/busy-20-dark-368x300.png")
+            Path::new("tmp/snaps/menubar/busy-20-dark-368x460.png")
         );
         s.state = Some("stop-asks".into());
         assert!(out_path(Path::new("tmp/snaps"), &s).starts_with("tmp/snaps/menubar.stop-asks"));

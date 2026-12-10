@@ -6,7 +6,7 @@
 mod panel;
 mod position;
 
-pub use panel::{PanelHost, PanelView, ESTIMATED_HEIGHT};
+pub use panel::{content_height, PanelHost, PanelView, ESTIMATED_HEIGHT, MAX_HEIGHT};
 pub use position::{panel_origin, PANEL_MARGIN, PANEL_WIDTH};
 
 use crate::PageEnv;
@@ -35,6 +35,7 @@ pub const DRIVER_IDS: &[&str] = &[
     "menubar.machine.default.stop",
     "menubar.machine.work",
     "menubar.machine.work.start",
+    "menubar.updates",
     "menubar.settings",
     "menubar.quit",
 ];
@@ -45,6 +46,9 @@ pub const STATE_IDS: &[&str] = &[
     "menubar.error",
     "menubar.retry",
     "menubar.more",
+    "menubar.update-line",
+    "menubar.containers.none",
+    "menubar.containers.more",
 ];
 
 /// The named states (`--state` of the picture example): the panel is drawn from the world; these only name what to show first.

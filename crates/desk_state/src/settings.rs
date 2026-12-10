@@ -233,8 +233,6 @@ pub struct Snapshot {
 /// What the page asks of the app (`SettingsFeature` has none in Swift: the window reads the saved settings itself).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Delegate {
-    /// Put this text on the clipboard.
-    Copy(String),
     /// The saved settings changed: the shell draws the new appearance and menu bar icon at once.
     SettingsChanged(DeskSettings),
 }
@@ -509,7 +507,8 @@ pub fn reduce(state: &mut SettingsState, action: SettingsAction) -> Vec<Effect<S
         }
         A::CheckColimaAgain => check_colima(state),
         A::CopyInstallCommand => match state.install_command() {
-            Some(command) => Effect::send(A::Delegate(Delegate::Copy(command.into()))),
+            // The clipboard is the host's (`deps.host`), not a delegate the view carries out.
+            Some(command) => Effect::copy(command),
             None => Effect::none(),
         },
         A::ColimaChecked(path) => {
@@ -609,9 +608,18 @@ mod tests {
         world: &str,
         state: SettingsState,
     ) -> (TcaStore<SettingsState, SettingsAction>, DeskClients) {
+        store_with_host(world, state, crate::RecordingHost::new())
+    }
+
+    fn store_with_host(
+        world: &str,
+        state: SettingsState,
+        host: crate::RecordingHost,
+    ) -> (TcaStore<SettingsState, SettingsAction>, DeskClients) {
         let c = clients(world);
         let deps = Deps::test()
             .with_clients(c.clone())
+            .with_host(std::sync::Arc::new(host))
             .with_test_clock()
             .with_date(std::sync::Arc::new(crate::deps::ConstantDate(
                 SystemTime::UNIX_EPOCH,
@@ -780,7 +788,8 @@ mod tests {
         // The Homebrew command to copy is the Mac's words; the Linux words are in the test below.
         let mut mac = loaded(Pane::Colima);
         mac.mac = true;
-        let (mut store, _c) = store("no-colima", mac);
+        let host = crate::RecordingHost::new();
+        let (mut store, _c) = store_with_host("no-colima", mac, host.clone());
         assert!(!store.state().colima_found());
         store.send(SettingsAction::CheckColimaAgain, |s| {
             s.is_checking_colima = true
@@ -790,11 +799,8 @@ mod tests {
         });
         assert!(!store.state().colima_found());
         store.send(SettingsAction::CopyInstallCommand, |_| {});
-        store.receive(
-            SettingsAction::Delegate(Delegate::Copy(INSTALL_COMMAND.into())),
-            |_| {},
-        );
         store.finish();
+        assert_eq!(host.copied(), vec![INSTALL_COMMAND.to_string()]);
     }
 
     #[test]

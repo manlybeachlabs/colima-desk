@@ -6,7 +6,9 @@ use castle_tokens::Appearance;
 use desk_fakes::World;
 use desk_model::MachineStatus;
 use desk_state::menubar::HostCommand;
-use desk_ui::menubar::{panel_origin, PanelHost, PanelView, DRIVER_IDS, PANEL_MARGIN, PANEL_WIDTH};
+use desk_ui::menubar::{
+    panel_origin, PanelHost, PanelView, DRIVER_IDS, MAX_HEIGHT, PANEL_MARGIN, PANEL_WIDTH,
+};
 use gpui::{bounds, point, px, size, Entity, Modifiers, TestAppContext, VisualTestContext};
 use std::{cell::RefCell, rc::Rc};
 
@@ -24,7 +26,7 @@ fn open<'a>(
     let host = Rc::new(PanelHost::new(move |c, _| sink.borrow_mut().push(c)));
     let (view, vcx) =
         cx.add_window_view(move |window, cx| PanelView::new(clients, None, Some(host), window, cx));
-    vcx.simulate_resize(size(px(PANEL_WIDTH), px(400.0)));
+    vcx.simulate_resize(size(px(PANEL_WIDTH), px(MAX_HEIGHT)));
     for _ in 0..4 {
         vcx.run_until_parked();
     }
@@ -32,7 +34,7 @@ fn open<'a>(
 }
 
 fn table(cx: &mut VisualTestContext) -> Vec<test_id::Entry> {
-    cx.simulate_resize(size(px(PANEL_WIDTH), px(400.0)));
+    cx.simulate_resize(size(px(PANEL_WIDTH), px(MAX_HEIGHT)));
     cx.run_until_parked();
     test_id::snapshot()
 }
@@ -78,6 +80,27 @@ fn linux_s30_the_panel_draws_its_rows(cx: &mut TestAppContext) {
     assert!(t.iter().any(|e| e.id == "menubar.machine.default.stop"));
     assert!(t.iter().any(|e| e.id == "menubar.machine.work.start"));
     assert!(!t.iter().any(|e| e.id == "menubar.machine.work.stop"));
+}
+
+#[gpui::test]
+fn linux_s30_the_panel_draws_the_containers_section_and_check_for_updates(cx: &mut TestAppContext) {
+    // review N14: Containers after the machines, Check for Updates… before Settings….
+    let (_v, vcx, _) = open(cx, "busy-20");
+    let t = table(vcx);
+    let y = |id: &str| {
+        t.iter()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("{id} is not drawn"))
+            .y
+    };
+    assert!(t.iter().any(|e| e.id == "menubar.container.default.shop"));
+    assert!(y("menubar.machines") < y("menubar.container.default.shop"));
+    assert!(y("menubar.container.default.shop") < y("menubar.updates"));
+    assert!(y("menubar.updates") < y("menubar.settings"));
+    assert_eq!(
+        text_of(vcx, "menubar.updates").unwrap(),
+        "Check for Updates…"
+    );
 }
 
 #[gpui::test]

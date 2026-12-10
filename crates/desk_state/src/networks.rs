@@ -230,6 +230,14 @@ pub struct NetworksState {
     pub engine_starting: bool,
 }
 
+/// The line under the buttons of a built-in network's detail (Swift `networks.selected-builtin`).
+pub const BUILT_IN_NOTE: &str = "Built-in networks come with Docker and cannot be deleted.";
+
+/// What the detail of `n` says about deleting it: the button is off for a built-in network, and a line says why (finding N13).
+pub fn delete_note(n: &Network) -> Option<&'static str> {
+    n.is_built_in().then_some(BUILT_IN_NOTE)
+}
+
 pub fn is_unused(n: &Network) -> bool {
     !n.is_built_in() && n.containers.is_empty()
 }
@@ -702,7 +710,11 @@ fn logic(state: &mut NetworksState, action: Action) -> Effect<Action> {
             state.notice = Some(error);
             Effect::none()
         }
-        Action::CopyIdTapped => Effect::none(),
+        // The id goes to the clipboard through the host (`deps.host`), not from the view.
+        Action::CopyIdTapped => match state.selected() {
+            Some(n) => Effect::copy(n.id.clone()),
+            None => Effect::none(),
+        },
         Action::OpenContainerTapped(name) => {
             let Some(target) = state.target.get() else {
                 return Effect::none();
@@ -837,6 +849,20 @@ mod tests {
         let bridge = list.iter().find(|n| n.name == "bridge").unwrap().clone();
         store.send(Action::DeleteTapped(bridge.id.clone()), |_| {});
         store.send(Action::EscapePressed, |s| s.selection = None);
+        store.finish();
+    }
+
+    #[test]
+    fn networks_s06_07_08_a_built_in_network_says_why_it_cannot_be_deleted() {
+        let (mut store, clients, _) = store_in("busy-20");
+        let list = load(&mut store, &clients);
+        let bridge = list.iter().find(|n| n.name == "bridge").unwrap();
+        assert_eq!(
+            delete_note(bridge),
+            Some("Built-in networks come with Docker and cannot be deleted.")
+        );
+        let shop = list.iter().find(|n| n.name == "shop_default").unwrap();
+        assert_eq!(delete_note(shop), None);
         store.finish();
     }
 

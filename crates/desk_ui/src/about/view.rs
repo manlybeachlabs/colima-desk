@@ -10,9 +10,9 @@ use castle_kit::{
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_state::about::{
-    self, AboutAction as A, AboutState, Delegate, InstalledTool, Link, Load, ToolName,
-    APP_INDEPENDENT, APP_LEAD, APP_NAME, BRAND_HEADING, BRAND_LINE, COLIMA_HEADING, COLIMA_LEAD,
-    COLIMA_POINTS, COPY_VERSION_INFO, INSTALLED_HEADING, LICENCES,
+    self, AboutAction as A, AboutState, InstalledTool, Link, Load, ToolName, APP_INDEPENDENT,
+    APP_LEAD, APP_NAME, BRAND_HEADING, BRAND_LINE, COLIMA_HEADING, COLIMA_LEAD, COLIMA_POINTS,
+    COPY_VERSION_INFO, INSTALLED_HEADING, LICENCES,
 };
 use desk_state::compose::{PresentationAction, Reducer};
 use gpui::{
@@ -53,14 +53,32 @@ impl AboutView {
             name: n,
             version: v.map(Into::into),
         };
-        let fixed = |this: &mut Self, tools: Vec<InstalledTool>| {
-            this.state.load = Load::Loaded;
-            this.state.colima_version = tools.first().and_then(|t| t.version.clone());
-            this.state.tools = tools;
+        // A picture's made-up state goes in as an action, like any change (`about::Seed`).
+        let fixed = |this: &mut Self,
+                     tools: Vec<InstalledTool>,
+                     toast: Option<String>,
+                     cx: &mut Context<Self>| {
+            this.dispatch(
+                A::Seed(about::Seed {
+                    load: Load::Loaded,
+                    tools,
+                    toast,
+                }),
+                cx,
+            );
         };
         match env.state.as_deref() {
-            Some("about-loading") => this.state.load = Load::Loading,
-            Some("about-no-colima") => fixed(&mut this, vec![tool(ToolName::Colima, None)]),
+            Some("about-loading") => this.dispatch(
+                A::Seed(about::Seed {
+                    load: Load::Loading,
+                    tools: vec![],
+                    toast: None,
+                }),
+                cx,
+            ),
+            Some("about-no-colima") => {
+                fixed(&mut this, vec![tool(ToolName::Colima, None)], None, cx)
+            }
             Some(s @ ("about" | "about-large" | "about-copied" | "licences-sheet")) => {
                 fixed(
                     &mut this,
@@ -68,10 +86,9 @@ impl AboutView {
                         tool(ToolName::Colima, Some("0.10.3")),
                         tool(ToolName::Docker, Some("29.4.1")),
                     ],
+                    (s == "about-copied").then(|| about::COPIED.to_string()),
+                    cx,
                 );
-                if s == "about-copied" {
-                    this.state.toast = Some(about::COPIED.into());
-                }
                 if s == "licences-sheet" {
                     this.dispatch(A::ShowLicences, cx);
                 }
@@ -82,12 +99,6 @@ impl AboutView {
     }
 
     fn dispatch(&mut self, action: A, cx: &mut Context<Self>) {
-        if let A::Delegate(d) = &action {
-            match d {
-                Delegate::Copy(text) => ui::copy_to_clipboard(cx, text),
-                Delegate::OpenUrl(url) => crate::launch::open_link(cx, url),
-            }
-        }
         let effects = about::about_reducer().reduce(&mut self.state, action);
         self.runner
             .run_effect(effects, cx, |this, action, cx| this.dispatch(action, cx));

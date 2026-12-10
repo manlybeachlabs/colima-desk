@@ -180,9 +180,7 @@ pub fn engine_off(
                     )
                     .size(ButtonSize::Small)
                     .label("Copy")
-                    .on_click(move |_, _, cx| {
-                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(command.into()))
-                    })
+                    .on_click(send(page, cx, KubeAction::CopyTapped(command.into())))
                     .build(window, cx)
                     .test_id(if pods { "pods.engine-off-copy" } else { "services.engine-off-copy" })
                     .text("Copy");

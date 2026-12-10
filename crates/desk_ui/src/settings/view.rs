@@ -243,7 +243,6 @@ impl SettingsView {
     fn dispatch(&mut self, action: A, cx: &mut Context<Self>) {
         if let A::Delegate(d) = &action {
             match d {
-                Delegate::Copy(text) => ui::copy_to_clipboard(cx, text),
                 Delegate::SettingsChanged(s) => apply_appearance(s.appearance, cx),
             }
         }
@@ -291,6 +290,8 @@ impl Render for SettingsView {
                 &e.message,
                 e.recovery.as_deref(),
                 send(&this, A::Reload),
+                window,
+                cx,
             ),
             Load::Loaded => {
                 let pane = match self.state.pane {

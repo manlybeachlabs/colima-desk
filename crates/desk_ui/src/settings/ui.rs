@@ -2,13 +2,11 @@
 //! Small pieces the pages of this job share (Settings, First run, About, Monitor, Commands): a titled group card, the loading line, the
 //! error screen, the toast and a copy to the clipboard. Kept in one place so the five pages look alike.
 
-use castle_kit::{
-    charts::indeterminate_meter, text_style, Button, ButtonRole, ButtonSize, EmptyState, Theme,
-};
+use castle_kit::{charts::indeterminate_meter, text_style, Button, ButtonRole, ButtonSize, Theme};
 use castle_tokens::{color, metrics, TextStyle};
 use gpui::{
-    div, img, prelude::*, px, AnyElement, App, ClickEvent, ClipboardItem, Div, Image, ImageFormat,
-    ObjectFit, SharedString, Window,
+    div, img, prelude::*, px, AnyElement, App, ClickEvent, Div, Image, ImageFormat, ObjectFit,
+    SharedString, Window,
 };
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -115,26 +113,22 @@ pub fn error_screen(
     sentence: &str,
     recovery: Option<&str>,
     on_retry: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
 ) -> AnyElement {
-    use castle_kit::test_id::TestIdExt as _;
-    let message = match recovery {
+    // The app's one full-page screen (finding N12): the warning tile and a green Try Again, as Containers.
+    let line = match recovery {
         Some(r) => format!("{sentence}. {r}."),
         None => format!("{sentence}."),
     };
-    div()
-        .size_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(
-            EmptyState::new(id, title.to_string())
-                .glyph("octagon-x")
-                .message(message)
-                .action("Try Again", on_retry),
-        )
-        .test_id(id)
-        .text(title.to_string())
-        .into_any_element()
+    let retry: crate::screens::Press = std::rc::Rc::new(on_retry);
+    crate::screens::draw(
+        crate::screens::list_error(id, title, &line, None),
+        id,
+        window,
+        cx,
+        &|_| retry.clone(),
+    )
 }
 
 /// The toast at the foot of the page, over the content.
@@ -198,11 +192,6 @@ pub fn small_button_glyph(
         .test_id(id)
         .text(label.to_string())
         .into_any_element()
-}
-
-/// Puts text on the clipboard (the shell's clipboard on every platform: GPUI's).
-pub fn copy_to_clipboard(cx: &mut App, text: &str) {
-    cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
 }
 
 /// A quiet grey note.

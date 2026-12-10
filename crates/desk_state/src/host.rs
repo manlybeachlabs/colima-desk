@@ -12,7 +12,30 @@
 //! window's own thread (a clipboard and a browser belong to it). A test uses [`RecordingHost`] and reads what came in.
 
 use crate::deps::lock;
+use crate::Effect;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+
+/// Where the desktop's answer to a question goes (the save prompt's path). Two replies are always equal, so a request can be compared.
+#[derive(Clone)]
+pub struct Reply<T>(pub async_channel::Sender<T>);
+
+impl<T> Reply<T> {
+    pub fn send(&self, value: T) {
+        let _ = self.0.try_send(value);
+    }
+}
+impl<T> PartialEq for Reply<T> {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl<T> Eq for Reply<T> {}
+impl<T> std::fmt::Debug for Reply<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Reply")
+    }
+}
 
 /// One thing the app asks of the desktop.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,6 +44,12 @@ pub enum HostRequest {
     Copy(String),
     /// Open this link in the person's browser.
     OpenUrl(String),
+    /// Ask where to save a file: the desktop's save prompt, started in the Downloads folder with this name. The reply is the chosen
+    /// path, or `None` when the person cancelled.
+    PickSavePath {
+        suggested_name: String,
+        reply: Reply<Option<PathBuf>>,
+    },
 }
 
 /// The desktop's side of the app. Both calls return at once: the request is carried out where the window lives.
@@ -31,7 +60,36 @@ pub trait HostClient: Send + Sync {
     fn open_url(&self, url: String) {
         self.send(HostRequest::OpenUrl(url));
     }
+    /// The desktop's save prompt: the path the person chose, `None` when they cancelled (or there is no window to ask). It waits for
+    /// the person, so call it inside an effect.
+    fn pick_save_path(&self, suggested_name: String) -> async_channel::Receiver<Option<PathBuf>> {
+        let (tx, rx) = async_channel::bounded(1);
+        self.send(HostRequest::PickSavePath {
+            suggested_name,
+            reply: Reply(tx),
+        });
+        rx
+    }
     fn send(&self, request: HostRequest);
+}
+
+impl<A: Send + 'static> Effect<A> {
+    /// Puts `text` on the clipboard (`deps.host.copy`).
+    pub fn copy(text: impl Into<String>) -> Self {
+        let text = text.into();
+        Effect::run_with(
+            "copy",
+            move |deps, _send| async move { deps.host.copy(text) },
+        )
+    }
+
+    /// Opens `url` in the browser (`deps.host.open_url`).
+    pub fn open_url(url: impl Into<String>) -> Self {
+        let url = url.into();
+        Effect::run_with("open a link", move |deps, _send| async move {
+            deps.host.open_url(url)
+        })
+    }
 }
 
 /// The host of `Deps::live` before a window takes it over: nothing carries a request out, and it says so.
@@ -39,17 +97,22 @@ pub struct DetachedHost;
 
 impl HostClient for DetachedHost {
     fn send(&self, request: HostRequest) {
+        // A question goes unanswered: the reply is dropped, so whoever waits for it hears "no".
         eprintln!("host: no window to carry out {request:?}");
     }
 }
 
 /// A host that keeps every request, for tests (`Deps::test().with_host(host.clone())`, then `host.requests()`).
 #[derive(Clone, Default)]
-pub struct RecordingHost(Arc<Mutex<Vec<HostRequest>>>);
+pub struct RecordingHost(Arc<Mutex<Vec<HostRequest>>>, Arc<Mutex<Option<PathBuf>>>);
 
 impl RecordingHost {
     pub fn new() -> Self {
         Self::default()
+    }
+    /// What the save prompt answers from now on (`None`: the person cancels).
+    pub fn will_save_to(&self, path: Option<PathBuf>) {
+        *lock(&self.1) = path;
     }
     /// Every request so far, in order.
     pub fn requests(&self) -> Vec<HostRequest> {
@@ -79,6 +142,9 @@ impl RecordingHost {
 
 impl HostClient for RecordingHost {
     fn send(&self, request: HostRequest) {
+        if let HostRequest::PickSavePath { reply, .. } = &request {
+            reply.send(lock(&self.1).clone());
+        }
         lock(&self.0).push(request);
     }
 }
