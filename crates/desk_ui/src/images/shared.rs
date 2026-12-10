@@ -124,29 +124,29 @@ pub enum Value {
 }
 
 pub struct Row {
-    pub label: &'static str,
+    pub label: String,
     pub value: Value,
     pub id: Option<String>,
 }
 
 impl Row {
-    pub fn text(label: &'static str, value: impl Into<String>) -> Self {
+    pub fn text(label: impl Into<String>, value: impl Into<String>) -> Self {
         Self {
-            label,
+            label: label.into(),
             value: Value::Text(value.into()),
             id: None,
         }
     }
-    pub fn bold(label: &'static str, value: impl Into<String>) -> Self {
+    pub fn bold(label: impl Into<String>, value: impl Into<String>) -> Self {
         Self {
-            label,
+            label: label.into(),
             value: Value::Bold(value.into()),
             id: None,
         }
     }
-    pub fn mono(label: &'static str, value: impl Into<String>) -> Self {
+    pub fn mono(label: impl Into<String>, value: impl Into<String>) -> Self {
         Self {
-            label,
+            label: label.into(),
             value: Value::Mono(value.into()),
             id: None,
         }

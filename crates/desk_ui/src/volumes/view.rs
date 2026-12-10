@@ -5,6 +5,7 @@
 use crate::images::{files_tab, shared};
 use crate::{runtime::EffectRunner, PageEnv};
 use castle_kit::{
+    forms::LabelledField,
     list_detail::{self, DetailTab as KitTab, ListDetail, ListDetailEvent, ListDetailState},
     new_single_line,
     sheet::{Sheet, SheetButton, SheetRole, SheetWidth},
@@ -446,7 +447,7 @@ impl VolumesView {
         let copy = {
             let c = shared::send(me, Action::CopyMountpointTapped, d);
             Button::new("volumes-copy-mountpoint", ButtonRole::Icon)
-                .icon("copy")
+                .glyph("copy")
                 .on_click(move |e, w, a| c(e, w, a))
                 .test_id("volumes-copy-mountpoint")
         };
@@ -472,7 +473,7 @@ impl VolumesView {
                 shared::Row::text("Size", v.size_bytes.map(fmt::disk).unwrap_or_else(|| "Unknown".into())),
                 shared::Row::text("Created", fmt::date(v.created)),
                 shared::Row {
-                    label: "Mountpoint",
+                    label: "Mountpoint".into(),
                     value: shared::Value::Element(mountpoint),
                     id: Some("volumes-mountpoint".into()),
                 },
@@ -513,11 +514,7 @@ impl VolumesView {
             let rows = v
                 .labels
                 .iter()
-                .map(|(k, val)| shared::Row {
-                    label: "",
-                    value: shared::Value::Text(format!("{k} = {val}")),
-                    id: None,
-                })
+                .map(|(k, val)| shared::Row::text(k.clone(), val.clone()))
                 .collect();
             column = column.child(shared::section("Labels", shared::info_card(rows, cx), &theme));
         }
@@ -617,8 +614,7 @@ impl VolumesView {
                         .flex()
                         .flex_col()
                         .gap(px(metrics::S4))
-                        .child(validation::field_label("Archive file", &theme))
-                        .child(text_field(&self.file).build(window, cx))
+                        .child(LabelledField::new("volumes-import-file", "Archive file", &self.file).mono(true).build(window, cx))
                         .into_any_element(),
                 )
                 .buttons(vec![
@@ -635,15 +631,11 @@ impl VolumesView {
             .flex()
             .flex_col()
             .gap(px(metrics::S8))
-            .child(validation::field_label("Name", &theme))
             .child(
-                div()
-                    .child(text_field(&self.name).build(window, cx))
-                    .test_id("volumes-new-name"),
+                LabelledField::new("volumes-new-name", "Name", &self.name)
+                    .problem(c.problem())
+                    .build(window, cx),
             );
-        if let Some(problem) = c.problem() {
-            body = body.child(validation::problem(problem, &theme).test_id("volumes-new-problem"));
-        }
         if let Some(line) = c.import_line() {
             body = body.child(
                 text_style(div(), TextStyle::Caption)

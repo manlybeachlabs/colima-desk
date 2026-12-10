@@ -899,7 +899,7 @@ mod tests {
     }
 
     #[test]
-    fn case_volumes_01_02_the_list_loads_with_a_subtitle() {
+    fn volumes_s01_02_the_list_loads_with_a_subtitle() {
         let (mut store, clients, _) = store_in("busy-20");
         let volumes = load(&mut store, &clients);
         assert_eq!(volumes.len(), 6);
@@ -908,7 +908,7 @@ mod tests {
     }
 
     #[test]
-    fn case_volumes_05_a_failed_load_says_so() {
+    fn volumes_s05_a_failed_load_says_so() {
         let (mut store, clients, _) = store_in("error");
         let error = block_on(clients.volumes.list(&target())).unwrap_err();
         store.send(Action::RetryTapped, |s| s.status = Status::Loading);
@@ -920,7 +920,7 @@ mod tests {
     }
 
     #[test]
-    fn case_volumes_03_30_search_and_sort() {
+    fn volumes_s03_30_search_and_sort() {
         let (mut store, clients, _) = store_in("busy-20");
         load(&mut store, &clients);
         store.send(Action::QueryChanged("shop".into()), |s| s.query = "shop".into());
@@ -935,7 +935,7 @@ mod tests {
     }
 
     #[test]
-    fn case_volumes_09_the_name_is_checked_while_typing() {
+    fn volumes_s09_the_name_is_checked_while_typing() {
         let mut s = NewVolumeState::new(target(), vec!["shop_db-data".into()]);
         assert!(s.can_create(), "an empty name is allowed: Docker picks one");
         s.name = "shop_db-data".into();
@@ -947,7 +947,7 @@ mod tests {
     }
 
     #[test]
-    fn case_volumes_10_creating_adds_the_volume_and_selects_it() {
+    fn volumes_s10_creating_adds_the_volume_and_selects_it() {
         let (mut store, clients, _) = store_in("busy-20");
         let before = load(&mut store, &clients);
         let existing: Vec<String> = before.iter().map(|v| v.name.clone()).collect();
@@ -971,7 +971,7 @@ mod tests {
     }
 
     #[test]
-    fn case_volumes_12_14_delete_asks_then_removes_and_a_used_volume_is_blocked() {
+    fn volumes_s12_14_delete_asks_then_removes_and_a_used_volume_is_blocked() {
         let (mut store, clients, _) = store_in("busy-20");
         let volumes = load(&mut store, &clients);
         let used = volumes.iter().find(|v| !v.used_by.is_empty()).unwrap().clone();
@@ -997,7 +997,7 @@ mod tests {
     }
 
     #[test]
-    fn case_volumes_15_prune_asks_and_reports_what_it_freed() {
+    fn volumes_s15_prune_asks_and_reports_what_it_freed() {
         let (mut store, clients, _) = store_in("busy-20");
         load(&mut store, &clients);
         let expected = block_on(world("busy-20").volumes.prune(&target())).unwrap();
@@ -1022,14 +1022,14 @@ mod tests {
     }
 
     #[test]
-    fn case_volumes_16_with_nothing_to_remove_prune_does_nothing() {
+    fn volumes_s16_with_nothing_to_remove_prune_does_nothing() {
         let (mut store, _, _) = store_in("busy-20");
         store.send(Action::PruneTapped, |_| {});
         store.finish();
     }
 
     #[test]
-    fn case_volumes_17_copy_mountpoint_toasts() {
+    fn volumes_s17_copy_mountpoint_toasts() {
         let (mut store, clients, _) = store_in("busy-20");
         let volumes = load(&mut store, &clients);
         let name = volumes[0].name.clone();
@@ -1041,7 +1041,7 @@ mod tests {
     }
 
     #[test]
-    fn case_volumes_18_show_container_opens_containers_on_that_container() {
+    fn volumes_s18_show_container_opens_containers_on_that_container() {
         let (mut store, clients, nav) = store_in("busy-20");
         load(&mut store, &clients);
         store.exhaustivity(Exhaustivity::Off);
@@ -1055,7 +1055,7 @@ mod tests {
     }
 
     #[test]
-    fn case_volumes_27_28_import_from_a_file_with_progress_and_a_bad_archive() {
+    fn volumes_s27_28_import_from_a_file_with_progress_and_a_bad_archive() {
         let (mut store, clients, _) = store_in("busy-20");
         let before = load(&mut store, &clients);
         let existing: Vec<String> = before.iter().map(|v| v.name.clone()).collect();
@@ -1078,7 +1078,7 @@ mod tests {
     }
 
     #[test]
-    fn case_volumes_29_files_tab_opens_a_helper_and_closes_it() {
+    fn volumes_s29_files_tab_opens_a_helper_and_closes_it() {
         let (mut store, clients, _) = store_in("busy-20");
         let volumes = load(&mut store, &clients);
         let name = volumes[0].name.clone();
@@ -1094,7 +1094,7 @@ mod tests {
     }
 
     #[test]
-    fn case_volumes_32_unused_volumes_sit_under_a_fold() {
+    fn volumes_s32_unused_volumes_sit_under_a_fold() {
         let (mut store, clients, _) = store_in("busy-20");
         let volumes = load(&mut store, &clients);
         assert!(!store.state().inactive_shown());

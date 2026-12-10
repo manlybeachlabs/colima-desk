@@ -34,3 +34,5 @@ Test names start with the case id. Reducer tests use `TestStore`; the empty-stat
 | networks-S27 | Between Colima running and Docker answering the page keeps the starting state and asks again each second; 60 s of refusals is an error (T12, EV-01) | P0 | `NetworksTests.networks_S27_dockerGapKeepsTheStartingState`, smoke `networks-docker-gap` |
 | networks-S28 | Sort menu: Name, Driver, Created; the same field again turns the direction round (parity N3) | P1 | `NetworksTests.networks_S28_sortMenu`, smoke `networks` |
 | networks-S29 | Networks with no container under a folded "Unused" header at the end (bridge, host, none stay); the choice kept; a search shows the matches (owner's last notes, T2) | P1 | `networks_S29_unusedFolded`, flow `resources-inactive-fold`, surface `networks.list` |
+| networks-S30 | New Network sheet: name, driver, subnet check (Rust) | P0 | `networks_s12_the_create_sheet_checks_the_name_and_the_subnet`, `networks_s13_creating_adds_the_network_and_selects_it` |
+| networks-S31 | Built-in networks cannot be deleted (Rust) | P1 | `networks_s06_07_08_select_and_built_ins_cannot_be_deleted` |

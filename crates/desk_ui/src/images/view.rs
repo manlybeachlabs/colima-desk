@@ -101,7 +101,7 @@ impl ImagesView {
             search,
             pull_ref,
             import_path,
-            sort_menu: false,
+            sort_menu: env.state.as_deref() == Some("sort-menu"),
             script,
             scripted: false,
             focus,
@@ -626,7 +626,7 @@ impl ImagesView {
                 }
                 rows.push(Row::text("Size", fmt::disk(image.size_bytes)));
                 rows.push(Row::text("Created", fmt::date(image.created)));
-                rows.push(Row { label: "Used by", value: used_by, id: Some("images-used-by".into()) });
+                rows.push(Row { label: "Used by".into(), value: used_by, id: Some("images-used-by".into()) });
                 div()
                     .id("images-detail")
                     .size_full()
@@ -775,8 +775,7 @@ impl ImagesView {
                             .flex()
                             .flex_col()
                             .gap(px(metrics::S4))
-                            .child(castle_kit::validation::field_label("Archive file", &theme))
-                            .child(text_field(&self.import_path).build(window, cx))
+                            .child(castle_kit::forms::LabelledField::new("images-import-file", "Archive file", &self.import_path).mono(true).build(window, cx))
                             .into_any_element(),
                     )
                     .into_any_element()
@@ -845,11 +844,14 @@ impl ImagesView {
                     .flex()
                     .flex_col()
                     .gap(px(metrics::S8))
-                    .child(castle_kit::validation::field_label("Image", &theme))
-                    .child(div().child(text_field(&self.pull_ref).error(matches!(pull.check(), RefCheck::Problem(_))).build(window, cx)).test_id("images-pull-reference"));
-                if let RefCheck::Problem(why) = pull.check() {
-                    body = body.child(castle_kit::validation::problem(why, &theme).test_id("images-pull-invalid"));
-                }
+                    .child(
+                        castle_kit::forms::LabelledField::new("images-pull-reference", "Image", &self.pull_ref)
+                            .problem(match pull.check() {
+                                RefCheck::Problem(why) => Some(why),
+                                _ => None,
+                            })
+                            .build(window, cx),
+                    );
                 if let Some(notice) = &pull.hub_notice {
                     body = body.child(
                         text_style(div(), TextStyle::Body)
@@ -1271,7 +1273,7 @@ fn sample_files() -> desk_state::images::FilesState {
 
 pub const STATES: &[&str] = &[
     "loading", "empty", "error", "list-selected", "info-used-by", "list-search", "search-no-match", "list-sorted-size",
-    "unused-open", "files-tab", "terminal-tab", "sort-menu", "row-menu", "delete-confirm", "delete-blocked", "prune-confirm",
+    "unused-open", "files-tab", "terminal-tab", "sort-menu", "delete-confirm", "delete-blocked", "prune-confirm",
     "prune-result", "toast", "pull-form", "pull-invalid", "pull-results", "pull-tags", "pull-offline", "pull-progress",
     "pull-done", "pull-failed", "import-path", "import-sending", "import-done", "import-failed", "engine-off.stopped",
     "engine-off.stopped-other", "engine-off.none", "engine-off.no-colima", "engine-off.starting", "engine-off.failed",

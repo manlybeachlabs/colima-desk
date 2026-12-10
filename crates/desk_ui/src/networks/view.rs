@@ -5,14 +5,15 @@
 use crate::images::shared;
 use crate::{runtime::EffectRunner, PageEnv};
 use castle_kit::{
-    checkbox, list_detail::{self, ListDetail, ListDetailState}, new_single_line, pill::Tone,
+    forms::{ChoiceRow, LabelledField, ToggleRow},
+    list_detail::{self, ListDetail, ListDetailState}, new_single_line, pill::Tone,
     sheet::{Sheet, SheetButton, SheetRole, SheetWidth},
     sheet_host::sheet_host,
     table::{Column, GroupHead, RowAction, Table, TableEvent, TableRow, TableState},
     test_id::TestIdExt as _,
     text_field, text_style,
     toolbar::{PageToolbar, ToolbarItem},
-    validation, Button, ButtonRole, CheckState, EmptyState, FieldEditor, MenuRow, ThemeExt as _,
+    validation, Button, ButtonRole, EmptyState, FieldEditor, MenuRow, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::Network;
@@ -341,7 +342,7 @@ impl NetworksView {
         let table = Table::new("networks", &self.table)
             .columns([
                 Column::new("name", "Name").grow().min_width(90.0).sortable(false),
-                Column::new("badge", "Containers").width(100.0).sortable(false),
+                Column::new("badge", "Containers").width(140.0).sortable(false),
             ])
             .rows(rows)
             .header(false)
@@ -577,65 +578,45 @@ impl NetworksView {
             let c = shared::send(me, a, d);
             move |e: &gpui::ClickEvent, w: &mut Window, app: &mut App| c(e, w, app)
         };
-        let mut drivers = div().flex().flex_row().gap(px(6.0));
-        for (i, name) in DRIVERS.iter().enumerate() {
-            let on = i == c.driver_index;
-            let cl = click(sheet_action(CreateAction::DriverSelected(i)));
-            drivers = drivers.child(
-                Button::new(SharedString::from(format!("networks-new-driver-{name}")), ButtonRole::Secondary)
-                    .label(*name)
-                    .on(on)
-                    .on_click(move |e, w, a| cl(e, w, a))
-                    .test_id(format!("networks-new-driver-{name}")),
-            );
-        }
+        let act = |f: fn(usize) -> CreateAction| {
+            let me = me.clone();
+            move |i: usize, _: &mut Window, app: &mut App| me.update(app, |v, cx| v.create_action(f(i), cx))
+        };
+        let tog = |f: fn(bool) -> CreateAction| {
+            let me = me.clone();
+            move |on: bool, _: &mut Window, app: &mut App| me.update(app, |v, cx| v.create_action(f(on), cx))
+        };
         let mut body = div()
             .flex()
             .flex_col()
             .gap(px(metrics::S8))
-            .child(validation::field_label("Name", &theme))
-            .child(div().child(text_field(&self.name).build(window, cx)).test_id("networks-new-name"))
-            .child(validation::field_label("Driver", &theme))
-            .child(drivers.test_id("networks-new-driver"));
-        let toggle = {
-            let me = me.clone();
-            Rc::new(move |_: bool, _: &mut Window, app: &mut App| {
-                me.update(app, |v, cx| v.create_action(CreateAction::AdvancedToggled, cx))
-            })
-        };
-        body = body.child(checkbox(
-            "networks-new-advanced",
-            "Advanced options",
-            c.shows_advanced,
-            CheckState::default(),
-            &theme,
-            window,
-            cx,
-            toggle,
-        ));
+            .child(LabelledField::new("networks-new-name", "Name", &self.name).build(window, cx))
+            .child(
+                ChoiceRow::new("networks-new-driver", "Driver", DRIVERS, c.driver_index)
+                    .segment_ids(DRIVERS)
+                    .on_change(act(CreateAction::DriverSelected))
+                    .build(window, cx),
+            )
+            .child(
+                ToggleRow::new("networks-new-advanced", "Advanced options", c.shows_advanced)
+                    .on_change({
+                        let me = me.clone();
+                        move |_, _, app| me.update(app, |v, cx| v.create_action(CreateAction::AdvancedToggled, cx))
+                    })
+                    .build(window, cx),
+            );
         if c.shows_advanced {
             body = body
-                .child(validation::field_label("Subnet", &theme))
-                .child(div().child(text_field(&self.subnet).build(window, cx)).test_id("networks-new-subnet"));
-            if let Some(why) = c.subnet_problem() {
-                body = body.child(validation::problem(why, &theme).test_id("networks-new-subnet-problem"));
-            }
-            let t6 = {
-                let me = me.clone();
-                Rc::new(move |on: bool, _: &mut Window, app: &mut App| {
-                    me.update(app, |v, cx| v.create_action(CreateAction::Ipv6Changed(on), cx))
-                })
-            };
-            body = body.child(checkbox(
-                "networks-new-ipv6",
-                "Enable IPv6",
-                c.ipv6,
-                CheckState::default(),
-                &theme,
-                window,
-                cx,
-                t6,
-            ));
+                .child(
+                    LabelledField::new("networks-new-subnet", "Subnet", &self.subnet)
+                        .problem(c.subnet_problem())
+                        .build(window, cx),
+                )
+                .child(
+                    ToggleRow::new("networks-new-ipv6", "Enable IPv6", c.ipv6)
+                        .on_change(tog(CreateAction::Ipv6Changed))
+                        .build(window, cx),
+                );
         }
         if let Some(e) = &c.failure {
             body = body.child(validation::problem(e.message.clone(), &theme).test_id("networks-new-failure"));

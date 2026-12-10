@@ -2020,14 +2020,14 @@ mod tests {
     }
 
     #[test]
-    fn case_images_s24_engine_off_is_recognised_from_the_error() {
+    fn images_s24_engine_off_is_recognised_from_the_error() {
         let stopped = DeskError::machine_not_running("default");
         assert!(is_engine_off(&stopped));
         assert!(!is_engine_off(&DeskError::invalid_input("x")));
     }
 
     #[test]
-    fn case_images_format_words() {
+    fn images_s01_format_words() {
         assert_eq!(fmt::disk(500_000_000), "0.5 GB");
         assert_eq!(fmt::disk(18_900_000), "18.9 MB");
         assert_eq!(fmt::count(1, "image"), "1 image");

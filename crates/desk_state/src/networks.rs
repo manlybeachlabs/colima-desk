@@ -765,7 +765,7 @@ mod tests {
     }
 
     #[test]
-    fn case_networks_01_the_list_loads_with_a_subtitle() {
+    fn networks_s01_the_list_loads_with_a_subtitle() {
         let (mut store, clients, _) = store_in("busy-20");
         let list = load(&mut store, &clients);
         assert_eq!(list.len(), 4);
@@ -774,7 +774,7 @@ mod tests {
     }
 
     #[test]
-    fn case_networks_05_a_failed_load_says_so() {
+    fn networks_s05_a_failed_load_says_so() {
         let (mut store, clients, _) = store_in("error");
         let error = block_on(clients.networks.list(&target())).unwrap_err();
         store.send(Action::RefreshTapped, |s| s.phase = Phase::Loading);
@@ -785,7 +785,7 @@ mod tests {
     }
 
     #[test]
-    fn case_networks_06_07_08_select_and_built_ins_cannot_be_deleted() {
+    fn networks_s06_07_08_select_and_built_ins_cannot_be_deleted() {
         let (mut store, clients, _) = store_in("busy-20");
         let list = load(&mut store, &clients);
         let shop = list.iter().find(|n| n.name == "shop_default").unwrap().clone();
@@ -798,7 +798,7 @@ mod tests {
     }
 
     #[test]
-    fn case_networks_22_a_network_with_containers_is_blocked_before_anything_is_asked() {
+    fn networks_s22_a_network_with_containers_is_blocked_before_anything_is_asked() {
         let (mut store, clients, nav) = store_in("busy-20");
         let list = load(&mut store, &clients);
         let shop = list.iter().find(|n| n.name == "shop_default").unwrap().clone();
@@ -817,7 +817,7 @@ mod tests {
     }
 
     #[test]
-    fn case_networks_12_the_create_sheet_checks_the_name_and_the_subnet() {
+    fn networks_s12_the_create_sheet_checks_the_name_and_the_subnet() {
         let mut s = CreateNetworkState::new(target(), vec!["bridge".into()]);
         assert!(!s.can_submit());
         s.name = "bridge".into();
@@ -834,7 +834,7 @@ mod tests {
     }
 
     #[test]
-    fn case_networks_13_creating_adds_the_network_and_selects_it() {
+    fn networks_s13_creating_adds_the_network_and_selects_it() {
         let (mut store, clients, _) = store_in("busy-20");
         let list = load(&mut store, &clients);
         let taken: Vec<String> = list.iter().map(|n| n.name.clone()).collect();
@@ -854,7 +854,7 @@ mod tests {
     }
 
     #[test]
-    fn case_networks_09_delete_asks_first_then_removes() {
+    fn networks_s09_delete_asks_first_then_removes() {
         let (mut store, clients, _) = store_in("busy-20");
         load(&mut store, &clients);
         let made = block_on(clients.networks.create(&target(), NetworkCreateSpec::new("temp-net"))).unwrap();
@@ -881,7 +881,7 @@ mod tests {
     }
 
     #[test]
-    fn case_networks_15_16_prune_asks_then_says_what_it_removed() {
+    fn networks_s15_16_prune_asks_then_says_what_it_removed() {
         let (mut store, clients, _) = store_in("busy-20");
         load(&mut store, &clients);
         store.send(Action::PruneTapped, |s| s.confirming_prune = true);
@@ -902,7 +902,7 @@ mod tests {
     }
 
     #[test]
-    fn case_networks_18_28_filter_and_sort() {
+    fn networks_s18_28_filter_and_sort() {
         let (mut store, clients, _) = store_in("busy-20");
         load(&mut store, &clients);
         store.send(Action::FilterChanged("172.18".into()), |s| s.filter = "172.18".into());
@@ -917,7 +917,7 @@ mod tests {
     }
 
     #[test]
-    fn case_networks_29_unused_networks_sit_under_a_fold_and_built_ins_do_not() {
+    fn networks_s29_unused_networks_sit_under_a_fold_and_built_ins_do_not() {
         let (mut store, clients, _) = store_in("busy-20");
         let list = load(&mut store, &clients);
         assert!(list.iter().all(|n| !is_unused(n)), "busy-20 has no unused network");
