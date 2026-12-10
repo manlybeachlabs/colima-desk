@@ -29,6 +29,8 @@ fn open<'a>(
     target: Option<&str>,
 ) -> (Entity<Shell>, &'a mut VisualTestContext) {
     test_id::enable();
+    // A page with a live stream (Containers) is answered from threads of the fake world.
+    cx.executor().allow_parking();
     cx.update(|cx| cx.set_global(Theme::new(Appearance::Light)));
     let world = World::load("busy-20").unwrap();
     let env = shell_env(&world, target);
@@ -121,6 +123,7 @@ fn case_skel_04_the_target_flag_chooses_the_target_once_loaded(cx: &mut TestAppC
         .nth(1)
         .expect("the remote world has two reachable targets");
     test_id::enable();
+    cx.executor().allow_parking();
     cx.update(|cx| cx.set_global(Theme::new(Appearance::Light)));
     let env = shell_env(&world, Some(wanted.connection.id().as_str()));
     let (_shell, vcx) = cx.add_window_view(move |w, cx| Shell::new(env, PageId::Containers, w, cx));
