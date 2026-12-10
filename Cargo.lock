@@ -1427,6 +1427,7 @@ name = "desk_state"
 version = "0.3.0"
 dependencies = [
  "async-channel",
+ "async-io",
  "desk_fakes",
  "desk_model",
  "futures-lite",
