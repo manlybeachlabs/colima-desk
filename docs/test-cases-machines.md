@@ -63,3 +63,35 @@ Folders: Sources/FeatureMachines/List Sources/FeatureMachines/Detail Tests/Featu
 | CASE-MCH-93 | Info row Turn Off…: the off notice, Cancel changes nothing, Turn Off edits with the other settings kept, toast "Kubernetes is off for default" (machines-S34) | P0 | `KubernetesSwitchMachinesTests.CASE_MCH_93_infoRowTurnsKubernetesOffAfterTheNotice`, flow `machines-kubernetes-on` |
 | CASE-MCH-94 | Restarting for Kubernetes shows the real steps (restart, Download Kubernetes with "42 of about 240 MB", start), never the Linux image; the pages' line names why (machines-S34) | P0 | `KubernetesSwitchMachinesTests.CASE_MCH_94_restartForKubernetesShowsTheRealSteps`, surface `machines.restarting-kubernetes`, flow `machines-kubernetes-on` |
 | CASE-MCH-95 | The docker banner names the other app, says Use default / Not now (never "Keep current"), remembers Not now per machine, never shows for docker's target (machines-S35) | P0 | `KubernetesSwitchMachinesTests.CASE_MCH_95_dockerBannerNamesTheOtherAppAndRemembersNotNow`, surface `machines.use-for-docker-orbstack` |
+| CASE-MCH-96 | Linux without Colima: the page tells the shell (`Delegate::ColimaAvailable(false)`) and says how to add Colima, no Homebrew button (machines-S36) | P0 | `machines_s04_the_shell_is_told_colima_is_missing`, `machines_s36_linux_without_colima_hides_the_group`, surface `machines.not-installed` |
+| CASE-MCH-97 | A row's context menu offers the row's actions by state (machines-S37) | P1 | `machines_s37_context_menu_by_state` |
+
+## Rust (desk_state, desk_ui): one row per spec scenario
+
+| Id | Title | Priority | Test name |
+|---|---|---|---|
+| machines-S01 | Loading | P1 | `machines_s01_*` |
+| machines-S02 | Rows and first selected | P1 | `machines_s02_*` |
+| machines-S03 | Empty list | P1 | `machines_s03_*` |
+| machines-S04 | Colima not installed | P1 | `machines_s04_*` |
+| machines-S05 | List cannot be read | P1 | `machines_s05_*` |
+| machines-S06 | Selecting and arrow keys | P1 | `machines_s06_*` |
+| machines-S07 | Start shows progress | P1 | `machines_s07_*` |
+| machines-S08 | Stop | P1 | `machines_s08_*` |
+| machines-S09 | Restart | P1 | `machines_s09_*` |
+| machines-S10 | Delete keeps the data | P1 | `machines_s10_*` |
+| machines-S11 | Delete with data | P1 | `machines_s11_*` |
+| machines-S12 | Cancel delete | P1 | `machines_s12_*` |
+| machines-S13 | Failed action in Colima's words | P1 | `machines_s13_*` |
+| machines-S14 | Info | P1 | `machines_s14_*` |
+| machines-S15 | Terminal opens | P1 | `machines_s15_*` |
+| machines-S16 | Terminal input and end | P1 | `machines_s16_*` |
+| machines-S17 | Terminal of a stopped machine | P1 | `machines_s17_*` |
+| machines-S18 | New and Edit open the sheet | P1 | `machines_s18_*` |
+| machines-S19 | Show Containers | P1 | `machines_s19_*` |
+| machines-S20 | Leaving stops live reads | P1 | `machines_s20_*` |
+| machines-S21 | A create shows its steps | P1 | `machines_s21_*` |
+| machines-S30 | Stats | P1 | `machines_s30_*` |
+| machines-S34 | Kubernetes notice | P1 | `machines_s34_*` |
+| machines-S36 | Linux without Colima | P1 | `machines_s36_*` |
+| machines-S37 | Context menu | P1 | `machines_s37_*` |

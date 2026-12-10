@@ -1,6 +1,6 @@
 # Spec: Machines page (MCH-T1)
 
-The Machines page lists the Colima machines (profiles) and shows one of them in detail (Info, Terminal). It runs on the fake world through the DeskKit clients. Ids `machines-S01` to `S19`. Accessibility ids are `machines-<control>`.
+The Machines page lists the Colima machines (profiles) and shows one of them in detail (Info, Terminal). It runs on the fake world through the DeskKit clients. Ids `machines-S01` to `S36`. Accessibility ids are `machines-<control>`.
 
 ```gherkin
 Feature: Machines page
@@ -20,12 +20,16 @@ Feature: Machines page
   Scenario: machines-S03 No machine yet
     Given Colima has no machine
     Then the page says "No machines yet" and offers "New Machine"
+    Platform note (Linux): "on your computer" where the Mac page says "on your Mac"
 
   Scenario: machines-S04 Colima is not installed
     Given Colima (or the docker command) is gone after first run
     Then the page shows first run's list "What Colima Desk needs" (D-040): Colima, Docker command, Krunkit on Macs that can use it, each
       Installed or Not installed, with "Check Again" and "Install with Homebrew" (ids `machines-tools`, `machines-tool-<tool>-state`,
       `machines-tools-install`; first run keeps its `first-run-…` ids); without Homebrew the two commands to copy
+    Platform note (Linux): there is no Homebrew button. The page says Colima is not installed and how to add it ("Install colima and
+      docker from your package manager, or from github.com/abiosoft/colima, then press Check Again."), with Check Again; the shell hides
+      the Colima group (machines-S36)
     When the person presses "Install with Homebrew"
     Then each missing tool installs in turn (Installing…, Homebrew's last line), and once Colima is back the page reads again: the empty
       page with "Create Default Machine"
@@ -83,6 +87,7 @@ Feature: Machines page
 
   Scenario: machines-S14 Info shows every configuration value
     Given "default" is selected and running
+    Platform note (Linux): the Engine row reads "Standard (QEMU)": Colima on Linux has no vz or krunkit.
     Then Info lists CPUs, memory, disk, root disk, the engine ("Engine  Lightweight (Krunkit)", engine-S08), runtime, architecture, Kubernetes and its version, mounts, mount type, network address, DNS, environment, hostname, SSH agent, port forwarder
     And the Docker socket and the address each have a copy button
     And live use (CPU, memory, disk, uptime) shows while it runs
@@ -193,4 +198,17 @@ Feature: Machines page
     Then the banner says "default is running. docker commands in Terminal still go to OrbStack." with Not now and Use default (never "Keep current")
     And Not now is remembered for that machine (a restart or the next launch does not ask again; Settings and the toolbar can still switch)
     And it never shows when the machine is already docker's target
+
+  Scenario: machines-S36 Linux without Colima hides the Colima group
+    Given Linux where `colima` is not installed (the machine list fails with "Colima is not installed")
+    When the Machines page asks for the list
+    Then the page tells the shell so with `Delegate::ColimaAvailable(false)` and the shell hides the Colima group
+    And a link to the page still shows how to add Colima, with Check Again
+    When Check Again finds Colima
+    Then the page sends `Delegate::ColimaAvailable(true)` and the shell shows the group again
+
+  Scenario: machines-S37 A row's context menu has the row's actions
+    Given a running machine and a stopped machine
+    When the person opens the menu of the running one
+    Then it offers Stop, Restart, Edit…, Show Containers and Delete…; the stopped one offers Start, Edit… and Delete…
 ```
