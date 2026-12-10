@@ -61,13 +61,9 @@ fn is_unreachable(b: &Backend, id: &TargetId) -> bool {
 }
 
 /// An operation body that waits until its gate gets a message (or is closed).
-fn gated(
-    gate: async_channel::Receiver<()>,
-) -> impl Future<Output = DeskResult<()>> + Send + 'static {
-    async move {
-        let _ = gate.recv().await;
-        Ok(())
-    }
+async fn gated(gate: async_channel::Receiver<()>) -> DeskResult<()> {
+    let _ = gate.recv().await;
+    Ok(())
 }
 
 #[test]
