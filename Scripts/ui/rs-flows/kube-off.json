@@ -1,0 +1,43 @@
+{
+ "name": "kube-off",
+ "tags": [
+  "kube",
+  "states"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "pods",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.pods"
+  },
+  {
+   "expectPage": "pods"
+  },
+  {
+   "waitFor": "pods.off"
+  },
+  {
+   "waitFor": "pods.turn-on"
+  },
+  {
+   "press": "pods.turn-on"
+  },
+  {
+   "waitFor": "pods.turn-dialog.confirm"
+  },
+  {
+   "press": "pods.turn-dialog.cancel"
+  },
+  {
+   "expectAbsent": "pods.turn-dialog.confirm"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}
