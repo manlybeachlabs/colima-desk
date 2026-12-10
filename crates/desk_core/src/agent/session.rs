@@ -3,6 +3,7 @@
 //! no agent so the next calls go straight to the fallback.
 
 use super::remote::{spawn_error, SshRemote};
+use crate::spawn::SpawnRetrying as _;
 use crate::ssh::{classify, SshEndpoint, SshOptions};
 use async_io::Timer;
 use async_lock::Mutex as AsyncMutex;
@@ -119,7 +120,7 @@ impl AgentDialer for SshDialer {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .spawn()
+            .spawn_retrying()
             .map_err(|e| spawn_error(&e))?;
         let stdin = child.stdin.take().expect("piped stdin");
         let stdout = child.stdout.take().expect("piped stdout");

@@ -1,6 +1,7 @@
 //! Running programs without an executor: `std::process` and plain threads, with `async_channel` between them and the async side.
 //! Also finds tools (kubectl, the auth plugins) on a PATH that includes what a login shell would give.
 
+use crate::spawn::SpawnRetrying as _;
 use async_channel::{Receiver, Sender};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read};
@@ -91,7 +92,7 @@ pub fn spawn(spec: Spawn) -> std::io::Result<Running> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()?;
+        .spawn_retrying()?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let (line_tx, lines) = async_channel::bounded::<Line>(1024);

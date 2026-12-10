@@ -3,6 +3,7 @@
 //! The install is a few short commands (detect, check, copy, verify, finish). Each is one `ssh host <command>`; with the ControlMaster of
 //! [`SshOptions`] they share one login. The command goes to the remote shell as one string, as `ssh` does with its arguments joined.
 
+use crate::spawn::SpawnRetrying as _;
 use crate::ssh::{build_args, classify, SshEndpoint, SshOptions};
 use async_trait::async_trait;
 use desk_model::{DeskError, DeskResult, ErrorCode};
@@ -147,7 +148,7 @@ fn run_blocking(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()
+        .spawn_retrying()
         .map_err(|e| spawn_error(&e))?;
     let mut input = child.stdin.take().expect("piped stdin");
     let mut out = child.stdout.take().expect("piped stdout");

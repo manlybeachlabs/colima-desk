@@ -8,6 +8,7 @@
 
 use crate::docker::errors;
 use crate::docker::transport::{ByteStream, StreamHandle, Transport};
+use crate::spawn::SpawnRetrying as _;
 use crate::ssh::{build_args, classify, SshEndpoint, SshOptions};
 use async_io::{Async, Timer};
 use async_trait::async_trait;
@@ -75,7 +76,7 @@ impl Transport for SshTransport {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let mut child = command.spawn().map_err(|e| {
+        let mut child = command.spawn_retrying().map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 DeskError::new(
                     ErrorCode::CommandFailed,

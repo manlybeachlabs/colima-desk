@@ -2,6 +2,7 @@
 //! stderr is read line by line (a `\r` ends a line too, as Colima's download bar prints) and handed on while the program runs.
 
 use super::config_file::Env;
+use crate::spawn::SpawnRetrying as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -89,7 +90,7 @@ pub fn run_blocking(job: &Job) -> Result<Output, RunError> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(|e| match e.kind() {
+    let mut child = command.spawn_retrying().map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied => RunError::Missing,
         _ => RunError::Io(e.to_string()),
     })?;

@@ -10,4 +10,5 @@ pub mod discover;
 pub mod docker;
 pub mod fleet;
 pub mod kube;
+pub mod spawn;
 pub mod ssh;
