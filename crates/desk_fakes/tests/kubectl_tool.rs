@@ -226,7 +226,7 @@ fn case_fkk_06_config_and_the_real_kube_is_refused() {
         .args(["get", "pods"])
         .env_clear()
         .env("FAKE_KUBE_SCENARIO", "k8s-on")
-        .env("KUBECONFIG", "/Users/someone/.kube/config")
+        .env("KUBECONFIG", "/Users/<name>/.kube/config")
         .output()
         .unwrap();
     assert!(String::from_utf8_lossy(&out.stderr).contains("refuses to use the real ~/.kube"));
