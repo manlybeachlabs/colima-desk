@@ -293,7 +293,7 @@ impl Shell {
         // clearing it reads as "no target" for a moment), and building the page again for that dropped the list and the keyboard with
         // it (q2 N6).
         if self.page() == PageId::Machines {
-            return (self.state.page, None, None);
+            return (self.root.shell.page, None, None, self.root.shell.open_add);
         }
         let follows = self.page().follows_target();
         (
