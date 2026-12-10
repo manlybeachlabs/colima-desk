@@ -60,4 +60,5 @@ cdesk never reads `~/.docker`, `~/.kube`, `~/.colima` or `~/.ssh` unless the env
 * `cdesk context use` switches Docker only; kubectl's current context is not changed.
 * `cdesk kube forward` holds until the forward ends; stop it with Ctrl-C (no signal handler: kubectl may outlive it).
 * The lifecycle refusals (start a running machine, stop a stopped one, create an existing name) are in cdesk until the backend of `desk_core` has them.
+* Without `kubectl` on the PATH, reads and deletes of a Colima machine's cluster go through `colima ssh -- sudo k3s kubectl` (a small shim script in the temp folder); a port forward says kubectl is missing.
 * A create without `--vm-type` uses qemu (the Colima adapter of `desk_core` runs qemu machines only).

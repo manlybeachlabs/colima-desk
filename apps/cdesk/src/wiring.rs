@@ -16,7 +16,7 @@ use desk_core::docker::stats::DockerStats;
 use desk_core::docker::transport::UnixTransport;
 use desk_core::docker::volumes::DockerVolumes;
 use desk_core::kube::{KubeAdapter, KubeConfig};
-use desk_model::clients::{EventStream, Exec, Logs, TerminalSession};
+use desk_model::clients::{EventStream, Exec, Kube as _, Logs, TerminalSession};
 use desk_model::*;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -39,8 +39,8 @@ pub fn live(env: BTreeMap<String, String>) -> DeskResult<DeskClients> {
         _ => Arc::new(CurlHub),
     };
     let containers = Arc::new(DockerContainers::new(engines.clone()));
-    let kube = KubeAdapter::new(kube_config(&env));
     let colima = ColimaMachines::new(env.clone());
+    let kube = kube_client(&env, &colima);
     let system = Arc::new(LocalSystem {
         env: env.clone(),
         colima: colima.clone(),
@@ -50,18 +50,18 @@ pub fn live(env: BTreeMap<String, String>) -> DeskResult<DeskClients> {
         containers: containers.clone(),
         exec: Arc::new(ExecMux {
             docker: containers.clone(),
-            kube: Arc::new(kube.exec()),
+            kube: kube.exec.clone(),
         }),
         logs: Arc::new(LogsMux {
             docker: containers,
-            kube: Arc::new(kube.logs()),
+            kube: kube.logs.clone(),
         }),
         stats: Arc::new(DockerStats::new(engines.clone())),
         archive: Arc::new(DockerArchive::new(engines.clone())),
         images: Arc::new(DockerImages::new(engines.clone(), hub)),
         volumes: Arc::new(DockerVolumes::new(engines.clone())),
         networks: Arc::new(DockerNetworks::new(engines)),
-        kube: Arc::new(kube),
+        kube: kube.kube.clone(),
         connections: system.clone(),
         operations: Arc::new(NoOperations),
         settings: system.clone(),
@@ -69,6 +69,109 @@ pub fn live(env: BTreeMap<String, String>) -> DeskResult<DeskClients> {
     };
     let backend = Backend::new(engine, thread_spawner(), BackendConfig::default());
     Ok(DeskClients::live(&backend))
+}
+
+struct KubeClients {
+    kube: Arc<dyn desk_model::Kube>,
+    exec: Arc<dyn Exec>,
+    logs: Arc<dyn Logs>,
+}
+
+/// kubectl from the PATH; without it, reads and deletes go through `colima ssh -- sudo k3s kubectl` (kube-engine S14, S15) and a port forward
+/// says kubectl is missing.
+fn kube_client(env: &BTreeMap<String, String>, colima: &ColimaMachines) -> KubeClients {
+    let plain = KubeAdapter::new(kube_config(env));
+    if find_in_path(env, "kubectl").is_some() {
+        return KubeClients {
+            kube: Arc::new(plain.clone()),
+            exec: Arc::new(plain.exec()),
+            logs: Arc::new(plain.logs()),
+        };
+    }
+    let Some(colima_path) = colima.colima_path() else {
+        return KubeClients {
+            kube: Arc::new(plain.clone()),
+            exec: Arc::new(plain.exec()),
+            logs: Arc::new(plain.logs()),
+        };
+    };
+    let dir = std::env::temp_dir().join(format!("cdesk-kubectl-{}", std::process::id()));
+    let shim = dir.join("kubectl");
+    let script = format!(
+        "#!/bin/sh\nn=$#; i=0; c=colima\nwhile [ $i -lt $n ]; do a=\"$1\"; shift; i=$((i+1))\n  case \"$a\" in\n    --context) c=\"$1\"; shift; i=$((i+1));;\n    --context=*) c=\"${{a#--context=}}\";;\n    --kubeconfig) shift; i=$((i+1));;\n    *) set -- \"$@\" \"$a\";;\n  esac\ndone\ncase \"$c\" in colima) p=default;; colima-*) p=\"${{c#colima-}}\";; *) p=default;; esac\nexec '{}' ssh -p \"$p\" -- sudo k3s kubectl \"$@\"\n",
+        colima_path.display()
+    );
+    let written = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&shim, script));
+    if written.is_err() {
+        return KubeClients {
+            kube: Arc::new(plain.clone()),
+            exec: Arc::new(plain.exec()),
+            logs: Arc::new(plain.logs()),
+        };
+    }
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755));
+    }
+    let mut config = kube_config(env);
+    config.kubectl = Some(shim);
+    let inner = KubeAdapter::new(config);
+    KubeClients {
+        kube: Arc::new(NoKubectl {
+            inner: inner.clone(),
+        }),
+        exec: Arc::new(inner.exec()),
+        logs: Arc::new(inner.logs()),
+    }
+}
+
+/// The Kubernetes client over the machine's own kubectl: everything but a port forward, which needs the real one.
+struct NoKubectl {
+    inner: KubeAdapter,
+}
+
+#[async_trait]
+impl desk_model::Kube for NoKubectl {
+    async fn namespaces(&self, t: &TargetId) -> DeskResult<Vec<String>> {
+        self.inner.namespaces(t).await
+    }
+    async fn pods(&self, t: &TargetId, ns: Option<&str>) -> DeskResult<Vec<Pod>> {
+        self.inner.pods(t, ns).await
+    }
+    async fn services(&self, t: &TargetId, ns: Option<&str>) -> DeskResult<Vec<KubeService>> {
+        self.inner.services(t, ns).await
+    }
+    async fn delete(
+        &self,
+        t: &TargetId,
+        kind: KubeObjectKind,
+        ns: &str,
+        name: &str,
+    ) -> DeskResult<()> {
+        self.inner.delete(t, kind, ns, name).await
+    }
+    async fn port_forward(
+        &self,
+        _t: &TargetId,
+        _ns: &str,
+        _service: &str,
+        _remote: u16,
+        _local: Option<u16>,
+    ) -> DeskResult<PortForward> {
+        Err(
+            DeskError::new(ErrorCode::KubectlMissing, "kubectl is not installed")
+                .with_recovery("Install kubectl (on a Mac: brew install kubectl), then try again"),
+        )
+    }
+    async fn stop_port_forward(&self, id: &str) -> DeskResult<()> {
+        self.inner.stop_port_forward(id).await
+    }
+    async fn port_forwards(&self) -> DeskResult<Vec<PortForward>> {
+        self.inner.port_forwards().await
+    }
+    async fn top(&self, t: &TargetId, ns: &str, pod: &str) -> DeskResult<PodMetrics> {
+        self.inner.top(t, ns, pod).await
+    }
 }
 
 fn kube_config(env: &BTreeMap<String, String>) -> KubeConfig {
