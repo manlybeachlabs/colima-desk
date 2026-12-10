@@ -10,11 +10,12 @@ use castle_kit::{
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::TargetId;
 use desk_state::containers::*;
+use desk_state::{AlertState, PresentationAction};
 use gpui::{div, prelude::*, px, AnyElement, App, ClickEvent, Entity, SharedString, Window};
 use std::rc::Rc;
 
 pub(super) type Snapshot = (
-    Option<Confirm>,
+    Option<AlertState<ConfirmAction>>,
     Option<NewSheet>,
     Option<String>,
     Option<TargetId>,
@@ -30,10 +31,7 @@ pub(super) fn build(
 ) -> AnyElement {
     match kind {
         SheetKind::Confirm => confirm(
-            snap.0.clone().unwrap_or(Confirm {
-                keys: vec![],
-                message: String::new(),
-            }),
+            snap.0.clone().unwrap_or_else(|| AlertState::new("")),
             view,
             cx,
         ),
@@ -44,20 +42,30 @@ pub(super) fn build(
     }
 }
 
-fn confirm(c: Confirm, view: &Entity<ContainersView>, _cx: &mut App) -> AnyElement {
+fn confirm(
+    c: AlertState<ConfirmAction>,
+    view: &Entity<ContainersView>,
+    _cx: &mut App,
+) -> AnyElement {
     let (v1, v2) = (view.clone(), view.clone());
-    Sheet::new("containers.confirm", c.message.clone(), SheetWidth::Alert)
+    let confirm_action = c.buttons.iter().find_map(|b| b.action.clone());
+    Sheet::new("containers.confirm", c.title.clone(), SheetWidth::Alert)
         .message("Running containers are stopped first. This can't be undone.")
         .buttons(vec![
             SheetButton::new("Cancel", SheetRole::Cancel, move |_, _, cx| {
                 v1.update(cx, |this, cx| {
-                    this.dispatch(ContainersAction::CancelRemove, cx)
+                    this.dispatch(ContainersAction::Remove(PresentationAction::Dismiss), cx)
                 });
             })
             .test_id("containers.confirm-cancel"),
             SheetButton::new("Remove", SheetRole::Danger, move |_, _, cx| {
                 v2.update(cx, |this, cx| {
-                    this.dispatch(ContainersAction::ConfirmRemove, cx)
+                    if let Some(action) = confirm_action.clone() {
+                        this.dispatch(
+                            ContainersAction::Remove(PresentationAction::Presented(action)),
+                            cx,
+                        )
+                    }
                 });
             })
             .test_id("containers.confirm-confirm"),
@@ -583,13 +591,13 @@ fn new_sheet(
             vec![
                 SheetButton::new("Close", SheetRole::Cancel, move |_, _, cx| {
                     a.update(cx, |this, cx| {
-                        this.dispatch(ContainersAction::New(NewAction::Close), cx)
+                        this.dispatch(ContainersAction::New(PresentationAction::Dismiss), cx)
                     });
                 })
                 .test_id("containers.new.close"),
                 SheetButton::new("Try Again", SheetRole::Action, move |_, _, cx| {
                     b.update(cx, |this, cx| {
-                        this.dispatch(ContainersAction::New(NewAction::TryAgain), cx)
+                        this.dispatch(super::page::nw(NewAction::TryAgain), cx)
                     });
                 })
                 .default_button(true)
@@ -603,11 +611,11 @@ fn new_sheet(
                 SheetButton::new("Cancel", SheetRole::Cancel, move |_, _, cx| {
                     a.update(cx, |this, cx| {
                         let a = if working {
-                            NewAction::Cancel
+                            super::page::nw(NewAction::Cancel)
                         } else {
-                            NewAction::Close
+                            ContainersAction::New(PresentationAction::Dismiss)
                         };
-                        this.dispatch(ContainersAction::New(a), cx)
+                        this.dispatch(a, cx)
                     });
                 })
                 .test_id("containers.new.cancel"),
@@ -615,7 +623,7 @@ fn new_sheet(
                     let f = read_form(&ui1, window, cx);
                     b.update(cx, |this, cx| {
                         this.dispatch(
-                            ContainersAction::New(NewAction::Submit {
+                            super::page::nw(NewAction::Submit {
                                 form: Box::new(f),
                                 start: false,
                             }),
@@ -629,7 +637,7 @@ fn new_sheet(
                     let f = read_form(&ui2, window, cx);
                     c.update(cx, |this, cx| {
                         this.dispatch(
-                            ContainersAction::New(NewAction::Submit {
+                            super::page::nw(NewAction::Submit {
                                 form: Box::new(f),
                                 start: true,
                             }),

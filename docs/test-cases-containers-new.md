@@ -26,3 +26,4 @@ Folders: none (FeatureContainersTests and FeatureNetworksTests are covered by th
 | containers-new-S23 | New Network words | P2 | `CreateNetworkTests.S23_words` |
 | containers-new-S24 | The footer shows pull bytes, Creating…, Starting… | P1 | `containers_new_s24_*` |
 | containers-new-S25 | The sheet names the target it runs on | P2 | `containers_new_s25_*` |
+| containers-new-S26 | The sheet opens as a presentation; submit and Cancel stop the pull (exhaustive `TcaStore`) | P1 | `containers_new_s26_*` |

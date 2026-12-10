@@ -5,14 +5,39 @@
 //! The reducer is pure. What the platform must do (open a URL, copy text) is put in [`ContainersState::outbox`]; the view takes it
 //! out after each action. Everything else that touches an engine is an [`Effect`] against the client traits.
 
-use crate::{Effect, Selection, Sort, SortDir};
-use async_channel::Receiver;
+use crate::{
+    AlertState, ButtonRole, Effect, PresentationAction, Presents, Reduce, Reducer, ReducerExt,
+    Selection, Shared, Sort, SortDir,
+};
 use desk_model::{
     Bind, Container, ContainerAction, ContainerCreateSpec, ContainerCreateStep, ContainerDetails,
     ContainerEvent, ContainerState, ContainerStats, DeskError, ErrorCode, PortMapping, TargetId,
     COMPOSE_SERVICE_LABEL,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::time::Duration;
+
+/// Events come in bursts: the list is read again once after a quiet moment.
+pub const EVENTS_COALESCE: Duration = Duration::from_millis(400);
+/// How long a toast stays.
+pub const TOAST_FOR: Duration = Duration::from_secs(4);
+
+/// What a running effect is cancelled by.
+#[derive(Hash, PartialEq, Eq, Debug)]
+enum CancelID {
+    Load,
+    Inspect,
+    Cpu,
+    Events,
+    Reload,
+    Toast,
+}
+
+/// What the New Container sheet's own effects are cancelled by.
+#[derive(Hash, PartialEq, Eq, Debug)]
+enum NewID {
+    Create,
+}
 
 /// The label of the app's own helper containers: they never show (containers-list-S46).
 pub const HELPER_LABEL: &str = "cx.castle.colima-desk.helper";
@@ -122,11 +147,10 @@ pub enum Detail {
     Removed(String),
 }
 
-/// A question before containers are removed.
+/// What the remove question's buttons send.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Confirm {
-    pub keys: Vec<RowKey>,
-    pub message: String,
+pub enum ConfirmAction {
+    Remove(Vec<RowKey>),
 }
 
 /// Something only the platform can do; the view takes these after each action.
@@ -177,9 +201,8 @@ pub struct Mods {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ContainersState {
-    pub target: Option<TargetId>,
-    /// The host name of an SSH target (`prod-1`), where a published port is reached; `None` for a local target.
-    pub host: Option<String>,
+    /// `@Shared(.selectedMachine)`: the shell's own value, cloned in.
+    pub target: Shared<Option<TargetId>>,
     pub phase: Phase,
     pub containers: Vec<Container>,
     index: HashMap<String, usize>,
@@ -194,19 +217,19 @@ pub struct ContainersState {
     pub tab: Tab,
     pub detail: Detail,
     pub busy: HashSet<String>,
-    pub confirm: Option<Confirm>,
+    /// The remove question (`@Presents var alert`): its title is the question, its Remove button carries the rows.
+    pub confirm: Presents<AlertState<ConfirmAction>>,
     pub menu: Option<RowKey>,
     pub toast: Option<String>,
     pub outbox: Vec<Outside>,
-    pub new: Option<NewSheet>,
+    pub new: Presents<NewSheet>,
     select_after: Option<RowKey>,
 }
 
-impl Default for ContainersState {
-    fn default() -> Self {
+impl ContainersState {
+    pub fn new(target: Shared<Option<TargetId>>) -> Self {
         Self {
-            target: None,
-            host: None,
+            target,
             phase: Phase::NoTarget,
             containers: vec![],
             index: HashMap::new(),
@@ -220,13 +243,23 @@ impl Default for ContainersState {
             tab: Tab::Info,
             detail: Detail::None,
             busy: HashSet::new(),
-            confirm: None,
+            confirm: Presents::none(),
             menu: None,
             toast: None,
             outbox: vec![],
-            new: None,
+            new: Presents::none(),
             select_after: None,
         }
+    }
+
+    /// The target now.
+    pub fn target(&self) -> Option<TargetId> {
+        self.target.get()
+    }
+
+    /// The host name of an SSH target (`prod-1`), where a published port is reached; `None` for a local target.
+    pub fn host(&self) -> Option<String> {
+        self.target.get().and_then(|t| ssh_host_of(&t))
     }
 }
 
@@ -456,7 +489,7 @@ impl ContainersState {
 
     /// The published ports of a container as the Info tab and Open in browser use them: (host port, container port, URL).
     pub fn port_urls(&self, c: &Container) -> Vec<(u16, u16, String)> {
-        let host = self.host.clone().unwrap_or_else(|| "localhost".into());
+        let host = self.host().unwrap_or_else(|| "localhost".into());
         let mut seen = BTreeSet::new();
         c.ports
             .iter()
@@ -468,10 +501,7 @@ impl ContainersState {
     }
 
     fn where_words(&self) -> String {
-        self.host
-            .as_ref()
-            .map(|h| format!(" on {h}"))
-            .unwrap_or_default()
+        self.host().map(|h| format!(" on {h}")).unwrap_or_default()
     }
 }
 
@@ -758,6 +788,11 @@ pub struct NewSheet {
     pub name_problem: Option<String>,
     start: bool,
     form: NewForm,
+    target: Shared<Option<TargetId>>,
+    /// The id of the container the sheet made, once it exists.
+    created: Option<String>,
+    /// Where the container is made, for the taken-name message ("prod-1", "default").
+    host_name: String,
 }
 
 impl NewSheet {
@@ -768,8 +803,6 @@ impl NewSheet {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum NewAction {
-    Open(Option<String>),
-    Close,
     /// Create (`start: false`) or Create & Start with the fields as the view read them.
     Submit {
         form: Box<NewForm>,
@@ -781,6 +814,18 @@ pub enum NewAction {
     Step(Result<ContainerCreateStep, DeskError>),
     Started(Result<(), DeskError>),
     TryAgain,
+    /// What the sheet tells the page (it never reaches the sheet's own reducer as anything but a no-op).
+    Delegate(NewDelegate),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum NewDelegate {
+    /// The container exists: the page selects it when the list comes back.
+    Created(String),
+    /// The sheet is done: "Created x" (not started) or "Started x" (the Logs tab opens).
+    Finished { id: String, started: bool },
+    /// The list changed under the sheet: read it again.
+    Reload,
 }
 
 fn mb(bytes: i64) -> i64 {
@@ -793,7 +838,7 @@ fn mb(bytes: i64) -> i64 {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ContainersAction {
     /// The page opened (or the shell moved the target): load.
-    Open(Option<TargetId>),
+    OnAppear,
     Load,
     Loaded(Result<Vec<Container>, DeskError>),
     Cpu(Vec<ContainerStats>),
@@ -825,8 +870,8 @@ pub enum ContainersAction {
     },
     /// Ask before removing these rows; an empty list means the selection.
     AskRemove(Vec<RowKey>),
-    ConfirmRemove,
-    CancelRemove,
+    /// The remove question: Remove sends `Presented(ConfirmAction::Remove(..))`, Cancel sends `Dismiss`.
+    Remove(PresentationAction<ConfirmAction>),
     /// Remove with no question (Shift-Delete).
     RemoveNow(Vec<RowKey>),
     Removed {
@@ -844,7 +889,9 @@ pub enum ContainersAction {
     OpenMenu(RowKey),
     CloseMenu,
     DismissToast,
-    New(NewAction),
+    /// Open the New Container sheet ("Run…" on the Images page passes the image).
+    OpenNew(Option<String>),
+    New(PresentationAction<NewAction>),
 }
 
 type Fx = Vec<Effect<ContainersAction>>;
@@ -857,75 +904,99 @@ fn failure_words(e: &DeskError) -> String {
 }
 
 fn load_effect(target: TargetId) -> Effect<ContainersAction> {
-    Effect::run_one("load containers", move |c| async move {
-        ContainersAction::Loaded(c.containers.list(&target).await)
+    Effect::run_with("load containers", move |deps, send| async move {
+        send.send(ContainersAction::Loaded(
+            deps.clients.containers.list(&target).await,
+        ));
     })
+    .cancellable(CancelID::Load, true)
 }
 
 fn inspect_effect(target: TargetId, id: String) -> Effect<ContainersAction> {
-    Effect::run_one("inspect container", move |c| async move {
-        let r = c.containers.inspect(&target, &id).await.map(Box::new);
-        ContainersAction::Inspected(id, r)
+    Effect::run_with("inspect container", move |deps, send| async move {
+        let r = deps
+            .clients
+            .containers
+            .inspect(&target, &id)
+            .await
+            .map(Box::new);
+        send.send(ContainersAction::Inspected(id, r));
     })
-}
-
-/// Forwards a client stream as actions on a thread of its own, like `Effect::map`.
-fn forward<T: Send + 'static, A: Send + 'static>(
-    rx: Receiver<T>,
-    f: impl Fn(T) -> A + Send + 'static,
-) -> Receiver<A> {
-    let (tx, out) = async_channel::unbounded();
-    std::thread::spawn(move || {
-        while let Ok(item) = rx.recv_blocking() {
-            if tx.send_blocking(f(item)).is_err() {
-                break;
-            }
-        }
-    });
-    out
+    .cancellable(CancelID::Inspect, true)
 }
 
 fn start_streams(target: &TargetId) -> Fx {
     let t1 = target.clone();
     let t2 = target.clone();
     vec![
-        Effect::stream("containers.cpu", move |c| async move {
-            match c.stats.all(&t1).await {
-                Ok(rx) => forward(rx, |r| ContainersAction::Cpu(r.unwrap_or_default())),
-                Err(_) => async_channel::bounded(1).1,
+        Effect::run_with("containers cpu", move |deps, send| async move {
+            if let Ok(rx) = deps.clients.stats.all(&t1).await {
+                while let Ok(r) = rx.recv().await {
+                    send.send(ContainersAction::Cpu(r.unwrap_or_default()));
+                }
             }
-        }),
-        Effect::stream("containers.events", move |c| async move {
-            match c.containers.events(&t2).await {
-                Ok(rx) => forward(rx, |r| match r {
-                    Ok(e) => ContainersAction::Event(e),
-                    Err(_) => ContainersAction::Load,
-                }),
-                Err(_) => async_channel::bounded(1).1,
+        })
+        .cancellable(CancelID::Cpu, true),
+        Effect::run_with("containers events", move |deps, send| async move {
+            if let Ok(rx) = deps.clients.containers.events(&t2).await {
+                while let Ok(r) = rx.recv().await {
+                    send.send(match r {
+                        Ok(e) => ContainersAction::Event(e),
+                        Err(_) => ContainersAction::Load,
+                    });
+                }
             }
-        }),
+        })
+        .cancellable(CancelID::Events, true),
     ]
 }
 
-/// Running the page reducer.
-pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Fx {
+/// Shows `text` and takes it away after [`TOAST_FOR`] on the clock (a newer toast restarts the time).
+fn say(state: &mut ContainersState, text: String) -> Effect<ContainersAction> {
+    state.toast = Some(text);
+    Effect::run_with("toast timeout", |deps, send| async move {
+        deps.clock.sleep(TOAST_FOR).await;
+        send.send(ContainersAction::DismissToast);
+    })
+    .cancellable(CancelID::Toast, true)
+}
+
+/// The page's reducer: the logic, then the remove question and the New Container sheet as presentations.
+pub fn reducer() -> impl Reducer<State = ContainersState, Action = ContainersAction> {
+    Reduce::new(logic)
+        .presents_alert(
+            |s| &mut s.confirm,
+            crate::case_path!(ContainersAction::Remove),
+        )
+        .presents(
+            |s| &mut s.new,
+            crate::case_path!(ContainersAction::New),
+            Reduce::new(new_logic),
+        )
+}
+
+/// Runs the page reducer once (the view's way in; tests use [`reducer`] with a store).
+pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Effect<ContainersAction> {
+    reducer().reduce(state, action)
+}
+
+/// The page's own logic.
+fn logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
     use ContainersAction as A;
     match action {
-        A::Open(target) => {
-            *state = ContainersState::default();
-            match target {
-                None => vec![],
-                Some(t) => {
-                    state.host = ssh_host_of(&t);
-                    state.phase = Phase::Loading;
-                    state.target = Some(t.clone());
-                    let mut fx = vec![load_effect(t.clone())];
-                    fx.extend(start_streams(&t));
-                    fx
-                }
+        A::OnAppear => match state.target() {
+            None => {
+                state.phase = Phase::NoTarget;
+                vec![]
             }
-        }
-        A::Load => match state.target.clone() {
+            Some(t) => {
+                state.phase = Phase::Loading;
+                let mut fx = vec![load_effect(t.clone())];
+                fx.extend(start_streams(&t));
+                fx
+            }
+        },
+        A::Load => match state.target() {
             Some(t) => vec![load_effect(t)],
             None => vec![],
         },
@@ -986,8 +1057,9 @@ pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Fx {
             }
             vec![]
         }
-        A::Event(_) => match state.target.clone() {
-            Some(t) if state.phase == Phase::Ready => vec![load_effect(t)],
+        // A burst of events reads the list once, after a quiet moment.
+        A::Event(_) => match state.phase {
+            Phase::Ready => vec![Effect::send(A::Load).debounce(CancelID::Reload, EVENTS_COALESCE)],
             _ => vec![],
         },
         A::SetSearch(s) => {
@@ -1106,12 +1178,14 @@ pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Fx {
             for id in &ids {
                 state.busy.remove(id);
             }
-            state.toast = Some(match errors.first() {
+            let text = match errors.first() {
                 Some(e) if errors.len() == 1 && ids.len() <= 1 => failure_words(e),
                 Some(e) => format!("{} failed: {}", errors.len(), failure_words(e)),
                 None => done,
-            });
-            reload_with_detail(state)
+            };
+            let mut fx = vec![say(state, text)];
+            fx.extend(reload_with_detail(state));
+            fx
         }
         A::AskRemove(keys) => {
             let keys = if keys.is_empty() {
@@ -1123,18 +1197,23 @@ pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Fx {
                 return vec![];
             }
             state.menu = None;
-            let message = remove_question(state, &keys);
-            state.confirm = Some(Confirm { keys, message });
+            let question = remove_question(state, &keys);
+            state.confirm.present(
+                AlertState::new(question)
+                    .button("Cancel", ButtonRole::Cancel, None)
+                    .button(
+                        "Remove",
+                        ButtonRole::Destructive,
+                        Some(ConfirmAction::Remove(keys)),
+                    ),
+            );
             vec![]
         }
-        A::CancelRemove => {
-            state.confirm = None;
-            vec![]
+        // The question closes after this (`presents_alert`).
+        A::Remove(PresentationAction::Presented(ConfirmAction::Remove(keys))) => {
+            remove(state, keys)
         }
-        A::ConfirmRemove => match state.confirm.take() {
-            Some(c) => remove(state, c.keys),
-            None => vec![],
-        },
+        A::Remove(PresentationAction::Dismiss) => vec![],
         A::RemoveNow(keys) => {
             let keys = if keys.is_empty() {
                 state.selection.ids().to_vec()
@@ -1144,15 +1223,14 @@ pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Fx {
             remove(state, keys)
         }
         A::Removed { count, errors } => {
-            for c in state.containers.iter() {
-                let _ = c;
-            }
             state.busy.clear();
-            state.toast = Some(match errors.first() {
+            let text = match errors.first() {
                 Some(e) => format!("{} failed: {}", errors.len(), failure_words(e)),
                 None => format!("Removed {}", plural(count, "container", "containers")),
-            });
-            reload_with_detail(state)
+            };
+            let mut fx = vec![say(state, text)];
+            fx.extend(reload_with_detail(state));
+            fx
         }
         A::OpenPort { id, host_port } => {
             if let Some(c) = state.container(&id) {
@@ -1168,8 +1246,7 @@ pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Fx {
         }
         A::Copy { label, text } => {
             state.outbox.push(Outside::Copy(text));
-            state.toast = Some(format!("Copied {label}"));
-            vec![]
+            vec![say(state, format!("Copied {label}"))]
         }
         A::OpenMenu(key) => {
             if !state.selection.is_selected(&key) {
@@ -1184,14 +1261,61 @@ pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Fx {
         }
         A::DismissToast => {
             state.toast = None;
+            vec![Effect::cancel(CancelID::Toast)]
+        }
+        A::OpenNew(image) => {
+            if let Some(t) = state.target() {
+                let host_name = state.host().unwrap_or_else(|| local_name(&t));
+                state.new.present(NewSheet {
+                    image: image.unwrap_or_default(),
+                    phase: NewPhase::Editing,
+                    name_problem: None,
+                    start: false,
+                    form: NewForm::default(),
+                    target: state.target.clone(),
+                    created: None,
+                    host_name,
+                });
+            }
             vec![]
         }
-        A::New(n) => new_reduce(state, n),
+        A::New(PresentationAction::Presented(NewAction::Delegate(d))) => match d {
+            NewDelegate::Created(id) => {
+                state.select_after = Some(RowKey::Container(id));
+                vec![]
+            }
+            NewDelegate::Reload => reload_with_detail(state),
+            NewDelegate::Finished { id, started } => {
+                let typed = state
+                    .new
+                    .as_ref()
+                    .map(|s| s.form.name.clone())
+                    .filter(|n| !n.is_empty());
+                let name = state
+                    .container(&id)
+                    .map(|c| c.name.clone())
+                    .or(typed)
+                    .unwrap_or_else(|| "the container".to_string());
+                state.select_after = Some(RowKey::Container(id));
+                state.new.dismiss();
+                let mut fx = vec![];
+                if started {
+                    state.tab = Tab::Logs;
+                    fx.push(say(state, format!("Started {name}")));
+                } else {
+                    fx.push(say(state, format!("Created {name}")));
+                }
+                fx.extend(reload_with_detail(state));
+                fx
+            }
+        },
+        // The sheet's own actions are the child reducer's.
+        A::New(_) => vec![],
     }
 }
 
 fn reload_with_detail(state: &ContainersState) -> Fx {
-    match state.target.clone() {
+    match state.target() {
         Some(t) => vec![load_effect(t)],
         None => vec![],
     }
@@ -1215,7 +1339,7 @@ fn detail_after_change(state: &mut ContainersState, before: Option<RowKey>) -> F
         }
         Some(RowKey::Container(id)) => {
             // Refresh the details of the selected container (its state may have changed).
-            match state.target.clone() {
+            match state.target() {
                 Some(t) => vec![inspect_effect(t, id)],
                 None => vec![],
             }
@@ -1231,7 +1355,7 @@ fn detail_for_selection(state: &mut ContainersState) -> Fx {
                 return vec![];
             }
             state.detail = Detail::Loading(id.clone());
-            match state.target.clone() {
+            match state.target() {
                 Some(t) => vec![inspect_effect(t, id)],
                 None => vec![],
             }
@@ -1278,7 +1402,7 @@ fn act(state: &mut ContainersState, keys: Vec<RowKey>, action: ContainerAction) 
     } else {
         keys
     };
-    let Some(target) = state.target.clone() else {
+    let Some(target) = state.target() else {
         return vec![];
     };
     state.menu = None;
@@ -1391,7 +1515,7 @@ pub fn remove_question(state: &ContainersState, keys: &[RowKey]) -> String {
 }
 
 fn remove(state: &mut ContainersState, keys: Vec<RowKey>) -> Fx {
-    let Some(target) = state.target.clone() else {
+    let Some(target) = state.target() else {
         return vec![];
     };
     if keys.is_empty() {
@@ -1465,75 +1589,51 @@ fn is_member_of_removed(state: &ContainersState, k: &RowKey, removed: &[RowKey])
 // ---------------------------------------------------------------------------------------------------------------------------------
 // New Container
 
-fn new_reduce(state: &mut ContainersState, action: NewAction) -> Fx {
+/// The New Container sheet's own reducer: its fields' state, the create stream, and what it tells the page (`NewAction::Delegate`).
+fn new_logic(sheet: &mut NewSheet, action: NewAction) -> Effect<NewAction> {
     use ContainerCreateStep as Step;
     match action {
-        NewAction::Open(image) => {
-            if state.target.is_some() {
-                state.new = Some(NewSheet {
-                    image: image.unwrap_or_default(),
-                    phase: NewPhase::Editing,
-                    name_problem: None,
-                    start: false,
-                    form: NewForm::default(),
-                });
-            }
-            vec![]
-        }
-        NewAction::Close => {
-            state.new = None;
-            vec![]
-        }
         NewAction::NameEdited => {
-            if let Some(s) = &mut state.new {
-                s.name_problem = None;
-                if matches!(s.phase, NewPhase::Failed(_)) {
-                    s.phase = NewPhase::Editing;
-                }
+            sheet.name_problem = None;
+            if matches!(sheet.phase, NewPhase::Failed(_)) {
+                sheet.phase = NewPhase::Editing;
             }
-            vec![]
+            Effect::none()
         }
         NewAction::Cancel => {
-            if let Some(s) = &mut state.new {
-                if s.working() {
-                    s.phase = NewPhase::Editing;
-                    return vec![Effect::cancel("containers.new")];
-                }
+            if sheet.working() {
+                sheet.phase = NewPhase::Editing;
+                return Effect::cancel(NewID::Create);
             }
-            vec![]
+            Effect::none()
         }
         NewAction::Submit { form, start } => {
-            let (Some(target), Some(sheet)) = (state.target.clone(), state.new.as_mut()) else {
-                return vec![];
+            let Some(target) = sheet.target.get() else {
+                return Effect::none();
             };
             if !form.can_create() || sheet.working() {
-                return vec![];
+                return Effect::none();
             }
             let spec = form.spec();
             sheet.phase = NewPhase::Working(format!("Pulling {}", spec.image));
             sheet.start = start;
             sheet.name_problem = None;
             sheet.form = *form;
-            vec![
-                Effect::<NewAction>::stream("containers.new", move |c| async move {
-                    match c.containers.create(&target, spec).await {
-                        Ok(rx) => forward(rx, NewAction::Step),
-                        Err(e) => {
-                            let (tx, rx) = async_channel::bounded(1);
-                            let _ = tx.send_blocking(NewAction::Step(Err(e)));
-                            rx
+            Effect::run_with("create container", move |deps, send| async move {
+                match deps.clients.containers.create(&target, spec).await {
+                    Ok(rx) => {
+                        while let Ok(step) = rx.recv().await {
+                            send.send(NewAction::Step(step));
                         }
                     }
-                })
-                .map_new(),
-            ]
+                    Err(e) => send.send(NewAction::Step(Err(e))),
+                }
+            })
+            .cancellable(NewID::Create, true)
         }
         NewAction::Step(Ok(step)) => {
-            let Some(sheet) = state.new.as_mut() else {
-                return vec![];
-            };
             if !sheet.working() {
-                return vec![];
+                return Effect::none();
             }
             match step {
                 Step::Pulling(p) => {
@@ -1544,94 +1644,48 @@ fn new_reduce(state: &mut ContainersState, action: NewAction) -> Fx {
                         }
                         _ => format!("Pulling {image}"),
                     });
-                    vec![]
+                    Effect::none()
                 }
                 Step::Creating => {
                     sheet.phase = NewPhase::Working("Creating…".into());
-                    vec![]
+                    Effect::none()
                 }
-                Step::Created { id } => {
-                    let name = sheet.form.name.clone();
-                    if sheet.start {
-                        sheet.phase = NewPhase::Working("Starting…".into());
-                        let Some(target) = state.target.clone() else {
-                            return vec![];
-                        };
-                        let id2 = id.clone();
-                        state.select_after = Some(RowKey::Container(id.clone()));
-                        let _ = name;
-                        vec![Effect::run_one(
-                            "start new container",
-                            move |c| async move {
-                                ContainersAction::New(NewAction::Started(
-                                    c.containers
-                                        .act(&target, &id2, ContainerAction::Start)
-                                        .await,
-                                ))
-                            },
-                        )]
-                    } else {
-                        state.select_after = Some(RowKey::Container(id.clone()));
-                        let n = created_name(state, &id);
-                        state.new = None;
-                        state.toast = Some(format!("Created {n}"));
-                        reload_with_detail(state)
-                    }
+                Step::Created { id } if sheet.start => {
+                    sheet.phase = NewPhase::Working("Starting…".into());
+                    Effect::merge([
+                        Effect::send(NewAction::Delegate(NewDelegate::Created(id.clone()))),
+                        start_new(sheet, id),
+                    ])
                 }
+                Step::Created { id } => Effect::send(NewAction::Delegate(NewDelegate::Finished {
+                    id,
+                    started: false,
+                })),
             }
         }
         NewAction::Step(Err(e)) => {
-            let host_name = state
-                .target
-                .as_ref()
-                .map(|t| state.host.clone().unwrap_or_else(|| local_name(t)))
-                .unwrap_or_default();
-            let Some(sheet) = state.new.as_mut() else {
-                return vec![];
-            };
             if e.code == ErrorCode::Cancelled {
                 sheet.phase = NewPhase::Editing;
-                return vec![];
-            }
-            if e.code == ErrorCode::InUse && !sheet.form.name.is_empty() {
+            } else if e.code == ErrorCode::InUse && !sheet.form.name.is_empty() {
                 sheet.name_problem = Some(format!(
-                    "A container named {} already exists on {host_name}.",
-                    sheet.form.name
+                    "A container named {} already exists on {}.",
+                    sheet.form.name, sheet.host_name
                 ));
                 sheet.phase = NewPhase::Editing;
             } else {
                 sheet.phase = NewPhase::Failed(failure_words(&e));
             }
-            vec![]
+            Effect::none()
         }
         NewAction::Started(Ok(())) => {
-            let Some(sheet) = state.new.take() else {
-                return vec![];
-            };
-            let name = if sheet.form.name.is_empty() {
-                "the container".to_string()
-            } else {
-                sheet.form.name.clone()
-            };
-            if let Some(RowKey::Container(id)) = state.select_after.clone() {
-                state.tab = Tab::Logs;
-                let n = if sheet.form.name.is_empty() {
-                    created_name(state, &id)
-                } else {
-                    name
-                };
-                state.toast = Some(format!("Started {n}"));
-            }
-            reload_with_detail(state)
+            let id = sheet.created.clone().unwrap_or_default();
+            Effect::send(NewAction::Delegate(NewDelegate::Finished {
+                id,
+                started: true,
+            }))
         }
         NewAction::Started(Err(e)) => {
-            let id = match state.select_after.clone() {
-                Some(RowKey::Container(id)) => id,
-                _ => String::new(),
-            };
-            let Some(sheet) = state.new.as_mut() else {
-                return vec![];
-            };
+            let id = sheet.created.clone().unwrap_or_default();
             let name = if sheet.form.name.is_empty() {
                 "the container".to_string()
             } else {
@@ -1639,44 +1693,38 @@ fn new_reduce(state: &mut ContainersState, action: NewAction) -> Fx {
             };
             sheet.phase = NewPhase::StartFailed {
                 id,
-                name: name.clone(),
+                name,
                 message: failure_words(&e),
             };
             // The container exists: the list shows it.
-            reload_with_detail(state)
+            Effect::send(NewAction::Delegate(NewDelegate::Reload))
         }
         NewAction::TryAgain => {
-            let (Some(target), Some(sheet)) = (state.target.clone(), state.new.as_mut()) else {
-                return vec![];
-            };
             if let NewPhase::StartFailed { id, .. } = sheet.phase.clone() {
                 sheet.phase = NewPhase::Working("Starting…".into());
-                return vec![Effect::run_one(
-                    "start new container",
-                    move |c| async move {
-                        ContainersAction::New(NewAction::Started(
-                            c.containers.act(&target, &id, ContainerAction::Start).await,
-                        ))
-                    },
-                )];
+                return start_new(sheet, id);
             }
-            vec![]
+            Effect::none()
         }
+        NewAction::Delegate(_) => Effect::none(),
     }
 }
 
-fn created_name(state: &ContainersState, id: &str) -> String {
-    state
-        .container(id)
-        .map(|c| c.name.clone())
-        .or_else(|| {
-            state
-                .new
-                .as_ref()
-                .map(|s| s.form.name.clone())
-                .filter(|n| !n.is_empty())
-        })
-        .unwrap_or_else(|| "the container".to_string())
+/// Starts the container the sheet made.
+fn start_new(sheet: &mut NewSheet, id: String) -> Effect<NewAction> {
+    sheet.created = Some(id.clone());
+    let Some(target) = sheet.target.get() else {
+        return Effect::none();
+    };
+    Effect::run_with("start new container", move |deps, send| async move {
+        send.send(NewAction::Started(
+            deps.clients
+                .containers
+                .act(&target, &id, ContainerAction::Start)
+                .await,
+        ));
+    })
+    .cancellable(NewID::Create, true)
 }
 
 fn local_name(t: &TargetId) -> String {
@@ -1687,39 +1735,95 @@ fn local_name(t: &TargetId) -> String {
         .to_string()
 }
 
-trait MapNew {
-    fn map_new(self) -> Effect<ContainersAction>;
-}
-
-impl MapNew for Effect<NewAction> {
-    /// The `New` actions go back wrapped in the page's own action.
-    fn map_new(self) -> Effect<ContainersAction> {
-        self.map(ContainersAction::New)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::TestStore;
+    use crate::{Deps, Exhaustivity, TcaStore};
     use desk_fakes::World;
 
-    fn store(world: &str, target: &str) -> TestStore<ContainersState, ContainersAction> {
-        let clients = World::load(world).unwrap().clients();
-        let mut s = TestStore::new(ContainersState::default(), reduce, clients);
-        s.send(ContainersAction::Open(Some(TargetId::new(target))));
-        s
+    /// The store the tests drive: every effect runs against the fake world (no delay), the clock is the test clock.
+    /// `send` hands the action to the exhaustive store, then lets the effects answer and feeds their actions back.
+    /// The streams (cpu, events) are stopped after the first load: a test that wants an event sends it. The tests below that follow
+    /// one flow action by action and name every state change are the `tca_` ones at the end.
+    struct H {
+        store: TcaStore<ContainersState, ContainersAction>,
+        state: ContainersState,
     }
 
-    fn busy20() -> TestStore<ContainersState, ContainersAction> {
+    impl H {
+        fn open(world: &str, target: &str) -> H {
+            Self::open_in(world, Some(TargetId::new(target)))
+        }
+
+        fn open_with(target: Option<TargetId>) -> H {
+            Self::open_in("busy-20", target)
+        }
+
+        fn open_in(world: &str, target: Option<TargetId>) -> H {
+            let clients = World::load(world)
+                .unwrap()
+                .with_delay(Duration::ZERO)
+                .clients();
+            let deps = Deps::test().with_clients(clients).with_test_clock();
+            let state = ContainersState::new(Shared::new(target));
+            let mut store = TcaStore::with_reducer(state.clone(), reducer(), deps);
+            store.exhaustivity(Exhaustivity::Off);
+            let mut h = H { store, state };
+            h.send(ContainersAction::OnAppear);
+            h.store.skip_in_flight();
+            h
+        }
+
+        fn send(&mut self, action: ContainersAction) {
+            self.store.send(action, |_| {});
+            self.settle();
+        }
+
+        /// Lets effects that answer at once (the fake world has no delay) answer, and runs what they send.
+        fn settle(&mut self) {
+            for _ in 0..8 {
+                std::thread::sleep(Duration::from_millis(3));
+                self.store.skip_received();
+            }
+            self.state = self.store.state().clone();
+        }
+
+        fn advance(&mut self, by: Duration) {
+            self.store.advance(by);
+            self.settle();
+        }
+    }
+
+    /// The Remove button of the question that is showing.
+    fn confirm_remove(s: &mut H) {
+        let keys = match s
+            .state
+            .confirm
+            .as_ref()
+            .and_then(|a| a.buttons.last())
+            .and_then(|b| b.action.clone())
+        {
+            Some(ConfirmAction::Remove(keys)) => keys,
+            None => panic!("no question is showing"),
+        };
+        s.send(ContainersAction::Remove(PresentationAction::Presented(
+            ConfirmAction::Remove(keys),
+        )));
+    }
+
+    fn store(world: &str, target: &str) -> H {
+        H::open(world, target)
+    }
+
+    fn busy20() -> H {
         store("busy-20", "colima/default")
     }
 
-    fn remote() -> TestStore<ContainersState, ContainersAction> {
+    fn remote() -> H {
         store("remote", "docker/ssh://deploy@prod-1")
     }
 
-    fn cid(s: &TestStore<ContainersState, ContainersAction>, name: &str) -> String {
+    fn cid(s: &H, name: &str) -> String {
         s.state
             .containers
             .iter()
@@ -1729,23 +1833,18 @@ mod tests {
             .clone()
     }
 
-    fn ck(s: &TestStore<ContainersState, ContainersAction>, name: &str) -> RowKey {
+    fn ck(s: &H, name: &str) -> RowKey {
         RowKey::Container(cid(s, name))
     }
 
-    fn click(
-        s: &mut TestStore<ContainersState, ContainersAction>,
-        key: RowKey,
-        shift: bool,
-        ctrl: bool,
-    ) {
+    fn click(s: &mut H, key: RowKey, shift: bool, ctrl: bool) {
         s.send(ContainersAction::Click {
             key,
             mods: Mods { shift, ctrl },
         });
     }
 
-    fn open_inactive(s: &mut TestStore<ContainersState, ContainersAction>) {
+    fn open_inactive(s: &mut H) {
         s.send(ContainersAction::ToggleInactive);
     }
 
@@ -1755,7 +1854,7 @@ mod tests {
         assert_eq!(s.state.phase, Phase::Ready);
         assert_eq!(s.state.containers.len(), 20);
         assert_eq!(s.state.running_count(), 14);
-        assert_eq!(s.state.host, None);
+        assert_eq!(s.state.host(), None);
     }
 
     #[test]
@@ -1836,7 +1935,7 @@ mod tests {
     fn case_ctrlist_06_running_filter_hides_stopped_and_empty_groups() {
         let mut s = busy20();
         s.send(ContainersAction::SetFilter(Filter::Running));
-        let shown = |s: &TestStore<ContainersState, ContainersAction>| -> Vec<Container> {
+        let shown = |s: &H| -> Vec<Container> {
             s.state
                 .rows()
                 .iter()
@@ -1863,7 +1962,6 @@ mod tests {
             Detail::Ready(d) => assert_eq!(d.container.name, "shop-web-1"),
             other => panic!("{other:?}"),
         }
-        assert!(s.ran.contains(&"inspect container"));
     }
 
     #[test]
@@ -1937,21 +2035,21 @@ mod tests {
         click(&mut s, k.clone(), false, false);
         s.send(ContainersAction::AskRemove(vec![]));
         assert_eq!(
-            s.state.confirm.as_ref().unwrap().message,
+            s.state.confirm.as_ref().unwrap().title,
             "Remove dev-ubuntu?"
         );
-        s.send(ContainersAction::CancelRemove);
-        assert!(s.state.confirm.is_none());
+        s.send(ContainersAction::Remove(PresentationAction::Dismiss));
+        assert!(!s.state.confirm.is_presented());
         assert_eq!(s.state.containers.len(), 20);
         s.send(ContainersAction::AskRemove(vec![]));
-        s.send(ContainersAction::ConfirmRemove);
+        confirm_remove(&mut s);
         assert_eq!(s.state.containers.len(), 19);
         assert!(s.state.container(&cid_of(&s, &k)).is_none() || true);
         assert_eq!(s.state.selection.single(), Some(&next));
         assert_eq!(s.state.toast.as_deref(), Some("Removed 1 container"));
     }
 
-    fn cid_of(_s: &TestStore<ContainersState, ContainersAction>, k: &RowKey) -> String {
+    fn cid_of(_s: &H, k: &RowKey) -> String {
         match k {
             RowKey::Container(id) => id.clone(),
             RowKey::Project(p) => p.clone(),
@@ -1985,10 +2083,10 @@ mod tests {
             "blog".into(),
         )]));
         assert_eq!(
-            s.state.confirm.as_ref().unwrap().message,
+            s.state.confirm.as_ref().unwrap().title,
             "Remove project blog (4 containers)?"
         );
-        s.send(ContainersAction::ConfirmRemove);
+        confirm_remove(&mut s);
         assert!(s.state.members_of("blog").is_empty());
         assert_eq!(s.state.containers.len(), 16);
     }
@@ -2001,13 +2099,15 @@ mod tests {
         s.send(ContainersAction::Loaded(Ok(vec![])));
         assert_eq!(s.state.phase, Phase::Ready);
         assert!(s.state.rows().is_empty());
-        s.send(ContainersAction::Open(None));
-        assert_eq!(s.state.phase, Phase::NoTarget);
+        let mut none = H::open_with(None);
+        assert_eq!(none.state.phase, Phase::NoTarget);
+        none.send(ContainersAction::OnAppear);
+        assert_eq!(none.state.phase, Phase::NoTarget);
     }
 
     #[test]
     fn case_ctrlist_16_a_failed_action_clears_busy_and_says_why() {
-        let mut state = ContainersState::default();
+        let mut state = ContainersState::new(Shared::new(None));
         state.busy.insert("a".into());
         let err = DeskError::new(ErrorCode::CommandFailed, "Could not stop shop-web-1")
             .with_recovery("Try again");
@@ -2201,7 +2301,7 @@ mod tests {
     #[test]
     fn case_ctrlist_78_the_remove_question_names_the_host() {
         let mut s = remote();
-        assert_eq!(s.state.host.as_deref(), Some("prod-1"));
+        assert_eq!(s.state.host().as_deref(), Some("prod-1"));
         let keys: Vec<RowKey> = s
             .state
             .keys()
@@ -2211,7 +2311,7 @@ mod tests {
             .collect();
         s.send(ContainersAction::AskRemove(keys.clone()));
         assert_eq!(
-            s.state.confirm.as_ref().unwrap().message,
+            s.state.confirm.as_ref().unwrap().title,
             "Remove 3 containers on prod-1?"
         );
         s.send(ContainersAction::AskRemove(keys[..1].to_vec()));
@@ -2220,7 +2320,7 @@ mod tests {
             .confirm
             .as_ref()
             .unwrap()
-            .message
+            .title
             .ends_with(" on prod-1?"));
         let local = busy20();
         assert_eq!(
@@ -2301,12 +2401,15 @@ mod tests {
             id,
             time: s.state.containers[0].created,
         }));
-        assert!(s.ran.last() == Some(&"load containers"));
+        // A burst of events reads the list once, after a quiet moment.
+        assert_eq!(s.state.containers.len(), 19);
+        s.advance(EVENTS_COALESCE);
+        assert_eq!(s.state.containers.len(), 20);
     }
 
     #[test]
     fn case_ctrlist_71_helper_containers_never_show() {
-        let mut state = ContainersState::default();
+        let mut state = ContainersState::new(Shared::new(None));
         let mut helper = World::load("busy-20").unwrap();
         let _ = &mut helper;
         let mut s = busy20();
@@ -2379,9 +2482,9 @@ mod tests {
         assert!(f.spec().auto_remove);
     }
 
-    fn open_sheet(s: &mut TestStore<ContainersState, ContainersAction>) {
-        s.send(ContainersAction::New(NewAction::Open(None)));
-        assert!(s.state.new.is_some());
+    fn open_sheet(s: &mut H) {
+        s.send(ContainersAction::OpenNew(None));
+        assert!(s.state.new.is_presented());
     }
 
     #[test]
@@ -2390,12 +2493,14 @@ mod tests {
         open_sheet(&mut s);
         let mut f = form("alpine:3.20");
         f.name = "web".into();
-        s.send(ContainersAction::New(NewAction::Submit {
-            form: Box::new(f),
-            start: true,
-        }));
-        s.pump("containers.new", 10);
-        assert!(s.state.new.is_none(), "{:?}", s.state.new);
+        s.send(ContainersAction::New(PresentationAction::Presented(
+            NewAction::Submit {
+                form: Box::new(f),
+                start: true,
+            },
+        )));
+        s.settle();
+        assert!(!s.state.new.is_presented(), "{:?}", s.state.new);
         let c = s.state.containers.iter().find(|c| c.name == "web").unwrap();
         assert_eq!(c.state, ContainerState::Running);
         assert_eq!(
@@ -2412,11 +2517,13 @@ mod tests {
         open_sheet(&mut s);
         let mut f = form("alpine:3.20");
         f.name = "idle".into();
-        s.send(ContainersAction::New(NewAction::Submit {
-            form: Box::new(f),
-            start: false,
-        }));
-        s.pump("containers.new", 10);
+        s.send(ContainersAction::New(PresentationAction::Presented(
+            NewAction::Submit {
+                form: Box::new(f),
+                start: false,
+            },
+        )));
+        s.settle();
         let c = s
             .state
             .containers
@@ -2425,7 +2532,7 @@ mod tests {
             .unwrap();
         assert_eq!(c.state, ContainerState::Created);
         assert_eq!(s.state.toast.as_deref(), Some("Created idle"));
-        assert!(s.state.new.is_none());
+        assert!(!s.state.new.is_presented());
     }
 
     #[test]
@@ -2434,18 +2541,22 @@ mod tests {
         open_sheet(&mut s);
         let mut f = form("alpine:3.20");
         f.name = "cache".into();
-        s.send(ContainersAction::New(NewAction::Submit {
-            form: Box::new(f),
-            start: false,
-        }));
-        s.pump("containers.new", 10);
+        s.send(ContainersAction::New(PresentationAction::Presented(
+            NewAction::Submit {
+                form: Box::new(f),
+                start: false,
+            },
+        )));
+        s.settle();
         let sheet = s.state.new.as_ref().unwrap();
         assert_eq!(
             sheet.name_problem.as_deref(),
             Some("A container named cache already exists on default.")
         );
         assert_eq!(sheet.phase, NewPhase::Editing);
-        s.send(ContainersAction::New(NewAction::NameEdited));
+        s.send(ContainersAction::New(PresentationAction::Presented(
+            NewAction::NameEdited,
+        )));
         assert_eq!(s.state.new.as_ref().unwrap().name_problem, None);
     }
 
@@ -2455,16 +2566,30 @@ mod tests {
         open_sheet(&mut s);
         let mut f = form("mongo:8");
         f.name = "mongo".into();
-        s.send(ContainersAction::New(NewAction::Submit {
-            form: Box::new(f),
-            start: false,
-        }));
-        s.pump("containers.new", 1);
+        // Not settled: the first progress line is read as it comes.
+        s.store.send(
+            ContainersAction::New(PresentationAction::Presented(NewAction::Submit {
+                form: Box::new(f),
+                start: false,
+            })),
+            |_| {},
+        );
+        s.store.receive_where(
+            |a| {
+                matches!(
+                    a,
+                    ContainersAction::New(PresentationAction::Presented(NewAction::Step(Ok(
+                        ContainerCreateStep::Pulling(_)
+                    ))))
+                )
+            },
+            |_| {},
+        );
         assert_eq!(
-            s.state.new.as_ref().unwrap().phase,
+            s.store.state().new.as_ref().unwrap().phase,
             NewPhase::Working("Pulling mongo:8 · 40 of 120 MB".into())
         );
-        s.pump("containers.new", 10);
+        s.settle();
         assert!(s.state.containers.iter().any(|c| c.name == "mongo"));
     }
 
@@ -2472,35 +2597,51 @@ mod tests {
     fn containers_new_s08_a_start_failure_keeps_the_sheet_and_try_again_starts() {
         let mut s = busy20();
         open_sheet(&mut s);
+        let err = DeskError::new(ErrorCode::CommandFailed, "port is already allocated");
+        s.send(ContainersAction::New(PresentationAction::Presented(
+            NewAction::Started(Err(err)),
+        )));
+        // The sheet keeps its place with the engine's words.
+        let sheet = s.state.new.as_ref().unwrap();
+        assert!(
+            matches!(&sheet.phase, NewPhase::StartFailed { message, .. } if message == "port is already allocated")
+        );
+        s.send(ContainersAction::New(PresentationAction::Presented(
+            NewAction::TryAgain,
+        )));
+        // The container this sheet never made cannot start: the sheet shows the failure again.
+        assert!(matches!(
+            s.state.new.as_ref().unwrap().phase,
+            NewPhase::StartFailed { .. }
+        ));
+    }
+
+    #[test]
+    fn containers_new_s08b_create_and_start_selects_the_new_container_while_it_starts() {
+        let mut s = busy20();
+        open_sheet(&mut s);
         let mut f = form("alpine:3.20");
         f.name = "web".into();
-        s.send(ContainersAction::New(NewAction::Submit {
-            form: Box::new(f),
-            start: true,
-        }));
-        s.pump("containers.new", 10);
-        // Replay a failed start by hand: the sheet keeps its place with the engine's words.
-        s.send(ContainersAction::New(NewAction::Open(None)));
-        s.state.new.as_mut().unwrap().phase = NewPhase::StartFailed {
-            id: cid(&s, "web"),
-            name: "web".into(),
-            message: "no".into(),
-        };
-        s.send(ContainersAction::New(NewAction::TryAgain));
-        assert!(s.state.new.is_some() || s.state.toast.is_some());
+        s.send(ContainersAction::New(PresentationAction::Presented(
+            NewAction::Submit {
+                form: Box::new(f),
+                start: true,
+            },
+        )));
+        let id = cid(&s, "web");
+        assert_eq!(s.state.selection.single(), Some(&RowKey::Container(id)));
     }
 
     #[test]
     fn containers_new_s09_closing_after_a_start_failure_keeps_the_container() {
         let mut s = busy20();
         open_sheet(&mut s);
-        s.state.new.as_mut().unwrap().phase = NewPhase::StartFailed {
-            id: "x".into(),
-            name: "web".into(),
-            message: "m".into(),
-        };
-        s.send(ContainersAction::New(NewAction::Close));
-        assert!(s.state.new.is_none());
+        let err = DeskError::new(ErrorCode::CommandFailed, "m");
+        s.send(ContainersAction::New(PresentationAction::Presented(
+            NewAction::Started(Err(err)),
+        )));
+        s.send(ContainersAction::New(PresentationAction::Dismiss));
+        assert!(!s.state.new.is_presented());
         assert_eq!(s.state.containers.len(), 20);
     }
 
@@ -2523,17 +2664,24 @@ mod tests {
     fn containers_new_s12_cancel_stops_a_pull_and_keeps_the_sheet() {
         let mut s = busy20();
         open_sheet(&mut s);
-        s.send(ContainersAction::New(NewAction::Submit {
-            form: Box::new(form("mongo:8")),
-            start: false,
-        }));
+        s.store.send(
+            ContainersAction::New(PresentationAction::Presented(NewAction::Submit {
+                form: Box::new(form("mongo:8")),
+                start: false,
+            })),
+            |_| {},
+        );
         assert_eq!(
-            s.state.new.as_ref().unwrap().phase,
+            s.store.state().new.as_ref().unwrap().phase,
             NewPhase::Working("Pulling mongo:8".into())
         );
-        s.send(ContainersAction::New(NewAction::Cancel));
+        s.send(ContainersAction::New(PresentationAction::Presented(
+            NewAction::Cancel,
+        )));
         assert_eq!(s.state.new.as_ref().unwrap().phase, NewPhase::Editing);
-        assert!(s.open_streams().iter().all(|k| *k != "containers.new"));
+        // Nothing the pull sent late changes the sheet.
+        s.settle();
+        assert_eq!(s.state.new.as_ref().unwrap().phase, NewPhase::Editing);
     }
 
     #[test]
@@ -2547,32 +2695,31 @@ mod tests {
 
     #[test]
     fn containers_new_s14_the_sheet_needs_a_target() {
-        let mut state = ContainersState::default();
-        reduce(&mut state, ContainersAction::New(NewAction::Open(None)));
-        assert!(state.new.is_none());
+        let mut state = ContainersState::new(Shared::new(None));
+        reduce(&mut state, ContainersAction::OpenNew(None));
+        assert!(!state.new.is_presented());
     }
 
     #[test]
     fn containers_new_s24_the_footer_shows_creating_and_starting() {
-        let mut state = ContainersState {
-            target: Some(TargetId::new("colima/default")),
-            ..Default::default()
-        };
+        let mut state = ContainersState::new(Shared::new(Some(TargetId::new("colima/default"))));
         reduce(
             &mut state,
-            ContainersAction::New(NewAction::Open(Some("redis:7".into()))),
+            ContainersAction::OpenNew(Some("redis:7".into())),
         );
         assert_eq!(state.new.as_ref().unwrap().image, "redis:7");
         reduce(
             &mut state,
-            ContainersAction::New(NewAction::Submit {
+            ContainersAction::New(PresentationAction::Presented(NewAction::Submit {
                 form: Box::new(form("redis:7")),
                 start: true,
-            }),
+            })),
         );
         reduce(
             &mut state,
-            ContainersAction::New(NewAction::Step(Ok(ContainerCreateStep::Creating))),
+            ContainersAction::New(PresentationAction::Presented(NewAction::Step(Ok(
+                ContainerCreateStep::Creating,
+            )))),
         );
         assert_eq!(
             state.new.as_ref().unwrap().phase,
@@ -2591,5 +2738,329 @@ mod tests {
             Some("prod-1")
         );
         assert_eq!(ssh_host_of(&TargetId::new("colima/default")), None);
+    }
+
+    // ----- exhaustive: every action and every state change named (the Swift `TestStore` way) ----------------------------------------
+
+    mod exhaustive {
+        use super::*;
+        use futures_lite::future::block_on;
+
+        type Store = TcaStore<ContainersState, ContainersAction>;
+
+        fn target() -> Shared<Option<TargetId>> {
+            Shared::new(Some(TargetId::colima("default")))
+        }
+
+        fn clients() -> desk_model::DeskClients {
+            World::load("busy-20")
+                .unwrap()
+                .with_delay(Duration::ZERO)
+                .clients()
+        }
+
+        fn store() -> (Store, desk_model::DeskClients) {
+            let clients = clients();
+            let deps = Deps::test().with_clients(clients.clone()).with_test_clock();
+            (
+                TcaStore::with_reducer(ContainersState::new(target()), reducer(), deps),
+                clients,
+            )
+        }
+
+        fn list_now(c: &desk_model::DeskClients) -> Vec<Container> {
+            block_on(c.containers.list(&TargetId::colima("default"))).unwrap()
+        }
+
+        /// What the state is after the list `list` came in on a fresh page.
+        fn listed(s: &mut ContainersState, list: &[Container]) {
+            s.containers = list.to_vec();
+            s.index = list
+                .iter()
+                .enumerate()
+                .map(|(i, c)| (c.id.clone(), i))
+                .collect();
+            s.phase = Phase::Ready;
+        }
+
+        fn load(store: &mut Store, c: &desk_model::DeskClients) -> Vec<Container> {
+            let list = list_now(c);
+            store.send(ContainersAction::Load, |_| {});
+            let l = list.clone();
+            store.receive(ContainersAction::Loaded(Ok(list.clone())), move |s| {
+                listed(s, &l)
+            });
+            list
+        }
+
+        #[test]
+        fn case_ctrlist_83_a_load_sends_then_receives_the_list() {
+            let (mut store, c) = store();
+            let list = load(&mut store, &c);
+            assert_eq!(list.len(), 20);
+            store.finish();
+        }
+
+        #[test]
+        fn case_ctrlist_84_a_failed_list_keeps_the_error() {
+            let clients = World::load("error")
+                .unwrap()
+                .with_delay(Duration::ZERO)
+                .clients();
+            let deps = Deps::test().with_clients(clients.clone()).with_test_clock();
+            let mut store = TcaStore::with_reducer(ContainersState::new(target()), reducer(), deps);
+            let err = block_on(clients.containers.list(&TargetId::colima("default"))).unwrap_err();
+            store.send(ContainersAction::Load, |_| {});
+            let e = err.clone();
+            store.receive(ContainersAction::Loaded(Err(err)), move |s| {
+                s.phase = Phase::Failed(e)
+            });
+            store.finish();
+        }
+
+        #[test]
+        fn case_ctrlist_85_remove_asks_in_a_presented_alert_and_the_next_row_is_selected() {
+            let (mut store, c) = store();
+            let list = load(&mut store, &c);
+            let loose = list.iter().find(|x| x.name == "cache").unwrap().clone();
+            let key = RowKey::Container(loose.id.clone());
+
+            // The row is clicked: the selection moves and its details are asked for.
+            let k = key.clone();
+            let id = loose.id.clone();
+            store.send(
+                ContainersAction::Click {
+                    key: key.clone(),
+                    mods: Mods::default(),
+                },
+                move |s| {
+                    s.selection.select_only(k.clone());
+                    s.detail = Detail::Loading(id.clone());
+                },
+            );
+            let details = block_on(
+                c.containers
+                    .inspect(&TargetId::colima("default"), &loose.id),
+            )
+            .unwrap();
+            let d = details.clone();
+            store.receive(
+                ContainersAction::Inspected(loose.id.clone(), Ok(Box::new(details))),
+                move |s| {
+                    s.detail = Detail::Ready(Box::new(d.clone()));
+                },
+            );
+
+            // Remove asks first: the question is the alert's title, its Remove button carries the rows.
+            let k = key.clone();
+            store.send(ContainersAction::AskRemove(vec![]), move |s| {
+                s.confirm.present(
+                    AlertState::new("Remove cache?")
+                        .button("Cancel", ButtonRole::Cancel, None)
+                        .button(
+                            "Remove",
+                            ButtonRole::Destructive,
+                            Some(ConfirmAction::Remove(vec![k.clone()])),
+                        ),
+                );
+            });
+            // Cancel closes it and changes nothing else.
+            store.send(ContainersAction::Remove(PresentationAction::Dismiss), |s| {
+                s.confirm.dismiss()
+            });
+            let k = key.clone();
+            store.send(ContainersAction::AskRemove(vec![]), move |s| {
+                s.confirm.present(
+                    AlertState::new("Remove cache?")
+                        .button("Cancel", ButtonRole::Cancel, None)
+                        .button(
+                            "Remove",
+                            ButtonRole::Destructive,
+                            Some(ConfirmAction::Remove(vec![k.clone()])),
+                        ),
+                );
+            });
+
+            // Remove: the alert closes, the row is busy, the next row is the one to select when the list comes back.
+            let next = {
+                let order = store.state().keys();
+                let i = order.iter().position(|o| *o == key).unwrap();
+                order[i + 1].clone()
+            };
+            let (k, n, l) = (key.clone(), next.clone(), loose.id.clone());
+            store.send(
+                ContainersAction::Remove(PresentationAction::Presented(ConfirmAction::Remove(
+                    vec![key.clone()],
+                ))),
+                move |s| {
+                    s.confirm.dismiss();
+                    s.busy.insert(l.clone());
+                    s.select_after = Some(n.clone());
+                    s.selection.clear();
+                    let _ = &k;
+                },
+            );
+            // The engine answers; the page says so, and reads the list again.
+            store.receive(
+                ContainersAction::Removed {
+                    count: 1,
+                    errors: vec![],
+                },
+                |s| {
+                    s.busy.clear();
+                    s.toast = Some("Removed 1 container".into());
+                },
+            );
+            let after = list_now(&c);
+            assert_eq!(after.len(), 19);
+            let (a, n, old) = (after.clone(), next.clone(), loose.id.clone());
+            let next_id = match &next {
+                RowKey::Container(id) => id.clone(),
+                RowKey::Project(_) => String::new(),
+            };
+            store.receive(ContainersAction::Loaded(Ok(after.clone())), move |s| {
+                listed(s, &a);
+                s.select_after = None;
+                s.selection.select_only(n.clone());
+                s.detail = match &n {
+                    RowKey::Container(id) => Detail::Loading(id.clone()),
+                    RowKey::Project(_) => Detail::None,
+                };
+                let _ = &old;
+            });
+            if !next_id.is_empty() {
+                let details =
+                    block_on(c.containers.inspect(&TargetId::colima("default"), &next_id)).unwrap();
+                let d = details.clone();
+                store.receive(
+                    ContainersAction::Inspected(next_id.clone(), Ok(Box::new(details))),
+                    move |s| {
+                        s.detail = Detail::Ready(Box::new(d.clone()));
+                    },
+                );
+            }
+            // The toast goes by itself on the clock.
+            store.advance(TOAST_FOR);
+            store.receive(ContainersAction::DismissToast, |s| s.toast = None);
+            store.finish();
+        }
+
+        #[test]
+        fn case_ctrlist_86_a_burst_of_events_reads_the_list_once_after_a_quiet_moment() {
+            let (mut store, c) = store();
+            let list = load(&mut store, &c);
+            let event = || ContainerEvent {
+                kind: "container".into(),
+                action: "die".into(),
+                id: list[0].id.clone(),
+                time: list[0].created,
+            };
+            store.send(ContainersAction::Event(event()), |_| {});
+            store.advance(EVENTS_COALESCE - Duration::from_millis(100));
+            // A second event restarts the wait: still nothing read.
+            store.send(ContainersAction::Event(event()), |_| {});
+            store.advance(EVENTS_COALESCE - Duration::from_millis(1));
+            store.advance(Duration::from_millis(1));
+            store.receive(ContainersAction::Load, |_| {});
+            let l = list.clone();
+            store.receive(ContainersAction::Loaded(Ok(list.clone())), move |s| {
+                listed(s, &l)
+            });
+            store.finish();
+        }
+
+        #[test]
+        fn case_ctrlist_87_copy_toasts_and_the_toast_ends_on_the_clock() {
+            let (mut store, _c) = store();
+            store.send(
+                ContainersAction::Copy {
+                    label: "ID".into(),
+                    text: "abc".into(),
+                },
+                |s| {
+                    s.outbox.push(Outside::Copy("abc".into()));
+                    s.toast = Some("Copied ID".into());
+                },
+            );
+            store.advance(TOAST_FOR - Duration::from_millis(1));
+            store.advance(Duration::from_millis(1));
+            store.receive(ContainersAction::DismissToast, |s| s.toast = None);
+            store.finish();
+        }
+
+        #[test]
+        fn case_ctrlist_88_a_newer_toast_restarts_the_time() {
+            let (mut store, _c) = store();
+            store.send(
+                ContainersAction::Copy {
+                    label: "ID".into(),
+                    text: "a".into(),
+                },
+                |s| {
+                    s.outbox.push(Outside::Copy("a".into()));
+                    s.toast = Some("Copied ID".into());
+                },
+            );
+            store.advance(Duration::from_secs(3));
+            store.send(
+                ContainersAction::Copy {
+                    label: "name".into(),
+                    text: "b".into(),
+                },
+                |s| {
+                    s.outbox.push(Outside::Copy("b".into()));
+                    s.toast = Some("Copied name".into());
+                },
+            );
+            // The first timer was cancelled: 3 s later the second toast is still there.
+            store.advance(Duration::from_secs(3));
+            store.advance(Duration::from_secs(1));
+            store.receive(ContainersAction::DismissToast, |s| s.toast = None);
+            store.finish();
+        }
+
+        #[test]
+        fn containers_new_s26_the_sheet_opens_submits_and_cancel_stops_the_pull() {
+            let (mut store, _c) = store();
+            let sheet = || NewSheet {
+                image: "mongo:8".into(),
+                phase: NewPhase::Editing,
+                name_problem: None,
+                start: false,
+                form: NewForm::default(),
+                target: target(),
+                created: None,
+                host_name: "default".into(),
+            };
+            store.send(
+                ContainersAction::OpenNew(Some("mongo:8".into())),
+                move |s| s.new.present(sheet()),
+            );
+            let f = form("mongo:8");
+            let f2 = f.clone();
+            store.send(
+                ContainersAction::New(PresentationAction::Presented(NewAction::Submit {
+                    form: Box::new(f),
+                    start: false,
+                })),
+                move |s| {
+                    let n = s.new.as_mut().unwrap();
+                    n.phase = NewPhase::Working("Pulling mongo:8".into());
+                    n.form = f2.clone();
+                },
+            );
+            store.send(
+                ContainersAction::New(PresentationAction::Presented(NewAction::Cancel)),
+                |s| {
+                    s.new.as_mut().unwrap().phase = NewPhase::Editing;
+                },
+            );
+            // The pull is stopped: nothing it sent late is let through, the sheet closes on request.
+            store.skip_received();
+            store.send(ContainersAction::New(PresentationAction::Dismiss), |s| {
+                s.new.dismiss()
+            });
+            store.skip_in_flight();
+        }
     }
 }

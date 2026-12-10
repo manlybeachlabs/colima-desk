@@ -57,9 +57,9 @@ impl ContainersView {
         );
         let new =
             btn("containers.new", "plus").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.dispatch(ContainersAction::New(NewAction::Open(None)), cx)
+                this.dispatch(ContainersAction::OpenNew(None), cx)
             }));
-        let enabled = self.state.target.is_some();
+        let enabled = self.state.target().is_some();
         div()
             .relative()
             .flex_none()
@@ -261,38 +261,37 @@ impl ContainersView {
         let editor = self.search_editor(window, cx);
         let search = text_field(&editor).icon("search").build(window, cx);
         let rows = Rc::new(self.state.rows());
-        let body: AnyElement =
-            if self.state.containers.is_empty() {
-                self.message(
+        let body: AnyElement = if self.state.containers.is_empty() {
+            self.message(
                 "containers.empty",
                 "No containers",
                 "Run one with docker run or docker compose up in Terminal and it shows up here.",
-                Some(("New Container", ContainersAction::New(NewAction::Open(None)))),
+                Some(("New Container", ContainersAction::OpenNew(None))),
                 cx,
             )
-            } else if rows.is_empty() {
-                self.message(
-                    "containers.search-none",
-                    "No container matches",
-                    "Try another word.",
-                    None,
-                    cx,
-                )
-            } else {
-                let count = rows.len();
-                gpui::uniform_list(
-                    "containers.list",
-                    count,
-                    cx.processor(
-                        move |this: &mut Self, range: std::ops::Range<usize>, _w, cx| {
-                            range.map(|i| this.row(&rows[i], cx)).collect::<Vec<_>>()
-                        },
-                    ),
-                )
-                .track_scroll(&self.list_scroll)
-                .size_full()
-                .into_any_element()
-            };
+        } else if rows.is_empty() {
+            self.message(
+                "containers.search-none",
+                "No container matches",
+                "Try another word.",
+                None,
+                cx,
+            )
+        } else {
+            let count = rows.len();
+            gpui::uniform_list(
+                "containers.list",
+                count,
+                cx.processor(
+                    move |this: &mut Self, range: std::ops::Range<usize>, _w, cx| {
+                        range.map(|i| this.row(&rows[i], cx)).collect::<Vec<_>>()
+                    },
+                ),
+            )
+            .track_scroll(&self.list_scroll)
+            .size_full()
+            .into_any_element()
+        };
         div()
             .size_full()
             .flex()

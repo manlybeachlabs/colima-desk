@@ -80,3 +80,9 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-80 | containers-list-S53 | The detail pane shows the tab bar and the Info tab from inspect; tabs switch | P1 | `desk_state::containers` reducer tests `case_ctrlist_80_*`, pictures, flow `containers-main` |
 | CASE-CTRLIST-81 | containers-list-S54 | Error, unreachable and no-target states with Try Again | P1 | `desk_state::containers` reducer tests `case_ctrlist_81_*`, pictures, flow `containers-main` |
 | CASE-CTRLIST-82 | containers-list-S55 | The list holds only the visible rows of busy-200 in view | P1 | `desk_state::containers` reducer tests `case_ctrlist_82_*`, pictures, flow `containers-main` |
+| CASE-CTRLIST-83 | containers-list-S49 | A load sends, then receives the list (exhaustive `TcaStore`) | P1 | `desk_state::containers` exhaustive tests `case_ctrlist_83_*` |
+| CASE-CTRLIST-84 | containers-list-S54 | A failed list keeps the error in the state | P1 | `desk_state::containers` exhaustive tests `case_ctrlist_84_*` |
+| CASE-CTRLIST-85 | containers-list-S51 | Remove asks in a presented alert; Cancel closes it; Remove selects the next row | P1 | `desk_state::containers` exhaustive tests `case_ctrlist_85_*` |
+| CASE-CTRLIST-86 | containers-list-S49 | A burst of events reads the list once after a quiet moment (test clock) | P1 | `desk_state::containers` exhaustive tests `case_ctrlist_86_*` |
+| CASE-CTRLIST-87 | containers-list-S49 | Copy toasts and the toast ends on the clock | P2 | `desk_state::containers` exhaustive tests `case_ctrlist_87_*` |
+| CASE-CTRLIST-88 | containers-list-S49 | A newer toast restarts the time | P2 | `desk_state::containers` exhaustive tests `case_ctrlist_88_*` |

@@ -14,6 +14,8 @@ fn open<'a>(
     state: Option<&str>,
 ) -> (Entity<Shell>, &'a mut VisualTestContext) {
     test_id::enable();
+    // The fake world answers from threads of its own.
+    cx.executor().allow_parking();
     cx.update(|cx| cx.set_global(Theme::new(Appearance::Light)));
     let world = World::load(world).unwrap();
     let env = ShellEnv {
@@ -28,7 +30,7 @@ fn open<'a>(
     let (shell, cx) =
         cx.add_window_view(move |window, cx| Shell::new(env, PageId::Containers, window, cx));
     cx.simulate_resize(size(px(1280.0), px(800.0)));
-    for _ in 0..6 {
+    for _ in 0..40 {
         cx.run_until_parked();
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
@@ -90,11 +92,51 @@ fn case_ctrlist_80_a_click_on_a_row_shows_the_pane_and_its_tab_bar(cx: &mut Test
     assert!(table.iter().any(|e| e.id == "containers.info.image"));
 }
 
+/// The page's own view on a bare window (the shell asks the engine for machines first, so a world that fails every call
+/// never gives the page a target: here the page gets one by hand).
+struct Bare(gpui::AnyView);
+impl gpui::Render for Bare {
+    fn render(
+        &mut self,
+        _: &mut gpui::Window,
+        _: &mut gpui::Context<Self>,
+    ) -> impl gpui::IntoElement {
+        self.0.clone()
+    }
+}
+
 #[gpui::test]
 fn case_ctrlist_81_an_error_world_shows_the_message_and_try_again(cx: &mut TestAppContext) {
-    let (_shell, vcx) = open(cx, "error", "colima/default", None);
+    test_id::enable();
+    cx.executor().allow_parking();
+    cx.update(|cx| cx.set_global(Theme::new(Appearance::Light)));
+    let world = World::load("error").unwrap();
+    let env = desk_ui::PageEnv {
+        clients: world.clients(),
+        world: WorldInfo {
+            name: world.name().to_string(),
+            summary: world.summary(),
+        },
+        target: Some(desk_model::TargetId::new("colima/default")),
+        state: None,
+    };
+    let entry = desk_ui::entry(PageId::Containers);
+    let (_view, vcx) = cx.add_window_view(move |window, cx| Bare((entry.view)(&env, window, cx)));
+    vcx.simulate_resize(size(px(1280.0), px(800.0)));
+    for _ in 0..40 {
+        vcx.run_until_parked();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     let table = ids(vcx);
-    assert!(table.iter().any(|e| e.id == "containers.error"));
+    assert!(
+        table.iter().any(|e| e.id == "containers.error"),
+        "drawn: {:?}",
+        table
+            .iter()
+            .filter(|e| e.id.starts_with("containers."))
+            .map(|e| (e.id.clone(), e.text.clone()))
+            .collect::<Vec<_>>()
+    );
 }
 
 #[gpui::test]
