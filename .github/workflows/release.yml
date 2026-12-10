@@ -1,0 +1,61 @@
+name: Release (Linux packages)
+# A tag v<VERSION> builds the Linux packages (.deb, .rpm, AppImage) and uploads them to a DRAFT release. Nothing here publishes: the
+# owner publishes the draft (docs/release-linux.md). The Mac part (signed, notarized, Velopack) joins this file in phase X.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write   # create the draft release and upload files to it
+jobs:
+  linux:
+    # 22.04 on purpose: the older glibc keeps the packages installable on Ubuntu 22.04+, Debian 12+ and Fedora 38+.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag is the version
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "tag $GITHUB_REF_NAME does not match VERSION $version" >&2; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Install build dependencies and tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libvulkan-dev pkg-config \
+            clang mold desktop-file-utils appstream rpm
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin
+            target
+          key: cargo-release-linux-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}
+          restore-keys: cargo-release-linux-
+      - name: Install cargo-deb and cargo-generate-rpm
+        run: |
+          command -v cargo-deb >/dev/null || cargo install --locked cargo-deb
+          command -v cargo-generate-rpm >/dev/null || cargo install --locked cargo-generate-rpm
+      - name: Install appimagetool (pinned)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
+      - name: Build the packages
+        run: Scripts/package-linux.sh --version "$VERSION"
+      - name: Upload to a draft release (never published here)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            [[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" == "true" ]] || { echo "release $tag is already published: a published release is never changed; make a newer version" >&2; exit 1; }
+          else
+            gh release create "$tag" --draft --verify-tag --title "Colima Desk $VERSION" --notes "Draft. Linux packages: .deb, .rpm, AppImage, with SHA256SUMS."
+          fi
+          gh release upload "$tag" dist/linux/* --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: dist/linux/*
