@@ -109,7 +109,9 @@ def fake_env(fake_id, scenario):
     root = pathlib.Path(f"/tmp/dk-{fake_id}")
     script = 'eval "$(bash "$0" "$1" "$2")" && env -0'
     done = subprocess.run(["bash", "-c", script, str(REPO / "Scripts/fake/env.sh"), fake_id, scenario], capture_output=True, text=True,
-                          env={"PATH": SYSTEM_PATH, "HOME": str(root)}, cwd=REPO, timeout=540)
+                          env={"PATH": SYSTEM_PATH + ":" + os.path.expanduser("~/.cargo/bin"), "HOME": str(root),
+                               **{k: os.environ[k] for k in ("FAKE_TOOLS", "FAKE_BIN_DIR", "CARGO_TARGET_DIR") if k in os.environ}},
+                          cwd=REPO, timeout=540)
     if done.returncode != 0:
         raise RuntimeError(f"Scripts/fake/env.sh {fake_id} {scenario} failed: {done.stderr.strip()[-400:]}")
     env = dict(item.split("=", 1) for item in done.stdout.split("\0") if "=" in item)
@@ -241,7 +243,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("flow")
     parser.add_argument("--cdesk", default=str(REPO / ".build/debug/cdesk"))
-    parser.add_argument("--fake-colima", default=str(REPO / ".build/debug/fake-colima"))
+    parser.add_argument("--fake-colima", default=os.environ.get("FAKE_COLIMA_BIN") or str(pathlib.Path(os.environ.get("FAKE_BIN_DIR") or REPO / ".build/debug") / "fake-colima"))
     parser.add_argument("--flows", default=str(REPO / "Scripts/e2e/flows"))
     parser.add_argument("--real", action="store_true", help="phase M4r: the real colima, docker and kubectl in a private home (Scripts/real); default: the fakes")
     parser.add_argument("--real-id", help="with --real: reuse the private machine /tmp/dk-real-<id> of the flow's scenario (live-all.sh --real keeps "
