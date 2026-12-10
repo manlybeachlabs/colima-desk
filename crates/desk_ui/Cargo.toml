@@ -13,6 +13,7 @@ desk_model = { path = "../desk_model" }
 desk_state = { path = "../desk_state" }
 gpui.workspace = true
 async-channel.workspace = true
+chrono.workspace = true
 
 [dev-dependencies]
 desk_fakes = { path = "../desk_fakes" }
