@@ -6,7 +6,7 @@
 mod panel;
 mod position;
 
-pub use panel::{PanelHost, PanelView};
+pub use panel::{PanelHost, PanelView, ESTIMATED_HEIGHT};
 pub use position::{panel_origin, PANEL_MARGIN, PANEL_WIDTH};
 
 use crate::PageEnv;

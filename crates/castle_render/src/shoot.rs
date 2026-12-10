@@ -5,6 +5,7 @@ use crate::{check_state, Spec};
 use anyhow::{anyhow, Context as _, Result};
 use castle_kit::{register_fonts, Assets, Theme};
 use desk_fakes::World;
+use desk_ui::menubar::PanelView;
 use desk_ui::{Shell, ShellEnv, WorldInfo};
 use gpui::{px, size, AnyWindowHandle, AppContext as _, HeadlessAppContext};
 use image::RgbaImage;
@@ -32,7 +33,16 @@ pub fn save(img: &RgbaImage, path: &Path) -> Result<()> {
 /// Draws one picture of `spec`. Fails when the world or state is unknown, or when the picture is one flat colour.
 pub fn picture(spec: &Spec) -> Result<RgbaImage> {
     if let Some(state) = &spec.state {
-        check_state(spec.page, state).map_err(|e| anyhow!(e))?;
+        if spec.panel {
+            if !desk_ui::menubar::STATES.contains(&state.as_str()) {
+                return Err(anyhow!(
+                    "The tray panel has no state \"{state}\"; its states are {}",
+                    desk_ui::menubar::STATES.join(", ")
+                ));
+            }
+        } else {
+            check_state(spec.page, state).map_err(|e| anyhow!(e))?;
+        }
     }
     let world = World::load(&spec.world).map_err(|e| anyhow!(e))?;
     let env = ShellEnv {
@@ -60,13 +70,24 @@ pub fn picture(spec: &Spec) -> Result<RgbaImage> {
         Ok(())
     })?;
     let page = spec.page;
-    let window = cx
-        .open_window(
-            size(px(spec.size.0 as f32), px(spec.size.1 as f32)),
-            move |window, app| app.new(|cx| Shell::new(env, page, window, cx)),
-        )
-        .map_err(|e| anyhow!("{e:#}"))?;
-    let any: AnyWindowHandle = window.into();
+    let window_size = size(px(spec.size.0 as f32), px(spec.size.1 as f32));
+    let any: AnyWindowHandle = if spec.panel {
+        // The tray's launcher panel, alone in a window of its own size (it has no sidebar and no toolbar).
+        let clients = env.clients.clone();
+        let state = spec.state.clone();
+        cx.open_window(window_size, move |window, app| {
+            let panel = app.new(|cx| PanelView::new(clients, state.as_deref(), None, window, cx));
+            app.new(|_| Desk { panel })
+        })
+        .map_err(|e| anyhow!("{e:#}"))?
+        .into()
+    } else {
+        cx.open_window(window_size, move |window, app| {
+            app.new(|cx| Shell::new(env, page, window, cx))
+        })
+        .map_err(|e| anyhow!("{e:#}"))?
+        .into()
+    };
     cx.simulate_window_scale_factor_change(any, spec.scale);
 
     // The page's effects (loading its lists) answer on other threads: wait for them, then let the motion clock run to rest.
@@ -106,4 +127,32 @@ pub fn picture(spec: &Spec) -> Result<RgbaImage> {
         ));
     }
     Ok(img)
+}
+
+/// What stands behind the tray panel in a picture: the desktop, a flat colour, with the panel at its top.
+struct Desk {
+    panel: gpui::Entity<PanelView>,
+}
+
+impl gpui::Render for Desk {
+    fn render(
+        &mut self,
+        _: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> impl gpui::IntoElement {
+        use castle_kit::ThemeExt as _;
+        use gpui::{div, prelude::*};
+        div()
+            .size_full()
+            .p(px(24.0))
+            .flex()
+            .items_start()
+            .justify_center()
+            .bg(cx.theme().color(&castle_tokens::color::FILL2))
+            .child(
+                div()
+                    .w(px(desk_ui::menubar::PANEL_WIDTH))
+                    .child(self.panel.clone()),
+            )
+    }
 }
