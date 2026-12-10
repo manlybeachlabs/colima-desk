@@ -140,8 +140,7 @@ Feature: The Docker group page
 
 Colima Desk for Linux ships as three packages built from one release build of `apps/colima_desk`: a `.deb`, an `.rpm` and an
 AppImage. `Scripts/package-linux.sh` builds them; `.github/workflows/release.yml` runs it for a tag and attaches the files to a
-**draft** release. Facts and commands: [release-linux.md](release-linux.md). Ids `linux-S60` to `linux-S71`. (Later Linux platform
-jobs add their scenarios below, from `linux-S79` up.)
+**draft** release. Facts and commands: [release-linux.md](release-linux.md). Ids `linux-S60` to `linux-S71`.
 
 | fact | value |
 |---|---|
