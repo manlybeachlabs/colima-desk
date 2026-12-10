@@ -841,6 +841,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cdesk"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "desk_core",
+ "desk_model",
+ "serde_json",
+]
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1354,6 +1364,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "desk_core"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "async-trait",
+ "chrono",
+ "desk_model",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "desk_fakes"
 version = "0.3.0"
 dependencies = [
@@ -1380,6 +1404,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "desk_platform"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "desk_proto"
+version = "0.3.0"
+dependencies = [
+ "async-channel",
+ "desk_model",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "desk_state"
 version = "0.3.0"
 dependencies = [
@@ -1402,6 +1445,27 @@ dependencies = [
  "futures-lite",
  "gpui-pre",
  "gpui-pre-platform",
+]
+
+[[package]]
+name = "desk_update"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "deskd"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "desk_core",
+ "desk_model",
+ "desk_proto",
+ "serde_json",
 ]
 
 [[package]]

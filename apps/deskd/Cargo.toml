@@ -1,0 +1,14 @@
+[package]
+name = "deskd"
+description = "The Colima Desk agent: serves one host's Docker, Kubernetes and Colima over SSH stdio (JSON-RPC)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+desk_core = { path = "../../crates/desk_core" }
+desk_proto = { path = "../../crates/desk_proto" }
+desk_model = { path = "../../crates/desk_model" }
+anyhow.workspace = true
+serde_json.workspace = true

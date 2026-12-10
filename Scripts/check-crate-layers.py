@@ -35,6 +35,7 @@ ALLOWED = {
     "deskd": ["desk_core", "desk_proto", "desk_model"],
     "cdesk": ["desk_core", "desk_model"],
     "castle_xrun": [],                                      # the UI scenario runner: talks to the app over a socket, links none of it
+    "desk_update": [],                                      # self-update: no crate of ours
     "colima_desk": ALL,                                     # the app binary: everything
 }
 DEV_EXTRA = ["desk_fakes", "desk_model"]

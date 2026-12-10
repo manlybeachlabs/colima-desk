@@ -1,0 +1,13 @@
+[package]
+name = "cdesk"
+description = "Colima Desk on the command line, with --target."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+desk_core = { path = "../../crates/desk_core" }
+desk_model = { path = "../../crates/desk_model" }
+anyhow.workspace = true
+serde_json.workspace = true
