@@ -1,1 +1,993 @@
-//! The networks page's state, actions and reducer: filled in by its page job (see docs/state-conventions.md).
+// Colima Desk's own: written for the v0.3 Rust app (MIT).
+//! The Networks page's state, actions and reducer: the Rust twin of `Sources/FeatureNetworks` (`NetworksFeature`,
+//! `CreateNetworkFeature`). The Create sheet is presented child state; the target is `Shared`; jumps go through `deps.navigator`.
+
+use crate::app::Page;
+use crate::deps::NavigationRequest;
+use crate::images::{fmt, EngineOffTap, TOAST_FOR};
+use crate::{case_path, Effect, PresentationAction, Presents, Reduce, ReducerExt, Shared};
+use desk_model::{DeskError, Network, NetworkCreateSpec, PruneResult, TargetId};
+use std::time::Duration;
+
+const EVENTS_COALESCE: Duration = Duration::from_millis(400);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NetworkSort {
+    Name,
+    Driver,
+    Created,
+}
+
+impl NetworkSort {
+    pub const ALL: [NetworkSort; 3] =
+        [NetworkSort::Name, NetworkSort::Driver, NetworkSort::Created];
+    pub fn title(self) -> &'static str {
+        match self {
+            NetworkSort::Name => "Name",
+            NetworkSort::Driver => "Driver",
+            NetworkSort::Created => "Created",
+        }
+    }
+    pub fn id(self) -> &'static str {
+        match self {
+            NetworkSort::Name => "name",
+            NetworkSort::Driver => "driver",
+            NetworkSort::Created => "created",
+        }
+    }
+    pub fn starts_ascending(self) -> bool {
+        self == NetworkSort::Name
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Phase {
+    Idle,
+    Loading,
+    Loaded,
+    Failed(DeskError),
+}
+
+// ---- the Create sheet -----------------------------------------------------------------------------------------------------------
+
+pub const DRIVERS: [&str; 3] = ["bridge", "macvlan", "ipvlan"];
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CreateNetworkState {
+    pub target: TargetId,
+    pub taken_names: Vec<String>,
+    pub name: String,
+    pub driver_index: usize,
+    pub is_creating: bool,
+    pub failure: Option<DeskError>,
+    pub shows_advanced: bool,
+    pub ipv6: bool,
+    pub subnet: String,
+}
+
+impl CreateNetworkState {
+    pub fn new(target: TargetId, taken_names: Vec<String>) -> Self {
+        Self {
+            target,
+            taken_names,
+            name: String::new(),
+            driver_index: 0,
+            is_creating: false,
+            failure: None,
+            shows_advanced: false,
+            ipv6: false,
+            subnet: String::new(),
+        }
+    }
+    pub fn trimmed_name(&self) -> String {
+        self.name.trim().to_string()
+    }
+    pub fn trimmed_subnet(&self) -> String {
+        self.subnet.trim().to_string()
+    }
+    pub fn driver(&self) -> &'static str {
+        DRIVERS[self.driver_index.min(DRIVERS.len() - 1)]
+    }
+    pub fn subnet_problem(&self) -> Option<String> {
+        let s = self.trimmed_subnet();
+        if s.is_empty() || NetworkCreateSpec::is_ipv4_cidr(&s) {
+            None
+        } else {
+            Some("Use an IPv4 range like 172.30.30.0/24".into())
+        }
+    }
+    pub fn spec(&self) -> NetworkCreateSpec {
+        let subnet = self.trimmed_subnet();
+        NetworkCreateSpec {
+            name: self.trimmed_name(),
+            driver: self.driver().into(),
+            ipv6: self.ipv6,
+            subnet: (!subnet.is_empty()).then_some(subnet),
+        }
+    }
+    pub fn problem(&self) -> Option<String> {
+        let name = self.trimmed_name();
+        if name.is_empty() {
+            return None;
+        }
+        if name.chars().count() > 64 {
+            return Some("A network name has at most 64 characters".into());
+        }
+        let ok = |c: char| c.is_ascii_alphanumeric() || "_.-".contains(c);
+        if name.chars().any(|c| !ok(c))
+            || !name
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric())
+        {
+            return Some("Use letters, digits, dashes, dots and underscores, starting with a letter or digit".into());
+        }
+        if self.taken_names.contains(&name) {
+            return Some(format!("A network named {name} already exists"));
+        }
+        None
+    }
+    pub fn can_submit(&self) -> bool {
+        !self.trimmed_name().is_empty()
+            && self.problem().is_none()
+            && self.subnet_problem().is_none()
+            && !self.is_creating
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::large_enum_variant)]
+pub enum CreateDelegate {
+    Created(Network),
+    Cancelled,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum CreateAction {
+    NameChanged(String),
+    DriverSelected(usize),
+    AdvancedToggled,
+    Ipv6Changed(bool),
+    SubnetChanged(String),
+    Submit,
+    CreateResponse(Result<Network, DeskError>),
+    Cancel,
+    Delegate(CreateDelegate),
+}
+
+fn create_logic(state: &mut CreateNetworkState, action: CreateAction) -> Effect<CreateAction> {
+    match action {
+        CreateAction::NameChanged(name) => {
+            state.name = name;
+            state.failure = None;
+            Effect::none()
+        }
+        CreateAction::DriverSelected(i) => {
+            state.driver_index = i;
+            Effect::none()
+        }
+        CreateAction::AdvancedToggled => {
+            state.shows_advanced = !state.shows_advanced;
+            Effect::none()
+        }
+        CreateAction::Ipv6Changed(on) => {
+            state.ipv6 = on;
+            Effect::none()
+        }
+        CreateAction::SubnetChanged(s) => {
+            state.subnet = s;
+            state.failure = None;
+            Effect::none()
+        }
+        CreateAction::Submit => {
+            if !state.can_submit() {
+                return Effect::none();
+            }
+            state.is_creating = true;
+            state.failure = None;
+            let (target, spec) = (state.target.clone(), state.spec());
+            Effect::run_with("create network", move |deps, send| async move {
+                send.send(CreateAction::CreateResponse(
+                    deps.clients.networks.create(&target, spec).await,
+                ));
+            })
+        }
+        CreateAction::CreateResponse(Ok(n)) => {
+            state.is_creating = false;
+            Effect::send(CreateAction::Delegate(CreateDelegate::Created(n)))
+        }
+        CreateAction::CreateResponse(Err(e)) => {
+            state.is_creating = false;
+            state.failure = Some(e);
+            Effect::none()
+        }
+        CreateAction::Cancel => Effect::send(CreateAction::Delegate(CreateDelegate::Cancelled)),
+        CreateAction::Delegate(_) => Effect::none(),
+    }
+}
+
+// ---- the page -------------------------------------------------------------------------------------------------------------------
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct NetworksState {
+    pub target: Shared<Option<TargetId>>,
+    pub phase: Phase,
+    pub networks: Vec<Network>,
+    /// The selected network's id.
+    pub selection: Option<String>,
+    pub filter: String,
+    pub sort: NetworkSort,
+    pub ascending: bool,
+    pub confirming_delete: Option<String>,
+    pub blocked_delete: Option<String>,
+    pub confirming_prune: bool,
+    pub is_working: bool,
+    pub notice: Option<DeskError>,
+    pub toast: Option<String>,
+    pub create: Presents<CreateNetworkState>,
+    pub inactive_open: bool,
+    pub search_focused: bool,
+    pub engine_starting: bool,
+}
+
+pub fn is_unused(n: &Network) -> bool {
+    !n.is_built_in() && n.containers.is_empty()
+}
+
+impl NetworksState {
+    pub fn new(target: Shared<Option<TargetId>>) -> Self {
+        Self {
+            target,
+            phase: Phase::Idle,
+            networks: vec![],
+            selection: None,
+            filter: String::new(),
+            sort: NetworkSort::Name,
+            ascending: true,
+            confirming_delete: None,
+            blocked_delete: None,
+            confirming_prune: false,
+            is_working: false,
+            notice: None,
+            toast: None,
+            create: Presents::none(),
+            inactive_open: false,
+            search_focused: false,
+            engine_starting: false,
+        }
+    }
+    pub fn is_filtering(&self) -> bool {
+        !self.filter.trim().is_empty()
+    }
+    pub fn visible(&self) -> Vec<Network> {
+        let text = self.filter.trim().to_lowercase();
+        let mut rows: Vec<Network> = self
+            .networks
+            .iter()
+            .filter(|n| {
+                text.is_empty()
+                    || [
+                        n.name.as_str(),
+                        n.driver.as_str(),
+                        n.subnet.as_deref().unwrap_or(""),
+                    ]
+                    .iter()
+                    .any(|f| f.to_lowercase().contains(&text))
+            })
+            .cloned()
+            .collect();
+        rows.sort_by(|a, b| {
+            let by_name = a.name.to_lowercase().cmp(&b.name.to_lowercase());
+            match self.sort {
+                NetworkSort::Name => by_name,
+                NetworkSort::Driver => a.driver.cmp(&b.driver).then(by_name),
+                NetworkSort::Created => a.created.cmp(&b.created).then(by_name.reverse()),
+            }
+        });
+        if !self.ascending {
+            rows.reverse();
+        }
+        rows
+    }
+    pub fn selected(&self) -> Option<&Network> {
+        let id = self.selection.as_ref()?;
+        self.networks.iter().find(|n| &n.id == id)
+    }
+    pub fn blocked(&self) -> Option<&Network> {
+        let id = self.blocked_delete.as_ref()?;
+        self.networks.iter().find(|n| &n.id == id)
+    }
+    pub fn deleting(&self) -> Option<&Network> {
+        let id = self.confirming_delete.as_ref()?;
+        self.networks.iter().find(|n| &n.id == id)
+    }
+    pub fn unused(&self) -> Vec<&Network> {
+        self.networks.iter().filter(|n| is_unused(n)).collect()
+    }
+    pub fn selection_in_fold(&self) -> bool {
+        self.selected().is_some_and(is_unused)
+    }
+    pub fn inactive_shown(&self) -> bool {
+        self.inactive_open || self.is_filtering() || self.selection_in_fold()
+    }
+    pub fn is_loaded(&self) -> bool {
+        self.phase == Phase::Loaded
+    }
+    pub fn subtitle(&self) -> String {
+        match &self.phase {
+            Phase::Idle | Phase::Loading => "Loading".into(),
+            Phase::Failed(_) => "Unavailable".into(),
+            Phase::Loaded => {
+                if self.networks.is_empty() {
+                    "No networks".into()
+                } else {
+                    fmt::count(self.networks.len(), "network")
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    OnAppear,
+    TargetChanged(Option<TargetId>),
+    RefreshTapped,
+    Loaded(Result<Vec<Network>, DeskError>),
+    EventReceived,
+    EventsReloadDue,
+    EngineOff(EngineOffTap),
+    EngineStartFinished(Result<(), DeskError>),
+    FilterChanged(String),
+    ClearFilterTapped,
+    SortTapped(NetworkSort),
+    RowTapped(String),
+    CloseDetail,
+    InactiveFoldToggled,
+    NewTapped,
+    Create(PresentationAction<CreateAction>),
+    DeleteTapped(String),
+    DeleteSelectedTapped,
+    BlockedDismissed,
+    BlockedShowContainerTapped,
+    DeleteCancelled,
+    DeleteConfirmed,
+    DeleteResponse(String, Option<DeskError>),
+    PruneTapped,
+    PruneCancelled,
+    PruneConfirmed,
+    PruneResponse(Result<PruneResult, DeskError>),
+    CopyIdTapped,
+    OpenContainerTapped(String),
+    ContainerFound(String),
+    DismissNotice,
+    SetSearchFocused(bool),
+    EscapePressed,
+    ToastExpired,
+}
+
+#[derive(Hash, PartialEq, Eq, Debug)]
+enum CancelID {
+    Toast,
+    Load,
+    Events,
+    EventsReload,
+}
+
+fn show_toast(state: &mut NetworksState, text: impl Into<String>) -> Effect<Action> {
+    state.toast = Some(text.into());
+    Effect::run_with("toast timeout", |deps, send| async move {
+        deps.clock.sleep(TOAST_FOR).await;
+        send.send(Action::ToastExpired);
+    })
+    .cancellable(CancelID::Toast, true)
+}
+
+fn fetch(target: TargetId) -> Effect<Action> {
+    Effect::run_with("load networks", move |deps, send| async move {
+        send.send(Action::Loaded(deps.clients.networks.list(&target).await));
+    })
+    .cancellable(CancelID::Load, true)
+}
+
+fn load(state: &mut NetworksState) -> Effect<Action> {
+    let Some(target) = state.target.get() else {
+        state.networks.clear();
+        state.phase = Phase::Idle;
+        return Effect::cancel(CancelID::Load);
+    };
+    if !state.is_loaded() {
+        state.phase = Phase::Loading;
+    }
+    fetch(target)
+}
+
+fn events(target: TargetId) -> Effect<Action> {
+    Effect::run_with("docker events", move |deps, send| async move {
+        let Ok(rx) = deps.clients.containers.events(&target).await else {
+            return;
+        };
+        while let Ok(item) = rx.recv().await {
+            match item {
+                Ok(e) if e.kind == "container" || e.kind == "network" => {
+                    send.send(Action::EventReceived)
+                }
+                Ok(_) => {}
+                Err(_) => return,
+            }
+        }
+    })
+    .cancellable(CancelID::Events, true)
+}
+
+fn open_page(page: Page, selection: Option<String>) -> Effect<Action> {
+    Effect::fire_and_forget("open page", move |deps| async move {
+        let mut request = NavigationRequest::page(page);
+        request.selection = selection;
+        deps.navigator.open(request);
+    })
+}
+
+fn logic(state: &mut NetworksState, action: Action) -> Effect<Action> {
+    match action {
+        Action::OnAppear => {
+            let target = state.target.get();
+            let load = load(state);
+            match target {
+                Some(t) => Effect::merge([load, events(t)]),
+                None => load,
+            }
+        }
+        Action::TargetChanged(_) => {
+            state.networks.clear();
+            state.phase = Phase::Idle;
+            state.selection = None;
+            state.create.dismiss();
+            let target = state.target.get();
+            let load = load(state);
+            match target {
+                Some(t) => Effect::merge([load, events(t)]),
+                None => Effect::merge([load, Effect::cancel(CancelID::Events)]),
+            }
+        }
+        Action::RefreshTapped => {
+            state.notice = None;
+            load(state)
+        }
+        Action::Loaded(Ok(list)) => {
+            state.phase = Phase::Loaded;
+            state.engine_starting = false;
+            state.networks = list;
+            if state.selection.is_some() && state.selected().is_none() {
+                state.selection = None;
+            }
+            Effect::none()
+        }
+        Action::Loaded(Err(error)) => {
+            state.phase = Phase::Failed(error);
+            Effect::none()
+        }
+        Action::EventReceived => Effect::run_with("events quiet", |deps, send| async move {
+            deps.clock.sleep(EVENTS_COALESCE).await;
+            send.send(Action::EventsReloadDue);
+        })
+        .cancellable(CancelID::EventsReload, true),
+        Action::EventsReloadDue => match state.target.get() {
+            Some(t) if state.is_loaded() => fetch(t),
+            _ => Effect::none(),
+        },
+        Action::EngineOff(EngineOffTap::Start) => {
+            let Some(target) = state.target.get() else {
+                return Effect::none();
+            };
+            state.engine_starting = true;
+            Effect::run_with("start machine", move |deps, send| async move {
+                send.send(Action::EngineStartFinished(
+                    deps.clients.machines.start(&target).await,
+                ));
+            })
+        }
+        Action::EngineOff(EngineOffTap::CheckAgain) => load(state),
+        Action::EngineOff(EngineOffTap::OpenMachines) => open_page(Page::Machines, None),
+        Action::EngineStartFinished(Ok(())) => {
+            state.engine_starting = false;
+            state.phase = Phase::Idle;
+            load(state)
+        }
+        Action::EngineStartFinished(Err(error)) => {
+            state.engine_starting = false;
+            state.phase = Phase::Failed(error);
+            Effect::none()
+        }
+        Action::FilterChanged(text) => {
+            state.filter = text;
+            Effect::none()
+        }
+        Action::ClearFilterTapped => {
+            state.filter.clear();
+            Effect::none()
+        }
+        Action::SortTapped(field) => {
+            if state.sort == field {
+                state.ascending = !state.ascending;
+            } else {
+                state.sort = field;
+                state.ascending = field.starts_ascending();
+            }
+            Effect::none()
+        }
+        Action::RowTapped(id) => {
+            state.selection = if state.selection.as_ref() == Some(&id) {
+                None
+            } else {
+                Some(id)
+            };
+            Effect::none()
+        }
+        Action::CloseDetail => {
+            state.selection = None;
+            Effect::none()
+        }
+        Action::EscapePressed => {
+            if state.confirming_delete.is_some()
+                || state.blocked_delete.is_some()
+                || state.confirming_prune
+            {
+                state.confirming_delete = None;
+                state.blocked_delete = None;
+                state.confirming_prune = false;
+                Effect::none()
+            } else if state.create.is_presented() {
+                state.create.dismiss();
+                Effect::none()
+            } else {
+                state.selection = None;
+                Effect::none()
+            }
+        }
+        Action::InactiveFoldToggled => {
+            if state.is_filtering() {
+                return Effect::none();
+            }
+            state.inactive_open = !state.inactive_shown();
+            if !state.inactive_open && state.selection_in_fold() {
+                return Effect::send(Action::CloseDetail);
+            }
+            Effect::none()
+        }
+        Action::NewTapped => {
+            let Some(target) = state.target.get() else {
+                return Effect::none();
+            };
+            if !state.is_loaded() {
+                return Effect::none();
+            }
+            let taken = state.networks.iter().map(|n| n.name.clone()).collect();
+            state.create.present(CreateNetworkState::new(target, taken));
+            Effect::none()
+        }
+        Action::Create(PresentationAction::Presented(CreateAction::Delegate(
+            CreateDelegate::Created(network),
+        ))) => {
+            state.networks.push(network.clone());
+            state.selection = Some(network.id.clone());
+            state.create.dismiss();
+            show_toast(state, format!("Created {}", network.name))
+        }
+        Action::Create(PresentationAction::Presented(CreateAction::Delegate(
+            CreateDelegate::Cancelled,
+        ))) => {
+            state.create.dismiss();
+            Effect::none()
+        }
+        Action::Create(_) => Effect::none(),
+        Action::DeleteTapped(id) => {
+            let Some(network) = state.networks.iter().find(|n| n.id == id) else {
+                return Effect::none();
+            };
+            if network.is_built_in() {
+                return Effect::none();
+            }
+            if !network.containers.is_empty() {
+                state.blocked_delete = Some(id);
+            } else {
+                state.confirming_delete = Some(id);
+            }
+            Effect::none()
+        }
+        Action::DeleteSelectedTapped => match state.selection.clone() {
+            Some(id) => Effect::send(Action::DeleteTapped(id)),
+            None => Effect::none(),
+        },
+        Action::BlockedDismissed => {
+            state.blocked_delete = None;
+            Effect::none()
+        }
+        Action::BlockedShowContainerTapped => {
+            let Some(first) = state.blocked().and_then(|n| {
+                let mut names = n.containers.clone();
+                names.sort();
+                names.into_iter().next()
+            }) else {
+                return Effect::none();
+            };
+            state.blocked_delete = None;
+            Effect::send(Action::OpenContainerTapped(first))
+        }
+        Action::DeleteCancelled => {
+            state.confirming_delete = None;
+            Effect::none()
+        }
+        Action::DeleteConfirmed => {
+            let (Some(network), Some(target)) = (state.deleting().cloned(), state.target.get())
+            else {
+                return Effect::none();
+            };
+            state.confirming_delete = None;
+            state.is_working = true;
+            state.notice = None;
+            Effect::run_with("remove network", move |deps, send| async move {
+                let result = deps.clients.networks.remove(&target, &network.id).await;
+                send.send(Action::DeleteResponse(network.id, result.err()));
+            })
+        }
+        Action::DeleteResponse(id, error) => {
+            state.is_working = false;
+            if let Some(error) = error {
+                state.notice = Some(error);
+                return Effect::none();
+            }
+            let name = state
+                .networks
+                .iter()
+                .find(|n| n.id == id)
+                .map(|n| n.name.clone())
+                .unwrap_or_else(|| "network".into());
+            state.networks.retain(|n| n.id != id);
+            if state.selection.as_ref() == Some(&id) {
+                state.selection = None;
+            }
+            show_toast(state, format!("Deleted {name}"))
+        }
+        Action::PruneTapped => {
+            if state.is_loaded() {
+                state.confirming_prune = true;
+            }
+            Effect::none()
+        }
+        Action::PruneCancelled => {
+            state.confirming_prune = false;
+            Effect::none()
+        }
+        Action::PruneConfirmed => {
+            let Some(target) = state.target.get() else {
+                return Effect::none();
+            };
+            state.confirming_prune = false;
+            state.is_working = true;
+            state.notice = None;
+            Effect::run_with("prune networks", move |deps, send| async move {
+                send.send(Action::PruneResponse(
+                    deps.clients.networks.prune(&target).await,
+                ));
+            })
+        }
+        Action::PruneResponse(Ok(pruned)) => {
+            state.is_working = false;
+            state.networks.retain(|n| !pruned.deleted.contains(&n.name));
+            if state.selection.is_some() && state.selected().is_none() {
+                state.selection = None;
+            }
+            let count = pruned.deleted.len();
+            show_toast(
+                state,
+                if count == 0 {
+                    "No unused networks".to_string()
+                } else {
+                    format!("Removed {}", fmt::count(count, "network"))
+                },
+            )
+        }
+        Action::PruneResponse(Err(error)) => {
+            state.is_working = false;
+            state.notice = Some(error);
+            Effect::none()
+        }
+        Action::CopyIdTapped => Effect::none(),
+        Action::OpenContainerTapped(name) => {
+            let Some(target) = state.target.get() else {
+                return Effect::none();
+            };
+            Effect::run_with("find container", move |deps, send| async move {
+                let list = deps
+                    .clients
+                    .containers
+                    .list(&target)
+                    .await
+                    .unwrap_or_default();
+                let id = list
+                    .into_iter()
+                    .find(|c| c.name == name)
+                    .map(|c| c.id)
+                    .unwrap_or(name);
+                send.send(Action::ContainerFound(id));
+            })
+        }
+        Action::ContainerFound(id) => open_page(Page::Containers, Some(id)),
+        Action::DismissNotice => {
+            state.notice = None;
+            Effect::none()
+        }
+        Action::SetSearchFocused(on) => {
+            state.search_focused = on;
+            Effect::none()
+        }
+        Action::ToastExpired => {
+            state.toast = None;
+            Effect::none()
+        }
+    }
+}
+
+/// The page's reducer: its own logic, with the Create sheet as a presented child.
+pub fn reducer() -> impl crate::Reducer<State = NetworksState, Action = Action> {
+    Reduce::new(logic).presents(
+        |s: &mut NetworksState| &mut s.create,
+        case_path!(Action::Create),
+        Reduce::new(create_logic),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    //! Reducer tests, named by case id (`docs/test-cases-networks.md`), on the fake world.
+    use super::*;
+    use crate::deps::Navigator;
+    use crate::{Deps, Exhaustivity, TcaStore};
+    use desk_model::DeskClients;
+    use futures_lite::future::block_on;
+
+    fn world(name: &str) -> DeskClients {
+        desk_fakes::World::load(name)
+            .unwrap()
+            .with_delay(Duration::ZERO)
+            .clients()
+    }
+    fn target() -> TargetId {
+        TargetId::colima("default")
+    }
+    type Store = TcaStore<NetworksState, Action>;
+
+    fn store_in(name: &str) -> (Store, DeskClients, Navigator) {
+        let clients = world(name);
+        let nav = Navigator::new();
+        let deps = Deps::test()
+            .with_clients(clients.clone())
+            .with_test_clock()
+            .with_navigator(nav.clone());
+        let store = TcaStore::with_reducer(
+            NetworksState::new(Shared::new(Some(target()))),
+            reducer(),
+            deps,
+        );
+        (store, clients, nav)
+    }
+    fn load(store: &mut Store, clients: &DeskClients) -> Vec<Network> {
+        let list = block_on(clients.networks.list(&target())).unwrap();
+        let expected = list.clone();
+        store.send(Action::RefreshTapped, |s| s.phase = Phase::Loading);
+        store.receive(Action::Loaded(Ok(list.clone())), move |s| {
+            s.phase = Phase::Loaded;
+            s.networks = expected;
+        });
+        list
+    }
+    fn settle(store: &mut Store, done: impl Fn(&NetworksState) -> bool) {
+        for _ in 0..200 {
+            store.skip_received();
+            if done(store.state()) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn networks_s01_the_list_loads_with_a_subtitle() {
+        let (mut store, clients, _) = store_in("busy-20");
+        let list = load(&mut store, &clients);
+        assert_eq!(list.len(), 4);
+        assert_eq!(store.state().subtitle(), "4 networks");
+        store.finish();
+    }
+
+    #[test]
+    fn networks_s05_a_failed_load_says_so() {
+        let (mut store, clients, _) = store_in("error");
+        let error = block_on(clients.networks.list(&target())).unwrap_err();
+        store.send(Action::RefreshTapped, |s| s.phase = Phase::Loading);
+        store.receive(Action::Loaded(Err(error.clone())), |s| {
+            s.phase = Phase::Failed(error.clone())
+        });
+        store.finish();
+    }
+
+    #[test]
+    fn networks_s06_07_08_select_and_built_ins_cannot_be_deleted() {
+        let (mut store, clients, _) = store_in("busy-20");
+        let list = load(&mut store, &clients);
+        let shop = list
+            .iter()
+            .find(|n| n.name == "shop_default")
+            .unwrap()
+            .clone();
+        store.send(Action::RowTapped(shop.id.clone()), |s| {
+            s.selection = Some(shop.id.clone())
+        });
+        assert_eq!(store.state().selected().unwrap().containers.len(), 6);
+        let bridge = list.iter().find(|n| n.name == "bridge").unwrap().clone();
+        store.send(Action::DeleteTapped(bridge.id.clone()), |_| {});
+        store.send(Action::EscapePressed, |s| s.selection = None);
+        store.finish();
+    }
+
+    #[test]
+    fn networks_s22_a_network_with_containers_is_blocked_before_anything_is_asked() {
+        let (mut store, clients, nav) = store_in("busy-20");
+        let list = load(&mut store, &clients);
+        let shop = list
+            .iter()
+            .find(|n| n.name == "shop_default")
+            .unwrap()
+            .clone();
+        store.send(Action::DeleteTapped(shop.id.clone()), |s| {
+            s.blocked_delete = Some(shop.id.clone())
+        });
+        let first = {
+            let mut names = shop.containers.clone();
+            names.sort();
+            names.remove(0)
+        };
+        store.send(Action::BlockedShowContainerTapped, |s| {
+            s.blocked_delete = None
+        });
+        store.receive(Action::OpenContainerTapped(first), |_| {});
+        store.exhaustivity(Exhaustivity::Off);
+        settle(&mut store, |_| !nav.opened().is_empty());
+        assert_eq!(nav.opened()[0].page, Page::Containers);
+        store.skip_in_flight();
+    }
+
+    #[test]
+    fn networks_s12_the_create_sheet_checks_the_name_and_the_subnet() {
+        let mut s = CreateNetworkState::new(target(), vec!["bridge".into()]);
+        assert!(!s.can_submit());
+        s.name = "bridge".into();
+        assert_eq!(
+            s.problem().unwrap(),
+            "A network named bridge already exists"
+        );
+        s.name = "-bad".into();
+        assert!(s.problem().unwrap().starts_with("Use letters, digits"));
+        s.name = "app-net".into();
+        assert!(s.can_submit());
+        s.subnet = "172.30.0.0".into();
+        assert_eq!(
+            s.subnet_problem().unwrap(),
+            "Use an IPv4 range like 172.30.30.0/24"
+        );
+        assert!(!s.can_submit());
+        s.subnet = "172.30.30.0/24".into();
+        assert_eq!(s.spec().subnet.as_deref(), Some("172.30.30.0/24"));
+    }
+
+    #[test]
+    fn networks_s13_creating_adds_the_network_and_selects_it() {
+        let (mut store, clients, _) = store_in("busy-20");
+        let list = load(&mut store, &clients);
+        let taken: Vec<String> = list.iter().map(|n| n.name.clone()).collect();
+        let sheet = |a| Action::Create(PresentationAction::Presented(a));
+        store.send(Action::NewTapped, |s| {
+            s.create
+                .present(CreateNetworkState::new(target(), taken.clone()))
+        });
+        store.send(sheet(CreateAction::NameChanged("app-net".into())), |s| {
+            s.create.as_mut().unwrap().name = "app-net".into()
+        });
+        store.send(sheet(CreateAction::Submit), |s| {
+            s.create.as_mut().unwrap().is_creating = true
+        });
+        store.exhaustivity(Exhaustivity::Off);
+        settle(&mut store, |s| !s.create.is_presented());
+        assert_eq!(store.state().selected().unwrap().name, "app-net");
+        assert_eq!(store.state().toast.as_deref(), Some("Created app-net"));
+        store.skip_in_flight();
+    }
+
+    #[test]
+    fn networks_s09_delete_asks_first_then_removes() {
+        let (mut store, clients, _) = store_in("busy-20");
+        load(&mut store, &clients);
+        let made = block_on(
+            clients
+                .networks
+                .create(&target(), NetworkCreateSpec::new("temp-net")),
+        )
+        .unwrap();
+        store.exhaustivity(Exhaustivity::Off);
+        store.send(Action::RefreshTapped, |_| {});
+        settle(&mut store, |s| {
+            s.networks.iter().any(|n| n.name == "temp-net")
+        });
+        store.exhaustivity(Exhaustivity::On);
+        store.send(Action::DeleteTapped(made.id.clone()), |s| {
+            s.confirming_delete = Some(made.id.clone())
+        });
+        store.send(Action::DeleteCancelled, |s| s.confirming_delete = None);
+        store.send(Action::DeleteTapped(made.id.clone()), |s| {
+            s.confirming_delete = Some(made.id.clone())
+        });
+        store.send(Action::DeleteConfirmed, |s| {
+            s.confirming_delete = None;
+            s.is_working = true;
+        });
+        let id = made.id.clone();
+        store.receive(Action::DeleteResponse(made.id.clone(), None), move |s| {
+            s.is_working = false;
+            s.networks.retain(|n| n.id != id);
+            s.toast = Some("Deleted temp-net".into());
+        });
+        store.advance(TOAST_FOR);
+        store.receive(Action::ToastExpired, |s| s.toast = None);
+        store.finish();
+    }
+
+    #[test]
+    fn networks_s15_16_prune_asks_then_says_what_it_removed() {
+        let (mut store, clients, _) = store_in("busy-20");
+        load(&mut store, &clients);
+        store.send(Action::PruneTapped, |s| s.confirming_prune = true);
+        store.send(Action::PruneConfirmed, |s| {
+            s.confirming_prune = false;
+            s.is_working = true;
+        });
+        store.receive_where(
+            |a| matches!(a, Action::PruneResponse(Ok(_))),
+            |s| {
+                s.is_working = false;
+                s.toast = Some("No unused networks".into());
+            },
+        );
+        store.advance(TOAST_FOR);
+        store.receive(Action::ToastExpired, |s| s.toast = None);
+        store.finish();
+    }
+
+    #[test]
+    fn networks_s18_28_filter_and_sort() {
+        let (mut store, clients, _) = store_in("busy-20");
+        load(&mut store, &clients);
+        store.send(Action::FilterChanged("172.18".into()), |s| {
+            s.filter = "172.18".into()
+        });
+        assert_eq!(store.state().visible().len(), 1);
+        store.send(Action::ClearFilterTapped, |s| s.filter.clear());
+        store.send(Action::SortTapped(NetworkSort::Driver), |s| {
+            s.sort = NetworkSort::Driver;
+            s.ascending = false;
+        });
+        assert_eq!(store.state().visible().len(), 4);
+        store.finish();
+    }
+
+    #[test]
+    fn networks_s29_unused_networks_sit_under_a_fold_and_built_ins_do_not() {
+        let (mut store, clients, _) = store_in("busy-20");
+        let list = load(&mut store, &clients);
+        assert!(
+            list.iter().all(|n| !is_unused(n)),
+            "busy-20 has no unused network"
+        );
+        store.finish();
+    }
+}

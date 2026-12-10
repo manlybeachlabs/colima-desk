@@ -1,0 +1,85 @@
+{
+ "name": "resources-volumes",
+ "tags": [
+  "resources",
+  "volumes"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "volumes",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.volumes"
+  },
+  {
+   "expectText": {
+    "id": "page.volumes",
+    "text": "Volumes"
+   }
+  },
+  {
+   "waitFor": "volumes-subtitle"
+  },
+  {
+   "expectText": {
+    "id": "volumes-subtitle",
+    "text": "6 volumes \u00b7 2.1 GB"
+   }
+  },
+  {
+   "press": "volumes-row-shop_db-data"
+  },
+  {
+   "waitFor": "volumes-details"
+  },
+  {
+   "waitFor": "volumes-mountpoint"
+  },
+  {
+   "press": "volumes-copy-mountpoint"
+  },
+  {
+   "press": "volumes-delete"
+  },
+  {
+   "waitFor": "volumes-blocked-ok"
+  },
+  {
+   "press": "volumes-blocked-ok"
+  },
+  {
+   "expectAbsent": "volumes-blocked-ok"
+  },
+  {
+   "press": "volumes-new"
+  },
+  {
+   "waitFor": "volumes-new-cancel"
+  },
+  {
+   "press": "volumes-new-cancel"
+  },
+  {
+   "expectAbsent": "volumes-new-cancel"
+  },
+  {
+   "press": "volumes-prune"
+  },
+  {
+   "waitFor": "volumes-prune-confirm-cancel"
+  },
+  {
+   "press": "volumes-prune-confirm-cancel"
+  },
+  {
+   "expectAbsent": "volumes-prune-confirm-cancel"
+  },
+  {
+   "quit": true
+  }
+ ]
+}

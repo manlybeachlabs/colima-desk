@@ -43,6 +43,8 @@ Test names start with the case id with underscores (`volumes_S01_...`). Reducer 
 | volumes-S30 | Sort menu: Name, Size, Created; the same field again turns the direction round (parity V5) | P1 | `volumes_S26_sortMenu`, smoke `volumes` |
 | volumes-S31 | Between Colima running and Docker answering the page keeps the starting state (T12, EV-01) | P0 | `volumes_S25_dockerGapKeepsTheStartingState`, smoke `volumes-docker-gap` |
 | volumes-S32 | Unused volumes under a folded "Unused" header at the end; the choice kept; a search shows the matches (owner's last notes, T2) | P1 | `volumes_S32_unusedFolded`, flow `resources-inactive-fold`, surface `volumes.list` |
+| volumes-S33 | Import from a path in the New Volume sheet, progress, and a bad archive in plain words (Rust) | P1 | `volumes_s27_28_import_from_a_file_with_progress_and_a_bad_archive`, flow `resources-volumes` |
+| volumes-S34 | No export: the page has none (Rust) | P2 | surface `volumes.selected` |
 
 ## Snapshot surfaces (`swift run CastleUIRender --surface volumes.<state> --scenario <name> --appearance both`)
 

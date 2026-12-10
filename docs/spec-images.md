@@ -196,3 +196,32 @@ One key map on Images, Volumes and Networks: Command-N New (Pull Image here), Co
 ## Accessibility ids
 
 `page-images`, `images-search`, `images-pull`, `images-prune`, `images-refresh`, `images-sort-<repository|size|created|inuse>`, `images-row-<short id>-<tag>`, `images-delete-<short id>`, `images-details`, `images-retry`, `images-clear-search`, `images-prune-note-dismiss`, `images-delete-confirm` (dialog id; its buttons `-confirm`, `-cancel`), `images-blocked`, `images-prune-confirm`, sheet: `images-pull-sheet`, `images-pull-reference`, `images-pull-result-<n>`, `images-pull-offline`, `images-pull-tags`, `images-pull-start`, `images-pull-cancel`, `images-pull-close`, `images-pull-retry`, `images-pull-layer-<id>`.
+
+## Rust app (v0.3): platform notes and added scenarios
+
+The Rust page (`crates/desk_ui/src/images`, state in `crates/desk_state/src/images.rs`) is the same page as the Swift one. Differences that come from the platform, all on purpose:
+
+- **Import takes a path.** There is no portable file picker, so Import opens a sheet with a path field; the Import button is off while it is empty.
+- **The Terminal tab is a placeholder** until the kit terminal view lands (marked `KIT-SWAP` in the code); Info and Files are complete.
+- **Engine-off is read from the error.** A stopped machine or an unreachable Docker gives "<machine> is stopped" with Start; a missing machine gives "No Colima machine yet"; a missing Colima gives "Colima is not installed". Start calls the machines client, then the list is read again.
+- **Run opens New Container** on the Containers page with the reference as the selection `new?image=<reference>`.
+- **Dates** use the system clock for "3 days ago".
+- The test ids are `images-<thing>` (a dash), the shape the Rust driver reads; the Swift ids above keep their own shape.
+
+```gherkin
+  Scenario: images-S34 Import asks for a path (Rust)
+    Given the list is loaded
+    When Import Image is pressed
+    Then a sheet asks for the archive path; Import is off while the field is empty
+    And with a path the bytes are sent with "Importing x.tar… A of B", then the names Docker loaded are shown with Done
+
+  Scenario: images-S35 Terminal tab placeholder (Rust)
+    Given an image is selected
+    When the Terminal tab is chosen
+    Then the pane says a shell opens in a temporary container of the image, until the kit terminal view replaces it
+
+  Scenario: images-S36 Engine off is recognised from the error (Rust)
+    Given the list fails with "machine not running" or "Docker unreachable"
+    Then the page shows the power tile, "<machine> is stopped", Start and Machines…, and no toolbar buttons
+    And a missing machine or a missing Colima show their own screens; any other error shows "Images are not available" with Try Again
+```
