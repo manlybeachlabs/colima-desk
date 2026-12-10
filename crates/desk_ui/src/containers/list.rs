@@ -255,17 +255,12 @@ impl ContainersView {
         let rows = Rc::new(self.state.rows());
         // The chosen row comes into view when the choice changes (a state that selects a row far down the list, an arrow key).
         let chosen = self.state.selection.single().cloned();
-        if self.scrolled_to != chosen {
-            match &chosen {
-                Some(key) => {
-                    if let Some(ix) = rows.iter().position(|r| r.key().as_ref() == Some(key)) {
-                        self.list_scroll
-                            .scroll_to_item(ix, gpui::ScrollStrategy::Nearest);
-                        self.scrolled_to = chosen;
-                    }
-                }
-                None => self.scrolled_to = None,
-            }
+        if let Some(ix) = scroll_target(&rows, chosen.as_ref(), self.scrolled_to.as_ref()) {
+            self.list_scroll
+                .scroll_to_item(ix, gpui::ScrollStrategy::Nearest);
+            self.scrolled_to = chosen;
+        } else if chosen.is_none() {
+            self.scrolled_to = None;
         }
         let body: AnyElement = if self.state.containers.is_empty() {
             self.message(

@@ -236,14 +236,17 @@ impl StatsTab {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(
-                        text_style(div(), TextStyle::CalloutSemibold)
-                            .text_color(theme.color(&color::TEXT))
-                            .whitespace_nowrap()
-                            .child(title.clone())
-                            .test_id("containers-stats-title")
-                            .text(s.target.title().to_string()),
-                    )
+                    // A container's name is in the pane's header above the tab bar: the tab says it once, for a group only.
+                    .when(s.target.is_group(), |d| {
+                        d.child(
+                            text_style(div(), TextStyle::CalloutSemibold)
+                                .text_color(theme.color(&color::TEXT))
+                                .whitespace_nowrap()
+                                .child(title.clone())
+                                .test_id("containers-stats-title")
+                                .text(s.target.title().to_string()),
+                        )
+                    })
                     .child(
                         text_style(div(), TextStyle::Body)
                             .text_color(theme.color(&color::TEXT2))

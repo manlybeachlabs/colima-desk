@@ -381,7 +381,12 @@ impl Containers for World {
                     ports: spec
                         .ports
                         .iter()
-                        .map(|p| PortBinding::tcp(p.host_port, p.container_port))
+                        .map(|p| {
+                            // The protocol the person chose (tcp or udp) is kept.
+                            let mut b = PortBinding::tcp(p.host_port, p.container_port);
+                            b.proto = p.proto.clone();
+                            b
+                        })
                         .collect(),
                     labels: Default::default(),
                     compose_project: None,

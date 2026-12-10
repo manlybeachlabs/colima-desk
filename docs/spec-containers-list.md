@@ -304,6 +304,32 @@ Feature: Containers list in the Rust app (v0.3 demo, Linux first)
   Scenario: containers-list-S55 A big list scrolls smoothly (CTR-001)
     Given busy-200 (200 containers)
     Then the list draws only the rows on screen, and scrolling a release build holds the frame rate of the window
+
+  Scenario: containers-list-S56 Keys on the page never crash it (fix round)
+    Given the Containers page has the focus
+    When the person presses Down, Up, Tab, Escape, Ctrl-F, Ctrl-A or a letter
+    Then the page answers (the selection moves, the search takes the focus) and the app keeps running
+    And the search field's editor lives in the page's view and is never made inside a key handler
+
+  Scenario: containers-list-S57 The empty state names the target (fix round)
+    Given a target with no containers: a Colima machine, an SSH host, or the engine of this computer
+    Then the page says "No containers on <name>" with the name the toolbar chip shows: the machine "default", the host "prod-1", or "Docker"
+
+  Scenario: containers-list-S58 The chosen row is in view and tinted (fix round)
+    Given a container far down the list is chosen (by the person, a key, or a state)
+    Then the list scrolls it into view and the row is tinted; a click on a row that is already in view does not move the list
+
+  Scenario: containers-list-S59 A row has no CPU column, so the subtitles stay whole (fix round)
+    Then a row shows the tile, the name, the image (or "Unhealthy · image"), and its buttons; the figures are in the Stats tab and in Activity Monitor
+
+  Scenario: containers-list-S60 The error and no-machine screens as the Swift app draws them (fix round)
+    Given the list did not load
+    Then the page shows the warning triangle on an orange tile, the message, its hint and a green Try Again
+    And with no Colima machine, Customize… stands left of the green Create Default Machine
+
+  Scenario: containers-list-S61 Image tiles use the Swift app's icons and colours (fix round)
+    Then a database image shows a cylinder, a cache a bolt, a web server a globe, a language its code glyph, a metrics image a chart, a base image a terminal and the rest a box; the tile colour is the Swift app's, chosen from the image's name without registry and tag
+    And the state dot is green when running, orange when unhealthy or paused, blue when restarting and red when dead
 ```
 
 ## Accessibility ids

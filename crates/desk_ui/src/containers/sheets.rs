@@ -442,7 +442,8 @@ fn new_sheet(
                         cx.notify()
                     });
                 })
-                .build(window, cx),
+                .build(window, cx)
+                .test_id("containers.new.remove-after-stop"),
             )
             .child(
                 Picker::new(
@@ -713,7 +714,8 @@ fn new_sheet(
                             cx.notify()
                         });
                     })
-                    .build(window, cx),
+                    .build(window, cx)
+                    .test_id("containers.new.privileged"),
             )
             .into_any_element(),
     );
@@ -775,7 +777,6 @@ fn new_sheet(
         }
         _ => {
             let (a, b, c) = (view.clone(), view.clone(), view.clone());
-            let (ui1, ui2) = (ui.clone(), ui.clone());
             vec![
                 SheetButton::new("Cancel", SheetRole::Cancel, move |_, _, cx| {
                     a.update(cx, |this, cx| {
@@ -789,8 +790,9 @@ fn new_sheet(
                 })
                 .test_id("containers.new.cancel"),
                 SheetButton::new("Create", SheetRole::Secondary, move |_, _, cx| {
-                    let f = read_form(&ui1, cx);
+                    // The form as the page holds it now (a pick made a moment ago is in it).
                     b.update(cx, |this, cx| {
+                        let f = read_form(&this.new_ui, cx);
                         this.dispatch(
                             super::page::nw(NewAction::Submit {
                                 form: Box::new(f),
@@ -803,8 +805,8 @@ fn new_sheet(
                 .enabled(ok)
                 .test_id("containers.new.create"),
                 SheetButton::new("Create & Start", SheetRole::Action, move |_, _, cx| {
-                    let f = read_form(&ui2, cx);
                     c.update(cx, |this, cx| {
+                        let f = read_form(&this.new_ui, cx);
                         this.dispatch(
                             super::page::nw(NewAction::Submit {
                                 form: Box::new(f),

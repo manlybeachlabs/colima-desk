@@ -28,3 +28,5 @@ Folders: none (FeatureContainersTests and FeatureNetworksTests are covered by th
 | containers-new-S25 | The sheet names the target it runs on | P2 | `containers_new_s25_*` |
 | containers-new-S26 | The sheet opens as a presentation; submit and Cancel stop the pull (exhaustive `TcaStore`) | P1 | `containers_new_s26_*` |
 | containers-new-S27 | Create & Start selects the new container while it starts | P2 | `containers_new_s27_*` |
+| containers-new-S28 | A port row has a tcp/udp choice that reaches the spec | P1 | `containers_new_s28_*` |
+| containers-new-S29 | The sheet draws its rows, pop-ups and help button | P1 | `containers_new_s29_*` |

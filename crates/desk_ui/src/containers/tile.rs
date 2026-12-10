@@ -96,3 +96,79 @@ pub fn project_stack(name: &str) -> Div {
         .justify_center()
         .child(icon("layers", 24.0, project_hue(name)))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::Rgba;
+
+    fn hex(h: Hsla) -> u32 {
+        let c: Rgba = h.into();
+        ((c.r * 255.0).round() as u32) << 16
+            | ((c.g * 255.0).round() as u32) << 8
+            | (c.b * 255.0).round() as u32
+    }
+
+    #[test]
+    fn case_ctrlist_96_image_glyphs_are_the_swift_ones() {
+        for (image, glyph) in [
+            ("postgres:16", "database"),
+            ("mysql:8.4", "database"),
+            ("redis:7", "zap"),
+            ("nginx:1.27", "globe"),
+            ("node:22-alpine", "code"),
+            ("python:3.12-slim", "code"),
+            ("prom/prometheus:v3.0.0", "chart-line"),
+            ("grafana/grafana:11.3.0", "chart-line"),
+            ("alpine:3.20", "terminal"),
+            ("ghcr.io/acme/api:1.2", "package"),
+            ("wordpress:6", "package"),
+        ] {
+            assert_eq!(glyph_of(image), glyph, "{image}");
+        }
+    }
+
+    #[test]
+    fn case_ctrlist_96_tile_colours_follow_the_image_name_as_the_swift_app() {
+        // FNV-1a of the name without registry and tag, over the ten hues of `OutlineHue` (blue, purple, pink, orange, teal, green,
+        // indigo, red, yellow, mint): the Swift app's picture has mysql orange, redis blue, backup (alpine) yellow, api (node) red.
+        assert_eq!(hex(hue_of("mysql:8.4")), 0xF58F2E);
+        assert_eq!(hex(hue_of("alpine:3.20")), 0xE0AD1A);
+        assert_eq!(hex(hue_of("node:22-alpine")), 0xE64D45);
+        assert_eq!(
+            hex(hue_of("nginx:1.27")),
+            hex(hue_of("registry.example.com/web/nginx:9"))
+        );
+        // A project's stack uses the seven far-apart hues.
+        let blog = hex(project_hue("blog"));
+        assert!(
+            [0x337DF5, 0x9E5CDB, 0xED548F, 0xF58F2E, 0x45B35C, 0xE0AD1A, 0x26A8BD].contains(&blog)
+        );
+    }
+
+    #[test]
+    fn case_ctrlist_96_the_dot_is_orange_when_unhealthy_or_paused_blue_when_restarting() {
+        let clients = desk_fakes::World::load("busy-20").unwrap().clients();
+        let mut c = futures_lite::future::block_on(
+            clients
+                .containers
+                .list(&desk_model::TargetId::colima("default")),
+        )
+        .unwrap()
+        .remove(0);
+        c.health = ContainerHealth::None;
+        c.state = ContainerState::Running;
+        assert_eq!(tone_of(&c), Tone::Green);
+        c.health = ContainerHealth::Unhealthy;
+        assert_eq!(tone_of(&c), Tone::Orange);
+        c.health = ContainerHealth::None;
+        c.state = ContainerState::Paused;
+        assert_eq!(tone_of(&c), Tone::Orange);
+        c.state = ContainerState::Restarting;
+        assert_eq!(tone_of(&c), Tone::Accent);
+        c.state = ContainerState::Dead;
+        assert_eq!(tone_of(&c), Tone::Red);
+        c.state = ContainerState::Exited;
+        assert_eq!(tone_of(&c), Tone::Gray);
+    }
+}

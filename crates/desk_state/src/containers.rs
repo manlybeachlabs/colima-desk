@@ -1518,6 +1518,20 @@ fn act(state: &mut ContainersState, keys: Vec<RowKey>, action: ContainerAction) 
     })]
 }
 
+/// The index of the row the list must scroll to: the chosen row, when the choice is not the one the list already scrolled to and the
+/// row is in the list (S58).
+pub fn scroll_target(
+    rows: &[Row],
+    chosen: Option<&RowKey>,
+    scrolled_to: Option<&RowKey>,
+) -> Option<usize> {
+    let chosen = chosen?;
+    if scrolled_to == Some(chosen) {
+        return None;
+    }
+    rows.iter().position(|r| r.key().as_ref() == Some(chosen))
+}
+
 /// "Delete 3 containers on prod-1?" (S51): the Swift app's words (`ContainersDeleteTarget.title`) plus the host of a remote target.
 pub fn remove_question(state: &ContainersState, keys: &[RowKey]) -> String {
     let at = state.where_words();
@@ -2420,6 +2434,132 @@ mod tests {
             ),
             "Delete 3 containers?"
         );
+    }
+
+    #[test]
+    fn case_ctrlist_90_the_delete_question_uses_the_swift_words() {
+        let mut s = busy20();
+        // One running container: the title names it, the sentence says it is stopped first, Cancel and Delete.
+        let web = ck(&s, "shop-web-1");
+        click(&mut s, web.clone(), false, false);
+        s.send(ContainersAction::AskRemove(vec![]));
+        let alert = s.state.confirm.as_ref().unwrap().clone();
+        assert_eq!(alert.title, "Delete shop-web-1?");
+        assert_eq!(
+            alert.message.as_deref(),
+            Some("The container is running. It is stopped and deleted; its volumes stay. This can't be undone.")
+        );
+        let labels: Vec<&str> = alert.buttons.iter().map(|b| b.label.as_str()).collect();
+        assert_eq!(labels, ["Cancel", "Delete"]);
+        s.send(ContainersAction::Remove(PresentationAction::Dismiss));
+        // One stopped container.
+        let stopped = s
+            .state
+            .containers
+            .iter()
+            .find(|c| !c.state.is_running() && c.state != ContainerState::Paused)
+            .expect("a stopped container")
+            .clone();
+        s.send(ContainersAction::AskRemove(vec![RowKey::Container(
+            stopped.id.clone(),
+        )]));
+        assert_eq!(
+            s.state.confirm.as_ref().unwrap().message.as_deref(),
+            Some("The container is deleted; its volumes stay. This can't be undone.")
+        );
+        s.send(ContainersAction::Remove(PresentationAction::Dismiss));
+        // A project.
+        let blog = RowKey::Project("blog".into());
+        s.send(ContainersAction::AskRemove(vec![blog.clone()]));
+        let alert = s.state.confirm.as_ref().unwrap().clone();
+        assert_eq!(alert.title, "Delete blog and its 4 containers?");
+        assert_eq!(
+            alert.message.as_deref(),
+            Some("Every container of the project is stopped and deleted; its volumes stay. This can't be undone.")
+        );
+        s.send(ContainersAction::Remove(PresentationAction::Dismiss));
+        // A project and a container.
+        s.send(ContainersAction::AskRemove(vec![blog, web]));
+        let alert = s.state.confirm.as_ref().unwrap().clone();
+        assert_eq!(alert.title, "Delete 1 project and 1 container?");
+        assert_eq!(
+            alert.message.as_deref(),
+            Some("Running containers are stopped and deleted, with every container of each project; their volumes stay. This can't be undone.")
+        );
+        // On a host the title names it and the sentence stays.
+        let mut r = remote();
+        let one = r
+            .state
+            .keys()
+            .into_iter()
+            .find(|k| matches!(k, RowKey::Container(_)))
+            .unwrap();
+        r.send(ContainersAction::AskRemove(vec![one]));
+        assert!(r
+            .state
+            .confirm
+            .as_ref()
+            .unwrap()
+            .title
+            .ends_with(" on prod-1?"));
+    }
+
+    #[test]
+    fn case_ctrlist_93_the_list_scrolls_to_a_chosen_row_once() {
+        let mut s = busy20();
+        let web = ck(&s, "shop-web-1");
+        let rows = s.state.rows();
+        // Nothing chosen: nowhere to go.
+        assert_eq!(scroll_target(&rows, None, None), None);
+        // A row far down the list: its index in the rows (the project headers count).
+        let at = scroll_target(&rows, Some(&web), None).expect("the row is in the list");
+        assert_eq!(rows[at].key(), Some(web.clone()));
+        assert!(at > 10, "shop-web-1 is far down: {at}");
+        // The same choice again does not move the list (a click on a row in view).
+        assert_eq!(scroll_target(&rows, Some(&web), Some(&web)), None);
+        // A row that is not in the list (folded away) waits.
+        let gone = RowKey::Container("nope".into());
+        assert_eq!(scroll_target(&rows, Some(&gone), None), None);
+        click(&mut s, web.clone(), false, false);
+        assert_eq!(s.state.selection.single(), Some(&web));
+    }
+
+    #[test]
+    fn case_ctrlist_92_the_empty_state_names_the_target_of_the_chip() {
+        let name = |id: &str| target_name_of(&TargetId::new(id));
+        assert_eq!(name("colima/default"), "default");
+        assert_eq!(name("colima/work"), "work");
+        assert_eq!(name("docker/unix:///var/run/docker.sock"), "Docker");
+        assert_eq!(name("docker/unix:///run/user/1000/docker.sock"), "Docker");
+        assert_eq!(name("docker/ssh://deploy@prod-1"), "prod-1");
+        assert_eq!(name("docker/ssh://deploy@prod-1:22"), "prod-1");
+        assert_eq!(name("docker/tcp://10.0.0.4:2376"), "10.0.0.4");
+        let h = H::open("busy-20", "docker/unix:///var/run/docker.sock");
+        assert_eq!(h.state.target_name(), "Docker");
+        assert_eq!(busy20().state.target_name(), "default");
+    }
+
+    #[test]
+    fn containers_new_s28_a_udp_port_reaches_the_spec_and_does_not_clash_with_tcp() {
+        let mut form = NewForm::default();
+        form.image = "dns:1".into();
+        form.ports = vec![
+            PortRow {
+                host: "53".into(),
+                container: "53".into(),
+                udp: false,
+            },
+            PortRow {
+                host: "53".into(),
+                container: "53".into(),
+                udp: true,
+            },
+        ];
+        assert!(form.problems().none(), "{:?}", form.problems());
+        let protos: Vec<String> = form.spec().ports.iter().map(|p| p.proto.clone()).collect();
+        assert_eq!(protos, ["tcp", "udp"]);
+        form.ports[1].udp = false;
+        assert!(form.problems().ports[1].is_some());
     }
 
     #[test]
