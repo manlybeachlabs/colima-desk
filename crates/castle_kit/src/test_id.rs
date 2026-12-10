@@ -10,7 +10,10 @@
 //! is not drawn in a frame is not in the table of that frame: the app clears the window's table and asks for a new frame before it
 //! answers (see `clear_window`), so `expectAbsent` is true when the element is really gone.
 
-use gpui::{AnyElement, App, Bounds, Element, ElementId, FocusHandle, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, SharedString, Window};
+use gpui::{
+    AnyElement, App, Bounds, Element, ElementId, FocusHandle, GlobalElementId, InspectorElementId,
+    IntoElement, LayoutId, Pixels, SharedString, Window,
+};
 use std::{
     cell::RefCell,
     collections::BTreeMap,
@@ -123,7 +126,13 @@ impl TestId {
 /// has no styling methods of its own.
 pub trait TestIdExt: IntoElement + Sized {
     fn test_id(self, id: impl Into<SharedString>) -> TestId {
-        TestId { id: id.into(), child: self.into_any_element(), text: None, enabled: true, focus: None }
+        TestId {
+            id: id.into(),
+            child: self.into_any_element(),
+            text: None,
+            enabled: true,
+            focus: None,
+        }
     }
 }
 
@@ -141,11 +150,25 @@ impl Element for TestId {
         None
     }
 
-    fn request_layout(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, ()) {
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
         (self.child.request_layout(window, cx), ())
     }
 
-    fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) {
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         self.child.prepaint(window, cx);
         if is_enabled() {
             let focused = self.focus.as_ref().is_some_and(|f| f.is_focused(window));
@@ -159,13 +182,26 @@ impl Element for TestId {
                     h: f32::from(bounds.size.height),
                     enabled: self.enabled,
                     focused,
-                    text: self.text.as_ref().map(|t| t.to_string()).unwrap_or_default(),
+                    text: self
+                        .text
+                        .as_ref()
+                        .map(|t| t.to_string())
+                        .unwrap_or_default(),
                 },
             );
         }
     }
 
-    fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), _: &mut (), window: &mut Window, cx: &mut App) {
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         self.child.paint(window, cx);
     }
 }
@@ -173,14 +209,24 @@ impl Element for TestId {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{div, px, size, Context, ParentElement, Render, Styled, TestAppContext, VisualTestContext};
+    use gpui::{
+        div, px, size, Context, ParentElement, Render, Styled, TestAppContext, VisualTestContext,
+    };
 
     struct Probe;
     impl Render for Probe {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             div()
                 .size_full()
-                .child(div().w(px(100.0)).h(px(30.0)).child("hello").test_id("probe.button").text("hello").enabled(false))
+                .child(
+                    div()
+                        .w(px(100.0))
+                        .h(px(30.0))
+                        .child("hello")
+                        .test_id("probe.button")
+                        .text("hello")
+                        .enabled(false),
+                )
                 .child(div().w(px(50.0)).h(px(20.0)).test_id("probe.other"))
         }
     }
@@ -193,21 +239,39 @@ mod tests {
         cx.simulate_resize(size(px(400.0), px(300.0)));
         cx.run_until_parked();
         let all = snapshot();
-        let button = all.iter().find(|e| e.id == "probe.button").expect("probe.button is in the table");
+        let button = all
+            .iter()
+            .find(|e| e.id == "probe.button")
+            .expect("probe.button is in the table");
         assert_eq!((button.w, button.h), (100.0, 30.0));
         assert_eq!(button.text, "hello");
         assert!(!button.enabled);
-        assert!(all.iter().find(|e| e.id == "probe.other").is_some_and(|e| e.enabled && e.y >= 30.0));
+        assert!(all
+            .iter()
+            .find(|e| e.id == "probe.other")
+            .is_some_and(|e| e.enabled && e.y >= 30.0));
     }
 
     /// Two tests drawing at once, each with its window 1: neither clears nor sees the other's entries (the parallel failure of
     /// `tooltip::the_bubble_is_in_the_ids_table`).
     #[test]
     fn a_thread_sees_only_the_windows_it_drew() {
-        let entry = |id: &str| Entry { id: id.into(), x: 0.0, y: 0.0, w: 1.0, h: 1.0, enabled: true, focused: false, text: String::new() };
+        let entry = |id: &str| Entry {
+            id: id.into(),
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+            enabled: true,
+            focused: false,
+            text: String::new(),
+        };
         record(1, entry("mine"));
         std::thread::spawn(move || {
-            assert!(snapshot_window(1).is_empty(), "another thread's window 1 is not this one's");
+            assert!(
+                snapshot_window(1).is_empty(),
+                "another thread's window 1 is not this one's"
+            );
             record(1, entry("theirs"));
             clear_window(1);
             record(1, entry("theirs-again"));

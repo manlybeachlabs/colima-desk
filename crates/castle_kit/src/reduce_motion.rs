@@ -30,7 +30,11 @@ impl Global for Motion {}
 
 impl Default for Motion {
     fn default() -> Self {
-        Self { level: MotionLevel::Normal, system_reduce_motion: false, speed: 1.0 }
+        Self {
+            level: MotionLevel::Normal,
+            system_reduce_motion: false,
+            speed: 1.0,
+        }
     }
 }
 
@@ -48,8 +52,15 @@ impl Motion {
 
     /// Start up: `CASTLE_MOTION=normal|reduced|none` forces the level, `CASTLE_REDUCE_MOTION=1|0` the system flag, else the system is read.
     pub fn system(speed: f32) -> Self {
-        let level = std::env::var("CASTLE_MOTION").ok().and_then(|v| MotionLevel::parse(&v)).unwrap_or(MotionLevel::Normal);
-        Self { level, system_reduce_motion: system_reduce_motion(), speed }
+        let level = std::env::var("CASTLE_MOTION")
+            .ok()
+            .and_then(|v| MotionLevel::parse(&v))
+            .unwrap_or(MotionLevel::Normal);
+        Self {
+            level,
+            system_reduce_motion: system_reduce_motion(),
+            speed,
+        }
     }
 
     /// How a number moves toward a new target here.
@@ -100,8 +111,10 @@ pub fn system_reduce_motion() -> bool {
     SYSTEM_REDUCE_MOTION.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-static SYSTEM_REDUCE_MOTION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static SYSTEM_HIGH_CONTRAST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static SYSTEM_REDUCE_MOTION: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static SYSTEM_HIGH_CONTRAST: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// The platform layer (`desk_platform`) tells the kit what the system says; the kit itself reads no operating-system setting.
 pub fn set_system_reduce_motion(on: bool) {
@@ -127,14 +140,39 @@ mod tests {
     fn modes_follow_the_effective_level() {
         let m = Motion::default();
         assert_eq!(m.mode(), MotionMode::Spring);
-        assert_eq!(Motion { system_reduce_motion: true, ..m }.mode(), MotionMode::Crossfade(0.18));
-        assert_eq!(Motion { level: MotionLevel::None, ..m }.mode(), MotionMode::Snap);
-        assert_eq!(Motion { system_reduce_motion: true, level: MotionLevel::None, ..m }.mode(), MotionMode::Snap);
+        assert_eq!(
+            Motion {
+                system_reduce_motion: true,
+                ..m
+            }
+            .mode(),
+            MotionMode::Crossfade(0.18)
+        );
+        assert_eq!(
+            Motion {
+                level: MotionLevel::None,
+                ..m
+            }
+            .mode(),
+            MotionMode::Snap
+        );
+        assert_eq!(
+            Motion {
+                system_reduce_motion: true,
+                level: MotionLevel::None,
+                ..m
+            }
+            .mode(),
+            MotionMode::Snap
+        );
     }
 
     #[test]
     fn reduced_holds_scale_and_stops_continuous_motion() {
-        let m = Motion { level: MotionLevel::Reduced, ..Motion::default() };
+        let m = Motion {
+            level: MotionLevel::Reduced,
+            ..Motion::default()
+        };
         assert_eq!(m.scale(0.96), 1.0);
         assert!(!m.runs_continuous_motion());
         assert!(Motion::default().runs_continuous_motion());

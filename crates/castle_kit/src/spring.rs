@@ -29,7 +29,16 @@ impl Animated {
     /// At rest at `value`, moving with `spring` from now on.
     pub fn new(value: f32, spring: Spring) -> Self {
         let (stiffness, damping) = coefficients(spring.duration(), spring.bounce());
-        Self { value, velocity: 0.0, target: value, stiffness, damping, mode: MotionMode::Spring, ease_from: value, ease_t: 0.0 }
+        Self {
+            value,
+            velocity: 0.0,
+            target: value,
+            stiffness,
+            damping,
+            mode: MotionMode::Spring,
+            ease_from: value,
+            ease_t: 0.0,
+        }
     }
 
     /// Changes the spring (the value and its speed stay).
@@ -162,7 +171,11 @@ mod tests {
             max = max.max(a.value);
         }
         assert!(max <= 100.0, "an ease never overshoots, even for lively");
-        assert!(a.value > 40.0 && a.value < 100.0, "0.1 s in, still on the way: {}", a.value);
+        assert!(
+            a.value > 40.0 && a.value < 100.0,
+            "0.1 s in, still on the way: {}",
+            a.value
+        );
         for _ in 0..6 {
             a.step(1.0 / 60.0);
         }
@@ -195,12 +208,18 @@ mod tests {
         a.retarget(200.0);
         assert_eq!(a.velocity, v, "the speed carries over");
         a.step(1.0 / 60.0);
-        assert!(a.velocity > v * 0.9, "still moving fast right after the retarget");
+        assert!(
+            a.velocity > v * 0.9,
+            "still moving fast right after the retarget"
+        );
     }
 
     #[test]
     fn same_result_for_any_frame_rate() {
-        let (mut a, mut b) = (Animated::new(0.0, Spring::Lively), Animated::new(0.0, Spring::Lively));
+        let (mut a, mut b) = (
+            Animated::new(0.0, Spring::Lively),
+            Animated::new(0.0, Spring::Lively),
+        );
         a.retarget(50.0);
         b.retarget(50.0);
         for _ in 0..30 {

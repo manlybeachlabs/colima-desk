@@ -5,7 +5,7 @@
 
 #[allow(unused_imports)]
 use crate::pixel;
-use gpui::{point, px, quad, size, Bounds, BorderStyle, Hsla, PathBuilder, Pixels, Point, Window};
+use gpui::{point, px, quad, size, BorderStyle, Bounds, Hsla, PathBuilder, Pixels, Point, Window};
 use std::f32::consts::TAU;
 
 /// A colour with its alpha scaled.
@@ -16,42 +16,91 @@ pub(crate) fn with_alpha(c: Hsla, a: f32) -> Hsla {
 
 /// The unsnapped centre of a box, in points.
 pub(crate) fn centre_of(bounds: Bounds<Pixels>) -> (f32, f32) {
-    (f32::from(bounds.origin.x + bounds.size.width / 2.0), f32::from(bounds.origin.y + bounds.size.height / 2.0))
+    (
+        f32::from(bounds.origin.x + bounds.size.width / 2.0),
+        f32::from(bounds.origin.y + bounds.size.height / 2.0),
+    )
 }
 
 fn square(centre: (f32, f32), d: f32) -> Bounds<Pixels> {
-    Bounds { origin: point(px(centre.0 - d / 2.0), px(centre.1 - d / 2.0)), size: size(px(d), px(d)) }
+    Bounds {
+        origin: point(px(centre.0 - d / 2.0), px(centre.1 - d / 2.0)),
+        size: size(px(d), px(d)),
+    }
 }
 
 /// A filled disc of diameter `d` (whole device pixels) round `centre`.
 pub(crate) fn disc(window: &mut Window, centre: (f32, f32), d: f32, colour: Hsla) {
-    window.paint_quad(quad(square(centre, d), px(d / 2.0), colour, 0.0, Hsla::transparent_black(), BorderStyle::Solid));
+    window.paint_quad(quad(
+        square(centre, d),
+        px(d / 2.0),
+        colour,
+        0.0,
+        Hsla::transparent_black(),
+        BorderStyle::Solid,
+    ));
 }
 
 /// A filled rounded square.
 #[allow(dead_code)]
-pub(crate) fn rounded_square(window: &mut Window, centre: (f32, f32), d: f32, radius: f32, colour: Hsla) {
-    window.paint_quad(quad(square(centre, d), px(radius), colour, 0.0, Hsla::transparent_black(), BorderStyle::Solid));
+pub(crate) fn rounded_square(
+    window: &mut Window,
+    centre: (f32, f32),
+    d: f32,
+    radius: f32,
+    colour: Hsla,
+) {
+    window.paint_quad(quad(
+        square(centre, d),
+        px(radius),
+        colour,
+        0.0,
+        Hsla::transparent_black(),
+        BorderStyle::Solid,
+    ));
 }
 
 /// A ring whose outer diameter is `d` and whose stroke (`line`, whole device pixels) lies inside it.
 pub(crate) fn ring(window: &mut Window, centre: (f32, f32), d: f32, line: f32, colour: Hsla) {
-    window.paint_quad(quad(square(centre, d), px(d / 2.0), Hsla::transparent_black(), line, colour, BorderStyle::Solid));
+    window.paint_quad(quad(
+        square(centre, d),
+        px(d / 2.0),
+        Hsla::transparent_black(),
+        line,
+        colour,
+        BorderStyle::Solid,
+    ));
 }
 
 /// Points of an arc of the circle of `radius` round `centre`: `start` and `sweep` are fractions of a turn, from 12 o'clock clockwise.
-pub(crate) fn arc_path_points(centre: (f32, f32), radius: f32, start: f32, sweep: f32) -> Vec<Point<Pixels>> {
+pub(crate) fn arc_path_points(
+    centre: (f32, f32),
+    radius: f32,
+    start: f32,
+    sweep: f32,
+) -> Vec<Point<Pixels>> {
     let steps = ((sweep.abs() * 72.0).ceil() as usize).max(2);
     (0..=steps)
         .map(|i| {
             let a = TAU * (start + sweep * i as f32 / steps as f32);
-            point(px(centre.0 + radius * a.sin()), px(centre.1 - radius * a.cos()))
+            point(
+                px(centre.0 + radius * a.sin()),
+                px(centre.1 - radius * a.cos()),
+            )
         })
         .collect()
 }
 
 /// A stroked arc with round caps (a dot of the stroke's width at each end). `width` is whole device pixels.
-pub(crate) fn arc(window: &mut Window, centre: (f32, f32), radius: f32, start: f32, sweep: f32, width: f32, colour: Hsla) {
+pub(crate) fn arc(
+    window: &mut Window,
+    centre: (f32, f32),
+    radius: f32,
+    start: f32,
+    sweep: f32,
+    width: f32,
+    colour: Hsla,
+) {
     let pts = arc_path_points(centre, radius, start, sweep);
     let mut b = PathBuilder::stroke(px(width));
     for (i, p) in pts.iter().enumerate() {
@@ -74,7 +123,13 @@ pub(crate) fn arc(window: &mut Window, centre: (f32, f32), radius: f32, start: f
 
 /// A filled wedge of a full turn from 12 o'clock clockwise (`sweep` 0 to 1) in the circle of `radius`.
 #[allow(dead_code)]
-pub(crate) fn wedge(window: &mut Window, centre: (f32, f32), radius: f32, sweep: f32, colour: Hsla) {
+pub(crate) fn wedge(
+    window: &mut Window,
+    centre: (f32, f32),
+    radius: f32,
+    sweep: f32,
+    colour: Hsla,
+) {
     if sweep <= 0.0 {
         return;
     }

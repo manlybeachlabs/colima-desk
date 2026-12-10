@@ -13,5 +13,9 @@ pub const NOTE_PADDING: f32 = 12.0;
 
 /// A floating surface of `width` points with `padding` all round.
 pub fn popover_surface(theme: &Theme, width: f32, padding: f32, scale: f32) -> Div {
-    floating_panel(theme, Radius::Card, scale).w(px(width)).p(px(padding)).flex().flex_col()
+    floating_panel(theme, Radius::Card, scale)
+        .w(px(width))
+        .p(px(padding))
+        .flex()
+        .flex_col()
 }

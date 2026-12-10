@@ -33,7 +33,11 @@ pub trait TextStyleExt: Styled + Sized {
             FontFamily::Mono => "JetBrains Mono",
         };
         let weight = style.weight();
-        self = self.font_family(family).text_size(px(style.size())).line_height(px(line_px(style.line_height()))).font_weight(weight_of(weight));
+        self = self
+            .font_family(family)
+            .text_size(px(style.size()))
+            .line_height(px(line_px(style.line_height())))
+            .font_weight(weight_of(weight));
         self
     }
 }
@@ -60,8 +64,14 @@ mod tests {
             for style in TextStyle::ALL {
                 for h in [style.line_height(), 15.0, 18.0, 20.0] {
                     let device = snapped_line_height(h, scale) * scale;
-                    assert!((device - device.round()).abs() < 1e-3, "{h} at {scale} gives {device} device pixels");
-                    assert!((snapped_line_height(h, scale) - h).abs() <= 0.5 / scale + 1e-4, "snapping moves a line at most half a device pixel");
+                    assert!(
+                        (device - device.round()).abs() < 1e-3,
+                        "{h} at {scale} gives {device} device pixels"
+                    );
+                    assert!(
+                        (snapped_line_height(h, scale) - h).abs() <= 0.5 / scale + 1e-4,
+                        "snapping moves a line at most half a device pixel"
+                    );
                 }
             }
         }

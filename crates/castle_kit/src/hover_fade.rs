@@ -3,7 +3,10 @@
 //! (`Kit/Motion/Motion.swift`). GPUI's own `.hover()` style snaps both ways, so a fill that must fade out is drawn from a
 //! small per-element clock kept under a key.
 
-use crate::{reduce_motion::{motion, MotionMode}, Animated};
+use crate::{
+    reduce_motion::{motion, MotionMode},
+    Animated,
+};
 use castle_tokens::Spring;
 use gpui::{prelude::*, App, Div, ElementId, Hsla, Stateful, Window};
 use std::time::Instant;
@@ -23,7 +26,11 @@ impl Default for HoverFade {
 
 impl HoverFade {
     pub fn new() -> Self {
-        Self { hovered: false, level: Animated::new(0.0, Spring::Snappy), last: None }
+        Self {
+            hovered: false,
+            level: Animated::new(0.0, Spring::Snappy),
+            last: None,
+        }
     }
 
     /// The pointer came or went. In snaps the fill on; out lets it ease away.
@@ -52,8 +59,14 @@ impl HoverFade {
     /// `speed` is the `--speed` factor (slows the fade out like every other motion).
     pub fn advance(&mut self, speed: f32) -> f32 {
         let now = Instant::now();
-        let dt = self.last.map_or(0.0, |t| now.duration_since(t).as_secs_f32());
-        self.last = if self.level.is_settled() { None } else { Some(now) };
+        let dt = self
+            .last
+            .map_or(0.0, |t| now.duration_since(t).as_secs_f32());
+        self.last = if self.level.is_settled() {
+            None
+        } else {
+            Some(now)
+        };
         self.level.step(dt * speed.max(0.01));
         self.level.value
     }
@@ -76,7 +89,15 @@ fn with_alpha(c: Hsla, a: f32) -> Hsla {
 
 /// Gives `el` a hover fill of `fill` that appears at once and fades out on `snappy`. `key` must be unique among the elements on
 /// screen. `forced` holds the hover on (pictures). Returns the element and the hover facts, so the caller can show its hover buttons.
-pub fn hover_fade(el: Stateful<Div>, key: impl Into<ElementId>, fill: Hsla, speed: f32, forced: bool, window: &mut Window, cx: &mut App) -> (Stateful<Div>, Hover) {
+pub fn hover_fade(
+    el: Stateful<Div>,
+    key: impl Into<ElementId>,
+    fill: Hsla,
+    speed: f32,
+    forced: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> (Stateful<Div>, Hover) {
     let state = window.use_keyed_state(key, cx, |_, _| HoverFade::new());
     let mode = motion(cx).mode();
     let (level, hovered, settled) = state.update(cx, |s, _| {

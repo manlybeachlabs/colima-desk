@@ -3,8 +3,8 @@
 //! when the target changes mid-flight the speed carries over. The first frame starts at `initial`, so an element that is drawn
 //! already open does not move; one that is drawn at 0 with a target of 1 plays in.
 
-use crate::Animated;
 use crate::reduce_motion::motion;
+use crate::Animated;
 use castle_tokens::Spring;
 use gpui::{App, ElementId, Window};
 use std::time::{Duration, Instant};
@@ -46,9 +46,20 @@ struct Clock {
 
 /// The value of the number under `key` right now, moving toward `target` on `spring` (slowed by `speed`).
 /// Asks for another frame while it moves.
-pub fn animate_to(key: impl Into<ElementId>, initial: f32, target: f32, spring: Spring, speed: f32, window: &mut Window, cx: &mut App) -> f32 {
+pub fn animate_to(
+    key: impl Into<ElementId>,
+    initial: f32,
+    target: f32,
+    spring: Spring,
+    speed: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
     let mode = motion(cx).mode();
-    let state = window.use_keyed_state(key, cx, |_, _| Clock { value: Animated::new(initial, spring), last: None });
+    let state = window.use_keyed_state(key, cx, |_, _| Clock {
+        value: Animated::new(initial, spring),
+        last: None,
+    });
     let (value, settled) = state.update(cx, |c, _| {
         c.value.set_mode(mode);
         if (c.value.target - target).abs() > f32::EPSILON {
@@ -56,7 +67,11 @@ pub fn animate_to(key: impl Into<ElementId>, initial: f32, target: f32, spring: 
         }
         let now = now();
         let dt = c.last.map_or(0.0, |t| frame_step(now.duration_since(t)));
-        c.last = if c.value.is_settled() { None } else { Some(now) };
+        c.last = if c.value.is_settled() {
+            None
+        } else {
+            Some(now)
+        };
         c.value.step(dt * speed.max(0.01));
         (c.value.value, c.value.is_settled())
     });
@@ -73,7 +88,10 @@ mod tests {
     #[test]
     fn a_late_frame_moves_the_spring_by_at_most_one_step() {
         assert_eq!(frame_step(Duration::from_millis(16)), 0.016);
-        assert_eq!(frame_step(Duration::from_secs(3)), MAX_FRAME_STEP.as_secs_f32());
+        assert_eq!(
+            frame_step(Duration::from_secs(3)),
+            MAX_FRAME_STEP.as_secs_f32()
+        );
         assert_eq!(frame_step(Duration::ZERO), 0.0);
     }
 }

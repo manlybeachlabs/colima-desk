@@ -15,7 +15,11 @@ pub enum FocusArea {
 
 impl FocusArea {
     /// The F6 order.
-    pub const ORDER: [FocusArea; 3] = [FocusArea::Sidebar, FocusArea::MessageBox, FocusArea::Inspector];
+    pub const ORDER: [FocusArea; 3] = [
+        FocusArea::Sidebar,
+        FocusArea::MessageBox,
+        FocusArea::Inspector,
+    ];
 
     pub const fn title(self) -> &'static str {
         match self {
@@ -37,8 +41,15 @@ impl FocusArea {
 
 /// The area after `current` among those `available` (a hidden inspector is not one), going back when `backwards`. With no current
 /// area (focus is elsewhere) forwards gives the first and backwards the last. None when no area is available.
-pub fn next_area(current: Option<FocusArea>, available: &[FocusArea], backwards: bool) -> Option<FocusArea> {
-    let list: Vec<FocusArea> = FocusArea::ORDER.into_iter().filter(|a| available.contains(a)).collect();
+pub fn next_area(
+    current: Option<FocusArea>,
+    available: &[FocusArea],
+    backwards: bool,
+) -> Option<FocusArea> {
+    let list: Vec<FocusArea> = FocusArea::ORDER
+        .into_iter()
+        .filter(|a| available.contains(a))
+        .collect();
     if list.is_empty() {
         return None;
     }
@@ -77,19 +88,33 @@ impl FocusAreas {
 
     /// The area that holds focus now, if any.
     pub fn current(&self, window: &Window, cx: &App) -> Option<FocusArea> {
-        FocusArea::ORDER.into_iter().find(|a| self.handles.get(a).is_some_and(|h| h.contains_focused(window, cx)))
+        FocusArea::ORDER.into_iter().find(|a| {
+            self.handles
+                .get(a)
+                .is_some_and(|h| h.contains_focused(window, cx))
+        })
     }
 
     /// Focuses one area; false when it has no handle.
     pub fn focus(cx: &mut App, window: &mut Window, area: FocusArea) -> bool {
-        let Some(handle) = cx.try_global::<FocusAreas>().and_then(|a| a.handles.get(&area).cloned()) else { return false };
+        let Some(handle) = cx
+            .try_global::<FocusAreas>()
+            .and_then(|a| a.handles.get(&area).cloned())
+        else {
+            return false;
+        };
         window.focus(&handle, cx);
         true
     }
 
     /// F6 (`backwards` false) or Shift+F6: the next area. False when there is none to go to.
     pub fn cycle(cx: &mut App, window: &mut Window, backwards: bool) -> bool {
-        let Some((current, available)) = cx.try_global::<FocusAreas>().map(|a| (a.current(window, cx), a.handles.keys().copied().collect::<Vec<_>>())) else {
+        let Some((current, available)) = cx.try_global::<FocusAreas>().map(|a| {
+            (
+                a.current(window, cx),
+                a.handles.keys().copied().collect::<Vec<_>>(),
+            )
+        }) else {
             return false;
         };
         match next_area(current, &available, backwards) {
@@ -120,7 +145,11 @@ mod tests {
         assert_eq!(next_area(Some(MessageBox), &two, false), Some(Sidebar));
         assert_eq!(next_area(None, &two, false), Some(Sidebar));
         assert_eq!(next_area(None, &two, true), Some(MessageBox));
-        assert_eq!(next_area(Some(Inspector), &two, false), Some(Sidebar), "focus was in a hidden area");
+        assert_eq!(
+            next_area(Some(Inspector), &two, false),
+            Some(Sidebar),
+            "focus was in a hidden area"
+        );
         assert_eq!(next_area(Some(Sidebar), &[], false), None);
         assert_eq!(next_area(Some(Sidebar), &[Sidebar], false), Some(Sidebar));
     }

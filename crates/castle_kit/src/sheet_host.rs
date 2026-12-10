@@ -6,7 +6,7 @@
 //! where it was when the last sheet leaves.
 
 use crate::{animate_to, motion, transition::Transition, Theme};
-use castle_tokens::{Spring, MotionLevel};
+use castle_tokens::{MotionLevel, Spring};
 use gpui::{div, prelude::*, AnyElement, App, ElementId, FocusHandle, Hsla, Window};
 
 /// What the queue did with a request.
@@ -32,7 +32,11 @@ pub struct SheetQueue<K: PartialEq + Clone> {
 
 impl<K: PartialEq + Clone> Default for SheetQueue<K> {
     fn default() -> Self {
-        Self { current: None, set_aside: Vec::new(), waiting: Vec::new() }
+        Self {
+            current: None,
+            set_aside: Vec::new(),
+            waiting: Vec::new(),
+        }
     }
 }
 
@@ -44,7 +48,9 @@ impl<K: PartialEq + Clone> SheetQueue<K> {
         self.current.as_ref()
     }
     pub fn contains(&self, kind: &K) -> bool {
-        self.current.as_ref() == Some(kind) || self.set_aside.contains(kind) || self.waiting.contains(kind)
+        self.current.as_ref() == Some(kind)
+            || self.set_aside.contains(kind)
+            || self.waiting.contains(kind)
     }
     pub fn request(&mut self, kind: K, replacing: bool) -> Disposition {
         let Some(open) = self.current.clone() else {
@@ -59,7 +65,9 @@ impl<K: PartialEq + Clone> SheetQueue<K> {
             self.waiting.retain(|k| *k != kind);
             self.set_aside.push(open);
             self.current = Some(kind);
-            return Disposition::Replaced { set_aside: self.set_aside.len() };
+            return Disposition::Replaced {
+                set_aside: self.set_aside.len(),
+            };
         }
         if self.contains(&kind) {
             return Disposition::Joined;
@@ -72,7 +80,10 @@ impl<K: PartialEq + Clone> SheetQueue<K> {
         self.set_aside.retain(|k| k != kind);
         self.waiting.retain(|k| k != kind);
         if self.current.as_ref() == Some(kind) {
-            self.current = self.set_aside.pop().or_else(|| (!self.waiting.is_empty()).then(|| self.waiting.remove(0)));
+            self.current = self
+                .set_aside
+                .pop()
+                .or_else(|| (!self.waiting.is_empty()).then(|| self.waiting.remove(0)));
         }
         self.current.as_ref()
     }
@@ -93,8 +104,16 @@ pub struct HostFrame {
 
 /// The frame at `progress`, going `entering` or leaving. Leaving is opacity alone on the exit spring.
 pub fn host_frame(progress: f32, entering: bool, level: MotionLevel) -> HostFrame {
-    let f = if entering { Transition::Floating.frame(progress, level) } else { Transition::Floating.frame_out(progress, level) };
-    HostFrame { scrim_opacity: progress.clamp(0.0, 1.0), sheet_opacity: f.opacity, sheet_scale: f.scale }
+    let f = if entering {
+        Transition::Floating.frame(progress, level)
+    } else {
+        Transition::Floating.frame_out(progress, level)
+    };
+    HostFrame {
+        scrim_opacity: progress.clamp(0.0, 1.0),
+        sheet_opacity: f.opacity,
+        sheet_scale: f.scale,
+    }
 }
 
 /// Moves Tab inside `trap`: asks the window for the next (or previous) stop until focus is inside the sheet again (at most 64 asks,
@@ -104,7 +123,11 @@ pub fn keep_focus_inside(trap: &FocusHandle, backwards: bool, window: &mut Windo
         if trap.contains_focused(window, cx) {
             return;
         }
-        if backwards { window.focus_prev(cx) } else { window.focus_next(cx) }
+        if backwards {
+            window.focus_prev(cx)
+        } else {
+            window.focus_next(cx)
+        }
     }
 }
 
@@ -126,12 +149,24 @@ pub fn sheet_host<K: Clone + 'static>(
     }
     let entering = current.is_some();
     let level = motion(cx);
-    let spring = if entering { Spring::FloatingIn } else { Spring::Exit };
+    let spring = if entering {
+        Spring::FloatingIn
+    } else {
+        Spring::Exit
+    };
     // K-M7: focus goes back at once when the last sheet starts to leave (the Mac does it with the exit), not after the fade.
     if !entering && last.read(cx).is_some() {
         restore_focus(key.clone(), window, cx);
     }
-    let progress = animate_to(ElementId::from((key.clone(), "progress")), 0.0, if entering { 1.0 } else { 0.0 }, spring, level.speed, window, cx);
+    let progress = animate_to(
+        ElementId::from((key.clone(), "progress")),
+        0.0,
+        if entering { 1.0 } else { 0.0 },
+        spring,
+        level.speed,
+        window,
+        cx,
+    );
     if !entering && progress <= 0.001 {
         // The last sheet is gone: the keyboard goes back to where it was when the first one opened.
         if last.read(cx).is_some() {
@@ -143,12 +178,15 @@ pub fn sheet_host<K: Clone + 'static>(
     let frame = host_frame(progress, entering, level.effective());
     let sheet = build(&kind, window, cx);
     // Focus returns to where it was: remembered when the first sheet opens, restored when the last one is gone.
-    let before = window.use_keyed_state(ElementId::from((key.clone(), "return-to")), cx, |_, _| None::<FocusHandle>);
+    let before = window.use_keyed_state(ElementId::from((key.clone(), "return-to")), cx, |_, _| {
+        None::<FocusHandle>
+    });
     if entering && before.read(cx).is_none() {
         let f = window.focused(cx);
         before.update(cx, |b, _| *b = f);
     }
-    let trap = crate::focus_ring::keyed_focus_handle(ElementId::from((key.clone(), "trap")), window, cx);
+    let trap =
+        crate::focus_ring::keyed_focus_handle(ElementId::from((key.clone(), "trap")), window, cx);
     let (next, prev) = (trap.clone(), trap.clone());
     // A leaving sheet lets clicks through to the window (`.allowsHitTesting(current != nil)`, K-M7).
     Some(
@@ -156,26 +194,42 @@ pub fn sheet_host<K: Clone + 'static>(
             .id(ElementId::from((key, "host")))
             .track_focus(&trap)
             // Tab goes round the sheet's own stops and never out to the window under it.
-            .on_action(move |_: &crate::keyboard_navigation::FocusNextStop, window, cx| {
-                window.focus_next(cx);
-                keep_focus_inside(&next, false, window, cx);
-                cx.stop_propagation();
-            })
-            .on_action(move |_: &crate::keyboard_navigation::FocusPrevStop, window, cx| {
-                window.focus_prev(cx);
-                keep_focus_inside(&prev, true, window, cx);
-                cx.stop_propagation();
-            })
+            .on_action(
+                move |_: &crate::keyboard_navigation::FocusNextStop, window, cx| {
+                    window.focus_next(cx);
+                    keep_focus_inside(&next, false, window, cx);
+                    cx.stop_propagation();
+                },
+            )
+            .on_action(
+                move |_: &crate::keyboard_navigation::FocusPrevStop, window, cx| {
+                    window.focus_prev(cx);
+                    keep_focus_inside(&prev, true, window, cx);
+                    cx.stop_propagation();
+                },
+            )
             .absolute()
             .top_0()
             .left_0()
             .size_full()
-            .when(entering, |d| d.occlude().on_any_mouse_down(|_, _, cx| cx.stop_propagation()))
+            .when(entering, |d| {
+                d.occlude()
+                    .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+            })
             .flex()
             .items_center()
             .justify_center()
-            .bg(Hsla { a: scrim(theme).a * frame.scrim_opacity, ..scrim(theme) })
-            .child(crate::glide::glide_scaled(frame.sheet_scale, crate::popover::anchor::CENTER, 0.0, 0.0, div().relative().opacity(frame.sheet_opacity).child(sheet)))
+            .bg(Hsla {
+                a: scrim(theme).a * frame.scrim_opacity,
+                ..scrim(theme)
+            })
+            .child(crate::glide::glide_scaled(
+                frame.sheet_scale,
+                crate::popover::anchor::CENTER,
+                0.0,
+                0.0,
+                div().relative().opacity(frame.sheet_opacity).child(sheet),
+            ))
             .into_any_element(),
     )
 }
@@ -183,7 +237,9 @@ pub fn sheet_host<K: Clone + 'static>(
 /// Gives focus back to where it was when the last sheet left (the host calls it itself when its sheet has gone).
 pub fn restore_focus(key: impl Into<ElementId>, window: &mut Window, cx: &mut App) {
     let key: ElementId = key.into();
-    let before = window.use_keyed_state(ElementId::from((key, "return-to")), cx, |_, _| None::<FocusHandle>);
+    let before = window.use_keyed_state(ElementId::from((key, "return-to")), cx, |_, _| {
+        None::<FocusHandle>
+    });
     if let Some(handle) = before.update(cx, |b, _| b.take()) {
         handle.focus(window, cx);
     }
@@ -192,8 +248,8 @@ pub fn restore_focus(key: impl Into<ElementId>, window: &mut Window, cx: &mut Ap
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::px;
     use castle_tokens::Appearance;
+    use gpui::px;
 
     #[test]
     fn one_at_a_time_and_a_second_waits() {
@@ -203,7 +259,11 @@ mod tests {
         assert_eq!(q.request("quit", false), Disposition::Queued);
         assert_eq!(q.request("quit", false), Disposition::Joined);
         assert_eq!(q.current(), Some(&"rename"));
-        assert_eq!(q.end(&"rename"), Some(&"quit"), "the waiting sheet comes next");
+        assert_eq!(
+            q.end(&"rename"),
+            Some(&"quit"),
+            "the waiting sheet comes next"
+        );
         assert_eq!(q.end(&"quit"), None);
     }
 
@@ -212,10 +272,17 @@ mod tests {
         let mut q = SheetQueue::new();
         q.request("settings", false);
         q.request("later", false);
-        assert_eq!(q.request("bypass", true), Disposition::Replaced { set_aside: 1 });
+        assert_eq!(
+            q.request("bypass", true),
+            Disposition::Replaced { set_aside: 1 }
+        );
         assert_eq!(q.current(), Some(&"bypass"));
         assert!(q.contains(&"settings") && q.contains(&"later"));
-        assert_eq!(q.end(&"bypass"), Some(&"settings"), "the set-aside one returns before the waiting one");
+        assert_eq!(
+            q.end(&"bypass"),
+            Some(&"settings"),
+            "the set-aside one returns before the waiting one"
+        );
         assert_eq!(q.end(&"settings"), Some(&"later"));
     }
 
@@ -258,15 +325,23 @@ mod tests {
                 crate::Sheet::new("rig-sheet", "Rename", crate::SheetWidth::Form)
                     .focus(crate::SheetFocus::Cancel)
                     .buttons(vec![
-                        crate::SheetButton::new("Cancel", crate::SheetRole::Cancel, move |_, _, _| n.set(n.get() + 1)),
-                        crate::SheetButton::new("Rename", crate::SheetRole::Action, |_, _, _| {}).default_button(true),
+                        crate::SheetButton::new(
+                            "Cancel",
+                            crate::SheetRole::Cancel,
+                            move |_, _, _| n.set(n.get() + 1),
+                        ),
+                        crate::SheetButton::new("Rename", crate::SheetRole::Action, |_, _, _| {})
+                            .default_button(true),
                     ])
                     .into_any_element()
             });
             div()
                 .size_full()
                 .keyboard_navigation()
-                .child(crate::focus_stop(div().id("outside").size(px(40.0)), &self.outside))
+                .child(crate::focus_stop(
+                    div().id("outside").size(px(40.0)),
+                    &self.outside,
+                ))
                 .children(host)
         }
     }
@@ -280,10 +355,15 @@ mod tests {
         });
         let rescued = Rc::new(Cell::new(0));
         let r = rescued.clone();
-        let (view, vcx) = cx.add_window_view(move |_, cx| Rig { rescued: r, outside: cx.focus_handle() });
+        let (view, vcx) = cx.add_window_view(move |_, cx| Rig {
+            rescued: r,
+            outside: cx.focus_handle(),
+        });
         vcx.run_until_parked();
         let outside = view.read_with(vcx, |v, _| v.outside.clone());
-        let in_sheet = |vcx: &mut gpui::VisualTestContext| vcx.update(|w, cx| w.focused(cx).is_some_and(|f| f != outside));
+        let in_sheet = |vcx: &mut gpui::VisualTestContext| {
+            vcx.update(|w, cx| w.focused(cx).is_some_and(|f| f != outside))
+        };
         assert!(in_sheet(vcx), "first focus is a sheet button (Cancel)");
         // Tab five times: focus never leaves the sheet for the stop under it.
         for _ in 0..5 {

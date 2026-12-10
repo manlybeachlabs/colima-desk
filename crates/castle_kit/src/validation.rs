@@ -15,16 +15,35 @@ pub fn problem(text: impl Into<SharedString>, theme: &Theme) -> Div {
         .items_start()
         .gap(px(S4))
         .px(px(S4))
-        .child(div().h(px(14.0)).flex_none().flex().items_center().child(icon("triangle-alert-fill", icon_size::SMALL, ink)))
-        .child(text_style(div(), TextStyle::Caption).text_color(ink).child(text.into()))
+        .child(
+            div()
+                .h(px(14.0))
+                .flex_none()
+                .flex()
+                .items_center()
+                .child(icon("triangle-alert-fill", icon_size::SMALL, ink)),
+        )
+        .child(
+            text_style(div(), TextStyle::Caption)
+                .text_color(ink)
+                .child(text.into()),
+        )
 }
 
 /// A hint (grey, no triangle).
 pub fn hint(text: impl Into<SharedString>, theme: &Theme) -> Div {
-    div().px(px(S4)).child(text_style(div(), TextStyle::Caption).text_color(theme.color(&color::TEXT2)).child(text.into()))
+    div().px(px(S4)).child(
+        text_style(div(), TextStyle::Caption)
+            .text_color(theme.color(&color::TEXT2))
+            .child(text.into()),
+    )
 }
 
 /// The label above a field: caption semibold in `text2`, 4 pt in (`LabelledField`, `Forms/FormRows.swift:63`).
 pub fn field_label(text: impl Into<SharedString>, theme: &Theme) -> Div {
-    div().pl(px(S4)).child(text_style(div(), TextStyle::CaptionSemibold).text_color(theme.color(&color::TEXT2)).child(text.into()))
+    div().pl(px(S4)).child(
+        text_style(div(), TextStyle::CaptionSemibold)
+            .text_color(theme.color(&color::TEXT2))
+            .child(text.into()),
+    )
 }

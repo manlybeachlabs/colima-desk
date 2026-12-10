@@ -7,13 +7,17 @@
 use crate::text::weight_of;
 use castle_tokens::{FontFamily, TextStyle};
 use gpui::{
-    px, size, App, Bounds, Element, ElementId, FontStyle, GlobalElementId, Hsla, InspectorElementId, LayoutId, Pixels, ShapedLine, SharedString, Style,
-    TextRun, Window,
+    px, size, App, Bounds, Element, ElementId, FontStyle, GlobalElementId, Hsla,
+    InspectorElementId, LayoutId, Pixels, ShapedLine, SharedString, Style, TextRun, Window,
 };
 
 /// A line of `text` in `style`, drawn with that style's tracking. `color` defaults to the text colour inherited from the parent.
 pub fn tracked_text(text: impl Into<SharedString>, style: TextStyle) -> TrackedText {
-    TrackedText { text: text.into(), style, color: None }
+    TrackedText {
+        text: text.into(),
+        style,
+        color: None,
+    }
 }
 
 pub struct TrackedText {
@@ -61,7 +65,13 @@ impl Element for TrackedText {
         None
     }
 
-    fn request_layout(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, Shaped) {
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Shaped) {
         let style = self.style;
         let family = match style.family() {
             FontFamily::Text => "Inter",
@@ -69,18 +79,56 @@ impl Element for TrackedText {
         };
         let weight = weight_of(style.weight());
         let color = self.color.unwrap_or_else(|| window.text_style().color);
-        let font = gpui::Font { family: SharedString::from(family), features: gpui::FontFeatures::default(), fallbacks: None, weight, style: FontStyle::Normal };
-        let run = TextRun { len: self.text.len(), font, color, background_color: None, underline: None, strikethrough: None };
-        let line = window.text_system().shape_line(self.text.clone(), px(style.size()), &[run], None);
+        let font = gpui::Font {
+            family: SharedString::from(family),
+            features: gpui::FontFeatures::default(),
+            fallbacks: None,
+            weight,
+            style: FontStyle::Normal,
+        };
+        let run = TextRun {
+            len: self.text.len(),
+            font,
+            color,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let line =
+            window
+                .text_system()
+                .shape_line(self.text.clone(), px(style.size()), &[run], None);
         let width = tracked_width(f32::from(line.width), glyph_count(&line), style.tracking());
-        let s = Style { size: size(px(width).into(), px(style.line_height()).into()), flex_shrink: 0.0, ..Default::default() };
+        let s = Style {
+            size: size(px(width).into(), px(style.line_height()).into()),
+            flex_shrink: 0.0,
+            ..Default::default()
+        };
         let id = window.request_layout(s, [], cx);
         (id, Shaped { line, color })
     }
 
-    fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut Shaped, _: &mut Window, _: &mut App) {}
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut Shaped,
+        _: &mut Window,
+        _: &mut App,
+    ) {
+    }
 
-    fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, state: &mut Shaped, _: &mut (), window: &mut Window, _: &mut App) {
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        state: &mut Shaped,
+        _: &mut (),
+        window: &mut Window,
+        _: &mut App,
+    ) {
         let line = &state.line;
         let line_height = px(self.style.line_height());
         // The baseline sits where `ShapedLine::paint` puts it: the line's ascent below the half of the spare height above the glyphs.
@@ -90,8 +138,15 @@ impl Element for TrackedText {
         let mut n = 0usize;
         for run in &line.runs {
             for glyph in &run.glyphs {
-                let at = gpui::point(bounds.origin.x + glyph.position.x + px(glyph_shift(n, tracking)), baseline + glyph.position.y);
-                let drawn = if glyph.is_emoji { window.paint_emoji(at, run.font_id, glyph.id, line.font_size) } else { window.paint_glyph(at, run.font_id, glyph.id, line.font_size, state.color) };
+                let at = gpui::point(
+                    bounds.origin.x + glyph.position.x + px(glyph_shift(n, tracking)),
+                    baseline + glyph.position.y,
+                );
+                let drawn = if glyph.is_emoji {
+                    window.paint_emoji(at, run.font_id, glyph.id, line.font_size)
+                } else {
+                    window.paint_glyph(at, run.font_id, glyph.id, line.font_size, state.color)
+                };
                 drawn.ok();
                 n += 1;
             }

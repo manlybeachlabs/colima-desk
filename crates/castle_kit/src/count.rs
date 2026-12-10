@@ -25,10 +25,22 @@ fn line_of(style: TextStyle) -> f32 {
 }
 
 /// A number whose digits roll when it changes. `key` must be unique on screen.
-pub fn rolling_number(key: impl Into<ElementId>, value: u64, style: TextStyle, ink: Hsla, weight: Option<FontWeight>, window: &mut Window, cx: &mut App) -> Div {
+pub fn rolling_number(
+    key: impl Into<ElementId>,
+    value: u64,
+    style: TextStyle,
+    ink: Hsla,
+    weight: Option<FontWeight>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
     let level = motion(cx).effective();
     let speed = motion(cx).speed.max(0.01);
-    let state = window.use_keyed_state(key, cx, |_, _| Roll { value, from: value, since: None });
+    let state = window.use_keyed_state(key, cx, |_, _| Roll {
+        value,
+        from: value,
+        since: None,
+    });
     let (from, to, progress) = state.update(cx, |r, _| {
         if r.value != value {
             r.from = r.value;
@@ -62,16 +74,46 @@ pub fn rolling_number(key: impl Into<ElementId>, value: u64, style: TextStyle, i
     }
     let lh = line_of(style);
     let digit_w = style.size() * 0.62;
-    let mut row = text_style(div(), style).flex().flex_row().items_center().h(px(lh)).line_height(px(lh)).text_color(ink).font_features(tabular());
+    let mut row = text_style(div(), style)
+        .flex()
+        .flex_row()
+        .items_center()
+        .h(px(lh))
+        .line_height(px(lh))
+        .text_color(ink)
+        .font_features(tabular());
     if let Some(w) = weight {
         row = row.font_weight(w);
     }
     for d in transition::digit_rolls(from, to) {
-        let cell = div().relative().w(px(digit_w)).h(px(lh)).flex_none().overflow_hidden();
+        let cell = div()
+            .relative()
+            .w(px(digit_w))
+            .h(px(lh))
+            .flex_none()
+            .overflow_hidden();
         let cell = if d.rolls && progress < 1.0 {
             let (old_o, old_y, new_o, new_y) = transition::digit_frame(progress, to >= from, level);
-            let old = d.old.map(|c| div().absolute().top(px(old_y * lh)).left_0().w_full().flex().justify_center().opacity(old_o).child(c.to_string()));
-            let new = div().absolute().top(px(new_y * lh)).left_0().w_full().flex().justify_center().opacity(new_o).child(d.new.to_string());
+            let old = d.old.map(|c| {
+                div()
+                    .absolute()
+                    .top(px(old_y * lh))
+                    .left_0()
+                    .w_full()
+                    .flex()
+                    .justify_center()
+                    .opacity(old_o)
+                    .child(c.to_string())
+            });
+            let new = div()
+                .absolute()
+                .top(px(new_y * lh))
+                .left_0()
+                .w_full()
+                .flex()
+                .justify_center()
+                .opacity(new_o)
+                .child(d.new.to_string());
             cell.children(old).child(new)
         } else {
             cell.flex().justify_center().child(d.new.to_string())
@@ -82,8 +124,23 @@ pub fn rolling_number(key: impl Into<ElementId>, value: u64, style: TextStyle, i
 }
 
 /// The count: secondary ink, tabular, the roll on change. `style` is the style of the label it follows (`Secondary` by default).
-pub fn count(key: impl Into<ElementId>, value: u64, style: TextStyle, theme: &Theme, window: &mut Window, cx: &mut App) -> Div {
-    rolling_number(key, value, style, theme.color(&color::TEXT2), None, window, cx)
+pub fn count(
+    key: impl Into<ElementId>,
+    value: u64,
+    style: TextStyle,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    rolling_number(
+        key,
+        value,
+        style,
+        theme.color(&color::TEXT2),
+        None,
+        window,
+        cx,
+    )
 }
 
 #[cfg(test)]

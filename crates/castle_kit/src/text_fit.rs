@@ -20,8 +20,25 @@ pub fn text_width(window: &Window, text: &str, style: TextStyle) -> f32 {
         weight: weight_of(style.weight()),
         style: FontStyle::Normal,
     };
-    let run = TextRun { len: text.len(), font, color: gpui::black(), background_color: None, underline: None, strikethrough: None };
-    f32::from(window.text_system().shape_line(SharedString::from(text.to_string()), px(style.size()), &[run], None).width)
+    let run = TextRun {
+        len: text.len(),
+        font,
+        color: gpui::black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    f32::from(
+        window
+            .text_system()
+            .shape_line(
+                SharedString::from(text.to_string()),
+                px(style.size()),
+                &[run],
+                None,
+            )
+            .width,
+    )
 }
 
 /// `text` cut in the middle with an ellipsis until it is no wider than `max` points in `style`.
@@ -68,20 +85,38 @@ mod tests {
     #[test]
     fn a_short_text_is_whole() {
         assert_eq!(cut_middle("short", 160.0, ten_a_letter), "short");
-        assert_eq!(cut_middle("abc", 1.0, ten_a_letter), "abc", "under four characters stays whole");
+        assert_eq!(
+            cut_middle("abc", 1.0, ten_a_letter),
+            "abc",
+            "under four characters stays whole"
+        );
     }
 
     #[test]
     fn a_long_text_is_cut_in_the_middle_to_fit_and_keeps_its_ends() {
-        let cut = cut_middle("feature/very-long-branch-name-for-the-demo", 160.0, ten_a_letter);
-        assert!(ten_a_letter(&cut) <= 160.0 && cut.contains('\u{2026}'), "{cut}");
-        assert!(cut.starts_with("feature/") && cut.ends_with("demo"), "{cut}");
+        let cut = cut_middle(
+            "feature/very-long-branch-name-for-the-demo",
+            160.0,
+            ten_a_letter,
+        );
+        assert!(
+            ten_a_letter(&cut) <= 160.0 && cut.contains('\u{2026}'),
+            "{cut}"
+        );
+        assert!(
+            cut.starts_with("feature/") && cut.ends_with("demo"),
+            "{cut}"
+        );
         assert_eq!(cut.chars().count(), 16, "the most that fits: {cut}");
     }
 
     #[test]
     fn a_text_of_wide_letters_is_measured_not_counted() {
-        let wide = |t: &str| t.chars().map(|c| if c == 'W' { 20.0 } else { 10.0 }).sum::<f32>();
+        let wide = |t: &str| {
+            t.chars()
+                .map(|c| if c == 'W' { 20.0 } else { 10.0 })
+                .sum::<f32>()
+        };
         let cut = cut_middle("WWWWWWWWWWWWWWWWWWWW", 100.0, wide);
         assert!(wide(&cut) <= 100.0, "{cut}");
     }

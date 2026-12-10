@@ -29,7 +29,13 @@ pub enum SurfaceLevel {
 }
 
 impl SurfaceLevel {
-    pub const ALL: [SurfaceLevel; 5] = [SurfaceLevel::Page, SurfaceLevel::Card, SurfaceLevel::Segment, SurfaceLevel::Popover, SurfaceLevel::Sheet];
+    pub const ALL: [SurfaceLevel; 5] = [
+        SurfaceLevel::Page,
+        SurfaceLevel::Card,
+        SurfaceLevel::Segment,
+        SurfaceLevel::Popover,
+        SurfaceLevel::Sheet,
+    ];
 
     /// The fill of the surface.
     pub fn fill(self) -> &'static ColorToken {

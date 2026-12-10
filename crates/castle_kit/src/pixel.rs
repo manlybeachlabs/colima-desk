@@ -11,7 +11,11 @@ use std::cell::Cell;
 /// The one rounding rule of the kit: to the nearest whole device pixel, an exact half going toward zero, as GPUI does
 /// (`gpui-pre util.rs` `round_half_toward_zero`), so a size we snap is the size GPUI would lay out.
 pub fn round_dp(device: f32) -> f32 {
-    if device >= 0.0 { (device - 0.5).ceil() } else { (device + 0.5).floor() }
+    if device >= 0.0 {
+        (device - 0.5).ceil()
+    } else {
+        (device + 0.5).floor()
+    }
 }
 
 /// `points` as whole device pixels at `scale`.
@@ -35,7 +39,7 @@ pub fn snap_rect(origin: (f32, f32), size: (f32, f32), scale: f32) -> ((f32, f32
     let (x0, y0) = snap_point(origin, scale);
     let (x1, y1) = snap_point((origin.0 + size.0, origin.1 + size.1), scale);
     let min = 1.0 / scale;
-    (( x0, y0), ((x1 - x0).max(min), (y1 - y0).max(min)))
+    ((x0, y0), ((x1 - x0).max(min), (y1 - y0).max(min)))
 }
 
 /// One device pixel in points: the width of every separator, card edge and field border at this scale.
@@ -51,7 +55,13 @@ pub fn snap_line(width: f32, scale: f32) -> f32 {
 /// The parity rule of the kit: `want` device pixels, moved down by one when needed so it has the same parity as `outer` (both even or
 /// both odd). The inner part only ever shrinks, never below one pixel (it grows only when it is one pixel already).
 pub fn same_parity(outer: f32, want: f32) -> f32 {
-    if (outer as i64 - want as i64).rem_euclid(2) == 0 { want } else if want > 1.0 { want - 1.0 } else { want + 1.0 }
+    if (outer as i64 - want as i64).rem_euclid(2) == 0 {
+        want
+    } else if want > 1.0 {
+        want - 1.0
+    } else {
+        want + 1.0
+    }
 }
 
 /// The size in points nearest `size` that is whole device pixels with the parity of `container` (shrinking on a mismatch), so
@@ -89,7 +99,13 @@ pub struct Concentric {
 impl Concentric {
     /// The outer or inner box as (origin, size) in points.
     pub fn rect(&self, diameter: f32) -> ((f32, f32), (f32, f32)) {
-        ((self.centre.0 - diameter / 2.0, self.centre.1 - diameter / 2.0), (diameter, diameter))
+        (
+            (
+                self.centre.0 - diameter / 2.0,
+                self.centre.1 - diameter / 2.0,
+            ),
+            (diameter, diameter),
+        )
     }
     /// The gap between the shapes in device pixels (the same on every side).
     pub fn gap_device(&self, scale: f32) -> f32 {
@@ -101,7 +117,11 @@ impl Concentric {
 /// on a pixel edge, an odd number on a pixel's middle.
 fn snap_centre(centre: f32, device_diameter: i64, scale: f32) -> f32 {
     let c = centre * scale;
-    let c = if device_diameter % 2 == 0 { round_dp(c) } else { c.floor() + 0.5 };
+    let c = if device_diameter % 2 == 0 {
+        round_dp(c)
+    } else {
+        c.floor() + 0.5
+    };
     c / scale
 }
 
@@ -113,7 +133,14 @@ pub fn concentric(centre: (f32, f32), outer: f32, inner: f32, scale: f32) -> Con
     if (o - i) % 2 != 0 {
         i = if i > 1 { i - 1 } else { i + 1 };
     }
-    Concentric { centre: (snap_centre(centre.0, o, scale), snap_centre(centre.1, o, scale)), outer: o as f32 / scale, inner: i as f32 / scale }
+    Concentric {
+        centre: (
+            snap_centre(centre.0, o, scale),
+            snap_centre(centre.1, o, scale),
+        ),
+        outer: o as f32 / scale,
+        inner: i as f32 / scale,
+    }
 }
 
 /// A single shape on its own snapped centre.
@@ -141,7 +168,11 @@ pub fn current_scale() -> f32 {
         return s;
     }
     let s = SEEN_SCALE.with(Cell::get);
-    if s > 0.0 { s } else { 1.0 }
+    if s > 0.0 {
+        s
+    } else {
+        1.0
+    }
 }
 
 /// The hairline for the window being drawn; with no scale known yet it is the Mac token (half a point, one device pixel at 2x).
@@ -150,7 +181,11 @@ pub fn current_hairline() -> f32 {
         return hairline(s);
     }
     let s = SEEN_SCALE.with(Cell::get);
-    if s > 0.0 { hairline(s) } else { size::HAIRLINE }
+    if s > 0.0 {
+        hairline(s)
+    } else {
+        size::HAIRLINE
+    }
 }
 
 #[cfg(test)]
@@ -180,7 +215,13 @@ mod tests {
             for i in 0..100 {
                 let o = (i as f32 * 0.31, i as f32 * 0.17);
                 let (po, ps) = snap_rect(o, (14.0, 10.3), s);
-                assert!(is_whole(po.0, s) && is_whole(po.1, s) && is_whole(po.0 + ps.0, s) && is_whole(po.1 + ps.1, s), "scale {s}");
+                assert!(
+                    is_whole(po.0, s)
+                        && is_whole(po.1, s)
+                        && is_whole(po.0 + ps.0, s)
+                        && is_whole(po.1 + ps.1, s),
+                    "scale {s}"
+                );
                 assert!(ps.0 > 0.0 && ps.1 > 0.0);
             }
         }
@@ -191,9 +232,16 @@ mod tests {
         for s in SCALES {
             assert!((hairline(s) * s - 1.0).abs() < 1e-5);
         }
-        assert_eq!(snap_line(1.5, 1.0), 1.0, "a half goes toward zero, as GPUI rounds");
+        assert_eq!(
+            snap_line(1.5, 1.0),
+            1.0,
+            "a half goes toward zero, as GPUI rounds"
+        );
         assert_eq!(snap_line(1.6, 1.0), 2.0);
-        assert!((snap_line(0.2, 2.0) - 0.5).abs() < 1e-6, "never under one pixel");
+        assert!(
+            (snap_line(0.2, 2.0) - 0.5).abs() < 1e-6,
+            "never under one pixel"
+        );
     }
 
     #[test]
@@ -206,16 +254,40 @@ mod tests {
                     let (oo, os) = c.rect(c.outer);
                     let (io, is) = c.rect(c.inner);
                     // Every edge is a whole device pixel.
-                    for v in [oo.0, oo.1, oo.0 + os.0, oo.1 + os.1, io.0, io.1, io.0 + is.0, io.1 + is.1] {
+                    for v in [
+                        oo.0,
+                        oo.1,
+                        oo.0 + os.0,
+                        oo.1 + os.1,
+                        io.0,
+                        io.1,
+                        io.0 + is.0,
+                        io.1 + is.1,
+                    ] {
                         assert!(is_whole(v, s), "scale {s} {outer}/{inner}: edge {v}");
                     }
                     // Left, right, top and bottom gaps are the same number of device pixels.
-                    let gaps = [io.0 - oo.0, (oo.0 + os.0) - (io.0 + is.0), io.1 - oo.1, (oo.1 + os.1) - (io.1 + is.1)];
+                    let gaps = [
+                        io.0 - oo.0,
+                        (oo.0 + os.0) - (io.0 + is.0),
+                        io.1 - oo.1,
+                        (oo.1 + os.1) - (io.1 + is.1),
+                    ];
                     for g in gaps {
-                        assert!(((g * s) - (gaps[0] * s)).abs() < 1e-3, "scale {s} {outer}/{inner}: gaps {gaps:?}");
+                        assert!(
+                            ((g * s) - (gaps[0] * s)).abs() < 1e-3,
+                            "scale {s} {outer}/{inner}: gaps {gaps:?}"
+                        );
                     }
-                    assert!(((gaps[0] * s).round() - gaps[0] * s).abs() < 1e-3, "gap is a whole number of pixels");
-                    assert_eq!((c.outer * s).round() as i64 % 2, (c.inner * s).round() as i64 % 2, "same parity");
+                    assert!(
+                        ((gaps[0] * s).round() - gaps[0] * s).abs() < 1e-3,
+                        "gap is a whole number of pixels"
+                    );
+                    assert_eq!(
+                        (c.outer * s).round() as i64 % 2,
+                        (c.inner * s).round() as i64 % 2,
+                        "same parity"
+                    );
                 }
             }
         }
@@ -226,7 +298,11 @@ mod tests {
         // Ring 12 pt, dot 6 pt: the gap stays within one device pixel of the ideal 3 pt.
         for s in SCALES {
             let c = concentric((7.0, 7.0), 12.0, 6.0, s);
-            assert!((c.gap_device(s) - 3.0 * s).abs() <= 1.0, "scale {s}: gap {}", c.gap_device(s));
+            assert!(
+                (c.gap_device(s) - 3.0 * s).abs() <= 1.0,
+                "scale {s}: gap {}",
+                c.gap_device(s)
+            );
         }
     }
 
@@ -244,11 +320,18 @@ mod tests {
         // A 7 pt dot in a 16 pt slot at 150 %: 10.5 -> 10, slot 24, same parity, no change; at 125 %: 8.75 -> 9, slot 20: shrinks to 8.
         assert_eq!(same_parity(24.0, 10.0), 10.0);
         assert_eq!(same_parity(20.0, 9.0), 8.0);
-        assert_eq!(same_parity(20.0, 1.0), 2.0, "a one-pixel part grows by one rather than vanish");
+        assert_eq!(
+            same_parity(20.0, 1.0),
+            2.0,
+            "a one-pixel part grows by one rather than vanish"
+        );
         for s in SCALES {
             let slot = dp(16.0, s);
             let d = fit_parity(7.0, 16.0, s) * s;
-            assert!((d - d.round()).abs() < 1e-3 && (slot - d.round()) as i64 % 2 == 0, "scale {s}");
+            assert!(
+                (d - d.round()).abs() < 1e-3 && (slot - d.round()) as i64 % 2 == 0,
+                "scale {s}"
+            );
             assert!(d.round() <= (7.0 * s).round() + 1e-3, "never grows");
         }
     }
@@ -287,7 +370,10 @@ mod tests {
         let (_, vcx) = cx.add_window_view(|_, _| Probe(s2));
         vcx.run_until_parked();
         let (current, window) = seen.get();
-        assert!(window > 0.0 && current == window, "render saw {current}, the window is {window}");
+        assert!(
+            window > 0.0 && current == window,
+            "render saw {current}, the window is {window}"
+        );
     }
 
     #[test]

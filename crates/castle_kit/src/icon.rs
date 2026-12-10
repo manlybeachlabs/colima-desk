@@ -9,7 +9,11 @@ pub type Icon = &'static str;
 /// An icon of `size` points drawn in `color`. Lucide icons are 24x24 line drawings with `currentColor`.
 pub fn icon(name: Icon, size: f32, color: Hsla) -> Svg {
     let path = format!("icons/{name}.svg");
-    svg().path(path).size(px(size)).flex_none().text_color(color)
+    svg()
+        .path(path)
+        .size(px(size))
+        .flex_none()
+        .text_color(color)
 }
 
 /// Helper for call sites that already hold pixels.

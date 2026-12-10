@@ -25,7 +25,11 @@ impl EdgeEmphasis {
 
 /// The stroke width: 2 pt when full and on a card-radius shape, else 1 pt (`Edges.swift:35`).
 pub fn edge_width(emphasis: EdgeEmphasis, card_radius: bool) -> f32 {
-    if emphasis == EdgeEmphasis::Full && card_radius { size::FOCUS_RING } else { size::CONTRAST_STROKE }
+    if emphasis == EdgeEmphasis::Full && card_radius {
+        size::FOCUS_RING
+    } else {
+        size::CONTRAST_STROKE
+    }
 }
 
 /// The opacity an edge draws at: off is 0; Increase Contrast draws every edge at full strength.
@@ -42,17 +46,46 @@ pub fn edge_opacity(on: bool, emphasis: EdgeEmphasis, increased_contrast: bool) 
 /// An edge laid over a shape of `radius` (put it as a child of a `relative` box; it takes no room and no clicks). It eases on `snappy`
 /// when `on` changes. `key` must be unique on screen.
 #[allow(clippy::too_many_arguments)]
-pub fn kit_edge(key: impl Into<ElementId>, on: bool, token: &ColorToken, emphasis: EdgeEmphasis, radius: f32, theme: &Theme, window: &mut Window, cx: &mut App) -> Div {
+pub fn kit_edge(
+    key: impl Into<ElementId>,
+    on: bool,
+    token: &ColorToken,
+    emphasis: EdgeEmphasis,
+    radius: f32,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
     let scale = window.scale_factor();
     let target = edge_opacity(on, emphasis, theme.increased_contrast);
-    let level = animate_to(key, target, target, Spring::Snappy, motion(cx).speed, window, cx);
+    let level = animate_to(
+        key,
+        target,
+        target,
+        Spring::Snappy,
+        motion(cx).speed,
+        window,
+        cx,
+    );
     let card = (radius - castle_tokens::metrics::RADIUS_CARD).abs() < f32::EPSILON;
-    div().absolute().inset_0().rounded(px(radius)).border(px(crate::pixel::snap_line(edge_width(emphasis, card), scale))).border_color(theme.color(token)).opacity(level)
+    div()
+        .absolute()
+        .inset_0()
+        .rounded(px(radius))
+        .border(px(crate::pixel::snap_line(
+            edge_width(emphasis, card),
+            scale,
+        )))
+        .border_color(theme.color(token))
+        .opacity(level)
 }
 
 /// The numbers of a field's chrome.
 pub mod field {
-    use castle_tokens::{metrics::{RADIUS_CARD, S12, S8}, size};
+    use castle_tokens::{
+        metrics::{RADIUS_CARD, S12, S8},
+        size,
+    };
     pub const MIN_HEIGHT: f32 = size::CONTROL_REGULAR;
     /// `padding(.horizontal, CastleSpace.m)`.
     pub const PAD_X: f32 = S12;
@@ -80,31 +113,93 @@ pub struct FieldLook {
 /// system draws the ring in Swift) and an orange edge while it has a problem. Disabled fades to the one disabled opacity. The edge
 /// here is on or off at once; [`animated_field_chrome`] fades it on `snappy`.
 pub fn field_chrome(look: FieldLook, scale: f32, theme: &Theme) -> Div {
-    field_chrome_at(look, if look.focused && !look.disabled { 1.0 } else { 0.0 }, scale, theme)
+    field_chrome_at(
+        look,
+        if look.focused && !look.disabled {
+            1.0
+        } else {
+            0.0
+        },
+        scale,
+        theme,
+    )
 }
 
 /// [`field_chrome`] whose focus edge fades: the level moves toward focused on `snappy` under `key` (unique on screen).
-pub fn animated_field_chrome(key: impl Into<ElementId>, look: FieldLook, window: &mut Window, cx: &mut App) -> Div {
-    let target = if look.focused && !look.disabled { 1.0 } else { 0.0 };
-    let level = animate_to(key, target, target, Spring::Snappy, motion(cx).speed, window, cx);
+pub fn animated_field_chrome(
+    key: impl Into<ElementId>,
+    look: FieldLook,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let target = if look.focused && !look.disabled {
+        1.0
+    } else {
+        0.0
+    };
+    let level = animate_to(
+        key,
+        target,
+        target,
+        Spring::Snappy,
+        motion(cx).speed,
+        window,
+        cx,
+    );
     field_chrome_at(look, level, window.scale_factor(), &cx.theme())
 }
 
 fn field_chrome_at(look: FieldLook, edge_level: f32, scale: f32, theme: &Theme) -> Div {
-    let mut el = div().relative().w_full().min_h(px(field::MIN_HEIGHT)).flex().flex_row().gap(px(castle_tokens::metrics::S8));
-    el = if look.multiline { el.items_start().py(px(field::PAD_Y_MULTI)) } else { el.items_center() };
+    let mut el = div()
+        .relative()
+        .w_full()
+        .min_h(px(field::MIN_HEIGHT))
+        .flex()
+        .flex_row()
+        .gap(px(castle_tokens::metrics::S8));
+    el = if look.multiline {
+        el.items_start().py(px(field::PAD_Y_MULTI))
+    } else {
+        el.items_center()
+    };
     if look.borderless {
         return el;
     }
-    let radius = px(if look.multiline { field::RADIUS_MULTI } else { field::RADIUS });
-    el = el.px(px(field::PAD_X)).rounded(radius).bg(theme.color(&color::FILL));
+    let radius = px(if look.multiline {
+        field::RADIUS_MULTI
+    } else {
+        field::RADIUS
+    });
+    el = el
+        .px(px(field::PAD_X))
+        .rounded(radius)
+        .bg(theme.color(&color::FILL));
     let width = px(crate::pixel::snap_line(field::EDGE, scale));
     if look.error {
-        el = el.child(div().absolute().inset_0().rounded(radius).border(width).border_color(theme.color(&color::ORANGE)));
+        el = el.child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(radius)
+                .border(width)
+                .border_color(theme.color(&color::ORANGE)),
+        );
     } else if edge_level > 0.0 {
-        el = el.child(div().absolute().inset_0().rounded(radius).border(width).border_color(theme.color(&color::ACCENT)).opacity(edge_level));
+        el = el.child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(radius)
+                .border(width)
+                .border_color(theme.color(&color::ACCENT))
+                .opacity(edge_level),
+        );
     }
-    if look.disabled { el.opacity(castle_tokens::DISABLED_OPACITY) } else { el }
+    if look.disabled {
+        el.opacity(castle_tokens::DISABLED_OPACITY)
+    } else {
+        el
+    }
 }
 
 #[cfg(test)]

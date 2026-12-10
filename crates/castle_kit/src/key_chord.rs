@@ -45,14 +45,44 @@ pub struct Mods {
 }
 
 impl Mods {
-    pub const NONE: Mods = Mods { control: false, option: false, shift: false, command: false };
-    pub const CMD: Mods = Mods { command: true, ..Mods::NONE };
-    pub const SHIFT_CMD: Mods = Mods { command: true, shift: true, ..Mods::NONE };
-    pub const OPT_CMD: Mods = Mods { command: true, option: true, ..Mods::NONE };
-    pub const CTRL_CMD: Mods = Mods { command: true, control: true, ..Mods::NONE };
-    pub const SHIFT: Mods = Mods { shift: true, ..Mods::NONE };
-    pub const CTRL: Mods = Mods { control: true, ..Mods::NONE };
-    pub const CTRL_SHIFT: Mods = Mods { control: true, shift: true, ..Mods::NONE };
+    pub const NONE: Mods = Mods {
+        control: false,
+        option: false,
+        shift: false,
+        command: false,
+    };
+    pub const CMD: Mods = Mods {
+        command: true,
+        ..Mods::NONE
+    };
+    pub const SHIFT_CMD: Mods = Mods {
+        command: true,
+        shift: true,
+        ..Mods::NONE
+    };
+    pub const OPT_CMD: Mods = Mods {
+        command: true,
+        option: true,
+        ..Mods::NONE
+    };
+    pub const CTRL_CMD: Mods = Mods {
+        command: true,
+        control: true,
+        ..Mods::NONE
+    };
+    pub const SHIFT: Mods = Mods {
+        shift: true,
+        ..Mods::NONE
+    };
+    pub const CTRL: Mods = Mods {
+        control: true,
+        ..Mods::NONE
+    };
+    pub const CTRL_SHIFT: Mods = Mods {
+        control: true,
+        shift: true,
+        ..Mods::NONE
+    };
 }
 
 /// What a chord is on a system: the three words that Windows and Linux have, plus shift.
@@ -105,7 +135,10 @@ impl KeyChord {
     }
 
     pub fn new(key: &str, mods: Mods) -> Self {
-        Self { key: key.to_lowercase(), mods }
+        Self {
+            key: key.to_lowercase(),
+            mods,
+        }
     }
 
     /// ⌘ with the key (the Mac default of `KeyChord.init`).
@@ -153,11 +186,26 @@ impl KeyChord {
     pub fn native(&self, platform: Platform) -> NativeMods {
         let m = self.mods;
         if platform.is_mac() {
-            NativeMods { ctrl: m.control, alt: m.option, shift: m.shift, meta: m.command }
+            NativeMods {
+                ctrl: m.control,
+                alt: m.option,
+                shift: m.shift,
+                meta: m.command,
+            }
         } else if m.command && m.option && !m.shift && !m.control {
-            NativeMods { ctrl: false, alt: true, shift: true, meta: false }
+            NativeMods {
+                ctrl: false,
+                alt: true,
+                shift: true,
+                meta: false,
+            }
         } else {
-            NativeMods { ctrl: m.command || m.control, alt: m.option, shift: m.shift, meta: false }
+            NativeMods {
+                ctrl: m.command || m.control,
+                alt: m.option,
+                shift: m.shift,
+                meta: false,
+            }
         }
     }
 
@@ -167,7 +215,12 @@ impl KeyChord {
         if platform.is_mac() {
             let mut out = String::new();
             let m = self.mods;
-            for (on, glyph) in [(m.control, "⌃"), (m.option, "⌥"), (m.shift, "⇧"), (m.command, "⌘")] {
+            for (on, glyph) in [
+                (m.control, "⌃"),
+                (m.option, "⌥"),
+                (m.shift, "⇧"),
+                (m.command, "⌘"),
+            ] {
                 if on {
                     out.push_str(glyph);
                 }
@@ -192,7 +245,12 @@ impl KeyChord {
     pub fn binding(&self, platform: Platform) -> String {
         let n = self.native(platform);
         let mut out = String::new();
-        for (on, word) in [(n.ctrl, "ctrl-"), (n.alt, "alt-"), (n.shift, "shift-"), (n.meta, "cmd-")] {
+        for (on, word) in [
+            (n.ctrl, "ctrl-"),
+            (n.alt, "alt-"),
+            (n.shift, "shift-"),
+            (n.meta, "cmd-"),
+        ] {
             if on {
                 out.push_str(word);
             }
@@ -253,7 +311,9 @@ impl KeyChord {
 
     /// Whether a GPUI keystroke is this chord on `platform`. The Super key (Windows and Linux) never matches.
     pub fn matches(&self, keystroke: &Keystroke, platform: Platform) -> bool {
-        let Some(got) = Self::native_of(keystroke, platform) else { return false };
+        let Some(got) = Self::native_of(keystroke, platform) else {
+            return false;
+        };
         got == self.canonical(platform)
     }
 
@@ -268,7 +328,12 @@ impl KeyChord {
         if !platform.is_mac() && m.platform {
             return None;
         }
-        let native = NativeMods { ctrl: m.control, alt: m.alt, shift: m.shift, meta: platform.is_mac() && m.platform };
+        let native = NativeMods {
+            ctrl: m.control,
+            alt: m.alt,
+            shift: m.shift,
+            meta: platform.is_mac() && m.platform,
+        };
         Some(canonical(native, &keystroke.key.to_lowercase(), platform))
     }
 }
@@ -323,7 +388,9 @@ fn upper(s: &str) -> String {
     } else {
         // "f6" is "F6".
         let mut c = s.chars();
-        c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+        c.next()
+            .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+            .unwrap_or_default()
     }
 }
 
@@ -337,7 +404,11 @@ pub fn command_like(m: &gpui::Modifiers) -> bool {
 /// Nordic layouts). Not off Windows: on Linux and the Mac Alt (Option) typing arrives without Ctrl, and Ctrl+Alt+letter is a command.
 /// `key_char` is what the key typed, if anything (WD-M6).
 pub fn is_alt_gr_text(m: &gpui::Modifiers, key_char: Option<&str>) -> bool {
-    (std::env::consts::OS == "windows") && m.control && m.alt && !m.platform && key_char.is_some_and(|t| !t.is_empty() && !t.chars().all(char::is_control))
+    (std::env::consts::OS == "windows")
+        && m.control
+        && m.alt
+        && !m.platform
+        && key_char.is_some_and(|t| !t.is_empty() && !t.chars().all(char::is_control))
 }
 
 /// No modifier but Shift: the key types or moves, it is not a command.
@@ -386,7 +457,18 @@ mod tests {
         assert_eq!(KeyChord::new("tab", Mods::CTRL).display(mac), "⌃⇥");
         assert_eq!(KeyChord::plain("f6").display(mac), "F6");
         assert_eq!(KeyChord::new("f6", Mods::SHIFT).display(mac), "⇧F6");
-        assert_eq!(KeyChord::new("backspace", Mods { option: true, command: true, ..Mods::NONE }).display(mac), "⌥⌘⌫");
+        assert_eq!(
+            KeyChord::new(
+                "backspace",
+                Mods {
+                    option: true,
+                    command: true,
+                    ..Mods::NONE
+                }
+            )
+            .display(mac),
+            "⌥⌘⌫"
+        );
         assert_eq!(KeyChord::plain("escape").display(mac), "⎋");
         assert_eq!(KeyChord::plain("enter").display(mac), "↩");
         assert_eq!(KeyChord::plain("space").display(mac), "Space");
@@ -399,18 +481,33 @@ mod tests {
         for p in [Platform::Windows, Platform::Linux] {
             assert_eq!(c.binding(p), "alt-shift-y");
         }
-        assert_eq!(KeyChord::new("c", Mods::SHIFT_CMD).binding(Platform::Linux), "ctrl-shift-c");
-        assert_eq!(KeyChord::new("c", Mods::SHIFT_CMD).binding(Platform::Mac), "shift-cmd-c");
-        assert_eq!(KeyChord::new("tab", Mods::CTRL).binding(Platform::Mac), "ctrl-tab");
+        assert_eq!(
+            KeyChord::new("c", Mods::SHIFT_CMD).binding(Platform::Linux),
+            "ctrl-shift-c"
+        );
+        assert_eq!(
+            KeyChord::new("c", Mods::SHIFT_CMD).binding(Platform::Mac),
+            "shift-cmd-c"
+        );
+        assert_eq!(
+            KeyChord::new("tab", Mods::CTRL).binding(Platform::Mac),
+            "ctrl-tab"
+        );
     }
 
     #[test]
     fn windows_and_linux_draw_words() {
         for p in [Platform::Windows, Platform::Linux] {
-            assert_eq!(KeyChord::new("k", Mods::SHIFT_CMD).display(p), "Ctrl+Shift+K");
+            assert_eq!(
+                KeyChord::new("k", Mods::SHIFT_CMD).display(p),
+                "Ctrl+Shift+K"
+            );
             assert_eq!(KeyChord::cmd("n").display(p), "Ctrl+N");
             assert_eq!(KeyChord::new("i", Mods::OPT_CMD).display(p), "Alt+Shift+I");
-            assert_eq!(KeyChord::new("tab", Mods::CTRL_SHIFT).display(p), "Ctrl+Shift+Tab");
+            assert_eq!(
+                KeyChord::new("tab", Mods::CTRL_SHIFT).display(p),
+                "Ctrl+Shift+Tab"
+            );
             assert_eq!(KeyChord::plain("f6").display(p), "F6");
             assert_eq!(KeyChord::plain("escape").display(p), "Esc");
             assert_eq!(KeyChord::cmd(",").display(p), "Ctrl+,");
@@ -440,7 +537,17 @@ mod tests {
 
     /// The keystroke GPUI really gives off the Mac: a shifted symbol arrives as the symbol, without Shift (H1 of the first review).
     fn real(key: &str, ctrl: bool, alt: bool, shift: bool) -> Keystroke {
-        Keystroke { modifiers: gpui::Modifiers { control: ctrl, alt, shift, platform: false, function: false }, key: key.into(), key_char: None }
+        Keystroke {
+            modifiers: gpui::Modifiers {
+                control: ctrl,
+                alt,
+                shift,
+                platform: false,
+                function: false,
+            },
+            key: key.into(),
+            key_char: None,
+        }
     }
 
     #[test]
@@ -449,7 +556,10 @@ mod tests {
             // Ctrl+Shift+] and Ctrl+Shift+[ (next and previous tab) arrive as `}` and `{`.
             assert!(KeyChord::new("]", Mods::SHIFT_CMD).matches(&real("}", true, false, false), p));
             assert!(KeyChord::new("[", Mods::SHIFT_CMD).matches(&real("{", true, false, false), p));
-            assert!(KeyChord::new("[", Mods::SHIFT_CMD).matches(&real("{", true, false, true), p), "with the Shift kept it still matches");
+            assert!(
+                KeyChord::new("[", Mods::SHIFT_CMD).matches(&real("{", true, false, true), p),
+                "with the Shift kept it still matches"
+            );
             // Shift+1..3 arrive as `!`, `@`, `#`.
             assert!(KeyChord::new("1", Mods::CTRL_SHIFT).matches(&real("!", true, false, false), p));
             assert!(KeyChord::new("3", Mods::CTRL_SHIFT).matches(&real("#", true, false, false), p));
@@ -463,20 +573,45 @@ mod tests {
             assert!(KeyChord::cmd("+").matches(&real("+", true, false, false), p));
             assert!(KeyChord::cmd("+").matches(&real("=", true, false, true), p));
             assert!(KeyChord::cmd("-").matches(&real("-", true, false, false), p));
-            assert!(!KeyChord::cmd("-").matches(&real("_", true, false, false), p), "Ctrl+_ is Ctrl+Shift+-");
+            assert!(
+                !KeyChord::cmd("-").matches(&real("_", true, false, false), p),
+                "Ctrl+_ is Ctrl+Shift+-"
+            );
         }
         // On the Mac the key keeps its own name.
-        let mac = Keystroke { modifiers: gpui::Modifiers { platform: true, shift: true, ..Default::default() }, key: "]".into(), key_char: None };
+        let mac = Keystroke {
+            modifiers: gpui::Modifiers {
+                platform: true,
+                shift: true,
+                ..Default::default()
+            },
+            key: "]".into(),
+            key_char: None,
+        };
         assert!(KeyChord::new("]", Mods::SHIFT_CMD).matches(&mac, Platform::Mac));
     }
 
     #[test]
     fn option_command_is_alt_shift_off_the_mac() {
         let n = KeyChord::new("s", Mods::OPT_CMD).native(Platform::Windows);
-        assert_eq!(n, NativeMods { ctrl: false, alt: true, shift: true, meta: false });
-        assert_eq!(KeyChord::new("s", Mods::OPT_CMD).display(Platform::Linux), "Alt+Shift+S");
+        assert_eq!(
+            n,
+            NativeMods {
+                ctrl: false,
+                alt: true,
+                shift: true,
+                meta: false
+            }
+        );
+        assert_eq!(
+            KeyChord::new("s", Mods::OPT_CMD).display(Platform::Linux),
+            "Alt+Shift+S"
+        );
         // The Mac keeps ⌥⌘.
-        assert_eq!(KeyChord::new("s", Mods::OPT_CMD).display(Platform::Mac), "⌥⌘S");
+        assert_eq!(
+            KeyChord::new("s", Mods::OPT_CMD).display(Platform::Mac),
+            "⌥⌘S"
+        );
     }
 
     #[test]

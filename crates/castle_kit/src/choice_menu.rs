@@ -6,7 +6,10 @@
 use crate::floating::FloatingSurfaceExt as _;
 use crate::{hover_fade::HoverFade, icon, spring_config, text_style, Theme};
 use castle_tokens::{color, size, Spring, TextStyle};
-use gpui::{canvas, div, prelude::*, px, App, Bounds, ClickEvent, ElementId, Hsla, IntoElement, Pixels, SharedString, SpringAnimation, AnimationExt, Window};
+use gpui::{
+    canvas, div, prelude::*, px, AnimationExt, App, Bounds, ClickEvent, ElementId, Hsla,
+    IntoElement, Pixels, SharedString, SpringAnimation, Window,
+};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -55,7 +58,12 @@ thread_local! {
 
 /// Whether the flyout hangs on the left of the panel: the asked side (`asked_left`), the other when the window has no room on it
 /// (`flyoutEdge`). `win_width` is the window's width.
-pub fn flyout_hangs_left(asked_left: bool, panel_left: f32, panel_right: f32, win_width: f32) -> bool {
+pub fn flyout_hangs_left(
+    asked_left: bool,
+    panel_left: f32,
+    panel_right: f32,
+    win_width: f32,
+) -> bool {
     let need = metrics::FLYOUT_WIDTH - metrics::FLYOUT_OVERLAP + metrics::EDGE;
     if asked_left && panel_left - need < 0.0 {
         return false;
@@ -108,7 +116,10 @@ impl MenuRow {
     }
 
     pub fn new(title: impl Into<SharedString>) -> Self {
-        Self { title: title.into(), ..Self::default() }
+        Self {
+            title: title.into(),
+            ..Self::default()
+        }
     }
 
     pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
@@ -160,7 +171,10 @@ pub struct MenuSpec {
 impl MenuSpec {
     /// The panel's width: fixed for a menu whose rows carry a sentence, otherwise it fits its content (`None`).
     pub fn width(&self) -> Option<f32> {
-        self.rows.iter().any(|r| r.detail.is_some()).then_some(metrics::MODE_WIDTH)
+        self.rows
+            .iter()
+            .any(|r| r.detail.is_some())
+            .then_some(metrics::MODE_WIDTH)
     }
 }
 
@@ -210,7 +224,13 @@ pub struct MenuFade<'a> {
 }
 
 /// The strength of a lit row's fill under `key`: in at once, out eased on `snappy` (a [`HoverFade`] kept in the window).
-pub fn lit_fade(key: impl Into<ElementId>, lit: bool, speed: f32, window: &mut Window, cx: &mut App) -> f32 {
+pub fn lit_fade(
+    key: impl Into<ElementId>,
+    lit: bool,
+    speed: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
     let state = window.use_keyed_state(key, cx, |_, _| HoverFade::new());
     let (level, settled) = state.update(cx, |s, _| {
         s.set_hovered(lit);
@@ -232,12 +252,21 @@ pub type PickHandler = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
 /// The floating surface with the menu's padding.
 pub fn popover(theme: &Theme) -> gpui::Div {
     // Floating glass when on (RUI-GLASS0), else the opaque floating surface.
-    div().floating_surface(theme, metrics::PANEL_RADIUS).p(px(4.0)).flex().flex_col().occlude()
+    div()
+        .floating_surface(theme, metrics::PANEL_RADIUS)
+        .p(px(4.0))
+        .flex()
+        .flex_col()
+        .occlude()
 }
 
 /// A quiet header over the `/` list.
 pub fn menu_header(text: impl Into<SharedString>, theme: &Theme) -> impl IntoElement {
-    text_style(div(), TextStyle::Caption).px(px(8.0)).py(px(4.0)).text_color(theme.color(&color::TEXT3)).child(text.into())
+    text_style(div(), TextStyle::Caption)
+        .px(px(8.0))
+        .py(px(4.0))
+        .text_color(theme.color(&color::TEXT3))
+        .child(text.into())
 }
 
 /// A row of the `/` and `@` list: 32 pt (`ListRow`), the accent fill when highlighted, else a hover fill that fades out; pressed
@@ -270,7 +299,16 @@ pub fn menu_row(
     let mut el = if highlighted {
         el.bg(theme.color(&color::ACCENT_SOFT))
     } else {
-        crate::hover_fade::hover_fade(el, SharedString::from(format!("{id}-fade")), theme.color(&color::HOVER), speed, false, window, cx).0
+        crate::hover_fade::hover_fade(
+            el,
+            SharedString::from(format!("{id}-fade")),
+            theme.color(&color::HOVER),
+            speed,
+            false,
+            window,
+            cx,
+        )
+        .0
     };
     el = el.active(|s| s.bg(theme.color(&color::FILL2)));
     if let Some(name) = row.icon {
@@ -279,7 +317,13 @@ pub fn menu_row(
     el = el.child(div().min_w(px(0.0)).truncate().child(row.title.clone()));
     el = el.child(div().flex_1().min_w(px(4.0)));
     if let Some(detail) = &row.detail {
-        el = el.child(text_style(div(), TextStyle::Caption).flex_none().whitespace_nowrap().text_color(quiet).child(detail.clone()));
+        el = el.child(
+            text_style(div(), TextStyle::Caption)
+                .flex_none()
+                .whitespace_nowrap()
+                .text_color(quiet)
+                .child(detail.clone()),
+        );
     }
     el
 }
@@ -303,33 +347,81 @@ fn choice_row(
     let secondary = theme.color(&color::TEXT2);
     let hover = theme.color(&color::HOVER);
     let pressed = theme.color(&color::FILL2);
-    let title_color = if row.danger { theme.color(&color::RED) } else { ink };
+    let title_color = if row.danger {
+        theme.color(&color::RED)
+    } else {
+        ink
+    };
     let has_detail = row.detail.is_some();
     let title_line = metrics::ROW_TITLE_TYPE * 1.25;
 
-    let mut text = div().flex().flex_col().gap(px(1.0)).min_w(px(0.0)).child(sized(div(), metrics::ROW_TITLE_TYPE).text_color(title_color).whitespace_nowrap().child(row.title.clone()));
+    let mut text = div().flex().flex_col().gap(px(1.0)).min_w(px(0.0)).child(
+        sized(div(), metrics::ROW_TITLE_TYPE)
+            .text_color(title_color)
+            .whitespace_nowrap()
+            .child(row.title.clone()),
+    );
     if let Some(detail) = &row.detail {
-        text = text.child(sized(div(), metrics::SENTENCE_TYPE).text_color(secondary).whitespace_nowrap().child(detail.clone()));
+        text = text.child(
+            sized(div(), metrics::SENTENCE_TYPE)
+                .text_color(secondary)
+                .whitespace_nowrap()
+                .child(detail.clone()),
+        );
     }
-    let mut trailing = div().h(px(title_line)).flex().flex_row().items_center().gap(px(12.0)).flex_none();
+    let mut trailing = div()
+        .h(px(title_line))
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(12.0))
+        .flex_none();
     if row.checked {
-        trailing = trailing.child(icon("check", castle_tokens::icon::REGULAR, theme.color(&color::ACCENT)));
+        trailing = trailing.child(icon(
+            "check",
+            castle_tokens::icon::REGULAR,
+            theme.color(&color::ACCENT),
+        ));
     }
     if let Some(key) = &row.key {
         if !row.checked || numbers_chosen {
-            trailing = trailing.child(sized(div(), metrics::ROW_TITLE_TYPE).text_color(secondary).child(key.clone()));
+            trailing = trailing.child(
+                sized(div(), metrics::ROW_TITLE_TYPE)
+                    .text_color(secondary)
+                    .child(key.clone()),
+            );
         }
     }
     div()
         .id(id)
-        .min_h(px(if has_detail { metrics::DETAIL_ROW_HEIGHT } else { metrics::ROW_HEIGHT }))
+        .min_h(px(if has_detail {
+            metrics::DETAIL_ROW_HEIGHT
+        } else {
+            metrics::ROW_HEIGHT
+        }))
         .px(px(metrics::ROW_INSET))
         .flex()
         .items_center()
         .rounded(px(metrics::ROW_RADIUS))
         .when(row.disabled, |d| d.opacity(metrics::DIMMED))
-        .when(!row.disabled, |d| d.cursor_pointer().bg(with_alpha(hover, lit)).active(|s| s.bg(pressed)).on_click(on_click).on_hover(on_hover))
-        .child(div().w_full().flex().flex_row().items_start().gap(px(12.0)).child(text).child(div().flex_1().min_w(px(8.0))).child(trailing))
+        .when(!row.disabled, |d| {
+            d.cursor_pointer()
+                .bg(with_alpha(hover, lit))
+                .active(|s| s.bg(pressed))
+                .on_click(on_click)
+                .on_hover(on_hover)
+        })
+        .child(
+            div()
+                .w_full()
+                .flex()
+                .flex_row()
+                .items_start()
+                .gap(px(12.0))
+                .child(text)
+                .child(div().flex_1().min_w(px(8.0)))
+                .child(trailing),
+        )
 }
 
 /// A row that opens a flyout (`ChoiceSubmenuRow`).
@@ -355,18 +447,38 @@ fn submenu_row(
         .rounded(px(metrics::ROW_RADIUS))
         .when(sub.enabled, |d| d.bg(with_alpha(hover, lit)))
         .when(!sub.enabled, |d| d.opacity(metrics::DIMMED))
-        .when(sub.enabled, |d| d.cursor_pointer().on_click(on_click).on_hover(on_hover))
-        .child(sized(div(), metrics::ROW_TITLE_TYPE).text_color(theme.color(&color::TEXT)).whitespace_nowrap().child(sub.title.clone()))
+        .when(sub.enabled, |d| {
+            d.cursor_pointer().on_click(on_click).on_hover(on_hover)
+        })
+        .child(
+            sized(div(), metrics::ROW_TITLE_TYPE)
+                .text_color(theme.color(&color::TEXT))
+                .whitespace_nowrap()
+                .child(sub.title.clone()),
+        )
         .child(div().flex_1().min_w(px(8.0)));
     if let Some(value) = &sub.value {
-        row = row.child(sized(div(), metrics::ROW_TITLE_TYPE).text_color(secondary).whitespace_nowrap().child(value.clone()));
+        row = row.child(
+            sized(div(), metrics::ROW_TITLE_TYPE)
+                .text_color(secondary)
+                .whitespace_nowrap()
+                .child(value.clone()),
+        );
     }
     row.child(crate::disclosure_chevron::still_chevron(false, theme))
 }
 
 /// The flyout of one submenu, hung beside the panel (`flyoutView`): its bottom edge level with the panel's, its right edge 12 pt
 /// left of the row it hangs from, so it sits outside the panel (`ChoiceMenu.swift:522-531,582`). It fades in with the menu's `.floating` transition.
-fn flyout(menu_id: &SharedString, si: usize, sub: &MenuSubmenu, view: &MenuView, theme: &Theme, on_event: &MenuHandler, fade: &mut Option<MenuFade>) -> impl IntoElement {
+fn flyout(
+    menu_id: &SharedString,
+    si: usize,
+    sub: &MenuSubmenu,
+    view: &MenuView,
+    theme: &Theme,
+    on_event: &MenuHandler,
+    fade: &mut Option<MenuFade>,
+) -> impl IntoElement {
     let mut panel = div()
         .id(SharedString::from(format!("{menu_id}-flyout-{si}")))
         .debug_selector(|| format!("{menu_id}-flyout-panel"))
@@ -384,20 +496,31 @@ fn flyout(menu_id: &SharedString, si: usize, sub: &MenuSubmenu, view: &MenuView,
         let (click, hover) = (on_event.clone(), on_event.clone());
         let el_id = SharedString::from(format!("{menu_id}-sub-{si}-{ri}"));
         let lit = level_of(fade, &el_id, view.sub_cursor == Some(ri));
-        let (row_id, row_title, row_disabled) = (crate::test_id::menu_id(&row.title), row.title.clone(), row.disabled);
-        panel = panel.child(crate::test_id::TestIdExt::test_id(choice_row(
-            el_id,
-            row,
-            lit,
-            false,
-            theme,
-            move |_, window, cx| click(MenuEvent::PickSub(si, ri), window, cx),
-            move |over, window, cx| {
-                if *over {
-                    hover(MenuEvent::HoverSubRow(ri), window, cx)
-                }
-            },
-        ), row_id).text(row_title).enabled(!row_disabled));
+        let (row_id, row_title, row_disabled) = (
+            crate::test_id::menu_id(&row.title),
+            row.title.clone(),
+            row.disabled,
+        );
+        panel = panel.child(
+            crate::test_id::TestIdExt::test_id(
+                choice_row(
+                    el_id,
+                    row,
+                    lit,
+                    false,
+                    theme,
+                    move |_, window, cx| click(MenuEvent::PickSub(si, ri), window, cx),
+                    move |over, window, cx| {
+                        if *over {
+                            hover(MenuEvent::HoverSubRow(ri), window, cx)
+                        }
+                    },
+                ),
+                row_id,
+            )
+            .text(row_title)
+            .enabled(!row_disabled),
+        );
     }
     // Measure the flyout's own top: with no room above, it moves down by what is missing.
     let measure_id = menu_id.clone();
@@ -427,21 +550,40 @@ fn flyout(menu_id: &SharedString, si: usize, sub: &MenuSubmenu, view: &MenuView,
     };
     // A zero-size anchor on the row's outer bottom corner (the panel's padding below it), the flyout growing up and away from the panel.
     let shown = match fade {
-        Some(f) => fade_in(panel, SharedString::from(format!("{menu_id}-flyout-{si}-fade")), f.speed).into_any_element(),
+        Some(f) => fade_in(
+            panel,
+            SharedString::from(format!("{menu_id}-flyout-{si}-fade")),
+            f.speed,
+        )
+        .into_any_element(),
         None => panel.into_any_element(),
     };
-    let anchor = div().absolute().bottom(px(-metrics::PANEL_PADDING)).w(px(0.0)).h(px(0.0));
+    let anchor = div()
+        .absolute()
+        .bottom(px(-metrics::PANEL_PADDING))
+        .w(px(0.0))
+        .h(px(0.0));
     let inner = div().absolute().bottom(px(-frames.shift));
     if left {
-        anchor.left_0().child(inner.right(px(metrics::FLYOUT_OVERLAP)).child(shown))
+        anchor
+            .left_0()
+            .child(inner.right(px(metrics::FLYOUT_OVERLAP)).child(shown))
     } else {
-        anchor.right_0().child(inner.left(px(metrics::FLYOUT_OVERLAP)).child(shown))
+        anchor
+            .right_0()
+            .child(inner.left(px(metrics::FLYOUT_OVERLAP)).child(shown))
     }
 }
 
 /// A floating choice menu. `view` holds the cursor and the open flyout; every click and hover goes to `on_event`. `appear` plays
 /// the fade-in when the menu is new on screen.
-pub fn choice_menu(id: impl Into<SharedString>, spec: &MenuSpec, view: &MenuView, theme: &Theme, on_event: MenuHandler) -> gpui::Div {
+pub fn choice_menu(
+    id: impl Into<SharedString>,
+    spec: &MenuSpec,
+    view: &MenuView,
+    theme: &Theme,
+    on_event: MenuHandler,
+) -> gpui::Div {
     choice_menu_with(id, spec, view, theme, on_event, None)
 }
 
@@ -454,13 +596,22 @@ fn level_of(fade: &mut Option<MenuFade>, key: &str, lit: bool) -> f32 {
 }
 
 /// [`choice_menu`] whose highlight fades out and whose flyout fades in (M31, L19); with `fade` as `None` it is the plain one.
-pub fn choice_menu_with(id: impl Into<SharedString>, spec: &MenuSpec, view: &MenuView, theme: &Theme, on_event: MenuHandler, mut fade: Option<MenuFade>) -> gpui::Div {
+pub fn choice_menu_with(
+    id: impl Into<SharedString>,
+    spec: &MenuSpec,
+    view: &MenuView,
+    theme: &Theme,
+    on_event: MenuHandler,
+    mut fade: Option<MenuFade>,
+) -> gpui::Div {
     let id: SharedString = id.into();
     let rule = theme.color(&color::SEP);
     // RUI-GLASS0: on floating glass when the prototype is on (the Mac's menus stay opaque; this is the prototype's "menu over text").
     // Floating glass when on (RUI-GLASS0), else the opaque floating surface; none when the caller draws a morph behind it.
     let mut menu = div()
-        .when(!view.glass_by_caller, |d| d.floating_surface(theme, metrics::PANEL_RADIUS))
+        .when(!view.glass_by_caller, |d| {
+            d.floating_surface(theme, metrics::PANEL_RADIUS)
+        })
         .rounded(px(metrics::PANEL_RADIUS))
         .p(px(metrics::PANEL_PADDING))
         .flex()
@@ -475,11 +626,17 @@ pub fn choice_menu_with(id: impl Into<SharedString>, spec: &MenuSpec, view: &Men
     menu = menu.child(
         canvas(
             move |bounds: Bounds<Pixels>, window, _| {
-                let frame = (f32::from(bounds.origin.x), f32::from(bounds.origin.x + bounds.size.width), f32::from(window.viewport_size().width));
+                let frame = (
+                    f32::from(bounds.origin.x),
+                    f32::from(bounds.origin.x + bounds.size.width),
+                    f32::from(window.viewport_size().width),
+                );
                 FRAMES.with(|f| {
                     let mut f = f.borrow_mut();
                     let entry = f.entry(frame_id.clone()).or_default();
-                    if entry.panel.is_none_or(|old| (old.0 - frame.0).abs() > 0.5 || (old.2 - frame.2).abs() > 0.5) {
+                    if entry.panel.is_none_or(|old| {
+                        (old.0 - frame.0).abs() > 0.5 || (old.2 - frame.2).abs() > 0.5
+                    }) {
                         entry.panel = Some(frame);
                         window.refresh();
                     }
@@ -507,29 +664,55 @@ pub fn choice_menu_with(id: impl Into<SharedString>, spec: &MenuSpec, view: &Men
             menu = menu.child(div().h(px(size::HAIRLINE)).mx(px(8.0)).my(px(4.0)).bg(rule));
         }
         if let Some(heading) = &row.heading {
-            menu = menu.child(sized(div(), metrics::SENTENCE_TYPE).text_color(theme.color(&color::TEXT3)).px(px(metrics::ROW_INSET)).pt(px(6.0)).pb(px(2.0)).child(heading.clone()));
+            menu = menu.child(
+                sized(div(), metrics::SENTENCE_TYPE)
+                    .text_color(theme.color(&color::TEXT3))
+                    .px(px(metrics::ROW_INSET))
+                    .pt(px(6.0))
+                    .pb(px(2.0))
+                    .child(heading.clone()),
+            );
         }
-        let lit = level_of(&mut fade, &el_id, view.cursor == Some(MenuCursor::Row(ri)) && view.open_sub.is_none());
-        let (row_id, row_title, row_disabled) = (crate::test_id::menu_id(&row.title), row.title.clone(), row.disabled);
-        menu = menu.child(crate::test_id::TestIdExt::test_id(choice_row(
-            el_id,
-            row,
-            lit,
-            spec.numbers_chosen,
-            theme,
-            move |_, window, cx| click(MenuEvent::Pick(ri), window, cx),
-            move |over, window, cx| {
-                if *over {
-                    hover(MenuEvent::HoverRow(ri), window, cx)
-                }
-            },
-        ), row_id).text(row_title).enabled(!row_disabled));
+        let lit = level_of(
+            &mut fade,
+            &el_id,
+            view.cursor == Some(MenuCursor::Row(ri)) && view.open_sub.is_none(),
+        );
+        let (row_id, row_title, row_disabled) = (
+            crate::test_id::menu_id(&row.title),
+            row.title.clone(),
+            row.disabled,
+        );
+        menu = menu.child(
+            crate::test_id::TestIdExt::test_id(
+                choice_row(
+                    el_id,
+                    row,
+                    lit,
+                    spec.numbers_chosen,
+                    theme,
+                    move |_, window, cx| click(MenuEvent::Pick(ri), window, cx),
+                    move |over, window, cx| {
+                        if *over {
+                            hover(MenuEvent::HoverRow(ri), window, cx)
+                        }
+                    },
+                ),
+                row_id,
+            )
+            .text(row_title)
+            .enabled(!row_disabled),
+        );
     }
     for (si, sub) in spec.submenus.iter().enumerate() {
         menu = menu.child(div().h(px(size::HAIRLINE)).mx(px(8.0)).my(px(4.0)).bg(rule));
         let (click, hover) = (on_event.clone(), on_event.clone());
         let key = format!("{id}-submenu-{si}");
-        let lit = level_of(&mut fade, &key, view.open_sub == Some(si) || view.cursor == Some(MenuCursor::Submenu(si)));
+        let lit = level_of(
+            &mut fade,
+            &key,
+            view.open_sub == Some(si) || view.cursor == Some(MenuCursor::Submenu(si)),
+        );
         let mut row = submenu_row(
             SharedString::from(format!("{id}-submenu-{si}")),
             sub,
@@ -546,26 +729,52 @@ pub fn choice_menu_with(id: impl Into<SharedString>, spec: &MenuSpec, view: &Men
             row = row.child(flyout(&id, si, sub, view, theme, &on_event, &mut fade));
         }
         // The id of the row that opens a flyout is `linux.menu.<slug>` too.
-        menu = menu.child(crate::test_id::TestIdExt::test_id(row, crate::test_id::menu_id(&sub.title)).text(sub.title.clone()).enabled(sub.enabled));
+        menu = menu.child(
+            crate::test_id::TestIdExt::test_id(row, crate::test_id::menu_id(&sub.title))
+                .text(sub.title.clone())
+                .enabled(sub.enabled),
+        );
     }
     menu
 }
 
 /// Plays the fade-in of a floating thing that is new on screen (`Spring::Snappy`, slowed by `speed`). The id keeps the spring.
 /// Under Reduce Motion or None the thing just appears (K-M10; the window's level is the one `continuous_motion_allowed` reports).
-pub fn fade_in<E: IntoElement + Styled + 'static>(el: E, id: impl Into<ElementId>, speed: f32) -> gpui::AnyElement {
+pub fn fade_in<E: IntoElement + Styled + 'static>(
+    el: E,
+    id: impl Into<ElementId>,
+    speed: f32,
+) -> gpui::AnyElement {
     if !crate::reduce_motion::continuous_motion_allowed() {
         return el.into_any_element();
     }
-    el.with_spring(id, SpringAnimation::new(spring_config(Spring::Snappy, speed)).to(1.0).from(0.0), |e, v: f32| e.opacity(v.clamp(0.0, 1.0))).into_any_element()
+    el.with_spring(
+        id,
+        SpringAnimation::new(spring_config(Spring::Snappy, speed))
+            .to(1.0)
+            .from(0.0),
+        |e, v: f32| e.opacity(v.clamp(0.0, 1.0)),
+    )
+    .into_any_element()
 }
 
 /// The leave of a floating thing: opacity only, on the exit spring (about half the entrance).
-pub fn fade_out<E: IntoElement + Styled + 'static>(el: E, id: impl Into<ElementId>, speed: f32) -> gpui::AnyElement {
+pub fn fade_out<E: IntoElement + Styled + 'static>(
+    el: E,
+    id: impl Into<ElementId>,
+    speed: f32,
+) -> gpui::AnyElement {
     if !crate::reduce_motion::continuous_motion_allowed() {
         return el.into_any_element();
     }
-    el.with_spring(id, SpringAnimation::new(spring_config(Spring::Exit, speed)).to(0.0).from(1.0), |e, v: f32| e.opacity(v.clamp(0.0, 1.0))).into_any_element()
+    el.with_spring(
+        id,
+        SpringAnimation::new(spring_config(Spring::Exit, speed))
+            .to(0.0)
+            .from(1.0),
+        |e, v: f32| e.opacity(v.clamp(0.0, 1.0)),
+    )
+    .into_any_element()
 }
 
 /// What a key does inside an open kit menu (P7): the menu eats every key it answers, so none reaches the window under it.
@@ -589,13 +798,24 @@ pub enum MenuKey {
 /// nor shifts the others' meaning in the middle of a list.
 pub fn row_for_digit(rows: &[MenuRow], key: &str) -> Option<usize> {
     let n: usize = key.parse().ok().filter(|n| (1..=9).contains(n))?;
-    rows.iter().enumerate().filter(|(_, r)| !r.disabled).map(|(i, _)| i).nth(n - 1)
+    rows.iter()
+        .enumerate()
+        .filter(|(_, r)| !r.disabled)
+        .map(|(i, _)| i)
+        .nth(n - 1)
 }
 
 /// What a key does in an open menu that has rows (some disabled) and submenus: [`menu_key`] plus Right (open the submenu on the lit
 /// row), Left (close it) and Esc closing an open submenu before the menu. `lit_is_submenu` tells whether the cursor is on a submenu
 /// row; `submenu_open` whether a flyout shows.
-pub fn menu_key_rows(key: &str, command_like: bool, rows: &[MenuRow], cursor: Option<usize>, lit_is_submenu: bool, submenu_open: bool) -> MenuKey {
+pub fn menu_key_rows(
+    key: &str,
+    command_like: bool,
+    rows: &[MenuRow],
+    cursor: Option<usize>,
+    lit_is_submenu: bool,
+    submenu_open: bool,
+) -> MenuKey {
     if command_like {
         return MenuKey::Ignore;
     }
@@ -614,14 +834,22 @@ pub fn menu_key_rows(key: &str, command_like: bool, rows: &[MenuRow], cursor: Op
             }
             MenuKey::Ignore
         }
-        "enter" if cursor.is_some_and(|c| rows.get(c).is_some_and(|r| r.disabled)) => MenuKey::Ignore,
+        "enter" if cursor.is_some_and(|c| rows.get(c).is_some_and(|r| r.disabled)) => {
+            MenuKey::Ignore
+        }
         k => menu_key(k, false, rows.len(), cursor, |d| row_for_digit(rows, d)),
     }
 }
 
 /// A key in an open menu of `len` rows with the cursor on `cursor`. Digits pick their row, Up and Down move (wrapping, the first
 /// press from nothing goes to the first or the last), Return picks the lit row, Esc closes. A key with ⌘, ⌃ or ⌥ is not the menu's.
-pub fn menu_key(key: &str, command_like: bool, len: usize, cursor: Option<usize>, digit_row: impl Fn(&str) -> Option<usize>) -> MenuKey {
+pub fn menu_key(
+    key: &str,
+    command_like: bool,
+    len: usize,
+    cursor: Option<usize>,
+    digit_row: impl Fn(&str) -> Option<usize>,
+) -> MenuKey {
     if command_like {
         return MenuKey::Ignore;
     }
@@ -629,8 +857,12 @@ pub fn menu_key(key: &str, command_like: bool, len: usize, cursor: Option<usize>
         "escape" => MenuKey::Close,
         "up" => MenuKey::Move(step_cursor_in(cursor, -1, len)),
         "down" => MenuKey::Move(step_cursor_in(cursor, 1, len)),
-        "enter" => cursor.filter(|c| *c < len).map_or(MenuKey::Ignore, MenuKey::Pick),
-        k if k.len() == 1 && k.as_bytes()[0].is_ascii_digit() => digit_row(k).map_or(MenuKey::Ignore, MenuKey::Pick),
+        "enter" => cursor
+            .filter(|c| *c < len)
+            .map_or(MenuKey::Ignore, MenuKey::Pick),
+        k if k.len() == 1 && k.as_bytes()[0].is_ascii_digit() => {
+            digit_row(k).map_or(MenuKey::Ignore, MenuKey::Pick)
+        }
         _ => MenuKey::Ignore,
     }
 }
@@ -648,10 +880,21 @@ fn step_cursor_in(from: Option<usize>, step: isize, len: usize) -> Option<usize>
 
 /// A menu that grows in from scale 0.92 on a 0.12 s spring and leaves on the exit spring: wrap the menu in this where it is placed.
 /// `opens_downward` is true for a menu below its anchor (it starts nearer the anchor, so higher). `None` once it has gone.
-pub fn grow_menu(menu: impl IntoElement, key: impl Into<ElementId>, open: bool, opens_downward: bool, window: &mut Window, cx: &mut App) -> Option<gpui::AnyElement> {
+pub fn grow_menu(
+    menu: impl IntoElement,
+    key: impl Into<ElementId>,
+    open: bool,
+    opens_downward: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<gpui::AnyElement> {
     let frame = crate::popover::floating_phase(key, open, window, cx)?;
     // `ChoiceMenu.swift:285`: from the trailing corner nearest the opener.
-    let anchor = if opens_downward { crate::popover::anchor::TOP_TRAILING } else { crate::popover::anchor::BOTTOM_TRAILING };
+    let anchor = if opens_downward {
+        crate::popover::anchor::TOP_TRAILING
+    } else {
+        crate::popover::anchor::BOTTOM_TRAILING
+    };
     Some(crate::popover::grown(&frame, anchor, menu))
 }
 
@@ -662,43 +905,99 @@ mod tests {
 
     #[test]
     fn digits_count_enabled_rows_and_arrows_skip_disabled_ones() {
-        let rows = vec![MenuRow::new("A"), MenuRow::new("B").disabled(true), MenuRow::new("C"), MenuRow::new("D")];
+        let rows = vec![
+            MenuRow::new("A"),
+            MenuRow::new("B").disabled(true),
+            MenuRow::new("C"),
+            MenuRow::new("D"),
+        ];
         assert_eq!(row_for_digit(&rows, "1"), Some(0));
-        assert_eq!(row_for_digit(&rows, "2"), Some(2), "the disabled B takes no number");
+        assert_eq!(
+            row_for_digit(&rows, "2"),
+            Some(2),
+            "the disabled B takes no number"
+        );
         assert_eq!(row_for_digit(&rows, "3"), Some(3));
         assert_eq!(row_for_digit(&rows, "4"), None);
-        assert_eq!(menu_key_rows("down", false, &rows, Some(0), false, false), MenuKey::Move(Some(2)));
-        assert_eq!(menu_key_rows("up", false, &rows, Some(2), false, false), MenuKey::Move(Some(0)));
-        assert_eq!(menu_key_rows("up", false, &rows, Some(0), false, false), MenuKey::Move(Some(3)), "wraps past nothing");
-        assert_eq!(menu_key_rows("enter", false, &rows, Some(1), false, false), MenuKey::Ignore);
+        assert_eq!(
+            menu_key_rows("down", false, &rows, Some(0), false, false),
+            MenuKey::Move(Some(2))
+        );
+        assert_eq!(
+            menu_key_rows("up", false, &rows, Some(2), false, false),
+            MenuKey::Move(Some(0))
+        );
+        assert_eq!(
+            menu_key_rows("up", false, &rows, Some(0), false, false),
+            MenuKey::Move(Some(3)),
+            "wraps past nothing"
+        );
+        assert_eq!(
+            menu_key_rows("enter", false, &rows, Some(1), false, false),
+            MenuKey::Ignore
+        );
     }
 
     #[test]
     fn submenu_keys_open_with_right_and_close_with_left_or_esc_first() {
         let rows = vec![MenuRow::new("A")];
-        assert_eq!(menu_key_rows("right", false, &rows, Some(0), true, false), MenuKey::OpenSubmenu);
-        assert_eq!(menu_key_rows("right", false, &rows, Some(0), false, false), MenuKey::Ignore);
-        assert_eq!(menu_key_rows("left", false, &rows, Some(0), true, true), MenuKey::CloseSubmenu);
-        assert_eq!(menu_key_rows("escape", false, &rows, Some(0), true, true), MenuKey::CloseSubmenu, "Esc closes the flyout first");
-        assert_eq!(menu_key_rows("escape", false, &rows, Some(0), false, false), MenuKey::Close);
+        assert_eq!(
+            menu_key_rows("right", false, &rows, Some(0), true, false),
+            MenuKey::OpenSubmenu
+        );
+        assert_eq!(
+            menu_key_rows("right", false, &rows, Some(0), false, false),
+            MenuKey::Ignore
+        );
+        assert_eq!(
+            menu_key_rows("left", false, &rows, Some(0), true, true),
+            MenuKey::CloseSubmenu
+        );
+        assert_eq!(
+            menu_key_rows("escape", false, &rows, Some(0), true, true),
+            MenuKey::CloseSubmenu,
+            "Esc closes the flyout first"
+        );
+        assert_eq!(
+            menu_key_rows("escape", false, &rows, Some(0), false, false),
+            MenuKey::Close
+        );
     }
 
     #[test]
     fn width_follows_sentences() {
-        let names = MenuSpec { rows: vec![MenuRow::new("Sonnet")], ..MenuSpec::default() };
+        let names = MenuSpec {
+            rows: vec![MenuRow::new("Sonnet")],
+            ..MenuSpec::default()
+        };
         assert_eq!(names.width(), None, "names alone fit their content");
-        let modes = MenuSpec { rows: vec![MenuRow::new("Manual").detail("Ask first")], ..MenuSpec::default() };
+        let modes = MenuSpec {
+            rows: vec![MenuRow::new("Manual").detail("Ask first")],
+            ..MenuSpec::default()
+        };
         assert_eq!(modes.width(), Some(380.0));
     }
 
     #[test]
     fn the_flyout_flips_to_the_other_side_when_there_is_no_room() {
         // 168 − 12 + 8 = 164 pt are needed on the asked side.
-        assert!(flyout_hangs_left(true, 164.0, 400.0, 1200.0), "just enough room: stays on the left");
-        assert!(!flyout_hangs_left(true, 163.0, 400.0, 1200.0), "one point short: flips right");
+        assert!(
+            flyout_hangs_left(true, 164.0, 400.0, 1200.0),
+            "just enough room: stays on the left"
+        );
+        assert!(
+            !flyout_hangs_left(true, 163.0, 400.0, 1200.0),
+            "one point short: flips right"
+        );
         assert!(!flyout_hangs_left(true, 10.0, 400.0, 1200.0));
-        assert!(flyout_hangs_left(false, 100.0, 1100.0, 1200.0), "asked right but no room: flips left");
-        assert!(!flyout_hangs_left(false, 100.0, 1000.0, 1200.0), "asked right with room stays right");
+        assert!(
+            flyout_hangs_left(false, 100.0, 1100.0, 1200.0),
+            "asked right but no room: flips left"
+        );
+        assert!(
+            !flyout_hangs_left(false, 100.0, 1000.0, 1200.0),
+            "asked right with room stays right"
+        );
     }
 
     #[test]
@@ -725,12 +1024,29 @@ mod tests {
             let theme = *cx.global::<Theme>();
             let spec = MenuSpec {
                 rows: vec![MenuRow::new("Opus"), MenuRow::new("Sonnet")],
-                submenus: vec![MenuSubmenu { title: "Effort".into(), value: Some("High".into()), rows: vec![MenuRow::new("Low"), MenuRow::new("High")], enabled: true }],
+                submenus: vec![MenuSubmenu {
+                    title: "Effort".into(),
+                    value: Some("High".into()),
+                    rows: vec![MenuRow::new("Low"), MenuRow::new("High")],
+                    enabled: true,
+                }],
                 ..MenuSpec::default()
             };
-            let view = MenuView { cursor: Some(MenuCursor::Submenu(0)), open_sub: Some(0), sub_cursor: Some(0), ..Default::default() };
+            let view = MenuView {
+                cursor: Some(MenuCursor::Submenu(0)),
+                open_sub: Some(0),
+                sub_cursor: Some(0),
+                ..Default::default()
+            };
             let handler: MenuHandler = Rc::new(|_, _, _| {});
-            div().size_full().child(div().absolute().left(px(self.x)).bottom(px(200.0)).debug_selector(|| "panel-box".to_string()).child(choice_menu("menu", &spec, &view, &theme, handler)))
+            div().size_full().child(
+                div()
+                    .absolute()
+                    .left(px(self.x))
+                    .bottom(px(200.0))
+                    .debug_selector(|| "panel-box".to_string())
+                    .child(choice_menu("menu", &spec, &view, &theme, handler)),
+            )
         }
     }
 
@@ -743,33 +1059,74 @@ mod tests {
             vcx.update(|window, _| window.refresh());
             vcx.run_until_parked();
         }
-        (vcx.debug_bounds("panel-box").unwrap(), vcx.debug_bounds("menu-flyout-panel").unwrap())
+        (
+            vcx.debug_bounds("panel-box").unwrap(),
+            vcx.debug_bounds("menu-flyout-panel").unwrap(),
+        )
     }
 
     #[gpui::test]
     fn the_flyout_hangs_left_of_the_panel_when_there_is_room(cx: &mut TestAppContext) {
         let (panel, flyout) = frames_at(cx, 600.0);
-        assert!(flyout.right() <= panel.left(), "left of the panel: flyout {flyout:?}, panel {panel:?}");
-        assert!((f32::from(panel.left() - flyout.right()) - (metrics::FLYOUT_OVERLAP - metrics::PANEL_PADDING)).abs() < 1.0);
+        assert!(
+            flyout.right() <= panel.left(),
+            "left of the panel: flyout {flyout:?}, panel {panel:?}"
+        );
+        assert!(
+            (f32::from(panel.left() - flyout.right())
+                - (metrics::FLYOUT_OVERLAP - metrics::PANEL_PADDING))
+                .abs()
+                < 1.0
+        );
     }
 
     #[gpui::test]
-    fn the_flyout_flips_right_of_the_panel_when_the_window_has_no_room_on_the_left(cx: &mut TestAppContext) {
+    fn the_flyout_flips_right_of_the_panel_when_the_window_has_no_room_on_the_left(
+        cx: &mut TestAppContext,
+    ) {
         let (panel, flyout) = frames_at(cx, 40.0);
-        assert!(flyout.left() >= panel.right(), "right of the panel: flyout {flyout:?}, panel {panel:?}");
+        assert!(
+            flyout.left() >= panel.right(),
+            "right of the panel: flyout {flyout:?}, panel {panel:?}"
+        );
     }
 
     #[test]
     fn menu_keys_pick_move_and_close() {
-        let rows = vec![MenuRow::new("Opus").key("1"), MenuRow::new("Sonnet").key("2"), MenuRow::new("Haiku").key("3")];
+        let rows = vec![
+            MenuRow::new("Opus").key("1"),
+            MenuRow::new("Sonnet").key("2"),
+            MenuRow::new("Haiku").key("3"),
+        ];
         let digit = |k: &str| row_for_digit(&rows, k);
         assert_eq!(menu_key("2", false, 3, None, digit), MenuKey::Pick(1));
-        assert_eq!(menu_key("9", false, 3, None, digit), MenuKey::Ignore, "a digit with no row is not the menu's");
-        assert_eq!(menu_key("down", false, 3, None, digit), MenuKey::Move(Some(0)));
-        assert_eq!(menu_key("up", false, 3, None, digit), MenuKey::Move(Some(2)));
-        assert_eq!(menu_key("down", false, 3, Some(2), digit), MenuKey::Move(Some(0)), "wraps");
-        assert_eq!(menu_key("enter", false, 3, Some(1), digit), MenuKey::Pick(1));
-        assert_eq!(menu_key("enter", false, 3, None, digit), MenuKey::Ignore, "Return with nothing lit does nothing");
+        assert_eq!(
+            menu_key("9", false, 3, None, digit),
+            MenuKey::Ignore,
+            "a digit with no row is not the menu's"
+        );
+        assert_eq!(
+            menu_key("down", false, 3, None, digit),
+            MenuKey::Move(Some(0))
+        );
+        assert_eq!(
+            menu_key("up", false, 3, None, digit),
+            MenuKey::Move(Some(2))
+        );
+        assert_eq!(
+            menu_key("down", false, 3, Some(2), digit),
+            MenuKey::Move(Some(0)),
+            "wraps"
+        );
+        assert_eq!(
+            menu_key("enter", false, 3, Some(1), digit),
+            MenuKey::Pick(1)
+        );
+        assert_eq!(
+            menu_key("enter", false, 3, None, digit),
+            MenuKey::Ignore,
+            "Return with nothing lit does nothing"
+        );
         assert_eq!(menu_key("escape", false, 3, None, digit), MenuKey::Close);
         assert_eq!(menu_key("escape", true, 3, None, digit), MenuKey::Ignore);
         assert_eq!(menu_key("down", false, 0, None, digit), MenuKey::Move(None));
@@ -778,10 +1135,31 @@ mod tests {
     struct Probe;
     impl gpui::Render for Probe {
         fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
-            let mute = MenuSubmenu { title: "Mute".into(), value: None, rows: vec![MenuRow::new("For 1 hour")], enabled: true };
-            let spec = MenuSpec { rows: vec![MenuRow::new("Copy path"), MenuRow::new("Remove project").disabled(true)], submenus: vec![mute], ..MenuSpec::default() };
+            let mute = MenuSubmenu {
+                title: "Mute".into(),
+                value: None,
+                rows: vec![MenuRow::new("For 1 hour")],
+                enabled: true,
+            };
+            let spec = MenuSpec {
+                rows: vec![
+                    MenuRow::new("Copy path"),
+                    MenuRow::new("Remove project").disabled(true),
+                ],
+                submenus: vec![mute],
+                ..MenuSpec::default()
+            };
             let theme = Theme::new(castle_tokens::Appearance::Light);
-            choice_menu("probe-menu", &spec, &MenuView { open_sub: Some(0), ..MenuView::default() }, &theme, Rc::new(|_, _, _| {}))
+            choice_menu(
+                "probe-menu",
+                &spec,
+                &MenuView {
+                    open_sub: Some(0),
+                    ..MenuView::default()
+                },
+                &theme,
+                Rc::new(|_, _, _| {}),
+            )
         }
     }
 
@@ -794,12 +1172,28 @@ mod tests {
         cx.simulate_resize(gpui::size(px(600.0), px(500.0)));
         cx.run_until_parked();
         let all = crate::test_id::snapshot();
-        let copy = all.iter().find(|e| e.id == "linux.menu.copy-path").expect("the row is named by its title");
-        let remove = all.iter().find(|e| e.id == "linux.menu.remove-project").expect("a disabled row is named too");
-        assert_eq!((copy.text.as_str(), copy.enabled, remove.enabled), ("Copy path", true, false));
+        let copy = all
+            .iter()
+            .find(|e| e.id == "linux.menu.copy-path")
+            .expect("the row is named by its title");
+        let remove = all
+            .iter()
+            .find(|e| e.id == "linux.menu.remove-project")
+            .expect("a disabled row is named too");
+        assert_eq!(
+            (copy.text.as_str(), copy.enabled, remove.enabled),
+            ("Copy path", true, false)
+        );
         assert!(copy.w > 0.0 && remove.y > copy.y);
         // The row that opens a flyout, and a row inside the flyout, are named the same way.
-        assert!(all.iter().any(|e| e.id == "linux.menu.mute" && e.text == "Mute"), "the submenu row");
-        assert!(all.iter().any(|e| e.id == "linux.menu.for-1-hour"), "a row of the flyout");
+        assert!(
+            all.iter()
+                .any(|e| e.id == "linux.menu.mute" && e.text == "Mute"),
+            "the submenu row"
+        );
+        assert!(
+            all.iter().any(|e| e.id == "linux.menu.for-1-hour"),
+            "a row of the flyout"
+        );
     }
 }

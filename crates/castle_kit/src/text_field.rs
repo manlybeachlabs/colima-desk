@@ -10,11 +10,21 @@
 //! *pass once*. The guard lives inside every [`FieldEditor`] and follows the input method by itself (it watches the editor, so a commit that
 //! arrives *before* the key is seen too: the Windows Telex order, P-H1). A field also drops its marked text when it loses focus.
 
-use crate::{edges::{animated_field_chrome, FieldLook}, icon, text_style, PreviewState, Theme, ThemeExt};
+use crate::{
+    edges::{animated_field_chrome, FieldLook},
+    icon, text_style, PreviewState, Theme, ThemeExt,
+};
 use castle_tokens::{color, icon as icon_size, TextStyle};
-use gpui::{div, prelude::*, px, AnyElement, App, Context, Entity, EntityInputHandler, Focusable as _, Subscription, Window};
+use gpui::{
+    div, prelude::*, px, AnyElement, App, Context, Entity, EntityInputHandler, Focusable as _,
+    Subscription, Window,
+};
 use gpui_base::input::{Input, InputEvent, InputState, Textarea, TextareaState};
-use std::{cell::RefCell, rc::Rc, time::{Duration, Instant}};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 /// How long after a composition ended a key still counts as the one that ended it. The input method commits its text as its own
 /// event, and the key that caused it (Return, Esc, an arrow) reaches the app as a separate key event a moment later, on Windows and
@@ -30,7 +40,9 @@ thread_local! {
 
 /// The guard's clock: the real one, or this thread's manual one (tests).
 fn ime_now() -> Instant {
-    MANUAL_IME_CLOCK.with(|c| c.get()).unwrap_or_else(Instant::now)
+    MANUAL_IME_CLOCK
+        .with(|c| c.get())
+        .unwrap_or_else(Instant::now)
 }
 
 /// Tests only: this thread's guards read a clock that stands still until [`advance_ime_clock`] moves it.
@@ -132,7 +144,10 @@ impl WeakEditor {
 
 /// The keys an input method takes while it composes.
 fn is_composition_key(key: &str) -> bool {
-    matches!(key, "enter" | "escape" | "tab" | "up" | "down" | "left" | "right")
+    matches!(
+        key,
+        "enter" | "escape" | "tab" | "up" | "down" | "left" | "right"
+    )
 }
 
 /// Puts an editor on the window's list, so [`ime_guard_key`] can find the focused one (IN-M1).
@@ -154,7 +169,9 @@ fn register_editor(editor: &FieldEditor, cx: &mut App) {
 
 /// Every live kit field of the app, oldest first (tests: the field a screen made for itself).
 pub fn editors(cx: &App) -> Vec<FieldEditor> {
-    cx.try_global::<EditorRegistry>().map(|r| r.0.iter().filter_map(WeakEditor::upgrade).collect()).unwrap_or_default()
+    cx.try_global::<EditorRegistry>()
+        .map(|r| r.0.iter().filter_map(WeakEditor::upgrade).collect())
+        .unwrap_or_default()
 }
 
 /// The one call for a handler that sees keys *before* the field does (a capture handler on a screen's root: Mini Chat, the approval
@@ -167,8 +184,11 @@ pub fn ime_guard_key(event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut A
         Some(registry) => registry.0.iter().filter_map(WeakEditor::upgrade).collect(),
         None => return false,
     };
-    let Some(editor) = editors.into_iter().find(|e| e.is_focused(window, cx)) else { return false };
-    let owns = !crate::key_chord::command_like(&event.keystroke.modifiers) && editor.leaves_key_to_input_method(&event.keystroke.key, window, cx);
+    let Some(editor) = editors.into_iter().find(|e| e.is_focused(window, cx)) else {
+        return false;
+    };
+    let owns = !crate::key_chord::command_like(&event.keystroke.modifiers)
+        && editor.leaves_key_to_input_method(&event.keystroke.key, window, cx);
     if !owns && crate::key_chord::command_like(&event.keystroke.modifiers) {
         editor.other_key();
     }
@@ -183,7 +203,9 @@ macro_rules! wire_editor {
     ($state:expr, $guard:expr, $window:expr, $cx:expr) => {{
         let state: &Entity<_> = $state;
         let guard = Rc::downgrade($guard);
-        window_observe(state, guard.clone(), $window, $cx, |s, window, cx| s.marked_text_range(window, cx).is_some());
+        window_observe(state, guard.clone(), $window, $cx, |s, window, cx| {
+            s.marked_text_range(window, cx).is_some()
+        });
         let weak = state.downgrade();
         let handle = state.focus_handle($cx);
         $window
@@ -217,13 +239,15 @@ fn window_observe<T: 'static>(
         .detach();
 }
 
-
 impl FieldEditor {
     /// Wraps a single-line input state that something else made, wiring its guard.
     pub fn adopt_single(state: Entity<InputState>, window: &mut Window, cx: &mut App) -> Self {
         let guard = Rc::new(RefCell::new(ImeKeyGuard::default()));
         wire_editor!(&state, &guard, window, cx);
-        let editor = Self { kind: EditorKind::Single(state), guard };
+        let editor = Self {
+            kind: EditorKind::Single(state),
+            guard,
+        };
         register_editor(&editor, cx);
         editor
     }
@@ -232,7 +256,10 @@ impl FieldEditor {
     pub fn adopt_multi(state: Entity<TextareaState>, window: &mut Window, cx: &mut App) -> Self {
         let guard = Rc::new(RefCell::new(ImeKeyGuard::default()));
         wire_editor!(&state, &guard, window, cx);
-        let editor = Self { kind: EditorKind::Multi(state), guard };
+        let editor = Self {
+            kind: EditorKind::Multi(state),
+            guard,
+        };
         register_editor(&editor, cx);
         editor
     }
@@ -306,7 +333,9 @@ impl FieldEditor {
     /// Whether an input method holds marked text in the field.
     pub fn composing(&self, window: &mut Window, cx: &mut App) -> bool {
         match &self.kind {
-            EditorKind::Single(e) => e.update(cx, |s, cx| s.marked_text_range(window, cx).is_some()),
+            EditorKind::Single(e) => {
+                e.update(cx, |s, cx| s.marked_text_range(window, cx).is_some())
+            }
             EditorKind::Multi(e) => e.update(cx, |s, cx| s.marked_text_range(window, cx).is_some()),
         }
     }
@@ -328,8 +357,12 @@ impl FieldEditor {
 
     pub fn set_value(&self, value: &str, window: &mut Window, cx: &mut App) {
         match &self.kind {
-            EditorKind::Single(e) => e.update(cx, |s, cx| s.set_value(value.to_string(), window, cx)),
-            EditorKind::Multi(e) => e.update(cx, |s, cx| s.set_value(value.to_string(), window, cx)),
+            EditorKind::Single(e) => {
+                e.update(cx, |s, cx| s.set_value(value.to_string(), window, cx))
+            }
+            EditorKind::Multi(e) => {
+                e.update(cx, |s, cx| s.set_value(value.to_string(), window, cx))
+            }
         }
     }
 
@@ -337,7 +370,13 @@ impl FieldEditor {
     /// on a line, here the line of the hook a row names). A line past the end puts the caret at the end. Does nothing for a single line.
     pub fn set_cursor_line(&self, line: u32, window: &mut Window, cx: &mut App) {
         if let EditorKind::Multi(e) = &self.kind {
-            e.update(cx, |s, cx| s.set_cursor_position(gpui_base::input::Position::new(line.saturating_sub(1), 0), window, cx));
+            e.update(cx, |s, cx| {
+                s.set_cursor_position(
+                    gpui_base::input::Position::new(line.saturating_sub(1), 0),
+                    window,
+                    cx,
+                )
+            });
         }
     }
 
@@ -360,31 +399,47 @@ impl FieldEditor {
 /// A one-line editor with a placeholder. Needs `gpui_base::init(cx)` to have run once.
 pub fn new_single_line(placeholder: &str, window: &mut Window, cx: &mut App) -> FieldEditor {
     let state = cx.new(|cx| InputState::new(window, cx));
-    state.update(cx, |s, cx| s.set_placeholder(placeholder.to_string(), window, cx));
+    state.update(cx, |s, cx| {
+        s.set_placeholder(placeholder.to_string(), window, cx)
+    });
     FieldEditor::adopt_single(state, window, cx)
 }
 
 /// A several-line editor that grows from `min_lines` to `max_lines`, then scrolls.
-pub fn new_multi_line(placeholder: &str, min_lines: usize, max_lines: usize, window: &mut Window, cx: &mut App) -> FieldEditor {
+pub fn new_multi_line(
+    placeholder: &str,
+    min_lines: usize,
+    max_lines: usize,
+    window: &mut Window,
+    cx: &mut App,
+) -> FieldEditor {
     let state = cx.new(|cx| {
         let mut s = TextareaState::new(window, cx);
         s.set_auto_grow(min_lines, max_lines, cx);
         s.set_editor_paddings(gpui::Edges::all(px(0.0)));
         s
     });
-    state.update(cx, |s, cx| s.set_placeholder(placeholder.to_string(), window, cx));
+    state.update(cx, |s, cx| {
+        s.set_placeholder(placeholder.to_string(), window, cx)
+    });
     FieldEditor::adopt_multi(state, window, cx)
 }
 
 /// A one-line editor kept under `key` in the window (made on first use), whose changes redraw the window, so a page that is only a
 /// function of the text (a search over a list) follows the typing.
-pub fn keyed_single_line(key: impl Into<gpui::ElementId>, placeholder: &str, window: &mut Window, cx: &mut App) -> FieldEditor {
+pub fn keyed_single_line(
+    key: impl Into<gpui::ElementId>,
+    placeholder: &str,
+    window: &mut Window,
+    cx: &mut App,
+) -> FieldEditor {
     let placeholder = placeholder.to_string();
     window
         .use_keyed_state(key, cx, move |window, cx| {
             let editor = new_single_line(&placeholder, window, cx);
             if let EditorKind::Single(e) = &editor.kind {
-                cx.subscribe(e, |_, _, _: &InputEvent, cx| cx.refresh_windows()).detach();
+                cx.subscribe(e, |_, _, _: &InputEvent, cx| cx.refresh_windows())
+                    .detach();
             }
             editor
         })
@@ -393,13 +448,21 @@ pub fn keyed_single_line(key: impl Into<gpui::ElementId>, placeholder: &str, win
 }
 
 /// The several-line twin of [`keyed_single_line`].
-pub fn keyed_multi_line(key: impl Into<gpui::ElementId>, placeholder: &str, min_lines: usize, max_lines: usize, window: &mut Window, cx: &mut App) -> FieldEditor {
+pub fn keyed_multi_line(
+    key: impl Into<gpui::ElementId>,
+    placeholder: &str,
+    min_lines: usize,
+    max_lines: usize,
+    window: &mut Window,
+    cx: &mut App,
+) -> FieldEditor {
     let placeholder = placeholder.to_string();
     window
         .use_keyed_state(key, cx, move |window, cx| {
             let editor = new_multi_line(&placeholder, min_lines, max_lines, window, cx);
             if let EditorKind::Multi(e) = &editor.kind {
-                cx.subscribe(e, |_, _, _: &InputEvent, cx| cx.refresh_windows()).detach();
+                cx.subscribe(e, |_, _, _: &InputEvent, cx| cx.refresh_windows())
+                    .detach();
             }
             editor
         })
@@ -415,13 +478,22 @@ pub fn watch_composition<T: 'static>(
     mut on_event: impl FnMut(&mut T, &InputEvent, bool, &mut Window, &mut Context<T>) + 'static,
 ) -> Subscription {
     let watched = editor.clone();
-    let mut sink = move |this: &mut T, event: &InputEvent, window: &mut Window, cx: &mut Context<T>| {
-        let composing = watched.composing(window, cx);
-        on_event(this, event, composing, window, cx);
-    };
+    let mut sink =
+        move |this: &mut T, event: &InputEvent, window: &mut Window, cx: &mut Context<T>| {
+            let composing = watched.composing(window, cx);
+            on_event(this, event, composing, window, cx);
+        };
     match &editor.kind {
-        EditorKind::Single(e) => cx.subscribe_in(e, window, move |this, _, event: &InputEvent, window, cx| sink(this, event, window, cx)),
-        EditorKind::Multi(e) => cx.subscribe_in(e, window, move |this, _, event: &InputEvent, window, cx| sink(this, event, window, cx)),
+        EditorKind::Single(e) => {
+            cx.subscribe_in(e, window, move |this, _, event: &InputEvent, window, cx| {
+                sink(this, event, window, cx)
+            })
+        }
+        EditorKind::Multi(e) => {
+            cx.subscribe_in(e, window, move |this, _, event: &InputEvent, window, cx| {
+                sink(this, event, window, cx)
+            })
+        }
     }
 }
 
@@ -430,7 +502,11 @@ pub fn watch_composition<T: 'static>(
 /// Mac too: `KitTextField` draws its placeholder itself in `inkTertiary` (`TextField.swift:66`). These are the two named placeholder
 /// greys; nothing else picks one by eye.
 pub fn composer_placeholder(theme: &Theme) -> gpui::Hsla {
-    if theme.is_dark() { gpui::rgb(0xA4A5A7).into() } else { gpui::rgb(0x808080).into() }
+    if theme.is_dark() {
+        gpui::rgb(0xA4A5A7).into()
+    } else {
+        gpui::rgb(0x808080).into()
+    }
 }
 
 /// The look of one field. Build with [`text_field`].
@@ -450,7 +526,16 @@ pub struct TextField<'a> {
 
 /// A field: the chrome, the leading icon if any, and the editor.
 pub fn text_field(editor: &FieldEditor) -> TextField<'_> {
-    TextField { editor, icon: None, borderless: false, disabled: false, forced: PreviewState::NONE, mono: false, height: None, error: false }
+    TextField {
+        editor,
+        icon: None,
+        borderless: false,
+        disabled: false,
+        forced: PreviewState::NONE,
+        mono: false,
+        height: None,
+        error: false,
+    }
 }
 
 impl<'a> TextField<'a> {
@@ -501,16 +586,42 @@ impl<'a> TextField<'a> {
         self.editor.set_disabled(self.disabled, cx);
         style_editor(self.editor, &theme, cx);
         let multiline = matches!(self.editor.kind, EditorKind::Multi(_));
-        let mut row = animated_field_chrome(gpui::ElementId::from(("text-field-edge", self.editor.key())), FieldLook { focused, multiline, disabled: self.disabled, borderless: self.borderless, error: self.error }, window, cx);
+        let mut row = animated_field_chrome(
+            gpui::ElementId::from(("text-field-edge", self.editor.key())),
+            FieldLook {
+                focused,
+                multiline,
+                disabled: self.disabled,
+                borderless: self.borderless,
+                error: self.error,
+            },
+            window,
+            cx,
+        );
         if let Some(h) = self.height {
             row = row.h(px(h));
         }
         if let Some(name) = self.icon {
             // The icon sits on the first line's centre.
-            let slot = div().h(px(16.0)).flex_none().flex().items_center().child(icon(name, icon_size::SMALL, theme.color(&color::TEXT3)));
+            let slot = div()
+                .h(px(16.0))
+                .flex_none()
+                .flex()
+                .items_center()
+                .child(icon(name, icon_size::SMALL, theme.color(&color::TEXT3)));
             row = row.child(if multiline { slot.mt(px(0.0)) } else { slot });
         }
-        let body = text_style(div(), if self.mono { TextStyle::Mono } else { TextStyle::Body }).flex_1().min_w(px(0.0)).text_color(theme.color(&color::TEXT));
+        let body = text_style(
+            div(),
+            if self.mono {
+                TextStyle::Mono
+            } else {
+                TextStyle::Body
+            },
+        )
+        .flex_1()
+        .min_w(px(0.0))
+        .text_color(theme.color(&color::TEXT));
         let body = match &self.editor.kind {
             EditorKind::Single(e) => body.child(Input::new(e)),
             EditorKind::Multi(e) => body.child(Textarea::new(e)),
@@ -520,22 +631,29 @@ impl<'a> TextField<'a> {
         // method keeps the word and the next Backspace edits it instead of the selection.
         let editor = self.editor.clone();
         let ime_editor = self.editor.clone();
-        crate::typing_pointer::hide_while_typing(row.child(body).id(gpui::ElementId::from(("text-field", self.editor.key()))))
-            .capture_action(move |_: &gpui_base::input::SelectAll, window, cx| {
-                if editor.composing(window, cx) {
-                    editor.unmark(window, cx);
-                }
-            })
-            .cursor_text()
-            // The input method's keys stop here, before any screen above the field sees them (IN-M1).
-            .on_key_down(move |e, window, cx| {
-                if !crate::key_chord::command_like(&e.keystroke.modifiers) && ime_editor.leaves_key_to_input_method(&e.keystroke.key, window, cx) {
-                    cx.stop_propagation();
-                }
-            })
-            // A click anywhere on the field's chrome (its padding, the icon) focuses the editor.
-            .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| window.focus(&handle, cx))
-            .into_any_element()
+        crate::typing_pointer::hide_while_typing(
+            row.child(body)
+                .id(gpui::ElementId::from(("text-field", self.editor.key()))),
+        )
+        .capture_action(move |_: &gpui_base::input::SelectAll, window, cx| {
+            if editor.composing(window, cx) {
+                editor.unmark(window, cx);
+            }
+        })
+        .cursor_text()
+        // The input method's keys stop here, before any screen above the field sees them (IN-M1).
+        .on_key_down(move |e, window, cx| {
+            if !crate::key_chord::command_like(&e.keystroke.modifiers)
+                && ime_editor.leaves_key_to_input_method(&e.keystroke.key, window, cx)
+            {
+                cx.stop_propagation();
+            }
+        })
+        // A click anywhere on the field's chrome (its padding, the icon) focuses the editor.
+        .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+            window.focus(&handle, cx)
+        })
+        .into_any_element()
     }
 }
 
@@ -544,11 +662,19 @@ impl<'a> TextField<'a> {
 pub fn bare_input(editor: &FieldEditor, style: TextStyle, cx: &mut App) -> AnyElement {
     let theme = cx.theme();
     style_editor(editor, &theme, cx);
-    let body = text_style(div(), style).font_weight(gpui::FontWeight::NORMAL).flex_1().min_w(px(0.0)).text_color(theme.color(&color::TEXT));
-    let body = crate::typing_pointer::hide_while_typing(body.id(gpui::ElementId::from(("bare-input", editor.key()))));
+    let body = text_style(div(), style)
+        .font_weight(gpui::FontWeight::NORMAL)
+        .flex_1()
+        .min_w(px(0.0))
+        .text_color(theme.color(&color::TEXT));
+    let body = crate::typing_pointer::hide_while_typing(
+        body.id(gpui::ElementId::from(("bare-input", editor.key()))),
+    );
     let guard = editor.clone();
     let body = body.on_key_down(move |e, window, cx| {
-        if !crate::key_chord::command_like(&e.keystroke.modifiers) && guard.leaves_key_to_input_method(&e.keystroke.key, window, cx) {
+        if !crate::key_chord::command_like(&e.keystroke.modifiers)
+            && guard.leaves_key_to_input_method(&e.keystroke.key, window, cx)
+        {
             cx.stop_propagation();
         }
     });
@@ -597,8 +723,14 @@ mod tests {
         let (mut g, now) = (ImeKeyGuard::default(), Instant::now());
         g.sync(true, now); // a candidate is marked
         g.sync(false, t(500, now)); // Return committed it (a Change event)
-        assert!(g.passes(false, t(501, now)), "the Return that committed must not send");
-        assert!(!g.passes(false, t(502, now)), "the next Return is the app's");
+        assert!(
+            g.passes(false, t(501, now)),
+            "the Return that committed must not send"
+        );
+        assert!(
+            !g.passes(false, t(502, now)),
+            "the next Return is the app's"
+        );
     }
 
     #[test]
@@ -606,7 +738,10 @@ mod tests {
         let (mut g, now) = (ImeKeyGuard::default(), Instant::now());
         g.sync(true, now);
         g.sync(false, t(10, now)); // committed with the mouse, a candidate click
-        assert!(!g.passes(false, t(5_000, now)), "seconds later it is only a key");
+        assert!(
+            !g.passes(false, t(5_000, now)),
+            "seconds later it is only a key"
+        );
     }
 
     #[test]
@@ -616,7 +751,10 @@ mod tests {
         let (mut g, now) = (ImeKeyGuard::default(), Instant::now());
         g.sync(true, now);
         g.sync(false, t(3, now));
-        assert!(g.passes(false, t(4, now)), "this Return belongs to the input method");
+        assert!(
+            g.passes(false, t(4, now)),
+            "this Return belongs to the input method"
+        );
         assert!(!g.passes(false, t(5, now)), "and the next one is the app's");
     }
 
@@ -642,8 +780,14 @@ mod tests {
     struct Holder(FieldEditor);
 
     impl gpui::Render for Holder {
-        fn render(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
-            gpui::div().size_full().child(text_field(&self.0).build(window, cx))
+        fn render(
+            &mut self,
+            window: &mut Window,
+            cx: &mut gpui::Context<Self>,
+        ) -> impl gpui::IntoElement {
+            gpui::div()
+                .size_full()
+                .child(text_field(&self.0).build(window, cx))
         }
     }
 
@@ -654,7 +798,8 @@ mod tests {
             cx.set_global(crate::Theme::new(castle_tokens::Appearance::Light));
             gpui_base::init(cx);
         });
-        let (holder, vcx) = cx.add_window_view(|window, cx| Holder(new_single_line("Search", window, cx)));
+        let (holder, vcx) =
+            cx.add_window_view(|window, cx| Holder(new_single_line("Search", window, cx)));
         let editor = holder.read_with(vcx, |h, _| h.0.clone());
         vcx.update(|window, cx| {
             editor.set_value("tiếng việt", window, cx);
@@ -664,15 +809,28 @@ mod tests {
         // Telex has an unfinished word marked when the chord arrives.
         let marked = vcx.update(|window, cx| {
             editor.set_value("", window, cx);
-            let EditorKind::Single(state) = &editor.kind else { unreachable!() };
-            state.update(cx, |s, cx| gpui::EntityInputHandler::replace_and_mark_text_in_range(s, None, "tiêng", None, window, cx));
+            let EditorKind::Single(state) = &editor.kind else {
+                unreachable!()
+            };
+            state.update(cx, |s, cx| {
+                gpui::EntityInputHandler::replace_and_mark_text_in_range(
+                    s, None, "tiêng", None, window, cx,
+                )
+            });
             editor.composing(window, cx)
         });
         assert!(marked, "the test must start with marked text");
-        let select_all = if std::env::consts::OS == "macos" { "cmd-a" } else { "ctrl-a" };
+        let select_all = if std::env::consts::OS == "macos" {
+            "cmd-a"
+        } else {
+            "ctrl-a"
+        };
         vcx.simulate_keystrokes(select_all);
         vcx.simulate_keystrokes("backspace");
-        assert!(!vcx.update(|window, cx| editor.composing(window, cx)), "Select all ends the composition");
+        assert!(
+            !vcx.update(|window, cx| editor.composing(window, cx)),
+            "Select all ends the composition"
+        );
         assert_eq!(vcx.update(|_, cx| editor.value(cx)), "");
     }
 }

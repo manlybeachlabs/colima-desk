@@ -18,7 +18,13 @@ pub enum Radius {
 }
 
 impl Radius {
-    pub const ALL: [Radius; 5] = [Radius::Square, Radius::Control, Radius::Card, Radius::Container, Radius::System];
+    pub const ALL: [Radius; 5] = [
+        Radius::Square,
+        Radius::Control,
+        Radius::Card,
+        Radius::Container,
+        Radius::System,
+    ];
 
     /// The radius in points; `None` for the capsule.
     pub const fn points(self) -> Option<f32> {
@@ -66,7 +72,14 @@ pub enum Space {
 }
 
 impl Space {
-    pub const ALL: [Space; 6] = [Space::Xs, Space::S, Space::M, Space::L, Space::Xl, Space::Xxl];
+    pub const ALL: [Space; 6] = [
+        Space::Xs,
+        Space::S,
+        Space::M,
+        Space::L,
+        Space::Xl,
+        Space::Xxl,
+    ];
     pub const fn points(self) -> f32 {
         match self {
             Space::Xs => S4,

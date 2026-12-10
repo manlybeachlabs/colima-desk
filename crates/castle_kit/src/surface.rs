@@ -3,7 +3,7 @@
 
 use crate::theme::{rgba_of, Theme};
 use castle_tokens::{metrics::size, shadow::SurfaceLevel, Radius};
-use gpui::{point, px, black, App, BoxShadow, Hsla, Pixels, Styled};
+use gpui::{black, point, px, App, BoxShadow, Hsla, Pixels, Styled};
 
 /// GPUI shadows for a level (nearest layer first).
 pub fn shadows(level: SurfaceLevel, dark: bool) -> Vec<BoxShadow> {
@@ -11,7 +11,10 @@ pub fn shadows(level: SurfaceLevel, dark: bool) -> Vec<BoxShadow> {
         .shadow(dark)
         .into_iter()
         .map(|l| BoxShadow {
-            color: Hsla { a: l.opacity, ..black() },
+            color: Hsla {
+                a: l.opacity,
+                ..black()
+            },
             offset: point(px(0.0), px(l.y)),
             blur_radius: px(l.radius),
             spread_radius: px(0.0),
@@ -33,7 +36,11 @@ pub fn corner_smoothing_for(radius_points: f32) -> f32 {
         return 0.0;
     }
     if let Some(forced) = forced_smoothing() {
-        return if radius_points >= CARD_RADIUS { forced } else { 0.0 };
+        return if radius_points >= CARD_RADIUS {
+            forced
+        } else {
+            0.0
+        };
     }
     // A ramp from the card radius to the paper radius, so a radius that grows (a pane morphing) never jumps.
     PAPER_SMOOTHING * ((radius_points - CARD_RADIUS) / (PAPER_RADIUS - CARD_RADIUS)).clamp(0.0, 1.0)
@@ -43,7 +50,12 @@ pub fn corner_smoothing_for(radius_points: f32) -> f32 {
 /// for pictures that compare the two (`tools/sq1/corners.py`).
 fn forced_smoothing() -> Option<f32> {
     static FORCED: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
-    *FORCED.get_or_init(|| std::env::var("CASTLE_CORNER_SMOOTHING").ok().and_then(|v| v.parse::<f32>().ok()).map(|v| v.clamp(0.0, 1.0)))
+    *FORCED.get_or_init(|| {
+        std::env::var("CASTLE_CORNER_SMOOTHING")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .map(|v| v.clamp(0.0, 1.0))
+    })
 }
 
 /// The smoothing of the paper radius.
@@ -57,7 +69,8 @@ const CAPSULE_FROM: f32 = 1000.0;
 /// Sets a token radius and its corner smoothing together.
 pub trait RoundedRadiusExt: Styled + Sized {
     fn rounded_radius(self, r: Radius) -> Self {
-        self.rounded(radius_px(r)).corner_smoothing(corner_smoothing_for(r.points().unwrap_or(10_000.0)))
+        self.rounded(radius_px(r))
+            .corner_smoothing(corner_smoothing_for(r.points().unwrap_or(10_000.0)))
     }
 }
 
@@ -66,13 +79,19 @@ impl<T: Styled + Sized> RoundedRadiusExt for T {}
 /// Styles an element as one surface level: fill, radius, shadow and hairline.
 pub trait SurfaceExt: Styled + Sized {
     fn surface(self, level: SurfaceLevel, theme: &Theme) -> Self {
-        let mut s = self.bg(theme.color(level.fill())).rounded_radius(level.radius());
+        let mut s = self
+            .bg(theme.color(level.fill()))
+            .rounded_radius(level.radius());
         let layers = shadows(level, theme.is_dark());
         if !layers.is_empty() {
             s = s.shadow(layers);
         }
         if let Some(stroke) = level.stroke() {
-            let width = if theme.increased_contrast { crate::pixel::snap_line(size::CONTRAST_STROKE, crate::pixel::current_scale()) } else { crate::pixel::current_hairline() };
+            let width = if theme.increased_contrast {
+                crate::pixel::snap_line(size::CONTRAST_STROKE, crate::pixel::current_scale())
+            } else {
+                crate::pixel::current_hairline()
+            };
             s = s.border_color(theme.color(stroke)).border(px(width));
         }
         s

@@ -22,23 +22,56 @@ fn shell(tone: Tone, prominent: bool, theme: &Theme) -> Div {
     } else {
         theme.color(tone.soft())
     };
-    div().min_w(px(MIN_SIZE)).min_h(px(MIN_SIZE)).px(px(PAD_X)).flex().flex_row().items_center().justify_center().rounded_full().bg(fill).flex_none()
+    div()
+        .min_w(px(MIN_SIZE))
+        .min_h(px(MIN_SIZE))
+        .px(px(PAD_X))
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(fill)
+        .flex_none()
 }
 
 fn ink(tone: Tone, prominent: bool, theme: &Theme) -> gpui::Hsla {
-    if prominent { theme.color(&color::ACCENT_INK) } else { theme.color(tone.ink()) }
+    if prominent {
+        theme.color(&color::ACCENT_INK)
+    } else {
+        theme.color(tone.ink())
+    }
 }
 
 /// A badge with a number; the digits roll when it changes. `key` must be unique on screen.
-pub fn count_badge(key: impl Into<ElementId>, value: u64, tone: Tone, prominent: bool, theme: &Theme, window: &mut Window, cx: &mut App) -> Div {
-    shell(tone, prominent, theme).child(rolling_number(key, value, TextStyle::Caption, ink(tone, prominent, theme), Some(FontWeight::SEMIBOLD), window, cx))
+pub fn count_badge(
+    key: impl Into<ElementId>,
+    value: u64,
+    tone: Tone,
+    prominent: bool,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    shell(tone, prominent, theme).child(rolling_number(
+        key,
+        value,
+        TextStyle::Caption,
+        ink(tone, prominent, theme),
+        Some(FontWeight::SEMIBOLD),
+        window,
+        cx,
+    ))
 }
 
 /// A badge with a word.
 pub fn text_badge(text: &str, tone: Tone, prominent: bool, theme: &Theme) -> Div {
     let words = text_style(div(), TextStyle::Caption)
         .font_weight(FontWeight::SEMIBOLD)
-        .font_features(FontFeatures(std::sync::Arc::new(vec![("tnum".to_string(), 1)])))
+        .font_features(FontFeatures(std::sync::Arc::new(vec![(
+            "tnum".to_string(),
+            1,
+        )])))
         .text_color(ink(tone, prominent, theme))
         .whitespace_nowrap()
         .child(text.to_string());
@@ -47,7 +80,11 @@ pub fn text_badge(text: &str, tone: Tone, prominent: bool, theme: &Theme) -> Div
 
 /// The words of a toolbar badge: the number, or "99+".
 pub fn badge_text(count: u32) -> String {
-    if count > 99 { "99+".to_string() } else { count.to_string() }
+    if count > 99 {
+        "99+".to_string()
+    } else {
+        count.to_string()
+    }
 }
 
 /// The badge on the corner of a toolbar glyph (bell, inspector): a prominent capsule, 16 pt high on whole device pixels so both
@@ -56,7 +93,13 @@ pub fn badge_text(count: u32) -> String {
 /// toolbar draws it inside a closure that has no window, so it does not roll its digits (use [`count_badge`] where it may).
 pub fn toolbar_badge(count: u32, tone: Tone, scale: f32, theme: &Theme) -> Div {
     let height = crate::pixel::snap(MIN_SIZE, scale);
-    let fill = if tone == Tone::Gray { &color::TEXT3 } else if tone == Tone::Red { &color::SIDEBAR_BADGE } else { tone.color() };
+    let fill = if tone == Tone::Gray {
+        &color::TEXT3
+    } else if tone == Tone::Red {
+        &color::SIDEBAR_BADGE
+    } else {
+        tone.color()
+    };
     text_style(div(), TextStyle::Caption)
         .min_w(px(height))
         .h(px(height))
@@ -68,7 +111,10 @@ pub fn toolbar_badge(count: u32, tone: Tone, scale: f32, theme: &Theme) -> Div {
         .bg(theme.color(fill))
         .text_color(theme.color(&color::ACCENT_INK))
         .font_weight(FontWeight::SEMIBOLD)
-        .font_features(FontFeatures(std::sync::Arc::new(vec![("tnum".to_string(), 1)])))
+        .font_features(FontFeatures(std::sync::Arc::new(vec![(
+            "tnum".to_string(),
+            1,
+        )])))
         .flex_none()
         .child(badge_text(count))
 }

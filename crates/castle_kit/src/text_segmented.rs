@@ -4,7 +4,10 @@
 //! `Components/TextSegmented.swift`. (The sidebar's scope row is one of these.)
 
 use crate::{animate_to, icon, motion, text_style, SurfaceExt, Theme, Tooltip};
-use castle_tokens::{color, icon as icon_size, metrics::S4, shadow::SurfaceLevel, size, Spring, TextStyle, DISABLED_OPACITY};
+use castle_tokens::{
+    color, icon as icon_size, metrics::S4, shadow::SurfaceLevel, size, Spring, TextStyle,
+    DISABLED_OPACITY,
+};
 use gpui::{div, prelude::*, px, App, ClickEvent, Div, ElementId, Window};
 use std::rc::Rc;
 
@@ -21,7 +24,12 @@ pub struct TextSegment {
 
 impl TextSegment {
     pub fn new(title: impl Into<String>) -> Self {
-        Self { title: title.into(), icon: None, disabled: false, test_id: None }
+        Self {
+            title: title.into(),
+            icon: None,
+            disabled: false,
+            test_id: None,
+        }
     }
 
     /// Names the segment for a scenario (`worktrees.new.tab.existing`).
@@ -45,8 +53,19 @@ pub type SegmentChosen = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// The track: `chosen` is the index shown on the thumb. `id` must be unique on screen. `disabled` fades the whole control.
 #[allow(clippy::too_many_arguments)]
-pub fn text_segmented(id: impl Into<ElementId>, items: &[TextSegment], chosen: usize, disabled: bool, theme: &Theme, window: &mut Window, cx: &mut App, on_pick: SegmentChosen) -> gpui::Stateful<Div> {
-    text_segmented_sized(id, items, chosen, disabled, None, theme, window, cx, on_pick)
+pub fn text_segmented(
+    id: impl Into<ElementId>,
+    items: &[TextSegment],
+    chosen: usize,
+    disabled: bool,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+    on_pick: SegmentChosen,
+) -> gpui::Stateful<Div> {
+    text_segmented_sized(
+        id, items, chosen, disabled, None, theme, window, cx, on_pick,
+    )
 }
 
 /// Where the thumb is and how wide, as fractions of the lane, when it is at segment position `at` (fractional while it glides) and the
@@ -71,26 +90,75 @@ pub fn thumb_span(at: f32, weights: Option<&[f32]>, n: usize) -> (f32, f32) {
 /// The same control where each segment has its own width (`weights`, any unit: the words' widths), so a long word does not stretch
 /// the others.
 #[allow(clippy::too_many_arguments)]
-pub fn text_segmented_sized(id: impl Into<ElementId>, items: &[TextSegment], chosen: usize, disabled: bool, weights: Option<&[f32]>, theme: &Theme, window: &mut Window, cx: &mut App, on_pick: SegmentChosen) -> gpui::Stateful<Div> {
+pub fn text_segmented_sized(
+    id: impl Into<ElementId>,
+    items: &[TextSegment],
+    chosen: usize,
+    disabled: bool,
+    weights: Option<&[f32]>,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+    on_pick: SegmentChosen,
+) -> gpui::Stateful<Div> {
     let id: ElementId = id.into();
     let total: f32 = weights.map(|w| w.iter().sum()).unwrap_or(1.0);
     // The thumb glides to the chosen segment on `smooth` (`motion.perform(.smooth)` and a matched thumb).
-    let at = animate_to(ElementId::from((id.clone(), "thumb")), chosen as f32, chosen as f32, Spring::Smooth, motion(cx).speed, window, cx);
+    let at = animate_to(
+        ElementId::from((id.clone(), "thumb")),
+        chosen as f32,
+        chosen as f32,
+        Spring::Smooth,
+        motion(cx).speed,
+        window,
+        cx,
+    );
     let (left, width) = thumb_span(at, weights, items.len());
-    let thumb = div().absolute().top_0().h_full().left(gpui::relative(left)).w(gpui::relative(width)).rounded_full();
-    let thumb = if theme.is_dark() { thumb.bg(theme.color(&color::FILL2)) } else { thumb.surface(SurfaceLevel::Card, theme).rounded_full() };
-    let lane = div().absolute().top(px(S4)).bottom(px(S4)).left(px(S4)).right(px(S4)).child(thumb);
-    let mut track = div().id(id.clone()).relative().w_full().p(px(S4)).flex().flex_row().rounded_full().bg(theme.color(&color::LIST_SELECTED)).child(lane);
+    let thumb = div()
+        .absolute()
+        .top_0()
+        .h_full()
+        .left(gpui::relative(left))
+        .w(gpui::relative(width))
+        .rounded_full();
+    let thumb = if theme.is_dark() {
+        thumb.bg(theme.color(&color::FILL2))
+    } else {
+        thumb.surface(SurfaceLevel::Card, theme).rounded_full()
+    };
+    let lane = div()
+        .absolute()
+        .top(px(S4))
+        .bottom(px(S4))
+        .left(px(S4))
+        .right(px(S4))
+        .child(thumb);
+    let mut track = div()
+        .id(id.clone())
+        .relative()
+        .w_full()
+        .p(px(S4))
+        .flex()
+        .flex_row()
+        .rounded_full()
+        .bg(theme.color(&color::LIST_SELECTED))
+        .child(lane);
     if disabled {
         track = track.opacity(DISABLED_OPACITY);
     }
     for (i, item) in items.iter().enumerate() {
         let selected = i == chosen;
         let pick = on_pick.clone();
-        let ink = theme.color(if selected { &color::TEXT } else { &color::TEXT2 });
+        let ink = theme.color(if selected {
+            &color::TEXT
+        } else {
+            &color::TEXT2
+        });
         let mut seg = div()
             .id(ElementId::from((id.clone(), format!("seg{i}"))))
-            .when_some(weights.filter(|w| w.len() == items.len()), |d, w| d.w(gpui::relative(w[i] / total)).flex_none())
+            .when_some(weights.filter(|w| w.len() == items.len()), |d, w| {
+                d.w(gpui::relative(w[i] / total)).flex_none()
+            })
             .when(weights.is_none(), |d| d.flex_1())
             .h(px(size::CONTROL_SMALL - 4.0))
             .px(px(S4 * 3.0))
@@ -100,14 +168,34 @@ pub fn text_segmented_sized(id: impl Into<ElementId>, items: &[TextSegment], cho
             .rounded_full()
             .whitespace_nowrap();
         let live = !disabled && !item.disabled;
-        seg = if live { seg.cursor_pointer().on_click(move |_: &ClickEvent, window, cx| pick(i, window, cx)) } else { seg.opacity(DISABLED_OPACITY) };
-        seg = text_style(seg, if selected { TextStyle::BodyMedium } else { TextStyle::Caption }).text_color(ink);
+        seg = if live {
+            seg.cursor_pointer()
+                .on_click(move |_: &ClickEvent, window, cx| pick(i, window, cx))
+        } else {
+            seg.opacity(DISABLED_OPACITY)
+        };
+        seg = text_style(
+            seg,
+            if selected {
+                TextStyle::BodyMedium
+            } else {
+                TextStyle::Caption
+            },
+        )
+        .text_color(ink);
         let seg = match item.icon {
-            Some(name) => seg.child(crate::tooltip::anchor()).tooltip(Tooltip::text(item.title.clone())).child(icon(name, icon_size::REGULAR, ink)).into_any_element(),
+            Some(name) => seg
+                .child(crate::tooltip::anchor())
+                .tooltip(Tooltip::text(item.title.clone()))
+                .child(icon(name, icon_size::REGULAR, ink))
+                .into_any_element(),
             None => seg.child(item.title.clone()).into_any_element(),
         };
         track = track.child(match &item.test_id {
-            Some(tid) => crate::test_id::TestIdExt::test_id(seg, tid.clone()).text(item.title.clone()).enabled(live).into_any_element(),
+            Some(tid) => crate::test_id::TestIdExt::test_id(seg, tid.clone())
+                .text(item.title.clone())
+                .enabled(live)
+                .into_any_element(),
             None => seg,
         });
     }
@@ -123,9 +211,22 @@ pub fn text_segmented_sized(id: impl Into<ElementId>, items: &[TextSegment], cho
             return;
         }
         cx.stop_propagation();
-        arrows(crate::segmented_pill::step_wrap(chosen, delta, count), window, cx);
+        arrows(
+            crate::segmented_pill::step_wrap(chosen, delta, count),
+            window,
+            cx,
+        );
     });
-    crate::with_focus_ring(track, id, size::CONTROL_SMALL / 2.0 + S4, disabled, false, theme, window, cx)
+    crate::with_focus_ring(
+        track,
+        id,
+        size::CONTROL_SMALL / 2.0 + S4,
+        disabled,
+        false,
+        theme,
+        window,
+        cx,
+    )
 }
 
 #[cfg(test)]
@@ -158,8 +259,23 @@ mod id_tests {
     impl Render for Probe {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let theme = Theme::new(castle_tokens::Appearance::Light);
-            let items = [TextSegment::new("Existing").test_id("probe.seg.existing"), TextSegment::new("New").test_id("probe.seg.new").disabled(true), TextSegment::new("Plain")];
-            div().w(px(300.0)).child(text_segmented("probe.seg", &items, 0, false, &theme, window, cx, Rc::new(|_, _, _| {})))
+            let items = [
+                TextSegment::new("Existing").test_id("probe.seg.existing"),
+                TextSegment::new("New")
+                    .test_id("probe.seg.new")
+                    .disabled(true),
+                TextSegment::new("Plain"),
+            ];
+            div().w(px(300.0)).child(text_segmented(
+                "probe.seg",
+                &items,
+                0,
+                false,
+                &theme,
+                window,
+                cx,
+                Rc::new(|_, _, _| {}),
+            ))
         }
     }
 
@@ -173,10 +289,23 @@ mod id_tests {
         cx.simulate_resize(size(px(400.0), px(200.0)));
         cx.run_until_parked();
         let all = snapshot();
-        let a = all.iter().find(|e| e.id == "probe.seg.existing").expect("the first segment is named");
-        let b = all.iter().find(|e| e.id == "probe.seg.new").expect("the second segment is named");
-        assert_eq!((a.text.as_str(), a.enabled, b.text.as_str(), b.enabled), ("Existing", true, "New", false));
+        let a = all
+            .iter()
+            .find(|e| e.id == "probe.seg.existing")
+            .expect("the first segment is named");
+        let b = all
+            .iter()
+            .find(|e| e.id == "probe.seg.new")
+            .expect("the second segment is named");
+        assert_eq!(
+            (a.text.as_str(), a.enabled, b.text.as_str(), b.enabled),
+            ("Existing", true, "New", false)
+        );
         assert!(a.w > 0.0 && b.x > a.x, "the segments sit side by side");
-        assert_eq!(all.iter().filter(|e| e.id.starts_with("probe.seg")).count(), 2, "the unnamed segment adds nothing");
+        assert_eq!(
+            all.iter().filter(|e| e.id.starts_with("probe.seg")).count(),
+            2,
+            "the unnamed segment adds nothing"
+        );
     }
 }

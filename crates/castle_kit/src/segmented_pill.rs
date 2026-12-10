@@ -30,7 +30,9 @@ pub const STRETCH_HEIGHT: f32 = 0.5;
 /// Craft's position curve: a cubic bezier (0.35, 0.75, 0.4, 1), solved for the time.
 pub fn ease(t: f32) -> f32 {
     let (x1, y1, x2, y2) = (0.35f32, 0.75f32, 0.4f32, 1.0f32);
-    let bez = |s: f32, a: f32, b: f32| 3.0 * (1.0 - s) * (1.0 - s) * s * a + 3.0 * (1.0 - s) * s * s * b + s * s * s;
+    let bez = |s: f32, a: f32, b: f32| {
+        3.0 * (1.0 - s) * (1.0 - s) * s * a + 3.0 * (1.0 - s) * s * s * b + s * s * s
+    };
     let (mut lo, mut hi) = (0.0f32, 1.0f32);
     let t = t.clamp(0.0, 1.0);
     for _ in 0..24 {
@@ -80,7 +82,12 @@ pub struct LensValues {
 
 impl LensMove {
     pub fn new(from: f32, to: usize) -> Self {
-        Self { from, to, interrupted: false, stretch_at_start: 0.0 }
+        Self {
+            from,
+            to,
+            interrupted: false,
+            stretch_at_start: 0.0,
+        }
     }
 
     /// The stretch share at time `t` seconds (nominal, at normal speed).
@@ -115,8 +122,17 @@ impl LensMove {
     pub fn values(&self, t: f32) -> LensValues {
         let t = t.max(0.0);
         let p = (t / GLIDE_SECONDS).min(1.0);
-        let rim = if t < 0.46 { 1.0 } else { (1.0 - (t - 0.46) / 0.12).clamp(0.0, 1.0) };
-        LensValues { position: lerp(self.from, self.to as f32, ease(p)) + 0.5, stretch: self.stretch_at(t), rim, fill: self.fill_at(t) }
+        let rim = if t < 0.46 {
+            1.0
+        } else {
+            (1.0 - (t - 0.46) / 0.12).clamp(0.0, 1.0)
+        };
+        LensValues {
+            position: lerp(self.from, self.to as f32, ease(p)) + 0.5,
+            stretch: self.stretch_at(t),
+            rim,
+            fill: self.fill_at(t),
+        }
     }
 
     /// Whether the move is over at `t`.
@@ -131,7 +147,12 @@ impl LensMove {
             return LensMove::new(self.to as f32, to);
         }
         let v = self.values(t);
-        LensMove { from: v.position - 0.5, to, interrupted: true, stretch_at_start: v.stretch }
+        LensMove {
+            from: v.position - 0.5,
+            to,
+            interrupted: true,
+            stretch_at_start: v.stretch,
+        }
     }
 }
 
@@ -144,12 +165,22 @@ pub fn step_wrap(index: usize, delta: isize, len: usize) -> usize {
 }
 
 fn rim_colour(dark: bool, strength: f32) -> gpui::Hsla {
-    if dark { hsla(0.0, 0.0, 1.0, 0.32 * strength) } else { hsla(0.0, 0.0, 0.0, 0.2 * strength) }
+    if dark {
+        hsla(0.0, 0.0, 1.0, 0.32 * strength)
+    } else {
+        hsla(0.0, 0.0, 0.0, 0.2 * strength)
+    }
 }
 
 /// The soft shadow of the lens: black 8 %, radius 1, 0.5 down (`LensSegmentedPill.swift:425-430`).
 fn rest_shadow() -> gpui::BoxShadow {
-    gpui::BoxShadow { color: hsla(0.0, 0.0, 0.0, 0.08), offset: gpui::point(px(0.0), px(0.5)), blur_radius: px(1.0), spread_radius: px(0.0), inset: false }
+    gpui::BoxShadow {
+        color: hsla(0.0, 0.0, 0.0, 0.08),
+        offset: gpui::point(px(0.0), px(0.5)),
+        blur_radius: px(1.0),
+        spread_radius: px(0.0),
+        inset: false,
+    }
 }
 
 /// One segment: its icon file and its tooltip text.
@@ -181,7 +212,13 @@ pub struct LensShape {
 /// The shape of a lens at one moment, for a lane of `lane` points with `n` segments.
 pub fn lens_shape(v: LensValues, lane: f32, n: usize) -> LensShape {
     let slot = lane / n.max(1) as f32;
-    LensShape { centre: v.position * slot, width: slot + STRETCH_POINTS * v.stretch, height: SEGMENT_HEIGHT * (1.0 + STRETCH_HEIGHT * v.stretch), fill: v.fill, rim: v.rim }
+    LensShape {
+        centre: v.position * slot,
+        width: slot + STRETCH_POINTS * v.stretch,
+        height: SEGMENT_HEIGHT * (1.0 + STRETCH_HEIGHT * v.stretch),
+        fill: v.fill,
+        rim: v.rim,
+    }
 }
 
 /// The pill. `chosen` is the index of the selected segment; `on_pick` gets the index pressed.
@@ -199,7 +236,13 @@ pub fn segmented_pill(
     let id: ElementId = id.into();
     let n = segments.len().max(1);
     let level = motion(cx).effective();
-    let clock = window.use_keyed_state(ElementId::from((id.clone(), "lens")), cx, |_, _| LensClock { chosen, moving: None, width: 250.0 });
+    let clock = window.use_keyed_state(ElementId::from((id.clone(), "lens")), cx, |_, _| {
+        LensClock {
+            chosen,
+            moving: None,
+            width: 250.0,
+        }
+    });
     // The lens shape now, and the one it left (for the reduced-motion crossfade).
     let (shape, from_shape, fade, width_writer, values_none) = {
         let speed = speed.max(0.01);
@@ -218,8 +261,12 @@ pub fn segmented_pill(
                 Some((m, at)) => {
                     let t = at.elapsed().as_secs_f32() * speed;
                     match level {
-                        MotionLevel::Normal if !LensMove::done(t) => (Some(m.values(t)), None, 1.0, lane),
-                        MotionLevel::Reduced if t < CROSSFADE_SECONDS => (None, Some(m.from), smooth(t / CROSSFADE_SECONDS), lane),
+                        MotionLevel::Normal if !LensMove::done(t) => {
+                            (Some(m.values(t)), None, 1.0, lane)
+                        }
+                        MotionLevel::Reduced if t < CROSSFADE_SECONDS => {
+                            (None, Some(m.from), smooth(t / CROSSFADE_SECONDS), lane)
+                        }
                         _ => {
                             c.moving = None;
                             (None, None, 1.0, lane)
@@ -232,28 +279,59 @@ pub fn segmented_pill(
         if values.is_some() || from_values.is_some() {
             window.request_animation_frame();
         }
-        let rest = LensValues { position: chosen as f32 + 0.5, stretch: 0.0, rim: 0.0, fill: 1.0 };
+        let rest = LensValues {
+            position: chosen as f32 + 0.5,
+            stretch: 0.0,
+            rim: 0.0,
+            fill: 1.0,
+        };
         let values_none = values.is_none();
         let shape = lens_shape(values.unwrap_or(rest), lane, n);
-        let from_shape = from_values.map(|f| lens_shape(LensValues { position: f + 0.5, ..rest }, lane, n));
+        let from_shape = from_values.map(|f| {
+            lens_shape(
+                LensValues {
+                    position: f + 0.5,
+                    ..rest
+                },
+                lane,
+                n,
+            )
+        });
         (shape, from_shape, fade, clock.clone(), values_none)
     };
     let window_scale = window.scale_factor();
     let dark = theme.is_dark();
-    let lens_fill = if dark { hsla(0.0, 0.0, 0.1, 1.0) } else { gpui::white() };
+    let lens_fill = if dark {
+        hsla(0.0, 0.0, 0.1, 1.0)
+    } else {
+        gpui::white()
+    };
     let inset = (TRACK_HEIGHT - SEGMENT_HEIGHT) / 2.0;
     // At rest the lens is placed by share of the lane (right on the first frame, before the track has measured itself); while it moves,
     // by the measured points.
     let resting = values_none;
     let lens_at = |s: LensShape, alpha: f32, selector: bool| {
         let placed = if resting && selector {
-            div().absolute().left(gpui::relative(chosen as f32 / n as f32)).w(gpui::relative(1.0 / n as f32)).top(px(inset)).h(px(SEGMENT_HEIGHT))
+            div()
+                .absolute()
+                .left(gpui::relative(chosen as f32 / n as f32))
+                .w(gpui::relative(1.0 / n as f32))
+                .top(px(inset))
+                .h(px(SEGMENT_HEIGHT))
         } else {
-            div().absolute().left(px(s.centre - s.width / 2.0)).top(px(inset + (SEGMENT_HEIGHT - s.height) / 2.0)).w(px(s.width)).h(px(s.height))
+            div()
+                .absolute()
+                .left(px(s.centre - s.width / 2.0))
+                .top(px(inset + (SEGMENT_HEIGHT - s.height) / 2.0))
+                .w(px(s.width))
+                .h(px(s.height))
         };
         let mut lens = placed
             .rounded_full()
-            .bg(gpui::Hsla { a: lens_fill.a * s.fill * alpha, ..lens_fill })
+            .bg(gpui::Hsla {
+                a: lens_fill.a * s.fill * alpha,
+                ..lens_fill
+            })
             .border(px(crate::pixel::hairline(window_scale)))
             .border_color(rim_colour(dark, s.rim))
             .shadow(vec![rest_shadow()]);
@@ -263,13 +341,30 @@ pub fn segmented_pill(
         lens
     };
     // The lens runs inside a lane inset on both sides, so the end lenses do not touch the track's ends.
-    let mut lane = div().absolute().top_0().bottom_0().left(px(INSET)).right(px(INSET)).child(lens_at(shape, fade, true));
+    let mut lane = div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(px(INSET))
+        .right(px(INSET))
+        .child(lens_at(shape, fade, true));
     if let Some(old) = from_shape {
         lane = lane.child(lens_at(LensShape { ..old }, 1.0 - fade, false));
     }
-    let mut slots = div().absolute().top_0().bottom_0().left(px(INSET)).right(px(INSET)).flex().flex_row();
+    let mut slots = div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(px(INSET))
+        .right(px(INSET))
+        .flex()
+        .flex_row();
     for (i, seg) in segments.iter().enumerate() {
-        let ink = if i == chosen { theme.color(&color::TEXT) } else { theme.color(&color::TEXT3) };
+        let ink = if i == chosen {
+            theme.color(&color::TEXT)
+        } else {
+            theme.color(&color::TEXT3)
+        };
         let pick = on_pick.clone();
         let tip = seg.tooltip.clone();
         slots = slots.child(
@@ -322,7 +417,16 @@ pub fn segmented_pill(
             cx.stop_propagation();
             arrows(step_wrap(chosen, delta, n), window, cx);
         });
-    with_focus_ring(track, id, TRACK_HEIGHT / 2.0, false, false, theme, window, cx)
+    with_focus_ring(
+        track,
+        id,
+        TRACK_HEIGHT / 2.0,
+        false,
+        false,
+        theme,
+        window,
+        cx,
+    )
 }
 
 /// The drawn bubble pill (`SegmentedPill`): items 32 x 24 (26 high when it fills the width), 2 pt of room and gap, a hairline track and
@@ -344,7 +448,15 @@ pub fn bubble_pill(
     let id: ElementId = id.into();
     let n = segments.len().max(1) as f32;
     let speed = motion(cx).speed;
-    let at = animate_to(ElementId::from((id.clone(), "bubble")), chosen as f32, chosen as f32, Spring::Lively, speed, window, cx);
+    let at = animate_to(
+        ElementId::from((id.clone(), "bubble")),
+        chosen as f32,
+        chosen as f32,
+        Spring::Lively,
+        speed,
+        window,
+        cx,
+    );
     let item_h = if fills_width { SEGMENT_HEIGHT } else { 24.0 };
     let item_w = 32.0;
     let bubble_fill = if quiet {
@@ -354,22 +466,39 @@ pub fn bubble_pill(
     } else {
         theme.color(&color::PAGE)
     };
-    let mut bubble = div().absolute().top_0().h_full().rounded_full().bg(bubble_fill);
+    let mut bubble = div()
+        .absolute()
+        .top_0()
+        .h_full()
+        .rounded_full()
+        .bg(bubble_fill);
     if !quiet {
         bubble = bubble.shadow(vec![rest_shadow()]);
     }
     // Items are 2 pt apart; the bubble moves one item plus one gap per step. A pill that fills the width has flexible items, so the
     // bubble is placed by share instead.
     bubble = if fills_width {
-        bubble.left(gpui::relative(at / n)).w(gpui::relative(1.0 / n))
+        bubble
+            .left(gpui::relative(at / n))
+            .w(gpui::relative(1.0 / n))
     } else {
         bubble.left(px(at * (item_w + 2.0))).w(px(item_w))
     };
-    let lane = div().absolute().top(px(2.0)).bottom(px(2.0)).left(px(2.0)).right(px(2.0)).child(bubble);
+    let lane = div()
+        .absolute()
+        .top(px(2.0))
+        .bottom(px(2.0))
+        .left(px(2.0))
+        .right(px(2.0))
+        .child(bubble);
     let mut row = div().relative().flex().flex_row().gap(px(2.0)).p(px(2.0));
     for (i, seg) in segments.iter().enumerate() {
         let selected = i == chosen;
-        let ink = if selected { theme.color(&color::TEXT) } else { theme.color(&color::TEXT2) };
+        let ink = if selected {
+            theme.color(&color::TEXT)
+        } else {
+            theme.color(&color::TEXT2)
+        };
         let pick = on_pick.clone();
         let tip = seg.tooltip.clone();
         let item = div()
@@ -386,7 +515,15 @@ pub fn bubble_pill(
             .child(crate::tooltip::anchor())
             .tooltip(crate::Tooltip::text(tip))
             .on_click(move |_: &ClickEvent, window, cx| pick(i, window, cx))
-            .child(icon(seg.icon, if fills_width { icon_size::LARGE } else { icon_size::REGULAR }, ink));
+            .child(icon(
+                seg.icon,
+                if fills_width {
+                    icon_size::LARGE
+                } else {
+                    icon_size::REGULAR
+                },
+                ink,
+            ));
         row = row.child(item);
     }
     let arrows = on_pick.clone();
@@ -397,7 +534,11 @@ pub fn bubble_pill(
         .rounded_full()
         .when(!fills_width, |d| d.flex_none())
         .when(fills_width, |d| d.w_full())
-        .bg(if quiet { gpui::transparent_black() } else { theme.color(&color::SEP) })
+        .bg(if quiet {
+            gpui::transparent_black()
+        } else {
+            theme.color(&color::SEP)
+        })
         .opacity(if disabled { DISABLED_OPACITY } else { 1.0 })
         .child(lane)
         .child(row)
@@ -425,10 +566,29 @@ mod tests {
 
     struct Host(usize);
     impl Render for Host {
-        fn render(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        fn render(
+            &mut self,
+            window: &mut Window,
+            cx: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
             let theme = *cx.global::<Theme>();
-            let segments: Vec<Segment> = ["list", "star", "clock"].iter().map(|i| Segment { icon: i, tooltip: String::new() }).collect();
-            div().w(px(240.0)).child(segmented_pill("pill", &segments, self.0, 1.0, &theme, window, cx, Rc::new(|_, _, _| {})))
+            let segments: Vec<Segment> = ["list", "star", "clock"]
+                .iter()
+                .map(|i| Segment {
+                    icon: i,
+                    tooltip: String::new(),
+                })
+                .collect();
+            div().w(px(240.0)).child(segmented_pill(
+                "pill",
+                &segments,
+                self.0,
+                1.0,
+                &theme,
+                window,
+                cx,
+                Rc::new(|_, _, _| {}),
+            ))
         }
     }
 
@@ -441,7 +601,10 @@ mod tests {
             assert!(e >= last - 1e-4, "monotone at {i}");
             last = e;
         }
-        assert!(ease(0.25) > 0.5, "fast at the start: the bezier (0.35, 0.75, 0.4, 1)");
+        assert!(
+            ease(0.25) > 0.5,
+            "fast at the start: the bezier (0.35, 0.75, 0.4, 1)"
+        );
     }
 
     #[test]
@@ -450,8 +613,15 @@ mod tests {
         let slot = 80.0;
         assert_eq!(m.values(0.0).stretch, 0.0);
         let peak = lens_shape(m.values(0.22), slot * 3.0, 3);
-        assert!((peak.width - (slot + 31.0)).abs() < 0.01, "31 pt wider: {}", peak.width);
-        assert!((peak.height - SEGMENT_HEIGHT * 1.5).abs() < 0.01, "x1.5 taller");
+        assert!(
+            (peak.width - (slot + 31.0)).abs() < 0.01,
+            "31 pt wider: {}",
+            peak.width
+        );
+        assert!(
+            (peak.height - SEGMENT_HEIGHT * 1.5).abs() < 0.01,
+            "x1.5 taller"
+        );
         assert_eq!(m.values(0.42).stretch, 0.0);
         let rest = lens_shape(m.values(0.58), slot * 3.0, 3);
         assert!((rest.width - slot).abs() < 0.01 && (rest.height - SEGMENT_HEIGHT).abs() < 0.01);
@@ -497,9 +667,15 @@ mod tests {
         assert!((next.stretch_at_start - now.stretch).abs() < 1e-4);
         let v = next.values(0.0);
         assert_eq!(v.fill, 0.04, "no flash back up to white");
-        assert!((v.stretch - now.stretch).abs() < 1e-4, "starts at the size it had");
+        assert!(
+            (v.stretch - now.stretch).abs() < 1e-4,
+            "starts at the size it had"
+        );
         let at_rest = m.retargeted(0, 0.9);
-        assert!(!at_rest.interrupted && at_rest.from == 2.0, "after the move it starts at the segment the lens is on");
+        assert!(
+            !at_rest.interrupted && at_rest.from == 2.0,
+            "after the move it starts at the segment the lens is on"
+        );
     }
 
     #[test]
@@ -517,10 +693,21 @@ mod tests {
             let (_view, vcx) = cx.add_window_view(move |_, _| Host(chosen));
             let track = vcx.debug_bounds("pill-track").unwrap();
             let lens = vcx.debug_bounds("pill-lens").unwrap();
-            assert!(lens.left() - track.left() >= px(INSET), "left gap {:?}", lens.left() - track.left());
-            assert!(track.right() - lens.right() >= px(INSET), "right gap {:?}", track.right() - lens.right());
+            assert!(
+                lens.left() - track.left() >= px(INSET),
+                "left gap {:?}",
+                lens.left() - track.left()
+            );
+            assert!(
+                track.right() - lens.right() >= px(INSET),
+                "right gap {:?}",
+                track.right() - lens.right()
+            );
             let slot = (f32::from(track.size.width) - 2.0 * INSET) / 3.0;
-            assert!((f32::from(lens.size.width) - slot).abs() < 0.5, "the lens is one slot wide");
+            assert!(
+                (f32::from(lens.size.width) - slot).abs() < 0.5,
+                "the lens is one slot wide"
+            );
         }
     }
 }

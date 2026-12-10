@@ -15,12 +15,18 @@ impl Global for Theme {}
 
 impl Theme {
     pub fn new(appearance: Appearance) -> Self {
-        Self { appearance, increased_contrast: false }
+        Self {
+            appearance,
+            increased_contrast: false,
+        }
     }
 
     /// The appearance with the system's Increase Contrast setting (see [`system_increased_contrast`]).
     pub fn system(appearance: Appearance) -> Self {
-        Self { appearance, increased_contrast: system_increased_contrast() }
+        Self {
+            appearance,
+            increased_contrast: system_increased_contrast(),
+        }
     }
 
     pub fn is_dark(&self) -> bool {
@@ -80,7 +86,10 @@ mod tests {
     #[test]
     fn contrast_changes_the_value() {
         let normal = Theme::new(Appearance::Light);
-        let high = Theme { increased_contrast: true, ..normal };
+        let high = Theme {
+            increased_contrast: true,
+            ..normal
+        };
         assert_ne!(normal.color(&color::SEP).a, high.color(&color::SEP).a);
     }
 }

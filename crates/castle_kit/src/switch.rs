@@ -22,7 +22,12 @@ pub fn knob_left(t: f32) -> f32 {
 }
 
 fn mix(a: Hsla, b: Hsla, t: f32) -> Hsla {
-    Hsla { h: a.h + (b.h - a.h) * t, s: a.s + (b.s - a.s) * t, l: a.l + (b.l - a.l) * t, a: a.a + (b.a - a.a) * t }
+    Hsla {
+        h: a.h + (b.h - a.h) * t,
+        s: a.s + (b.s - a.s) * t,
+        l: a.l + (b.l - a.l) * t,
+        a: a.a + (b.a - a.a) * t,
+    }
 }
 
 /// What a switch is told to show besides its value.
@@ -52,10 +57,30 @@ pub fn kit_switch(
     // Track, inset and knob are whole device pixels, so the knob has the same gap on every side at 100 to 200 % (quality bar §1).
     let (track_h, inset, knob_d) = crate::pixel::inset_concentric(TRACK_HEIGHT, KNOB_INSET, scale);
     let track_w = crate::pixel::snap(TRACK_WIDTH, scale);
-    let t = animate_to(ElementId::from((id.clone(), "knob")), target, target, Spring::Snappy, speed, window, cx);
+    let t = animate_to(
+        ElementId::from((id.clone(), "knob")),
+        target,
+        target,
+        Spring::Snappy,
+        speed,
+        window,
+        cx,
+    );
     let track_fill = mix(theme.color(&color::FILL2), theme.color(&color::ACCENT), t);
-    let track = div().id(ElementId::from((id.clone(), "hover"))).absolute().inset_0().rounded_full();
-    let (track, hover) = hover_fade(track, ElementId::from((id.clone(), "fade")), theme.color(&color::HOVER), speed, state.forced_hover, window, cx);
+    let track = div()
+        .id(ElementId::from((id.clone(), "hover")))
+        .absolute()
+        .inset_0()
+        .rounded_full();
+    let (track, hover) = hover_fade(
+        track,
+        ElementId::from((id.clone(), "fade")),
+        theme.color(&color::HOVER),
+        speed,
+        state.forced_hover,
+        window,
+        cx,
+    );
     // The hover tint shows on the off track only.
     let track = track.opacity((1.0 - t) * if state.disabled { 0.0 } else { 1.0 });
     let _ = hover;
@@ -74,11 +99,29 @@ pub fn kit_switch(
         .flex_none()
         .rounded_full()
         .bg(track_fill)
-        .opacity(if state.disabled { DISABLED_OPACITY } else { 1.0 })
+        .opacity(if state.disabled {
+            DISABLED_OPACITY
+        } else {
+            1.0
+        })
         .child(track)
         .child(knob);
-    let root = if state.disabled { root } else { root.cursor_pointer().on_click(move |_, w, cx| on_toggle(!on, w, cx)) };
-    with_focus_ring(root, id, TRACK_HEIGHT / 2.0, state.disabled, state.forced_focus, theme, window, cx)
+    let root = if state.disabled {
+        root
+    } else {
+        root.cursor_pointer()
+            .on_click(move |_, w, cx| on_toggle(!on, w, cx))
+    };
+    with_focus_ring(
+        root,
+        id,
+        TRACK_HEIGHT / 2.0,
+        state.disabled,
+        state.forced_focus,
+        theme,
+        window,
+        cx,
+    )
 }
 
 #[cfg(test)]

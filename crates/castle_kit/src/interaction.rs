@@ -28,10 +28,23 @@ pub struct PreviewState {
 }
 
 impl PreviewState {
-    pub const NONE: PreviewState = PreviewState { hovered: false, pressed: false, focused: false };
-    pub const HOVERED: PreviewState = PreviewState { hovered: true, ..PreviewState::NONE };
-    pub const PRESSED: PreviewState = PreviewState { pressed: true, ..PreviewState::NONE };
-    pub const FOCUSED: PreviewState = PreviewState { focused: true, ..PreviewState::NONE };
+    pub const NONE: PreviewState = PreviewState {
+        hovered: false,
+        pressed: false,
+        focused: false,
+    };
+    pub const HOVERED: PreviewState = PreviewState {
+        hovered: true,
+        ..PreviewState::NONE
+    };
+    pub const PRESSED: PreviewState = PreviewState {
+        pressed: true,
+        ..PreviewState::NONE
+    };
+    pub const FOCUSED: PreviewState = PreviewState {
+        focused: true,
+        ..PreviewState::NONE
+    };
 }
 
 /// What a control is in, before the pointer is asked.
@@ -62,7 +75,11 @@ impl Interaction {
 
     /// The opacity of the whole control: dimmed when disabled (a loading one stays full, it shows its ring).
     pub fn opacity(&self) -> f32 {
-        if self.disabled && !self.loading { DISABLED_OPACITY } else { 1.0 }
+        if self.disabled && !self.loading {
+            DISABLED_OPACITY
+        } else {
+            1.0
+        }
     }
 }
 
@@ -80,17 +97,52 @@ mod tests {
     fn disabled_and_loading_controls_do_not_hover() {
         let live = Interaction::default();
         assert!(live.hovered(true) && !live.hovered(false));
-        assert!(Interaction { forced: PreviewState::HOVERED, ..live }.hovered(false));
-        assert!(!Interaction { disabled: true, ..live }.hovered(true));
-        assert!(!Interaction { loading: true, ..live }.hovered(true));
-        assert!(!Interaction { disabled: true, ..live }.pressed(true));
+        assert!(Interaction {
+            forced: PreviewState::HOVERED,
+            ..live
+        }
+        .hovered(false));
+        assert!(!Interaction {
+            disabled: true,
+            ..live
+        }
+        .hovered(true));
+        assert!(!Interaction {
+            loading: true,
+            ..live
+        }
+        .hovered(true));
+        assert!(!Interaction {
+            disabled: true,
+            ..live
+        }
+        .pressed(true));
     }
 
     #[test]
     fn disabled_is_one_opacity_and_loading_stays_full() {
-        assert_eq!(Interaction { disabled: true, ..Interaction::default() }.opacity(), 0.45);
-        assert_eq!(Interaction { disabled: true, loading: true, ..Interaction::default() }.opacity(), 1.0);
-        assert!(Interaction { loading: true, ..Interaction::default() }.is_disabled());
+        assert_eq!(
+            Interaction {
+                disabled: true,
+                ..Interaction::default()
+            }
+            .opacity(),
+            0.45
+        );
+        assert_eq!(
+            Interaction {
+                disabled: true,
+                loading: true,
+                ..Interaction::default()
+            }
+            .opacity(),
+            1.0
+        );
+        assert!(Interaction {
+            loading: true,
+            ..Interaction::default()
+        }
+        .is_disabled());
     }
 
     #[test]

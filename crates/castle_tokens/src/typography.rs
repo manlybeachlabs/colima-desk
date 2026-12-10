@@ -76,9 +76,16 @@ impl TextStyle {
     /// CSS-style weight: 400 regular, 500 medium, 600 semibold.
     pub const fn weight(self) -> u16 {
         match self {
-            TextStyle::Caption | TextStyle::Body | TextStyle::Callout | TextStyle::LargeTitle | TextStyle::Mono => 400,
+            TextStyle::Caption
+            | TextStyle::Body
+            | TextStyle::Callout
+            | TextStyle::LargeTitle
+            | TextStyle::Mono => 400,
             TextStyle::BodyMedium | TextStyle::StateWord => 500,
-            TextStyle::CaptionSemibold | TextStyle::BodySemibold | TextStyle::CalloutSemibold | TextStyle::Title => 600,
+            TextStyle::CaptionSemibold
+            | TextStyle::BodySemibold
+            | TextStyle::CalloutSemibold
+            | TextStyle::Title => 600,
         }
     }
 

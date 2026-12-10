@@ -8,8 +8,18 @@
 
 use crate::{mark_paint, pixel, text_style, Theme};
 use castle_tokens::{color::Tone, size, TextStyle, Timing};
-use gpui::{canvas, div, point, prelude::*, px, Animation, AnimationExt, AnyElement, Bounds, ElementId, FontWeight, Hsla, LineJoin, PathBuilder, PathStyle, Pixels, StrokeOptions, Window};
-use std::{f32::consts::PI, sync::{atomic::{AtomicU32, Ordering}, OnceLock}, time::{Duration, Instant}};
+use gpui::{
+    canvas, div, point, prelude::*, px, Animation, AnimationExt, AnyElement, Bounds, ElementId,
+    FontWeight, Hsla, LineJoin, PathBuilder, PathStyle, Pixels, StrokeOptions, Window,
+};
+use std::{
+    f32::consts::PI,
+    sync::{
+        atomic::{AtomicU32, Ordering},
+        OnceLock,
+    },
+    time::{Duration, Instant},
+};
 
 /// Where the breaths count from. Every working mark reads the same clock, so all of them breathe in step.
 pub(crate) fn phase_now(period: f32) -> f32 {
@@ -55,7 +65,14 @@ pub enum StatusShape {
 }
 
 impl StatusShape {
-    pub const ALL: [StatusShape; 6] = [StatusShape::Dot, StatusShape::Bars, StatusShape::Ring, StatusShape::Arc, StatusShape::Diamond, StatusShape::Triangle];
+    pub const ALL: [StatusShape; 6] = [
+        StatusShape::Dot,
+        StatusShape::Bars,
+        StatusShape::Ring,
+        StatusShape::Arc,
+        StatusShape::Diamond,
+        StatusShape::Triangle,
+    ];
 
     /// `StatusShape.tone` (`Components.swift:369`).
     pub const fn tone(self) -> Tone {
@@ -113,14 +130,24 @@ fn polygon(window: &mut Window, pts: &[(f32, f32)]) -> Option<gpui::Path> {
 }
 
 fn outline(pts: &[(f32, f32)], width: f32) -> Option<gpui::Path> {
-    let mut b = PathBuilder::stroke(px(width)).with_style(PathStyle::Stroke(StrokeOptions { line_width: width, line_join: LineJoin::Round, ..Default::default() }));
+    let mut b = PathBuilder::stroke(px(width)).with_style(PathStyle::Stroke(StrokeOptions {
+        line_width: width,
+        line_join: LineJoin::Round,
+        ..Default::default()
+    }));
     let pts: Vec<_> = pts.iter().map(|p| point(px(p.0), px(p.1))).collect();
     b.add_polygon(&pts, true);
     b.build().ok()
 }
 
 /// Paints one shape in `bounds` (a square). `turn` is the arc's turn, 0 to 1.
-fn paint_shape(shape: StatusShape, ink: Hsla, turn: f32, bounds: Bounds<Pixels>, window: &mut Window) {
+fn paint_shape(
+    shape: StatusShape,
+    ink: Hsla,
+    turn: f32,
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+) {
     let scale = window.scale_factor();
     pixel::note_scale(scale);
     let side = f32::from(bounds.size.width);
@@ -139,20 +166,43 @@ fn paint_shape(shape: StatusShape, ink: Hsla, turn: f32, bounds: Bounds<Pixels>,
         StatusShape::Arc => {
             // `Circle().trim(from: 0, to: 0.64)` of a 7u circle, stroke 1.6u round caps; starts at 3 o'clock and turns clockwise.
             let width = pixel::snap_line(1.6 * u, scale);
-            mark_paint::arc(window, c, 3.5 * u - width / 2.0, 0.25 + turn, 0.64, width, ink);
+            mark_paint::arc(
+                window,
+                c,
+                3.5 * u - width / 2.0,
+                0.25 + turn,
+                0.64,
+                width,
+                ink,
+            );
         }
         StatusShape::Bars => {
             let (w, h, gap) = (2.2 * u, 7.0 * u, 1.8 * u);
             let left = c.0 - gap / 2.0 - w;
             for x in [left, c.0 + gap / 2.0] {
-                let bounds = Bounds { origin: point(px(x), px(c.1 - h / 2.0)), size: gpui::size(px(w), px(h)) };
-                window.paint_quad(gpui::quad(bounds, px(0.8 * u), ink, 0.0, Hsla::transparent_black(), gpui::BorderStyle::Solid));
+                let bounds = Bounds {
+                    origin: point(px(x), px(c.1 - h / 2.0)),
+                    size: gpui::size(px(w), px(h)),
+                };
+                window.paint_quad(gpui::quad(
+                    bounds,
+                    px(0.8 * u),
+                    ink,
+                    0.0,
+                    Hsla::transparent_black(),
+                    gpui::BorderStyle::Solid,
+                ));
             }
         }
         StatusShape::Diamond => {
             // A square of 6u turned 45 degrees: half-diagonal 6u * 0.7071 / ... the corners are drawn round by a round-joined outline.
             let half = 6.0 * u / 2.0 * std::f32::consts::SQRT_2 - 1.2 * u * 0.4;
-            let pts = [(c.0, c.1 - half), (c.0 + half, c.1), (c.0, c.1 + half), (c.0 - half, c.1)];
+            let pts = [
+                (c.0, c.1 - half),
+                (c.0 + half, c.1),
+                (c.0, c.1 + half),
+                (c.0 - half, c.1),
+            ];
             if let Some(p) = polygon(window, &pts) {
                 window.paint_path(p, ink);
             }
@@ -163,7 +213,11 @@ fn paint_shape(shape: StatusShape, ink: Hsla, turn: f32, bounds: Bounds<Pixels>,
         StatusShape::Triangle => {
             // (0.5, 0.12), (0.92, 0.86), (0.08, 0.86) of the box, filled and stroked 1u with round joins (`TriangleShape`).
             let o = (c.0 - side / 2.0, c.1 - side / 2.0);
-            let pts = [(o.0 + side * 0.5, o.1 + side * 0.12), (o.0 + side * 0.92, o.1 + side * 0.86), (o.0 + side * 0.08, o.1 + side * 0.86)];
+            let pts = [
+                (o.0 + side * 0.5, o.1 + side * 0.12),
+                (o.0 + side * 0.92, o.1 + side * 0.86),
+                (o.0 + side * 0.08, o.1 + side * 0.86),
+            ];
             if let Some(p) = polygon(window, &pts) {
                 window.paint_path(p, ink);
             }
@@ -175,46 +229,98 @@ fn paint_shape(shape: StatusShape, ink: Hsla, turn: f32, bounds: Bounds<Pixels>,
 }
 
 fn shape_canvas(shape: StatusShape, ink: Hsla, turn: f32, side: f32) -> impl IntoElement {
-    canvas(|_, _, _| (), move |bounds, _, window, _| paint_shape(shape, ink, turn, bounds, window)).size(px(side))
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| paint_shape(shape, ink, turn, bounds, window),
+    )
+    .size(px(side))
 }
 
 /// One status shape of `side` points, tinted with the tone's ink. `id` must be unique among the shapes on screen (the turn keeps its
 /// place under it). `still` stops the arc (Reduce Motion, a picture); `speed` scales the turn.
-pub fn status_shape(shape: StatusShape, side: f32, still: bool, speed: f32, id: impl Into<ElementId>, theme: &Theme) -> AnyElement {
+pub fn status_shape(
+    shape: StatusShape,
+    side: f32,
+    still: bool,
+    speed: f32,
+    id: impl Into<ElementId>,
+    theme: &Theme,
+) -> AnyElement {
     let id: ElementId = id.into();
     let ink = theme.color(shape.tone().ink());
     let slot = || div().size(px(side)).flex_none();
     if shape != StatusShape::Arc {
-        return slot().child(shape_canvas(shape, ink, 0.0, side)).into_any_element();
+        return slot()
+            .child(shape_canvas(shape, ink, 0.0, side))
+            .into_any_element();
     }
     if let Some(phase) = frozen_phase() {
-        return slot().child(shape_canvas(shape, ink, phase, side)).into_any_element();
+        return slot()
+            .child(shape_canvas(shape, ink, phase, side))
+            .into_any_element();
     }
     if still || speed <= 0.0 || !crate::reduce_motion::continuous_motion_allowed() {
-        return slot().child(shape_canvas(shape, ink, 0.0, side)).into_any_element();
+        return slot()
+            .child(shape_canvas(shape, ink, 0.0, side))
+            .into_any_element();
     }
     let period = Timing::LOOP / speed;
     slot()
-        .with_animation(id, Animation::new(Duration::from_secs_f32(period)).repeat().with_max_fps(30.0), move |d, _| d.child(shape_canvas(shape, ink, phase_now(period), side)))
+        .with_animation(
+            id,
+            Animation::new(Duration::from_secs_f32(period))
+                .repeat()
+                .with_max_fps(30.0),
+            move |d, _| d.child(shape_canvas(shape, ink, phase_now(period), side)),
+        )
         .into_any_element()
 }
 
 #[allow(clippy::too_many_arguments)]
 /// The status component: the shape, then the word, on one line (`StatusView`, `Components.swift:455-472`). `show_word: false` draws the
 /// shape alone, centred in the 18 pt column of a row's right end (`StatusMetrics.column`).
-pub fn status_view(shape: StatusShape, word: &str, size_: StatusSize, show_word: bool, still: bool, speed: f32, id: impl Into<ElementId>, theme: &Theme) -> gpui::Div {
+pub fn status_view(
+    shape: StatusShape,
+    word: &str,
+    size_: StatusSize,
+    show_word: bool,
+    still: bool,
+    speed: f32,
+    id: impl Into<ElementId>,
+    theme: &Theme,
+) -> gpui::Div {
     let mark = status_shape(shape, size_.shape(), still, speed, id, theme);
-    let row = div().flex().flex_row().items_center().gap(px(castle_tokens::metrics::S8)).flex_none().child(mark);
+    let row = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(castle_tokens::metrics::S8))
+        .flex_none()
+        .child(mark);
     if !show_word {
         return row;
     }
-    let ink = theme.color(if size_ == StatusSize::Head { &castle_tokens::color::TEXT } else { &castle_tokens::color::TEXT2 });
-    row.child(text_style(div(), size_.text()).font_weight(FontWeight::MEDIUM).text_color(ink).whitespace_nowrap().child(word.to_string()))
+    let ink = theme.color(if size_ == StatusSize::Head {
+        &castle_tokens::color::TEXT
+    } else {
+        &castle_tokens::color::TEXT2
+    });
+    row.child(
+        text_style(div(), size_.text())
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(ink)
+            .whitespace_nowrap()
+            .child(word.to_string()),
+    )
 }
 
 /// A small dot for a state (`StatusDot`, `Components.swift:6-12`): green running, accent working, gray stopped, orange needs a look.
 pub fn status_dot(tone: Tone, side: f32, theme: &Theme) -> gpui::Div {
-    div().size(px(side)).flex_none().rounded_full().bg(theme.color(tone.color()))
+    div()
+        .size(px(side))
+        .flex_none()
+        .rounded_full()
+        .bg(theme.color(tone.color()))
 }
 
 #[cfg(test)]

@@ -33,7 +33,12 @@ struct Args {
 }
 
 fn parse() -> Args {
-    let mut a = Args { dark: false, shoot: None, shoot_pair: None, scale: 2.0 };
+    let mut a = Args {
+        dark: false,
+        shoot: None,
+        shoot_pair: None,
+        scale: 2.0,
+    };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -43,7 +48,9 @@ fn parse() -> Args {
             "--shoot-pair" => a.shoot_pair = it.next(),
             "--scale" => a.scale = it.next().and_then(|v| v.parse().ok()).unwrap_or(2.0),
             "--help" | "-h" => {
-                println!("gallery [--dark] [--shoot <file.png> [--scale n]] [--shoot-pair <file.png>]");
+                println!(
+                    "gallery [--dark] [--shoot <file.png> [--scale n]] [--shoot-pair <file.png>]"
+                );
                 std::process::exit(0);
             }
             other => {
@@ -60,7 +67,12 @@ fn main() {
     if args.shoot.is_some() || args.shoot_pair.is_some() {
         #[cfg(feature = "pictures")]
         {
-            if let Err(e) = shoot::run(args.shoot.as_deref(), args.shoot_pair.as_deref(), args.dark, args.scale) {
+            if let Err(e) = shoot::run(
+                args.shoot.as_deref(),
+                args.shoot_pair.as_deref(),
+                args.dark,
+                args.scale,
+            ) {
                 eprintln!("gallery: {e:#}");
                 std::process::exit(1);
             }
@@ -72,14 +84,24 @@ fn main() {
             std::process::exit(2);
         }
     }
-    let appearance = if args.dark { Appearance::Dark } else { Appearance::Light };
-    gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
-        register_fonts(cx).expect("the bundled fonts");
-        castle_kit::gpui_base::init(cx);
-        cx.set_global(Theme::system(appearance));
-        let bounds = Bounds::centered(None, size(px(WIDTH.min(1280.0)), px(900.0)), cx);
-        let options = WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() };
-        cx.open_window(options, |_, cx| cx.new(page::Gallery::new)).expect("the gallery window");
-        cx.activate(true);
-    });
+    let appearance = if args.dark {
+        Appearance::Dark
+    } else {
+        Appearance::Light
+    };
+    gpui_platform::application()
+        .with_assets(Assets)
+        .run(move |cx: &mut App| {
+            register_fonts(cx).expect("the bundled fonts");
+            castle_kit::gpui_base::init(cx);
+            cx.set_global(Theme::system(appearance));
+            let bounds = Bounds::centered(None, size(px(WIDTH.min(1280.0)), px(900.0)), cx);
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            };
+            cx.open_window(options, |_, cx| cx.new(page::Gallery::new))
+                .expect("the gallery window");
+            cx.activate(true);
+        });
 }

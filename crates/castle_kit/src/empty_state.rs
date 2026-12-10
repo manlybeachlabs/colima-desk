@@ -4,7 +4,9 @@
 
 use crate::{icon, text_style, Button, ButtonRole, ButtonSize, ThemeExt as _};
 use castle_tokens::{color, TextStyle};
-use gpui::{div, prelude::*, px, AnyElement, App, ClickEvent, ElementId, IntoElement, SharedString, Window};
+use gpui::{
+    div, prelude::*, px, AnyElement, App, ClickEvent, ElementId, IntoElement, SharedString, Window,
+};
 use std::rc::Rc;
 
 pub const MAX_WIDTH: f32 = 320.0;
@@ -24,7 +26,14 @@ pub struct EmptyState {
 
 impl EmptyState {
     pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), title: title.into(), message: None, glyph: "sparkles", illustration: None, action: None }
+        Self {
+            id: id.into(),
+            title: title.into(),
+            message: None,
+            glyph: "sparkles",
+            illustration: None,
+            action: None,
+        }
     }
     pub fn message(mut self, message: impl Into<SharedString>) -> Self {
         self.message = Some(message.into());
@@ -38,7 +47,11 @@ impl EmptyState {
         self.illustration = Some(el.into_any_element());
         self
     }
-    pub fn action(mut self, title: impl Into<SharedString>, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+    pub fn action(
+        mut self,
+        title: impl Into<SharedString>,
+        f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
         self.action = Some((title.into(), Rc::new(f)));
         self
     }
@@ -47,21 +60,43 @@ impl EmptyState {
 impl RenderOnce for EmptyState {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let art = self.illustration.unwrap_or_else(|| icon(self.glyph, ILLUSTRATION, theme.color(&color::TEXT3)).into_any_element());
+        let art = self.illustration.unwrap_or_else(|| {
+            icon(self.glyph, ILLUSTRATION, theme.color(&color::TEXT3)).into_any_element()
+        });
         let mut words = div().flex().flex_col().items_center().gap(px(4.0)).child(
-            text_style(div(), TextStyle::CalloutSemibold).text_color(theme.color(&color::TEXT)).text_center().child(self.title),
+            text_style(div(), TextStyle::CalloutSemibold)
+                .text_color(theme.color(&color::TEXT))
+                .text_center()
+                .child(self.title),
         );
         if let Some(m) = self.message {
-            words = words.child(text_style(div(), TextStyle::Body).text_color(theme.color(&color::TEXT2)).text_center().child(m));
+            words = words.child(
+                text_style(div(), TextStyle::Body)
+                    .text_color(theme.color(&color::TEXT2))
+                    .text_center()
+                    .child(m),
+            );
         }
-        let mut col = div().id(self.id.clone()).max_w(px(MAX_WIDTH)).p(px(PADDING)).flex().flex_col().items_center().gap(px(12.0)).child(art).child(words);
+        let mut col = div()
+            .id(self.id.clone())
+            .max_w(px(MAX_WIDTH))
+            .p(px(PADDING))
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(12.0))
+            .child(art)
+            .child(words);
         if let Some((title, f)) = self.action {
             col = col.child(
                 div().pt(px(4.0)).child(
-                    Button::new(ElementId::NamedInteger(format!("{}-action", self.id).into(), 0), ButtonRole::Secondary)
-                        .size(ButtonSize::Regular)
-                        .label(title)
-                        .on_click(move |e, w, c| f(e, w, c)),
+                    Button::new(
+                        ElementId::NamedInteger(format!("{}-action", self.id).into(), 0),
+                        ButtonRole::Secondary,
+                    )
+                    .size(ButtonSize::Regular)
+                    .label(title)
+                    .on_click(move |e, w, c| f(e, w, c)),
                 ),
             );
         }

@@ -46,7 +46,10 @@ pub struct CompactItem {
 
 impl CompactItem {
     pub fn new(title: impl Into<SharedString>) -> Self {
-        Self { title: title.into(), ..Self::default() }
+        Self {
+            title: title.into(),
+            ..Self::default()
+        }
     }
 
     /// An icon in front of the title (the Git tools menu, CF-M3).
@@ -99,7 +102,12 @@ pub fn assign_letters(items: &[CompactItem]) -> Vec<Option<char>> {
     }
     let mut taken: Vec<char> = Vec::new();
     let mut give = |out: &mut Vec<Option<char>>, i: usize, c: Option<char>| -> bool {
-        let Some(c) = c.map(|c| c.to_ascii_uppercase()).filter(|c| c.is_ascii_alphabetic()) else { return false };
+        let Some(c) = c
+            .map(|c| c.to_ascii_uppercase())
+            .filter(|c| c.is_ascii_alphabetic())
+        else {
+            return false;
+        };
         if taken.contains(&c) {
             return false;
         }
@@ -112,16 +120,29 @@ pub fn assign_letters(items: &[CompactItem]) -> Vec<Option<char>> {
             give(&mut out, i, Some(c));
         }
     }
-    for (i, _) in items.iter().enumerate().filter(|(_, it)| !it.disabled && it.destructive) {
+    for (i, _) in items
+        .iter()
+        .enumerate()
+        .filter(|(_, it)| !it.disabled && it.destructive)
+    {
         if out[i].is_none() && !give(&mut out, i, Some('D')) {
             give(&mut out, i, Some('X'));
         }
     }
     let words: Vec<Vec<String>> = items
         .iter()
-        .map(|it| it.title.to_ascii_uppercase().split(|c: char| !c.is_ascii_alphabetic()).filter(|w| !w.is_empty()).map(str::to_string).collect())
+        .map(|it| {
+            it.title
+                .to_ascii_uppercase()
+                .split(|c: char| !c.is_ascii_alphabetic())
+                .filter(|w| !w.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
         .collect();
-    let open = |out: &Vec<Option<char>>, i: usize| out[i].is_none() && !items[i].disabled && !words[i].is_empty();
+    let open = |out: &Vec<Option<char>>, i: usize| {
+        out[i].is_none() && !items[i].disabled && !words[i].is_empty()
+    };
     for i in 0..items.len() {
         if open(&out, i) {
             give(&mut out, i, words[i][0].chars().next());
@@ -157,10 +178,17 @@ pub fn letter_pick(key: &str, command_like: bool, items: &[CompactItem]) -> Opti
     let c = key.chars().next()?;
     if let Some(d) = c.to_digit(10).filter(|d| (1..=9).contains(d)) {
         // Digits count the rows that can be chosen (a section name is not one).
-        return items.iter().enumerate().filter(|(_, it)| !it.disabled).nth(d as usize - 1).map(|(i, _)| i);
+        return items
+            .iter()
+            .enumerate()
+            .filter(|(_, it)| !it.disabled)
+            .nth(d as usize - 1)
+            .map(|(i, _)| i);
     }
     let c = c.to_ascii_uppercase();
-    c.is_ascii_alphabetic().then(|| assign_letters(items).iter().position(|l| *l == Some(c))).flatten()
+    c.is_ascii_alphabetic()
+        .then(|| assign_letters(items).iter().position(|l| *l == Some(c)))
+        .flatten()
 }
 
 thread_local! {
@@ -173,7 +201,14 @@ thread_local! {
 pub type RowHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// The menu. `cursor` is the lit row (the keys, or the pointer: the caller sets it from `on_hover`).
-pub fn compact_menu(id: impl Into<ElementId>, items: &[CompactItem], cursor: Option<usize>, theme: &Theme, on_pick: RowHandler, on_hover: RowHandler) -> gpui::Stateful<gpui::Div> {
+pub fn compact_menu(
+    id: impl Into<ElementId>,
+    items: &[CompactItem],
+    cursor: Option<usize>,
+    theme: &Theme,
+    on_pick: RowHandler,
+    on_hover: RowHandler,
+) -> gpui::Stateful<gpui::Div> {
     compact_menu_with(id, items, cursor, theme, on_pick, on_hover, None)
 }
 
@@ -220,47 +255,86 @@ pub fn compact_menu_with(
             (theme.color(&color::TEXT), theme.color(&color::TEXT2))
         };
         if item.separator_before && i > 0 {
-            menu = menu.child(div().h(px(crate::pixel::hairline(crate::pixel::current_scale()))).mx(px(castle_tokens::metrics::S4)).my(px(castle_tokens::metrics::S4)).flex_none().bg(theme.color(&color::SEP)));
+            menu = menu.child(
+                div()
+                    .h(px(crate::pixel::hairline(crate::pixel::current_scale())))
+                    .mx(px(castle_tokens::metrics::S4))
+                    .my(px(castle_tokens::metrics::S4))
+                    .flex_none()
+                    .bg(theme.color(&color::SEP)),
+            );
         }
         let disabled = item.disabled;
         let (pick, hover) = (on_pick.clone(), on_hover.clone());
-        let mut row = text_style(div().id(SharedString::from(format!("{id}-{i}"))), TextStyle::Body)
-            .debug_selector(|| format!("{id}-{i}"))
-            .h(px(metrics::ROW_HEIGHT))
-            .flex_none()
-            .px(px(4.0))
-            .gap(px(6.0))
-            .flex()
-            .items_center()
-            .rounded(px(metrics::ROW_RADIUS))
-            .cursor_default()
-            .text_size(px(metrics::TYPE))
-            .text_color(ink)
-            .when(lit, |d| d.bg(theme.color(&color::ACCENT_FILL)))
-            .on_click(move |_, window, cx| {
-                if !disabled {
-                    pick(i, window, cx)
-                }
-            })
-            .on_hover(move |over, window, cx| {
-                if *over && !disabled {
-                    hover(i, window, cx)
-                }
-            });
-        row = row.child(div().w(px(metrics::CHECK_COLUMN)).flex_none().flex().justify_center().when(item.checked, |d| d.child(icon("check", 12.0, ink))));
+        let mut row = text_style(
+            div().id(SharedString::from(format!("{id}-{i}"))),
+            TextStyle::Body,
+        )
+        .debug_selector(|| format!("{id}-{i}"))
+        .h(px(metrics::ROW_HEIGHT))
+        .flex_none()
+        .px(px(4.0))
+        .gap(px(6.0))
+        .flex()
+        .items_center()
+        .rounded(px(metrics::ROW_RADIUS))
+        .cursor_default()
+        .text_size(px(metrics::TYPE))
+        .text_color(ink)
+        .when(lit, |d| d.bg(theme.color(&color::ACCENT_FILL)))
+        .on_click(move |_, window, cx| {
+            if !disabled {
+                pick(i, window, cx)
+            }
+        })
+        .on_hover(move |over, window, cx| {
+            if *over && !disabled {
+                hover(i, window, cx)
+            }
+        });
+        row = row.child(
+            div()
+                .w(px(metrics::CHECK_COLUMN))
+                .flex_none()
+                .flex()
+                .justify_center()
+                .when(item.checked, |d| d.child(icon("check", 12.0, ink))),
+        );
         if let Some(name) = item.icon {
             row = row.child(icon(name, metrics::ICON, ink));
         }
-        row = row.child(div().min_w(px(0.0)).truncate().child(item.title.clone())).child(div().flex_1().min_w(px(12.0)));
+        row = row
+            .child(div().min_w(px(0.0)).truncate().child(item.title.clone()))
+            .child(div().flex_1().min_w(px(12.0)));
         if let Some(detail) = &item.detail {
-            row = row.child(div().flex_none().whitespace_nowrap().pr(px(4.0)).text_color(quiet).child(detail.clone()));
+            row = row.child(
+                div()
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .pr(px(4.0))
+                    .text_color(quiet)
+                    .child(detail.clone()),
+            );
         }
         if let Some(letter) = letters[i] {
             // KEY-69: one letter at the right edge of the row.
-            row = row.child(div().flex_none().w(px(12.0)).flex().justify_end().text_color(quiet).child(letter.to_string()).debug_selector(|| format!("{id}-{i}-letter")));
+            row = row.child(
+                div()
+                    .flex_none()
+                    .w(px(12.0))
+                    .flex()
+                    .justify_end()
+                    .text_color(quiet)
+                    .child(letter.to_string())
+                    .debug_selector(|| format!("{id}-{i}-letter")),
+            );
         }
         // The id a scenario presses the row by (`linux.menu.<slug>`), as for the kit's choice menu.
-        menu = menu.child(crate::test_id::TestIdExt::test_id(row, crate::test_id::menu_id(&item.title)).text(item.title.clone()).enabled(!item.disabled));
+        menu = menu.child(
+            crate::test_id::TestIdExt::test_id(row, crate::test_id::menu_id(&item.title))
+                .text(item.title.clone())
+                .enabled(!item.disabled),
+        );
     }
     menu
 }
@@ -280,10 +354,19 @@ pub fn step_cursor(from: Option<usize>, step: isize, len: usize) -> Option<usize
 /// A key in an open compact menu: arrows, Return, Esc, and (KEY-69) the row's letter or a digit 1 to 9 for the choosable row at that place.
 /// Same answers as the choice menu's, so the two menus feel the same; Esc is eaten by the menu. The letters are those of the menu on
 /// screen (it has `len` rows), see [`assign_letters`].
-pub fn compact_key(key: &str, command_like: bool, len: usize, cursor: Option<usize>) -> crate::choice_menu::MenuKey {
+pub fn compact_key(
+    key: &str,
+    command_like: bool,
+    len: usize,
+    cursor: Option<usize>,
+) -> crate::choice_menu::MenuKey {
     let key_row = OPEN_ROWS.with(|r| {
         let rows = r.borrow();
-        if rows.len() == len { letter_pick(key, command_like, &rows) } else { None }
+        if rows.len() == len {
+            letter_pick(key, command_like, &rows)
+        } else {
+            None
+        }
     });
     match key_row {
         Some(row) => crate::choice_menu::MenuKey::Pick(row),
@@ -292,14 +375,25 @@ pub fn compact_key(key: &str, command_like: bool, len: usize, cursor: Option<usi
 }
 
 /// The compact menu grown in on the floating transition and out on the exit spring (see [`crate::choice_menu::grow_menu`]).
-pub fn grow_compact(menu: impl IntoElement, key: impl Into<gpui::ElementId>, open: bool, window: &mut gpui::Window, cx: &mut gpui::App) -> Option<gpui::AnyElement> {
+pub fn grow_compact(
+    menu: impl IntoElement,
+    key: impl Into<gpui::ElementId>,
+    open: bool,
+    window: &mut gpui::Window,
+    cx: &mut gpui::App,
+) -> Option<gpui::AnyElement> {
     crate::choice_menu::grow_menu(menu, key, open, true, window, cx)
 }
 
 /// The first half of a menu that stays on screen while it leaves (KIT-M2) for a caller that builds the menu itself: `now` is what
 /// the menu shows while it is open (`None` once closed). The last `Some` is kept under `key`; the answer is what to draw and whether
 /// the menu is open. `None` when it was never opened or has finished leaving. Finish with [`grow_kept`] under the same `key`.
-pub fn keep_menu<T: Clone + 'static>(key: impl Into<gpui::ElementId>, now: Option<T>, window: &mut gpui::Window, cx: &mut gpui::App) -> Option<(T, bool)> {
+pub fn keep_menu<T: Clone + 'static>(
+    key: impl Into<gpui::ElementId>,
+    now: Option<T>,
+    window: &mut gpui::Window,
+    cx: &mut gpui::App,
+) -> Option<(T, bool)> {
     let key: gpui::ElementId = key.into();
     let held = window.use_keyed_state(gpui::ElementId::from((key, "held")), cx, |_, _| None::<T>);
     let open = now.is_some();
@@ -310,11 +404,18 @@ pub fn keep_menu<T: Clone + 'static>(key: impl Into<gpui::ElementId>, now: Optio
 }
 
 /// The second half: grows `menu` in while `open` and out on the exit spring after; forgets the kept value once it has gone.
-pub fn grow_kept<T: Clone + 'static>(menu: impl IntoElement, key: impl Into<gpui::ElementId>, open: bool, window: &mut gpui::Window, cx: &mut gpui::App) -> Option<gpui::AnyElement> {
+pub fn grow_kept<T: Clone + 'static>(
+    menu: impl IntoElement,
+    key: impl Into<gpui::ElementId>,
+    open: bool,
+    window: &mut gpui::Window,
+    cx: &mut gpui::App,
+) -> Option<gpui::AnyElement> {
     let key: gpui::ElementId = key.into();
     let grown = grow_compact(menu, key.clone(), open, window, cx);
     if grown.is_none() {
-        let held = window.use_keyed_state(gpui::ElementId::from((key, "held")), cx, |_, _| None::<T>);
+        let held =
+            window.use_keyed_state(gpui::ElementId::from((key, "held")), cx, |_, _| None::<T>);
         held.update(cx, |h, _| *h = None);
     }
     grown
@@ -332,7 +433,9 @@ pub fn grow_compact_held<T: Clone + 'static, M: IntoElement>(
     cx: &mut gpui::App,
 ) -> Option<(T, gpui::AnyElement)> {
     let key: gpui::ElementId = key.into();
-    let held = window.use_keyed_state(gpui::ElementId::from((key.clone(), "held")), cx, |_, _| None::<T>);
+    let held = window.use_keyed_state(gpui::ElementId::from((key.clone(), "held")), cx, |_, _| {
+        None::<T>
+    });
     let open = now.is_some();
     if let Some(value) = now {
         held.update(cx, |h, _| *h = Some(value));
@@ -352,7 +455,10 @@ mod tests {
 
     #[test]
     fn an_item_can_carry_an_icon() {
-        assert_eq!(CompactItem::new("Copy link").icon("link").icon, Some("link"));
+        assert_eq!(
+            CompactItem::new("Copy link").icon("link").icon,
+            Some("link")
+        );
     }
 
     use crate::theme::Theme;
@@ -366,8 +472,18 @@ mod tests {
     }
 
     impl Render for Held {
-        fn render(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
-            let menu = grow_compact_held("held", self.open.then_some(1u8), |_| div().debug_selector(|| "held-menu".to_string()).child("x"), window, cx);
+        fn render(
+            &mut self,
+            window: &mut Window,
+            cx: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
+            let menu = grow_compact_held(
+                "held",
+                self.open.then_some(1u8),
+                |_| div().debug_selector(|| "held-menu".to_string()).child("x"),
+                window,
+                cx,
+            );
             div().size_full().children(menu.map(|(_, m)| m))
         }
     }
@@ -390,13 +506,19 @@ mod tests {
             cx.notify();
         });
         vcx.run_until_parked();
-        assert!(vcx.debug_bounds("held-menu").is_some(), "just closed: still drawn while it leaves");
+        assert!(
+            vcx.debug_bounds("held-menu").is_some(),
+            "just closed: still drawn while it leaves"
+        );
         for _ in 0..8 {
             std::thread::sleep(std::time::Duration::from_millis(100));
             vcx.update(|w, _| w.refresh());
             vcx.run_until_parked();
         }
-        assert!(vcx.debug_bounds("held-menu").is_none(), "the exit is over: gone");
+        assert!(
+            vcx.debug_bounds("held-menu").is_none(),
+            "the exit is over: gone"
+        );
     }
 
     struct Host(Rc<RefCell<Vec<String>>>);
@@ -406,42 +528,96 @@ mod tests {
             let theme = *cx.global::<Theme>();
             let items = [CompactItem::new("One"), CompactItem::new("Two")];
             let (a, b) = (self.0.clone(), self.0.clone());
-            let hover: RowHandler = Rc::new(move |i, _, _| a.borrow_mut().push(format!("hover {i}")));
+            let hover: RowHandler =
+                Rc::new(move |i, _, _| a.borrow_mut().push(format!("hover {i}")));
             let leave: LeaveHandler = Rc::new(move |_, _| b.borrow_mut().push("leave".to_string()));
-            div().size_full().child(div().absolute().left(px(100.0)).top(px(100.0)).child(compact_menu_with("m", &items, None, &theme, Rc::new(|_, _, _| {}), hover, Some(leave))))
+            div()
+                .size_full()
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(100.0))
+                        .top(px(100.0))
+                        .child(compact_menu_with(
+                            "m",
+                            &items,
+                            None,
+                            &theme,
+                            Rc::new(|_, _, _| {}),
+                            hover,
+                            Some(leave),
+                        )),
+                )
         }
     }
 
     #[gpui::test]
-    fn the_pointer_leaving_the_menu_is_told_once_and_moving_between_rows_is_not_leaving(cx: &mut TestAppContext) {
+    fn the_pointer_leaving_the_menu_is_told_once_and_moving_between_rows_is_not_leaving(
+        cx: &mut TestAppContext,
+    ) {
         cx.update(|cx| cx.set_global(Theme::new(Appearance::Light)));
         let log = Rc::new(RefCell::new(Vec::new()));
         let l = log.clone();
         let (_view, vcx) = cx.add_window_view(move |_, _| Host(l));
-        let (one, two) = (vcx.debug_bounds("m-0").unwrap(), vcx.debug_bounds("m-1").unwrap());
+        let (one, two) = (
+            vcx.debug_bounds("m-0").unwrap(),
+            vcx.debug_bounds("m-1").unwrap(),
+        );
         vcx.simulate_mouse_move(one.center(), None, Modifiers::default());
         vcx.simulate_mouse_move(two.center(), None, Modifiers::default());
-        assert!(!log.borrow().iter().any(|e| e == "leave"), "between rows is still inside: {:?}", log.borrow());
+        assert!(
+            !log.borrow().iter().any(|e| e == "leave"),
+            "between rows is still inside: {:?}",
+            log.borrow()
+        );
         assert!(log.borrow().iter().any(|e| e == "hover 1"));
         vcx.simulate_mouse_move(point(px(900.0), px(600.0)), None, Modifiers::default());
-        assert_eq!(log.borrow().iter().filter(|e| *e == "leave").count(), 1, "{:?}", log.borrow());
+        assert_eq!(
+            log.borrow().iter().filter(|e| *e == "leave").count(),
+            1,
+            "{:?}",
+            log.borrow()
+        );
     }
 
     fn organize() -> Vec<CompactItem> {
-        vec![CompactItem::new("Open the board"), CompactItem::new("Select sessions").letter('S'), CompactItem::new("New section").letter('N'), CompactItem::new("Add project").letter('A')]
+        vec![
+            CompactItem::new("Open the board"),
+            CompactItem::new("Select sessions").letter('S'),
+            CompactItem::new("New section").letter('N'),
+            CompactItem::new("Add project").letter('A'),
+        ]
     }
 
     /// KEY-69 (the Mac's MenuLettersTests): named letters win, the rest take the first free letter of their words.
     #[test]
     fn letters_follow_the_mac_rule() {
-        assert_eq!(assign_letters(&organize()), vec![Some('O'), Some('S'), Some('N'), Some('A')]);
-        let items = vec![CompactItem::new("Rename"), CompactItem::new("Remove"), CompactItem::new("Delete").destructive(true)];
+        assert_eq!(
+            assign_letters(&organize()),
+            vec![Some('O'), Some('S'), Some('N'), Some('A')]
+        );
+        let items = vec![
+            CompactItem::new("Rename"),
+            CompactItem::new("Remove"),
+            CompactItem::new("Delete").destructive(true),
+        ];
         let l = assign_letters(&items);
         assert_eq!((l[0], l[2]), (Some('R'), Some('D')));
         assert!(l[1].is_some() && l[1] != Some('R'));
-        assert_eq!(assign_letters(&[CompactItem::new("Only")]), vec![None], "fewer than two rows: none");
-        let off = vec![CompactItem::new("Copy").disabled(true), CompactItem::new("Cut")];
-        assert_eq!(assign_letters(&off), vec![None, Some('C')], "a disabled row has none");
+        assert_eq!(
+            assign_letters(&[CompactItem::new("Only")]),
+            vec![None],
+            "fewer than two rows: none"
+        );
+        let off = vec![
+            CompactItem::new("Copy").disabled(true),
+            CompactItem::new("Cut"),
+        ];
+        assert_eq!(
+            assign_letters(&off),
+            vec![None, Some('C')],
+            "a disabled row has none"
+        );
     }
 
     #[test]
@@ -450,7 +626,11 @@ mod tests {
         assert_eq!(letter_pick("n", false, &rows), Some(2));
         assert_eq!(letter_pick("a", false, &rows), Some(3));
         assert_eq!(letter_pick("2", false, &rows), Some(1));
-        assert_eq!(letter_pick("n", true, &rows), None, "Ctrl, Alt or Cmd held: the key keeps its job");
+        assert_eq!(
+            letter_pick("n", true, &rows),
+            None,
+            "Ctrl, Alt or Cmd held: the key keeps its job"
+        );
         assert_eq!(letter_pick("z", false, &rows), None);
         assert_eq!(letter_pick("9", false, &rows), None);
         assert_eq!(letter_pick("nn", false, &rows), None);
@@ -462,11 +642,25 @@ mod tests {
         cx.update(|cx| cx.set_global(Theme::new(Appearance::Light)));
         let (_view, vcx) = cx.add_window_view(|_, _| LetterHost);
         let one = vcx.debug_bounds("lm-0").unwrap();
-        let letter = vcx.debug_bounds("lm-1-letter").expect("a row shows its letter");
-        assert!(letter.right() <= one.right() && letter.left() > one.center().x, "the letter sits at the right edge");
-        assert_eq!(compact_key("n", false, 4, None), crate::choice_menu::MenuKey::Pick(2));
-        assert_eq!(compact_key("n", true, 4, None), crate::choice_menu::MenuKey::Ignore);
-        assert_eq!(compact_key("down", false, 4, None), crate::choice_menu::MenuKey::Move(Some(0)));
+        let letter = vcx
+            .debug_bounds("lm-1-letter")
+            .expect("a row shows its letter");
+        assert!(
+            letter.right() <= one.right() && letter.left() > one.center().x,
+            "the letter sits at the right edge"
+        );
+        assert_eq!(
+            compact_key("n", false, 4, None),
+            crate::choice_menu::MenuKey::Pick(2)
+        );
+        assert_eq!(
+            compact_key("n", true, 4, None),
+            crate::choice_menu::MenuKey::Ignore
+        );
+        assert_eq!(
+            compact_key("down", false, 4, None),
+            crate::choice_menu::MenuKey::Move(Some(0))
+        );
     }
 
     struct LetterHost;
@@ -474,7 +668,22 @@ mod tests {
     impl Render for LetterHost {
         fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
             let theme = *cx.global::<Theme>();
-            div().size_full().child(div().absolute().left(px(100.0)).top(px(100.0)).child(compact_menu("lm", &organize(), None, &theme, Rc::new(|_, _, _| {}), Rc::new(|_, _, _| {}))))
+            div()
+                .size_full()
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(100.0))
+                        .top(px(100.0))
+                        .child(compact_menu(
+                            "lm",
+                            &organize(),
+                            None,
+                            &theme,
+                            Rc::new(|_, _, _| {}),
+                            Rc::new(|_, _, _| {}),
+                        )),
+                )
         }
     }
 
@@ -492,19 +701,40 @@ mod tests {
     fn rows_are_laid_out_at_the_native_menu_size(cx: &mut TestAppContext) {
         cx.update(|cx| cx.set_global(Theme::new(Appearance::Light)));
         let (_view, vcx) = cx.add_window_view(|_, _| Host(Rc::new(RefCell::new(Vec::new()))));
-        let (menu, one, two) = (vcx.debug_bounds("m").unwrap(), vcx.debug_bounds("m-0").unwrap(), vcx.debug_bounds("m-1").unwrap());
+        let (menu, one, two) = (
+            vcx.debug_bounds("m").unwrap(),
+            vcx.debug_bounds("m-0").unwrap(),
+            vcx.debug_bounds("m-1").unwrap(),
+        );
         assert_eq!(f32::from(one.size.height), 22.0);
         assert_eq!(f32::from(two.top() - one.top()), 22.0);
         let tall = f32::from(menu.size.height);
-        assert!((tall - 54.0).abs() <= 1.0, "two rows and 5 pt of padding on each side (plus the hairline): {tall}");
-        assert!(f32::from(one.left() - menu.left()) >= 5.0 && f32::from(one.left() - menu.left()) < 6.0, "rows start after the padding");
+        assert!(
+            (tall - 54.0).abs() <= 1.0,
+            "two rows and 5 pt of padding on each side (plus the hairline): {tall}"
+        );
+        assert!(
+            f32::from(one.left() - menu.left()) >= 5.0 && f32::from(one.left() - menu.left()) < 6.0,
+            "rows start after the padding"
+        );
     }
 
     struct Probe;
     impl gpui::Render for Probe {
         fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
-            let items = vec![CompactItem::new("For 30 minutes".to_string()), CompactItem::new("Until tomorrow 08:00".to_string())];
-            compact_menu_with("probe-compact", &items, None, &Theme::new(castle_tokens::Appearance::Light), Rc::new(|_, _, _| {}), Rc::new(|_, _, _| {}), None)
+            let items = vec![
+                CompactItem::new("For 30 minutes".to_string()),
+                CompactItem::new("Until tomorrow 08:00".to_string()),
+            ];
+            compact_menu_with(
+                "probe-compact",
+                &items,
+                None,
+                &Theme::new(castle_tokens::Appearance::Light),
+                Rc::new(|_, _, _| {}),
+                Rc::new(|_, _, _| {}),
+                None,
+            )
         }
     }
 
@@ -517,7 +747,10 @@ mod tests {
         cx.simulate_resize(gpui::size(px(600.0), px(500.0)));
         cx.run_until_parked();
         let all = crate::test_id::snapshot();
-        let row = all.iter().find(|e| e.id == "linux.menu.for-30-minutes").expect("the row is named by its title");
+        let row = all
+            .iter()
+            .find(|e| e.id == "linux.menu.for-30-minutes")
+            .expect("the row is named by its title");
         assert!(row.w > 0.0 && row.enabled && row.text == "For 30 minutes");
     }
 }

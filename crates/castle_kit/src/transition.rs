@@ -20,7 +20,12 @@ pub struct Frame {
 }
 
 impl Frame {
-    pub const REST: Frame = Frame { opacity: 1.0, scale: 1.0, height: 1.0, offset: 0.0 };
+    pub const REST: Frame = Frame {
+        opacity: 1.0,
+        scale: 1.0,
+        height: 1.0,
+        offset: 0.0,
+    };
 }
 
 /// The transitions (`KitTransition`).
@@ -29,7 +34,9 @@ pub enum Transition {
     /// Scale 0.96 and opacity, from an anchor.
     Appear,
     /// Move by `distance` points along an edge, with opacity.
-    Slide { distance: f32 },
+    Slide {
+        distance: f32,
+    },
     Fade,
     /// A floating thing (menu, popover, toast): in at scale 0.92 on a 0.12 s spring; out on opacity only on `exit`.
     Floating,
@@ -81,7 +88,9 @@ impl Transition {
         match self {
             Transition::Floating => Spring::FloatingIn,
             Transition::Appear | Transition::Slide { .. } => Spring::Snappy,
-            Transition::Fade | Transition::Replace | Transition::CollapseAfterExit => Spring::Smooth,
+            Transition::Fade | Transition::Replace | Transition::CollapseAfterExit => {
+                Spring::Smooth
+            }
             Transition::Collapse | Transition::Fold => Spring::Settle,
             Transition::Cut | Transition::CutThenFade => Spring::Snappy,
         }
@@ -90,7 +99,9 @@ impl Transition {
     /// Seconds to wait before the way in starts (`followDelay`: 0.85 of the exit).
     pub fn delay_in(self) -> f32 {
         match self {
-            Transition::Replace | Transition::CollapseAfterExit => Timing::FOLLOW_SHARE * Spring::Exit.duration(),
+            Transition::Replace | Transition::CollapseAfterExit => {
+                Timing::FOLLOW_SHARE * Spring::Exit.duration()
+            }
             _ => 0.0,
         }
     }
@@ -103,15 +114,41 @@ impl Transition {
         }
         if level == MotionLevel::Reduced {
             // Opacity alone: a collapse still reaches its final height, but at once.
-            return Frame { opacity: p, ..Frame::REST };
+            return Frame {
+                opacity: p,
+                ..Frame::REST
+            };
         }
         match self {
-            Transition::Appear => Frame { opacity: p, scale: lerp(Timing::APPEAR_SCALE, 1.0, p), ..Frame::REST },
-            Transition::Floating => Frame { opacity: p, scale: lerp(Timing::FLOATING_APPEAR_SCALE, 1.0, p), ..Frame::REST },
-            Transition::Slide { distance } => Frame { opacity: p, offset: distance * (1.0 - p), ..Frame::REST },
-            Transition::Fade | Transition::Replace | Transition::CutThenFade => Frame { opacity: p, ..Frame::REST },
-            Transition::Collapse | Transition::CollapseAfterExit => Frame { opacity: p * p, height: p, ..Frame::REST },
-            Transition::Fold => Frame { opacity: p.sqrt(), height: p.powf(0.5 * FOLD_HEIGHT_LEAD), ..Frame::REST },
+            Transition::Appear => Frame {
+                opacity: p,
+                scale: lerp(Timing::APPEAR_SCALE, 1.0, p),
+                ..Frame::REST
+            },
+            Transition::Floating => Frame {
+                opacity: p,
+                scale: lerp(Timing::FLOATING_APPEAR_SCALE, 1.0, p),
+                ..Frame::REST
+            },
+            Transition::Slide { distance } => Frame {
+                opacity: p,
+                offset: distance * (1.0 - p),
+                ..Frame::REST
+            },
+            Transition::Fade | Transition::Replace | Transition::CutThenFade => Frame {
+                opacity: p,
+                ..Frame::REST
+            },
+            Transition::Collapse | Transition::CollapseAfterExit => Frame {
+                opacity: p * p,
+                height: p,
+                ..Frame::REST
+            },
+            Transition::Fold => Frame {
+                opacity: p.sqrt(),
+                height: p.powf(0.5 * FOLD_HEIGHT_LEAD),
+                ..Frame::REST
+            },
             Transition::Cut => Frame::REST,
         }
     }
@@ -119,8 +156,13 @@ impl Transition {
     /// The way out at `progress` (1 = there, 0 = gone): a floating thing and a replaced content leave on opacity alone on `exit`.
     pub fn frame_out(self, progress: f32, level: MotionLevel) -> Frame {
         match self {
-            Transition::Floating | Transition::Replace | Transition::CutThenFade if level != MotionLevel::None => {
-                Frame { opacity: progress.clamp(0.0, 1.0), ..Frame::REST }
+            Transition::Floating | Transition::Replace | Transition::CutThenFade
+                if level != MotionLevel::None =>
+            {
+                Frame {
+                    opacity: progress.clamp(0.0, 1.0),
+                    ..Frame::REST
+                }
             }
             Transition::CutThenFade | Transition::Cut => Frame::REST,
             _ => self.frame(progress, level),
@@ -177,7 +219,11 @@ pub fn digit_rolls(from: u64, to: u64) -> Vec<DigitRoll> {
         .map(|i| {
             let new = b[i] as char;
             let old = (i + a.len()).checked_sub(width).map(|j| a[j] as char);
-            DigitRoll { old, new, rolls: old != Some(new) }
+            DigitRoll {
+                old,
+                new,
+                rolls: old != Some(new),
+            }
         })
         .collect()
 }
@@ -218,7 +264,10 @@ mod tests {
         let f = Transition::Fold.frame(0.25, N);
         assert!((f.opacity - 0.5).abs() < 1e-6);
         assert!((f.height - 0.25f32.powf(0.3)).abs() < 1e-6);
-        assert!(f.height > 0.25 && f.opacity > 0.25, "fold keeps content drawn while it folds");
+        assert!(
+            f.height > 0.25 && f.opacity > 0.25,
+            "fold keeps content drawn while it folds"
+        );
     }
 
     #[test]
@@ -226,7 +275,12 @@ mod tests {
         for t in Transition::ALL {
             let r = t.frame(0.5, MotionLevel::Reduced);
             if t != Transition::Cut {
-                assert_eq!((r.scale, r.height, r.offset), (1.0, 1.0, 0.0), "{}", t.name());
+                assert_eq!(
+                    (r.scale, r.height, r.offset),
+                    (1.0, 1.0, 0.0),
+                    "{}",
+                    t.name()
+                );
                 assert_eq!(r.opacity, 0.5, "{}", t.name());
             }
             assert_eq!(t.frame(0.5, MotionLevel::None), Frame::REST, "{}", t.name());
@@ -250,7 +304,10 @@ mod tests {
         assert_eq!(replace_opacity(0.3, N).1, 1.0);
         assert_eq!(cut_then_fade_opacity(0.0, N, 1.0), 0.0);
         assert_eq!(cut_then_fade_opacity(0.08, N, 1.0), 1.0);
-        assert!(cut_then_fade_opacity(0.04, N, 1.0) > 0.5, "ease-out: more than half done at half time");
+        assert!(
+            cut_then_fade_opacity(0.04, N, 1.0) > 0.5,
+            "ease-out: more than half done at half time"
+        );
         assert_eq!(cut_then_fade_opacity(0.0, MotionLevel::None, 1.0), 1.0);
         assert_eq!(Transition::Replace.delay_in(), 0.85 * 0.09);
     }
@@ -260,11 +317,20 @@ mod tests {
         let r = digit_rolls(19, 20);
         assert_eq!(r.iter().map(|d| d.rolls).collect::<Vec<_>>(), [true, true]);
         let r = digit_rolls(129, 130);
-        assert_eq!(r.iter().map(|d| d.rolls).collect::<Vec<_>>(), [false, true, true]);
+        assert_eq!(
+            r.iter().map(|d| d.rolls).collect::<Vec<_>>(),
+            [false, true, true]
+        );
         let r = digit_rolls(9, 10);
         assert_eq!((r[0].old, r[0].new), (None, '1'));
         let up = digit_frame(0.5, true, N);
-        assert!(up.1 < 0.0 && up.3 > 0.0, "up: the old goes up, the new comes from below");
-        assert_eq!(digit_frame(0.5, true, MotionLevel::Reduced), (0.5, 0.0, 0.5, 0.0));
+        assert!(
+            up.1 < 0.0 && up.3 > 0.0,
+            "up: the old goes up, the new comes from below"
+        );
+        assert_eq!(
+            digit_frame(0.5, true, MotionLevel::Reduced),
+            (0.5, 0.0, 0.5, 0.0)
+        );
     }
 }

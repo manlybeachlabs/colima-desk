@@ -23,7 +23,15 @@ pub enum Spring {
 }
 
 impl Spring {
-    pub const ALL: [Spring; 7] = [Spring::Snappy, Spring::Smooth, Spring::Lively, Spring::Gentle, Spring::Settle, Spring::Exit, Spring::FloatingIn];
+    pub const ALL: [Spring; 7] = [
+        Spring::Snappy,
+        Spring::Smooth,
+        Spring::Lively,
+        Spring::Gentle,
+        Spring::Settle,
+        Spring::Exit,
+        Spring::FloatingIn,
+    ];
 
     pub const fn duration(self) -> f32 {
         match self {
@@ -76,7 +84,8 @@ pub enum MotionLevel {
 }
 
 impl MotionLevel {
-    pub const ALL: [MotionLevel; 3] = [MotionLevel::Normal, MotionLevel::Reduced, MotionLevel::None];
+    pub const ALL: [MotionLevel; 3] =
+        [MotionLevel::Normal, MotionLevel::Reduced, MotionLevel::None];
 
     pub fn effective(self, system_reduce_motion: bool) -> MotionLevel {
         if system_reduce_motion {

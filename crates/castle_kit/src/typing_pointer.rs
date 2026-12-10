@@ -19,21 +19,29 @@ pub fn hides_pointer(k: &Keystroke) -> bool {
     if !crate::key_chord::is_plain(&k.modifiers) {
         return false;
     }
-    let modifier_key = matches!(k.key.as_str(), "shift" | "control" | "alt" | "platform" | "function" | "capslock");
+    let modifier_key = matches!(
+        k.key.as_str(),
+        "shift" | "control" | "alt" | "platform" | "function" | "capslock"
+    );
     if modifier_key {
         return false;
     }
-    let types_text = k.key_char.as_deref().is_some_and(|c| !c.is_empty() && !c.chars().any(char::is_control));
+    let types_text = k
+        .key_char
+        .as_deref()
+        .is_some_and(|c| !c.is_empty() && !c.chars().any(char::is_control));
     types_text || matches!(k.key.as_str(), "backspace" | "delete" | "enter")
 }
 
 /// `el` hides the pointer when a typing key reaches it (put it on the field, the keys of its editor bubble through it).
 pub fn hide_while_typing<E: InteractiveElement>(el: E) -> E {
-    el.capture_key_down(|e: &gpui::KeyDownEvent, _: &mut gpui::Window, cx: &mut App| {
-        if hides_pointer(&e.keystroke) {
-            cx.hide_cursor();
-        }
-    })
+    el.capture_key_down(
+        |e: &gpui::KeyDownEvent, _: &mut gpui::Window, cx: &mut App| {
+            if hides_pointer(&e.keystroke) {
+                cx.hide_cursor();
+            }
+        },
+    )
 }
 
 #[cfg(test)]
@@ -45,7 +53,11 @@ mod tests {
         let mut k = Keystroke::parse(spec).unwrap();
         k.key_char = match k.key.as_str() {
             "space" => Some(" ".into()),
-            c if c.chars().count() == 1 => Some(if k.modifiers.shift { c.to_uppercase() } else { c.into() }),
+            c if c.chars().count() == 1 => Some(if k.modifiers.shift {
+                c.to_uppercase()
+            } else {
+                c.into()
+            }),
             _ => None,
         };
         k
@@ -56,11 +68,28 @@ mod tests {
         for typed in ["a", "shift-a", "space", "backspace", "delete", "enter", "1"] {
             assert!(hides_pointer(&key(typed)), "{typed} hides");
         }
-        for not in ["ctrl-k", "alt-shift-k", "alt-a", "cmd-k", "ctrl-shift-p", "escape", "left", "tab", "f5", "ctrl-alt-a"] {
+        for not in [
+            "ctrl-k",
+            "alt-shift-k",
+            "alt-a",
+            "cmd-k",
+            "ctrl-shift-p",
+            "escape",
+            "left",
+            "tab",
+            "f5",
+            "ctrl-alt-a",
+        ] {
             assert!(!hides_pointer(&key(not)), "{not} leaves it");
         }
-        for m in ["shift", "control", "alt", "platform", "function", "capslock"] {
-            let k = Keystroke { modifiers: Default::default(), key: m.into(), key_char: None };
+        for m in [
+            "shift", "control", "alt", "platform", "function", "capslock",
+        ] {
+            let k = Keystroke {
+                modifiers: Default::default(),
+                key: m.into(),
+                key_char: None,
+            };
             assert!(!hides_pointer(&k), "{m} alone leaves it");
         }
     }

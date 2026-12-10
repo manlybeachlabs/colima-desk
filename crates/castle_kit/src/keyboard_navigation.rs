@@ -38,7 +38,10 @@ pub fn install(cx: &mut App) {
     cx.set_global(KeyboardNavigating::default());
     // GPUI moves focus along its tab stops only when told to: Tab and Shift+Tab ask the active window to do it. A text field that
     // binds Tab itself (a context more specific than this one) keeps it.
-    cx.bind_keys([KeyBinding::new("tab", FocusNextStop, None), KeyBinding::new("shift-tab", FocusPrevStop, None)]);
+    cx.bind_keys([
+        KeyBinding::new("tab", FocusNextStop, None),
+        KeyBinding::new("shift-tab", FocusPrevStop, None),
+    ]);
     // Every key, before anything else: Tab turns the rule on. A plain Tab with nothing focused starts at the first tab stop (key
     // bindings dispatch from the focused element, so with no focus no action would run).
     cx.intercept_keystrokes(|event, window, cx| {
@@ -47,7 +50,11 @@ pub fn install(cx: &mut App) {
         let m = k.modifiers;
         let plain = crate::key_chord::is_plain(&m);
         if k.key == "tab" && plain && window.focused(cx).is_none() {
-            if m.shift { window.focus_prev(cx) } else { window.focus_next(cx) }
+            if m.shift {
+                window.focus_prev(cx)
+            } else {
+                window.focus_next(cx)
+            }
             cx.stop_propagation();
         }
     })
@@ -56,7 +63,10 @@ pub fn install(cx: &mut App) {
 
 /// Feeds one keystroke to the rule (also used by tests and by hosts that see keys themselves).
 pub fn note_key(keystroke: &Keystroke, cx: &mut App) {
-    let mut rule = cx.try_global::<KeyboardNavigating>().map(|g| g.0).unwrap_or_default();
+    let mut rule = cx
+        .try_global::<KeyboardNavigating>()
+        .map(|g| g.0)
+        .unwrap_or_default();
     let before = rule;
     rule.key_down(&keystroke.key);
     if rule != before {
@@ -67,7 +77,10 @@ pub fn note_key(keystroke: &Keystroke, cx: &mut App) {
 
 /// A mouse down anywhere in the window: the ring goes away.
 pub fn note_mouse_down(cx: &mut App) {
-    let mut rule = cx.try_global::<KeyboardNavigating>().map(|g| g.0).unwrap_or_default();
+    let mut rule = cx
+        .try_global::<KeyboardNavigating>()
+        .map(|g| g.0)
+        .unwrap_or_default();
     if rule.is_navigating {
         rule.mouse_down();
         cx.set_global(KeyboardNavigating(rule));
@@ -77,7 +90,8 @@ pub fn note_mouse_down(cx: &mut App) {
 
 /// Whether the keyboard moves focus now.
 pub fn is_navigating(cx: &App) -> bool {
-    cx.try_global::<KeyboardNavigating>().is_some_and(|g| g.0.is_navigating)
+    cx.try_global::<KeyboardNavigating>()
+        .is_some_and(|g| g.0.is_navigating)
 }
 
 /// Put this on the root element of a window: every mouse down (seen first, before any child) turns the rule off, and Tab and
