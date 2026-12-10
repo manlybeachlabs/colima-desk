@@ -1,0 +1,88 @@
+{
+ "name": "resources-networks",
+ "tags": [
+  "resources",
+  "networks"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "networks",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.networks"
+  },
+  {
+   "expectText": {
+    "id": "page.networks",
+    "text": "Networks"
+   }
+  },
+  {
+   "waitFor": "networks-subtitle"
+  },
+  {
+   "expectText": {
+    "id": "networks-subtitle",
+    "text": "4 networks"
+   }
+  },
+  {
+   "press": "networks-row-aeb0fac8a34abded361c4b21000de2d2e73c5a2922d618f2523ad60f58631285"
+  },
+  {
+   "waitFor": "networks-details"
+  },
+  {
+   "waitFor": "networks-copy-id"
+  },
+  {
+   "press": "networks-copy-id"
+  },
+  {
+   "waitFor": "networks-show-shop-web-1"
+  },
+  {
+   "press": "networks-delete"
+  },
+  {
+   "waitFor": "networks-delete-confirm-cancel"
+  },
+  {
+   "press": "networks-delete-confirm-cancel"
+  },
+  {
+   "expectAbsent": "networks-delete-confirm-cancel"
+  },
+  {
+   "press": "networks-new"
+  },
+  {
+   "waitFor": "networks-new-cancel"
+  },
+  {
+   "press": "networks-new-cancel"
+  },
+  {
+   "expectAbsent": "networks-new-cancel"
+  },
+  {
+   "press": "networks-prune"
+  },
+  {
+   "waitFor": "networks-prune-confirm-cancel"
+  },
+  {
+   "press": "networks-prune-confirm-cancel"
+  },
+  {
+   "expectAbsent": "networks-prune-confirm-cancel"
+  },
+  {
+   "quit": true
+  }
+ ]
+}
