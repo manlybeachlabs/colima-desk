@@ -695,7 +695,7 @@ pub fn menu(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Opti
         .bottom_0()
         .id("shell-chip-scrim");
     // The panel is keyboard-modal: the keyboard goes into it, Up and Down walk its rows, Tab stays in it, Escape closes it.
-    let scrim = castle_kit::sheet_host::modal_keys(scrim, "shell-chip-panel", window, cx);
+    let scrim = castle_kit::sheet_host::modal_keys(scrim, "shell-chip-panel", true, window, cx);
     Some(
         scrim
             .on_mouse_down(

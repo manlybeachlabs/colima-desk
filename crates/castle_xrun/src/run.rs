@@ -270,7 +270,11 @@ fn do_step(sess: &mut Session, o: &Options, step: &Step) -> Result<(), String> {
         // Tab (or Shift+Tab with `"back": true`) until the element has the keyboard: `{"id": "containers-new", "back": false}`.
         "tabTo" => {
             let id = need_id()?;
-            let back = step.arg.get("back").and_then(|b| b.as_bool()).unwrap_or(false);
+            let back = step
+                .arg
+                .get("back")
+                .and_then(|b| b.as_bool())
+                .unwrap_or(false);
             let max = step.arg.get("max").and_then(|m| m.as_u64()).unwrap_or(80);
             let chord = if back { "shift+tab" } else { "tab" };
             // The element may only just have been drawn: wait for it before the first Tab.

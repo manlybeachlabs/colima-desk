@@ -179,57 +179,55 @@ impl ContainersView {
             let key = RowKey::Container(m.id.clone());
             let name = m.name.clone();
             let row = div()
-                    .id(SharedString::from(format!("containers.info.member.{name}")))
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .w_full()
-                    .cursor_pointer()
-                    .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
-                    .when(i > 0, |d| {
-                        d.child(
-                            div()
-                                .h(px(0.5))
-                                .ml(px(metrics::size::GROUP_PADDING))
-                                .bg(theme.color(&color::SEP)),
-                        )
-                    })
-                    .child(
+                .id(SharedString::from(format!("containers.info.member.{name}")))
+                .relative()
+                .flex()
+                .flex_col()
+                .w_full()
+                .cursor_pointer()
+                .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
+                .when(i > 0, |d| {
+                    d.child(
                         div()
-                            .min_h(px(40.0))
-                            .px(px(metrics::size::GROUP_PADDING))
-                            .py(px(metrics::S4))
-                            .flex()
-                            .items_center()
-                            .gap(px(metrics::S12))
-                            .child(
-                                text_style(div(), TextStyle::Body)
-                                    .w(px(160.0))
-                                    .flex_none()
-                                    .truncate()
-                                    .text_color(theme.color(&color::TEXT))
-                                    .child(
-                                        m.compose_service.clone().unwrap_or_else(|| m.name.clone()),
-                                    ),
-                            )
-                            .child(div().flex_1())
-                            .child(
-                                text_style(div(), TextStyle::Caption)
-                                    .truncate()
-                                    .text_color(theme.color(&color::TEXT2))
-                                    .child(m.image.clone()),
-                            )
-                            .child(castle_kit::status_dot(tone_of(m), 8.0, &theme)),
+                            .h(px(0.5))
+                            .ml(px(metrics::size::GROUP_PADDING))
+                            .bg(theme.color(&color::SEP)),
                     )
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.dispatch(
-                            ContainersAction::Click {
-                                key: key.clone(),
-                                mods: Mods::default(),
-                            },
-                            cx,
+                })
+                .child(
+                    div()
+                        .min_h(px(40.0))
+                        .px(px(metrics::size::GROUP_PADDING))
+                        .py(px(metrics::S4))
+                        .flex()
+                        .items_center()
+                        .gap(px(metrics::S12))
+                        .child(
+                            text_style(div(), TextStyle::Body)
+                                .w(px(160.0))
+                                .flex_none()
+                                .truncate()
+                                .text_color(theme.color(&color::TEXT))
+                                .child(m.compose_service.clone().unwrap_or_else(|| m.name.clone())),
                         )
-                    }));
+                        .child(div().flex_1())
+                        .child(
+                            text_style(div(), TextStyle::Caption)
+                                .truncate()
+                                .text_color(theme.color(&color::TEXT2))
+                                .child(m.image.clone()),
+                        )
+                        .child(castle_kit::status_dot(tone_of(m), 8.0, &theme)),
+                )
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.dispatch(
+                        ContainersAction::Click {
+                            key: key.clone(),
+                            mods: Mods::default(),
+                        },
+                        cx,
+                    )
+                }));
             member_rows.push(
                 castle_kit::with_focus_ring(
                     row,
@@ -249,7 +247,8 @@ impl ContainersView {
         // Project: name, how many run, and the Compose folder with a button that shows it in the file manager.
         let mut project_rows = vec![
             self.value_row(window, ("name", "Name", project), true, false, None, cx),
-            self.value_row(window, 
+            self.value_row(
+                window,
                 (
                     "running",
                     "Running",
@@ -276,7 +275,8 @@ impl ContainersView {
                 .build(window, cx)
                 .test_id("containers.info.show-folder")
                 .into_any_element();
-            project_rows.push(self.value_row(window, 
+            project_rows.push(self.value_row(
+                window,
                 ("working-dir", "Folder", &dir),
                 false,
                 true,
@@ -397,8 +397,8 @@ impl ContainersView {
                 window,
                 cx,
             )
-                .test_id(id)
-                .text(format!("Copy {label_text}"))
+            .test_id(id)
+            .text(format!("Copy {label_text}"))
         });
         div()
             .flex()
@@ -537,7 +537,14 @@ impl ContainersView {
         let urls = self.state.port_urls(c);
         let mut rows: Vec<AnyElement> = vec![];
         if c.ports.is_empty() {
-            rows.push(self.value_row(window, ("ports", "Ports", "None published"), false, false, None, cx));
+            rows.push(self.value_row(
+                window,
+                ("ports", "Ports", "None published"),
+                false,
+                false,
+                None,
+                cx,
+            ));
         }
         for (n, p) in c.ports.iter().enumerate() {
             let words = match p.host_port {
@@ -578,7 +585,8 @@ impl ContainersView {
                     .test_id(format!("containers.info.port.{n}.open"))
                     .into_any_element()
                 });
-            rows.push(self.value_row(window, 
+            rows.push(self.value_row(
+                window,
                 (&format!("port.{n}"), &label, &words),
                 true,
                 n > 0,
@@ -615,7 +623,14 @@ impl ContainersView {
 
         // Networks: the first row is labelled with the container's address.
         let rows = if c.networks.is_empty() {
-            vec![self.value_row(window, ("networks", "Networks", "None"), false, false, None, cx)]
+            vec![self.value_row(
+                window,
+                ("networks", "Networks", "None"),
+                false,
+                false,
+                None,
+                cx,
+            )]
         } else {
             let ip = details.as_ref().and_then(|d| d.ip_address.clone());
             let lines = c

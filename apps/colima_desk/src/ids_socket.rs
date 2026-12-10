@@ -13,8 +13,8 @@
 
 use castle_kit::test_id;
 use gpui::{
-    point, px, App, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, PlatformInput, Window, WindowHandle,
+    point, px, App, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, PlatformInput, Window, WindowHandle,
 };
 use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::mpsc;
@@ -125,6 +125,19 @@ fn type_char(w: &mut Window, cx: &mut App, c: char) {
     w.dispatch_keystroke(keystroke, cx);
 }
 
+/// Types the characters one frame apart, as a person types: a field that follows its page state sees each key's result before the next.
+fn type_text(w: &mut Window, cx: &mut App, mut chars: Vec<char>, reply: mpsc::Sender<String>) {
+    if chars.is_empty() {
+        after_frame(w, move |_, _| {
+            let _ = reply.send("ok".into());
+        });
+        return;
+    }
+    let c = chars.remove(0);
+    type_char(w, cx, c);
+    after_frame(w, move |w, cx| type_text(w, cx, chars, reply));
+}
+
 pub fn start<V: 'static>(target: &str, window: WindowHandle<V>, cx: &mut App) {
     let (tx, rx) = async_channel::unbounded::<Request>();
     if let Err(e) = listen(target, tx) {
@@ -157,14 +170,7 @@ pub fn start<V: 'static>(target: &str, window: WindowHandle<V>, cx: &mut App) {
                         let _ = reply.send(format!("error: {e}"));
                     }
                 },
-                Request::Type(text, reply) => {
-                    for c in text.chars() {
-                        type_char(w, cx, c);
-                    }
-                    after_frame(w, move |_, _| {
-                        let _ = reply.send("ok".into());
-                    });
-                }
+                Request::Type(text, reply) => type_text(w, cx, text.chars().collect(), reply),
                 Request::Quit(reply) => {
                     let _ = reply.send("ok".into());
                     cx.quit();

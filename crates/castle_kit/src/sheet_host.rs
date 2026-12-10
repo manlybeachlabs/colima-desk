@@ -265,11 +265,12 @@ pub fn sheet_host<K: Clone + 'static>(
 
 /// Makes `el` (a panel that hangs over the window: the target picker, a menu) keyboard-modal while it is drawn: the keyboard goes into
 /// it when it opens (its first Tab stop), Tab and Shift+Tab stay inside, Up and Down move between its stops, and where the keyboard
-/// was is remembered. Call [`modal_closed`] with the same `key` on the frames where the panel is not drawn: that gives the keyboard
+/// was is remembered (`arrows` is for a menu: a form's fields and sliders keep Up and Down). Call [`modal_closed`] with the same `key` on the frames where the panel is not drawn: that gives the keyboard
 /// back. Escape and the choice itself are the panel owner's.
 pub fn modal_keys(
     el: gpui::Stateful<gpui::Div>,
     key: impl Into<ElementId>,
+    arrows: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> gpui::Stateful<gpui::Div> {
@@ -308,7 +309,7 @@ pub fn modal_keys(
         .on_key_down({
             let trap = trap.clone();
             move |e, window, cx| {
-                if e.keystroke.modifiers.modified() {
+                if !arrows || e.keystroke.modifiers.modified() {
                     return;
                 }
                 match e.keystroke.key.as_str() {

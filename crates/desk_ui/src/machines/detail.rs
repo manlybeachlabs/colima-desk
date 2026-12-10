@@ -1121,13 +1121,27 @@ pub fn delete_dialog(
             .test_id("machines-delete-cancel"),
         ])
         .child(row.into_any_element());
-    let _ = window;
-    dialog_frame(&theme, sheet.into_any_element())
+    dialog_frame(
+        "machines-delete-frame",
+        &theme,
+        sheet.into_any_element(),
+        window,
+        cx,
+    )
 }
 
 /// A sheet over a scrim, filling the page.
-pub fn dialog_frame(theme: &castle_kit::Theme, sheet: AnyElement) -> AnyElement {
-    div()
+/// Keyboard-modal like every sheet: the keyboard goes into it when it opens, Tab stays inside, and it goes back when the dialog is gone
+/// (`dialog_closed` with the same `key` on the frames it is not drawn).
+pub fn dialog_frame(
+    key: &'static str,
+    theme: &castle_kit::Theme,
+    sheet: AnyElement,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let frame = div()
+        .id(key)
         .absolute()
         .top_0()
         .left_0()
@@ -1136,12 +1150,15 @@ pub fn dialog_frame(theme: &castle_kit::Theme, sheet: AnyElement) -> AnyElement 
         .items_center()
         .justify_center()
         .bg(castle_kit::sheet_host::scrim(theme))
-        .child(sheet)
+        .child(sheet);
+    castle_kit::sheet_host::modal_keys(frame, key, false, window, cx)
+        .test_id("sheet.scrim")
+        .text(format!("{:.2}", castle_kit::sheet_host::scrim(theme).a))
         .into_any_element()
 }
 
 /// The one notice before Kubernetes turns on or off in a running machine: it restarts (S34).
-pub fn kube_dialog(n: &KubeNotice, d: &Dispatch, cx: &mut App) -> AnyElement {
+pub fn kube_dialog(n: &KubeNotice, d: &Dispatch, window: &mut Window, cx: &mut App) -> AnyElement {
     use castle_kit::{sheet::SheetRole, Sheet, SheetButton, SheetWidth};
     let theme = cx.theme();
     let (d1, d2) = (d.clone(), d.clone());
@@ -1178,5 +1195,11 @@ pub fn kube_dialog(n: &KubeNotice, d: &Dispatch, cx: &mut App) -> AnyElement {
         })
         .test_id("machines-kubernetes-cancel"),
     ]);
-    dialog_frame(&theme, sheet.into_any_element())
+    dialog_frame(
+        "machines-kube-frame",
+        &theme,
+        sheet.into_any_element(),
+        window,
+        cx,
+    )
 }

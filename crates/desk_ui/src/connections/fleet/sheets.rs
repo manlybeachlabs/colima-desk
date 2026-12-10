@@ -167,9 +167,9 @@ fn choose_sheet(
                     .child(
                         text_field(&this.fleet.reference)
                             .error(sheet.problem().is_some())
+                            .test_id("connections.run.reference")
                             .build(window, cx),
                     )
-                    .test_id("connections.run.reference")
                     .into_any_element(),
             );
             if let Some(p) = sheet.problem() {
@@ -227,8 +227,7 @@ fn choose_sheet(
             };
             options.push(
                 div()
-                    .child(text_field(editor).build(window, cx))
-                    .test_id(id)
+                    .child(text_field(editor).test_id(id).build(window, cx))
                     .into_any_element(),
             );
             options.push(hint(help, &theme).into_any_element());

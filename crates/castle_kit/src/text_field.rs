@@ -522,6 +522,9 @@ pub struct TextField<'a> {
     height: Option<f32>,
     /// The field has a problem: an orange edge.
     error: bool,
+    /// The id a scenario finds the field by: the ids table then says what it holds (`expectText`) and whether it has the keyboard
+    /// (`expectFocused`).
+    test_id: Option<gpui::SharedString>,
 }
 
 /// A field: the chrome, the leading icon if any, and the editor.
@@ -535,6 +538,7 @@ pub fn text_field(editor: &FieldEditor) -> TextField<'_> {
         mono: false,
         height: None,
         error: false,
+        test_id: None,
     }
 }
 
@@ -571,6 +575,12 @@ impl<'a> TextField<'a> {
     /// The field has a problem (draw a `validation_message` under it).
     pub fn error(mut self, on: bool) -> Self {
         self.error = on;
+        self
+    }
+
+    /// Names the field for the ids table (`expectText`, `expectFocused`).
+    pub fn test_id(mut self, id: impl Into<gpui::SharedString>) -> Self {
+        self.test_id = Some(id.into());
         self
     }
 
@@ -627,11 +637,15 @@ impl<'a> TextField<'a> {
             EditorKind::Multi(e) => body.child(Textarea::new(e)),
         };
         let handle = self.editor.focus_handle(cx);
+        let named = self
+            .test_id
+            .clone()
+            .map(|id| (id, handle.clone(), self.editor.value(cx)));
         // WIN-M4: Select all while an input method (Windows Telex) holds marked text must end that composition first, or the
         // method keeps the word and the next Backspace edits it instead of the selection.
         let editor = self.editor.clone();
         let ime_editor = self.editor.clone();
-        crate::typing_pointer::hide_while_typing(
+        let field = crate::typing_pointer::hide_while_typing(
             row.child(body)
                 .id(gpui::ElementId::from(("text-field", self.editor.key()))),
         )
@@ -652,8 +666,14 @@ impl<'a> TextField<'a> {
         // A click anywhere on the field's chrome (its padding, the icon) focuses the editor.
         .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
             window.focus(&handle, cx)
-        })
-        .into_any_element()
+        });
+        match named {
+            Some((id, handle, value)) => crate::test_id::TestIdExt::test_id(field, id)
+                .focus(&handle)
+                .text(value)
+                .into_any_element(),
+            None => field.into_any_element(),
+        }
     }
 }
 
