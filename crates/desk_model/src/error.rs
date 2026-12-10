@@ -1,4 +1,3 @@
-// Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
 //! The one error model: every client call fails with a [`DeskError`].
 //!
 //! Counterpart of `Sources/DeskKit/Domain/DeskError.swift`: a code, one plain sentence without a trailing period, and a hint for what to do.
@@ -35,8 +34,12 @@ pub enum ErrorCode {
     HostUnreachable,
     /// `ssh` does not know the host key yet: the person accepts it in a terminal themselves.
     HostKeyUnknown,
-    /// The host or cluster refused the credentials (expired token, no key).
+    /// The host refused the credentials (no key, wrong user).
     AuthFailed,
+    /// The Kubernetes credentials (token, cloud login) expired or were refused.
+    KubeAuthExpired,
+    /// The host answers but has no Docker (no `docker` command, no socket).
+    DockerMissing,
     /// The target's kind cannot do this (a remote host has no machine life cycle).
     Unsupported,
 }
@@ -58,7 +61,11 @@ pub type DeskResult<T> = Result<T, DeskError>;
 
 impl DeskError {
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
-        Self { code, message: message.into(), recovery: None }
+        Self {
+            code,
+            message: message.into(),
+            recovery: None,
+        }
     }
 
     pub fn with_recovery(mut self, recovery: impl Into<String>) -> Self {
@@ -72,23 +79,45 @@ impl DeskError {
     }
 
     pub fn machine_not_found(name: &str) -> Self {
-        Self::new(ErrorCode::MachineNotFound, format!("No machine named {name}")).with_recovery("Choose another machine or create one")
+        Self::new(
+            ErrorCode::MachineNotFound,
+            format!("No machine named {name}"),
+        )
+        .with_recovery("Choose another machine or create one")
     }
 
     pub fn machine_not_running(name: &str) -> Self {
-        Self::new(ErrorCode::MachineNotRunning, format!("Machine {name} is not running")).with_recovery("Start the machine first")
+        Self::new(
+            ErrorCode::MachineNotRunning,
+            format!("Machine {name} is not running"),
+        )
+        .with_recovery("Start the machine first")
     }
 
     pub fn colima_not_installed() -> Self {
-        Self::new(ErrorCode::ColimaNotInstalled, "Colima is not installed").with_recovery("Install it with Homebrew: brew install colima")
+        Self::new(ErrorCode::ColimaNotInstalled, "Colima is not installed")
+            .with_recovery("Install it with Homebrew: brew install colima")
     }
 
     pub fn target_not_found(id: impl std::fmt::Display) -> Self {
-        Self::new(ErrorCode::TargetNotFound, format!("No connection {id}")).with_recovery("Choose another connection or add one")
+        Self::new(ErrorCode::TargetNotFound, format!("No connection {id}"))
+            .with_recovery("Choose another connection or add one")
+    }
+
+    /// "The credentials for gke-prod have expired".
+    pub fn kube_auth_expired(context: &str) -> Self {
+        Self::new(
+            ErrorCode::KubeAuthExpired,
+            format!("The credentials for {context} have expired"),
+        )
+        .with_recovery("Sign in again with your cloud's command, then press Test")
     }
 
     pub fn unsupported(what: &str, target_name: &str) -> Self {
-        Self::new(ErrorCode::Unsupported, format!("{what} is not available on {target_name}"))
+        Self::new(
+            ErrorCode::Unsupported,
+            format!("{what} is not available on {target_name}"),
+        )
     }
 
     pub fn invalid_input(message: impl Into<String>) -> Self {

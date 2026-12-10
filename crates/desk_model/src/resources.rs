@@ -1,4 +1,3 @@
-// Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
 //! Images, volumes, networks and what goes with them. Counterpart of `Sources/DeskKit/Domain/Resources.swift`, `Hub.swift` and
 //! `Clients/UploadProgress.swift`.
 
@@ -49,7 +48,12 @@ pub struct PullProgress {
 
 impl PullProgress {
     pub fn status(status: impl Into<String>) -> Self {
-        Self { layer: None, status: status.into(), current_bytes: None, total_bytes: None }
+        Self {
+            layer: None,
+            status: status.into(),
+            current_bytes: None,
+            total_bytes: None,
+        }
     }
 }
 
@@ -79,7 +83,9 @@ pub struct Volume {
 
 impl Volume {
     pub fn compose_project(&self) -> Option<&str> {
-        self.labels.get(crate::container::COMPOSE_PROJECT_LABEL).map(String::as_str)
+        self.labels
+            .get(crate::container::COMPOSE_PROJECT_LABEL)
+            .map(String::as_str)
     }
 }
 
@@ -126,15 +132,31 @@ pub struct NetworkCreateSpec {
 
 impl NetworkCreateSpec {
     pub fn new(name: impl Into<String>) -> Self {
-        Self { name: name.into(), driver: "bridge".into(), ipv6: false, subnet: None }
+        Self {
+            name: name.into(),
+            driver: "bridge".into(),
+            ipv6: false,
+            subnet: None,
+        }
     }
 
     /// `a.b.c.d/n` with each part in range.
     pub fn is_ipv4_cidr(text: &str) -> bool {
-        let Some((addr, prefix)) = text.split_once('/') else { return false };
-        let prefix_ok = !prefix.is_empty() && prefix.chars().all(|c| c.is_ascii_digit()) && prefix.parse::<u8>().is_ok_and(|n| n <= 32);
+        let Some((addr, prefix)) = text.split_once('/') else {
+            return false;
+        };
+        let prefix_ok = !prefix.is_empty()
+            && prefix.chars().all(|c| c.is_ascii_digit())
+            && prefix.parse::<u8>().is_ok_and(|n| n <= 32);
         let parts: Vec<&str> = addr.split('.').collect();
-        prefix_ok && parts.len() == 4 && parts.iter().all(|p| !p.is_empty() && p.len() <= 3 && p.chars().all(|c| c.is_ascii_digit()) && p.parse::<u16>().is_ok_and(|n| n <= 255))
+        prefix_ok
+            && parts.len() == 4
+            && parts.iter().all(|p| {
+                !p.is_empty()
+                    && p.len() <= 3
+                    && p.chars().all(|c| c.is_ascii_digit())
+                    && p.parse::<u16>().is_ok_and(|n| n <= 255)
+            })
     }
 }
 
@@ -150,10 +172,17 @@ pub fn volume_name_problem(name: &str, existing: &[String]) -> Option<String> {
     if name.chars().count() < 2 {
         return Some("Use at least two characters".into());
     }
-    if !name.chars().next().is_some_and(|c| c.is_ascii_alphanumeric()) {
+    if !name
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphanumeric())
+    {
         return Some("Start with a letter or a digit".into());
     }
-    if name.chars().any(|c| !c.is_ascii_alphanumeric() && !"._-".contains(c)) {
+    if name
+        .chars()
+        .any(|c| !c.is_ascii_alphanumeric() && !"._-".contains(c))
+    {
         return Some("Use letters, digits, dot, dash and underscore only".into());
     }
     None

@@ -1,0 +1,5108 @@
+{
+ "name": "busy-200",
+ "description": "one machine with 200 containers: 12 Compose projects of 14 services and 32 loose",
+ "now": "2026-12-01T09:00:00Z",
+ "colima_installed": true,
+ "failing": false,
+ "machines": [
+  {
+   "machine": {
+    "name": "default",
+    "status": "running",
+    "arch": "aarch64",
+    "cpus": 4,
+    "memory_bytes": 8589934592,
+    "disk_bytes": 107374182400,
+    "runtime": "docker",
+    "vm_type": "vz",
+    "mount_type": "virtiofs",
+    "kubernetes": false,
+    "docker_socket": "/tmp/colima-desk-fake/default/docker.sock",
+    "address": "192.168.106.2"
+   },
+   "config": {
+    "name": "default",
+    "cpus": 4,
+    "memory_gib": 8.0,
+    "disk_gib": 100,
+    "root_disk_gib": 20,
+    "vm_type": "vz",
+    "runtime": "docker",
+    "arch": "host",
+    "kubernetes": false,
+    "kubernetes_version": null,
+    "vz_rosetta": false,
+    "mounts": [],
+    "mount_type": "virtiofs",
+    "network_address": true,
+    "dns": [],
+    "env": {},
+    "hostname": null,
+    "ssh_agent": false,
+    "port_forwarder": "ssh",
+    "activate": false
+   },
+   "containers": [
+    {
+     "id": "cf80ed7abcd259a4a2dabb78760c526c50cd254c6cffeb3d58d5fc77cfc198e5",
+     "name": "shop-web-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T09:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8000,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "web",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "34cddbeb0e48413aeae78c4c0025476828ffd6ef7d48da6f200d201d3560f951",
+     "name": "shop-api-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T08:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "api",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "api",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "12fd81bdbc5bf238151b40d0f4c2b456ea02ec0619d45ef966e64f9faa1110f5",
+     "name": "shop-db-1",
+     "image": "postgres:16",
+     "state": "running",
+     "status": "Up 2 hours (healthy)",
+     "created": "2026-11-30T08:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "db",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "89feb0898b534cff5a323cf32715ef52dd7b7949f007b340d48e4fe551a878b9",
+     "name": "shop-redis-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T08:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "redis",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "redis",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "09bd0da5d7ce366c3d8348873ea963de92f4d9058b6c3f053ce2fdfe967d0965",
+     "name": "shop-worker-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T08:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "worker",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "worker",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "37efe612dc497b0e41df42764afc100ad848cfdcdc9690eba3b225a06858b0ed",
+     "name": "shop-cron-1",
+     "image": "alpine:3.20",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-30T08:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "cron",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "cron",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "0ba26379d27c30522f7faba32c1eb5cc3ca01d9ef6a0330783a11184dfb36381",
+     "name": "shop-proxy-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T08:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "proxy",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "a67cae5fdcf21c43cc2a5973907c6cba051644182519b2fca604faef846ce791",
+     "name": "shop-queue-1",
+     "image": "redis:7",
+     "state": "paused",
+     "status": "Up 2 hours (Paused)",
+     "created": "2026-11-30T07:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "queue",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "queue",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "fdfea0f6075268166118edcab74117b22c616b885b5a1c3bd7592f930355ae11",
+     "name": "shop-search-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T07:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "search",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "search",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "640ee91f65a47253d1f7aeef54c2410eda29b74a55248b36bfafe6f0b8b154a1",
+     "name": "shop-mail-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T07:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "mail",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "mail",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "39a1092ca1677654161a3a6cf8e7f7121b2a08cd535d71597f19851d3628caf9",
+     "name": "shop-auth-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T07:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "auth",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "auth",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "9b59c49dcbe052ab9fdcd24f8bb783da9fc806a016de16ecd70b1e00283b95f1",
+     "name": "shop-files-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T07:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "files",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "files",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "c337fe8ff51cd5235cd3ab693479ffee0eacbfbac3d6fdacf9a3a2c6b6cf9409",
+     "name": "shop-admin-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T07:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "admin",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "admin",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "bd1b203b896e57031a90bb05a0801faa07e7cc7c7cef6e0e3b3275b27b64f13d",
+     "name": "shop-docs-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T06:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "docs",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/shop"
+     },
+     "compose_project": "shop",
+     "compose_service": "docs",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "shop_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "a07b2f9f036dd19c06a693536dd0519411f0674533aba0954e91ecf695ea6ea5",
+     "name": "blog-web-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T06:40:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8001,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "web",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "beab918a7db1fc6282102bfd83d2647c3d9a44115d17b6b326b908bbb5ae49f1",
+     "name": "blog-api-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T06:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "api",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "api",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "38ad21452813950073f45303e81e0d5e82dc9bdfcd1eed2d99aa9f2c1af988e1",
+     "name": "blog-db-1",
+     "image": "postgres:16",
+     "state": "running",
+     "status": "Up 2 hours (healthy)",
+     "created": "2026-11-30T06:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "db",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "b58c5da2de666527bbcef068880d52b60667e26b48c2d670b6c122eb1c560f49",
+     "name": "blog-redis-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T06:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "redis",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "redis",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "9c109208d7ce21b4417028e0a927b8067fcc7d8894b877492d3e697a224cf601",
+     "name": "blog-worker-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T06:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "worker",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "worker",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "2f6849dc78650bb6257f50d538dd27569375d5a413ccd4c3475ce43c60d51789",
+     "name": "blog-cron-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T05:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "cron",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "cron",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "bea51390fa95adbacbcc68fa90a439d8a65f01a0d4bddbfba2bb9163ff9f9b11",
+     "name": "blog-proxy-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T05:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "proxy",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "1497b6ace469b0bbdf239aa89bd76cde3d465b51187d942ccff426e90ecaa3c1",
+     "name": "blog-queue-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T05:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "queue",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "queue",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "35f843bb8111532e3bb2d1bb5b09b886efd856d6f6920dfbbc3d74395ca01aed",
+     "name": "blog-search-1",
+     "image": "node:22-alpine",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-30T05:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "search",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "search",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "f328d025a32a51aba4ce80be4fb2d4cab6731dddbe523dfeb2640ed26bcede0d",
+     "name": "blog-mail-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T05:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "mail",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "mail",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "79ee75ec07c1038cbe34b498520c7b7a930cfe7250180a55291380df99062415",
+     "name": "blog-auth-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T05:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "auth",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "auth",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "ead206ff2fa15c431d9d27948d398b4627d2308d70f65e34d0aec0ae0cf06cc9",
+     "name": "blog-files-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T04:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "files",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "files",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "cf6ce2ed56c2076bf3d5143163796e3ae0c18f23b19f6b54c148faec62e81b91",
+     "name": "blog-admin-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T04:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "admin",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "admin",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "1fe692d9625e451bbf09a525ffb560a61e46e9f5316c4ee68a8a125e8e5549d9",
+     "name": "blog-docs-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T04:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.service": "docs",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/blog"
+     },
+     "compose_project": "blog",
+     "compose_service": "docs",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "blog_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "2f4f1991d840bbc149a05bcf70e48902475ce2b0c01f9b304e20fcbb1eb2ede1",
+     "name": "metrics-web-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T04:20:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8002,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "web",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "8ec94b5dc6502c9b5f9295545eef32aab39c72ca87c4ffca43abd0b2a5038c9d",
+     "name": "metrics-api-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T04:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "api",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "api",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "8efcdd05d1153657826cd17125ecad2251a3aba8c604515c9ad1a0856b409119",
+     "name": "metrics-db-1",
+     "image": "postgres:16",
+     "state": "running",
+     "status": "Up 2 hours (unhealthy)",
+     "created": "2026-11-30T04:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "db",
+     "health": "unhealthy",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "bafa43bf1b251cae4a9fe419f26be33a867a0ea8ef4dc92b60c3f9084a4edb99",
+     "name": "metrics-redis-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T03:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "redis",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "redis",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "dd1f75e0c6a8c80b4c66244016ca3632b4a040707b5a0d38856f674b0ca01971",
+     "name": "metrics-worker-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T03:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "worker",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "worker",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "edbe2ba69a94492166903f19cadce64a605882e6c1a9008a1a7c0e802506ed7d",
+     "name": "metrics-cron-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T03:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "cron",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "cron",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "0a477a2646ffd0e782a2a6fd1d18f4c2bbc9ed5971f5540219bc2f75e137aaf5",
+     "name": "metrics-proxy-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T03:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "proxy",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "af967ac661af8362fa5bbf75aae9c07a899f627a46d8fc7f22f1d6142612a591",
+     "name": "metrics-queue-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T03:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "queue",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "queue",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "0a960f175bc85579572fddac3a99a3f245ec0ad3261e17e6a304311104d80855",
+     "name": "metrics-search-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T03:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "search",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "search",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "f69dc92cf8fed7a4e35a14f1c23a27a099b5e90d7c597155afcce0f8f3a0cb6d",
+     "name": "metrics-mail-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T02:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "mail",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "mail",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "f1a8a82db8e44d4b0478941e71fa491687a1ef99ecdd0a10ae25430d2dcf4599",
+     "name": "metrics-auth-1",
+     "image": "node:22-alpine",
+     "state": "paused",
+     "status": "Up 2 hours (Paused)",
+     "created": "2026-11-30T02:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "auth",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "auth",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "088b43fa5b4f5332bd8796396f775a32c0d278eee1491f7f20bab50b8e8e50c1",
+     "name": "metrics-files-1",
+     "image": "nginx:1.27",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-30T02:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "files",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "files",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "5196bd5f7da71546f86ca44b1c7b8e42b3275f939e55d47b0e58a47de4f37005",
+     "name": "metrics-admin-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T02:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "admin",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "admin",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "e51278090fd57598fcc93a9c1f032ed4b43ec3434d8fdff93a6279e4a8138bf5",
+     "name": "metrics-docs-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T02:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.service": "docs",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/metrics"
+     },
+     "compose_project": "metrics",
+     "compose_service": "docs",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "metrics_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "cda5840d10f56aeb43a99f0d1a2460c2c525ef0e815a3d8a47f9945dada46115",
+     "name": "atlas-web-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T02:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8003,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "atlas",
+      "com.docker.compose.service": "web",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/atlas"
+     },
+     "compose_project": "atlas",
+     "compose_service": "web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "atlas_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "4daa92b5852cb8ed64a8869a9276160202f60f389530ec947be829eb15432a11",
+     "name": "atlas-api-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T01:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "atlas",
+      "com.docker.compose.service": "api",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/atlas"
+     },
+     "compose_project": "atlas",
+     "compose_service": "api",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "atlas_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "40d081131fd243f1ad7c061f7d7e384a302482bba7bc1786c3eff28bb2d7b215",
+     "name": "atlas-db-1",
+     "image": "postgres:16",
+     "state": "running",
+     "status": "Up 2 hours (healthy)",
+     "created": "2026-11-30T01:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "atlas",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/atlas"
+     },
+     "compose_project": "atlas",
+     "compose_service": "db",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "atlas_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "c4669a51cba12500ec18a749a94a043ea37925357dfd9f01d268339b5163ed35",
+     "name": "atlas-redis-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T01:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "atlas",
+      "com.docker.compose.service": "redis",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/atlas"
+     },
+     "compose_project": "atlas",
+     "compose_service": "redis",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "atlas_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "18482135583dae0533ab16abe55554b2afb555ffa0b11dc2044db6490ecbc005",
+     "name": "atlas-worker-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T01:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "atlas",
+      "com.docker.compose.service": "worker",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/atlas"
+     },
+     "compose_project": "atlas",
+     "compose_service": "worker",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "atlas_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "02c623f182bbfe8fe75976bceec6b8b6457e7edd3c72f674aa25673ec173e719",
+     "name": "atlas-cron-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T01:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "atlas",
+      "com.docker.compose.service": "cron",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/atlas"
+     },
+     "compose_project": "atlas",
+     "compose_service": "cron",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "atlas_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "7259b00308c934a97b84ea48943ef552a3752c3733b909fc54c0e51f593f32f1",
+     "name": "atlas-proxy-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T01:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "atlas",
+      "com.docker.compose.service": "proxy",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/atlas"
+     },
+     "compose_project": "atlas",
+     "compose_service": "proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "atlas_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "cfe30794fb61626c1693c1d54d50618eb265f9cdba73504563f4f2ee4d2aa2a5",
+     "name": "atlas-queue-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T00:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "atlas",
+      "com.docker.compose.service": "queue",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/atlas"
+     },
+     "compose_project": "atlas",
+     "compose_service": "queue",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "atlas_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "5df1868d4c6b22ebe51eda6d9cbfbf7afff50bb9f023bf38079080abc03bdb49",
+     "name": "atlas-search-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T00:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "atlas",
+      "com.docker.compose.service": "search",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/atlas"
+     },
+     "compose_project": "atlas",
+     "compose_service": "search",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "atlas_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "9b054482f7fa9412a78ccc88175c7b90e83b8dcb81176893aed7c2e3dedd4301",
+     "name": "atlas-mail-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T00:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "atlas",
+      "com.docker.compose.service": "mail",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/atlas"
+     },
+     "compose_project": "atlas",
+     "compose_service": "mail",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "atlas_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "cce8dcf785d9dc29ca6c5fdb567e95025c2655f4abcb6f7a49418fcec2e538d5",
+     "name": "atlas-auth-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T00:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "atlas",
+      "com.docker.compose.service": "auth",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/atlas"
+     },
+     "compose_project": "atlas",
+     "compose_service": "auth",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "atlas_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "38e2642d7f14b4f4953563c7b44db6b6a392abdb46453a6de33ea42d45fff9e5",
+     "name": "atlas-files-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T00:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "atlas",
+      "com.docker.compose.service": "files",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/atlas"
+     },
+     "compose_project": "atlas",
+     "compose_service": "files",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "atlas_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "ee8971f9d33a37fce3412c465ecc854a1b2c86c34de5ebf14febc68c98eddcc9",
+     "name": "atlas-admin-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-30T00:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "atlas",
+      "com.docker.compose.service": "admin",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/atlas"
+     },
+     "compose_project": "atlas",
+     "compose_service": "admin",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "atlas_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "e75426aedfd11ca29803518bf082fab056ffa10ccfa0d6ff9304ca20728ea8d9",
+     "name": "atlas-docs-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T23:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "atlas",
+      "com.docker.compose.service": "docs",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/atlas"
+     },
+     "compose_project": "atlas",
+     "compose_service": "docs",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "atlas_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "d901a665367f56bb058028dcdccedb8a2ca0e9b43947e35e7c3b758dbe41bd75",
+     "name": "billing-web-1",
+     "image": "nginx:1.27",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-29T23:40:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8004,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "web",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "b0802b53ca1deb3dcd7d5e376fbac2822ca590df49a854b0ac91ce1f3403c1e1",
+     "name": "billing-api-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T23:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "api",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "api",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "66132c8da9126dc141648d1cda15042aca59e1e6b6c4a8f2e4fd3295b2f0aa4d",
+     "name": "billing-db-1",
+     "image": "postgres:16",
+     "state": "running",
+     "status": "Up 2 hours (healthy)",
+     "created": "2026-11-29T23:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "db",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "b922a824081b08f0a58de2efd39d8552383c0fb45419c921b463bcaa70870965",
+     "name": "billing-redis-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T23:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "redis",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "redis",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "e7177b87eda17d75921154ab60f917d294ea1c0b5c52c4de6e3590164ea3d10d",
+     "name": "billing-worker-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T23:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "worker",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "worker",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "0bc3761692f6207fe726489cda8f7fbef7cb683e51d827f09da8a30790edb8e9",
+     "name": "billing-cron-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T22:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "cron",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "cron",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "54ca817864a17dd96319e7242ef98152d418f9e1647428e08b336e24432f9309",
+     "name": "billing-proxy-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T22:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "proxy",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "7e0095bd0e4519fc1d9506ce85bc1852a3d95cd84d5cddf5842062605a1f0e85",
+     "name": "billing-queue-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T22:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "queue",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "queue",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "aa50a10e3d28833be2186cc5b51ca8c2da4ca6e1180d0c2ca3e3d6609220e891",
+     "name": "billing-search-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T22:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "search",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "search",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "667e745225b1f9629fea1f2420bab104d31f4723a26bf5bb27839881ee00db51",
+     "name": "billing-mail-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T22:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "mail",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "mail",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "d83eb88fc25644b9fb2446579692c5622ea777d39125919e895b3419eaee95a5",
+     "name": "billing-auth-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T22:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "auth",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "auth",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "96146ebfff1df284938c59ef39435d52f0c99cfb957fe7e5129be042f0a9ba5d",
+     "name": "billing-files-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T21:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "files",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "files",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "cd2a877ed3b085ecdf3db8565e500446fff32bf9267f8d191a25092f9ff0b181",
+     "name": "billing-admin-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T21:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "admin",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "admin",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "4eb4c2209102f312c22b99d57b4988541fd12347914e1697ad8c6e58f6108069",
+     "name": "billing-docs-1",
+     "image": "nginx:1.27",
+     "state": "paused",
+     "status": "Up 2 hours (Paused)",
+     "created": "2026-11-29T21:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.service": "docs",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/billing"
+     },
+     "compose_project": "billing",
+     "compose_service": "docs",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "billing_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "3d513296eb66f0ed5a1c4a2971c99352aeb0dff3bd995604684ad68c8117b1f5",
+     "name": "cms-web-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T21:20:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8005,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "cms",
+      "com.docker.compose.service": "web",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/cms"
+     },
+     "compose_project": "cms",
+     "compose_service": "web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "cms_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "343c93530b05d0c7c7390b6c1abbb156df8c096a1564c2f29c89ca8c0b6b3909",
+     "name": "cms-api-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T21:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "cms",
+      "com.docker.compose.service": "api",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/cms"
+     },
+     "compose_project": "cms",
+     "compose_service": "api",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "cms_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "393b3b3465e08c13280b227fee7ef76eb6a134855110bab433a95fee17a07a09",
+     "name": "cms-db-1",
+     "image": "postgres:16",
+     "state": "running",
+     "status": "Up 2 hours (unhealthy)",
+     "created": "2026-11-29T21:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "cms",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/cms"
+     },
+     "compose_project": "cms",
+     "compose_service": "db",
+     "health": "unhealthy",
+     "restarts": 0,
+     "networks": [
+      "cms_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "9355f6762327197abeff0feec3e67fe25a2393f2b341f9170ff2ba3ab1bf57d5",
+     "name": "cms-redis-1",
+     "image": "redis:7",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-29T20:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "cms",
+      "com.docker.compose.service": "redis",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/cms"
+     },
+     "compose_project": "cms",
+     "compose_service": "redis",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "cms_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "2bc7e4ef9f40afb7406616452a5444ae1ae3ccc42bfd6b00b5775a97da8c8391",
+     "name": "cms-worker-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T20:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "cms",
+      "com.docker.compose.service": "worker",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/cms"
+     },
+     "compose_project": "cms",
+     "compose_service": "worker",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "cms_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "404cfba6d6e05b059eab0ebf8d7007323c04d88ace69103efea25d6b0e5c7f0d",
+     "name": "cms-cron-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T20:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "cms",
+      "com.docker.compose.service": "cron",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/cms"
+     },
+     "compose_project": "cms",
+     "compose_service": "cron",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "cms_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "79b2ef79f79941ab5a288289fe44e35eb18d3ee1461566aaf1543d57ac907eb9",
+     "name": "cms-proxy-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T20:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "cms",
+      "com.docker.compose.service": "proxy",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/cms"
+     },
+     "compose_project": "cms",
+     "compose_service": "proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "cms_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "b97c8959747ce6ae860e2715b3b7a7a2846aec946ea4180b1f34931ccf5c319d",
+     "name": "cms-queue-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T20:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "cms",
+      "com.docker.compose.service": "queue",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/cms"
+     },
+     "compose_project": "cms",
+     "compose_service": "queue",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "cms_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "9517e01441eff9254bf7657bfbf1f9729b74930c63ff19aae9ef6d03b9b58385",
+     "name": "cms-search-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T20:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "cms",
+      "com.docker.compose.service": "search",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/cms"
+     },
+     "compose_project": "cms",
+     "compose_service": "search",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "cms_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "af49c041e972db286dacc18daa06632c8c0cc6a062b9a8c9e9eacc598a2fa1e5",
+     "name": "cms-mail-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T19:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "cms",
+      "com.docker.compose.service": "mail",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/cms"
+     },
+     "compose_project": "cms",
+     "compose_service": "mail",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "cms_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "56cedd319e36034fb1a3d0b00ee6ba72e93697eaa6d8954856ce3fd456024db9",
+     "name": "cms-auth-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T19:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "cms",
+      "com.docker.compose.service": "auth",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/cms"
+     },
+     "compose_project": "cms",
+     "compose_service": "auth",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "cms_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "4efc63ccb42d2a8675e9d0265073ccf2164979263d68eaebab22295526d394a5",
+     "name": "cms-files-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T19:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "cms",
+      "com.docker.compose.service": "files",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/cms"
+     },
+     "compose_project": "cms",
+     "compose_service": "files",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "cms_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "f56d071774f604da8b93d83357b49dc22c502cbbaf00e877b9e2c1dc689051d9",
+     "name": "cms-admin-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T19:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "cms",
+      "com.docker.compose.service": "admin",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/cms"
+     },
+     "compose_project": "cms",
+     "compose_service": "admin",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "cms_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "7c8beb180aae42dc416abae7632c55d0386d0deb2949941d0c76a96b4f6b57dd",
+     "name": "cms-docs-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T19:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "cms",
+      "com.docker.compose.service": "docs",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/cms"
+     },
+     "compose_project": "cms",
+     "compose_service": "docs",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "cms_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "3f049e920c4277f50faf387c2872baf29a308d7e9b2599f6535e2a1b271330e5",
+     "name": "docs-web-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T19:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8006,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "docs",
+      "com.docker.compose.service": "web",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/docs"
+     },
+     "compose_project": "docs",
+     "compose_service": "web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "docs_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "b8d9a6654515dd1fc881b4ac6779eb3e4455de70bbea20a405f3789f33031ad9",
+     "name": "docs-api-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T18:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "docs",
+      "com.docker.compose.service": "api",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/docs"
+     },
+     "compose_project": "docs",
+     "compose_service": "api",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "docs_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "44515792e182022b1f8abd6fcbe8aae64a7fe96e6d2a34661c5651cc951d6b99",
+     "name": "docs-db-1",
+     "image": "postgres:16",
+     "state": "running",
+     "status": "Up 2 hours (healthy)",
+     "created": "2026-11-29T18:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "docs",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/docs"
+     },
+     "compose_project": "docs",
+     "compose_service": "db",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "docs_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "312215f418229172bfbffe76f441d5e80538351a167ccbf3405c950395b0e819",
+     "name": "docs-redis-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T18:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "docs",
+      "com.docker.compose.service": "redis",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/docs"
+     },
+     "compose_project": "docs",
+     "compose_service": "redis",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "docs_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "cbca8e8b274d634f8fde79eb1bf177b627c487bb15d6efeaf7f867e284158fb9",
+     "name": "docs-worker-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T18:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "docs",
+      "com.docker.compose.service": "worker",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/docs"
+     },
+     "compose_project": "docs",
+     "compose_service": "worker",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "docs_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "749f5b7015ed3c5d601f3ed4b4ff82b2800f2b1b92b45f7cdb089e1a60e3a7c9",
+     "name": "docs-cron-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T18:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "docs",
+      "com.docker.compose.service": "cron",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/docs"
+     },
+     "compose_project": "docs",
+     "compose_service": "cron",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "docs_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "808fb1071c9a2ba3416669576810d966b54fc39fb65549d48a045b3260ccd5c1",
+     "name": "docs-proxy-1",
+     "image": "nginx:1.27",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-29T18:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "docs",
+      "com.docker.compose.service": "proxy",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/docs"
+     },
+     "compose_project": "docs",
+     "compose_service": "proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "docs_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "acdcfb9ad6e022f68c1012db6172cc781af008302233412709dad43d5b70da21",
+     "name": "docs-queue-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T17:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "docs",
+      "com.docker.compose.service": "queue",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/docs"
+     },
+     "compose_project": "docs",
+     "compose_service": "queue",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "docs_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "5ad14d1d0d6bb5adfc98bbdc9ff77a4279d12b25b969062c41cd0e06460674d5",
+     "name": "docs-search-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T17:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "docs",
+      "com.docker.compose.service": "search",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/docs"
+     },
+     "compose_project": "docs",
+     "compose_service": "search",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "docs_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "b0d3c6f5b0c6127056327511946f3276f7de5a219c563541bcc5d18c24455025",
+     "name": "docs-mail-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T17:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "docs",
+      "com.docker.compose.service": "mail",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/docs"
+     },
+     "compose_project": "docs",
+     "compose_service": "mail",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "docs_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "932cc2d0b9923bd720a8f39a705e820a7c232d07435b7f668e926eef1094f125",
+     "name": "docs-auth-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T17:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "docs",
+      "com.docker.compose.service": "auth",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/docs"
+     },
+     "compose_project": "docs",
+     "compose_service": "auth",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "docs_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "ed5bdd9ba926558ebb8dad40a0be6b78201bd95d59300acfb74a2178f4f1ced9",
+     "name": "docs-files-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T17:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "docs",
+      "com.docker.compose.service": "files",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/docs"
+     },
+     "compose_project": "docs",
+     "compose_service": "files",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "docs_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "3f01b24aa07e04d22c04376b12eec294465adbeb8a537a2732b00163c7b922e9",
+     "name": "docs-admin-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T17:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "docs",
+      "com.docker.compose.service": "admin",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/docs"
+     },
+     "compose_project": "docs",
+     "compose_service": "admin",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "docs_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "4658238ad0706944aa8ff587624ab726dfe70852f3360ec155c024f96e5ce759",
+     "name": "docs-docs-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T16:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "docs",
+      "com.docker.compose.service": "docs",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/docs"
+     },
+     "compose_project": "docs",
+     "compose_service": "docs",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "docs_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "d5364efe8f6b01db36cdae66473e5f5e0be847e74cd94228a3dc7beadad490a9",
+     "name": "edge-web-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T16:40:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8007,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "edge",
+      "com.docker.compose.service": "web",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/edge"
+     },
+     "compose_project": "edge",
+     "compose_service": "web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "edge_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "ae67d3ed247b2add458cb84f203801c278f55ea35504fd162b6e2a6e41503365",
+     "name": "edge-api-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T16:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "edge",
+      "com.docker.compose.service": "api",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/edge"
+     },
+     "compose_project": "edge",
+     "compose_service": "api",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "edge_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "f4aa234ddf18da6176cbaf7aa776cd6209b6e1f721bb09d07b96e48aa62c8fb5",
+     "name": "edge-db-1",
+     "image": "postgres:16",
+     "state": "paused",
+     "status": "Up 2 hours (Paused)",
+     "created": "2026-11-29T16:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "edge",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/edge"
+     },
+     "compose_project": "edge",
+     "compose_service": "db",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "edge_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "b23c5461201f1e10cc68defc88f0d0d0d53dddeb4497dfa9d722abfb783cdf05",
+     "name": "edge-redis-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T16:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "edge",
+      "com.docker.compose.service": "redis",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/edge"
+     },
+     "compose_project": "edge",
+     "compose_service": "redis",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "edge_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "c43af76b0750fe1548abcbe576af5732bf22053f649826fcf734575ba594c91d",
+     "name": "edge-worker-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T16:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "edge",
+      "com.docker.compose.service": "worker",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/edge"
+     },
+     "compose_project": "edge",
+     "compose_service": "worker",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "edge_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "833652a8a9f8c01f3066b8290d3101f24ac1c5d4ac8ad28e0de813d83f74c3bd",
+     "name": "edge-cron-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T15:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "edge",
+      "com.docker.compose.service": "cron",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/edge"
+     },
+     "compose_project": "edge",
+     "compose_service": "cron",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "edge_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "87e0734ded6c21f98520f636f81f10aa13a6b06c77e42a162422a938851519f5",
+     "name": "edge-proxy-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T15:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "edge",
+      "com.docker.compose.service": "proxy",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/edge"
+     },
+     "compose_project": "edge",
+     "compose_service": "proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "edge_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "7c6dec79eb247c1c954d44534d73fdd853fde1d543f763c551fa8584f8b763d5",
+     "name": "edge-queue-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T15:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "edge",
+      "com.docker.compose.service": "queue",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/edge"
+     },
+     "compose_project": "edge",
+     "compose_service": "queue",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "edge_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "89b6dfcbfc6d79db37d6917bc0a538d6f0e1a6ed18d4ff763372c1f97dd91fc9",
+     "name": "edge-search-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T15:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "edge",
+      "com.docker.compose.service": "search",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/edge"
+     },
+     "compose_project": "edge",
+     "compose_service": "search",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "edge_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "cac603d4a3ebbc02ce6c0af247ad550aabb26ec57c74774f084544f9fe900bd1",
+     "name": "edge-mail-1",
+     "image": "alpine:3.20",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-29T15:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "edge",
+      "com.docker.compose.service": "mail",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/edge"
+     },
+     "compose_project": "edge",
+     "compose_service": "mail",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "edge_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "fe943f9f28c26dd9e60c4cd1e74f226a4efb69a671e641800e64c51a469485c9",
+     "name": "edge-auth-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T15:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "edge",
+      "com.docker.compose.service": "auth",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/edge"
+     },
+     "compose_project": "edge",
+     "compose_service": "auth",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "edge_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "38bccdd09c48222412d1e08ffeb3ea78106d0da22d7c61157f96e768a2c80fed",
+     "name": "edge-files-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T14:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "edge",
+      "com.docker.compose.service": "files",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/edge"
+     },
+     "compose_project": "edge",
+     "compose_service": "files",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "edge_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "1cb433be6124ab8c9535a64dc5b30ef8b18295bb7274c83d0920dd68e6910bfd",
+     "name": "edge-admin-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T14:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "edge",
+      "com.docker.compose.service": "admin",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/edge"
+     },
+     "compose_project": "edge",
+     "compose_service": "admin",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "edge_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "1743a70b53323432201dca2fc6c8f0e62d9dc655cb5c7047f23324e56a18f50d",
+     "name": "edge-docs-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T14:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "edge",
+      "com.docker.compose.service": "docs",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/edge"
+     },
+     "compose_project": "edge",
+     "compose_service": "docs",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "edge_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "0b72afa11e5e40699acd6117f5824172aef9d25cb03ddb126ba74469fe7099e5",
+     "name": "mail-web-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T14:20:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8008,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "mail",
+      "com.docker.compose.service": "web",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/mail"
+     },
+     "compose_project": "mail",
+     "compose_service": "web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "mail_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "8d86ba3e01280353fd3328252cc6032a3ef9b0fc994da134893a8fcb7ebd2579",
+     "name": "mail-api-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T14:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "mail",
+      "com.docker.compose.service": "api",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/mail"
+     },
+     "compose_project": "mail",
+     "compose_service": "api",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "mail_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "323f52a30bf5e40f0532efb14b02ba42ffe054ff5783c5c6560f20413fff8ae5",
+     "name": "mail-db-1",
+     "image": "postgres:16",
+     "state": "running",
+     "status": "Up 2 hours (unhealthy)",
+     "created": "2026-11-29T14:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "mail",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/mail"
+     },
+     "compose_project": "mail",
+     "compose_service": "db",
+     "health": "unhealthy",
+     "restarts": 0,
+     "networks": [
+      "mail_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "7cf61cad845209260b1b9ff6a239a4c03ffe8bd6779f6a9bd959179ec8fbb501",
+     "name": "mail-redis-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T13:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "mail",
+      "com.docker.compose.service": "redis",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/mail"
+     },
+     "compose_project": "mail",
+     "compose_service": "redis",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "mail_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "bfa4bf4e948001c3185fd8f7c9542732373083c06f7a53cae452d87cf7bb2e05",
+     "name": "mail-worker-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T13:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "mail",
+      "com.docker.compose.service": "worker",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/mail"
+     },
+     "compose_project": "mail",
+     "compose_service": "worker",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "mail_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "e9929366788d8d599d6b6c780e8e228a6647d3a65f5d55e844b1f35d9739ce55",
+     "name": "mail-cron-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T13:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "mail",
+      "com.docker.compose.service": "cron",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/mail"
+     },
+     "compose_project": "mail",
+     "compose_service": "cron",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "mail_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "18ae7791ba3186ff12ea6e9cd1890642122d72a4311ea9b4f1e113c2ba206731",
+     "name": "mail-proxy-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T13:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "mail",
+      "com.docker.compose.service": "proxy",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/mail"
+     },
+     "compose_project": "mail",
+     "compose_service": "proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "mail_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "29c8801d992f664a30729c657bee359070a4413b1dcf591ff7a93d8ae1835539",
+     "name": "mail-queue-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T13:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "mail",
+      "com.docker.compose.service": "queue",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/mail"
+     },
+     "compose_project": "mail",
+     "compose_service": "queue",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "mail_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "22f9018ecf6eafc1b4ddcd6d3c0df222483e5a011bd00808781b6459f71f7ad9",
+     "name": "mail-search-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T13:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "mail",
+      "com.docker.compose.service": "search",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/mail"
+     },
+     "compose_project": "mail",
+     "compose_service": "search",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "mail_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "2d124c8aa9797b0c422c0d74072316d24a9c781fb0125681bc340aa28d5b54f1",
+     "name": "mail-mail-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T12:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "mail",
+      "com.docker.compose.service": "mail",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/mail"
+     },
+     "compose_project": "mail",
+     "compose_service": "mail",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "mail_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "ba434ae2c87865b3640d2dd20001ad869fcecb36513359d64e106baf1fe5fcd9",
+     "name": "mail-auth-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T12:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "mail",
+      "com.docker.compose.service": "auth",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/mail"
+     },
+     "compose_project": "mail",
+     "compose_service": "auth",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "mail_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "0fdbaf7e88637c3a398774db6f9255e835b1b8a1be48dcdf9b3745fa14430669",
+     "name": "mail-files-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T12:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "mail",
+      "com.docker.compose.service": "files",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/mail"
+     },
+     "compose_project": "mail",
+     "compose_service": "files",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "mail_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "40b127f699a150fef60e49917fb7b89437805750a9a179376b55aaf6542294d9",
+     "name": "mail-admin-1",
+     "image": "python:3.12-slim",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-29T12:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "mail",
+      "com.docker.compose.service": "admin",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/mail"
+     },
+     "compose_project": "mail",
+     "compose_service": "admin",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "mail_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "a8fe5a41e637b0c0daaa8808ef928bd20d90e1ac0c002fd1d6316bfacf1aad35",
+     "name": "mail-docs-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T12:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "mail",
+      "com.docker.compose.service": "docs",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/mail"
+     },
+     "compose_project": "mail",
+     "compose_service": "docs",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "mail_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "356a05eac9489c7fdd6f93900ca41fae1f8a9b73c82077dab0f87e274ce19619",
+     "name": "queue-web-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T12:00:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8009,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "queue",
+      "com.docker.compose.service": "web",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/queue"
+     },
+     "compose_project": "queue",
+     "compose_service": "web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "queue_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "6449d080b7e8aea129c1f793f0c4bbfa46cf7fff6c3bee10821f604d61962d35",
+     "name": "queue-api-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T11:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "queue",
+      "com.docker.compose.service": "api",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/queue"
+     },
+     "compose_project": "queue",
+     "compose_service": "api",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "queue_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "ebda23b44b66d815cdf7ea920330db52cca78b20c7b477d21aa591b154b53305",
+     "name": "queue-db-1",
+     "image": "postgres:16",
+     "state": "running",
+     "status": "Up 2 hours (healthy)",
+     "created": "2026-11-29T11:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "queue",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/queue"
+     },
+     "compose_project": "queue",
+     "compose_service": "db",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "queue_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "664c715ff5c2e0c4bb7623bf6cfee38ab8d8053ab3a889e1171026964647a819",
+     "name": "queue-redis-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T11:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "queue",
+      "com.docker.compose.service": "redis",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/queue"
+     },
+     "compose_project": "queue",
+     "compose_service": "redis",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "queue_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "fe53a1fcf714b3092c9d0be6bf40616a558eb783903eeb7e4bd73c5c11afbae5",
+     "name": "queue-worker-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T11:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "queue",
+      "com.docker.compose.service": "worker",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/queue"
+     },
+     "compose_project": "queue",
+     "compose_service": "worker",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "queue_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "f8ad69cb7309c39b3d88e0f7e4b2410221ddbb6d99cd03e48020b6bdc7f6d561",
+     "name": "queue-cron-1",
+     "image": "alpine:3.20",
+     "state": "paused",
+     "status": "Up 2 hours (Paused)",
+     "created": "2026-11-29T11:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "queue",
+      "com.docker.compose.service": "cron",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/queue"
+     },
+     "compose_project": "queue",
+     "compose_service": "cron",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "queue_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "dca929d85c60acc55aac8475621d9fb26a1b183d2b7c6978d61fff42b252ef1d",
+     "name": "queue-proxy-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T11:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "queue",
+      "com.docker.compose.service": "proxy",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/queue"
+     },
+     "compose_project": "queue",
+     "compose_service": "proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "queue_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "aa11580f288806f0b826b762047d164acaadb84b6e07c47567b9bf5bc8f6c319",
+     "name": "queue-queue-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T10:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "queue",
+      "com.docker.compose.service": "queue",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/queue"
+     },
+     "compose_project": "queue",
+     "compose_service": "queue",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "queue_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "be7510ce11a1924f618055f204308136890ee34a1058c5c8c05ee0361e124711",
+     "name": "queue-search-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T10:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "queue",
+      "com.docker.compose.service": "search",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/queue"
+     },
+     "compose_project": "queue",
+     "compose_service": "search",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "queue_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "baa8867ec21be4febc57007fbaca938026b08cc130d2236b521bd363868dbc21",
+     "name": "queue-mail-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T10:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "queue",
+      "com.docker.compose.service": "mail",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/queue"
+     },
+     "compose_project": "queue",
+     "compose_service": "mail",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "queue_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "0a38ba6d625368f50193ac6fc80ff292e4765d84b8685bf68b5c84b8eb5b2565",
+     "name": "queue-auth-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T10:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "queue",
+      "com.docker.compose.service": "auth",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/queue"
+     },
+     "compose_project": "queue",
+     "compose_service": "auth",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "queue_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "768ccb26518e8760df0d4a22e5350422298427346385965d93540480a4185011",
+     "name": "queue-files-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T10:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "queue",
+      "com.docker.compose.service": "files",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/queue"
+     },
+     "compose_project": "queue",
+     "compose_service": "files",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "queue_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "72217bb26dae1de8f3adc97c6e212da61191764457a7966148aa537ac9e39395",
+     "name": "queue-admin-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T10:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "queue",
+      "com.docker.compose.service": "admin",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/queue"
+     },
+     "compose_project": "queue",
+     "compose_service": "admin",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "queue_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "dc98b58bdc0aebbe5c0c0f16de4a147045645b57df5612e7e3d42bd380600539",
+     "name": "queue-docs-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T09:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "queue",
+      "com.docker.compose.service": "docs",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/queue"
+     },
+     "compose_project": "queue",
+     "compose_service": "docs",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "queue_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "fce3171e3d956d841e26d5a5954e43acce31b3a60eddd08d4d6cc1c4dd95e485",
+     "name": "search-web-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T09:40:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8010,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "search",
+      "com.docker.compose.service": "web",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/search"
+     },
+     "compose_project": "search",
+     "compose_service": "web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "search_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "081e8de250c8909a958328e514f191ac80ea3bb7dc7cb6338c2ca017dbbd8579",
+     "name": "search-api-1",
+     "image": "node:22-alpine",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-29T09:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "search",
+      "com.docker.compose.service": "api",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/search"
+     },
+     "compose_project": "search",
+     "compose_service": "api",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "search_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "be05846bd1e65a988fe8065233670456c725a124ca947e1d284747d11c2ced79",
+     "name": "search-db-1",
+     "image": "postgres:16",
+     "state": "running",
+     "status": "Up 2 hours (healthy)",
+     "created": "2026-11-29T09:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "search",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/search"
+     },
+     "compose_project": "search",
+     "compose_service": "db",
+     "health": "healthy",
+     "restarts": 0,
+     "networks": [
+      "search_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "63430b57c9ffa1df1e35517533d025f6944954d7dd5de4c885b4f77813b8d981",
+     "name": "search-redis-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T09:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "search",
+      "com.docker.compose.service": "redis",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/search"
+     },
+     "compose_project": "search",
+     "compose_service": "redis",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "search_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "35ecc978c242624c272815981076e52ec27dd5bd6db3a2999e92a164b522add9",
+     "name": "search-worker-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T09:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "search",
+      "com.docker.compose.service": "worker",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/search"
+     },
+     "compose_project": "search",
+     "compose_service": "worker",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "search_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "c7b37163f72e36eeba0223bc81921a96380c3c935c0f9adbb93899b09e6f8419",
+     "name": "search-cron-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T08:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "search",
+      "com.docker.compose.service": "cron",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/search"
+     },
+     "compose_project": "search",
+     "compose_service": "cron",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "search_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "a4f28b5c94d25cb24df3c2a84a5cffb89809a747c315081bfa1572d024893189",
+     "name": "search-proxy-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T08:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "search",
+      "com.docker.compose.service": "proxy",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/search"
+     },
+     "compose_project": "search",
+     "compose_service": "proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "search_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "d31f54616c5faf232be8ffad7310d1eec500a724eabb0eb440c55026e7c837d9",
+     "name": "search-queue-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T08:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "search",
+      "com.docker.compose.service": "queue",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/search"
+     },
+     "compose_project": "search",
+     "compose_service": "queue",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "search_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "f3444bffa5afb0f60fe41fa4a814694650ef3d45c7bf306339e97addb32d787d",
+     "name": "search-search-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T08:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "search",
+      "com.docker.compose.service": "search",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/search"
+     },
+     "compose_project": "search",
+     "compose_service": "search",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "search_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "ee7ec9f0bbade133a829748591d86fbaf613feb000903c3636c840abe9a21d7d",
+     "name": "search-mail-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T08:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "search",
+      "com.docker.compose.service": "mail",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/search"
+     },
+     "compose_project": "search",
+     "compose_service": "mail",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "search_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "c7b2147dbadb7734fdb29d3441d5f052ce79bf7f317ded15b76f3b7110010ebd",
+     "name": "search-auth-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T08:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "search",
+      "com.docker.compose.service": "auth",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/search"
+     },
+     "compose_project": "search",
+     "compose_service": "auth",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "search_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "cb0e1f6e7ffcb80ba77238fc44d66ea6e49439d71fcc417ca26c532f347b0c91",
+     "name": "search-files-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T07:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "search",
+      "com.docker.compose.service": "files",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/search"
+     },
+     "compose_project": "search",
+     "compose_service": "files",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "search_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "f4a0268ab013ca83ecfeff13b2f6eb7a57a4805eb683328c83c56d5a8f2bc0d9",
+     "name": "search-admin-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T07:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "search",
+      "com.docker.compose.service": "admin",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/search"
+     },
+     "compose_project": "search",
+     "compose_service": "admin",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "search_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "4b2bab8ca2e17e6388ea81c74135a87669d9ffa89e6c9dfeb77325c5632c21f9",
+     "name": "search-docs-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T07:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "search",
+      "com.docker.compose.service": "docs",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/search"
+     },
+     "compose_project": "search",
+     "compose_service": "docs",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "search_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "3842fc18dbe00ad694d5b687587f46482c1c78c191f1210b28f788db93d41371",
+     "name": "auth-web-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T07:20:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 8011,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {
+      "com.docker.compose.project": "auth",
+      "com.docker.compose.service": "web",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/auth"
+     },
+     "compose_project": "auth",
+     "compose_service": "web",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "auth_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "e043470992b71f8c0dc5c234dbbda3b46d38926bf5e482456d302cbf3f464ec5",
+     "name": "auth-api-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T07:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "auth",
+      "com.docker.compose.service": "api",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/auth"
+     },
+     "compose_project": "auth",
+     "compose_service": "api",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "auth_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "5fac25b08aac7ce21473277ae6d7e9b29a29d458a0e4304f58ab5e5343e1e191",
+     "name": "auth-db-1",
+     "image": "postgres:16",
+     "state": "running",
+     "status": "Up 2 hours (unhealthy)",
+     "created": "2026-11-29T07:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "auth",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/auth"
+     },
+     "compose_project": "auth",
+     "compose_service": "db",
+     "health": "unhealthy",
+     "restarts": 0,
+     "networks": [
+      "auth_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "3a4c7228f86c79a968941e87fe31d4824f9887496560947ab1974594efc87355",
+     "name": "auth-redis-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T06:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "auth",
+      "com.docker.compose.service": "redis",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/auth"
+     },
+     "compose_project": "auth",
+     "compose_service": "redis",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "auth_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "f927a2213516140e5d6b48d526aa31ea4abbbd7b82f84e2bef9f72f50e439749",
+     "name": "auth-worker-1",
+     "image": "python:3.12-slim",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-11-29T06:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "auth",
+      "com.docker.compose.service": "worker",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/auth"
+     },
+     "compose_project": "auth",
+     "compose_service": "worker",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "auth_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "2c4b474cbfe6774cbd00bfb66d0481b20382c9d1687128a1f072f37314fd0fe1",
+     "name": "auth-cron-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T06:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "auth",
+      "com.docker.compose.service": "cron",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/auth"
+     },
+     "compose_project": "auth",
+     "compose_service": "cron",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "auth_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "7dc5b3bcd9111a1cbeed64e44fda1a086ab951aa82fde81db5a75e5f1d300b9d",
+     "name": "auth-proxy-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T06:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "auth",
+      "com.docker.compose.service": "proxy",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/auth"
+     },
+     "compose_project": "auth",
+     "compose_service": "proxy",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "auth_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "980f56e8b268ad0de7f1aa08024b16420005f874211ddfc66fa53ac34dd35185",
+     "name": "auth-queue-1",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T06:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "auth",
+      "com.docker.compose.service": "queue",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/auth"
+     },
+     "compose_project": "auth",
+     "compose_service": "queue",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "auth_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "653bfb13fc7c8d90bae191a1c573673e159a408b1c4a48c9a47eafb832667295",
+     "name": "auth-search-1",
+     "image": "node:22-alpine",
+     "state": "paused",
+     "status": "Up 2 hours (Paused)",
+     "created": "2026-11-29T06:00:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "auth",
+      "com.docker.compose.service": "search",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/auth"
+     },
+     "compose_project": "auth",
+     "compose_service": "search",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "auth_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "f748c456a5e97e1154b5c8f13fb869ca46d893f7cd7a7d3036ba4e0831301135",
+     "name": "auth-mail-1",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T05:50:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "auth",
+      "com.docker.compose.service": "mail",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/auth"
+     },
+     "compose_project": "auth",
+     "compose_service": "mail",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "auth_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "548452169e41600291194df856fc90328e8c9263e5d3db2f41b0c34b0ad34f8d",
+     "name": "auth-auth-1",
+     "image": "node:22-alpine",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T05:40:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "auth",
+      "com.docker.compose.service": "auth",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/auth"
+     },
+     "compose_project": "auth",
+     "compose_service": "auth",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "auth_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "ce3ee5ae0c9f59b53662580637d5651211638a942de663c6a5e5242e0193300d",
+     "name": "auth-files-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T05:30:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "auth",
+      "com.docker.compose.service": "files",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/auth"
+     },
+     "compose_project": "auth",
+     "compose_service": "files",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "auth_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "2320d8bcd784a7e1b7610c64f201c6eab99293d959e3ac16b4ab9e9bc6ccec85",
+     "name": "auth-admin-1",
+     "image": "python:3.12-slim",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T05:20:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "auth",
+      "com.docker.compose.service": "admin",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/auth"
+     },
+     "compose_project": "auth",
+     "compose_service": "admin",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "auth_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "78251c96f31ee5bd80d399bb7ecc86227d5b9910ac6851c812c1e5961cdcb301",
+     "name": "auth-docs-1",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-11-29T05:10:00Z",
+     "ports": [],
+     "labels": {
+      "com.docker.compose.project": "auth",
+      "com.docker.compose.service": "docs",
+      "com.docker.compose.project.working_dir": "/Users/<name>/code/auth"
+     },
+     "compose_project": "auth",
+     "compose_service": "docs",
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "auth_default"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "d50113b1e2c539bf585419bdecf56d666c906143ad54be1c753df5297e360871",
+     "name": "loose-ubuntu-1",
+     "image": "ubuntu:24.04",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T08:45:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "4ded499b5f74f47c4b0092dfc570c27a2174069d60e63781b19e27e558a11ee1",
+     "name": "loose-redis-2",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T08:40:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "34fa70dda61242243e7749a566ff3256eb21359015a2eacdb104ecaf4bb273b5",
+     "name": "loose-nginx-3",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T08:35:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 9103,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "5153a5aa9807bd9ab2a48f26378199f84fc308069cefe33700e80db89fb0ce59",
+     "name": "loose-alpine-4",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T08:30:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "d4f39bb1e2b9e37b4465fcb7616e90de5e05c06d17c1b6c8c95087dc676dd8f9",
+     "name": "loose-ubuntu-5",
+     "image": "ubuntu:24.04",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-12-01T08:25:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "4ddfd19b5f699e38b7bb7a2ab1aa0e8acf1680615f19aaf5ce1f4f78334d8381",
+     "name": "loose-redis-6",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T08:20:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "34ecd8dda606b5807f3f1d5177fef9366b7a08d18662678902693a968d22062d",
+     "name": "loose-nginx-7",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T08:15:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 9107,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "51460daa97fc30f60a7890947cf133f0a3e8681faf765cb3004b011697bc5011",
+     "name": "loose-alpine-8",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T08:10:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "d51ca3b1e2dcf627f113d433f6a03436d29980001e86f314dc7e4c69ff7bede1",
+     "name": "loose-ubuntu-9",
+     "image": "ubuntu:24.04",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T08:05:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "f8b85003421720c5d0ebfaef68f4c0b246fedbcd222e7d1e85bd8d8db745ec85",
+     "name": "loose-redis-10",
+     "image": "redis:7",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-12-01T08:00:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "299338a13b35fa5bf722db11727fe4329c3ef08d928af5ec2afead860c19d169",
+     "name": "loose-nginx-11",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T07:55:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 9111,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "64367de06db53de7f4cedb6a85644c92fa320b7831801aae40a7770285f34285",
+     "name": "loose-alpine-12",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T07:50:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "b6116c445523b126402f9510c8bfc6da71db56b17c6f995340a99206bf5ef695",
+     "name": "loose-ubuntu-13",
+     "image": "ubuntu:24.04",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T07:45:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "f8aad803420bca81db729af24218529afbdb9374ca0e323a53bcd29f222ca30d",
+     "name": "loose-redis-14",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T07:40:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "29a0b0a13b41509fcf75c27af598f75aedbdb44ae022d938e9c6d4ac1e0c9e41",
+     "name": "loose-nginx-15",
+     "image": "nginx:1.27",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-12-01T07:35:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 9115,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "6428e5e06da9b14354b363d363edd23ab55063dfe752edba1f34d8b48012eaed",
+     "name": "loose-alpine-16",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T07:30:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "b603f44455185ae2e88e992bfd3604f26bb49fd0b515a88f217e784035f0df9d",
+     "name": "loose-ubuntu-17",
+     "image": "ubuntu:24.04",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T07:25:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "f89ce00341ff9abde60933152afbf542eebefe297f541c26111db1a6cab9df45",
+     "name": "loose-redis-18",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T07:20:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "29ae28a13b4ca6e353e98b89da91ff62f5a84fa31e3813044b61a76a36529199",
+     "name": "loose-nginx-19",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T07:15:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 9119,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "48ed00e05de24c347c775cede98ff2129af35115c65aef753d1ec460cd5da7fd",
+     "name": "loose-alpine-20",
+     "image": "alpine:3.20",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-12-01T07:10:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "9cee7b4447247f6509f7be466295147219f74cf81bdc04808e642ddae60f2a05",
+     "name": "loose-ubuntu-21",
+     "image": "ubuntu:24.04",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T07:05:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "df2f4b0333c119d60e8fe8e26cc93ff42f1c1ca930e4a9d7c264a969b456cd61",
+     "name": "loose-redis-22",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T07:00:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "20dc05a1364238ac801e96c800d8fd60799c54323d99edbddb717e1834a977fd",
+     "name": "loose-nginx-23",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T06:55:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 9123,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "48df68e05dd6bf9040be6da7e7dc102ab1365e661cdf7b49eaf2c30567c7f05d",
+     "name": "loose-alpine-24",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T06:50:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "9ce10344471929213b015641927fc85a159d5cdb50e06f8459d4782b40b29eb5",
+     "name": "loose-ubuntu-25",
+     "image": "ubuntu:24.04",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-12-01T06:45:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "df21d30333b5c392c9ed1cf7f7237c7c812c3518ada5088b02859f81f3c2ebe9",
+     "name": "loose-redis-26",
+     "image": "redis:7",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T06:40:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "20ce8da13636e268d6e48a5438819ac82bafd7e00acfb34173efebd80e018b45",
+     "name": "loose-nginx-27",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T06:35:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 9127,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "4907f0e05df8f8bcbdc8eed8efc0a542c62ffad70f25456d4b36bd3ac44393ad",
+     "name": "loose-alpine-28",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T06:30:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "9cd38b44470dd2dd387d6bed715331321f2790430aab4328a5a826f65ea361f5",
+     "name": "loose-ubuntu-29",
+     "image": "ubuntu:24.04",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T06:25:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "e83efa033900240f067f28cacbad0efaa7b61d0529d9df606b0ac4320251be71",
+     "name": "loose-redis-30",
+     "image": "redis:7",
+     "state": "exited",
+     "status": "Exited (0) 2 hours ago",
+     "created": "2026-12-01T06:20:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "17d362a131096185c6465bd8912f2c323d4c1223c65925ee37b303a003ae44bd",
+     "name": "loose-nginx-31",
+     "image": "nginx:1.27",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T06:15:00Z",
+     "ports": [
+      {
+       "host_ip": "0.0.0.0",
+       "host_port": 9131,
+       "container_port": 80,
+       "proto": "tcp"
+      }
+     ],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    },
+    {
+     "id": "51fc2fe063207ced4c041432b7165b22a464f3d9990588606e98f436c1dd9965",
+     "name": "loose-alpine-32",
+     "image": "alpine:3.20",
+     "state": "running",
+     "status": "Up 2 hours",
+     "created": "2026-12-01T06:10:00Z",
+     "ports": [],
+     "labels": {},
+     "compose_project": null,
+     "compose_service": null,
+     "health": "none",
+     "restarts": 0,
+     "networks": [
+      "bridge"
+     ],
+     "mounts": []
+    }
+   ],
+   "images": [
+    {
+     "id": "sha256:bf3b9b2af6b2401910d7a04862267bda717d8e27a7d2d9d85fabd3a098cd7539",
+     "tags": [
+      "alpine:3.20"
+     ],
+     "size_bytes": 8388608,
+     "created": "2026-11-28T09:00:00Z",
+     "containers": 32,
+     "architecture": "arm64"
+    },
+    {
+     "id": "sha256:828dd3c4927b7087274374c5b561c9a66b98e3c2dcdb90f889e0eb0463cc66c9",
+     "tags": [
+      "grafana/grafana:11.3.0"
+     ],
+     "size_bytes": 495976448,
+     "created": "2026-11-25T09:00:00Z",
+     "containers": 0,
+     "architecture": "arm64"
+    },
+    {
+     "id": "sha256:963f22e686f23747b99326734b6ed68a7a51a19f378facd6030945fdcad54e45",
+     "tags": [
+      "mysql:8.4"
+     ],
+     "size_bytes": 632291328,
+     "created": "2026-11-22T09:00:00Z",
+     "containers": 0,
+     "architecture": "amd64"
+    },
+    {
+     "id": "sha256:590a407b6dfd13d541578e213602b0b23575ecbe984e50fabdad75c29171f7e5",
+     "tags": [
+      "nginx:1.27"
+     ],
+     "size_bytes": 201326592,
+     "created": "2026-11-19T09:00:00Z",
+     "containers": 56,
+     "architecture": "arm64"
+    },
+    {
+     "id": "sha256:12ffa9cf14d0a9697e04adc1ab5b4b2202b373d4c8e99d225d88ebc9d46e84d5",
+     "tags": [
+      "node:22-alpine"
+     ],
+     "size_bytes": 167772160,
+     "created": "2026-11-16T09:00:00Z",
+     "containers": 36,
+     "architecture": "arm64"
+    },
+    {
+     "id": "sha256:0a2eb52525cb733972cf24f8baba6bc2a2a59aa859ec6364883b855cbab34529",
+     "tags": [
+      "postgres:16"
+     ],
+     "size_bytes": 459276288,
+     "created": "2026-11-13T09:00:00Z",
+     "containers": 12,
+     "architecture": "arm64"
+    },
+    {
+     "id": "sha256:c689a893dd8993fbd269efae56dd6c863bc7c49d1d81a8508681aaa2f3518c91",
+     "tags": [
+      "prom/prometheus:v3.0.0"
+     ],
+     "size_bytes": 314572800,
+     "created": "2026-11-10T09:00:00Z",
+     "containers": 0,
+     "architecture": "arm64"
+    },
+    {
+     "id": "sha256:106f08086f9f3dcfcf2aaf21782c656e93ad8fc7594e31041a81e31a2936ddc1",
+     "tags": [
+      "python:3.12-slim"
+     ],
+     "size_bytes": 162529280,
+     "created": "2026-11-07T09:00:00Z",
+     "containers": 24,
+     "architecture": "arm64"
+    },
+    {
+     "id": "sha256:9c4d5603da6cff15813b659b48e175b2976b15783b7399007c7b3b22e05cb6dd",
+     "tags": [
+      "redis:7"
+     ],
+     "size_bytes": 122683392,
+     "created": "2026-11-04T09:00:00Z",
+     "containers": 32,
+     "architecture": "arm64"
+    },
+    {
+     "id": "sha256:a090c2db0442c5849092b28d2e086a50bb71ae166e25551d3a2a4b040d818435",
+     "tags": [
+      "ubuntu:24.04"
+     ],
+     "size_bytes": 105906176,
+     "created": "2026-11-01T09:00:00Z",
+     "containers": 8,
+     "architecture": "arm64"
+    },
+    {
+     "id": "sha256:27ffc04f39dd5bf4b9d2e559b04802f2532a27e0af3440a9b10d7b0bd4af10e9",
+     "tags": [
+      "wordpress:6"
+     ],
+     "size_bytes": 736100352,
+     "created": "2026-10-29T09:00:00Z",
+     "containers": 0,
+     "architecture": "arm64"
+    },
+    {
+     "id": "sha256:71aefe72e972a41ff6b4bdbe6d21afea5b2fc2960f53a8b848dffee6e9ec2e71",
+     "tags": [],
+     "size_bytes": 92274688,
+     "created": "2026-10-22T09:00:00Z",
+     "containers": 0,
+     "architecture": ""
+    }
+   ],
+   "volumes": [
+    {
+     "name": "shop_db-data",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/shop_db-data/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 432013312,
+     "used_by": [
+      "shop-db-1"
+     ],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.volume": "db-data"
+     }
+    },
+    {
+     "name": "shop_redis-data",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/shop_redis-data/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 18874368,
+     "used_by": [
+      "shop-redis-1"
+     ],
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.volume": "redis-data"
+     }
+    },
+    {
+     "name": "blog_wp-content",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/blog_wp-content/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 100663296,
+     "used_by": [
+      "blog-wordpress-1"
+     ],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.volume": "wp-content"
+     }
+    },
+    {
+     "name": "blog_mysql-data",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/blog_mysql-data/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 241172480,
+     "used_by": [
+      "blog-mysql-1"
+     ],
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.volume": "mysql-data"
+     }
+    },
+    {
+     "name": "metrics_prom-data",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/metrics_prom-data/_data",
+     "created": "2026-11-24T09:00:00Z",
+     "size_bytes": 1258291200,
+     "used_by": [
+      "metrics-prometheus-1"
+     ],
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.volume": "prom-data"
+     }
+    },
+    {
+     "name": "scratch",
+     "driver": "local",
+     "mountpoint": "/var/lib/docker/volumes/scratch/_data",
+     "created": "2026-11-01T09:00:00Z",
+     "size_bytes": 4194304,
+     "used_by": [],
+     "labels": {}
+    }
+   ],
+   "networks": [
+    {
+     "id": "5833c0fee31028e075c2060511303bbc5cefc933ad7b26f1f7eff08b51e87c55",
+     "name": "bridge",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.17.0.0/16",
+     "gateway": "172.17.0.1",
+     "internal": false,
+     "containers": [
+      "loose-ubuntu-1",
+      "loose-redis-2",
+      "loose-nginx-3",
+      "loose-alpine-4",
+      "loose-ubuntu-5",
+      "loose-redis-6",
+      "loose-nginx-7",
+      "loose-alpine-8",
+      "loose-ubuntu-9",
+      "loose-redis-10",
+      "loose-nginx-11",
+      "loose-alpine-12",
+      "loose-ubuntu-13",
+      "loose-redis-14",
+      "loose-nginx-15",
+      "loose-alpine-16",
+      "loose-ubuntu-17",
+      "loose-redis-18",
+      "loose-nginx-19",
+      "loose-alpine-20",
+      "loose-ubuntu-21",
+      "loose-redis-22",
+      "loose-nginx-23",
+      "loose-alpine-24",
+      "loose-ubuntu-25",
+      "loose-redis-26",
+      "loose-nginx-27",
+      "loose-alpine-28",
+      "loose-ubuntu-29",
+      "loose-redis-30",
+      "loose-nginx-31",
+      "loose-alpine-32"
+     ],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "3b29227b43e0786d0051dcdaa77741729d53645d202d962a4b416bbfc97b5645",
+     "name": "host",
+     "driver": "host",
+     "scope": "local",
+     "subnet": null,
+     "gateway": null,
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "73949d71d5fbee71798a3f6968812462ef8c268fc66f9c5ea481cbf528d5dbc5",
+     "name": "none",
+     "driver": "null",
+     "scope": "local",
+     "subnet": null,
+     "gateway": null,
+     "internal": false,
+     "containers": [],
+     "created": "2026-10-02T09:00:00Z",
+     "labels": {}
+    },
+    {
+     "id": "d5485e45211b677e7c304b8057a313aed17b61af860837eb26a0ade4fcf6a369",
+     "name": "atlas_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.18.0.0/16",
+     "gateway": "172.18.0.1",
+     "internal": false,
+     "containers": [
+      "atlas-web-1",
+      "atlas-api-1",
+      "atlas-db-1",
+      "atlas-redis-1",
+      "atlas-worker-1",
+      "atlas-cron-1",
+      "atlas-proxy-1",
+      "atlas-queue-1",
+      "atlas-search-1",
+      "atlas-mail-1",
+      "atlas-auth-1",
+      "atlas-files-1",
+      "atlas-admin-1",
+      "atlas-docs-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "atlas",
+      "com.docker.compose.network": "default"
+     }
+    },
+    {
+     "id": "6c837a5fa639d6075f0e06d5131c019297d325871e5b02e4d04e8c4dcc8b7779",
+     "name": "auth_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.19.0.0/16",
+     "gateway": "172.19.0.1",
+     "internal": false,
+     "containers": [
+      "auth-web-1",
+      "auth-api-1",
+      "auth-db-1",
+      "auth-redis-1",
+      "auth-worker-1",
+      "auth-cron-1",
+      "auth-proxy-1",
+      "auth-queue-1",
+      "auth-search-1",
+      "auth-mail-1",
+      "auth-auth-1",
+      "auth-files-1",
+      "auth-admin-1",
+      "auth-docs-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "auth",
+      "com.docker.compose.network": "default"
+     }
+    },
+    {
+     "id": "dc42239cb6b24a6ec8b1dc98f3d088c241be8110e645640bcb4c51b507111a41",
+     "name": "billing_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.20.0.0/16",
+     "gateway": "172.20.0.1",
+     "internal": false,
+     "containers": [
+      "billing-web-1",
+      "billing-api-1",
+      "billing-db-1",
+      "billing-redis-1",
+      "billing-worker-1",
+      "billing-cron-1",
+      "billing-proxy-1",
+      "billing-queue-1",
+      "billing-search-1",
+      "billing-mail-1",
+      "billing-auth-1",
+      "billing-files-1",
+      "billing-admin-1",
+      "billing-docs-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "billing",
+      "com.docker.compose.network": "default"
+     }
+    },
+    {
+     "id": "c03ada204c6e1da51e56fa36857feb722b7f51b712697e96f643ce659c077175",
+     "name": "blog_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.21.0.0/16",
+     "gateway": "172.21.0.1",
+     "internal": false,
+     "containers": [
+      "blog-web-1",
+      "blog-api-1",
+      "blog-db-1",
+      "blog-redis-1",
+      "blog-worker-1",
+      "blog-cron-1",
+      "blog-proxy-1",
+      "blog-queue-1",
+      "blog-search-1",
+      "blog-mail-1",
+      "blog-auth-1",
+      "blog-files-1",
+      "blog-admin-1",
+      "blog-docs-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "blog",
+      "com.docker.compose.network": "default"
+     }
+    },
+    {
+     "id": "e5eb045962a6fae85852ddf72b26cca681404e397665765d16f3e07a1d153429",
+     "name": "cms_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.22.0.0/16",
+     "gateway": "172.22.0.1",
+     "internal": false,
+     "containers": [
+      "cms-web-1",
+      "cms-api-1",
+      "cms-db-1",
+      "cms-redis-1",
+      "cms-worker-1",
+      "cms-cron-1",
+      "cms-proxy-1",
+      "cms-queue-1",
+      "cms-search-1",
+      "cms-mail-1",
+      "cms-auth-1",
+      "cms-files-1",
+      "cms-admin-1",
+      "cms-docs-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "cms",
+      "com.docker.compose.network": "default"
+     }
+    },
+    {
+     "id": "dead83af0eb44ad05ac2703511fc20ecd31ee7215808c341cd02457747488ca5",
+     "name": "docs_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.23.0.0/16",
+     "gateway": "172.23.0.1",
+     "internal": false,
+     "containers": [
+      "docs-web-1",
+      "docs-api-1",
+      "docs-db-1",
+      "docs-redis-1",
+      "docs-worker-1",
+      "docs-cron-1",
+      "docs-proxy-1",
+      "docs-queue-1",
+      "docs-search-1",
+      "docs-mail-1",
+      "docs-auth-1",
+      "docs-files-1",
+      "docs-admin-1",
+      "docs-docs-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "docs",
+      "com.docker.compose.network": "default"
+     }
+    },
+    {
+     "id": "767170435e538acec794cdc33bc8ebfc1f0526f58ed7598f2ae860bb28cefab1",
+     "name": "edge_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.24.0.0/16",
+     "gateway": "172.24.0.1",
+     "internal": false,
+     "containers": [
+      "edge-web-1",
+      "edge-api-1",
+      "edge-db-1",
+      "edge-redis-1",
+      "edge-worker-1",
+      "edge-cron-1",
+      "edge-proxy-1",
+      "edge-queue-1",
+      "edge-search-1",
+      "edge-mail-1",
+      "edge-auth-1",
+      "edge-files-1",
+      "edge-admin-1",
+      "edge-docs-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "edge",
+      "com.docker.compose.network": "default"
+     }
+    },
+    {
+     "id": "6e1ca37a435bed8c94c4801aeaf17cd81619a3d770693feddc87aa48c3d2192d",
+     "name": "mail_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.25.0.0/16",
+     "gateway": "172.25.0.1",
+     "internal": false,
+     "containers": [
+      "mail-web-1",
+      "mail-api-1",
+      "mail-db-1",
+      "mail-redis-1",
+      "mail-worker-1",
+      "mail-cron-1",
+      "mail-proxy-1",
+      "mail-queue-1",
+      "mail-search-1",
+      "mail-mail-1",
+      "mail-auth-1",
+      "mail-files-1",
+      "mail-admin-1",
+      "mail-docs-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "mail",
+      "com.docker.compose.network": "default"
+     }
+    },
+    {
+     "id": "05105dadbd1c5c04070db579aa2c5fdaa525aeafe15b9dc51e99a9d06a004bfd",
+     "name": "metrics_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.26.0.0/16",
+     "gateway": "172.26.0.1",
+     "internal": false,
+     "containers": [
+      "metrics-web-1",
+      "metrics-api-1",
+      "metrics-db-1",
+      "metrics-redis-1",
+      "metrics-worker-1",
+      "metrics-cron-1",
+      "metrics-proxy-1",
+      "metrics-queue-1",
+      "metrics-search-1",
+      "metrics-mail-1",
+      "metrics-auth-1",
+      "metrics-files-1",
+      "metrics-admin-1",
+      "metrics-docs-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "metrics",
+      "com.docker.compose.network": "default"
+     }
+    },
+    {
+     "id": "baef0be242dff7ca2608e47acb9620ce68c80a1b922880d79898e0a3c37d9e15",
+     "name": "queue_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.27.0.0/16",
+     "gateway": "172.27.0.1",
+     "internal": false,
+     "containers": [
+      "queue-web-1",
+      "queue-api-1",
+      "queue-db-1",
+      "queue-redis-1",
+      "queue-worker-1",
+      "queue-cron-1",
+      "queue-proxy-1",
+      "queue-queue-1",
+      "queue-search-1",
+      "queue-mail-1",
+      "queue-auth-1",
+      "queue-files-1",
+      "queue-admin-1",
+      "queue-docs-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "queue",
+      "com.docker.compose.network": "default"
+     }
+    },
+    {
+     "id": "e823b671c171b78dd2078c842dd800e2bb74f4ec442d7a9e66a198c1edd216e5",
+     "name": "search_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.28.0.0/16",
+     "gateway": "172.28.0.1",
+     "internal": false,
+     "containers": [
+      "search-web-1",
+      "search-api-1",
+      "search-db-1",
+      "search-redis-1",
+      "search-worker-1",
+      "search-cron-1",
+      "search-proxy-1",
+      "search-queue-1",
+      "search-search-1",
+      "search-mail-1",
+      "search-auth-1",
+      "search-files-1",
+      "search-admin-1",
+      "search-docs-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "search",
+      "com.docker.compose.network": "default"
+     }
+    },
+    {
+     "id": "aeb0fac8a34abded361c4b21000de2d2e73c5a2922d618f2523ad60f58631285",
+     "name": "shop_default",
+     "driver": "bridge",
+     "scope": "local",
+     "subnet": "172.29.0.0/16",
+     "gateway": "172.29.0.1",
+     "internal": false,
+     "containers": [
+      "shop-web-1",
+      "shop-api-1",
+      "shop-db-1",
+      "shop-redis-1",
+      "shop-worker-1",
+      "shop-cron-1",
+      "shop-proxy-1",
+      "shop-queue-1",
+      "shop-search-1",
+      "shop-mail-1",
+      "shop-auth-1",
+      "shop-files-1",
+      "shop-admin-1",
+      "shop-docs-1"
+     ],
+     "created": "2026-11-24T09:00:00Z",
+     "labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.network": "default"
+     }
+    }
+   ],
+   "pods": [],
+   "services": []
+  }
+ ],
+ "remote": [],
+ "ssh_hosts": [],
+ "kubeconfig": {
+  "path": "~/.kube/config",
+  "contexts": []
+ },
+ "docker_contexts": [],
+ "settings": null,
+ "host": {
+  "cpu_count": 10,
+  "memory_bytes": 34359738368,
+  "disk_free_bytes": 442381631488
+ }
+}

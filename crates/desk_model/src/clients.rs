@@ -1,4 +1,3 @@
-// Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
 //! The client traits: the one boundary between the pages (`desk_state`, `desk_ui`) and whatever answers (`desk_fakes` now, `desk_core`
 //! later). Counterpart of `Sources/DeskKit/Clients/*.swift`.
 //!
@@ -39,6 +38,8 @@ pub trait TerminalSession: Send + Sync {
 }
 
 /// Colima machines (profiles). A machine's [`TargetId`] is `TargetId::colima(profile)`.
+///
+/// Next consumer: the Machines page and the machine sheet (`desk_state::machines`), the menu bar panel.
 #[async_trait]
 pub trait Machines: Send + Sync {
     /// Every Colima machine on this computer (no target: they are the Colima targets).
@@ -61,6 +62,8 @@ pub trait Machines: Send + Sync {
 }
 
 /// Containers of a Docker target.
+///
+/// Next consumer: the Containers page (`desk_state::containers`) and its New Container sheet.
 #[async_trait]
 pub trait Containers: Send + Sync {
     async fn list(&self, target: &TargetId) -> DeskResult<Vec<Container>>;
@@ -68,36 +71,90 @@ pub trait Containers: Send + Sync {
     async fn act(&self, target: &TargetId, id: &str, action: ContainerAction) -> DeskResult<()>;
     async fn kill_signal(&self, target: &TargetId, id: &str, signal: &str) -> DeskResult<()>;
     /// One action on every member of a Compose project, with a result per member.
-    async fn project_action(&self, target: &TargetId, project: &str, action: ContainerAction) -> DeskResult<Vec<ProjectMemberResult>>;
-    async fn remove_project(&self, target: &TargetId, project: &str, force: bool) -> DeskResult<Vec<ProjectMemberResult>>;
+    async fn project_action(
+        &self,
+        target: &TargetId,
+        project: &str,
+        action: ContainerAction,
+    ) -> DeskResult<Vec<ProjectMemberResult>>;
+    async fn remove_project(
+        &self,
+        target: &TargetId,
+        project: &str,
+        force: bool,
+    ) -> DeskResult<Vec<ProjectMemberResult>>;
     async fn remove(&self, target: &TargetId, id: &str, force: bool) -> DeskResult<()>;
     /// The Docker event stream of the target.
     async fn events(&self, target: &TargetId) -> DeskResult<EventStream<ContainerEvent>>;
     /// New Container: pulls the image when missing, then creates (the container is created, not started).
-    async fn create(&self, target: &TargetId, spec: ContainerCreateSpec) -> DeskResult<EventStream<ContainerCreateStep>>;
+    async fn create(
+        &self,
+        target: &TargetId,
+        spec: ContainerCreateSpec,
+    ) -> DeskResult<EventStream<ContainerCreateStep>>;
     async fn exposed_ports(&self, target: &TargetId, image: &str) -> DeskResult<Vec<PortMapping>>;
 }
 
 /// Terminal sessions.
+///
+/// Next consumer: the Terminal tab of Containers, Machines and Kubernetes pods.
 #[async_trait]
 pub trait Exec: Send + Sync {
-    async fn container(&self, target: &TargetId, id: &str, command: &[String], size: TerminalSize) -> DeskResult<Arc<dyn TerminalSession>>;
+    async fn container(
+        &self,
+        target: &TargetId,
+        id: &str,
+        command: &[String],
+        size: TerminalSize,
+    ) -> DeskResult<Arc<dyn TerminalSession>>;
     /// A shell in a Colima machine (`colima ssh`).
-    async fn machine(&self, target: &TargetId, size: TerminalSize) -> DeskResult<Arc<dyn TerminalSession>>;
-    async fn pod(&self, target: &TargetId, namespace: &str, pod: &str, container: Option<&str>, size: TerminalSize) -> DeskResult<Arc<dyn TerminalSession>>;
+    async fn machine(
+        &self,
+        target: &TargetId,
+        size: TerminalSize,
+    ) -> DeskResult<Arc<dyn TerminalSession>>;
+    async fn pod(
+        &self,
+        target: &TargetId,
+        namespace: &str,
+        pod: &str,
+        container: Option<&str>,
+        size: TerminalSize,
+    ) -> DeskResult<Arc<dyn TerminalSession>>;
 }
 
 /// Logs of containers and pods.
+///
+/// Next consumer: the Logs tab of Containers and of Kubernetes pods.
 #[async_trait]
 pub trait Logs: Send + Sync {
-    async fn container(&self, target: &TargetId, id: &str, options: LogOptions) -> DeskResult<EventStream<LogLine>>;
-    async fn pod(&self, target: &TargetId, namespace: &str, pod: &str, container: Option<&str>, tail: Option<u32>, previous: bool) -> DeskResult<EventStream<LogLine>>;
+    async fn container(
+        &self,
+        target: &TargetId,
+        id: &str,
+        options: LogOptions,
+    ) -> DeskResult<EventStream<LogLine>>;
+    async fn pod(
+        &self,
+        target: &TargetId,
+        namespace: &str,
+        pod: &str,
+        container: Option<&str>,
+        tail: Option<u32>,
+        previous: bool,
+    ) -> DeskResult<EventStream<LogLine>>;
 }
 
 /// Resource use, as streams of samples.
+///
+/// Next consumer: the Stats tab of Containers, the Machines Stats tab and the Monitor page (`desk_state::monitor`).
 #[async_trait]
 pub trait Stats: Send + Sync {
-    async fn container(&self, target: &TargetId, id: &str) -> DeskResult<EventStream<ContainerStats>>;
+    async fn container(
+        &self,
+        target: &TargetId,
+        id: &str,
+    ) -> DeskResult<EventStream<ContainerStats>>;
     /// One sample per running container, each tick.
     async fn all(&self, target: &TargetId) -> DeskResult<EventStream<Vec<ContainerStats>>>;
     /// The machine's usage (Colima targets).
@@ -105,19 +162,32 @@ pub trait Stats: Send + Sync {
 }
 
 /// Files inside a container (the Files tab; also an image's scratch container and a volume's helper).
+///
+/// Next consumer: the Files tab of Containers, Images and Volumes.
 #[async_trait]
 pub trait Archive: Send + Sync {
     async fn list(&self, target: &TargetId, id: &str, path: &str) -> DeskResult<Vec<FileEntry>>;
     async fn listing(&self, target: &TargetId, id: &str, path: &str) -> DeskResult<FileListing>;
     /// The first `max_bytes` of a file.
-    async fn read(&self, target: &TargetId, id: &str, path: &str, max_bytes: usize) -> DeskResult<Vec<u8>>;
+    async fn read(
+        &self,
+        target: &TargetId,
+        id: &str,
+        path: &str,
+        max_bytes: usize,
+    ) -> DeskResult<Vec<u8>>;
 }
 
+/// Next consumer: the Images page (`desk_state::images`).
 #[async_trait]
 pub trait Images: Send + Sync {
     async fn list(&self, target: &TargetId) -> DeskResult<Vec<ContainerImage>>;
     /// Pulls an image; progress lines, then the stream ends (the image is in the list then).
-    async fn pull(&self, target: &TargetId, reference: &str) -> DeskResult<EventStream<PullProgress>>;
+    async fn pull(
+        &self,
+        target: &TargetId,
+        reference: &str,
+    ) -> DeskResult<EventStream<PullProgress>>;
     async fn remove(&self, target: &TargetId, id: &str, force: bool) -> DeskResult<()>;
     /// `all`: every unused image, not only the dangling ones.
     async fn prune(&self, target: &TargetId, all: bool) -> DeskResult<PruneResult>;
@@ -125,13 +195,15 @@ pub trait Images: Send + Sync {
     async fn search(&self, term: &str, limit: usize) -> DeskResult<Vec<HubImage>>;
     async fn tags(&self, repository: &str) -> DeskResult<Vec<HubTag>>;
     /// `docker load` from a file.
-    async fn load(&self, target: &TargetId, file: &Path) -> DeskResult<EventStream<UploadProgress>>;
+    async fn load(&self, target: &TargetId, file: &Path)
+        -> DeskResult<EventStream<UploadProgress>>;
     /// A temporary container of an image for its Files tab (started, and created without starting).
     async fn start_scratch(&self, target: &TargetId, reference: &str) -> DeskResult<String>;
     async fn create_scratch(&self, target: &TargetId, reference: &str) -> DeskResult<String>;
     async fn remove_scratch(&self, target: &TargetId, id: &str);
 }
 
+/// Next consumer: the Volumes page (`desk_state::volumes`).
 #[async_trait]
 pub trait Volumes: Send + Sync {
     async fn list(&self, target: &TargetId) -> DeskResult<Vec<Volume>>;
@@ -141,9 +213,15 @@ pub trait Volumes: Send + Sync {
     /// A helper container that mounts the volume, for its Files tab; returns the id to give [`Archive`].
     async fn open_helper(&self, target: &TargetId, volume: &str) -> DeskResult<String>;
     async fn close_helper(&self, target: &TargetId, id: &str);
-    async fn import_archive(&self, target: &TargetId, name: &str, file: &Path) -> DeskResult<EventStream<UploadProgress>>;
+    async fn import_archive(
+        &self,
+        target: &TargetId,
+        name: &str,
+        file: &Path,
+    ) -> DeskResult<EventStream<UploadProgress>>;
 }
 
+/// Next consumer: the Networks page (`desk_state::networks`).
 #[async_trait]
 pub trait Networks: Send + Sync {
     async fn list(&self, target: &TargetId) -> DeskResult<Vec<Network>>;
@@ -153,19 +231,40 @@ pub trait Networks: Send + Sync {
 }
 
 /// Kubernetes. The target is a Kubernetes target: a kubeconfig context, or a Colima machine's own cluster (`kube/colima`).
+///
+/// Next consumer: the Kubernetes page (`desk_state::kube`).
 #[async_trait]
 pub trait Kube: Send + Sync {
     async fn namespaces(&self, target: &TargetId) -> DeskResult<Vec<String>>;
     async fn pods(&self, target: &TargetId, namespace: Option<&str>) -> DeskResult<Vec<Pod>>;
-    async fn services(&self, target: &TargetId, namespace: Option<&str>) -> DeskResult<Vec<KubeService>>;
-    async fn delete(&self, target: &TargetId, kind: KubeObjectKind, namespace: &str, name: &str) -> DeskResult<()>;
-    async fn port_forward(&self, target: &TargetId, namespace: &str, service: &str, remote_port: u16, local_port: Option<u16>) -> DeskResult<PortForward>;
+    async fn services(
+        &self,
+        target: &TargetId,
+        namespace: Option<&str>,
+    ) -> DeskResult<Vec<KubeService>>;
+    async fn delete(
+        &self,
+        target: &TargetId,
+        kind: KubeObjectKind,
+        namespace: &str,
+        name: &str,
+    ) -> DeskResult<()>;
+    async fn port_forward(
+        &self,
+        target: &TargetId,
+        namespace: &str,
+        service: &str,
+        remote_port: u16,
+        local_port: Option<u16>,
+    ) -> DeskResult<PortForward>;
     async fn stop_port_forward(&self, id: &str) -> DeskResult<()>;
     async fn port_forwards(&self) -> DeskResult<Vec<PortForward>>;
     async fn top(&self, target: &TargetId, namespace: &str, pod: &str) -> DeskResult<PodMetrics>;
 }
 
 /// The stored connections and what is known about them (`connections.json`, `~/.ssh/config`, kubeconfig files, Docker contexts).
+///
+/// Next consumer: the Connections page, the Add connection sheet and the shell's target chip (`desk_state::connections`, `desk_state::app`).
 #[async_trait]
 pub trait Connections: Send + Sync {
     /// Every target the app manages, with its reachability: Colima machines first, then the stored connections.
@@ -188,6 +287,8 @@ pub trait Connections: Send + Sync {
 }
 
 /// The queue of long operations, over every target.
+///
+/// Next consumer: the operations popover of the shell and the Machines page.
 #[async_trait]
 pub trait Operations: Send + Sync {
     /// The queue now.
@@ -197,6 +298,7 @@ pub trait Operations: Send + Sync {
     async fn cancel(&self, id: &str) -> DeskResult<()>;
 }
 
+/// Next consumer: the Settings page (`desk_state::settings`).
 #[async_trait]
 pub trait Settings: Send + Sync {
     async fn load(&self) -> DeskResult<DeskSettings>;
@@ -206,6 +308,8 @@ pub trait Settings: Send + Sync {
 }
 
 /// The host computer and facts about a target's engine.
+///
+/// Next consumer: the machine sheet (host limits), Settings, the Monitor page and the Connections page (engine facts).
 #[async_trait]
 pub trait System: Send + Sync {
     async fn colima_path(&self) -> DeskResult<Option<String>>;

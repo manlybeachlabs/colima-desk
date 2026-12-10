@@ -1,4 +1,3 @@
-// Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
 //! Targets: the things the app manages, above machines (new in v0.3; `docs/backlog/v0.3/strategy.md` steps 3 and 4).
 //!
 //! A target has a stable [`TargetId`] and a [`TargetKind`]: a Colima profile, a Docker endpoint (local socket, ssh, tcp) or a
@@ -40,7 +39,11 @@ impl TargetId {
         match kind {
             TargetKind::Colima { profile } => Self::colima(profile),
             TargetKind::Docker { endpoint } => Self::docker(endpoint),
-            TargetKind::Kube { kubeconfig, context, .. } => Self::kube(kubeconfig, context),
+            TargetKind::Kube {
+                kubeconfig,
+                context,
+                ..
+            } => Self::kube(kubeconfig, context),
         }
     }
 
@@ -71,7 +74,11 @@ pub struct SshDestination {
 
 impl SshDestination {
     pub fn alias(host: impl Into<String>) -> Self {
-        Self { user: None, host: host.into(), port: None }
+        Self {
+            user: None,
+            host: host.into(),
+            port: None,
+        }
     }
 
     /// Reads `host`, `user@host` and `user@host:port`.
@@ -92,7 +99,11 @@ impl SshDestination {
         if host.is_empty() {
             return None;
         }
-        Some(Self { user, host: host.to_string(), port })
+        Some(Self {
+            user,
+            host: host.to_string(),
+            port,
+        })
     }
 }
 
@@ -128,10 +139,20 @@ fn yes() -> bool {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "transport", rename_all = "snake_case")]
 pub enum DockerEndpoint {
-    Unix { path: String },
+    Unix {
+        path: String,
+    },
     /// Docker over `ssh <destination> docker system dial-stdio`; `socket` is the remote socket path when it is not the default.
-    Ssh { destination: SshDestination, #[serde(default)] socket: Option<String> },
-    Tcp { url: String, #[serde(default)] tls: Option<TlsConfig> },
+    Ssh {
+        destination: SshDestination,
+        #[serde(default)]
+        socket: Option<String>,
+    },
+    Tcp {
+        url: String,
+        #[serde(default)]
+        tls: Option<TlsConfig>,
+    },
 }
 
 impl DockerEndpoint {
@@ -153,11 +174,19 @@ impl DockerEndpoint {
     /// Reads a Docker context endpoint: `unix://…`, `ssh://…` or `tcp://…` (a context's TLS files are not part of the URL).
     pub fn parse(url: &str) -> Option<Self> {
         if let Some(path) = url.strip_prefix("unix://") {
-            Some(Self::Unix { path: path.to_string() })
+            Some(Self::Unix {
+                path: path.to_string(),
+            })
         } else if url.starts_with("ssh://") {
-            SshDestination::parse(url).map(|destination| Self::Ssh { destination, socket: None })
+            SshDestination::parse(url).map(|destination| Self::Ssh {
+                destination,
+                socket: None,
+            })
         } else if url.starts_with("tcp://") {
-            Some(Self::Tcp { url: url.to_string(), tls: None })
+            Some(Self::Tcp {
+                url: url.to_string(),
+                tls: None,
+            })
         } else {
             None
         }
@@ -169,8 +198,12 @@ impl DockerEndpoint {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TargetKind {
     /// A Colima machine; its Docker endpoint is its socket.
-    Colima { profile: String },
-    Docker { endpoint: DockerEndpoint },
+    Colima {
+        profile: String,
+    },
+    Docker {
+        endpoint: DockerEndpoint,
+    },
     Kube {
         /// The kubeconfig file; [`DEFAULT_KUBECONFIG`] for the usual one.
         kubeconfig: String,
@@ -190,7 +223,11 @@ pub struct Target {
 
 impl Target {
     pub fn new(name: impl Into<String>, kind: TargetKind) -> Self {
-        Self { id: TargetId::for_kind(&kind), name: name.into(), kind }
+        Self {
+            id: TargetId::for_kind(&kind),
+            name: name.into(),
+            kind,
+        }
     }
 
     pub fn capabilities(&self) -> Capabilities {
@@ -218,22 +255,48 @@ pub struct Capabilities {
 
 impl Capabilities {
     pub fn for_kind(kind: &TargetKind) -> Self {
-        let docker = Self { containers: true, images: true, volumes: true, networks: true, exec: true, logs: true, stats: true, files: true, ..Self::default() };
+        let docker = Self {
+            containers: true,
+            images: true,
+            volumes: true,
+            networks: true,
+            exec: true,
+            logs: true,
+            stats: true,
+            files: true,
+            ..Self::default()
+        };
         match kind {
-            TargetKind::Colima { .. } => Self { machine_lifecycle: true, vm_usage: true, ..docker },
+            TargetKind::Colima { .. } => Self {
+                machine_lifecycle: true,
+                vm_usage: true,
+                ..docker
+            },
             TargetKind::Docker { .. } => docker,
-            TargetKind::Kube { .. } => Self { kubernetes: true, port_forward: true, exec: true, logs: true, ..Self::default() },
+            TargetKind::Kube { .. } => Self {
+                kubernetes: true,
+                port_forward: true,
+                exec: true,
+                logs: true,
+                ..Self::default()
+            },
         }
     }
 }
 
-/// Whether a target answers (`connecting`, `reachable`, `unreachable(reason, since)`).
+/// Whether a target answers (`connecting`, `reachable`, `unreachable(error, since)`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Reachability {
     Connecting,
-    Reachable { latency_ms: u32 },
-    Unreachable { reason: String, since: Timestamp },
+    Reachable {
+        latency_ms: u32,
+    },
+    /// `error` carries the cause as a code (unknown host key, auth failed, no docker, timeout, expired token), so the page offers the right way out.
+    Unreachable {
+        error: crate::DeskError,
+        since: Timestamp,
+    },
 }
 
 impl Reachability {
@@ -257,7 +320,13 @@ pub struct Connection {
 
 impl Connection {
     pub fn new(name: impl Into<String>, kind: TargetKind) -> Self {
-        Self { name: name.into(), kind, group: None, tags: vec![], favourite: false }
+        Self {
+            name: name.into(),
+            kind,
+            group: None,
+            tags: vec![],
+            favourite: false,
+        }
     }
 
     pub fn id(&self) -> TargetId {

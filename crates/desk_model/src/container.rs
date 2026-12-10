@@ -1,4 +1,3 @@
-// Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
 //! Containers, their details, logs, stats and files. Counterpart of `Sources/DeskKit/Domain/Container.swift`.
 
 use crate::Timestamp;
@@ -65,7 +64,12 @@ pub struct PortBinding {
 
 impl PortBinding {
     pub fn tcp(host_port: u16, container_port: u16) -> Self {
-        Self { host_ip: Some("0.0.0.0".into()), host_port: Some(host_port), container_port, proto: "tcp".into() }
+        Self {
+            host_ip: Some("0.0.0.0".into()),
+            host_port: Some(host_port),
+            container_port,
+            proto: "tcp".into(),
+        }
     }
 }
 
@@ -157,7 +161,10 @@ pub struct ComposeProject {
 
 impl ComposeProject {
     pub fn running_count(&self) -> usize {
-        self.containers.iter().filter(|c| c.state.is_running()).count()
+        self.containers
+            .iter()
+            .filter(|c| c.state.is_running())
+            .count()
     }
 
     /// Groups containers into Compose projects (sorted by name) and the loose containers (in the given order).
@@ -173,8 +180,14 @@ impl ComposeProject {
         let projects = by_project
             .into_iter()
             .map(|(name, members)| {
-                let working_dir = members.first().and_then(|m| m.labels.get(COMPOSE_WORKING_DIR_LABEL).cloned());
-                ComposeProject { name, containers: members, working_dir }
+                let working_dir = members
+                    .first()
+                    .and_then(|m| m.labels.get(COMPOSE_WORKING_DIR_LABEL).cloned());
+                ComposeProject {
+                    name,
+                    containers: members,
+                    working_dir,
+                }
             })
             .collect();
         (projects, loose)
@@ -250,7 +263,8 @@ impl ContainerStats {
         ContainerStats {
             container_id: "total".into(),
             time: samples.iter().map(|s| s.time).max().unwrap_or(now),
-            cpu_percent: (samples.iter().map(|s| s.cpu_percent).sum::<f64>() * 100.0).round() / 100.0,
+            cpu_percent: (samples.iter().map(|s| s.cpu_percent).sum::<f64>() * 100.0).round()
+                / 100.0,
             memory_bytes: samples.iter().map(|s| s.memory_bytes).sum(),
             memory_limit_bytes: samples.iter().map(|s| s.memory_limit_bytes).sum(),
             network_rx_bytes: samples.iter().map(|s| s.network_rx_bytes).sum(),
@@ -293,7 +307,12 @@ pub struct LogOptions {
 
 impl Default for LogOptions {
     fn default() -> Self {
-        Self { tail: Some(500), follow: true, since: None, timestamps: true }
+        Self {
+            tail: Some(500),
+            follow: true,
+            since: None,
+            timestamps: true,
+        }
     }
 }
 
@@ -355,7 +374,10 @@ pub struct TerminalSize {
 
 impl Default for TerminalSize {
     fn default() -> Self {
-        Self { columns: 80, rows: 24 }
+        Self {
+            columns: 80,
+            rows: 24,
+        }
     }
 }
 

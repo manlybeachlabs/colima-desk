@@ -1,4 +1,3 @@
-// Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
 //! Long-running operations with progress and steps. Counterpart of `Domain/Operation.swift`, `OperationSteps.swift` and
 //! `OperationProgress.swift`. Named `DeskOperation` as in Swift.
 
@@ -55,7 +54,14 @@ pub enum MachineStep {
 }
 
 impl MachineStep {
-    pub const ALL: [MachineStep; 6] = [Self::Download, Self::Vm, Self::Docker, Self::KubernetesDownload, Self::Kubernetes, Self::DockerCommands];
+    pub const ALL: [MachineStep; 6] = [
+        Self::Download,
+        Self::Vm,
+        Self::Docker,
+        Self::KubernetesDownload,
+        Self::Kubernetes,
+        Self::DockerCommands,
+    ];
 
     /// The step's label in a list of steps.
     pub fn title(self) -> &'static str {
@@ -116,15 +122,27 @@ pub struct OperationStep {
 
 impl OperationStep {
     pub fn waiting(step: MachineStep) -> Self {
-        Self { step, status: StepStatus::Waiting, started: None, finished: None }
+        Self {
+            step,
+            status: StepStatus::Waiting,
+            started: None,
+            finished: None,
+        }
     }
 }
 
 /// The steps an operation is expected to go through (`Array<OperationStep>.plan` in Swift).
-pub fn plan_steps(kind: OperationKind, kubernetes: bool, activate: bool, turning_kubernetes_on: bool) -> Vec<OperationStep> {
+pub fn plan_steps(
+    kind: OperationKind,
+    kubernetes: bool,
+    activate: bool,
+    turning_kubernetes_on: bool,
+) -> Vec<OperationStep> {
     let mut steps = match kind {
         OperationKind::Create => vec![MachineStep::Download, MachineStep::Vm, MachineStep::Docker],
-        OperationKind::Start | OperationKind::Restart | OperationKind::Edit => vec![MachineStep::Vm, MachineStep::Docker],
+        OperationKind::Start | OperationKind::Restart | OperationKind::Edit => {
+            vec![MachineStep::Vm, MachineStep::Docker]
+        }
         _ => return vec![],
     };
     if kubernetes && (turning_kubernetes_on || kind == OperationKind::Create) {
@@ -172,5 +190,70 @@ impl DeskOperation {
     /// Every planned step is done, though the command may still be closing.
     pub fn steps_done(&self) -> bool {
         !self.steps.is_empty() && self.steps.iter().all(|s| s.status == StepStatus::Done)
+    }
+}
+
+/// How the steps of a machine operation move (`Array<OperationStep>.begin`, `.finishAll`, `.fail` in Swift): each Colima step line
+/// starts its step (the ones before it are done), success finishes all, a failure fails the running one.
+pub fn begin_step(steps: &mut Vec<OperationStep>, step: MachineStep, at: Timestamp) {
+    if step == MachineStep::DockerCommands {
+        // Colima makes the Docker context while Docker still provisions: the step keeps its place and waits for the final `done`.
+        if let Some(s) = steps
+            .iter_mut()
+            .find(|s| s.step == MachineStep::DockerCommands && s.status == StepStatus::Waiting)
+        {
+            s.started.get_or_insert(at);
+        }
+        return;
+    }
+    if !steps.iter().any(|s| s.step == step) {
+        let index = steps
+            .iter()
+            .position(|s| s.step > step)
+            .unwrap_or(steps.len());
+        steps.insert(index, OperationStep::waiting(step));
+    }
+    let Some(target) = steps.iter().position(|s| s.step == step) else {
+        return;
+    };
+    if steps[target].status == StepStatus::Running {
+        return;
+    }
+    for (i, s) in steps.iter_mut().enumerate() {
+        if i < target && s.status != StepStatus::Done {
+            s.status = StepStatus::Done;
+            s.started.get_or_insert(at);
+            s.finished = Some(at);
+        } else if i > target
+            && s.status == StepStatus::Running
+            && s.step != MachineStep::DockerCommands
+        {
+            s.status = StepStatus::Waiting;
+        }
+    }
+    steps[target].status = StepStatus::Running;
+    steps[target].started.get_or_insert(at);
+    steps[target].finished = None;
+}
+
+/// The operation succeeded: every step is done.
+pub fn finish_all_steps(steps: &mut [OperationStep], at: Timestamp) {
+    for s in steps.iter_mut().filter(|s| s.status != StepStatus::Done) {
+        s.status = StepStatus::Done;
+        s.started.get_or_insert(at);
+        s.finished = Some(at);
+    }
+}
+
+/// The operation failed: the running step failed (or the first one not done when none runs yet).
+pub fn fail_step(steps: &mut [OperationStep], at: Timestamp) {
+    let i = steps
+        .iter()
+        .position(|s| s.status == StepStatus::Running)
+        .or_else(|| steps.iter().position(|s| s.status != StepStatus::Done));
+    if let Some(i) = i {
+        steps[i].status = StepStatus::Failed;
+        steps[i].started.get_or_insert(at);
+        steps[i].finished = Some(at);
     }
 }

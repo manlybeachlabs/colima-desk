@@ -1,4 +1,3 @@
-// Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
 //! Colima machines (profiles). Counterpart of `Sources/DeskKit/Domain/Machine.swift`.
 
 use serde::{Deserialize, Serialize};
@@ -270,9 +269,16 @@ pub struct MachineProcessSample {
 impl MachineProcessSample {
     /// The CPU share between two readings of the same process, 100 % per full core; none when they cannot be compared.
     pub fn cpu_percent(old: &Self, new: &Self) -> Option<f64> {
-        if old.pid != new.pid || new.wall_nanos <= old.wall_nanos || new.cpu_time_nanos < old.cpu_time_nanos {
+        if old.pid != new.pid
+            || new.wall_nanos <= old.wall_nanos
+            || new.cpu_time_nanos < old.cpu_time_nanos
+        {
             return None;
         }
-        Some((new.cpu_time_nanos - old.cpu_time_nanos) as f64 / (new.wall_nanos - old.wall_nanos) as f64 * 100.0)
+        Some(
+            (new.cpu_time_nanos - old.cpu_time_nanos) as f64
+                / (new.wall_nanos - old.wall_nanos) as f64
+                * 100.0,
+        )
     }
 }

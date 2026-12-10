@@ -1,4 +1,3 @@
-// Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
 //! `desk_model`: Colima Desk's domain types and client traits. No GPUI, no I/O.
 //!
 //! * The domain types are the Rust counterparts of `Sources/DeskKit/Domain/*.swift`, with the same fields and words, plus the v0.3

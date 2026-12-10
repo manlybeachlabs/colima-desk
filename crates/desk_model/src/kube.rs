@@ -1,4 +1,3 @@
-// Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
 //! Kubernetes pods, services and port forwards. Counterpart of `Sources/DeskKit/Domain/Kube.swift`.
 
 use crate::Timestamp;
@@ -109,7 +108,10 @@ impl PortForward {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum PodMetrics {
-    Usage { cpu_millicores: u32, memory_bytes: i64 },
+    Usage {
+        cpu_millicores: u32,
+        memory_bytes: i64,
+    },
     NoMetricsServer,
     NotYet,
 }

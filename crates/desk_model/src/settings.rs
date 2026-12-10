@@ -1,4 +1,3 @@
-// Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
 //! The app's settings. Counterpart of `DeskSettings` in `Sources/DeskKit/Domain/Operation.swift`. Every field has a default, so a
 //! settings file from an older version loads (missing fields take their default, as in Swift).
 
