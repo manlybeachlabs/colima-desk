@@ -1,28 +1,39 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The toolbar row (shell-S68) and the target chip with its menu (shell-S62, shell-S63).
+//! The toolbar row (shell-S68) and the target picker with its popovers (shell-S62, S63, S41, S53), laid out as the Swift app's.
 //!
-//! Row: [round toggle while the sidebar is folded] page title · actions slot · search slot · target chip. Ids: `toolbar`,
-//! `toolbar.title`, `toolbar.actions`, `toolbar.search`, `toolbar.target` (the chip; its text is the target's name),
-//! `toolbar.target.menu`, `toolbar.target.<slug>` (a row of the menu), `toolbar.target.retry`, `toolbar.target.new-machine`,
-//! `toolbar.target.manage`.
+//! Row (52 high, the page's own background, a hairline under it): the title and under it one line, `target ▾ · docker chip · the page's
+//! subtitle`; the page's round buttons at 356 from the content's left; the page's search field and the round Open in New Window button
+//! at the right end. Ids: `toolbar`, `toolbar.title`, `toolbar.target` (the picker's label; its text is the target's name),
+//! `toolbar.subtitle`, `toolbar.actions`, `toolbar.search`, `toolbar.open-window`, `toolbar.docker` (the docker chip: its text is what it
+//! says), `toolbar.docker.menu`, `toolbar.docker.use`, `toolbar.docker.start`, `toolbar.target.menu`, `toolbar.target.<slug>` (a row of
+//! the picker), `toolbar.target.use.<slug>`, `toolbar.target.retry`, `toolbar.target.new-machine`, `toolbar.target.manage`.
 
 use super::{act_on_enter, dot_tone, sidebar, slug, Shell};
 use castle_kit::{
-    icon, status_dot, test_id::TestIdExt as _, text_style, with_focus_ring, ThemeExt as _, Tone,
+    icon, status_dot, test_id::TestIdExt as _, text_style, toolbar_icon_button, with_focus_ring,
+    Button, ButtonRole, ButtonSize, ThemeExt as _, Tone,
 };
 use castle_tokens::{color, metrics, TextStyle};
-use desk_state::shell::{reachability_words, ShellAction, ShellPage, TargetGroup, TargetsLoad};
+use desk_state::shell::{
+    reachability_words, DockerChip, DockerPopoverAction, PickerAction, ShellAction, ShellPage,
+    TargetGroup, TargetsLoad,
+};
+use desk_state::PresentationAction;
 use gpui::{
-    div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, ElementId,
-    FontWeight, Window,
+    div, prelude::*, px, AnyElement, Context, ElementId, FontWeight, SharedString, Window,
 };
 
-const PANEL_RADIUS: f32 = metrics::RADIUS_CONTAINER;
+const PANEL_RADIUS: f32 = 18.0;
 const ROW_RADIUS: f32 = metrics::RADIUS_CONTROL;
 pub const HEIGHT: f32 = sidebar::BAND;
-pub const CHIP_HEIGHT: f32 = 34.0;
+/// Where the page's round buttons start, from the content's left edge (the Swift picture: their centre at 376).
+pub const ACTIONS_LEFT: f32 = 356.0;
+/// The picker's width (the Swift popover, x 190 to 568).
+pub const PICKER_WIDTH: f32 = 380.0;
+/// Where the title starts with the sidebar open: 20 past its edge (shell-S52).
+const TITLE_LEFT: f32 = 19.0;
 
-/// What the chip says: the target's name, or a word for the states without one.
+/// What the picker's label says: the target's name, or a word for the states without one.
 pub fn chip_words(shell: &Shell) -> (String, Tone, Option<String>) {
     let s = &shell.state;
     match (&s.load, s.selected()) {
@@ -31,120 +42,314 @@ pub fn chip_words(shell: &Shell) -> (String, Tone, Option<String>) {
             (t.connection.name.clone(), dot_tone(t), note)
         }
         (TargetsLoad::Loading, None) => ("Connecting…".into(), Tone::Accent, None),
-        (TargetsLoad::Failed(_), None) => ("Targets unavailable".into(), Tone::Orange, None),
-        (TargetsLoad::Loaded, None) => ("No target".into(), Tone::Gray, None),
+        (TargetsLoad::Failed(_), None) => ("Machines unavailable".into(), Tone::Orange, None),
+        (TargetsLoad::Loaded, None) => ("No machine".into(), Tone::Gray, None),
     }
+}
+
+/// The words of the picker's header: "Show containers of", "Show pods of".
+fn header_words(page: ShellPage) -> String {
+    use ShellPage::*;
+    match page {
+        Containers | Volumes | Images | Networks | Pods | Services => {
+            format!("Show {} of", page.id())
+        }
+        _ => "Show pages of".to_string(),
+    }
+}
+
+fn docker_tag(words: &str, theme: &castle_kit::Theme) -> gpui::Div {
+    // `>_ docker`: a quiet capsule in the mono face.
+    text_style(div(), TextStyle::Caption)
+        .flex_none()
+        .h(px(18.0))
+        .px(px(6.0))
+        .flex()
+        .items_center()
+        .rounded_full()
+        .bg(theme.color(&color::FILL))
+        .font_family("JetBrains Mono")
+        .text_color(theme.color(&color::TEXT2))
+        .child(words.to_string())
+}
+
+fn docker_chip_view(
+    shell: &Shell,
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) -> Option<AnyElement> {
+    let theme = cx.theme();
+    let chip = shell.state.docker_chip();
+    let (words, dot, same) = match &chip {
+        DockerChip::Hidden => return None,
+        DockerChip::Same(_) => ("docker".to_string(), false, true),
+        DockerChip::Differs { words, other_app } => (
+            if *other_app {
+                "not Colima".to_string()
+            } else {
+                words.clone()
+            },
+            true,
+            false,
+        ),
+        DockerChip::Waiting(_) => ("waiting".to_string(), true, false),
+    };
+    if same {
+        // Same machine: the tag only says it (its own element, the tooltip whose).
+        return Some(
+            docker_tag(">_ docker", &theme)
+                .test_id("toolbar.docker")
+                .text(format!("docker commands use {}", chip_machine(&chip)))
+                .into_any_element(),
+        );
+    }
+    let id = "toolbar-docker";
+    let el = div()
+        .id(ElementId::from(id))
+        .relative()
+        .flex_none()
+        .h(px(18.0))
+        .px(px(6.0))
+        .flex()
+        .items_center()
+        .gap(px(4.0))
+        .rounded_full()
+        .cursor_pointer()
+        .bg(theme.color(&color::FILL))
+        .hover(|d| d.bg(theme.color(&color::HOVER)))
+        .when(dot, |d| d.child(status_dot(Tone::Orange, 6.0, &theme)))
+        .child(
+            text_style(div(), TextStyle::CaptionSemibold)
+                .font_family("JetBrains Mono")
+                .text_color(theme.color(&color::TEXT2))
+                .child(">_"),
+        )
+        .child(
+            text_style(div(), TextStyle::Caption)
+                .font_weight(FontWeight::MEDIUM)
+                .whitespace_nowrap()
+                .text_color(theme.color(&color::TEXT2))
+                .child(words.clone()),
+        )
+        .on_click(cx.listener(|s, _, _, cx| s.act(ShellAction::DockerChipTapped, cx)));
+    let el = with_focus_ring(el, id, 9.0, false, false, &theme, window, cx);
+    let el = act_on_enter(
+        el,
+        cx.listener(|s, _, _, cx| s.act(ShellAction::DockerChipTapped, cx)),
+    );
+    Some(
+        el.test_id("toolbar.docker")
+            .text(format!(">_ {words}"))
+            .into_any_element(),
+    )
+}
+
+fn chip_machine(chip: &DockerChip) -> String {
+    match chip {
+        DockerChip::Same(n) | DockerChip::Waiting(n) => n.clone(),
+        DockerChip::Differs { words, .. } => words.clone(),
+        DockerChip::Hidden => String::new(),
+    }
+}
+
+/// The picker's label under the title: `name ▾`.
+fn picker_label(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+    let theme = cx.theme();
+    let (name, tone, note) = chip_words(shell);
+    let id = "toolbar-target";
+    let open = shell.state.chip_open();
+    let el = div()
+        .id(ElementId::from(id))
+        .relative()
+        .flex_none()
+        .h(px(16.0))
+        .flex()
+        .items_center()
+        .gap(px(3.0))
+        .rounded(px(4.0))
+        .cursor_pointer()
+        .when(open, |d| d.bg(theme.color(&color::FILL)))
+        .hover(|d| d.bg(theme.color(&color::FILL)))
+        .when(note.is_some() && tone != Tone::Gray, |d| {
+            d.child(status_dot(tone, 6.0, &theme))
+        })
+        .child(
+            text_style(div(), TextStyle::Caption)
+                .font_weight(FontWeight::MEDIUM)
+                .whitespace_nowrap()
+                .max_w(px(200.0))
+                .truncate()
+                .text_color(theme.color(&color::TEXT2))
+                .child(name.clone()),
+        )
+        .child(icon(
+            "chevron-down",
+            metrics::icon::CHEVRON,
+            theme.color(&color::TEXT3),
+        ))
+        .on_click(cx.listener(|s, _, _, cx| s.act(ShellAction::PickerTapped, cx)));
+    let el = with_focus_ring(el, id, 4.0, false, false, &theme, window, cx);
+    let el = act_on_enter(
+        el,
+        cx.listener(|s, _, _, cx| s.act(ShellAction::PickerTapped, cx)),
+    );
+    let text = match &note {
+        Some(n) => format!("{name} · {n}"),
+        None => name,
+    };
+    el.test_id("toolbar.target").text(text).into_any_element()
 }
 
 pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let theme = cx.theme();
-    let (name, tone, note) = chip_words(shell);
     let page = shell.page();
-    let slots = &shell.slots;
-    let chip_id = "toolbar-target";
-    let chip = div()
-        .id(ElementId::from(chip_id))
-        .relative()
-        .h(px(CHIP_HEIGHT))
-        .max_w(px(280.0))
-        .px(px(metrics::S12))
-        .flex()
-        .items_center()
-        .gap(px(metrics::S8))
-        .rounded_full()
-        .cursor_pointer()
-        .bg(linear_gradient(
-            180.0,
-            linear_color_stop(theme.color(&color::GLASS_OPAQUE), 0.0),
-            linear_color_stop(theme.color(&color::GLASS_OPAQUE), 1.0),
-        ))
-        .border(px(metrics::size::HAIRLINE))
-        .border_color(theme.color(&color::GLASS_RIM))
-        .when(shell.state.chip_open, |d| {
-            d.bg(theme.color(&color::LIST_SELECTED))
-        })
-        .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
-        .child(status_dot(tone, 8.0, &theme))
-        .child(
-            text_style(div(), TextStyle::BodyMedium)
-                .min_w_0()
-                .truncate()
-                .text_color(theme.color(&color::TEXT))
-                .child(name.clone()),
-        )
-        .when_some(note.clone(), |d, n| {
-            d.child(
-                text_style(div(), TextStyle::Caption)
-                    .flex_none()
-                    .whitespace_nowrap()
-                    .text_color(theme.color(if tone == Tone::Gray {
-                        &color::TEXT3
-                    } else {
-                        &color::ORANGE_INK
-                    }))
-                    .child(n),
-            )
-        })
-        .child(icon("chevrons-up-down", 12.0, theme.color(&color::TEXT3)))
-        .on_click(cx.listener(|s, _, _, cx| s.act(ShellAction::ToggleChip, cx)));
-    let chip = with_focus_ring(chip, chip_id, 17.0, false, false, &theme, window, cx);
-    let chip = act_on_enter(
-        chip,
-        cx.listener(|s, _, _, cx| s.act(ShellAction::ToggleChip, cx)),
-    );
-    let chip_text = match &note {
-        Some(n) => format!("{name} · {n}"),
-        None => name.clone(),
+    let open = shell.state.sidebar_open;
+    let follows_target = shows_picker(shell.state.page);
+    let title_left = if open {
+        TITLE_LEFT
+    } else {
+        sidebar::toggle_left() + metrics::size::TOOLBAR_ROUND + 15.0
     };
-    let chip = chip.test_id("toolbar.target").text(chip_text);
 
-    let mut row = div()
-        .h(px(HEIGHT))
-        .flex_none()
-        .px(px(metrics::size::PAGE_MARGIN))
+    let mut subtitle = div()
         .flex()
         .items_center()
-        .gap(px(metrics::S12))
-        .bg(theme.color(&color::WIN))
-        .border_b(px(metrics::size::HAIRLINE))
-        .border_color(theme.color(&color::SEP));
-    if !shell.state.sidebar_open {
-        row = row.child(sidebar::toggle_button(shell, window, cx));
+        .gap(px(6.0))
+        .h(px(16.0))
+        .overflow_hidden();
+    if follows_target {
+        subtitle = subtitle.child(picker_label(shell, window, cx));
+        if let Some(chip) = docker_chip_view(shell, window, cx) {
+            subtitle = subtitle.child(chip);
+        }
     }
-    row = row
+    if let Some(words) = shell.slots.subtitle() {
+        let text = text_style(div(), TextStyle::Caption)
+            .whitespace_nowrap()
+            .text_color(theme.color(&color::TEXT3));
+        subtitle = subtitle
+            .when(follows_target, |d| d.child(text_style(div(), TextStyle::Caption).text_color(theme.color(&color::TEXT3)).child("·")))
+            .child(text.child(words.clone()).test_id("toolbar.subtitle").text(words));
+    }
+
+    let title = div()
+        .absolute()
+        .left(px(title_left))
+        .top(px(2.0))
+        .bottom_0()
+        .max_w(px(ACTIONS_LEFT - title_left - 12.0))
+        .flex()
+        .flex_col()
+        .justify_center()
+        .gap(px(1.0))
         .child(
-            text_style(div(), TextStyle::Title)
-                .flex_none()
+            text_style(div(), TextStyle::BodySemibold)
                 .whitespace_nowrap()
                 .text_color(theme.color(&color::TEXT))
                 .child(page.title())
                 .test_id("toolbar.title")
                 .text(page.title()),
         )
-        // KIT-SWAP: the page's actions and search go in the toolbar of the list-detail page (job u2-kit-table); until a page hands its
-        // own in with `Shell::set_actions` and `Shell::set_search`, these slots are empty.
-        .child(div().flex_1().min_w_0())
-        .when_some(slots.actions.clone(), |d, v| {
-            d.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(metrics::S8))
-                    .child(v)
-                    .test_id("toolbar.actions"),
-            )
-        })
-        .when_some(slots.search.clone(), |d, v| {
-            d.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .child(v)
-                    .test_id("toolbar.search"),
-            )
-        })
-        .child(chip);
+        .child(subtitle);
+
+    let mut row = div()
+        .relative()
+        .h(px(HEIGHT))
+        .flex_none()
+        .w_full()
+        .bg(theme.color(&color::PAGE))
+        .border_b(px(metrics::size::HAIRLINE))
+        .border_color(theme.color(&color::SEP));
+    if !open {
+        row = row.child(
+            div()
+                .absolute()
+                .left(px(sidebar::toggle_left()))
+                .top_0()
+                .bottom_0()
+                .flex()
+                .items_center()
+                .child(sidebar::toggle_button(shell, window, cx)),
+        );
+    }
+    row = row.child(title);
+    if let Some(actions) = shell.slots.actions() {
+        row = row.child(
+            div()
+                .absolute()
+                .left(px(ACTIONS_LEFT))
+                .top_0()
+                .bottom_0()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(actions)
+                .test_id("toolbar.actions"),
+        );
+    }
+    let mut trailing = div()
+        .absolute()
+        .right(px(4.0))
+        .top_0()
+        .bottom_0()
+        .flex()
+        .items_center()
+        .gap(px(8.0));
+    if let Some(search) = shell.slots.search() {
+        trailing = trailing.child(
+            div()
+                .flex()
+                .items_center()
+                .child(search)
+                .test_id("toolbar.search"),
+        );
+    }
+    if !matches!(page_kind(shell.state.page), PageKind::NoRow) {
+        trailing = trailing.child(open_window_button(shell, window, cx));
+    }
+    row = row.child(trailing);
     row.test_id("toolbar").into_any_element()
+}
+
+/// Whether a page draws the target label and the Open in New Window button: About and Settings show only the toggle (EV2-12).
+enum PageKind {
+    Follows,
+    NoRow,
+}
+
+fn page_kind(page: ShellPage) -> PageKind {
+    match page {
+        ShellPage::About | ShellPage::Settings | ShellPage::FirstRun => PageKind::NoRow,
+        _ => PageKind::Follows,
+    }
+}
+
+fn shows_picker(page: ShellPage) -> bool {
+    matches!(page_kind(page), PageKind::Follows) && page != ShellPage::Connections
+}
+
+/// Open in New Window: the round button at the right end (Ctrl+I); off while no target is chosen.
+fn open_window_button(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+    let theme = cx.theme();
+    let can = shell.state.target_id().is_some();
+    toolbar_icon_button(
+        "toolbar-open-window",
+        "arrow-up-right",
+        false,
+        1.0,
+        &theme,
+        window,
+        cx,
+    )
+    .when(!can, |d| d.opacity(0.45))
+    .on_click(cx.listener(move |s, _, _, cx| {
+        if can {
+            s.act(ShellAction::OpenInNewWindowTapped, cx)
+        }
+    }))
+    .test_id("toolbar.open-window")
+    .text("Open in New Window")
+    .into_any_element()
 }
 
 #[allow(clippy::too_many_arguments)] // the row, its press, and the window and context a focus ring needs
@@ -152,13 +357,16 @@ fn menu_row(
     id: String,
     left: AnyElement,
     title: String,
+    tag: Option<AnyElement>,
     words: Option<String>,
     checked: bool,
+    use_slot: Option<AnyElement>,
     on_press: impl Fn(&mut Shell, &mut Context<Shell>) + Clone + 'static,
     window: &mut Window,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
     let theme = cx.theme();
+    let has_use = use_slot.is_some();
     let row = div()
         .id(ElementId::from(id.clone()))
         .relative()
@@ -172,7 +380,7 @@ fn menu_row(
         .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
         .child(
             div()
-                .w(px(16.0))
+                .w(px(10.0))
                 .flex_none()
                 .flex()
                 .justify_center()
@@ -191,10 +399,14 @@ fn menu_row(
                 .text_color(theme.color(&color::TEXT))
                 .child(title.clone()),
         )
+        .when_some(tag, |d, t| d.child(t))
         .when_some(words.clone(), |d, w| {
             d.child(
                 text_style(div(), TextStyle::Caption)
                     .flex_none()
+                    .w(px(58.0))
+                    .flex()
+                    .justify_end()
                     .text_color(theme.color(&color::TEXT3))
                     .child(w),
             )
@@ -202,6 +414,9 @@ fn menu_row(
         .child(div().w(px(14.0)).flex_none().when(checked, |d| {
             d.child(icon("check", 14.0, theme.color(&color::ACCENT)))
         }))
+        .when(has_use, |d| {
+            d.child(div().w(px(92.0)).flex_none().children(use_slot))
+        })
         .on_click(cx.listener({
             let f = on_press.clone();
             move |s, _, _, cx| f(s, cx)
@@ -222,121 +437,59 @@ fn menu_row(
         .into_any_element()
 }
 
-/// The open menu under the chip, with a transparent layer behind it that closes it on a press anywhere else.
+/// A plain footer row of the picker: an icon and a label (`New Machine…`).
+fn footer_row(
+    id: &str,
+    glyph: &'static str,
+    title: &str,
+    on_press: impl Fn(&mut Shell, &mut Context<Shell>) + Clone + 'static,
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
+    let theme = cx.theme();
+    menu_row(
+        id.to_string(),
+        icon(glyph, 14.0, theme.color(&color::TEXT2)).into_any_element(),
+        title.to_string(),
+        None,
+        None,
+        false,
+        None,
+        on_press,
+        window,
+        cx,
+    )
+}
+
+/// The open picker under the label, with a transparent layer behind it that closes it on a press anywhere else.
 pub fn menu(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
-    if !shell.state.chip_open {
+    let picker_open = shell.state.chip_open();
+    let docker_open = shell.state.docker_popover.is_presented();
+    if !picker_open && !docker_open {
         return None;
     }
-    let theme = cx.theme();
-    let state = shell.state.clone();
-    let mut body = div()
-        .w(px(320.0))
-        .floating_panel(&theme)
-        .child(
-            text_style(div(), TextStyle::CaptionSemibold)
-                .px(px(8.0))
-                .pt(px(6.0))
-                .text_color(theme.color(&color::TEXT2))
-                .child("Show pages of"),
-        )
-        .child(
-            text_style(div(), TextStyle::Caption)
-                .px(px(8.0))
-                .pb(px(6.0))
-                .text_color(theme.color(&color::TEXT3))
-                .child("Each target has its own containers, images, volumes and networks."),
-        );
-    if let TargetsLoad::Failed(e) = &state.load {
-        body = body
-            .child(
-                text_style(div(), TextStyle::Body)
-                    .px(px(8.0))
-                    .py(px(6.0))
-                    .text_color(theme.color(&color::ORANGE_INK))
-                    .child(e.plain_text()),
-            )
-            .child(menu_row(
-                "toolbar.target.retry".into(),
-                icon("refresh-cw", 14.0, theme.color(&color::TEXT2)).into_any_element(),
-                "Try Again".into(),
-                None,
-                false,
-                |s, cx| s.act(ShellAction::Load, cx),
-                window,
-                cx,
-            ));
-    }
-    for group in TargetGroup::ALL {
-        let rows: Vec<_> = state
-            .in_group(group)
-            .map(|t| {
-                (
-                    t.connection.id(),
-                    t.connection.name.clone(),
-                    dot_tone(t),
-                    reachability_words(t),
-                )
-            })
-            .collect();
-        if rows.is_empty() {
-            continue;
-        }
-        body = body.child(
-            text_style(div(), TextStyle::CaptionSemibold)
-                .px(px(8.0))
-                .pt(px(8.0))
-                .pb(px(2.0))
-                .text_color(theme.color(&color::TEXT3))
-                .child(group.title()),
-        );
-        for (target, name, tone, words) in rows {
-            let checked = state.target.as_ref() == Some(&target);
-            let id = format!("toolbar.target.{}", slug(&name));
-            body = body.child(menu_row(
-                id,
-                status_dot(tone, 8.0, &theme).into_any_element(),
-                name,
-                Some(words),
-                checked,
-                move |s, cx| s.act(ShellAction::SelectTarget(target.clone()), cx),
-                window,
-                cx,
-            ));
-        }
-    }
-    body = body
-        .child(
-            div()
-                .h(px(metrics::size::HAIRLINE))
-                .mx(px(4.0))
-                .my(px(6.0))
-                .bg(theme.color(&color::SEP)),
-        )
-        .child(menu_row(
-            "toolbar.target.new-machine".into(),
-            icon("plus", 14.0, theme.color(&color::TEXT2)).into_any_element(),
-            "New Machine…".into(),
-            None,
-            false,
-            |s, cx| s.act(ShellAction::ShowPage(ShellPage::Machines), cx),
-            window,
-            cx,
-        ))
-        .child(menu_row(
-            "toolbar.target.manage".into(),
-            icon("plug", 14.0, theme.color(&color::TEXT2)).into_any_element(),
-            "Manage Connections…".into(),
-            None,
-            false,
-            |s, cx| s.act(ShellAction::ShowPage(ShellPage::Connections), cx),
-            window,
-            cx,
-        ));
+    // The panel hangs under the label, from the content column's left (the Swift popover starts 21 past the sidebar's edge).
+    let left = if shell.state.sidebar_open {
+        21.0
+    } else {
+        sidebar::toggle_left() + metrics::size::TOOLBAR_ROUND + 16.0
+    };
+    let panel = if picker_open {
+        picker_panel(shell, window, cx)
+    } else {
+        docker_panel(shell, window, cx)
+    };
+    let left = if picker_open { left } else { left + 70.0 };
     let panel = div()
         .absolute()
-        .top(px(2.0))
-        .right(px(metrics::size::PAGE_MARGIN))
-        .child(body.test_id("toolbar.target.menu"));
+        .top(px(-4.0))
+        .left(px(left))
+        .child(panel);
+    let dismiss = if picker_open {
+        ShellAction::Picker(PresentationAction::Dismiss)
+    } else {
+        ShellAction::DockerPopover(PresentationAction::Dismiss)
+    };
     Some(
         div()
             .absolute()
@@ -347,11 +500,308 @@ pub fn menu(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Opti
             .id("shell-chip-scrim")
             .on_mouse_down(
                 gpui::MouseButton::Left,
-                cx.listener(|s, _, _, cx| s.act(ShellAction::CloseChip, cx)),
+                cx.listener(move |s, _, _, cx| s.act(dismiss.clone(), cx)),
             )
             .child(panel)
             .into_any_element(),
     )
+}
+
+fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+    let theme = cx.theme();
+    let state = shell.state.clone();
+    let groups_shown = TargetGroup::ALL
+        .into_iter()
+        .filter(|g| state.in_group(*g).count() > 0)
+        .count();
+    let only_machines = state.connection_rows().next().is_none();
+    let sentence = if only_machines {
+        "Each machine has its own containers, images, volumes and networks."
+    } else {
+        "Each target has its own containers, images, volumes and networks."
+    };
+    let mut body = div()
+        .w(px(PICKER_WIDTH))
+        .floating_panel(&theme)
+        .child(
+            text_style(div(), TextStyle::CaptionSemibold)
+                .px(px(8.0))
+                .pt(px(8.0))
+                .text_color(theme.color(&color::TEXT2))
+                .child(header_words(state.page)),
+        )
+        .child(
+            text_style(div(), TextStyle::Caption)
+                .px(px(8.0))
+                .pb(px(6.0))
+                .w(px(300.0))
+                .text_color(theme.color(&color::TEXT3))
+                .child(sentence),
+        );
+    if let TargetsLoad::Failed(e) = &state.load {
+        body = body
+            .child(
+                text_style(div(), TextStyle::Body)
+                    .px(px(8.0))
+                    .py(px(6.0))
+                    .text_color(theme.color(&color::ORANGE_INK))
+                    .child(e.plain_text()),
+            )
+            .child(footer_row(
+                "toolbar.target.retry",
+                "refresh-cw",
+                "Try Again",
+                |s, cx| s.act(ShellAction::Load, cx),
+                window,
+                cx,
+            ));
+    }
+    // A running machine docker does not use offers "Use for docker", in one slot for every row when any row does.
+    let docker_known = !matches!(state.docker, desk_state::shell::DockerTarget::Unknown);
+    let offers_use = docker_known
+        && state.in_group(TargetGroup::Machine).any(|t| {
+            t.reachability.is_reachable() && !machine_uses_docker(&state, &t.connection.kind)
+        });
+    for group in TargetGroup::ALL {
+        let rows: Vec<_> = state
+            .in_group(group)
+            .map(|t| {
+                (
+                    t.connection.id(),
+                    t.connection.name.clone(),
+                    dot_tone(t),
+                    reachability_words_picker(t),
+                    machine_uses_docker(&state, &t.connection.kind),
+                    t.reachability.is_reachable() && group == TargetGroup::Machine,
+                )
+            })
+            .collect();
+        if rows.is_empty() {
+            continue;
+        }
+        if groups_shown > 1 {
+            body = body.child(
+                text_style(div(), TextStyle::CaptionSemibold)
+                    .px(px(8.0))
+                    .pt(px(8.0))
+                    .pb(px(2.0))
+                    .text_color(theme.color(&color::TEXT3))
+                    .child(group.title()),
+            );
+        }
+        for (target, name, tone, words, docker, running) in rows {
+            let checked = state.target_id().as_ref() == Some(&target);
+            let slug_ = slug(&name);
+            let id = format!("toolbar.target.{slug_}");
+            let tag = docker.then(|| docker_tag(">_ docker", &theme).into_any_element());
+            let use_slot = (offers_use && running && !docker && state.creating.is_none()).then(|| {
+                let machine = name.clone();
+                use_for_docker_link(
+                    format!("toolbar.target.use.{slug_}"),
+                    move |s, cx| {
+                        s.act(
+                            ShellAction::Picker(PresentationAction::Presented(
+                                PickerAction::UseForDockerTapped(machine.clone()),
+                            )),
+                            cx,
+                        )
+                    },
+                    cx,
+                )
+            });
+            let use_slot = if offers_use && use_slot.is_none() {
+                Some(div().into_any_element())
+            } else {
+                use_slot
+            };
+            body = body.child(menu_row(
+                id,
+                status_dot(tone, 8.0, &theme).into_any_element(),
+                name,
+                tag,
+                Some(words),
+                checked,
+                use_slot,
+                move |s, cx| {
+                    s.act(
+                        ShellAction::Picker(PresentationAction::Presented(PickerAction::Picked(
+                            target.clone(),
+                        ))),
+                        cx,
+                    )
+                },
+                window,
+                cx,
+            ));
+        }
+    }
+    // Docker goes to another app: its own row with [Use <machine>].
+    if state.docker == desk_state::shell::DockerTarget::Other {
+        if let Some(picked) = state.picked_machine().map(str::to_string) {
+            let can = state.picked_can_serve_docker();
+            body = body.child(
+                div()
+                    .h(px(32.0))
+                    .px(px(8.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(docker_tag(">_", &theme))
+                    .child(
+                        text_style(div(), TextStyle::Body)
+                            .flex_1()
+                            .text_color(theme.color(&color::TEXT))
+                            .child("Not Colima"),
+                    )
+                    .child(
+                        Button::new("toolbar-target-use-other", ButtonRole::Secondary)
+                            .size(ButtonSize::Small)
+                            .label("Use")
+                            .disabled(!can)
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                s.act(
+                                    ShellAction::Picker(PresentationAction::Presented(
+                                        PickerAction::UseForDockerTapped(picked.clone()),
+                                    )),
+                                    cx,
+                                )
+                            }))
+                            .build(window, cx)
+                            .test_id("toolbar.target.use")
+                            .text("Use"),
+                    ),
+            );
+        }
+    }
+    body = body
+        .child(
+            div()
+                .h(px(1.0))
+                .mx(px(4.0))
+                .my(px(6.0))
+                .bg(theme.color(&color::SEP)),
+        )
+        .child(footer_row(
+            "toolbar.target.new-machine",
+            "plus",
+            "New Machine…",
+            |s, cx| {
+                s.act(
+                    ShellAction::Picker(PresentationAction::Presented(
+                        PickerAction::NewMachineTapped,
+                    )),
+                    cx,
+                )
+            },
+            window,
+            cx,
+        ))
+        .child(footer_row(
+            "toolbar.target.manage",
+            if only_machines { "server" } else { "plug" },
+            if only_machines {
+                "Manage Machines…"
+            } else {
+                "Manage Connections…"
+            },
+            |s, cx| {
+                s.act(
+                    ShellAction::Picker(PresentationAction::Presented(PickerAction::ManageTapped)),
+                    cx,
+                )
+            },
+            window,
+            cx,
+        ));
+    body.test_id("toolbar.target.menu").into_any_element()
+}
+
+/// The words at the right of a row: the machine's state; a host or cluster says how it answers.
+fn reachability_words_picker(t: &desk_model::ConnectionStatus) -> String {
+    reachability_words(t)
+}
+
+fn machine_uses_docker(state: &desk_state::shell::ShellState, kind: &desk_model::TargetKind) -> bool {
+    match (kind, &state.docker) {
+        (desk_model::TargetKind::Colima { profile }, desk_state::shell::DockerTarget::Colima(n)) => {
+            profile == n
+        }
+        _ => false,
+    }
+}
+
+/// `Use for docker`: the accent text at the end of a row.
+fn use_for_docker_link(
+    id: String,
+    on_press: impl Fn(&mut Shell, &mut Context<Shell>) + 'static,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
+    let theme = cx.theme();
+    let on_press = std::rc::Rc::new(on_press);
+    text_style(div(), TextStyle::BodyMedium)
+        .id(ElementId::from(SharedString::from(id.clone())))
+        .whitespace_nowrap()
+        .text_color(theme.color(&color::LINK))
+        .cursor_pointer()
+        .child("Use for docker")
+        .on_click(cx.listener(move |s, _, _, cx| {
+            on_press(s, cx);
+            cx.stop_propagation();
+        }))
+        .test_id(id)
+        .text("Use for docker")
+        .into_any_element()
+}
+
+fn docker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+    let theme = cx.theme();
+    let state = &shell.state;
+    let sentence = state.docker_sentence().unwrap_or_default();
+    let picked = state.picked_machine().unwrap_or_default().to_string();
+    let waiting = matches!(state.docker_chip(), DockerChip::Waiting(_));
+    let (label, action, id, can) = if waiting {
+        (
+            format!("Start {picked}"),
+            DockerPopoverAction::StartTapped(picked.clone()),
+            "toolbar.docker.start",
+            true,
+        )
+    } else {
+        (
+            format!("Use {picked} for docker commands"),
+            DockerPopoverAction::UseTapped(picked.clone()),
+            "toolbar.docker.use",
+            state.picked_can_serve_docker(),
+        )
+    };
+    let button = Button::new(ElementId::from(id), ButtonRole::Primary)
+        .size(ButtonSize::Small)
+        .label(label.clone())
+        .disabled(!can)
+        .on_click(cx.listener(move |s, _, _, cx| {
+            s.act(
+                ShellAction::DockerPopover(PresentationAction::Presented(action.clone())),
+                cx,
+            )
+        }))
+        .build(window, cx)
+        .test_id(id)
+        .text(label);
+    div()
+        .w(px(300.0))
+        .floating_panel(&theme)
+        .p(px(16.0))
+        .gap(px(12.0))
+        .child(
+            text_style(div(), TextStyle::Body)
+                .text_color(theme.color(&color::TEXT))
+                .child(sentence.clone())
+                .test_id("toolbar.docker.sentence")
+                .text(sentence),
+        )
+        .child(div().flex().child(button))
+        .test_id("toolbar.docker.menu")
+        .into_any_element()
 }
 
 /// The floating panel look: the kit's popover surface with 4 pt of padding.

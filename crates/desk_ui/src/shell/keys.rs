@@ -14,6 +14,8 @@ use gpui::Keystroke;
 pub enum Command {
     Page(ShellPage),
     ToggleSidebar,
+    /// Open in New Window (⌘I in Swift).
+    OpenInNewWindow,
 }
 
 pub fn sidebar_chord(platform: Platform) -> KeyChord {
@@ -46,6 +48,7 @@ pub fn all(platform: Platform) -> Vec<(KeyChord, Command)> {
         .filter_map(|p| page_chord(p).map(|c| (c, Command::Page(p))))
         .collect();
     list.push((sidebar_chord(platform), Command::ToggleSidebar));
+    list.push((KeyChord::cmd("i"), Command::OpenInNewWindow));
     list
 }
 

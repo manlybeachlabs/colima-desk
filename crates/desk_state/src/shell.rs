@@ -6,8 +6,10 @@
 //! changes (`PageEnv::target`). A page the chosen target cannot show is dimmed in the sidebar; choosing a target while on such a page moves to the
 //! target's own start page, and a page the person opens on purpose shows its own "not on this target" state.
 
-use crate::Effect;
+use crate::deps::NavigationRequest;
+use crate::{case_path, Effect, PresentationAction, Presents, Reduce, Reducer, ReducerExt, Shared};
 use desk_model::{Capabilities, ConnectionStatus, DeskError, ErrorCode, TargetId, TargetKind};
+use std::time::Duration;
 
 /// A page of the app, by the id the sidebar, `--page` and the test driver use. `desk_ui::PageId` has the same ids (a test there proves it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -28,7 +30,8 @@ pub enum ShellPage {
 }
 
 impl ShellPage {
-    /// In the order of the shortcuts: Ctrl+1 to Ctrl+9 take the first nine, Ctrl+0 the tenth ([`ShellPage::for_digit`]).
+    /// In the order of the shortcuts, the Swift app's (Commands.swift: 1 to 9 in sidebar order): Ctrl+1 to Ctrl+9 take the first nine,
+    /// Connections, which Swift has not, the next free key, Ctrl+0 ([`ShellPage::for_digit`]).
     pub const NUMBERED: [ShellPage; 10] = [
         ShellPage::Containers,
         ShellPage::Volumes,
@@ -37,9 +40,9 @@ impl ShellPage {
         ShellPage::Pods,
         ShellPage::Services,
         ShellPage::Machines,
-        ShellPage::Connections,
         ShellPage::Monitor,
         ShellPage::Commands,
+        ShellPage::Connections,
     ];
 
     pub fn id(self) -> &'static str {
@@ -142,43 +145,223 @@ impl TargetGroup {
     }
 }
 
+
+/// Where `docker` in Terminal points (the Docker context), as the picker and the chip say it (spec `docs/spec-docker-target.md`).
 #[derive(Debug, Clone, PartialEq)]
-pub struct ShellState {
-    pub page: ShellPage,
-    /// The target every Docker and Kubernetes page shows; none until the list loads (or when there is none).
-    pub target: Option<TargetId>,
-    pub targets: Vec<ConnectionStatus>,
-    pub load: TargetsLoad,
-    pub sidebar_open: bool,
-    pub chip_open: bool,
-    /// The line of the toast on show, and a counter so a late `DismissToast` of an older toast does nothing.
-    pub toast: Option<String>,
-    pub toast_seq: u32,
+pub enum DockerTarget {
+    /// Not read yet, or the read failed: nothing is said (shell-S41).
+    Unknown,
+    /// A Colima machine's context (`colima` is `default`, `colima-work` is `work`).
+    Colima(String),
+    /// Any other context: "Not Colima", never another app's name.
+    Other,
 }
 
-impl Default for ShellState {
-    fn default() -> Self {
-        Self {
-            page: ShellPage::Containers,
-            target: None,
-            targets: vec![],
-            load: TargetsLoad::Loading,
-            sidebar_open: true,
-            chip_open: false,
-            toast: None,
-            toast_seq: 0,
+impl DockerTarget {
+    pub fn from_context(name: &str) -> DockerTarget {
+        match name {
+            "colima" => DockerTarget::Colima("default".into()),
+            n => match n.strip_prefix("colima-") {
+                Some(profile) if !profile.is_empty() => DockerTarget::Colima(profile.into()),
+                _ => DockerTarget::Other,
+            },
+        }
+    }
+
+    /// The context of the machine `name`.
+    pub fn context_of(machine: &str) -> String {
+        if machine == "default" {
+            "colima".into()
+        } else {
+            format!("colima-{machine}")
+        }
+    }
+
+    pub fn of_contexts(contexts: &[desk_model::DeskContext]) -> DockerTarget {
+        contexts
+            .iter()
+            .find(|c| c.is_current)
+            .map_or(DockerTarget::Unknown, |c| Self::from_context(&c.name))
+    }
+
+    /// The words of the chip and the popover: the machine's name or "Not Colima".
+    pub fn words(&self) -> String {
+        match self {
+            DockerTarget::Colima(n) => n.clone(),
+            DockerTarget::Other => "Not Colima".into(),
+            DockerTarget::Unknown => String::new(),
         }
     }
 }
 
+/// What the quiet chip after the picker shows (shell-S41, shell-S53).
+#[derive(Debug, Clone, PartialEq)]
+pub enum DockerChip {
+    /// Unknown, or the page follows no machine: nothing.
+    Hidden,
+    /// `>_ docker`: docker uses the machine on show.
+    Same(String),
+    /// An amber dot, `>_` and where docker points (`>_ work`, `>_ not Colima`).
+    Differs { words: String, other_app: bool },
+    /// `>_ waiting`: the machine on show is stopped and docker's context waits for it.
+    Waiting(String),
+}
+
+/// The counts on the sidebar rows (`ShellFeature.badge`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Badges {
+    pub unhealthy_containers: u32,
+    pub pods_not_running: u32,
+}
+
+impl Badges {
+    pub fn of(&self, page: ShellPage) -> u32 {
+        match page {
+            ShellPage::Containers => self.unhealthy_containers,
+            ShellPage::Pods => self.pods_not_running,
+            _ => 0,
+        }
+    }
+}
+
+/// The target picker's open list. It has no fields of its own: it is a presented child so its taps, its dismissal and its
+/// effects have a lifetime (TCA `@Presents`), as the Swift picker popover has.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PickerState {}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum PickerAction {
+    Picked(TargetId),
+    UseForDockerTapped(String),
+    NewMachineTapped,
+    ManageTapped,
+    Delegate(PickerDelegate),
+}
+
+/// What the picker asks of the shell.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PickerDelegate {
+    Picked(TargetId),
+    UseForDocker(String),
+    NewMachine,
+    Manage,
+}
+
+fn picker_reducer() -> impl Reducer<State = PickerState, Action = PickerAction> {
+    Reduce::new(|_: &mut PickerState, action: PickerAction| match action {
+        PickerAction::Picked(id) => Effect::send(PickerAction::Delegate(PickerDelegate::Picked(id))),
+        PickerAction::UseForDockerTapped(n) => {
+            Effect::send(PickerAction::Delegate(PickerDelegate::UseForDocker(n)))
+        }
+        PickerAction::NewMachineTapped => {
+            Effect::send(PickerAction::Delegate(PickerDelegate::NewMachine))
+        }
+        PickerAction::ManageTapped => Effect::send(PickerAction::Delegate(PickerDelegate::Manage)),
+        PickerAction::Delegate(_) => Effect::none(),
+    })
+}
+
+/// The docker chip's popover (the sentence and the button); also a presented child.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DockerPopoverState {}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum DockerPopoverAction {
+    UseTapped(String),
+    StartTapped(String),
+    Delegate(DockerPopoverDelegate),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum DockerPopoverDelegate {
+    Use(String),
+    Start(String),
+}
+
+fn docker_popover_reducer() -> impl Reducer<State = DockerPopoverState, Action = DockerPopoverAction> {
+    Reduce::new(
+        |_: &mut DockerPopoverState, action: DockerPopoverAction| match action {
+            DockerPopoverAction::UseTapped(n) => Effect::send(DockerPopoverAction::Delegate(
+                DockerPopoverDelegate::Use(n),
+            )),
+            DockerPopoverAction::StartTapped(n) => Effect::send(DockerPopoverAction::Delegate(
+                DockerPopoverDelegate::Start(n),
+            )),
+            DockerPopoverAction::Delegate(_) => Effect::none(),
+        },
+    )
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShellState {
+    pub page: ShellPage,
+    /// The target every Docker and Kubernetes page shows (`@Shared(.selectedMachine)`): the shell owns it and clones the handle into
+    /// every page's state; none until the list loads (or when there is none).
+    pub target: Shared<Option<TargetId>>,
+    pub targets: Vec<ConnectionStatus>,
+    pub load: TargetsLoad,
+    pub sidebar_open: bool,
+    /// The picker's list (`@Presents`).
+    pub picker: Presents<PickerState>,
+    /// The docker chip's popover (`@Presents`).
+    pub docker_popover: Presents<DockerPopoverState>,
+    pub docker: DockerTarget,
+    /// A machine being created, named in the picker with its step (`picker-creating`).
+    pub creating: Option<String>,
+    /// The counts on the sidebar rows.
+    pub badges: Badges,
+    /// The line of the toast on show; the clock takes it away after [`TOAST_SECONDS`].
+    pub toast: Option<String>,
+}
+
+impl Default for ShellState {
+    fn default() -> Self {
+        Self::new(Shared::new(None))
+    }
+}
+
 impl ShellState {
+    /// A shell state over the target the app shares.
+    pub fn new(target: Shared<Option<TargetId>>) -> Self {
+        Self {
+            page: ShellPage::Containers,
+            target,
+            targets: vec![],
+            load: TargetsLoad::Loading,
+            sidebar_open: true,
+            picker: Presents::none(),
+            docker_popover: Presents::none(),
+            docker: DockerTarget::Unknown,
+            creating: None,
+            badges: Badges::default(),
+            toast: None,
+        }
+    }
+
+    pub fn chip_open(&self) -> bool {
+        self.picker.is_presented()
+    }
+
+    /// The chosen target's id.
+    pub fn target_id(&self) -> Option<TargetId> {
+        self.target.get()
+    }
+
     pub fn selected(&self) -> Option<&ConnectionStatus> {
-        let id = self.target.as_ref()?;
-        self.targets.iter().find(|t| &t.connection.id() == id)
+        let id = self.target.get()?;
+        self.targets.iter().find(|t| t.connection.id() == id)
     }
 
     pub fn selected_name(&self) -> Option<&str> {
         self.selected().map(|t| t.connection.name.as_str())
+    }
+
+    /// The machine on show, when the chosen target is a Colima machine.
+    pub fn picked_machine(&self) -> Option<&str> {
+        match &self.selected()?.connection.kind {
+            TargetKind::Colima { profile } => Some(profile.as_str()),
+            _ => None,
+        }
     }
 
     /// The targets of one group of the chip's menu, in the order of the list.
@@ -200,10 +383,82 @@ impl ShellState {
             .map(|t| Capabilities::for_kind(&t.connection.kind))
     }
 
-    /// Whether a sidebar row is dimmed: a target is chosen and cannot show the page.
+    /// Whether a sidebar row is dimmed: a target is chosen and cannot show the page. A Colima machine never dims Pods and Services:
+    /// as in the Swift app they open and say Kubernetes is off on the machine.
     pub fn page_dimmed(&self, page: ShellPage) -> bool {
+        if matches!(page, ShellPage::Pods | ShellPage::Services) && self.picked_machine().is_some()
+        {
+            return false;
+        }
         self.capabilities().is_some_and(|c| !page.available(&c))
     }
+
+    /// The count on a sidebar row (0: none).
+    pub fn badge(&self, page: ShellPage) -> u32 {
+        if page == ShellPage::Machines {
+            // The machines in error, read off the list the shell already holds.
+            return self
+                .in_group(TargetGroup::Machine)
+                .filter(|t| dot_of(t) == DotTone::Red)
+                .count() as u32;
+        }
+        self.badges.of(page)
+    }
+
+    /// What the quiet docker chip says now (shell-S41, shell-S53, T7).
+    pub fn docker_chip(&self) -> DockerChip {
+        let Some(picked) = self.picked_machine() else {
+            return DockerChip::Hidden;
+        };
+        match &self.docker {
+            DockerTarget::Unknown => DockerChip::Hidden,
+            DockerTarget::Colima(n) if n == picked => {
+                if self.selected().is_some_and(|t| dot_of(t) == DotTone::Gray) {
+                    DockerChip::Waiting(picked.to_string())
+                } else {
+                    DockerChip::Same(n.clone())
+                }
+            }
+            DockerTarget::Colima(n) => DockerChip::Differs {
+                words: n.clone(),
+                other_app: false,
+            },
+            DockerTarget::Other => DockerChip::Differs {
+                words: "Not Colima".into(),
+                other_app: true,
+            },
+        }
+    }
+
+    /// The picked machine can serve docker (`pickedCanServeDocker`): it is running and no operation is creating it.
+    pub fn picked_can_serve_docker(&self) -> bool {
+        self.creating.is_none()
+            && self
+                .selected()
+                .is_some_and(|t| t.reachability.is_reachable())
+    }
+
+    /// The popover's sentence (`DockerTargetPopover.sentence`, `waitingSentence`).
+    pub fn docker_sentence(&self) -> Option<String> {
+        let picked = self.picked_machine()?;
+        match self.docker_chip() {
+            DockerChip::Waiting(n) => Some(format!("{n} is stopped. docker commands wait for it.")),
+            DockerChip::Differs { other_app: true, .. } => Some(format!(
+                "docker commands in Terminal don't use Colima. This page shows what runs on {picked}."
+            )),
+            DockerChip::Differs { words, .. } => Some(format!(
+                "docker commands in Terminal use the machine {words}, not {picked}. This page shows what runs on {picked}."
+            )),
+            _ => None,
+        }
+    }
+}
+
+/// What the shell asks of the window that holds it (the view carries it out).
+#[derive(Debug, Clone, PartialEq)]
+pub enum ShellDelegate {
+    /// Open the page on show, with the target chosen, in its own window (⌘I / Ctrl+I).
+    OpenInNewWindow { page: ShellPage, target: Option<TargetId> },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -211,105 +466,316 @@ pub enum ShellAction {
     /// The window opened, or the person pressed Try Again.
     Load,
     Loaded(Result<Vec<ConnectionStatus>, DeskError>),
+    /// The Docker context was read (`None`: the read failed, nothing is said).
+    DockerRead(Option<DockerTarget>),
+    BadgesLoaded(Badges),
     /// A choice in the chip's menu: the pages now show this target, the menu closes, a toast names it.
     SelectTarget(TargetId),
     /// A press on a connection row in the sidebar: choose the target and open the page it starts on.
     OpenTarget(TargetId),
     ShowPage(ShellPage),
+    /// A page asked for another page (`deps.navigator`).
+    Navigate(NavigationRequest),
     ToggleSidebar,
     SetSidebar(bool),
-    ToggleChip,
-    CloseChip,
-    /// The toast of this number has been on show long enough (3 s).
-    DismissToast(u32),
+    /// A press on the chip: the picker opens or closes.
+    PickerTapped,
+    Picker(PresentationAction<PickerAction>),
+    DockerChipTapped,
+    DockerPopover(PresentationAction<DockerPopoverAction>),
+    /// "Use <machine> for docker commands" finished (`Err`: the words of the failure).
+    DockerSwitched(Result<String, DeskError>),
+    /// "Start <machine>" from the popover while docker waits for it.
+    DockerMachineStarted(Result<(), DeskError>),
+    OpenInNewWindowTapped,
+    Delegate(ShellDelegate),
+    /// The toast has been on show long enough ([`TOAST_SECONDS`]).
+    DismissToast,
 }
 
 /// How long a toast stays, in seconds (shell-S19).
 pub const TOAST_SECONDS: u64 = 3;
 
-pub fn reduce(state: &mut ShellState, action: ShellAction) -> Vec<Effect<ShellAction>> {
+#[derive(Hash, PartialEq, Eq, Debug)]
+enum CancelID {
+    Targets,
+    Docker,
+    Badges,
+    Toast,
+    Navigation,
+}
+
+pub fn reducer() -> impl Reducer<State = ShellState, Action = ShellAction> {
+    Reduce::new(logic)
+        .presents(
+            |s| &mut s.picker,
+            case_path!(ShellAction::Picker),
+            picker_reducer(),
+        )
+        .presents(
+            |s| &mut s.docker_popover,
+            case_path!(ShellAction::DockerPopover),
+            docker_popover_reducer(),
+        )
+}
+
+fn toast(state: &mut ShellState, line: String) -> Effect<ShellAction> {
+    state.toast = Some(line);
+    Effect::run_with("toast", |deps, send| async move {
+        deps.clock.sleep(Duration::from_secs(TOAST_SECONDS)).await;
+        send.send(ShellAction::DismissToast);
+    })
+    .cancellable(CancelID::Toast, true)
+}
+
+fn load_badges(state: &ShellState) -> Effect<ShellAction> {
+    let Some(target) = state.target.get() else {
+        return Effect::none();
+    };
+    let kube = state.capabilities().is_some_and(|c| c.kubernetes);
+    let containers = state.capabilities().is_some_and(|c| c.containers);
+    Effect::run_with("load badges", move |deps, send| async move {
+        let mut badges = Badges::default();
+        if containers {
+            if let Ok(list) = deps.clients.containers.list(&target).await {
+                badges.unhealthy_containers = list
+                    .iter()
+                    .filter(|c| c.health == desk_model::ContainerHealth::Unhealthy)
+                    .count() as u32;
+            }
+        }
+        if kube {
+            if let Ok(pods) = deps.clients.kube.pods(&target, None).await {
+                badges.pods_not_running = pods
+                    .iter()
+                    .filter(|p| p.phase != "Running" || p.ready < p.total)
+                    .count() as u32;
+            }
+        }
+        send.send(ShellAction::BadgesLoaded(badges));
+    })
+    .cancellable(CancelID::Badges, true)
+}
+
+fn read_docker() -> Effect<ShellAction> {
+    Effect::run_with("read docker context", |deps, send| async move {
+        let read = deps
+            .clients
+            .system
+            .docker_contexts()
+            .await
+            .ok()
+            .map(|c| DockerTarget::of_contexts(&c));
+        send.send(ShellAction::DockerRead(read));
+    })
+    .cancellable(CancelID::Docker, true)
+}
+
+fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
     match action {
         ShellAction::Load => {
             state.load = TargetsLoad::Loading;
-            vec![Effect::run_one("load targets", |c| async move {
-                ShellAction::Loaded(c.connections.list().await)
-            })]
+            Effect::merge([
+                Effect::run_with("load targets", |deps, send| async move {
+                    send.send(ShellAction::Loaded(deps.clients.connections.list().await));
+                })
+                .cancellable(CancelID::Targets, true),
+                read_docker(),
+                // The shell listens for the page jumps of the other pages, whether or not a page is on show (shell-S21).
+                Effect::run_with("page jumps", |deps, send| async move {
+                    let requests = deps.navigator.requests();
+                    while let Ok(request) = requests.recv().await {
+                        send.send(ShellAction::Navigate(request));
+                    }
+                })
+                .cancellable(CancelID::Navigation, true),
+            ])
         }
         ShellAction::Loaded(Ok(targets)) => {
             state.load = TargetsLoad::Loaded;
             state.targets = targets;
             if state.selected().is_none() {
-                state.target = first_choice(&state.targets);
+                state.target.set(first_choice(&state.targets));
             }
-            vec![]
+            load_badges(state)
         }
         ShellAction::Loaded(Err(e)) => {
             state.load = TargetsLoad::Failed(e);
-            vec![]
+            state.badges = Badges::default();
+            Effect::cancel(CancelID::Badges)
         }
-        ShellAction::SelectTarget(id) => {
-            select(state, id);
-            vec![]
+        ShellAction::DockerRead(read) => {
+            if let Some(target) = read {
+                state.docker = target;
+            }
+            Effect::none()
         }
+        ShellAction::BadgesLoaded(badges) => {
+            state.badges = badges;
+            Effect::none()
+        }
+        ShellAction::SelectTarget(id) => select(state, id),
         ShellAction::OpenTarget(id) => {
-            if let Some(kind) = state
+            let kind = state
                 .targets
                 .iter()
                 .find(|t| t.connection.id() == id)
-                .map(|t| t.connection.kind.clone())
-            {
-                select(state, id);
-                state.page = ShellPage::home_of(&kind);
-            }
-            vec![]
+                .map(|t| t.connection.kind.clone());
+            let Some(kind) = kind else {
+                return Effect::none();
+            };
+            let effect = select(state, id);
+            state.page = ShellPage::home_of(&kind);
+            effect
         }
         ShellAction::ShowPage(page) => {
             state.page = page;
-            state.chip_open = false;
-            vec![]
+            state.picker.dismiss();
+            Effect::none()
+        }
+        ShellAction::Navigate(request) => {
+            let effect = match request.target.clone() {
+                Some(id) => select(state, id),
+                None => Effect::none(),
+            };
+            if let Some(page) = page_of_request(&request) {
+                state.page = page;
+            }
+            effect
         }
         ShellAction::ToggleSidebar => {
             state.sidebar_open = !state.sidebar_open;
-            vec![]
+            Effect::none()
         }
         ShellAction::SetSidebar(open) => {
             state.sidebar_open = open;
-            vec![]
+            Effect::none()
         }
-        ShellAction::ToggleChip => {
-            state.chip_open = !state.chip_open
-                && (!state.targets.is_empty() || matches!(state.load, TargetsLoad::Failed(_)));
-            vec![]
-        }
-        ShellAction::CloseChip => {
-            state.chip_open = false;
-            vec![]
-        }
-        ShellAction::DismissToast(seq) => {
-            if state.toast_seq == seq {
-                state.toast = None;
+        ShellAction::PickerTapped => {
+            if state.picker.is_presented() {
+                state.picker.dismiss();
+            } else if !state.targets.is_empty() || matches!(state.load, TargetsLoad::Failed(_)) {
+                state.docker_popover.dismiss();
+                state.picker.present(PickerState::default());
             }
-            vec![]
+            Effect::none()
+        }
+        ShellAction::DockerChipTapped => {
+            if state.docker_popover.is_presented() {
+                state.docker_popover.dismiss();
+            } else if state.docker_chip() != DockerChip::Hidden {
+                state.picker.dismiss();
+                state.docker_popover.present(DockerPopoverState::default());
+            }
+            Effect::none()
+        }
+        ShellAction::Picker(PresentationAction::Presented(PickerAction::Delegate(d))) => match d {
+            PickerDelegate::Picked(id) => select(state, id),
+            PickerDelegate::UseForDocker(name) => use_for_docker(name),
+            PickerDelegate::NewMachine => {
+                state.page = ShellPage::Machines;
+                Effect::none()
+            }
+            PickerDelegate::Manage => {
+                // The Swift picker says "Manage Machines…"; this one manages every connection (shell-S63).
+                state.page = ShellPage::Connections;
+                Effect::none()
+            }
+        },
+        ShellAction::DockerPopover(PresentationAction::Presented(
+            DockerPopoverAction::Delegate(d),
+        )) => {
+            state.docker_popover.dismiss();
+            match d {
+                DockerPopoverDelegate::Use(name) => use_for_docker(name),
+                DockerPopoverDelegate::Start(name) => {
+                    let id = TargetId::colima(&name);
+                    Effect::run_with("start machine", move |deps, send| async move {
+                        send.send(ShellAction::DockerMachineStarted(
+                            deps.clients.machines.start(&id).await,
+                        ));
+                    })
+                }
+            }
+        }
+        ShellAction::DockerSwitched(Ok(name)) => {
+            state.docker = DockerTarget::Colima(name.clone());
+            Effect::merge([
+                toast(state, format!("docker commands now go to {name}.")),
+                read_docker(),
+            ])
+        }
+        ShellAction::DockerSwitched(Err(e)) => toast(state, e.plain_text()),
+        ShellAction::DockerMachineStarted(Ok(())) => Effect::send(ShellAction::Load),
+        ShellAction::DockerMachineStarted(Err(e)) => toast(state, e.plain_text()),
+        ShellAction::OpenInNewWindowTapped => Effect::send(ShellAction::Delegate(
+            ShellDelegate::OpenInNewWindow {
+                page: state.page,
+                target: state.target.get(),
+            },
+        )),
+        ShellAction::DismissToast => {
+            state.toast = None;
+            Effect::none()
+        }
+        // Presented actions the shell has nothing more to do for, and the window's own delegate.
+        ShellAction::Picker(_) | ShellAction::DockerPopover(_) | ShellAction::Delegate(_) => {
+            Effect::none()
         }
     }
 }
 
-fn select(state: &mut ShellState, id: TargetId) {
-    state.chip_open = false;
+fn use_for_docker(machine: String) -> Effect<ShellAction> {
+    Effect::run_with("use for docker", move |deps, send| async move {
+        let context = DockerTarget::context_of(&machine);
+        let done = deps
+            .clients
+            .system
+            .use_docker_context(&context)
+            .await
+            .map(|()| machine);
+        send.send(ShellAction::DockerSwitched(done));
+    })
+}
+
+/// A request of the navigator as a page of the shell: Kubernetes lands on Services for `services/…`, else Pods.
+fn page_of_request(request: &NavigationRequest) -> Option<ShellPage> {
+    use crate::app::Page;
+    Some(match request.page {
+        Page::Containers => ShellPage::Containers,
+        Page::Images => ShellPage::Images,
+        Page::Volumes => ShellPage::Volumes,
+        Page::Networks => ShellPage::Networks,
+        Page::Kubernetes => {
+            if request
+                .selection
+                .as_deref()
+                .is_some_and(|s| s.starts_with("services"))
+            {
+                ShellPage::Services
+            } else {
+                ShellPage::Pods
+            }
+        }
+        Page::Machines => ShellPage::Machines,
+        Page::Connections => ShellPage::Connections,
+        Page::Monitor => ShellPage::Monitor,
+        Page::Settings => ShellPage::Settings,
+    })
+}
+
+fn select(state: &mut ShellState, id: TargetId) -> Effect<ShellAction> {
+    state.picker.dismiss();
     let Some(name) = state
         .targets
         .iter()
         .find(|t| t.connection.id() == id)
         .map(|t| t.connection.name.clone())
     else {
-        return;
+        return Effect::none();
     };
-    let changed = state.target.as_ref() != Some(&id);
-    state.target = Some(id);
-    if changed {
-        state.toast = Some(format!("Showing {name}"));
-        state.toast_seq += 1;
-    }
+    let changed = state.target.get().as_ref() != Some(&id);
+    state.target.set(Some(id));
     // A page the new target cannot show gives way to the first it can (as `app::reduce` does), never the other way round.
     if state.page_dimmed(state.page) {
         let kind = state.selected().map(|t| t.connection.kind.clone());
@@ -320,6 +786,12 @@ fn select(state: &mut ShellState, id: TargetId) {
             .or_else(|| ShellPage::NUMBERED.into_iter().find(|p| p.available(&caps)))
             .unwrap_or(ShellPage::Connections);
     }
+    if !changed {
+        return Effect::none();
+    }
+    state.badges = Badges::default();
+    let badges = load_badges(state);
+    Effect::merge([toast(state, format!("Showing {name}")), badges])
 }
 
 /// The target the window opens on: the Colima machine `default` when it answers, else the first target that answers, else the first.
@@ -337,12 +809,23 @@ pub fn first_choice(targets: &[ConnectionStatus]) -> Option<TargetId> {
 pub fn reachability_words(t: &ConnectionStatus) -> String {
     use desk_model::Reachability;
     match &t.reachability {
-        Reachability::Connecting => "Connecting…".to_string(),
+        Reachability::Connecting => match TargetGroup::of(&t.connection.kind) {
+            TargetGroup::Machine => "Starting".to_string(),
+            _ => "Connecting…".to_string(),
+        },
         Reachability::Reachable { .. } => match TargetGroup::of(&t.connection.kind) {
             TargetGroup::Machine => "Running".to_string(),
             _ => "Connected".to_string(),
         },
-        Reachability::Unreachable { error, .. } => unreachable_words(error),
+        Reachability::Unreachable { error, .. } => {
+            if TargetGroup::of(&t.connection.kind) == TargetGroup::Machine
+                && error.code != ErrorCode::MachineNotRunning
+            {
+                "Error".to_string()
+            } else {
+                unreachable_words(error)
+            }
+        }
     }
 }
 
@@ -358,26 +841,39 @@ fn unreachable_words(e: &DeskError) -> String {
     }
 }
 
-/// The dot of a target: reachable green, connecting accent, a stopped machine gray, anything else that fails orange.
+/// The dot of a target: reachable green, connecting accent (a machine starting: orange), a stopped machine gray, a machine in error
+/// red, anything else that fails orange.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DotTone {
     Green,
     Accent,
     Gray,
     Orange,
+    /// A machine in error.
+    Red,
 }
 
 pub fn dot_of(t: &ConnectionStatus) -> DotTone {
     use desk_model::Reachability;
     match &t.reachability {
         Reachability::Reachable { .. } => DotTone::Green,
-        Reachability::Connecting => DotTone::Accent,
+        // A machine that is starting is orange (as the Swift picker's), any other target that connects takes the accent.
+        Reachability::Connecting => {
+            if TargetGroup::of(&t.connection.kind) == TargetGroup::Machine {
+                DotTone::Orange
+            } else {
+                DotTone::Accent
+            }
+        }
         Reachability::Unreachable { error, .. } => {
             if error.code == ErrorCode::MachineNotRunning {
                 DotTone::Gray
+            } else if TargetGroup::of(&t.connection.kind) == TargetGroup::Machine {
+                DotTone::Red
             } else {
                 DotTone::Orange
             }
         }
     }
 }
+

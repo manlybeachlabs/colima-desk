@@ -1,38 +1,55 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The window around the pages (SHL-T1): the sidebar, the toolbar row with the target chip, the keyboard shortcuts, the toast and
+//! The window around the pages (SHL-T1): the sidebar, the toolbar row with the target picker, the keyboard shortcuts, the toast and
 //! the current page. `Shell::new(env, page, window, cx)` and `ShellEnv` are what the app and the picture tool call.
 //!
-//! State is `desk_state::shell` (one reducer); this file only draws it and carries out its effects. The page on show is built again
-//! whenever the page or the chosen target changes, so every page reads `PageEnv::target` fresh.
+//! State is `desk_state::shell` (one composed reducer: the picker and the docker popover are presented children, the chosen target is
+//! a `Shared` handle, page jumps arrive as `Navigate` from the navigator); this file only draws it and carries out its effects.
+//! The page on show is built again whenever the page or the chosen target changes, so every page reads `PageEnv::target` fresh,
+//! and gets a new `ToolbarSlots` handle to fill the toolbar row with.
 //!
 //! Named states for pictures (`--state`, [`STATES`]): the shell's own are drawn here and not handed to the page; any other name
 //! goes to the page.
 
 mod keys;
 mod sidebar;
+mod slots;
 mod toolbar;
 
 pub use keys::{
     all as all_chords, command_for, page_chord, reserved_on_linux, settings_chord, sidebar_chord,
     Command,
 };
+pub use slots::ToolbarSlots;
 
 use crate::{entry, runtime::EffectRunner, PageEnv, PageId, WorldInfo};
 use castle_kit::{test_id::TestIdExt as _, toast, ThemeExt as _, Tone};
 use castle_tokens::color;
-use desk_model::{DeskClients, TargetId};
+use desk_model::{
+    Connection, ConnectionStatus, DeskClients, DeskError, ErrorCode, Reachability, TargetId,
+    TargetKind,
+};
 use desk_state::shell::{
-    dot_of, reduce, DotTone, ShellAction, ShellPage, ShellState, TargetsLoad, TOAST_SECONDS,
+    dot_of, DockerTarget, DotTone, ShellAction, ShellDelegate, ShellPage, ShellState,
 };
+use desk_state::{Deps, PresentationAction, Reducer};
 use gpui::{
-    div, prelude::*, px, AnyView, Context, FocusHandle, IntoElement, KeyDownEvent, Render,
-    Stateful, Window,
+    div, prelude::*, px, size, AnyView, Bounds, Context, EntityId, FocusHandle, IntoElement,
+    KeyDownEvent, Render, Stateful, Window, WindowBounds, WindowOptions,
 };
-use std::time::Duration;
 
 /// The states the shell draws itself.
 pub const STATES: &[&str] = &[
     "chip-open",
+    "picker-open",
+    "picker-other-app",
+    "picker-differs-open",
+    "picker-creating",
+    "chip-same",
+    "chip-other-app",
+    "chip-waiting",
+    "many-machines",
+    "long-name",
+    "badges",
     "sidebar-hidden",
     "toast",
     "unreachable",
@@ -45,6 +62,7 @@ pub const DRIVER_IDS: &[&str] = &[
     "toolbar",
     "toolbar.title",
     "toolbar.target",
+    "toolbar.open-window",
     "shell.toggle",
     "sidebar.containers",
     "sidebar.volumes",
@@ -71,20 +89,15 @@ pub struct ShellEnv {
     pub state: Option<String>,
 }
 
-/// What a page may put in the toolbar row (KIT-SWAP: the list-detail page of job u2-kit-table fills these).
-#[derive(Default)]
-pub struct ToolbarSlots {
-    pub actions: Option<AnyView>,
-    pub search: Option<AnyView>,
-}
-
 pub struct Shell {
     env: ShellEnv,
     pub(crate) state: ShellState,
+    /// The slots of the page on show (a new handle each time a page is built).
     pub(crate) slots: ToolbarSlots,
     page_view: AnyView,
     /// The page and target the page view was built for.
     built_for: (ShellPage, Option<TargetId>),
+    reducer: Box<dyn Reducer<State = ShellState, Action = ShellAction>>,
     runner: EffectRunner<ShellAction>,
     wanted_target: Option<TargetId>,
     focus: FocusHandle,
@@ -93,12 +106,13 @@ pub struct Shell {
     shell_state: Option<String>,
 }
 
-pub(crate) fn dot_tone(t: &desk_model::ConnectionStatus) -> Tone {
+pub(crate) fn dot_tone(t: &ConnectionStatus) -> Tone {
     match dot_of(t) {
         DotTone::Green => Tone::Green,
         DotTone::Accent => Tone::Accent,
         DotTone::Gray => Tone::Gray,
         DotTone::Orange => Tone::Orange,
+        DotTone::Red => Tone::Red,
     }
 }
 
@@ -141,16 +155,29 @@ impl Shell {
         let first = ShellPage::from_id(page.id()).unwrap_or(ShellPage::Containers);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        let slots = ToolbarSlots::new();
+        let state = ShellState {
+            page: first,
+            sidebar_open: shell_state.as_deref() != Some("sidebar-hidden"),
+            ..ShellState::default()
+        };
         let mut this = Self {
-            runner: EffectRunner::new(env.clients.clone()),
+            reducer: Box::new(desk_state::shell::reducer()),
+            runner: EffectRunner::with_deps(Deps::live(env.clients.clone())),
             wanted_target: env.target.as_deref().map(TargetId::new),
-            page_view: Self::build(&env, page, None, page_state.clone(), window, cx),
-            state: ShellState {
-                page: first,
-                sidebar_open: shell_state.as_deref() != Some("sidebar-hidden"),
-                ..ShellState::default()
-            },
-            slots: ToolbarSlots::default(),
+            page_view: Self::build(
+                &env,
+                page,
+                &state.target,
+                None,
+                page_state.clone(),
+                &slots,
+                cx.entity_id(),
+                window,
+                cx,
+            ),
+            state,
+            slots,
             built_for: (first, None),
             env,
             focus,
@@ -158,11 +185,11 @@ impl Shell {
             shell_state,
         };
         match this.shell_state.as_deref() {
-            // These two draw the shell before or without the answer of the targets.
+            // These draw the shell before or without the answer of the targets.
             Some("loading") => {}
             Some("targets-failed") => this.dispatch(
-                ShellAction::Loaded(Err(desk_model::DeskError::new(
-                    desk_model::ErrorCode::DockerUnreachable,
+                ShellAction::Loaded(Err(DeskError::new(
+                    ErrorCode::DockerUnreachable,
                     "The connections could not be read",
                 )
                 .with_recovery("Try again in a moment"))),
@@ -173,19 +200,25 @@ impl Shell {
         this
     }
 
+    #[allow(clippy::too_many_arguments)] // what a page is built from: the env, the page, its target, its state, its slots and its owner
     fn build(
         env: &ShellEnv,
         page: PageId,
+        _handle: &desk_state::Shared<Option<TargetId>>,
         target: Option<TargetId>,
         state: Option<String>,
+        slots: &ToolbarSlots,
+        owner: EntityId,
         window: &mut Window,
         cx: &mut gpui::App,
     ) -> AnyView {
+        slots.attach(owner);
         let page_env = PageEnv {
             clients: env.clients.clone(),
             world: env.world.clone(),
             target,
             state,
+            toolbar: slots.clone(),
         };
         (entry(page).view)(&page_env, window, cx)
     }
@@ -195,23 +228,12 @@ impl Shell {
     }
 
     /// The target the pages show now.
-    pub fn target(&self) -> Option<&TargetId> {
-        self.state.target.as_ref()
+    pub fn target(&self) -> Option<TargetId> {
+        self.state.target_id()
     }
 
     pub fn state(&self) -> &ShellState {
         &self.state
-    }
-
-    /// A page hands its own buttons to the toolbar row.
-    pub fn set_actions(&mut self, view: Option<AnyView>, cx: &mut Context<Self>) {
-        self.slots.actions = view;
-        cx.notify();
-    }
-
-    pub fn set_search(&mut self, view: Option<AnyView>, cx: &mut Context<Self>) {
-        self.slots.search = view;
-        cx.notify();
     }
 
     /// Shows a page (a sidebar press).
@@ -227,10 +249,12 @@ impl Shell {
 
     fn dispatch(&mut self, action: ShellAction, cx: &mut Context<Self>) {
         let loaded = matches!(action, ShellAction::Loaded(_));
-        let toast_before = self.state.toast_seq;
-        let effects = reduce(&mut self.state, action);
+        if let ShellAction::Delegate(ShellDelegate::OpenInNewWindow { page, target }) = &action {
+            self.open_in_new_window(*page, target.clone(), cx);
+        }
+        let effect = self.reducer.reduce(&mut self.state, action);
         self.runner
-            .run(effects, cx, |this, action, cx| this.dispatch(action, cx));
+            .run_effect(effect, cx, |this, action, cx| this.dispatch(action, cx));
         if loaded {
             if let Some(id) = self.wanted_target.take() {
                 self.dispatch(ShellAction::SelectTarget(id), cx);
@@ -239,20 +263,33 @@ impl Shell {
             }
             self.apply_pending_state(cx);
         }
-        if self.state.toast_seq != toast_before && self.state.toast.is_some() {
-            let seq = self.state.toast_seq;
-            // The picture of the toast state keeps it (the headless clock runs ahead).
-            if self.shell_state.as_deref() != Some("toast") {
-                cx.spawn(async move |this, cx| {
-                    cx.background_executor()
-                        .timer(Duration::from_secs(TOAST_SECONDS))
-                        .await;
-                    let _ = this.update(cx, |t, cx| t.dispatch(ShellAction::DismissToast(seq), cx));
-                })
-                .detach();
-            }
-        }
         cx.notify();
+    }
+
+    /// Open in New Window: the page on show and the chosen target, in a window of its own (the same fake world and clients).
+    fn open_in_new_window(&mut self, page: ShellPage, target: Option<TargetId>, cx: &mut Context<Self>) {
+        let Some(page) = PageId::from_id(page.id()) else {
+            return;
+        };
+        let env = ShellEnv {
+            target: target.map(|t| t.as_str().to_string()),
+            state: None,
+            ..self.env.clone()
+        };
+        cx.defer(move |cx| {
+            let bounds = Bounds::centered(None, size(px(1040.0), px(680.0)), cx);
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_min_size: Some(size(
+                    px(crate::MIN_SIZE.0 as f32),
+                    px(crate::MIN_SIZE.1 as f32),
+                )),
+                ..Default::default()
+            };
+            let _ = cx.open_window(options, move |window, cx| {
+                cx.new(|cx| Shell::new(env, page, window, cx))
+            });
+        });
     }
 
     /// Puts the shell in the named state once the targets are there (`--state`).
@@ -260,17 +297,51 @@ impl Shell {
         let Some(name) = self.pending_state.take() else {
             return;
         };
+        let docker = |s: &mut Self, d: DockerTarget, cx: &mut Context<Self>| {
+            s.dispatch(ShellAction::DockerRead(Some(d)), cx)
+        };
         match name.as_str() {
-            "chip-open" => self.dispatch(ShellAction::ToggleChip, cx),
+            "chip-open" | "picker-open" => self.dispatch(ShellAction::PickerTapped, cx),
+            "picker-other-app" => {
+                docker(self, DockerTarget::Other, cx);
+                self.dispatch(ShellAction::PickerTapped, cx);
+            }
+            "picker-differs-open" => {
+                self.pick_other_machine(cx);
+                self.dispatch(ShellAction::PickerTapped, cx);
+            }
+            "picker-creating" | "chip-same" => {
+                if let Some(m) = self.state.picked_machine().map(str::to_string) {
+                    docker(self, DockerTarget::Colima(m), cx);
+                }
+            }
+            "chip-other-app" => docker(self, DockerTarget::Other, cx),
+            "chip-waiting" => {
+                self.pick_stopped_machine(cx);
+                if let Some(m) = self.state.picked_machine().map(str::to_string) {
+                    docker(self, DockerTarget::Colima(m), cx);
+                }
+            }
+            "many-machines" | "long-name" => {
+                let list = synthetic_machines(name == "long-name");
+                self.dispatch(ShellAction::Loaded(Ok(list)), cx);
+                // `--state many-machines` opens the picker, as the Swift picture does.
+                if name == "many-machines" {
+                    self.dispatch(ShellAction::PickerTapped, cx);
+                }
+            }
+            "badges" => {
+                self.state.badges = desk_state::shell::Badges {
+                    unhealthy_containers: 3,
+                    pods_not_running: 12,
+                };
+            }
             "toast" => {
-                let other = self
-                    .state
-                    .targets
-                    .iter()
-                    .map(|t| t.connection.id())
-                    .find(|id| Some(id) != self.state.target.as_ref());
-                if let Some(id) = other {
-                    self.dispatch(ShellAction::SelectTarget(id), cx);
+                self.pick_other_machine(cx);
+                // The picture keeps the toast: its timer would take it away before the picture is drawn.
+                self.runner.cancel_all();
+                if self.state.toast.is_none() {
+                    self.state.toast = Some("Showing work".into());
                 }
             }
             "unreachable" => {
@@ -278,10 +349,11 @@ impl Shell {
                     .state
                     .targets
                     .iter()
-                    .find(|t| dot_of(t) == DotTone::Orange)
+                    .find(|t| matches!(dot_of(t), DotTone::Orange | DotTone::Red))
                     .map(|t| t.connection.id());
                 if let Some(id) = down {
                     self.dispatch(ShellAction::SelectTarget(id), cx);
+                    self.runner.cancel_all();
                     self.state.toast = None;
                 }
             }
@@ -289,34 +361,126 @@ impl Shell {
         }
     }
 
+    fn pick_other_machine(&mut self, cx: &mut Context<Self>) {
+        let other = self
+            .state
+            .targets
+            .iter()
+            .map(|t| t.connection.id())
+            .find(|id| Some(id) != self.state.target_id().as_ref());
+        if let Some(id) = other {
+            self.dispatch(ShellAction::SelectTarget(id), cx);
+        }
+    }
+
+    fn pick_stopped_machine(&mut self, cx: &mut Context<Self>) {
+        let stopped = self
+            .state
+            .targets
+            .iter()
+            .find(|t| dot_of(t) == DotTone::Gray)
+            .map(|t| t.connection.id());
+        if let Some(id) = stopped {
+            self.dispatch(ShellAction::SelectTarget(id), cx);
+        }
+    }
+
     fn key_down(&mut self, e: &KeyDownEvent, cx: &mut Context<Self>) {
         let platform = castle_kit::key_chord::Platform::current();
-        if self.state.chip_open && e.keystroke.key == "escape" {
-            self.dispatch(ShellAction::CloseChip, cx);
-            return;
+        if e.keystroke.key == "escape" {
+            if self.state.chip_open() {
+                self.dispatch(ShellAction::Picker(PresentationAction::Dismiss), cx);
+                return;
+            }
+            if self.state.docker_popover.is_presented() {
+                self.dispatch(ShellAction::DockerPopover(PresentationAction::Dismiss), cx);
+                return;
+            }
         }
         match command_for(&e.keystroke, platform) {
             Some(Command::Page(p)) => self.dispatch(ShellAction::ShowPage(p), cx),
             Some(Command::ToggleSidebar) => self.dispatch(ShellAction::ToggleSidebar, cx),
+            Some(Command::OpenInNewWindow) => {
+                if self.state.target_id().is_some()
+                    && !matches!(
+                        self.state.page,
+                        ShellPage::Settings | ShellPage::About | ShellPage::FirstRun
+                    )
+                {
+                    self.dispatch(ShellAction::OpenInNewWindowTapped, cx)
+                }
+            }
             None => {}
         }
     }
 }
 
+/// Eleven machines in every state, one with a long name: the picker's `many-machines` and `long-name` pictures (the Swift fakes).
+fn synthetic_machines(long_only: bool) -> Vec<ConnectionStatus> {
+    use desk_model::{DeskError, ErrorCode};
+    let since = desk_model::Timestamp::default();
+    let up = Reachability::Reachable { latency_ms: 1 };
+    let stopped = || Reachability::Unreachable {
+        error: DeskError::new(ErrorCode::MachineNotRunning, "Machine is not running"),
+        since,
+    };
+    let broken = || Reachability::Unreachable {
+        error: DeskError::new(ErrorCode::CommandFailed, "The machine failed to start"),
+        since,
+    };
+    let mut rows: Vec<(&str, Reachability)> = vec![
+        ("integration-tests-with-a-very-long-project-name", up.clone()),
+        ("default", up.clone()),
+        ("work", stopped()),
+        ("builder", Reachability::Connecting),
+        ("k3s", up.clone()),
+        ("legacy-x86", stopped()),
+        ("broken", broken()),
+        ("scratch", Reachability::Connecting),
+        ("db", up.clone()),
+        ("ci-runner-01", stopped()),
+        ("ci-runner-02", stopped()),
+    ];
+    if long_only {
+        rows = vec![rows.remove(0), ("default", up)];
+    }
+    rows.into_iter()
+        .map(|(name, reachability)| ConnectionStatus {
+            connection: Connection::new(
+                name,
+                TargetKind::Colima {
+                    profile: name.to_string(),
+                },
+            ),
+            reachability,
+            engine_version: None,
+            kube_version: None,
+            containers: None,
+            pods: None,
+            last_seen: None,
+        })
+        .collect()
+}
+
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let want = (self.state.page, self.state.target.clone());
+        let want = (self.state.page, self.state.target_id());
         if self.built_for != want {
             let page_state = if self.shell_state.is_some() {
                 None
             } else {
                 self.env.state.clone()
             };
+            // A page that is gone takes its buttons with it: the new page gets its own handle.
+            self.slots = ToolbarSlots::new();
             self.page_view = Self::build(
                 &self.env,
                 self.page(),
+                &self.state.target,
                 want.1.clone(),
                 page_state,
+                &self.slots,
+                cx.entity_id(),
                 window,
                 cx,
             );
@@ -330,14 +494,11 @@ impl Render for Shell {
         let toolbar = toolbar::render(self, window, cx);
         let menu = toolbar::menu(self, window, cx);
         let toast_line = self.state.toast.clone();
-        let loading =
-            matches!(self.state.load, TargetsLoad::Loading) && self.state.target.is_none();
-        let _ = loading;
         div()
             .size_full()
             .relative()
             .flex()
-            .bg(theme.color(&color::WIN))
+            .bg(theme.color(&color::PAGE))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| this.key_down(e, cx)))
             .children(sidebar)
@@ -345,12 +506,13 @@ impl Render for Shell {
                 div()
                     .flex_1()
                     .min_w_0()
+                    .relative()
                     .flex()
                     .flex_col()
                     .child(toolbar)
-                    .child(div().flex_1().min_h_0().child(self.page_view.clone())),
+                    .child(div().flex_1().min_h_0().child(self.page_view.clone()))
+                    .children(menu),
             )
-            .children(menu)
             .children(toast_line.map(|line| {
                 div()
                     .absolute()

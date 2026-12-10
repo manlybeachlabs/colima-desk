@@ -12,9 +12,18 @@ use castle_tokens::{color, metrics, TextStyle};
 use desk_state::shell::{reachability_words, ShellAction, ShellPage, ShellState};
 use gpui::{div, prelude::*, px, AnyElement, Context, ElementId, Window};
 
-pub const WIDTH: f32 = 188.0;
-/// The height of the top band, shared with the toolbar so the hairlines meet.
-pub const BAND: f32 = 56.0;
+/// The Swift sidebar is 168 wide with a 1 pt separator (`ShellWindow.sidebarWidth`).
+pub const WIDTH: f32 = 169.0;
+/// The height of the top band, shared with the toolbar so the hairlines meet (the Swift toolbar's 52).
+pub const BAND: f32 = 52.0;
+/// Where the round toggle starts: after the window's traffic lights on the Mac (as the Swift picture, x 97), 16 elsewhere.
+pub fn toggle_left() -> f32 {
+    if castle_kit::key_chord::Platform::current().is_mac() {
+        97.0
+    } else {
+        16.0
+    }
+}
 
 /// The pages of each group, in the order the sidebar draws them (the Swift app's order: Volumes before Images).
 pub fn groups() -> [(&'static str, Vec<ShellPage>); 5] {
@@ -41,10 +50,16 @@ pub fn title_of(page: ShellPage) -> &'static str {
         .unwrap_or("")
 }
 
+/// The sidebar's own icons: the registry's, except where the kit has a closer match to the Swift SF Symbol (Networks is the globe
+/// and Services the connected dots, as in Swift).
 fn icon_of(page: ShellPage) -> &'static str {
-    crate::PageId::from_id(page.id())
-        .map(|p| p.icon())
-        .unwrap_or("circle")
+    match page {
+        ShellPage::Networks => "globe",
+        ShellPage::Services => "network",
+        _ => crate::PageId::from_id(page.id())
+            .map(|p| p.icon())
+            .unwrap_or("circle"),
+    }
 }
 
 /// The round toggle button; the same one sits in the toolbar while the sidebar is folded.
@@ -78,6 +93,7 @@ fn page_row(
     let theme = cx.theme();
     let selected = state.page == page;
     let dimmed = state.page_dimmed(page);
+    let badge = state.badge(page);
     let id = format!("sidebar.{}", page.id());
     let (ink, glyph) = if selected {
         (
@@ -91,13 +107,13 @@ fn page_row(
         .id(ElementId::from(id.clone()))
         .relative()
         .h(px(metrics::size::SIDEBAR_ROW))
-        .px(px(metrics::S8))
+        .px(px(10.0))
         .flex()
         .items_center()
-        .gap(px(metrics::S8))
+        .gap(px(10.0))
         .rounded(px(metrics::RADIUS_CONTROL))
         .cursor_pointer()
-        .when(selected, |d| d.bg(theme.color(&color::ACCENT)))
+        .when(selected, |d| d.bg(theme.color(&color::ACCENT_FILL)))
         .when(!selected, |d| {
             d.hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
         })
@@ -111,6 +127,7 @@ fn page_row(
                 .text_color(ink)
                 .child(title_of(page)),
         )
+        .when(badge > 0, |d| d.child(count_capsule(badge, &theme)))
         .on_click(cx.listener(move |s, _, _, cx| s.act(ShellAction::ShowPage(page), cx)));
     let row = with_focus_ring(
         row,
@@ -129,6 +146,23 @@ fn page_row(
     row.test_id(id).text(title_of(page)).into_any_element()
 }
 
+/// The count on a row: a red capsule with white digits (`SidebarBadge`).
+fn count_capsule(count: u32, theme: &castle_kit::Theme) -> AnyElement {
+    text_style(div(), TextStyle::CaptionSemibold)
+        .flex_none()
+        .min_w(px(metrics::size::COUNT))
+        .h(px(metrics::size::COUNT))
+        .px(px(6.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(theme.color(&color::SIDEBAR_BADGE))
+        .text_color(theme.color(&color::ACCENT_INK))
+        .child(castle_kit::badge_text(count))
+        .into_any_element()
+}
+
 fn connection_row(
     index: usize,
     state: &ShellState,
@@ -138,7 +172,7 @@ fn connection_row(
     let theme = cx.theme();
     let t = state.connection_rows().nth(index)?;
     let (target, name) = (t.connection.id(), t.connection.name.clone());
-    let selected = state.target.as_ref() == Some(&target)
+    let selected = state.target_id().as_ref() == Some(&target)
         && matches!(state.page, ShellPage::Containers | ShellPage::Pods);
     let id = format!("shell.conn.{}", slug(&name));
     let words = reachability_words(t);
@@ -157,13 +191,13 @@ fn connection_row(
         .id(ElementId::from(id.clone()))
         .relative()
         .h(px(metrics::size::SIDEBAR_ROW))
-        .px(px(metrics::S8))
+        .px(px(10.0))
         .flex()
         .items_center()
-        .gap(px(metrics::S8))
+        .gap(px(10.0))
         .rounded(px(metrics::RADIUS_CONTROL))
         .cursor_pointer()
-        .when(selected, |d| d.bg(theme.color(&color::ACCENT)))
+        .when(selected, |d| d.bg(theme.color(&color::ACCENT_FILL)))
         .when(!selected, |d| {
             d.hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
         })
@@ -206,7 +240,7 @@ fn group_title(text: &str, cx: &Context<Shell>) -> AnyElement {
     let theme = cx.theme();
     text_style(div(), TextStyle::CaptionSemibold)
         .px(px(metrics::S8))
-        .pt(px(metrics::S16))
+        .pt(px(metrics::S12))
         .pb(px(metrics::S4))
         .text_color(theme.color(&color::TEXT3))
         .child(text.to_string())
@@ -244,7 +278,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .flex_col()
         .gap(px(2.0))
         .px(px(metrics::S8))
-        .pb(px(metrics::S12))
+        .pb(px(metrics::S8))
         .pt(px(metrics::S8))
         .child(page_row(ShellPage::About, &state, window, cx))
         .child(page_row(ShellPage::Settings, &state, window, cx));
@@ -261,7 +295,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
             div()
                 .h(px(BAND))
                 .flex_none()
-                .px(px(metrics::S12))
+                .pl(px(toggle_left()))
                 .flex()
                 .items_center()
                 .child(toggle_button(shell, window, cx)),
