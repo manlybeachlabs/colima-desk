@@ -116,10 +116,10 @@ fn label_row(text: &str, theme: &Theme, child: AnyElement, hint: Option<&str>) -
 }
 
 /// Reads the fields into a form (at the moment of the press, and at each draw for the buttons).
+#[allow(clippy::field_reassign_with_default)]
 fn read_form(ui: &NewUi, window: &mut Window, cx: &mut App) -> NewForm {
     let get =
         |key: &str, window: &mut Window, cx: &mut App| field(key, "", ui, window, cx).value(cx);
-    #[allow(clippy::field_reassign_with_default)]
     let mut f = NewForm::default();
     f.image = get("image", window, cx).trim().to_string();
     f.platform = ["auto", "linux/arm64", "linux/amd64"][ui.platform.min(2)].to_string();

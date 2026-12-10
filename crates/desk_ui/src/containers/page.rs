@@ -249,11 +249,11 @@ impl ContainersView {
         cx.notify();
     }
 
+    #[allow(clippy::field_reassign_with_default)]
     fn apply_new_state(&mut self, name: &str) {
         use desk_state::containers::NewAction as N;
         use ContainersAction as A;
         self.quiet(A::OpenNew(None));
-        #[allow(clippy::field_reassign_with_default)]
         let mut form = NewForm::default();
         form.image = "nginx:1.27".into();
         form.name = "web".into();
