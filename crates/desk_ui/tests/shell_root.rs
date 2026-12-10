@@ -266,7 +266,13 @@ fn case_shell_94_view_focus_goes_to_the_window_when_the_page_goes(cx: &mut TestA
         let keys = chord(digit);
         press(cx, &keys);
         assert_eq!(page_of(&shell, cx), page, "{keys}");
-        assert_eq!(focused(), vec!["shell.root".to_string()], "after {keys}");
+        // The window has the keyboard, or the new page's own root does when it takes it as it is built (the Containers list, as on
+        // Swift); never a control of the page that went.
+        let f = focused();
+        assert!(
+            f == ["shell.root"] || f == [format!("page.{}", page_of(&shell, cx).id())],
+            "after {keys}: {f:?}"
+        );
     }
     // The sidebar folds: the row that had the keyboard goes; the window takes it and the next chord works.
     press(cx, &toggle());
