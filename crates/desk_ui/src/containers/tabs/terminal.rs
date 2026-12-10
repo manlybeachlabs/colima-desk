@@ -50,6 +50,8 @@ impl TerminalLink for DeskLink {
 struct TerminalTab {
     link: Link,
     term: Entity<Screen>,
+    /// Whether the first draw has already decided where the keyboard goes.
+    placed: bool,
 }
 
 fn size_of(s: KitSize) -> desk_model::TerminalSize {
@@ -60,10 +62,14 @@ fn size_of(s: KitSize) -> desk_model::TerminalSize {
 }
 
 impl TerminalTab {
-    fn new(ctx: TabContext, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(ctx: TabContext, _window: &mut Window, cx: &mut Context<Self>) -> Self {
         let link = Link::new(&ctx);
         let term = cx.new(Screen::new);
-        let tab = Self { link, term };
+        let tab = Self {
+            link,
+            term,
+            placed: false,
+        };
         // The page is drawing now and cannot be read: the title ("web-1 · sh") comes once it is done.
         super::later(cx, |this: &mut Self, cx| {
             let title = this
@@ -86,7 +92,6 @@ impl TerminalTab {
             }
         })
         .detach();
-        window.focus(&tab.term.read(cx).focus_handle().clone(), cx);
         match tab.link.picture.clone() {
             Some(name) => super::later(cx, move |this: &mut Self, cx| this.draw_state(&name, cx)),
             None => {
@@ -221,10 +226,16 @@ impl Render for TerminalTab {
                 )
                 .test_id("terminal-root");
         }
-        let _ = window;
+        let focus = self.term.read(cx).focus_handle().clone();
+        if !self.placed {
+            self.placed = true;
+            // The terminal takes the keyboard when its tab shows (Swift `TerminalView`), so typing goes to the shell at once.
+            super::common::take_keyboard(&self.link, &focus, window, cx);
+        }
         div()
             .size_full()
             .child(TerminalView::new("terminal", &self.term))
             .test_id("terminal-root")
+            .focus(&focus)
     }
 }

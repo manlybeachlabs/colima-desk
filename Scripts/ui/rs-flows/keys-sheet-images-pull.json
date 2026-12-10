@@ -1,0 +1,93 @@
+{
+ "name": "keys-sheet-images-pull",
+ "tags": [
+  "keyboard",
+  "fk1",
+  "sheet"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "images",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.images"
+  },
+  {
+   "tabTo": "images-pull"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "images-pull-reference-field"
+  },
+  {
+   "expectFocused": "images-pull-reference-field"
+  },
+  {
+   "expectText": {
+    "id": "sheet.scrim",
+    "text": "0.22"
+   }
+  },
+  {
+   "type": "alpine:3.20"
+  },
+  {
+   "expectText": {
+    "id": "images-pull-reference-field",
+    "text": "alpine:3.20"
+   }
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectNotFocused": "images-pull"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "images-pull-reference-field"
+  },
+  {
+   "expectFocused": "images-pull"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "images-pull-reference-field"
+  },
+  {
+   "expectFocused": "images-pull-reference-field"
+  },
+  {
+   "waitFor": "images-pull-cancel"
+  },
+  {
+   "type": "alpine:3.20"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "images-pull-reference-field"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

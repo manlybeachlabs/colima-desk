@@ -4,7 +4,7 @@
 use castle_kit::{test_id::TestIdExt as _, toast, ThemeExt as _};
 use castle_tokens::metrics;
 use desk_model::Timestamp;
-use gpui::{div, prelude::*, px, AnyElement, App, SharedString};
+use gpui::{div, prelude::*, px, AnyElement, App, FocusHandle, SharedString, Window};
 
 /// A toast at the foot of the tab.
 pub fn toast_overlay(text: &str, id: &'static str, cx: &App) -> AnyElement {
@@ -43,6 +43,29 @@ pub fn absolute_date(t: Option<Timestamp>, utc: bool) -> String {
             .to_string()
     };
     text
+}
+
+/// Where the keyboard goes when a tab's content first draws: onto the content (`handle`), so typing and the keys of a log or a
+/// terminal work at once, except when a person is arrowing along the tab bar with the keyboard. Then it stays on the bar, so the next
+/// Right still reaches the next tab (q2 N5); Tab walks into the content from there. Call it from the view's first `render` (the page
+/// cannot be read while it draws, so not from `new`).
+pub(super) fn take_keyboard(
+    link: &super::Link,
+    handle: &FocusHandle,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let bar_has_it = castle_kit::keyboard_navigation::is_navigating(cx)
+        && link.page().is_some_and(|p| {
+            p.read(cx)
+                .ld
+                .read(cx)
+                .tabs_focus_handle()
+                .contains_focused(window, cx)
+        });
+    if !bar_has_it {
+        window.focus(handle, cx);
+    }
 }
 
 #[cfg(test)]

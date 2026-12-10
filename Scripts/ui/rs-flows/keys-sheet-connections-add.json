@@ -1,0 +1,93 @@
+{
+ "name": "keys-sheet-connections-add",
+ "tags": [
+  "keyboard",
+  "fk1",
+  "sheet"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "remote",
+    "page": "connections",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.connections"
+  },
+  {
+   "tabTo": "connections-add"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "connections.sheet.typed"
+  },
+  {
+   "expectFocused": "connections.sheet.typed"
+  },
+  {
+   "expectText": {
+    "id": "sheet.scrim",
+    "text": "0.22"
+   }
+  },
+  {
+   "type": "nas.lan:22"
+  },
+  {
+   "expectText": {
+    "id": "connections.sheet.typed",
+    "text": "nas.lan:22"
+   }
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectNotFocused": "connections-add"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "connections.sheet.typed"
+  },
+  {
+   "expectFocused": "connections-add"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "connections.sheet.typed"
+  },
+  {
+   "expectFocused": "connections.sheet.typed"
+  },
+  {
+   "waitFor": "connections.sheet.cancel"
+  },
+  {
+   "type": "nas.lan:22"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "connections.sheet.typed"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

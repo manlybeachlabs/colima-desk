@@ -301,8 +301,18 @@ impl Render for MachinesView {
             .kube_notice
             .as_ref()
             .cloned()
-            .map(|n| detail::kube_dialog(&n, &dispatch, cx));
+            .map(|n| detail::kube_dialog(&n, &dispatch, window, cx));
         let sheet_el = sheet::host(self, &dispatch, window, cx);
+        // A dialog that is not drawn gives the keyboard back to where it was.
+        for (key, open) in [
+            ("machines-delete-frame", delete.is_some()),
+            ("machines-kube-frame", kube.is_some()),
+            ("machines-sheet-frame", sheet_el.is_some()),
+        ] {
+            if !open {
+                castle_kit::sheet_host::modal_closed(key, window, cx);
+            }
+        }
         let d2 = dispatch.clone();
         div()
             .id("machines-page")

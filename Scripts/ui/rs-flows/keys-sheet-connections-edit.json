@@ -1,0 +1,90 @@
+{
+ "name": "keys-sheet-connections-edit",
+ "tags": [
+  "keyboard",
+  "fk1",
+  "sheet"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "remote",
+    "page": "connections",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "connections-row-prod-1"
+  },
+  {
+   "press": "connections-row-prod-1"
+  },
+  {
+   "tabTo": "connections.detail.edit"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "connections.edit.name"
+  },
+  {
+   "expectFocused": "connections.edit.name"
+  },
+  {
+   "expectText": {
+    "id": "sheet.scrim",
+    "text": "0.22"
+   }
+  },
+  {
+   "type": "x"
+  },
+  {
+   "expectText": {
+    "id": "connections.edit.name",
+    "contains": "x"
+   }
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectNotFocused": "connections.detail.edit"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "connections.edit.name"
+  },
+  {
+   "expectFocused": "connections.detail.edit"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "connections.edit.name"
+  },
+  {
+   "expectFocused": "connections.edit.name"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "connections.edit.name"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

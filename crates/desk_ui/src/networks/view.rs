@@ -725,6 +725,7 @@ impl NetworksView {
                         div().w(px(236.0)).child(
                             text_field(&self.name)
                                 .error(c.problem().is_some())
+                                .test_id("networks-new-name")
                                 .build(window, cx),
                         ),
                     )

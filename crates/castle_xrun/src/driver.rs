@@ -8,6 +8,8 @@ pub trait Driver {
     fn name(&self) -> &'static str;
     fn press(&mut self, client: &Client, id: &str) -> Result<(), String>;
     fn key(&mut self, client: &Client, chord: &str) -> Result<(), String>;
+    /// Types text into whatever has the keyboard, as a person types it (each character with its text, so a field takes it).
+    fn type_text(&mut self, client: &Client, text: &str) -> Result<(), String>;
 }
 
 /// The app sends the events into its own window (`press <id>`, `key <chord>` on its socket). No real input.
@@ -22,6 +24,9 @@ impl Driver for Channel {
     }
     fn key(&mut self, client: &Client, chord: &str) -> Result<(), String> {
         client.command(&format!("key {chord}"))
+    }
+    fn type_text(&mut self, client: &Client, text: &str) -> Result<(), String> {
+        client.command(&format!("type {text}"))
     }
 }
 
@@ -173,6 +178,11 @@ impl Driver for Xdo {
         let c =
             xdo_chord(chord).ok_or_else(|| format!("\"{chord}\" is not a key the runner knows"))?;
         xdotool(&self.display, &["key", &c])?;
+        Ok(())
+    }
+
+    fn type_text(&mut self, _client: &Client, text: &str) -> Result<(), String> {
+        xdotool(&self.display, &["type", "--delay", "20", "--", text])?;
         Ok(())
     }
 }

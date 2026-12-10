@@ -166,16 +166,19 @@ pub(crate) fn slug(name: &str) -> String {
     out.trim_matches('-').to_string()
 }
 
-/// Enter or Space on a focused row does what a click does.
+/// Enter or Space on a focused row does what a click does, once. It acts on the press and takes the key before the element sees it
+/// (capture phase, default prevented), so GPUI does not press the same element again on the release: acting on the press and letting
+/// the release click too opened and shut the target chip's menu with real input (q2 N2).
 pub(crate) fn act_on_enter(
     el: Stateful<gpui::Div>,
     f: impl Fn(&KeyDownEvent, &mut Window, &mut gpui::App) + 'static,
 ) -> Stateful<gpui::Div> {
-    el.on_key_down(move |e, window, cx| {
+    el.capture_key_down(move |e, window, cx| {
         if matches!(e.keystroke.key.as_str(), "enter" | "space")
             && !e.keystroke.modifiers.modified()
         {
             f(e, window, cx);
+            window.prevent_default();
             cx.stop_propagation();
         }
     })
@@ -286,6 +289,12 @@ impl Shell {
     /// What the page on show is built for now. A page that follows the shared target is not built again when the target changes: it
     /// reads the handle and gets `TargetChanged`.
     fn built_key(&self) -> BuiltFor {
+        // Machines does not read the target or the no-target words it is built for: its own selection writes the shared handle (and
+        // clearing it reads as "no target" for a moment), and building the page again for that dropped the list and the keyboard with
+        // it (q2 N6).
+        if self.page() == PageId::Machines {
+            return (self.state.page, None, None);
+        }
         let follows = self.page().follows_target();
         (
             self.root.shell.page,

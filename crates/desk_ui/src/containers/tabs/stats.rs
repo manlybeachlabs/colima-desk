@@ -268,7 +268,8 @@ impl StatsTab {
                         view.update(cx, |t, cx| t.send(StatsAction::TogglePause, cx))
                     })
                     .build(window, cx)
-                    .test_id("containers-stats-pause"),
+                    .test_id("containers-stats-pause")
+                    .text(label),
             );
         }
         row.into_any_element()

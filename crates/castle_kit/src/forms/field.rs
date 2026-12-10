@@ -71,8 +71,8 @@ impl<'a> LabelledField<'a> {
             field = field.icon(i);
         }
         let field = field
-            .build(window, cx)
-            .test_id(format!("{}-field", self.id));
+            .test_id(format!("{}-field", self.id))
+            .build(window, cx);
         let mut col = div()
             .flex()
             .flex_col()

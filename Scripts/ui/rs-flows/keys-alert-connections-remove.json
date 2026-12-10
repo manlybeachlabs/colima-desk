@@ -1,0 +1,101 @@
+{
+ "name": "keys-alert-connections-remove",
+ "tags": [
+  "keyboard",
+  "fk1",
+  "alert"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "remote",
+    "page": "connections",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "connections-row-prod-1"
+  },
+  {
+   "press": "connections-row-prod-1"
+  },
+  {
+   "tabTo": "connections.detail.remove"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "connections.alert.cancel"
+  },
+  {
+   "expectFocused": "connections.alert.cancel"
+  },
+  {
+   "expectText": {
+    "id": "sheet.scrim",
+    "text": "0.22"
+   }
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectNotFocused": "connections.detail.remove"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "connections.alert.cancel"
+  },
+  {
+   "expectFocused": "connections.detail.remove"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "connections.alert.cancel"
+  },
+  {
+   "expectFocused": "connections.alert.cancel"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "connections.alert.cancel"
+  },
+  {
+   "expectFocused": "connections.detail.remove"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "connections.alert.cancel"
+  },
+  {
+   "tabTo": "connections.alert.remove"
+  },
+  {
+   "expectFocused": "connections.alert.remove"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "connections.alert.cancel"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

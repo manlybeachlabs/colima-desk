@@ -172,7 +172,7 @@ pub fn host(
             .into_any_element(),
         None => body,
     };
-    Some(dialog_frame(&theme, el))
+    Some(dialog_frame("machines-sheet-frame", &theme, el, window, cx))
 }
 
 fn lead(text: &str, cx: &App) -> AnyElement {
@@ -344,7 +344,9 @@ fn form(
                 .child(body.into_any_element())
                 .into_any_element();
         }
-        SheetLoad::Ready => {}
+        SheetLoad::Ready => {
+            castle_kit::sheet_host::focus_content_once("machines-sheet-frame", window, cx)
+        }
     }
     let host = s.host.unwrap_or(HostResources {
         cpu_count: 1,

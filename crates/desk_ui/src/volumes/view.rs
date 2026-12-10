@@ -769,6 +769,7 @@ impl VolumesView {
                         div().w(px(236.0)).child(
                             text_field(&self.name)
                                 .error(c.problem().is_some())
+                                .test_id("volumes-new-name")
                                 .build(window, cx),
                         ),
                     )

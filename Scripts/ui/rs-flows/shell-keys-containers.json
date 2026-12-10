@@ -16,9 +16,43 @@
    "waitFor": "page.containers"
   },
   {
+   "key": "down"
+  },
+  {
+   "expectFocused": "page.containers"
+  },
+  {
+   "expectText": {
+    "id": "containers.detail.title",
+    "text": "blog"
+   }
+  },
+  {
+   "key": "down"
+  },
+  {
+   "expectFocused": "page.containers"
+  },
+  {
+   "expectText": {
+    "id": "containers.detail.title",
+    "text": "blog-backup-1"
+   }
+  },
+  {
+   "key": "up"
+  },
+  {
+   "expectFocused": "page.containers"
+  },
+  {
+   "expectText": {
+    "id": "containers.detail.title",
+    "text": "blog"
+   }
+  },
+  {
    "key": [
-    "down",
-    "up",
     "a",
     "enter",
     "tab",

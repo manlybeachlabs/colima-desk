@@ -4,8 +4,8 @@
 
 use super::model::*;
 use crate::{
-    choice_menu_with, icon, test_id::TestIdExt as _, text_style, MenuEvent, MenuRow, MenuSpec,
-    MenuView, ThemeExt as _,
+    choice_menu_with, icon, test_id::TestIdExt as _, text_style, with_focus_ring, MenuEvent,
+    MenuRow, MenuSpec, MenuView, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use gpui::{
@@ -227,22 +227,25 @@ impl RenderOnce for FilesView {
                 .items_center()
                 .gap(px(metrics::S8))
                 .px(px(INSET + metrics::S4));
-            line = line.child(
-                div()
-                    .id(sub_id(&id, "up"))
-                    .size(px(20.0))
-                    .rounded(px(5.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .when(up_ok, |d| {
-                        d.cursor_pointer()
-                            .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
-                            .on_click(move |_, window, cx| (ev)(FilesEvent::Up, window, cx))
-                    })
-                    .child(icon("chevron-up", 12.0, theme.color(&color::TEXT2)))
-                    .test_id(format!("{id}-up")),
-            );
+            let up = div()
+                .id(sub_id(&id, "up"))
+                .size(px(20.0))
+                .rounded(px(5.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .when(up_ok, |d| {
+                    d.cursor_pointer()
+                        .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
+                        .on_click(move |_, window, cx| (ev)(FilesEvent::Up, window, cx))
+                })
+                .child(icon("chevron-up", 12.0, theme.color(&color::TEXT2)));
+            let up = if up_ok {
+                with_focus_ring(up, sub_id(&id, "up"), 5.0, false, false, &theme, window, cx)
+            } else {
+                up
+            };
+            line = line.child(up.test_id(format!("{id}-up")));
             let parts = crumbs_in(&data.path, &data.root);
             let n = parts.len();
             let mut trail = div()
@@ -259,24 +262,30 @@ impl RenderOnce for FilesView {
                 let last = i == n - 1;
                 let ev = on_event.clone();
                 let path = c.path.clone();
-                trail = trail.child(
-                    text_style(
-                        div().id(sub_id(&id, &format!("crumb-{i}"))),
-                        if last {
-                            TextStyle::CaptionSemibold
-                        } else {
-                            TextStyle::Caption
-                        },
-                    )
-                    .text_color(theme.color(if last { &color::TEXT } else { &color::LINK }))
-                    .whitespace_nowrap()
-                    .cursor_pointer()
-                    .on_click(move |_, window, cx| {
-                        (ev)(FilesEvent::Navigate(path.clone()), window, cx)
-                    })
-                    .child(SharedString::from(c.name))
-                    .test_id(format!("{id}-crumb-{i}")),
+                let crumb = text_style(
+                    div().id(sub_id(&id, &format!("crumb-{i}"))),
+                    if last {
+                        TextStyle::CaptionSemibold
+                    } else {
+                        TextStyle::Caption
+                    },
+                )
+                .text_color(theme.color(if last { &color::TEXT } else { &color::LINK }))
+                .whitespace_nowrap()
+                .cursor_pointer()
+                .on_click(move |_, window, cx| (ev)(FilesEvent::Navigate(path.clone()), window, cx))
+                .child(SharedString::from(c.name));
+                let crumb = with_focus_ring(
+                    crumb,
+                    sub_id(&id, &format!("crumb-{i}")),
+                    4.0,
+                    false,
+                    false,
+                    &theme,
+                    window,
+                    cx,
                 );
+                trail = trail.child(crumb.test_id(format!("{id}-crumb-{i}")));
             }
             root = root.child(line.child(trail.test_id(format!("{id}-path"))));
         }
@@ -326,7 +335,7 @@ impl RenderOnce for FilesView {
             }
             Listing::Loaded => {
                 let mut col = div().flex_1().min_h_0().flex().flex_col();
-                col = col.child(header(&id, &data, &on_event, &theme));
+                col = col.child(header(&id, &data, &on_event, &theme, window, cx));
                 if data.truncated {
                     col = col.child(
                         text_style(div(), TextStyle::Caption)
@@ -536,9 +545,11 @@ fn header(
     data: &FilesData,
     on_event: &OnEvent,
     theme: &crate::Theme,
+    window: &mut Window,
+    cx: &mut App,
 ) -> impl IntoElement {
     let sep = theme.color(&color::SEP);
-    let button = |column: SortColumn, title: &'static str| {
+    let button = |column: SortColumn, title: &'static str, window: &mut Window, cx: &mut App| {
         let active = data.sort == column;
         let ev = on_event.clone();
         let mut b = text_style(
@@ -564,7 +575,17 @@ fn header(
                 theme.color(&color::TEXT2),
             ));
         }
-        b.test_id(format!("{id}-sort-{}", column.id()))
+        with_focus_ring(
+            b,
+            sub_id(id, &format!("sort-{}", column.id())),
+            4.0,
+            false,
+            false,
+            theme,
+            window,
+            cx,
+        )
+        .test_id(format!("{id}-sort-{}", column.id()))
     };
     let cell = |w: f32, content: AnyElement| {
         div()
@@ -587,19 +608,19 @@ fn header(
         .px(px(INSET))
         .border_b(px(0.5))
         .border_color(sep)
-        .child(
-            div()
-                .flex_1()
-                .pl(px(NAME_START))
-                .child(button(SortColumn::Name, "Name")),
-        )
+        .child(div().flex_1().pl(px(NAME_START)).child(button(
+            SortColumn::Name,
+            "Name",
+            window,
+            cx,
+        )))
         .child(cell(
             DATE_WIDTH,
-            button(SortColumn::Modified, "Date Modified").into_any_element(),
+            button(SortColumn::Modified, "Date Modified", window, cx).into_any_element(),
         ))
         .child(cell(
             SIZE_WIDTH,
-            button(SortColumn::Size, "Size").into_any_element(),
+            button(SortColumn::Size, "Size", window, cx).into_any_element(),
         ))
         .child(cell(
             KIND_WIDTH,

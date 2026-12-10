@@ -1,0 +1,96 @@
+{
+ "name": "keys-sheet-volumes-new",
+ "tags": [
+  "keyboard",
+  "fk1",
+  "sheet"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "volumes",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.volumes"
+  },
+  {
+   "tabTo": "volumes-new"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "volumes-new-name"
+  },
+  {
+   "expectFocused": "volumes-new-name"
+  },
+  {
+   "expectText": {
+    "id": "sheet.scrim",
+    "text": "0.22"
+   }
+  },
+  {
+   "type": "keyvol"
+  },
+  {
+   "expectText": {
+    "id": "volumes-new-name",
+    "text": "keyvol"
+   }
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectNotFocused": "volumes-new"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "volumes-new-name"
+  },
+  {
+   "expectFocused": "volumes-new"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "volumes-new-name"
+  },
+  {
+   "expectFocused": "volumes-new-name"
+  },
+  {
+   "waitFor": "volumes-new-cancel"
+  },
+  {
+   "type": "keyvol"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "volumes-new-name"
+  },
+  {
+   "waitFor": "volumes-row-keyvol"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

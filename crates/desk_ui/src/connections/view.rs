@@ -876,7 +876,8 @@ impl ConnectionsView {
                                 }
                             })
                             .build(window, cx)
-                            .test_id("connections.detail.edit"),
+                            .test_id("connections.detail.edit")
+                            .focus_of("connections-edit"),
                     )
                     .child(
                         Button::new("connections-retest", ButtonRole::Secondary)
@@ -886,6 +887,7 @@ impl ConnectionsView {
                             .on_click(sender(&me, A::RetestPressed(id.clone())))
                             .build(window, cx)
                             .test_id("connections.detail.test")
+                            .focus_of("connections-retest")
                             .enabled(!testing),
                     )
                     .child(div().flex_1())
@@ -895,7 +897,8 @@ impl ConnectionsView {
                             .label("Remove")
                             .on_click(sender(&me, A::RemovePressed(id.clone())))
                             .build(window, cx)
-                            .test_id("connections.detail.remove"),
+                            .test_id("connections.detail.remove")
+                            .focus_of("connections-remove"),
                     ),
             );
         if let Some(b) = &self.state.banner {

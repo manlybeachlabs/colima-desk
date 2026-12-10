@@ -43,14 +43,58 @@
    "expectFocused": "networks-table"
   },
   {
-   "key": [
-    "down",
-    "down",
-    "up",
-    "home",
-    "end",
-    "escape"
-   ]
+   "key": "down"
+  },
+  {
+   "expectFocused": "networks-table"
+  },
+  {
+   "expectAbsent": "networks-detail-empty"
+  },
+  {
+   "key": "down"
+  },
+  {
+   "expectFocused": "networks-table"
+  },
+  {
+   "expectAbsent": "networks-detail-empty"
+  },
+  {
+   "key": "up"
+  },
+  {
+   "expectFocused": "networks-table"
+  },
+  {
+   "expectAbsent": "networks-detail-empty"
+  },
+  {
+   "key": "home"
+  },
+  {
+   "expectFocused": "networks-table"
+  },
+  {
+   "expectAbsent": "networks-detail-empty"
+  },
+  {
+   "key": "end"
+  },
+  {
+   "expectFocused": "networks-table"
+  },
+  {
+   "expectAbsent": "networks-detail-empty"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectFocused": "networks-table"
+  },
+  {
+   "waitFor": "networks-detail-empty"
   },
   {
    "expectPage": "networks"

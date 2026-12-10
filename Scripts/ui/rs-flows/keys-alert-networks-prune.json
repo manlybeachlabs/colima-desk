@@ -1,0 +1,119 @@
+{
+ "name": "keys-alert-networks-prune",
+ "tags": [
+  "keyboard",
+  "fk1",
+  "alert"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "networks",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.networks"
+  },
+  {
+   "tabTo": "networks-new"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "networks-new-name"
+  },
+  {
+   "type": "keynet"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "networks-new-name"
+  },
+  {
+   "waitFor": "toast"
+  },
+  {
+   "tabTo": "networks-prune"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "networks-prune-confirm-cancel"
+  },
+  {
+   "expectFocused": "networks-prune-confirm-cancel"
+  },
+  {
+   "expectText": {
+    "id": "sheet.scrim",
+    "text": "0.22"
+   }
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectNotFocused": "networks-prune"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "networks-prune-confirm-cancel"
+  },
+  {
+   "expectFocused": "networks-prune"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "networks-prune-confirm-cancel"
+  },
+  {
+   "expectFocused": "networks-prune-confirm-cancel"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "networks-prune-confirm-cancel"
+  },
+  {
+   "expectFocused": "networks-prune"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "networks-prune-confirm-cancel"
+  },
+  {
+   "tabTo": "networks-prune-confirm-confirm"
+  },
+  {
+   "expectFocused": "networks-prune-confirm-confirm"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "networks-prune-confirm-cancel"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

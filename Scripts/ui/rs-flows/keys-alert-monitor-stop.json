@@ -1,0 +1,101 @@
+{
+ "name": "keys-alert-monitor-stop",
+ "tags": [
+  "keyboard",
+  "fk1",
+  "alert"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "monitor",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.monitor"
+  },
+  {
+   "press": "monitor.row-container-default-6171e8b17cb3"
+  },
+  {
+   "tabTo": "monitor.stop"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "monitor.stop-cancel"
+  },
+  {
+   "expectFocused": "monitor.stop-cancel"
+  },
+  {
+   "expectText": {
+    "id": "sheet.scrim",
+    "text": "0.22"
+   }
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectNotFocused": "monitor.stop"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "monitor.stop-cancel"
+  },
+  {
+   "expectFocused": "monitor.stop"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "monitor.stop-cancel"
+  },
+  {
+   "expectFocused": "monitor.stop-cancel"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "monitor.stop-cancel"
+  },
+  {
+   "expectFocused": "monitor.stop"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "monitor.stop-cancel"
+  },
+  {
+   "tabTo": "monitor.stop-confirm"
+  },
+  {
+   "expectFocused": "monitor.stop-confirm"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "monitor.stop-cancel"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

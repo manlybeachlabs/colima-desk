@@ -136,6 +136,15 @@ pub fn add_sheet(
         .as_ref()
         .cloned()
         .expect("the sheet is open");
+    // The sheet opens on its first field (the typed address), a frame after the host places the keyboard on the first stop.
+    let placed = window.use_keyed_state("connections-add-first-field", cx, |_, _| false);
+    if !*placed.read(cx) {
+        placed.update(cx, |p, _| *p = true);
+        let field = this.typed.clone();
+        window.on_next_frame(move |window, _cx| {
+            window.on_next_frame(move |window, cx| field.focus(window, cx));
+        });
+    }
     let segments: Vec<TextSegment> = SheetTab::ALL
         .iter()
         .map(|t| TextSegment {
@@ -264,13 +273,12 @@ pub fn add_sheet(
                 .min_w_0()
                 .child(field_label("Or type user@host:port", &theme))
                 .child(
-                    div()
-                        .child(
-                            text_field(&this.typed)
-                                .error(sheet.typed_problem().is_some())
-                                .build(window, cx),
-                        )
-                        .test_id("connections.sheet.typed"),
+                    div().child(
+                        text_field(&this.typed)
+                            .error(sheet.typed_problem().is_some())
+                            .test_id("connections.sheet.typed")
+                            .build(window, cx),
+                    ),
                 )
                 .children(sheet.typed_problem().map(|p| {
                     problem(p, &theme)
@@ -285,9 +293,11 @@ pub fn add_sheet(
                 .min_w_0()
                 .child(field_label("Docker socket (optional)", &theme))
                 .child(
-                    div()
-                        .child(text_field(&this.socket).build(window, cx))
-                        .test_id("connections.sheet.socket"),
+                    div().child(
+                        text_field(&this.socket)
+                            .test_id("connections.sheet.socket")
+                            .build(window, cx),
+                    ),
                 );
             body.push(
                 div()
@@ -340,10 +350,12 @@ pub fn add_sheet(
                     .flex()
                     .gap(px(metrics::S8))
                     .child(
-                        div()
-                            .flex_1()
-                            .child(text_field(&this.kube_path).mono(true).build(window, cx))
-                            .test_id("connections.sheet.kube-path"),
+                        div().flex_1().child(
+                            text_field(&this.kube_path)
+                                .mono(true)
+                                .test_id("connections.sheet.kube-path")
+                                .build(window, cx),
+                        ),
                     )
                     .child(
                         Button::new("connections-kube-read", ButtonRole::Secondary)
@@ -628,14 +640,12 @@ pub fn edit_sheet(
                 .child(field_label("Name", &theme))
                 .child(
                     div()
-                        .child(text_field(&this.edit_name).build(window, cx))
-                        .test_id("connections.edit.name"),
+                        .child(text_field(&this.edit_name).test_id("connections.edit.name").build(window, cx)),
                 )
                 .child(field_label("Tags", &theme))
                 .child(
                     div()
-                        .child(text_field(&this.edit_tags).build(window, cx))
-                        .test_id("connections.edit.tags"),
+                        .child(text_field(&this.edit_tags).test_id("connections.edit.tags").build(window, cx)),
                 )
                 .child(hint(
                     "Separate tags with commas. Connections tagged prod ask twice before a destructive action.",

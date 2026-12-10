@@ -1,0 +1,100 @@
+{
+ "name": "keys-sheet-machines-new",
+ "tags": [
+  "keyboard",
+  "fk1",
+  "sheet"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "machines",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "machines-new"
+  },
+  {
+   "tabTo": "machines-new"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "machines-sheet-name-field"
+  },
+  {
+   "expectFocused": "machines-sheet-name-field"
+  },
+  {
+   "expectText": {
+    "id": "sheet.scrim",
+    "text": "0.22"
+   }
+  },
+  {
+   "type": "keym"
+  },
+  {
+   "expectText": {
+    "id": "machines-sheet-name-field",
+    "text": "keym"
+   }
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectNotFocused": "machines-new"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "machines-sheet-name-field"
+  },
+  {
+   "expectFocused": "machines-new"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "machines-sheet-name-field"
+  },
+  {
+   "expectFocused": "machines-sheet-name-field"
+  },
+  {
+   "type": "keym"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "machines-sheet-name-field"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

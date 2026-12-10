@@ -61,6 +61,8 @@ fn confirm(
     Sheet::new("containers.confirm", c.title.clone(), SheetWidth::Alert)
         .message(c.message.clone().unwrap_or_default())
         .left_aligned(true)
+        // A question: the keyboard starts on Cancel (Return and Space press it), Esc answers it, Tab stays in the sheet.
+        .focus(castle_kit::sheet::SheetFocus::Cancel)
         .layout(castle_kit::sheet::SheetButtonLayout::Row)
         .buttons(vec![
             SheetButton::new("Cancel", SheetRole::Cancel, move |_, _, cx| {
@@ -134,6 +136,9 @@ fn boxed(
         None => d.flex_1(),
     }
     .test_id(id)
+    // The ids table says what the field holds and whether it has the keyboard (`expectText`, `expectFocused`).
+    .focus(&e.focus_handle(cx))
+    .text(e.value(cx))
     .into_any_element()
 }
 

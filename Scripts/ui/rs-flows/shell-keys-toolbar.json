@@ -48,10 +48,52 @@
    "waitFor": "toolbar.target.menu"
   },
   {
+   "expectFocused": "toolbar.target.default"
+  },
+  {
+   "expectNotFocused": "toolbar.target"
+  },
+  {
+   "key": "down"
+  },
+  {
+   "expectFocused": "toolbar.target.work"
+  },
+  {
+   "key": "up"
+  },
+  {
+   "expectFocused": "toolbar.target.default"
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "waitFor": "toolbar.target.menu"
+  },
+  {
+   "expectNotFocused": "images-refresh"
+  },
+  {
+   "expectNotFocused": "sidebar.settings"
+  },
+  {
    "key": "escape"
   },
   {
    "expectAbsent": "toolbar.target.menu"
+  },
+  {
+   "expectFocused": "toolbar.target"
   },
   {
    "key": "space"
@@ -60,19 +102,37 @@
    "waitFor": "toolbar.target.menu"
   },
   {
+   "expectFocused": "toolbar.target.default"
+  },
+  {
    "key": "escape"
   },
   {
    "expectAbsent": "toolbar.target.menu"
   },
   {
-   "key": "tab"
+   "expectFocused": "toolbar.target"
   },
   {
-   "expectFocused": "images-refresh"
+   "key": "enter"
   },
   {
-   "key": "shift+tab"
+   "waitFor": "toolbar.target.menu"
+  },
+  {
+   "key": [
+    "down",
+    "enter"
+   ]
+  },
+  {
+   "expectAbsent": "toolbar.target.menu"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.target",
+    "contains": "work"
+   }
   },
   {
    "expectFocused": "toolbar.target"

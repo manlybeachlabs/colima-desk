@@ -134,6 +134,28 @@ pub fn return_button(buttons: &[SheetButton]) -> Option<usize> {
     buttons.iter().position(|b| b.is_default && b.enabled)
 }
 
+/// Where the keyboard starts when the owner did not say: a question with a red button asks you to look before you press, so it starts
+/// on Cancel; an alert with a default button starts on it; a form starts on its own first field.
+pub fn default_focus(
+    width: SheetWidth,
+    focus: SheetFocus,
+    has_content: bool,
+    buttons: &[SheetButton],
+) -> SheetFocus {
+    if focus != SheetFocus::Content {
+        return focus;
+    }
+    let danger = buttons.iter().any(|b| b.role == SheetRole::Danger);
+    let cancel = buttons.iter().any(|b| b.role == SheetRole::Cancel);
+    if danger && cancel {
+        SheetFocus::Cancel
+    } else if width == SheetWidth::Alert && !has_content && buttons.iter().any(|b| b.is_default) {
+        SheetFocus::DefaultButton
+    } else {
+        SheetFocus::Content
+    }
+}
+
 /// The button the keyboard focus starts on, for the sheet's first-focus rule.
 pub fn initial_focus(focus: SheetFocus, buttons: &[SheetButton]) -> Option<usize> {
     match focus {
@@ -275,12 +297,19 @@ impl RenderOnce for Sheet {
         let theme: Theme = cx.theme();
         let stacked = self.layout == SheetButtonLayout::Stacked;
         let centred = self.width == SheetWidth::Alert && !self.left_aligned;
-        let first = initial_focus(self.focus, &self.buttons);
+        // Fields in the body keep the first focus (a delete question with a check box still starts on Cancel: it has a red button).
+        let focus = default_focus(
+            self.width,
+            self.focus,
+            !self.content.is_empty(),
+            &self.buttons,
+        );
+        let first = initial_focus(focus, &self.buttons);
         // First focus: a button takes the keyboard when it first appears (`Button::autofocus`); the content's own field takes it
         // itself; a sheet with neither keeps it on its own frame so Return and Esc reach it.
         let root_handle =
             keyed_focus_handle(ElementId::from((self.id.clone(), "root-focus")), window, cx);
-        if first.is_none() && self.focus != SheetFocus::Content {
+        if first.is_none() && focus != SheetFocus::Content {
             let opened =
                 window.use_keyed_state(ElementId::from((self.id.clone(), "opened")), cx, |_, _| {
                     false
@@ -392,6 +421,8 @@ impl RenderOnce for Sheet {
             if self.show_focus_on == Some(i) {
                 button = button.forced(PreviewState::FOCUSED);
             }
+            // Built here, in the sheet's own element scope, so the handle read below is the one the button keeps.
+            let button = button.build(window, cx);
             let cell = if stacked {
                 div().w_full().child(button)
             } else {
@@ -401,7 +432,13 @@ impl RenderOnce for Sheet {
                 Some(id) => foot.child(
                     cell.test_id(id.clone())
                         .text(b.title.clone())
-                        .enabled(b.enabled),
+                        .enabled(b.enabled)
+                        // The same handle the button keeps, so the ids table says which button has the keyboard.
+                        .focus(&keyed_focus_handle(
+                            ElementId::from((button_id(&self.id, i), "focus")),
+                            window,
+                            cx,
+                        )),
                 ),
                 None => foot.child(cell),
             };
@@ -435,6 +472,36 @@ mod tests {
 
     fn b(title: &str, role: SheetRole) -> SheetButton {
         SheetButton::new(title, role, |_, _, _| {})
+    }
+
+    #[test]
+    fn a_question_with_a_red_button_starts_on_cancel() {
+        let red = vec![
+            b("Cancel", SheetRole::Cancel),
+            b("Delete", SheetRole::Danger),
+        ];
+        assert_eq!(
+            default_focus(SheetWidth::Alert, SheetFocus::Content, true, &red),
+            SheetFocus::Cancel
+        );
+        let form = vec![b("Cancel", SheetRole::Cancel), b("Save", SheetRole::Action)];
+        assert_eq!(
+            default_focus(SheetWidth::Form, SheetFocus::Content, true, &form),
+            SheetFocus::Content
+        );
+        let ask = vec![
+            b("Cancel", SheetRole::Cancel),
+            b("Turn On", SheetRole::Action).default_button(true),
+        ];
+        assert_eq!(
+            default_focus(SheetWidth::Alert, SheetFocus::Content, false, &ask),
+            SheetFocus::DefaultButton
+        );
+        assert_eq!(
+            default_focus(SheetWidth::Alert, SheetFocus::DefaultButton, false, &red),
+            SheetFocus::DefaultButton,
+            "an owner's choice stands"
+        );
     }
 
     #[test]
