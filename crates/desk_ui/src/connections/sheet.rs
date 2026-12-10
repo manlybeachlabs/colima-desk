@@ -10,7 +10,9 @@ use castle_kit::{
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::{ErrorCode, Reachability, SshHostEntry, TestReport};
-use desk_state::connections::{ConnectionsAction, Fetch, SheetAction, SheetTab, TestState, SSH_TEST};
+use desk_state::connections::{
+    ConnectionsAction, Fetch, SheetAction, SheetTab, TestState, SSH_TEST,
+};
 
 type A = ConnectionsAction;
 use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, SharedString, Window};
@@ -102,8 +104,10 @@ fn tab_pick(view: &gpui::Entity<ConnectionsView>) -> castle_kit::text_segmented:
     let view = view.downgrade();
     Rc::new(move |i, _, cx| {
         let tab = SheetTab::ALL[i];
-        view.update(cx, |this, cx| this.dispatch(A::sheet(SheetAction::TabChosen(tab)), cx))
-            .ok();
+        view.update(cx, |this, cx| {
+            this.dispatch(A::sheet(SheetAction::TabChosen(tab)), cx)
+        })
+        .ok();
     })
 }
 
@@ -126,7 +130,12 @@ pub fn add_sheet(
 ) -> AnyElement {
     let theme = cx.theme();
     let me = cx.entity();
-    let sheet = this.state.sheet.as_ref().cloned().expect("the sheet is open");
+    let sheet = this
+        .state
+        .sheet
+        .as_ref()
+        .cloned()
+        .expect("the sheet is open");
     let segments: Vec<TextSegment> = SheetTab::ALL
         .iter()
         .map(|t| TextSegment {
@@ -160,11 +169,8 @@ pub fn add_sheet(
                 }
                 Fetch::Failed(e) => body.push(problem(e.plain_text(), &theme).into_any_element()),
                 Fetch::Ready(hosts) if hosts.is_empty() => body.push(
-                    hint(
-                        "No hosts in ~/.ssh/config. Type an address below.",
-                        &theme,
-                    )
-                    .into_any_element(),
+                    hint("No hosts in ~/.ssh/config. Type an address below.", &theme)
+                        .into_any_element(),
                 ),
                 Fetch::Ready(hosts) => {
                     let mut list = div()
@@ -207,7 +213,10 @@ pub fn add_sheet(
                                     d.on_click(move |_, _, cx| {
                                         let alias = alias.clone();
                                         me.update(cx, |this, cx| {
-                                            this.dispatch(A::sheet(SheetAction::SshPicked(Some(alias))), cx)
+                                            this.dispatch(
+                                                A::sheet(SheetAction::SshPicked(Some(alias))),
+                                                cx,
+                                            )
                                         })
                                         .ok();
                                     })
@@ -381,7 +390,9 @@ pub fn add_sheet(
                             &theme,
                             window,
                             cx,
-                            toggle_of(&me, c.name.clone(), |n| A::sheet(SheetAction::KubeTicked(n))),
+                            toggle_of(&me, c.name.clone(), |n| {
+                                A::sheet(SheetAction::KubeTicked(n))
+                            }),
                         );
                         list = list.child(
                             div()
@@ -494,7 +505,9 @@ pub fn add_sheet(
                         &theme,
                         window,
                         cx,
-                        toggle_of(&me, c.name.clone(), |n| A::sheet(SheetAction::ImportTicked(n))),
+                        toggle_of(&me, c.name.clone(), |n| {
+                            A::sheet(SheetAction::ImportTicked(n))
+                        }),
                     );
                     col = col.child(
                         div()

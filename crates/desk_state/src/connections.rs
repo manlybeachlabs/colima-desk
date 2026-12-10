@@ -6,7 +6,9 @@
 //! over `Deps`, cancellable by a typed id. The page tells the shell that the list of connections changed with a delegate action.
 
 use crate::binding::{BindingAction, BindingReducer};
-use crate::compose::{AlertState, ButtonRole, PresentationAction, Presents, Reduce, Reducer, ReducerExt};
+use crate::compose::{
+    AlertState, ButtonRole, PresentationAction, Presents, Reduce, Reducer, ReducerExt,
+};
 use crate::{case_path, Effect};
 use desk_model::{
     Connection, ConnectionStatus, DeskContext, DeskError, DockerEndpoint, ErrorCode, Kubeconfig,
@@ -815,7 +817,11 @@ fn logic(state: &mut ConnectionsState, action: ConnectionsAction) -> Fx {
             state.remove.present(
                 AlertState::new(format!("Remove {name}?"))
                     .message(message)
-                    .button("Remove", ButtonRole::Destructive, Some(RemoveAlert::Confirm(id)))
+                    .button(
+                        "Remove",
+                        ButtonRole::Destructive,
+                        Some(RemoveAlert::Confirm(id)),
+                    )
                     .button("Cancel", ButtonRole::Cancel, None),
             );
             Effect::none()
@@ -878,7 +884,9 @@ fn logic(state: &mut ConnectionsState, action: ConnectionsAction) -> Fx {
             })
         }
         // The sheet says it is done: close it, show the new connection.
-        A::Sheet(PresentationAction::Presented(SheetAction::Delegate(SheetDelegate::Added(ids)))) => {
+        A::Sheet(PresentationAction::Presented(SheetAction::Delegate(SheetDelegate::Added(
+            ids,
+        )))) => {
             state.sheet.dismiss();
             state.filter.clear();
             state.tag = None;
@@ -1187,7 +1195,11 @@ mod tests {
     }
 
     fn names(s: &Store) -> Vec<String> {
-        s.state().rows.iter().map(|r| name_of(r).to_string()).collect()
+        s.state()
+            .rows
+            .iter()
+            .map(|r| name_of(r).to_string())
+            .collect()
     }
 
     fn sheet(s: &Store) -> &AddSheet {
@@ -1222,10 +1234,21 @@ mod tests {
         let s = flow("remote");
         assert_eq!(
             names(&s),
-            ["prod-1", "build-box", "staging-2", "lab-tls", "eks-staging", "kind-dev", "gke-prod"]
+            [
+                "prod-1",
+                "build-box",
+                "staging-2",
+                "lab-tls",
+                "eks-staging",
+                "kind-dev",
+                "gke-prod"
+            ]
         );
         let prod = &s.state().rows[0];
-        assert_eq!(prod.reachability, Reachability::Reachable { latency_ms: 38 });
+        assert_eq!(
+            prod.reachability,
+            Reachability::Reachable { latency_ms: 38 }
+        );
         assert_eq!(prod.engine_version.as_deref(), Some("29.1.0"));
         assert_eq!(prod.containers, Some(14));
         let eks = &s.state().rows[4];
@@ -1240,7 +1263,12 @@ mod tests {
     #[test]
     fn connections_s03_unreachable_row_says_why() {
         let s = flow("remote");
-        let row = s.state().rows.iter().find(|r| name_of(r) == "staging-2").unwrap();
+        let row = s
+            .state()
+            .rows
+            .iter()
+            .find(|r| name_of(r) == "staging-2")
+            .unwrap();
         let Reachability::Unreachable { error, .. } = &row.reachability else {
             panic!("staging-2 should be unreachable")
         };
@@ -1290,12 +1318,28 @@ mod tests {
         let mut s = flow("remote");
         let b = ssh_id("build-box");
         go(&mut s, A::ToggleFavourite(b.clone()));
-        let row = s.state().rows.iter().find(|r| r.connection.id() == b).unwrap();
+        let row = s
+            .state()
+            .rows
+            .iter()
+            .find(|r| r.connection.id() == b)
+            .unwrap();
         assert!(row.connection.favourite);
         let sections = s.state().sections();
-        assert_eq!(name_of(sections.iter().find(|(t, _)| t == "ci").unwrap().1[0]), "build-box");
+        assert_eq!(
+            name_of(sections.iter().find(|(t, _)| t == "ci").unwrap().1[0]),
+            "build-box"
+        );
         go(&mut s, A::ToggleFavourite(b.clone()));
-        assert!(!s.state().rows.iter().find(|r| r.connection.id() == b).unwrap().connection.favourite);
+        assert!(
+            !s.state()
+                .rows
+                .iter()
+                .find(|r| r.connection.id() == b)
+                .unwrap()
+                .connection
+                .favourite
+        );
     }
 
     #[test]
@@ -1327,27 +1371,55 @@ mod tests {
         let mut s = make_with(clients.clone());
         load_exhaustive(&mut s, &clients);
         let b = ssh_id("build-box");
-        let sheet0 = EditSheet { id: b.clone(), name: "build-box".into(), tags: "ci".into() };
+        let sheet0 = EditSheet {
+            id: b.clone(),
+            name: "build-box".into(),
+            tags: "ci".into(),
+        };
         let expected = sheet0.clone();
-        s.send(A::EditPressed(b.clone()), move |st| st.edit = Presents::some(expected));
+        s.send(A::EditPressed(b.clone()), move |st| {
+            st.edit = Presents::some(expected)
+        });
         s.send(
-            A::edit(EditAction::Binding(binding!(EditSheet, name, "builder".to_string()))),
+            A::edit(EditAction::Binding(binding!(
+                EditSheet,
+                name,
+                "builder".to_string()
+            ))),
             |st| st.edit.as_mut().unwrap().name = "builder".into(),
         );
         s.send(
-            A::edit(EditAction::Binding(binding!(EditSheet, tags, "ci, Fast , ci".to_string()))),
+            A::edit(EditAction::Binding(binding!(
+                EditSheet,
+                tags,
+                "ci, Fast , ci".to_string()
+            ))),
             |st| st.edit.as_mut().unwrap().tags = "ci, Fast , ci".into(),
         );
-        s.send(A::edit(EditAction::SaveTapped), |st| st.edit = Presents::none());
+        s.send(A::edit(EditAction::SaveTapped), |st| {
+            st.edit = Presents::none()
+        });
         s.skip_received();
         s.finish();
-        let row = s.state().rows.iter().find(|r| r.connection.id() == b).unwrap();
+        let row = s
+            .state()
+            .rows
+            .iter()
+            .find(|r| r.connection.id() == b)
+            .unwrap();
         assert_eq!(row.connection.name, "builder");
         assert_eq!(row.connection.tags, ["ci", "fast"]);
         // An empty name keeps the sheet open.
         s.exhaustivity(Exhaustivity::Off);
         go(&mut s, A::EditPressed(b));
-        go(&mut s, A::edit(EditAction::Binding(binding!(EditSheet, name, "  ".to_string()))));
+        go(
+            &mut s,
+            A::edit(EditAction::Binding(binding!(
+                EditSheet,
+                name,
+                "  ".to_string()
+            ))),
+        );
         go(&mut s, A::edit(EditAction::SaveTapped));
         assert!(s.state().edit.is_presented());
     }
@@ -1361,7 +1433,9 @@ mod tests {
             .message("Colima Desk forgets this connection. The host and its containers are not touched. It is tagged prod.")
             .button("Remove", ButtonRole::Destructive, Some(RemoveAlert::Confirm(ssh_id("prod-1"))))
             .button("Cancel", ButtonRole::Cancel, None);
-        s.send(A::RemovePressed(ssh_id("prod-1")), |st| st.remove = Presents::some(alert));
+        s.send(A::RemovePressed(ssh_id("prod-1")), |st| {
+            st.remove = Presents::some(alert)
+        });
         s.send(A::dismiss_remove(), |st| st.remove = Presents::none());
         s.send(A::RemovePressed(ssh_id("build-box")), |st| {
             st.remove = Presents::some(
@@ -1388,12 +1462,18 @@ mod tests {
                 .button("Cancel", ButtonRole::Cancel, None)
         };
         // Cancel: nothing is asked of the client.
-        s.send(A::RemovePressed(prod.clone()), |st| st.remove = Presents::some(alert(&prod)));
+        s.send(A::RemovePressed(prod.clone()), |st| {
+            st.remove = Presents::some(alert(&prod))
+        });
         s.send(A::dismiss_remove(), |st| st.remove = Presents::none());
         assert_eq!(s.state().rows.len(), 7);
         // Confirm: the client removes it, the list is read again, the shell is told.
-        s.send(A::RemovePressed(prod.clone()), |st| st.remove = Presents::some(alert(&prod)));
-        s.send(A::confirm_remove(prod.clone()), |st| st.remove = Presents::none());
+        s.send(A::RemovePressed(prod.clone()), |st| {
+            st.remove = Presents::some(alert(&prod))
+        });
+        s.send(A::confirm_remove(prod.clone()), |st| {
+            st.remove = Presents::none()
+        });
         s.receive(A::Removed(Ok(())), |_| {});
         s.skip_received();
         s.finish();
@@ -1417,10 +1497,14 @@ mod tests {
         let mut s = make_with(clients.clone());
         let error = block_on(clients.connections.list()).unwrap_err();
         s.send(A::OnAppear, |_| {});
-        s.receive(A::Loaded(Err(error.clone())), |st| st.load = Load::Failed(error.clone()));
+        s.receive(A::Loaded(Err(error.clone())), |st| {
+            st.load = Load::Failed(error.clone())
+        });
         // Try Again asks again.
         s.send(A::Load, |st| st.load = Load::Loading);
-        s.receive(A::Loaded(Err(error.clone())), |st| st.load = Load::Failed(error.clone()));
+        s.receive(A::Loaded(Err(error.clone())), |st| {
+            st.load = Load::Failed(error.clone())
+        });
         s.finish();
     }
 
@@ -1438,7 +1522,10 @@ mod tests {
         let mut s = flow("remote");
         go(&mut s, A::AddPressed);
         assert_eq!(sheet(&s).tab, SheetTab::Ssh);
-        assert_eq!(SheetTab::ALL.map(SheetTab::title), ["SSH", "Kubernetes", "Import"]);
+        assert_eq!(
+            SheetTab::ALL.map(SheetTab::title),
+            ["SSH", "Kubernetes", "Import"]
+        );
         assert!(!sheet(&s).can_add());
         go(&mut s, A::dismiss_sheet());
         assert!(!s.state().sheet.is_presented());
@@ -1448,7 +1535,9 @@ mod tests {
     fn connections_s17_ssh_hosts_listed() {
         let mut s = flow("remote");
         go(&mut s, A::AddPressed);
-        let Fetch::Ready(hosts) = &sheet(&s).ssh.hosts else { panic!("hosts not read") };
+        let Fetch::Ready(hosts) = &sheet(&s).ssh.hosts else {
+            panic!("hosts not read")
+        };
         assert_eq!(hosts.len(), 5);
         sh(&mut s, SA::SshPicked(Some("nas".into())));
         assert!(sheet(&s).can_test());
@@ -1464,7 +1553,10 @@ mod tests {
         let mut s = flow("remote");
         go(&mut s, A::AddPressed);
         sh(&mut s, SA::SshPicked(Some("nas".into())));
-        sh(&mut s, SA::SshTypedChanged("deploy@203.0.113.7:2222".into()));
+        sh(
+            &mut s,
+            SA::SshTypedChanged("deploy@203.0.113.7:2222".into()),
+        );
         assert_eq!(sheet(&s).ssh.picked, None);
         let c = sheet(&s).ssh.connection().unwrap().unwrap();
         assert_eq!(c.name, "203.0.113.7");
@@ -1486,9 +1578,15 @@ mod tests {
         let mut s = flow("remote");
         go(&mut s, A::AddPressed);
         sh(&mut s, SA::SshPicked(Some("nas".into())));
-        sh(&mut s, SA::SshSocketChanged("/run/user/1000/docker.sock".into()));
+        sh(
+            &mut s,
+            SA::SshSocketChanged("/run/user/1000/docker.sock".into()),
+        );
         let c = sheet(&s).ssh.connection().unwrap().unwrap();
-        let TargetKind::Docker { endpoint: DockerEndpoint::Ssh { socket, .. } } = c.kind else {
+        let TargetKind::Docker {
+            endpoint: DockerEndpoint::Ssh { socket, .. },
+        } = c.kind
+        else {
             panic!("not ssh")
         };
         assert_eq!(socket.as_deref(), Some("/run/user/1000/docker.sock"));
@@ -1505,7 +1603,10 @@ mod tests {
         let nas = Connection::new(
             "nas",
             TargetKind::Docker {
-                endpoint: DockerEndpoint::Ssh { destination: SshDestination::alias("nas"), socket: None },
+                endpoint: DockerEndpoint::Ssh {
+                    destination: SshDestination::alias("nas"),
+                    socket: None,
+                },
             },
         );
         let expected_report = block_on(clients.connections.test(&nas)).unwrap();
@@ -1520,7 +1621,9 @@ mod tests {
             |a| matches!(a, A::Sheet(PresentationAction::Presented(SA::Tested(k, Ok(_)))) if k == SSH_TEST),
             |st| st.sheet.as_mut().unwrap().ssh.test = TestState::Done(expected_report),
         );
-        let TestState::Done(report) = sheet(&s).ssh.test.clone() else { panic!("test should be done") };
+        let TestState::Done(report) = sheet(&s).ssh.test.clone() else {
+            panic!("test should be done")
+        };
         assert_eq!(report.engine.unwrap().version, "28.4.0");
         // Changing the host clears the answer.
         s.exhaustivity(Exhaustivity::Off);
@@ -1534,7 +1637,9 @@ mod tests {
         go(&mut s, A::AddPressed);
         sh(&mut s, SA::SshTypedChanged("deploy@nas-down".into()));
         sh(&mut s, SA::TestPressed);
-        let TestState::Failed(e) = sheet(&s).ssh.test.clone() else { panic!("a host that is down fails") };
+        let TestState::Failed(e) = sheet(&s).ssh.test.clone() else {
+            panic!("a host that is down fails")
+        };
         assert_eq!(e.code, ErrorCode::Timeout);
         // The causes the fakes do not script yet are answered by a reply value.
         let causes = [
@@ -1574,8 +1679,16 @@ mod tests {
         go(&mut s, A::AddPressed);
         sh(&mut s, SA::SshPicked(Some("prod-1".into())));
         assert!(!sheet(&s).can_add());
-        sh(&mut s, SA::Added(Err(DeskError::invalid_input("prod-1 is already in the list"))));
-        assert_eq!(sheet(&s).error.as_ref().unwrap().message, "prod-1 is already in the list");
+        sh(
+            &mut s,
+            SA::Added(Err(DeskError::invalid_input(
+                "prod-1 is already in the list",
+            ))),
+        );
+        assert_eq!(
+            sheet(&s).error.as_ref().unwrap().message,
+            "prod-1 is already in the list"
+        );
     }
 
     #[test]
@@ -1583,7 +1696,9 @@ mod tests {
         let mut s = flow("remote");
         go(&mut s, A::AddPressed);
         sh(&mut s, SA::TabChosen(SheetTab::Kubernetes));
-        let Fetch::Ready(cfg) = &sheet(&s).kube.config else { panic!("no kubeconfig") };
+        let Fetch::Ready(cfg) = &sheet(&s).kube.config else {
+            panic!("no kubeconfig")
+        };
         assert_eq!(cfg.contexts.len(), 3);
         assert_eq!(sheet(&s).kube.path, "~/.kube/config");
         // All three are stored already in the remote world: ticking does nothing.
@@ -1606,7 +1721,9 @@ mod tests {
         sh(&mut s, SA::TabChosen(SheetTab::Kubernetes));
         sh(&mut s, SA::KubePathChanged("/tmp/x".into()));
         sh(&mut s, SA::KubeReadPressed);
-        assert!(matches!(&sheet(&s).kube.config, Fetch::Failed(e) if e.message == "No kubeconfig at /tmp/x"));
+        assert!(
+            matches!(&sheet(&s).kube.config, Fetch::Failed(e) if e.message == "No kubeconfig at /tmp/x")
+        );
         assert!(sheet(&s).kube.ticked.is_empty());
         sh(&mut s, SA::KubePathChanged("~/.kube/config".into()));
         sh(&mut s, SA::KubeReadPressed);
@@ -1622,9 +1739,13 @@ mod tests {
         sh(&mut s, SA::KubeTicked("eks-staging".into()));
         sh(&mut s, SA::KubeTicked("gke-prod".into()));
         sh(&mut s, SA::TestPressed);
-        let TestState::Done(ok) = &sheet(&s).kube.tests["eks-staging"] else { panic!("eks should answer") };
+        let TestState::Done(ok) = &sheet(&s).kube.tests["eks-staging"] else {
+            panic!("eks should answer")
+        };
         assert_eq!(ok.namespaces, ["default", "kube-system"]);
-        let TestState::Failed(e) = &sheet(&s).kube.tests["gke-prod"] else { panic!("gke-prod should fail") };
+        let TestState::Failed(e) = &sheet(&s).kube.tests["gke-prod"] else {
+            panic!("gke-prod should fail")
+        };
         assert_eq!(e.message, "The credentials for gke-prod have expired");
         assert_eq!(e.code, ErrorCode::KubeAuthExpired);
     }
@@ -1648,7 +1769,9 @@ mod tests {
         let mut s = empty_remote();
         go(&mut s, A::AddPressed);
         sh(&mut s, SA::TabChosen(SheetTab::Import));
-        let Fetch::Ready(list) = &sheet(&s).import.contexts else { panic!("no contexts") };
+        let Fetch::Ready(list) = &sheet(&s).import.contexts else {
+            panic!("no contexts")
+        };
         let names: Vec<&str> = list.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["ci-ssh", "lab-tcp"]);
         let mut b = flow("busy-20");
@@ -1675,7 +1798,10 @@ mod tests {
     fn connections_s31_confirmation_names_host() {
         let mut s = flow("remote");
         go(&mut s, A::RemovePressed(ssh_id("build-box")));
-        assert_eq!(s.state().remove.as_ref().unwrap().title, "Remove build-box?");
+        assert_eq!(
+            s.state().remove.as_ref().unwrap().title,
+            "Remove build-box?"
+        );
         go(&mut s, A::RemovePressed(id("kube/gke-prod")));
         assert_eq!(s.state().remove.as_ref().unwrap().title, "Remove gke-prod?");
     }
@@ -1683,8 +1809,14 @@ mod tests {
     #[test]
     fn connections_s32_failed_action_banner() {
         let mut s = flow("remote");
-        go(&mut s, A::Removed(Err(DeskError::unsupported("Removing", "prod-1"))));
-        assert_eq!(s.state().banner.as_ref().unwrap().message, "Removing is not available on prod-1");
+        go(
+            &mut s,
+            A::Removed(Err(DeskError::unsupported("Removing", "prod-1"))),
+        );
+        assert_eq!(
+            s.state().banner.as_ref().unwrap().message,
+            "Removing is not available on prod-1"
+        );
         assert_eq!(s.state().rows.len(), 7);
         go(&mut s, A::DismissBanner);
         assert!(s.state().banner.is_none());

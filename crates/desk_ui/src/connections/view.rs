@@ -9,27 +9,26 @@ use castle_kit::gpui_base::input::InputEvent;
 use castle_kit::list_detail::{ListDetail, ListDetailState};
 use castle_kit::table::{Column, GroupHead, RowAction, Table, TableEvent, TableRow, TableState};
 use castle_kit::toolbar::{PageToolbar, ToolbarItem};
-use castle_kit::{MenuRow, 
-    badge::text_badge, icon, new_single_line,
-    sentence_banner, status_dot, test_id::TestIdExt as _, text_field, text_style, Button,
-    ButtonRole, ButtonSize, EmptyState, FieldEditor, SentenceTone, Sheet, SheetButton, SheetRole,
-    SheetWidth, ThemeExt as _, Tone,
+use castle_kit::{
+    badge::text_badge, icon, new_single_line, sentence_banner, status_dot, test_id::TestIdExt as _,
+    text_field, text_style, Button, ButtonRole, ButtonSize, EmptyState, FieldEditor, MenuRow,
+    SentenceTone, Sheet, SheetButton, SheetRole, SheetWidth, ThemeExt as _, Tone,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::{ConnectionStatus, DeskError, Reachability, TargetId, TargetKind};
 use desk_state::compose::{ButtonRole as AlertRole, PresentationAction};
 use desk_state::connections::{
-    address_of, ago, kind_word, reducer, ConnectionsAction as A, ConnectionsState, EditAction, EditSheet, Load,
-    SheetAction, TestState,
+    address_of, ago, kind_word, reducer, ConnectionsAction as A, ConnectionsState, EditAction,
+    EditSheet, Load, SheetAction, TestState,
 };
 use desk_state::{binding, Reducer};
+use gpui::{
+    div, prelude::*, px, AnyElement, AnyView, App, ClickEvent, Context, Entity, FocusHandle,
+    IntoElement, KeyDownEvent, Render, SharedString, Subscription, Window,
+};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use gpui::{
-    div, prelude::*, px, AnyElement, AnyView, App, ClickEvent, Context, FocusHandle, IntoElement,
-    Entity, KeyDownEvent, Render, SharedString, Subscription, Window,
-};
 
 pub const LIST_WIDTH: f32 = 360.0;
 
@@ -98,9 +97,21 @@ impl ConnectionsView {
             }
         };
         watch(&filter, A::FilterChanged, window);
-        watch(&typed, |t| A::sheet(SheetAction::SshTypedChanged(t)), window);
-        watch(&socket, |t| A::sheet(SheetAction::SshSocketChanged(t)), window);
-        watch(&kube_path, |t| A::sheet(SheetAction::KubePathChanged(t)), window);
+        watch(
+            &typed,
+            |t| A::sheet(SheetAction::SshTypedChanged(t)),
+            window,
+        );
+        watch(
+            &socket,
+            |t| A::sheet(SheetAction::SshSocketChanged(t)),
+            window,
+        );
+        watch(
+            &kube_path,
+            |t| A::sheet(SheetAction::KubePathChanged(t)),
+            window,
+        );
         watch(
             &edit_name,
             |t| A::edit(EditAction::Binding(binding!(EditSheet, name, t))),
@@ -169,15 +180,18 @@ impl ConnectionsView {
 
     /// The name of the selected connection: the key of its table row.
     fn selected_name(&self) -> Option<String> {
-        self.state
-            .selected_row()
-            .map(|r| r.connection.name.clone())
+        self.state.selected_row().map(|r| r.connection.name.clone())
     }
 
     /// Makes the table's selection the page's (the table keeps rows that left out of it).
     fn sync_table(&mut self, cx: &mut Context<Self>) {
         let want = self.selected_name();
-        let have = self.table.read(cx).selection().single().map(|k| k.to_string());
+        let have = self
+            .table
+            .read(cx)
+            .selection()
+            .single()
+            .map(|k| k.to_string());
         if want != have {
             match want {
                 Some(name) => {
@@ -529,7 +543,11 @@ impl ConnectionsView {
     }
 
     /// The content of one row: kind icon, name with the prod badge, the facts and the last line, and the status.
-    fn cell(row: &ConnectionStatus, now: Option<desk_model::Timestamp>, cx: &mut App) -> AnyElement {
+    fn cell(
+        row: &ConnectionStatus,
+        now: Option<desk_model::Timestamp>,
+        cx: &mut App,
+    ) -> AnyElement {
         let theme = cx.theme();
         let (tone, word) = status_of(row);
         let second = if error_of(row).is_some() {
@@ -748,7 +766,8 @@ impl ConnectionsView {
                                 let id = id.clone();
                                 move |_, window, cx| {
                                     let id = id.clone();
-                                    me.update(cx, |this, cx| this.open_edit(id, window, cx)).ok();
+                                    me.update(cx, |this, cx| this.open_edit(id, window, cx))
+                                        .ok();
                                 }
                             })
                             .build(window, cx)
@@ -873,7 +892,11 @@ impl ConnectionsView {
                     SheetButton::new(b.label.clone(), role, sender(&me, action)).test_id(id)
                 })
                 .collect::<Vec<_>>();
-            let mut sheet = Sheet::new("connections-remove-alert", alert.title.clone(), SheetWidth::Alert);
+            let mut sheet = Sheet::new(
+                "connections-remove-alert",
+                alert.title.clone(),
+                SheetWidth::Alert,
+            );
             if let Some(m) = alert.message.clone() {
                 sheet = sheet.message(m);
             }

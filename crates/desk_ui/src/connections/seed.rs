@@ -77,7 +77,11 @@ pub const STATES: &[&str] = &[
 fn id_of(name: &str) -> TargetId {
     match name {
         "prod-1" => TargetId::new("docker/ssh://deploy@prod-1"),
-        n if n.contains('-') && !n.starts_with("kind") && !n.starts_with("eks") && !n.starts_with("gke") => {
+        n if n.contains('-')
+            && !n.starts_with("kind")
+            && !n.starts_with("eks")
+            && !n.starts_with("gke") =>
+        {
             TargetId::new(format!("docker/ssh://{n}"))
         }
         n => TargetId::new(format!("kube/{n}")),
@@ -104,7 +108,8 @@ pub fn state_for(name: Option<&str>, clients: &DeskClients) -> Option<Connection
         return Some(s.0.state());
     }
     s.send(A::Load);
-    let sheet_kube = name.starts_with("add-kube") || name == "add-import" || name == "add-import-none";
+    let sheet_kube =
+        name.starts_with("add-kube") || name == "add-import" || name == "add-import-none";
     if sheet_kube {
         // Kubernetes contexts and Docker contexts already in the list cannot be ticked: draw the tab as on a fresh install.
         for n in ["eks-staging", "kind-dev", "gke-prod"] {
@@ -115,7 +120,15 @@ pub fn state_for(name: Option<&str>, clients: &DeskClients) -> Option<Connection
     s.send(A::DismissBanner);
     match name {
         "empty" => {
-            for n in ["prod-1", "build-box", "staging-2", "lab-tls", "eks-staging", "kind-dev", "gke-prod"] {
+            for n in [
+                "prod-1",
+                "build-box",
+                "staging-2",
+                "lab-tls",
+                "eks-staging",
+                "kind-dev",
+                "gke-prod",
+            ] {
                 s.send(A::RemovePressed(id_of(n)));
                 s.send(A::confirm_remove(id_of(n)));
             }
