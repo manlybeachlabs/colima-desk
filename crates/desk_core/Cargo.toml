@@ -15,3 +15,9 @@ serde_json.workspace = true
 chrono.workspace = true
 thiserror.workspace = true
 anyhow.workspace = true
+async-io.workspace = true
+futures-lite.workspace = true
+portable-pty.workspace = true
+
+[dev-dependencies]
+desk_fakes = { path = "../desk_fakes" }

@@ -1,0 +1,4 @@
+{"status":"start","id":"aaaa","Type":"container","Action":"start","Actor":{"ID":"aaaa","Attributes":{"name":"shop-web-1"}},"scope":"local","time":1796457600,"timeNano":1796457600123456789}
+this is not json
+{"Type":"container","Action":"exec_start: sh","Actor":{"ID":"aaaa"},"time":1796457601}
+{"Type":"image","Action":"pull","Actor":{"ID":"nginx:1.27"},"time":1796457602}
