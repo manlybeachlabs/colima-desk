@@ -25,7 +25,9 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
+mod tls;
 mod unix;
+pub use tls::{parse_tcp_endpoint, TlsConfig, TlsTransport};
 pub use unix::UnixTransport;
 
 /// One open connection: a duplex byte stream.
