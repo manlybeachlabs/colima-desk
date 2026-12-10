@@ -100,6 +100,11 @@ pub fn run(args: Vec<String>) -> i32 {
             .unwrap_or(1);
     }
     if let Some(socket) = var("FAKE_SSH_SOCKET") {
+        // Only the Docker stream goes to the engine. Any other command is the app talking to the host's shell (the agent probe, a file
+        // copy): the fake host is a Linux box with no agent installed, so those succeed with nothing, and the app falls back to Docker.
+        if !remote.is_empty() && !remote.iter().any(|a| a.contains("dial-stdio")) {
+            return fake_host_shell(&remote);
+        }
         return bridge(&socket);
     }
     if let Some((program, rest)) = remote.split_first() {
@@ -111,6 +116,22 @@ pub fn run(args: Vec<String>) -> i32 {
             .unwrap_or(127);
     }
     fail("fake-ssh: no remote command and no engine", 2)
+}
+
+/// A host with no agent: the status script (`sh -s`, which asks `uname`) is answered, every other command reads its input and succeeds.
+fn fake_host_shell(remote: &[String]) -> i32 {
+    let command = remote.join(" ");
+    // The agent is not installed: the shell says so, as it does for any missing program, and the app falls back to Docker over ssh.
+    if let Some(program) = command.split_whitespace().next().filter(|p| p.contains("deskd")) {
+        eprintln!("sh: 1: {program}: not found");
+        return 127;
+    }
+    let mut input = String::new();
+    let _ = std::io::stdin().read_to_string(&mut input);
+    if command.contains("sh -s") && input.contains("uname -sm") {
+        println!("system:Linux x86_64");
+    }
+    0
 }
 
 /// stdin and stdout of this process are the two directions of the engine's socket (what `nc -U` does).

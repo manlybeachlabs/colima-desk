@@ -9,6 +9,8 @@
 //! those hosts and puts a `ssh` on PATH that is the fake one; `ok` mode reaches a fake engine (the world's connection `remote`), any other
 //! mode (`host-key-unknown`, `auth-failed`, ...) fails the way a real one does.
 //!
+//! `connections` is a list of saved connections to start with (the JSON of `connections.json`).
+//!
 //! The fake tools are found next to the app binary (the same cargo `target` folder), or in `DESK_FAKES_DIR`.
 
 use serde_json::Value;
@@ -91,6 +93,11 @@ impl Live {
         if launch.get("firstRunDone").and_then(|b| b.as_bool()).unwrap_or(true) {
             std::fs::write(dir.join("config/settings.json"), r#"{"first_run_done": true}"#).map_err(|e| e.to_string())?;
         }
+        // `connections`: saved connections to start with (the same JSON as in `connections.json`), so the page has rows and its toolbar.
+        if let Some(list) = launch.get("connections").filter(|c| c.is_array()) {
+            let file = serde_json::json!({"version": 1, "connections": list});
+            std::fs::write(dir.join("config/connections.json"), file.to_string()).map_err(|e| e.to_string())?;
+        }
         if let Some(ssh) = launch.get("ssh") {
             let hosts: Vec<&str> = ssh.get("hosts").and_then(|h| h.as_array()).map(|a| a.iter().filter_map(|h| h.as_str()).collect()).unwrap_or_default();
             std::fs::create_dir_all(home.join(".ssh")).map_err(|e| e.to_string())?;
@@ -155,6 +162,9 @@ impl Drop for Live {
         }
         // Anything else started inside the folder (a port-forward).
         let _ = Command::new("pkill").args(["-f", &format!("{}/", self.dir.display())]).stderr(Stdio::null()).status();
-        let _ = std::fs::remove_dir_all(&self.dir);
+        // DESK_XRUN_KEEP=1 leaves the folder (logs, saved state) to look at after a failure.
+        if std::env::var("DESK_XRUN_KEEP").is_err() {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
     }
 }

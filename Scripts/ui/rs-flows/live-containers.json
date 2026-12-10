@@ -1,0 +1,163 @@
+{
+ "name": "live-containers",
+ "tags": [
+  "live",
+  "containers"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "backend": "live",
+    "world": "busy-20",
+    "page": "containers",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "the app on fake-colima and fake-dockerd (Rust): the rows are the engine's, over the Docker socket of the private home"
+  },
+  {
+   "waitFor": "containers.row.blog-proxy-1"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.subtitle",
+    "text": "14 running"
+   }
+  },
+  {
+   "press": "containers.row.blog-proxy-1"
+  },
+  {
+   "waitFor": "containers-tabs"
+  },
+  {
+   "note": "New container: an image and a name typed, Create and start: the engine makes it and starts it, the row appears running"
+  },
+  {
+   "press": "containers-new"
+  },
+  {
+   "waitFor": "containers.new.image"
+  },
+  {
+   "press": "containers.new.image"
+  },
+  {
+   "type": "alpine:3.20"
+  },
+  {
+   "expectText": {
+    "id": "containers.new.image",
+    "text": "alpine:3.20"
+   }
+  },
+  {
+   "press": "containers.new.name"
+  },
+  {
+   "type": "ff4-demo"
+  },
+  {
+   "expectText": {
+    "id": "containers.new.name",
+    "text": "ff4-demo"
+   }
+  },
+  {
+   "press": "containers.new.create-start"
+  },
+  {
+   "waitFor": {
+    "id": "containers.row.ff4-demo",
+    "timeout": 20
+   }
+  },
+  {
+   "expectAbsent": "containers.new.image"
+  },
+  {
+   "waitFor": "containers.row.ff4-demo-stop"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.subtitle",
+    "text": "15 running"
+   }
+  },
+  {
+   "note": "its Info, then its Logs follow the engine's stream"
+  },
+  {
+   "press": "containers.row.ff4-demo"
+  },
+  {
+   "expectText": {
+    "id": "containers.detail.title",
+    "text": "ff4-demo"
+   }
+  },
+  {
+   "press": "containers-tab-logs"
+  },
+  {
+   "waitFor": "containers.logs"
+  },
+  {
+   "waitFor": "logs-list"
+  },
+  {
+   "waitFor": "logs-follow"
+  },
+  {
+   "note": "the terminal opens a shell in the container over the engine's exec"
+  },
+  {
+   "press": "containers-tab-terminal"
+  },
+  {
+   "waitFor": "terminal-view"
+  },
+  {
+   "note": "another container is stopped from its row: the engine stops it, the running count drops"
+  },
+  {
+   "press": "containers.row.metrics-grafana-1-stop"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.subtitle",
+    "text": "14 running",
+    "timeout": 20
+   }
+  },
+  {
+   "note": "the new container is removed from its row: the question, then the engine deletes it and the row is gone"
+  },
+  {
+   "press": "containers.row.ff4-demo-remove"
+  },
+  {
+   "waitFor": "containers.confirm-confirm"
+  },
+  {
+   "press": "containers.confirm-confirm"
+  },
+  {
+   "expectAbsent": {
+    "id": "containers.row.ff4-demo",
+    "timeout": 20
+   }
+  },
+  {
+   "expectText": {
+    "id": "toolbar.subtitle",
+    "text": "13 running",
+    "timeout": 20
+   }
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

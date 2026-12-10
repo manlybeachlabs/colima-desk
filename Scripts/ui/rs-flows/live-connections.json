@@ -1,0 +1,121 @@
+{
+ "name": "live-connections",
+ "tags": [
+  "live",
+  "connections"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "backend": "live",
+    "world": "empty",
+    "page": "connections",
+    "appearance": "light",
+    "ssh": {
+     "hosts": [
+      "build-box",
+      "nas",
+      "prod-1"
+     ],
+     "world": "remote",
+     "remote": "prod-1",
+     "mode": "ok"
+    },
+    "connections": [
+     {
+      "name": "build-box",
+      "kind": {
+       "kind": "docker",
+       "endpoint": {
+        "transport": "ssh",
+        "destination": {
+         "user": "ci",
+         "host": "build-box",
+         "port": null
+        },
+        "socket": null
+       }
+      },
+      "group": null,
+      "tags": [],
+      "favourite": false
+     }
+    ]
+   }
+  },
+  {
+   "note": "the private home's ~/.ssh/config lists prod-1 and nas; the `ssh` on PATH is the fake one, reaching a fake engine"
+  },
+  {
+   "waitFor": "page.connections"
+  },
+  {
+   "press": "connections-add"
+  },
+  {
+   "waitFor": "connections.sheet.tab.kubernetes"
+  },
+  {
+   "waitFor": "connections.sheet.host.prod-1"
+  },
+  {
+   "press": "connections.sheet.host.prod-1"
+  },
+  {
+   "press": "connections.sheet.test"
+  },
+  {
+   "waitFor": {
+    "id": "connections.sheet.test-result",
+    "timeout": 30
+   }
+  },
+  {
+   "expectAbsent": "connections.sheet.error"
+  },
+  {
+   "press": "connections.sheet.add"
+  },
+  {
+   "waitFor": {
+    "id": "connections-row-prod-1",
+    "timeout": 20
+   }
+  },
+  {
+   "expectAbsent": "connections.sheet.add"
+  },
+  {
+   "note": "the new row is probed over the fake ssh: Reachable, with the engine's answer"
+  },
+  {
+   "press": "connections-row-prod-1"
+  },
+  {
+   "expectText": {
+    "id": "connections.detail.name",
+    "text": "prod-1",
+    "timeout": 10
+   }
+  },
+  {
+   "press": "connections.detail.test"
+  },
+  {
+   "waitFor": {
+    "id": "connections.detail.test-result",
+    "timeout": 30
+   }
+  },
+  {
+   "expectText": {
+    "id": "connections.detail.status",
+    "text": "Reachable",
+    "timeout": 30
+   }
+  },
+  {
+   "quit": {}
+  }
+ ]
+}
