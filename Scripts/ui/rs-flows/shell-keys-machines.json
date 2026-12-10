@@ -44,14 +44,70 @@
    "expectFocused": "machines-table"
   },
   {
-   "key": [
-    "down",
-    "down",
-    "up",
-    "home",
-    "end",
-    "escape"
-   ]
+   "key": "down"
+  },
+  {
+   "expectFocused": "machines-table"
+  },
+  {
+   "expectText": {
+    "id": "machines-detail-name",
+    "text": "work"
+   }
+  },
+  {
+   "key": "down"
+  },
+  {
+   "expectFocused": "machines-table"
+  },
+  {
+   "expectText": {
+    "id": "machines-detail-name",
+    "text": "work"
+   }
+  },
+  {
+   "key": "up"
+  },
+  {
+   "expectFocused": "machines-table"
+  },
+  {
+   "expectText": {
+    "id": "machines-detail-name",
+    "text": "default"
+   }
+  },
+  {
+   "key": "end"
+  },
+  {
+   "expectFocused": "machines-table"
+  },
+  {
+   "expectText": {
+    "id": "machines-detail-name",
+    "text": "work"
+   }
+  },
+  {
+   "key": "home"
+  },
+  {
+   "expectFocused": "machines-table"
+  },
+  {
+   "expectText": {
+    "id": "machines-detail-name",
+    "text": "default"
+   }
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectFocused": "machines-table"
   },
   {
    "expectPage": "machines"

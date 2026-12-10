@@ -269,6 +269,12 @@ impl Shell {
     /// What the page on show is built for now. A page that follows the shared target is not built again when the target changes: it
     /// reads the handle and gets `TargetChanged`.
     fn built_key(&self) -> BuiltFor {
+        // Machines does not read the target or the no-target words it is built for: its own selection writes the shared handle (and
+        // clearing it reads as "no target" for a moment), and building the page again for that dropped the list and the keyboard with
+        // it (q2 N6).
+        if self.page() == PageId::Machines {
+            return (self.state.page, None, None);
+        }
         let follows = self.page().follows_target();
         (
             self.state.page,
