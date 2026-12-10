@@ -174,6 +174,12 @@ impl TerminalState {
         DEFAULT_SCROLLBACK
     }
 
+    /// Sets the status by hand (a page that opens sessions itself, a picture).
+    pub fn force_status(&mut self, status: TermStatus, cx: &mut Context<Self>) {
+        self.status = status;
+        cx.notify();
+    }
+
     /// Marks the state "connecting" (the page is opening the session).
     pub fn set_connecting(&mut self, cx: &mut Context<Self>) {
         self.status = TermStatus::Connecting;

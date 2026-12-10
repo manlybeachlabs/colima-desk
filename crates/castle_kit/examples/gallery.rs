@@ -22,6 +22,8 @@ mod resource_list;
 #[cfg(feature = "pictures")]
 #[path = "gallery/shoot.rs"]
 mod shoot;
+#[path = "gallery/kit_u6_section.rs"]
+mod kit_u6_section;
 #[path = "gallery/table_section.rs"]
 mod table_section;
 
@@ -120,8 +122,16 @@ fn main() {
             };
             let table = args.section.as_deref() == Some("table");
             let section = args.section.clone();
+            let u6 = section.clone().filter(|s| kit_u6_section::is_section(s));
             cx.open_window(options, move |window, cx| {
-                if section.as_deref() == Some("forms") {
+                if let Some(name) = u6 {
+                    let view: gpui::AnyView = match name.as_str() {
+                        "logs" => cx.new(|cx| kit_u6_section::LogsGallery::new(window, cx)).into(),
+                        "terminal" => cx.new(|cx| kit_u6_section::TerminalGallery::new(window, cx)).into(),
+                        _ => cx.new(|cx| kit_u6_section::FilesGallery::new(window, cx)).into(),
+                    };
+                    cx.new(|_| table_section::Root(view))
+                } else if section.as_deref() == Some("forms") {
                     let v = cx.new(|cx| forms_section::FormsGallery::new(window, cx));
                     cx.new(|_| table_section::Root(v.into()))
                 } else if section.as_deref() == Some("charts") {

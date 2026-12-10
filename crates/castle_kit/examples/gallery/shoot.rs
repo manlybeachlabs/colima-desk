@@ -45,7 +45,10 @@ fn picture(appearance: Appearance, scale: f32, section: Option<&str>) -> Result<
     let table = section == Some("table");
     let forms = section == Some("forms");
     let charts = section == Some("charts");
-    let height = if table {
+    let u6 = section.filter(|s| crate::kit_u6_section::is_section(s)).map(String::from);
+    let height = if let Some(name) = &u6 {
+        crate::kit_u6_section::height_of(name)
+    } else if table {
         crate::TABLE_HEIGHT
     } else if forms {
         crate::FORMS_HEIGHT
@@ -56,7 +59,14 @@ fn picture(appearance: Appearance, scale: f32, section: Option<&str>) -> Result<
     };
     let window = cx
         .open_window(size(px(crate::WIDTH), px(height)), move |window, app| {
-            if forms {
+            if let Some(name) = &u6 {
+                let view: gpui::AnyView = match name.as_str() {
+                    "logs" => app.new(|cx| crate::kit_u6_section::LogsGallery::new(window, cx)).into(),
+                    "terminal" => app.new(|cx| crate::kit_u6_section::TerminalGallery::new(window, cx)).into(),
+                    _ => app.new(|cx| crate::kit_u6_section::FilesGallery::new(window, cx)).into(),
+                };
+                app.new(|_| crate::table_section::Root(view))
+            } else if forms {
                 let v = app.new(|cx| crate::forms_section::FormsGallery::new(window, cx));
                 app.new(|_| crate::table_section::Root(v.into()))
             } else if charts {

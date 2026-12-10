@@ -216,7 +216,13 @@ impl RenderOnce for TerminalView {
         let copied = st.copied;
         let focus = st.focus.clone();
         let focused = focus.is_focused(window);
-        let screen = st.grid.screen();
+        let mut screen = st.grid.screen();
+        if matches!(
+            status,
+            TermStatus::Connecting | TermStatus::Failed(_) | TermStatus::Exited(_)
+        ) {
+            screen.cursor = None;
+        }
 
         // The size of one cell, from the font.
         let ts = window.text_system().clone();

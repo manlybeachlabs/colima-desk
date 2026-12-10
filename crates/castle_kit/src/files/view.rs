@@ -778,7 +778,7 @@ fn file_row(
     let mut inner = div()
         .id(sub_id(id, &format!("row-{}", node.name)))
         .h(px(ROW_HEIGHT))
-        .mx(px(INSET - metrics::S4))
+        .w_full()
         .px(px(metrics::S4))
         .rounded(px(5.0))
         .flex()
