@@ -16,6 +16,9 @@
    "waitFor": "page.containers"
   },
   {
+   "expectFocused": "page.containers"
+  },
+  {
    "key": "down"
   },
   {

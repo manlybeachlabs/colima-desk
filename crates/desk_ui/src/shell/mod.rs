@@ -662,6 +662,7 @@ impl Render for Shell {
             // A page that is gone takes its buttons with it: the new page gets its own handle.
             self.slots.release();
             self.slots = ToolbarSlots::new();
+            let focused_before = window.focused(cx);
             self.page_view = Self::build(
                 &self.env,
                 self.page(),
@@ -677,9 +678,13 @@ impl Render for Shell {
                 cx,
             );
             self.built_for = want;
-            // The page that had the keyboard is gone with its controls (a button of its toolbar, a row of its list): unless the keyboard
-            // is on one of the window's own controls, which stay, the window takes it, so the next chord works (N1).
-            if !self.window_control_focused(window, cx) {
+            // The page that had the keyboard is gone with its controls (a button of its toolbar, a row of its list). A new page that took
+            // the keyboard as it was built (its list, as on Swift) keeps it; otherwise, unless the keyboard is on one of the window's own
+            // controls, which stay, the window takes it, so the next chord works (N1).
+            let page_took_it = window
+                .focused(cx)
+                .is_some_and(|f| Some(&f) != focused_before.as_ref());
+            if !page_took_it && !self.window_control_focused(window, cx) {
                 window.focus(&self.focus, cx);
             }
         }

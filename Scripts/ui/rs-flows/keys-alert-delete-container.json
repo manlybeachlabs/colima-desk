@@ -17,6 +17,9 @@
    "waitFor": "containers.row.blog-proxy-1"
   },
   {
+   "expectFocused": "page.containers"
+  },
+  {
    "key": "down"
   },
   {
