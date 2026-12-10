@@ -439,16 +439,16 @@ impl Shell {
         match command_for(&e.keystroke, platform) {
             Some(Command::Page(p)) => self.dispatch(ShellAction::ShowPage(p), cx),
             Some(Command::ToggleSidebar) => self.dispatch(ShellAction::ToggleSidebar, cx),
-            Some(Command::OpenInNewWindow) => {
+            Some(Command::OpenInNewWindow)
                 if self.state.target_id().is_some()
                     && !matches!(
                         self.state.page,
                         ShellPage::Settings | ShellPage::About | ShellPage::FirstRun
-                    )
-                {
-                    self.dispatch(ShellAction::OpenInNewWindowTapped, cx)
-                }
+                    ) =>
+            {
+                self.dispatch(ShellAction::OpenInNewWindowTapped, cx)
             }
+            Some(Command::OpenInNewWindow) => {}
             None => {}
         }
     }
