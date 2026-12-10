@@ -325,6 +325,9 @@ pub fn cluster_width(full: &[f32], icon: &[f32], fold: &[bool], level: ClusterLe
     }
 }
 
+/// What a press on an overflow row does.
+pub type PickFn = Rc<dyn Fn(&mut Window, &mut App)>;
+
 /// One row of an overflow menu.
 #[derive(Clone)]
 pub struct OverflowRow {
@@ -334,7 +337,7 @@ pub struct OverflowRow {
     pub checked: bool,
     /// A press on a row that is off does nothing.
     pub enabled: bool,
-    pub on_pick: Rc<dyn Fn(&mut Window, &mut App)>,
+    pub on_pick: PickFn,
 }
 
 /// How the "…" button looks.

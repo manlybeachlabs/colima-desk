@@ -952,6 +952,12 @@ fn item_row(
         0.0
     };
     let last = columns.len().saturating_sub(1);
+    // A narrow last column (a size figure) is laid out around the buttons already: it keeps its room.
+    let reserved = if widths.get(last).copied().unwrap_or(0.0) > reserved + 100.0 {
+        reserved
+    } else {
+        0.0
+    };
     for (ci, column) in columns.iter().enumerate() {
         let content = match cell {
             Some(f) => f(key, &column.id, window, cx),
@@ -967,8 +973,8 @@ fn item_row(
             .child(content),
         );
     }
-    if actions.is_some() {
-        if !list.is_empty() {
+    if !list.is_empty() {
+        {
             let mut bar = div()
                 .absolute()
                 .right(px(6.0))

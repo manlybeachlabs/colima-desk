@@ -127,6 +127,7 @@ pub struct CommandsView {
     state: CommandsState,
     runner: EffectRunner<A>,
     scroll: ScrollHandle,
+    toolbar: crate::shell::ToolbarSlots,
 }
 
 impl CommandsView {
@@ -135,6 +136,7 @@ impl CommandsView {
             state: CommandsState::new(Shared::new(env.target.clone())),
             runner: EffectRunner::new(env.clients.clone()),
             scroll: ScrollHandle::new(),
+            toolbar: env.toolbar.clone(),
         };
         match env.state.as_deref().and_then(named) {
             Some(s) => this.state = s,
@@ -163,6 +165,8 @@ fn send(this: &Entity<CommandsView>, action: A) -> Press {
 
 impl Render for CommandsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The machine's state after the picker, as the Swift page's toolbar says it ("running").
+        self.toolbar.set_subtitle(self.state.subtitle(), cx);
         let theme = cx.theme();
         let this = cx.entity();
         let body: AnyElement = match &self.state.phase {
