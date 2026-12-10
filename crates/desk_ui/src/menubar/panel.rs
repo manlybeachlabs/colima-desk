@@ -24,7 +24,7 @@ use std::rc::Rc;
 
 /// The height the window opens with, before anything is read; a picture of the panel is this tall. The real window follows its content
 /// ([`content_height`]), up to [`MAX_HEIGHT`].
-pub const ESTIMATED_HEIGHT: f32 = 460.0;
+pub const ESTIMATED_HEIGHT: f32 = 600.0;
 /// The tallest the panel grows; what does not fit scrolls.
 pub const MAX_HEIGHT: f32 = 640.0;
 
