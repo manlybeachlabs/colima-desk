@@ -348,8 +348,7 @@ impl ContainersView {
             Detail::Ready(d) if d.container.id == c.id => Some((**d).clone()),
             _ => None,
         };
-        let mut rows: Vec<AnyElement> = vec![];
-        rows.push(self.value_row("image", "Image", &c.image, true, cx));
+        let mut rows: Vec<AnyElement> = vec![self.value_row("image", "Image", &c.image, true, cx)];
         rows.push(self.value_row("status", "Status", &c.status, false, cx));
         rows.push(self.value_row("health", "Health", c.health.as_str(), false, cx));
         rows.push(self.value_row("restarts", "Restarts", &c.restarts.to_string(), false, cx));
