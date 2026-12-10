@@ -141,7 +141,8 @@ impl<A: Send + 'static> EffectRunner<A> {
                                 suggested_name,
                                 reply,
                             } => {
-                                let dir = std::env::home_dir().unwrap_or_default().join("Downloads");
+                                let dir =
+                                    std::env::home_dir().unwrap_or_default().join("Downloads");
                                 let wait = cx.prompt_for_new_path(&dir, Some(&suggested_name));
                                 cx.spawn(async move |_this, _cx| {
                                     reply.send(wait.await.ok().and_then(|r| r.ok()).flatten());

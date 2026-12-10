@@ -20,9 +20,9 @@ use castle_kit::{
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::TargetId;
 use desk_state::images::{
-    arch_badge, direction, fmt, is_engine_off, Action, DetailTab, Dialog,
-    FilesAction, ImageRow, ImagesState, ImportAction, ImportPhase, Layer, Phase, PullAction,
-    PullPhase, PullState, RefCheck, SortField,
+    arch_badge, direction, fmt, is_engine_off, Action, DetailTab, Dialog, FilesAction, ImageRow,
+    ImagesState, ImportAction, ImportPhase, Layer, Phase, PullAction, PullPhase, PullState,
+    RefCheck, SortField,
 };
 use desk_state::{PresentationAction, Reducer};
 use gpui::{

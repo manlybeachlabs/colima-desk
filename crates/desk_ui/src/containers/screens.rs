@@ -13,7 +13,8 @@ use gpui::{div, prelude::*, AnyElement, Context, Window};
 use std::rc::Rc;
 
 fn screen_of(name: &str, target: &str) -> Option<Screen> {
-    let s = |id: &'static str, glyph, title: &str, line: &str| Screen::plain(id, glyph, title, line);
+    let s =
+        |id: &'static str, glyph, title: &str, line: &str| Screen::plain(id, glyph, title, line);
     Some(match name {
         "empty" => Screen {
             primary: Some(("New Container".into(), Go::New)),
@@ -132,7 +133,9 @@ impl ContainersView {
                 .env
                 .toolbar
                 .navigator()
-                .open(desk_state::NavigationRequest::page(desk_state::app::Page::Machines)),
+                .open(desk_state::NavigationRequest::page(
+                    desk_state::app::Page::Machines,
+                )),
             Go::Copy(text) => self.dispatch(
                 ContainersAction::Copy {
                     label: "command".into(),
@@ -144,4 +147,3 @@ impl ContainersView {
         }
     }
 }
-

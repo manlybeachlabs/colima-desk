@@ -77,7 +77,10 @@ impl<A: Send + 'static> Effect<A> {
     /// Puts `text` on the clipboard (`deps.host.copy`).
     pub fn copy(text: impl Into<String>) -> Self {
         let text = text.into();
-        Effect::run_with("copy", move |deps, _send| async move { deps.host.copy(text) })
+        Effect::run_with(
+            "copy",
+            move |deps, _send| async move { deps.host.copy(text) },
+        )
     }
 
     /// Opens `url` in the browser (`deps.host.open_url`).

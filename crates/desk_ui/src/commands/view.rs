@@ -13,8 +13,8 @@ use desk_model::{
     ContainerRuntime, DeskError, ErrorCode, Machine, MachineConfig, MachineStatus, TargetId,
 };
 use desk_state::commands::{
-    self, CommandGroup, CommandItem, CommandsAction as A, CommandsState, GetStarted,
-    Phase, Shown, StoppedBanner,
+    self, CommandGroup, CommandItem, CommandsAction as A, CommandsState, GetStarted, Phase, Shown,
+    StoppedBanner,
 };
 use desk_state::Shared;
 use gpui::{

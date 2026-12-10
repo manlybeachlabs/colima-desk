@@ -10,9 +10,9 @@ use castle_kit::{
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_state::about::{
-    self, AboutAction as A, AboutState, InstalledTool, Link, Load, ToolName,
-    APP_INDEPENDENT, APP_LEAD, APP_NAME, BRAND_HEADING, BRAND_LINE, COLIMA_HEADING, COLIMA_LEAD,
-    COLIMA_POINTS, COPY_VERSION_INFO, INSTALLED_HEADING, LICENCES,
+    self, AboutAction as A, AboutState, InstalledTool, Link, Load, ToolName, APP_INDEPENDENT,
+    APP_LEAD, APP_NAME, BRAND_HEADING, BRAND_LINE, COLIMA_HEADING, COLIMA_LEAD, COLIMA_POINTS,
+    COPY_VERSION_INFO, INSTALLED_HEADING, LICENCES,
 };
 use desk_state::compose::{PresentationAction, Reducer};
 use gpui::{
@@ -54,7 +54,10 @@ impl AboutView {
             version: v.map(Into::into),
         };
         // A picture's made-up state goes in as an action, like any change (`about::Seed`).
-        let fixed = |this: &mut Self, tools: Vec<InstalledTool>, toast: Option<String>, cx: &mut Context<Self>| {
+        let fixed = |this: &mut Self,
+                     tools: Vec<InstalledTool>,
+                     toast: Option<String>,
+                     cx: &mut Context<Self>| {
             this.dispatch(
                 A::Seed(about::Seed {
                     load: Load::Loaded,

@@ -348,7 +348,10 @@ mod tests {
         });
         store.advance(COPIED_FOR);
         store.receive(PermissionsAction::ClearCopied, |s| s.copied = None);
-        assert_eq!(host.copied(), vec!["sudo usermod -aG docker alice".to_string()]);
+        assert_eq!(
+            host.copied(),
+            vec!["sudo usermod -aG docker alice".to_string()]
+        );
         // A command that is not on the page cannot be copied.
         store.send(PermissionsAction::Copy("rm-rf"), |_| {});
         store.finish();

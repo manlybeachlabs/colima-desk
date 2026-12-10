@@ -2,13 +2,11 @@
 //! Small pieces the pages of this job share (Settings, First run, About, Monitor, Commands): a titled group card, the loading line, the
 //! error screen, the toast and a copy to the clipboard. Kept in one place so the five pages look alike.
 
-use castle_kit::{
-    charts::indeterminate_meter, text_style, Button, ButtonRole, ButtonSize, Theme,
-};
+use castle_kit::{charts::indeterminate_meter, text_style, Button, ButtonRole, ButtonSize, Theme};
 use castle_tokens::{color, metrics, TextStyle};
 use gpui::{
-    div, img, prelude::*, px, AnyElement, App, ClickEvent, Div, Image, ImageFormat,
-    ObjectFit, SharedString, Window,
+    div, img, prelude::*, px, AnyElement, App, ClickEvent, Div, Image, ImageFormat, ObjectFit,
+    SharedString, Window,
 };
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;

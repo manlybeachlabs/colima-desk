@@ -5,8 +5,8 @@
 use desk_model::*;
 use desk_state::kube::*;
 use desk_state::{
-    AlertState, ButtonRole, Deps, Exhaustivity, Page, PresentationAction, Presents, Shared,
-    RecordingHost, TcaStore,
+    AlertState, ButtonRole, Deps, Exhaustivity, Page, PresentationAction, Presents, RecordingHost,
+    Shared, TcaStore,
 };
 use std::collections::BTreeMap;
 use std::time::Duration;

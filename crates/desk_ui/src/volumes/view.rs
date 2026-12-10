@@ -20,12 +20,13 @@ use castle_tokens::{color, metrics, TextStyle};
 use desk_model::Volume;
 use desk_state::images::{fmt, is_engine_off};
 use desk_state::volumes::{
-    Action, DetailTab, Dialog, NewVolumeAction, NewVolumeState, Stage, Status, VolumeSort, VolumesState,
+    Action, DetailTab, Dialog, NewVolumeAction, NewVolumeState, Stage, Status, VolumeSort,
+    VolumesState,
 };
 use desk_state::{PresentationAction, Reducer};
 use gpui::{
-    div, prelude::*, px, AnyElement, App, Context, Entity, FocusHandle,
-    KeyDownEvent, Render, SharedString, Window,
+    div, prelude::*, px, AnyElement, App, Context, Entity, FocusHandle, KeyDownEvent, Render,
+    SharedString, Window,
 };
 use std::rc::Rc;
 

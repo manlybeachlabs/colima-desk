@@ -25,8 +25,8 @@ use desk_state::networks::{
 };
 use desk_state::{PresentationAction, Reducer};
 use gpui::{
-    div, prelude::*, px, AnyElement, App, Context, Entity, FocusHandle,
-    KeyDownEvent, Render, SharedString, Window,
+    div, prelude::*, px, AnyElement, App, Context, Entity, FocusHandle, KeyDownEvent, Render,
+    SharedString, Window,
 };
 use std::rc::Rc;
 
@@ -388,34 +388,28 @@ impl NetworksView {
         });
         let cells = by_key.clone();
         let table = Table::new("networks", &self.table)
-            .columns([
-                Column::new("name", "Name")
-                    .grow()
-                    .min_width(90.0)
-                    .sortable(false),
-            ])
+            .columns([Column::new("name", "Name")
+                .grow()
+                .min_width(90.0)
+                .sortable(false)])
             .rows(rows)
             .header(false)
             .row_height(48.0)
             .actions_always(true)
             .backdrop(color::PAGE)
-            .cell(move |key, column, _, cx| {
+            .cell(move |key, _column, _, cx| {
                 let Some(n) = cells.get(key) else {
                     return div().into_any_element();
                 };
-                match column {
-                    _ => {
-                        // The badge ends the name cell (Swift `networks.list`): a column of its own was cut to "Bu".
-                        let second = n.subnet.clone().unwrap_or_else(|| n.driver.clone());
-                        shared::name_cell_with_badge(
-                            "network",
-                            &n.name,
-                            &second,
-                            n.is_built_in().then_some(("Built-in", Tone::Gray)),
-                            cx,
-                        )
-                    }
-                }
+                // The badge ends the name cell (Swift `networks.list`): a column of its own was cut to "Bu".
+                let second = n.subnet.clone().unwrap_or_else(|| n.driver.clone());
+                shared::name_cell_with_badge(
+                    "network",
+                    &n.name,
+                    &second,
+                    n.is_built_in().then_some(("Built-in", Tone::Gray)),
+                    cx,
+                )
             })
             .row_actions({
                 let cells = by_key.clone();
@@ -1009,7 +1003,12 @@ fn name_row(n: &Network, theme: &castle_kit::Theme) -> shared::Row {
         line = line.child(castle_kit::text_badge("Built-in", Tone::Gray, false, theme));
     }
     if n.is_internal {
-        line = line.child(castle_kit::text_badge("Internal", Tone::Orange, false, theme));
+        line = line.child(castle_kit::text_badge(
+            "Internal",
+            Tone::Orange,
+            false,
+            theme,
+        ));
     }
     shared::Row {
         label: "Name".into(),

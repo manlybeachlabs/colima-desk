@@ -1844,12 +1844,11 @@ fn volumes_s157_a_staged_picture_state_is_an_action() {
     r.store.send(Action::Stage(Stage::Loading), |s| {
         s.status = Status::Loading
     });
-    r.store.send(Action::Stage(Stage::Loaded), |s| {
-        s.status = Status::Loaded
-    });
     r.store
-        .send(Action::Stage(Stage::Script(|s| s.query = "zz".into())), |s| {
-            s.query = "zz".into()
-        });
+        .send(Action::Stage(Stage::Loaded), |s| s.status = Status::Loaded);
+    r.store.send(
+        Action::Stage(Stage::Script(|s| s.query = "zz".into())),
+        |s| s.query = "zz".into(),
+    );
     r.store.finish();
 }

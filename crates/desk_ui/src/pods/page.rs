@@ -20,8 +20,7 @@ use castle_kit::{
 };
 use castle_tokens::{color, metrics};
 use desk_state::kube::{
-    reducer, AlertAction, ClusterState, KubeAction, KubeState, Load, Problem, Section,
-    TurnOn,
+    reducer, AlertAction, ClusterState, KubeAction, KubeState, Load, Problem, Section, TurnOn,
 };
 use desk_state::{AlertState, ButtonRole as AlertRole, Effect, PresentationAction, Reducer};
 use gpui::{

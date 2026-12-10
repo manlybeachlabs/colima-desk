@@ -50,8 +50,7 @@ pub fn content_height(state: &MenuBarState) -> f32 {
     }
     for section in &sections {
         h += LABEL;
-        h += ROW
-            * (section.entries.len().max(1) + usize::from(section.more > 0)) as f32;
+        h += ROW * (section.entries.len().max(1) + usize::from(section.more > 0)) as f32;
     }
     h += SEPARATOR + ROW * 3.0;
     if state.update_line.is_some() {
@@ -359,7 +358,12 @@ impl Render for PanelView {
         }
         for section in state.containers_section() {
             body = body.child(separator());
-            body = body.child(self.containers_block(&section, state.containers_section().len() > 1, &theme, cx));
+            body = body.child(self.containers_block(
+                &section,
+                state.containers_section().len() > 1,
+                &theme,
+                cx,
+            ));
         }
         body = body.child(separator());
         body = body.child(row(

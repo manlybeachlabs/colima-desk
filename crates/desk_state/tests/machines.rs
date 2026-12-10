@@ -335,7 +335,8 @@ fn machines_s06_arrow_keys_move_the_selection_and_the_ends_stop() {
 }
 
 #[test]
-fn machines_s06_a_target_chosen_in_the_shell_selects_that_machine_and_a_foreign_one_changes_nothing() {
+fn machines_s06_a_target_chosen_in_the_shell_selects_that_machine_and_a_foreign_one_changes_nothing(
+) {
     let (mut store, clients, _) = opened("busy-20");
     store.send(Action::ObserveTarget, |_| {});
     let second = names(&store)[1].clone();

@@ -8,8 +8,8 @@ use castle_kit::{
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_state::shell::NoTarget;
-use gpui::{div, prelude::*, px, AnyElement, ClickEvent, Window};
 use gpui::App;
+use gpui::{div, prelude::*, px, AnyElement, ClickEvent, Window};
 use std::rc::Rc;
 
 /// A press of a button, as the page answers it.
@@ -152,12 +152,22 @@ pub fn start_failed(id: impl Into<String>, machine: &str) -> Screen {
     Screen {
         primary: Some(("Try Again".into(), Go::Start)),
         secondary: Some(("Machines…".into(), Go::Machines)),
-        ..Screen::plain(id, "power", &format!("{machine} didn't start"), "Colima stopped before Docker was running.")
+        ..Screen::plain(
+            id,
+            "power",
+            &format!("{machine} didn't start"),
+            "Colima stopped before Docker was running.",
+        )
     }
 }
 
 /// A list that could not be read ("Images are not available"): the warning tile, the message, the cause as a quiet line and Try Again.
-pub fn list_error(id: impl Into<String>, title: &str, line: &str, detail: Option<String>) -> Screen {
+pub fn list_error(
+    id: impl Into<String>,
+    title: &str,
+    line: &str,
+    detail: Option<String>,
+) -> Screen {
     Screen {
         warn: true,
         primary: Some(("Try Again".into(), Go::Reload)),
@@ -244,7 +254,7 @@ pub fn draw(
     if let Some(b) = primary_button.take() {
         buttons = buttons.child(b);
     }
-    
+
     let mut col = div()
         .max_w(px(560.0))
         .flex()
@@ -380,24 +390,37 @@ mod tests {
 
     /// Finding N12: Containers, Images and Monitor take the screen from here, so the icon, the words and the button order are one.
     #[test]
-    fn case_ctrlist_98_one_screen_per_reason_there_is_no_target_with_the_swift_icon_words_and_button_order() {
+    fn case_ctrlist_98_one_screen_per_reason_there_is_no_target_with_the_swift_icon_words_and_button_order(
+    ) {
         assert!(for_no_target(&NoTarget::Loading, "images").is_none());
         let none = for_no_target(&NoTarget::NoMachine, "images").unwrap();
         assert_eq!(none.id, "images.no-machine");
         assert_eq!(none.title, "No Colima machine yet");
         assert!(none.secondary_first, "Customize… left, the primary right");
-        assert_eq!(none.primary.as_ref().map(|p| p.0.as_str()), Some("Create Default Machine"));
-        assert_eq!(none.secondary.as_ref().map(|p| p.0.as_str()), Some("Customize…"));
+        assert_eq!(
+            none.primary.as_ref().map(|p| p.0.as_str()),
+            Some("Create Default Machine")
+        );
+        assert_eq!(
+            none.secondary.as_ref().map(|p| p.0.as_str()),
+            Some("Customize…")
+        );
         let failed = for_no_target(
             &NoTarget::MachinesFailed(DeskError::new(desk_model::ErrorCode::Unknown, "boom")),
             "monitor",
         )
         .unwrap();
         assert_eq!((failed.glyph, failed.warn), ("triangle-alert", true));
-        assert_eq!(failed.primary.as_ref().map(|p| p.0.as_str()), Some("Try Again"));
+        assert_eq!(
+            failed.primary.as_ref().map(|p| p.0.as_str()),
+            Some("Try Again")
+        );
         assert_eq!(failed.line, "boom");
         let missing = for_no_target(&NoTarget::NoColima, "containers").unwrap();
         assert_eq!(missing.title, "Colima is not installed");
-        assert_eq!(missing.primary.as_ref().map(|p| p.0.as_str()), Some("Check Again"));
+        assert_eq!(
+            missing.primary.as_ref().map(|p| p.0.as_str()),
+            Some("Check Again")
+        );
     }
 }

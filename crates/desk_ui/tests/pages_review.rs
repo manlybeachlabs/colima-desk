@@ -194,7 +194,10 @@ fn screens_s95_no_colima_is_one_screen_on_containers_images_and_monitor(cx: &mut
     ] {
         let (_s, vcx) = open(cx, page, "no-colima", None);
         let table = ids(vcx);
-        words.push((page, entry(&table, &format!("{prefix}.primary")).text.clone()));
+        words.push((
+            page,
+            entry(&table, &format!("{prefix}.primary")).text.clone(),
+        ));
     }
     assert!(
         words.iter().all(|(_, w)| *w == words[0].1 && !w.is_empty()),
@@ -225,7 +228,10 @@ fn pods_s93_a_long_name_is_cut_in_the_middle_and_two_pods_stay_apart(cx: &mut Te
         .filter(|e| e.id.starts_with("pods.name."))
         .collect();
     assert!(names.len() >= 6, "the list is not drawn");
-    let cut: Vec<&&test_id::Entry> = names.iter().filter(|e| e.text.contains('\u{2026}')).collect();
+    let cut: Vec<&&test_id::Entry> = names
+        .iter()
+        .filter(|e| e.text.contains('\u{2026}'))
+        .collect();
     assert!(!cut.is_empty(), "no name is long enough to be cut");
     assert!(
         cut.iter().all(|e| !e.text.ends_with('\u{2026}')),
@@ -239,7 +245,9 @@ fn pods_s93_a_long_name_is_cut_in_the_middle_and_two_pods_stay_apart(cx: &mut Te
         .collect();
     assert!(webs.len() >= 2);
     assert!(
-        webs.iter().enumerate().all(|(i, a)| webs.iter().skip(i + 1).all(|b| a != b)),
+        webs.iter()
+            .enumerate()
+            .all(|(i, a)| webs.iter().skip(i + 1).all(|b| a != b)),
         "two pods read the same: {webs:?}"
     );
 }

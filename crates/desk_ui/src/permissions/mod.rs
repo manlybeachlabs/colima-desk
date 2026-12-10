@@ -17,8 +17,8 @@ use castle_kit::{
 use castle_tokens::{color, metrics, shadow::SurfaceLevel, TextStyle};
 use desk_state::compose::Reducer as _;
 use desk_state::permissions::{
-    commands, diagnose, rootless_commands, CommandLine, Connect, Diagnosis, Facts,
-    FactsSource, FixedFacts, Permissions, PermissionsAction, PermissionsState, Phase,
+    commands, diagnose, rootless_commands, CommandLine, Connect, Diagnosis, Facts, FactsSource,
+    FixedFacts, Permissions, PermissionsAction, PermissionsState, Phase,
 };
 use desk_state::Deps;
 use gpui::{div, prelude::*, px, AnyElement, AnyView, App, Context, IntoElement, Render, Window};

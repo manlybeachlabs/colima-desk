@@ -91,7 +91,9 @@ impl ContainerEntry {
     /// The quiet words after the label: "5 running" for a project, "localhost:8080" for a container that publishes a port.
     pub fn detail(&self) -> Option<String> {
         match self {
-            ContainerEntry::Project { containers, .. } => Some(format!("{} running", containers.len())),
+            ContainerEntry::Project { containers, .. } => {
+                Some(format!("{} running", containers.len()))
+            }
             ContainerEntry::Container(c) => c.ports.first().map(|p| format!("localhost:{p}")),
         }
     }
@@ -353,7 +355,10 @@ impl MenuBarState {
                         }
                     })
                     .collect();
-                all.extend(lone.into_iter().map(|c| ContainerEntry::Container(c.clone())));
+                all.extend(
+                    lone.into_iter()
+                        .map(|c| ContainerEntry::Container(c.clone())),
+                );
                 let more = all
                     .iter()
                     .skip(MAX_CONTAINER_ENTRIES)
@@ -542,8 +547,15 @@ impl MenuBarState {
             for entry in &section.entries {
                 out.push(match entry {
                     ContainerEntry::Project { name, containers } => MenuEntry::Submenu {
-                        label: format!("{} · {} running", shortened(name, NAME_LIMIT), containers.len()),
-                        items: containers.iter().map(|c| item(&section.machine, c)).collect(),
+                        label: format!(
+                            "{} · {} running",
+                            shortened(name, NAME_LIMIT),
+                            containers.len()
+                        ),
+                        items: containers
+                            .iter()
+                            .map(|c| item(&section.machine, c))
+                            .collect(),
                     },
                     ContainerEntry::Container(c) => item(&section.machine, c),
                 });
@@ -781,13 +793,16 @@ pub fn reduce(state: &mut MenuBarState, action: MenuBarAction) -> Vec<Effect<Men
             }
             state.checking_updates = true;
             state.update_line = Some("Checking for updates…".into());
-            vec![Effect::run_with("check for updates", |deps, send| async move {
-                let found = match deps.clients.settings.check_for_updates().await {
-                    Ok(found) => found,
-                    Err(error) => UpdateCheck::Failed(error.message),
-                };
-                send.send(UpdateChecked(found));
-            })]
+            vec![Effect::run_with(
+                "check for updates",
+                |deps, send| async move {
+                    let found = match deps.clients.settings.check_for_updates().await {
+                        Ok(found) => found,
+                        Err(error) => UpdateCheck::Failed(error.message),
+                    };
+                    send.send(UpdateChecked(found));
+                },
+            )]
         }
         UpdateChecked(found) => {
             state.checking_updates = false;

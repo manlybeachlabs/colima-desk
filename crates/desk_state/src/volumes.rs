@@ -442,7 +442,10 @@ pub enum Action {
     RowTapped(String),
     CloseDetailTapped,
     DetailTabSelected(DetailTab),
-    HelperOpened { volume: String, id: String },
+    HelperOpened {
+        volume: String,
+        id: String,
+    },
     HelperFailed(DeskError),
     Files(FilesAction),
     NewVolumeTapped,

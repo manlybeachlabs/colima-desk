@@ -482,13 +482,14 @@ impl MachinesView {
             tile(&theme, "triangle-alert", true),
             "Machines cannot be read",
             Some(msg.clone()),
-            vec![Button::new("machines-retry", ButtonRole::Primary)
-                .size(ButtonSize::Regular)
-                .label("Try Again")
-                .on_click(move |_, _, cx| d(Action::RetryTapped, cx))
-                .test_id("machines-retry")
-                .text("Try Again")
-                .into_any_element(),
+            vec![
+                Button::new("machines-retry", ButtonRole::Primary)
+                    .size(ButtonSize::Regular)
+                    .label("Try Again")
+                    .on_click(move |_, _, cx| d(Action::RetryTapped, cx))
+                    .test_id("machines-retry")
+                    .text("Try Again")
+                    .into_any_element(),
                 // Swift has Try Again and Details; Details says more under the sentence.
                 Button::new("machines-error-details", ButtonRole::Secondary)
                     .size(ButtonSize::Regular)
@@ -496,7 +497,8 @@ impl MachinesView {
                     .on_click(move |_, _, cx| d2(Action::ErrorDetailsTapped, cx))
                     .test_id("machines-error-details")
                     .text("Details")
-                    .into_any_element()],
+                    .into_any_element(),
+            ],
             details_open.then(|| {
                 err.recovery
                     .clone()

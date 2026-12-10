@@ -288,7 +288,9 @@ pub enum LicencesAction {
 #[derive(Clone, Debug, PartialEq)]
 pub enum AboutAction {
     OnAppear,
-    VersionsLoaded { tools: Vec<InstalledTool> },
+    VersionsLoaded {
+        tools: Vec<InstalledTool>,
+    },
     LinkTapped(Link),
     CopyVersionInfoTapped,
     ToastCleared,
