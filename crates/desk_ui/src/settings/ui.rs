@@ -48,7 +48,11 @@ pub fn loading(id: &'static str, words: &str, theme: &Theme) -> AnyElement {
         .items_center()
         .justify_center()
         .gap(px(metrics::S12))
-        .child(div().w(px(160.0)).child(indeterminate_meter(id, 6.0, theme)))
+        .child(
+            div()
+                .w(px(160.0))
+                .child(indeterminate_meter(id, 6.0, theme)),
+        )
         .child(
             text_style(div(), TextStyle::Body)
                 .text_color(theme.color(&color::TEXT2))
@@ -120,6 +124,29 @@ pub fn small_button(
     let id: SharedString = id.into();
     Button::new(id.clone(), role)
         .size(ButtonSize::Small)
+        .label(label.to_string())
+        .on_click(on_click)
+        .build(window, cx)
+        .test_id(id)
+        .text(label.to_string())
+        .into_any_element()
+}
+
+/// A small button with a glyph before its label (Copy shows the copy glyph, Copied a check).
+pub fn small_button_glyph(
+    id: impl Into<SharedString>,
+    label: &str,
+    glyph: &'static str,
+    role: ButtonRole,
+    window: &mut Window,
+    cx: &mut App,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    use castle_kit::test_id::TestIdExt as _;
+    let id: SharedString = id.into();
+    Button::new(id.clone(), role)
+        .size(ButtonSize::Small)
+        .glyph(glyph)
         .label(label.to_string())
         .on_click(on_click)
         .build(window, cx)

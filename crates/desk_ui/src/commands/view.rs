@@ -9,7 +9,9 @@ use castle_kit::{
     ThemeExt as _, Tone,
 };
 use castle_tokens::{color, metrics, TextStyle};
-use desk_model::{ContainerRuntime, DeskError, ErrorCode, Machine, MachineConfig, MachineStatus, TargetId};
+use desk_model::{
+    ContainerRuntime, DeskError, ErrorCode, Machine, MachineConfig, MachineStatus, TargetId,
+};
 use desk_state::commands::{
     self, CommandGroup, CommandItem, CommandsAction as A, CommandsState, Delegate, GetStarted,
     Phase, Shown, StoppedBanner,
@@ -69,7 +71,11 @@ fn named(name: &str) -> Option<CommandsState> {
         }
         "no-machine" | "none-create" => none(),
         "stopped" => loaded(machine("default", MachineStatus::Stopped), cfg, None),
-        "stopped-start" => loaded(machine("default", MachineStatus::Stopped), cfg, Some("colima-work")),
+        "stopped-start" => loaded(
+            machine("default", MachineStatus::Stopped),
+            cfg,
+            Some("colima-work"),
+        ),
         "kubernetes" => {
             let mut c = cfg;
             c.kubernetes = true;
@@ -84,8 +90,14 @@ fn named(name: &str) -> Option<CommandsState> {
         "long-command" => {
             let mut c = MachineConfig::new("client-project");
             c.mounts = vec![
-                desk_model::MachineMount { location: "/home/dev/work/client-project/services/api".into(), writable: true },
-                desk_model::MachineMount { location: "/home/dev/work/shared libraries/common".into(), writable: false },
+                desk_model::MachineMount {
+                    location: "/home/dev/work/client-project/services/api".into(),
+                    writable: true,
+                },
+                desk_model::MachineMount {
+                    location: "/home/dev/work/shared libraries/common".into(),
+                    writable: false,
+                },
             ];
             c.dns = vec!["10.0.0.2".into(), "10.0.0.3".into()];
             c.hostname = Some("client-project.internal.example".into());
@@ -94,7 +106,8 @@ fn named(name: &str) -> Option<CommandsState> {
         "error" => {
             let mut s = none();
             s.phase = Phase::Failed(
-                DeskError::new(ErrorCode::CommandFailed, "Colima did not answer").with_recovery("Run colima status in Terminal"),
+                DeskError::new(ErrorCode::CommandFailed, "Colima did not answer")
+                    .with_recovery("Run colima status in Terminal"),
             );
             s
         }
@@ -201,14 +214,32 @@ impl Render for CommandsView {
     }
 }
 
-fn t(theme: &Theme, style: TextStyle, ink: &'static castle_tokens::ColorToken, s: impl Into<gpui::SharedString>) -> gpui::Div {
-    text_style(div(), style).text_color(theme.color(ink)).child(s.into())
+fn t(
+    theme: &Theme,
+    style: TextStyle,
+    ink: &'static castle_tokens::ColorToken,
+    s: impl Into<gpui::SharedString>,
+) -> gpui::Div {
+    text_style(div(), style)
+        .text_color(theme.color(ink))
+        .child(s.into())
 }
 
 impl CommandsView {
-    fn loaded(&self, this: &Entity<Self>, theme: &Theme, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn loaded(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let st = &self.state;
-        let mut col = div().w_full().max_w(px(720.0)).flex().flex_col().gap(px(metrics::S24));
+        let mut col = div()
+            .w_full()
+            .max_w(px(720.0))
+            .flex()
+            .flex_col()
+            .gap(px(metrics::S24));
         if let Some(banner) = st.stopped_banner() {
             col = col.child(self.banner(this, theme, &banner, window, cx));
         }
@@ -216,7 +247,11 @@ impl CommandsView {
             col = col.child(self.get_started(this, theme, &gs, window, cx));
         }
         if let Some(p) = &st.problem {
-            col = col.child(t(theme, TextStyle::Body, &color::RED_INK, p.clone()).test_id("commands.problem").text(p.clone()));
+            col = col.child(
+                t(theme, TextStyle::Body, &color::RED_INK, p.clone())
+                    .test_id("commands.problem")
+                    .text(p.clone()),
+            );
         }
         for g in st.visible_groups() {
             col = col.child(self.group(this, theme, &g, window, cx));
@@ -237,9 +272,20 @@ impl CommandsView {
         .into_any_element()
     }
 
-    fn banner(&self, this: &Entity<Self>, theme: &Theme, banner: &StoppedBanner, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn banner(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        banner: &StoppedBanner,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let failed = matches!(banner, StoppedBanner::Failed(_));
-        let (fill, mark) = if failed { (&color::RED_BG, &color::RED) } else { (&color::ORANGE_BG, &color::ORANGE) };
+        let (fill, mark) = if failed {
+            (&color::RED_BG, &color::RED)
+        } else {
+            (&color::ORANGE_BG, &color::ORANGE)
+        };
         let mut row = div()
             .w_full()
             .flex()
@@ -248,25 +294,65 @@ impl CommandsView {
             .p(px(metrics::S12))
             .rounded(px(metrics::RADIUS_CARD))
             .bg(theme.color(fill))
-            .child(icon(if failed { "octagon-x-fill" } else { "triangle-alert-fill" }, 16.0, theme.color(mark)))
-            .child(div().flex_1().child(t(theme, TextStyle::Body, &color::TEXT, banner.sentence()).test_id("commands.stopped-line").text(banner.sentence())));
+            .child(icon(
+                if failed {
+                    "octagon-x-fill"
+                } else {
+                    "triangle-alert-fill"
+                },
+                16.0,
+                theme.color(mark),
+            ))
+            .child(
+                div().flex_1().child(
+                    t(theme, TextStyle::Body, &color::TEXT, banner.sentence())
+                        .test_id("commands.stopped-line")
+                        .text(banner.sentence()),
+                ),
+            );
         if let Some(title) = banner.button() {
-            row = row.child(ui::small_button("commands.start", &title, ButtonRole::Primary, window, cx, send(this, A::StartTapped)));
+            row = row.child(ui::small_button(
+                "commands.start",
+                &title,
+                ButtonRole::Primary,
+                window,
+                cx,
+                send(this, A::StartTapped),
+            ));
         }
         row.test_id("commands.stopped-note").into_any_element()
     }
 
-    fn get_started(&self, this: &Entity<Self>, theme: &Theme, gs: &GetStarted, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn get_started(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        gs: &GetStarted,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let st = &self.state;
         let mut sentence = div()
             .flex()
             .flex_wrap()
             .items_center()
             .gap(px(metrics::S8))
-            .child(t(theme, TextStyle::Body, &color::TEXT, gs.sentence()).test_id("commands.docker-target").text(gs.sentence()));
+            .child(
+                t(theme, TextStyle::Body, &color::TEXT, gs.sentence())
+                    .test_id("commands.docker-target")
+                    .text(gs.sentence()),
+            );
         sentence = match gs {
-            GetStarted::InUse(_) => sentence.child(pill("In use", Tone::Green, None, theme).test_id("commands.docker-in-use").text("In use")),
-            GetStarted::Waiting(_) => sentence.child(pill("Waiting", Tone::Orange, None, theme).test_id("commands.docker-waiting").text("Waiting")),
+            GetStarted::InUse(_) => sentence.child(
+                pill("In use", Tone::Green, None, theme)
+                    .test_id("commands.docker-in-use")
+                    .text("In use"),
+            ),
+            GetStarted::Waiting(_) => sentence.child(
+                pill("Waiting", Tone::Orange, None, theme)
+                    .test_id("commands.docker-waiting")
+                    .text("Waiting"),
+            ),
             GetStarted::Differs { machine, .. } => sentence.child(ui::small_button(
                 "commands.docker-use",
                 &format!("Use {machine} for docker"),
@@ -293,26 +379,41 @@ impl CommandsView {
             col = col.child(self.item(this, theme, &item, window, cx));
         }
         if let Some((line, value)) = st.socket_line() {
-            let copy = ui::small_button(
+            let socket_copied = st.copied.as_deref() == Some("docker-sock-host");
+            let copy = ui::small_button_glyph(
                 "commands.socket-copy",
-                if st.copied.as_deref() == Some("docker-sock-host") { "Copied" } else { "Copy" },
+                if socket_copied { "Copied" } else { "Copy" },
+                if socket_copied { "check" } else { "copy" },
                 ButtonRole::Secondary,
                 window,
                 cx,
-                send(this, A::CopyTapped { id: "docker-sock-host".into(), command: value.clone() }),
+                send(
+                    this,
+                    A::CopyTapped {
+                        id: "docker-sock-host".into(),
+                        command: value.clone(),
+                    },
+                ),
             );
             col = col.child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(metrics::S4))
-                    .child(t(theme, TextStyle::Body, &color::TEXT2, line).test_id("commands.socket-line"))
+                    .child(
+                        t(theme, TextStyle::Body, &color::TEXT2, line)
+                            .test_id("commands.socket-line"),
+                    )
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(metrics::S8))
-                            .child(t(theme, TextStyle::Mono, &color::TEXT, value.clone()).test_id("commands.socket-value").text(value))
+                            .child(
+                                t(theme, TextStyle::Mono, &color::TEXT, value.clone())
+                                    .test_id("commands.socket-value")
+                                    .text(value),
+                            )
                             .child(copy),
                     )
                     .test_id("commands.socket"),
@@ -321,7 +422,14 @@ impl CommandsView {
         col.test_id("commands.get-started").into_any_element()
     }
 
-    fn group(&self, this: &Entity<Self>, theme: &Theme, g: &CommandGroup, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn group(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        g: &CommandGroup,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let mut col = div()
             .flex()
             .flex_col()
@@ -332,9 +440,16 @@ impl CommandsView {
                     .items_center()
                     .gap(px(metrics::S8))
                     .child(icon(g.icon, 15.0, theme.color(&color::TEXT2)))
-                    .child(t(theme, TextStyle::Title, &color::TEXT, g.title.clone()).test_id(format!("commands.group-{}", g.id)).text(g.title.clone())),
+                    .child(
+                        t(theme, TextStyle::Title, &color::TEXT, g.title.clone())
+                            .test_id(format!("commands.group-{}", g.id))
+                            .text(g.title.clone()),
+                    ),
             )
-            .child(t(theme, TextStyle::Body, &color::TEXT2, g.line.clone()).test_id(format!("commands.group-{}-line", g.id)));
+            .child(
+                t(theme, TextStyle::Body, &color::TEXT2, g.line.clone())
+                    .test_id(format!("commands.group-{}-line", g.id)),
+            );
         for item in &g.items {
             col = col.child(self.item(this, theme, item, window, cx));
         }
@@ -342,22 +457,41 @@ impl CommandsView {
     }
 
     /// One copyable command: its name, a line of help, the command and Copy.
-    fn item(&self, this: &Entity<Self>, theme: &Theme, item: &CommandItem, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn item(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        item: &CommandItem,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let copied = self.state.copied.as_deref() == Some(item.id.as_str());
-        let copy = ui::small_button(
+        let copy = ui::small_button_glyph(
             format!("commands.copy-{}", item.id),
             if copied { "Copied" } else { "Copy" },
+            if copied { "check" } else { "copy" },
             ButtonRole::Secondary,
             window,
             cx,
-            send(this, A::CopyTapped { id: item.id.clone(), command: item.command.clone() }),
+            send(
+                this,
+                A::CopyTapped {
+                    id: item.id.clone(),
+                    command: item.command.clone(),
+                },
+            ),
         );
         div()
             .flex()
             .flex_col()
             .gap(px(metrics::S4))
             .pt(px(metrics::S8))
-            .child(t(theme, TextStyle::BodySemibold, &color::TEXT, item.name.clone()))
+            .child(t(
+                theme,
+                TextStyle::BodySemibold,
+                &color::TEXT,
+                item.name.clone(),
+            ))
             .child(t(theme, TextStyle::Body, &color::TEXT2, item.line.clone()))
             .child(
                 div()
@@ -371,7 +505,12 @@ impl CommandsView {
                             .py(px(metrics::S4))
                             .rounded(px(metrics::RADIUS_CONTROL))
                             .bg(theme.color(&color::FILL2))
-                            .child(t(theme, TextStyle::Mono, &color::TEXT, item.command.clone()))
+                            .child(t(
+                                theme,
+                                TextStyle::Mono,
+                                &color::TEXT,
+                                item.command.clone(),
+                            ))
                             .test_id(format!("commands.text-{}", item.id))
                             .text(item.command.clone()),
                     )

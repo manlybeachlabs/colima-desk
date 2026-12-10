@@ -6,7 +6,9 @@ use crate::runtime::EffectRunner;
 use crate::PageEnv;
 use castle_kit::{
     forms::{ChoiceRow, FormRow, PathRow, Picker, PickerOption, SliderRow, ToggleRow},
-    pill, scroll_area, test_id::TestIdExt as _, text_style, ButtonRole, Theme, ThemeExt as _, Tone,
+    pill, scroll_area,
+    test_id::TestIdExt as _,
+    text_style, ButtonRole, Theme, ThemeExt as _, Tone,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::{Appearance, DeskContext, DeskError, DeskSettings, ErrorCode, QuitMachines};
@@ -55,8 +57,16 @@ fn contexts() -> Vec<DeskContext> {
         is_current: current,
     };
     vec![
-        c("colima", "unix:///tmp/colima-desk-fake/default/docker.sock", true),
-        c("colima-work", "unix:///tmp/colima-desk-fake/work/docker.sock", false),
+        c(
+            "colima",
+            "unix:///tmp/colima-desk-fake/default/docker.sock",
+            true,
+        ),
+        c(
+            "colima-work",
+            "unix:///tmp/colima-desk-fake/work/docker.sock",
+            false,
+        ),
         c("default", "unix:///var/run/docker.sock", false),
     ]
 }
@@ -128,8 +138,11 @@ fn named(name: &str, version: &str) -> Option<SettingsState> {
         "error" => {
             let mut s = base(Pane::General);
             s.load = Load::Failed(
-                DeskError::new(ErrorCode::CommandFailed, "The settings file could not be read")
-                    .with_recovery("Run with another world"),
+                DeskError::new(
+                    ErrorCode::CommandFailed,
+                    "The settings file could not be read",
+                )
+                .with_recovery("Run with another world"),
             );
             s
         }
@@ -180,7 +193,9 @@ fn named(name: &str, version: &str) -> Option<SettingsState> {
             s.contexts = (0..30)
                 .map(|i| DeskContext {
                     name: format!("colima-machine-with-a-long-name-{i}"),
-                    endpoint: format!("unix:///tmp/colima-desk-fake/machine-with-a-long-name-{i}/docker.sock"),
+                    endpoint: format!(
+                        "unix:///tmp/colima-desk-fake/machine-with-a-long-name-{i}/docker.sock"
+                    ),
                     is_current: i == 4,
                 })
                 .collect();
@@ -374,13 +389,26 @@ impl SettingsView {
                     .items_center()
                     .gap(px(metrics::S8))
                     .rounded(px(metrics::RADIUS_CONTROL))
-                    .when(selected, |d| d.bg(theme.color(&color::LIST_SELECTED)))
+                    .when(selected, |d| d.bg(theme.color(&color::ACCENT_FILL)))
                     .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
                     .cursor_pointer()
-                    .child(castle_kit::icon(pane.icon(), 16.0, theme.color(&color::TEXT2)))
+                    .child(castle_kit::icon(
+                        pane.icon(),
+                        16.0,
+                        theme.color(if selected {
+                            &color::ACCENT_INK
+                        } else {
+                            &color::ACCENT
+                        }),
+                    ))
                     .child(
                         text_style(div(), TextStyle::Body)
-                            .text_color(theme.color(&color::TEXT))
+                            .when(selected, |d| d.font_weight(gpui::FontWeight::SEMIBOLD))
+                            .text_color(theme.color(if selected {
+                                &color::ACCENT_INK
+                            } else {
+                                &color::TEXT
+                            }))
                             .child(pane.title()),
                     )
                     .on_click(move |_, _, cx| {
@@ -395,7 +423,13 @@ impl SettingsView {
 
     // ---- General --------------------------------------------------------------------------------------------------------------
 
-    fn general(&self, this: &Entity<Self>, theme: &Theme, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn general(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let s = &self.state.settings;
         let on = |a: fn(bool) -> A| {
             let this = this.clone();
@@ -407,18 +441,32 @@ impl SettingsView {
             "Startup",
             theme,
             vec![
-                ToggleRow::new("settings.launch-at-login", "Launch Colima Desk at login", s.launch_at_login)
-                    .help("Starts Colima Desk when you log in")
-                    .divider(false)
-                    .on_change(on(A::SetLaunchAtLogin))
-                    .build(window, cx),
-                ToggleRow::new("settings.start-default", "Start the default machine when Colima Desk opens", s.start_default_machine_on_open)
-                    .help("docker commands work as soon as the app opens. Turn off to start it yourself.")
-                    .on_change(on(A::SetStartDefaultMachine))
-                    .build(window, cx),
+                ToggleRow::new(
+                    "settings.launch-at-login",
+                    "Launch Colima Desk at login",
+                    s.launch_at_login,
+                )
+                .help("Starts Colima Desk when you log in")
+                .divider(false)
+                .on_change(on(A::SetLaunchAtLogin))
+                .build(window, cx),
+                ToggleRow::new(
+                    "settings.start-default",
+                    "Start the default machine when Colima Desk opens",
+                    s.start_default_machine_on_open,
+                )
+                .help(
+                    "docker commands work as soon as the app opens. Turn off to start it yourself.",
+                )
+                .on_change(on(A::SetStartDefaultMachine))
+                .build(window, cx),
             ],
         );
-        let choices = [QuitMachines::Ask, QuitMachines::Stop, QuitMachines::KeepRunning];
+        let choices = [
+            QuitMachines::Ask,
+            QuitMachines::Stop,
+            QuitMachines::KeepRunning,
+        ];
         let selected = choices
             .iter()
             .position(|c| *c == s.quit_with_machines_running)
@@ -438,7 +486,9 @@ impl SettingsView {
                 .divider(false)
                 .forced_open(self.forced_menu == Some("quit"))
                 .on_change(move |ix, _, cx| {
-                    this.update(cx, |s, cx| s.dispatch(A::SetQuitWithMachines(choices[ix]), cx))
+                    this.update(cx, |s, cx| {
+                        s.dispatch(A::SetQuitWithMachines(choices[ix]), cx)
+                    })
                 })
                 .build(window, cx)],
             )
@@ -454,18 +504,33 @@ impl SettingsView {
                         "settings.appearance",
                         "Appearance",
                         appearances.map(appearance_words),
-                        appearances.iter().position(|a| *a == s.appearance).unwrap_or(0),
+                        appearances
+                            .iter()
+                            .position(|a| *a == s.appearance)
+                            .unwrap_or(0),
                     )
-                    .segment_ids(["settings.appearance-system", "settings.appearance-light", "settings.appearance-dark"])
+                    .segment_ids([
+                        "settings.appearance-system",
+                        "settings.appearance-light",
+                        "settings.appearance-dark",
+                    ])
                     .divider(false)
                     .on_change(move |ix, _, cx| {
-                        t1.update(cx, |s, cx| s.dispatch(A::SetAppearance(appearances[ix]), cx))
+                        t1.update(cx, |s, cx| {
+                            s.dispatch(A::SetAppearance(appearances[ix]), cx)
+                        })
                     })
                     .build(window, cx),
-                    ToggleRow::new("settings.menu-bar-icon", "Show the menu bar icon", s.show_menu_bar_icon)
-                        .help("Machines and containers one click away")
-                        .on_change(move |v, _, cx| t2.update(cx, |s, cx| s.dispatch(A::SetMenuBarIcon(v), cx)))
-                        .build(window, cx),
+                    ToggleRow::new(
+                        "settings.menu-bar-icon",
+                        "Show the menu bar icon",
+                        s.show_menu_bar_icon,
+                    )
+                    .help("Machines and containers one click away")
+                    .on_change(move |v, _, cx| {
+                        t2.update(cx, |s, cx| s.dispatch(A::SetMenuBarIcon(v), cx))
+                    })
+                    .build(window, cx),
                 ],
             )
         };
@@ -481,7 +546,13 @@ impl SettingsView {
             .into_any_element()
     }
 
-    fn updates(&self, this: &Entity<Self>, theme: &Theme, window: &mut Window, cx: &mut App) -> gpui::Div {
+    fn updates(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> gpui::Div {
         let u = &self.state.updates;
         let (t1, t2) = (this.clone(), this.clone());
         let term = if self.state.app_version.is_empty() {
@@ -496,7 +567,11 @@ impl SettingsView {
         };
         let check = ui::small_button(
             "settings.updates-check",
-            if u.checking { "Checking…" } else { "Check for Updates…" },
+            if u.checking {
+                "Checking…"
+            } else {
+                "Check for Updates…"
+            },
             ButtonRole::Secondary,
             window,
             cx,
@@ -506,17 +581,29 @@ impl SettingsView {
             "Updates",
             theme,
             vec![
-                ToggleRow::new("settings.updates-auto-check", "Check for updates automatically", u.automatic_checks)
-                    .help("Colima Desk looks for a new version now and then, and tells you")
-                    .divider(false)
-                    .disabled(!u.can_update)
-                    .on_change(move |v, _, cx| t1.update(cx, |s, cx| s.dispatch(A::SetAutomaticChecks(v), cx)))
-                    .build(window, cx),
-                ToggleRow::new("settings.updates-auto-download", "Download updates automatically", u.automatic_downloads)
-                    .help("The update is ready when you want it")
-                    .disabled(!u.can_update || !u.automatic_checks)
-                    .on_change(move |v, _, cx| t2.update(cx, |s, cx| s.dispatch(A::SetAutomaticDownloads(v), cx)))
-                    .build(window, cx),
+                ToggleRow::new(
+                    "settings.updates-auto-check",
+                    "Check for updates automatically",
+                    u.automatic_checks,
+                )
+                .help("Colima Desk looks for a new version now and then, and tells you")
+                .divider(false)
+                .disabled(!u.can_update)
+                .on_change(move |v, _, cx| {
+                    t1.update(cx, |s, cx| s.dispatch(A::SetAutomaticChecks(v), cx))
+                })
+                .build(window, cx),
+                ToggleRow::new(
+                    "settings.updates-auto-download",
+                    "Download updates automatically",
+                    u.automatic_downloads,
+                )
+                .help("The update is ready when you want it")
+                .disabled(!u.can_update || !u.automatic_checks)
+                .on_change(move |v, _, cx| {
+                    t2.update(cx, |s, cx| s.dispatch(A::SetAutomaticDownloads(v), cx))
+                })
+                .build(window, cx),
                 FormRow::new("settings.updates-version", term)
                     .help(help)
                     .control(check)
@@ -527,7 +614,13 @@ impl SettingsView {
 
     // ---- Colima ---------------------------------------------------------------------------------------------------------------
 
-    fn colima(&self, this: &Entity<Self>, theme: &Theme, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn colima(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let st = &self.state;
         let mut col = div().flex().flex_col().gap(px(metrics::S16));
         if !st.colima_found() {
@@ -610,31 +703,60 @@ impl SettingsView {
             "Machines",
             theme,
             vec![
-                Picker::new("settings.default-machine", "Machine shown when the app opens", options, selected)
-                    .help("Docker and Kubernetes pages show it first")
-                    .divider(false)
-                    .forced_open(self.forced_menu == Some("machine"))
-                    .on_change(move |ix, _, cx| {
-                        let name = (ix > 0).then(|| machines[ix - 1].clone());
-                        t1.update(cx, |s, cx| s.dispatch(A::SetDefaultMachine(name), cx))
-                    })
-                    .build(window, cx),
-                SliderRow::new("settings.refresh", "Refresh every", refresh, REFRESH_RANGE.0..=REFRESH_RANGE.1)
-                    .step(1.0)
-                    .help("How often machine state is checked")
-                    .format(|v| format!("{} s", v as i64))
-                    .on_change(move |v, _, cx| t2.update(cx, |s, cx| s.dispatch(A::SetRefreshSeconds(v), cx)))
-                    .build(window, cx),
+                Picker::new(
+                    "settings.default-machine",
+                    "Machine shown when the app opens",
+                    options,
+                    selected,
+                )
+                .help("Docker and Kubernetes pages show it first")
+                .divider(false)
+                .forced_open(self.forced_menu == Some("machine"))
+                .on_change(move |ix, _, cx| {
+                    let name = (ix > 0).then(|| machines[ix - 1].clone());
+                    t1.update(cx, |s, cx| s.dispatch(A::SetDefaultMachine(name), cx))
+                })
+                .build(window, cx),
+                SliderRow::new(
+                    "settings.refresh",
+                    "Refresh every",
+                    refresh,
+                    REFRESH_RANGE.0..=REFRESH_RANGE.1,
+                )
+                .step(1.0)
+                .help("How often machine state is checked")
+                .format(|v| format!("{} s", v as i64))
+                .on_change(move |v, _, cx| {
+                    t2.update(cx, |s, cx| s.dispatch(A::SetRefreshSeconds(v), cx))
+                })
+                .build(window, cx),
             ],
         ));
         col.into_any_element()
     }
 
-    fn missing_notice(&self, this: &Entity<Self>, theme: &Theme, window: &mut Window, cx: &mut App) -> AnyElement {
-        let copy = ui::small_button("settings.install-copy", "Copy", ButtonRole::Secondary, window, cx, send(this, A::CopyInstallCommand));
+    fn missing_notice(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let copy = ui::small_button(
+            "settings.install-copy",
+            "Copy",
+            ButtonRole::Secondary,
+            window,
+            cx,
+            send(this, A::CopyInstallCommand),
+        );
         let again = ui::small_button(
             "settings.check-again",
-            if self.state.is_checking_colima { "Checking…" } else { "Check Again" },
+            if self.state.is_checking_colima {
+                "Checking…"
+            } else {
+                "Check Again"
+            },
             ButtonRole::Secondary,
             window,
             cx,
@@ -653,7 +775,11 @@ impl SettingsView {
                     .flex()
                     .items_center()
                     .gap(px(metrics::S8))
-                    .child(castle_kit::icon("triangle-alert-fill", 16.0, theme.color(&color::ORANGE)))
+                    .child(castle_kit::icon(
+                        "triangle-alert-fill",
+                        16.0,
+                        theme.color(&color::ORANGE),
+                    ))
                     .child(
                         text_style(div(), TextStyle::BodySemibold)
                             .text_color(theme.color(&color::TEXT))
@@ -686,7 +812,13 @@ impl SettingsView {
 
     // ---- Docker ---------------------------------------------------------------------------------------------------------------
 
-    fn docker(&self, this: &Entity<Self>, theme: &Theme, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn docker(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let st = &self.state;
         let mut col = div().flex().flex_col().gap(px(metrics::S16)).child(
             text_style(div(), TextStyle::Body)
@@ -697,8 +829,11 @@ impl SettingsView {
         let rows = st.colima_contexts();
         if rows.is_empty() && !st.docker_not_colima() {
             col = col.child(
-                ui::quiet_note("Nothing to choose yet. Start a machine and Colima adds it here.", theme)
-                    .test_id("settings.docker-empty"),
+                ui::quiet_note(
+                    "Nothing to choose yet. Start a machine and Colima adds it here.",
+                    theme,
+                )
+                .test_id("settings.docker-empty"),
             );
         } else {
             let mut list = vec![];
@@ -731,16 +866,21 @@ impl SettingsView {
                         window,
                         cx,
                         move |_, _, cx| {
-                            this.update(cx, |s, cx| s.dispatch(A::UseDockerContext(name.clone()), cx))
+                            this.update(cx, |s, cx| {
+                                s.dispatch(A::UseDockerContext(name.clone()), cx)
+                            })
                         },
                     )
                 };
                 list.push(
-                    FormRow::new(format!("settings.docker-row-{}", c.name), context_title(&c.name))
-                        .help(c.endpoint.clone())
-                        .divider(i > 0 || st.docker_not_colima())
-                        .control(control)
-                        .build(cx),
+                    FormRow::new(
+                        format!("settings.docker-row-{}", c.name),
+                        context_title(&c.name),
+                    )
+                    .help(c.endpoint.clone())
+                    .divider(i > 0 || st.docker_not_colima())
+                    .control(control)
+                    .build(cx),
                 );
             }
             col = col.child(ui::group("docker commands go to", theme, list));

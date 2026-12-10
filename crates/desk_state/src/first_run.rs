@@ -402,7 +402,10 @@ mod tests {
         s
     }
 
-    fn store_with(engines: Vec<LocalEngine>, nav: &Navigator) -> TcaStore<FirstRunState, FirstRunAction> {
+    fn store_with(
+        engines: Vec<LocalEngine>,
+        nav: &Navigator,
+    ) -> TcaStore<FirstRunState, FirstRunAction> {
         let deps = Deps::test()
             .with_clients(clients("busy-20", false))
             .with_test_clock()
@@ -421,22 +424,43 @@ mod tests {
         // Docker, Podman, then the Colima machines of the world, in that order.
         assert_eq!(kinds.first(), Some(&EngineKind::Docker));
         assert!(kinds.contains(&EngineKind::Podman));
-        assert_eq!(kinds.iter().filter(|k| **k == EngineKind::Colima).count(), 2);
+        assert_eq!(
+            kinds.iter().filter(|k| **k == EngineKind::Colima).count(),
+            2
+        );
         assert!(store.state().any_running());
         store.skip_received();
     }
 
     #[test]
     fn case_set_51_sockets_are_classified() {
-        assert_eq!(kind_of_socket("/var/run/docker.sock"), Some(EngineKind::Docker));
-        assert_eq!(kind_of_socket("/run/user/1000/docker.sock"), Some(EngineKind::RootlessDocker));
-        assert_eq!(kind_of_socket("/run/user/1000/podman/podman.sock"), Some(EngineKind::Podman));
-        assert_eq!(kind_of_socket("/home/me/.colima/default/docker.sock"), Some(EngineKind::Colima));
+        assert_eq!(
+            kind_of_socket("/var/run/docker.sock"),
+            Some(EngineKind::Docker)
+        );
+        assert_eq!(
+            kind_of_socket("/run/user/1000/docker.sock"),
+            Some(EngineKind::RootlessDocker)
+        );
+        assert_eq!(
+            kind_of_socket("/run/user/1000/podman/podman.sock"),
+            Some(EngineKind::Podman)
+        );
+        assert_eq!(
+            kind_of_socket("/home/me/.colima/default/docker.sock"),
+            Some(EngineKind::Colima)
+        );
     }
 
     #[test]
     fn case_set_51_state_words() {
-        assert_eq!(EngineState::Running { version: Some("27.3".into()) }.words(), "Running · 27.3");
+        assert_eq!(
+            EngineState::Running {
+                version: Some("27.3".into())
+            }
+            .words(),
+            "Running · 27.3"
+        );
         assert_eq!(EngineState::Running { version: None }.words(), "Running");
         assert_eq!(EngineState::Starting.words(), "Starting");
         assert_eq!(EngineState::NotRunning.words(), "Not running");
@@ -445,10 +469,17 @@ mod tests {
     #[test]
     fn case_set_52_use_running_engine() {
         let nav = Navigator::new();
-        let e = engine(EngineKind::Colima, "default", EngineState::Running { version: None }, "colima/default");
+        let e = engine(
+            EngineKind::Colima,
+            "default",
+            EngineState::Running { version: None },
+            "colima/default",
+        );
         let key = e.key();
         let mut store = store_with(vec![e], &nav);
-        store.send(FirstRunAction::UseTapped(key.clone()), move |s| s.choosing = Some(key));
+        store.send(FirstRunAction::UseTapped(key.clone()), move |s| {
+            s.choosing = Some(key)
+        });
         let target = TargetId::new("colima/default");
         store.receive(FirstRunAction::ChoiceSaved(target.clone()), |s| {
             s.choosing = None;
@@ -459,17 +490,26 @@ mod tests {
             |_| {},
         );
         store.finish();
-        assert_eq!(nav.opened(), vec![NavigationRequest::page(Page::Containers).with_target(target)]);
+        assert_eq!(
+            nav.opened(),
+            vec![NavigationRequest::page(Page::Containers).with_target(target)]
+        );
     }
 
     #[test]
     fn case_set_53_not_running_is_not_started() {
         let nav = Navigator::new();
-        let e = engine(EngineKind::Podman, "Podman", EngineState::NotRunning, "docker/unix:///x/podman");
+        let e = engine(
+            EngineKind::Podman,
+            "Podman",
+            EngineState::NotRunning,
+            "docker/unix:///x/podman",
+        );
         let key = e.key();
         let mut store = store_with(vec![e], &nav);
         store.send(FirstRunAction::UseTapped(key), |s| {
-            s.toast = Some("Podman is not running. Start it yourself, then press Check Again.".into())
+            s.toast =
+                Some("Podman is not running. Start it yourself, then press Check Again.".into())
         });
         store.advance(TOAST_FOR);
         store.receive(FirstRunAction::ToastCleared, |s| s.toast = None);
@@ -521,7 +561,11 @@ mod tests {
         store.send(FirstRunAction::SkipTapped, |s| s.finished = true);
         store.receive(FirstRunAction::Delegate(Delegate::Finished(None)), |_| {});
         store.finish();
-        assert!(block_on(store.deps().clients.settings.load()).unwrap().first_run_done);
+        assert!(
+            block_on(store.deps().clients.settings.load())
+                .unwrap()
+                .first_run_done
+        );
     }
 
     #[test]
@@ -532,10 +576,14 @@ mod tests {
         let mut store = store(c, &nav);
         store.send(FirstRunAction::OnAppear, |_| {});
         let e = error.clone();
-        store.receive(FirstRunAction::LoadFailed(error.clone()), move |s| s.load = Load::Failed(e));
+        store.receive(FirstRunAction::LoadFailed(error.clone()), move |s| {
+            s.load = Load::Failed(e)
+        });
         store.send(FirstRunAction::CheckAgain, |s| s.load = Load::Loading);
         let e = error.clone();
-        store.receive(FirstRunAction::LoadFailed(error), move |s| s.load = Load::Failed(e));
+        store.receive(FirstRunAction::LoadFailed(error), move |s| {
+            s.load = Load::Failed(e)
+        });
         store.finish();
     }
 }

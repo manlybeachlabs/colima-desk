@@ -40,7 +40,10 @@ struct GpuiClock {
 
 impl GpuiClock {
     fn new(cx: &App) -> Self {
-        Self { executor: cx.background_executor().clone(), start: std::time::Instant::now() }
+        Self {
+            executor: cx.background_executor().clone(),
+            start: std::time::Instant::now(),
+        }
     }
 }
 
@@ -70,7 +73,8 @@ impl MonitorView {
         let mut this = Self {
             state: MonitorState::new(desk_state::Shared::new(env.target.clone())),
             runner: EffectRunner::with_deps(
-                desk_state::Deps::live(env.clients.clone()).with_clock(Arc::new(GpuiClock::new(cx))),
+                desk_state::Deps::live(env.clients.clone())
+                    .with_clock(Arc::new(GpuiClock::new(cx))),
             ),
             scroll: ScrollHandle::new(),
             focus: cx.focus_handle(),
@@ -78,7 +82,11 @@ impl MonitorView {
             other_running: None,
             fixed: false,
         };
-        match env.state.as_deref().and_then(|n| fixtures::named(n).map(|s| (n, s))) {
+        match env
+            .state
+            .as_deref()
+            .and_then(|n| fixtures::named(n).map(|s| (n, s)))
+        {
             Some((name, state)) => {
                 this.state = state;
                 this.other_running = fixtures::other_running(name);
@@ -175,7 +183,9 @@ impl Render for MonitorView {
                     "down" => this.dispatch(A::MoveSelection(1), cx),
                     "enter" if this.state.selection.is_some() => this.dispatch(A::OpenTapped, cx),
                     "p" if m.alt && (m.platform || m.control) => this.dispatch(A::PauseToggled, cx),
-                    "r" if m.alt && (m.platform || m.control) => this.dispatch(A::RefreshTapped, cx),
+                    "r" if m.alt && (m.platform || m.control) => {
+                        this.dispatch(A::RefreshTapped, cx)
+                    }
                     "o" if m.alt && (m.platform || m.control) => this.dispatch(A::OpenTapped, cx),
                     _ => {}
                 }
@@ -190,10 +200,17 @@ impl Render for MonitorView {
         }
         let pending = self.state.pending_stop.clone();
         let t2 = this.clone();
-        let host = sheet_host("monitor.stop-host", pending, &theme, window, cx, move |p, _, _| {
-            stop_sheet(p, &t2)
-        });
-        root.children(host).test_id("page.monitor").text("Activity Monitor")
+        let host = sheet_host(
+            "monitor.stop-host",
+            pending,
+            &theme,
+            window,
+            cx,
+            move |p, _, _| stop_sheet(p, &t2),
+        );
+        root.children(host)
+            .test_id("page.monitor")
+            .text("Activity Monitor")
     }
 }
 
@@ -217,20 +234,50 @@ fn stop_sheet(p: &StopTarget, this: &Entity<MonitorView>) -> AnyElement {
 impl MonitorView {
     // ---- the controls row -----------------------------------------------------------------------------------------------------
 
-    fn controls(&self, this: &Entity<Self>, theme: &Theme, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn controls(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let st = &self.state;
         let speed = motion(cx).speed;
-        let button = |id: &'static str, name: &'static str, on: bool, enabled: bool, action: Option<A>, window: &mut Window, cx: &mut App| {
+        let button = |id: &'static str,
+                      name: &'static str,
+                      on: bool,
+                      enabled: bool,
+                      action: Option<A>,
+                      window: &mut Window,
+                      cx: &mut App| {
             let b = toolbar_icon_button(id, name, on, speed, theme, window, cx);
             let this = this.clone();
             let b = match (enabled, action) {
-                (true, Some(a)) => b.on_click(move |_, _, cx| this.update(cx, |s, cx| s.dispatch(a.clone(), cx))),
+                (true, Some(a)) => {
+                    b.on_click(move |_, _, cx| this.update(cx, |s, cx| s.dispatch(a.clone(), cx)))
+                }
                 _ => b.opacity(0.4),
             };
             b.test_id(id).enabled(enabled).into_any_element()
         };
-        let open = button("monitor.open", "arrow-up-right", false, st.open_request().is_some(), Some(A::OpenTapped), window, cx);
-        let refresh = button("monitor.refresh", "refresh-cw", false, true, Some(A::RefreshTapped), window, cx);
+        let open = button(
+            "monitor.open",
+            "arrow-up-right",
+            false,
+            st.open_request().is_some(),
+            Some(A::OpenTapped),
+            window,
+            cx,
+        );
+        let refresh = button(
+            "monitor.refresh",
+            "refresh-cw",
+            false,
+            true,
+            Some(A::RefreshTapped),
+            window,
+            cx,
+        );
         let pause = button(
             "monitor.pause",
             if st.paused { "play" } else { "pause" },
@@ -242,16 +289,24 @@ impl MonitorView {
         );
         let freq = {
             let t = this.clone();
-            toolbar_icon_button("monitor.frequency", "history", self.freq_open, speed, theme, window, cx)
-                .on_click(move |_, _, cx| {
-                    t.update(cx, |s, cx| {
-                        s.freq_open = !s.freq_open;
-                        cx.notify()
-                    })
+            toolbar_icon_button(
+                "monitor.frequency",
+                "clock",
+                self.freq_open,
+                speed,
+                theme,
+                window,
+                cx,
+            )
+            .on_click(move |_, _, cx| {
+                t.update(cx, |s, cx| {
+                    s.freq_open = !s.freq_open;
+                    cx.notify()
                 })
-                .test_id("monitor.frequency")
-                .text(st.frequency.title())
-                .into_any_element()
+            })
+            .test_id("monitor.frequency")
+            .text(st.frequency.title())
+            .into_any_element()
         };
         let stop = button(
             "monitor.stop",
@@ -277,7 +332,17 @@ impl MonitorView {
                     .test_id("monitor.subtitle")
                     .text(subtitle),
             )
-            .child(div().flex().items_center().gap(px(metrics::S8)).child(open).child(refresh).child(pause).child(freq).child(stop))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(metrics::S8))
+                    .child(open)
+                    .child(refresh)
+                    .child(pause)
+                    .child(freq)
+                    .child(stop),
+            )
             .into_any_element()
     }
 
@@ -298,7 +363,14 @@ impl MonitorView {
             .absolute()
             .top(px(48.0))
             .right(px(metrics::size::PAGE_MARGIN + 44.0))
-            .child(compact_menu("monitor.frequency-menu", &items, None, theme, on_pick, hover))
+            .child(compact_menu(
+                "monitor.frequency-menu",
+                &items,
+                None,
+                theme,
+                on_pick,
+                hover,
+            ))
             .test_id("monitor.frequency-menu")
             .into_any_element()
     }
@@ -345,7 +417,13 @@ impl MonitorView {
 
     // ---- the table --------------------------------------------------------------------------------------------------------------
 
-    fn table(&self, this: &Entity<Self>, theme: &Theme, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn table(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let st = &self.state;
         let mut rows = div().w_full().flex().flex_col();
         for row in st.rows() {
@@ -356,11 +434,20 @@ impl MonitorView {
                 div()
                     .px(px(metrics::size::PAGE_MARGIN))
                     .py(px(metrics::S12))
-                    .child(ui::quiet_note("Nothing is running. Start a machine and its containers show up here.", theme))
+                    .child(ui::quiet_note(
+                        "Nothing is running. Start a machine and its containers show up here.",
+                        theme,
+                    ))
                     .test_id("monitor.all-stopped"),
             );
         }
-        let sep = || div().w_full().h(px(metrics::size::HAIRLINE)).flex_none().bg(theme.color(&color::SEP));
+        let sep = || {
+            div()
+                .w_full()
+                .h(px(metrics::size::HAIRLINE))
+                .flex_none()
+                .bg(theme.color(&color::SEP))
+        };
         let bg = ui::page_bg(theme);
         div()
             .size_full()
@@ -369,7 +456,12 @@ impl MonitorView {
             .child(self.charts(theme, window, cx))
             .child(self.header(this, theme))
             .child(sep())
-            .child(div().flex_1().min_h_0().child(scroll_area("monitor.scroll", &self.scroll, Some(bg), [rows.into_any_element()])))
+            .child(div().flex_1().min_h_0().child(scroll_area(
+                "monitor.scroll",
+                &self.scroll,
+                Some(bg),
+                [rows.into_any_element()],
+            )))
             .child(sep())
             .child(self.totals(theme, &st.totals()))
             .into_any_element()
@@ -394,10 +486,68 @@ impl MonitorView {
         let disk = make("Disk", &|p| p.disk);
         let limit = (t.memory_limit_bytes.max(1)) as f64;
         let cards = [
-            StatsCard::new("monitor", "cpu", "CPU", cpu_text(t.cpu), HISTORY_SECONDS, cx).series(&cpu).fixed_top(100.0).now(now).build(),
-            StatsCard::new("monitor", "memory", "Memory", format::memory_in_use(t.memory_bytes), HISTORY_SECONDS, cx).series(&mem).fixed_top(limit).now(now).build(),
-            StatsCard::new("monitor", "network", "Network", speed_text(t.network_bytes_per_second), HISTORY_SECONDS, cx).series(&net).now(now).build(),
-            StatsCard::new("monitor", "disk", "Disk", speed_text(t.disk_bytes_per_second), HISTORY_SECONDS, cx).series(&disk).now(now).build(),
+            StatsCard::new(
+                "monitor",
+                "cpu",
+                "CPU",
+                cpu_text(t.cpu),
+                HISTORY_SECONDS,
+                cx,
+            )
+            .series(&cpu)
+            .fixed_top(100.0)
+            .now(now)
+            .axis_label(format::percent)
+            .build(),
+            StatsCard::new(
+                "monitor",
+                "memory",
+                "Memory",
+                format::memory_in_use(t.memory_bytes),
+                HISTORY_SECONDS,
+                cx,
+            )
+            .series(&mem)
+            .fixed_top(limit)
+            .now(now)
+            .axis_label(|v| format::memory_in_use(v as i64))
+            .build(),
+            StatsCard::new(
+                "monitor",
+                "network",
+                "Network",
+                speed_text(t.network_bytes_per_second),
+                HISTORY_SECONDS,
+                cx,
+            )
+            .series(&net)
+            .now(now)
+            .axis_label(|v| {
+                if v <= 0.0 {
+                    "0 KB/s".to_string()
+                } else {
+                    format::speed(v)
+                }
+            })
+            .build(),
+            StatsCard::new(
+                "monitor",
+                "disk",
+                "Disk",
+                speed_text(t.disk_bytes_per_second),
+                HISTORY_SECONDS,
+                cx,
+            )
+            .series(&disk)
+            .now(now)
+            .axis_label(|v| {
+                if v <= 0.0 {
+                    "0 KB/s".to_string()
+                } else {
+                    format::speed(v)
+                }
+            })
+            .build(),
         ];
         let mut row = div()
             .w_full()
@@ -435,19 +585,33 @@ impl MonitorView {
                 .when(c != Column::Name, |d| d.justify_end())
                 .child(
                     text_style(div(), TextStyle::CaptionSemibold)
-                        .text_color(theme.color(if sorted.is_some() { &color::TEXT } else { &color::TEXT2 }))
+                        .text_color(theme.color(if sorted.is_some() {
+                            &color::TEXT
+                        } else {
+                            &color::TEXT2
+                        }))
                         .child(c.title()),
                 );
             if let Some(w) = col_width(c) {
                 cell = cell.w(px(w));
             }
             if let Some(s) = sorted {
-                cell = cell.child(icon(if s.ascending { "chevron-up" } else { "chevron-down" }, 9.0, theme.color(&color::TEXT2)));
+                cell = cell.child(icon(
+                    if s.ascending {
+                        "chevron-up"
+                    } else {
+                        "chevron-down"
+                    },
+                    9.0,
+                    theme.color(&color::TEXT2),
+                ));
             }
             row = row.child(
-                cell.on_click(move |_, _, cx| t.update(cx, |s, cx| s.dispatch(A::HeaderTapped(c), cx)))
-                    .test_id(id)
-                    .text(c.title()),
+                cell.on_click(move |_, _, cx| {
+                    t.update(cx, |s, cx| s.dispatch(A::HeaderTapped(c), cx))
+                })
+                .test_id(id)
+                .text(c.title()),
             );
         }
         row.into_any_element()
@@ -477,12 +641,22 @@ impl MonitorView {
         col.into_any_element()
     }
 
-    fn container_row(&self, this: &Entity<Self>, theme: &Theme, row: &TargetRow, c: &ContainerRow) -> AnyElement {
+    fn container_row(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        row: &TargetRow,
+        c: &ContainerRow,
+    ) -> AnyElement {
         self.figure_row(
             this,
             theme,
             monitor::container_row_id(&row.id, &c.id),
-            format!("container-{}-{}", row.name, c.id.chars().take(12).collect::<String>()),
+            format!(
+                "container-{}-{}",
+                row.name,
+                c.id.chars().take(12).collect::<String>()
+            ),
             &c.name,
             1,
             "box",
@@ -511,7 +685,10 @@ impl MonitorView {
         let selected = self.state.selection.as_deref() == Some(id.as_str());
         let ink = if quiet { &color::TEXT3 } else { &color::TEXT };
         let fig = |c: Column, text: Option<String>| {
-            let mut d = div().flex().justify_end().w(px(col_width(c).unwrap_or(80.0)));
+            let mut d = div()
+                .flex()
+                .justify_end()
+                .w(px(col_width(c).unwrap_or(80.0)));
             let none = text.is_none();
             d = d.child(
                 text_style(div(), TextStyle::Body)
@@ -527,7 +704,10 @@ impl MonitorView {
             (Some(folded), Some(target)) => {
                 let t = this.clone();
                 div()
-                    .id(format!("monitor.fold-{}", suffix.trim_start_matches("machine-")))
+                    .id(format!(
+                        "monitor.fold-{}",
+                        suffix.trim_start_matches("machine-")
+                    ))
                     .w(px(16.0))
                     .h(px(20.0))
                     .flex()
@@ -538,8 +718,19 @@ impl MonitorView {
                         cx.stop_propagation();
                         t.update(cx, |s, cx| s.dispatch(A::FoldToggled(target.clone()), cx))
                     })
-                    .child(icon(if folded { "chevron-right" } else { "chevron-down" }, 11.0, theme.color(&color::TEXT2)))
-                    .test_id(format!("monitor.fold-{}", suffix.trim_start_matches("machine-")))
+                    .child(icon(
+                        if folded {
+                            "chevron-right"
+                        } else {
+                            "chevron-down"
+                        },
+                        11.0,
+                        theme.color(&color::TEXT2),
+                    ))
+                    .test_id(format!(
+                        "monitor.fold-{}",
+                        suffix.trim_start_matches("machine-")
+                    ))
                     .into_any_element()
             }
             _ => div().w(px(16.0)).h(px(20.0)).into_any_element(),
@@ -577,20 +768,44 @@ impl MonitorView {
                     .child(icon(glyph, 14.0, theme.color(&color::TEXT2)))
                     .child(
                         div().min_w_0().overflow_hidden().child(
-                            text_style(div(), if indent == 0 { TextStyle::BodyMedium } else { TextStyle::Body })
-                                .text_color(theme.color(ink))
-                                .whitespace_nowrap()
-                                .text_ellipsis()
-                                .child(name.to_string()),
+                            text_style(
+                                div(),
+                                if indent == 0 {
+                                    TextStyle::BodyMedium
+                                } else {
+                                    TextStyle::Body
+                                },
+                            )
+                            .text_color(theme.color(ink))
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(name.to_string()),
                         ),
                     ),
             )
             .child(fig(Column::Cpu, figures.map(|f| cpu_text(f.cpu))))
-            .child(fig(Column::Memory, figures.map(|f| format::memory_in_use(f.memory_bytes))))
-            .child(fig(Column::Network, figures.map(|f| speed_text(f.network_bytes_per_second))))
-            .child(fig(Column::Disk, figures.map(|f| speed_text(f.disk_bytes_per_second))))
+            .child(fig(
+                Column::Memory,
+                figures.map(|f| format::memory_in_use(f.memory_bytes)),
+            ))
+            .child(fig(
+                Column::Network,
+                figures.map(|f| speed_text(f.network_bytes_per_second)),
+            ))
+            .child(fig(
+                Column::Disk,
+                figures.map(|f| speed_text(f.disk_bytes_per_second)),
+            ))
             .when(selected, |d| {
-                d.child(div().absolute().left_0().top_0().bottom_0().w(px(3.0)).bg(theme.color(&color::ACCENT)))
+                d.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top_0()
+                        .bottom_0()
+                        .w(px(3.0))
+                        .bg(theme.color(&color::ACCENT)),
+                )
             })
             .test_id(format!("monitor.row-{suffix}"))
             .text(name.to_string())
@@ -603,11 +818,23 @@ impl MonitorView {
                 .flex()
                 .items_center()
                 .gap(px(4.0))
-                .child(text_style(div(), TextStyle::Caption).text_color(theme.color(&color::TEXT3)).child(title.to_string()))
-                .child(text_style(div(), TextStyle::Caption).text_color(theme.color(&color::TEXT)).child(value))
+                .child(
+                    text_style(div(), TextStyle::Caption)
+                        .text_color(theme.color(&color::TEXT3))
+                        .child(title.to_string()),
+                )
+                .child(
+                    text_style(div(), TextStyle::Caption)
+                        .text_color(theme.color(&color::TEXT))
+                        .child(value),
+                )
         };
         let mem = if t.memory_limit_bytes > 0 {
-            format!("{} of {}", format::memory_in_use(t.memory_bytes), format::memory_in_use(t.memory_limit_bytes))
+            format!(
+                "{} of {}",
+                format::memory_in_use(t.memory_bytes),
+                format::memory_in_use(t.memory_limit_bytes)
+            )
         } else {
             format::memory_in_use(t.memory_bytes)
         };
@@ -619,7 +846,11 @@ impl MonitorView {
             .gap(px(metrics::S16))
             .px(px(metrics::size::PAGE_MARGIN))
             .py(px(metrics::S8))
-            .child(text_style(div(), TextStyle::CaptionSemibold).text_color(theme.color(&color::TEXT2)).child("Total"))
+            .child(
+                text_style(div(), TextStyle::CaptionSemibold)
+                    .text_color(theme.color(&color::TEXT2))
+                    .child("Total"),
+            )
             .child(div().flex_1())
             .child(item("CPU", cpu_text(t.cpu)))
             .child(item("Memory", mem))

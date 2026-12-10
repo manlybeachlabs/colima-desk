@@ -1,0 +1,15 @@
+{
+ "name": "general-about",
+ "tags": ["general", "about"],
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "about", "appearance": "light"}},
+  {"waitFor": "page.about"},
+  {"waitFor": "about.version-line"},
+  {"press": "about.copy-version"},
+  {"press": "about.licences"},
+  {"waitFor": "about.licence-0"},
+  {"press": "about.licences-done"},
+  {"expectAbsent": "about.licence-0"},
+  {"quit": true}
+]
+}

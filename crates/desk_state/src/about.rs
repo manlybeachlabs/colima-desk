@@ -59,7 +59,9 @@ pub fn brand_url(base: &str, content: &str) -> String {
     } else {
         base.to_string()
     };
-    format!("{base}{sep}utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content={content}")
+    format!(
+        "{base}{sep}utm_source=colima-desk&utm_medium=app&utm_campaign=about&utm_content={content}"
+    )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -240,7 +242,11 @@ pub struct AboutState {
 }
 
 impl AboutState {
-    pub fn new(app_version: impl Into<String>, system_version: impl Into<String>, target: Option<TargetId>) -> Self {
+    pub fn new(
+        app_version: impl Into<String>,
+        system_version: impl Into<String>,
+        target: Option<TargetId>,
+    ) -> Self {
         Self {
             load: Load::Idle,
             app_version: app_version.into(),
@@ -281,9 +287,7 @@ pub enum LicencesAction {
 #[derive(Clone, Debug, PartialEq)]
 pub enum AboutAction {
     OnAppear,
-    VersionsLoaded {
-        tools: Vec<InstalledTool>,
-    },
+    VersionsLoaded { tools: Vec<InstalledTool> },
     LinkTapped(Link),
     CopyVersionInfoTapped,
     ToastCleared,
@@ -380,13 +384,10 @@ fn licences_logic(state: &mut LicencesState, action: LicencesAction) -> Effect<L
 pub fn about_reducer() -> impl Reducer<State = AboutState, Action = AboutAction> {
     Reduce::new(logic).presents(
         |s: &mut AboutState| &mut s.licences,
-        CasePath::new(
-            AboutAction::Licences,
-            |a: &AboutAction| match a {
-                AboutAction::Licences(p) => Some(p),
-                _ => None,
-            },
-        ),
+        CasePath::new(AboutAction::Licences, |a: &AboutAction| match a {
+            AboutAction::Licences(p) => Some(p),
+            _ => None,
+        }),
         Reduce::new(licences_logic),
     )
 }
@@ -404,7 +405,11 @@ mod tests {
 
     fn store(world: &str, target: Option<TargetId>) -> TcaStore<AboutState, AboutAction> {
         let deps = Deps::test().with_clients(clients(world)).with_test_clock();
-        TcaStore::with_reducer(AboutState::new("0.3.0 (1)", "Linux 6.8", target), about_reducer(), deps)
+        TcaStore::with_reducer(
+            AboutState::new("0.3.0 (1)", "Linux 6.8", target),
+            about_reducer(),
+            deps,
+        )
     }
 
     #[test]
@@ -415,7 +420,10 @@ mod tests {
         store.receive_where(|a| matches!(a, AboutAction::VersionsLoaded { .. }), |_| {});
         assert_eq!(store.state().load, Load::Loaded);
         assert!(store.state().colima_version.is_some());
-        assert_eq!(store.state().version_line(), "Version 0.3.0 (1) · Free and open source (MIT)");
+        assert_eq!(
+            store.state().version_line(),
+            "Version 0.3.0 (1) · Free and open source (MIT)"
+        );
         // Showing the page again reads nothing more.
         store.send(AboutAction::OnAppear, |_| {});
         store.finish();
@@ -428,7 +436,11 @@ mod tests {
         store.send(AboutAction::OnAppear, |_| {});
         store.receive_where(|a| matches!(a, AboutAction::VersionsLoaded { .. }), |_| {});
         assert_eq!(store.state().colima_version, None);
-        assert_eq!(store.state().tools.len(), 1, "an unread docker is left out, not made up");
+        assert_eq!(
+            store.state().tools.len(),
+            1,
+            "an unread docker is left out, not made up"
+        );
         assert_eq!(store.state().tools[0].version_text(), "Not installed");
     }
 
@@ -436,14 +448,25 @@ mod tests {
     fn case_about_04_copy_version_info_copies_and_toasts() {
         let mut store = store("busy-20", None);
         store.exhaustivity(crate::Exhaustivity::Off);
-        store.send(AboutAction::VersionsLoaded {
-            tools: vec![InstalledTool { name: ToolName::Colima, version: Some("0.8.1".into()) }],
-        }, |s| {
-            s.load = Load::Loaded;
-            s.colima_version = Some("0.8.1".into());
-            s.tools = vec![InstalledTool { name: ToolName::Colima, version: Some("0.8.1".into()) }];
+        store.send(
+            AboutAction::VersionsLoaded {
+                tools: vec![InstalledTool {
+                    name: ToolName::Colima,
+                    version: Some("0.8.1".into()),
+                }],
+            },
+            |s| {
+                s.load = Load::Loaded;
+                s.colima_version = Some("0.8.1".into());
+                s.tools = vec![InstalledTool {
+                    name: ToolName::Colima,
+                    version: Some("0.8.1".into()),
+                }];
+            },
+        );
+        store.send(AboutAction::CopyVersionInfoTapped, |s| {
+            s.toast = Some(COPIED.into())
         });
-        store.send(AboutAction::CopyVersionInfoTapped, |s| s.toast = Some(COPIED.into()));
         let text = "Colima Desk 0.3.0 (1)\nLinux 6.8\nColima 0.8.1\n".to_string();
         store.receive(AboutAction::Delegate(Delegate::Copy(text)), |_| {});
         store.advance(TOAST_FOR);
@@ -457,7 +480,10 @@ mod tests {
         for link in Link::ALL {
             let url = link.url();
             store.send(AboutAction::LinkTapped(link), |_| {});
-            store.receive(AboutAction::Delegate(Delegate::OpenUrl(url.clone())), |_| {});
+            store.receive(
+                AboutAction::Delegate(Delegate::OpenUrl(url.clone())),
+                |_| {},
+            );
             if matches!(link, Link::ColimaGitHub | Link::ColimaDocs | Link::Lima) {
                 assert!(!url.contains("utm_"), "{url}: not ours, so not tagged");
             } else {
@@ -483,18 +509,30 @@ mod tests {
     fn case_about_09_licences_sheet_lists_every_package_and_opens_a_row() {
         let mut store = store("busy-20", None);
         store.send(AboutAction::ShowLicences, |s| {
-            s.licences = Presents::some(LicencesState { rows: licence_rows(), expanded: None })
+            s.licences = Presents::some(LicencesState {
+                rows: licence_rows(),
+                expanded: None,
+            })
         });
-        assert_eq!(store.state().licences.as_ref().unwrap().rows.len(), licence_rows().len());
+        assert_eq!(
+            store.state().licences.as_ref().unwrap().rows.len(),
+            licence_rows().len()
+        );
         store.send(
-            AboutAction::Licences(PresentationAction::Presented(LicencesAction::Toggle("serde".into()))),
+            AboutAction::Licences(PresentationAction::Presented(LicencesAction::Toggle(
+                "serde".into(),
+            ))),
             |s| s.licences.as_mut().unwrap().expanded = Some("serde".into()),
         );
         store.send(
-            AboutAction::Licences(PresentationAction::Presented(LicencesAction::Toggle("serde".into()))),
+            AboutAction::Licences(PresentationAction::Presented(LicencesAction::Toggle(
+                "serde".into(),
+            ))),
             |s| s.licences.as_mut().unwrap().expanded = None,
         );
-        store.send(AboutAction::Licences(PresentationAction::Dismiss), |s| s.licences.dismiss());
+        store.send(AboutAction::Licences(PresentationAction::Dismiss), |s| {
+            s.licences.dismiss()
+        });
         store.finish();
     }
 

@@ -49,7 +49,10 @@ impl AboutView {
             runner: EffectRunner::new(env.clients.clone()),
             scroll: ScrollHandle::new(),
         };
-        let tool = |n, v: Option<&str>| InstalledTool { name: n, version: v.map(Into::into) };
+        let tool = |n, v: Option<&str>| InstalledTool {
+            name: n,
+            version: v.map(Into::into),
+        };
         let fixed = |this: &mut Self, tools: Vec<InstalledTool>| {
             this.state.load = Load::Loaded;
             this.state.colima_version = tools.first().and_then(|t| t.version.clone());
@@ -59,7 +62,13 @@ impl AboutView {
             Some("about-loading") => this.state.load = Load::Loading,
             Some("about-no-colima") => fixed(&mut this, vec![tool(ToolName::Colima, None)]),
             Some(s @ ("about" | "about-large" | "about-copied" | "licences-sheet")) => {
-                fixed(&mut this, vec![tool(ToolName::Colima, Some("0.10.3")), tool(ToolName::Docker, Some("29.4.1"))]);
+                fixed(
+                    &mut this,
+                    vec![
+                        tool(ToolName::Colima, Some("0.10.3")),
+                        tool(ToolName::Docker, Some("29.4.1")),
+                    ],
+                );
                 if s == "about-copied" {
                     this.state.toast = Some(about::COPIED.into());
                 }
@@ -93,15 +102,28 @@ fn send(this: &Entity<AboutView>, action: A) -> Press {
     Box::new(move |_, _, cx| this.update(cx, |s, cx| s.dispatch(action.clone(), cx)))
 }
 
-fn text(theme: &Theme, style: TextStyle, ink: &'static castle_tokens::ColorToken, t: impl Into<gpui::SharedString>) -> gpui::Div {
-    text_style(div(), style).text_color(theme.color(ink)).child(t.into())
+fn text(
+    theme: &Theme,
+    style: TextStyle,
+    ink: &'static castle_tokens::ColorToken,
+    t: impl Into<gpui::SharedString>,
+) -> gpui::Div {
+    text_style(div(), style)
+        .text_color(theme.color(ink))
+        .child(t.into())
 }
 
 impl Render for AboutView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let this = cx.entity();
-        let divider = || div().w_full().h(px(1.0)).bg(theme.color(&color::SEP)).into_any_element();
+        let divider = || {
+            div()
+                .w_full()
+                .h(px(1.0))
+                .bg(theme.color(&color::SEP))
+                .into_any_element()
+        };
         let column = div()
             .w_full()
             .max_w(px(COLUMN))
@@ -115,33 +137,86 @@ impl Render for AboutView {
             .child(divider())
             .child(self.colima(&this, &theme, window, cx));
         let page_bg = ui::page_bg(&theme);
-        let body = div().w_full().flex().justify_center().px(px(metrics::size::PAGE_MARGIN)).pb(px(metrics::S24)).pt(px(metrics::S16)).child(column);
-        let mut root = div()
-            .relative()
-            .size_full()
-            .bg(page_bg)
-            .child(scroll_area("about.scroll", &self.scroll, Some(page_bg), [body.into_any_element()]));
+        let body = div()
+            .w_full()
+            .flex()
+            .justify_center()
+            .px(px(metrics::size::PAGE_MARGIN))
+            .pb(px(metrics::S24))
+            .pt(px(metrics::S16))
+            .child(column);
+        let mut root = div().relative().size_full().bg(page_bg).child(scroll_area(
+            "about.scroll",
+            &self.scroll,
+            Some(page_bg),
+            [body.into_any_element()],
+        ));
         if let Some(t) = &self.state.toast {
             root = root.child(ui::toast_overlay(t, &theme));
         }
         let licences = self.state.licences.as_ref().cloned();
         let t2 = this.clone();
-        let host = sheet_host("about.licences-host", licences, &theme, window, cx, move |l, _, _| {
-            licences_sheet(l, &t2)
-        });
+        let host = sheet_host(
+            "about.licences-host",
+            licences,
+            &theme,
+            window,
+            cx,
+            move |l, _, _| licences_sheet(l, &t2),
+        );
         root.children(host).test_id("page.about").text("About")
     }
 }
 
 impl AboutView {
-    fn link_button(&self, this: &Entity<Self>, link: Link, window: &mut Window, cx: &mut App) -> AnyElement {
-        ui::small_button(link.id(), link.title(), ButtonRole::Secondary, window, cx, send(this, A::LinkTapped(link)))
+    fn link_button(
+        &self,
+        this: &Entity<Self>,
+        link: Link,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        ui::small_button(
+            link.id(),
+            link.title(),
+            ButtonRole::Secondary,
+            window,
+            cx,
+            send(this, A::LinkTapped(link)),
+        )
     }
 
-    fn header(&self, this: &Entity<Self>, theme: &Theme, window: &mut Window, cx: &mut App) -> AnyElement {
-        let whats_new = ui::small_button(Link::WhatsNew.id(), Link::WhatsNew.title(), ButtonRole::Plain, window, cx, send(this, A::LinkTapped(Link::WhatsNew)));
-        let copy = ui::small_button("about.copy-version", COPY_VERSION_INFO, ButtonRole::Secondary, window, cx, send(this, A::CopyVersionInfoTapped));
-        let licences = ui::small_button("about.licences", LICENCES, ButtonRole::Secondary, window, cx, send(this, A::ShowLicences));
+    fn header(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let whats_new = ui::small_button(
+            Link::WhatsNew.id(),
+            Link::WhatsNew.title(),
+            ButtonRole::Plain,
+            window,
+            cx,
+            send(this, A::LinkTapped(Link::WhatsNew)),
+        );
+        let copy = ui::small_button(
+            "about.copy-version",
+            COPY_VERSION_INFO,
+            ButtonRole::Secondary,
+            window,
+            cx,
+            send(this, A::CopyVersionInfoTapped),
+        );
+        let licences = ui::small_button(
+            "about.licences",
+            LICENCES,
+            ButtonRole::Secondary,
+            window,
+            cx,
+            send(this, A::ShowLicences),
+        );
         // The app's tile: the brand mark is not in the kit yet (KIT-SWAP: the brand kit's llama tile).
         let tile = div()
             .size(px(64.0))
@@ -170,21 +245,51 @@ impl AboutView {
                             .flex()
                             .items_center()
                             .gap(px(metrics::S8))
-                            .child(text(theme, TextStyle::Body, &color::TEXT2, self.state.version_line()).test_id("about.version-line").text(self.state.version_line()))
+                            .child(
+                                text(
+                                    theme,
+                                    TextStyle::Body,
+                                    &color::TEXT2,
+                                    self.state.version_line(),
+                                )
+                                .test_id("about.version-line")
+                                .text(self.state.version_line()),
+                            )
                             .child(whats_new),
                     )
-                    .child(div().flex().gap(px(metrics::S8)).pt(px(metrics::S4)).child(copy).child(licences)),
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(metrics::S8))
+                            .pt(px(metrics::S4))
+                            .child(copy)
+                            .child(licences),
+                    ),
             )
             .into_any_element()
     }
 
-    fn app(&self, this: &Entity<Self>, theme: &Theme, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn app(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         div()
             .flex()
             .flex_col()
             .gap(px(metrics::S8))
-            .child(text(theme, TextStyle::Body, &color::TEXT, APP_LEAD).test_id("about.app-lead").text(APP_LEAD))
-            .child(text(theme, TextStyle::Body, &color::TEXT2, APP_INDEPENDENT).test_id("about.independent").text(APP_INDEPENDENT))
+            .child(
+                text(theme, TextStyle::Body, &color::TEXT, APP_LEAD)
+                    .test_id("about.app-lead")
+                    .text(APP_LEAD),
+            )
+            .child(
+                text(theme, TextStyle::Body, &color::TEXT2, APP_INDEPENDENT)
+                    .test_id("about.independent")
+                    .text(APP_INDEPENDENT),
+            )
             .child(
                 div()
                     .flex()
@@ -200,12 +305,27 @@ impl AboutView {
             .into_any_element()
     }
 
-    fn brand(&self, this: &Entity<Self>, theme: &Theme, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn brand(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         div()
             .flex()
             .flex_col()
             .gap(px(metrics::S8))
-            .child(text(theme, TextStyle::CalloutSemibold, &color::TEXT, BRAND_HEADING).test_id("about.brand-heading").text(BRAND_HEADING))
+            .child(
+                text(
+                    theme,
+                    TextStyle::CalloutSemibold,
+                    &color::TEXT,
+                    BRAND_HEADING,
+                )
+                .test_id("about.brand-heading")
+                .text(BRAND_HEADING),
+            )
             .child(text(theme, TextStyle::Body, &color::TEXT2, BRAND_LINE))
             .child(
                 div()
@@ -220,7 +340,13 @@ impl AboutView {
             .into_any_element()
     }
 
-    fn colima(&self, this: &Entity<Self>, theme: &Theme, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn colima(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let mut points = div().flex().flex_col().gap(px(metrics::S8));
         for p in COLIMA_POINTS {
             points = points.child(
@@ -229,7 +355,12 @@ impl AboutView {
                     .items_start()
                     .gap(px(metrics::S8))
                     .child(text(theme, TextStyle::Body, &color::TEXT2, "•"))
-                    .child(div().flex_1().min_w_0().child(text(theme, TextStyle::Body, &color::TEXT, p))),
+                    .child(div().flex_1().min_w_0().child(text(
+                        theme,
+                        TextStyle::Body,
+                        &color::TEXT,
+                        p,
+                    ))),
             );
         }
         // What is installed: a name and its version (or "Not installed") per row.
@@ -249,12 +380,20 @@ impl AboutView {
         }
         let n = tools.len();
         for (i, t) in tools.iter().enumerate() {
-            let ink = if t.version.is_none() { &color::TEXT2 } else { &color::TEXT };
+            let ink = if t.version.is_none() {
+                &color::TEXT2
+            } else {
+                &color::TEXT
+            };
             let id = format!("about.tool-{}", t.name.id());
             rows.push(
                 FormRow::new(format!("{id}-row"), t.name.title())
                     .divider(i + 1 < n)
-                    .control(text(theme, TextStyle::Body, ink, t.version_text()).test_id(id).text(t.version_text()))
+                    .control(
+                        text(theme, TextStyle::Body, ink, t.version_text())
+                            .test_id(id)
+                            .text(t.version_text()),
+                    )
                     .build(cx),
             );
         }
@@ -262,8 +401,21 @@ impl AboutView {
             .flex()
             .flex_col()
             .gap(px(metrics::S12))
-            .child(text(theme, TextStyle::CalloutSemibold, &color::TEXT, COLIMA_HEADING).test_id("about.colima-heading").text(COLIMA_HEADING))
-            .child(text(theme, TextStyle::Body, &color::TEXT, COLIMA_LEAD).test_id("about.colima-lead").text(COLIMA_LEAD))
+            .child(
+                text(
+                    theme,
+                    TextStyle::CalloutSemibold,
+                    &color::TEXT,
+                    COLIMA_HEADING,
+                )
+                .test_id("about.colima-heading")
+                .text(COLIMA_HEADING),
+            )
+            .child(
+                text(theme, TextStyle::Body, &color::TEXT, COLIMA_LEAD)
+                    .test_id("about.colima-lead")
+                    .text(COLIMA_LEAD),
+            )
             .child(points)
             .child(ui::group(INSTALLED_HEADING, theme, rows).test_id("about.installed"))
             .child(
@@ -298,28 +450,41 @@ fn licences_sheet(l: &about::LicencesState, this: &Entity<AboutView>) -> AnyElem
                 .cursor_pointer()
                 .on_click(move |_, _, cx| {
                     let name = name.clone();
-                    t.update(cx, |s, cx| s.dispatch(A::Licences(PresentationAction::Presented(about::LicencesAction::Toggle(name))), cx))
+                    t.update(cx, |s, cx| {
+                        s.dispatch(
+                            A::Licences(PresentationAction::Presented(
+                                about::LicencesAction::Toggle(name),
+                            )),
+                            cx,
+                        )
+                    })
                 })
                 .child(
                     div()
                         .flex()
                         .justify_between()
                         .child(div().child(row.name.clone()))
-                        .child(div().child(if open { "Hide text".to_string() } else { format!("{} · Show text", row.licence) })),
+                        .child(div().child(if open {
+                            "Hide text".to_string()
+                        } else {
+                            format!("{} · Show text", row.licence)
+                        })),
                 )
                 .when(open, |d| d.child(div().child(row.text())))
                 .test_id(id)
                 .text(row.name.clone()),
         );
     }
-    let mut sheet = Sheet::new("about.licences-sheet", "Licences", SheetWidth::Read).buttons(vec![SheetButton::new(
-        "Done",
-        SheetRole::Action,
-        move |_, _, cx| t.update(cx, |s, cx| s.dispatch(A::Licences(PresentationAction::Dismiss), cx)),
-    )
-    .default_button(true)
-    .answers_escape(true)
-    .test_id("about.licences-done")]);
+    let mut sheet = Sheet::new("about.licences-sheet", "Licences", SheetWidth::Read).buttons(vec![
+        SheetButton::new("Done", SheetRole::Action, move |_, _, cx| {
+            t.update(cx, |s, cx| {
+                s.dispatch(A::Licences(PresentationAction::Dismiss), cx)
+            })
+        })
+        .default_button(true)
+        .answers_escape(true)
+        .test_id("about.licences-done"),
+    ]);
     sheet = sheet.child(list.into_any_element());
     sheet.into_any_element()
 }

@@ -160,9 +160,24 @@ pub fn machine_groups(machine: &Machine, config: &MachineConfig) -> Vec<CommandG
     let flag = profile_flag(&machine.name);
     let context = context_of_machine(&machine.name);
     let mut docker = vec![
-        CommandItem::new("docker-context", "Use this machine for Docker", "Makes the machine the current Docker context.", format!("docker context use {context}")),
-        CommandItem::new("docker-host", "Point one shell at it", "Sets DOCKER_HOST for the terminal you paste it in.", format!("export DOCKER_HOST=unix://{}", docker_socket(machine))),
-        CommandItem::new("docker-once", "Run one command on it", "Lists the machine's containers without changing the context.", format!("docker --context {context} ps")),
+        CommandItem::new(
+            "docker-context",
+            "Use this machine for Docker",
+            "Makes the machine the current Docker context.",
+            format!("docker context use {context}"),
+        ),
+        CommandItem::new(
+            "docker-host",
+            "Point one shell at it",
+            "Sets DOCKER_HOST for the terminal you paste it in.",
+            format!("export DOCKER_HOST=unix://{}", docker_socket(machine)),
+        ),
+        CommandItem::new(
+            "docker-once",
+            "Run one command on it",
+            "Lists the machine's containers without changing the context.",
+            format!("docker --context {context} ps"),
+        ),
     ];
     if config.runtime != ContainerRuntime::Docker {
         let command = if config.runtime == ContainerRuntime::Containerd {
@@ -178,28 +193,79 @@ pub fn machine_groups(machine: &Machine, config: &MachineConfig) -> Vec<CommandG
         )];
     }
     let colima = vec![
-        CommandItem::new("colima-ssh", "Open a shell in the machine", "Logs in to the virtual machine.", format!("colima ssh{flag}")),
-        CommandItem::new("colima-start", "Start with these settings", "Starts the machine the way it is set up now.", start_command(config)),
-        CommandItem::new("colima-stop", "Stop the machine", "Stops the virtual machine and everything in it.", format!("colima stop{flag}")),
-        CommandItem::new("colima-restart", "Restart the machine", "Stops and starts it again.", format!("colima restart{flag}")),
-        CommandItem::new("colima-status", "Show its status", "Prints the runtime, address and socket.", format!("colima status{flag}")),
+        CommandItem::new(
+            "colima-ssh",
+            "Open a shell in the machine",
+            "Logs in to the virtual machine.",
+            format!("colima ssh{flag}"),
+        ),
+        CommandItem::new(
+            "colima-start",
+            "Start with these settings",
+            "Starts the machine the way it is set up now.",
+            start_command(config),
+        ),
+        CommandItem::new(
+            "colima-stop",
+            "Stop the machine",
+            "Stops the virtual machine and everything in it.",
+            format!("colima stop{flag}"),
+        ),
+        CommandItem::new(
+            "colima-restart",
+            "Restart the machine",
+            "Stops and starts it again.",
+            format!("colima restart{flag}"),
+        ),
+        CommandItem::new(
+            "colima-status",
+            "Show its status",
+            "Prints the runtime, address and socket.",
+            format!("colima status{flag}"),
+        ),
     ];
     let kube = if config.kubernetes {
         vec![
-            CommandItem::new("kube-context", "Use this machine for kubectl", "Makes the machine's cluster the current context.", format!("kubectl config use-context {context}")),
-            CommandItem::new("kube-once", "Run one command on it", "Lists pods without changing the context.", format!("kubectl --context {context} get pods --all-namespaces")),
+            CommandItem::new(
+                "kube-context",
+                "Use this machine for kubectl",
+                "Makes the machine's cluster the current context.",
+                format!("kubectl config use-context {context}"),
+            ),
+            CommandItem::new(
+                "kube-once",
+                "Run one command on it",
+                "Lists pods without changing the context.",
+                format!("kubectl --context {context} get pods --all-namespaces"),
+            ),
         ]
     } else {
         vec![]
     };
     vec![
-        CommandGroup { id: "docker".into(), title: "Docker".into(), icon: "box", line: "Talk to the machine's engine from a terminal.".into(), items: docker },
-        CommandGroup { id: "colima".into(), title: "Colima".into(), icon: "terminal", line: "Control the machine itself.".into(), items: colima },
+        CommandGroup {
+            id: "docker".into(),
+            title: "Docker".into(),
+            icon: "box",
+            line: "Talk to the machine's engine from a terminal.".into(),
+            items: docker,
+        },
+        CommandGroup {
+            id: "colima".into(),
+            title: "Colima".into(),
+            icon: "terminal",
+            line: "Control the machine itself.".into(),
+            items: colima,
+        },
         CommandGroup {
             id: "kubernetes".into(),
             title: "Kubernetes".into(),
             icon: "package",
-            line: if config.kubernetes { "Use the machine's cluster.".into() } else { "Kubernetes is off on this machine.".into() },
+            line: if config.kubernetes {
+                "Use the machine's cluster.".into()
+            } else {
+                "Kubernetes is off on this machine.".into()
+            },
             items: kube,
         },
     ]
@@ -213,8 +279,18 @@ pub fn docker_target_groups(name: &str, endpoint: &str) -> Vec<CommandGroup> {
         icon: "box",
         line: format!("Talk to {name} from a terminal."),
         items: vec![
-            CommandItem::new("docker-host", "Point one shell at it", "Sets DOCKER_HOST for the terminal you paste it in.", format!("export DOCKER_HOST={endpoint}")),
-            CommandItem::new("docker-once", "Run one command on it", "Lists its containers without changing the context.", format!("docker --host {endpoint} ps")),
+            CommandItem::new(
+                "docker-host",
+                "Point one shell at it",
+                "Sets DOCKER_HOST for the terminal you paste it in.",
+                format!("export DOCKER_HOST={endpoint}"),
+            ),
+            CommandItem::new(
+                "docker-once",
+                "Run one command on it",
+                "Lists its containers without changing the context.",
+                format!("docker --host {endpoint} ps"),
+            ),
         ],
     }]
 }
@@ -222,9 +298,24 @@ pub fn docker_target_groups(name: &str, endpoint: &str) -> Vec<CommandGroup> {
 /// The "Get started" commands (as the reference app lists them).
 pub fn get_started() -> Vec<CommandItem> {
     vec![
-        CommandItem::new("start-docker", "Main command", "Build and run containers, and more.", "docker help"),
-        CommandItem::new("start-compose", "Compose", "Build and run multiple containers at once.", "docker compose"),
-        CommandItem::new("start-run", "Run a container", "Start an example server and open it at localhost.", "docker run -it -p 80:80 docker/getting-started"),
+        CommandItem::new(
+            "start-docker",
+            "Main command",
+            "Build and run containers, and more.",
+            "docker help",
+        ),
+        CommandItem::new(
+            "start-compose",
+            "Compose",
+            "Build and run multiple containers at once.",
+            "docker compose",
+        ),
+        CommandItem::new(
+            "start-run",
+            "Run a container",
+            "Start an example server and open it at localhost.",
+            "docker run -it -p 80:80 docker/getting-started",
+        ),
     ]
 }
 
@@ -245,7 +336,10 @@ pub enum Phase {
 pub enum Shown {
     Machine(Machine),
     /// A Docker target that is not a Colima machine: its name and endpoint.
-    Docker { name: String, endpoint: String },
+    Docker {
+        name: String,
+        endpoint: String,
+    },
 }
 
 /// Where docker commands go, against the target on show ("Get started").
@@ -253,7 +347,10 @@ pub enum Shown {
 pub enum GetStarted {
     InUse(String),
     /// docker commands use `target`, not `machine` ("Not Colima" when the current context is another engine's).
-    Differs { target: String, machine: String },
+    Differs {
+        target: String,
+        machine: String,
+    },
     /// The machine on show is docker's target and is stopped.
     Waiting(String),
 }
@@ -355,7 +452,10 @@ impl CommandsState {
     pub fn get_started(&self) -> Option<GetStarted> {
         let machine = self.machine()?;
         if self.phase != Phase::Loaded
-            || !self.groups.iter().any(|g| g.items.iter().any(|i| i.id == "docker-context"))
+            || !self
+                .groups
+                .iter()
+                .any(|g| g.items.iter().any(|i| i.id == "docker-context"))
         {
             return None;
         }
@@ -376,7 +476,12 @@ impl CommandsState {
     /// Apps that read /var/run/docker.sock directly skip docker's contexts; the DOCKER_HOST of the machine on show sends them to it.
     pub fn socket_line(&self) -> Option<(String, String)> {
         let m = self.machine()?;
-        if self.phase != Phase::Loaded || !self.groups.iter().any(|g| g.items.iter().any(|i| i.id == "docker-host")) {
+        if self.phase != Phase::Loaded
+            || !self
+                .groups
+                .iter()
+                .any(|g| g.items.iter().any(|i| i.id == "docker-host"))
+        {
             return None;
         }
         Some((
@@ -447,7 +552,10 @@ pub enum CommandsAction {
         contexts: Vec<DeskContext>,
     },
     LoadFailed(DeskError),
-    CopyTapped { id: String, command: String },
+    CopyTapped {
+        id: String,
+        command: String,
+    },
     CopyDone(String),
     /// "Use default for docker" in Get started.
     UseForDockerTapped,
@@ -535,7 +643,10 @@ pub fn reduce(state: &mut CommandsState, action: CommandsAction) -> Vec<Effect<C
         } => {
             state.shown = Some(shown);
             state.groups = groups;
-            state.docker_context = contexts.iter().find(|c| c.is_current).map(|c| c.name.clone());
+            state.docker_context = contexts
+                .iter()
+                .find(|c| c.is_current)
+                .map(|c| c.name.clone());
             state.phase = Phase::Loaded;
             state.starting = false;
             Effect::none()
@@ -584,7 +695,10 @@ pub fn reduce(state: &mut CommandsState, action: CommandsAction) -> Vec<Effect<C
         }
         A::DockerSwitched(Ok(contexts)) => {
             state.switching = false;
-            state.docker_context = contexts.iter().find(|c| c.is_current).map(|c| c.name.clone());
+            state.docker_context = contexts
+                .iter()
+                .find(|c| c.is_current)
+                .map(|c| c.name.clone());
             Effect::none()
         }
         A::DockerSwitched(Err(error)) => {
@@ -644,7 +758,10 @@ mod tests {
         format!(
             r#""docker_contexts": [{}, {}, {}],"#,
             row("colima", "unix:///tmp/colima-desk-fake/default/docker.sock"),
-            row("colima-work", "unix:///tmp/colima-desk-fake/work/docker.sock"),
+            row(
+                "colima-work",
+                "unix:///tmp/colima-desk-fake/work/docker.sock"
+            ),
             row("default", "unix:///var/run/docker.sock")
         )
     }
@@ -661,7 +778,12 @@ mod tests {
             .clients()
     }
 
-    fn store(world: &str, current: &str, target: Option<TargetId>, nav: &Navigator) -> TcaStore<CommandsState, CommandsAction> {
+    fn store(
+        world: &str,
+        current: &str,
+        target: Option<TargetId>,
+        nav: &Navigator,
+    ) -> TcaStore<CommandsState, CommandsAction> {
         let deps = Deps::test()
             .with_clients(clients(world, current))
             .with_test_clock()
@@ -678,7 +800,12 @@ mod tests {
     fn open(store: &mut TcaStore<CommandsState, CommandsAction>) {
         store.send(CommandsAction::OnAppear, |_| {});
         store.receive_where(
-            |a| matches!(a, CommandsAction::Loaded { .. } | CommandsAction::LoadFailed(_)),
+            |a| {
+                matches!(
+                    a,
+                    CommandsAction::Loaded { .. } | CommandsAction::LoadFailed(_)
+                )
+            },
             |_| {},
         );
     }
@@ -694,28 +821,45 @@ mod tests {
             s.get_started().unwrap().sentence(),
             "docker and docker compose in Terminal use default."
         );
-        assert!(!s.visible_groups().iter().any(|g| g.items.iter().any(|i| i.id == "docker-context")));
+        assert!(!s
+            .visible_groups()
+            .iter()
+            .any(|g| g.items.iter().any(|i| i.id == "docker-context")));
         store.skip_in_flight();
     }
 
     #[test]
     fn case_cmd_02_get_started_differs_and_use() {
         let nav = Navigator::new();
-        let mut store = store("busy-20", "colima-work", Some(TargetId::colima("default")), &nav);
+        let mut store = store(
+            "busy-20",
+            "colima-work",
+            Some(TargetId::colima("default")),
+            &nav,
+        );
         open(&mut store);
         assert_eq!(
             store.state().get_started(),
-            Some(GetStarted::Differs { target: "work".into(), machine: "default".into() })
+            Some(GetStarted::Differs {
+                target: "work".into(),
+                machine: "default".into()
+            })
         );
         assert_eq!(
             store.state().get_started().unwrap().sentence(),
             "docker commands in Terminal use work, not default."
         );
         store.send(CommandsAction::UseForDockerTapped, |_| {});
-        store.receive_where(|a| matches!(a, CommandsAction::DockerSwitched(Ok(_))), |_| {});
+        store.receive_where(
+            |a| matches!(a, CommandsAction::DockerSwitched(Ok(_))),
+            |_| {},
+        );
         assert!(!store.state().switching);
         assert_eq!(store.state().docker_context.as_deref(), Some("colima"));
-        assert_eq!(store.state().get_started(), Some(GetStarted::InUse("default".into())));
+        assert_eq!(
+            store.state().get_started(),
+            Some(GetStarted::InUse("default".into()))
+        );
         store.skip_in_flight();
     }
 
@@ -725,23 +869,35 @@ mod tests {
         let mut store = store("busy-20", "colima", Some(TargetId::colima("work")), &nav);
         open(&mut store);
         let banner = store.state().stopped_banner().expect("work is stopped");
-        assert_eq!(banner.sentence(), "work is stopped. Start it to use these commands.");
+        assert_eq!(
+            banner.sentence(),
+            "work is stopped. Start it to use these commands."
+        );
         assert_eq!(banner.button().as_deref(), Some("Start work"));
         store.send(CommandsAction::StartTapped, |_| {});
-        assert_eq!(store.state().stopped_banner(), Some(StoppedBanner::Starting("work".into())));
-        store.receive_where(|a| matches!(a, CommandsAction::StartFinished(None)), |_| {});
-        store.receive_where(
-            |a| matches!(a, CommandsAction::Loaded { .. }),
-            |_| {},
+        assert_eq!(
+            store.state().stopped_banner(),
+            Some(StoppedBanner::Starting("work".into()))
         );
-        assert_eq!(store.state().stopped_banner(), None, "running now, so no banner");
+        store.receive_where(|a| matches!(a, CommandsAction::StartFinished(None)), |_| {});
+        store.receive_where(|a| matches!(a, CommandsAction::Loaded { .. }), |_| {});
+        assert_eq!(
+            store.state().stopped_banner(),
+            None,
+            "running now, so no banner"
+        );
         store.skip_in_flight();
     }
 
     #[test]
     fn case_cmd_04_not_installed_shows_the_tool_list() {
         let nav = Navigator::new();
-        let mut store = store("no-colima", "colima", Some(TargetId::colima("default")), &nav);
+        let mut store = store(
+            "no-colima",
+            "colima",
+            Some(TargetId::colima("default")),
+            &nav,
+        );
         open(&mut store);
         assert_eq!(store.state().phase, Phase::NotInstalled);
         store.skip_in_flight();
@@ -761,8 +917,17 @@ mod tests {
     fn case_cmd_01_copy_puts_the_command_on_the_clipboard_and_marks_it() {
         let nav = Navigator::new();
         let mut store = store("busy-20", "colima", Some(TargetId::colima("default")), &nav);
-        store.send(CommandsAction::CopyTapped { id: "ps".into(), command: "docker ps".into() }, |_| {});
-        store.receive(CommandsAction::Delegate(Delegate::Copy("docker ps".into())), |_| {});
+        store.send(
+            CommandsAction::CopyTapped {
+                id: "ps".into(),
+                command: "docker ps".into(),
+            },
+            |_| {},
+        );
+        store.receive(
+            CommandsAction::Delegate(Delegate::Copy("docker ps".into())),
+            |_| {},
+        );
         store.receive(CommandsAction::CopyDone("ps".into()), |_| {});
         assert_eq!(store.state().copied.as_deref(), Some("ps"));
     }

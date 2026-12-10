@@ -1,0 +1,16 @@
+{
+ "name": "general-monitor",
+ "tags": ["general", "monitor"],
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "monitor", "appearance": "light"}},
+  {"waitFor": "page.monitor"},
+  {"waitFor": "monitor.totals"},
+  {"press": "monitor.header-cpu"},
+  {"press": "monitor.pause"},
+  {"press": "monitor.pause"},
+  {"press": "monitor.frequency"},
+  {"waitFor": "monitor.frequency-menu"},
+  {"pictures": {"out": "tmp/snaps-flow", "world": "busy-20"}},
+  {"quit": true}
+]
+}

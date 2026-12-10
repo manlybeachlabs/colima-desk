@@ -37,7 +37,13 @@ pub enum Column {
 }
 
 impl Column {
-    pub const ALL: [Column; 5] = [Column::Name, Column::Cpu, Column::Memory, Column::Network, Column::Disk];
+    pub const ALL: [Column; 5] = [
+        Column::Name,
+        Column::Cpu,
+        Column::Memory,
+        Column::Network,
+        Column::Disk,
+    ];
     pub fn title(self) -> &'static str {
         match self {
             Column::Name => "Name",
@@ -73,7 +79,11 @@ pub enum Frequency {
 }
 
 impl Frequency {
-    pub const ALL: [Frequency; 3] = [Frequency::EverySecond, Frequency::EveryTwoSeconds, Frequency::EveryFiveSeconds];
+    pub const ALL: [Frequency; 3] = [
+        Frequency::EverySecond,
+        Frequency::EveryTwoSeconds,
+        Frequency::EveryFiveSeconds,
+    ];
     pub fn seconds(self) -> f64 {
         match self {
             Frequency::EverySecond => 1.0,
@@ -141,8 +151,15 @@ pub enum Phase {
 /// What Stop acts on.
 #[derive(Clone, Debug, PartialEq)]
 pub enum StopTarget {
-    Machine { target: TargetId, name: String },
-    Container { target: TargetId, id: String, name: String },
+    Machine {
+        target: TargetId,
+        name: String,
+    },
+    Container {
+        target: TargetId,
+        id: String,
+        name: String,
+    },
 }
 
 impl StopTarget {
@@ -187,9 +204,16 @@ pub struct Totals {
 pub enum EngineOff {
     NoColima,
     NoMachine,
-    Stopped { machine: String, other_running: Option<String> },
-    Starting { machine: String },
-    Failed { machine: String },
+    Stopped {
+        machine: String,
+        other_running: Option<String>,
+    },
+    Starting {
+        machine: String,
+    },
+    Failed {
+        machine: String,
+    },
 }
 
 /// One point of the chart history: the totals at a second.
@@ -261,7 +285,12 @@ impl MonitorState {
         let mut rows = self.targets.clone();
         order(&mut rows, self.sort, |r| r.name.clone(), |r| r.figures);
         for r in rows.iter_mut() {
-            order(&mut r.containers, self.sort, |c| c.name.clone(), |c| Some(c.figures));
+            order(
+                &mut r.containers,
+                self.sort,
+                |c| c.name.clone(),
+                |c| Some(c.figures),
+            );
         }
         rows
     }
@@ -300,9 +329,17 @@ impl MonitorState {
         Some(format!(
             "{} {} running · {} {}",
             t.machines,
-            if t.machines == 1 { "machine" } else { "machines" },
+            if t.machines == 1 {
+                "machine"
+            } else {
+                "machines"
+            },
             t.containers,
-            if t.containers == 1 { "container" } else { "containers" }
+            if t.containers == 1 {
+                "container"
+            } else {
+                "containers"
+            }
         ))
     }
 
@@ -312,14 +349,25 @@ impl MonitorState {
             return None;
         }
         if self.targets.is_empty() {
-            return Some(if self.colima_installed { EngineOff::NoMachine } else { EngineOff::NoColima });
+            return Some(if self.colima_installed {
+                EngineOff::NoMachine
+            } else {
+                EngineOff::NoColima
+            });
         }
-        let first = self.targets.iter().find(|t| t.is_colima).or(self.targets.first())?;
+        let first = self
+            .targets
+            .iter()
+            .find(|t| t.is_colima)
+            .or(self.targets.first())?;
         let machine = first.name.clone();
         Some(match first.status {
             MachineStatus::Starting => EngineOff::Starting { machine },
             MachineStatus::Error => EngineOff::Failed { machine },
-            _ => EngineOff::Stopped { machine, other_running: None },
+            _ => EngineOff::Stopped {
+                machine,
+                other_running: None,
+            },
         })
     }
 
@@ -356,15 +404,19 @@ impl MonitorState {
             });
         }
         let (tid, cid) = sel.strip_prefix("c:")?.split_once('|')?;
-        Some(NavigationRequest::page(Page::Containers)
-            .with_selection(cid)
-            .with_target(TargetId::new(tid)))
+        Some(
+            NavigationRequest::page(Page::Containers)
+                .with_selection(cid)
+                .with_target(TargetId::new(tid)),
+        )
     }
 
     fn exists(&self, selection: &str) -> bool {
         self.targets.iter().any(|r| {
             selection == machine_row_id(&r.id)
-                || r.containers.iter().any(|c| selection == container_row_id(&r.id, &c.id))
+                || r.containers
+                    .iter()
+                    .any(|c| selection == container_row_id(&r.id, &c.id))
         })
     }
 
@@ -431,9 +483,16 @@ fn order<T>(
 ) {
     match sort {
         None => items.sort_by(|a, b| natural_cmp(&name(a), &name(b))),
-        Some(Sort { column: Column::Name, ascending }) => items.sort_by(|a, b| {
+        Some(Sort {
+            column: Column::Name,
+            ascending,
+        }) => items.sort_by(|a, b| {
             let o = natural_cmp(&name(a), &name(b));
-            if ascending { o } else { o.reverse() }
+            if ascending {
+                o
+            } else {
+                o.reverse()
+            }
         }),
         Some(Sort { column, ascending }) => items.sort_by(|a, b| {
             let (x, y) = (value(figures(a), column), value(figures(b), column));
@@ -441,7 +500,11 @@ fn order<T>(
                 return natural_cmp(&name(a), &name(b));
             }
             let o = x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal);
-            if ascending { o } else { o.reverse() }
+            if ascending {
+                o
+            } else {
+                o.reverse()
+            }
         }),
     }
 }
@@ -643,7 +706,11 @@ fn watch(row: &TargetRow) -> Effect<MonitorAction> {
         let target = target.clone();
         move |deps, send| async move {
             let stats = &deps.clients.stats;
-            let usage = if colima { stats.machine(&target).await.ok() } else { None };
+            let usage = if colima {
+                stats.machine(&target).await.ok()
+            } else {
+                None
+            };
             let all = stats.all(&target).await.ok();
             let (t1, s1, d1) = (target.clone(), send.clone(), deps.clone());
             let usage_loop = async move {
@@ -684,7 +751,12 @@ fn stop_all(state: &mut MonitorState) -> Effect<MonitorAction> {
         Effect::cancel(CancelID::Poll),
         Effect::cancel(CancelID::Chart),
     ];
-    effects.extend(state.targets.iter().map(|t| Effect::cancel(CancelID::Target(t.id.clone()))));
+    effects.extend(
+        state
+            .targets
+            .iter()
+            .map(|t| Effect::cancel(CancelID::Target(t.id.clone()))),
+    );
     Effect::merge(effects)
 }
 
@@ -725,11 +797,17 @@ pub fn reduce(state: &mut MonitorState, action: MonitorAction) -> Vec<Effect<Mon
             }
             load()
         }
-        A::TargetsLoaded { targets, colima_installed } => {
+        A::TargetsLoaded {
+            targets,
+            colima_installed,
+        } => {
             state.phase = Phase::Loaded;
             state.colima_installed = colima_installed;
-            let known: BTreeMap<TargetId, TargetRow> =
-                state.targets.iter().map(|t| (t.id.clone(), t.clone())).collect();
+            let known: BTreeMap<TargetId, TargetRow> = state
+                .targets
+                .iter()
+                .map(|t| (t.id.clone(), t.clone()))
+                .collect();
             state.targets = targets
                 .into_iter()
                 .map(|mut row| {
@@ -840,9 +918,14 @@ pub fn reduce(state: &mut MonitorState, action: MonitorAction) -> Vec<Effect<Mon
                 .iter()
                 .map(|s| format!("{target}/{}", s.container_id))
                 .collect();
-            state.previous.retain(|k, _| !k.starts_with(&prefix) || live.contains(k));
+            state
+                .previous
+                .retain(|k, _| !k.starts_with(&prefix) || live.contains(k));
             let (net, disk) = rows.iter().fold((0.0, 0.0), |(n, d), r| {
-                (n + r.figures.network_bytes_per_second, d + r.figures.disk_bytes_per_second)
+                (
+                    n + r.figures.network_bytes_per_second,
+                    d + r.figures.disk_bytes_per_second,
+                )
             });
             if let Some(row) = state.targets.iter_mut().find(|t| t.id == target) {
                 row.containers = rows;
@@ -851,7 +934,8 @@ pub fn reduce(state: &mut MonitorState, action: MonitorAction) -> Vec<Effect<Mon
                 f.disk_bytes_per_second = disk;
                 if !row.is_colima {
                     // A host without a usage stream: its figures are the sum of its containers.
-                    f.cpu = row.containers.iter().map(|c| c.figures.cpu).sum::<f64>() / f64::from(row.cpus.max(1));
+                    f.cpu = row.containers.iter().map(|c| c.figures.cpu).sum::<f64>()
+                        / f64::from(row.cpus.max(1));
                     f.memory_bytes = row.containers.iter().map(|c| c.figures.memory_bytes).sum();
                 }
                 row.figures = Some(f);
@@ -899,12 +983,18 @@ pub fn reduce(state: &mut MonitorState, action: MonitorAction) -> Vec<Effect<Mon
             state.sort = match state.sort {
                 Some(s) if s.column == column => {
                     if s.ascending == first {
-                        Some(Sort { column, ascending: !first })
+                        Some(Sort {
+                            column,
+                            ascending: !first,
+                        })
                     } else {
                         None
                     }
                 }
-                _ => Some(Sort { column, ascending: first }),
+                _ => Some(Sort {
+                    column,
+                    ascending: first,
+                }),
             };
             Effect::none()
         }
@@ -1039,7 +1129,8 @@ pub fn reduce(state: &mut MonitorState, action: MonitorAction) -> Vec<Effect<Mon
                 EngineOffTap::CreateDefault | EngineOffTap::Customize => {
                     Effect::fire_and_forget("customize", |deps| async move {
                         deps.navigator.open(
-                            NavigationRequest::page(Page::Machines).with_selection("new?name=default"),
+                            NavigationRequest::page(Page::Machines)
+                                .with_selection("new?name=default"),
                         );
                     })
                 }
@@ -1060,11 +1151,21 @@ mod tests {
     use desk_model::ErrorCode;
 
     fn fig(cpu: f64, mem: i64) -> Figures {
-        Figures { cpu, memory_bytes: mem, memory_limit_bytes: 8 << 30, network_bytes_per_second: 10.0, disk_bytes_per_second: 5.0 }
+        Figures {
+            cpu,
+            memory_bytes: mem,
+            memory_limit_bytes: 8 << 30,
+            network_bytes_per_second: 10.0,
+            disk_bytes_per_second: 5.0,
+        }
     }
 
     fn container(id: &str, name: &str, cpu: f64) -> ContainerRow {
-        ContainerRow { id: id.into(), name: name.into(), figures: fig(cpu, 100 << 20) }
+        ContainerRow {
+            id: id.into(),
+            name: name.into(),
+            figures: fig(cpu, 100 << 20),
+        }
     }
 
     fn row(name: &str, status: MachineStatus, containers: Vec<ContainerRow>) -> TargetRow {
@@ -1092,8 +1193,20 @@ mod tests {
 
     fn busy() -> MonitorState {
         state(vec![
-            row("work", MachineStatus::Running, vec![container("c1", "web", 5.0), container("c10", "db", 30.0), container("c2", "api", 12.0)]),
-            row("default", MachineStatus::Running, vec![container("c3", "cache", 1.0)]),
+            row(
+                "work",
+                MachineStatus::Running,
+                vec![
+                    container("c1", "web", 5.0),
+                    container("c10", "db", 30.0),
+                    container("c2", "api", 12.0),
+                ],
+            ),
+            row(
+                "default",
+                MachineStatus::Running,
+                vec![container("c3", "cache", 1.0)],
+            ),
             row("idle", MachineStatus::Stopped, vec![]),
         ])
     }
@@ -1103,9 +1216,18 @@ mod tests {
         let mut s = MonitorState::new(Shared::new(None));
         assert_eq!(s.phase, Phase::Loading);
         assert_eq!(s.subtitle(), None);
-        step(&mut s, MonitorAction::TargetsLoaded { targets: busy().targets, colima_installed: true });
+        step(
+            &mut s,
+            MonitorAction::TargetsLoaded {
+                targets: busy().targets,
+                colima_installed: true,
+            },
+        );
         assert_eq!(s.phase, Phase::Loaded);
-        assert_eq!(s.subtitle().as_deref(), Some("2 machines running · 4 containers"));
+        assert_eq!(
+            s.subtitle().as_deref(),
+            Some("2 machines running · 4 containers")
+        );
     }
 
     #[test]
@@ -1121,22 +1243,51 @@ mod tests {
     fn monitor_s05_a_header_sorts_and_a_third_press_goes_back() {
         let mut s = busy();
         step(&mut s, MonitorAction::HeaderTapped(Column::Cpu));
-        assert_eq!(s.sort, Some(Sort { column: Column::Cpu, ascending: false }));
-        let names: Vec<_> = s.rows().iter().find(|r| r.name == "work").unwrap().containers.iter().map(|c| c.name.clone()).collect();
+        assert_eq!(
+            s.sort,
+            Some(Sort {
+                column: Column::Cpu,
+                ascending: false
+            })
+        );
+        let names: Vec<_> = s
+            .rows()
+            .iter()
+            .find(|r| r.name == "work")
+            .unwrap()
+            .containers
+            .iter()
+            .map(|c| c.name.clone())
+            .collect();
         assert_eq!(names, ["db", "api", "web"], "the biggest first");
         step(&mut s, MonitorAction::HeaderTapped(Column::Cpu));
-        assert_eq!(s.sort, Some(Sort { column: Column::Cpu, ascending: true }));
+        assert_eq!(
+            s.sort,
+            Some(Sort {
+                column: Column::Cpu,
+                ascending: true
+            })
+        );
         step(&mut s, MonitorAction::HeaderTapped(Column::Cpu));
         assert_eq!(s.sort, None);
         step(&mut s, MonitorAction::HeaderTapped(Column::Name));
-        assert_eq!(s.sort, Some(Sort { column: Column::Name, ascending: true }));
+        assert_eq!(
+            s.sort,
+            Some(Sort {
+                column: Column::Name,
+                ascending: true
+            })
+        );
     }
 
     #[test]
     fn monitor_s05_names_sort_naturally() {
         use std::cmp::Ordering::*;
         assert_eq!(natural_cmp("web2", "web10"), Less);
-        assert_eq!(natural_cmp("Api", "api"), natural_cmp("api", "Api").reverse());
+        assert_eq!(
+            natural_cmp("Api", "api"),
+            natural_cmp("api", "Api").reverse()
+        );
         assert_eq!(natural_cmp("a", "a"), Equal);
     }
 
@@ -1144,7 +1295,10 @@ mod tests {
     fn monitor_s06_a_fold_hides_the_containers_and_moves_the_selection_up() {
         let mut s = busy();
         let work = TargetId::colima("work");
-        step(&mut s, MonitorAction::RowSelected(Some(container_row_id(&work, "c1"))));
+        step(
+            &mut s,
+            MonitorAction::RowSelected(Some(container_row_id(&work, "c1"))),
+        );
         step(&mut s, MonitorAction::FoldToggled(work.clone()));
         assert!(s.folded.contains(&work));
         assert_eq!(s.selection.as_deref(), Some("m:colima/work"));
@@ -1164,9 +1318,18 @@ mod tests {
     #[test]
     fn monitor_s08_opening_a_row_goes_to_its_page() {
         let mut s = busy();
-        step(&mut s, MonitorAction::RowSelected(Some("m:colima/work".into())));
-        assert_eq!(s.open_request(), Some(NavigationRequest::page(Page::Machines).with_selection("work")));
-        step(&mut s, MonitorAction::RowSelected(Some(container_row_id(&TargetId::colima("work"), "c1"))));
+        step(
+            &mut s,
+            MonitorAction::RowSelected(Some("m:colima/work".into())),
+        );
+        assert_eq!(
+            s.open_request(),
+            Some(NavigationRequest::page(Page::Machines).with_selection("work"))
+        );
+        step(
+            &mut s,
+            MonitorAction::RowSelected(Some(container_row_id(&TargetId::colima("work"), "c1"))),
+        );
         let r = s.open_request().unwrap();
         assert_eq!(r.page, Page::Containers);
         assert_eq!(r.selection.as_deref(), Some("c1"));
@@ -1180,11 +1343,14 @@ mod tests {
         step(&mut s, MonitorAction::PauseToggled);
         assert!(s.paused);
         let before = s.samples;
-        step(&mut s, MonitorAction::UsageSampled {
-            target: TargetId::colima("work"),
-            usage: desk_model::VmUsage::default(),
-            at: 1.0,
-        });
+        step(
+            &mut s,
+            MonitorAction::UsageSampled {
+                target: TargetId::colima("work"),
+                usage: desk_model::VmUsage::default(),
+                at: 1.0,
+            },
+        );
         assert_eq!(s.samples, before, "a paused page takes no samples");
         step(&mut s, MonitorAction::PauseToggled);
         assert!(!s.paused);
@@ -1193,15 +1359,31 @@ mod tests {
     #[test]
     fn monitor_s10_nothing_running_is_an_engine_off_state() {
         let mut s = state(vec![row("default", MachineStatus::Stopped, vec![])]);
-        assert_eq!(s.engine_off(), Some(EngineOff::Stopped { machine: "default".into(), other_running: None }));
+        assert_eq!(
+            s.engine_off(),
+            Some(EngineOff::Stopped {
+                machine: "default".into(),
+                other_running: None
+            })
+        );
         s.targets.clear();
         assert_eq!(s.engine_off(), Some(EngineOff::NoMachine));
         s.colima_installed = false;
         assert_eq!(s.engine_off(), Some(EngineOff::NoColima));
         s.targets = vec![row("default", MachineStatus::Starting, vec![])];
-        assert_eq!(s.engine_off(), Some(EngineOff::Starting { machine: "default".into() }));
+        assert_eq!(
+            s.engine_off(),
+            Some(EngineOff::Starting {
+                machine: "default".into()
+            })
+        );
         s.targets = vec![row("default", MachineStatus::Error, vec![])];
-        assert_eq!(s.engine_off(), Some(EngineOff::Failed { machine: "default".into() }));
+        assert_eq!(
+            s.engine_off(),
+            Some(EngineOff::Failed {
+                machine: "default".into()
+            })
+        );
         assert_eq!(busy().engine_off(), None);
     }
 
@@ -1225,7 +1407,11 @@ mod tests {
         for _ in 0..50 {
             step(&mut s, MonitorAction::MoveSelection(1));
         }
-        assert_eq!(s.selection.as_deref(), s.row_ids().last().map(String::as_str), "stops at the last row");
+        assert_eq!(
+            s.selection.as_deref(),
+            s.row_ids().last().map(String::as_str),
+            "stops at the last row"
+        );
         step(&mut s, MonitorAction::MoveSelection(-100));
         assert_eq!(s.selection.as_deref(), Some("m:colima/default"));
     }
@@ -1245,7 +1431,10 @@ mod tests {
         assert!(Frequency::EveryFiveSeconds.shows(Some(4.8)));
         assert!(Frequency::EveryTwoSeconds.shows(None));
         let mut s = busy();
-        step(&mut s, MonitorAction::FrequencyChosen(Frequency::EveryTwoSeconds));
+        step(
+            &mut s,
+            MonitorAction::FrequencyChosen(Frequency::EveryTwoSeconds),
+        );
         assert_eq!(s.frequency, Frequency::EveryTwoSeconds);
     }
 
@@ -1254,21 +1443,39 @@ mod tests {
         let mut s = busy();
         step(&mut s, MonitorAction::StopTapped);
         assert_eq!(s.pending_stop, None, "nothing selected, nothing to stop");
-        step(&mut s, MonitorAction::RowSelected(Some("m:colima/work".into())));
+        step(
+            &mut s,
+            MonitorAction::RowSelected(Some("m:colima/work".into())),
+        );
         step(&mut s, MonitorAction::StopTapped);
-        let target = StopTarget::Machine { target: TargetId::colima("work"), name: "work".into() };
+        let target = StopTarget::Machine {
+            target: TargetId::colima("work"),
+            name: "work".into(),
+        };
         assert_eq!(s.pending_stop, Some(target.clone()));
         step(&mut s, MonitorAction::StopCancelled);
         assert_eq!(s.pending_stop, None);
         step(&mut s, MonitorAction::StopTapped);
         step(&mut s, MonitorAction::StopConfirmed);
         assert_eq!(s.stopping, Some(target.clone()));
-        step(&mut s, MonitorAction::StopFinished { target: target.clone(), error: None });
+        step(
+            &mut s,
+            MonitorAction::StopFinished {
+                target: target.clone(),
+                error: None,
+            },
+        );
         assert_eq!(s.stopping, None);
         assert_eq!(s.toast.as_deref(), Some("Stopped work"));
         step(&mut s, MonitorAction::DismissToast);
         assert_eq!(s.toast, None);
-        step(&mut s, MonitorAction::StopFinished { target, error: Some(DeskError::new(ErrorCode::Unknown, "busy")) });
+        step(
+            &mut s,
+            MonitorAction::StopFinished {
+                target,
+                error: Some(DeskError::new(ErrorCode::Unknown, "busy")),
+            },
+        );
         assert_eq!(s.toast.as_deref(), Some("Couldn't stop work: busy"));
     }
 
@@ -1282,7 +1489,11 @@ mod tests {
         assert_eq!(s.history.first().map(|p| p.at), Some(10.0));
         step(&mut s, MonitorAction::PauseToggled);
         step(&mut s, MonitorAction::ChartTick(200.0));
-        assert_eq!(s.history.last().map(|p| p.at), Some(130.0), "paused: no points");
+        assert_eq!(
+            s.history.last().map(|p| p.at),
+            Some(130.0),
+            "paused: no points"
+        );
         let mut none = state(vec![row("default", MachineStatus::Stopped, vec![])]);
         step(&mut none, MonitorAction::ChartTick(1.0));
         assert!(none.history.is_empty());
@@ -1290,12 +1501,22 @@ mod tests {
 
     #[test]
     fn monitor_s31_docker_host_rows() {
-        let mut host = row("build-box", MachineStatus::Running, vec![container("h1", "ci", 40.0)]);
+        let mut host = row(
+            "build-box",
+            MachineStatus::Running,
+            vec![container("h1", "ci", 40.0)],
+        );
         host.is_colima = false;
         host.id = TargetId::new("docker/ssh://build-box");
         let mut s = state(vec![host]);
-        step(&mut s, MonitorAction::RowSelected(Some("m:docker/ssh://build-box".into())));
+        step(
+            &mut s,
+            MonitorAction::RowSelected(Some("m:docker/ssh://build-box".into())),
+        );
         assert_eq!(s.stop_target(), None, "a host has no machine to stop");
-        assert_eq!(s.open_request(), Some(NavigationRequest::page(Page::Connections).with_selection("build-box")));
+        assert_eq!(
+            s.open_request(),
+            Some(NavigationRequest::page(Page::Connections).with_selection("build-box"))
+        );
     }
 }

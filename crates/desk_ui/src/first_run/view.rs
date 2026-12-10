@@ -11,11 +11,9 @@ use castle_kit::{
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::{DeskError, ErrorCode, TargetId};
 use desk_state::first_run::{
-    self, EngineKind, EngineState, FirstRunAction as A, FirstRunState, LocalEngine, Load,
+    self, EngineKind, EngineState, FirstRunAction as A, FirstRunState, Load, LocalEngine,
 };
-use gpui::{
-    div, prelude::*, px, AnyElement, App, Context, Entity, IntoElement, Render, Window,
-};
+use gpui::{div, prelude::*, px, AnyElement, App, Context, Entity, IntoElement, Render, Window};
 
 pub const STATES: &[&str] = &[
     "all-ready",
@@ -42,29 +40,72 @@ fn engine(kind: EngineKind, name: &str, socket: &str, state: EngineState) -> Loc
 }
 
 fn running(v: &str) -> EngineState {
-    EngineState::Running { version: Some(v.into()) }
+    EngineState::Running {
+        version: Some(v.into()),
+    }
 }
 
 fn sample(name: &str) -> Option<FirstRunState> {
     let mut s = FirstRunState::new();
     s.load = Load::Loaded;
-    let docker = engine(EngineKind::Docker, "Docker", "unix:///var/run/docker.sock", running("29.4.1"));
-    let rootless = engine(EngineKind::RootlessDocker, "Rootless Docker", "unix:///run/user/1000/docker.sock", running("29.4.1"));
-    let podman = engine(EngineKind::Podman, "Podman", "unix:///run/user/1000/podman/podman.sock", running("5.6.2"));
-    let colima = engine(EngineKind::Colima, "default", "unix:///home/dev/.colima/default/docker.sock", running("29.4.1"));
+    let docker = engine(
+        EngineKind::Docker,
+        "Docker",
+        "unix:///var/run/docker.sock",
+        running("29.4.1"),
+    );
+    let rootless = engine(
+        EngineKind::RootlessDocker,
+        "Rootless Docker",
+        "unix:///run/user/1000/docker.sock",
+        running("29.4.1"),
+    );
+    let podman = engine(
+        EngineKind::Podman,
+        "Podman",
+        "unix:///run/user/1000/podman/podman.sock",
+        running("5.6.2"),
+    );
+    let colima = engine(
+        EngineKind::Colima,
+        "default",
+        "unix:///home/dev/.colima/default/docker.sock",
+        running("29.4.1"),
+    );
     match name {
         "all-ready" => s.engines = vec![docker, rootless, podman, colima],
         "mixed" => {
             s.engines = vec![
-                engine(EngineKind::Docker, "Docker", "unix:///var/run/docker.sock", EngineState::NotRunning),
+                engine(
+                    EngineKind::Docker,
+                    "Docker",
+                    "unix:///var/run/docker.sock",
+                    EngineState::NotRunning,
+                ),
                 podman,
-                engine(EngineKind::Colima, "default", "unix:///home/dev/.colima/default/docker.sock", EngineState::Starting),
-                engine(EngineKind::Colima, "work", "unix:///home/dev/.colima/work/docker.sock", EngineState::NotRunning),
+                engine(
+                    EngineKind::Colima,
+                    "default",
+                    "unix:///home/dev/.colima/default/docker.sock",
+                    EngineState::Starting,
+                ),
+                engine(
+                    EngineKind::Colima,
+                    "work",
+                    "unix:///home/dev/.colima/work/docker.sock",
+                    EngineState::NotRunning,
+                ),
             ]
         }
         "not-running" => {
-            s.engines = vec![engine(EngineKind::Docker, "Docker", "unix:///var/run/docker.sock", EngineState::NotRunning)];
-            s.toast = Some("Docker is not running. Start it yourself, then press Check Again.".into());
+            s.engines = vec![engine(
+                EngineKind::Docker,
+                "Docker",
+                "unix:///var/run/docker.sock",
+                EngineState::NotRunning,
+            )];
+            s.toast =
+                Some("Docker is not running. Start it yourself, then press Check Again.".into());
         }
         "choosing" => {
             s.engines = vec![docker, podman];
@@ -146,7 +187,13 @@ impl Render for FirstRunView {
 }
 
 impl FirstRunView {
-    fn loaded(&self, this: &Entity<Self>, theme: &Theme, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn loaded(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let tile = div()
             .size(px(64.0))
             .flex_none()
@@ -170,16 +217,13 @@ impl FirstRunView {
                     .child("Welcome to Colima Desk"),
             )
             .child(
-                div()
-                    .max_w(px(520.0))
-                    .text_center()
-                    .child(
-                        text_style(div(), TextStyle::Body)
-                            .text_color(theme.color(&color::TEXT2))
-                            .child(LEAD)
-                            .test_id("first-run.lead")
-                            .text(LEAD),
-                    ),
+                div().max_w(px(520.0)).text_center().child(
+                    text_style(div(), TextStyle::Body)
+                        .text_color(theme.color(&color::TEXT2))
+                        .child(LEAD)
+                        .test_id("first-run.lead")
+                        .text(LEAD),
+                ),
             );
         let list: AnyElement = if self.state.engines.is_empty() {
             EmptyState::new("first-run.none", "No engine found")
@@ -199,9 +243,30 @@ impl FirstRunView {
                 .test_id("first-run.engines")
                 .into_any_element()
         };
-        let again = ui::small_button("first-run.check-again", "Check Again", ButtonRole::Secondary, window, cx, send(this, A::CheckAgain));
-        let remote = ui::small_button("first-run.add-remote", "Add a Remote Host…", ButtonRole::Secondary, window, cx, send(this, A::AddRemoteHost));
-        let skip = ui::small_button("first-run.skip", "Skip for Now", ButtonRole::Plain, window, cx, send(this, A::SkipTapped));
+        let again = ui::small_button(
+            "first-run.check-again",
+            "Check Again",
+            ButtonRole::Secondary,
+            window,
+            cx,
+            send(this, A::CheckAgain),
+        );
+        let remote = ui::small_button(
+            "first-run.add-remote",
+            "Add a Remote Host…",
+            ButtonRole::Secondary,
+            window,
+            cx,
+            send(this, A::AddRemoteHost),
+        );
+        let skip = ui::small_button(
+            "first-run.skip",
+            "Skip for Now",
+            ButtonRole::Plain,
+            window,
+            cx,
+            send(this, A::SkipTapped),
+        );
         div()
             .size_full()
             .flex()
@@ -212,11 +277,27 @@ impl FirstRunView {
             .p(px(metrics::size::PAGE_MARGIN))
             .child(head)
             .child(list)
-            .child(div().flex().items_center().gap(px(metrics::S8)).child(remote).child(again).child(skip))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(metrics::S8))
+                    .child(remote)
+                    .child(again)
+                    .child(skip),
+            )
             .into_any_element()
     }
 
-    fn engine_row(&self, this: &Entity<Self>, theme: &Theme, e: &LocalEngine, divider: bool, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn engine_row(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        e: &LocalEngine,
+        divider: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let key = e.key();
         let tone = match e.state {
             EngineState::Running { .. } => Tone::Green,
@@ -231,7 +312,11 @@ impl FirstRunView {
         let use_button = ui::small_button(
             id,
             if busy { "Opening…" } else { "Use" },
-            if e.state.is_running() { ButtonRole::Primary } else { ButtonRole::Secondary },
+            if e.state.is_running() {
+                ButtonRole::Primary
+            } else {
+                ButtonRole::Secondary
+            },
             window,
             cx,
             send(this, A::UseTapped(key.clone())),

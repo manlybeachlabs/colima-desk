@@ -254,28 +254,31 @@ enum CancelID {
 const TOAST_FOR: Duration = Duration::from_secs(3);
 
 fn load() -> Effect<SettingsAction> {
-    Effect::run_with("load settings", |deps, send: Sender<SettingsAction>| async move {
-        let c = &deps.clients;
-        match c.settings.load().await {
-            Err(error) => send.send(SettingsAction::LoadFailed(error)),
-            Ok(settings) => {
-                let colima_path = c.system.colima_path().await.ok().flatten();
-                let machines = c
-                    .machines
-                    .list()
-                    .await
-                    .map(|l| l.into_iter().map(|m| m.name).collect())
-                    .unwrap_or_default();
-                let contexts = c.system.docker_contexts().await.unwrap_or_default();
-                send.send(SettingsAction::Loaded(Snapshot {
-                    settings,
-                    colima_path,
-                    machines,
-                    contexts,
-                }));
+    Effect::run_with(
+        "load settings",
+        |deps, send: Sender<SettingsAction>| async move {
+            let c = &deps.clients;
+            match c.settings.load().await {
+                Err(error) => send.send(SettingsAction::LoadFailed(error)),
+                Ok(settings) => {
+                    let colima_path = c.system.colima_path().await.ok().flatten();
+                    let machines = c
+                        .machines
+                        .list()
+                        .await
+                        .map(|l| l.into_iter().map(|m| m.name).collect())
+                        .unwrap_or_default();
+                    let contexts = c.system.docker_contexts().await.unwrap_or_default();
+                    send.send(SettingsAction::Loaded(Snapshot {
+                        settings,
+                        colima_path,
+                        machines,
+                        contexts,
+                    }));
+                }
             }
-        }
-    })
+        },
+    )
 }
 
 fn check_colima(state: &mut SettingsState) -> Effect<SettingsAction> {
@@ -468,7 +471,10 @@ pub fn reduce(state: &mut SettingsState, action: SettingsAction) -> Vec<Effect<S
         A::Saved => Effect::none(),
         A::SaveFailed { error, previous } => {
             state.settings = previous;
-            show_toast(state, format!("Could not save the setting: {}", error.message))
+            show_toast(
+                state,
+                format!("Could not save the setting: {}", error.message),
+            )
         }
         A::ToastCleared => {
             state.toast = None;
@@ -513,17 +519,18 @@ mod tests {
             .clients()
     }
 
-    fn store(world: &str, state: SettingsState) -> (TcaStore<SettingsState, SettingsAction>, DeskClients) {
+    fn store(
+        world: &str,
+        state: SettingsState,
+    ) -> (TcaStore<SettingsState, SettingsAction>, DeskClients) {
         let c = clients(world);
         let deps = Deps::test()
             .with_clients(c.clone())
             .with_test_clock()
-            .with_date(std::sync::Arc::new(crate::deps::ConstantDate(SystemTime::UNIX_EPOCH)));
-        let store = TcaStore::with_reducer(
-            state,
-            Reduce::new(reduce),
-            deps,
-        );
+            .with_date(std::sync::Arc::new(crate::deps::ConstantDate(
+                SystemTime::UNIX_EPOCH,
+            )));
+        let store = TcaStore::with_reducer(state, Reduce::new(reduce), deps);
         (store, c)
     }
 
@@ -537,7 +544,11 @@ mod tests {
         Snapshot {
             settings: block_on(c.settings.load()).unwrap(),
             colima_path: block_on(c.system.colima_path()).unwrap(),
-            machines: block_on(c.machines.list()).unwrap().into_iter().map(|m| m.name).collect(),
+            machines: block_on(c.machines.list())
+                .unwrap()
+                .into_iter()
+                .map(|m| m.name)
+                .collect(),
             contexts: block_on(c.system.docker_contexts()).unwrap(),
         }
     }
@@ -566,17 +577,23 @@ mod tests {
         let error = block_on(c.settings.load()).unwrap_err();
         store.send(SettingsAction::OnAppear, |_| {});
         let e = error.clone();
-        store.receive(SettingsAction::LoadFailed(error.clone()), move |s| s.load = Load::Failed(e));
+        store.receive(SettingsAction::LoadFailed(error.clone()), move |s| {
+            s.load = Load::Failed(e)
+        });
         store.send(SettingsAction::Reload, |s| s.load = Load::Loading);
         let e = error.clone();
-        store.receive(SettingsAction::LoadFailed(error), move |s| s.load = Load::Failed(e));
+        store.receive(SettingsAction::LoadFailed(error), move |s| {
+            s.load = Load::Failed(e)
+        });
         store.finish();
     }
 
     #[test]
     fn settings_s03_launch_at_login_on() {
         let (mut store, c) = store("busy-20", loaded(Pane::General));
-        store.send(SettingsAction::SetLaunchAtLogin(true), |s| s.settings.launch_at_login = true);
+        store.send(SettingsAction::SetLaunchAtLogin(true), |s| {
+            s.settings.launch_at_login = true
+        });
         store.receive(SettingsAction::Saved, |_| {});
         assert!(block_on(c.settings.launch_at_login()).unwrap());
         assert!(block_on(c.settings.load()).unwrap().launch_at_login);
@@ -588,7 +605,9 @@ mod tests {
         let (mut store, c) = store("error", loaded(Pane::General));
         let error = block_on(c.settings.launch_at_login()).unwrap_err();
         let message = format!("Could not change launch at login: {}", error.message);
-        store.send(SettingsAction::SetLaunchAtLogin(true), |s| s.settings.launch_at_login = true);
+        store.send(SettingsAction::SetLaunchAtLogin(true), |s| {
+            s.settings.launch_at_login = true
+        });
         let m = message.clone();
         store.receive(SettingsAction::LaunchAtLoginFailed(error), move |s| {
             s.settings.launch_at_login = false;
@@ -602,21 +621,34 @@ mod tests {
     #[test]
     fn settings_s05_appearance_is_saved_and_drawn_at_once() {
         let (mut store, c) = store("busy-20", loaded(Pane::General));
-        store.send(SettingsAction::SetAppearance(Appearance::Dark), |s| s.settings.appearance = Appearance::Dark);
+        store.send(SettingsAction::SetAppearance(Appearance::Dark), |s| {
+            s.settings.appearance = Appearance::Dark
+        });
         let saved = store.state().settings.clone();
         store.receive(SettingsAction::Saved, |_| {});
-        store.receive(SettingsAction::Delegate(Delegate::SettingsChanged(saved)), |_| {});
-        assert_eq!(block_on(c.settings.load()).unwrap().appearance, Appearance::Dark);
+        store.receive(
+            SettingsAction::Delegate(Delegate::SettingsChanged(saved)),
+            |_| {},
+        );
+        assert_eq!(
+            block_on(c.settings.load()).unwrap().appearance,
+            Appearance::Dark
+        );
         store.finish();
     }
 
     #[test]
     fn settings_s06_the_menu_bar_icon_is_switched_off() {
         let (mut store, c) = store("busy-20", loaded(Pane::General));
-        store.send(SettingsAction::SetMenuBarIcon(false), |s| s.settings.show_menu_bar_icon = false);
+        store.send(SettingsAction::SetMenuBarIcon(false), |s| {
+            s.settings.show_menu_bar_icon = false
+        });
         let saved = store.state().settings.clone();
         store.receive(SettingsAction::Saved, |_| {});
-        store.receive(SettingsAction::Delegate(Delegate::SettingsChanged(saved)), |_| {});
+        store.receive(
+            SettingsAction::Delegate(Delegate::SettingsChanged(saved)),
+            |_| {},
+        );
         assert!(!block_on(c.settings.load()).unwrap().show_menu_bar_icon);
         store.finish();
     }
@@ -635,30 +667,44 @@ mod tests {
     fn settings_s08_colima_that_is_not_found_says_so() {
         let (mut store, _c) = store("no-colima", loaded(Pane::Colima));
         assert!(!store.state().colima_found());
-        store.send(SettingsAction::CheckColimaAgain, |s| s.is_checking_colima = true);
-        store.receive(SettingsAction::ColimaChecked(None), |s| s.is_checking_colima = false);
+        store.send(SettingsAction::CheckColimaAgain, |s| {
+            s.is_checking_colima = true
+        });
+        store.receive(SettingsAction::ColimaChecked(None), |s| {
+            s.is_checking_colima = false
+        });
         assert!(!store.state().colima_found());
         store.send(SettingsAction::CopyInstallCommand, |_| {});
-        store.receive(SettingsAction::Delegate(Delegate::Copy(INSTALL_COMMAND.into())), |_| {});
+        store.receive(
+            SettingsAction::Delegate(Delegate::Copy(INSTALL_COMMAND.into())),
+            |_| {},
+        );
         store.finish();
     }
 
     #[test]
     fn settings_s09_a_colima_path_is_chosen_and_reset() {
         let (mut store, _c) = store("busy-20", loaded(Pane::Colima));
-        store.send(SettingsAction::SetColimaPath("  /opt/tools/colima  ".into()), |s| {
-            s.settings.colima_path = Some("/opt/tools/colima".into())
-        });
+        store.send(
+            SettingsAction::SetColimaPath("  /opt/tools/colima  ".into()),
+            |s| s.settings.colima_path = Some("/opt/tools/colima".into()),
+        );
         let saved = store.state().settings.clone();
         store.receive(SettingsAction::Saved, |_| {});
-        store.receive(SettingsAction::Delegate(Delegate::SettingsChanged(saved)), |_| {});
+        store.receive(
+            SettingsAction::Delegate(Delegate::SettingsChanged(saved)),
+            |_| {},
+        );
         store.send(SettingsAction::ResetColimaPath, |s| {
             s.settings.colima_path = None;
             s.is_checking_colima = true;
         });
         let saved = store.state().settings.clone();
         store.receive(SettingsAction::Saved, |_| {});
-        store.receive(SettingsAction::Delegate(Delegate::SettingsChanged(saved)), |_| {});
+        store.receive(
+            SettingsAction::Delegate(Delegate::SettingsChanged(saved)),
+            |_| {},
+        );
         store.receive(
             SettingsAction::ColimaChecked(Some("/opt/homebrew/bin/colima".into())),
             |s| {
@@ -672,31 +718,56 @@ mod tests {
     #[test]
     fn settings_s10_the_machine_shown_when_the_app_opens_is_chosen_and_cleared() {
         let (mut store, c) = store("busy-20", loaded(Pane::Colima));
-        store.send(SettingsAction::SetDefaultMachine(Some("work".into())), |s| {
-            s.settings.default_machine = Some("work".into())
+        store.send(
+            SettingsAction::SetDefaultMachine(Some("work".into())),
+            |s| s.settings.default_machine = Some("work".into()),
+        );
+        let saved = store.state().settings.clone();
+        store.receive(SettingsAction::Saved, |_| {});
+        store.receive(
+            SettingsAction::Delegate(Delegate::SettingsChanged(saved)),
+            |_| {},
+        );
+        assert_eq!(
+            block_on(c.settings.load())
+                .unwrap()
+                .default_machine
+                .as_deref(),
+            Some("work")
+        );
+        store.send(SettingsAction::SetDefaultMachine(None), |s| {
+            s.settings.default_machine = None
         });
         let saved = store.state().settings.clone();
         store.receive(SettingsAction::Saved, |_| {});
-        store.receive(SettingsAction::Delegate(Delegate::SettingsChanged(saved)), |_| {});
-        assert_eq!(block_on(c.settings.load()).unwrap().default_machine.as_deref(), Some("work"));
-        store.send(SettingsAction::SetDefaultMachine(None), |s| s.settings.default_machine = None);
-        let saved = store.state().settings.clone();
-        store.receive(SettingsAction::Saved, |_| {});
-        store.receive(SettingsAction::Delegate(Delegate::SettingsChanged(saved)), |_| {});
+        store.receive(
+            SettingsAction::Delegate(Delegate::SettingsChanged(saved)),
+            |_| {},
+        );
         store.finish();
     }
 
     #[test]
     fn settings_s11_the_refresh_interval_is_clamped() {
         let (mut store, _c) = store("busy-20", loaded(Pane::Colima));
-        store.send(SettingsAction::SetRefreshSeconds(500.0), |s| s.settings.refresh_seconds = 60.0);
+        store.send(SettingsAction::SetRefreshSeconds(500.0), |s| {
+            s.settings.refresh_seconds = 60.0
+        });
         let saved = store.state().settings.clone();
         store.receive(SettingsAction::Saved, |_| {});
-        store.receive(SettingsAction::Delegate(Delegate::SettingsChanged(saved)), |_| {});
-        store.send(SettingsAction::SetRefreshSeconds(0.2), |s| s.settings.refresh_seconds = 1.0);
+        store.receive(
+            SettingsAction::Delegate(Delegate::SettingsChanged(saved)),
+            |_| {},
+        );
+        store.send(SettingsAction::SetRefreshSeconds(0.2), |s| {
+            s.settings.refresh_seconds = 1.0
+        });
         let saved = store.state().settings.clone();
         store.receive(SettingsAction::Saved, |_| {});
-        store.receive(SettingsAction::Delegate(Delegate::SettingsChanged(saved)), |_| {});
+        store.receive(
+            SettingsAction::Delegate(Delegate::SettingsChanged(saved)),
+            |_| {},
+        );
         // The same value again changes nothing and saves nothing.
         store.send(SettingsAction::SetRefreshSeconds(1.0), |_| {});
         store.finish();
@@ -725,7 +796,10 @@ mod tests {
         let c = clients("busy-20");
         let state = with_contexts(&c);
         let (mut store, c) = store("busy-20", state);
-        store.send(SettingsAction::UseDockerContext("colima-work".into()), |_| {});
+        store.send(
+            SettingsAction::UseDockerContext("colima-work".into()),
+            |_| {},
+        );
         let contexts = {
             let mut v = block_on(c.system.docker_contexts()).unwrap();
             // The store's own world is a new world: the switch has happened in it, not in `c`'s copy.
@@ -746,7 +820,10 @@ mod tests {
         store.advance(TOAST_FOR);
         store.receive(SettingsAction::ToastCleared, |s| s.toast = None);
         // The row in use takes no second press.
-        store.send(SettingsAction::UseDockerContext("colima-work".into()), |_| {});
+        store.send(
+            SettingsAction::UseDockerContext("colima-work".into()),
+            |_| {},
+        );
         store.finish();
     }
 
@@ -754,14 +831,23 @@ mod tests {
     fn settings_s14_a_docker_switch_that_fails_says_why() {
         let c = clients("busy-20");
         let mut state = with_contexts(&c);
-        state.contexts.push(DeskContext { name: "colima-gone".into(), endpoint: "unix:///x".into(), is_current: false });
+        state.contexts.push(DeskContext {
+            name: "colima-gone".into(),
+            endpoint: "unix:///x".into(),
+            is_current: false,
+        });
         let (mut store, c) = store("busy-20", state);
         // A name the world does not know: the switch fails in the client.
         let error = block_on(c.system.use_docker_context("colima-gone")).unwrap_err();
-        store.send(SettingsAction::UseDockerContext("colima-gone".into()), |_| {});
+        store.send(
+            SettingsAction::UseDockerContext("colima-gone".into()),
+            |_| {},
+        );
         let message = format!("Could not switch the Docker context: {}", error.message);
         let m = message.clone();
-        store.receive(SettingsAction::DockerSwitchFailed(error), move |s| s.toast = Some(m));
+        store.receive(SettingsAction::DockerSwitchFailed(error), move |s| {
+            s.toast = Some(m)
+        });
         store.advance(TOAST_FOR);
         store.receive(SettingsAction::ToastCleared, |s| s.toast = None);
         store.finish();
@@ -769,13 +855,18 @@ mod tests {
 
     #[test]
     fn settings_s15_there_is_no_about_pane() {
-        assert_eq!(Pane::ALL.map(|p| p.title()), ["General", "Colima", "Docker"]);
+        assert_eq!(
+            Pane::ALL.map(|p| p.title()),
+            ["General", "Colima", "Docker"]
+        );
     }
 
     #[test]
     fn settings_s16_panes_are_chosen() {
         let (mut store, _c) = store("busy-20", loaded(Pane::General));
-        store.send(SettingsAction::SelectPane(Pane::Docker), |s| s.pane = Pane::Docker);
+        store.send(SettingsAction::SelectPane(Pane::Docker), |s| {
+            s.pane = Pane::Docker
+        });
         assert_eq!(Pane::from_id("colima"), Some(Pane::Colima));
         store.finish();
     }
@@ -799,24 +890,46 @@ mod tests {
     fn settings_s22_start_the_default_machine_is_on_by_default_and_saved_when_off() {
         assert!(DeskSettings::default().start_default_machine_on_open);
         let (mut store, c) = store("busy-20", loaded(Pane::General));
-        store.send(SettingsAction::SetStartDefaultMachine(false), |s| s.settings.start_default_machine_on_open = false);
+        store.send(SettingsAction::SetStartDefaultMachine(false), |s| {
+            s.settings.start_default_machine_on_open = false
+        });
         let saved = store.state().settings.clone();
         store.receive(SettingsAction::Saved, |_| {});
-        store.receive(SettingsAction::Delegate(Delegate::SettingsChanged(saved)), |_| {});
-        assert!(!block_on(c.settings.load()).unwrap().start_default_machine_on_open);
+        store.receive(
+            SettingsAction::Delegate(Delegate::SettingsChanged(saved)),
+            |_| {},
+        );
+        assert!(
+            !block_on(c.settings.load())
+                .unwrap()
+                .start_default_machine_on_open
+        );
         store.finish();
     }
 
     #[test]
     fn settings_s25_what_quit_does_is_saved_for_each_choice() {
-        for choice in [QuitMachines::Stop, QuitMachines::KeepRunning, QuitMachines::Ask] {
+        for choice in [
+            QuitMachines::Stop,
+            QuitMachines::KeepRunning,
+            QuitMachines::Ask,
+        ] {
             let mut start = loaded(Pane::General);
-            start.settings.quit_with_machines_running = if choice == QuitMachines::Ask { QuitMachines::Stop } else { QuitMachines::Ask };
+            start.settings.quit_with_machines_running = if choice == QuitMachines::Ask {
+                QuitMachines::Stop
+            } else {
+                QuitMachines::Ask
+            };
             let (mut store, _c) = store("busy-20", start);
-            store.send(SettingsAction::SetQuitWithMachines(choice), move |s| s.settings.quit_with_machines_running = choice);
+            store.send(SettingsAction::SetQuitWithMachines(choice), move |s| {
+                s.settings.quit_with_machines_running = choice
+            });
             let saved = store.state().settings.clone();
             store.receive(SettingsAction::Saved, |_| {});
-            store.receive(SettingsAction::Delegate(Delegate::SettingsChanged(saved)), |_| {});
+            store.receive(
+                SettingsAction::Delegate(Delegate::SettingsChanged(saved)),
+                |_| {},
+            );
             store.finish();
         }
         assert_eq!(quit_machines_words(QuitMachines::Ask), "Ask every time");
@@ -825,8 +938,12 @@ mod tests {
     #[test]
     fn settings_s01_updates_keep_their_switches_and_a_check_moves_the_time() {
         let (mut store, _c) = store("busy-20", loaded(Pane::General));
-        store.send(SettingsAction::SetAutomaticChecks(false), |s| s.updates.automatic_checks = false);
-        store.send(SettingsAction::CheckForUpdatesTapped, |s| s.updates.checking = true);
+        store.send(SettingsAction::SetAutomaticChecks(false), |s| {
+            s.updates.automatic_checks = false
+        });
+        store.send(SettingsAction::CheckForUpdatesTapped, |s| {
+            s.updates.checking = true
+        });
         store.advance(Duration::from_millis(800));
         store.receive_where(
             |a| matches!(a, SettingsAction::UpdatesChecked(_)),
