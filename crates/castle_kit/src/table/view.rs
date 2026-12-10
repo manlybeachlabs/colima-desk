@@ -522,6 +522,7 @@ impl RenderOnce for Table {
         let key_state = state.clone();
         let key_rows = rows.clone();
         let key_scroll = scroll.clone();
+        let key_menu = menu.clone();
         let mut root = div()
             .id(ElementId::from(SharedString::from(format!("{id}-table"))))
             .relative()
@@ -531,6 +532,47 @@ impl RenderOnce for Table {
             .track_focus(&focus)
             .on_key_down(move |ev, window, cx| {
                 let m = ev.keystroke.modifiers;
+                // An open context menu answers the keys first: arrows move, a digit or Enter picks, Esc closes.
+                let open = key_state.read(cx).menu.clone();
+                if let (Some(open), Some(menu_fn)) = (open, key_menu.as_ref()) {
+                    let items = menu_fn(&open.keys, cx);
+                    let cursor = match open.view.cursor {
+                        Some(crate::MenuCursor::Row(i)) => Some(i),
+                        _ => None,
+                    };
+                    let command_like = m.control || m.platform || m.alt;
+                    match crate::choice_menu::menu_key_rows(
+                        &ev.keystroke.key,
+                        command_like,
+                        &items,
+                        cursor,
+                        false,
+                        false,
+                    ) {
+                        crate::choice_menu::MenuKey::Move(at) => {
+                            key_state.update(cx, |s, cx| {
+                                if let Some(menu) = s.menu.as_mut() {
+                                    menu.view.cursor = at.map(crate::MenuCursor::Row);
+                                }
+                                cx.notify();
+                            });
+                        }
+                        crate::choice_menu::MenuKey::Pick(index) => {
+                            let keys = open.keys.clone();
+                            key_state.update(cx, |s, cx| {
+                                s.close_menu(cx);
+                                cx.emit(TableEvent::MenuPick { keys, index });
+                            });
+                        }
+                        crate::choice_menu::MenuKey::Close => {
+                            key_state.update(cx, |s, cx| s.close_menu(cx));
+                        }
+                        _ => {}
+                    }
+                    window.refresh();
+                    cx.stop_propagation();
+                    return;
+                }
                 let extend = m.shift;
                 let nav = match ev.keystroke.key.as_str() {
                     "up" => Some(Nav::Up),
@@ -542,9 +584,6 @@ impl RenderOnce for Table {
                     _ => None,
                 };
                 if let Some(nav) = nav {
-                    if key_state.read(cx).menu.is_some() {
-                        return;
-                    }
                     // The page size follows the viewport.
                     let rows_in_view = {
                         let h = key_scroll.0.borrow().base_handle.bounds().size.height;
@@ -866,10 +905,22 @@ fn item_row(
     cx: &mut App,
 ) -> AnyElement {
     let row_id = format!("{table}-row-{key}");
+    // The kit's hover rule: the fill comes in at once and fades out on `snappy`.
+    let level = crate::lit_fade(
+        ElementId::from(SharedString::from(format!("{row_id}-hover"))),
+        hovered && !selected,
+        1.0,
+        window,
+        cx,
+    );
     let fill = if selected {
         Some(theme.color(&color::LIST_SELECTED))
-    } else if hovered {
-        Some(theme.color(&color::ROW_HOVER))
+    } else if level > 0.0 {
+        let c = theme.color(&color::ROW_HOVER);
+        Some(gpui::Hsla {
+            a: c.a * level,
+            ..c
+        })
     } else {
         None
     };

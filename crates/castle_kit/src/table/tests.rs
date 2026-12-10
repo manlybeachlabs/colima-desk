@@ -385,3 +385,31 @@ fn a_click_under_the_rows_clears_the_selection(cx: &mut TestAppContext) {
     redraw(vcx);
     assert!(selected(&host, vcx).is_empty());
 }
+
+#[gpui::test]
+fn the_menu_takes_the_arrow_keys_and_enter(cx: &mut TestAppContext) {
+    let (host, vcx, events) = setup(cx, 30, true);
+    let p = centre("t-row-r00003");
+    vcx.simulate_event(MouseDownEvent {
+        button: MouseButton::Right,
+        position: p,
+        modifiers: Modifiers::default(),
+        click_count: 1,
+        first_mouse: false,
+    });
+    redraw(vcx);
+    assert!(bounds("t-menu").is_some());
+    // The keys go to the menu, not to the rows under it.
+    vcx.simulate_keystrokes("down down enter");
+    redraw(vcx);
+    assert_eq!(selected(&host, vcx), ["r00003"], "the rows did not move");
+    assert!(
+        events
+            .borrow()
+            .iter()
+            .any(|e| matches!(e, TableEvent::MenuPick { index: 1, .. })),
+        "{:?}",
+        events.borrow()
+    );
+    assert!(bounds("t-menu").is_none());
+}
