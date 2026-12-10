@@ -7,8 +7,26 @@ use castle_kit::{
 };
 use castle_tokens::{color, metrics, TextStyle};
 use gpui::{
-    div, prelude::*, px, AnyElement, App, ClickEvent, ClipboardItem, Div, SharedString, Window,
+    div, img, prelude::*, px, AnyElement, App, ClickEvent, ClipboardItem, Div, Image, ImageFormat,
+    ObjectFit, SharedString, Window,
 };
+use std::sync::{Arc, OnceLock};
+
+/// The Colima Desk app icon: the Swift app's AppIcon (`assets/colima-desk.png`, 512 px; the same picture is shipped as
+/// `colima-desk.svg` and in the hicolor sizes). GPUI's `svg()` paints one colour, so the app draws the picture itself.
+static APP_ICON: &[u8] = include_bytes!("../../../../assets/colima-desk.png");
+
+/// The app icon at `size` points (About and First run).
+pub fn app_icon(size: f32) -> impl IntoElement {
+    static IMAGE: OnceLock<Arc<Image>> = OnceLock::new();
+    let image = IMAGE
+        .get_or_init(|| Arc::new(Image::from_bytes(ImageFormat::Png, APP_ICON.to_vec())))
+        .clone();
+    img(image)
+        .size(px(size))
+        .flex_none()
+        .object_fit(ObjectFit::Contain)
+}
 
 /// A section: a small title over a card (the Settings look of the Swift `FormGroup`).
 pub fn group(title: &str, theme: &Theme, rows: Vec<AnyElement>) -> Div {

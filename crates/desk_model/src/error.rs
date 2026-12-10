@@ -56,6 +56,22 @@ pub struct DeskError {
     pub recovery: Option<String>,
 }
 
+/// The one sentence that says how to install Colima. On a Mac it names Homebrew (the Swift app's words); everywhere else it is the
+/// Linux sentence, which never names Homebrew. Every page that tells the person to install Colima uses this.
+pub fn install_colima_words() -> &'static str {
+    if std::env::consts::OS == "macos" {
+        INSTALL_COLIMA_MAC
+    } else {
+        INSTALL_COLIMA_LINUX
+    }
+}
+
+/// The Mac words: Homebrew.
+pub const INSTALL_COLIMA_MAC: &str = "Install it with Homebrew: brew install colima";
+/// The Linux words: the distribution's package manager or the project's releases; Colima Desk never installs it.
+pub const INSTALL_COLIMA_LINUX: &str =
+    "Install Colima with your package manager or from github.com/abiosoft/colima/releases, then check again";
+
 /// The result of every client call.
 pub type DeskResult<T> = Result<T, DeskError>;
 
@@ -96,7 +112,7 @@ impl DeskError {
 
     pub fn colima_not_installed() -> Self {
         Self::new(ErrorCode::ColimaNotInstalled, "Colima is not installed")
-            .with_recovery("Install it with Homebrew: brew install colima")
+            .with_recovery(install_colima_words())
     }
 
     pub fn target_not_found(id: impl std::fmt::Display) -> Self {

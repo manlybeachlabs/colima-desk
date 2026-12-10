@@ -839,7 +839,7 @@ pub fn engine_screen(
             glyph: "terminal",
             warn: true,
             title: "Colima is not installed".into(),
-            message: "Install it with Homebrew: brew install colima".into(),
+            message: desk_model::install_colima_words().into(),
             buttons: vec![btn(
                 "engine-check",
                 ButtonRole::Primary,

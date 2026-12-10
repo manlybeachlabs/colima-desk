@@ -9,8 +9,8 @@ use crate::app::Page;
 use crate::deps::NavigationRequest;
 use crate::{Deps, Effect, Shared};
 use desk_model::{
-    Container, ContainerAction, ContainerStats, DeskError, Machine, MachineStatus, Reachability,
-    TargetId, TargetKind, VmUsage,
+    Container, ContainerAction, ContainerStats, DeskError, ErrorCode, Machine, MachineStatus,
+    Reachability, TargetId, TargetKind, VmUsage,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -348,6 +348,10 @@ impl MonitorState {
         if self.phase != Phase::Loaded || self.running_count() > 0 {
             return None;
         }
+        if !self.targets.is_empty() && self.targets.iter().all(|t| !t.is_colima) {
+            // Only Docker engines or hosts: the table shows each with its state; nothing here asks for a Colima machine.
+            return None;
+        }
         if self.targets.is_empty() {
             return Some(if self.colima_installed {
                 EngineOff::NoMachine
@@ -542,6 +546,8 @@ pub fn figures_of(now: &ContainerStats, before: Option<&ContainerStats>) -> Figu
 pub enum MonitorAction {
     OnAppear,
     OnDisappear,
+    /// The shell's chosen target changed (the shared handle): read the page again for it.
+    TargetChanged(Option<TargetId>),
     TargetsLoaded {
         targets: Vec<TargetRow>,
         colima_installed: bool,
@@ -597,6 +603,7 @@ pub enum EngineOffTap {
 
 #[derive(Hash, PartialEq, Eq, Debug)]
 enum CancelID {
+    Watch,
     Load,
     Poll,
     Chart,
@@ -612,14 +619,41 @@ fn is_stream_target(id: &TargetId) -> bool {
     !id.as_str().starts_with("kube/")
 }
 
-fn load() -> Effect<MonitorAction> {
-    Effect::run_with("load targets", |deps, send| async move {
+/// Whether the page's target is one engine that is not a Colima machine (a Docker socket, rootless Docker, Podman, a remote host).
+/// The page then shows that engine's containers in one group named after the target and never asks Colima for its machines.
+pub fn is_engine_target(target: &Option<TargetId>) -> bool {
+    target
+        .as_ref()
+        .is_some_and(|t| !t.as_str().starts_with("colima/") && !t.as_str().starts_with("kube/"))
+}
+
+fn status_of(reachability: &Reachability) -> MachineStatus {
+    if reachability.is_reachable() {
+        MachineStatus::Running
+    } else if matches!(reachability, Reachability::Connecting) {
+        MachineStatus::Starting
+    } else {
+        MachineStatus::Stopped
+    }
+}
+
+fn load(state: &MonitorState) -> Effect<MonitorAction> {
+    let focus = state.target.get();
+    Effect::run_with("load targets", move |deps, send| async move {
         let c = &deps.clients;
-        let machines: Vec<Machine> = match c.machines.list().await {
-            Ok(m) => m,
-            Err(e) => {
-                send.send(MonitorAction::LoadFailed(e));
-                return;
+        let engine_only = is_engine_target(&focus);
+        // A target that is not a Colima machine has no `colima list` to read. Colima missing is zero machines, not a failure
+        // (the page still has Docker hosts to show); any other failure of the list is one.
+        let machines: Vec<Machine> = if engine_only {
+            vec![]
+        } else {
+            match c.machines.list().await {
+                Ok(m) => m,
+                Err(e) if e.code == ErrorCode::ColimaNotInstalled => vec![],
+                Err(e) => {
+                    send.send(MonitorAction::LoadFailed(e));
+                    return;
+                }
             }
         };
         let mut targets: Vec<TargetRow> = machines
@@ -640,24 +674,43 @@ fn load() -> Effect<MonitorAction> {
                 if !matches!(s.connection.kind, TargetKind::Docker { .. }) {
                     continue;
                 }
+                if engine_only && Some(s.connection.id()) != focus {
+                    continue;
+                }
                 targets.push(TargetRow {
                     id: s.connection.id(),
                     name: s.connection.name.clone(),
                     is_colima: false,
-                    status: if s.reachability.is_reachable() {
-                        MachineStatus::Running
-                    } else if matches!(s.reachability, Reachability::Connecting) {
-                        MachineStatus::Starting
-                    } else {
-                        MachineStatus::Stopped
-                    },
+                    status: status_of(&s.reachability),
                     cpus: 1,
                     figures: None,
                     containers: vec![],
                 });
             }
         }
-        let colima_installed = c.system.colima_path().await.ok().flatten().is_some();
+        // The chosen engine is not in the connection list (it could not be read): still one group, named after the target.
+        if let (true, Some(id)) = (engine_only, &focus) {
+            if targets.is_empty() {
+                let name = id
+                    .as_str()
+                    .rsplit(['/', ':'])
+                    .find(|p| !p.is_empty())
+                    .unwrap_or("Docker")
+                    .to_string();
+                targets.push(TargetRow {
+                    id: id.clone(),
+                    name,
+                    is_colima: false,
+                    status: MachineStatus::Running,
+                    cpus: 1,
+                    figures: None,
+                    containers: vec![],
+                });
+            }
+        }
+        // Colima is only asked about when the page is about machines.
+        let colima_installed =
+            engine_only || c.system.colima_path().await.ok().flatten().is_some();
         send.send(MonitorAction::TargetsLoaded {
             targets,
             colima_installed,
@@ -777,25 +830,38 @@ pub fn reduce(state: &mut MonitorState, action: MonitorAction) -> Vec<Effect<Mon
     use MonitorAction as A;
     let effect = match action {
         A::OnAppear => {
+            let watch_target = Effect::observe_shared("target changed", &state.target, A::TargetChanged)
+                .cancellable(CancelID::Watch, true);
             if state.paused {
-                return vec![];
+                return vec![watch_target];
             }
             if state.targets.is_empty() {
                 state.phase = Phase::Loading;
             }
-            Effect::merge([load(), poll(), chart_clock()])
+            Effect::merge([watch_target, load(state), poll(), chart_clock()])
         }
-        A::OnDisappear => stop_all(state),
+        A::OnDisappear => Effect::merge([Effect::cancel(CancelID::Watch), stop_all(state)]),
+        A::TargetChanged(_) => {
+            // Another target: what was read for the old one goes, and the page reads again for the new one.
+            state.targets.clear();
+            state.selection = None;
+            state.history.clear();
+            state.phase = Phase::Loading;
+            if state.paused {
+                return vec![stop_all(state)];
+            }
+            Effect::merge([stop_all(state), load(state), poll(), chart_clock()])
+        }
         A::RetryTapped => {
             state.phase = Phase::Loading;
-            Effect::merge([stop_all(state), load(), poll(), chart_clock()])
+            Effect::merge([stop_all(state), load(state), poll(), chart_clock()])
         }
-        A::RefreshTapped => Effect::merge([stop_all(state), load(), poll(), chart_clock()]),
+        A::RefreshTapped => Effect::merge([stop_all(state), load(state), poll(), chart_clock()]),
         A::PollTick => {
             if state.paused {
                 return vec![];
             }
-            load()
+            load(state)
         }
         A::TargetsLoaded {
             targets,
@@ -975,7 +1041,7 @@ pub fn reduce(state: &mut MonitorState, action: MonitorAction) -> Vec<Effect<Mon
                     state.selection = None;
                 }
             }
-            Effect::merge([Effect::cancel(CancelID::Target(target)), load()])
+            Effect::merge([Effect::cancel(CancelID::Target(target)), load(state)])
         }
         A::HeaderTapped(column) => {
             // Name starts ascending, figures start with the biggest; a third press goes back to the table's own order.
@@ -1026,7 +1092,7 @@ pub fn reduce(state: &mut MonitorState, action: MonitorAction) -> Vec<Effect<Mon
             if state.paused {
                 stop_all(state)
             } else {
-                Effect::merge([load(), poll(), chart_clock()])
+                Effect::merge([load(state), poll(), chart_clock()])
             }
         }
         A::FrequencyChosen(f) => {
@@ -1070,7 +1136,7 @@ pub fn reduce(state: &mut MonitorState, action: MonitorAction) -> Vec<Effect<Mon
                 None => format!("Stopped {}", target.name()),
             });
             Effect::merge([
-                load(),
+                load(state),
                 Effect::run_with("toast", |deps, send| async move {
                     deps.clock.sleep(TOAST_FOR).await;
                     send.send(MonitorAction::DismissToast);

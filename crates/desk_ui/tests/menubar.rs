@@ -89,7 +89,7 @@ fn linux_s30_no_colima_and_errors_say_so(cx: &mut TestAppContext) {
     );
     assert!(text_of(vcx, "menubar.error")
         .unwrap()
-        .contains("brew install colima"));
+        .contains(desk_model::install_colima_words()));
     assert_eq!(text_of(vcx, "menubar.retry").unwrap(), "Check Again");
 }
 

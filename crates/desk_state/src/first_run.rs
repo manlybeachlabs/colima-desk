@@ -6,7 +6,7 @@
 use crate::app::Page;
 use crate::deps::NavigationRequest;
 use crate::Effect;
-use desk_model::{DeskContext, DeskError, MachineStatus, TargetId};
+use desk_model::{DeskContext, DeskError, ErrorCode, MachineStatus, TargetId};
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -138,6 +138,14 @@ impl FirstRunState {
     pub fn any_running(&self) -> bool {
         self.engines.iter().any(|e| e.state.is_running())
     }
+    /// The key of the engine the page suggests: the first one that is running, in the list's order (Docker, rootless Docker, Podman,
+    /// Colima). Its Use button is the page's one main action; every other Use is secondary (M10).
+    pub fn suggested(&self) -> Option<String> {
+        self.engines
+            .iter()
+            .find(|e| e.state.is_running())
+            .map(|e| e.key())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -177,8 +185,10 @@ fn socket_of(context: &DeskContext) -> Option<&str> {
 fn find_engines() -> Effect<FirstRunAction> {
     Effect::run_with("find engines", |deps, send| async move {
         let c = &deps.clients;
+        // Colima missing is zero machines, not a failure: a Docker-only Linux host is the common case (settings-S50, S55).
         let machines = match c.machines.list().await {
             Ok(m) => m,
+            Err(e) if e.code == ErrorCode::ColimaNotInstalled => vec![],
             Err(e) => {
                 send.send(FirstRunAction::LoadFailed(e));
                 return;
@@ -363,6 +373,7 @@ mod tests {
     fn clients(world: &str, with_contexts: bool) -> DeskClients {
         let text = match world {
             "error" => include_str!("../../../fixtures/worlds/error.json"),
+            "no-colima" => include_str!("../../../fixtures/worlds/no-colima.json"),
             "empty" => include_str!("../../../fixtures/worlds/empty.json"),
             _ => include_str!("../../../fixtures/worlds/busy-20.json"),
         };
@@ -540,6 +551,52 @@ mod tests {
         assert_eq!(store.state().load, Load::Loaded);
         assert!(!store.state().any_running(), "{:?}", store.state().engines);
         store.skip_received();
+    }
+
+    /// H3: a Docker-only Linux host. Colima is missing, so `colima list` fails; the page lists Docker and Podman instead of a dead-end error.
+    #[test]
+    fn case_set_55_docker_only_host_lists_docker_and_podman() {
+        let nav = Navigator::new();
+        let mut store = store(clients("no-colima", true), &nav);
+        store.exhaustivity(crate::Exhaustivity::Off);
+        store.send(FirstRunAction::OnAppear, |_| {});
+        store.receive_where(|a| matches!(a, FirstRunAction::Loaded(_)), |_| {});
+        assert_eq!(store.state().load, Load::Loaded);
+        let kinds: Vec<_> = store.state().engines.iter().map(|e| e.kind).collect();
+        assert_eq!(kinds, vec![EngineKind::Docker, EngineKind::Podman]);
+        store.skip_received();
+    }
+
+    /// H3: Colima missing and nothing running is the "No engine found" screen (Add a Remote Host, Check Again), not an error.
+    #[test]
+    fn case_set_55_no_colima_and_nothing_running_is_not_an_error() {
+        let nav = Navigator::new();
+        let mut store = store(clients("no-colima", false), &nav);
+        store.exhaustivity(crate::Exhaustivity::Off);
+        store.send(FirstRunAction::OnAppear, |_| {});
+        store.receive_where(|a| matches!(a, FirstRunAction::Loaded(_)), |_| {});
+        assert_eq!(store.state().load, Load::Loaded);
+        // The fake always has the default Docker context, with nothing answering on it: listed, not running, no Colima row.
+        assert!(!store.state().any_running(), "{:?}", store.state().engines);
+        assert!(store
+            .state()
+            .engines
+            .iter()
+            .all(|e| e.kind != EngineKind::Colima));
+        store.skip_received();
+    }
+
+    /// M10: one main action. Four running engines still give one suggested Use.
+    #[test]
+    fn case_set_50_one_suggested_engine() {
+        let running = EngineState::Running { version: None };
+        let s = loaded(vec![
+            engine(EngineKind::Docker, "Docker", EngineState::NotRunning, "d"),
+            engine(EngineKind::Podman, "Podman", running.clone(), "p"),
+            engine(EngineKind::Colima, "default", running, "c"),
+        ]);
+        assert_eq!(s.suggested().as_deref(), Some("podman"));
+        assert_eq!(loaded(vec![]).suggested(), None);
     }
 
     #[test]
