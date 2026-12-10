@@ -295,7 +295,6 @@ impl FilesTab {
             }
             "files-toast" => {
                 let _ = reduce(s, FilesAction::CopyPath);
-                s.outbox.clear();
             }
             _ => {}
         }

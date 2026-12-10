@@ -17,8 +17,8 @@ use desk_state::containers::*;
 use desk_state::containers_tabs::{ActiveTab, TabsAction, TabsState};
 use desk_state::{Deps, Effect, PresentationAction};
 use gpui::{
-    anchored, deferred, div, point, prelude::*, px, AnyView, App, ClipboardItem, Context, Entity,
-    FocusHandle, Focusable, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, ScrollHandle,
+    anchored, deferred, div, point, prelude::*, px, AnyView, App, Context, Entity, FocusHandle,
+    Focusable, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, ScrollHandle,
     UniformListScrollHandle, Window,
 };
 
@@ -70,6 +70,8 @@ pub struct ContainersView {
     search: castle_kit::FieldEditor,
     /// The kit's list-and-detail layout: which tab is chosen, and where the keys go.
     pub(super) ld: Entity<ListDetailState>,
+    /// Keeps the page's tab and the bar's in step without a loop (`TabSync`).
+    tab_sync: castle_kit::list_detail::TabSync,
     pub(super) list_scroll: UniformListScrollHandle,
     /// The row the list last scrolled to (so a click on a visible row does not move the list).
     pub(super) scrolled_to: Option<RowKey>,
@@ -106,6 +108,7 @@ impl ContainersView {
             state: ContainersState::new(env.target_handle.clone()),
             focus: cx.focus_handle(),
             ld: cx.new(ListDetailState::new),
+            tab_sync: castle_kit::list_detail::TabSync::new(),
             list_scroll: UniformListScrollHandle::new(),
             scrolled_to: None,
             info_scroll: ScrollHandle::new(),
@@ -135,10 +138,14 @@ impl ContainersView {
         } else {
             view.dispatch(ContainersAction::OnAppear, cx);
         }
-        cx.subscribe(&view.ld, |this, _, ev: &ListDetailEvent, cx| {
-            let ListDetailEvent::TabChanged(i) = ev;
-            if let Some(t) = Tab::ALL.get(*i) {
-                if this.state.tab != *t {
+        cx.subscribe(&view.ld, |this, _, _: &ListDetailEvent, cx| {
+            // The bar's tab now, not the one the event carries: an event that waited may be stale.
+            let have = Tab::ALL
+                .iter()
+                .position(|t| *t == this.state.tab)
+                .unwrap_or(0);
+            if let Some(want) = this.tab_sync.heard(&this.ld, have, cx) {
+                if let Some(t) = Tab::ALL.get(want) {
                     this.dispatch(ContainersAction::SelectTab(*t), cx);
                 }
             }
@@ -177,39 +184,13 @@ impl ContainersView {
             .iter()
             .position(|t| *t == self.state.tab)
             .unwrap_or(0);
-        if self.ld.read(cx).tab() != at {
-            self.ld.update(cx, |s, cx| s.set_tab(at, cx));
-        }
+        self.tab_sync.follow(&self.ld, at, cx);
         if !self.state.new.is_presented() && !self.new_ui.fields.borrow().is_empty() {
             // The sheet closed: the next one starts empty.
             self.new_ui = NewUi::default();
         }
         self.runner
             .run_effect(effects, cx, |this, action, cx| this.dispatch(action, cx));
-        for out in std::mem::take(&mut self.state.outbox) {
-            match out {
-                Outside::OpenUrl(url) => crate::launch::open_link(cx, &url),
-                Outside::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
-            }
-        }
-        // What the open tab asks the platform for (copy a log selection, a file path).
-        let mut copies: Vec<String> = vec![];
-        match self.state.tabs.as_mut().map(|t| &mut t.tab) {
-            Some(ActiveTab::Logs(s)) => {
-                copies.extend(std::mem::take(&mut s.outbox).into_iter().map(|o| match o {
-                    desk_state::containers_tabs::Outside::Copy(t) => t,
-                }))
-            }
-            Some(ActiveTab::Files(s)) => {
-                copies.extend(std::mem::take(&mut s.outbox).into_iter().map(|o| match o {
-                    desk_state::containers_tabs::Outside::Copy(t) => t,
-                }))
-            }
-            _ => {}
-        }
-        for text in copies {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
-        }
         cx.notify();
     }
 
@@ -242,12 +223,15 @@ impl ContainersView {
         cx.notify();
     }
 
-    /// A picture: sets up the open tab's state directly.
+    /// A picture: the open tab's made-up state goes in as an action (`TabsAction::Stage`), like any change.
     pub(super) fn tab_draw(&mut self, f: impl FnOnce(&mut TabsState), cx: &mut Context<Self>) {
-        if let Some(t) = self.state.tabs.as_mut() {
-            f(t);
+        if let Some(mut made) = self.state.tabs.clone() {
+            f(&mut made);
+            self.dispatch(
+                ContainersAction::Tabs(TabsAction::Stage(Box::new(made))),
+                cx,
+            );
         }
-        cx.notify();
     }
 
     fn key_of(&self, name: &str) -> Option<RowKey> {
@@ -754,5 +738,75 @@ impl Render for ContainersView {
         root.test_id("page.containers")
             .focus(&self.focus)
             .text("Containers")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use desk_model::TargetId;
+    use gpui::{TestAppContext, VisualTestContext};
+
+    /// CASE-FR3-12 (the freeze of `keys-containers-tabs`): a key moves the tab bar and, before the bar's event is heard, an action of the
+    /// page runs (a tab's view sends one as it appears). The page used to put the bar back where its own state was, and then answer the
+    /// two events one after the other, each undoing the other, for ever: the window never answered again. A watchdog ends the run if it
+    /// loops, because a loop inside the window's own update cannot fail by itself.
+    #[gpui::test]
+    fn case_fr3_12_a_key_and_an_action_that_cross_leave_the_tab_the_person_chose(
+        cx: &mut TestAppContext,
+    ) {
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = done.clone();
+        std::thread::spawn(move || {
+            for _ in 0..600 {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                if flag.load(std::sync::atomic::Ordering::SeqCst) {
+                    return;
+                }
+            }
+            eprintln!("FROZEN: the tab bar and the page undo each other for ever");
+            std::process::abort();
+        });
+        cx.executor().allow_parking();
+        cx.update(|cx| {
+            cx.set_global(castle_kit::Theme::new(castle_tokens::Appearance::Light));
+            crate::init(cx, castle_tokens::Appearance::Light).expect("the kit starts");
+        });
+        let world = desk_fakes::World::load("busy-20").unwrap();
+        let target = TargetId::colima("default");
+        let env = PageEnv {
+            clients: world.clients(),
+            world: crate::WorldInfo {
+                name: world.name().to_string(),
+                summary: world.summary(),
+            },
+            target: Some(target.clone()),
+            target_handle: desk_state::Shared::new(Some(target)),
+            no_target: None,
+            state: None,
+            toolbar: crate::shell::ToolbarSlots::new(),
+        };
+        let (view, vcx): (_, &mut VisualTestContext) =
+            cx.add_window_view(move |window, cx| ContainersView::new(env, window, cx));
+        vcx.run_until_parked();
+        let logs = Tab::ALL.iter().position(|t| *t == Tab::Logs).unwrap();
+        let last = Tab::ALL.len() - 1;
+        assert_ne!(logs, last);
+        view.update(vcx, |v, cx| {
+            v.dispatch(ContainersAction::SelectTab(Tab::Logs), cx)
+        });
+        vcx.run_until_parked();
+        // The key moves the bar, then the page's action runs before the bar's event is heard.
+        view.update(vcx, |v, cx| {
+            let ld = v.ld.clone();
+            ld.update(cx, |s, cx| s.set_tab(last, cx));
+            v.dispatch(ContainersAction::SelectTab(Tab::Logs), cx);
+        });
+        vcx.run_until_parked();
+        view.read_with(vcx, |v, cx| {
+            assert_eq!(v.state.tab, Tab::ALL[last], "the page has the person's tab");
+            assert_eq!(v.ld.read(cx).tab(), last, "and so does the bar");
+        });
+        done.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 }

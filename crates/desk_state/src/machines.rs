@@ -916,6 +916,9 @@ impl RowAction {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
+    /// Picture only (`castle_render --state ...`): the page's state as the named state made it. The live app never sends it; only the
+    /// page's `--state` script does, so a made-up state goes in as an action like any change.
+    Stage(Box<MachinesState>),
     OnAppear,
     OnDisappear,
     /// The error screen's Details button: show or hide the lines under the sentence.
@@ -1233,6 +1236,10 @@ fn sheet_effect_for(name: Option<String>) -> Effect<Action> {
 
 fn logic(state: &mut MachinesState, action: Action) -> Effect<Action> {
     match action {
+        Action::Stage(made) => {
+            *state = *made;
+            Effect::none()
+        }
         Action::OnAppear => {
             let ops = Effect::run_with("operations", |deps, send| async move {
                 send.send(Action::OperationsUpdated(

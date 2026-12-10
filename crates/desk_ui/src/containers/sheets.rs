@@ -8,8 +8,8 @@ use castle_kit::{
     test_id::TestIdExt as _,
     text_field,
     text_field::new_single_line,
-    text_segmented, text_style, validation, FieldEditor, Sheet, SheetButton, SheetRole, SheetWidth,
-    TextSegment, Theme, ThemeExt as _,
+    text_segmented_choice, text_style, validation, FieldEditor, Sheet, SheetButton, SheetRole,
+    SheetWidth, TextSegment, Theme, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::TargetId;
@@ -18,7 +18,6 @@ use desk_state::{AlertState, PresentationAction};
 use gpui::{div, prelude::*, px, AnyElement, App, ClickEvent, Entity, SharedString, Window};
 
 /// Where the help button of the sheet goes (what `docker run` takes).
-const HELP_URL: &str = "https://docs.docker.com/reference/cli/docker/container/run/";
 /// The width of a one-value field in a row of the first cards (Swift `NewContainerSheet.fieldWidth`).
 const FIELD_WIDTH: f32 = 220.0;
 use std::rc::Rc;
@@ -457,7 +456,6 @@ fn new_sheet(
                     ["no", "always", "unless-stopped", "on-failure"],
                     if ui.auto_remove { 0 } else { ui.restart },
                 )
-                .help("Whether to restart the container automatically if it stops or if Colima restarts. (--restart)")
                 .disabled(ui.auto_remove)
                 .on_change(move |i, _, cx| {
                     v2.update(cx, |this, cx| {
@@ -466,6 +464,15 @@ fn new_sheet(
                     });
                 })
                 .build(window, cx),
+            )
+            // The help is a line of its own under the row, as Swift's: beside the pop-up it wraps to four lines and the sheet is
+            // taller than the window lets it be (L-new 6).
+            .child(
+                help_line(
+                    "Whether to restart the container automatically if it stops or if Colima restarts. (--restart)",
+                    &theme,
+                )
+                .test_id("containers.new.restart-help"),
             ),
     );
     if let Some(p) = name_problem {
@@ -482,7 +489,7 @@ fn new_sheet(
         let proto = div()
             .flex_none()
             .w(px(104.0))
-            .child(text_segmented(
+            .child(text_segmented_choice(
                 format!("containers.new.port-{i}-proto"),
                 &segments(&["tcp", "udp"], &format!("containers.new.port-{i}-proto")),
                 usize::from(ui.port_udp.get(i).copied().unwrap_or(false)),
@@ -827,9 +834,12 @@ fn new_sheet(
             ]
         }
     };
+    // The Swift sheet's fields scroll within 520 points (`NewContainerSheet`: `ScrollView { fields }.frame(maxHeight: 520)`), so the
+    // first Environment row shows in a window of 800 (L-new 6); the kit's usual 448 cuts it at the heading.
     let mut s = Sheet::new("containers.new.sheet", "New Container", SheetWidth::Form)
+        .body_cap(520.0)
         .message(format!("Runs on {place}."))
-        .foot_leading(help_button(&theme))
+        .foot_leading(help_button(&theme, view.clone()))
         .buttons(buttons);
     if let Some(f) = foot {
         s = s.foot_line(f);
@@ -846,7 +856,7 @@ fn new_sheet(
 }
 
 /// The round ? at the left of the foot: opens the page that explains what the sheet sets.
-fn help_button(theme: &Theme) -> AnyElement {
+fn help_button(theme: &Theme, view: Entity<ContainersView>) -> AnyElement {
     div()
         .id("containers.new.help")
         .size(px(24.0))
@@ -864,7 +874,11 @@ fn help_button(theme: &Theme) -> AnyElement {
                 .text_color(theme.color(&color::TEXT))
                 .child("?"),
         )
-        .on_click(|_: &ClickEvent, _, cx| crate::launch::open_link(cx, HELP_URL))
+        .on_click(move |_: &ClickEvent, _, cx| {
+            view.update(cx, |this, cx| {
+                this.dispatch(super::page::nw(NewAction::HelpTapped), cx)
+            })
+        })
         .test_id("containers.new.help")
         .text("Help")
         .into_any_element()

@@ -2,8 +2,8 @@
 //! The containers page's state, actions and reducer (docs/state-conventions.md; spec `docs/spec-containers-list.md`,
 //! `docs/spec-containers-new.md`).
 //!
-//! The reducer is pure. What the platform must do (open a URL, copy text) is put in [`ContainersState::outbox`]; the view takes it
-//! out after each action. Everything else that touches an engine is an [`Effect`] against the client traits.
+//! The reducer is pure. What the desktop must do (open a link, copy text) is an effect on `deps.host` ([`Effect::open_url`],
+//! [`Effect::copy`]), and everything that touches an engine is an [`Effect`] against the client traits.
 
 use crate::containers_tabs::{tabs_reducer, ActiveTab, TabsAction, TabsKey, TabsState};
 use crate::{
@@ -155,12 +155,8 @@ pub enum ConfirmAction {
     Remove(Vec<RowKey>),
 }
 
-/// Something only the platform can do; the view takes these after each action.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Outside {
-    OpenUrl(String),
-    Copy(String),
-}
+/// The page that explains the fields of the New Container sheet (its round ? button).
+pub const NEW_HELP_URL: &str = "https://docs.docker.com/reference/cli/docker/container/run/";
 
 /// What the row of the list shows.
 #[derive(Clone, Debug, PartialEq)]
@@ -225,7 +221,6 @@ pub struct ContainersState {
     pub confirm: Presents<AlertState<ConfirmAction>>,
     pub menu: Option<RowKey>,
     pub toast: Option<String>,
-    pub outbox: Vec<Outside>,
     pub new: Presents<NewSheet>,
     /// The open tab of the selected container (Logs, Terminal, Stats or Files); `None` on the Info tab, with no or several rows
     /// selected, or when the container is gone. A child of this reducer (`if_let`): its streams stop when it goes.
@@ -255,7 +250,6 @@ impl ContainersState {
             confirm: Presents::none(),
             menu: None,
             toast: None,
-            outbox: vec![],
             new: Presents::none(),
             tabs: None,
             terminal_dir: None,
@@ -857,6 +851,8 @@ pub enum NewAction {
         start: bool,
     },
     Cancel,
+    /// The round ? at the foot: the page that explains the fields opens in the browser (through `deps.host`).
+    HelpTapped,
     /// The name field changed: a taken-name message goes.
     NameEdited,
     Step(Result<ContainerCreateStep, DeskError>),
@@ -1089,10 +1085,7 @@ fn page_logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
     use ContainersAction as A;
     match action {
         A::TabsSync => vec![],
-        A::OpenFolder(dir) => {
-            state.outbox.push(Outside::OpenUrl(format!("file://{dir}")));
-            vec![]
-        }
+        A::OpenFolder(dir) => vec![Effect::open_url(format!("file://{dir}"))],
         // Files > Open in Terminal: the Terminal tab of the same container, starting in that folder (the child asks, the page decides).
         A::Tabs(TabsAction::Files(_)) => {
             if let Some(ActiveTab::Files(f)) = state.tabs.as_mut().map(|t| &mut t.tab) {
@@ -1364,15 +1357,14 @@ fn page_logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
                     .into_iter()
                     .find(|(h, _, _)| *h == host_port)
                 {
-                    state.outbox.push(Outside::OpenUrl(url));
+                    return vec![Effect::open_url(url)];
                 }
             }
             vec![]
         }
         // The toast says "Copied" (the Swift app and the spec); the label is for the spoken name of the button.
         A::Copy { label: _, text } => {
-            state.outbox.push(Outside::Copy(text));
-            vec![say(state, "Copied".to_string())]
+            vec![Effect::copy(text), say(state, "Copied".to_string())]
         }
         A::OpenMenu(key) => {
             if !state.selection.is_selected(&key) {
@@ -1782,6 +1774,7 @@ fn new_logic(sheet: &mut NewSheet, action: NewAction) -> Effect<NewAction> {
             }
             Effect::none()
         }
+        NewAction::HelpTapped => Effect::open_url(NEW_HELP_URL),
         NewAction::Cancel => {
             if sheet.working() {
                 sheet.phase = NewPhase::Editing;
@@ -1920,8 +1913,9 @@ fn local_name(t: &TargetId) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Deps, Exhaustivity, TcaStore};
+    use crate::{Deps, Exhaustivity, RecordingHost, TcaStore};
     use desk_fakes::World;
+    use std::sync::Arc;
 
     /// The store the tests drive: every effect runs against the fake world (no delay), the clock is the test clock.
     /// `send` hands the action to the exhaustive store, then lets the effects answer and feeds their actions back.
@@ -1930,6 +1924,8 @@ mod tests {
     struct H {
         store: TcaStore<ContainersState, ContainersAction>,
         state: ContainersState,
+        /// What the page's effects asked of the desktop (`deps.host`).
+        host: RecordingHost,
     }
 
     impl H {
@@ -1946,11 +1942,15 @@ mod tests {
                 .unwrap()
                 .with_delay(Duration::ZERO)
                 .clients();
-            let deps = Deps::test().with_clients(clients).with_test_clock();
+            let host = RecordingHost::new();
+            let deps = Deps::test()
+                .with_clients(clients)
+                .with_test_clock()
+                .with_host(Arc::new(host.clone()));
             let state = ContainersState::new(Shared::new(target));
             let mut store = TcaStore::with_reducer(state.clone(), reducer(), deps);
             store.exhaustivity(Exhaustivity::Off);
-            let mut h = H { store, state };
+            let mut h = H { store, state, host };
             h.send(ContainersAction::OnAppear);
             h.store.skip_in_flight();
             h
@@ -2199,10 +2199,7 @@ mod tests {
             id,
             host_port: 8080,
         });
-        assert_eq!(
-            s.state.outbox,
-            vec![Outside::OpenUrl("http://localhost:8080".into())]
-        );
+        assert_eq!(s.host.opened(), ["http://localhost:8080"]);
         let db = s.state.container(&cid(&s, "shop-db-1")).unwrap().clone();
         assert!(s.state.port_urls(&db).is_empty());
     }
@@ -2239,14 +2236,14 @@ mod tests {
     }
 
     #[test]
-    fn case_ctrlist_12_copy_puts_text_in_the_outbox_and_toasts() {
+    fn case_ctrlist_12_copy_asks_the_host_and_toasts() {
         let mut s = busy20();
         let id = cid(&s, "shop-web-1");
         s.send(ContainersAction::Copy {
             label: "ID".into(),
             text: id.clone(),
         });
-        assert_eq!(s.state.outbox, vec![Outside::Copy(id)]);
+        assert_eq!(s.host.copied(), [id]);
         assert_eq!(s.state.toast.as_deref(), Some("Copied"));
     }
 
@@ -2652,10 +2649,20 @@ mod tests {
     fn case_ctrlist_100_a_project_folder_is_shown_in_the_file_manager() {
         let mut s = busy20();
         s.send(ContainersAction::OpenFolder("/home/me/code/shop".into()));
-        assert_eq!(
-            s.store.state().outbox,
-            [Outside::OpenUrl("file:///home/me/code/shop".into())]
-        );
+        assert_eq!(s.host.opened(), ["file:///home/me/code/shop"]);
+    }
+
+    /// Second review TQ2: the help link of the New Container sheet is an action of the sheet, and the link opens through `deps.host`.
+    #[test]
+    fn case_fr3_03_the_new_container_help_link_opens_through_the_host() {
+        let mut s = busy20();
+        s.send(ContainersAction::OpenNew(None));
+        assert!(s.state.new.is_presented());
+        s.send(ContainersAction::New(PresentationAction::Presented(
+            NewAction::HelpTapped,
+        )));
+        assert_eq!(s.host.opened(), [NEW_HELP_URL]);
+        assert!(s.host.copied().is_empty());
     }
 
     #[test]
@@ -2673,10 +2680,7 @@ mod tests {
             id: web.id.clone(),
             host_port: port,
         });
-        assert_eq!(
-            s.state.outbox,
-            vec![Outside::OpenUrl(format!("http://prod-1:{port}"))]
-        );
+        assert_eq!(s.host.opened(), [format!("http://prod-1:{port}")]);
     }
 
     #[test]
@@ -3080,8 +3084,15 @@ mod tests {
         }
 
         fn store() -> (Store, desk_model::DeskClients) {
+            store_with_host(RecordingHost::new())
+        }
+
+        fn store_with_host(host: RecordingHost) -> (Store, desk_model::DeskClients) {
             let clients = clients();
-            let deps = Deps::test().with_clients(clients.clone()).with_test_clock();
+            let deps = Deps::test()
+                .with_clients(clients.clone())
+                .with_test_clock()
+                .with_host(Arc::new(host));
             (
                 TcaStore::with_reducer(ContainersState::new(target()), reducer(), deps),
                 clients,
@@ -3299,14 +3310,14 @@ mod tests {
 
         #[test]
         fn case_ctrlist_87_copy_toasts_and_the_toast_ends_on_the_clock() {
-            let (mut store, _c) = store();
+            let host = RecordingHost::new();
+            let (mut store, _c) = store_with_host(host.clone());
             store.send(
                 ContainersAction::Copy {
                     label: "ID".into(),
                     text: "abc".into(),
                 },
                 |s| {
-                    s.outbox.push(Outside::Copy("abc".into()));
                     s.toast = Some("Copied".into());
                 },
             );
@@ -3314,6 +3325,7 @@ mod tests {
             store.advance(Duration::from_millis(1));
             store.receive(ContainersAction::DismissToast, |s| s.toast = None);
             store.finish();
+            assert_eq!(host.copied(), ["abc"]);
         }
 
         #[test]
@@ -3325,7 +3337,6 @@ mod tests {
                     text: "a".into(),
                 },
                 |s| {
-                    s.outbox.push(Outside::Copy("a".into()));
                     s.toast = Some("Copied".into());
                 },
             );
@@ -3336,7 +3347,6 @@ mod tests {
                     text: "b".into(),
                 },
                 |s| {
-                    s.outbox.push(Outside::Copy("b".into()));
                     s.toast = Some("Copied".into());
                 },
             );

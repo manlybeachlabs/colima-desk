@@ -4,8 +4,8 @@
 //! `FilesFeature`, DeskTerminal's pane).
 //!
 //! Each tab is a module with its own `State`, `Action` and a pure `reduce`. The tab's view owns the state and the effect runner of its
-//! tab: it lives while the tab shows and its `Drop` cancels the streams. What the platform must do (copy text, write a file) is either an
-//! effect against the filesystem or an entry of the state's `outbox`, as in `desk_state::containers`.
+//! tab: it lives while the tab shows and its `Drop` cancels the streams. What the desktop must do (copy text, ask where to save, write
+//! a file) is an effect: on `deps.host` or against the filesystem, as in `desk_state::containers`.
 //!
 //! The lines of a log live in the log view's own buffer (`castle_kit::log_view`, 200,000 lines): the reducer counts and orders what the
 //! stream brings and says what the view must do; it never holds a second copy of 100,000 lines.
@@ -16,12 +16,6 @@ use std::time::Duration;
 
 /// How long a toast stays.
 pub const TOAST_FOR: Duration = Duration::from_secs(4);
-
-/// What the page's host must do outside the app's world.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Outside {
-    Copy(String),
-}
 
 pub fn failure_words(e: &DeskError) -> String {
     match &e.recovery {
@@ -43,6 +37,7 @@ pub mod logs {
     enum CancelID {
         Stream,
         Toast,
+        Save,
     }
 
     /// Lines to start with.
@@ -70,8 +65,6 @@ pub mod logs {
         /// How many lines the stream has brought since the view was last cleared.
         pub lines: usize,
         pub toast: Option<String>,
-        /// A line for the host: text to copy.
-        pub outbox: Vec<Outside>,
     }
 
     impl LogsState {
@@ -84,7 +77,6 @@ pub mod logs {
                 last_time: None,
                 lines: 0,
                 toast: None,
-                outbox: vec![],
             }
         }
 
@@ -124,6 +116,9 @@ pub mod logs {
         Reconnect,
         /// The person cleared the view.
         Cleared,
+        /// The person pressed Save: the desktop's save prompt asks where (`deps.host`); the text is the lines in view. A cancelled
+        /// prompt ends here; a path comes back as [`LogsAction::SaveTo`].
+        SaveRequested(String),
         /// The person chose where to save; the text is the lines in view.
         SaveTo {
             path: PathBuf,
@@ -174,6 +169,18 @@ pub mod logs {
                 state.lines = 0;
                 state.last_time = None;
                 Effect::none()
+            }
+            A::SaveRequested(text) => {
+                let name = state.file_name();
+                Effect::run_with(
+                    "choose where to save the log",
+                    move |deps, send| async move {
+                        if let Ok(Some(path)) = deps.host.pick_save_path(name).recv().await {
+                            send.send(A::SaveTo { path, text });
+                        }
+                    },
+                )
+                .cancellable(CancelID::Save, true)
             }
             A::SaveTo { path, text } => {
                 Effect::run_with("save log", move |_deps, send| async move {
@@ -798,7 +805,6 @@ pub mod files {
         pub children: BTreeMap<String, Listing>,
         pub preview: Preview,
         pub toast: Option<String>,
-        pub outbox: Vec<Outside>,
         /// For the "Open in Terminal" jumps: the host page reads and clears it.
         pub terminal_request: Option<String>,
     }
@@ -876,7 +882,6 @@ pub mod files {
                 children: BTreeMap::new(),
                 preview: Preview::None,
                 toast: None,
-                outbox: vec![],
                 terminal_request: None,
             }
         }
@@ -1153,8 +1158,7 @@ pub mod files {
                 };
                 match command {
                     RowCommand::CopyPath => {
-                        state.outbox.push(Outside::Copy(path));
-                        say(state, COPIED.into())
+                        Effect::merge(vec![Effect::copy(path), say(state, COPIED.into())])
                     }
                     RowCommand::Download => download(state, &entry),
                     RowCommand::OpenInTerminal => {
@@ -1275,8 +1279,7 @@ pub mod files {
                     .selection
                     .clone()
                     .unwrap_or_else(|| state.path.clone());
-                state.outbox.push(Outside::Copy(text));
-                say(state, COPIED.into())
+                Effect::merge(vec![Effect::copy(text), say(state, COPIED.into())])
             }
             A::DismissToast => {
                 state.toast = None;
@@ -1459,6 +1462,8 @@ impl TabsState {
 /// The actions of the open tab, each the tab's own.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TabsAction {
+    /// Picture only (`castle_render --state ...`): the open tab's state as the named state made it. The live app never sends it.
+    Stage(Box<TabsState>),
     Logs(logs::LogsAction),
     Terminal(terminal::TerminalAction),
     Stats(stats::StatsAction),
@@ -1471,6 +1476,10 @@ pub fn tabs_reducer() -> impl crate::Reducer<State = TabsState, Action = TabsAct
     crate::Reduce::new(
         |state: &mut TabsState, action: TabsAction| -> Effect<TabsAction> {
             match (&mut state.tab, action) {
+                (_, TabsAction::Stage(made)) => {
+                    *state = *made;
+                    Effect::none()
+                }
                 (ActiveTab::Logs(s), TabsAction::Logs(a)) => {
                     logs::reduce(s, a).map(TabsAction::Logs)
                 }
@@ -1497,7 +1506,7 @@ pub fn tabs_reducer() -> impl crate::Reducer<State = TabsState, Action = TabsAct
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Deps, Exhaustivity, TcaStore};
+    use crate::{Deps, Exhaustivity, RecordingHost, TcaStore};
     use desk_fakes::World;
     use desk_model::{
         ContainerStats, DeskClients, ErrorCode, FileEntry, FileKind, LogLine, LogStream, Timestamp,
@@ -1624,6 +1633,58 @@ mod tests {
             s.receive(LogsAction::DismissToast, |st| st.toast = None);
             s.finish();
             let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        /// Second review TQ2: Save asks the desktop where, through `deps.host`; the answer comes back as an action, not from the view.
+        #[test]
+        fn case_fr3_05_save_asks_the_host_where_and_the_answer_comes_back_as_an_action() {
+            let c = clients();
+            let host = RecordingHost::new();
+            let dir = std::env::temp_dir().join(format!("desk-logs-fr3-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let path = dir.join("chosen.log");
+            host.will_save_to(Some(path.clone()));
+            let mut s = TcaStore::new(
+                LogsState::new(target(), "x", "shop-web-1"),
+                reduce,
+                deps(&c).with_host(std::sync::Arc::new(host.clone())),
+            );
+            s.send(LogsAction::SaveRequested("one\ntwo".into()), |_| {});
+            s.receive(
+                LogsAction::SaveTo {
+                    path: path.clone(),
+                    text: "one\ntwo".into(),
+                },
+                |_| {},
+            );
+            s.receive(LogsAction::Saved(Ok("chosen.log".into())), |st| {
+                st.toast = Some("Saved chosen.log".into())
+            });
+            assert!(matches!(
+                host.requests().as_slice(),
+                [crate::HostRequest::PickSavePath { suggested_name, .. }] if suggested_name == "shop-web-1.log"
+            ));
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), "one\ntwo\n");
+            s.advance(TOAST_FOR);
+            s.receive(LogsAction::DismissToast, |st| st.toast = None);
+            s.finish();
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn case_fr3_06_a_cancelled_save_prompt_writes_nothing_and_says_nothing() {
+            let c = clients();
+            let host = RecordingHost::new();
+            host.will_save_to(None);
+            let mut s = TcaStore::new(
+                LogsState::new(target(), "x", "shop-web-1"),
+                reduce,
+                deps(&c).with_host(std::sync::Arc::new(host.clone())),
+            );
+            s.send(LogsAction::SaveRequested("one".into()), |_| {});
+            s.finish();
+            assert_eq!(host.requests().len(), 1);
+            assert_eq!(s.state().toast, None);
         }
 
         #[test]
@@ -2051,6 +2112,35 @@ mod tests {
 
     // ----- Files ---------------------------------------------------------------------------------------------------------------
 
+    /// Second review TQ4: a picture's made-up tab state goes in as an action of the tab child (`Stage`), like any change.
+    #[test]
+    fn case_fr3_08_a_made_up_tab_state_goes_in_as_an_action() {
+        use crate::containers::Tab;
+        let key = TabsKey {
+            target: target(),
+            id: "x".into(),
+            name: "shop-web-1".into(),
+            running: true,
+            tab: Tab::Files,
+        };
+        let mut made = TabsState::new(key.clone(), None).unwrap();
+        if let ActiveTab::Files(f) = &mut made.tab {
+            f.selection = Some("/etc/hostname".into());
+        }
+        let c = clients();
+        let staged = made.clone();
+        let mut s =
+            TcaStore::with_reducer(TabsState::new(key, None).unwrap(), tabs_reducer(), deps(&c));
+        s.send(TabsAction::Stage(Box::new(made)), move |st| {
+            *st = staged.clone()
+        });
+        assert_eq!(
+            s.state().files().and_then(|f| f.selection.clone()),
+            Some("/etc/hostname".to_string())
+        );
+        s.finish();
+    }
+
     mod files_tests {
         use super::*;
         use crate::containers_tabs::files::*;
@@ -2250,14 +2340,29 @@ mod tests {
 
         #[test]
         fn s57_copy_path_copies_the_selection_or_the_open_folder_and_says_so() {
-            let mut st = FilesState::new(target(), "x", "x", "/etc", "/");
-            let _ = reduce(&mut st, FilesAction::CopyPath);
-            assert_eq!(st.outbox, vec![Outside::Copy("/etc".into())]);
-            assert_eq!(st.toast.as_deref(), Some("Copied"));
-            st.selection = Some("/etc/hostname".into());
-            st.outbox.clear();
-            let _ = reduce(&mut st, FilesAction::CopyPath);
-            assert_eq!(st.outbox, vec![Outside::Copy("/etc/hostname".into())]);
+            let c = clients();
+            let host = RecordingHost::new();
+            let with_host = || deps(&c).with_host(std::sync::Arc::new(host.clone()));
+            // Nothing selected: the open folder.
+            let mut s = TcaStore::new(
+                FilesState::new(target(), "x", "x", "/etc", "/"),
+                reduce,
+                with_host(),
+            );
+            s.send(FilesAction::CopyPath, |st| st.toast = Some("Copied".into()));
+            s.advance(TOAST_FOR);
+            s.receive(FilesAction::DismissToast, |st| st.toast = None);
+            s.finish();
+            assert_eq!(host.copied(), ["/etc"]);
+            // A row selected: its path.
+            let mut chosen = FilesState::new(target(), "x", "x", "/etc", "/");
+            chosen.selection = Some("/etc/hostname".into());
+            let mut s = TcaStore::new(chosen, reduce, with_host());
+            s.send(FilesAction::CopyPath, |st| st.toast = Some("Copied".into()));
+            s.advance(TOAST_FOR);
+            s.receive(FilesAction::DismissToast, |st| st.toast = None);
+            s.finish();
+            assert_eq!(host.copied(), ["/etc", "/etc/hostname"]);
         }
 
         #[test]

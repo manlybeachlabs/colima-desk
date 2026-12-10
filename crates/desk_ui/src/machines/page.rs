@@ -34,6 +34,7 @@ pub struct MachinesView {
     reducer: Box<dyn Reducer<State = MachinesState, Action = Action>>,
     pub(super) table: Entity<TableState>,
     pub(super) ld: Entity<ListDetailState>,
+    tab_sync: castle_kit::list_detail::TabSync,
     pub(super) forms: sheet::SheetForms,
     pub(super) term_ed: castle_kit::FieldEditor,
     pub(super) scroll: gpui::ScrollHandle,
@@ -65,11 +66,13 @@ impl MachinesView {
         subs.push(cx.subscribe(&table, |this, table, ev: &TableEvent, cx| {
             this.on_table(table, ev, cx)
         }));
-        subs.push(cx.subscribe(&ld, |this, _, ev: &ListDetailEvent, cx| {
-            let ListDetailEvent::TabChanged(i) = ev;
-            let tab = DetailTab::ALL[(*i).min(3)];
-            if this.state.tab != tab {
-                this.dispatch(Action::TabSelected(tab), cx);
+        subs.push(cx.subscribe(&ld, |this, _, _: &ListDetailEvent, cx| {
+            let have = DetailTab::ALL
+                .iter()
+                .position(|t| *t == this.state.tab)
+                .unwrap_or(0);
+            if let Some(i) = this.tab_sync.heard(&this.ld, have, cx) {
+                this.dispatch(Action::TabSelected(DetailTab::ALL[i.min(3)]), cx);
             }
         }));
         subs.extend(forms.subscribe(window, cx));
@@ -83,6 +86,7 @@ impl MachinesView {
             state,
             table,
             ld,
+            tab_sync: castle_kit::list_detail::TabSync::new(),
             forms,
             term_ed,
             scroll: gpui::ScrollHandle::new(),
@@ -139,9 +143,7 @@ impl MachinesView {
             .iter()
             .position(|t| *t == self.state.tab)
             .unwrap_or(0);
-        if self.ld.read(cx).tab() != ix {
-            self.ld.update(cx, |s, cx| s.set_tab(ix, cx));
-        }
+        self.tab_sync.follow(&self.ld, ix, cx);
         self.forms.sync(&self.state, cx);
         if self.state.has_loaded && self.pending_state.is_some() {
             if let Some(name) = self.pending_state.take() {

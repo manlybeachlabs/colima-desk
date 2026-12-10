@@ -547,6 +547,7 @@ fn open_window_button(shell: &Shell, window: &mut Window, cx: &mut Context<Shell
         }
     }))
     .test_id("toolbar.open-window")
+    .enabled(can)
     .text("Open in New Window")
     .into_any_element()
 }

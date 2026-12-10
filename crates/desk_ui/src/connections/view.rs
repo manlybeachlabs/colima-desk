@@ -133,7 +133,6 @@ impl ConnectionsView {
             window,
             |this: &mut Self, _, event: &TableEvent, window, cx| this.on_table(event, window, cx),
         ));
-        let fleet_seed = fleet::state_for(env.state.as_deref(), &env.clients);
         let fleet = FleetHost::new(window, cx, &mut subs);
         let mut view = Self {
             state: ConnectionsState::default(),
@@ -185,7 +184,7 @@ impl ConnectionsView {
             }
         }
         // A picture of a fleet state (`--state fleet-...`) starts from the state its seed made.
-        if let Some(seed) = fleet_seed {
+        if let Some(seed) = fleet::state_for(env.state.as_deref(), view.state.rows.clone()) {
             view.state.fleet = seed;
             view.fill_fleet_fields(window, cx);
         }
