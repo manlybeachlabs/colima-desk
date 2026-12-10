@@ -1,0 +1,220 @@
+// Colima Desk's own: written for the v0.3 Rust app (MIT).
+//! The page registry. FROZEN: written once by the skeleton job; page jobs never edit this file.
+//!
+//! Every page has a folder `src/<page>/` with a `mod.rs` that exports the same three things, and nothing else is known to the app:
+//!
+//! ```ignore
+//! pub fn view(env: &PageEnv, window: &mut Window, cx: &mut App) -> AnyView;   // the page; draws env.state's sheet or menu open
+//! pub const DRIVER_IDS: &[&str];                                              // every test id the page puts on screen
+//! pub const STATES: &[&str];                                                  // names `castle_render --state <name>` accepts
+//! ```
+//!
+//! The page's effects are carried out by the page's own view with [`crate::runtime::EffectRunner`], so the app never changes when a
+//! page adds an effect.
+
+use crate::{
+    about, commands, connections, containers, first_run, images, machines, monitor, networks, pods,
+    services, settings, volumes, WorldInfo,
+};
+use desk_model::{DeskClients, TargetId};
+use gpui::{AnyView, App, Window};
+
+/// A page of the app. The shell is not a page. The id strings are what `--page`, the test driver and the pictures use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum PageId {
+    Containers,
+    Images,
+    Volumes,
+    Networks,
+    Pods,
+    Services,
+    Machines,
+    Connections,
+    Monitor,
+    Commands,
+    Settings,
+    About,
+    FirstRun,
+}
+
+/// The sidebar groups, in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Docker,
+    Kubernetes,
+    Colima,
+    Connections,
+    General,
+}
+
+impl Group {
+    pub const ALL: [Group; 5] = [
+        Group::Docker,
+        Group::Kubernetes,
+        Group::Colima,
+        Group::Connections,
+        Group::General,
+    ];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Group::Docker => "Docker",
+            Group::Kubernetes => "Kubernetes",
+            Group::Colima => "Colima",
+            Group::Connections => "Connections",
+            Group::General => "General",
+        }
+    }
+}
+
+impl PageId {
+    /// Every page, in sidebar order; the first-run page last (it has no sidebar item).
+    pub const ALL: [PageId; 13] = [
+        PageId::Containers,
+        PageId::Images,
+        PageId::Volumes,
+        PageId::Networks,
+        PageId::Pods,
+        PageId::Services,
+        PageId::Machines,
+        PageId::Connections,
+        PageId::Monitor,
+        PageId::Commands,
+        PageId::Settings,
+        PageId::About,
+        PageId::FirstRun,
+    ];
+
+    /// The id of `--page`, the folder name, `sidebar.<id>` and `page.<id>`.
+    pub fn id(self) -> &'static str {
+        match self {
+            PageId::Containers => "containers",
+            PageId::Images => "images",
+            PageId::Volumes => "volumes",
+            PageId::Networks => "networks",
+            PageId::Pods => "pods",
+            PageId::Services => "services",
+            PageId::Machines => "machines",
+            PageId::Connections => "connections",
+            PageId::Monitor => "monitor",
+            PageId::Commands => "commands",
+            PageId::Settings => "settings",
+            PageId::About => "about",
+            PageId::FirstRun => "first_run",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<PageId> {
+        PageId::ALL.into_iter().find(|p| p.id() == id)
+    }
+
+    /// The title the sidebar and the page head show.
+    pub fn title(self) -> &'static str {
+        match self {
+            PageId::Containers => "Containers",
+            PageId::Images => "Images",
+            PageId::Volumes => "Volumes",
+            PageId::Networks => "Networks",
+            PageId::Pods => "Pods",
+            PageId::Services => "Services",
+            PageId::Machines => "Machines",
+            PageId::Connections => "Connections",
+            PageId::Monitor => "Activity Monitor",
+            PageId::Commands => "Commands",
+            PageId::Settings => "Settings",
+            PageId::About => "About",
+            PageId::FirstRun => "First run",
+        }
+    }
+
+    /// The sidebar group, `None` for a page that has no sidebar item (the first run).
+    pub fn group(self) -> Option<Group> {
+        Some(match self {
+            PageId::Containers | PageId::Images | PageId::Volumes | PageId::Networks => {
+                Group::Docker
+            }
+            PageId::Pods | PageId::Services => Group::Kubernetes,
+            PageId::Machines | PageId::Commands => Group::Colima,
+            PageId::Connections => Group::Connections,
+            PageId::Monitor | PageId::Settings | PageId::About => Group::General,
+            PageId::FirstRun => return None,
+        })
+    }
+
+    /// The kit icon of the sidebar item.
+    pub fn icon(self) -> &'static str {
+        match self {
+            PageId::Containers => "box",
+            PageId::Images => "layers",
+            PageId::Volumes => "hard-drive",
+            PageId::Networks => "network",
+            PageId::Pods => "package",
+            PageId::Services => "globe",
+            PageId::Machines => "server",
+            PageId::Connections => "plug",
+            PageId::Monitor => "chart-line",
+            PageId::Commands => "terminal",
+            PageId::Settings => "settings",
+            PageId::About => "info",
+            PageId::FirstRun => "rocket",
+        }
+    }
+
+    /// The pages of one sidebar group, in order.
+    pub fn in_group(group: Group) -> impl Iterator<Item = PageId> {
+        PageId::ALL
+            .into_iter()
+            .filter(move |p| p.group() == Some(group))
+    }
+}
+
+/// What the app hands to a page when it builds its view.
+#[derive(Clone)]
+pub struct PageEnv {
+    /// Every client trait, answered by the fake world (or later the live engine). Effects run against these.
+    pub clients: DeskClients,
+    pub world: WorldInfo,
+    /// The target the page acts on (the shell rebuilds the page when the person switches target); `None` while none is chosen.
+    pub target: Option<TargetId>,
+    /// A named state to draw (`--state`): a sheet or a menu open, a banner showing. One of the page's `STATES`.
+    pub state: Option<String>,
+}
+
+/// The fixed entry point of a page, as the registry holds it.
+#[derive(Clone, Copy)]
+pub struct PageEntry {
+    pub id: PageId,
+    pub view: fn(&PageEnv, &mut Window, &mut App) -> AnyView,
+    pub driver_ids: &'static [&'static str],
+    pub states: &'static [&'static str],
+}
+
+macro_rules! entry_of {
+    ($id:expr, $m:ident) => {
+        PageEntry {
+            id: $id,
+            view: $m::view,
+            driver_ids: $m::DRIVER_IDS,
+            states: $m::STATES,
+        }
+    };
+}
+
+/// The entry point of a page.
+pub fn entry(id: PageId) -> PageEntry {
+    match id {
+        PageId::Containers => entry_of!(id, containers),
+        PageId::Images => entry_of!(id, images),
+        PageId::Volumes => entry_of!(id, volumes),
+        PageId::Networks => entry_of!(id, networks),
+        PageId::Pods => entry_of!(id, pods),
+        PageId::Services => entry_of!(id, services),
+        PageId::Machines => entry_of!(id, machines),
+        PageId::Connections => entry_of!(id, connections),
+        PageId::Monitor => entry_of!(id, monitor),
+        PageId::Commands => entry_of!(id, commands),
+        PageId::Settings => entry_of!(id, settings),
+        PageId::About => entry_of!(id, about),
+        PageId::FirstRun => entry_of!(id, first_run),
+    }
+}

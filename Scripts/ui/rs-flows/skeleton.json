@@ -1,0 +1,138 @@
+{
+ "name": "skeleton",
+ "tags": [
+  "skeleton"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "containers",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "sidebar.containers"
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "press": "sidebar.containers"
+  },
+  {
+   "waitFor": "page.containers"
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "press": "sidebar.images"
+  },
+  {
+   "waitFor": "page.images"
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "press": "sidebar.volumes"
+  },
+  {
+   "waitFor": "page.volumes"
+  },
+  {
+   "expectPage": "volumes"
+  },
+  {
+   "press": "sidebar.networks"
+  },
+  {
+   "waitFor": "page.networks"
+  },
+  {
+   "expectPage": "networks"
+  },
+  {
+   "press": "sidebar.pods"
+  },
+  {
+   "waitFor": "page.pods"
+  },
+  {
+   "expectPage": "pods"
+  },
+  {
+   "press": "sidebar.services"
+  },
+  {
+   "waitFor": "page.services"
+  },
+  {
+   "expectPage": "services"
+  },
+  {
+   "press": "sidebar.machines"
+  },
+  {
+   "waitFor": "page.machines"
+  },
+  {
+   "expectPage": "machines"
+  },
+  {
+   "press": "sidebar.connections"
+  },
+  {
+   "waitFor": "page.connections"
+  },
+  {
+   "expectPage": "connections"
+  },
+  {
+   "press": "sidebar.monitor"
+  },
+  {
+   "waitFor": "page.monitor"
+  },
+  {
+   "expectPage": "monitor"
+  },
+  {
+   "press": "sidebar.commands"
+  },
+  {
+   "waitFor": "page.commands"
+  },
+  {
+   "expectPage": "commands"
+  },
+  {
+   "press": "sidebar.settings"
+  },
+  {
+   "waitFor": "page.settings"
+  },
+  {
+   "expectPage": "settings"
+  },
+  {
+   "press": "sidebar.about"
+  },
+  {
+   "waitFor": "page.about"
+  },
+  {
+   "expectPage": "about"
+  },
+  {
+   "expectCount": {
+    "prefix": "sidebar.",
+    "count": 12
+   }
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

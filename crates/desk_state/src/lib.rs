@@ -13,13 +13,18 @@ pub mod effect;
 pub mod select;
 pub mod testing;
 
+pub mod about;
+pub mod commands;
 pub mod connections;
 pub mod containers;
+pub mod first_run;
 pub mod images;
 pub mod kube;
 pub mod machines;
 pub mod monitor;
 pub mod networks;
+pub mod pods;
+pub mod services;
 pub mod settings;
 pub mod shell;
 pub mod volumes;

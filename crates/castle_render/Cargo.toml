@@ -1,0 +1,31 @@
+[package]
+name = "castle_render"
+description = "The headless picture tool: draws any page of Colima Desk in any world and appearance to a PNG, with no window."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# GPUI's `Window::render_to_image` (needs its test platform).
+pictures = ["gpui/test-support", "gpui_platform/test-support", "dep:image"]
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "castle_render"
+path = "src/main.rs"
+required-features = ["pictures"]
+
+[dependencies]
+castle_kit = { path = "../castle_kit" }
+castle_tokens = { path = "../castle_tokens" }
+desk_fakes = { path = "../desk_fakes" }
+desk_model = { path = "../desk_model" }
+desk_state = { path = "../desk_state" }
+desk_ui = { path = "../desk_ui" }
+gpui.workspace = true
+gpui_platform.workspace = true
+anyhow.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }

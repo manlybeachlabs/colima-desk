@@ -1,0 +1,34 @@
+// Colima Desk's own: written for the v0.3 Rust app (MIT).
+//! `desk_ui`: the screens of Colima Desk.
+//!
+//! * [`pages`] is the **page registry**, written once and frozen: [`PageId`], the sidebar groups, and for each page the one entry
+//!   point in its own folder (`src/<page>/mod.rs`): a view constructor, its driver ids and its named states.
+//! * [`shell`] is the window around the pages (sidebar, toolbar, the current page). Job U1 replaces `src/shell/**`.
+//! * [`runtime`] carries out the effects of `desk_state` against the client traits, for any page.
+//! * [`launch`] is what the app and the picture tool share: the flags that name a size and an appearance, and `init`.
+//!
+//! A page job writes only `src/<page>/**` (here) and `desk_state/src/<page>.rs`; the contract is in `docs/rust-page-contract.md`.
+
+pub mod launch;
+pub mod pages;
+pub mod placeholder;
+pub mod runtime;
+pub mod shell;
+
+pub mod about;
+pub mod commands;
+pub mod connections;
+pub mod containers;
+pub mod first_run;
+pub mod images;
+pub mod machines;
+pub mod monitor;
+pub mod networks;
+pub mod pods;
+pub mod services;
+pub mod settings;
+pub mod volumes;
+
+pub use launch::{init, parse_appearance, parse_size, WorldInfo, MIN_SIZE};
+pub use pages::{entry, Group, PageEntry, PageEnv, PageId};
+pub use shell::{Shell, ShellEnv};

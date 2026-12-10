@@ -1,0 +1,15 @@
+{
+ "name": "skeleton-pictures",
+ "tags": [
+  "skeleton",
+  "pictures"
+ ],
+ "steps": [
+  {
+   "pictures": {
+    "out": "tmp/snaps-flow",
+    "world": "busy-20"
+   }
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+[package]
+name = "colima_desk"
+description = "Colima Desk in Rust: the app. The composition root: flags, the fake world, the window, the test driver."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "colima_desk"
+path = "src/main.rs"
+
+[features]
+# `--shoot <file.png>`: one headless picture, no window (GPUI's render_to_image).
+pictures = ["dep:castle_render", "castle_render/pictures"]
+
+[dependencies]
+castle_kit = { path = "../../crates/castle_kit" }
+castle_render = { path = "../../crates/castle_render", optional = true }
+castle_tokens = { path = "../../crates/castle_tokens" }
+desk_fakes = { path = "../../crates/desk_fakes" }
+desk_model = { path = "../../crates/desk_model" }
+desk_ui = { path = "../../crates/desk_ui" }
+gpui.workspace = true
+gpui_platform.workspace = true
+async-channel.workspace = true
+serde_json.workspace = true

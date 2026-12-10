@@ -1,0 +1,177 @@
+// Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
+//! How a press and a key reach the app: the in-app channel, or real input on a private X display with `xdotool`.
+
+use crate::client::Client;
+use std::process::Command;
+
+pub trait Driver {
+    fn name(&self) -> &'static str;
+    fn press(&mut self, client: &Client, id: &str) -> Result<(), String>;
+    fn key(&mut self, client: &Client, chord: &str) -> Result<(), String>;
+}
+
+/// The app sends the events into its own window (`press <id>`, `key <chord>` on its socket). No real input.
+pub struct Channel;
+
+impl Driver for Channel {
+    fn name(&self) -> &'static str {
+        "channel"
+    }
+    fn press(&mut self, client: &Client, id: &str) -> Result<(), String> {
+        client.command(&format!("press {id}"))
+    }
+    fn key(&mut self, client: &Client, chord: &str) -> Result<(), String> {
+        client.command(&format!("key {chord}"))
+    }
+}
+
+/// Real X events on the runner's own Xvfb display (`display`, like `:97`): never the person's display.
+pub struct Xdo {
+    pub display: String,
+    /// The app's process id, to find its X window.
+    pub pid: u32,
+}
+
+fn xdotool(display: &str, args: &[&str]) -> Result<String, String> {
+    let out = Command::new("xdotool")
+        .env("DISPLAY", display)
+        .args(args)
+        .output()
+        .map_err(|e| format!("xdotool did not start ({e}); install xdotool and Xvfb to drive the app with real input"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "xdotool {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// `ctrl+1` or `ctrl-1` as an `xdotool key` chord (`ctrl+1`); `cmd` is Ctrl on Linux. `None` for a key it does not know.
+pub fn xdo_chord(chord: &str) -> Option<String> {
+    let lower = chord.to_ascii_lowercase().replace('-', "+");
+    let parts: Vec<&str> = lower.split('+').collect();
+    let (key, mods) = parts.split_last()?;
+    let key = match *key {
+        "enter" | "return" => "Return",
+        "esc" | "escape" => "Escape",
+        "tab" => "Tab",
+        "space" => "space",
+        "backspace" => "BackSpace",
+        "up" => "Up",
+        "down" => "Down",
+        "left" => "Left",
+        "right" => "Right",
+        "home" => "Home",
+        "end" => "End",
+        k if k.len() == 1 && k.chars().all(|c| c.is_ascii_alphanumeric()) => k,
+        k if k
+            .strip_prefix('f')
+            .and_then(|n| n.parse::<u8>().ok())
+            .is_some_and(|n| (1..=12).contains(&n)) =>
+        {
+            return chord_with(mods, &k.to_ascii_uppercase())
+        }
+        _ => return None,
+    };
+    chord_with(mods, key)
+}
+
+fn chord_with(mods: &[&str], key: &str) -> Option<String> {
+    let mut out: Vec<&str> = Vec::new();
+    for m in mods {
+        let m = match *m {
+            "cmd" | "ctrl" => "ctrl",
+            "alt" | "opt" => "alt",
+            "shift" => "shift",
+            _ => return None,
+        };
+        if !out.contains(&m) {
+            out.push(m);
+        }
+    }
+    out.push(key);
+    Some(out.join("+"))
+}
+
+/// The screen position of a point of the window: the X window's origin plus the point times the scale.
+pub fn screen_point(origin: (f64, f64), scale: f64, point: (f64, f64)) -> (i64, i64) {
+    (
+        (origin.0 + point.0 * scale).round() as i64,
+        (origin.1 + point.1 * scale).round() as i64,
+    )
+}
+
+impl Xdo {
+    fn window_origin(&self) -> Result<(f64, f64), String> {
+        let pid = self.pid.to_string();
+        let ids = xdotool(&self.display, &["search", "--onlyvisible", "--pid", &pid])?;
+        let wid = ids
+            .lines()
+            .last()
+            .ok_or("the app has no visible X window yet")?
+            .trim()
+            .to_string();
+        let geometry = xdotool(&self.display, &["getwindowgeometry", "--shell", &wid])?;
+        let get = |k: &str| {
+            geometry
+                .lines()
+                .find_map(|l| l.strip_prefix(k))
+                .and_then(|v| v.parse::<f64>().ok())
+        };
+        Ok((
+            get("X=").ok_or("no X in the window geometry")?,
+            get("Y=").ok_or("no Y in the window geometry")?,
+        ))
+    }
+}
+
+impl Driver for Xdo {
+    fn name(&self) -> &'static str {
+        "xdo"
+    }
+
+    fn press(&mut self, client: &Client, id: &str) -> Result<(), String> {
+        let snap = client.snapshot()?;
+        let e = snap
+            .find(id)
+            .ok_or_else(|| format!("no element with the id {id} is on screen"))?;
+        if !e.enabled {
+            return Err(format!("the element {id} is on screen but disabled"));
+        }
+        let (x, y) = screen_point(self.window_origin()?, snap.scale, e.centre());
+        let (xs, ys) = (x.to_string(), y.to_string());
+        xdotool(&self.display, &["mousemove", &xs, &ys, "click", "1"])?;
+        Ok(())
+    }
+
+    fn key(&mut self, _client: &Client, chord: &str) -> Result<(), String> {
+        let c =
+            xdo_chord(chord).ok_or_else(|| format!("\"{chord}\" is not a key the runner knows"))?;
+        xdotool(&self.display, &["key", &c])?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chords_become_xdotool_chords() {
+        assert_eq!(xdo_chord("ctrl+1").as_deref(), Some("ctrl+1"));
+        assert_eq!(xdo_chord("cmd-K").as_deref(), Some("ctrl+k"));
+        assert_eq!(xdo_chord("shift+down").as_deref(), Some("shift+Down"));
+        assert_eq!(xdo_chord("enter").as_deref(), Some("Return"));
+        assert_eq!(xdo_chord("ctrl+F5").as_deref(), Some("ctrl+F5"));
+        assert_eq!(xdo_chord("hyper+x"), None);
+        assert_eq!(xdo_chord("pagefoo"), None);
+    }
+
+    #[test]
+    fn a_point_of_the_window_lands_on_the_screen_by_origin_and_scale() {
+        assert_eq!(screen_point((100.0, 50.0), 1.0, (10.5, 20.0)), (111, 70));
+        assert_eq!(screen_point((0.0, 0.0), 2.0, (10.0, 20.0)), (20, 40));
+    }
+}
