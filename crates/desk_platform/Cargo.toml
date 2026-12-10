@@ -10,3 +10,15 @@ publish.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
 serde.workspace = true
+async-channel.workspace = true
+
+# Linux: the desktop speaks D-Bus (pure Rust, no C libraries). Versions are exact families; licences are MIT, Apache-2.0 or Unlicense.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus.workspace = true
+ksni.workspace = true
+oo7 = { version = "0.6", default-features = false, features = ["async-std", "native_crypto"] }
+futures-lite.workspace = true
+async-io.workspace = true
+
+[dev-dependencies]
+serde.workspace = true

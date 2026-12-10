@@ -18,6 +18,8 @@ allow = [
     "CC0-1.0",
 ]
 confidence-threshold = 0.9
+# webpki-roots ships Mozilla's root certificates under CDLA-Permissive-2.0 (a permissive data licence), pulled in by velopack.
+exceptions = [{ crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] }]
 
 [bans]
 multiple-versions = "warn"
