@@ -68,10 +68,21 @@ impl VolumesView {
         let file = new_single_line("/path/to/archive.tar", window, cx);
         for editor in [&search, &name, &file] {
             if let Some(input) = editor.single_state() {
+                let is_search = editor.single_state() == search.single_state();
                 cx.subscribe(
                     input,
-                    |this, _, _: &castle_kit::gpui_base::input::InputEvent, cx| {
-                        this.fields_changed(cx)
+                    move |this, _, event: &castle_kit::gpui_base::input::InputEvent, cx| {
+                        use castle_kit::gpui_base::input::InputEvent;
+                        // Focus is the person's, so it comes in as an action (`SetSearchFocused`), never written from render.
+                        match event {
+                            InputEvent::Focus if is_search => {
+                                this.dispatch(Action::SetSearchFocused(true), cx)
+                            }
+                            InputEvent::Blur if is_search => {
+                                this.dispatch(Action::SetSearchFocused(false), cx)
+                            }
+                            _ => this.fields_changed(cx),
+                        }
                     },
                 )
                 .detach();
@@ -240,7 +251,6 @@ impl Render for VolumesView {
             shared::sync_field(&self.name, &c.name, window, cx);
             shared::sync_field(&self.file, &c.file_path, window, cx);
         }
-        self.state.search_focused = self.search.is_focused(window, cx);
 
         let loaded = self.state.is_loaded();
         let selected = self.state.selected().cloned();

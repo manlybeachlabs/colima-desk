@@ -5,7 +5,7 @@
 //! shows, whether the desktop has a tray at all, and the one notice Settings shows when it has none. The reducer is pure: it returns client
 //! effects (list machines, start, stop) and leaves what only the app can do (open the window, quit) as [`HostCommand`]s in `outbox`.
 
-use crate::Effect;
+use crate::{Effect, Reduce, Reducer};
 use desk_model::{DeskError, ErrorCode, Machine, MachineStatus, QuitMachines, TargetId};
 
 /// At most this many machines show; the rest are "N more in Colima Desk…" (menubar-S14).
@@ -444,21 +444,45 @@ pub fn shortened(name: &str, limit: usize) -> String {
     s
 }
 
+/// What can be cancelled: the read of the list, the count of one machine's containers, a start or stop of one machine.
+#[derive(Hash, PartialEq, Eq, Debug)]
+enum CancelID {
+    Load,
+    Count(String),
+    Change(String),
+}
+
 fn load() -> Vec<Effect<MenuBarAction>> {
-    vec![Effect::run_one("read the machines", |clients| async move {
-        MenuBarAction::MachinesRead(clients.machines.list().await)
-    })]
+    vec![
+        Effect::run_with("read the machines", |deps, send| async move {
+            send.send(MenuBarAction::MachinesRead(
+                deps.clients.machines.list().await,
+            ));
+        })
+        .cancellable(CancelID::Load, true),
+    ]
 }
 
 fn count_containers(machine: String) -> Effect<MenuBarAction> {
-    Effect::run_one("count the running containers", move |clients| async move {
-        let result = clients
-            .containers
-            .list(&TargetId::colima(&machine))
-            .await
-            .map(|list| list.iter().filter(|c| c.state.is_running()).count());
-        MenuBarAction::ContainersRead { machine, result }
-    })
+    let id = CancelID::Count(machine.clone());
+    Effect::run_with(
+        "count the running containers",
+        move |deps, send| async move {
+            let result = deps
+                .clients
+                .containers
+                .list(&TargetId::colima(&machine))
+                .await
+                .map(|list| list.iter().filter(|c| c.state.is_running()).count());
+            send.send(MenuBarAction::ContainersRead { machine, result });
+        },
+    )
+    .cancellable(id, true)
+}
+
+/// The panel's reducer, for a store: [`reduce`] as a `Reducer`.
+pub fn reducer() -> impl Reducer<State = MenuBarState, Action = MenuBarAction> {
+    Reduce::new(reduce)
 }
 
 pub fn reduce(state: &mut MenuBarState, action: MenuBarAction) -> Vec<Effect<MenuBarAction>> {
@@ -474,7 +498,15 @@ pub fn reduce(state: &mut MenuBarState, action: MenuBarAction) -> Vec<Effect<Men
         }
         Closed => {
             state.panel_open = false;
-            vec![]
+            // What the panel was still reading is not wanted any more.
+            let mut gone = vec![Effect::cancel(CancelID::Load)];
+            gone.extend(
+                state
+                    .machines
+                    .iter()
+                    .map(|m| Effect::cancel(CancelID::Count(m.name.clone()))),
+            );
+            gone
         }
         RetryPressed => {
             state.phase = Phase::Loading;
@@ -530,16 +562,17 @@ pub fn reduce(state: &mut MenuBarState, action: MenuBarAction) -> Vec<Effect<Men
             row.problem = None;
             row.status = MachineStatus::Starting;
             state.busy.push(name.clone());
-            vec![Effect::run_one(
-                "start a machine",
-                move |clients| async move {
-                    let result = clients.machines.start(&TargetId::colima(&name)).await;
-                    Changed {
+            let id = CancelID::Change(name.clone());
+            vec![
+                Effect::run_with("start a machine", move |deps, send| async move {
+                    let result = deps.clients.machines.start(&TargetId::colima(&name)).await;
+                    send.send(Changed {
                         machine: name,
                         result,
-                    }
-                },
-            )]
+                    });
+                })
+                .cancellable(id, false),
+            ]
         }
         StopPressed(name) => {
             let Some(row) = state.machines.iter_mut().find(|m| m.name == name) else {
@@ -561,16 +594,17 @@ pub fn reduce(state: &mut MenuBarState, action: MenuBarAction) -> Vec<Effect<Men
             row.problem = None;
             row.status = MachineStatus::Stopping;
             state.busy.push(name.clone());
-            vec![Effect::run_one(
-                "stop a machine",
-                move |clients| async move {
-                    let result = clients.machines.stop(&TargetId::colima(&name)).await;
-                    Changed {
+            let id = CancelID::Change(name.clone());
+            vec![
+                Effect::run_with("stop a machine", move |deps, send| async move {
+                    let result = deps.clients.machines.stop(&TargetId::colima(&name)).await;
+                    send.send(Changed {
                         machine: name,
                         result,
-                    }
-                },
-            )]
+                    });
+                })
+                .cancellable(id, false),
+            ]
         }
         Changed { machine, result } => {
             state.busy.retain(|b| b != &machine);
@@ -632,13 +666,42 @@ pub fn reduce(state: &mut MenuBarState, action: MenuBarAction) -> Vec<Effect<Men
 
 #[cfg(test)]
 mod tests {
+    //! The panel's reducer on `TcaStore`, as the Swift `MenuBarFeatureTests` use `TestStore`: every send names what changed. A flow that
+    //! reads a whole world turns exhaustivity off for the read, then back on.
     use super::*;
-    use crate::testing::TestStore;
+    use crate::{Deps, Exhaustivity, TcaStore};
     use desk_fakes::World;
+    use std::time::Duration;
 
-    fn store(world: &str) -> TestStore<MenuBarState, MenuBarAction> {
-        let clients = World::load(world).unwrap().clients();
-        TestStore::new(MenuBarState::default(), reduce, clients)
+    type Store = TcaStore<MenuBarState, MenuBarAction>;
+
+    fn store_with(world: &str, state: MenuBarState) -> Store {
+        let clients = World::load(world)
+            .unwrap()
+            .with_delay(Duration::ZERO)
+            .clients();
+        TcaStore::with_reducer(state, reducer(), Deps::test().with_clients(clients))
+    }
+
+    fn store(world: &str) -> Store {
+        store_with(world, MenuBarState::default())
+    }
+
+    /// The panel opened and its machines read (the read is not the subject: exhaustivity is off for it, then on).
+    fn opened(world: &str) -> Store {
+        let mut s = store(world);
+        s.exhaustivity(Exhaustivity::Off);
+        s.send(MenuBarAction::Opened, |_| {});
+        s.skip_received();
+        s.exhaustivity(Exhaustivity::On);
+        s
+    }
+
+    /// What the effects of the last send answered, handled without asserting it (the answer is not the subject).
+    fn settle(s: &mut Store) {
+        s.exhaustivity(Exhaustivity::Off);
+        s.skip_received();
+        s.exhaustivity(Exhaustivity::On);
     }
 
     fn row<'a>(s: &'a MenuBarState, name: &str) -> &'a MachineRow {
@@ -648,21 +711,27 @@ mod tests {
     #[test]
     fn linux_s30_the_panel_loads_and_the_header_counts_containers() {
         let mut s = store("busy-20");
-        s.send_no_run(MenuBarAction::Opened);
-        assert_eq!(s.state.phase, Phase::Loading);
-        assert_eq!(s.state.header(), "Looking for machines…");
-        s.state = MenuBarState::default();
-        s.send(MenuBarAction::Opened);
-        assert_eq!(s.state.phase, Phase::Loaded);
-        assert_eq!(s.state.machines.len(), 2);
-        let running = row(&s.state, "default").running_containers.unwrap();
+        s.send(MenuBarAction::Opened, |s| {
+            s.panel_open = true;
+            s.phase = Phase::Loading;
+        });
+        assert_eq!(s.state().header(), "Looking for machines…");
+        s.exhaustivity(Exhaustivity::Off);
+        s.receive_where(|a| matches!(a, MenuBarAction::MachinesRead(Ok(_))), |_| {});
+        s.skip_received();
+        s.exhaustivity(Exhaustivity::On);
+        s.finish();
+        let state = s.state();
+        assert_eq!(state.phase, Phase::Loaded);
+        assert_eq!(state.machines.len(), 2);
+        let running = row(state, "default").running_containers.unwrap();
         assert!(running > 0);
         assert_eq!(
-            s.state.header(),
+            state.header(),
             format!("default running · {running} containers")
         );
-        assert_eq!(s.state.menu()[3], MenuEntry::Header("Machines".to_string()));
-        match &s.state.menu()[4] {
+        assert_eq!(state.menu()[3], MenuEntry::Header("Machines".to_string()));
+        match &state.menu()[4] {
             MenuEntry::Submenu { label, .. } => assert_eq!(label, "default · Running"),
             other => panic!("{other:?}"),
         }
@@ -670,21 +739,17 @@ mod tests {
 
     #[test]
     fn linux_s30_the_header_words_for_every_case() {
-        let mut s = store("two-running");
-        s.send(MenuBarAction::Opened);
-        assert!(s.state.header().starts_with("2 machines running · "));
-        let mut s = store("all-stopped");
-        s.send(MenuBarAction::Opened);
-        assert_eq!(s.state.header(), "No machine running");
-        let mut s = store("empty");
-        s.send(MenuBarAction::Opened);
-        assert_eq!(s.state.header(), "No machines yet");
-        let mut s = store("no-colima");
-        s.send(MenuBarAction::Opened);
-        assert_eq!(s.state.header(), "Colima not installed");
-        assert!(s.state.menu().iter().any(|e| matches!(e,
+        let s = opened("two-running");
+        assert!(s.state().header().starts_with("2 machines running · "));
+        let s = opened("all-stopped");
+        assert_eq!(s.state().header(), "No machine running");
+        let s = opened("empty");
+        assert_eq!(s.state().header(), "No machines yet");
+        let s = opened("no-colima");
+        assert_eq!(s.state().header(), "Colima not installed");
+        assert!(s.state().menu().iter().any(|e| matches!(e,
             MenuEntry::Item { label, .. } if label == "Check Again")));
-        assert_eq!(s.state.icon(), IconState::Stopped);
+        assert_eq!(s.state().icon(), IconState::Stopped);
     }
 
     #[test]
@@ -708,142 +773,187 @@ mod tests {
         let short = shortened(long, NAME_LIMIT);
         assert_eq!(short.chars().count(), NAME_LIMIT);
         assert!(short.contains('…'));
+        // "N more" opens the Machines page and closes the panel
+        let mut s = store_with("busy-20", state);
+        s.send(MenuBarAction::MorePressed, |s| {
+            s.outbox = vec![HostCommand::OpenMachines(None), HostCommand::ClosePanel];
+        });
+        s.finish();
     }
 
     #[test]
     fn linux_s26_the_icon_state_follows_the_machines() {
-        let mut s = store("busy-20");
-        s.send(MenuBarAction::Opened);
-        assert_eq!(s.state.icon(), IconState::Running);
-        assert_eq!(s.state.icon().description(), "Colima running");
-        s.send_no_run(MenuBarAction::StartPressed("work".into()));
-        assert_eq!(s.state.icon(), IconState::Changing);
-        assert_eq!(s.state.icon().description(), "Colima changing state");
-        let mut s = store("all-stopped");
-        s.send(MenuBarAction::Opened);
-        assert_eq!(s.state.icon(), IconState::Stopped);
+        let mut s = opened("busy-20");
+        assert_eq!(s.state().icon(), IconState::Running);
+        assert_eq!(s.state().icon().description(), "Colima running");
+        s.send(MenuBarAction::StartPressed("work".into()), |s| {
+            let r = s.machines.iter_mut().find(|m| m.name == "work").unwrap();
+            r.status = MachineStatus::Starting;
+            s.busy.push("work".into());
+        });
+        assert_eq!(s.state().icon(), IconState::Changing);
+        assert_eq!(s.state().icon().description(), "Colima changing state");
+        settle(&mut s);
+        let s = opened("all-stopped");
+        assert_eq!(s.state().icon(), IconState::Stopped);
         // reading the machines fails: the icon shows an error
-        let mut s = store("error");
-        s.send(MenuBarAction::Opened);
-        assert!(matches!(s.state.phase, Phase::Failed { .. }));
-        assert_eq!(s.state.icon(), IconState::Error);
+        let s = opened("error");
+        assert!(matches!(s.state().phase, Phase::Failed { .. }));
+        assert_eq!(s.state().icon(), IconState::Error);
     }
 
     #[test]
     fn linux_s33_start_shows_starting_then_the_real_state() {
-        let mut s = store("busy-20");
-        s.send(MenuBarAction::Opened);
-        assert_eq!(row(&s.state, "work").status, MachineStatus::Stopped);
-        let effects = s.send_no_run(MenuBarAction::StartPressed("work".into()));
-        assert_eq!(effects.len(), 1);
-        assert_eq!(row(&s.state, "work").status, MachineStatus::Starting);
-        assert_eq!(s.state.state_word(row(&s.state, "work")), "Starting…");
-        // no Start or Stop while it is busy (menubar-S08)
-        assert!(!s.state.can_change(row(&s.state, "work")));
-        assert!(s
-            .send_no_run(MenuBarAction::StartPressed("work".into()))
-            .is_empty());
-        // a fresh store runs the start on the fake and reads the list again
-        let mut s = store("busy-20");
-        s.send(MenuBarAction::Opened);
-        s.send(MenuBarAction::StartPressed("work".into()));
-        assert!(!s.state.busy.contains(&"work".to_string()));
-        assert_eq!(row(&s.state, "work").status, MachineStatus::Running);
-        assert_eq!(s.state.state_word(row(&s.state, "work")), "Running");
+        let mut s = opened("busy-20");
+        assert_eq!(row(s.state(), "work").status, MachineStatus::Stopped);
+        s.send(MenuBarAction::StartPressed("work".into()), |s| {
+            let r = s.machines.iter_mut().find(|m| m.name == "work").unwrap();
+            r.status = MachineStatus::Starting;
+            s.busy.push("work".into());
+        });
+        assert_eq!(s.state().state_word(row(s.state(), "work")), "Starting…");
+        // no Start or Stop while it is busy (menubar-S08): a second press changes nothing and starts nothing
+        assert!(!s.state().can_change(row(s.state(), "work")));
+        s.exhaustivity(Exhaustivity::Off); // the first Start's answer is already waiting
+        s.send(MenuBarAction::StartPressed("work".into()), |_| {});
+        assert_eq!(s.state().busy, vec!["work".to_string()]);
+        s.exhaustivity(Exhaustivity::On);
+        // the client answers, the list is read again
+        settle(&mut s);
+        s.finish();
+        assert!(!s.state().busy.contains(&"work".to_string()));
+        assert_eq!(row(s.state(), "work").status, MachineStatus::Running);
+        assert_eq!(s.state().state_word(row(s.state(), "work")), "Running");
     }
 
     #[test]
     fn linux_s33_a_failed_start_keeps_the_state_and_says_why() {
-        let mut s = store("busy-20");
-        s.send(MenuBarAction::Opened);
-        s.send_no_run(MenuBarAction::StartPressed("work".into()));
-        s.send_no_run(MenuBarAction::Changed {
-            machine: "work".into(),
-            result: Err(DeskError {
-                code: ErrorCode::CommandFailed,
-                message: "The VM did not start".into(),
-                recovery: None,
-            }),
-        });
+        // The state a Start leaves while the client works: work is Starting and busy.
+        let mut start = opened("busy-20").state().clone();
+        let r = start
+            .machines
+            .iter_mut()
+            .find(|m| m.name == "work")
+            .unwrap();
+        r.status = MachineStatus::Starting;
+        start.busy.push("work".into());
+        let mut s = store_with("busy-20", start);
+        let error = DeskError {
+            code: ErrorCode::CommandFailed,
+            message: "The VM did not start".into(),
+            recovery: None,
+        };
+        s.send(
+            MenuBarAction::Changed {
+                machine: "work".into(),
+                result: Err(error),
+            },
+            |s| {
+                s.busy.clear();
+                let r = s.machines.iter_mut().find(|m| m.name == "work").unwrap();
+                r.status = MachineStatus::Stopped;
+                r.problem = Some("The VM did not start".into());
+            },
+        );
         assert_eq!(
-            row(&s.state, "work").problem.as_deref(),
+            row(s.state(), "work").problem.as_deref(),
             Some("The VM did not start")
         );
-        assert_eq!(s.state.icon(), IconState::Error);
-        // pressing Start again tries again
-        let effects = s.send_no_run(MenuBarAction::StartPressed("work".into()));
-        assert_eq!(effects.len(), 1);
-        assert_eq!(row(&s.state, "work").problem, None);
+        assert_eq!(s.state().icon(), IconState::Error);
+        // the list is read again to confirm what the machine is
+        settle(&mut s);
+        // pressing Start again tries again, and clears the problem
+        s.send(MenuBarAction::StartPressed("work".into()), |s| {
+            let r = s.machines.iter_mut().find(|m| m.name == "work").unwrap();
+            r.status = MachineStatus::Starting;
+            r.problem = None;
+            s.busy.push("work".into());
+        });
+        settle(&mut s);
     }
 
     #[test]
     fn linux_s34_stop_with_containers_asks_first() {
-        let mut s = store("busy-20");
-        s.send(MenuBarAction::Opened);
-        let running = row(&s.state, "default").running_containers.unwrap();
-        let effects = s.send_no_run(MenuBarAction::StopPressed("default".into()));
-        assert!(effects.is_empty());
-        assert_eq!(
-            s.state.take_outbox(),
-            vec![
+        let mut s = opened("busy-20");
+        let running = row(s.state(), "default").running_containers.unwrap();
+        s.send(MenuBarAction::StopPressed("default".into()), |s| {
+            s.outbox = vec![
                 HostCommand::AskStop {
                     machine: "default".into(),
-                    running
+                    running,
                 },
-                HostCommand::ClosePanel
-            ]
-        );
-        assert_eq!(row(&s.state, "default").status, MachineStatus::Running);
+                HostCommand::ClosePanel,
+            ];
+        });
+        assert_eq!(row(s.state(), "default").status, MachineStatus::Running);
+        s.finish();
         // no running container: Stop acts at once
-        let mut s = store("busy-20");
-        s.send(MenuBarAction::Opened);
-        s.state.machines[0].running_containers = Some(0);
-        let effects = s.send_no_run(MenuBarAction::StopPressed("default".into()));
-        assert_eq!(effects.len(), 1);
-        assert_eq!(row(&s.state, "default").status, MachineStatus::Stopping);
+        let mut s = opened("busy-20");
+        s.send(
+            MenuBarAction::ContainersRead {
+                machine: "default".into(),
+                result: Ok(0),
+            },
+            |s| {
+                let r = s.machines.iter_mut().find(|m| m.name == "default").unwrap();
+                r.running_containers = Some(0);
+            },
+        );
+        s.send(MenuBarAction::StopPressed("default".into()), |s| {
+            let r = s.machines.iter_mut().find(|m| m.name == "default").unwrap();
+            r.status = MachineStatus::Stopping;
+            s.busy.push("default".into());
+        });
+        assert_eq!(row(s.state(), "default").status, MachineStatus::Stopping);
+        settle(&mut s);
     }
 
     #[test]
     fn linux_s35_open_settings_and_quit_are_events_for_the_app() {
-        let mut state = MenuBarState::default();
-        reduce(&mut state, MenuBarAction::OpenPressed);
-        reduce(&mut state, MenuBarAction::SettingsPressed);
-        reduce(&mut state, MenuBarAction::QuitPressed);
-        assert_eq!(
-            state.take_outbox(),
-            vec![
-                HostCommand::OpenWindow,
+        let mut s = store("busy-20");
+        s.send(MenuBarAction::OpenPressed, |s| {
+            s.outbox
+                .extend([HostCommand::OpenWindow, HostCommand::ClosePanel])
+        });
+        s.send(MenuBarAction::SettingsPressed, |s| {
+            s.outbox
+                .extend([HostCommand::OpenSettings, HostCommand::ClosePanel])
+        });
+        s.send(MenuBarAction::QuitPressed, |s| {
+            s.outbox
+                .extend([HostCommand::ClosePanel, HostCommand::Quit])
+        });
+        s.send(MenuBarAction::OpenMachinePressed("work".into()), |s| {
+            s.outbox.extend([
+                HostCommand::OpenMachines(Some("work".into())),
                 HostCommand::ClosePanel,
-                HostCommand::OpenSettings,
-                HostCommand::ClosePanel,
-                HostCommand::ClosePanel,
-                HostCommand::Quit
-            ]
-        );
-        assert!(state.take_outbox().is_empty());
+            ])
+        });
+        assert_eq!(s.state().outbox.len(), 8);
+        s.finish();
     }
 
     #[test]
     fn linux_s29_the_menu_ids_map_back_to_actions() {
-        let mut s = store("busy-20");
-        s.send(MenuBarAction::Opened);
+        let s = opened("busy-20");
+        let state = s.state();
         assert_eq!(
-            s.state.action_for("menubar-machine-work-start"),
+            state.action_for("menubar-machine-work-start"),
             Some(MenuBarAction::StartPressed("work".into()))
         );
         assert_eq!(
-            s.state.action_for("menubar-machine-default-stop"),
+            state.action_for("menubar-machine-default-stop"),
             Some(MenuBarAction::StopPressed("default".into()))
         );
         assert_eq!(
-            s.state.action_for("menubar-machine-default-open"),
+            state.action_for("menubar-machine-default-open"),
             Some(MenuBarAction::OpenMachinePressed("default".into()))
         );
         assert_eq!(
-            s.state.action_for("menubar-quit"),
+            state.action_for("menubar-quit"),
             Some(MenuBarAction::QuitPressed)
         );
-        assert_eq!(s.state.action_for("menubar-nope"), None);
+        assert_eq!(state.action_for("menubar-nope"), None);
         // every item the menu draws maps to an action
         fn ids(items: &[MenuEntry], out: &mut Vec<String>) {
             for e in items {
@@ -855,13 +965,13 @@ mod tests {
             }
         }
         let mut all = vec![];
-        ids(&s.state.menu(), &mut all);
+        ids(&state.menu(), &mut all);
         assert!(all.len() >= 6);
         for id in all {
-            assert!(s.state.action_for(&id).is_some(), "{id}");
+            assert!(state.action_for(&id).is_some(), "{id}");
         }
         // the order of S05: header, Open, machines, Settings, Quit
-        let menu = s.state.menu();
+        let menu = state.menu();
         assert!(matches!(menu.first(), Some(MenuEntry::Header(_))));
         assert!(matches!(&menu[1], MenuEntry::Item { id, .. } if id == "menubar-open"));
         assert!(
@@ -874,39 +984,41 @@ mod tests {
 
     #[test]
     fn linux_s37_closing_without_a_tray_never_hides() {
-        let mut s = store("busy-20");
-        s.send(MenuBarAction::Opened);
-        reduce(
-            &mut s.state,
+        let mut s = opened("busy-20");
+        s.send(
             MenuBarAction::TrayChecked(TrayAvailability::Available),
+            |s| s.tray = TrayAvailability::Available,
         );
         assert_eq!(
-            s.state.close_outcome(QuitMachines::Ask),
+            s.state().close_outcome(QuitMachines::Ask),
             CloseOutcome::HideToTray
         );
-        reduce(
-            &mut s.state,
-            MenuBarAction::TrayChecked(TrayAvailability::Missing),
-        );
+        s.send(MenuBarAction::TrayChecked(TrayAvailability::Missing), |s| {
+            s.tray = TrayAvailability::Missing;
+            s.notice = Notice::Showing;
+        });
         assert_eq!(
-            s.state.close_outcome(QuitMachines::Ask),
+            s.state().close_outcome(QuitMachines::Ask),
             CloseOutcome::AskThenQuit
         );
         assert_eq!(
-            s.state.close_outcome(QuitMachines::Stop),
+            s.state().close_outcome(QuitMachines::Stop),
             CloseOutcome::Quit
         );
         assert_eq!(
-            s.state.close_outcome(QuitMachines::KeepRunning),
+            s.state().close_outcome(QuitMachines::KeepRunning),
             CloseOutcome::Quit
         );
         // nothing running: quits at once (menubar-S18)
-        let mut empty = MenuBarState::default();
-        reduce(
-            &mut empty,
-            MenuBarAction::TrayChecked(TrayAvailability::Missing),
+        let mut empty = store("busy-20");
+        empty.send(MenuBarAction::TrayChecked(TrayAvailability::Missing), |s| {
+            s.tray = TrayAvailability::Missing;
+            s.notice = Notice::Showing;
+        });
+        assert_eq!(
+            empty.state().close_outcome(QuitMachines::Ask),
+            CloseOutcome::Quit
         );
-        assert_eq!(empty.close_outcome(QuitMachines::Ask), CloseOutcome::Quit);
         // a tray that was never asked about is not trusted either
         assert_eq!(
             MenuBarState::default().close_outcome(QuitMachines::Stop),
@@ -916,38 +1028,89 @@ mod tests {
 
     #[test]
     fn linux_s38_the_notice_shows_once() {
-        let mut state = MenuBarState::new(false);
-        assert_eq!(state.settings_notice(), None);
-        reduce(
-            &mut state,
-            MenuBarAction::TrayChecked(TrayAvailability::Missing),
+        let missing = MenuBarAction::TrayChecked(TrayAvailability::Missing);
+        let shows = |s: &mut MenuBarState| {
+            s.tray = TrayAvailability::Missing;
+            s.notice = Notice::Showing;
+        };
+        let mut s = store_with("busy-20", MenuBarState::new(false));
+        assert_eq!(s.state().settings_notice(), None);
+        s.send(missing.clone(), shows);
+        assert_eq!(s.state().settings_notice(), Some(NO_TRAY_NOTICE));
+        s.send(MenuBarAction::NoticeDismissed, |s| {
+            s.notice = Notice::Dismissed
+        });
+        assert_eq!(s.state().settings_notice(), None);
+        s.send(missing.clone(), |s| s.tray = TrayAvailability::Missing);
+        assert_eq!(
+            s.state().settings_notice(),
+            None,
+            "never again after Dismiss"
         );
-        assert_eq!(state.settings_notice(), Some(NO_TRAY_NOTICE));
-        reduce(&mut state, MenuBarAction::NoticeDismissed);
-        assert_eq!(state.settings_notice(), None);
-        reduce(
-            &mut state,
-            MenuBarAction::TrayChecked(TrayAvailability::Missing),
-        );
-        assert_eq!(state.settings_notice(), None, "never again after Dismiss");
         // a saved dismissal survives a restart
-        let mut state = MenuBarState::new(true);
-        reduce(
-            &mut state,
-            MenuBarAction::TrayChecked(TrayAvailability::Missing),
-        );
-        assert_eq!(state.settings_notice(), None);
+        let mut s = store_with("busy-20", MenuBarState::new(true));
+        s.send(missing.clone(), |s| s.tray = TrayAvailability::Missing);
+        assert_eq!(s.state().settings_notice(), None);
         // with a tray it never shows, and a tray that appears later withdraws it (S15)
-        let mut state = MenuBarState::new(false);
-        reduce(
-            &mut state,
-            MenuBarAction::TrayChecked(TrayAvailability::Missing),
-        );
-        reduce(
-            &mut state,
+        let mut s = store_with("busy-20", MenuBarState::new(false));
+        s.send(missing, shows);
+        s.send(
             MenuBarAction::TrayChecked(TrayAvailability::Available),
+            |s| {
+                s.tray = TrayAvailability::Available;
+                s.notice = Notice::Hidden;
+            },
         );
-        assert_eq!(state.settings_notice(), None);
-        assert_eq!(state.tray, TrayAvailability::Available);
+        assert_eq!(s.state().settings_notice(), None);
+        assert_eq!(s.state().tray, TrayAvailability::Available);
+    }
+
+    /// The panel's own open and close are actions (the view used to write `panel_open` itself).
+    #[test]
+    fn menubar_s90_closed_is_an_action_and_the_panel_is_not_open_after_it() {
+        let mut s = store("busy-20");
+        s.send(MenuBarAction::Opened, |s| {
+            s.panel_open = true;
+            s.phase = Phase::Loading;
+        });
+        settle(&mut s);
+        assert_eq!(s.state().phase, Phase::Loaded);
+        s.send(MenuBarAction::Closed, |s| s.panel_open = false);
+        s.finish();
+        assert!(!s.state().panel_open);
+    }
+
+    #[test]
+    fn menubar_s91_retry_reads_the_machines_again() {
+        let mut s = opened("error");
+        assert!(matches!(s.state().phase, Phase::Failed { .. }));
+        s.send(MenuBarAction::RetryPressed, |s| s.phase = Phase::Loading);
+        let error = match &s.state().phase {
+            Phase::Loading => DeskError::new(ErrorCode::CommandFailed, ""),
+            _ => unreachable!(),
+        };
+        let _ = error;
+        s.exhaustivity(Exhaustivity::Off);
+        s.receive_where(|a| matches!(a, MenuBarAction::MachinesRead(Err(_))), |_| {});
+        s.exhaustivity(Exhaustivity::On);
+        assert!(matches!(s.state().phase, Phase::Failed { .. }));
+        s.finish();
+    }
+
+    #[test]
+    fn menubar_s92_a_failed_count_leaves_the_number_unknown() {
+        let mut s = opened("busy-20");
+        let error = DeskError::new(ErrorCode::CommandFailed, "no answer");
+        s.send(
+            MenuBarAction::ContainersRead {
+                machine: "default".into(),
+                result: Err(error),
+            },
+            |s| {
+                let r = s.machines.iter_mut().find(|m| m.name == "default").unwrap();
+                r.running_containers = None;
+            },
+        );
+        s.finish();
     }
 }

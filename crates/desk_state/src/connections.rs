@@ -7,8 +7,9 @@
 
 use crate::binding::{BindingAction, BindingReducer};
 use crate::compose::{
-    AlertState, ButtonRole, PresentationAction, Presents, Reduce, Reducer, ReducerExt,
+    AlertState, ButtonRole, PresentationAction, Presents, Reduce, Reducer, ReducerExt, Scope,
 };
+use crate::fleet::{self, FleetAction, FleetState};
 use crate::{case_path, Effect};
 use desk_model::{
     Connection, ConnectionStatus, DeskContext, DeskError, DockerEndpoint, ErrorCode, Kubeconfig,
@@ -166,6 +167,8 @@ pub struct ConnectionsState {
     pub testing: Option<TargetId>,
     /// The answer of the last Test of a stored connection.
     pub last_test: Option<(TargetId, TestState)>,
+    /// Selecting several connections, the Run sheet and the watch on favourites: a child feature (`desk_state::fleet`).
+    pub fleet: FleetState,
 }
 
 /// What the page asks of the shell above it (`ConnectionsFeature.Delegate`).
@@ -243,6 +246,8 @@ pub enum ConnectionsAction {
     // Add
     AddPressed,
     Sheet(PresentationAction<SheetAction>),
+    /// An action of the fleet child (selection, Run on N connections, the watch).
+    Fleet(FleetAction),
     Delegate(Delegate),
 }
 
@@ -683,21 +688,27 @@ pub fn error_title(e: &DeskError) -> &'static str {
 
 /// The page's reducer, with the Remove alert, the Edit sheet and the Add sheet presented from it.
 pub fn reducer() -> impl Reducer<State = ConnectionsState, Action = ConnectionsAction> {
-    Reduce::new(logic)
-        .presents_alert(|s| &mut s.remove, case_path!(ConnectionsAction::Remove))
-        .presents(
-            |s| &mut s.edit,
-            case_path!(ConnectionsAction::Edit),
-            BindingReducer::new(|a: &EditAction| match a {
-                EditAction::Binding(b) => Some(b),
-                _ => None,
-            }),
-        )
-        .presents(
-            |s| &mut s.sheet,
-            case_path!(ConnectionsAction::Sheet),
-            Reduce::new(sheet_logic),
-        )
+    // The child first (it sees its own actions), then the page's own reducer (it sees the same action and listens for its delegate).
+    Scope::new(
+        |s: &mut ConnectionsState| &mut s.fleet,
+        case_path!(ConnectionsAction::Fleet),
+        fleet::reducer(),
+    )
+    .then(Reduce::new(logic))
+    .presents_alert(|s| &mut s.remove, case_path!(ConnectionsAction::Remove))
+    .presents(
+        |s| &mut s.edit,
+        case_path!(ConnectionsAction::Edit),
+        BindingReducer::new(|a: &EditAction| match a {
+            EditAction::Binding(b) => Some(b),
+            _ => None,
+        }),
+    )
+    .presents(
+        |s| &mut s.sheet,
+        case_path!(ConnectionsAction::Sheet),
+        Reduce::new(sheet_logic),
+    )
 }
 
 fn logic(state: &mut ConnectionsState, action: ConnectionsAction) -> Fx {
@@ -714,15 +725,22 @@ fn logic(state: &mut ConnectionsState, action: ConnectionsAction) -> Fx {
             Effect::cancel(CancelID::Retest),
         ]),
         A::Loaded(Ok(rows)) => {
-            state.rows = rows;
+            state.rows = rows.clone();
             state.load = Load::Loaded;
             let existing = state.connections();
             if let Some(sheet) = state.sheet.as_mut() {
                 sheet.existing = existing;
             }
             state.keep_selection_valid();
+            // The fleet child reads the same rows (names, tags, favourites for the selection and the sheets).
+            if state.fleet.rows != rows {
+                return Effect::send(A::Fleet(FleetAction::RowsRefreshed(rows)));
+            }
             Effect::none()
         }
+        // A run ended: versions and counts may have changed, so the list is read again.
+        A::Fleet(FleetAction::Delegate(fleet::Delegate::RunFinished)) => Effect::send(A::Load),
+        A::Fleet(_) => Effect::none(),
         A::Loaded(Err(e)) => {
             state.load = Load::Failed(e);
             Effect::none()
@@ -1152,6 +1170,12 @@ mod tests {
             st.load = Load::Loaded;
             st.selected = sel;
         });
+        // The page hands the same rows to its fleet child.
+        let r = rows.clone();
+        s.receive(
+            A::Fleet(FleetAction::RowsRefreshed(rows.clone())),
+            move |st| st.fleet.rows = r,
+        );
         rows
     }
 
@@ -1820,5 +1844,75 @@ mod tests {
         assert_eq!(s.state().rows.len(), 7);
         go(&mut s, A::DismissBanner);
         assert!(s.state().banner.is_none());
+    }
+
+    // ---- the fleet is a child of the page (review T7) --------------------------------------------------------------------------
+
+    /// The page hands the rows of its list to the fleet child, and the child's selection is the page's state in `fleet`.
+    #[test]
+    fn connections_s90_the_page_scopes_the_fleet_child() {
+        let clients = world("remote");
+        let mut s = make_with(clients.clone());
+        let rows = load_exhaustive(&mut s, &clients);
+        assert_eq!(s.state().fleet.rows, rows);
+        let ids: Vec<TargetId> = rows.iter().take(2).map(|r| r.connection.id()).collect();
+        let picked = ids.clone();
+        s.send(A::Fleet(FleetAction::SelectionSet(ids)), move |st| {
+            st.fleet.selecting = true;
+            st.fleet.anchor = picked.last().cloned();
+            st.fleet.selected = picked;
+        });
+        // an action of the child touches nothing of the page
+        s.send(A::Fleet(FleetAction::SelectNonePressed), |st| {
+            st.fleet.selected.clear();
+            st.fleet.anchor = None;
+        });
+        s.finish();
+    }
+
+    /// A finished run is the child's delegate; the page answers by reading its list again (it used to be wired in the view).
+    #[test]
+    fn connections_s91_a_finished_run_reads_the_list_again() {
+        let clients = world("remote");
+        let mut s = make_with(clients.clone());
+        let rows = load_exhaustive(&mut s, &clients);
+        s.send(
+            A::Fleet(FleetAction::Delegate(fleet::Delegate::RunFinished)),
+            |_| {},
+        );
+        s.receive(A::Load, |_| {});
+        let again = rows.clone();
+        s.receive(A::Loaded(Ok(again)), |_| {});
+        s.finish();
+    }
+
+    /// A connection that left the list leaves the child's rows and ticks with it.
+    #[test]
+    fn connections_s92_rows_that_leave_leave_the_fleet_ticks() {
+        let clients = world("remote");
+        let mut s = make_with(clients.clone());
+        let rows = load_exhaustive(&mut s, &clients);
+        let gone = rows[0].connection.id();
+        let ticked = gone.clone();
+        s.send(A::Fleet(FleetAction::Toggled(ticked.clone())), move |st| {
+            st.fleet.selecting = true;
+            st.fleet.selected = vec![ticked.clone()];
+            st.fleet.anchor = Some(ticked);
+        });
+        let rest: Vec<ConnectionStatus> = rows.iter().skip(1).cloned().collect();
+        let (a, b) = (rest.clone(), rest.clone());
+        s.send(A::Loaded(Ok(rest.clone())), move |st| {
+            st.rows = a;
+            st.selected = first_visible(&b);
+        });
+        s.receive(
+            A::Fleet(FleetAction::RowsRefreshed(rest.clone())),
+            move |st| {
+                st.fleet.rows = rest;
+                st.fleet.selected.clear();
+            },
+        );
+        assert!(!s.state().fleet.selected.contains(&gone));
+        s.finish();
     }
 }

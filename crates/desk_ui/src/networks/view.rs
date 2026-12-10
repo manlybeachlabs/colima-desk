@@ -69,10 +69,21 @@ impl NetworksView {
         let subnet = new_single_line("172.30.30.0/24", window, cx);
         for editor in [&search, &name, &subnet] {
             if let Some(input) = editor.single_state() {
+                let is_search = editor.single_state() == search.single_state();
                 cx.subscribe(
                     input,
-                    |this, _, _: &castle_kit::gpui_base::input::InputEvent, cx| {
-                        this.fields_changed(cx)
+                    move |this, _, event: &castle_kit::gpui_base::input::InputEvent, cx| {
+                        use castle_kit::gpui_base::input::InputEvent;
+                        // Focus is the person's, so it comes in as an action (`SetSearchFocused`), never written from render.
+                        match event {
+                            InputEvent::Focus if is_search => {
+                                this.dispatch(Action::SetSearchFocused(true), cx)
+                            }
+                            InputEvent::Blur if is_search => {
+                                this.dispatch(Action::SetSearchFocused(false), cx)
+                            }
+                            _ => this.fields_changed(cx),
+                        }
                     },
                 )
                 .detach();
@@ -230,7 +241,6 @@ impl Render for NetworksView {
             shared::sync_field(&self.name, &c.name, window, cx);
             shared::sync_field(&self.subnet, &c.subnet, window, cx);
         }
-        self.state.search_focused = self.search.is_focused(window, cx);
 
         let loaded = self.state.is_loaded();
         let engine_off = matches!(&self.state.phase, Phase::Failed(e) if is_engine_off(e))
@@ -252,7 +262,7 @@ impl Render for NetworksView {
                         let c = shared::send(&me, Action::PruneTapped, d);
                         move |e, w, a| c(e, w, a)
                     })
-                    .enabled(loaded),
+                    .enabled(self.state.can_prune()),
                 )
                 .lead_item(
                     ToolbarItem::icon("new", "plus", "New Network", {
@@ -412,11 +422,9 @@ impl NetworksView {
             .row_actions({
                 let cells = by_key.clone();
                 move |key, _| {
-                    if cells.get(key).is_some_and(|n| n.is_built_in()) {
-                        vec![]
-                    } else {
-                        vec![RowAction::new("delete", "trash", "Delete")]
-                    }
+                    // A built-in network cannot be deleted: the button is drawn grey (Swift `networks.list`).
+                    let built_in = cells.get(key).is_some_and(|n| n.is_built_in());
+                    vec![RowAction::new("delete", "trash", "Delete").enabled(!built_in)]
                 }
             })
             .context_menu(|_, _| vec![MenuRow::new("Copy ID"), MenuRow::new("Delete").danger(true)])

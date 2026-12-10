@@ -227,8 +227,38 @@ fn edit_sheet(view: &MachinesView, name: &str, running: bool) -> SheetState {
 }
 
 pub fn apply(view: &mut MachinesView, name: &str, cx: &mut Context<MachinesView>) {
-    // The states that are the world itself: nothing to make up.
+    // The states that are the world's own (`--world error`, `empty`, `no-colima`): made up here as well, so `--state error` on any
+    // world draws the error page, not the list.
     if matches!(name, "error" | "empty" | "not-installed" | "loading") {
+        let s = &mut view.state;
+        s.machines.clear();
+        s.selection = None;
+        s.creating = None;
+        s.error = None;
+        s.colima_missing = false;
+        s.is_loading = false;
+        s.has_loaded = true;
+        match name {
+            "error" => {
+                s.error = Some(DeskError::new(
+                    ErrorCode::CommandFailed,
+                    "Colima did not answer: colima list exited with status 1.",
+                ))
+            }
+            "not-installed" => {
+                s.colima_missing = true;
+                s.error = Some(DeskError::new(
+                    ErrorCode::ColimaNotInstalled,
+                    "Colima is not installed.",
+                ))
+            }
+            "loading" => {
+                s.is_loading = true;
+                s.has_loaded = false;
+            }
+            _ => {}
+        }
+        cx.notify();
         return;
     }
     let sheet_state = name.starts_with("new-") || name.starts_with("edit-");

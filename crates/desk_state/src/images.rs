@@ -98,14 +98,6 @@ pub mod fmt {
             n => format!("{n} containers"),
         }
     }
-
-    /// Seconds since the epoch, now.
-    pub fn now_secs() -> i64 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0)
-    }
 }
 
 /// Is this the engine being off (the page shows the engine-off state, never a raw error)?
@@ -925,6 +917,8 @@ pub struct ImagesState {
     pub target: Shared<Option<TargetId>>,
     pub phase: Phase,
     pub images: Vec<ContainerImage>,
+    /// The date of the last read (`deps.date`): "3 weeks ago" counts from it.
+    pub now: Timestamp,
     pub search: String,
     pub sort: SortField,
     pub ascending: bool,
@@ -957,6 +951,7 @@ impl ImagesState {
             target,
             phase: Phase::Idle,
             images: vec![],
+            now: Timestamp::from(std::time::UNIX_EPOCH),
             search: String::new(),
             sort: SortField::Repository,
             ascending: true,
@@ -1076,6 +1071,12 @@ impl ImagesState {
     pub fn is_loaded(&self) -> bool {
         self.phase == Phase::Loaded
     }
+
+    /// The toolbar's Prune button is live: the list is read, nothing is running, and an image is unused (Swift `ImagesView`: disabled
+    /// when `prunable(all: true)` is empty).
+    pub fn can_prune(&self) -> bool {
+        self.is_loaded() && !self.is_working && !self.prunable(true).is_empty()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1090,7 +1091,8 @@ pub enum Action {
     OnAppear,
     TargetChanged(Option<TargetId>),
     RefreshTapped,
-    Loaded(Result<Vec<ContainerImage>, DeskError>),
+    /// The list, with the date it was read (`deps.date`): the ages in the rows count from it.
+    Loaded(Result<Vec<ContainerImage>, DeskError>, Timestamp),
     EventReceived,
     EventsReloadDue,
     EngineOff(EngineOffTap),
@@ -1158,7 +1160,8 @@ fn toast(state: &mut ImagesState, text: impl Into<String>) -> Effect<Action> {
 
 fn fetch(target: TargetId) -> Effect<Action> {
     Effect::run_with("load images", move |deps, send| async move {
-        send.send(Action::Loaded(deps.clients.images.list(&target).await));
+        let list = deps.clients.images.list(&target).await;
+        send.send(Action::Loaded(list, Timestamp::from(deps.date.now())));
     })
     .cancellable(CancelID::Load, true)
 }
@@ -1283,7 +1286,8 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
             }
         }
         Action::RefreshTapped => load(state),
-        Action::Loaded(Ok(images)) => {
+        Action::Loaded(Ok(images), now) => {
+            state.now = now;
             state.phase = Phase::Loaded;
             state.engine_starting = false;
             state.images = images;
@@ -1295,7 +1299,8 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
             }
             Effect::none()
         }
-        Action::Loaded(Err(error)) => {
+        Action::Loaded(Err(error), now) => {
+            state.now = now;
             state.phase = Phase::Failed(error);
             Effect::none()
         }
@@ -1711,12 +1716,24 @@ mod tests {
 
     type Store = TcaStore<ImagesState, Action>;
 
+    /// The date of the fake world: 2026-12-01 09:00 UTC.
+    fn date() -> std::sync::Arc<dyn crate::DateClient> {
+        std::sync::Arc::new(crate::ConstantDate(
+            std::time::UNIX_EPOCH + Duration::from_secs(1_796_115_600),
+        ))
+    }
+
+    fn now() -> Timestamp {
+        Timestamp::from(std::time::UNIX_EPOCH + Duration::from_secs(1_796_115_600))
+    }
+
     fn store_in(name: &str) -> (Store, DeskClients, Navigator) {
         let clients = world(name);
         let nav = Navigator::new();
         let deps = Deps::test()
             .with_clients(clients.clone())
             .with_test_clock()
+            .with_date(date())
             .with_navigator(nav.clone());
         let store = TcaStore::with_reducer(
             ImagesState::new(Shared::new(Some(target()))),
@@ -1735,7 +1752,8 @@ mod tests {
         let images = list(clients);
         let expected = images.clone();
         store.send(Action::RefreshTapped, |s| s.phase = Phase::Loading);
-        store.receive(Action::Loaded(Ok(images.clone())), move |s| {
+        store.receive(Action::Loaded(Ok(images.clone()), now()), move |s| {
+            s.now = now();
             s.phase = Phase::Loaded;
             s.images = expected;
         });
@@ -1766,12 +1784,14 @@ mod tests {
         let (mut store, clients, _) = store_in("error");
         let error = block_on(clients.images.list(&target())).unwrap_err();
         store.send(Action::RefreshTapped, |s| s.phase = Phase::Loading);
-        store.receive(Action::Loaded(Err(error.clone())), |s| {
+        store.receive(Action::Loaded(Err(error.clone()), now()), |s| {
+            s.now = now();
             s.phase = Phase::Failed(error.clone())
         });
         assert_eq!(store.state().subtitle(), "Unavailable");
         store.send(Action::RefreshTapped, |s| s.phase = Phase::Loading);
-        store.receive(Action::Loaded(Err(error.clone())), |s| {
+        store.receive(Action::Loaded(Err(error.clone()), now()), |s| {
+            s.now = now();
             s.phase = Phase::Failed(error.clone())
         });
         store.finish();
@@ -2151,5 +2171,40 @@ mod tests {
         assert_eq!(fmt::disk(18_900_000), "18.9 MB");
         assert_eq!(fmt::count(1, "image"), "1 image");
         assert_eq!(fmt::in_use(2), "2 containers");
+    }
+
+    /// "3 weeks ago" counts from the date the dependency gave when the list was read, not from the wall clock (review T10).
+    #[test]
+    fn images_s93_ages_count_from_the_date_dependency() {
+        let (mut store, clients, _) = store_in("busy-20");
+        load(&mut store, &clients);
+        assert_eq!(store.state().now, now());
+        let twelve_days_before = Timestamp::from(
+            std::time::UNIX_EPOCH + Duration::from_secs(1_796_115_600 - 12 * 86_400),
+        );
+        assert_eq!(
+            fmt::created(twelve_days_before, store.state().now.timestamp()),
+            "12 days ago"
+        );
+        store.finish();
+    }
+
+    /// The toolbar's Prune is live only when the list is read, nothing runs, and an image is unused (Swift `ImagesView`).
+    #[test]
+    fn images_s94_prune_is_live_only_when_an_image_is_unused() {
+        let (mut store, clients, _) = store_in("busy-20");
+        assert!(!store.state().can_prune(), "nothing read yet");
+        load(&mut store, &clients);
+        assert!(store.state().can_prune());
+        store.send(Action::PruneTapped, |s| s.dialog = Some(Dialog::Prune));
+        store.send(Action::PruneConfirmed, |s| {
+            s.dialog = None;
+            s.is_working = true;
+        });
+        assert!(!store.state().can_prune(), "a prune is running");
+        store.skip_received();
+        store.send(Action::Loaded(Ok(vec![]), now()), |s| s.images.clear());
+        assert!(!store.state().can_prune(), "no image at all");
+        store.finish();
     }
 }

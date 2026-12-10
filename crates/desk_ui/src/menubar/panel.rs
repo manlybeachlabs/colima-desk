@@ -120,7 +120,8 @@ impl PanelView {
             return;
         }
         self.closing = true;
-        self.state.panel_open = false;
+        // The state hears of it through its action, as of every other change.
+        self.dispatch(MenuBarAction::Closed, window, cx);
         // The window of a real panel goes; a picture's or a test's stays (it has no host).
         if self.host.is_some() {
             window.remove_window();

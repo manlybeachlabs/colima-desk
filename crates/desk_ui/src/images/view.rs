@@ -73,10 +73,21 @@ impl ImagesView {
         let import_path = new_single_line("/path/to/image.tar", window, cx);
         for editor in [&search, &pull_ref, &import_path] {
             if let Some(input) = editor.single_state() {
+                let is_search = editor.single_state() == search.single_state();
                 cx.subscribe(
                     input,
-                    |this, _, _: &castle_kit::gpui_base::input::InputEvent, cx| {
-                        this.fields_changed(cx)
+                    move |this, _, event: &castle_kit::gpui_base::input::InputEvent, cx| {
+                        use castle_kit::gpui_base::input::InputEvent;
+                        // Focus is the person's, so it comes in as an action (`SetSearchFocused`), never written from render.
+                        match event {
+                            InputEvent::Focus if is_search => {
+                                this.dispatch(Action::SetSearchFocused(true), cx)
+                            }
+                            InputEvent::Blur if is_search => {
+                                this.dispatch(Action::SetSearchFocused(false), cx)
+                            }
+                            _ => this.fields_changed(cx),
+                        }
                     },
                 )
                 .detach();
@@ -254,7 +265,6 @@ impl Render for ImagesView {
         if let Some(p) = &self.state.import_path {
             shared::sync_field(&self.import_path, p, window, cx);
         }
-        self.state.search_focused = self.search.is_focused(window, cx);
 
         let loaded = self.state.is_loaded();
         let has_selection = self.state.selected_row().is_some();
@@ -276,7 +286,7 @@ impl Render for ImagesView {
                         let c = send(&me, Action::PruneTapped, d);
                         move |e, w, a| c(e, w, a)
                     })
-                    .enabled(loaded),
+                    .enabled(self.state.can_prune()),
                 )
                 .list_item(
                     ToolbarItem::icon("import", "arrow-down", "Import Image…", {
@@ -555,7 +565,7 @@ impl ImagesView {
             Rc::new(ordered.iter().map(|r| (r.id(), r.clone())).collect());
         let counts = (used.len(), unused.len());
         let native = self.state.native_arch.clone();
-        let now = fmt::now_secs();
+        let now = self.state.now.timestamp();
         // The table follows the state: the fold and the selection.
         let shown = self.state.inactive_shown();
         let selection = self.state.selection.clone();
@@ -573,17 +583,15 @@ impl ImagesView {
             }
         });
         let cell_rows = by_key.clone();
+        let action_rows = by_key.clone();
         let mut table = Table::new("images", &self.table)
             .columns([
                 castle_kit::table::Column::new("name", "Name")
                     .grow()
                     .min_width(90.0)
                     .sortable(false),
-                castle_kit::table::Column::new("arch", "Arch")
-                    .width(60.0)
-                    .sortable(false),
                 castle_kit::table::Column::new("size", "Size")
-                    .width(90.0)
+                    .width(shared::SIZE_COLUMN)
                     .sortable(false),
             ])
             .rows(table_rows)
@@ -598,22 +606,23 @@ impl ImagesView {
                 match column {
                     "name" => {
                         let created = fmt::created(row.image.created, now);
-                        shared::name_cell(
+                        let badge = arch_badge(&row.image.architecture, &native);
+                        shared::name_cell_with_badge(
                             "box",
                             &row.repository(),
                             &format!("{} · {created}", row.tag()),
+                            badge.as_deref().map(|b| (b, Tone::Orange)),
                             cx,
                         )
                     }
-                    "arch" => shared::badge_cell(
-                        arch_badge(&row.image.architecture, &native).as_deref(),
-                        Tone::Orange,
-                        cx,
-                    ),
                     _ => shared::figure_cell(&fmt::disk(row.image.size_bytes), cx),
                 }
             })
-            .row_actions(|_, _| vec![RowAction::new("delete", "trash", "Delete")])
+            .row_actions(move |key, _| {
+                // An image a container uses cannot be deleted: the button is grey (Swift `images.list-selected`).
+                let in_use = action_rows.get(key).is_some_and(|r| r.image.containers > 0);
+                vec![RowAction::new("delete", "trash", "Delete").enabled(!in_use)]
+            })
             .context_menu(|_, _| vec![MenuRow::new("Run…"), MenuRow::new("Delete").danger(true)])
             .group_head(move |g, _, _, _| {
                 let (n, title) = if g == "unused" {

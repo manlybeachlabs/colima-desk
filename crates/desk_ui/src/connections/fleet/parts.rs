@@ -80,12 +80,12 @@ pub(in crate::connections) fn selection_bar(
     window: &mut Window,
     cx: &mut Context<ConnectionsView>,
 ) -> Option<AnyElement> {
-    if !this.fleet.state.selecting {
+    if !this.state.fleet.selecting {
         return None;
     }
     let theme = cx.theme();
     let me = cx.entity();
-    let text = this.fleet.state.selection_text();
+    let text = this.state.fleet.selection_text();
     let small = |id: &'static str, label: &'static str, role: ButtonRole| {
         Button::new(id, role).size(ButtonSize::Small).label(label)
     };
@@ -142,7 +142,7 @@ pub(in crate::connections) fn selection_detail(
 ) -> AnyElement {
     let theme = cx.theme();
     let me = cx.entity();
-    let state = &this.fleet.state;
+    let state = &this.state.fleet;
     let rows: Vec<_> = state
         .rows
         .iter()
@@ -242,7 +242,7 @@ pub(in crate::connections) fn banners(
     window: &mut Window,
     cx: &mut Context<ConnectionsView>,
 ) -> Option<AnyElement> {
-    if this.fleet.state.banners.is_empty() {
+    if this.state.fleet.banners.is_empty() {
         return None;
     }
     let theme = cx.theme();
@@ -253,7 +253,7 @@ pub(in crate::connections) fn banners(
         .flex()
         .flex_col()
         .gap(px(metrics::S8));
-    for b in this.fleet.state.banners.clone() {
+    for b in this.state.fleet.banners.clone() {
         let text = b.text();
         let tone = match b.note {
             desk_state::fleet::WatchNote::Down(_) => SentenceTone::Error,
