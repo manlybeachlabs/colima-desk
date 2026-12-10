@@ -274,7 +274,7 @@ fn following_sticks_to_the_bottom_until_the_person_scrolls_up(cx: &mut TestAppCo
     redraw(vcx);
     assert!(bounds("logs-row-2049").is_some(), "the newest line follows");
     // The wheel up: follow goes off and the page is told.
-    vcx.simulate_event(gpui::ScrollWheelEvent {
+    vcx.simulate_event(gpui::ScrollEvent {
         position: point(px(500.0), px(300.0)),
         delta: gpui::ScrollDelta::Pixels(point(px(0.0), px(300.0))),
         ..Default::default()

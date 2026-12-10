@@ -9,6 +9,8 @@ use crate::{
     ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
+
+type ToolbarAct = Box<dyn Fn(&mut LogViewState, &mut gpui::Context<LogViewState>)>;
 use gpui::{
     combine_highlights, div, list, prelude::*, px, AnyElement, App, ElementId, Entity, FontWeight,
     HighlightStyle, IntoElement, MouseButton, SharedString, StyledText, Window,
@@ -427,7 +429,7 @@ pub fn group_digits(n: usize) -> String {
     let s = n.to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -584,7 +586,7 @@ impl RenderOnce for LogToolbar {
                       on: bool,
                       window: &mut Window,
                       cx: &mut App,
-                      act: Box<dyn Fn(&mut LogViewState, &mut gpui::Context<LogViewState>)>|
+                      act: ToolbarAct|
          -> gpui::Div {
             let s = self.state.clone();
             let b = Button::new(
@@ -661,7 +663,7 @@ impl RenderOnce for LogToolbar {
                       enabled: bool,
                       window: &mut Window,
                       cx: &mut App,
-                      act: Box<dyn Fn(&mut LogViewState, &mut gpui::Context<LogViewState>)>|
+                      act: ToolbarAct|
          -> gpui::Div {
             let s = self.state.clone();
             let b = Button::new(

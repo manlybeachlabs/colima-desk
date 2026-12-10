@@ -262,7 +262,7 @@ impl RenderOnce for TerminalView {
                         b = b
                             .cursor_pointer()
                             .hover(|d| d.bg(theme.color(&color::HOVER)))
-                            .on_click(move |_, _, cx| s.update(cx, |st, cx| f(st, cx)));
+                            .on_click(move |_, _, cx| s.update(cx, f));
                     }
                     b.test_id(format!("terminal-{name}"))
                 };

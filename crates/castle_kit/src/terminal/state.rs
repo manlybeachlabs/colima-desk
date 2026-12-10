@@ -230,7 +230,7 @@ impl TerminalState {
     }
 
     /// Sends the bytes to the program (to the session, else to `take_sent`).
-    pub fn send(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
+    pub fn send(&mut self, bytes: Vec<u8>, _cx: &mut Context<Self>) {
         if let Some(sink) = &self.sink {
             sink(bytes);
         } else if let Some(tx) = &self.writes {

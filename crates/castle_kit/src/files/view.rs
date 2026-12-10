@@ -205,10 +205,7 @@ impl RenderOnce for FilesView {
         let st = state.read(cx);
         let focus = st.focus.clone();
         let scroll = st.scroll.clone();
-        let open_menu = st
-            .menu
-            .as_ref()
-            .map(|m| (m.path.clone(), m.at, m.view.clone()));
+        let open_menu = st.menu.as_ref().map(|m| (m.path.clone(), m.at, m.view));
         let mut root = div()
             .id(sub_id(&id, "view"))
             .flex()
@@ -732,22 +729,16 @@ fn file_row(
         _ => {}
     }
     let cell = |w: f32, text: String, mono: bool| {
-        text_style(
-            div(),
-            if mono {
-                TextStyle::Body
-            } else {
-                TextStyle::Body
-            },
-        )
-        .w(px(w))
-        .flex_none()
-        .pl(px(metrics::S8 + 0.5))
-        .overflow_hidden()
-        .whitespace_nowrap()
-        .text_ellipsis()
-        .text_color(theme.color(&color::TEXT2))
-        .child(SharedString::from(text))
+        let _ = mono;
+        text_style(div(), TextStyle::Body)
+            .w(px(w))
+            .flex_none()
+            .pl(px(metrics::S8 + 0.5))
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .text_ellipsis()
+            .text_color(theme.color(&color::TEXT2))
+            .child(SharedString::from(text))
     };
     let click_ev = on_event.clone();
     let click_path = path.clone();

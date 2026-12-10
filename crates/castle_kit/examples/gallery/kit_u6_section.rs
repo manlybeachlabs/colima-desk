@@ -18,14 +18,18 @@ use gpui::{
 };
 use std::rc::Rc;
 
-/// Section sizes (points) of the pictures.
-pub const LOGS_HEIGHT: f32 = 1900.0;
+/// Section sizes (points) of the pictures (used when the gallery is built with `pictures`).
+#[allow(dead_code)]
+pub const LOGS_HEIGHT: f32 = 2520.0;
+#[allow(dead_code)]
 pub const TERMINAL_HEIGHT: f32 = 1500.0;
-pub const FILES_HEIGHT: f32 = 1700.0;
+#[allow(dead_code)]
+pub const FILES_HEIGHT: f32 = 2250.0;
 
 pub fn is_section(name: &str) -> bool {
     matches!(name, "logs" | "terminal" | "files")
 }
+#[allow(dead_code)]
 pub fn height_of(name: &str) -> f32 {
     match name {
         "logs" => LOGS_HEIGHT,
@@ -351,6 +355,7 @@ impl Render for LogsGallery {
 
 pub struct TerminalGallery {
     cards: Vec<(String, Entity<TerminalState>, f32, f32)>,
+    selected: bool,
 }
 
 const SHELL: &str = "Welcome to Alpine Linux 3.20 (container web-1)\r\n/ # ls -l\r\ntotal 52\r\ndrwxr-xr-x    2 root     root          4096 Nov 16 00:22 \x1b[1;34mapp\x1b[0m\r\nlrwxrwxrwx    1 root     root             7 Nov 16 00:22 \x1b[1;36mbin\x1b[0m -> usr/bin\r\ndrwxr-xr-x    2 root     root          4096 Nov 16 00:22 \x1b[1;34metc\x1b[0m\r\n-rwxr-xr-x    1 root     root           612 Nov 16 00:22 \x1b[1;32mentrypoint.sh\x1b[0m\r\n/ # cat /etc/hostname\r\nfake-container\r\n/ # ";
@@ -398,7 +403,6 @@ impl TerminalGallery {
                 s.set_title("web-1 · sh", cx);
                 s.set_font_size(16, cx);
                 s.feed(SHELL.as_bytes(), cx);
-                s.select_all(cx);
             },
             cx,
         );
@@ -461,7 +465,10 @@ impl TerminalGallery {
             },
             cx,
         );
-        Self { cards }
+        Self {
+            cards,
+            selected: false,
+        }
     }
 }
 
@@ -470,6 +477,14 @@ impl Render for TerminalGallery {
         let theme = cx.theme();
         let mut p = page(&theme);
         for (title, state, w, h) in &self.cards {
+            // A resize clears a selection, so the selection card selects once its box has been measured.
+            if title.starts_with("Selection") && !self.selected {
+                let (st, measured) = (state.clone(), state.read(cx).size().columns != 80);
+                if measured {
+                    self.selected = true;
+                    cx.defer(move |cx| st.update(cx, |s, cx| s.select_all(cx)));
+                }
+            }
             p = p.child(card(
                 title,
                 &theme,
@@ -771,7 +786,7 @@ impl FilesGallery {
             },
             cx,
         );
-        let mut me = Self { cards };
+        let me = Self { cards };
         // The last card: a row under the pointer and its context menu.
         if let Some((_, s, _, _, _)) = me.cards.last() {
             s.update(cx, |st, cx| {
