@@ -17,7 +17,7 @@ publish = false
 [package.metadata.deb]
 section = "devel"
 priority = "optional"
-maintainer = "Manly Beach Labs <noreply@manlybeachlabs.com>"
+maintainer = "Manly Beach Labs <noreply@github.com>"
 extended-description = """\
 Colima Desk shows the containers, images, volumes, networks, pods and services of this computer and of remote hosts, and lets you \
 start, stop, inspect and remove them, read their logs and open a terminal in them."""
