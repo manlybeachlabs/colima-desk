@@ -14,8 +14,8 @@ use castle_tokens::{color, metrics, TextStyle};
 use desk_model::{Appearance, DeskContext, DeskError, DeskSettings, ErrorCode, QuitMachines};
 use desk_state::settings::{
     self, appearance_words, context_title, quit_machines_words, Delegate, Load, Pane,
-    SettingsAction as A, SettingsState, UpdatesStatus, DOCKERS_CHOICE, INSTALL_COMMAND,
-    QUIT_MACHINES_TITLE, REFRESH_RANGE,
+    SettingsAction as A, SettingsState, UpdatesStatus, DOCKERS_CHOICE, QUIT_MACHINES_TITLE,
+    REFRESH_RANGE,
 };
 use gpui::{
     div, prelude::*, px, AnyElement, App, Context, Entity, IntoElement, PathPromptOptions, Render,
@@ -443,7 +443,7 @@ impl SettingsView {
             vec![
                 ToggleRow::new(
                     "settings.launch-at-login",
-                    "Launch Colima Desk at login",
+                    self.state.launch_at_login_title(),
                     s.launch_at_login,
                 )
                 .help("Starts Colima Desk when you log in")
@@ -523,7 +523,7 @@ impl SettingsView {
                     .build(window, cx),
                     ToggleRow::new(
                         "settings.menu-bar-icon",
-                        "Show the menu bar icon",
+                        self.state.tray_icon_title(),
                         s.show_menu_bar_icon,
                     )
                     .help("Machines and containers one click away")
@@ -789,23 +789,24 @@ impl SettingsView {
             .child(
                 text_style(div(), TextStyle::Body)
                     .text_color(theme.color(&color::TEXT2))
-                    .child("Install it with Homebrew, or choose where it is below."),
+                    .child(self.state.colima_missing_hint()),
             )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(metrics::S8))
-                    .child(
-                        text_style(div(), TextStyle::Mono)
-                            .text_color(theme.color(&color::TEXT))
-                            .child(INSTALL_COMMAND)
-                            .test_id("settings.install-command")
-                            .text(INSTALL_COMMAND),
-                    )
-                    .child(copy)
-                    .child(again),
-            )
+            .child({
+                // A Mac offers Homebrew's command to copy; Linux has no command to copy, only Check Again.
+                let mut row = div().flex().items_center().gap(px(metrics::S8));
+                if let Some(command) = self.state.install_command() {
+                    row = row
+                        .child(
+                            text_style(div(), TextStyle::Mono)
+                                .text_color(theme.color(&color::TEXT))
+                                .child(command)
+                                .test_id("settings.install-command")
+                                .text(command),
+                        )
+                        .child(copy);
+                }
+                row.child(again)
+            })
             .test_id("settings.colima-missing")
             .into_any_element()
     }

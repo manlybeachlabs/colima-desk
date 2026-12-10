@@ -29,6 +29,7 @@ assets = [
   ["root/usr/share/applications/cx.castle.colima-desk.desktop", "usr/share/applications/", "644"],
   ["root/usr/share/metainfo/cx.castle.colima-desk.metainfo.xml", "usr/share/metainfo/", "644"],
   ["root/usr/share/icons/hicolor/**/*.png", "usr/share/icons/hicolor/", "644"],
+  ["root/usr/share/icons/hicolor/scalable/apps/cx.castle.colima-desk.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
   ["root/usr/share/doc/colima-desk/copyright", "usr/share/doc/colima-desk/", "644"],
 ]
 
@@ -51,6 +52,7 @@ assets = [
   { source = "root/usr/share/icons/hicolor/128x128/apps/cx.castle.colima-desk.png", dest = "/usr/share/icons/hicolor/128x128/apps/cx.castle.colima-desk.png", mode = "0644" },
   { source = "root/usr/share/icons/hicolor/256x256/apps/cx.castle.colima-desk.png", dest = "/usr/share/icons/hicolor/256x256/apps/cx.castle.colima-desk.png", mode = "0644" },
   { source = "root/usr/share/icons/hicolor/512x512/apps/cx.castle.colima-desk.png", dest = "/usr/share/icons/hicolor/512x512/apps/cx.castle.colima-desk.png", mode = "0644" },
+  { source = "root/usr/share/icons/hicolor/scalable/apps/cx.castle.colima-desk.svg", dest = "/usr/share/icons/hicolor/scalable/apps/cx.castle.colima-desk.svg", mode = "0644" },
   { source = "root/usr/share/licenses/colima-desk/LICENSE", dest = "/usr/share/licenses/colima-desk/LICENSE", mode = "0644", doc = false, config = false },
 ]
 

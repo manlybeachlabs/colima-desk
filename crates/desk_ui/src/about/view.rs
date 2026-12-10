@@ -217,16 +217,11 @@ impl AboutView {
             cx,
             send(this, A::ShowLicences),
         );
-        // The app's tile: the brand mark is not in the kit yet (KIT-SWAP: the brand kit's llama tile).
+        // The Colima Desk icon, from the Swift app's AppIcon (M9).
         let tile = div()
-            .size(px(64.0))
+            .size(px(72.0))
             .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(metrics::tile_radius(64.0)))
-            .bg(theme.color(&color::ACCENT))
-            .child(castle_kit::icon("server", 32.0, gpui::white()))
+            .child(ui::app_icon(72.0))
             .test_id("about.app-icon");
         div()
             .flex()

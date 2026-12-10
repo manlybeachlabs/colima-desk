@@ -18,6 +18,7 @@ use gpui::{div, prelude::*, px, AnyElement, App, Context, Entity, IntoElement, R
 pub const STATES: &[&str] = &[
     "all-ready",
     "mixed",
+    "docker-only",
     "no-machine",
     "checking",
     "loading",
@@ -93,6 +94,18 @@ fn sample(name: &str) -> Option<FirstRunState> {
                     EngineKind::Colima,
                     "work",
                     "unix:///home/dev/.colima/work/docker.sock",
+                    EngineState::NotRunning,
+                ),
+            ]
+        }
+        // A Linux host with Docker and no Colima (H3): Docker is the one suggested engine.
+        "docker-only" => {
+            s.engines = vec![
+                docker,
+                engine(
+                    EngineKind::Podman,
+                    "Podman",
+                    "unix:///run/user/1000/podman/podman.sock",
                     EngineState::NotRunning,
                 ),
             ]
@@ -195,14 +208,9 @@ impl FirstRunView {
         cx: &mut App,
     ) -> AnyElement {
         let tile = div()
-            .size(px(64.0))
+            .size(px(96.0))
             .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(metrics::tile_radius(64.0)))
-            .bg(theme.color(&color::ACCENT))
-            .child(castle_kit::icon("server", 32.0, gpui::white()))
+            .child(ui::app_icon(96.0))
             .test_id("first-run.app-icon");
         let head = div()
             .flex()
@@ -212,8 +220,11 @@ impl FirstRunView {
             .child(tile)
             .child(
                 text_style(div(), TextStyle::LargeTitle)
+                    .text_size(px(34.0))
+                    .font_weight(gpui::FontWeight::BOLD)
                     .text_color(theme.color(&color::TEXT))
-                    .pt(px(metrics::S4))
+                    .pt(px(metrics::S8))
+                    .pb(px(metrics::S8))
                     .child("Welcome to Colima Desk"),
             )
             .child(
@@ -312,7 +323,7 @@ impl FirstRunView {
         let use_button = ui::small_button(
             id,
             if busy { "Opening…" } else { "Use" },
-            if e.state.is_running() {
+            if self.state.suggested().as_deref() == Some(key.as_str()) {
                 ButtonRole::Primary
             } else {
                 ButtonRole::Secondary

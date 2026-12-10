@@ -173,8 +173,17 @@ pub fn engine_off(
             .build(window, cx)
             .test_id(if pods { "pods.engine-off-copy" } else { "services.engine-off-copy" })
             .text("Copy");
-            CentredState::new(id, "package", "Colima is not installed")
-                .line("Install it with Homebrew:")
+            // On a Mac: the Homebrew line with a Copy chip. Elsewhere: the one Linux sentence, no command to copy.
+            let mac = std::env::consts::OS == "macos";
+            let state = CentredState::new(id, "package", "Colima is not installed").line(if mac {
+                "Install it with Homebrew:"
+            } else {
+                desk_model::INSTALL_COLIMA_LINUX
+            });
+            let state = if !mac {
+                state
+            } else {
+                state
                 .body(
                     div()
                         .flex()
@@ -193,6 +202,8 @@ pub fn engine_off(
                         .child(copy)
                         .into_any_element(),
                 )
+            };
+            state
                 .button(StateButton::new(
                     if pods { "pods.engine-off-check" } else { "services.engine-off-check" },
                     "Check Again",

@@ -26,37 +26,11 @@ use gpui::{
 };
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use super::fixtures;
+use ui::GpuiClock;
 
 type PickFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
-
-/// The page's clock sleeps on GPUI's executor, so a test that parks the app sees the poll and the chart tick as its own tasks
-/// (the system clock's timer thread would make a headless test non-deterministic).
-struct GpuiClock {
-    executor: gpui::BackgroundExecutor,
-    start: std::time::Instant,
-}
-
-impl GpuiClock {
-    fn new(cx: &App) -> Self {
-        Self {
-            executor: cx.background_executor().clone(),
-            start: std::time::Instant::now(),
-        }
-    }
-}
-
-impl desk_state::deps::Clock for GpuiClock {
-    fn now(&self) -> Duration {
-        self.start.elapsed()
-    }
-    fn sleep(&self, duration: Duration) -> desk_state::effect::BoxFuture<()> {
-        let timer = self.executor.timer(duration);
-        Box::pin(timer)
-    }
-}
 
 pub struct MonitorView {
     state: MonitorState,
@@ -105,6 +79,14 @@ impl MonitorView {
         self.runner
             .run(effects, cx, |this, action, cx| this.dispatch(action, cx));
         cx.notify();
+    }
+}
+
+/// The page goes away (the shell drops its view on every switch): the OnDisappear of the reducer, which cancels the poll, the chart
+/// clock, the target watch and the streams. A view cannot send an action while it is dropped, so the runner stops them itself.
+impl Drop for MonitorView {
+    fn drop(&mut self) {
+        self.runner.cancel_all();
     }
 }
 
@@ -305,7 +287,7 @@ impl MonitorView {
             ))
             .lead_item(item(
                 "monitor.open",
-                "arrow-up-right",
+                "square-arrow-out-up-right",
                 "Open".into(),
                 false,
                 st.open_request().is_some(),

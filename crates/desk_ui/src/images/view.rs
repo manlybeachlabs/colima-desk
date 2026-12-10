@@ -483,7 +483,7 @@ impl ImagesView {
                 glyph: "terminal",
                 warn: true,
                 title: "Colima is not installed".into(),
-                message: "Install it with Homebrew: brew install colima".into(),
+                message: desk_model::install_colima_words().into(),
                 buttons: vec![btn(
                     "images-engine-check",
                     ButtonRole::Primary,

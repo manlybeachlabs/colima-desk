@@ -181,7 +181,9 @@ impl Render for CommandsView {
                         .message("Create a machine and its commands show up here.")
                         .action("Create a Machine…", {
                             let t = this.clone();
-                            move |_, _, cx| t.update(cx, |s, cx| s.dispatch(A::CreateMachineTapped, cx))
+                            move |_, _, cx| {
+                                t.update(cx, |s, cx| s.dispatch(A::CreateMachineTapped, cx))
+                            }
                         }),
                 )
                 .test_id("commands.no-machine")
@@ -202,7 +204,7 @@ impl Render for CommandsView {
                 .child(
                     EmptyState::new("commands.not-installed", "Colima is not installed")
                         .glyph("terminal")
-                        .message("Install Colima with your package manager or from its releases page, then check again. Colima Desk never installs it for you.")
+                        .message(desk_model::install_colima_words())
                         .action("Check Again", send(&this, A::RetryTapped)),
                 )
                 .test_id("commands.not-installed")
