@@ -5,6 +5,10 @@
   {"launch": {"world": "busy-20", "page": "first_run", "appearance": "light"}},
   {"waitFor": "page.first_run"},
   {"waitFor": "first-run.engines"},
+  {"note": "N4: Add a Remote Host… opens Connections on its Add connection sheet, and the keyboard is there (the window has it)"},
+  {"press": "first-run.add-remote"},
+  {"expectPage": "connections"},
+  {"waitFor": "connections.sheet.tab.kubernetes"},
   {"quit": true}
 ]
 }

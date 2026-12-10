@@ -404,6 +404,9 @@ pub struct NavigationRequest {
     pub target: Option<TargetId>,
     /// Not a jump: the shell reads the list of targets again (Try Again on a page that has no target to load from).
     pub reload_targets: bool,
+    /// Not a jump: the connections changed (added, removed, edited); the shell reads the list again at once, keeping what it shows, so
+    /// the sidebar rows and the chip's menu follow.
+    pub refresh_targets: bool,
 }
 
 impl NavigationRequest {
@@ -413,6 +416,14 @@ impl NavigationRequest {
             selection: None,
             target: None,
             reload_targets: false,
+            refresh_targets: false,
+        }
+    }
+    /// "The connections changed": the shell reads the list of targets again without a loading state in between.
+    pub fn refresh_targets() -> Self {
+        NavigationRequest {
+            refresh_targets: true,
+            ..Self::page(Page::Connections)
         }
     }
     /// "Read the targets again": a page with no target (the machines could not be read, Colima is missing) asks the shell for it.

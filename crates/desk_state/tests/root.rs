@@ -6,6 +6,7 @@
 use desk_model::*;
 use desk_state::app::{root_reducer, RootAction, RootState};
 use desk_state::commands::{self, CommandsAction, CommandsState};
+use desk_state::containers::ContainersState;
 use desk_state::deps::NavigationRequest;
 use desk_state::images::{self, ImagesState};
 use desk_state::kube::{KubeAction, KubeState, Section};
@@ -201,14 +202,16 @@ fn open_root(name: &str) -> TcaStore<RootState, RootAction> {
 }
 
 #[test]
-fn case_skel_15_the_root_builds_the_page_on_show_with_the_shells_handle() {
+fn case_skel_15_the_root_hands_every_page_the_shells_one_handle() {
+    // The pages' views build their state with the root's handle (`PageEnv::target_handle`): the shell choosing another target is
+    // the page's own target at once, and the page hears it as `TargetChanged` (case_skel_14).
     let mut store = open_root("busy-20");
     let root = store.state();
     assert_eq!(root.shell.page, ShellPage::Containers);
-    assert_eq!(root.pages_alive(), 1);
-    let page = root.containers.as_ref().expect("Containers is on show");
+    let page = ContainersState::new(root.shell.target.clone());
+    let images = ImagesState::new(root.shell.target.clone());
     assert_eq!(page.target(), Some(colima()));
-    // One handle: the shell choosing another target is the page's own target now.
+    assert_eq!(images.target.get(), Some(colima()));
     let second = store
         .state()
         .shell
@@ -221,51 +224,38 @@ fn case_skel_15_the_root_builds_the_page_on_show_with_the_shells_handle() {
         RootAction::Shell(ShellAction::SelectTarget(second.clone())),
         |_| {},
     );
-    assert_eq!(
-        store.state().containers.as_ref().and_then(|p| p.target()),
-        Some(second)
-    );
+    assert_eq!(page.target(), Some(second.clone()));
+    assert_eq!(images.target.get(), Some(second));
     store.skip_in_flight();
 }
 
 #[test]
-fn case_skel_15_leaving_a_page_cancels_its_effects_and_six_round_trips_pile_nothing_up() {
+fn case_skel_15_the_root_leaves_nothing_of_a_page_running_across_page_round_trips() {
+    // A page's effects belong to its view (its runner stops them when the view is dropped, `desk_ui/tests/runtime.rs`); the root runs
+    // only the shell's own: the same few listeners however many pages were shown.
     let mut store = open_root("busy-20");
     store.send(
         RootAction::Shell(ShellAction::ShowPage(ShellPage::Images)),
         |_| {},
     );
     store.skip_received();
-    let on_images = store.in_flight().len();
-    assert!(store.state().containers.is_none());
-    assert!(store.state().images.is_some());
+    let first = store.in_flight().len();
     for _ in 0..6 {
-        store.send(
-            RootAction::Shell(ShellAction::ShowPage(ShellPage::Containers)),
-            |_| {},
-        );
-        store.skip_received();
-        assert!(store.state().images.is_none(), "Images went");
-        store.send(
-            RootAction::Shell(ShellAction::ShowPage(ShellPage::Images)),
-            |_| {},
-        );
-        store.skip_received();
-        assert_eq!(store.state().pages_alive(), 1);
+        for page in [
+            ShellPage::Containers,
+            ShellPage::Machines,
+            ShellPage::Images,
+        ] {
+            store.send(RootAction::Shell(ShellAction::ShowPage(page)), |_| {});
+            store.skip_received();
+        }
     }
     assert_eq!(
         store.in_flight().len(),
-        on_images,
+        first,
         "running: {:?}",
         store.in_flight()
     );
-    // A page without a child here (Machines) leaves nothing of the Docker pages running but the shell's own listeners.
-    store.send(
-        RootAction::Shell(ShellAction::ShowPage(ShellPage::Machines)),
-        |_| {},
-    );
-    store.skip_received();
-    assert_eq!(store.state().pages_alive(), 0);
     assert!(
         !store.in_flight().contains(&"docker events"),
         "running: {:?}",
@@ -275,52 +265,72 @@ fn case_skel_15_leaving_a_page_cancels_its_effects_and_six_round_trips_pile_noth
 }
 
 #[test]
-fn case_skel_15_pods_and_services_are_one_kubernetes_child_on_two_sections() {
-    let mut store = open_root("k8s-on");
-    store.send(
-        RootAction::Shell(ShellAction::ShowPage(ShellPage::Pods)),
+fn case_skel_15_the_window_starts_on_the_target_it_was_given_without_a_toast() {
+    // `--target <id>`: chosen once, when the list is in and has it; a start, not a choice, so no "Showing ..." toast.
+    let prod = other();
+    let mut store = TcaStore::with_reducer(
+        RootState::default().starting_on(Some(prod.clone())),
+        root_reducer(),
+        deps("remote"),
+    );
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(RootAction::OnAppear, |_| {});
+    store.skip_received();
+    assert_eq!(store.state().shell.target_id(), Some(prod));
+    assert_eq!(store.state().shell.toast, None);
+    assert_eq!(store.state().start_target, None, "chosen once");
+    store.skip_in_flight();
+
+    // A target that is not in the list (a connection removed since the last run) is not chosen: the first choice stays.
+    let mut store = TcaStore::with_reducer(
+        RootState::default().starting_on(Some(TargetId::new("docker/ssh://gone@nowhere"))),
+        root_reducer(),
+        deps("remote"),
+    );
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(RootAction::OnAppear, |_| {});
+    store.skip_received();
+    assert_eq!(store.state().shell.target_id(), Some(colima()));
+    store.skip_in_flight();
+}
+
+#[test]
+fn case_skel_15_an_empty_list_has_the_root_ask_colima_why() {
+    // The root's own part, in the exhaustive style: the list comes back empty, the root sends ExplainNoTarget, Colima answers.
+    let mut store = TcaStore::with_reducer(RootState::default(), root_reducer(), deps("empty"));
+    store.send(RootAction::OnAppear, |_| {});
+    store.receive(RootAction::Shell(ShellAction::Load), |s| {
+        s.shell.load = TargetsLoad::Loading
+    });
+    // The answers of the list and of the Docker context come in either order: from here the cases say what the root adds.
+    store.exhaustivity(Exhaustivity::Off);
+    store.receive_where(
+        |a| matches!(a, RootAction::Shell(ShellAction::Loaded(Ok(list))) if list.is_empty()),
         |_| {},
     );
-    store.skip_received();
-    assert_eq!(
-        store.state().kube.as_ref().map(|k| k.section),
-        Some(Section::Pods)
-    );
-    store.send(
-        RootAction::Shell(ShellAction::ShowPage(ShellPage::Services)),
+    store.receive_where(
+        |a| matches!(a, RootAction::Shell(ShellAction::ExplainNoTarget)),
         |_| {},
     );
-    store.skip_received();
-    assert_eq!(
-        store.state().kube.as_ref().map(|k| k.section),
-        Some(Section::Services)
-    );
-    store.send(
-        RootAction::Shell(ShellAction::ShowPage(ShellPage::Volumes)),
+    store.receive_where(
+        |a| matches!(a, RootAction::Shell(ShellAction::NoTargetExplained(None))),
         |_| {},
     );
-    store.skip_received();
-    assert!(store.state().kube.is_none());
+    assert_eq!(store.state().shell.no_target(), Some(NoTarget::NoMachine));
     store.skip_in_flight();
 }
 
 // -- why there is no target ----------------------------------------------------------------------------------------------------------
 
 fn load_in(world_name: &str) -> ShellState {
-    let mut store = TcaStore::with_reducer(
-        ShellState::default(),
-        desk_state::shell::reducer(),
-        deps(world_name),
-    );
+    let mut store = TcaStore::with_reducer(RootState::default(), root_reducer(), deps(world_name));
     store.exhaustivity(Exhaustivity::Off);
-    assert_eq!(store.state().no_target(), Some(NoTarget::Loading));
-    store.send(ShellAction::Load, |_| {});
-    store.skip_received();
-    // The root asks why when the list is empty; the window does the same after the list is in.
-    store.send(ShellAction::ExplainNoTarget, |_| {});
+    assert_eq!(store.state().shell.no_target(), Some(NoTarget::Loading));
+    // The root loads the targets and, when the list is empty, asks Colima why by itself.
+    store.send(RootAction::OnAppear, |_| {});
     store.skip_received();
     store.skip_in_flight();
-    store.state().clone()
+    store.state().shell.clone()
 }
 
 #[test]

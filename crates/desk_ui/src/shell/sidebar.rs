@@ -65,18 +65,22 @@ fn icon_of(page: ShellPage) -> &'static str {
 /// The round toggle button; the same one sits in the toolbar while the sidebar is folded.
 pub fn toggle_button(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let theme = cx.theme();
-    toolbar_icon_button(
-        "shell-toggle",
-        "panel-left",
-        !shell.state.sidebar_open,
-        1.0,
-        &theme,
-        window,
-        cx,
+    // Enter and Space press it, as a click does (a focused toggle that did nothing was a dead stop).
+    act_on_enter(
+        toolbar_icon_button(
+            "shell-toggle",
+            "panel-left",
+            !shell.root.shell.sidebar_open,
+            1.0,
+            &theme,
+            window,
+            cx,
+        ),
+        cx.listener(|s, _, _, cx| s.act(ShellAction::ToggleSidebar, cx)),
     )
     .on_click(cx.listener(|s, _, _, cx| s.act(ShellAction::ToggleSidebar, cx)))
     .test_id("shell.toggle")
-    .text(if shell.state.sidebar_open {
+    .text(if shell.root.shell.sidebar_open {
         "Hide sidebar"
     } else {
         "Show sidebar"
@@ -119,6 +123,11 @@ fn page_row(
             d.hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
         })
         .when(dimmed, |d| d.opacity(0.45))
+        // A dimmed row does nothing but say why (shell-S71).
+        .when_some(state.dimmed_because(page), |d, why| {
+            d.child(castle_kit::tooltip::anchor())
+                .tooltip(castle_kit::Tooltip::text(why))
+        })
         .child(icon(icon_of(page), 16.0, glyph))
         .child(
             text_style(div(), TextStyle::Body)
@@ -182,8 +191,8 @@ fn connection_row(
     let name_for_mark = name.clone();
     // The connection in use is marked with a check, never with the selection fill: the page row (Containers, Pods) is the one selected
     // row of the sidebar (GNOME HIG, one selected row; review finding M11).
-    let chosen = state.target_id().as_ref() == Some(&target)
-        && matches!(state.page, ShellPage::Containers | ShellPage::Pods);
+    // It shows on every page, as the page's own chip does (L-new 7).
+    let chosen = state.target_id().as_ref() == Some(&target);
     let id = format!("shell.conn.{}", slug(&name));
     let words = reachability_words(t);
     let ink = theme.color(&color::TEXT);
@@ -265,7 +274,7 @@ fn group_title(text: &str, cx: &Context<Shell>) -> AnyElement {
 
 pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let theme = cx.theme();
-    let state = shell.state.clone();
+    let state = shell.root.shell.clone();
     let no_target = shell.no_target();
     let mut scroll = div()
         .id("shell-sidebar-scroll")

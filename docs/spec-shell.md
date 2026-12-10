@@ -269,7 +269,7 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
   Commands: `commands-get-started`, `commands-docker-target`, `commands-docker-in-use`, `commands-docker-use`, `commands-stopped-note`,
   `commands-start`; the shell root `page-shell`. The toast is the CastleDesign `.toast` (no id).
 
-## The Rust window (v0.3 demo): `shell-S60` to `shell-S68`
+## The Rust window (v0.3 demo): `shell-S60` to `shell-S73`
 
 The Rust app is the same window with two additions the Swift app does not have: the **Connections** group in the sidebar and the **target chip** in the toolbar, which replaces the machine picker (`shell-S05` to `S12`, `S41`). Targets are Colima machines, SSH hosts and Kubernetes clusters (`docs/spec-targets.md`). State: `crates/desk_state/src/shell.rs`; views: `crates/desk_ui/src/shell/`. Cases: `docs/test-cases-shell.md` (`CASE-SHELL-60` to `68`).
 
@@ -338,4 +338,39 @@ Feature: Toolbar and toast (Rust)
       the page's actions and search slots (`toolbar.actions`, `toolbar.search`; empty until the list-detail page of job u2 fills them) and the chip
     And the smallest window is 900 x 600 (the Swift app's is 1040 x 680: a Linux window is allowed smaller)
     And every state is drawn light and dark: chip-open, sidebar-hidden, toast, unreachable, loading, targets-failed
+```
+
+```gherkin
+Feature: The window's reducer and the second review's shell items (Rust)
+
+  Scenario: shell-S69 Add a Remote Host… opens Connections on its Add connection sheet
+    Given the first run shows "No engine found" or the Docker-only list
+    When the person presses Add a Remote Host… (Enter on it works the same)
+    Then the Connections page shows with its Add connection sheet open
+    But a visit by the sidebar, Ctrl+0 or Manage Connections… shows the page with no sheet
+
+  Scenario: shell-S70 A connection added, removed or edited reaches the sidebar and the chip menu at once
+    When the Connections page adds an SSH host
+    Then the sidebar has a row for it and the chip's menu lists it under SSH hosts, with no restart and no page change
+    And the host's detail has a Use button that chooses it as the target and opens Containers (Pods for a cluster)
+    And a removed connection that was the target gives the choice back to the first target that answers
+
+  Scenario: shell-S71 A page the chosen target cannot show is dimmed and does nothing
+    Given an SSH host is the target, so Machines, Commands, Pods and Services are dimmed
+    When the person presses a dimmed row or its chord
+    Then the page and the target stay as they are (the target never switches behind the person's back)
+    And the row's tooltip says why, and a chord shows the same words as a toast, for example
+      "Machines is for Colima machines, and prod-1 is not one. Choose a machine to use it."
+    Note: a jump from the tray or a menu (not the sidebar) opens the page anyway, and the page says it has nothing here
+    Note: the Swift app has no targets, so no dimmed rows; this is the Rust window's own rule (the choice made for review finding N9)
+
+  Scenario: shell-S72 When the page goes the window takes the keyboard
+    Given a button of the page, a sidebar row or the toggle has the keyboard
+    When a chord changes the page, or Ctrl+B folds the sidebar, so that control is gone
+    Then the window has the keyboard (id `shell.root`), and the next chord, Tab or Escape works
+    And a chord after a chord works as often as it is pressed
+
+  Scenario: shell-S73 One reducer
+    Then the window holds `RootState` and sends every action through `root_reducer` (`desk_state::app`); the tests drive the same reducer
+    And no logic of the root is written a second time in the view
 ```

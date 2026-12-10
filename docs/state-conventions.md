@@ -38,7 +38,7 @@ checked by `Scripts/check-crate-layers.py`; the test names by `Scripts/check-cas
 | `\.date`, `\.uuid` | `deps.date`, `deps.uuid` (`ConstantDate`, `IncrementingUuid`) |
 | `NavigatorClient` (`Navigator.swift`) | `deps.navigator.open(NavigationRequest::page(Page::Machines))`; the shell listens with `navigator.requests()` |
 | `@Shared(.selectedMachine)` | `Shared<Option<TargetId>>` field; the shell clones its handle into every page's state (`PageEnv::target_handle`: `XState::new(env.target_handle.clone())`) |
-| `RootFeature` | `desk_state::app::{RootState, RootAction, root_reducer}`: `Scope` for the shell, one `if_let` child per page; the page on show is built with the shell's handle and `OnAppear`, the page left is `None` and its effects are cancelled |
+| `RootFeature` | `desk_state::app::{RootState, RootAction, root_reducer}`: the window's reducer: `Scope` for the shell and what only the root knows (the reason there is no target, `--target`). `desk_ui::Shell` holds the `RootState` and sends every action through it. A page is not a root child: its view holds the page's state, built with the shell's handle (`PageEnv::target_handle`) and stopped when the view is dropped |
 | `HostClient` (`Sources/DeskKit/Clients/HostClient.swift`) | `deps.host.copy(text)` and `deps.host.open_url(url)` inside an effect; a test passes `RecordingHost` and reads `host.requests()` |
 | `.onDisappear { send(.onDisappear) }` | the page's view is dropped: `EffectRunner` has `Drop` and stops every effect it started; a page with state of its own to reset also has an `OnDisappear` action |
 | `$shared.publisher` / `for await` | `Effect::observe_shared("label", &state.target, Action::TargetChanged)` |

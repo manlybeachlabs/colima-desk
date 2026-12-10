@@ -1,0 +1,115 @@
+{
+ "name": "shell-keys-focus",
+ "tags": [
+  "shell",
+  "keyboard"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "volumes",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "sidebar.containers"
+  },
+  {
+   "note": "N1: a page button has the keyboard, a chord changes the page, and the window takes the keyboard; every next chord works"
+  },
+  {
+   "key": [
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab",
+    "tab"
+   ]
+  },
+  {
+   "expectFocused": "volumes-new"
+  },
+  {
+   "key": "cmd+3"
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "expectFocused": "shell.root"
+  },
+  {
+   "key": "cmd+2"
+  },
+  {
+   "expectPage": "volumes"
+  },
+  {
+   "expectFocused": "shell.root"
+  },
+  {
+   "key": "cmd+1"
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "expectFocused": "shell.root"
+  },
+  {
+   "note": "A chord after a chord: the next page chord works"
+  },
+  {
+   "key": "cmd+4"
+  },
+  {
+   "expectPage": "networks"
+  },
+  {
+   "expectFocused": "shell.root"
+  },
+  {
+   "note": "Fold the sidebar from the toggle with the keyboard: the control that had the keyboard moves with the sidebar, the window takes it"
+  },
+  {
+   "key": "tab"
+  },
+  {
+   "expectFocused": "shell.toggle"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "sidebar.containers"
+  },
+  {
+   "expectFocused": "shell.root"
+  },
+  {
+   "key": "cmd+3"
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "expectFocused": "shell.root"
+  },
+  {
+   "quit": true
+  }
+ ]
+}
