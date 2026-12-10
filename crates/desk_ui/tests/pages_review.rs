@@ -108,8 +108,15 @@ fn networks_s91_delete_is_grey_on_a_built_in_network(cx: &mut TestAppContext) {
         .iter()
         .filter(|e| e.id.starts_with("networks-row-") && e.id.ends_with("-delete"))
         .collect();
-    assert_eq!(deletes.iter().filter(|e| !e.enabled).count(), 3, "bridge, host and none");
-    assert!(deletes.iter().any(|e| e.enabled), "a user network can be deleted");
+    assert_eq!(
+        deletes.iter().filter(|e| !e.enabled).count(),
+        3,
+        "bridge, host and none"
+    );
+    assert!(
+        deletes.iter().any(|e| e.enabled),
+        "a user network can be deleted"
+    );
 }
 
 /// Commands · the DOCKER_HOST line is in a chip like the other commands (review L6).

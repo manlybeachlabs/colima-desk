@@ -21,7 +21,7 @@ use castle_kit::{
 use castle_tokens::{color, metrics};
 use desk_state::kube::{
     reducer, AlertAction, ClusterState, Delegate, KubeAction, KubeState, Load, Problem, Section,
-    TurnOn, TICK,
+    TurnOn,
 };
 use desk_state::{
     AlertState, ButtonRole as AlertRole, Effect, PresentationAction, Reducer, Shared,
@@ -105,19 +105,6 @@ impl KubePage {
         };
         page.fix_state(env.state.as_deref());
         page.dispatch(KubeAction::OnAppear, cx);
-        // The tick: the age clock, the forwards and the stats. Not for a picture of a named state (nothing moves there).
-        if env.state.is_none() {
-            cx.spawn(async move |this, cx| loop {
-                cx.background_executor().timer(TICK).await;
-                if this
-                    .update(cx, |p, cx| p.dispatch(KubeAction::Tick, cx))
-                    .is_err()
-                {
-                    break;
-                }
-            })
-            .detach();
-        }
         page
     }
 

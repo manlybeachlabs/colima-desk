@@ -146,7 +146,8 @@ pub enum NewVolumeAction {
     ImportTapped,
     FilePathChanged(String),
     ImportFileChosen(Option<PathBuf>),
-    ImportProgressed(UploadProgress),
+    /// A step of the import, with the date it came (`deps.date`), which stamps the volume it made.
+    ImportProgressed(UploadProgress, desk_model::Timestamp),
     Delegate(NewVolumeDelegate),
 }
 
@@ -219,7 +220,10 @@ fn new_volume_logic(
                     Ok(rx) => {
                         while let Ok(item) = rx.recv().await {
                             match item {
-                                Ok(p) => send.send(NewVolumeAction::ImportProgressed(p)),
+                                Ok(p) => send.send(NewVolumeAction::ImportProgressed(
+                                    p,
+                                    desk_model::Timestamp::from(deps.date.now()),
+                                )),
                                 Err(e) => {
                                     send.send(NewVolumeAction::CreateFailed(e));
                                     return;
@@ -231,7 +235,7 @@ fn new_volume_logic(
             })
             .cancellable(NewCancel::Importing, true)
         }
-        NewVolumeAction::ImportProgressed(p) => {
+        NewVolumeAction::ImportProgressed(p, now) => {
             state.import_progress = Some(p.clone());
             let (Some(made), Some(file)) = (
                 p.made.as_ref().and_then(|m| m.first()),
@@ -244,7 +248,7 @@ fn new_volume_logic(
                 name: made.clone(),
                 driver: "local".into(),
                 mountpoint: format!("/var/lib/docker/volumes/{made}/_data"),
-                created: desk_model_now(),
+                created: now,
                 size_bytes: Some(p.total_bytes),
                 used_by: vec![],
                 labels: Default::default(),
@@ -280,11 +284,6 @@ fn new_volume_logic(
         }
         NewVolumeAction::Delegate(_) => Effect::none(),
     }
-}
-
-fn desk_model_now() -> desk_model::Timestamp {
-    let secs = fmt::now_secs();
-    desk_model::Timestamp::from_timestamp(secs, 0).unwrap_or_default()
 }
 
 // ---- the page -------------------------------------------------------------------------------------------------------------------
@@ -912,6 +911,9 @@ mod tests {
         let deps = Deps::test()
             .with_clients(clients.clone())
             .with_test_clock()
+            .with_date(std::sync::Arc::new(crate::ConstantDate(
+                std::time::UNIX_EPOCH + Duration::from_secs(1_796_115_600),
+            )))
             .with_navigator(nav.clone());
         let store = TcaStore::with_reducer(
             VolumesState::new(Shared::new(Some(target()))),

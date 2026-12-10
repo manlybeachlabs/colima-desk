@@ -1035,10 +1035,7 @@ fn item_row(
                     window.refresh();
                 });
                 let b = if enabled { b } else { b.opacity(0.35) };
-                let b = b
-                    .test_id(button_id)
-                    .enabled(enabled)
-                    .text(a.label.clone());
+                let b = b.test_id(button_id).enabled(enabled).text(a.label.clone());
                 bar = bar.child(b);
             }
             inner = inner.child(bar);

@@ -73,10 +73,21 @@ impl ImagesView {
         let import_path = new_single_line("/path/to/image.tar", window, cx);
         for editor in [&search, &pull_ref, &import_path] {
             if let Some(input) = editor.single_state() {
+                let is_search = editor.single_state() == search.single_state();
                 cx.subscribe(
                     input,
-                    |this, _, _: &castle_kit::gpui_base::input::InputEvent, cx| {
-                        this.fields_changed(cx)
+                    move |this, _, event: &castle_kit::gpui_base::input::InputEvent, cx| {
+                        use castle_kit::gpui_base::input::InputEvent;
+                        // Focus is the person's, so it comes in as an action (`SetSearchFocused`), never written from render.
+                        match event {
+                            InputEvent::Focus if is_search => {
+                                this.dispatch(Action::SetSearchFocused(true), cx)
+                            }
+                            InputEvent::Blur if is_search => {
+                                this.dispatch(Action::SetSearchFocused(false), cx)
+                            }
+                            _ => this.fields_changed(cx),
+                        }
                     },
                 )
                 .detach();
@@ -254,7 +265,6 @@ impl Render for ImagesView {
         if let Some(p) = &self.state.import_path {
             shared::sync_field(&self.import_path, p, window, cx);
         }
-        self.state.search_focused = self.search.is_focused(window, cx);
 
         let loaded = self.state.is_loaded();
         let has_selection = self.state.selected_row().is_some();
@@ -555,7 +565,7 @@ impl ImagesView {
             Rc::new(ordered.iter().map(|r| (r.id(), r.clone())).collect());
         let counts = (used.len(), unused.len());
         let native = self.state.native_arch.clone();
-        let now = fmt::now_secs();
+        let now = self.state.now.timestamp();
         // The table follows the state: the fold and the selection.
         let shown = self.state.inactive_shown();
         let selection = self.state.selection.clone();

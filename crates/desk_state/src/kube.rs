@@ -838,6 +838,8 @@ enum CancelID {
     Terminal,
     Stats,
     Toast,
+    /// The page's clock: the age column, the forwards and the stats.
+    Ticker,
 }
 
 /// The Logs tab starts with the last lines, then follows.
@@ -1124,18 +1126,32 @@ fn start_forward(target: TargetId, service: KubeService, remote: u16) -> Effect<
     })
 }
 
+/// The page's clock: a `Tick` every [`TICK`] on `deps.clock`, until the page goes (`OnDisappear`). It waits for ever, so a test or a picture
+/// that waits for the effects to settle is not held by it.
+fn ticker() -> Effect<KubeAction> {
+    Effect::run_with("page clock", |deps, send| async move {
+        loop {
+            deps.clock.sleep(TICK).await;
+            send.send(KubeAction::Tick);
+        }
+    })
+    .background()
+    .cancellable(CancelID::Ticker, true)
+}
+
 fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
     use KubeAction as A;
     match action {
         A::OnAppear => {
             // Back on a page that was read before: show what it had and read again without the loading screen.
             if state.cluster().is_some() && !matches!(state.load, Load::Idle | Load::Loading) {
-                return start_load(state, true);
+                return Effect::merge([ticker(), start_load(state, true)]);
             }
             let target = state.target.clone();
             Effect::merge([
                 Effect::observe_shared("target changed", &target, A::TargetChanged)
                     .cancellable(CancelID::Watch, true),
+                ticker(),
                 resolve(state),
             ])
         }
@@ -1150,6 +1166,7 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
             }
             Effect::merge([
                 Effect::cancel(CancelID::Watch),
+                Effect::cancel(CancelID::Ticker),
                 Effect::cancel(CancelID::Resolve),
                 Effect::cancel(CancelID::Load),
                 Effect::cancel(CancelID::Logs),
@@ -1485,7 +1502,6 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
         }
         A::TerminalInput(_) => Effect::none(),
         A::Tick => {
-            // The view's timer (a screen timer is not an effect: a picture does not wait for it).
             if state.load != Load::Loaded {
                 return Effect::none();
             }
