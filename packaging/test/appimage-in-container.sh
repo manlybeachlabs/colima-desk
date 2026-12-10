@@ -1,0 +1,14 @@
+#!/bin/bash
+# Runs INSIDE a throw-away ubuntu:24.04 container: run the AppImage with extract-and-run (no FUSE), under Xvfb.
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq >/dev/null; apt-get install -y -qq xvfb x11-utils imagemagick dbus-x11 libxkbcommon-x11-0 libfontconfig1 >/dev/null 2>&1
+export XDG_CONFIG_HOME=/tmp/xc XDG_DATA_HOME=/tmp/xd XDG_RUNTIME_DIR=/tmp/xr HOME=/tmp/home; mkdir -p $XDG_CONFIG_HOME $XDG_DATA_HOME $XDG_RUNTIME_DIR $HOME; chmod 700 $XDG_RUNTIME_DIR
+cp /pkgs/Colima-Desk-*.AppImage /tmp/app.AppImage
+/tmp/app.AppImage --appimage-extract-and-run --help | head -3
+Xvfb :99 -screen 0 1400x900x24 >/tmp/xvfb.log 2>&1 &
+sleep 2; export DISPLAY=:99
+dbus-run-session -- bash -c '/tmp/app.AppImage --appimage-extract-and-run --backend fake --world busy-20 >/tmp/app.log 2>&1 & echo $! > /tmp/app.pid; sleep 10; if kill -0 $(cat /tmp/app.pid); then echo "APPIMAGE STILL RUNNING after 10s"; else echo "APPIMAGE EXITED"; cat /tmp/app.log; fi; xwininfo -root -tree | grep "1280x800" | head -2; import -window root /tmp/shot.png; pkill -x colima-desk || true'
+cp /tmp/shot.png /out/appimage-xvfb.png
+echo "files the app wrote in its config and data folders: $(find /tmp/xc /tmp/xd -type f | wc -l)"
+echo "files elsewhere under HOME (not .cache, which is the graphics driver's shader cache): $(find /tmp/home -type f -not -path '/tmp/home/.cache/*' | wc -l)"

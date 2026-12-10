@@ -135,3 +135,78 @@ Feature: The Docker group page
 | S14, S15 | `src/linux/secrets.rs` over `src/secrets.rs` (the trait of job r4) | `tests/linux_secrets.rs` (a real GNOME Keyring on a private bus) |
 | S16 to S21 | `crates/desk_state/src/permissions.rs` | its own tests |
 | S22 to S24 | `crates/desk_ui/src/permissions/` | `crates/desk_ui/tests/permissions.rs`, pictures |
+
+## Packages and the release job (REL-004, REL-005)
+
+Colima Desk for Linux ships as three packages built from one release build of `apps/colima_desk`: a `.deb`, an `.rpm` and an
+AppImage. `Scripts/package-linux.sh` builds them; `.github/workflows/release.yml` runs it for a tag and attaches the files to a
+**draft** release. Facts and commands: [release-linux.md](release-linux.md). Ids `linux-S60` to `linux-S71`. (Later Linux platform
+jobs add their scenarios below, from `linux-S79` up.)
+
+| fact | value |
+|---|---|
+| App id (desktop file, icon, AppStream, window class) | `cx.castle.colima-desk` |
+| Command | `colima-desk` (the binary `colima_desk` is installed under this name) |
+| Version | one `VERSION` file; the tag is `v<VERSION>`; a pre-release is `0.3.0-beta.1` |
+| `.deb` | `colima-desk_<version>_amd64.deb` (`-` in a pre-release becomes `~`) |
+| `.rpm` | `colima-desk-<version>-<release>.x86_64.rpm` (release `1`; `0.<pre-release>` for a pre-release) |
+| AppImage | `Colima-Desk-<version>-x86_64.AppImage` |
+| Checksums | one `<file>.sha256` per package and a `SHA256SUMS` file |
+
+```gherkin
+Feature: Linux packages
+
+  Scenario: linux-S60 One script builds all three
+    Given a release build of colima_desk
+    When Scripts/package-linux.sh runs
+    Then dist/linux/ holds the .deb, the .rpm, the AppImage and their checksums, all with the version of VERSION (or --version)
+
+  Scenario: linux-S61 The desktop file is valid
+    Then packaging/cx.castle.colima-desk.desktop passes desktop-file-validate
+    And it names the app "Colima Desk", the command colima-desk, the icon cx.castle.colima-desk and StartupWMClass cx.castle.colima-desk
+
+  Scenario: linux-S62 The icon set
+    Then the icon exists at 16, 24, 32, 48, 64, 128, 256 and 512 pixels in hicolor/<size>/apps/cx.castle.colima-desk.png
+    And every size is made from the Swift app's AppIcon (Sources/CastleDesign/Resources/AppIcon@2x.png)
+
+  Scenario: linux-S63 AppStream metainfo is valid
+    Then the metainfo passes appstreamcli validate (with the release of this version in it)
+
+  Scenario: linux-S64 The .deb installs, starts and uninstalls cleanly
+    Given a throw-away Debian or Ubuntu container
+    When the .deb is installed with apt, its dependencies are pulled in, and colima-desk starts under Xvfb
+    Then the process stays up and its window opens
+    And dpkg -r removes every file the package put on the system
+
+  Scenario: linux-S65 The .rpm installs, starts and uninstalls cleanly
+    Given a throw-away Fedora container
+    When the .rpm is installed with dnf and colima-desk starts under Xvfb
+    Then the process stays up and its window opens
+    And rpm -e removes every file the package put on the system
+
+  Scenario: linux-S66 The AppImage runs without installing
+    When the AppImage is run (extract-and-run where FUSE is missing)
+    Then the app starts and nothing is written outside the app's own config and data folders
+
+  Scenario: linux-S67 The app is in the desktop menu
+    Given the package is installed
+    Then the menu lists "Colima Desk" in Development with its icon, and its launcher runs colima-desk
+
+  Scenario: linux-S68 The .deb and .rpm update through the package manager; the AppImage updates itself
+    Then the .deb and .rpm do not update themselves (apt or dnf do)
+    And the AppImage is the Velopack update path (job desk_update): it carries the same app id, version and icon, and `vpk pack` is
+      run on the same release folder when `vpk` is installed
+
+  Scenario: linux-S69 The release job needs a tag and never publishes
+    Given a tag v<version> that equals VERSION
+    When the release workflow runs
+    Then it builds the Linux packages and uploads them to a draft release named v<version>
+    And it never creates a published release, never edits a published one, and refuses a tag that differs from VERSION
+
+  Scenario: linux-S70 No GPL code is shipped
+    Then cargo deny check licenses bans passes for the workspace and the package files carry the MIT licence
+
+  Scenario: linux-S71 A wrong input stops the script
+    When the binary is missing, the version is not semver, or a tool (cargo-deb, cargo-generate-rpm, appimagetool) is missing
+    Then the script stops and says which one
+```
