@@ -28,6 +28,8 @@ async-io = "2"               # executor-neutral timers for the fakes (Apache-2.0
 futures-lite = "2"           # block_on for tests (Apache-2.0 or MIT)
 alacritty_terminal = "0.25"   # terminal grid (Apache-2.0)
 portable-pty = "0.9"          # pty (MIT)
+ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }   # StatusNotifierItem tray over zbus (Unlicense)
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }  # pure-Rust D-Bus (MIT)
 
 [profile.dev]
 debug = "limited"

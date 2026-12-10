@@ -10,3 +10,8 @@ publish.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
 serde.workspace = true
+async-channel.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni.workspace = true
+zbus.workspace = true

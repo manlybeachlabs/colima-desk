@@ -1,0 +1,28 @@
+# Test cases: the tray and the launcher panel (LNX-001, LNX-002)
+
+Spec: [spec-linux-platform.md](spec-linux-platform.md), ids `linux-S01` to `linux-S18`. Test names start with the spec id (`linux_s<nn>_`).
+Tray tests live in `crates/desk_platform/tests/tray.rs` and each start their own private `dbus-daemon` (the same isolation as `dbus-run-session`, but also under a plain `cargo test`); the reducer tests in
+`crates/desk_state/src/menubar.rs`; the panel tests and pictures in `crates/desk_ui/tests/menubar.rs`.
+
+| Spec | Title | Priority | Test |
+|---|---|---|---|
+| linux-S01 | One item registered on a private bus | P0 | `tray.rs::linux_s01_one_item_is_registered_with_its_id_and_title` |
+| linux-S02 | Icon and tooltip per state | P1 | `menubar.rs::linux_s02_the_icon_state_follows_the_machines`, `tray.rs::linux_s02_the_tooltip_names_the_state` |
+| linux-S03 | Light and dark pixmaps in three sizes | P1 | `tray.rs::linux_s03_the_icon_has_light_and_dark_pixmaps` |
+| linux-S04 | Click opens the panel, middle click the window | P0 | `tray.rs::linux_s04_a_click_sends_the_panel_event_with_the_pointer` |
+| linux-S05 | The tray menu has the actions in order | P0 | `tray.rs::linux_s05_the_menu_lists_the_actions_in_order` |
+| linux-S06 | Headers, rows, loading and error words | P0 | `menubar.rs::linux_s06_*` (reducer: four tests), `desk_ui menubar.rs::linux_s06_the_panel_draws_its_rows`, `linux_s06_no_colima_and_errors_say_so` |
+| linux-S07 | Panel position near the pointer, kept on screen | P1 | `desk_ui menubar.rs::linux_s07_the_panel_opens_near_the_pointer_and_stays_on_screen` |
+| linux-S08 | Closes on focus loss and Escape | P1 | `desk_ui menubar.rs::linux_s08_the_panel_closes_on_escape` |
+| linux-S09 | Start and Stop in a row | P0 | `menubar.rs::linux_s09_*` (two tests), `desk_ui menubar.rs::linux_s09_start_in_the_panel_starts_the_machine` |
+| linux-S10 | Stop with running containers asks | P0 | `menubar.rs::linux_s10_stop_with_containers_asks_first`, `desk_ui menubar.rs::linux_s10_stop_with_containers_asks_the_app` |
+| linux-S11 | Open, Settings, Quit are events | P0 | `menubar.rs::linux_s11_open_settings_and_quit_are_events_for_the_app`, `desk_ui menubar.rs::linux_s11_open_settings_and_quit_reach_the_app` |
+| linux-S12 | No tray found: no error, no wait | P0 | `tray.rs::linux_s12_a_bus_without_a_watcher_is_no_tray`, `tray.rs::linux_s12_a_watcher_without_a_host_is_no_tray` |
+| linux-S13 | Closing with and without a tray | P0 | `menubar.rs::linux_s13_closing_without_a_tray_never_hides` |
+| linux-S14 | One notice in Settings, once | P1 | `menubar.rs::linux_s14_the_notice_shows_once` |
+| linux-S15 | A tray that appears later is used | P1 | `tray.rs::linux_s15_a_watcher_that_appears_later_is_used` |
+| linux-S16 | A tray that goes away is noticed | P2 | `tray.rs::linux_s16_a_watcher_that_leaves_is_noticed` |
+| linux-S17 | Tests refuse the real session bus | P0 | `tray.rs::linux_s17_the_tests_refuse_the_real_bus` |
+| linux-S18 | No sudo, no writes outside the app's folders | P2 | by construction; `tray.rs` runs with a temp XDG home |
+
+Pictures: `cargo run -p desk_ui --example menubar_render -- <world> <light|dark> <out.png>` (the panel is not a page, so `castle_render` does not draw it). The Swift app has no picture of its menu bar menu (the system draws it).
