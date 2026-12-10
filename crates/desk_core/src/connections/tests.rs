@@ -511,7 +511,7 @@ fn case_cons_18_docker_contexts_for_import() {
         TargetKind::Docker {
             endpoint: DockerEndpoint::Ssh { destination, .. },
         } => {
-            assert_eq!(destination.to_string(), "deploy@prod-1.example.com:2222");
+            assert_eq!(destination.to_string(), "deploy@prod-1:2222");
         }
         other => panic!("{other:?}"),
     }
