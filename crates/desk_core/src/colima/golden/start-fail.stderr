@@ -1,0 +1,2 @@
+time="2026-12-05T10:00:00+07:00" level=info msg="starting colima"
+time="2026-12-05T10:00:02+07:00" level=fatal msg="error starting vm: exit status 1"

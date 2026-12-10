@@ -1,0 +1,12 @@
+1.00 0.80 0.50 2/300 1234
+@@
+4
+@@
+MemTotal:        8000000 kB
+MemFree:         1000000 kB
+MemAvailable:    6000000 kB
+@@
+Filesystem      1-blocks       Used  Available Capacity Mounted on
+/dev/vdb1    100000000000 25000000000 70000000000      27% /var/lib/docker
+@@
+3600.55 7000.10
