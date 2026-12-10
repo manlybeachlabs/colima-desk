@@ -263,6 +263,81 @@ pub fn sheet_host<K: Clone + 'static>(
     )
 }
 
+/// Makes `el` (a panel that hangs over the window: the target picker, a menu) keyboard-modal while it is drawn: the keyboard goes into
+/// it when it opens (its first Tab stop), Tab and Shift+Tab stay inside, Up and Down move between its stops, and where the keyboard
+/// was is remembered. Call [`modal_closed`] with the same `key` on the frames where the panel is not drawn: that gives the keyboard
+/// back. Escape and the choice itself are the panel owner's.
+pub fn modal_keys(
+    el: gpui::Stateful<gpui::Div>,
+    key: impl Into<ElementId>,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui::Stateful<gpui::Div> {
+    let key: ElementId = key.into();
+    let trap =
+        crate::focus_ring::keyed_focus_handle(ElementId::from((key.clone(), "trap")), window, cx);
+    let placed = window.use_keyed_state(ElementId::from((key.clone(), "placed")), cx, |_, _| false);
+    // Element state lives only while it is used frame after frame: read where the keyboard was on every frame the panel is open.
+    let before = window.use_keyed_state(ElementId::from((key, "return-to")), cx, |_, _| {
+        None::<FocusHandle>
+    });
+    let _ = before.read(cx);
+    if !*placed.read(cx) {
+        placed.update(cx, |p, _| *p = true);
+        let f = window.focused(cx);
+        before.update(cx, |b, _| *b = f);
+        let first = trap.clone();
+        window.on_next_frame(move |window, cx| place_focus(&first, window, cx));
+    }
+    let (next, prev) = (trap.clone(), trap.clone());
+    el.track_focus(&trap)
+        .on_action(
+            move |_: &crate::keyboard_navigation::FocusNextStop, window, cx| {
+                window.focus_next(cx);
+                keep_focus_inside(&next, false, window, cx);
+                cx.stop_propagation();
+            },
+        )
+        .on_action(
+            move |_: &crate::keyboard_navigation::FocusPrevStop, window, cx| {
+                window.focus_prev(cx);
+                keep_focus_inside(&prev, true, window, cx);
+                cx.stop_propagation();
+            },
+        )
+        .on_key_down({
+            let trap = trap.clone();
+            move |e, window, cx| {
+                if e.keystroke.modifiers.modified() {
+                    return;
+                }
+                match e.keystroke.key.as_str() {
+                    "down" => {
+                        window.focus_next(cx);
+                        keep_focus_inside(&trap, false, window, cx);
+                        cx.stop_propagation();
+                    }
+                    "up" => {
+                        window.focus_prev(cx);
+                        keep_focus_inside(&trap, true, window, cx);
+                        cx.stop_propagation();
+                    }
+                    _ => {}
+                }
+            }
+        })
+}
+
+/// The panel of [`modal_keys`] is not drawn: the keyboard goes back to where it was when the panel opened.
+pub fn modal_closed(key: impl Into<ElementId>, window: &mut Window, cx: &mut App) {
+    let key: ElementId = key.into();
+    let placed = window.use_keyed_state(ElementId::from((key.clone(), "placed")), cx, |_, _| false);
+    if *placed.read(cx) {
+        placed.update(cx, |p, _| *p = false);
+        restore_focus(key, window, cx);
+    }
+}
+
 /// Gives focus back to where it was when the last sheet left (the host calls it itself when its sheet has gone).
 pub fn restore_focus(key: impl Into<ElementId>, window: &mut Window, cx: &mut App) {
     let key: ElementId = key.into();

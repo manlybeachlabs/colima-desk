@@ -665,6 +665,8 @@ pub fn menu(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Opti
     let picker_open = shell.state.chip_open();
     let docker_open = shell.state.docker_popover.is_presented();
     if !picker_open && !docker_open {
+        // The keyboard goes back to the chip it left when the panel opened.
+        castle_kit::sheet_host::modal_closed("shell-chip-panel", window, cx);
         return None;
     }
     // The panel hangs under the label, from the content column's left (the Swift popover starts 21 past the sidebar's edge).
@@ -685,14 +687,17 @@ pub fn menu(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Opti
     } else {
         ShellAction::DockerPopover(PresentationAction::Dismiss)
     };
+    let scrim = div()
+        .absolute()
+        .top(px(HEIGHT))
+        .left_0()
+        .right_0()
+        .bottom_0()
+        .id("shell-chip-scrim");
+    // The panel is keyboard-modal: the keyboard goes into it, Up and Down walk its rows, Tab stays in it, Escape closes it.
+    let scrim = castle_kit::sheet_host::modal_keys(scrim, "shell-chip-panel", window, cx);
     Some(
-        div()
-            .absolute()
-            .top(px(HEIGHT))
-            .left_0()
-            .right_0()
-            .bottom_0()
-            .id("shell-chip-scrim")
+        scrim
             .on_mouse_down(
                 gpui::MouseButton::Left,
                 cx.listener(move |s, _, _, cx| s.act(dismiss.clone(), cx)),

@@ -158,19 +158,14 @@ pub(crate) fn slug(name: &str) -> String {
     out.trim_matches('-').to_string()
 }
 
-/// Enter or Space on a focused row does what a click does.
+/// Enter or Space on a focused row does what a click does. GPUI already does it: a focused element with an `on_click` is pressed when
+/// Enter or Space is released. Acting on the key press as well pressed a toggle twice with real input (the target chip opened on the
+/// press and closed on the release), so this only keeps the call sites; the click handler is the one way (q2 N2).
 pub(crate) fn act_on_enter(
     el: Stateful<gpui::Div>,
-    f: impl Fn(&KeyDownEvent, &mut Window, &mut gpui::App) + 'static,
+    _f: impl Fn(&KeyDownEvent, &mut Window, &mut gpui::App) + 'static,
 ) -> Stateful<gpui::Div> {
-    el.on_key_down(move |e, window, cx| {
-        if matches!(e.keystroke.key.as_str(), "enter" | "space")
-            && !e.keystroke.modifiers.modified()
-        {
-            f(e, window, cx);
-            cx.stop_propagation();
-        }
-    })
+    el
 }
 
 impl Shell {
