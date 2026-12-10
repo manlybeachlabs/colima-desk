@@ -29,3 +29,8 @@ path = "examples/gallery.rs"
 name = "table_pacing"
 path = "examples/table_pacing.rs"
 required-features = ["pictures"]
+
+[[example]]
+name = "chart_pacing"
+path = "examples/chart_pacing.rs"
+required-features = ["pictures"]

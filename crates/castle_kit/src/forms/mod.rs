@@ -17,6 +17,8 @@ pub mod row;
 pub mod slider;
 pub mod stepper;
 pub mod steps;
+#[cfg(test)]
+mod tests;
 
 pub use card::{FormCard, SheetRow};
 pub use field::LabelledField;

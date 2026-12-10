@@ -119,7 +119,7 @@ impl StepList {
                     .into_any_element(),
                 StepStatus::Running => status_shape(
                     StatusShape::Arc,
-                    14.0,
+                    16.0,
                     false,
                     crate::motion(cx).speed,
                     SharedString::from(format!("{p}-spin-{n}")),

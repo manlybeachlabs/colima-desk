@@ -143,7 +143,8 @@ impl ToggleRow {
     pub fn control(&self, window: &mut Window, cx: &mut App) -> AnyElement {
         let theme = cx.theme();
         let cb = self.on_change.clone();
-        kit_switch(
+        let id = self.id.to_string();
+        let sw = kit_switch(
             ElementId::from(self.id.clone()),
             self.on,
             SwitchState {
@@ -158,8 +159,11 @@ impl ToggleRow {
                     f(v, w, cx)
                 }
             }),
-        )
-        .into_any_element()
+        );
+        div()
+            .debug_selector(move || id)
+            .child(sw)
+            .into_any_element()
     }
     pub fn build(self, window: &mut Window, cx: &mut App) -> AnyElement {
         let control = self.control(window, cx);

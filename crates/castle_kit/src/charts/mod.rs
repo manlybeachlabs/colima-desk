@@ -13,6 +13,8 @@ pub mod meter;
 pub mod series;
 pub mod spark;
 pub mod stacked;
+#[cfg(test)]
+mod tests;
 
 pub use line::{LineChart, StatsCard};
 pub use meter::{indeterminate_meter, meter};

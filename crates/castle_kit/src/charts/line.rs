@@ -145,7 +145,12 @@ impl LineChart {
                 for m in &marks_paint {
                     let x = (((m + window_secs) / window_secs) as f32 * w)
                         .clamp(hair / 2.0, w - hair / 2.0);
-                    paint_line((x, 0.0), (x, h));
+                    // The time marks are dashed (2 on, 3 off), the value lines solid, as the Swift chart draws them.
+                    let mut y = 0.0;
+                    while y < h {
+                        paint_line((x, y), (x, (y + 2.0).min(h)));
+                        y += 5.0;
+                    }
                 }
                 for (colour, pts) in &lines {
                     let xy = plot_points(pts.iter().copied(), now, window_secs, top, w, h);
@@ -185,6 +190,10 @@ impl LineChart {
         for m in marks {
             let frac = ((m + window_secs) / window_secs) as f32;
             let label = text_style(div(), TextStyle::Caption)
+                .debug_selector({
+                    let key = format!("chart-time-{}", format::time_label(m));
+                    move || key
+                })
                 .whitespace_nowrap()
                 .text_color(theme.color(&color::TEXT3))
                 .child(format::time_label(m));
@@ -204,6 +213,7 @@ impl LineChart {
         }
 
         div()
+            .debug_selector(|| "chart".to_string())
             .flex()
             .flex_col()
             .w_full()
@@ -312,7 +322,7 @@ impl StatsCard {
             .flex_col()
             .gap(px(4.0))
             .w_full()
-            .p(px(16.0))
+            .p(px(castle_tokens::metrics::S12))
             .rounded(px(castle_tokens::metrics::RADIUS_CARD))
             .bg(theme.color(&color::CARD))
             .border(px(crate::pixel::current_hairline()))

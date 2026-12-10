@@ -120,6 +120,10 @@ impl Picker {
         let st = state.clone();
         let mut button = div()
             .id(ElementId::from(id.clone()))
+            .debug_selector({
+                let id = id.to_string();
+                move || id
+            })
             .relative()
             .h(px(HEIGHT))
             .min_w(px(MIN_WIDTH))
@@ -147,9 +151,10 @@ impl Picker {
                 .cursor_pointer()
                 .hover(|s| s.bg(theme.color(&color::FILL2)))
                 .on_click(move |_, _, cx| {
-                    st.update(cx, |s, _| {
+                    st.update(cx, |s, cx| {
                         s.open = !s.open;
                         s.cursor = None;
+                        cx.notify();
                     })
                 });
         }
@@ -184,19 +189,34 @@ impl Picker {
             cursor,
             &theme,
             Rc::new(move |i, w, cx| {
-                st_pick.update(cx, |s, _| s.open = false);
+                st_pick.update(cx, |s, cx| {
+                    s.open = false;
+                    cx.notify();
+                });
                 if let Some(f) = &cb_pick {
                     f(i, w, cx)
                 }
             }),
-            Rc::new(move |i, _, cx| st_hover.update(cx, |s, _| s.cursor = Some(i))),
+            Rc::new(move |i, _, cx| {
+                st_hover.update(cx, |s, cx| {
+                    if s.cursor != Some(i) {
+                        s.cursor = Some(i);
+                        cx.notify();
+                    }
+                })
+            }),
         )
         .test_id(format!("{id}-menu"));
         let st_close = state.clone();
         let popover = Popover::new(super::sub(&id.clone(), "popover"), open)
             .align(Align::End)
             .padding(0.0)
-            .on_close(move |_, _, cx| st_close.update(cx, |s, _| s.open = false))
+            .on_close(move |_, _, cx| {
+                st_close.update(cx, |s, cx| {
+                    s.open = false;
+                    cx.notify();
+                })
+            })
             .content(menu)
             .build(&theme, window, cx);
 
@@ -215,19 +235,23 @@ impl Picker {
                     "down" | "up" => {
                         cx.stop_propagation();
                         let step = if key == "down" { 1 } else { -1 };
-                        st_key.update(cx, |s, _| {
+                        st_key.update(cx, |s, cx| {
                             if !s.open {
                                 s.open = true;
                                 s.cursor = Some(selected);
                             } else {
                                 s.cursor = step_cursor(s.cursor.or(Some(selected)), step, count);
                             }
+                            cx.notify();
                         });
                     }
                     "enter" => {
                         cx.stop_propagation();
                         let pick = now.1.unwrap_or(selected);
-                        st_key.update(cx, |s, _| s.open = false);
+                        st_key.update(cx, |s, cx| {
+                            s.open = false;
+                            cx.notify();
+                        });
                         if let Some(f) = &cb_key {
                             f(pick, w, cx)
                         }

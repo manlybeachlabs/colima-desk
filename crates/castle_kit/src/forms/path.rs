@@ -91,8 +91,14 @@ impl PathRow {
                 f(w, cx)
             }
         })
-        .build(window, cx)
-        .test_id(format!("{}-choose", self.id));
+        .build(window, cx);
+        let choose = div()
+            .debug_selector({
+                let id = format!("{}-choose", self.id);
+                move || id
+            })
+            .child(choose)
+            .test_id(format!("{}-choose", self.id));
         div()
             .flex()
             .flex_row()
@@ -107,6 +113,10 @@ impl PathRow {
                     .text_right()
                     .text_color(theme.color(if empty { &color::TEXT3 } else { &color::TEXT2 }))
                     .child(self.shown())
+                    .debug_selector({
+                        let id = format!("{}-path", self.id);
+                        move || id
+                    })
                     .test_id(format!("{}-path", self.id)),
             )
             .child(choose)

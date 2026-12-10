@@ -190,6 +190,10 @@ impl SliderRow {
         let (st_down, cb_down, range_down) = (state.clone(), self.on_change.clone(), range.clone());
         let mut root = div()
             .id(super::sub(&id.clone(), "slider"))
+            .debug_selector({
+                let id = format!("{id}-slider");
+                move || id
+            })
             .relative()
             .w(px(TRACK_WIDTH))
             .h(px(BOX_HEIGHT))
@@ -245,6 +249,10 @@ impl SliderRow {
             .text_color(theme.color(&color::TEXT))
             .font_features(gpui::FontFeatures(Arc::new(vec![("tnum".to_string(), 1)])))
             .child((self.format)(self.value))
+            .debug_selector({
+                let id = format!("{id}-value");
+                move || id
+            })
             .test_id(format!("{id}-value"));
         div()
             .flex()

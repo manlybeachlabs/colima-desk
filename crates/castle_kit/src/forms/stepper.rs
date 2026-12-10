@@ -98,6 +98,10 @@ impl StepperRow {
         let cb = self.on_change.clone();
         let mut el = div()
             .id(ElementId::from(SharedString::from(id.clone())))
+            .debug_selector({
+                let id = id.clone();
+                move || id
+            })
             .relative()
             .size(px(BUTTON))
             .flex_none()
@@ -163,6 +167,10 @@ impl StepperRow {
             .text_color(theme.color(&color::TEXT))
             .font_features(gpui::FontFeatures(Arc::new(vec![("tnum".to_string(), 1)])))
             .child(self.value_text())
+            .debug_selector({
+                let id = format!("{}-value", self.id);
+                move || id
+            })
             .test_id(format!("{}-value", self.id));
         div()
             .flex()
