@@ -317,10 +317,13 @@ where
     /// Takes the next action an effect sent and asserts it is `expected_action` and that it changed the state as `expected` says.
     /// Waits (see [`TcaStore::timeout`]) when no effect has sent anything yet.
     pub fn receive(&mut self, expected_action: A, expected: impl FnOnce(&mut S)) {
-        self.wait_for_action();
         let action = match self.exhaustivity {
-            Exhaustivity::On => lock(&self.received).pop_front(),
-            Exhaustivity::Off => self.pop_matching(&expected_action),
+            Exhaustivity::On => {
+                self.wait_for_action();
+                lock(&self.received).pop_front()
+            }
+            // Not exhaustive: other actions may come first (a stream's lines before its end), so wait for the matching one, not the first.
+            Exhaustivity::Off => self.wait_for_matching(&expected_action),
         };
         let Some(action) = action else {
             self.fail(format!(
@@ -446,6 +449,21 @@ where
             if !lock(&self.received).is_empty() || self.exec.is_idle() || Instant::now() >= deadline
             {
                 return;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// Waits (up to the timeout) until an effect sends `expected`, processing the actions that come before it.
+    fn wait_for_matching(&mut self, expected: &A) -> Option<A> {
+        let deadline = Instant::now() + self.timeout;
+        loop {
+            self.exec.run_until_stalled();
+            if let Some(found) = self.pop_matching(expected) {
+                return Some(found);
+            }
+            if self.exec.is_idle() || Instant::now() >= deadline {
+                return None;
             }
             std::thread::sleep(Duration::from_millis(1));
         }
