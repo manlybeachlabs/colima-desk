@@ -13,7 +13,7 @@ use desk_state::containers_tabs::logs::{reduce, LogsAction, LogsState, Phase};
 use desk_state::containers_tabs::failure_words;
 use desk_state::Deps;
 use gpui::{
-    div, prelude::*, AnyView, App, AppContext as _, Context, Entity, IntoElement, Render, Window,
+    div, prelude::*, AnyView, App, Context, Entity, IntoElement, Render, Window,
 };
 
 pub fn view(ctx: TabContext, window: &mut Window, cx: &mut App) -> AnyView {

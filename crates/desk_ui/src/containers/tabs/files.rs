@@ -7,18 +7,18 @@ use super::common::{absolute_date, toast_overlay};
 use super::TabContext;
 use crate::runtime::EffectRunner;
 use castle_kit::files::{
-    kind_word as _, FileNode, FileRow, FilesData, FilesEvent, FilesMenuCommand, FilesView, FilesViewState,
+    FileNode, FileRow, FilesData, FilesEvent, FilesMenuCommand, FilesView, FilesViewState,
     FolderState, Listing as KitListing, NodeKind, Preview as KitPreview, SortColumn, sort_nodes,
 };
 use castle_kit::test_id::TestIdExt as _;
 use desk_model::{FileEntry, FileKind};
 use desk_state::containers_tabs::files::{
-    reduce, Column, FilesAction, FilesState, Listing, Preview, RowCommand, EMPTY_FOLDER as _,
+    reduce, Column, FilesAction, FilesState, Listing, Preview, RowCommand,
 };
 use desk_state::containers_tabs::Outside;
 use desk_state::Deps;
 use gpui::{
-    div, point, prelude::*, px, AnyView, App, AppContext as _, Context, Entity, IntoElement, Render, Window,
+    div, point, prelude::*, px, AnyView, App, Context, Entity, IntoElement, Render, Window,
 };
 use std::rc::Rc;
 

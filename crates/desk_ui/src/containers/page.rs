@@ -67,6 +67,10 @@ pub struct ContainersView {
     pub(super) filter_menu: bool,
     pub(super) menu_at: Point<Pixels>,
     pub(super) tab_view: Option<(String, Tab, AnyView)>,
+    /// A picture's named state for the open tab (one of `tabs::STATES`).
+    tab_state: Option<String>,
+    /// The folder the next Terminal tab starts in (the Files tab's "Open in Terminal").
+    terminal_dir: Option<String>,
     pub(super) new_ui: NewUi,
     pending_state: Option<String>,
     /// A picture's full-page screen (engine off, no machine…): drawn instead of the list.
@@ -90,6 +94,8 @@ impl ContainersView {
             filter_menu: false,
             menu_at: point(px(300.0), px(260.0)),
             tab_view: None,
+            tab_state: None,
+            terminal_dir: None,
             new_ui: NewUi::default(),
             pending_state: env.state.clone(),
             screen: None,
@@ -188,6 +194,13 @@ impl ContainersView {
                     self.quiet(A::Loaded(Ok(vec![])));
                 }
                 self.screen = Some(n.to_string());
+            }
+            n if super::tabs::tab_of_state(n).is_some() => {
+                if let (Some(k), Some(tab)) = (web.clone(), super::tabs::tab_of_state(n)) {
+                    self.quiet(click(k, false));
+                    self.quiet(A::SelectTab(tab));
+                    self.tab_state = Some(n.to_string());
+                }
             }
             "list" | "hover" | "group-hover" => {}
             "running" => self.quiet(A::SetFilter(Filter::Running)),
@@ -407,12 +420,37 @@ impl ContainersView {
     }
 
     /// The context the Logs, Terminal, Stats and Files tabs get.
-    fn tab_context(&self, c: &desk_model::Container) -> Option<TabContext> {
+    /// What the Files tab calls for "Open in Terminal": the page shows its Terminal tab, which starts in that folder.
+    fn open_terminal_in(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Option<std::rc::Rc<dyn Fn(String, &mut gpui::App)>> {
+        if self.env.state.is_some() {
+            return None;
+        }
+        let page = cx.entity().downgrade();
+        Some(std::rc::Rc::new(move |dir, cx| {
+            page.update(cx, |this, cx| {
+                this.terminal_dir = Some(dir);
+                this.dispatch(ContainersAction::SelectTab(Tab::Terminal), cx);
+            })
+            .ok();
+        }))
+    }
+
+    fn tab_context(
+        &self,
+        c: &desk_model::Container,
+        cx: &mut Context<Self>,
+    ) -> Option<TabContext> {
         Some(TabContext {
             clients: self.env.clients.clone(),
             target: self.state.target()?,
             host: self.state.host(),
             container: c.clone(),
+            state: self.tab_state.clone(),
+            terminal_dir: self.terminal_dir.clone(),
+            open_terminal: self.open_terminal_in(cx),
         })
     }
 
@@ -423,9 +461,12 @@ impl ContainersView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyView> {
-        let same = matches!(&self.tab_view, Some((id, t, _)) if *id == c.id && *t == tab);
+        // The view is kept while the container, its running state and the tab stay the same: a shell or a stream of a container that
+        // stopped or started is over, and the tab starts again.
+        let key = format!("{}:{}", c.id, c.state.is_running());
+        let same = matches!(&self.tab_view, Some((id, t, _)) if *id == key && *t == tab);
         if !same {
-            let ctx = self.tab_context(c)?;
+            let ctx = self.tab_context(c, cx)?;
             let view = match tab {
                 Tab::Logs => super::tabs::logs::view(ctx, window, cx),
                 Tab::Terminal => super::tabs::terminal::view(ctx, window, cx),
@@ -433,7 +474,10 @@ impl ContainersView {
                 Tab::Files => super::tabs::files::view(ctx, window, cx),
                 Tab::Info => return None,
             };
-            self.tab_view = Some((c.id.clone(), tab, view));
+            if tab != Tab::Terminal {
+                self.terminal_dir = None;
+            }
+            self.tab_view = Some((key, tab, view));
         }
         self.tab_view.as_ref().map(|(_, _, v)| v.clone())
     }

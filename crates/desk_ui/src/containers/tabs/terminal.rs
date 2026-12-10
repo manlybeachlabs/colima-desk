@@ -15,7 +15,7 @@ use desk_model::TerminalSession;
 use desk_state::containers_tabs::terminal::{reduce, Phase, TerminalAction, TerminalState};
 use desk_state::Deps;
 use gpui::{
-    div, prelude::*, AnyView, App, AppContext as _, Context, Entity, IntoElement, Render, Window,
+    div, prelude::*, AnyView, App, Context, Entity, IntoElement, Render, Window,
 };
 use std::sync::Arc;
 

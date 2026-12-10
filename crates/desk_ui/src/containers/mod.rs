@@ -77,4 +77,61 @@ pub const STATES: &[&str] = &[
     "new-name-taken",
     "new-failed",
     "new-start-failed",
+    // The tabs' own (`tabs::STATES`; a test keeps the two lists equal).
+    "tab-logs",
+    "logs-following",
+    "logs-paused",
+    "logs-search",
+    "logs-search-none",
+    "logs-no-timestamps",
+    "logs-no-wrap",
+    "logs-text-bigger",
+    "logs-colours",
+    "logs-colours-stripped",
+    "logs-empty",
+    "logs-connecting",
+    "logs-ended",
+    "logs-error",
+    "logs-long-lines",
+    "logs-many-rows",
+    "logs-selected",
+    "logs-toast",
+    "terminal-shell",
+    "terminal-connecting",
+    "terminal-exited",
+    "terminal-failed",
+    "terminal-not-running",
+    "terminal-big-text",
+    "terminal-long-line",
+    "terminal-many-rows",
+    "stats-live",
+    "stats-loading",
+    "stats-paused",
+    "stats-not-running",
+    "stats-error",
+    "stats-long-name",
+    "files-list",
+    "files-folder",
+    "files-deep-path",
+    "files-empty",
+    "files-error",
+    "files-loading",
+    "files-long-names",
+    "files-many-rows",
+    "files-preview-text",
+    "files-preview-binary",
+    "files-preview-link",
+    "files-preview-truncated",
+    "files-menu",
+    "files-toast",
 ];
+
+#[cfg(test)]
+mod tab_states {
+    #[test]
+    fn states_list_holds_every_tab_state() {
+        for (n, _) in super::tabs::STATES {
+            assert!(super::STATES.contains(n), "{n}");
+        }
+    }
+}

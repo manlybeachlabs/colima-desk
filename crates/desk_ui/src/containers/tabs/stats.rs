@@ -20,7 +20,7 @@ use desk_state::containers_tabs::stats::{
 };
 use desk_state::Deps;
 use gpui::{
-    div, prelude::*, px, AnyElement, AnyView, App, AppContext as _, Context, IntoElement,
+    div, prelude::*, px, AnyElement, AnyView, App, Context, IntoElement,
     Render, ScrollHandle, Window,
 };
 
