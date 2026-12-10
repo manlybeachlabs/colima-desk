@@ -87,3 +87,14 @@ Folders: FeatureContainersTests
 | CASE-CTRLIST-87 | containers-list-S49 | Copy toasts and the toast ends on the clock | P2 | `desk_state::containers` exhaustive tests `case_ctrlist_87_*` |
 | CASE-CTRLIST-88 | containers-list-S49 | A newer toast restarts the time | P2 | `desk_state::containers` exhaustive tests `case_ctrlist_88_*` |
 | CASE-CTRLIST-89 | containers-list-S55 | Scrolling busy-200 draws each frame inside a 60 Hz frame (p95; release build) | P1 | `desk_ui` test `case_ctrlist_89_*` |
+| CASE-CTRLIST-90 | containers-list-S51 | The delete question and its sentence use the Swift words for one, a project, many, running or stopped, local and remote | P1 | `desk_state::containers` tests `case_ctrlist_90_*` |
+| CASE-CTRLIST-91 | containers-list-S56 | Keys on the focused page do not crash the app (Down, Up, Tab, Escape, Ctrl-F, a letter) | P0 | `desk_ui` test `case_ctrlist_91_*` |
+| CASE-CTRLIST-92 | containers-list-S57 | The empty state names the target of the toolbar chip | P1 | `desk_state::containers` test and `desk_ui` test `case_ctrlist_92_*` |
+| CASE-CTRLIST-93 | containers-list-S58 | A chosen row far down the list is scrolled into view | P1 | `desk_ui` test `case_ctrlist_93_*` |
+| CASE-CTRLIST-94 | containers-list-S59 | A row draws no CPU figure | P2 | `desk_ui` test `case_ctrlist_94_*` |
+| CASE-CTRLIST-95 | containers-list-S60 | The error screen has the warning tile and a Try Again; Customize… stands left of Create Default Machine | P1 | `desk_ui` test `case_ctrlist_95_*` |
+| CASE-CTRLIST-96 | containers-list-S61 | Image glyphs, tile colours and state tones as the Swift app | P2 | `desk_ui` tests `case_ctrlist_96_*` |
+| CASE-CTRLIST-97 | containers-list-S53 | The detail is a child of the page: its four tabs live in the page's state and stop with it | P0 | `desk_state::containers` exhaustive tests `case_ctrlist_97_*` |
+| CASE-CTRLIST-98 | containers-list-S62 | The "Colima is not installed" screen says how to install it with the words of the OS: Homebrew and a command to copy on a Mac, a package-manager sentence with no command chip on Linux | P1 | `desk_ui::containers::screens` `case_ctrlist_98_*` |
+| CASE-CTRLIST-99 | containers-list-S63 | The Info tab is grouped into cards with the Swift rows and words | P2 | `crates/desk_ui/tests/containers.rs` `case_ctrlist_99_*` |
+| CASE-CTRLIST-100 | containers-list-S63 | A project's Info shows Name, Running and the Compose folder with a button that shows it in the file manager | P2 | `desk_state::containers` `case_ctrlist_100_*` |

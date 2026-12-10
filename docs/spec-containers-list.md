@@ -281,8 +281,9 @@ Feature: Containers list in the Rust app (v0.3 demo, Linux first)
   Scenario: containers-list-S51 The confirmation names the host (CTR-002)
     Given the target is an SSH host "prod-1"
     When the person asks to remove 3 containers
-    Then the question reads "Remove 3 containers on prod-1?" and a local target's reads "Remove 3 containers?"; one container is named: "Remove shop-web-1 on prod-1?"
-    And the button says Remove in red, Cancel keeps everything
+    Then the question reads "Delete 3 containers on prod-1?" and a local target's reads "Delete 3 containers?"; one container is named: "Delete shop-web-1 on prod-1?"
+    And under it a sentence says what happens, as the Swift app does ("The container is running. It is stopped and deleted; its volumes stay. This can't be undone.")
+    And Cancel and Delete stand side by side, Delete in red; Cancel keeps everything
 
   Scenario: containers-list-S52 Open in browser uses the target's host (CTR-003)
     Given "shop-web-1" publishes port 8080 on the target
@@ -291,7 +292,7 @@ Feature: Containers list in the Rust app (v0.3 demo, Linux first)
 
   Scenario: containers-list-S53 The detail pane and its tab bar (CTR-001, CTR-003)
     Given one container is selected
-    Then the pane shows the container's name, the tab bar Info, Logs, Terminal, Stats and Files with Info chosen, and the Info tab
+    Then the pane shows the container's name, the tab bar Info, Stats, Logs, Terminal and Files with Info chosen, and the Info tab
     And Info shows image, status, health, restarts, created, ports with Open in browser, mounts, environment, labels and command, each copyable value with a Copy button
     And the other four tabs are filled by their own modules; until then each shows a plain placeholder line
 
@@ -303,6 +304,41 @@ Feature: Containers list in the Rust app (v0.3 demo, Linux first)
   Scenario: containers-list-S55 A big list scrolls smoothly (CTR-001)
     Given busy-200 (200 containers)
     Then the list draws only the rows on screen, and scrolling a release build holds the frame rate of the window
+
+  Scenario: containers-list-S56 Keys on the page never crash it (fix round)
+    Given the Containers page has the focus
+    When the person presses Down, Up, Tab, Escape, Ctrl-F, Ctrl-A or a letter
+    Then the page answers (the selection moves, the search takes the focus) and the app keeps running
+    And the search field's editor lives in the page's view and is never made inside a key handler
+
+  Scenario: containers-list-S57 The empty state names the target (fix round)
+    Given a target with no containers: a Colima machine, an SSH host, or the engine of this computer
+    Then the page says "No containers on <name>" with the name the toolbar chip shows: the machine "default", the host "prod-1", or "Docker"
+
+  Scenario: containers-list-S58 The chosen row is in view and tinted (fix round)
+    Given a container far down the list is chosen (by the person, a key, or a state)
+    Then the list scrolls it into view and the row is tinted; a click on a row that is already in view does not move the list
+
+  Scenario: containers-list-S59 A row has no CPU column, so the subtitles stay whole (fix round)
+    Then a row shows the tile, the name, the image (or "Unhealthy · image"), and its buttons; the figures are in the Stats tab and in Activity Monitor
+
+  Scenario: containers-list-S60 The error and no-machine screens as the Swift app draws them (fix round)
+    Given the list did not load
+    Then the page shows the warning triangle on an orange tile, the message, its hint and a green Try Again
+    And with no Colima machine, Customize… stands left of the green Create Default Machine
+
+  Scenario: containers-list-S61 Image tiles use the Swift app's icons and colours (fix round)
+    Then a database image shows a cylinder, a cache a bolt, a web server a globe, a language its code glyph, a metrics image a chart, a base image a terminal and the rest a box; the tile colour is the Swift app's, chosen from the image's name without registry and tag
+    And the state dot is green when running, orange when unhealthy or paused, blue when restarting and red when dead
+
+  Scenario: containers-list-S62 The no-Colima screen says how to install it with the words of the OS (fix round)
+    Given Colima is not installed
+    Then on a Mac the screen says "Install it with Homebrew:" with `brew install colima` in a chip that can be copied
+    And on Linux it shows the package-manager sentence and no Homebrew command chip
+
+  Scenario: containers-list-S63 The Info tab is grouped into cards like the Swift app (fix round)
+    Then Info shows the groups Container (name, ID, image, status, health in words, restarts, created with its time, command), Ports, Mounts when there are any, Networks (the first row names the address), Environment and Labels, each a small title over a card with a hairline between rows, values at the right and a Copy button on those that can be copied
+    And a project's Info shows the groups Project (name, how many run, the Compose folder with Show in Finder, or Show in Files off a Mac) and Containers (each member with its image and state dot, the running ones first)
 ```
 
 ## Accessibility ids

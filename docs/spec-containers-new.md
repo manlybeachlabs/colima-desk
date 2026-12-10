@@ -44,6 +44,8 @@ The Rust sheet has the same rows, words and footer (Cancel, Create, Create & Sta
 - Platform note: the Rust app targets Linux first; "Mac folder" reads "Folder on this computer", and the Rosetta/QEMU help line is shown on Apple silicon only.
 - S24 The pull and create steps show in the footer from the engine's steps: "Pulling nginx:1.27 · 40 of 120 MB", "Creating…", "Starting…" (containers-new-S07).
 - S25 The sheet opens on the target the page shows; its message names an SSH host: "Runs on prod-1."
+- S28 Each published port has a tcp/udp choice (default tcp); a UDP row gives a `udp` mapping, and tcp and udp on the same host port do not clash.
+- S29 The sheet is laid out as the Swift one: labelled rows in cards (Image, Platform; Name, Remove after stop, Restart policy), Platform and Restart policy as pop-ups, Ports, Environment and Volumes cards with their help lines, a round ? help button at the foot's left, and a body that scrolls above a foot that stays.
 - The ports prefill from the image's exposed ports (S10) and the 300 ms wait are not in the demo; Docker Hub is never searched (S16 holds).
 
 ## New Network sheet
@@ -79,6 +81,8 @@ AX ids added: `networks-create-message`, `networks-create-advanced`, `networks-c
 - S23 New Network words.
 - S24 The footer shows the pull bytes, then Creating…, then Starting….
 - S25 The sheet names the target it runs on.
+- S28 A port row has a tcp/udp choice.
+- S29 The sheet is laid out as form rows with pop-ups and a help button.
 
 ## Fakes
 

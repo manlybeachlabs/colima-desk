@@ -1,17 +1,17 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! The Logs tab (spec `docs/spec-containers-logs-terminal.md`, S20 to S35, S40): the kit's log view and toolbar over the reducer of
-//! `desk_state::containers_tabs::logs`. The reducer owns the stream (start, resume after the last line, stop on drop, save, toasts);
-//! the kit's `LogViewState` owns the lines, follow, search, selection and copy.
+//! `desk_state::containers_tabs::logs`, which is a child of the Containers page (`ContainersState::tabs`). The reducer owns the stream
+//! (start, resume after the last line, stop with the child, save, toasts); the kit's `LogViewState` owns the lines, follow, search,
+//! selection and copy. This view holds only the kit widgets: it sends actions to the page and shows what the page's child says.
 
 use super::common::{clock_time, toast_overlay};
-use super::TabContext;
-use crate::runtime::EffectRunner;
+use super::{Link, TabContext};
 use castle_kit::log_view::{LogEntry, LogEvent, LogToolbar, LogView, LogViewState, StreamState};
 use castle_kit::test_id::TestIdExt as _;
 use desk_model::{LogLine, LogStream};
 use desk_state::containers_tabs::failure_words;
-use desk_state::containers_tabs::logs::{reduce, LogsAction, LogsState, Phase};
-use desk_state::Deps;
+use desk_state::containers_tabs::logs::{LogsAction, Phase};
+use desk_state::containers_tabs::TabsAction;
 use gpui::{div, prelude::*, AnyView, App, Context, Entity, IntoElement, Render, Window};
 
 pub fn view(ctx: TabContext, window: &mut Window, cx: &mut App) -> AnyView {
@@ -19,16 +19,8 @@ pub fn view(ctx: TabContext, window: &mut Window, cx: &mut App) -> AnyView {
 }
 
 struct LogsTab {
-    state: LogsState,
-    runner: EffectRunner<LogsAction>,
+    link: Link,
     logs: Entity<LogViewState>,
-}
-
-impl Drop for LogsTab {
-    /// The stream stops when the tab goes (the container or the tab changed).
-    fn drop(&mut self) {
-        self.runner.cancel_all();
-    }
 }
 
 /// One line of the stream as the kit shows it.
@@ -55,39 +47,35 @@ fn stream_of(phase: &Phase) -> StreamState {
 
 impl LogsTab {
     fn new(ctx: TabContext, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let picture = ctx.state.clone();
-        let deps = if picture.is_some() {
-            Deps::live(ctx.clients.clone()).with_test_clock()
-        } else {
-            Deps::live(ctx.clients.clone())
-        };
+        let link = Link::new(&ctx);
         let logs = cx.new(|cx| LogViewState::new(window, cx));
-        let mut tab = Self {
-            state: LogsState::new(
-                ctx.target.clone(),
-                ctx.container.id.clone(),
-                ctx.container.name.clone(),
-            ),
-            runner: EffectRunner::with_deps(deps),
-            logs,
-        };
+        let tab = Self { link, logs };
+        let utc = tab.link.picture.is_some();
+        tab.link.listen(cx, move |this: &mut Self, a, cx| {
+            if let TabsAction::Logs(a) = a {
+                this.follow(a, utc, cx);
+            }
+        });
         cx.subscribe(&tab.logs, |this, _, ev: &LogEvent, cx| match ev {
             LogEvent::ClearRequested => {
                 this.logs.update(cx, |s, cx| s.clear(cx));
-                this.dispatch(LogsAction::Cleared, cx);
+                this.send(LogsAction::Cleared, cx);
             }
-            LogEvent::ReconnectRequested => this.dispatch(LogsAction::Reconnect, cx),
+            LogEvent::ReconnectRequested => this.send(LogsAction::Reconnect, cx),
             LogEvent::SaveRequested(text) => {
-                let name = this.state.file_name();
+                let name = this
+                    .link
+                    .state(cx)
+                    .and_then(|t| t.logs())
+                    .map(|s| s.file_name())
+                    .unwrap_or_else(|| "logs.log".into());
                 let dir = std::env::home_dir().unwrap_or_default().join("Downloads");
                 let wait = cx.prompt_for_new_path(&dir, Some(&name));
                 let text = text.clone();
                 cx.spawn(async move |this, cx| {
                     if let Ok(Ok(Some(path))) = wait.await {
-                        this.update(cx, |t, cx| {
-                            t.dispatch(LogsAction::SaveTo { path, text }, cx)
-                        })
-                        .ok();
+                        this.update(cx, |t, cx| t.send(LogsAction::SaveTo { path, text }, cx))
+                            .ok();
                     }
                 })
                 .detach();
@@ -96,48 +84,48 @@ impl LogsTab {
         })
         .detach();
         window.focus(&tab.logs.read(cx).focus_handle().clone(), cx);
-        match picture {
-            Some(name) => tab.draw_state(&name, cx),
-            None => tab.dispatch(LogsAction::OnAppear, cx),
+        // The page is drawing now: the first action goes in once it is done.
+        match tab.link.picture.clone() {
+            Some(name) => super::later(cx, move |this: &mut Self, cx| this.draw_state(&name, cx)),
+            None => tab
+                .link
+                .send_later(TabsAction::Logs(LogsAction::OnAppear), cx),
         }
         tab
     }
 
-    fn dispatch(&mut self, action: LogsAction, cx: &mut Context<Self>) {
-        if let LogsAction::Lines(batch) = &action {
-            let entries: Vec<LogEntry> = batch.iter().map(|l| entry_of(l, false)).collect();
+    fn send(&self, action: LogsAction, cx: &mut Context<Self>) {
+        self.link.send(TabsAction::Logs(action), cx);
+    }
+
+    /// What the page's reducer just did with an action of this tab: the kit's view takes the lines and the stream's state.
+    fn follow(&mut self, action: &LogsAction, utc: bool, cx: &mut Context<Self>) {
+        if let LogsAction::Lines(batch) = action {
+            let entries: Vec<LogEntry> = batch.iter().map(|l| entry_of(l, utc)).collect();
             self.logs.update(cx, |s, cx| s.push(entries, cx));
         }
-        let fx = reduce(&mut self.state, action);
-        let stream = stream_of(&self.state.phase);
-        self.logs.update(cx, |s, cx| {
-            if *s.stream() != stream {
-                s.set_stream(stream, cx);
-            }
-        });
-        self.runner
-            .run_effect(fx, cx, |this, a, cx| this.dispatch(a, cx));
-        for out in std::mem::take(&mut self.state.outbox) {
-            match out {
-                desk_state::containers_tabs::Outside::Copy(text) => {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(text))
+        if let Some(st) = self.link.state(cx).and_then(|t| t.logs()) {
+            let stream = stream_of(&st.phase);
+            self.logs.update(cx, |s, cx| {
+                if *s.stream() != stream {
+                    s.set_stream(stream, cx);
                 }
-            }
+            });
         }
         cx.notify();
     }
 
     /// A picture: invented lines (the same on every machine), no stream.
     fn draw_state(&mut self, name: &str, cx: &mut Context<Self>) {
-        let container = self.state.name.clone();
+        let container = self
+            .link
+            .state(cx)
+            .and_then(|t| t.logs())
+            .map(|s| s.name.clone())
+            .unwrap_or_default();
         let quiet = |this: &mut Self, a: LogsAction, cx: &mut Context<Self>| {
-            if let LogsAction::Lines(batch) = &a {
-                let entries: Vec<LogEntry> = batch.iter().map(|l| entry_of(l, true)).collect();
-                this.logs.update(cx, |s, cx| s.push(entries, cx));
-            }
-            let _ = reduce(&mut this.state, a);
-            let stream = stream_of(&this.state.phase);
-            this.logs.update(cx, |s, cx| s.set_stream(stream, cx));
+            this.link.quiet(TabsAction::Logs(a.clone()), cx);
+            this.follow(&a, true, cx);
         };
         let lines = |n: i64| picture_lines(&container, n);
         match name {
@@ -263,7 +251,12 @@ impl Render for LogsTab {
                     .min_h_0()
                     .child(LogView::new("logs", &self.logs)),
             );
-        if let Some(text) = self.state.toast.clone() {
+        let toast = self
+            .link
+            .state(cx)
+            .and_then(|t| t.logs())
+            .and_then(|s| s.toast.clone());
+        if let Some(text) = toast {
             root = root.child(toast_overlay(&text, "logs-toast", cx));
         }
         root.test_id("containers.logs")

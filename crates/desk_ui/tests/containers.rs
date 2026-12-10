@@ -205,3 +205,261 @@ fn case_ctrlist_89_scrolling_busy_200_draws_each_frame_in_time(cx: &mut TestAppC
     let budget = if cfg!(debug_assertions) { 170.0 } else { 16.7 };
     assert!(p95 < budget, "p95 {p95:.2} ms over {budget} ms");
 }
+
+fn settle(cx: &mut VisualTestContext) {
+    for _ in 0..6 {
+        cx.run_until_parked();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// Presses the element with this id (a click at its centre).
+fn press(cx: &mut VisualTestContext, id: &str) {
+    let table = ids(cx);
+    let e = table
+        .iter()
+        .find(|e| e.id == id)
+        .unwrap_or_else(|| panic!("{id} is not drawn"))
+        .clone();
+    cx.simulate_click(
+        gpui::point(px(e.x + e.w / 2.0), px(e.y + e.h / 2.0)),
+        Modifiers::default(),
+    );
+    settle(cx);
+}
+
+#[gpui::test]
+fn case_ctrlist_91_keys_on_the_focused_page_do_not_crash_it(cx: &mut TestAppContext) {
+    let (_shell, vcx) = open(cx, "busy-20", "colima/default", None);
+    // Every one of these used to panic inside the key handler (it made the search field's editor there).
+    for key in [
+        "down", "down", "up", "tab", "escape", "ctrl-f", "escape", "ctrl-a", "x",
+    ] {
+        vcx.simulate_keystrokes(key);
+        settle(vcx);
+    }
+    let table = ids(vcx);
+    assert!(
+        table.iter().any(|e| e.id.starts_with("containers.row.")),
+        "the page is gone after the keys"
+    );
+}
+
+#[gpui::test]
+fn case_ctrlist_92_the_empty_state_names_the_target(cx: &mut TestAppContext) {
+    // An SSH host with no containers: the words use the host the toolbar chip shows, not a machine called default.
+    let (_shell, vcx) = open(cx, "remote", "docker/ssh://deploy@prod-1", Some("empty"));
+    let table = ids(vcx);
+    let e = table
+        .iter()
+        .find(|e| e.id == "containers.empty")
+        .unwrap_or_else(|| {
+            panic!(
+                "no empty state; drawn: {:?}",
+                table
+                    .iter()
+                    .filter(|e| e.id.contains("contain"))
+                    .map(|e| (&e.id, &e.text))
+                    .collect::<Vec<_>>()
+            )
+        });
+    assert_eq!(e.text, "No containers on prod-1");
+}
+
+#[gpui::test]
+fn case_ctrlist_94_a_row_has_no_cpu_figure(cx: &mut TestAppContext) {
+    let (_shell, vcx) = open(cx, "busy-20", "colima/default", None);
+    let table = ids(vcx);
+    assert!(table.iter().any(|e| e.id.starts_with("containers.row.")));
+    assert!(!table.iter().any(|e| e.id.ends_with("-cpu")));
+}
+
+#[gpui::test]
+fn case_ctrlist_95_the_error_screen_and_the_no_machine_buttons(cx: &mut TestAppContext) {
+    let (_shell, vcx) = open(cx, "busy-20", "colima/default", Some("error"));
+    let table = ids(vcx);
+    assert!(table.iter().any(|e| e.id == "containers.error"));
+    let primary = table
+        .iter()
+        .find(|e| e.id == "containers.screen.primary")
+        .expect("Try Again");
+    assert_eq!(primary.text, "Try Again");
+}
+
+#[gpui::test]
+fn case_ctrlist_95_customize_stands_left_of_create_default_machine(cx: &mut TestAppContext) {
+    let (_shell, vcx) = open(cx, "busy-20", "colima/default", Some("no-machine"));
+    let table = ids(vcx);
+    let x = |id: &str| table.iter().find(|e| e.id == id).unwrap().x;
+    assert!(x("containers.screen.secondary") < x("containers.screen.primary"));
+}
+
+#[gpui::test]
+fn containers_new_s28_a_port_row_has_a_tcp_udp_choice_that_reaches_the_container(
+    cx: &mut TestAppContext,
+) {
+    test_id::enable();
+    cx.executor().allow_parking();
+    cx.update(|cx| cx.set_global(Theme::new(Appearance::Light)));
+    let world = World::load("busy-20").unwrap();
+    let clients = world.clients();
+    let env = ShellEnv {
+        clients: clients.clone(),
+        world: WorldInfo {
+            name: world.name().to_string(),
+            summary: world.summary(),
+        },
+        target: Some("colima/default".to_string()),
+        state: Some("new-filled".to_string()),
+    };
+    let (_shell, vcx) =
+        cx.add_window_view(move |window, cx| Shell::new(env, PageId::Containers, window, cx));
+    vcx.simulate_resize(size(px(1280.0), px(800.0)));
+    for _ in 0..40 {
+        vcx.run_until_parked();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let table = ids(vcx);
+    for id in [
+        "containers.new.port-0-proto",
+        "containers.new.port-0-proto.tcp",
+        "containers.new.port-0-proto.udp",
+    ] {
+        assert!(table.iter().any(|e| e.id == id), "{id} is not drawn");
+    }
+    press(vcx, "containers.new.port-0-proto.udp");
+    press(vcx, "containers.new.create");
+    for _ in 0..40 {
+        vcx.run_until_parked();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let list = futures_lite::future::block_on(
+        clients
+            .containers
+            .list(&desk_model::TargetId::colima("default")),
+    )
+    .unwrap();
+    let db = list
+        .iter()
+        .find(|c| c.name == "db")
+        .expect("the container the sheet made");
+    assert!(
+        db.ports
+            .iter()
+            .any(|p| p.container_port == 5432 && p.proto == "udp"),
+        "ports: {:?}",
+        db.ports
+    );
+}
+
+#[gpui::test]
+fn containers_new_s29_the_sheet_draws_its_rows_pop_ups_and_help_button(cx: &mut TestAppContext) {
+    let (_shell, vcx) = open(cx, "busy-20", "colima/default", Some("new-filled"));
+    let table = ids(vcx);
+    for id in [
+        "containers.new.image",
+        "containers.new.platform",
+        "containers.new.name",
+        "containers.new.remove-after-stop",
+        "containers.new.restart",
+        "containers.new.port-0-host",
+        "containers.new.port-add",
+        "containers.new.help",
+        "containers.new.cancel",
+        "containers.new.create-start",
+    ] {
+        assert!(table.iter().any(|e| e.id == id), "{id} is not drawn");
+    }
+    // The pop-ups are one control each, not a bar of segments.
+    assert!(!table
+        .iter()
+        .any(|e| e.id.starts_with("containers.new.restart.")));
+}
+
+#[gpui::test]
+fn case_ctrlist_78_the_delete_question_has_cancel_and_delete_side_by_side(cx: &mut TestAppContext) {
+    let (_shell, vcx) = open(cx, "busy-20", "colima/default", Some("delete-confirm"));
+    let table = ids(vcx);
+    let cancel = table
+        .iter()
+        .find(|e| e.id == "containers.confirm-cancel")
+        .unwrap();
+    let delete = table
+        .iter()
+        .find(|e| e.id == "containers.confirm-confirm")
+        .unwrap();
+    assert_eq!(delete.text, "Delete");
+    assert!((cancel.y - delete.y).abs() < 4.0, "the buttons are stacked");
+    assert!(cancel.x < delete.x);
+}
+
+/// Clicks the first container row and waits for its pane.
+fn pick_first(cx: &mut VisualTestContext) {
+    let row = ids(cx)
+        .into_iter()
+        .find(|e| e.id.starts_with("containers.row.") && e.h > 40.0)
+        .expect("a row");
+    cx.simulate_click(
+        gpui::point(px(row.x + 40.0), px(row.y + row.h / 2.0)),
+        Modifiers::default(),
+    );
+    settle(cx);
+}
+
+#[gpui::test]
+fn case_ctrlist_97_the_logs_tab_streams_through_the_pages_child_and_the_files_tab_replaces_it(
+    cx: &mut TestAppContext,
+) {
+    let (_shell, vcx) = open(cx, "busy-20", "colima/default", None);
+    pick_first(vcx);
+    press(vcx, "containers-tab-logs");
+    settle(vcx);
+    let table = ids(vcx);
+    assert!(
+        table.iter().any(|e| e.id == "containers.logs"),
+        "the Logs tab is drawn"
+    );
+    // The page's child opened the stream and its lines reached the kit's view: rows are drawn.
+    assert!(
+        table.iter().any(|e| e.id.starts_with("logs-row-")),
+        "no log line is drawn"
+    );
+    // Another tab: the page's child is made again for it and the Files tab is drawn (the id list keeps the ids of earlier frames, so
+    // only what is drawn now can be asked for).
+    press(vcx, "containers-tab-files");
+    settle(vcx);
+    let table = ids(vcx);
+    assert!(
+        table.iter().any(|e| e.id == "containers-files"),
+        "the Files tab is drawn"
+    );
+}
+
+#[gpui::test]
+fn case_ctrlist_99_the_info_tab_is_grouped_like_the_swift_app(cx: &mut TestAppContext) {
+    let (_shell, vcx) = open(cx, "busy-20", "colima/default", None);
+    pick_first(vcx);
+    let table = ids(vcx);
+    let text = |id: &str| {
+        table
+            .iter()
+            .rev()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("{id} is not drawn"))
+            .text
+            .clone()
+    };
+    // The Swift `ContainerInfo` rows: name, id, image, status, health in words, restarts, created as a date with its time.
+    assert!(!text("containers.info.name").is_empty());
+    assert!(!text("containers.info.id").is_empty());
+    assert!(!text("containers.info.image").is_empty());
+    let health = text("containers.info.health");
+    assert!(
+        health == "No health check" || health.chars().next().is_some_and(char::is_uppercase),
+        "health: {health}"
+    );
+    assert!(text("containers.info.created").contains(" at "));
+    // Names and ids can be copied; status and restarts cannot.
+    assert!(table.iter().any(|e| e.id == "containers.info.name-copy"));
+    assert!(!table.iter().any(|e| e.id == "containers.info.status-copy"));
+}

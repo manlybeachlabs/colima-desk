@@ -3,8 +3,7 @@
 //! (`desk_state::containers_tabs::terminal`) opens and reopens the session; the kit's `TerminalState` pumps the bytes, draws the screen,
 //! resizes the session and shows the exit line with its Reconnect button.
 
-use super::TabContext;
-use crate::runtime::EffectRunner;
+use super::{Link, TabContext};
 use castle_kit::empty_state::EmptyState;
 use castle_kit::terminal::{
     LinkFuture, TermStatus, TerminalEvent, TerminalLink, TerminalSize as KitSize,
@@ -12,8 +11,8 @@ use castle_kit::terminal::{
 };
 use castle_kit::test_id::TestIdExt as _;
 use desk_model::TerminalSession;
-use desk_state::containers_tabs::terminal::{reduce, Phase, TerminalAction, TerminalState};
-use desk_state::Deps;
+use desk_state::containers_tabs::terminal::{Phase, TerminalAction};
+use desk_state::containers_tabs::TabsAction;
 use gpui::{div, prelude::*, AnyView, App, Context, Entity, IntoElement, Render, Window};
 use std::sync::Arc;
 
@@ -49,16 +48,8 @@ impl TerminalLink for DeskLink {
 }
 
 struct TerminalTab {
-    state: TerminalState,
-    runner: EffectRunner<TerminalAction>,
+    link: Link,
     term: Entity<Screen>,
-}
-
-impl Drop for TerminalTab {
-    /// The session closes when the tab goes (another container or tab was chosen).
-    fn drop(&mut self) {
-        self.runner.cancel_all();
-    }
 }
 
 fn size_of(s: KitSize) -> desk_model::TerminalSize {
@@ -70,61 +61,63 @@ fn size_of(s: KitSize) -> desk_model::TerminalSize {
 
 impl TerminalTab {
     fn new(ctx: TabContext, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let picture = ctx.state.clone();
-        let c = &ctx.container;
-        let mut state = TerminalState::new(
-            ctx.target.clone(),
-            c.id.clone(),
-            c.name.clone(),
-            c.state.is_running(),
-        );
-        state.dir = ctx.terminal_dir.clone();
+        let link = Link::new(&ctx);
         let term = cx.new(Screen::new);
-        term.update(cx, |t, cx| t.set_title(state.title(), cx));
-        let deps = if picture.is_some() {
-            Deps::live(ctx.clients.clone()).with_test_clock()
-        } else {
-            Deps::live(ctx.clients.clone())
-        };
-        let mut tab = Self {
-            state,
-            runner: EffectRunner::with_deps(deps),
-            term,
-        };
+        let tab = Self { link, term };
+        // The page is drawing now and cannot be read: the title ("web-1 · sh") comes once it is done.
+        super::later(cx, |this: &mut Self, cx| {
+            let title = this
+                .link
+                .state(cx)
+                .and_then(|t| t.terminal())
+                .map(|s| s.title())
+                .unwrap_or_default();
+            this.term.update(cx, |t, cx| t.set_title(title, cx));
+        });
+        tab.link.listen(cx, |this: &mut Self, a, cx| {
+            if let TabsAction::Terminal(a) = a {
+                this.follow(a, cx);
+            }
+        });
         cx.subscribe(&tab.term, |this, term, ev: &TerminalEvent, cx| {
             if let TerminalEvent::ReconnectRequested = ev {
                 let size = size_of(term.read(cx).last_size());
-                this.dispatch(TerminalAction::Reconnect(size), cx);
+                this.send(TerminalAction::Reconnect(size), cx);
             }
         })
         .detach();
         window.focus(&tab.term.read(cx).focus_handle().clone(), cx);
-        match picture {
-            Some(name) => tab.draw_state(&name, cx),
+        match tab.link.picture.clone() {
+            Some(name) => super::later(cx, move |this: &mut Self, cx| this.draw_state(&name, cx)),
             None => {
                 let size = size_of(tab.term.read(cx).last_size());
-                tab.dispatch(TerminalAction::OnAppear(size), cx);
+                tab.link
+                    .send_later(TabsAction::Terminal(TerminalAction::OnAppear(size)), cx);
             }
         }
         tab
     }
 
-    fn dispatch(&mut self, action: TerminalAction, cx: &mut Context<Self>) {
-        if let TerminalAction::Opened(Ok(session)) = &action {
+    fn send(&self, action: TerminalAction, cx: &mut Context<Self>) {
+        self.link.send(TabsAction::Terminal(action), cx);
+    }
+
+    /// What the page's reducer just did with an action of this tab: the kit's screen takes the session and the phase.
+    fn follow(&mut self, action: &TerminalAction, cx: &mut Context<Self>) {
+        if let TerminalAction::Opened(Ok(session)) = action {
             let link = Arc::new(DeskLink(session.0.clone()));
             self.term.update(cx, |t, cx| t.connect(link, cx));
         }
-        let fx = reduce(&mut self.state, action);
-        match &self.state.phase {
-            Phase::Connecting => self.term.update(cx, |t, cx| t.set_connecting(cx)),
-            Phase::Failed(why) => {
-                let why = why.clone();
-                self.term.update(cx, |t, cx| t.set_failed(why, cx))
-            }
+        match self
+            .link
+            .state(cx)
+            .and_then(|t| t.terminal())
+            .map(|s| s.phase.clone())
+        {
+            Some(Phase::Connecting) => self.term.update(cx, |t, cx| t.set_connecting(cx)),
+            Some(Phase::Failed(why)) => self.term.update(cx, |t, cx| t.set_failed(why, cx)),
             _ => {}
         }
-        self.runner
-            .run_effect(fx, cx, |this, a, cx| this.dispatch(a, cx));
         cx.notify();
     }
 
@@ -133,7 +126,12 @@ impl TerminalTab {
         const GREEN: &str = "\x1b[32m";
         const BLUE: &str = "\x1b[1;34m";
         const RESET: &str = "\x1b[0m";
-        let container = self.state.name.clone();
+        let container = self
+            .link
+            .state(cx)
+            .and_then(|t| t.terminal())
+            .map(|s| s.name.clone())
+            .unwrap_or_default();
         let prompt = format!("{GREEN}{container}{RESET}:{BLUE}/app{RESET}$ ");
         let shell = format!(
             "Welcome to {container}\r\n{prompt}ls\r\nindex.html  config.json  {BLUE}static{RESET}  {BLUE}node_modules{RESET}\r\n{prompt}ps\r\nPID   USER     TIME  COMMAND\r\n    1 root      0:03 nginx: master process\r\n   24 nginx     0:00 nginx: worker process\r\n{prompt}"
@@ -146,16 +144,28 @@ impl TerminalTab {
         };
         match name {
             "terminal-connecting" => {
-                self.state.phase = Phase::Connecting;
+                self.link.draw(
+                    |t| {
+                        if let desk_state::containers_tabs::ActiveTab::Terminal(s) = &mut t.tab {
+                            s.phase = Phase::Connecting;
+                        }
+                    },
+                    cx,
+                );
                 self.term.update(cx, |t, cx| t.set_connecting(cx));
             }
             "terminal-failed" => self.term.update(cx, |t, cx| {
                 t.set_failed("The container refused the shell", cx)
             }),
-            "terminal-not-running" => {
-                self.state.running = false;
-                self.state.phase = Phase::NotRunning;
-            }
+            "terminal-not-running" => self.link.draw(
+                |t| {
+                    if let desk_state::containers_tabs::ActiveTab::Terminal(s) = &mut t.tab {
+                        s.running = false;
+                        s.phase = Phase::NotRunning;
+                    }
+                },
+                cx,
+            ),
             "terminal-exited" => {
                 feed(self, &format!("{shell}exit\r\n"), cx);
                 self.term
@@ -187,7 +197,12 @@ impl TerminalTab {
 
 impl Render for TerminalTab {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.state.phase == Phase::NotRunning {
+        let not_running = self
+            .link
+            .state(cx)
+            .and_then(|t| t.terminal())
+            .is_some_and(|s| s.phase == Phase::NotRunning);
+        if not_running {
             let view = cx.entity();
             return div()
                 .size_full()
@@ -200,7 +215,7 @@ impl Render for TerminalTab {
                         .action("Try Again", move |_, _, cx| {
                             view.update(cx, |this, cx| {
                                 let size = size_of(this.term.read(cx).last_size());
-                                this.dispatch(TerminalAction::TryAgain(size), cx)
+                                this.send(TerminalAction::TryAgain(size), cx)
                             })
                         }),
                 )

@@ -1358,6 +1358,138 @@ pub mod files {
 }
 
 // =================================================================================================================================
+// The detail child
+// =================================================================================================================================
+
+/// What a tab child is for: the container, whether it runs (a shell or a stream of a container that stopped or started is over), the
+/// tab, and the folder the Terminal starts in. The page keeps the child while the key stays the same; a new key means a new child.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TabsKey {
+    pub target: TargetId,
+    pub id: String,
+    pub name: String,
+    pub running: bool,
+    pub tab: crate::containers::Tab,
+}
+
+/// The state of the open tab of the selected container (Swift `DetailFeature`'s `logs`, `stats`, `files` and DeskTerminal's pane): a
+/// child of the Containers page under `if_let`, so its streams stop when the state goes away (another container, another tab, no
+/// selection) and no view has to remember to cancel them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TabsState {
+    pub key: TabsKey,
+    pub tab: ActiveTab,
+}
+
+/// The state of the tab that shows.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ActiveTab {
+    Logs(logs::LogsState),
+    Terminal(terminal::TerminalState),
+    Stats(stats::StatsState),
+    Files(files::FilesState),
+}
+
+impl TabsState {
+    /// The child for `key`, with the folder the Terminal starts in when there is one; `None` for the Info tab, which has none.
+    pub fn new(key: TabsKey, dir: Option<String>) -> Option<Self> {
+        use crate::containers::Tab;
+        let tab = match key.tab {
+            Tab::Info => return None,
+            Tab::Logs => ActiveTab::Logs(logs::LogsState::new(
+                key.target.clone(),
+                key.id.clone(),
+                key.name.clone(),
+            )),
+            Tab::Terminal => {
+                let mut t = terminal::TerminalState::new(
+                    key.target.clone(),
+                    key.id.clone(),
+                    key.name.clone(),
+                    key.running,
+                );
+                t.dir = dir;
+                ActiveTab::Terminal(t)
+            }
+            Tab::Stats => ActiveTab::Stats(stats::StatsState::new(
+                key.target.clone(),
+                stats::StatsTarget::Container {
+                    id: key.id.clone(),
+                    name: key.name.clone(),
+                },
+                key.running,
+            )),
+            Tab::Files => ActiveTab::Files(files::FilesState::new(
+                key.target.clone(),
+                key.id.clone(),
+                key.name.clone(),
+                "/",
+                "/",
+            )),
+        };
+        Some(Self { key, tab })
+    }
+
+    pub fn logs(&self) -> Option<&logs::LogsState> {
+        match &self.tab {
+            ActiveTab::Logs(s) => Some(s),
+            _ => None,
+        }
+    }
+    pub fn terminal(&self) -> Option<&terminal::TerminalState> {
+        match &self.tab {
+            ActiveTab::Terminal(s) => Some(s),
+            _ => None,
+        }
+    }
+    pub fn stats(&self) -> Option<&stats::StatsState> {
+        match &self.tab {
+            ActiveTab::Stats(s) => Some(s),
+            _ => None,
+        }
+    }
+    pub fn files(&self) -> Option<&files::FilesState> {
+        match &self.tab {
+            ActiveTab::Files(s) => Some(s),
+            _ => None,
+        }
+    }
+}
+
+/// The actions of the open tab, each the tab's own.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TabsAction {
+    Logs(logs::LogsAction),
+    Terminal(terminal::TerminalAction),
+    Stats(stats::StatsAction),
+    Files(files::FilesAction),
+}
+
+/// What the child's reducer does for an action of the tab that shows. An action of another tab (a late answer of a tab that is gone)
+/// is dropped: its effects were cancelled with its state.
+pub fn tabs_reducer() -> impl crate::Reducer<State = TabsState, Action = TabsAction> {
+    crate::Reduce::new(
+        |state: &mut TabsState, action: TabsAction| -> Effect<TabsAction> {
+            match (&mut state.tab, action) {
+                (ActiveTab::Logs(s), TabsAction::Logs(a)) => {
+                    logs::reduce(s, a).map(TabsAction::Logs)
+                }
+                (ActiveTab::Terminal(s), TabsAction::Terminal(a)) => {
+                    terminal::reduce(s, a).map(TabsAction::Terminal)
+                }
+                (ActiveTab::Stats(s), TabsAction::Stats(a)) => {
+                    stats::reduce(s, a).map(TabsAction::Stats)
+                }
+                (ActiveTab::Files(s), TabsAction::Files(a)) => {
+                    files::reduce(s, a).map(TabsAction::Files)
+                }
+                _ => Effect::none(),
+            }
+        },
+    )
+}
+
+// =================================================================================================================================
 // Tests: named by the case id of the spec (`containers-logs-terminal-S20`, `containers-stats-files-S40`, ...). Exhaustive where the
 // scene ends; the scenes with a stream that never ends turn exhaustivity off and cancel what is left.
 // =================================================================================================================================

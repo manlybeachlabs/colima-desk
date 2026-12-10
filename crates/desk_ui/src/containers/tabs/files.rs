@@ -4,8 +4,7 @@
 //! the kit's rows (folders first, sorted, open folders flattened under their parent) and sends the kit's events back as actions.
 
 use super::common::{absolute_date, toast_overlay};
-use super::TabContext;
-use crate::runtime::EffectRunner;
+use super::{Link, TabContext};
 use castle_kit::files::{
     sort_nodes, FileNode, FileRow, FilesData, FilesEvent, FilesMenuCommand, FilesView,
     FilesViewState, FolderState, Listing as KitListing, NodeKind, Preview as KitPreview,
@@ -16,8 +15,7 @@ use desk_model::{FileEntry, FileKind};
 use desk_state::containers_tabs::files::{
     reduce, Column, FilesAction, FilesState, Listing, Preview, RowCommand,
 };
-use desk_state::containers_tabs::Outside;
-use desk_state::Deps;
+use desk_state::containers_tabs::{ActiveTab, TabsAction};
 use gpui::{
     div, point, prelude::*, px, AnyView, App, Context, Entity, IntoElement, Render, Window,
 };
@@ -26,20 +24,12 @@ pub fn view(ctx: TabContext, window: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| FilesTab::new(ctx, window, cx)).into()
 }
 
+/// The state is the page's (`ContainersState::tabs`): the reads stop when it goes. This view keeps the kit's browser widget.
 struct FilesTab {
-    state: FilesState,
-    runner: EffectRunner<FilesAction>,
+    link: Link,
     screen: Entity<FilesViewState>,
-    open_terminal: Option<super::OpenTerminal>,
     /// A picture writes its dates in UTC, so they are the same on every machine.
     picture: bool,
-}
-
-impl Drop for FilesTab {
-    /// The reads stop when the tab goes.
-    fn drop(&mut self) {
-        self.runner.cancel_all();
-    }
 }
 
 fn kind_of(k: FileKind) -> NodeKind {
@@ -123,43 +113,29 @@ fn rows_of(state: &FilesState, utc: bool) -> Vec<FileRow> {
 impl FilesTab {
     fn new(ctx: TabContext, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let _ = window;
-        let c = &ctx.container;
-        let picture = ctx.state.clone();
-        let state = FilesState::new(ctx.target.clone(), c.id.clone(), c.name.clone(), "/", "/");
-        let deps = if picture.is_some() {
-            Deps::live(ctx.clients.clone()).with_test_clock()
-        } else {
-            Deps::live(ctx.clients.clone())
-        };
-        let mut tab = Self {
-            state,
-            runner: EffectRunner::with_deps(deps),
+        let link = Link::new(&ctx);
+        let picture = link.picture.clone();
+        let tab = Self {
+            link,
             screen: cx.new(FilesViewState::new),
-            open_terminal: ctx.open_terminal.clone(),
             picture: picture.is_some(),
         };
+        tab.link.listen(cx, |_: &mut Self, a, cx| {
+            if matches!(a, TabsAction::Files(_)) {
+                cx.notify();
+            }
+        });
         match picture {
-            Some(name) => tab.draw_state(&name, cx),
-            None => tab.dispatch(FilesAction::OnAppear, cx),
+            Some(name) => super::later(cx, move |this: &mut Self, cx| this.draw_state(&name, cx)),
+            None => tab
+                .link
+                .send_later(TabsAction::Files(FilesAction::OnAppear), cx),
         }
         tab
     }
 
-    fn dispatch(&mut self, action: FilesAction, cx: &mut Context<Self>) {
-        let fx = reduce(&mut self.state, action);
-        self.runner
-            .run_effect(fx, cx, |this, a, cx| this.dispatch(a, cx));
-        for out in std::mem::take(&mut self.state.outbox) {
-            match out {
-                Outside::Copy(text) => cx.write_to_clipboard(gpui::ClipboardItem::new_string(text)),
-            }
-        }
-        if let Some(folder) = self.state.terminal_request.take() {
-            if let Some(open) = self.open_terminal.clone() {
-                open(folder, cx);
-            }
-        }
-        cx.notify();
+    fn send(&self, action: FilesAction, cx: &mut Context<Self>) {
+        self.link.send(TabsAction::Files(action), cx);
     }
 
     fn on_event(&mut self, ev: FilesEvent, cx: &mut Context<Self>) {
@@ -181,7 +157,7 @@ impl FilesTab {
                 FilesAction::RowMenu(p, RowCommand::OpenInTerminal)
             }
         };
-        self.dispatch(action, cx);
+        self.send(action, cx);
     }
 
     /// A picture: invented folders and files (the same on every machine), no reads.
@@ -216,7 +192,12 @@ impl FilesTab {
             e("/etc/hostname", File, 13, 7_200, "-rw-r--r--", None),
             e("/etc/os-release", File, 94, 604_800, "-rw-r--r--", None),
         ];
-        let s = &mut self.state;
+        let name_s = name.to_string();
+        self.link.draw(move |t| {
+        let ActiveTab::Files(s) = &mut t.tab else {
+            return;
+        };
+        let name = name_s.as_str();
         s.listing = Listing::Loaded(root.clone());
         let open_etc = |s: &mut FilesState| {
             s.expanded.insert("/etc".into());
@@ -311,9 +292,6 @@ impl FilesTab {
             "files-menu" => {
                 open_etc(s);
                 s.selection = Some("/etc/hostname".into());
-                self.screen.update(cx, |v, cx| {
-                    v.open_menu("/etc/hostname", point(px(260.0), px(190.0)), cx)
-                });
             }
             "files-toast" => {
                 let _ = reduce(s, FilesAction::CopyPath);
@@ -321,13 +299,21 @@ impl FilesTab {
             }
             _ => {}
         }
+        }, cx);
+        if name == "files-menu" {
+            self.screen.update(cx, |v, cx| {
+                v.open_menu("/etc/hostname", point(px(260.0), px(190.0)), cx)
+            });
+        }
         cx.notify();
     }
 }
 
 impl Render for FilesTab {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let s = &self.state;
+        let Some(s) = self.link.state(cx).and_then(|t| t.files()) else {
+            return div().size_full().into_any_element();
+        };
         let mut data = FilesData::new(s.path.clone());
         data.root = s.root.clone();
         data.truncated = s.truncated;
@@ -353,7 +339,7 @@ impl Render for FilesTab {
             },
             Preview::Unavailable(why) => KitPreview::Unavailable(why.clone()),
         };
-        data.terminal = self.open_terminal.is_some() || self.picture;
+        data.terminal = true;
         let view = cx.entity();
         let mut root = div().size_full().relative().child(FilesView::new(
             "containers-files",
@@ -364,6 +350,6 @@ impl Render for FilesTab {
         if let Some(text) = s.toast.clone() {
             root = root.child(toast_overlay(&text, "containers-files-toast", cx));
         }
-        root.test_id("containers-files")
+        root.test_id("containers-files").into_any_element()
     }
 }

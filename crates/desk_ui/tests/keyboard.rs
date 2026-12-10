@@ -253,10 +253,8 @@ key_sweep! {
     case_shell_76_first_run_survives_the_keys: FirstRun,
 }
 
-/// Containers panics on any key until the fix of finding H1 (`containers/page.rs` `on_key` calls `search_editor` outside a render; job
-/// fx1 owns it). Run it after fx1 merges: `cargo test -p desk_ui --test keyboard -- --ignored`.
+/// Containers used to panic on any key (finding H1: `on_key` made the search editor outside a render); the page now keeps the editor.
 #[gpui::test]
-#[ignore = "needs the H1 fix of job fx1 (containers/page.rs on_key)"]
 fn case_shell_76_containers_survives_the_keys(cx: &mut TestAppContext) {
     survives_the_keys(cx, PageId::Containers);
 }

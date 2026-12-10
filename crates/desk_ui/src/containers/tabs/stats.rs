@@ -3,8 +3,7 @@
 //! current figure and a chart of the last two minutes. The reducer (`desk_state::containers_tabs::stats`) streams the readings and works
 //! out the speeds; this view draws them with the kit's `StatsCard`.
 
-use super::TabContext;
-use crate::runtime::EffectRunner;
+use super::{Link, TabContext};
 use castle_kit::charts::{format, indeterminate_meter, Series, StatsCard};
 use castle_kit::empty_state::EmptyState;
 use castle_kit::log_view::error_screen;
@@ -18,7 +17,7 @@ use desk_model::ContainerStats;
 use desk_state::containers_tabs::stats::{
     reduce, Phase, StatsAction, StatsPoint, StatsState, StatsTarget, WINDOW_SECONDS,
 };
-use desk_state::Deps;
+use desk_state::containers_tabs::{ActiveTab, TabsAction};
 use gpui::{
     div, prelude::*, px, AnyElement, AnyView, App, Context, IntoElement, Render, ScrollHandle,
     Window,
@@ -28,17 +27,10 @@ pub fn view(ctx: TabContext, _window: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| StatsTab::new(ctx, cx)).into()
 }
 
+/// The state is the page's (`ContainersState::tabs`): the readings stop when it goes (S48). This view keeps only its scroll.
 struct StatsTab {
-    state: StatsState,
-    runner: EffectRunner<StatsAction>,
+    link: Link,
     scroll: ScrollHandle,
-}
-
-impl Drop for StatsTab {
-    /// The readings stop when the tab goes (S48).
-    fn drop(&mut self) {
-        self.runner.cancel_all();
-    }
 }
 
 /// The words of the figures, in one place so the cards, the spoken labels and the tests agree (Swift `StatsText`).
@@ -118,43 +110,48 @@ pub mod words {
 
 impl StatsTab {
     fn new(ctx: TabContext, cx: &mut Context<Self>) -> Self {
-        let c = &ctx.container;
-        let picture = ctx.state.clone();
-        let state = StatsState::new(
-            ctx.target.clone(),
-            StatsTarget::Container {
-                id: c.id.clone(),
-                name: c.name.clone(),
-            },
-            c.state.is_running(),
-        );
-        let deps = if picture.is_some() {
-            Deps::live(ctx.clients.clone()).with_test_clock()
-        } else {
-            Deps::live(ctx.clients.clone())
-        };
-        let mut tab = Self {
-            state,
-            runner: EffectRunner::with_deps(deps),
+        let link = Link::new(&ctx);
+        let tab = Self {
+            link,
             scroll: ScrollHandle::new(),
         };
-        match picture {
-            Some(name) => tab.draw_state(&name),
-            None => tab.dispatch(StatsAction::OnAppear, cx),
+        tab.link.listen(cx, |_: &mut Self, a, cx| {
+            if matches!(a, TabsAction::Stats(_)) {
+                cx.notify();
+            }
+        });
+        match tab.link.picture.clone() {
+            Some(name) => super::later(cx, move |this: &mut Self, cx| this.draw_state(&name, cx)),
+            None => tab
+                .link
+                .send_later(TabsAction::Stats(StatsAction::OnAppear), cx),
         }
         tab
     }
 
-    fn dispatch(&mut self, action: StatsAction, cx: &mut Context<Self>) {
-        let fx = reduce(&mut self.state, action);
-        self.runner
-            .run_effect(fx, cx, |this, a, cx| this.dispatch(a, cx));
-        cx.notify();
+    fn send(&self, action: StatsAction, cx: &mut Context<Self>) {
+        self.link.send(TabsAction::Stats(action), cx);
     }
 
     /// A picture: two minutes of invented readings (smooth, never flat), no stream.
-    fn draw_state(&mut self, name: &str) {
-        let id = match &self.state.target {
+    fn draw_state(&mut self, name: &str, cx: &mut Context<Self>) {
+        let name = name.to_string();
+        self.link.draw(
+            move |t| {
+                if let ActiveTab::Stats(state) = &mut t.tab {
+                    draw(state, &name);
+                }
+            },
+            cx,
+        );
+        cx.notify();
+    }
+}
+
+/// A picture's state: two minutes of invented readings.
+fn draw(state: &mut StatsState, name: &str) {
+    {
+        let id = match &state.target {
             StatsTarget::Container { id, .. } => id.clone(),
             StatsTarget::Group { .. } => String::new(),
         };
@@ -176,42 +173,43 @@ impl StatsTab {
         };
         match name {
             "stats-loading" => {
-                let _ = reduce(&mut self.state, StatsAction::OnAppear);
+                let _ = reduce(state, StatsAction::OnAppear);
             }
             "stats-not-running" => {
-                self.state.running = false;
-                let _ = reduce(&mut self.state, StatsAction::OnAppear);
+                state.running = false;
+                let _ = reduce(state, StatsAction::OnAppear);
             }
             "stats-error" => {
-                let _ = reduce(&mut self.state, StatsAction::OnAppear);
+                let _ = reduce(state, StatsAction::OnAppear);
                 let e = desk_model::DeskError::new(
                     desk_model::ErrorCode::CommandFailed,
                     "The engine stopped answering",
                 )
                 .with_recovery("Check that Docker is running");
-                let _ = reduce(&mut self.state, StatsAction::Failed(e));
+                let _ = reduce(state, StatsAction::Failed(e));
             }
             _ => {
                 if name == "stats-long-name" {
-                    self.state.target = StatsTarget::Container {
+                    state.target = StatsTarget::Container {
                         id: id.clone(),
                         name: "shop-checkout-service-with-a-very-long-container-name-for-the-eu-west-region-1".into(),
                     };
                 }
-                let _ = reduce(&mut self.state, StatsAction::OnAppear);
+                let _ = reduce(state, StatsAction::OnAppear);
                 for t in 0..=118 {
-                    let _ = reduce(&mut self.state, StatsAction::Readings(vec![reading(t)]));
+                    let _ = reduce(state, StatsAction::Readings(vec![reading(t)]));
                 }
                 if name == "stats-paused" {
-                    let _ = reduce(&mut self.state, StatsAction::TogglePause);
+                    let _ = reduce(state, StatsAction::TogglePause);
                 }
             }
         }
     }
+}
 
-    fn header(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+impl StatsTab {
+    fn header(&self, s: &StatsState, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
-        let s = &self.state;
         let subtitle = match s.phase {
             Phase::Paused => "Paused · last 2 minutes".to_string(),
             Phase::Live if s.target.is_group() => {
@@ -236,14 +234,17 @@ impl StatsTab {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(
-                        text_style(div(), TextStyle::CalloutSemibold)
-                            .text_color(theme.color(&color::TEXT))
-                            .whitespace_nowrap()
-                            .child(title.clone())
-                            .test_id("containers-stats-title")
-                            .text(s.target.title().to_string()),
-                    )
+                    // A container's name is in the pane's header above the tab bar: the tab says it once, for a group only.
+                    .when(s.target.is_group(), |d| {
+                        d.child(
+                            text_style(div(), TextStyle::CalloutSemibold)
+                                .text_color(theme.color(&color::TEXT))
+                                .whitespace_nowrap()
+                                .child(title.clone())
+                                .test_id("containers-stats-title")
+                                .text(s.target.title().to_string()),
+                        )
+                    })
                     .child(
                         text_style(div(), TextStyle::Body)
                             .text_color(theme.color(&color::TEXT2))
@@ -264,7 +265,7 @@ impl StatsTab {
                 Button::new("containers-stats-pause", ButtonRole::Secondary)
                     .label(label)
                     .on_click(move |_, _, cx| {
-                        view.update(cx, |t, cx| t.dispatch(StatsAction::TogglePause, cx))
+                        view.update(cx, |t, cx| t.send(StatsAction::TogglePause, cx))
                     })
                     .build(window, cx)
                     .test_id("containers-stats-pause"),
@@ -273,8 +274,7 @@ impl StatsTab {
         row.into_any_element()
     }
 
-    fn cards(&self, cx: &App) -> AnyElement {
-        let s = &self.state;
+    fn cards(&self, s: &StatsState, cx: &App) -> AnyElement {
         let latest = s.latest();
         let dash = || "–".to_string();
         let series = |name: &str, tone: Tone, f: &dyn Fn(&StatsPoint) -> f64| {
@@ -376,10 +376,14 @@ impl StatsTab {
 impl Render for StatsTab {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        let header = self.header(window, cx);
+        // The page's child, cloned for this frame (two minutes of readings, no more).
+        let Some(state) = self.link.state(cx).and_then(|t| t.stats()).cloned() else {
+            return div().size_full().into_any_element();
+        };
+        let header = self.header(&state, window, cx);
         let view = cx.entity();
-        let body: AnyElement = match &self.state.phase {
-            Phase::Idle | Phase::Loading if self.state.latest().is_none() => div()
+        let body: AnyElement = match &state.phase {
+            Phase::Idle | Phase::Loading if state.latest().is_none() => div()
                 .flex_1()
                 .flex()
                 .flex_col()
@@ -406,7 +410,7 @@ impl Render for StatsTab {
                 .child(
                     EmptyState::new("containers-stats-not-running", words::NOT_RUNNING_TITLE)
                         .glyph("chart-line")
-                        .message(if self.state.target.is_group() {
+                        .message(if state.target.is_group() {
                             words::GROUP_NOT_RUNNING
                         } else {
                             words::NOT_RUNNING
@@ -422,12 +426,12 @@ impl Render for StatsTab {
                     "Could not read the stats",
                     why.clone(),
                     None,
-                    move |_, cx| view.update(cx, |t, cx| t.dispatch(StatsAction::Retry, cx)),
+                    move |_, cx| view.update(cx, |t, cx| t.send(StatsAction::Retry, cx)),
                     window,
                     cx,
                 ))
                 .into_any_element(),
-            _ => self.cards(cx),
+            _ => self.cards(&state, cx),
         };
         div()
             .size_full()
@@ -438,5 +442,6 @@ impl Render for StatsTab {
             .child(header)
             .child(body)
             .test_id("containers-stats")
+            .into_any_element()
     }
 }

@@ -8,12 +8,13 @@ use castle_kit::{
     scroll_area::page_fill,
     sheet_host,
     test_id::TestIdExt as _,
-    text_field::keyed_single_line,
+    text_field::new_single_line,
     toast, ThemeExt as _,
 };
 use castle_tokens::metrics;
 use desk_model::{ContainerAction, ContainerCreateStep, DeskError, ErrorCode, PullProgress};
 use desk_state::containers::*;
+use desk_state::containers_tabs::{ActiveTab, TabsAction, TabsState};
 use desk_state::{Deps, Effect, PresentationAction};
 use gpui::{
     anchored, deferred, div, point, prelude::*, px, AnyView, App, ClipboardItem, Context, Entity,
@@ -36,6 +37,11 @@ pub(super) struct NewUi {
     pub volumes: usize,
     pub platform: usize,
     pub restart: usize,
+    /// Whether each published port row is UDP (tcp when the row has no entry).
+    pub port_udp: Vec<bool>,
+    /// The editors of the sheet's fields by key (`image`, `port-0-host`…): made while the sheet draws, read when a button is pressed.
+    pub fields:
+        std::rc::Rc<std::cell::RefCell<std::collections::HashMap<String, castle_kit::FieldEditor>>>,
     pub auto_remove: bool,
     pub privileged: bool,
     /// Values a picture asks the fields to hold (applied at the next draw).
@@ -60,17 +66,19 @@ pub struct ContainersView {
     pub(super) state: ContainersState,
     runner: EffectRunner<ContainersAction>,
     pub(super) focus: FocusHandle,
+    /// The search field's editor: made once here, never in an event handler (a key press has no current view to key a state to).
+    search: castle_kit::FieldEditor,
     /// The kit's list-and-detail layout: which tab is chosen, and where the keys go.
     pub(super) ld: Entity<ListDetailState>,
     pub(super) list_scroll: UniformListScrollHandle,
+    /// The row the list last scrolled to (so a click on a visible row does not move the list).
+    pub(super) scrolled_to: Option<RowKey>,
     pub(super) info_scroll: ScrollHandle,
     pub(super) filter_menu: bool,
     pub(super) menu_at: Point<Pixels>,
-    pub(super) tab_view: Option<(String, Tab, AnyView)>,
+    pub(super) tab_view: Option<(desk_state::containers_tabs::TabsKey, AnyView)>,
     /// A picture's named state for the open tab (one of `tabs::STATES`).
     tab_state: Option<String>,
-    /// The folder the next Terminal tab starts in (the Files tab's "Open in Terminal").
-    terminal_dir: Option<String>,
     pub(super) new_ui: NewUi,
     pending_state: Option<String>,
     /// A picture's full-page screen (engine off, no machine…): drawn instead of the list.
@@ -79,7 +87,16 @@ pub struct ContainersView {
 
 impl ContainersView {
     pub fn new(env: PageEnv, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let search = new_single_line("Search", window, cx);
+        if let Some(input) = search.single_state() {
+            cx.subscribe(
+                input,
+                |_, _, _: &castle_kit::gpui_base::input::InputEvent, cx| cx.notify(),
+            )
+            .detach();
+        }
         let mut view = Self {
+            search,
             runner: EffectRunner::with_deps(if env.state.is_some() {
                 // A picture: the clock stands still, so a toast stays for the shot.
                 Deps::live(env.clients.clone()).with_test_clock()
@@ -90,12 +107,12 @@ impl ContainersView {
             focus: cx.focus_handle(),
             ld: cx.new(ListDetailState::new),
             list_scroll: UniformListScrollHandle::new(),
+            scrolled_to: None,
             info_scroll: ScrollHandle::new(),
             filter_menu: false,
             menu_at: point(px(300.0), px(260.0)),
             tab_view: None,
             tab_state: None,
-            terminal_dir: None,
             new_ui: NewUi::default(),
             pending_state: env.state.clone(),
             screen: None,
@@ -133,8 +150,13 @@ impl ContainersView {
 
     pub(super) fn dispatch(&mut self, action: ContainersAction, cx: &mut Context<Self>) {
         let loaded = matches!(action, ContainersAction::Loaded(_));
+        let tab_action = match &action {
+            ContainersAction::Tabs(a) => Some(a.clone()),
+            _ => None,
+        };
         let effects = reduce(&mut self.state, action);
         self.after(effects, cx);
+        self.tell_tab(tab_action, cx);
         if loaded {
             if let Some(name) = self.pending_state.take() {
                 self.apply_state(&name, cx);
@@ -158,6 +180,10 @@ impl ContainersView {
         if self.ld.read(cx).tab() != at {
             self.ld.update(cx, |s, cx| s.set_tab(at, cx));
         }
+        if !self.state.new.is_presented() && !self.new_ui.fields.borrow().is_empty() {
+            // The sheet closed: the next one starts empty.
+            self.new_ui = NewUi::default();
+        }
         self.runner
             .run_effect(effects, cx, |this, action, cx| this.dispatch(action, cx));
         for out in std::mem::take(&mut self.state.outbox) {
@@ -166,12 +192,62 @@ impl ContainersView {
                 Outside::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             }
         }
+        // What the open tab asks the platform for (copy a log selection, a file path).
+        let mut copies: Vec<String> = vec![];
+        match self.state.tabs.as_mut().map(|t| &mut t.tab) {
+            Some(ActiveTab::Logs(s)) => {
+                copies.extend(std::mem::take(&mut s.outbox).into_iter().map(|o| match o {
+                    desk_state::containers_tabs::Outside::Copy(t) => t,
+                }))
+            }
+            Some(ActiveTab::Files(s)) => {
+                copies.extend(std::mem::take(&mut s.outbox).into_iter().map(|o| match o {
+                    desk_state::containers_tabs::Outside::Copy(t) => t,
+                }))
+            }
+            _ => {}
+        }
+        for text in copies {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
         cx.notify();
     }
 
     /// Reduces an action and drops its effects: a picture's way to reach a state without waiting on an engine.
     fn quiet(&mut self, action: ContainersAction) {
         let _ = reduce(&mut self.state, action);
+    }
+
+    /// Tells the open tab's view what its reducer just did (its kit widgets follow the state: log lines, the terminal's session).
+    /// An action for a tab that is no longer there (its state went first) is not passed on.
+    fn tell_tab(&mut self, action: Option<TabsAction>, cx: &mut Context<Self>) {
+        let (Some(a), Some(t)) = (action, self.state.tabs.as_ref()) else {
+            return;
+        };
+        let same = matches!(
+            (&a, &t.tab),
+            (TabsAction::Logs(_), ActiveTab::Logs(_))
+                | (TabsAction::Terminal(_), ActiveTab::Terminal(_))
+                | (TabsAction::Stats(_), ActiveTab::Stats(_))
+                | (TabsAction::Files(_), ActiveTab::Files(_))
+        );
+        if same {
+            cx.emit(super::tabs::TabEvent(a));
+        }
+    }
+
+    /// A picture: the open tab's action without effects (the tab's invented lines, readings and folders).
+    pub(super) fn tab_quiet(&mut self, action: TabsAction, cx: &mut Context<Self>) {
+        self.quiet(ContainersAction::Tabs(action));
+        cx.notify();
+    }
+
+    /// A picture: sets up the open tab's state directly.
+    pub(super) fn tab_draw(&mut self, f: impl FnOnce(&mut TabsState), cx: &mut Context<Self>) {
+        if let Some(t) = self.state.tabs.as_mut() {
+            f(t);
+        }
+        cx.notify();
     }
 
     fn key_of(&self, name: &str) -> Option<RowKey> {
@@ -367,6 +443,8 @@ impl ContainersView {
                     ports: 1,
                     env: 1,
                     volumes: 1,
+                    // The Swift picture shows unless-stopped.
+                    restart: 2,
                     ..NewUi::default()
                 };
                 self.new_ui.prefill = vec![
@@ -375,7 +453,7 @@ impl ContainersView {
                     ("port-0-host".into(), "5432".into()),
                     ("port-0-container".into(), "5432".into()),
                     ("env-0-key".into(), "POSTGRES_PASSWORD".into()),
-                    ("env-0-value".into(), "secret".into()),
+                    ("env-0-value".into(), "example".into()),
                     ("volume-0-source".into(), "pgdata".into()),
                     ("volume-0-target".into(), "/var/lib/postgresql/data".into()),
                 ];
@@ -426,60 +504,37 @@ impl ContainersView {
         }
     }
 
-    /// The context the Logs, Terminal, Stats and Files tabs get.
-    /// What the Files tab calls for "Open in Terminal": the page shows its Terminal tab, which starts in that folder.
-    fn open_terminal_in(&self, cx: &mut Context<Self>) -> Option<super::tabs::OpenTerminal> {
-        if self.env.state.is_some() {
-            return None;
-        }
-        let page = cx.entity().downgrade();
-        Some(std::rc::Rc::new(move |dir, cx| {
-            page.update(cx, |this, cx| {
-                this.terminal_dir = Some(dir);
-                this.dispatch(ContainersAction::SelectTab(Tab::Terminal), cx);
-            })
-            .ok();
-        }))
-    }
-
-    fn tab_context(&self, c: &desk_model::Container, cx: &mut Context<Self>) -> Option<TabContext> {
-        Some(TabContext {
-            clients: self.env.clients.clone(),
-            target: self.state.target()?,
-            host: self.state.host(),
-            container: c.clone(),
-            state: self.tab_state.clone(),
-            terminal_dir: self.terminal_dir.clone(),
-            open_terminal: self.open_terminal_in(cx),
-        })
-    }
-
+    /// The view of the open tab: made when the page's tab child appears and kept while the child's key stays the same (a stream or a
+    /// shell of a container that stopped or started is over, and the tab starts again). The state is the page's; the view keeps the kit
+    /// widgets that draw it.
     pub(super) fn tab_body(
         &mut self,
         c: &desk_model::Container,
-        tab: Tab,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyView> {
-        // The view is kept while the container, its running state and the tab stay the same: a shell or a stream of a container that
-        // stopped or started is over, and the tab starts again.
-        let key = format!("{}:{}", c.id, c.state.is_running());
-        let same = matches!(&self.tab_view, Some((id, t, _)) if *id == key && *t == tab);
-        if !same {
-            let ctx = self.tab_context(c, cx)?;
-            let view = match tab {
+        let key = match self.state.tabs.as_ref() {
+            Some(t) if t.key.id == c.id => t.key.clone(),
+            _ => {
+                self.tab_view = None;
+                return None;
+            }
+        };
+        if !matches!(&self.tab_view, Some((k, _)) if *k == key) {
+            let ctx = TabContext {
+                page: cx.entity().downgrade(),
+                state: self.tab_state.clone(),
+            };
+            let view = match key.tab {
                 Tab::Logs => super::tabs::logs::view(ctx, window, cx),
                 Tab::Terminal => super::tabs::terminal::view(ctx, window, cx),
                 Tab::Stats => super::tabs::stats::view(ctx, window, cx),
                 Tab::Files => super::tabs::files::view(ctx, window, cx),
                 Tab::Info => return None,
             };
-            if tab != Tab::Terminal {
-                self.terminal_dir = None;
-            }
-            self.tab_view = Some((key, tab, view));
+            self.tab_view = Some((key, view));
         }
-        self.tab_view.as_ref().map(|(_, _, v)| v.clone())
+        self.tab_view.as_ref().map(|(_, v)| v.clone())
     }
 
     fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -488,7 +543,7 @@ impl ContainersView {
         let key = k.key.as_str();
         let m = &k.modifiers;
         let ctrl = m.control || m.platform;
-        let typing = self.search_editor(window, cx).is_focused(window, cx);
+        let typing = self.search_editor().is_focused(window, cx);
         if self.state.new.is_presented() || self.state.confirm.is_presented() {
             return;
         }
@@ -501,7 +556,7 @@ impl ContainersView {
                     window.focus(&self.focus, cx);
                 }
             }
-            ("f", true) => self.search_editor(window, cx).focus(window, cx),
+            ("f", true) => self.search_editor().focus(window, cx),
             ("n", true) => self.dispatch(A::OpenNew(None), cx),
             _ if typing => {}
             ("a", true) => self.dispatch(A::SelectAll, cx),
@@ -558,12 +613,8 @@ impl ContainersView {
         }
     }
 
-    pub(super) fn search_editor(
-        &self,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> castle_kit::FieldEditor {
-        keyed_single_line("containers.search.field", "Search", window, cx)
+    pub(super) fn search_editor(&self) -> castle_kit::FieldEditor {
+        self.search.clone()
     }
 }
 
@@ -577,7 +628,7 @@ impl Render for ContainersView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         // The search field's words drive the list.
-        let editor = self.search_editor(window, cx);
+        let editor = self.search_editor();
         let typed = editor.value(cx);
         if typed != self.state.search {
             cx.defer_in(window, move |this, _, cx| {
@@ -600,7 +651,7 @@ impl Render for ContainersView {
                 cx,
             ),
             Phase::Loading => self.loading(cx),
-            Phase::Failed(e) => self.failed(e.clone(), cx),
+            Phase::Failed(e) => self.failed(e.clone(), window, cx),
             Phase::Ready => self.split(window, cx),
         };
         let mut root = div()

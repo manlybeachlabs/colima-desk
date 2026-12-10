@@ -5,6 +5,7 @@
 //! The reducer is pure. What the platform must do (open a URL, copy text) is put in [`ContainersState::outbox`]; the view takes it
 //! out after each action. Everything else that touches an engine is an [`Effect`] against the client traits.
 
+use crate::containers_tabs::{tabs_reducer, ActiveTab, TabsAction, TabsKey, TabsState};
 use crate::{
     AlertState, ButtonRole, Effect, PresentationAction, Presents, Reduce, Reducer, ReducerExt,
     Selection, Shared, Sort, SortDir,
@@ -56,14 +57,15 @@ pub enum RowKey {
 pub enum Tab {
     #[default]
     Info,
+    Stats,
     Logs,
     Terminal,
-    Stats,
     Files,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 5] = [Tab::Info, Tab::Logs, Tab::Terminal, Tab::Stats, Tab::Files];
+    /// In the order of the Swift app's `DetailFeature`: Info, Stats, Logs, Terminal, Files.
+    pub const ALL: [Tab; 5] = [Tab::Info, Tab::Stats, Tab::Logs, Tab::Terminal, Tab::Files];
     pub fn id(self) -> &'static str {
         match self {
             Tab::Info => "info",
@@ -225,6 +227,11 @@ pub struct ContainersState {
     pub toast: Option<String>,
     pub outbox: Vec<Outside>,
     pub new: Presents<NewSheet>,
+    /// The open tab of the selected container (Logs, Terminal, Stats or Files); `None` on the Info tab, with no or several rows
+    /// selected, or when the container is gone. A child of this reducer (`if_let`): its streams stop when it goes.
+    pub tabs: Option<TabsState>,
+    /// The folder the next Terminal tab starts in (Files: Open in Terminal); used once.
+    pub terminal_dir: Option<String>,
     select_after: Option<RowKey>,
 }
 
@@ -250,6 +257,8 @@ impl ContainersState {
             toast: None,
             outbox: vec![],
             new: Presents::none(),
+            tabs: None,
+            terminal_dir: None,
             select_after: None,
         }
     }
@@ -259,10 +268,42 @@ impl ContainersState {
         self.target.get()
     }
 
+    /// What the toolbar chip calls the target, for words like "No containers on <name>": a Colima profile, an SSH host, or "Docker" for
+    /// the engine of this computer.
+    pub fn target_name(&self) -> String {
+        match self.target.get() {
+            None => "default".to_string(),
+            Some(t) => target_name_of(&t),
+        }
+    }
+
     /// The host name of an SSH target (`prod-1`), where a published port is reached; `None` for a local target.
     pub fn host(&self) -> Option<String> {
         self.target.get().and_then(|t| ssh_host_of(&t))
     }
+}
+
+/// `colima/work` gives `work`, `docker/ssh://deploy@prod-1` gives `prod-1`, `docker/tcp://10.0.0.4:2376` gives `10.0.0.4`, and the
+/// socket of this computer gives `Docker`.
+pub fn target_name_of(target: &TargetId) -> String {
+    let id = target.as_str();
+    if let Some(profile) = id.strip_prefix("colima/") {
+        return profile.to_string();
+    }
+    if let Some(host) = ssh_host_of(target) {
+        return host;
+    }
+    if let Some(rest) = id
+        .strip_prefix("docker/tcp://")
+        .or_else(|| id.strip_prefix("docker/tls://"))
+    {
+        let host = rest.split('/').next().unwrap_or(rest);
+        return host.rsplit_once(':').map_or(host, |(h, _)| h).to_string();
+    }
+    if id.starts_with("docker/") {
+        return "Docker".to_string();
+    }
+    id.rsplit('/').next().unwrap_or(id).to_string()
 }
 
 /// `docker/ssh://deploy@prod-1:22` gives `prod-1`; anything else gives `None`.
@@ -889,6 +930,8 @@ pub enum ContainersAction {
         id: String,
         host_port: u16,
     },
+    /// Show a folder of this computer in its file manager (a project's Compose folder).
+    OpenFolder(String),
     Copy {
         label: String,
         text: String,
@@ -899,6 +942,10 @@ pub enum ContainersAction {
     /// Open the New Container sheet ("Run…" on the Images page passes the image).
     OpenNew(Option<String>),
     New(PresentationAction<NewAction>),
+    /// The open tab's own actions (Logs, Terminal, Stats, Files).
+    Tabs(TabsAction),
+    /// The tab child is made again for the key the selection and the tab now ask for (after the old child went away).
+    TabsSync,
 }
 
 type Fx = Vec<Effect<ContainersAction>>;
@@ -971,6 +1018,11 @@ fn say(state: &mut ContainersState, text: String) -> Effect<ContainersAction> {
 /// The page's reducer: the logic, then the remove question and the New Container sheet as presentations.
 pub fn reducer() -> impl Reducer<State = ContainersState, Action = ContainersAction> {
     Reduce::new(logic)
+        .if_let(
+            |s| &mut s.tabs,
+            crate::case_path!(ContainersAction::Tabs),
+            tabs_reducer(),
+        )
         .presents_alert(
             |s| &mut s.confirm,
             crate::case_path!(ContainersAction::Remove),
@@ -987,10 +1039,71 @@ pub fn reduce(state: &mut ContainersState, action: ContainersAction) -> Effect<C
     reducer().reduce(state, action)
 }
 
-/// The page's own logic.
+/// The page's own logic, then the tab child follows the selection.
 fn logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
+    let mut fx = page_logic(state, action);
+    fx.extend(sync_tabs(state));
+    fx
+}
+
+/// The key the tab child wants now: the one selected container (still in the list) and a tab that is not Info.
+fn tabs_key(state: &ContainersState) -> Option<TabsKey> {
+    if state.tab == Tab::Info {
+        return None;
+    }
+    let target = state.target()?;
+    let Some(RowKey::Container(id)) = state.selection.single() else {
+        return None;
+    };
+    let c = state.container(id)?;
+    Some(TabsKey {
+        target,
+        id: c.id.clone(),
+        name: c.name.clone(),
+        running: c.state.is_running(),
+        tab: state.tab,
+    })
+}
+
+/// Keeps `tabs` equal to what [`tabs_key`] asks. A child that is no longer wanted goes first (`if_let` stops its effects); the
+/// new one is made by the `TabsSync` that follows, so no stream is ever shared by two containers.
+fn sync_tabs(state: &mut ContainersState) -> Fx {
+    let want = tabs_key(state);
+    let have = state.tabs.as_ref().map(|t| &t.key);
+    if want.as_ref() == have {
+        return vec![];
+    }
+    if state.tabs.is_some() {
+        state.tabs = None;
+        return if want.is_some() {
+            vec![Effect::send(ContainersAction::TabsSync)]
+        } else {
+            vec![]
+        };
+    }
+    state.tabs = want.and_then(|k| TabsState::new(k, state.terminal_dir.take()));
+    vec![]
+}
+
+fn page_logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
     use ContainersAction as A;
     match action {
+        A::TabsSync => vec![],
+        A::OpenFolder(dir) => {
+            state.outbox.push(Outside::OpenUrl(format!("file://{dir}")));
+            vec![]
+        }
+        // Files > Open in Terminal: the Terminal tab of the same container, starting in that folder (the child asks, the page decides).
+        A::Tabs(TabsAction::Files(_)) => {
+            if let Some(ActiveTab::Files(f)) = state.tabs.as_mut().map(|t| &mut t.tab) {
+                if let Some(dir) = f.terminal_request.take() {
+                    state.terminal_dir = Some(dir);
+                    state.tab = Tab::Terminal;
+                }
+            }
+            vec![]
+        }
+        A::Tabs(_) => vec![],
         A::OnAppear => match state.target() {
             None => {
                 state.phase = Phase::NoTarget;
@@ -1169,6 +1282,9 @@ fn logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
         }
         A::SelectTab(t) => {
             state.tab = t;
+            if t != Tab::Terminal {
+                state.terminal_dir = None;
+            }
             vec![]
         }
         A::Inspected(id, r) => {
@@ -1205,11 +1321,13 @@ fn logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
             }
             state.menu = None;
             let question = remove_question(state, &keys);
+            let message = remove_message(state, &keys);
             state.confirm.present(
                 AlertState::new(question)
+                    .message(message)
                     .button("Cancel", ButtonRole::Cancel, None)
                     .button(
-                        "Remove",
+                        "Delete",
                         ButtonRole::Destructive,
                         Some(ConfirmAction::Remove(keys)),
                     ),
@@ -1233,7 +1351,7 @@ fn logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
             state.busy.clear();
             let text = match errors.first() {
                 Some(e) => format!("{} failed: {}", errors.len(), failure_words(e)),
-                None => format!("Removed {}", plural(count, "container", "containers")),
+                None => format!("Deleted {}", plural(count, "container", "containers")),
             };
             let mut fx = vec![say(state, text)];
             fx.extend(reload_with_detail(state));
@@ -1251,9 +1369,10 @@ fn logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
             }
             vec![]
         }
-        A::Copy { label, text } => {
+        // The toast says "Copied" (the Swift app and the spec); the label is for the spoken name of the button.
+        A::Copy { label: _, text } => {
             state.outbox.push(Outside::Copy(text));
-            vec![say(state, format!("Copied {label}"))]
+            vec![say(state, "Copied".to_string())]
         }
         A::OpenMenu(key) => {
             if !state.selection.is_selected(&key) {
@@ -1483,33 +1602,28 @@ fn act(state: &mut ContainersState, keys: Vec<RowKey>, action: ContainerAction) 
     })]
 }
 
-/// "Remove 3 containers on prod-1?" (S51).
+/// The index of the row the list must scroll to: the chosen row, when the choice is not the one the list already scrolled to and the
+/// row is in the list (S58).
+pub fn scroll_target(
+    rows: &[Row],
+    chosen: Option<&RowKey>,
+    scrolled_to: Option<&RowKey>,
+) -> Option<usize> {
+    let chosen = chosen?;
+    if scrolled_to == Some(chosen) {
+        return None;
+    }
+    rows.iter().position(|r| r.key().as_ref() == Some(chosen))
+}
+
+/// "Delete 3 containers on prod-1?" (S51): the Swift app's words (`ContainersDeleteTarget.title`) plus the host of a remote target.
 pub fn remove_question(state: &ContainersState, keys: &[RowKey]) -> String {
     let at = state.where_words();
-    let projects: Vec<&String> = keys
-        .iter()
-        .filter_map(|k| {
-            if let RowKey::Project(p) = k {
-                Some(p)
-            } else {
-                None
-            }
-        })
-        .collect();
-    let loose: Vec<&Container> = keys
-        .iter()
-        .filter_map(|k| {
-            if let RowKey::Container(id) = k {
-                state.container(id)
-            } else {
-                None
-            }
-        })
-        .collect();
+    let (projects, loose) = split_keys(state, keys);
     match (projects.len(), loose.len()) {
-        (0, 1) => format!("Remove {}{at}?", loose[0].name),
+        (0, 1) => format!("Delete {}{at}?", loose[0].name),
         (1, 0) => format!(
-            "Remove project {} ({}){at}?",
+            "Delete {} and its {}{at}?",
             projects[0],
             plural(
                 state.members_of(projects[0]).len(),
@@ -1517,8 +1631,69 @@ pub fn remove_question(state: &ContainersState, keys: &[RowKey]) -> String {
                 "containers"
             )
         ),
-        (p, c) => format!("Remove {}{at}?", count_words(p, c)),
+        (p, c) => format!("Delete {}{at}?", count_words(p, c)),
     }
+}
+
+/// What the question says under its title (`ContainersDeleteTarget.message`): what happens, then "This can't be undone."
+pub fn remove_message(state: &ContainersState, keys: &[RowKey]) -> String {
+    let (projects, loose) = split_keys(state, keys);
+    let consequence = match (projects.len(), loose.len()) {
+        (0, 1) => {
+            let c = loose[0];
+            if c.state.is_running() || c.state == desk_model::ContainerState::Paused {
+                "The container is running. It is stopped and deleted; its volumes stay"
+            } else {
+                "The container is deleted; its volumes stay"
+            }
+            .to_string()
+        }
+        (1, 0) => {
+            "Every container of the project is stopped and deleted; its volumes stay".to_string()
+        }
+        _ => {
+            let any_running = loose
+                .iter()
+                .copied()
+                .chain(projects.iter().flat_map(|p| state.members_of(p)))
+                .any(|c| c.state.is_running() || c.state == desk_model::ContainerState::Paused);
+            format!(
+                "{}{}; their volumes stay",
+                if any_running {
+                    "Running containers are stopped and deleted"
+                } else {
+                    "The containers are deleted"
+                },
+                if projects.is_empty() {
+                    ""
+                } else {
+                    ", with every container of each project"
+                }
+            )
+        }
+    };
+    format!("{consequence}. This can't be undone.")
+}
+
+fn split_keys<'a>(
+    state: &'a ContainersState,
+    keys: &'a [RowKey],
+) -> (Vec<&'a String>, Vec<&'a Container>) {
+    let projects = keys
+        .iter()
+        .filter_map(|k| match k {
+            RowKey::Project(p) => Some(p),
+            _ => None,
+        })
+        .collect();
+    let loose = keys
+        .iter()
+        .filter_map(|k| match k {
+            RowKey::Container(id) => state.container(id),
+            _ => None,
+        })
+        .collect();
+    (projects, loose)
 }
 
 fn remove(state: &mut ContainersState, keys: Vec<RowKey>) -> Fx {
@@ -2043,7 +2218,7 @@ mod tests {
         s.send(ContainersAction::AskRemove(vec![]));
         assert_eq!(
             s.state.confirm.as_ref().unwrap().title,
-            "Remove dev-ubuntu?"
+            "Delete dev-ubuntu?"
         );
         s.send(ContainersAction::Remove(PresentationAction::Dismiss));
         assert!(!s.state.confirm.is_presented());
@@ -2053,7 +2228,7 @@ mod tests {
         assert_eq!(s.state.containers.len(), 19);
         assert!(s.state.container(&cid_of(&s, &k)).is_none() || true);
         assert_eq!(s.state.selection.single(), Some(&next));
-        assert_eq!(s.state.toast.as_deref(), Some("Removed 1 container"));
+        assert_eq!(s.state.toast.as_deref(), Some("Deleted 1 container"));
     }
 
     fn cid_of(_s: &H, k: &RowKey) -> String {
@@ -2072,7 +2247,7 @@ mod tests {
             text: id.clone(),
         });
         assert_eq!(s.state.outbox, vec![Outside::Copy(id)]);
-        assert_eq!(s.state.toast.as_deref(), Some("Copied ID"));
+        assert_eq!(s.state.toast.as_deref(), Some("Copied"));
     }
 
     #[test]
@@ -2091,7 +2266,7 @@ mod tests {
         )]));
         assert_eq!(
             s.state.confirm.as_ref().unwrap().title,
-            "Remove project blog (4 containers)?"
+            "Delete blog and its 4 containers?"
         );
         confirm_remove(&mut s);
         assert!(s.state.members_of("blog").is_empty());
@@ -2144,7 +2319,7 @@ mod tests {
         assert_eq!(s.state.tab, Tab::Logs);
         assert_eq!(
             Tab::ALL.map(Tab::title),
-            ["Info", "Logs", "Terminal", "Stats", "Files"]
+            ["Info", "Stats", "Logs", "Terminal", "Files"]
         );
     }
 
@@ -2319,7 +2494,7 @@ mod tests {
         s.send(ContainersAction::AskRemove(keys.clone()));
         assert_eq!(
             s.state.confirm.as_ref().unwrap().title,
-            "Remove 3 containers on prod-1?"
+            "Delete 3 containers on prod-1?"
         );
         s.send(ContainersAction::AskRemove(keys[..1].to_vec()));
         assert!(s
@@ -2341,7 +2516,145 @@ mod tests {
                     .take(3)
                     .collect::<Vec<_>>()
             ),
-            "Remove 3 containers?"
+            "Delete 3 containers?"
+        );
+    }
+
+    #[test]
+    fn case_ctrlist_90_the_delete_question_uses_the_swift_words() {
+        let mut s = busy20();
+        // One running container: the title names it, the sentence says it is stopped first, Cancel and Delete.
+        let web = ck(&s, "shop-web-1");
+        click(&mut s, web.clone(), false, false);
+        s.send(ContainersAction::AskRemove(vec![]));
+        let alert = s.state.confirm.as_ref().unwrap().clone();
+        assert_eq!(alert.title, "Delete shop-web-1?");
+        assert_eq!(
+            alert.message.as_deref(),
+            Some("The container is running. It is stopped and deleted; its volumes stay. This can't be undone.")
+        );
+        let labels: Vec<&str> = alert.buttons.iter().map(|b| b.label.as_str()).collect();
+        assert_eq!(labels, ["Cancel", "Delete"]);
+        s.send(ContainersAction::Remove(PresentationAction::Dismiss));
+        // One stopped container.
+        let stopped = s
+            .state
+            .containers
+            .iter()
+            .find(|c| !c.state.is_running() && c.state != ContainerState::Paused)
+            .expect("a stopped container")
+            .clone();
+        s.send(ContainersAction::AskRemove(vec![RowKey::Container(
+            stopped.id.clone(),
+        )]));
+        assert_eq!(
+            s.state.confirm.as_ref().unwrap().message.as_deref(),
+            Some("The container is deleted; its volumes stay. This can't be undone.")
+        );
+        s.send(ContainersAction::Remove(PresentationAction::Dismiss));
+        // A project.
+        let blog = RowKey::Project("blog".into());
+        s.send(ContainersAction::AskRemove(vec![blog.clone()]));
+        let alert = s.state.confirm.as_ref().unwrap().clone();
+        assert_eq!(alert.title, "Delete blog and its 4 containers?");
+        assert_eq!(
+            alert.message.as_deref(),
+            Some("Every container of the project is stopped and deleted; its volumes stay. This can't be undone.")
+        );
+        s.send(ContainersAction::Remove(PresentationAction::Dismiss));
+        // A project and a container.
+        s.send(ContainersAction::AskRemove(vec![blog, web]));
+        let alert = s.state.confirm.as_ref().unwrap().clone();
+        assert_eq!(alert.title, "Delete 1 project and 1 container?");
+        assert_eq!(
+            alert.message.as_deref(),
+            Some("Running containers are stopped and deleted, with every container of each project; their volumes stay. This can't be undone.")
+        );
+        // On a host the title names it and the sentence stays.
+        let mut r = remote();
+        let one = r
+            .state
+            .keys()
+            .into_iter()
+            .find(|k| matches!(k, RowKey::Container(_)))
+            .unwrap();
+        r.send(ContainersAction::AskRemove(vec![one]));
+        assert!(r
+            .state
+            .confirm
+            .as_ref()
+            .unwrap()
+            .title
+            .ends_with(" on prod-1?"));
+    }
+
+    #[test]
+    fn case_ctrlist_93_the_list_scrolls_to_a_chosen_row_once() {
+        let mut s = busy20();
+        let web = ck(&s, "shop-web-1");
+        let rows = s.state.rows();
+        // Nothing chosen: nowhere to go.
+        assert_eq!(scroll_target(&rows, None, None), None);
+        // A row far down the list: its index in the rows (the project headers count).
+        let at = scroll_target(&rows, Some(&web), None).expect("the row is in the list");
+        assert_eq!(rows[at].key(), Some(web.clone()));
+        assert!(at > 10, "shop-web-1 is far down: {at}");
+        // The same choice again does not move the list (a click on a row in view).
+        assert_eq!(scroll_target(&rows, Some(&web), Some(&web)), None);
+        // A row that is not in the list (folded away) waits.
+        let gone = RowKey::Container("nope".into());
+        assert_eq!(scroll_target(&rows, Some(&gone), None), None);
+        click(&mut s, web.clone(), false, false);
+        assert_eq!(s.state.selection.single(), Some(&web));
+    }
+
+    #[test]
+    fn case_ctrlist_92_the_empty_state_names_the_target_of_the_chip() {
+        let name = |id: &str| target_name_of(&TargetId::new(id));
+        assert_eq!(name("colima/default"), "default");
+        assert_eq!(name("colima/work"), "work");
+        assert_eq!(name("docker/unix:///var/run/docker.sock"), "Docker");
+        assert_eq!(name("docker/unix:///run/user/1000/docker.sock"), "Docker");
+        assert_eq!(name("docker/ssh://deploy@prod-1"), "prod-1");
+        assert_eq!(name("docker/ssh://deploy@prod-1:22"), "prod-1");
+        assert_eq!(name("docker/tcp://10.0.0.4:2376"), "10.0.0.4");
+        let h = H::open("busy-20", "docker/unix:///var/run/docker.sock");
+        assert_eq!(h.state.target_name(), "Docker");
+        assert_eq!(busy20().state.target_name(), "default");
+    }
+
+    #[test]
+    fn containers_new_s28_a_udp_port_reaches_the_spec_and_does_not_clash_with_tcp() {
+        let mut form = NewForm {
+            image: "dns:1".into(),
+            ports: vec![
+                PortRow {
+                    host: "53".into(),
+                    container: "53".into(),
+                    udp: false,
+                },
+                PortRow {
+                    host: "53".into(),
+                    container: "53".into(),
+                    udp: true,
+                },
+            ],
+            ..NewForm::default()
+        };
+        assert!(form.problems().none(), "{:?}", form.problems());
+        let protos: Vec<String> = form.spec().ports.iter().map(|p| p.proto.clone()).collect();
+        assert_eq!(protos, ["tcp", "udp"]);
+        form.ports[1].udp = false;
+        assert!(form.problems().ports[1].is_some());
+    }
+
+    #[test]
+    fn case_ctrlist_100_a_project_folder_is_shown_in_the_file_manager() {
+        let mut s = busy20();
+        s.send(ContainersAction::OpenFolder("/home/me/code/shop".into()));
+        assert_eq!(
+            s.store.state().outbox,
+            [Outside::OpenUrl("file:///home/me/code/shop".into())]
         );
     }
 
@@ -2831,6 +3144,12 @@ mod tests {
             let list = load(&mut store, &c);
             let loose = list.iter().find(|x| x.name == "cache").unwrap().clone();
             let key = RowKey::Container(loose.id.clone());
+            // The Swift app's words (`ContainersDeleteTarget.message`).
+            let cache_msg = if loose.state.is_running() {
+                "The container is running. It is stopped and deleted; its volumes stay. This can't be undone."
+            } else {
+                "The container is deleted; its volumes stay. This can't be undone."
+            };
 
             // The row is clicked: the selection moves and its details are asked for.
             let k = key.clone();
@@ -2862,10 +3181,11 @@ mod tests {
             let k = key.clone();
             store.send(ContainersAction::AskRemove(vec![]), move |s| {
                 s.confirm.present(
-                    AlertState::new("Remove cache?")
+                    AlertState::new("Delete cache?")
+                        .message(cache_msg)
                         .button("Cancel", ButtonRole::Cancel, None)
                         .button(
-                            "Remove",
+                            "Delete",
                             ButtonRole::Destructive,
                             Some(ConfirmAction::Remove(vec![k.clone()])),
                         ),
@@ -2878,10 +3198,11 @@ mod tests {
             let k = key.clone();
             store.send(ContainersAction::AskRemove(vec![]), move |s| {
                 s.confirm.present(
-                    AlertState::new("Remove cache?")
+                    AlertState::new("Delete cache?")
+                        .message(cache_msg)
                         .button("Cancel", ButtonRole::Cancel, None)
                         .button(
-                            "Remove",
+                            "Delete",
                             ButtonRole::Destructive,
                             Some(ConfirmAction::Remove(vec![k.clone()])),
                         ),
@@ -2915,7 +3236,7 @@ mod tests {
                 },
                 |s| {
                     s.busy.clear();
-                    s.toast = Some("Removed 1 container".into());
+                    s.toast = Some("Deleted 1 container".into());
                 },
             );
             let after = list_now(&c);
@@ -2986,7 +3307,7 @@ mod tests {
                 },
                 |s| {
                     s.outbox.push(Outside::Copy("abc".into()));
-                    s.toast = Some("Copied ID".into());
+                    s.toast = Some("Copied".into());
                 },
             );
             store.advance(TOAST_FOR - Duration::from_millis(1));
@@ -3005,7 +3326,7 @@ mod tests {
                 },
                 |s| {
                     s.outbox.push(Outside::Copy("a".into()));
-                    s.toast = Some("Copied ID".into());
+                    s.toast = Some("Copied".into());
                 },
             );
             store.advance(Duration::from_secs(3));
@@ -3016,7 +3337,7 @@ mod tests {
                 },
                 |s| {
                     s.outbox.push(Outside::Copy("b".into()));
-                    s.toast = Some("Copied name".into());
+                    s.toast = Some("Copied".into());
                 },
             );
             // The first timer was cancelled: 3 s later the second toast is still there.
@@ -3067,6 +3388,154 @@ mod tests {
             store.send(ContainersAction::New(PresentationAction::Dismiss), |s| {
                 s.new.dismiss()
             });
+            store.skip_in_flight();
+        }
+
+        /// Clicks a container and takes its details in; returns the container.
+        fn pick(
+            store: &mut Store,
+            c: &desk_model::DeskClients,
+            list: &[Container],
+            name: &str,
+        ) -> Container {
+            let con = list.iter().find(|x| x.name == name).unwrap().clone();
+            let key = RowKey::Container(con.id.clone());
+            let (k, id) = (key.clone(), con.id.clone());
+            store.send(
+                ContainersAction::Click {
+                    key,
+                    mods: Mods::default(),
+                },
+                move |s| {
+                    s.selection.select_only(k.clone());
+                    s.detail = Detail::Loading(id.clone());
+                },
+            );
+            let details =
+                block_on(c.containers.inspect(&TargetId::colima("default"), &con.id)).unwrap();
+            let d = details.clone();
+            store.receive(
+                ContainersAction::Inspected(con.id.clone(), Ok(Box::new(details))),
+                move |s| s.detail = Detail::Ready(Box::new(d.clone())),
+            );
+            con
+        }
+
+        fn key_of(con: &Container, tab: Tab) -> TabsKey {
+            TabsKey {
+                target: TargetId::colima("default"),
+                id: con.id.clone(),
+                name: con.name.clone(),
+                running: con.state.is_running(),
+                tab,
+            }
+        }
+
+        #[test]
+        fn case_ctrlist_97_a_tab_is_a_child_that_another_container_replaces() {
+            let (mut store, c) = store();
+            let list = load(&mut store, &c);
+            let web = pick(&mut store, &c, &list, "shop-web-1");
+            // The Logs tab: the child is made at once, with the container's own key.
+            let key = key_of(&web, Tab::Logs);
+            let k = key.clone();
+            store.send(ContainersAction::SelectTab(Tab::Logs), move |s| {
+                s.tab = Tab::Logs;
+                s.tabs = TabsState::new(k.clone(), None);
+            });
+            assert!(store.state().tabs.as_ref().unwrap().logs().is_some());
+            // Another container: the old child goes first (its stream with it); the new one is made for the new container by the next step.
+            let api = list
+                .iter()
+                .find(|x| x.name == "shop-api-1")
+                .unwrap()
+                .clone();
+            let (ak, id) = (RowKey::Container(api.id.clone()), api.id.clone());
+            store.send(
+                ContainersAction::Click {
+                    key: ak.clone(),
+                    mods: Mods::default(),
+                },
+                move |s| {
+                    s.selection.select_only(ak.clone());
+                    s.detail = Detail::Loading(id.clone());
+                    s.tabs = None;
+                },
+            );
+            let new_key = key_of(&api, Tab::Logs);
+            let details =
+                block_on(c.containers.inspect(&TargetId::colima("default"), &api.id)).unwrap();
+            let d = details.clone();
+            store.receive(
+                ContainersAction::Inspected(api.id.clone(), Ok(Box::new(details))),
+                move |s| {
+                    s.detail = Detail::Ready(Box::new(d.clone()));
+                    // The next step of the page finds no child for the selected container and makes it.
+                    s.tabs = TabsState::new(new_key.clone(), None);
+                },
+            );
+            store.receive(ContainersAction::TabsSync, |_| {});
+            assert_eq!(store.state().tabs.as_ref().unwrap().key.id, api.id);
+            // Back to Info: no child.
+            store.send(ContainersAction::SelectTab(Tab::Info), |s| {
+                s.tab = Tab::Info;
+                s.tabs = None;
+            });
+            store.finish();
+        }
+
+        #[test]
+        fn case_ctrlist_97_the_logs_child_streams_through_the_page_and_stops_with_it() {
+            let (mut store, c) = store();
+            store.exhaustivity(Exhaustivity::Off);
+            let list = load(&mut store, &c);
+            let web = pick(&mut store, &c, &list, "shop-web-1");
+            assert!(web.state.is_running());
+            store.send(ContainersAction::SelectTab(Tab::Logs), |_| {});
+            store.send(
+                ContainersAction::Tabs(TabsAction::Logs(
+                    crate::containers_tabs::logs::LogsAction::OnAppear,
+                )),
+                |_| {},
+            );
+            std::thread::sleep(Duration::from_millis(30));
+            store.skip_received();
+            let st = store.state().tabs.as_ref().unwrap().logs().unwrap().clone();
+            assert!(
+                st.lines > 0,
+                "the fake stream brought lines through the page: {st:?}"
+            );
+            // The container leaves the selection: the child is gone and nothing the stream sends later is let in.
+            store.send(ContainersAction::SelectAll, |_| {});
+            assert!(store.state().tabs.is_none());
+            std::thread::sleep(Duration::from_millis(30));
+            store.skip_received();
+            assert!(store.state().tabs.is_none());
+            store.skip_in_flight();
+        }
+
+        #[test]
+        fn case_ctrlist_97_open_in_terminal_makes_the_terminal_child_start_in_that_folder() {
+            let (mut store, c) = store();
+            store.exhaustivity(Exhaustivity::Off);
+            let list = load(&mut store, &c);
+            let web = pick(&mut store, &c, &list, "shop-web-1");
+            store.send(ContainersAction::SelectTab(Tab::Files), |_| {});
+            store.send(
+                ContainersAction::Tabs(TabsAction::Files(
+                    crate::containers_tabs::files::FilesAction::OpenInTerminal,
+                )),
+                |_| {},
+            );
+            // The Files child asked; the page chose the Terminal tab, and the child it makes starts in the folder (once).
+            std::thread::sleep(Duration::from_millis(30));
+            store.skip_received();
+            let st = store.state();
+            assert_eq!(st.tab, Tab::Terminal);
+            let t = st.tabs.as_ref().unwrap();
+            assert_eq!(t.key, key_of(&web, Tab::Terminal));
+            assert_eq!(t.terminal().unwrap().dir.as_deref(), Some("/"));
+            assert_eq!(st.terminal_dir, None);
             store.skip_in_flight();
         }
     }

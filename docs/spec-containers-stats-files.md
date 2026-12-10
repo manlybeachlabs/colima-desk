@@ -55,7 +55,7 @@ Feature: Container stats
 
   Scenario: containers-stats-files-S49 Long names and big groups stay readable
     Given a container with a very long name, or a group of 20 members
-    Then the title is cut in the middle, the figures are not cut, and every chart has a spoken label with its current value
+    Then the title is cut in the middle (a group's; a container's name is in the pane's header above the tab bar and the tab does not say it again), the figures are not cut, and every chart has a spoken label with its current value
 
 Feature: Container files
 

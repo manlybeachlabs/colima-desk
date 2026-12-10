@@ -19,8 +19,10 @@ struct Screen {
     id: &'static str,
     glyph: &'static str,
     warn: bool,
-    title: &'static str,
-    line: &'static str,
+    title: String,
+    line: String,
+    /// The secondary button stands left of the primary one (the suggested action ends the row).
+    secondary_first: bool,
     primary: Option<(&'static str, Go)>,
     secondary: Option<(&'static str, Go)>,
     foot: Option<&'static str>,
@@ -32,6 +34,25 @@ struct Screen {
     progress: Option<&'static str>,
 }
 
+impl Screen {
+    fn plain(id: &'static str, glyph: &'static str, title: &str, line: &str) -> Self {
+        Screen {
+            id,
+            glyph,
+            warn: false,
+            title: title.to_string(),
+            line: line.to_string(),
+            secondary_first: false,
+            primary: None,
+            secondary: None,
+            foot: None,
+            note: None,
+            code: None,
+            progress: None,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Go {
     New,
@@ -39,13 +60,14 @@ enum Go {
     Nothing,
 }
 
-fn screen_of(name: &str) -> Option<Screen> {
-    let s = |id, glyph, title, line| Screen {
+fn screen_of(name: &str, target: &str) -> Option<Screen> {
+    let s = |id, glyph, title: &str, line: &str| Screen {
         id,
         glyph,
         warn: false,
-        title,
-        line,
+        title: title.to_string(),
+        line: line.to_string(),
+        secondary_first: false,
         primary: None,
         secondary: None,
         foot: None,
@@ -56,12 +78,12 @@ fn screen_of(name: &str) -> Option<Screen> {
     Some(match name {
         "empty" => Screen {
             primary: Some(("New Container", Go::New)),
-            ..s("containers.empty", "box", "No containers on default", "Run one with docker run or docker compose up in Terminal and it shows up here.")
+            ..s("containers.empty", "box", &format!("No containers on {target}"), "Run one with docker run or docker compose up in Terminal and it shows up here.")
         },
         "empty-migrate" => Screen {
             primary: Some(("New Container", Go::New)),
             secondary: Some(("Migrate from Docker Desktop…", Go::Nothing)),
-            ..s("containers.empty", "box", "No containers on default", "Run one with docker run or docker compose up in Terminal and it shows up here.")
+            ..s("containers.empty", "box", &format!("No containers on {target}"), "Run one with docker run or docker compose up in Terminal and it shows up here.")
         },
         "empty-not-target" => Screen {
             primary: Some(("Use work for docker", Go::Nothing)),
@@ -71,6 +93,7 @@ fn screen_of(name: &str) -> Option<Screen> {
         "engine-off.none" | "no-machine" => Screen {
             primary: Some(("Create Default Machine", Go::Nothing)),
             secondary: Some(("Customize…", Go::Nothing)),
+            secondary_first: true,
             foot: Some("2 CPUs · 4 GB memory limit · 100 GB disk limit\nabout 300 MB to download, 1 to 5 minutes"),
             ..s("containers.no-machine", "power", "No Colima machine yet", "Docker runs inside a Colima machine. Create the default one to start using docker.")
         },
@@ -107,18 +130,32 @@ fn screen_of(name: &str) -> Option<Screen> {
             primary: Some(("Try Again", Go::Reload)),
             ..s("containers.machines-error", "triangle-alert", "Could not read the machines", "fake colima fails every command (scenario error) Run colima list in a terminal for the full output")
         },
-        "no-colima" => Screen {
-            primary: Some(("Check Again", Go::Reload)),
-            code: Some("brew install colima"),
-            ..s("containers.no-colima", "box", "Colima is not installed", "Install it with Homebrew:")
-        },
+        "no-colima" => {
+            // The words come from one place (`desk_model::install_colima_words`): Homebrew with its command to copy on a Mac, a
+            // package-manager sentence without a command chip anywhere else.
+            let (line, code) = install_words(desk_model::install_colima_words());
+            Screen {
+                primary: Some(("Check Again", Go::Reload)),
+                code,
+                ..s("containers.no-colima", "box", "Colima is not installed", &line)
+            }
+        }
         _ => return None,
     })
 }
 
+/// The install sentence as the screen shows it: the words, and the command to copy when the sentence ends in one
+/// ("Install it with Homebrew: brew install colima" is the line "Install it with Homebrew:" and the command).
+fn install_words(words: &'static str) -> (String, Option<&'static str>) {
+    match words.split_once(": ") {
+        Some((line, command)) => (format!("{line}:"), Some(command)),
+        None => (words.to_string(), None),
+    }
+}
+
 /// Is `name` one of the full-page screens (a picture state)?
 pub(super) fn is_screen(name: &str) -> bool {
-    screen_of(name).is_some()
+    screen_of(name, "default").is_some()
 }
 
 impl ContainersView {
@@ -129,9 +166,37 @@ impl ContainersView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(sc) = screen_of(name) else {
+        let target = self.state.target_name();
+        let Some(sc) = screen_of(name, &target) else {
             return div().into_any_element();
         };
+        self.draw_screen(sc, window, cx)
+    }
+
+    /// The error screen of a list that did not load: the warning tile, the message, its hint and a green Try Again (as Swift's
+    /// `containers.error`).
+    pub(super) fn error_screen(
+        &mut self,
+        title: &str,
+        hint: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let mut sc = Screen {
+            warn: true,
+            primary: Some(("Try Again", Go::Reload)),
+            ..Screen::plain("containers.error", "triangle-alert", title, hint)
+        };
+        sc.secondary = None;
+        self.draw_screen(sc, window, cx)
+    }
+
+    fn draw_screen(
+        &mut self,
+        sc: Screen,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         let tile_bg = if sc.warn {
             theme.color(&color::ORANGE_BG)
@@ -165,8 +230,10 @@ impl ContainersView {
             Go::Nothing => {}
         };
         let mut buttons = div().flex().items_center().gap(px(metrics::S12));
+        let secondary_first = sc.secondary_first;
+        let mut primary_button = None;
         if let Some((label, g)) = sc.primary {
-            buttons = buttons.child(
+            primary_button = Some(
                 Button::new("containers.screen.primary", ButtonRole::Primary)
                     .size(ButtonSize::Large)
                     .label(label)
@@ -176,16 +243,31 @@ impl ContainersView {
                     .text(label),
             );
         }
+        if !secondary_first {
+            if let Some(b) = primary_button.take() {
+                buttons = buttons.child(b);
+            }
+        }
         if let Some((label, g)) = sc.secondary {
             buttons = buttons.child(
-                Button::new("containers.screen.secondary", ButtonRole::Plain)
-                    .size(ButtonSize::Large)
-                    .label(label)
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| go(this, g, cx)))
-                    .build(window, cx)
-                    .test_id("containers.screen.secondary")
-                    .text(label),
+                Button::new(
+                    "containers.screen.secondary",
+                    if secondary_first {
+                        ButtonRole::Secondary
+                    } else {
+                        ButtonRole::Plain
+                    },
+                )
+                .size(ButtonSize::Large)
+                .label(label)
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| go(this, g, cx)))
+                .build(window, cx)
+                .test_id("containers.screen.secondary")
+                .text(label),
             );
+        }
+        if let Some(b) = primary_button.take() {
+            buttons = buttons.child(b);
         }
         let has_buttons = sc.primary.is_some() || sc.secondary.is_some();
         let mut col = div()
@@ -208,14 +290,14 @@ impl ContainersView {
                 text_style(div(), TextStyle::Title)
                     .text_color(theme.color(&color::TEXT))
                     .text_center()
-                    .child(sc.title),
+                    .child(sc.title.clone()),
             );
         if !sc.line.is_empty() {
             col = col.child(
                 text_style(div(), TextStyle::Body)
                     .text_color(theme.color(&color::TEXT2))
                     .text_center()
-                    .child(sc.line),
+                    .child(sc.line.clone()),
             );
         }
         if let Some(p) = sc.progress {
@@ -303,7 +385,27 @@ impl ContainersView {
             .justify_center()
             .child(col)
             .test_id(sc.id)
-            .text(sc.title)
+            .text(sc.title.clone())
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn case_ctrlist_98_the_install_words_follow_the_os_and_only_a_mac_has_a_command_chip() {
+        let (line, code) = install_words(desk_model::INSTALL_COLIMA_MAC);
+        assert_eq!(line, "Install it with Homebrew:");
+        assert_eq!(code, Some("brew install colima"));
+        let (line, code) = install_words(desk_model::INSTALL_COLIMA_LINUX);
+        assert_eq!(line, desk_model::INSTALL_COLIMA_LINUX);
+        assert_eq!(code, None);
+        assert!(!line.contains("brew"));
+        // The screen takes the words of the OS it runs on.
+        let sc = screen_of("no-colima", "default").unwrap();
+        let (want, chip) = install_words(desk_model::install_colima_words());
+        assert_eq!((sc.line.as_str(), sc.code), (want.as_str(), chip));
     }
 }
