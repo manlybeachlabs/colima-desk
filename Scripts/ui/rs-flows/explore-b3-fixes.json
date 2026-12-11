@@ -1,0 +1,22 @@
+{
+ "name": "explore-b3-fixes",
+ "tags": ["shell", "images", "volumes", "networks", "about"],
+ "steps": [
+  {"note": "E5: the switcher draws its name and line (the width is the unit test case_shell_118); E3: each list page's count leaves Loading when its rows are there"},
+  {"launch": {"world": "busy-20", "page": "images", "appearance": "light"}},
+  {"waitFor": "page.images"},
+  {"waitFor": "shell.switcher-name"},
+  {"waitFor": "shell.switcher-line"},
+  {"waitFor": "toolbar.subtitle"},
+  {"expectText": {"id": "toolbar.subtitle", "text": "12 images · 3.5 GB"}},
+  {"press": "sidebar.volumes"},
+  {"waitFor": "page.volumes"},
+  {"expectText": {"id": "toolbar.subtitle", "text": "6 volumes · 2.1 GB"}},
+  {"press": "sidebar.networks"},
+  {"waitFor": "page.networks"},
+  {"expectText": {"id": "toolbar.subtitle", "text": "4 networks"}},
+  {"press": "sidebar.about"},
+  {"waitFor": "about.version-line"},
+  {"quit": true}
+ ]
+}

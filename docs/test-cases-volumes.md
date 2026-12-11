@@ -45,6 +45,7 @@ Test names start with the case id with underscores (`volumes_S01_...`). Reducer 
 | volumes-S32 | Unused volumes under a folded "Unused" header at the end; the choice kept; a search shows the matches (owner's last notes, T2) | P1 | `volumes_S32_unusedFolded`, flow `resources-inactive-fold`, surface `volumes.list` |
 | volumes-S33 | Import from a path in the New Volume sheet, progress, and a bad archive in plain words (Rust) | P1 | `volumes_s27_28_import_from_a_file_with_progress_and_a_bad_archive`, flow `resources-volumes` |
 | volumes-S34 | No export: the page has none (Rust) | P2 | surface `volumes.selected` |
+| volumes-S35 | A host where no volume is in use still lists its volumes: the Unused fold is open (explore test of beta.3, E4) | P1 | `volumes_s35_a_host_with_nothing_in_use_lists_its_rows` |
 
 ## Snapshot surfaces (`swift run CastleUIRender --surface volumes.<state> --scenario <name> --appearance both`)
 

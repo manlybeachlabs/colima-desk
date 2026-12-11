@@ -928,3 +928,30 @@ fn case_shell_93_add_a_remote_host_from_first_run_asks_connections_for_its_add_s
     );
     assert_eq!(store.state().open_add, None);
 }
+
+/// E7 of the explore test of beta.3: Commands on this computer's own Docker engine (a local socket, no Colima) is a page, not the
+/// "no Colima" notice; Machines still is one (the engine has no machines). An SSH host keeps its notice (O4).
+#[test]
+fn case_shell_119_commands_on_the_computers_own_docker_engine_is_a_page() {
+    let own = Connection::new(
+        "Docker",
+        TargetKind::Docker {
+            endpoint: DockerEndpoint::Unix {
+                path: "/var/run/docker.sock".into(),
+            },
+        },
+    );
+    let id = own.id();
+    let mut state = ShellState::new(Shared::new(Some(id)));
+    state.targets = vec![ConnectionStatus {
+        connection: own,
+        reachability: Reachability::Reachable { latency_ms: 1 },
+        engine_version: Some("29.1.3".into()),
+        kube_version: None,
+        containers: None,
+        pods: None,
+        last_seen: None,
+    }];
+    assert!(state.page_notice(ShellPage::Commands).is_none());
+    assert!(state.page_notice(ShellPage::Machines).is_some());
+}

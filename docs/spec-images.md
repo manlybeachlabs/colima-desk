@@ -224,4 +224,8 @@ The Rust page (`crates/desk_ui/src/images`, state in `crates/desk_state/src/imag
     Given the list fails with "machine not running" or "Docker unreachable"
     Then the page shows the power tile, "<machine> is stopped", Start and Machines…, and no toolbar buttons
     And a missing machine or a missing Colima show their own screens; any other error shows "Images are not available" with Try Again
+
+  Scenario: images-S37 A host where no image is in use still lists its images (explore test of beta.3, E4)
+    Given every image is unused
+    Then the "Unused" fold is open at first, so the page is never a lone header, and pressing its header neither folds it nor closes a selected image's detail
 ```

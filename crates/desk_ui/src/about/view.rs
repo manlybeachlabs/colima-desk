@@ -43,7 +43,7 @@ fn system_line() -> String {
 
 impl AboutView {
     pub fn new(env: &PageEnv, _window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let version = format!("{} (1)", env!("CARGO_PKG_VERSION"));
+        let version = crate::about::app_version().to_string();
         let mut this = Self {
             state: AboutState::new(version, system_line(), env.target.clone()),
             runner: EffectRunner::new(env.clients.clone()),

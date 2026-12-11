@@ -3,7 +3,7 @@
 //! folded) and its popover. State, rows, filter and keys are `desk_state::shell` (`ShellState::switcher_list`); this file only draws
 //! them and sends actions.
 //!
-//! Ids: `shell.switcher` (the button; its text is "<name> · <second line>"), `shell.switcher-menu` (the popover),
+//! Ids: `shell.switcher` (the button; its text is "<name> · <second line>"; `shell.switcher-name` and `shell.switcher-line` are the two lines), `shell.switcher-menu` (the popover),
 //! `shell.switcher-filter` (the field), `shell.switcher.<slug of the name>` (a row; `shell.switcher.computer` for This computer; it is
 //! `focused` while it is the highlighted row, so `expectFocused` reads the highlight), `shell.switcher.add` (the "Add <address> as an
 //! SSH host…" row), `shell.switcher.show-all`, `shell.switcher.add-host`, `shell.switcher.manage`, `shell.switcher.retry`.
@@ -94,7 +94,7 @@ pub fn button(
     let row = shell.root.shell.current_row();
     let open = shell.root.shell.switcher.is_presented();
     let id = "shell-switcher";
-    let side = if compact { 24.0 } else { 30.0 };
+    let side = if compact { 24.0 } else { 26.0 };
     let el = div()
         .id(ElementId::from(id))
         .relative()
@@ -105,7 +105,7 @@ pub fn button(
         .px(px(8.0))
         .flex()
         .items_center()
-        .gap(px(8.0))
+        .gap(px(6.0))
         .rounded(px(10.0))
         .cursor_pointer()
         .bg(theme.color(&color::CARD))
@@ -132,14 +132,18 @@ pub fn button(
                         .font_weight(FontWeight::SEMIBOLD)
                         .truncate()
                         .text_color(theme.color(&color::TEXT))
-                        .child(row.name.clone()),
+                        .child(row.name.clone())
+                        .test_id("shell.switcher-name")
+                        .text(row.name.clone()),
                 )
                 .when(!compact, |d| {
                     d.child(
                         text_style(div(), TextStyle::Caption)
                             .truncate()
                             .text_color(words_color(&theme, row.warn))
-                            .child(row.line.clone()),
+                            .child(row.line.clone())
+                            .test_id("shell.switcher-line")
+                            .text(row.line.clone()),
                     )
                 }),
         )

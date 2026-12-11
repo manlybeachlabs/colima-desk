@@ -205,4 +205,8 @@ The Rust page (`crates/desk_ui/src/volumes`, state in `crates/desk_state/src/vol
 
   Scenario: volumes-S34 No export (Rust)
     Then the page offers no export; the client has no call for it
+
+  Scenario: volumes-S35 A host where no volume is in use still lists its volumes (E4)
+    Given every volume is unused
+    Then the "Unused" fold is open at first, so the page is never a lone header, and pressing its header neither folds it nor closes a selected volume's detail
 ```

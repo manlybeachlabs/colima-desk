@@ -3,7 +3,8 @@
 # (appimagetool), plus checksums, in dist/linux/. Spec: docs/spec-linux-platform.md. Facts and tools: docs/release-linux.md.
 #   Scripts/package-linux.sh                       # build the release binary, then all three packages, version from VERSION
 #   Scripts/package-linux.sh --version 0.3.0-beta.1
-#   Scripts/package-linux.sh --binary path/to/colima_desk   # package a binary that is already built (no cargo build)
+#   Scripts/package-linux.sh --binary path/to/colima_desk   # package a binary that is already built (no cargo build; it shows the version
+#                                                            # it was built with: build it with COLIMA_DESK_VERSION=<the same version>)
 #   Scripts/package-linux.sh --only deb,rpm        # a subset of: deb rpm appimage
 #   Scripts/package-linux.sh --out DIR             # default dist/linux
 # Environment: CARGO_TARGET_DIR (where the build goes), APPIMAGETOOL (path of appimagetool; default: on PATH),
@@ -52,7 +53,8 @@ DATE="$(date -u +%Y-%m-%d)"
 # --- the release build --------------------------------------------------------------------------------------------------------------------
 if [[ -z "$BINARY" ]]; then
   echo "== cargo build --release -p colima_desk"
-  nice -n 10 cargo build --release -p colima_desk -j "${JOBS:-4}"
+  # The binary says the version it is packaged as (About, Settings, the updater): desk_ui reads COLIMA_DESK_VERSION when it is built.
+  COLIMA_DESK_VERSION="$VERSION" nice -n 10 cargo build --release -p colima_desk -j "${JOBS:-4}"
   TARGET="${CARGO_TARGET_DIR:-$ROOT/target}"
   BINARY="$TARGET/release/colima_desk"
 fi

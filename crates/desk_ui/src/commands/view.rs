@@ -37,6 +37,7 @@ pub const STATES: &[&str] = &[
     "in-use",
     "differs",
     "differs-other-app",
+    "docker-computer",
 ];
 
 fn machine(name: &str, status: MachineStatus) -> Machine {
@@ -119,6 +120,20 @@ fn named(name: &str) -> Option<CommandsState> {
         "in-use" => loaded(run, cfg, Some("colima")),
         "differs" => loaded(run, cfg, Some("colima-work")),
         "differs-other-app" => loaded(run, cfg, Some("default")),
+        // This computer's own Docker engine, no Colima (E7): the Docker group alone, built with its socket.
+        "docker-computer" => {
+            let endpoint = "unix:///var/run/docker.sock";
+            let mut s = CommandsState::new(Shared::new(Some(TargetId::new(format!(
+                "docker/{endpoint}"
+            )))));
+            s.groups = commands::docker_target_groups("Docker", endpoint);
+            s.shown = Some(Shown::Docker {
+                name: "Docker".into(),
+                endpoint: endpoint.into(),
+            });
+            s.phase = Phase::Loaded;
+            s
+        }
         _ => return None,
     })
 }

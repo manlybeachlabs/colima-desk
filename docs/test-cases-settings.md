@@ -49,3 +49,4 @@ Test names start with the case id (`CASE_SET_<n>` is the lint form of `settings-
 | settings-S56 (CASE-SET-56) | Check Again reads again | P1 | `case_set_56_check_again`, surface `first-run.checking` |
 | settings-S57 (CASE-SET-57) | Skip for Now | P1 | `case_set_57_skip` |
 | settings-S58 (CASE-SET-58) | The engines cannot be read: error and Try Again | P1 | `case_set_58_load_failure_then_retry`, surface `first-run.error` |
+| settings-S59 (CASE-SET-59) | The Updates row says "Colima Desk <the app version>" with no build number (E6) | P1 | `case_set_59_the_updates_row_says_the_app_version` |

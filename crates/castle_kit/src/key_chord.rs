@@ -17,7 +17,15 @@ pub enum Platform {
 }
 
 impl Platform {
+    /// The platform the app runs on. `CASTLE_PLATFORM=linux|mac|windows` makes a picture or a test draw another platform's layout and key
+    /// names (the Linux window on a Mac that renders the pictures); the app itself never sets it.
     pub fn current() -> Platform {
+        match std::env::var("CASTLE_PLATFORM").as_deref() {
+            Ok("linux") => return Platform::Linux,
+            Ok("mac") => return Platform::Mac,
+            Ok("windows") => return Platform::Windows,
+            _ => {}
+        }
         if std::env::consts::OS == "macos" {
             Platform::Mac
         } else if std::env::consts::OS == "windows" {

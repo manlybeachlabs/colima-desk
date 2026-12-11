@@ -384,8 +384,16 @@ impl VolumesState {
     pub fn selection_in_fold(&self) -> bool {
         self.selected().is_some_and(|v| v.used_by.is_empty())
     }
+    /// No volume has a user: every one is under "Unused". Folded, the page would show a lone header and nothing else (explore test of
+    /// beta.3, E4), so the fold stays open.
+    pub fn nothing_in_use(&self) -> bool {
+        !self.volumes.is_empty() && self.volumes.iter().all(|v| v.used_by.is_empty())
+    }
     pub fn inactive_shown(&self) -> bool {
-        self.inactive_open || self.is_filtering() || self.selection_in_fold()
+        self.inactive_open
+            || self.is_filtering()
+            || self.selection_in_fold()
+            || self.nothing_in_use()
     }
     pub fn is_loaded(&self) -> bool {
         self.status == Status::Loaded
@@ -651,7 +659,7 @@ fn logic(state: &mut VolumesState, action: Action) -> Effect<Action> {
                 return Effect::none();
             }
             state.inactive_open = !state.inactive_shown();
-            if !state.inactive_open && state.selection_in_fold() {
+            if !state.inactive_open && !state.nothing_in_use() && state.selection_in_fold() {
                 return Effect::send(Action::CloseDetailTapped);
             }
             Effect::none()
@@ -1214,6 +1222,26 @@ mod tests {
         assert_eq!(store.state().files.as_ref().unwrap().path, "/volume");
         store.send(Action::DetailTabSelected(DetailTab::Info), |_| {});
         assert!(store.state().helper.is_none() && store.state().files.is_none());
+        store.skip_in_flight();
+    }
+
+    /// E4 of the explore test of beta.3: a host whose volumes are all unused lists them, so the page is never one lone header.
+    #[test]
+    fn volumes_s35_a_host_with_nothing_in_use_lists_its_rows() {
+        let (mut store, clients, _) = store_in("busy-20");
+        let mut volumes = block_on(clients.volumes.list(&target())).unwrap();
+        for v in &mut volumes {
+            v.used_by.clear();
+        }
+        store.exhaustivity(Exhaustivity::Off);
+        store.send(Action::Loaded(Ok(volumes.clone())), |_| {});
+        assert!(store.state().nothing_in_use());
+        assert!(store.state().inactive_shown(), "the fold is open");
+        let name = volumes[0].name.clone();
+        store.send(Action::RowTapped(name.clone()), |_| {});
+        store.send(Action::InactiveFoldToggled, |_| {});
+        assert!(store.state().inactive_shown());
+        assert_eq!(store.state().selection, Some(name));
         store.skip_in_flight();
     }
 
