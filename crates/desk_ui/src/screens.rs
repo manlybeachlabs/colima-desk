@@ -7,7 +7,7 @@ use castle_kit::{
     icon, test_id::TestIdExt as _, text_style, Button, ButtonRole, ButtonSize, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
-use desk_state::shell::NoTarget;
+use desk_state::shell::{NoTarget, NoticeAction, PageNotice};
 use gpui::App;
 use gpui::{div, prelude::*, px, AnyElement, ClickEvent, Window};
 use std::rc::Rc;
@@ -28,6 +28,12 @@ pub enum Go {
     Start,
     /// Open the Machines page.
     Machines,
+    /// Install Colima: opens the install page ([`desk_state::shell::COLIMA_INSTALL_URL`]); the seam where a later change runs the
+    /// install instead. [`draw`] carries it out itself, so no page has to.
+    InstallColima,
+    /// Open the list of connections, to choose another host (a notice's "Switch host"). Only the shell, which owns the list, draws a
+    /// screen with it.
+    SwitchHost,
     /// Copy this text.
     Copy(&'static str),
     /// A picture only.
@@ -102,11 +108,14 @@ pub fn machines_error(id: impl Into<String>, line: &str) -> Screen {
     }
 }
 
-/// "Colima is not installed": the install words of the OS (a command chip only where the words end in one) and Check Again.
+/// "Colima is not installed": the install words of the OS (a command chip only where the words end in one), the Install Colima button
+/// that ends the row and Check Again beside it.
 pub fn no_colima(id: impl Into<String>) -> Screen {
     let (line, code) = install_words(desk_model::install_colima_words());
     Screen {
-        primary: Some(("Check Again".into(), Go::CheckAgain)),
+        primary: Some(("Install Colima".into(), Go::InstallColima)),
+        secondary: Some(("Check Again".into(), Go::CheckAgain)),
+        secondary_first: true,
         code,
         ..Screen::plain(id, "box", "Colima is not installed", &line)
     }
@@ -127,6 +136,24 @@ pub fn for_no_target(why: &NoTarget, page: &str) -> Option<Screen> {
         }
         NoTarget::NoMachine => Some(no_machine(id)),
         NoTarget::NoColima => Some(no_colima(id)),
+    }
+}
+
+fn go_of(action: NoticeAction) -> Go {
+    match action {
+        NoticeAction::InstallColima => Go::InstallColima,
+        NoticeAction::SwitchHost => Go::SwitchHost,
+    }
+}
+
+/// The notice of a page the chosen target cannot show (`PageNotice`): the tile, the title that says why, one line and the way out.
+/// The id is `<page>.notice.<reason>`, its buttons `<page>.notice.primary` and `.secondary`.
+pub fn notice(n: &PageNotice) -> Screen {
+    Screen {
+        primary: Some((n.primary().label().into(), go_of(n.primary()))),
+        secondary: n.secondary().map(|a| (a.label().into(), go_of(a))),
+        secondary_first: n.secondary().is_some(),
+        ..Screen::plain(n.id(), n.glyph(), &n.title(), &n.line())
     }
 }
 
@@ -186,6 +213,15 @@ pub fn draw(
     press: &dyn Fn(Go) -> Press,
 ) -> AnyElement {
     let theme = cx.theme();
+    // Install Colima is the same on every page: it opens the install page.
+    let press = |g: Go| -> Press {
+        match g {
+            Go::InstallColima => {
+                Rc::new(|_, _, cx| crate::open_link(cx, desk_state::shell::COLIMA_INSTALL_URL))
+            }
+            g => press(g),
+        }
+    };
     let tile_bg = if sc.warn {
         theme.color(&color::ORANGE_BG)
     } else {
@@ -388,6 +424,36 @@ mod tests {
         assert_eq!((sc.line.as_str(), sc.code), (want.as_str(), chip));
     }
 
+    #[test]
+    fn case_shell_98_the_install_colima_button_opens_the_install_page() {
+        // The one button of every "Colima is not installed" screen is `Go::InstallColima`, which `draw` answers itself with the
+        // install page; a notice's primary on Machines and Commands is the same button.
+        assert_eq!(no_colima("x").primary.map(|p| p.1), Some(Go::InstallColima));
+        assert!(
+            desk_state::shell::COLIMA_INSTALL_URL.starts_with("https://github.com/abiosoft/colima")
+        );
+        let sc = for_no_target(&NoTarget::NoColima, "machines").unwrap();
+        assert_eq!(sc.id, "machines.no-colima");
+        let n = desk_state::shell::PageNotice {
+            page: desk_state::shell::ShellPage::Machines,
+            reason: desk_state::shell::NoticeReason::NoColima,
+            target: "prod-1".into(),
+            noun: "host",
+        };
+        let sc = notice(&n);
+        assert_eq!(sc.id, "machines.notice.no-colima");
+        assert_eq!(sc.title, "This host has no Colima");
+        assert_eq!(
+            sc.primary,
+            Some(("Install Colima".to_string(), Go::InstallColima))
+        );
+        assert_eq!(
+            sc.secondary,
+            Some(("Switch host".to_string(), Go::SwitchHost))
+        );
+        assert!(sc.secondary_first, "the suggested action ends the row");
+    }
+
     /// Finding N12: Containers, Images and Monitor take the screen from here, so the icon, the words and the button order are one.
     #[test]
     fn case_ctrlist_98_one_screen_per_reason_there_is_no_target_with_the_swift_icon_words_and_button_order(
@@ -420,7 +486,12 @@ mod tests {
         assert_eq!(missing.title, "Colima is not installed");
         assert_eq!(
             missing.primary.as_ref().map(|p| p.0.as_str()),
+            Some("Install Colima")
+        );
+        assert_eq!(
+            missing.secondary.as_ref().map(|p| p.0.as_str()),
             Some("Check Again")
         );
+        assert!(missing.secondary_first);
     }
 }

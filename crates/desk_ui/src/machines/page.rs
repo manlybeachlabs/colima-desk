@@ -642,6 +642,19 @@ impl MachinesView {
                     .text("Install with Homebrew")
                     .into_any_element(),
             );
+        } else {
+            // Off the Mac the button opens Colima's install page (the seam where a later change runs the install; see `NoticeAction`).
+            buttons.push(
+                Button::new("machines-install-colima", ButtonRole::Primary)
+                    .label("Install Colima")
+                    .on_click(|_, _, cx| {
+                        crate::open_link(cx, desk_state::shell::COLIMA_INSTALL_URL)
+                    })
+                    .build(window, cx)
+                    .test_id("machines-install-colima")
+                    .text("Install Colima")
+                    .into_any_element(),
+            );
         }
         div()
             .size_full()

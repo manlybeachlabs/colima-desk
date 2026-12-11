@@ -4,7 +4,51 @@
 
 use castle_kit::{register_fonts, Theme};
 use castle_tokens::Appearance;
-use gpui::App;
+use gpui::{px, size, App, Bounds, Pixels, TitlebarOptions, WindowOptions};
+use std::sync::Arc;
+
+/// The app's identity on the desktop: the X11 `WM_CLASS`, the Wayland `app_id`, the name of the `.desktop` file
+/// (`packaging/cx.castle.colima-desk.desktop`, whose `StartupWMClass` must be this) and of the icon in the icon theme. The dock, the
+/// overview and Alt+Tab join the window to the launcher, the icon and the name by it (a test and `Scripts/package-linux.sh` keep the
+/// three in step).
+pub const APP_ID: &str = "cx.castle.colima-desk";
+/// The name the desktop shows for the app, and the end of every window title.
+pub const APP_NAME: &str = "Colima Desk";
+
+/// The title of a window on `page` (a page's title, `None` for a window with none): "Containers — Colima Desk". GNOME and the Mac
+/// show the page in the window's name; the app's name ends it, so the overview and Alt+Tab say whose window it is.
+pub fn window_title(page: Option<&str>) -> String {
+    match page {
+        Some(page) if !page.is_empty() => format!("{page} — {APP_NAME}"),
+        _ => APP_NAME.to_string(),
+    }
+}
+
+/// The app icon as a bitmap, for X11 (`_NET_WM_ICON`), which shows it when no launcher file names one (an AppImage that is not
+/// integrated, `cargo run`). Wayland and a packaged install take it from the icon theme by [`APP_ID`].
+pub fn window_icon() -> Option<Arc<image::RgbaImage>> {
+    const PNG: &[u8] =
+        include_bytes!("../../../packaging/icons/hicolor/256x256/apps/cx.castle.colima-desk.png");
+    image::load_from_memory_with_format(PNG, image::ImageFormat::Png)
+        .ok()
+        .map(|i| Arc::new(i.to_rgba8()))
+}
+
+/// The options of a main window: its size, the smallest size, the title and the app id and icon the desktop joins it to the launcher
+/// by. The one place the main window's options are made (the app's first window, the tray's, Open in New Window).
+pub fn main_window_options(bounds: Bounds<Pixels>, title: &str) -> WindowOptions {
+    WindowOptions {
+        window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
+        window_min_size: Some(size(px(MIN_SIZE.0 as f32), px(MIN_SIZE.1 as f32))),
+        titlebar: Some(TitlebarOptions {
+            title: Some(title.to_string().into()),
+            ..Default::default()
+        }),
+        app_id: Some(APP_ID.to_string()),
+        icon: window_icon(),
+        ..Default::default()
+    }
+}
 
 /// The smallest window: 900x600 points.
 pub const MIN_SIZE: (u32, u32) = (900, 600);
@@ -71,4 +115,37 @@ pub fn init(cx: &mut App, appearance: Appearance) -> Result<(), String> {
     castle_kit::keyboard_navigation::install(cx);
     cx.set_global(Theme::system(appearance));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// O5 of the owner's first test: the window has a title, and the id the desktop joins it to the launcher by is the `.desktop`
+    /// file's `StartupWMClass` and name.
+    #[test]
+    fn case_shell_97_the_main_window_has_a_title_and_the_app_id_of_the_desktop_file() {
+        let options = main_window_options(
+            Bounds::new(gpui::point(px(0.0), px(0.0)), size(px(1040.0), px(680.0))),
+            &window_title(Some("Containers")),
+        );
+        assert_eq!(options.app_id.as_deref(), Some("cx.castle.colima-desk"));
+        assert_eq!(
+            options.titlebar.and_then(|t| t.title).as_deref(),
+            Some("Containers — Colima Desk")
+        );
+        assert_eq!(options.window_min_size, Some(size(px(900.0), px(600.0))));
+        let icon = options.icon.expect("the icon decodes");
+        assert_eq!((icon.width(), icon.height()), (256, 256));
+        assert_eq!(window_title(None), "Colima Desk");
+        assert_eq!(window_title(Some("")), "Colima Desk");
+
+        // The desktop file is named by the id and says the same in StartupWMClass (Scripts/package-linux.sh checks it again).
+        let desktop = include_str!("../../../packaging/cx.castle.colima-desk.desktop");
+        assert!(desktop
+            .lines()
+            .any(|l| l == format!("StartupWMClass={APP_ID}")));
+        assert!(desktop.lines().any(|l| l == format!("Icon={APP_ID}")));
+        assert!(desktop.lines().any(|l| l == format!("Name={APP_NAME}")));
+    }
 }

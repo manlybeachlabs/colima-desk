@@ -392,7 +392,9 @@ impl MonitorView {
                 Go::Machines if matches!(off, EngineOff::NoMachine) => EngineOffTap::CreateDefault,
                 Go::Machines => EngineOffTap::Machines,
                 Go::CheckAgain | Go::Reload => EngineOffTap::CheckAgain,
-                Go::New | Go::Copy(_) | Go::Nothing => return Rc::new(|_, _, _| {}),
+                Go::New | Go::Copy(_) | Go::Nothing | Go::InstallColima | Go::SwitchHost => {
+                    return Rc::new(|_, _, _| {})
+                }
             };
             let click = send(this, A::EngineOffTapped(tap));
             Rc::new(move |e, w, a| click(e, w, a))

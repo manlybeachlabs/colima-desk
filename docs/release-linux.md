@@ -51,6 +51,9 @@ CLI) is installed, `package-linux.sh` also runs `vpk pack` on the same binary fo
 ## Known limits
 
 - The AppImage does not bundle the system libraries (GPUI loads libxkbcommon, Wayland, X11 and Vulkan from the host).
-- The window must set its Wayland `app_id` to `cx.castle.colima-desk` (`WindowOptions.app_id` in `apps/colima_desk/src/root.rs`) for the
-  desktop to match the window to its menu entry and icon. That file belongs to another job; see the report.
+- Every window sets its X11 `WM_CLASS` and Wayland `app_id` to `cx.castle.colima-desk` (`desk_ui::APP_ID`, used by
+  `desk_ui::main_window_options` and the menu-bar panel) so the desktop matches the window to its menu entry, icon and name.
+  `packaging/test/check-app-id.sh` (run first by `Scripts/package-linux.sh`) fails when the id in code, the desktop file's
+  `StartupWMClass` and `Icon`, the icon files and the metainfo differ. Not yet proven on a real X11 or Wayland session: look at
+  `xprop WM_CLASS _NET_WM_NAME` on the window of an installed package.
 - Flatpak is not built (D-049).

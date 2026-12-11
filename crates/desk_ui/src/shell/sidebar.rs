@@ -97,7 +97,6 @@ fn page_row(
 ) -> AnyElement {
     let theme = cx.theme();
     let selected = state.page == page;
-    let dimmed = state.page_dimmed(page);
     let badge = if no_target { 0 } else { state.badge(page) };
     let id = format!("sidebar.{}", page.id());
     let (ink, glyph) = if selected {
@@ -121,12 +120,6 @@ fn page_row(
         .when(selected, |d| d.bg(theme.color(&color::ACCENT_FILL)))
         .when(!selected, |d| {
             d.hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
-        })
-        .when(dimmed, |d| d.opacity(0.45))
-        // A dimmed row does nothing but say why (shell-S71).
-        .when_some(state.dimmed_because(page), |d, why| {
-            d.child(castle_kit::tooltip::anchor())
-                .tooltip(castle_kit::Tooltip::text(why))
         })
         .child(icon(icon_of(page), 16.0, glyph))
         .child(

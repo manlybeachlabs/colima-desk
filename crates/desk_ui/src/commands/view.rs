@@ -128,6 +128,8 @@ pub struct CommandsView {
     runner: EffectRunner<A>,
     scroll: ScrollHandle,
     toolbar: crate::shell::ToolbarSlots,
+    /// Why the shell has no target (Colima is not installed, there is no machine…): the page says the same.
+    no_target: Option<desk_state::shell::NoTarget>,
 }
 
 impl CommandsView {
@@ -137,6 +139,7 @@ impl CommandsView {
             runner: EffectRunner::for_page(env),
             scroll: ScrollHandle::new(),
             toolbar: env.toolbar.clone(),
+            no_target: env.no_target.clone(),
         };
         match env.state.as_deref().and_then(named) {
             Some(s) => this.state = s,
@@ -166,7 +169,13 @@ impl Render for CommandsView {
         self.toolbar.set_subtitle(self.state.subtitle(), cx);
         let theme = cx.theme();
         let this = cx.entity();
-        let body: AnyElement = match &self.state.phase {
+        let colima_missing = matches!(self.no_target, Some(desk_state::shell::NoTarget::NoColima));
+        let phase = match &self.state.phase {
+            // No target because Colima is not installed: say that, not "No machine yet".
+            Phase::NoTarget if colima_missing => &Phase::NotInstalled,
+            p => p,
+        };
+        let body: AnyElement = match phase {
             Phase::NoTarget => div()
                 .size_full()
                 .flex()
@@ -195,19 +204,18 @@ impl Render for CommandsView {
                 window,
                 cx,
             ),
-            Phase::NotInstalled => div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(
-                    EmptyState::new("commands.not-installed", "Colima is not installed")
-                        .glyph("terminal")
-                        .message(desk_model::install_colima_words())
-                        .action("Check Again", send(&this, A::RetryTapped)),
+            // The shared "Colima is not installed" screen: Install Colima ends the row, Check Again stands beside it.
+            Phase::NotInstalled => {
+                let retry = send(&this, A::RetryTapped);
+                let retry: crate::screens::Press = std::rc::Rc::new(move |e, w, a| retry(e, w, a));
+                crate::screens::draw(
+                    crate::screens::no_colima("commands.not-installed"),
+                    "commands.not-installed",
+                    window,
+                    cx,
+                    &|_| retry.clone(),
                 )
-                .test_id("commands.not-installed")
-                .into_any_element(),
+            }
             Phase::Loaded => self.loaded(&this, &theme, window, cx),
         };
         div()

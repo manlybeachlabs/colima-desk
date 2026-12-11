@@ -63,19 +63,25 @@
    }
   },
   {
-   "note": "N9: Volumes is dimmed on a cluster: pressing it does nothing but say why; the page and the target stay"
+   "note": "O4: Volumes opens on a cluster with a notice (a cluster has no Docker engine); the page opens and the target stays"
   },
   {
    "press": "sidebar.volumes"
   },
   {
    "expectText": {
-    "id": "shell.toast",
-    "text": "Volumes is not available on kind-dev. Choose another target to use it."
+    "id": "volumes.notice.no-docker",
+    "text": "This cluster has no Docker engine"
    }
   },
   {
-   "expectPage": "pods"
+   "expectPage": "volumes"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.target",
+    "text": "kind-dev"
+   }
   },
   {
    "expectText": {
@@ -96,7 +102,7 @@
    "expectAbsent": "sidebar.volumes"
   },
   {
-   "note": "Containers is dimmed on a cluster (N9), so the chord that works with the sidebar folded is Pods, the cluster's own page"
+   "note": "Pods is the cluster's own page: its chord works with the sidebar folded"
   },
   {
    "key": "cmd+5"

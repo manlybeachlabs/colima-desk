@@ -82,7 +82,7 @@ pub fn open_panel(
         is_minimizable: false,
         window_decorations: Some(WindowDecorations::Client),
         window_background: WindowBackgroundAppearance::Opaque,
-        app_id: Some("colima-desk".into()),
+        app_id: Some(crate::APP_ID.into()),
         ..Default::default()
     };
     let host = Rc::new(host);

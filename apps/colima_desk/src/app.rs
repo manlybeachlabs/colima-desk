@@ -6,7 +6,7 @@ use crate::tray_host::Availability;
 use desk_core::backend::Backend;
 use desk_state::menubar::HostCommand;
 use desk_ui::{Shell, ShellEnv};
-use gpui::{prelude::*, px, size, App, Bounds, WindowBounds, WindowHandle, WindowOptions};
+use gpui::{prelude::*, px, size, App, Bounds, WindowHandle};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -86,15 +86,7 @@ impl Ctl {
         let first = page.unwrap_or(self.page);
         let (w, h) = self.size;
         let bounds = Bounds::centered(None, size(px(w as f32), px(h as f32)), cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_min_size: Some(size(
-                px(desk_ui::MIN_SIZE.0 as f32),
-                px(desk_ui::MIN_SIZE.1 as f32),
-            )),
-            app_id: Some("colima-desk".into()),
-            ..Default::default()
-        };
+        let options = desk_ui::main_window_options(bounds, &first_title(first));
         match cx.open_window(options, move |window, cx| {
             cx.new(|cx| Shell::new(env, first, window, cx))
         }) {
@@ -144,6 +136,11 @@ impl Ctl {
             cx.quit();
         }
     }
+}
+
+/// The title of the window that opens on `page` (the shell keeps it up to date as the page changes).
+fn first_title(page: desk_ui::PageId) -> String {
+    desk_ui::window_title((page != desk_ui::PageId::FirstRun).then(|| page.title()))
 }
 
 #[cfg(test)]

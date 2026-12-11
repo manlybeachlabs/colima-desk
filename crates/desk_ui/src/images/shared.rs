@@ -872,7 +872,10 @@ pub fn engine_screen(
         Go::Machines => tap(T::OpenMachines),
         Go::CheckAgain => tap(T::CheckAgain),
         Go::Reload => retry.clone(),
-        Go::New | Go::Copy(_) | Go::Nothing => Rc::new(|_, _, _| {}),
+        // Install Colima is carried out by `screens::draw`; Switch host is only on the shell's notices.
+        Go::New | Go::Copy(_) | Go::Nothing | Go::InstallColima | Go::SwitchHost => {
+            Rc::new(|_, _, _| {})
+        }
     })
 }
 

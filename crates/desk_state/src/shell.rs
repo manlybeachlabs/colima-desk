@@ -3,8 +3,9 @@
 //! and `docs/spec-targets.md`. Cases: `docs/test-cases-shell.md` (`CASE-SHELL-6x`) and `docs/test-cases-targets.md`.
 //!
 //! The chosen target lives here and nowhere else: every page reads `ShellState::target`, and the view builds a page again when it
-//! changes (`PageEnv::target`). A page the chosen target cannot show is dimmed in the sidebar; choosing a target while on such a page moves to the
-//! target's own start page, and a page the person opens on purpose shows its own "not on this target" state.
+//! changes (`PageEnv::target`). Every sidebar row opens its page. A page the chosen target cannot show opens with a full-page notice
+//! that says why and offers the way out ([`PageNotice`]); the target does not change when a page is opened. Choosing a target while on
+//! a page the new target cannot show moves to the target's own start page.
 
 use crate::deps::NavigationRequest;
 use crate::{case_path, Effect, PresentationAction, Presents, Reduce, Reducer, ReducerExt, Shared};
@@ -98,7 +99,7 @@ impl ShellPage {
         }
     }
 
-    /// Whether the target can show this page (`false` dims the sidebar row; the page says so in words when opened).
+    /// Whether the target can show this page (`false`: the page opens with a [`PageNotice`] in place of its body).
     pub fn available(self, caps: &Capabilities) -> bool {
         match self {
             ShellPage::Containers => caps.containers,
@@ -165,6 +166,133 @@ impl NoTarget {
             NoTarget::MachinesFailed(e) => Some(e.clone()),
             NoTarget::NoMachine => Some(DeskError::machine_not_found("default")),
             NoTarget::NoColima => Some(DeskError::colima_not_installed()),
+        }
+    }
+}
+
+/// Where the Colima install steps are (its README's Installation section). The "Install Colima" buttons open it until a later change
+/// makes them run the install.
+pub const COLIMA_INSTALL_URL: &str = "https://github.com/abiosoft/colima#installation";
+
+/// Why the chosen target cannot show a page (shell-S71). Colima machines never get one for Pods and Services: those pages open and say
+/// Kubernetes is off for the machine, with Turn On Kubernetes, as the Swift app does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeReason {
+    /// Machines and Commands on a target that is not a Colima machine: "This host has no Colima".
+    NoColima,
+    /// Pods and Services on a Docker host: "Kubernetes is not running on this host".
+    NoKubernetes,
+    /// Containers, Images, Volumes, Networks and Activity Monitor on a cluster: "This cluster has no Docker engine".
+    NoDockerEngine,
+}
+
+/// What a button of a [`PageNotice`] does. The seam for the install: today `InstallColima` opens the Colima install page
+/// ([`COLIMA_INSTALL_URL`]); a later change makes the same button run the install, and nothing else here changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeAction {
+    /// "Install Colima".
+    InstallColima,
+    /// "Switch host": opens the list of connections.
+    SwitchHost,
+}
+
+impl NoticeAction {
+    pub fn label(self) -> &'static str {
+        match self {
+            NoticeAction::InstallColima => "Install Colima",
+            NoticeAction::SwitchHost => "Switch host",
+        }
+    }
+
+    /// The part of the test id after `<page>.notice.`: `install`, `switch`.
+    pub fn slug(self) -> &'static str {
+        match self {
+            NoticeAction::InstallColima => "install",
+            NoticeAction::SwitchHost => "switch",
+        }
+    }
+}
+
+/// The notice a page shows in place of its body when the chosen target cannot show it. Same screen as the no-target ones
+/// (`desk_ui::screens`): a tile, a title, a line and buttons.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageNotice {
+    pub page: ShellPage,
+    pub reason: NoticeReason,
+    /// The chosen target's name ("deploy@prod-1").
+    pub target: String,
+    /// "host" for a Docker host, "cluster" for a cluster.
+    pub noun: &'static str,
+}
+
+impl PageNotice {
+    /// The test id of the notice: `<page>.notice.<reason>`, for example `machines.notice.no-colima`.
+    pub fn id(&self) -> String {
+        format!("{}.notice.{}", self.page.id(), self.reason.slug())
+    }
+
+    pub fn title(&self) -> String {
+        match self.reason {
+            NoticeReason::NoColima => format!("This {} has no Colima", self.noun),
+            NoticeReason::NoKubernetes => {
+                format!("Kubernetes is not running on this {}", self.noun)
+            }
+            NoticeReason::NoDockerEngine => format!("This {} has no Docker engine", self.noun),
+        }
+    }
+
+    pub fn line(&self) -> String {
+        let name = &self.target;
+        match (self.reason, self.page) {
+            (NoticeReason::NoColima, ShellPage::Commands) => format!(
+                "Commands run on a Colima machine, and {name} is not one. Install Colima to get machines of your own, or switch to a host that has one."
+            ),
+            (NoticeReason::NoColima, _) => format!(
+                "Machines are the virtual machines Colima runs, and {name} has none. Install Colima to create machines, or switch to a host that has them."
+            ),
+            (NoticeReason::NoKubernetes, _) => format!(
+                "{name} has no cluster, so there are no {} to show. Switch to a cluster, or to a Colima machine with Kubernetes turned on.",
+                self.page.title().to_lowercase()
+            ),
+            (NoticeReason::NoDockerEngine, _) => format!(
+                "{name} is a Kubernetes cluster, and {} come from a Docker engine. Switch to a host or a Colima machine to see them.",
+                self.page.title().to_lowercase()
+            ),
+        }
+    }
+
+    /// The button at the end of the row.
+    pub fn primary(&self) -> NoticeAction {
+        match self.reason {
+            NoticeReason::NoColima => NoticeAction::InstallColima,
+            NoticeReason::NoKubernetes | NoticeReason::NoDockerEngine => NoticeAction::SwitchHost,
+        }
+    }
+
+    /// The plain button beside it, when there is one.
+    pub fn secondary(&self) -> Option<NoticeAction> {
+        match self.reason {
+            NoticeReason::NoColima => Some(NoticeAction::SwitchHost),
+            _ => None,
+        }
+    }
+
+    /// The glyph of the tile.
+    pub fn glyph(&self) -> &'static str {
+        match self.reason {
+            NoticeReason::NoColima => "box",
+            NoticeReason::NoKubernetes => "compass",
+            NoticeReason::NoDockerEngine => "layers",
+        }
+    }
+}
+
+impl NoticeReason {
+    pub fn slug(self) -> &'static str {
+        match self {
+            NoticeReason::NoColima => "no-colima",
+            NoticeReason::NoKubernetes => "no-kubernetes",
+            NoticeReason::NoDockerEngine => "no-docker",
         }
     }
 }
@@ -473,38 +601,35 @@ impl ShellState {
             .map(|t| Capabilities::for_kind(&t.connection.kind))
     }
 
-    /// Whether a sidebar row is dimmed: a target is chosen and cannot show the page. A Colima machine never dims Pods and Services:
-    /// as in the Swift app they open and say Kubernetes is off on the machine.
-    pub fn page_dimmed(&self, page: ShellPage) -> bool {
+    /// The notice `page` opens with on the chosen target, when the target cannot show it (every row opens; none is dimmed).
+    /// A Colima machine never gets one for Pods and Services: as in the Swift app they open and say Kubernetes is off on the machine.
+    /// `None` while no target is chosen (the page says why there is none, [`ShellState::no_target`]).
+    pub fn page_notice(&self, page: ShellPage) -> Option<PageNotice> {
         if matches!(page, ShellPage::Pods | ShellPage::Services) && self.picked_machine().is_some()
         {
-            return false;
-        }
-        self.capabilities().is_some_and(|c| !page.available(&c))
-    }
-
-    /// Why a dimmed row does nothing, in words (its tooltip and the toast of a chord): "Machines is not on prod-1. Choose a Colima
-    /// machine to use it." `None` when the row is not dimmed.
-    pub fn dimmed_because(&self, page: ShellPage) -> Option<String> {
-        if !self.page_dimmed(page) {
             return None;
         }
-        let name = self.selected_name().unwrap_or("this target");
-        Some(match page {
-            ShellPage::Machines | ShellPage::Commands => {
-                format!(
-                    "{} is for Colima machines, and {name} is not one. Choose a machine to use it.",
-                    page.title()
-                )
-            }
-            ShellPage::Pods | ShellPage::Services => {
-                format!("{name} has no Kubernetes. Choose a cluster or a machine with Kubernetes to use {}.", page.title())
-            }
-            _ => format!(
-                "{} is not available on {name}. Choose another target to use it.",
-                page.title()
-            ),
+        let target = self.selected()?;
+        if page.available(&Capabilities::for_kind(&target.connection.kind)) {
+            return None;
+        }
+        let is_cluster = matches!(target.connection.kind, TargetKind::Kube { .. });
+        let reason = match page {
+            ShellPage::Machines | ShellPage::Commands => NoticeReason::NoColima,
+            ShellPage::Pods | ShellPage::Services => NoticeReason::NoKubernetes,
+            _ => NoticeReason::NoDockerEngine,
+        };
+        Some(PageNotice {
+            page,
+            reason,
+            target: target.connection.name.clone(),
+            noun: if is_cluster { "cluster" } else { "host" },
         })
+    }
+
+    /// The notice of the page on show.
+    pub fn notice(&self) -> Option<PageNotice> {
+        self.page_notice(self.page)
     }
 
     /// The count on a sidebar row (0: none).
@@ -592,9 +717,9 @@ pub enum ShellAction {
     StartOn(TargetId),
     /// A press on a connection row in the sidebar: choose the target and open the page it starts on.
     OpenTarget(TargetId),
-    /// A press on a sidebar row or a page chord. A page the chosen target cannot show does nothing but say why.
+    /// A press on a sidebar row or a page chord. A page the chosen target cannot show opens with its notice ([`PageNotice`]).
     ShowPage(ShellPage),
-    /// A jump from outside the sidebar (the tray, a menu): the page opens whether or not the target can show it.
+    /// A jump from outside the sidebar (the tray, a menu): the page opens the same way.
     Open(ShellPage),
     /// A page asked for another page (`deps.navigator`).
     Navigate(NavigationRequest),
@@ -772,11 +897,7 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
         }
         ShellAction::ShowPage(page) => {
             state.picker.dismiss();
-            // A page the chosen target cannot show does nothing but say why (shell-S60): it never switches the target behind
-            // the person's back. The sidebar row shows the same words as a tooltip; a chord has no hover, so it gets the toast.
-            if let Some(why) = state.dimmed_because(page) {
-                return toast(state, why);
-            }
+            // Every page opens (shell-S60, S71): one the chosen target cannot show opens with its notice, and the target stays.
             show_page(state, page);
             Effect::none()
         }
@@ -959,8 +1080,9 @@ fn select(state: &mut ShellState, id: TargetId, announce: bool) -> Effect<ShellA
     };
     let changed = state.target.get().as_ref() != Some(&id);
     state.target.set(Some(id));
-    // A page the new target cannot show gives way to the first it can (as `app::reduce` does), never the other way round.
-    if state.page_dimmed(state.page) {
+    // A page the new target cannot show gives way to the first it can (as `app::reduce` does), never the other way round. A window
+    // that starts on a page and a target (`--page machines --target prod-1`) keeps the page: it opens with its notice.
+    if announce && state.notice().is_some() {
         let kind = state.selected().map(|t| t.connection.kind.clone());
         let home = kind.as_ref().map(ShellPage::home_of);
         let caps = state.capabilities().unwrap_or_default();

@@ -242,7 +242,9 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     let open_now = shell.root.shell.sidebar_open;
     let content_w =
         f32::from(window.viewport_size().width) - if open_now { sidebar::WIDTH } else { 0.0 };
-    let (prefix, spec) = match shell.slots.toolbar() {
+    // A page the chosen target cannot show is replaced by its notice: its buttons, tabs, subtitle and search go with it.
+    let on_notice = shell.notice().is_some();
+    let (prefix, spec) = match shell.slots.toolbar().filter(|_| !on_notice) {
         Some((p, s)) => (p.to_string(), s),
         None => (String::new(), ToolbarSpec::new()),
     };
@@ -262,11 +264,12 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         );
         (Some(el), w)
     };
-    let search_w = if shell.slots.search().is_some() || spec.search_build().is_some() {
-        SEARCH_RESERVE
-    } else {
-        0.0
-    };
+    let search_w =
+        if (!on_notice && shell.slots.search().is_some()) || spec.search_build().is_some() {
+            SEARCH_RESERVE
+        } else {
+            0.0
+        };
     let trailing_reserve = if has_open_window {
         TRAILING_RESERVE
     } else {
@@ -339,7 +342,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
             }
         }
     }
-    if let Some(words) = shell.slots.subtitle() {
+    if let Some(words) = shell.slots.subtitle().filter(|_| !on_notice) {
         let text = text_style(div(), TextStyle::Caption)
             .flex_shrink(1.0)
             .min_w_0()
@@ -453,7 +456,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
                 .test_id("toolbar.tabs"),
         );
     }
-    if let Some(actions) = shell.slots.actions() {
+    if let Some(actions) = shell.slots.actions().filter(|_| !on_notice) {
         row = row.child(
             div()
                 .absolute()
@@ -475,7 +478,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .flex()
         .items_center()
         .gap(px(8.0));
-    if let Some(search) = shell.slots.search() {
+    if let Some(search) = shell.slots.search().filter(|_| !on_notice) {
         trailing = trailing.child(
             div()
                 .flex()
