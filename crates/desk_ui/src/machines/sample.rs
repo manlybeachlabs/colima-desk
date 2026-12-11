@@ -62,6 +62,11 @@ pub const STATES: &[&str] = &[
     "edit-changed",
     "edit-kubernetes-notice",
     "edit-engine",
+    // The install page (spec install-colima): over a world without Colima.
+    "install-plan",
+    "install-run",
+    "install-fail",
+    "install-done",
 ];
 
 const G: i64 = 1 << 30;
@@ -232,6 +237,11 @@ pub fn staged(loaded: &MachinesState, name: &str) -> MachinesState {
     let state = &mut made;
     // The states that are the world's own (`--world error`, `empty`, `no-colima`): made up here as well, so `--state error` on any
     // world draws the error page, not the list.
+    let name = if name.starts_with("install-") {
+        "not-installed"
+    } else {
+        name
+    };
     if matches!(name, "error" | "empty" | "not-installed" | "loading") {
         let s = &mut *state;
         s.machines.clear();

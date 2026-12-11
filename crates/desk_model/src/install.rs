@@ -80,6 +80,9 @@ pub struct ProbeFacts {
     pub local_bin_on_path: bool,
     /// The person's shell (`bash`, `zsh`, `fish`), for the PATH line.
     pub shell: String,
+    /// Only a fake world reads this: the id of a step that fails the first time it runs ("github.com could not be reached") and works
+    /// when it is run again, so the failure and the retry can be drawn and tested. The live probe never sets it.
+    pub fake_fail_once: Option<String>,
 }
 
 impl Default for ProbeFacts {
@@ -101,6 +104,7 @@ impl Default for ProbeFacts {
             krunkit_eligible: false,
             local_bin_on_path: true,
             shell: "bash".into(),
+            fake_fail_once: None,
         }
     }
 }
@@ -240,6 +244,9 @@ pub enum StepRun {
     },
     /// Only for the person to copy (Homebrew's own installer, a command for an administrator): the button never runs it.
     CopyOnly,
+    /// Opened in a terminal window (the update of a Colima that is too old): the person watches it and types what it asks; the page waits
+    /// for its end.
+    Terminal { command: String },
 }
 
 /// One step of the plan: its words, its tag and the exact command (what Copy Commands copies and the button runs).
@@ -261,6 +268,8 @@ pub struct InstallPlanStep {
     pub needs_admin: bool,
     /// A small grey line under the command.
     pub detail: Option<String>,
+    /// The question before an administrator step on a host: "Install QEMU on nas as root?" (empty for any other step).
+    pub ask: String,
     pub run: StepRun,
 }
 
@@ -273,7 +282,7 @@ impl InstallPlanStep {
         match &self.run {
             StepRun::AlreadyThere | StepRun::CopyOnly => false,
             StepRun::Admin { route, .. } => *route != AdminRoute::Blocked,
-            StepRun::Script { .. } => true,
+            StepRun::Script { .. } | StepRun::Terminal { .. } => true,
         }
     }
     /// A step that runs in a terminal, where the person types a password.
@@ -283,7 +292,7 @@ impl InstallPlanStep {
             StepRun::Admin {
                 route: AdminRoute::Terminal,
                 ..
-            }
+            } | StepRun::Terminal { .. }
         )
     }
 }
@@ -563,6 +572,7 @@ fn script_step(
         command,
         needs_admin: false,
         detail: None,
+        ask: String::new(),
         run: StepRun::Script { script },
     }
 }
@@ -571,6 +581,7 @@ fn script_step(
 #[allow(clippy::too_many_arguments)]
 fn admin_step(
     id: &str,
+    subject: &str,
     words: &str,
     running: &str,
     done: &str,
@@ -625,6 +636,10 @@ fn admin_step(
         command,
         needs_admin: true,
         detail,
+        ask: match remote {
+            Some(r) => format!("{subject} on {} as root?", r.name),
+            None => String::new(),
+        },
         run: StepRun::Admin {
             program: program.into(),
             args: args.iter().map(|a| a.to_string()).collect(),
@@ -649,6 +664,7 @@ fn copy_only(
         command: command.into(),
         needs_admin: false,
         detail: detail.map(String::from),
+        ask: String::new(),
         run: StepRun::CopyOnly,
     }
 }
@@ -664,6 +680,7 @@ fn already(id: &str, words: &str, tag: Option<String>) -> InstallPlanStep {
         command: String::new(),
         needs_admin: false,
         detail: None,
+        ask: String::new(),
         run: StepRun::AlreadyThere,
     }
 }
@@ -792,6 +809,7 @@ pub fn plan(facts: &ProbeFacts, ctx: &PlanContext) -> InstallPlan {
         if !mac && facts.kvm == KvmFact::NotInGroup {
             steps.push(admin_step(
                 "kvm",
+                "Add your account to the kvm group",
                 "Let your account use KVM, so machines run fast",
                 "Adding you to the kvm group…",
                 "Added to the kvm group",
@@ -807,6 +825,7 @@ pub fn plan(facts: &ProbeFacts, ctx: &PlanContext) -> InstallPlan {
         let (program, args) = qemu_packages(manager, &facts.arch)?;
         Some(admin_step(
             "qemu",
+            "Install QEMU",
             &format!("Install QEMU, which runs the machine{on}"),
             "Installing QEMU…",
             "QEMU installed",
@@ -855,12 +874,16 @@ pub fn plan(facts: &ProbeFacts, ctx: &PlanContext) -> InstallPlan {
             Some(r) => format!("{} {}", ssh_prefix(r, true), quote(&cmd)),
             None => cmd.clone(),
         };
-        steps.push(copy_only(
+        let mut step = copy_only(
             "update",
             &format!("Update Colima{on}"),
             &shown,
             Some("Colima Desk never updates a tool by itself. The command opens in a terminal."),
-        ));
+        );
+        step.run = StepRun::Terminal {
+            command: shown.clone(),
+        };
+        steps.push(step);
         return InstallPlan {
             case: Some(case),
             title: format!("Colima {have} is too old"),
@@ -1062,6 +1085,7 @@ pub fn plan(facts: &ProbeFacts, ctx: &PlanContext) -> InstallPlan {
                     // Colima's documented Arch route.
                     steps.push(admin_step(
                         "qemu",
+                        "Install QEMU and Docker",
                         &format!("Install QEMU and Docker{on}"),
                         "Installing QEMU and Docker…",
                         "QEMU and Docker installed",

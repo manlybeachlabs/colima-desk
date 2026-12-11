@@ -1,6 +1,6 @@
 {
  "name": "no-colima-dnf-linux",
- "description": "Placeholder for no-colima-dnf-linux: the same as no-colima-linux until the install job fills it (a Linux host: QEMU machines on x86_64)",
+ "description": "Fedora 41 with dnf; the first run of the Lima and Colima download fails (no network), the retry works (install cases 4, 20)",
  "now": "2026-12-01T09:00:00Z",
  "colima_installed": false,
  "failing": false,
@@ -18,5 +18,16 @@
   "memory_bytes": 34359738368,
   "disk_free_bytes": 442381631488
  },
- "linux_host": true
+ "linux_host": true,
+ "probe": {
+  "os": "fedora-41",
+  "package_managers": [
+   "dnf"
+  ],
+  "lima": false,
+  "qemu": false,
+  "docker_cli": true,
+  "docker_version": "28.4",
+  "fake_fail_once": "lima-colima"
+ }
 }

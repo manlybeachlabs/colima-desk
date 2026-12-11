@@ -1,6 +1,6 @@
 {
  "name": "no-colima-zypper-linux",
- "description": "Placeholder for no-colima-zypper-linux: the same as no-colima-linux until the install job fills it (a Linux host: QEMU machines on x86_64)",
+ "description": "openSUSE Leap 15.6 with zypper (install case 6)",
  "now": "2026-12-01T09:00:00Z",
  "colima_installed": false,
  "failing": false,
@@ -18,5 +18,15 @@
   "memory_bytes": 34359738368,
   "disk_free_bytes": 442381631488
  },
- "linux_host": true
+ "linux_host": true,
+ "probe": {
+  "os": "opensuse-leap-15.6",
+  "package_managers": [
+   "zypper"
+  ],
+  "lima": false,
+  "qemu": false,
+  "docker_cli": true,
+  "docker_version": "28.4"
+ }
 }

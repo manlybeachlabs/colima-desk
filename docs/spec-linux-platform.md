@@ -6,8 +6,9 @@ D-Bus (`zbus`, `oo7`), with no C library. Ids `linux-S01` to `linux-S24`. Parts 
 the ids above S24 in the same file.
 
 Safety rules for every scenario below: tests never name the person's own `~/.config/autostart`, keyring, notification server or tray;
-they use a temporary config folder and a private D-Bus session. The app never runs `sudo` and never writes outside its own files except the one
-autostart entry the person asked for.
+they use a temporary config folder and a private D-Bus session. The app never runs `sudo` on its own and never writes outside its own files except the one
+autostart entry the person asked for and what the person's own Install Colima button puts under `~/.local` (spec-install-colima: the
+owner asked for the install in round 1, so that page runs `pkexec` or `sudo` for the QEMU and kvm group steps, only when its button is pressed).
 
 ```gherkin
 Feature: Start at login
@@ -106,8 +107,9 @@ Feature: The Docker group page
     Then a missing socket reads "Docker is not running here" with `sudo systemctl enable --now docker`, and a socket nothing answers on
     reads "Docker is stopped" with `sudo systemctl start docker`
 
-  Scenario: linux-S20 The app never runs sudo
-    Then the page only copies text to the clipboard; the Copy button reads "Copied" for two seconds; a command that is not on the page cannot be copied
+  Scenario: linux-S20 This page never runs sudo
+    Then the Docker permission page only copies text to the clipboard; the Copy button reads "Copied" for two seconds; a command that is not on the page cannot be copied
+    Note (reversed for the install, owner decision 6): the Install Colima page (`spec-install-colima.md`) does run an administrator step when the person presses its button: locally `pkexec <program>` (the desktop's own dialog; with no polkit agent a terminal with `sudo`), over SSH `sudo -n` after an alert that names the host, and Colima, Lima and the Docker command go into `~/.local` with no administrator at all
 
   Scenario: linux-S21 A login name is checked before it is shown in a command
     Then a name with anything but letters, digits, ".", "_" or "-" (or starting with "-") shows `$USER` instead

@@ -27,9 +27,11 @@ Feature: Machines page
     Then the page shows first run's list "What Colima Desk needs" (D-040): Colima, Docker command, Krunkit on Macs that can use it, each
       Installed or Not installed, with "Check Again" and "Install with Homebrew" (ids `machines-tools`, `machines-tool-<tool>-state`,
       `machines-tools-install`; first run keeps its `first-run-…` ids); without Homebrew the two commands to copy
-    Platform note (Linux): there is no Homebrew button. The page says Colima is not installed and how to add it ("Install colima and
-      docker from your package manager, or from github.com/abiosoft/colima, then press Check Again."), with Check Again; the shell hides
-      the Colima group (machines-S36)
+    Platform note (the Rust app, v0.3, owner O2): the page is the Install Colima page of `spec-install-colima.md` on this computer and
+      on an SSH host without Colima: the probe's findings, numbered steps with their exact commands, Copy Commands, Check Again and
+      the primary Install Colima (install-S01 to S22), then "Create a Machine…", which opens the New Machine sheet. A cluster has no
+      machines: the page says "eks-staging is a cluster" (install-S19). On Linux the old words ("Install colima and docker from your
+      package manager…") are gone; the shell no longer hides the Colima group (every page opens, shell-S81)
     When the person presses "Install with Homebrew"
     Then each missing tool installs in turn (Installing…, Homebrew's last line), and once Colima is back the page reads again: the empty
       page with "Create Default Machine"

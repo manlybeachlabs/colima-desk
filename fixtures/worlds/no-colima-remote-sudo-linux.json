@@ -1,12 +1,63 @@
 {
  "name": "no-colima-remote-sudo-linux",
- "description": "Placeholder for no-colima-remote-sudo-linux: the same as no-colima-linux until the install job fills it (a Linux host: QEMU machines on x86_64)",
+ "description": "The SSH host nas (Fedora 41, aarch64, dnf) where sudo asks for a password; choose it with --target (install case 13)",
  "now": "2026-12-01T09:00:00Z",
  "colima_installed": false,
  "failing": false,
  "machines": [],
- "remote": [],
- "ssh_hosts": [],
+ "remote": [
+  {
+   "connection": {
+    "name": "nas",
+    "kind": {
+     "kind": "docker",
+     "endpoint": {
+      "transport": "ssh",
+      "destination": {
+       "user": "deploy",
+       "host": "nas",
+       "port": null
+      },
+      "socket": null
+     }
+    },
+    "group": null,
+    "tags": [],
+    "favourite": false
+   },
+   "reachability": {
+    "state": "reachable",
+    "latency_ms": 38
+   },
+   "last_seen": "2026-12-01T09:00:00Z",
+   "engine_info": {
+    "version": "28.4.0",
+    "api_version": "1.52",
+    "os": "Fedora Linux 41",
+    "kernel": "6.8.0-79-generic",
+    "containers": 0,
+    "running": 0,
+    "images": 0
+   },
+   "kube_version": null,
+   "namespaces": [],
+   "containers": [],
+   "images": [],
+   "volumes": [],
+   "networks": [],
+   "pods": [],
+   "services": []
+  }
+ ],
+ "ssh_hosts": [
+  {
+   "alias": "nas",
+   "hostname": "192.168.1.20",
+   "user": "deploy",
+   "port": null,
+   "proxy_jump": null
+  }
+ ],
  "kubeconfig": {
   "path": "~/.kube/config",
   "contexts": []
@@ -18,5 +69,18 @@
   "memory_bytes": 34359738368,
   "disk_free_bytes": 442381631488
  },
- "linux_host": true
+ "linux_host": true,
+ "probe": {
+  "os": "fedora-41",
+  "arch": "aarch64",
+  "package_managers": [
+   "dnf"
+  ],
+  "lima": false,
+  "qemu": false,
+  "sudo": "asks-password",
+  "pkexec": false,
+  "docker_cli": true,
+  "docker_version": "28.4"
+ }
 }

@@ -1,6 +1,6 @@
 {
  "name": "no-colima-brew",
- "description": "Placeholder for no-colima-brew: the same as no-colima until the install job fills it",
+ "description": "macOS 15 on Apple silicon with Homebrew; Colima is missing (install case 1)",
  "now": "2026-12-01T09:00:00Z",
  "colima_installed": false,
  "failing": false,
@@ -17,5 +17,20 @@
   "cpu_count": 10,
   "memory_bytes": 34359738368,
   "disk_free_bytes": 442381631488
+ },
+ "probe": {
+  "os": "macos-15.1",
+  "arch": "aarch64",
+  "package_managers": [
+   "brew"
+  ],
+  "lima": false,
+  "qemu": false,
+  "docker_cli": false,
+  "docker_version": null,
+  "pkexec": false,
+  "kvm": "missing",
+  "krunkit_eligible": true,
+  "shell": "zsh"
  }
 }

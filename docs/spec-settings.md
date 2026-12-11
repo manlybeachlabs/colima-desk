@@ -174,7 +174,7 @@ Feature: First run
 
 ## First run on Linux (the Rust app, D-040 for the Mac stays as above)
 
-The Rust app on Linux never installs Colima or anything else, and never starts an engine. Its first run (page id `first_run`, root
+The Rust app on Linux never starts an engine. It installs Colima only through the Install Colima page (`spec-install-colima.md`), when the person presses that page's own button (owner decision 6, which reverses the old "never installs" rule); the Colima row of this page says "Not installed" and has Install… (install-S12). Its first run (page id `first_run`, root
 `page.first_run`, controls `first-run.<control>`, ids `settings-S50` to `settings-S58`) finds the engines this computer already has and
 asks which to use, or to add a remote host. The Mac's tools steps (settings-S17, S40 to S46) stay Mac-only: *Platform note: on Linux
 the tools list is replaced by the engines list below.*

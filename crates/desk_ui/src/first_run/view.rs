@@ -25,6 +25,11 @@ pub const STATES: &[&str] = &[
     "error",
     "not-running",
     "choosing",
+    // The install steps in place (spec install-colima), over a world without Colima.
+    "install-plan",
+    "install-run",
+    "install-fail",
+    "install-done",
 ];
 
 fn engine(kind: EngineKind, name: &str, socket: &str, state: EngineState) -> LocalEngine {
@@ -99,7 +104,9 @@ fn sample(name: &str) -> Option<FirstRunState> {
             ]
         }
         // A Linux host with Docker and no Colima (H3): Docker is the one suggested engine.
-        "docker-only" => {
+        "docker-only" | "install-plan" | "install-run" | "install-fail" | "install-done" => {
+            s.colima_missing = true;
+            s.installing = name.starts_with("install-");
             s.engines = vec![
                 docker,
                 engine(
@@ -140,6 +147,12 @@ fn sample(name: &str) -> Option<FirstRunState> {
 pub struct FirstRunView {
     state: FirstRunState,
     runner: EffectRunner<A>,
+    /// The install steps, built the first time Install… is pressed.
+    install: Option<Entity<crate::install::InstallView>>,
+    install_seed: Option<String>,
+    clients: desk_model::DeskClients,
+    navigator: desk_state::Navigator,
+    _sub: Option<gpui::Subscription>,
 }
 
 impl FirstRunView {
@@ -147,6 +160,11 @@ impl FirstRunView {
         let mut this = Self {
             state: FirstRunState::new(),
             runner: EffectRunner::for_page(env),
+            install: None,
+            install_seed: env.state.clone().filter(|n| n.starts_with("install-")),
+            clients: env.clients.clone(),
+            navigator: env.toolbar.navigator(),
+            _sub: None,
         };
         match env.state.as_deref().and_then(sample) {
             Some(s) => this.state = s,
@@ -187,6 +205,7 @@ impl Render for FirstRunView {
                 window,
                 cx,
             ),
+            Load::Loaded if self.state.installing => self.installing(&this, &theme, window, cx),
             Load::Loaded => self.loaded(&this, &theme, window, cx),
         };
         let mut root = div()
@@ -202,6 +221,100 @@ impl Render for FirstRunView {
 }
 
 impl FirstRunView {
+    /// The Colima row of a computer without Colima: "Not installed" and Install… (spec install-S12).
+    fn colima_missing_row(
+        &self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let state = pill("Not installed", Tone::Orange, None, theme)
+            .test_id("first-run.state-colima")
+            .text("Not installed");
+        let install = ui::small_button(
+            "first-run.install",
+            "Install…",
+            ButtonRole::Primary,
+            window,
+            cx,
+            send(this, A::InstallTapped),
+        );
+        FormRow::new("first-run.row-colima", "Colima".to_string())
+            .help("Runs the Linux machines that hold your containers.".to_string())
+            .control(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(metrics::S8))
+                    .child(state)
+                    .child(install),
+            )
+            .build(cx)
+    }
+
+    /// The install steps in place of the engines, with the way back.
+    fn installing(
+        &mut self,
+        this: &Entity<Self>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if self.install.is_none() {
+            let (clients, navigator, seed) = (
+                self.clients.clone(),
+                self.navigator.clone(),
+                self.install_seed.clone(),
+            );
+            let view = cx.new(|cx| {
+                crate::install::InstallView::new(clients, Some(navigator), None, seed, window, cx)
+            });
+            self._sub = Some(cx.subscribe(
+                &view,
+                |this, _, ev: &crate::install::InstallViewEvent, cx| {
+                    // Colima is there (or the person goes on to a machine): the engines are read again.
+                    if matches!(ev, crate::install::InstallViewEvent::CreateMachine) {
+                        this.install = None;
+                        this.dispatch(A::InstallClosed, cx);
+                    }
+                },
+            ));
+            self.install = Some(view);
+        }
+        let back = ui::small_button(
+            "first-run.install-back",
+            "Back to the Engines",
+            ButtonRole::Plain,
+            window,
+            cx,
+            {
+                let this = this.clone();
+                move |_, _, cx| {
+                    this.update(cx, |s, cx| {
+                        s.install = None;
+                        s.dispatch(A::InstallClosed, cx)
+                    })
+                }
+            },
+        );
+        let view = self.install.clone().expect("the install view");
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .px(px(metrics::S16))
+                    .pt(px(metrics::S12))
+                    .flex()
+                    .child(back),
+            )
+            .child(div().flex_1().min_h_0().child(view))
+            .text_color(theme.color(&color::TEXT))
+            .into_any_element()
+    }
+
     fn loaded(
         &self,
         this: &Entity<Self>,
@@ -244,10 +357,13 @@ impl FirstRunView {
                 .message("Docker, Podman and Colima are not running here. Start one and press Check Again, or add a remote host.")
                 .into_any_element()
         } else {
-            let n = self.state.engines.len();
+            let n = self.state.engines.len() + usize::from(self.state.colima_missing);
             let mut rows = vec![];
             for (i, e) in self.state.engines.iter().enumerate() {
                 rows.push(self.engine_row(this, theme, e, i + 1 < n, window, cx));
+            }
+            if self.state.colima_missing {
+                rows.push(self.colima_missing_row(this, theme, window, cx));
             }
             div()
                 .w_full()
