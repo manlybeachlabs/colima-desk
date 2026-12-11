@@ -486,9 +486,20 @@ pub fn add_sheet(
                     }))
                     .into_any_element()
             });
+            // The typed address has its own line; a ticked host that failed shows its row's short cause, and this line says it in full with
+            // what to do (connections-S21), and offers the terminal for an unknown host key.
+            let line_state = match &sheet.ssh.test {
+                TestState::Idle => sheet
+                    .ssh
+                    .tests
+                    .values()
+                    .find(|t| matches!(t, TestState::Failed(_)))
+                    .unwrap_or(&sheet.ssh.test),
+                typed => typed,
+            };
             body.extend(test_line(
                 "connections.sheet.test-result",
-                &sheet.ssh.test,
+                line_state,
                 &theme,
                 extra,
             ));

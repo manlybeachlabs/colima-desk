@@ -54,8 +54,8 @@
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "prod-1"
+    "id": "shell.switcher",
+    "contains": "prod-1"
    }
   },
   {

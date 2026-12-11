@@ -23,7 +23,14 @@ impl Driver for Channel {
         client.command(&format!("press {id}"))
     }
     fn key(&mut self, client: &Client, chord: &str) -> Result<(), String> {
-        client.command(&format!("key {chord}"))
+        // The channel is GPUI's own parser, which reads ⌘ as the Super key: off the Mac say the chord as this system has it (as `xdo` does).
+        let c = if cfg!(target_os = "macos") {
+            chord.to_string()
+        } else {
+            channel_chord(chord)
+                .ok_or_else(|| format!("\"{chord}\" is not a key the runner knows"))?
+        };
+        client.command(&format!("key {c}"))
     }
     fn type_text(&mut self, client: &Client, text: &str) -> Result<(), String> {
         client.command(&format!("type {text}"))
@@ -71,56 +78,111 @@ fn split_chord(lower: &str) -> (Vec<&str>, &str) {
     (mods.split(is_sep).filter(|m| !m.is_empty()).collect(), key)
 }
 
-/// `ctrl+1` or `ctrl-1` as an `xdotool key` chord (`ctrl+1`); `cmd` is Ctrl on Linux. `None` for a key it does not know.
-/// The punctuation keys the app's chords use (`,` `.` `/` `-` `=`) go by their X names (`comma`, `period`, `slash`, `minus`, `equal`).
-pub fn xdo_chord(chord: &str) -> Option<String> {
-    let lower = chord.to_ascii_lowercase();
-    let (mods, key) = split_chord(&lower);
-    let key = match key {
-        "enter" | "return" => "Return",
-        "esc" | "escape" => "Escape",
-        "tab" => "Tab",
-        "space" => "space",
-        "backspace" => "BackSpace",
-        "up" => "Up",
-        "down" => "Down",
-        "left" => "Left",
-        "right" => "Right",
-        "home" => "Home",
-        "end" => "End",
-        "," | "comma" => "comma",
-        "." | "period" => "period",
-        "/" | "slash" => "slash",
-        "-" | "minus" => "minus",
-        "=" | "equal" => "equal",
-        k if k.len() == 1 && k.chars().all(|c| c.is_ascii_alphanumeric()) => k,
-        k if k
-            .strip_prefix('f')
-            .and_then(|n| n.parse::<u8>().ok())
-            .is_some_and(|n| (1..=12).contains(&n)) =>
-        {
-            return chord_with(&mods, &k.to_ascii_uppercase())
-        }
-        _ => return None,
-    };
-    chord_with(&mods, key)
+/// The keys both drivers know, as (the name GPUI gives it, the name X gives it, the other spellings a flow may use). The two drivers
+/// share this one table, so a key a flow can press through the channel can be pressed with real input too, and the other way round.
+const NAMED_KEYS: &[(&str, &str, &[&str])] = &[
+    ("enter", "Return", &["return"]),
+    ("escape", "Escape", &["esc"]),
+    ("tab", "Tab", &[]),
+    ("space", "space", &[]),
+    ("backspace", "BackSpace", &[]),
+    ("delete", "Delete", &["del"]),
+    ("insert", "Insert", &["ins"]),
+    ("up", "Up", &[]),
+    ("down", "Down", &[]),
+    ("left", "Left", &[]),
+    ("right", "Right", &[]),
+    ("home", "Home", &[]),
+    ("end", "End", &[]),
+    ("pageup", "Prior", &["pgup", "page_up", "prior"]),
+    ("pagedown", "Next", &["pgdn", "page_down", "next"]),
+    (",", "comma", &["comma"]),
+    (".", "period", &["period"]),
+    ("/", "slash", &["slash"]),
+    ("-", "minus", &["minus"]),
+    ("=", "equal", &["equal"]),
+    (";", "semicolon", &["semicolon"]),
+    ("'", "apostrophe", &["apostrophe"]),
+    ("[", "bracketleft", &["bracketleft"]),
+    ("]", "bracketright", &["bracketright"]),
+    ("\\", "backslash", &["backslash"]),
+    ("`", "grave", &["grave"]),
+];
+
+/// A chord of a scenario read once: the modifiers on this system (`ctrl`, `alt`, `shift`) and the key as GPUI and as X name it.
+#[derive(Debug, PartialEq, Eq)]
+struct Parsed {
+    mods: Vec<&'static str>,
+    gpui_key: String,
+    x_key: String,
 }
 
-fn chord_with(mods: &[&str], key: &str) -> Option<String> {
-    let mut out: Vec<&str> = Vec::new();
-    for m in mods {
-        let m = match *m {
-            "cmd" | "ctrl" => "ctrl",
-            "alt" | "opt" => "alt",
-            "shift" => "shift",
+/// Reads `ctrl+1`, `ctrl-1`, `cmd+,`, `ctrl+cmd+2`, `delete` ... `None` for a key or a modifier it does not know. A scenario writes a chord
+/// in the Mac's terms, and the app's own rules (`castle_kit::key_chord`) say what it is elsewhere: ⌘ is Ctrl, ⌃⌘ is Ctrl+Shift (the
+/// connection chords, which are not Ctrl+n: that is a page) and ⌥⌘ is Alt+Shift (never Ctrl+Alt, which is AltGr on Windows).
+fn parse_chord(chord: &str) -> Option<Parsed> {
+    let lower = chord.to_ascii_lowercase();
+    let (mods, key) = split_chord(&lower);
+    let (mut control, mut command, mut alt, mut shift) = (false, false, false, false);
+    for m in &mods {
+        match *m {
+            "cmd" => command = true,
+            "ctrl" | "control" => control = true,
+            "alt" | "opt" | "option" => alt = true,
+            "shift" => shift = true,
             _ => return None,
-        };
-        if !out.contains(&m) {
-            out.push(m);
         }
     }
-    out.push(key);
-    Some(out.join("+"))
+    let (ctrl, alt, shift) = if command && control {
+        (true, alt, true)
+    } else if command && alt && !shift {
+        (false, true, true)
+    } else {
+        (command || control, alt, shift)
+    };
+    let (gpui_key, x_key) = if let Some((g, x, _)) = NAMED_KEYS
+        .iter()
+        .find(|(g, x, others)| key == *g || key == x.to_ascii_lowercase() || others.contains(&key))
+    {
+        (g.to_string(), x.to_string())
+    } else if key.len() == 1 && key.chars().all(|c| c.is_ascii_alphanumeric()) {
+        (key.to_string(), key.to_string())
+    } else if let Some(n) = key
+        .strip_prefix('f')
+        .and_then(|n| n.parse::<u8>().ok())
+        .filter(|n| (1..=12).contains(n))
+    {
+        (format!("f{n}"), format!("F{n}"))
+    } else {
+        return None;
+    };
+    let mut mods = Vec::new();
+    for (on, name) in [(ctrl, "ctrl"), (alt, "alt"), (shift, "shift")] {
+        if on {
+            mods.push(name);
+        }
+    }
+    Some(Parsed {
+        mods,
+        gpui_key,
+        x_key,
+    })
+}
+
+/// A chord as an `xdotool key` chord (`ctrl+shift+2`), `None` for a key it does not know.
+pub fn xdo_chord(chord: &str) -> Option<String> {
+    let p = parse_chord(chord)?;
+    let mut parts = p.mods;
+    parts.push(&p.x_key);
+    Some(parts.join("+"))
+}
+
+/// A chord as the app's channel reads it (`ctrl-shift-2`: GPUI's spelling), the same chord [`xdo_chord`] gives, for a system where ⌘ is Ctrl.
+pub fn channel_chord(chord: &str) -> Option<String> {
+    let p = parse_chord(chord)?;
+    let mut parts = p.mods;
+    parts.push(&p.gpui_key);
+    Some(parts.join("-"))
 }
 
 /// The screen position of a point of the window: the X window's origin plus the point times the scale.
@@ -200,6 +262,55 @@ mod tests {
         assert_eq!(xdo_chord("ctrl+F5").as_deref(), Some("ctrl+F5"));
         assert_eq!(xdo_chord("hyper+x"), None);
         assert_eq!(xdo_chord("pagefoo"), None);
+    }
+
+    #[test]
+    fn every_key_a_flow_presses_is_known_to_both_drivers() {
+        // The keys of the flows (and the ones next to them): the xdo driver once lacked `delete`.
+        for (chord, xdo, channel) in [
+            ("delete", "Delete", "delete"),
+            ("del", "Delete", "delete"),
+            ("insert", "Insert", "insert"),
+            ("pageup", "Prior", "pageup"),
+            ("pgdn", "Next", "pagedown"),
+            ("home", "Home", "home"),
+            ("end", "End", "end"),
+            ("backspace", "BackSpace", "backspace"),
+            ("ctrl+backspace", "ctrl+BackSpace", "ctrl-backspace"),
+            ("shift+tab", "shift+Tab", "shift-tab"),
+            ("esc", "Escape", "escape"),
+            ("space", "space", "space"),
+            ("f6", "F6", "f6"),
+            ("ctrl+[", "ctrl+bracketleft", "ctrl-["),
+            ("ctrl+;", "ctrl+semicolon", "ctrl-;"),
+            ("e", "e", "e"),
+        ] {
+            assert_eq!(xdo_chord(chord).as_deref(), Some(xdo), "xdo {chord}");
+            assert_eq!(channel_chord(chord).as_deref(), Some(channel), "channel {chord}");
+        }
+        // The two drivers know the same set.
+        for k in NAMED_KEYS {
+            assert!(xdo_chord(k.0).is_some() && channel_chord(k.0).is_some(), "{}", k.0);
+            assert!(xdo_chord(k.1).is_some(), "{}", k.1);
+        }
+        assert_eq!(channel_chord("pagefoo"), None);
+        assert_eq!(channel_chord("hyper+x"), None);
+    }
+
+    #[test]
+    fn the_mac_chords_of_a_flow_are_the_chords_of_this_system() {
+        // The app's own rule (`castle_kit::key_chord`): ⌘ is Ctrl, ⌃⌘ is Ctrl+Shift, ⌥⌘ is Alt+Shift.
+        assert_eq!(xdo_chord("cmd+3").as_deref(), Some("ctrl+3"));
+        assert_eq!(xdo_chord("ctrl+cmd+2").as_deref(), Some("ctrl+shift+2"));
+        assert_eq!(xdo_chord("cmd+ctrl+9").as_deref(), Some("ctrl+shift+9"));
+        assert_eq!(xdo_chord("ctrl+shift+2").as_deref(), Some("ctrl+shift+2"));
+        assert_eq!(xdo_chord("opt+cmd+f").as_deref(), Some("alt+shift+f"));
+        assert_eq!(
+            channel_chord("ctrl+cmd+2").as_deref(),
+            Some("ctrl-shift-2")
+        );
+        assert_eq!(channel_chord("cmd+,").as_deref(), Some("ctrl-,"));
+        assert_eq!(channel_chord("cmd+shift+o").as_deref(), Some("ctrl-shift-o"));
     }
 
     #[test]

@@ -67,6 +67,15 @@
    "note": "Fold the sidebar from the toggle with the keyboard: the control that had the keyboard moves with the sidebar, the window takes it"
   },
   {
+   "note": "the switcher is the first Tab stop of the sidebar, the fold toggle the next"
+  },
+  {
+   "key": "tab"
+  },
+  {
+   "expectFocused": "shell.switcher"
+  },
+  {
    "key": "tab"
   },
   {
