@@ -81,7 +81,7 @@
    "expectPage": "machines"
   },
   {
-   "press": "sidebar.connections"
+   "key": "cmd+0"
   },
   {
    "waitFor": "page.connections"
@@ -128,7 +128,7 @@
   {
    "expectCount": {
     "prefix": "sidebar.",
-    "count": 12
+    "count": 11
    }
   },
   {

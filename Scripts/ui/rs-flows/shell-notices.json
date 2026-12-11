@@ -18,8 +18,8 @@
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "prod-1"
+    "id": "shell.switcher",
+    "contains": "prod-1"
    }
   },
   {
@@ -48,8 +48,8 @@
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "prod-1"
+    "id": "shell.switcher",
+    "contains": "prod-1"
    }
   },
   {
@@ -81,8 +81,8 @@
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "prod-1"
+    "id": "shell.switcher",
+    "contains": "prod-1"
    }
   },
   {
@@ -114,8 +114,8 @@
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "prod-1"
+    "id": "shell.switcher",
+    "contains": "prod-1"
    }
   },
   {
@@ -141,8 +141,8 @@
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "prod-1"
+    "id": "shell.switcher",
+    "contains": "prod-1"
    }
   },
   {
@@ -173,10 +173,10 @@
    "press": "machines.notice.secondary"
   },
   {
-   "waitFor": "toolbar.target.menu"
+   "waitFor": "shell.switcher-menu"
   },
   {
-   "waitFor": "toolbar.target.kind-dev"
+   "waitFor": "shell.switcher.kind-dev"
   },
   {
    "expectPage": "machines"
@@ -185,25 +185,16 @@
    "note": "choosing a cluster while on Machines: the notice is for the cluster now (a cluster has no Colima either)"
   },
   {
-   "press": "toolbar.target.kind-dev"
+   "press": "shell.switcher.kind-dev"
   },
   {
-   "expectAbsent": "toolbar.target.menu"
+   "expectAbsent": "shell.switcher-menu"
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "kind-dev"
+    "id": "shell.switcher",
+    "contains": "kind-dev"
    }
-  },
-  {
-   "press": "toolbar.target"
-  },
-  {
-   "press": "toolbar.target.kind-dev"
-  },
-  {
-   "waitFor": "page.pods"
   },
   {
    "press": "sidebar.images"
@@ -246,21 +237,21 @@
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "kind-dev"
+    "id": "shell.switcher",
+    "contains": "kind-dev"
    }
   },
   {
    "press": "containers.notice.primary"
   },
   {
-   "waitFor": "toolbar.target.menu"
+   "waitFor": "shell.switcher-menu"
   },
   {
-   "press": "toolbar.target.default"
+   "press": "shell.switcher.computer"
   },
   {
-   "expectAbsent": "toolbar.target.menu"
+   "expectAbsent": "shell.switcher-menu"
   },
   {
    "note": "a Colima machine brings the real Containers page at once"

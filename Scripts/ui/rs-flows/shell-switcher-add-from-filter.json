@@ -1,0 +1,104 @@
+{
+ "name": "shell-switcher-add-from-filter",
+ "tags": [
+  "shell",
+  "switcher",
+  "connections"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "remote",
+    "page": "containers",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "shell.switcher"
+  },
+  {
+   "note": "shell-S77: an address typed in the filter is offered as a new SSH host; Return opens Connections on the Add sheet"
+  },
+  {
+   "key": "cmd+shift+o"
+  },
+  {
+   "waitFor": "shell.switcher-menu"
+  },
+  {
+   "type": "deploy@203.0.113.7"
+  },
+  {
+   "waitFor": "shell.switcher.add"
+  },
+  {
+   "expectAbsent": "shell.switcher.prod-1"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher.add",
+    "contains": "deploy@203.0.113.7"
+   }
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectPage": "connections"
+  },
+  {
+   "waitFor": "connections.sheet.add"
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "note": "a word that is no address and matches nothing says so, and offers nothing"
+  },
+  {
+   "key": "cmd+shift+o"
+  },
+  {
+   "waitFor": "shell.switcher-menu"
+  },
+  {
+   "type": "no such thing"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher.note",
+    "text": "No connection matches"
+   }
+  },
+  {
+   "expectAbsent": "shell.switcher.add"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "note": "Add Remote Host… and Manage Connections… are the foot of the list"
+  },
+  {
+   "press": "shell.switcher"
+  },
+  {
+   "waitFor": "shell.switcher.manage"
+  },
+  {
+   "press": "shell.switcher.manage"
+  },
+  {
+   "expectPage": "connections"
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

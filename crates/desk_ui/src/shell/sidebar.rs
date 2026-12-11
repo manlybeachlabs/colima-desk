@@ -1,7 +1,8 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The sidebar (shell-S01, shell-S60): the groups Docker, Kubernetes, Colima and General, then Connections (a temporary row until the
-//! connection switcher lands), About and Settings at the foot. The connections themselves are not listed here: one switcher chooses
-//! among them (design O1). Ids: `sidebar.<page>` for a page row, `shell.toggle` for the round fold button.
+//! The sidebar (shell-S01, shell-S60): the connection switcher on top (shell-S75; on the Mac under the traffic-light row that holds the
+//! round toggle, elsewhere in the band beside the toggle), the groups Docker, Kubernetes, Colima and General, then About and Settings
+//! at the foot. The connections are not listed here: the switcher chooses among them (design O1). Ids: `sidebar.<page>` for a page
+//! row, `shell.toggle` for the round fold button, `shell.switcher` for the switcher.
 
 use super::{act_on_enter, Shell};
 use castle_kit::{
@@ -11,8 +12,8 @@ use castle_tokens::{color, metrics, TextStyle};
 use desk_state::shell::{ShellAction, ShellPage, ShellState};
 use gpui::{div, prelude::*, px, AnyElement, Context, ElementId, Window};
 
-/// The Swift sidebar is 168 wide with a 1 pt separator (`ShellWindow.sidebarWidth`).
-pub const WIDTH: f32 = 169.0;
+/// The sidebar is 230 wide (the design's mocks; the Swift one is 168, too narrow for the switcher's two lines) with a 1 pt separator.
+pub const WIDTH: f32 = 230.0;
 /// The height of the top band, shared with the toolbar so the hairlines meet (the Swift toolbar's 52).
 pub const BAND: f32 = 52.0;
 /// Where the round toggle starts: after the window's traffic lights on the Mac (as the Swift picture, x 97), 16 elsewhere.
@@ -181,6 +182,48 @@ fn group_title(text: &str, cx: &Context<Shell>) -> AnyElement {
         .into_any_element()
 }
 
+/// The top of the sidebar. On the Mac: the traffic-light row with the round toggle, then the switcher; elsewhere one band with the
+/// switcher and the toggle to its right.
+fn top(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+    if castle_kit::key_chord::Platform::current().is_mac() {
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .h(px(BAND))
+                    .pl(px(toggle_left()))
+                    .flex()
+                    .items_center()
+                    .child(toggle_button(shell, window, cx)),
+            )
+            .child(
+                div()
+                    .px(px(12.0))
+                    .pb(px(8.0))
+                    .child(super::switcher::button(shell, false, window, cx)),
+            )
+            .into_any_element()
+    } else {
+        div()
+            .h(px(BAND))
+            .flex_none()
+            .px(px(12.0))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(super::switcher::button(shell, false, window, cx)),
+            )
+            .child(toggle_button(shell, window, cx))
+            .into_any_element()
+    }
+}
+
 pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let theme = cx.theme();
     let state = shell.root.shell.clone();
@@ -208,14 +251,6 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .px(px(metrics::S8))
         .pb(px(metrics::S8))
         .pt(px(metrics::S8))
-        // Until the connection switcher lands (design O1) the Connections page has this one row.
-        .child(page_row(
-            ShellPage::Connections,
-            &state,
-            no_target,
-            window,
-            cx,
-        ))
         .child(page_row(ShellPage::About, &state, no_target, window, cx))
         .child(page_row(ShellPage::Settings, &state, no_target, window, cx));
     div()
@@ -227,15 +262,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .bg(theme.color(&color::SIDEBAR))
         .border_r(px(metrics::size::HAIRLINE))
         .border_color(theme.color(&color::SEP))
-        .child(
-            div()
-                .h(px(BAND))
-                .flex_none()
-                .pl(px(toggle_left()))
-                .flex()
-                .items_center()
-                .child(toggle_button(shell, window, cx)),
-        )
+        .child(top(shell, window, cx))
         .child(scroll)
         .child(foot)
         .into_any_element()

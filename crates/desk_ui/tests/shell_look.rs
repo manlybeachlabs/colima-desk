@@ -86,15 +86,15 @@ fn case_shell_77_the_toolbar_title_is_the_callout_size(cx: &mut TestAppContext) 
     );
 }
 
-/// CASE-SHELL-79 (M14): a page that says "no machine" or "could not read the machines" leaves no target chip in the toolbar and no
+/// CASE-SHELL-79 (M14): a page that says "no machine" or "could not read the machines" leaves no engine picker in the toolbar and no
 /// count on the sidebar, which would say the opposite.
 #[gpui::test]
-fn case_shell_79_a_no_machine_page_has_no_target_chip_and_no_badge(cx: &mut TestAppContext) {
-    // A page with a target: the chip and the count are there.
+fn case_shell_79_a_no_machine_page_has_no_engine_picker_and_no_badge(cx: &mut TestAppContext) {
+    // A page with a machine: the engine picker and the count are there.
     let (_shell, _cx) = open(cx, PageId::Containers, "busy-20", None);
     assert!(
-        find("toolbar.target").is_some(),
-        "the chip is drawn with a target"
+        find("toolbar.engine").is_some(),
+        "the engine picker is drawn with a machine"
     );
     assert!(
         find("shell.badge.containers").is_some(),
@@ -102,7 +102,10 @@ fn case_shell_79_a_no_machine_page_has_no_target_chip_and_no_badge(cx: &mut Test
     );
     for state in ["machines-error", "no-machine", "no-colima"] {
         let (_shell, _cx) = open(cx, PageId::Containers, "busy-20", Some(state));
-        assert!(find("toolbar.target").is_none(), "{state}: no target chip");
+        assert!(
+            find("toolbar.engine").is_none(),
+            "{state}: no engine picker"
+        );
         assert!(find("toolbar.docker").is_none(), "{state}: no docker chip");
         assert!(
             find("shell.badge.containers").is_none(),

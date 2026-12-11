@@ -15,11 +15,12 @@
 mod keys;
 mod sidebar;
 mod slots;
+mod switcher;
 mod toolbar;
 
 pub use keys::{
-    all as all_chords, command_for, page_chord, reserved_on_linux, settings_chord, sidebar_chord,
-    Command,
+    all as all_chords, command_for, host_chord, page_chord, reserved_on_linux, settings_chord,
+    sidebar_chord, switcher_chord, Command,
 };
 pub use slots::ToolbarSlots;
 
@@ -45,6 +46,11 @@ use gpui::{
 
 /// The states the shell draws itself.
 pub const STATES: &[&str] = &[
+    // The connection switcher open (with `--world busy-54-linux` it folds into Recent), filtered, and with an address typed.
+    "switcher-open",
+    "switcher-filter",
+    "switcher-add",
+    // The engine picker open.
     "chip-open",
     "picker-open",
     "picker-other-app",
@@ -58,7 +64,7 @@ pub const STATES: &[&str] = &[
     "badges",
     "sidebar-hidden",
     "toast",
-    "unreachable",
+    "host-unreachable",
     "loading",
     "targets-failed",
     // The keyboard is on the Images row of the sidebar after Tab: the focus ring (finding H7).
@@ -69,9 +75,11 @@ pub const STATES: &[&str] = &[
 pub const DRIVER_IDS: &[&str] = &[
     "toolbar",
     "toolbar.title",
-    "toolbar.target",
+    "toolbar.connection",
+    "toolbar.engine",
     "toolbar.open-window",
     "shell.toggle",
+    "shell.switcher",
     "sidebar.containers",
     "sidebar.volumes",
     "sidebar.images",
@@ -79,7 +87,6 @@ pub const DRIVER_IDS: &[&str] = &[
     "sidebar.pods",
     "sidebar.services",
     "sidebar.machines",
-    "sidebar.connections",
     "sidebar.monitor",
     "sidebar.commands",
     "sidebar.about",
@@ -139,6 +146,13 @@ pub struct Shell {
     pending_focus: Option<&'static str>,
     /// The title the window has now (set again when the page changes).
     window_title: String,
+    /// The switcher's filter field: one editor for the life of the window (its changes are `FilterChanged`).
+    switcher_field: castle_kit::text_field::FieldEditor,
+    /// The popover was open at the last draw (the keyboard goes to its field when it opens, back to its button when it shuts).
+    switcher_was_open: bool,
+    /// Text a picture's named state types into the field once there is a window to do it in.
+    pending_filter: Option<String>,
+    _subs: Vec<gpui::Subscription>,
 }
 
 /// What a page view is built for; the shell builds it again when this changes (see [`PageId::follows_target`]): the page, the target
@@ -208,8 +222,47 @@ impl Shell {
         let state = ShellState {
             page: first,
             sidebar_open: shell_state.as_deref() != Some("sidebar-hidden"),
+            computer_name: if castle_kit::key_chord::Platform::current().is_mac() {
+                "This Mac"
+            } else {
+                "This computer"
+            },
             ..ShellState::default()
         };
+        let switcher_field =
+            castle_kit::text_field::new_single_line("Filter or add a host…", window, cx);
+        let mut subs = Vec::new();
+        if let Some(entity) = switcher_field.single_state() {
+            let watched = switcher_field.clone();
+            subs.push(cx.subscribe_in(
+                entity,
+                window,
+                move |this: &mut Self,
+                      _,
+                      event: &castle_kit::gpui_base::input::InputEvent,
+                      _,
+                      cx| {
+                    if matches!(event, castle_kit::gpui_base::input::InputEvent::Change) {
+                        let text = watched.value(cx);
+                        // The field and the state agree already when the window itself set the text (opening the popover empties it).
+                        let same = this
+                            .root
+                            .shell
+                            .switcher
+                            .as_ref()
+                            .is_none_or(|s| s.filter == text);
+                        if !same {
+                            this.dispatch(
+                                ShellAction::Switcher(PresentationAction::Presented(
+                                    desk_state::shell::SwitcherAction::FilterChanged(text),
+                                )),
+                                cx,
+                            );
+                        }
+                    }
+                },
+            ));
+        }
         let root = RootState::new(state).starting_on(env.target.as_deref().map(TargetId::new));
         let pending_focus =
             (shell_state.as_deref() == Some("tab-focus")).then_some("sidebar.images");
@@ -245,6 +298,10 @@ impl Shell {
             seen_docker: false,
             pending_focus,
             window_title: page_title(page),
+            switcher_field,
+            switcher_was_open: false,
+            pending_filter: None,
+            _subs: subs,
         };
         match this.shell_state.as_deref() {
             // These draw the shell before or without the answer of the targets.
@@ -323,8 +380,9 @@ impl Shell {
             .collect();
         ids.extend(
             [
-                "toolbar.target",
+                "toolbar.engine",
                 "toolbar.docker",
+                "shell-switcher",
                 "toolbar-open-window",
                 "shell-toggle",
             ]
@@ -388,6 +446,63 @@ impl Shell {
         self.root.shell.notice()
     }
 
+    /// The notice a host or cluster that does not answer gives the page on show (shell-S71); a picture of the shell's `host-unreachable` state
+    /// shows it, any other named state draws the page's own.
+    pub(crate) fn unreachable(&self) -> Option<desk_state::shell::UnreachableNotice> {
+        let picture = self.shell_state.as_deref();
+        if picture.is_some_and(|s| s != "host-unreachable")
+            || (picture.is_none() && self.env.state.is_some())
+        {
+            return None;
+        }
+        self.root
+            .shell
+            .unreachable_notice(self.root.shell.page, std::time::SystemTime::now())
+    }
+
+    /// A notice takes the place of the page's body (and its toolbar buttons).
+    pub(crate) fn covered(&self) -> bool {
+        self.unreachable().is_some() || self.notice().is_some()
+    }
+
+    /// The popover's highlighted row moves under the pointer.
+    pub(crate) fn highlight(&mut self, pick: usize, cx: &mut Context<Self>) {
+        let moved = self
+            .root
+            .shell
+            .switcher
+            .as_ref()
+            .is_some_and(|s| s.highlight != Some(pick));
+        if moved {
+            self.dispatch(
+                ShellAction::Switcher(PresentationAction::Presented(
+                    desk_state::shell::SwitcherAction::Highlight(pick),
+                )),
+                cx,
+            );
+        }
+    }
+
+    /// A key at the popover: the arrows, Return and Tab move or choose, Escape closes (shell-S78); anything else goes on to the field.
+    pub(crate) fn switcher_key(
+        &mut self,
+        e: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match switcher::key_of(e) {
+            Some(switcher::PopoverKey::Move(key)) => {
+                self.dispatch(ShellAction::SwitcherKey(key), cx);
+            }
+            Some(switcher::PopoverKey::Close) => {
+                self.dispatch(ShellAction::Switcher(PresentationAction::Dismiss), cx);
+            }
+            None => return,
+        }
+        window.prevent_default();
+        cx.stop_propagation();
+    }
+
     /// The page on show is a "no machine" screen: no target chip in the toolbar and no counts in the sidebar.
     pub(crate) fn no_target(&self) -> bool {
         self.shell_state.is_none()
@@ -438,11 +553,14 @@ impl Shell {
             !matches!(
                 n,
                 "toast"
-                    | "unreachable"
+                    | "host-unreachable"
                     | "badges"
                     | "targets-failed"
                     | "sidebar-hidden"
                     | "tab-focus"
+                    | "switcher-open"
+                    | "switcher-filter"
+                    | "switcher-add"
             )
         });
         if self.seen_targets && (self.seen_docker || !wants_docker) {
@@ -489,6 +607,24 @@ impl Shell {
             s.dispatch(ShellAction::DockerRead(Some(d)), cx)
         };
         match name.as_str() {
+            "switcher-open" | "switcher-filter" | "switcher-add" => {
+                self.dispatch(ShellAction::SwitcherTapped, cx);
+                self.pending_filter = match name.as_str() {
+                    "switcher-filter" => Some("ci-run".into()),
+                    "switcher-add" => Some("deploy@203.0.113.7".into()),
+                    _ => None,
+                };
+                if let Some(text) = self.pending_filter.clone() {
+                    self.dispatch(
+                        ShellAction::Switcher(PresentationAction::Presented(
+                            desk_state::shell::SwitcherAction::FilterChanged(text),
+                        )),
+                        cx,
+                    );
+                }
+                // The picture keeps the answers the world gave: no test of the rows is left to change them.
+                self.runner.cancel_all();
+            }
             "chip-open" | "picker-open" => self.dispatch(ShellAction::PickerTapped, cx),
             "picker-other-app" => {
                 docker(self, DockerTarget::Other, cx);
@@ -541,13 +677,18 @@ impl Shell {
                     self.seed(|s| s.toast = Some("Showing work".into()));
                 }
             }
-            "unreachable" => {
+            "host-unreachable" => {
                 let down = self
                     .root
                     .shell
                     .targets
                     .iter()
-                    .find(|t| matches!(dot_of(t), DotTone::Orange | DotTone::Red))
+                    .filter(|t| matches!(dot_of(t), DotTone::Orange | DotTone::Red))
+                    // A host or cluster first: the notice is for them, a machine in error has its own page.
+                    .min_by_key(|t| {
+                        desk_state::shell::ConnKind::of(&t.connection.kind)
+                            == desk_state::shell::ConnKind::Computer
+                    })
                     .map(|t| t.connection.id());
                 if let Some(id) = down {
                     self.dispatch(ShellAction::SelectTarget(id), cx);
@@ -588,6 +729,10 @@ impl Shell {
     fn key_down(&mut self, e: &KeyDownEvent, cx: &mut Context<Self>) {
         let platform = castle_kit::key_chord::Platform::current();
         if e.keystroke.key == "escape" {
+            if self.root.shell.switcher.is_presented() {
+                self.dispatch(ShellAction::Switcher(PresentationAction::Dismiss), cx);
+                return;
+            }
             if self.root.shell.chip_open() {
                 self.dispatch(ShellAction::Picker(PresentationAction::Dismiss), cx);
                 return;
@@ -610,6 +755,8 @@ impl Shell {
                 self.dispatch(ShellAction::OpenInNewWindowTapped, cx)
             }
             Some(Command::OpenInNewWindow) => {}
+            Some(Command::OpenSwitcher) => self.dispatch(ShellAction::SwitcherTapped, cx),
+            Some(Command::Host(n)) => self.dispatch(ShellAction::ChooseNumber(n), cx),
             None => {}
         }
     }
@@ -685,7 +832,7 @@ fn notice_view(
             crate::screens::Go::SwitchHost => {
                 let me = me.clone();
                 std::rc::Rc::new(move |_, _, cx| {
-                    me.update(cx, |s, cx| s.act(ShellAction::PickerTapped, cx))
+                    me.update(cx, |s, cx| s.act(ShellAction::OpenSwitcher, cx))
                 })
             }
             _ => std::rc::Rc::new(|_, _, _| {}),
@@ -712,7 +859,7 @@ impl Render for Shell {
         // A page the chosen target cannot show is not built: its notice is drawn in its place. (Built behind the notice, the Machines
         // page would write its own choice into the shared target, and every page would read the target and start work for nothing.)
         // The page is built when the target changes to one that can show it, because the key then differs from the page last built.
-        if self.notice().is_none() && self.built_for != want {
+        if !self.covered() && self.built_for != want {
             let page_state = if self.shell_state.is_some() {
                 None
             } else {
@@ -721,6 +868,8 @@ impl Render for Shell {
             // A page that is gone takes its buttons with it: the new page gets its own handle.
             self.slots.release();
             self.slots = ToolbarSlots::new();
+            self.slots
+                .set_add_address(self.root.shell.add_address.clone());
             let focused_before = window.focused(cx);
             self.page_view = Self::build(
                 &self.env,
@@ -781,10 +930,41 @@ impl Render for Shell {
         let toast_line = self.root.shell.toast.clone();
         // A page the chosen target cannot show: its notice in place of the page (the page behind it is still built, so the target may
         // change under it and the page is there when the person switches host).
-        let body: gpui::AnyElement = match self.notice() {
-            Some(n) => notice_view(&n, &*self, window, cx),
-            None => self.page_view.clone().into_any_element(),
+        let body: gpui::AnyElement = match (self.unreachable(), self.notice()) {
+            (Some(u), _) => {
+                let page = u.page;
+                div()
+                    .size_full()
+                    .child(switcher::unreachable_view(&u, window, cx))
+                    .test_id(format!("page.{}", page.id()))
+                    .text(page.title())
+                    .into_any_element()
+            }
+            (None, Some(n)) => notice_view(&n, &*self, window, cx),
+            (None, None) => self.page_view.clone().into_any_element(),
         };
+        let switcher_open = self.root.shell.switcher.is_presented();
+        if switcher_open && !self.switcher_was_open {
+            // The popover just opened: its field is empty and has the keyboard.
+            let field = self.switcher_field.clone();
+            field.set_value(
+                self.pending_filter.take().as_deref().unwrap_or(""),
+                window,
+                cx,
+            );
+            window.defer(cx, move |window, cx| field.focus(window, cx));
+        }
+        if !switcher_open && self.switcher_was_open && !self.window_control_focused(window, cx) {
+            // Shut with the keyboard in its field, on the window or on the page that reloaded under it: it goes back to the button.
+            let handle = castle_kit::focus_ring::keyed_focus_handle(
+                gpui::ElementId::from((gpui::ElementId::from("shell-switcher"), "focus")),
+                window,
+                cx,
+            );
+            window.defer(cx, move |window, cx| handle.focus(window, cx));
+        }
+        self.switcher_was_open = switcher_open;
+        let switcher_popover = switcher::popover(self, window, cx);
         div()
             .size_full()
             .relative()
@@ -820,6 +1000,7 @@ impl Render for Shell {
                             .text(line),
                     )
             }))
+            .children(switcher_popover)
             .test_id("shell.root")
             .focus(&self.focus)
     }

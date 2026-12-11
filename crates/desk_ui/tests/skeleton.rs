@@ -129,11 +129,24 @@ fn case_skel_04_the_target_flag_chooses_the_target_once_loaded(cx: &mut TestAppC
     cx.update(|cx| cx.set_global(Theme::new(Appearance::Light)));
     let env = shell_env(&world, Some(wanted.connection.id().as_str()));
     let (_shell, vcx) = cx.add_window_view(move |w, cx| Shell::new(env, PageId::Containers, w, cx));
+    // A machine of this computer shows in the engine picker; a host or cluster is the connection the switcher names.
+    let on_computer = desk_state::shell::ConnKind::of(&wanted.connection.kind)
+        == desk_state::shell::ConnKind::Computer;
+    let id = if on_computer {
+        "toolbar.engine"
+    } else {
+        "shell.switcher"
+    };
     let chip = ids(vcx)
         .into_iter()
-        .find(|e| e.id == "toolbar.target")
-        .expect("the target chip");
-    assert_eq!(chip.text, wanted.connection.name);
+        .find(|e| e.id == id)
+        .unwrap_or_else(|| panic!("{id} is drawn"));
+    assert!(
+        chip.text.starts_with(&wanted.connection.name),
+        "{id} says {:?}, wanted {}",
+        chip.text,
+        wanted.connection.name
+    );
 }
 
 struct Probe {

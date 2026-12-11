@@ -1,0 +1,134 @@
+{
+ "name": "shell-switcher-chords",
+ "tags": [
+  "shell",
+  "switcher",
+  "keyboard"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "remote",
+    "page": "containers",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "shell.switcher"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher",
+    "contains": "This "
+   }
+  },
+  {
+   "note": "shell-S78: the chord that opens the switcher (Cmd+Shift+O; Ctrl+Shift+O elsewhere) puts the keyboard in the filter"
+  },
+  {
+   "key": "cmd+shift+o"
+  },
+  {
+   "waitFor": "shell.switcher-menu"
+  },
+  {
+   "expectFocused": "shell.switcher-filter"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
+  },
+  {
+   "note": "the chord of a number chooses that connection without the popover (Ctrl+Cmd+n on the Mac; Ctrl+Shift+n elsewhere: see shell-switcher-chords-linux); 1 is This computer, 2 the first favourite; the page stays"
+  },
+  {
+   "key": "cmd+3"
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "key": "ctrl+cmd+2"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher",
+    "contains": "prod-1"
+   }
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "expectText": {
+    "id": "shell.toast",
+    "text": "Showing prod-1"
+   }
+  },
+  {
+   "key": "ctrl+cmd+1"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher",
+    "contains": "This "
+   }
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "note": "a number past the list does nothing"
+  },
+  {
+   "key": "ctrl+cmd+9"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher",
+    "contains": "This "
+   }
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
+  },
+  {
+   "note": "the chord of a number also works while the popover is open"
+  },
+  {
+   "key": "cmd+shift+o"
+  },
+  {
+   "waitFor": "shell.switcher-menu"
+  },
+  {
+   "key": "ctrl+cmd+2"
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher",
+    "contains": "prod-1"
+   }
+  },
+  {
+   "note": "Cmd+2 is still the Images page and Cmd+Shift+2 is not taken"
+  },
+  {
+   "key": "cmd+1"
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

@@ -9,7 +9,7 @@ use desk_model::*;
 use desk_state::app::{root_reducer, Page, RootAction, RootState};
 use desk_state::deps::NavigationRequest;
 use desk_state::shell::{
-    self, dot_of, reachability_words, Badges, DockerChip, DockerPopoverAction,
+    self, dot_of, reachability_words, Badges, ConnId, DockerChip, DockerPopoverAction,
     DockerPopoverDelegate, DockerPopoverState, DockerTarget, DotTone, PickerAction, PickerDelegate,
     PickerState, ShellAction, ShellDelegate, ShellPage, ShellState, TargetGroup, TargetsLoad,
 };
@@ -203,25 +203,26 @@ fn case_shell_61_digits_reach_the_pages_the_swift_app_gives_them_and_ctrl_comma_
 }
 
 #[test]
-fn case_shell_62_the_chip_names_the_target_and_opens_a_menu_of_three_groups() {
+fn case_shell_62_the_engine_picker_lists_this_computers_engines_only() {
     let (mut store, _) = opened("remote");
     assert_eq!(store.state().selected_name(), Some("default"));
     assert!(!store.state().chip_open());
     store.send(ShellAction::PickerTapped, |s| {
         s.picker = Presents::some(PickerState::default())
     });
-    let groups: Vec<_> = TargetGroup::ALL
-        .into_iter()
-        .filter(|g| store.state().in_group(*g).count() > 0)
+    // The picker is the level below the connection: the engines of this computer, never a host or a cluster.
+    let engines: Vec<_> = store
+        .state()
+        .computer_engines()
+        .map(|t| TargetGroup::of(&t.connection.kind))
         .collect();
-    assert_eq!(
-        groups,
-        [
-            TargetGroup::Machine,
-            TargetGroup::Host,
-            TargetGroup::Cluster
-        ]
-    );
+    assert!(!engines.is_empty());
+    assert!(engines.iter().all(|g| *g == TargetGroup::Machine));
+    assert!(store.state().in_group(TargetGroup::Host).count() > 0);
+    assert!(store
+        .state()
+        .computer_engines()
+        .all(|t| shell::ConnKind::of(&t.connection.kind) == shell::ConnKind::Computer));
     store.send(ShellAction::Picker(PresentationAction::Dismiss), |s| {
         s.picker = Presents::none()
     });
@@ -248,6 +249,7 @@ fn case_shell_63_switching_the_chip_changes_the_target_every_page_reads() {
         |s| {
             s.picker = Presents::none();
             s.target.set(Some(ssh()));
+            s.recent = vec![ssh()];
             s.badges = Badges::default();
             s.toast = Some("Showing prod-1".into());
         },
@@ -270,13 +272,17 @@ fn case_shell_63_switching_the_chip_changes_the_target_every_page_reads() {
 }
 
 #[test]
-fn case_shell_63_a_cluster_gives_the_docker_page_way_to_pods_and_a_host_gives_pods_way_back() {
+fn case_shell_63_the_page_stays_when_the_connection_changes() {
+    // shell-S78: the page that was open stays, whatever the new connection is; one it cannot show opens with its notice.
     let (mut store, _) = opened("remote");
     store.exhaustivity(Exhaustivity::Off);
-    store.send(ShellAction::SelectTarget(kind_cluster()), |_| {});
-    assert_eq!(store.state().page, ShellPage::Pods);
-    store.send(ShellAction::SelectTarget(ssh()), |_| {});
+    store.send(ShellAction::Choose(ConnId::Target(kind_cluster())), |_| {});
     assert_eq!(store.state().page, ShellPage::Containers);
+    assert!(store.state().notice().is_some(), "a cluster has no Docker");
+    store.send(ShellAction::ShowPage(ShellPage::Pods), |_| {});
+    store.send(ShellAction::Choose(ConnId::Target(ssh())), |_| {});
+    assert_eq!(store.state().page, ShellPage::Pods);
+    assert!(store.state().notice().is_some(), "a host has no Kubernetes");
 }
 
 #[test]
@@ -333,14 +339,19 @@ fn case_shell_64_loading_failing_and_empty_target_lists_have_a_state() {
 }
 
 #[test]
-fn case_shell_65_a_connection_row_chooses_the_target_and_its_start_page() {
+fn case_shell_65_choosing_a_connection_names_it_and_choosing_it_again_says_nothing() {
     let (mut store, _) = opened("remote");
     store.exhaustivity(Exhaustivity::Off);
-    store.send(ShellAction::OpenTarget(kind_cluster()), |_| {});
-    assert_eq!(store.state().target_id(), Some(kind_cluster()));
-    assert_eq!(store.state().page, ShellPage::Pods);
-    store.send(ShellAction::OpenTarget(ssh()), |_| {});
-    assert_eq!(store.state().page, ShellPage::Containers);
+    store.send(ShellAction::Choose(ConnId::Target(ssh())), |_| {});
+    assert_eq!(store.state().target_id(), Some(ssh()));
+    assert_eq!(store.state().toast.as_deref(), Some("Showing prod-1"));
+    store.send(ShellAction::DismissToast, |_| {});
+    store.send(ShellAction::Choose(ConnId::Target(ssh())), |_| {});
+    assert_eq!(
+        store.state().toast,
+        None,
+        "the connection on show: nothing is said"
+    );
 }
 
 #[test]
@@ -363,6 +374,7 @@ fn case_shell_67_a_toast_goes_after_its_time_and_a_new_one_replaces_it() {
     let (mut store, clients) = opened("remote");
     store.send(ShellAction::SelectTarget(ssh()), |s| {
         s.target.set(Some(ssh()));
+        s.recent = vec![ssh()];
         s.badges = Badges::default();
         s.toast = Some("Showing prod-1".into());
     });
@@ -374,6 +386,7 @@ fn case_shell_67_a_toast_goes_after_its_time_and_a_new_one_replaces_it() {
         ShellAction::SelectTarget(TargetId::colima("default")),
         |s| {
             s.target.set(Some(TargetId::colima("default")));
+            s.last_local = Some(TargetId::colima("default"));
             s.toast = Some("Showing default".into());
         },
     );
@@ -725,13 +738,13 @@ fn case_shell_91_a_connection_added_on_the_connections_page_reaches_the_sidebar_
     );
     // And it can be chosen as the target.
     store.exhaustivity(Exhaustivity::Off);
-    store.send(ShellAction::OpenTarget(host.id()), |_| {});
+    store.send(ShellAction::Choose(ConnId::Target(host.id())), |_| {});
     assert_eq!(store.state().target_id(), Some(host.id()));
     store.skip_received();
 }
 
 #[test]
-fn case_shell_91_a_connection_removed_gives_the_target_back_to_the_first_choice() {
+fn case_shell_91_a_connection_removed_gives_the_window_back_to_this_computer() {
     let (mut store, clients) = opened("remote");
     store.exhaustivity(Exhaustivity::Off);
     store.send(ShellAction::SelectTarget(ssh()), |_| {});
@@ -747,12 +760,15 @@ fn case_shell_91_a_connection_removed_gives_the_target_back_to_the_first_choice(
         .state()
         .connection_rows()
         .any(|t| t.connection.id() == ssh()));
-    assert_ne!(
+    assert_eq!(
         store.state().target_id(),
-        Some(ssh()),
-        "the removed host is not the target"
+        Some(TargetId::colima("default")),
+        "This computer, never the first that answers"
     );
-    assert!(store.state().target_id().is_some(), "another target is");
+    assert_eq!(
+        store.state().toast.as_deref(),
+        Some("prod-1 was removed. Showing This computer.")
+    );
 }
 
 #[test]

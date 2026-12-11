@@ -91,19 +91,19 @@
    "expectAbsent": "connections.alert.remove"
   },
   {
-   "note": "N8: the host just added is a row of the chip menu at once, and its detail has Use (the sidebar lists no connections)"
+   "note": "N8: the host just added is a row of the switcher's popover at once, and its detail has Use (the sidebar lists no connections)"
   },
   {
-   "press": "toolbar.target"
+   "press": "shell.switcher"
   },
   {
-   "waitFor": "toolbar.target.nas"
+   "waitFor": "shell.switcher.nas"
   },
   {
    "key": "escape"
   },
   {
-   "expectAbsent": "toolbar.target.menu"
+   "expectAbsent": "shell.switcher-menu"
   },
   {
    "press": "connections.detail.use"
@@ -113,23 +113,23 @@
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "nas"
+    "id": "shell.switcher",
+    "contains": "nas"
    }
   },
   {
-   "press": "sidebar.connections"
+   "key": "cmd+0"
   },
   {
    "expectPage": "connections"
   },
   {
-   "waitFor": "toolbar.target"
+   "waitFor": "shell.switcher"
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "nas"
+    "id": "shell.switcher",
+    "contains": "nas"
    }
   },
   {

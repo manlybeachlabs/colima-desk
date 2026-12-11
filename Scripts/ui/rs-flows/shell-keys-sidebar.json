@@ -16,13 +16,16 @@
    "waitFor": "sidebar.containers"
   },
   {
-   "key": "tab"
+   "note": "the switcher button is a Tab stop too, beside the toggle (before it on Linux, after it on the Mac)"
+  },
+  {
+   "tabTo": "shell.toggle"
   },
   {
    "expectFocused": "shell.toggle"
   },
   {
-   "key": "tab"
+   "tabTo": "sidebar.containers"
   },
   {
    "expectFocused": "sidebar.containers"
@@ -139,13 +142,10 @@
    "expectPage": "containers"
   },
   {
-   "note": "Step 0: the Connections page is a row at the foot, before About and Settings, until the connection switcher lands"
+   "note": "the sidebar has no Connections row: the switcher's Manage Connections… and the Connections chord open the page"
   },
   {
-   "tabTo": "sidebar.connections"
-  },
-  {
-   "key": "tab"
+   "tabTo": "sidebar.about"
   },
   {
    "expectFocused": "sidebar.about"

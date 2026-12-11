@@ -1,0 +1,290 @@
+{
+ "name": "shell-all-rows-clickable",
+ "tags": [
+  "shell",
+  "switcher",
+  "notices"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "remote",
+    "page": "containers",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "shell.switcher"
+  },
+  {
+   "note": "shell-S82: whatever the connection, every sidebar row opens its page: a notice where the connection cannot show it, never a refusal"
+  },
+  {
+   "press": "shell.switcher"
+  },
+  {
+   "waitFor": "shell.switcher-menu"
+  },
+  {
+   "press": "shell.switcher.prod-1"
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
+  },
+  {
+   "press": "sidebar.containers"
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "press": "sidebar.images"
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "press": "sidebar.volumes"
+  },
+  {
+   "expectPage": "volumes"
+  },
+  {
+   "press": "sidebar.networks"
+  },
+  {
+   "expectPage": "networks"
+  },
+  {
+   "press": "sidebar.pods"
+  },
+  {
+   "expectPage": "pods"
+  },
+  {
+   "press": "sidebar.services"
+  },
+  {
+   "expectPage": "services"
+  },
+  {
+   "press": "sidebar.machines"
+  },
+  {
+   "expectPage": "machines"
+  },
+  {
+   "press": "sidebar.commands"
+  },
+  {
+   "expectPage": "commands"
+  },
+  {
+   "press": "sidebar.monitor"
+  },
+  {
+   "expectPage": "monitor"
+  },
+  {
+   "press": "shell.switcher"
+  },
+  {
+   "waitFor": "shell.switcher-menu"
+  },
+  {
+   "press": "shell.switcher.gke-prod"
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
+  },
+  {
+   "press": "sidebar.containers"
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "press": "sidebar.images"
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "press": "sidebar.volumes"
+  },
+  {
+   "expectPage": "volumes"
+  },
+  {
+   "press": "sidebar.networks"
+  },
+  {
+   "expectPage": "networks"
+  },
+  {
+   "press": "sidebar.pods"
+  },
+  {
+   "expectPage": "pods"
+  },
+  {
+   "press": "sidebar.services"
+  },
+  {
+   "expectPage": "services"
+  },
+  {
+   "press": "sidebar.machines"
+  },
+  {
+   "expectPage": "machines"
+  },
+  {
+   "press": "sidebar.commands"
+  },
+  {
+   "expectPage": "commands"
+  },
+  {
+   "press": "sidebar.monitor"
+  },
+  {
+   "expectPage": "monitor"
+  },
+  {
+   "press": "shell.switcher"
+  },
+  {
+   "waitFor": "shell.switcher-menu"
+  },
+  {
+   "press": "shell.switcher.staging-2"
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
+  },
+  {
+   "press": "sidebar.containers"
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "press": "sidebar.images"
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "press": "sidebar.volumes"
+  },
+  {
+   "expectPage": "volumes"
+  },
+  {
+   "press": "sidebar.networks"
+  },
+  {
+   "expectPage": "networks"
+  },
+  {
+   "press": "sidebar.pods"
+  },
+  {
+   "expectPage": "pods"
+  },
+  {
+   "press": "sidebar.services"
+  },
+  {
+   "expectPage": "services"
+  },
+  {
+   "press": "sidebar.machines"
+  },
+  {
+   "expectPage": "machines"
+  },
+  {
+   "press": "sidebar.commands"
+  },
+  {
+   "expectPage": "commands"
+  },
+  {
+   "press": "sidebar.monitor"
+  },
+  {
+   "expectPage": "monitor"
+  },
+  {
+   "press": "shell.switcher"
+  },
+  {
+   "waitFor": "shell.switcher-menu"
+  },
+  {
+   "press": "shell.switcher.computer"
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
+  },
+  {
+   "press": "sidebar.containers"
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "press": "sidebar.images"
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "press": "sidebar.volumes"
+  },
+  {
+   "expectPage": "volumes"
+  },
+  {
+   "press": "sidebar.networks"
+  },
+  {
+   "expectPage": "networks"
+  },
+  {
+   "press": "sidebar.pods"
+  },
+  {
+   "expectPage": "pods"
+  },
+  {
+   "press": "sidebar.services"
+  },
+  {
+   "expectPage": "services"
+  },
+  {
+   "press": "sidebar.machines"
+  },
+  {
+   "expectPage": "machines"
+  },
+  {
+   "press": "sidebar.commands"
+  },
+  {
+   "expectPage": "commands"
+  },
+  {
+   "press": "sidebar.monitor"
+  },
+  {
+   "expectPage": "monitor"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

@@ -169,12 +169,12 @@ fn case_shell_91_view_adding_a_host_puts_a_row_in_the_sidebar(cx: &mut TestAppCo
     });
     settle(cx);
     assert_eq!(page_of(&shell, cx), PageId::Connections, "the page stays");
-    // The chip's menu lists it too.
-    shell.update(cx, |s, cx| s.act(ShellAction::PickerTapped, cx));
+    // The switcher's popover lists it too.
+    shell.update(cx, |s, cx| s.act(ShellAction::SwitcherTapped, cx));
     settle(cx);
     assert!(
-        find("toolbar.target.deploy-10-0-0-9").is_some(),
-        "a row in the chip menu"
+        find("shell.switcher.deploy-10-0-0-9").is_some(),
+        "a row in the switcher's popover"
     );
 }
 
@@ -263,10 +263,10 @@ fn case_shell_92_view_every_row_opens_and_a_page_the_host_cannot_show_says_why(
     assert_eq!(page_of(&shell, cx), PageId::Machines);
     assert!(find("machines.notice.no-colima").is_some());
     // Machines also offers Switch host: it opens the list of connections, and choosing a host keeps the person on the page.
-    assert!(find("toolbar.target.prod-1").is_none(), "the list is shut");
+    assert!(find("shell.switcher.prod-1").is_none(), "the list is shut");
     click_row(cx, "machines.notice.secondary");
     assert!(
-        find("toolbar.target.prod-1").is_some(),
+        find("shell.switcher.prod-1").is_some(),
         "Switch host opens the list of connections"
     );
     assert_eq!(page_of(&shell, cx), PageId::Machines, "and the page stays");
@@ -442,19 +442,20 @@ fn case_shell_94_view_a_chord_after_a_chord_works_from_the_containers_list(
     }
 }
 
-/// CASE-SHELL-95 (N15): the Connections toolbar has the target chip, as every other page does.
+/// CASE-SHELL-95 (N15): the Connections page has the connection switcher, as every other page does (it is the window's, not the
+/// page's toolbar).
 #[gpui::test]
-fn case_shell_95_view_the_connections_toolbar_has_the_target_chip(cx: &mut TestAppContext) {
+fn case_shell_95_view_the_connections_page_has_the_connection_switcher(cx: &mut TestAppContext) {
     let Opened { cx, .. } = open(cx, PageId::Connections, "remote", None);
-    let chip = find("toolbar.target").expect("the chip is on the Connections page");
-    assert_eq!(chip.text, "default");
-    // It opens the menu.
+    let chip = find("shell.switcher").expect("the switcher is on the Connections page");
+    assert!(chip.text.starts_with("This "), "{}", chip.text);
+    // It opens the popover.
     cx.simulate_click(
         gpui::point(px(chip.x + chip.w / 2.0), px(chip.y + chip.h / 2.0)),
         gpui::Modifiers::none(),
     );
     settle(cx);
-    assert!(find("toolbar.target.menu").is_some());
+    assert!(find("shell.switcher-menu").is_some());
 }
 
 /// CASE-SHELL-97 (O5): the window's title is the page and the app's name, and follows the page.

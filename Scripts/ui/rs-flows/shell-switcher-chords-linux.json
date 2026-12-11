@@ -1,0 +1,87 @@
+{
+ "name": "shell-switcher-chords-linux",
+ "tags": [
+  "shell",
+  "switcher",
+  "keyboard",
+  "linux"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "remote",
+    "page": "containers",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "shell.switcher"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher",
+    "contains": "This "
+   }
+  },
+  {
+   "key": "ctrl+shift+o"
+  },
+  {
+   "waitFor": "shell.switcher-menu"
+  },
+  {
+   "expectFocused": "shell.switcher-filter"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
+  },
+  {
+   "key": "ctrl+3"
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "key": "ctrl+shift+2"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher",
+    "contains": "prod-1"
+   }
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "key": "ctrl+shift+1"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher",
+    "contains": "This "
+   }
+  },
+  {
+   "key": "ctrl+shift+9"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher",
+    "contains": "This "
+   }
+  },
+  {
+   "key": "ctrl+1"
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}
