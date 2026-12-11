@@ -188,6 +188,8 @@ pub(crate) fn act_on_enter(
 
 impl Shell {
     pub fn new(env: ShellEnv, page: PageId, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // The install view drawn inside a notice reads the clients from here (J2's `install::provide`).
+        crate::install::provide(&env.clients, cx);
         // A state the page names itself goes to the page (the Connections page has its own `loading`).
         let shell_state = env
             .state
