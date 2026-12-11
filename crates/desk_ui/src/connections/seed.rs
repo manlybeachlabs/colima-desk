@@ -3,7 +3,8 @@
 
 use desk_model::{DeskClients, DeskError, ErrorCode, TargetId};
 use desk_state::connections::{
-    reducer, ConnectionsAction as A, ConnectionsState, SheetAction as SA, SheetTab, SSH_TEST,
+    reducer, ConnectionsAction as A, ConnectionsState, EditAction, GroupBy, SheetAction as SA,
+    SheetTab, SortKey, SSH_TEST,
 };
 use desk_state::{Deps, Store, ThreadSpawn};
 use std::sync::Arc;
@@ -38,6 +39,16 @@ impl Rig {
             }
             std::thread::sleep(Duration::from_millis(2));
         }
+    }
+    /// The id of the connection called `name` in the list now (the world's own), else the id the remote world gives it.
+    fn id(&self, name: &str) -> TargetId {
+        self.0
+            .state()
+            .rows
+            .iter()
+            .find(|r| r.connection.name == name)
+            .map(|r| r.connection.id())
+            .unwrap_or_else(|| id_of(name))
     }
     fn sh(&mut self, action: SA) {
         self.send(A::sheet(action));
@@ -83,8 +94,8 @@ pub fn state_for(name: Option<&str>, clients: &DeskClients) -> Option<Connection
     if sheet_kube {
         // Kubernetes contexts and Docker contexts already in the list cannot be ticked: draw the tab as on a fresh install.
         for n in ["eks-staging", "kind-dev", "gke-prod"] {
-            s.send(A::RemovePressed(id_of(n)));
-            s.send(A::confirm_remove(id_of(n)));
+            s.send(A::RemovePressed(s.id(n)));
+            s.send(A::confirm_remove(s.id(n)));
         }
     }
     s.send(A::DismissBanner);
@@ -99,12 +110,12 @@ pub fn state_for(name: Option<&str>, clients: &DeskClients) -> Option<Connection
                 "kind-dev",
                 "gke-prod",
             ] {
-                s.send(A::RemovePressed(id_of(n)));
-                s.send(A::confirm_remove(id_of(n)));
+                s.send(A::RemovePressed(s.id(n)));
+                s.send(A::confirm_remove(s.id(n)));
             }
         }
-        "unreachable" => s.send(A::Select(id_of("staging-2"))),
-        "token-expired" => s.send(A::Select(id_of("gke-prod"))),
+        "unreachable" => s.send(A::Select(s.id("staging-2"))),
+        "token-expired" => s.send(A::Select(s.id("gke-prod"))),
         "no-match" => s.send(A::FilterChanged("zzz".into())),
         "tag-prod" => s.send(A::TagChosen(Some("prod".into()))),
         "banner" => s.send(A::Removed(Err(err(
@@ -112,26 +123,95 @@ pub fn state_for(name: Option<&str>, clients: &DeskClients) -> Option<Connection
             "Removing is not available on prod-1",
             "Try again in a moment",
         )))),
-        "remove-confirm" => s.send(A::RemovePressed(id_of("prod-1"))),
-        "edit" => s.send(A::EditPressed(id_of("build-box"))),
+        "remove-confirm" => s.send(A::RemovePressed(s.id("prod-1"))),
+        // The management of many hosts (busy-54-linux).
+        "sort-status" => s.send(A::SortChosen(SortKey::Status)),
+        "sort-used" => s.send(A::SortChosen(SortKey::Used)),
+        "group-kind" => s.send(A::GroupChosen(GroupBy::Kind)),
+        "group-none" => s.send(A::GroupChosen(GroupBy::None)),
+        "chip-unreachable" => s.send(A::StatusChipPressed),
+        "chip-ci" => s.send(A::TagChosen(Some("ci".into()))),
+        "search" => s.send(A::FilterChanged("stag".into())),
+        "select-nas" => s.send(A::Select(s.id("nas"))),
+        "select-prod-db" => s.send(A::Select(s.id("prod-db-1"))),
+        "menu-more" | "menu-group" | "menu-sort" => s.send(A::Select(s.id("nas"))),
+        "copied" => {
+            s.send(A::Select(s.id("nas")));
+            s.send(A::CopySshCommandPressed(s.id("nas")));
+        }
+        "terminal" => {
+            s.send(A::Select(s.id("nas")));
+            s.send(A::OpenInTerminalPressed(s.id("nas")));
+        }
+        "edit-hand" => s.send(A::EditPressed(s.id("prod-1"))),
+        "edit-config" => s.send(A::EditPressed(s.id("nas"))),
+        "edit-tls" => s.send(A::EditPressed(s.id("lab-tls"))),
+        "duplicate" => s.send(A::DuplicatePressed(s.id("nas"))),
+        "duplicate-same" => {
+            s.send(A::DuplicatePressed(s.id("prod-1")));
+            s.send(A::edit(EditAction::Binding(desk_state::binding!(
+                desk_state::connections::EditSheet,
+                name,
+                "prod-1 copy".to_string()
+            ))));
+        }
+        "remove-many" | "remove-many-prod" => {
+            s.send(A::Fleet(desk_state::fleet::FleetAction::SelectPressed));
+            let names: &[&str] = if name == "remove-many" {
+                &["ci-runner-1", "ci-runner-2", "nas", "ci-runner-3"]
+            } else {
+                &["prod-1", "prod-2", "nas", "ci-runner-3"]
+            };
+            let ids: Vec<TargetId> = names.iter().map(|n| s.id(n)).collect();
+            s.send(A::Fleet(desk_state::fleet::FleetAction::SelectionSet(ids)));
+            s.send(A::RemoveManyPressed);
+            if name == "remove-many-prod" {
+                // The first question answered: the second one shows (as the person would see it).
+                let ids: Vec<TargetId> = names.iter().map(|n| s.id(n)).collect();
+                s.send(A::RemoveManyAsk(ids));
+            }
+        }
+        "select-several" => {
+            s.send(A::Fleet(desk_state::fleet::FleetAction::SelectPressed));
+            let ids: Vec<TargetId> = ["prod-1", "prod-2", "nas"].iter().map(|n| s.id(n)).collect();
+            s.send(A::Fleet(desk_state::fleet::FleetAction::SelectionSet(ids)));
+        }
+        "edit" => s.send(A::EditPressed(s.id("build-box"))),
         n if n.starts_with("add-ssh") => {
             s.send(A::AddPressed);
             match n {
                 "add-ssh" => {}
-                "add-ssh-picked" => s.sh(SA::SshPicked(Some("nas".into()))),
+                "add-ssh-picked" => s.sh(SA::SshTicked("nas".into())),
+                "add-ssh-ticked" => {
+                    for h in ["nas", "ci-runner-13", "lab-gpu-5", "lab-gpu-6"] {
+                        s.sh(SA::SshTicked(h.into()));
+                    }
+                    s.sh(SA::SshTagChanged("lab".into()));
+                }
+                "add-ssh-ticked-tested" => {
+                    for h in ["nas", "ci-runner-13", "lab-gpu-5", "lab-gpu-6"] {
+                        s.sh(SA::SshTicked(h.into()));
+                    }
+                    s.sh(SA::SshTagChanged("lab".into()));
+                    s.sh(SA::TestPressed);
+                }
+                "add-ssh-filter" => {
+                    s.sh(SA::SshHostFilterChanged("lab".into()));
+                    s.sh(SA::SshSelectAll);
+                }
                 "add-ssh-typed" => s.sh(SA::SshTypedChanged("deploy@203.0.113.7:2222".into())),
                 "add-ssh-bad-address" => s.sh(SA::SshTypedChanged("deploy@ host".into())),
                 "add-ssh-tested" => {
-                    s.sh(SA::SshPicked(Some("nas".into())));
+                    s.sh(SA::SshTicked("nas".into()));
                     s.sh(SA::TestPressed);
                 }
-                "add-ssh-added" => s.sh(SA::SshPicked(Some("prod-1".into()))),
+                "add-ssh-added" => s.sh(SA::SshTicked("prod-1".into())),
                 "add-ssh-timeout" => {
                     s.sh(SA::SshTypedChanged("deploy@nas-down".into()));
                     s.sh(SA::TestPressed);
                 }
                 other => {
-                    s.sh(SA::SshPicked(Some("nas".into())));
+                    s.sh(SA::SshTicked("nas".into()));
                     let e = match other {
                         "add-ssh-auth" => err(
                             ErrorCode::AuthFailed,

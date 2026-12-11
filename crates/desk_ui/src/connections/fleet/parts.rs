@@ -125,6 +125,27 @@ pub(in crate::connections) fn selection_bar(
                 .test_id("connections.selection.none"),
             )
             .child(
+                Button::new("connections-select-remove", ButtonRole::Destructive)
+                    .size(ButtonSize::Small)
+                    .label("Remove…")
+                    .disabled(this.state.fleet.selected.is_empty())
+                    .on_click({
+                        let me = me.downgrade();
+                        move |_, _, cx| {
+                            me.update(cx, |this, cx| {
+                                this.dispatch(
+                                    desk_state::connections::ConnectionsAction::RemoveManyPressed,
+                                    cx,
+                                )
+                            })
+                            .ok();
+                        }
+                    })
+                    .build(window, cx)
+                    .test_id("connections.selection.remove")
+                    .enabled(!this.state.fleet.selected.is_empty()),
+            )
+            .child(
                 small("connections-select-done", "Done", ButtonRole::Primary)
                     .on_click(send(&me, A::SelectDonePressed))
                     .build(window, cx)

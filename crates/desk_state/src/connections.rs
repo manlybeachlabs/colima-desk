@@ -14,7 +14,7 @@ use crate::deps::NavigationRequest;
 use crate::fleet::{self, FleetAction, FleetState};
 use crate::{case_path, Effect};
 use desk_model::{
-    Connection, ConnectionStatus, DeskContext, DeskError, DockerEndpoint, ErrorCode, Kubeconfig,
+    ColimaOnHost, Connection, ConnectionStatus, DeskContext, DeskError, DockerEndpoint, ErrorCode, Kubeconfig,
     Reachability, SshDestination, SshHostEntry, TargetId, TargetKind, TestReport, Timestamp,
     DEFAULT_KUBECONFIG,
 };
@@ -53,7 +53,7 @@ impl SheetTab {
         match self {
             SheetTab::Ssh => "SSH",
             SheetTab::Kubernetes => "Kubernetes",
-            SheetTab::Import => "Import",
+            SheetTab::Import => "Docker contexts",
         }
     }
     pub fn id(self) -> &'static str {
@@ -64,6 +64,89 @@ impl SheetTab {
         }
     }
 }
+
+/// What the rows are ordered by (the table's header and the Sort menu).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SortKey {
+    #[default]
+    Name,
+    Address,
+    /// Unreachable first, then connecting, then reachable by latency.
+    Status,
+    Engine,
+    /// The most recently used first.
+    Used,
+}
+
+impl SortKey {
+    pub const ALL: [SortKey; 5] = [
+        SortKey::Name,
+        SortKey::Address,
+        SortKey::Status,
+        SortKey::Engine,
+        SortKey::Used,
+    ];
+    /// The keys the Sort menu offers.
+    pub const MENU: [SortKey; 3] = [SortKey::Name, SortKey::Status, SortKey::Used];
+    pub fn title(self) -> &'static str {
+        match self {
+            SortKey::Name => "Name",
+            SortKey::Address => "Address",
+            SortKey::Status => "Status",
+            SortKey::Engine => "Engine",
+            SortKey::Used => "Used",
+        }
+    }
+    /// The Sort menu's word ("Last Used" for the Used column).
+    pub fn menu_title(self) -> &'static str {
+        match self {
+            SortKey::Used => "Last Used",
+            k => k.title(),
+        }
+    }
+    pub fn id(self) -> &'static str {
+        match self {
+            SortKey::Name => "name",
+            SortKey::Address => "address",
+            SortKey::Status => "status",
+            SortKey::Engine => "engine",
+            SortKey::Used => "used",
+        }
+    }
+    pub fn from_id(id: &str) -> Option<SortKey> {
+        Self::ALL.into_iter().find(|k| k.id() == id)
+    }
+}
+
+/// How the list is cut into sections (Favourites is always the first section, whatever this is).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum GroupBy {
+    #[default]
+    Tag,
+    Kind,
+    None,
+}
+
+impl GroupBy {
+    pub const ALL: [GroupBy; 3] = [GroupBy::Tag, GroupBy::Kind, GroupBy::None];
+    pub fn title(self) -> &'static str {
+        match self {
+            GroupBy::Tag => "Tag",
+            GroupBy::Kind => "Kind",
+            GroupBy::None => "None",
+        }
+    }
+    pub fn id(self) -> &'static str {
+        match self {
+            GroupBy::Tag => "tag",
+            GroupBy::Kind => "kind",
+            GroupBy::None => "none",
+        }
+    }
+}
+
+/// The title of the section of favourites.
+pub const FAVOURITES: &str = "Favourites";
 
 /// Where one Test stands.
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -87,13 +170,20 @@ pub enum Fetch<T> {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct SshForm {
     pub hosts: Fetch<Vec<SshHostEntry>>,
-    /// The alias picked from `~/.ssh/config`.
-    pub picked: Option<String>,
-    /// The typed `user@host:port`; used while no host is picked.
+    /// The aliases ticked in the list of `~/.ssh/config`, in the order they were ticked.
+    pub ticked: Vec<String>,
+    /// What the filter above the list says.
+    pub host_filter: String,
+    /// The tag the new hosts get ("Tag the 4 new hosts:"), several separated by commas.
+    pub tag: String,
+    /// The typed `user@host:port`; it counts as one more host.
     pub typed: String,
     /// The Docker socket on the host; empty for the default.
     pub socket: String,
+    /// The Test of the typed host.
     pub test: TestState,
+    /// The Test of each ticked host, by alias.
+    pub tests: BTreeMap<String, TestState>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -137,19 +227,56 @@ pub struct AddSheet {
     pub existing: Vec<Connection>,
 }
 
-/// The Edit connection sheet (`@Presents`).
+/// What the Edit sheet can change of the connection it is about.
+#[derive(Clone, Debug, PartialEq)]
+pub enum EditKind {
+    /// A host added by hand: the address, the identity file and the Docker socket are fields.
+    Ssh,
+    /// A host from `~/.ssh/config` (the alias): the address and the key are the config's, read only; the socket is a field.
+    SshConfig(String),
+    /// A TLS host or a cluster: only the name and the tags.
+    Other,
+}
+
+/// The Edit connection sheet (`@Presents`); Duplicate opens it on a copy.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EditSheet {
     pub id: TargetId,
+    pub kind: EditKind,
+    /// Save adds a second connection (Duplicate) instead of changing this one.
+    pub duplicate: bool,
     pub name: String,
+    /// `user@host:port` (read only for a host from the config).
+    pub address: String,
+    pub identity: String,
+    pub socket: String,
     /// Tags separated by commas.
     pub tags: String,
 }
 
-/// What the Remove alert's button sends.
+impl EditSheet {
+    /// Whether the address field is the person's to change.
+    pub fn address_editable(&self) -> bool {
+        self.kind == EditKind::Ssh
+    }
+    pub fn socket_editable(&self) -> bool {
+        matches!(self.kind, EditKind::Ssh | EditKind::SshConfig(_))
+    }
+    /// The words under the address when it is not an address.
+    pub fn address_problem(&self) -> Option<String> {
+        (self.kind == EditKind::Ssh && SshDestination::parse(&self.address).is_none())
+            .then(|| "Type an address like user@host or user@host:port".to_string())
+    }
+}
+
+/// What the Remove alerts' buttons send.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RemoveAlert {
     Confirm(TargetId),
+    /// The question over several ticked connections.
+    ConfirmMany(Vec<TargetId>),
+    /// The second question when one of them is tagged prod.
+    ConfirmManyProd(Vec<TargetId>),
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -160,6 +287,15 @@ pub struct ConnectionsState {
     pub selected: Option<TargetId>,
     pub filter: String,
     pub tag: Option<String>,
+    /// The orange chip: only the connections that do not answer.
+    pub only_unreachable: bool,
+    pub sort: SortKey,
+    pub descending: bool,
+    pub group: GroupBy,
+    /// A line the page says in the detail (a copied command, what the demo's terminal would run).
+    pub info: Option<String>,
+    /// `~/.ssh/config` has hosts (the empty page offers them); read when the list is empty.
+    pub config_has_hosts: bool,
     pub remove: Presents<AlertState<RemoveAlert>>,
     pub edit: Presents<EditSheet>,
     pub sheet: Presents<AddSheet>,
@@ -192,7 +328,13 @@ pub enum EditAction {
 pub enum SheetAction {
     TabChosen(SheetTab),
     SshHostsLoaded(Result<Vec<SshHostEntry>, DeskError>),
-    SshPicked(Option<String>),
+    /// A host of `~/.ssh/config` ticked or unticked.
+    SshTicked(String),
+    /// Select All: every host that is not added yet and matches the filter.
+    SshSelectAll,
+    SshSelectNone,
+    SshHostFilterChanged(String),
+    SshTagChanged(String),
     SshTypedChanged(String),
     SshSocketChanged(String),
     KubePathChanged(String),
@@ -235,6 +377,31 @@ pub enum ConnectionsAction {
     /// The result of an update (favourite, edit); reads the list again.
     Updated(Result<(), DeskError>),
     DismissBanner,
+    /// The chip of unreachable connections.
+    StatusChipPressed,
+    /// A header of the table (the same key again reverses the order).
+    SortPressed(SortKey),
+    /// A choice in the Sort menu.
+    SortChosen(SortKey),
+    GroupChosen(GroupBy),
+    /// The first words of a name typed on the table.
+    TypeAhead(String),
+    /// What `~/.ssh/config` holds (read when the list is empty).
+    ConfigCounted(usize),
+    DuplicatePressed(TargetId),
+    /// The detail's "Install…" beside "Colima: Not installed": the Machines page of that host, which shows the install plan.
+    InstallColimaPressed(TargetId),
+    CopySshCommandPressed(TargetId),
+    OpenInTerminalPressed(TargetId),
+    /// "Edit in ~/.ssh/config…": the file opens in the editor.
+    EditConfigPressed,
+    /// The selection bar's Remove….
+    RemoveManyPressed,
+    /// The prod question over several connections.
+    RemoveManyAsk(Vec<TargetId>),
+    RemovedMany(Vec<String>, Vec<DeskError>),
+    /// Save of the Edit sheet came back: the new id of what was stored.
+    EditSaved(Result<TargetId, DeskError>),
     // Test a stored connection (the detail's Test button).
     RetestPressed(TargetId),
     Retested(TargetId, Result<TestReport, DeskError>),
@@ -303,6 +470,145 @@ fn update_effect(connection: Connection) -> Fx {
     })
 }
 
+/// What the Edit sheet starts with for `c` (a copy named "<name> copy" for Duplicate).
+fn edit_sheet_for(c: &Connection, duplicate: bool) -> EditSheet {
+    let (kind, address, socket) = match &c.kind {
+        TargetKind::Docker {
+            endpoint: DockerEndpoint::Ssh { destination, socket },
+        } => (
+            match &c.ssh_alias {
+                Some(alias) => EditKind::SshConfig(alias.clone()),
+                None => EditKind::Ssh,
+            },
+            destination.to_string(),
+            socket.clone().unwrap_or_default(),
+        ),
+        _ => (EditKind::Other, address_of(c), String::new()),
+    };
+    EditSheet {
+        id: c.id(),
+        kind,
+        duplicate,
+        name: if duplicate {
+            format!("{} copy", c.name)
+        } else {
+            c.name.clone()
+        },
+        address,
+        identity: c.identity_file.clone().unwrap_or_default(),
+        socket,
+        tags: c.tags.join(", "),
+    }
+}
+
+impl EditSheet {
+    /// The connection Save stores: `old` with what the sheet changed.
+    pub fn connection_from(&self, old: &Connection) -> Connection {
+        let mut c = old.clone();
+        c.name = self.name.trim().to_string();
+        c.tags = parse_tags(&self.tags);
+        if let TargetKind::Docker {
+            endpoint: DockerEndpoint::Ssh {
+                destination,
+                socket,
+            },
+        } = &mut c.kind
+        {
+            *socket = Some(self.socket.trim().to_string()).filter(|s| !s.is_empty());
+            if self.kind == EditKind::Ssh {
+                if let Some(d) = SshDestination::parse(&self.address) {
+                    *destination = d;
+                }
+                c.identity_file =
+                    Some(self.identity.trim().to_string()).filter(|s| !s.is_empty());
+            }
+        }
+        if self.duplicate {
+            c.favourite = false;
+            c.last_used = None;
+        }
+        c
+    }
+}
+
+/// Stores what the Edit sheet made. The id comes from the address and the socket, so a change of either is a new entry: the new one is
+/// added (with the old one's favourite mark) and the old one removed; Duplicate only adds.
+fn save_edit_effect(old: Connection, new: Connection, duplicate: bool) -> Fx {
+    Effect::run_with("save connection", move |deps, send| async move {
+        let id = new.id();
+        let result = if duplicate {
+            deps.clients.connections.add(new).await
+        } else if id == old.id() {
+            deps.clients.connections.update(new).await.map(|_| id)
+        } else {
+            match deps.clients.connections.add(new).await {
+                Ok(id) => deps
+                    .clients
+                    .connections
+                    .remove(&old.id())
+                    .await
+                    .map(|_| id),
+                Err(e) => Err(e),
+            }
+        };
+        send.send(ConnectionsAction::EditSaved(result));
+    })
+}
+
+/// `ssh -i ~/.ssh/id_ed25519 -p 2222 deploy@nas` for an SSH host; `None` for anything else.
+pub fn ssh_command(c: &Connection) -> Option<String> {
+    let TargetKind::Docker {
+        endpoint: DockerEndpoint::Ssh { destination, .. },
+    } = &c.kind
+    else {
+        return None;
+    };
+    let mut out = String::from("ssh");
+    if let Some(key) = &c.identity_file {
+        out.push_str(&format!(" -i {key}"));
+    }
+    if let Some(port) = destination.port {
+        out.push_str(&format!(" -p {port}"));
+    }
+    let mut host = String::new();
+    if let Some(u) = &destination.user {
+        host.push_str(&format!("{u}@"));
+    }
+    host.push_str(&destination.host);
+    out.push(' ');
+    out.push_str(&host);
+    Some(out)
+}
+
+/// "prod-1, prod-2 and nas".
+pub fn join_names(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [init @ .., last] => format!("{} and {last}", init.join(", ")),
+    }
+}
+
+fn names_of(rows: &[ConnectionStatus], ids: &[TargetId]) -> Vec<String> {
+    rows.iter()
+        .filter(|r| ids.contains(&r.connection.id()))
+        .map(|r| r.connection.name.clone())
+        .collect()
+}
+
+/// Removes each connection in turn; a refusal on one is kept and the others still go.
+fn remove_many_effect(ids: Vec<TargetId>, names: Vec<String>) -> Fx {
+    Effect::run_with("remove connections", |deps, send| async move {
+        let mut errors = vec![];
+        for id in ids {
+            if let Err(e) = deps.clients.connections.remove(&id).await {
+                errors.push(e);
+            }
+        }
+        send.send(ConnectionsAction::RemovedMany(names, errors));
+    })
+}
+
 /// The tags of a text typed with commas.
 pub fn parse_tags(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -359,7 +665,7 @@ impl ConnectionsState {
                     Reachability::Unreachable { since, .. } => Some(*since),
                     _ => None,
                 };
-                [r.last_seen, since]
+                [r.last_seen, since, r.connection.last_used]
             })
             .flatten()
             .max()
@@ -378,11 +684,29 @@ impl ConnectionsState {
         tags
     }
 
+    /// How many connections carry each tag (a connection with two tags counts in both), prod first, then by name.
+    pub fn tag_counts(&self) -> Vec<(String, usize)> {
+        self.tags()
+            .into_iter()
+            .map(|t| {
+                let n = self
+                    .rows
+                    .iter()
+                    .filter(|r| r.connection.tags.contains(&t))
+                    .count();
+                (t, n)
+            })
+            .collect()
+    }
+
     fn matches(&self, row: &ConnectionStatus) -> bool {
         if let Some(tag) = &self.tag {
             if !row.connection.tags.contains(tag) {
                 return false;
             }
+        }
+        if self.only_unreachable && !is_unreachable(row) {
+            return false;
         }
         let needle = self.filter.trim().to_lowercase();
         if needle.is_empty() {
@@ -397,22 +721,88 @@ impl ConnectionsState {
                 .any(|t| t.to_lowercase().contains(&needle))
     }
 
-    /// The rows that pass the filter, in sections by first tag (prod first, "No tag" last); favourites first within a section.
-    pub fn sections(&self) -> Vec<(String, Vec<&ConnectionStatus>)> {
-        let mut map: BTreeMap<String, Vec<&ConnectionStatus>> = BTreeMap::new();
-        for row in self.rows.iter().filter(|r| self.matches(r)) {
-            let tag = row
+    /// Whether a search, a tag chip or the status chip narrows the list.
+    pub fn is_narrowed(&self) -> bool {
+        !self.filter.trim().is_empty() || self.tag.is_some() || self.only_unreachable
+    }
+
+    fn order(&self, a: &ConnectionStatus, b: &ConnectionStatus) -> std::cmp::Ordering {
+        let by_name = |a: &ConnectionStatus, b: &ConnectionStatus| {
+            a.connection
+                .name
+                .to_lowercase()
+                .cmp(&b.connection.name.to_lowercase())
+        };
+        let ord = match self.sort {
+            SortKey::Name => by_name(a, b),
+            SortKey::Address => address_of(&a.connection)
+                .to_lowercase()
+                .cmp(&address_of(&b.connection).to_lowercase())
+                .then_with(|| by_name(a, b)),
+            SortKey::Status => status_rank(a)
+                .cmp(&status_rank(b))
+                .then_with(|| by_name(a, b)),
+            SortKey::Engine => engine_label(a)
+                .to_lowercase()
+                .cmp(&engine_label(b).to_lowercase())
+                .then_with(|| by_name(a, b)),
+            // The newest first; never used last.
+            SortKey::Used => b
                 .connection
-                .tags
-                .first()
-                .cloned()
-                .unwrap_or_else(|| NO_TAG.to_string());
-            map.entry(tag).or_default().push(row);
+                .last_used
+                .cmp(&a.connection.last_used)
+                .then_with(|| by_name(a, b)),
+        };
+        if self.descending {
+            ord.reverse()
+        } else {
+            ord
         }
-        let mut out: Vec<_> = map.into_iter().collect();
-        out.sort_by_key(|(t, _)| (t == NO_TAG, t != "prod", t.clone()));
-        for (_, rows) in out.iter_mut() {
-            rows.sort_by_key(|r| !r.connection.favourite);
+    }
+
+    /// The rows that pass the search and the chips, in sections: Favourites first (whatever the group), then by tag (prod first, "No tag"
+    /// last), by kind or in one list (the empty title); each section in the chosen order.
+    pub fn sections(&self) -> Vec<(String, Vec<&ConnectionStatus>)> {
+        let mut shown: Vec<&ConnectionStatus> =
+            self.rows.iter().filter(|r| self.matches(r)).collect();
+        shown.sort_by(|a, b| self.order(a, b));
+        let mut out: Vec<(String, Vec<&ConnectionStatus>)> = vec![];
+        let (favs, rest): (Vec<_>, Vec<_>) = shown.into_iter().partition(|r| r.connection.favourite);
+        if !favs.is_empty() {
+            out.push((FAVOURITES.to_string(), favs));
+        }
+        match self.group {
+            GroupBy::None => {
+                if !rest.is_empty() {
+                    out.push((String::new(), rest));
+                }
+            }
+            GroupBy::Kind => {
+                let (clusters, hosts): (Vec<_>, Vec<_>) = rest
+                    .into_iter()
+                    .partition(|r| matches!(r.connection.kind, TargetKind::Kube { .. }));
+                if !hosts.is_empty() {
+                    out.push(("Hosts".to_string(), hosts));
+                }
+                if !clusters.is_empty() {
+                    out.push(("Clusters".to_string(), clusters));
+                }
+            }
+            GroupBy::Tag => {
+                let mut map: BTreeMap<String, Vec<&ConnectionStatus>> = BTreeMap::new();
+                for row in rest {
+                    let tag = row
+                        .connection
+                        .tags
+                        .first()
+                        .cloned()
+                        .unwrap_or_else(|| NO_TAG.to_string());
+                    map.entry(tag).or_default().push(row);
+                }
+                let mut tagged: Vec<_> = map.into_iter().collect();
+                tagged.sort_by_key(|(t, _)| (t == NO_TAG, t != "prod", t.clone()));
+                out.extend(tagged);
+            }
         }
         out
     }
@@ -420,6 +810,18 @@ impl ConnectionsState {
     /// The visible rows in the order they are drawn.
     pub fn visible(&self) -> Vec<&ConnectionStatus> {
         self.sections().into_iter().flat_map(|(_, r)| r).collect()
+    }
+
+    /// The first visible row whose name starts with `text` (type-ahead on the table).
+    pub fn first_starting_with(&self, text: &str) -> Option<TargetId> {
+        let needle = text.trim().to_lowercase();
+        if needle.is_empty() {
+            return None;
+        }
+        self.visible()
+            .into_iter()
+            .find(|r| r.connection.name.to_lowercase().starts_with(&needle))
+            .map(|r| r.connection.id())
     }
 
     pub fn selected_row(&self) -> Option<&ConnectionStatus> {
@@ -434,15 +836,41 @@ impl ConnectionsState {
             .count()
     }
 
-    /// "7 connections · 2 unreachable".
+    /// "7 connections · 2 unreachable", or "3 of 54 connections · 3 unreachable" while a search or a chip narrows the list.
     pub fn subtitle(&self) -> String {
         let n = self.rows.len();
-        let mut s = format!("{n} connection{}", if n == 1 { "" } else { "s" });
+        let mut s = if self.is_narrowed() {
+            format!(
+                "{} of {n} connection{}",
+                self.visible().len(),
+                if n == 1 { "" } else { "s" }
+            )
+        } else {
+            format!("{n} connection{}", if n == 1 { "" } else { "s" })
+        };
         let bad = self.unreachable_count();
         if bad > 0 {
             s.push_str(&format!(" · {bad} unreachable"));
         }
         s
+    }
+
+    /// Why Save of the Edit sheet is off: no name, not an address, or it would be a connection that is there already.
+    pub fn edit_problem(&self) -> Option<String> {
+        let edit = self.edit.as_ref()?;
+        if edit.name.trim().is_empty() {
+            return Some("A connection needs a name".to_string());
+        }
+        if let Some(p) = edit.address_problem() {
+            return Some(p);
+        }
+        let old = self.rows.iter().find(|r| r.connection.id() == edit.id)?;
+        let new = edit.connection_from(&old.connection);
+        let same_entry = new.id() == edit.id && !edit.duplicate;
+        if !same_entry && self.rows.iter().any(|r| r.connection.id() == new.id()) {
+            return Some(format!("{} is already in your connections", new.name));
+        }
+        None
     }
 
     /// Whether a stored connection is already in the list.
@@ -483,6 +911,52 @@ pub fn address_of(c: &Connection) -> String {
     }
 }
 
+/// Whether the connection does not answer (the orange chip counts these).
+pub fn is_unreachable(row: &ConnectionStatus) -> bool {
+    matches!(row.reachability, Reachability::Unreachable { .. })
+}
+
+fn status_rank(row: &ConnectionStatus) -> (u8, u32) {
+    match row.reachability {
+        Reachability::Unreachable { .. } => (0, 0),
+        Reachability::Connecting => (1, 0),
+        Reachability::Reachable { latency_ms } => (2, latency_ms),
+    }
+}
+
+/// "Docker 29.1", "Kubernetes v1.31" or "Docker 28.4 · no Colima": the Engine column.
+pub fn engine_label(row: &ConnectionStatus) -> String {
+    let short = |v: &str| -> String { v.split('.').take(2).collect::<Vec<_>>().join(".") };
+    if let Some(v) = &row.kube_version {
+        let v = v.split('-').next().unwrap_or(v);
+        return format!("Kubernetes {}", short(v));
+    }
+    match &row.engine_version {
+        Some(v) => {
+            let mut s = format!("Docker {}", short(v));
+            if row.connection.facts.colima == Some(ColimaOnHost::NotInstalled) {
+                s.push_str(" · no Colima");
+            }
+            s
+        }
+        None => "—".to_string(),
+    }
+}
+
+/// How long ago the connection was last chosen, short: "now", "2 min", "3 h", "4 d".
+pub fn used_label(now: Option<Timestamp>, row: &ConnectionStatus) -> String {
+    let (Some(n), Some(t)) = (now, row.connection.last_used) else {
+        return "—".to_string();
+    };
+    let s = n.signed_duration_since(t).num_seconds().max(0);
+    match s {
+        0..=59 => "now".to_string(),
+        60..=3599 => format!("{} min", s / 60),
+        3600..=86399 => format!("{} h", s / 3600),
+        _ => format!("{} d", s / 86400),
+    }
+}
+
 /// What kind of connection it is, in words.
 pub fn kind_word(c: &Connection) -> &'static str {
     match &c.kind {
@@ -516,29 +990,82 @@ pub fn ago(now: Timestamp, then: Timestamp) -> String {
 }
 
 impl SshForm {
-    /// The connection this form would add, or why it is not one yet. `Ok(None)` while nothing is chosen or typed.
-    pub fn connection(&self) -> Result<Option<Connection>, String> {
-        let socket = Some(self.socket.trim().to_string()).filter(|s| !s.is_empty());
-        let (name, destination) = if let Some(alias) = &self.picked {
-            (alias.clone(), SshDestination::alias(alias.clone()))
-        } else if self.typed.trim().is_empty() {
+    /// The connection the typed address would add, or why it is not one yet. `Ok(None)` while nothing is typed.
+    pub fn typed_connection(&self) -> Result<Option<Connection>, String> {
+        if self.typed.trim().is_empty() {
             return Ok(None);
-        } else {
-            match SshDestination::parse(&self.typed) {
-                Some(d) => (d.host.clone(), d),
-                None => return Err("Type an address like user@host or user@host:port".to_string()),
-            }
-        };
-        Ok(Some(Connection::new(
-            name,
+        }
+        match SshDestination::parse(&self.typed) {
+            Some(d) => Ok(Some(Connection::new(
+                d.host.clone(),
+                TargetKind::Docker {
+                    endpoint: DockerEndpoint::Ssh {
+                        destination: d,
+                        socket: self.socket_option(),
+                    },
+                },
+            ))),
+            None => Err("Type an address like user@host or user@host:port".to_string()),
+        }
+    }
+
+    fn socket_option(&self) -> Option<String> {
+        Some(self.socket.trim().to_string()).filter(|s| !s.is_empty())
+    }
+
+    /// The connection a ticked host of `~/.ssh/config` becomes: the alias is the destination (ssh resolves it) and is remembered.
+    pub fn config_connection(&self, alias: &str) -> Connection {
+        let mut c = Connection::new(
+            alias.to_string(),
             TargetKind::Docker {
                 endpoint: DockerEndpoint::Ssh {
-                    destination,
-                    socket,
+                    destination: SshDestination::alias(alias.to_string()),
+                    socket: self.socket_option(),
                 },
             },
-        )))
+        );
+        c.ssh_alias = Some(alias.to_string());
+        c.tags = parse_tags(&self.tag);
+        c
     }
+
+    /// The hosts of the config the filter lets through, patterns included (they are shown grey).
+    pub fn shown_hosts(&self) -> Vec<&SshHostEntry> {
+        let Fetch::Ready(hosts) = &self.hosts else {
+            return vec![];
+        };
+        let needle = self.host_filter.trim().to_lowercase();
+        hosts
+            .iter()
+            .filter(|h| {
+                needle.is_empty()
+                    || h.alias.to_lowercase().contains(&needle)
+                    || host_address(h).to_lowercase().contains(&needle)
+            })
+            .collect()
+    }
+}
+
+/// A `Host` line that is a pattern (`*.internal`, `10.0.*`, `!bad`), not one host.
+pub fn is_pattern(alias: &str) -> bool {
+    alias.contains(['*', '?', '!'])
+}
+
+/// "deploy@nas:2222" for a host of the config: its user, its real name and its port; the alias alone when the config says nothing more.
+pub fn host_address(h: &SshHostEntry) -> String {
+    if is_pattern(&h.alias) {
+        return "pattern — not a host".to_string();
+    }
+    let mut out = String::new();
+    if let Some(u) = &h.user {
+        out.push_str(u);
+        out.push('@');
+    }
+    out.push_str(h.hostname.as_deref().unwrap_or(&h.alias));
+    if let Some(p) = h.port {
+        out.push_str(&format!(":{p}"));
+    }
+    out
 }
 
 impl AddSheet {
@@ -557,6 +1084,44 @@ impl AddSheet {
 
     pub fn has_id(&self, id: &TargetId) -> bool {
         self.existing.iter().any(|e| &e.id() == id)
+    }
+
+    /// Whether a host of the config is in the list already (by the alias it came from, or by its address).
+    pub fn config_host_added(&self, alias: &str) -> bool {
+        self.existing.iter().any(|e| e.ssh_alias.as_deref() == Some(alias))
+            || self.has_connection(&self.ssh.config_connection(alias))
+    }
+
+    /// The hosts Select All would tick: not added, not a pattern, matching the filter.
+    pub fn tickable_hosts(&self) -> Vec<String> {
+        self.ssh
+            .shown_hosts()
+            .into_iter()
+            .filter(|h| !is_pattern(&h.alias) && !self.config_host_added(&h.alias))
+            .map(|h| h.alias.clone())
+            .collect()
+    }
+
+    /// The hosts that Add and Test would take on the SSH tab: the ticked ones (in the order of the list), then the typed address.
+    pub fn ssh_connections(&self) -> Vec<Connection> {
+        let mut out: Vec<Connection> = vec![];
+        if let Fetch::Ready(hosts) = &self.ssh.hosts {
+            for h in hosts {
+                if self.ssh.ticked.contains(&h.alias) {
+                    out.push(self.ssh.config_connection(&h.alias));
+                }
+            }
+        }
+        if let Ok(Some(mut c)) = self.ssh.typed_connection() {
+            c.tags = parse_tags(&self.ssh.tag);
+            out.push(c);
+        }
+        out
+    }
+
+    /// The Add button's number: how many hosts the SSH tab would add.
+    pub fn ssh_count(&self) -> usize {
+        self.ssh_connections().len()
     }
 
     /// The kubeconfig contexts the person ticked, as connections.
@@ -597,10 +1162,10 @@ impl AddSheet {
             .collect()
     }
 
-    /// What Add would store now (several for the two tabs with ticks).
+    /// What Add would store now (several for the tabs with ticks).
     pub fn to_add(&self) -> Vec<Connection> {
         match self.tab {
-            SheetTab::Ssh => self.ssh.connection().ok().flatten().into_iter().collect(),
+            SheetTab::Ssh => self.ssh_connections(),
             SheetTab::Kubernetes => self.kube_connections(),
             SheetTab::Import => self.import_connections(),
         }
@@ -610,7 +1175,9 @@ impl AddSheet {
     pub fn can_add(&self) -> bool {
         !self.adding && {
             let list = self.to_add();
-            !list.is_empty() && list.iter().all(|c| !self.has_connection(c))
+            !list.is_empty()
+                && list.iter().all(|c| !self.has_connection(c))
+                && (self.tab != SheetTab::Ssh || self.typed_problem().is_none())
         }
     }
 
@@ -618,7 +1185,10 @@ impl AddSheet {
     pub fn can_test(&self) -> bool {
         match self.tab {
             SheetTab::Ssh => {
-                self.ssh.test != TestState::Testing && matches!(self.ssh.connection(), Ok(Some(_)))
+                self.ssh_count() > 0
+                    && self.typed_problem().is_none()
+                    && self.ssh.test != TestState::Testing
+                    && !self.ssh.tests.values().any(|t| matches!(t, TestState::Testing))
             }
             SheetTab::Kubernetes => {
                 !self.kube.ticked.is_empty()
@@ -634,22 +1204,40 @@ impl AddSheet {
 
     /// The message under the typed address when it is not an address.
     pub fn typed_problem(&self) -> Option<String> {
-        if self.ssh.picked.is_some() {
-            return None;
-        }
-        self.ssh.connection().err()
+        self.ssh.typed_connection().err()
     }
 
-    /// The label of the Add button of the tab.
-    pub fn add_title(&self) -> &'static str {
+    /// The label of the Add button of the tab ("Add 4 Hosts").
+    pub fn add_title(&self) -> String {
         match self.tab {
-            SheetTab::Import => "Import",
-            _ => "Add",
+            SheetTab::Import => "Import".to_string(),
+            SheetTab::Ssh => match self.ssh_count() {
+                0 | 1 => "Add".to_string(),
+                n => format!("Add {n} Hosts"),
+            },
+            SheetTab::Kubernetes => "Add".to_string(),
+        }
+    }
+
+    /// The label of the Test button ("Test 4").
+    pub fn test_title(&self) -> String {
+        match (self.tab, self.ssh_count()) {
+            (SheetTab::Ssh, n) if n > 1 => format!("Test {n}"),
+            _ => "Test".to_string(),
+        }
+    }
+
+    /// "Tag the 4 new hosts:" (the word follows the number).
+    pub fn tag_label(&self) -> String {
+        match self.ssh_count() {
+            0 | 1 => "Tag the new host:".to_string(),
+            n => format!("Tag the {n} new hosts:"),
         }
     }
 
     fn reset_ssh_test(&mut self) {
         self.ssh.test = TestState::Idle;
+        self.ssh.tests.clear();
         self.note = None;
         self.error = None;
     }
@@ -737,10 +1325,28 @@ fn logic(state: &mut ConnectionsState, action: ConnectionsAction) -> Fx {
                 sheet.existing = existing;
             }
             state.keep_selection_valid();
+            let mut fx = vec![];
+            // The empty page offers the hosts of ~/.ssh/config when there are some.
+            if rows.is_empty() {
+                fx.push(Effect::run_with("count ssh config hosts", |deps, send| async move {
+                    let n = deps
+                        .clients
+                        .connections
+                        .ssh_hosts()
+                        .await
+                        .map(|h| h.iter().filter(|h| !is_pattern(&h.alias)).count())
+                        .unwrap_or(0);
+                    send.send(A::ConfigCounted(n));
+                }));
+            }
             // The fleet child reads the same rows (names, tags, favourites for the selection and the sheets).
             if state.fleet.rows != rows {
-                return Effect::send(A::Fleet(FleetAction::RowsRefreshed(rows)));
+                fx.push(Effect::send(A::Fleet(FleetAction::RowsRefreshed(rows))));
             }
+            Effect::merge(fx)
+        }
+        A::ConfigCounted(n) => {
+            state.config_has_hosts = n > 0;
             Effect::none()
         }
         // A run ended: versions and counts may have changed, so the list is read again.
@@ -752,6 +1358,7 @@ fn logic(state: &mut ConnectionsState, action: ConnectionsAction) -> Fx {
         }
         A::Select(id) => {
             state.selected = Some(id);
+            state.info = None;
             state.last_test = None;
             Effect::none()
         }
@@ -779,13 +1386,49 @@ fn logic(state: &mut ConnectionsState, action: ConnectionsAction) -> Fx {
         }
         A::TagChosen(tag) => {
             state.tag = tag;
+            state.only_unreachable = false;
             state.keep_selection_valid();
             Effect::none()
         }
         A::ClearFilter => {
             state.filter.clear();
             state.tag = None;
+            state.only_unreachable = false;
             state.keep_selection_valid();
+            Effect::none()
+        }
+        A::StatusChipPressed => {
+            state.only_unreachable = !state.only_unreachable;
+            if state.only_unreachable {
+                state.tag = None; // the chips are one choice: All, a tag, or Unreachable
+            }
+            state.keep_selection_valid();
+            Effect::none()
+        }
+        A::SortPressed(key) => {
+            if state.sort == key {
+                state.descending = !state.descending;
+            } else {
+                state.sort = key;
+                state.descending = false;
+            }
+            Effect::none()
+        }
+        A::SortChosen(key) => {
+            state.sort = key;
+            state.descending = false;
+            Effect::none()
+        }
+        A::GroupChosen(group) => {
+            state.group = group;
+            Effect::none()
+        }
+        A::TypeAhead(text) => {
+            if let Some(id) = state.first_starting_with(&text) {
+                state.selected = Some(id);
+                state.last_test = None;
+                state.info = None;
+            }
             Effect::none()
         }
         A::ToggleFavourite(id) => {
@@ -856,6 +1499,108 @@ fn logic(state: &mut ConnectionsState, action: ConnectionsAction) -> Fx {
                 send.send(A::Removed(result));
             })
         }
+        A::RemoveManyPressed => {
+            let ids: Vec<TargetId> = state.fleet.selected.clone();
+            let rows: Vec<&ConnectionStatus> = state
+                .rows
+                .iter()
+                .filter(|r| ids.contains(&r.connection.id()))
+                .collect();
+            if rows.is_empty() {
+                return Effect::none();
+            }
+            let names: Vec<String> = rows.iter().map(|r| r.connection.name.clone()).collect();
+            let ids: Vec<TargetId> = rows.iter().map(|r| r.connection.id()).collect();
+            let n = names.len();
+            let title = if n == 1 {
+                format!("Remove {}?", names[0])
+            } else {
+                format!("Remove {n} connections?")
+            };
+            let message = format!(
+                "{} {} forgotten. The hosts and their containers are not touched.",
+                join_names(&names),
+                if n == 1 { "is" } else { "are" }
+            );
+            state.remove.present(
+                AlertState::new(title)
+                    .message(message)
+                    .button(
+                        "Remove",
+                        ButtonRole::Destructive,
+                        Some(RemoveAlert::ConfirmMany(ids)),
+                    )
+                    .button("Cancel", ButtonRole::Cancel, None),
+            );
+            Effect::none()
+        }
+        A::Remove(PresentationAction::Presented(RemoveAlert::ConfirmMany(ids))) => {
+            let prod: Vec<String> = state
+                .rows
+                .iter()
+                .filter(|r| ids.contains(&r.connection.id()) && r.connection.is_prod())
+                .map(|r| r.connection.name.clone())
+                .collect();
+            if prod.is_empty() {
+                let names = names_of(&state.rows, &ids);
+                return remove_many_effect(ids, names);
+            }
+            // The alert is closed by `presents_alert` after this reducer: ask again from the next action.
+            Effect::send(A::RemoveManyAsk(ids))
+        }
+        A::Remove(PresentationAction::Presented(RemoveAlert::ConfirmManyProd(ids))) => {
+            remove_many_effect(ids.clone(), names_of(&state.rows, &ids))
+        }
+        // The second question, when one of the ticked connections is tagged prod (connections-S38's rule).
+        A::RemoveManyAsk(ids) => {
+            let prod: Vec<String> = state
+                .rows
+                .iter()
+                .filter(|r| ids.contains(&r.connection.id()) && r.connection.is_prod())
+                .map(|r| r.connection.name.clone())
+                .collect();
+            let (title, message) = if prod.len() == 1 {
+                (
+                    format!("Really remove {}?", prod[0]),
+                    format!("{} is tagged prod.", prod[0]),
+                )
+            } else {
+                (
+                    format!("Really remove {}?", join_names(&prod)),
+                    format!("{} are tagged prod.", join_names(&prod)),
+                )
+            };
+            state.remove.present(
+                AlertState::new(title)
+                    .message(message)
+                    .button(
+                        "Remove",
+                        ButtonRole::Destructive,
+                        Some(RemoveAlert::ConfirmManyProd(ids)),
+                    )
+                    .button("Cancel", ButtonRole::Cancel, None),
+            );
+            Effect::none()
+        }
+        A::RemovedMany(names, errors) => {
+            if let Some(first) = errors.first() {
+                let mut e = first.clone();
+                if errors.len() > 1 {
+                    e.message = format!("{} ({} more also failed)", e.message, errors.len() - 1);
+                }
+                state.banner = Some(e);
+            } else {
+                state.info = Some(match names.len() {
+                    1 => format!("Removed {}", names[0]),
+                    n => format!("Removed {n} connections"),
+                });
+            }
+            Effect::merge([
+                load_effect(),
+                Effect::send(A::Fleet(FleetAction::SelectDonePressed)),
+                Effect::send(A::Delegate(Delegate::ConnectionsChanged)),
+            ])
+        }
         A::Remove(PresentationAction::Dismiss) => Effect::none(),
         A::Removed(result) => {
             let ok = result.is_ok();
@@ -871,11 +1616,13 @@ fn logic(state: &mut ConnectionsState, action: ConnectionsAction) -> Fx {
         }
         A::EditPressed(id) => {
             if let Some(row) = state.rows.iter().find(|r| r.connection.id() == id) {
-                state.edit.present(EditSheet {
-                    id,
-                    name: row.connection.name.clone(),
-                    tags: row.connection.tags.join(", "),
-                });
+                state.edit.present(edit_sheet_for(&row.connection, false));
+            }
+            Effect::none()
+        }
+        A::DuplicatePressed(id) => {
+            if let Some(row) = state.rows.iter().find(|r| r.connection.id() == id) {
+                state.edit.present(edit_sheet_for(&row.connection, true));
             }
             Effect::none()
         }
@@ -883,36 +1630,78 @@ fn logic(state: &mut ConnectionsState, action: ConnectionsAction) -> Fx {
             let Some(edit) = state.edit.as_ref().cloned() else {
                 return Effect::none();
             };
-            let name = edit.name.trim();
-            if name.is_empty() {
+            if state.edit_problem().is_some() {
                 return Effect::none();
             }
             let Some(row) = state.rows.iter().find(|r| r.connection.id() == edit.id) else {
                 state.edit.dismiss();
                 return Effect::none();
             };
-            let mut c = row.connection.clone();
-            c.name = name.to_string();
-            c.tags = parse_tags(&edit.tags);
+            let old = row.connection.clone();
+            let new = edit.connection_from(&old);
             state.edit.dismiss();
-            update_effect(c)
+            save_edit_effect(old, new, edit.duplicate)
         }
         A::Edit(_) => Effect::none(),
-        A::UsePressed(id) => {
-            let kube = state
-                .rows
-                .iter()
-                .find(|r| r.connection.id() == id)
-                .is_some_and(|r| matches!(r.connection.kind, TargetKind::Kube { .. }));
-            let page = if kube {
-                Page::Kubernetes
-            } else {
-                Page::Containers
+        A::EditSaved(Ok(id)) => {
+            state.selected = Some(id);
+            Effect::merge([
+                load_effect(),
+                Effect::send(A::Delegate(Delegate::ConnectionsChanged)),
+            ])
+        }
+        A::EditSaved(Err(e)) => {
+            state.banner = Some(e);
+            load_effect()
+        }
+        A::InstallColimaPressed(id) => Effect::fire_and_forget("open the install page", move |deps| async move {
+            deps.navigator
+                .open(NavigationRequest::page(Page::Machines).with_target(id));
+        }),
+        A::EditConfigPressed => Effect::open_url("file://~/.ssh/config"),
+        A::CopySshCommandPressed(id) => {
+            let Some(row) = state.rows.iter().find(|r| r.connection.id() == id) else {
+                return Effect::none();
             };
-            Effect::fire_and_forget("use connection", move |deps| async move {
-                deps.navigator
-                    .open(NavigationRequest::page(page).with_target(id));
+            let Some(command) = ssh_command(&row.connection) else {
+                return Effect::none();
+            };
+            state.info = Some("Copied the ssh command".to_string());
+            Effect::copy(command)
+        }
+        A::OpenInTerminalPressed(id) => {
+            let Some(row) = state.rows.iter().find(|r| r.connection.id() == id) else {
+                return Effect::none();
+            };
+            let Some(command) = ssh_command(&row.connection) else {
+                return Effect::none();
+            };
+            state.info = Some(format!(
+                "Demo: a terminal would open here and run: {command}"
+            ));
+            Effect::fire_and_forget("log terminal command", move |_deps| async move {
+                eprintln!("colima-desk demo: would open a terminal and run `{command}`");
             })
+        }
+        A::UsePressed(id) => {
+            // The connection switches; the window stays on this page (it does not jump to Containers or Pods).
+            let mut fx = vec![Effect::fire_and_forget("use connection", {
+                let id = id.clone();
+                move |deps| async move {
+                    deps.navigator
+                        .open(NavigationRequest::page(Page::Connections).with_target(id));
+                }
+            })];
+            if let Some(row) = state.rows.iter().find(|r| r.connection.id() == id) {
+                let mut c = row.connection.clone();
+                fx.push(Effect::run_with("remember last use", move |deps, send| async move {
+                    let at: Timestamp = deps.date.now().into();
+                    c.last_used = Some(at);
+                    let result = deps.clients.connections.update(c).await;
+                    send.send(A::Updated(result));
+                }));
+            }
+            Effect::merge(fx)
         }
         A::AddPressed => {
             let sheet = AddSheet::new(state.connections());
@@ -981,18 +1770,47 @@ fn sheet_logic(sheet: &mut AddSheet, action: SheetAction) -> SFx {
             };
             Effect::none()
         }
-        A::SshPicked(alias) => {
-            sheet.ssh.picked = alias;
+        A::SshTicked(alias) => {
+            // A pattern is not a host, and a host that is in the list already cannot be ticked.
+            if is_pattern(&alias) || sheet.config_host_added(&alias) {
+                return Effect::none();
+            }
+            match sheet.ssh.ticked.iter().position(|a| a == &alias) {
+                Some(i) => {
+                    sheet.ssh.ticked.remove(i);
+                }
+                None => sheet.ssh.ticked.push(alias),
+            }
             sheet.reset_ssh_test();
             Effect::cancel(CancelID::SshTest)
         }
+        A::SshSelectAll => {
+            for alias in sheet.tickable_hosts() {
+                if !sheet.ssh.ticked.contains(&alias) {
+                    sheet.ssh.ticked.push(alias);
+                }
+            }
+            sheet.reset_ssh_test();
+            Effect::cancel(CancelID::SshTest)
+        }
+        A::SshSelectNone => {
+            sheet.ssh.ticked.clear();
+            sheet.reset_ssh_test();
+            Effect::cancel(CancelID::SshTest)
+        }
+        A::SshHostFilterChanged(text) => {
+            sheet.ssh.host_filter = text;
+            Effect::none()
+        }
+        A::SshTagChanged(text) => {
+            sheet.ssh.tag = text;
+            Effect::none()
+        }
         A::SshTypedChanged(text) => {
-            // Typing lets go of a picked host.
             if sheet.ssh.typed == text {
                 return Effect::none();
             }
             sheet.ssh.typed = text;
-            sheet.ssh.picked = None;
             sheet.reset_ssh_test();
             Effect::cancel(CancelID::SshTest)
         }
@@ -1057,13 +1875,31 @@ fn sheet_logic(sheet: &mut AddSheet, action: SheetAction) -> SFx {
             sheet.note = None;
             match sheet.tab {
                 SheetTab::Ssh => {
-                    let Ok(Some(connection)) = sheet.ssh.connection() else {
-                        return Effect::none();
-                    };
-                    sheet.ssh.test = TestState::Testing;
-                    Effect::run_with("test connection", |deps, send| async move {
-                        let result = deps.clients.connections.test(&connection).await;
-                        send.send(A::Tested(SSH_TEST.to_string(), result));
+                    // Each ticked host, then the typed one; the typed one's answer is the sheet's own line.
+                    let typed_name = sheet
+                        .ssh
+                        .typed_connection()
+                        .ok()
+                        .flatten()
+                        .map(|c| c.name.clone());
+                    let list = sheet.ssh_connections();
+                    for c in &list {
+                        if Some(&c.name) == typed_name.as_ref() && c.ssh_alias.is_none() {
+                            sheet.ssh.test = TestState::Testing;
+                        } else {
+                            sheet.ssh.tests.insert(c.name.clone(), TestState::Testing);
+                        }
+                    }
+                    Effect::run_with("test connections", move |deps, send| async move {
+                        for c in list {
+                            let key = if c.ssh_alias.is_none() {
+                                SSH_TEST.to_string()
+                            } else {
+                                c.name.clone()
+                            };
+                            let result = deps.clients.connections.test(&c).await;
+                            send.send(A::Tested(key, result));
+                        }
                     })
                     .cancellable(CancelID::SshTest, true)
                 }
@@ -1087,13 +1923,15 @@ fn sheet_logic(sheet: &mut AddSheet, action: SheetAction) -> SFx {
             let t = test_state_of(result);
             if key == SSH_TEST {
                 sheet.ssh.test = t;
+            } else if sheet.ssh.tests.contains_key(&key) {
+                sheet.ssh.tests.insert(key, t);
             } else if sheet.kube.ticked.contains(&key) {
                 sheet.kube.tests.insert(key, t);
             }
             Effect::none()
         }
         A::OpenTerminalPressed => {
-            let Ok(Some(c)) = sheet.ssh.connection() else {
+            let Some(c) = sheet.ssh_connections().into_iter().next() else {
                 return Effect::none();
             };
             let command = accept_key_command(&c);
@@ -1328,10 +2166,15 @@ mod tests {
         let s = flow("remote");
         let sections = s.state().sections();
         let titles: Vec<&str> = sections.iter().map(|(t, _)| t.as_str()).collect();
-        assert_eq!(titles, ["prod", "ci", "lab", "staging", NO_TAG]);
+        // Favourites are their own section on top (connections-S46); prod-1 is the favourite of the remote world.
+        assert_eq!(titles, [FAVOURITES, "prod", "ci", "lab", "staging", NO_TAG]);
         assert_eq!(
             sections[0].1.iter().map(|r| name_of(r)).collect::<Vec<_>>(),
-            ["prod-1", "gke-prod"]
+            ["prod-1"]
+        );
+        assert_eq!(
+            sections[1].1.iter().map(|r| name_of(r)).collect::<Vec<_>>(),
+            ["gke-prod"]
         );
         assert_eq!(s.state().tags(), ["prod", "ci", "lab", "staging"]);
     }
@@ -1341,7 +2184,7 @@ mod tests {
         let mut s = flow("remote");
         go(&mut s, A::FilterChanged("STAG".into()));
         let names: Vec<&str> = s.state().visible().into_iter().map(name_of).collect();
-        assert_eq!(names, ["staging-2", "eks-staging"]);
+        assert_eq!(names, ["eks-staging", "staging-2"], "sorted by name");
         assert!(names.contains(&s.state().selected_row().map(name_of).unwrap()));
         go(&mut s, A::FilterChanged("zzz".into()));
         assert!(s.state().visible().is_empty());
@@ -1371,10 +2214,9 @@ mod tests {
             .unwrap();
         assert!(row.connection.favourite);
         let sections = s.state().sections();
-        assert_eq!(
-            name_of(sections.iter().find(|(t, _)| t == "ci").unwrap().1[0]),
-            "build-box"
-        );
+        assert_eq!(sections[0].0, FAVOURITES);
+        assert_eq!(name_of(sections[0].1[0]), "build-box");
+        assert!(sections.iter().filter(|(t, _)| t != FAVOURITES).all(|(_, r)| r.iter().all(|r| name_of(r) != "build-box")));
         go(&mut s, A::ToggleFavourite(b.clone()));
         assert!(
             !s.state()
@@ -1416,11 +2258,15 @@ mod tests {
         let mut s = make_with(clients.clone());
         load_exhaustive(&mut s, &clients);
         let b = ssh_id("build-box");
-        let sheet0 = EditSheet {
-            id: b.clone(),
-            name: "build-box".into(),
-            tags: "ci".into(),
-        };
+        let sheet0 = edit_sheet_for(
+            &s.state()
+                .rows
+                .iter()
+                .find(|r| r.connection.id() == b)
+                .unwrap()
+                .connection,
+            false,
+        );
         let expected = sheet0.clone();
         s.send(A::EditPressed(b.clone()), move |st| {
             st.edit = Presents::some(expected)
@@ -1569,7 +2415,7 @@ mod tests {
         assert_eq!(sheet(&s).tab, SheetTab::Ssh);
         assert_eq!(
             SheetTab::ALL.map(SheetTab::title),
-            ["SSH", "Kubernetes", "Import"]
+            ["SSH", "Kubernetes", "Docker contexts"]
         );
         assert!(!sheet(&s).can_add());
         go(&mut s, A::dismiss_sheet());
@@ -1584,26 +2430,32 @@ mod tests {
             panic!("hosts not read")
         };
         assert_eq!(hosts.len(), 5);
-        sh(&mut s, SA::SshPicked(Some("nas".into())));
+        sh(&mut s, SA::SshTicked("nas".into()));
         assert!(sheet(&s).can_test());
         assert!(sheet(&s).can_add());
-        // An alias already stored cannot be added.
-        sh(&mut s, SA::SshPicked(Some("prod-1".into())));
-        assert!(sheet(&s).can_test());
-        assert!(!sheet(&s).can_add());
+        assert_eq!(sheet(&s).add_title(), "Add");
+        // An alias already stored cannot be ticked.
+        sh(&mut s, SA::SshTicked("prod-1".into()));
+        assert_eq!(sheet(&s).ssh.ticked, ["nas"]);
+        // Ticking is a toggle.
+        sh(&mut s, SA::SshTicked("nas".into()));
+        assert!(!sheet(&s).can_add() && !sheet(&s).can_test());
     }
 
     #[test]
     fn connections_s18_typed_address() {
         let mut s = flow("remote");
         go(&mut s, A::AddPressed);
-        sh(&mut s, SA::SshPicked(Some("nas".into())));
+        sh(&mut s, SA::SshTicked("nas".into()));
         sh(
             &mut s,
             SA::SshTypedChanged("deploy@203.0.113.7:2222".into()),
         );
-        assert_eq!(sheet(&s).ssh.picked, None);
-        let c = sheet(&s).ssh.connection().unwrap().unwrap();
+        // The typed address counts as one more host beside the ticked one.
+        assert_eq!(sheet(&s).ssh.ticked, ["nas"]);
+        assert_eq!(sheet(&s).ssh_count(), 2);
+        assert_eq!(sheet(&s).add_title(), "Add 2 Hosts");
+        let c = sheet(&s).ssh.typed_connection().unwrap().unwrap();
         assert_eq!(c.name, "203.0.113.7");
         assert_eq!(address_of(&c), "deploy@203.0.113.7:2222");
         sh(&mut s, SA::SshTypedChanged("bad host".into()));
@@ -1622,12 +2474,12 @@ mod tests {
     fn connections_s19_socket_is_stored() {
         let mut s = flow("remote");
         go(&mut s, A::AddPressed);
-        sh(&mut s, SA::SshPicked(Some("nas".into())));
+        sh(&mut s, SA::SshTicked("nas".into()));
         sh(
             &mut s,
             SA::SshSocketChanged("/run/user/1000/docker.sock".into()),
         );
-        let c = sheet(&s).ssh.connection().unwrap().unwrap();
+        let c = sheet(&s).ssh_connections().remove(0);
         let TargetKind::Docker {
             endpoint: DockerEndpoint::Ssh { socket, .. },
         } = c.kind
@@ -1656,24 +2508,36 @@ mod tests {
         );
         let expected_report = block_on(clients.connections.test(&nas)).unwrap();
         // Pick nas, press Test: Testing at once, the answer is received.
-        s.send(A::sheet(SA::SshPicked(Some("nas".into()))), |st| {
-            st.sheet.as_mut().unwrap().ssh.picked = Some("nas".into())
+        s.send(A::sheet(SA::SshTicked("nas".into())), |st| {
+            st.sheet.as_mut().unwrap().ssh.ticked = vec!["nas".into()]
         });
         s.send(A::sheet(SA::TestPressed), |st| {
-            st.sheet.as_mut().unwrap().ssh.test = TestState::Testing
+            st.sheet
+                .as_mut()
+                .unwrap()
+                .ssh
+                .tests
+                .insert("nas".into(), TestState::Testing);
         });
         s.receive_where(
-            |a| matches!(a, A::Sheet(PresentationAction::Presented(SA::Tested(k, Ok(_)))) if k == SSH_TEST),
-            |st| st.sheet.as_mut().unwrap().ssh.test = TestState::Done(expected_report),
+            |a| matches!(a, A::Sheet(PresentationAction::Presented(SA::Tested(k, Ok(_)))) if k == "nas"),
+            |st| {
+                st.sheet
+                    .as_mut()
+                    .unwrap()
+                    .ssh
+                    .tests
+                    .insert("nas".into(), TestState::Done(expected_report));
+            },
         );
-        let TestState::Done(report) = sheet(&s).ssh.test.clone() else {
+        let TestState::Done(report) = sheet(&s).ssh.tests["nas"].clone() else {
             panic!("test should be done")
         };
         assert_eq!(report.engine.unwrap().version, "28.4.0");
-        // Changing the host clears the answer.
+        // Changing the socket clears the answer.
         s.exhaustivity(Exhaustivity::Off);
-        sh(&mut s, SA::SshPicked(Some("ci-runner-1".into())));
-        assert_eq!(sheet(&s).ssh.test, TestState::Idle);
+        sh(&mut s, SA::SshSocketChanged("/run/docker.sock".into()));
+        assert!(sheet(&s).ssh.tests.is_empty());
     }
 
     #[test]
@@ -1715,14 +2579,19 @@ mod tests {
         load_exhaustive(&mut s, &clients);
         s.exhaustivity(Exhaustivity::Off);
         go(&mut s, A::AddPressed);
-        sh(&mut s, SA::SshPicked(Some("nas".into())));
+        sh(&mut s, SA::SshTicked("nas".into()));
         sh(&mut s, SA::AddConfirmed);
         assert!(!s.state().sheet.is_presented());
         assert_eq!(s.state().rows.len(), 8);
         assert_eq!(s.state().selected_row().map(name_of), Some("nas"));
+        // The connection remembers the ~/.ssh/config host it came from.
+        assert_eq!(
+            s.state().selected_row().unwrap().connection.ssh_alias.as_deref(),
+            Some("nas")
+        );
         // A host that is in the list cannot be added; if the client refuses anyway the sheet stays and says why.
         go(&mut s, A::AddPressed);
-        sh(&mut s, SA::SshPicked(Some("prod-1".into())));
+        sh(&mut s, SA::SshTicked("prod-1".into()));
         assert!(!sheet(&s).can_add());
         sh(
             &mut s,
@@ -1937,41 +2806,337 @@ mod tests {
         s.finish();
     }
 
-    /// N8: the detail's Use makes the connection the target and opens its start page, through the navigator the shell listens on.
-    #[test]
-    fn connections_s93_use_opens_the_target_and_its_start_page() {
-        use crate::deps::Navigator;
-        let clients = world("remote");
-        let navigator = Navigator::new();
+    // ---- the management of many hosts (design O3, connections-S43 to S55) ------------------------------------------------------
+
+    fn by_name(s: &Store, name: &str) -> TargetId {
+        s.state()
+            .rows
+            .iter()
+            .find(|r| r.connection.name == name)
+            .unwrap_or_else(|| panic!("no connection called {name}"))
+            .connection
+            .id()
+    }
+
+    fn row<'a>(s: &'a Store, name: &str) -> &'a ConnectionStatus {
+        s.state()
+            .rows
+            .iter()
+            .find(|r| r.connection.name == name)
+            .unwrap()
+    }
+
+    fn full(name: &str, nav: crate::deps::Navigator, host: std::sync::Arc<dyn crate::host::HostClient>) -> Store {
         let mut s = TcaStore::with_reducer(
             ConnectionsState::default(),
             reducer(),
             Deps::test()
-                .with_clients(clients.clone())
-                .with_navigator(navigator.clone()),
+                .with_clients(world(name))
+                .with_navigator(nav)
+                .with_host(host)
+                .with_date(std::sync::Arc::new(crate::deps::ConstantDate(
+                    std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_796_115_600),
+                ))),
         );
-        let rows = load_exhaustive(&mut s, &clients);
-        let host = rows
-            .iter()
-            .find(|r| matches!(r.connection.kind, TargetKind::Docker { .. }))
-            .expect("the remote world has an SSH host")
-            .connection
-            .id();
-        let cluster = rows
-            .iter()
-            .find(|r| matches!(r.connection.kind, TargetKind::Kube { .. }))
-            .expect("the remote world has a cluster")
-            .connection
-            .id();
-        s.send(A::UsePressed(host.clone()), |_| {});
-        s.send(A::UsePressed(cluster.clone()), |_| {});
-        s.finish();
+        s.exhaustivity(Exhaustivity::Off);
+        go(&mut s, A::OnAppear);
+        s
+    }
+
+    #[test]
+    fn connections_s43_table_header_and_chips() {
+        let s = flow("busy-54-linux");
+        let st = s.state();
+        assert_eq!(st.rows.len(), 54);
+        assert_eq!(st.unreachable_count(), 3);
+        assert_eq!(st.subtitle(), "54 connections · 3 unreachable");
+        let counts = st.tag_counts();
+        assert_eq!(counts.len(), 9, "nine tags: {counts:?}");
+        assert_eq!(counts[0].0, "prod");
+        assert_eq!(counts.iter().find(|(t, _)| t == "ci").unwrap().1, 12);
+        // The list is one line per connection: the table draws only what is on screen (checked by the view tests); the state holds all 54.
+        assert_eq!(st.visible().len(), 54);
+    }
+
+    #[test]
+    fn connections_s44_chips_filter_by_tag_and_status() {
+        let mut s = flow("busy-54-linux");
+        go(&mut s, A::TagChosen(Some("ci".into())));
+        assert_eq!(s.state().visible().len(), 12);
+        assert_eq!(s.state().subtitle(), "12 of 54 connections · 3 unreachable");
+        // The chips are one choice: the status chip replaces the tag chip.
+        go(&mut s, A::StatusChipPressed);
+        assert_eq!(s.state().tag, None);
+        let names: Vec<&str> = s.state().visible().into_iter().map(name_of).collect();
+        assert_eq!(names, ["gke-prod", "prod-db-1", "staging-2"]);
+        assert_eq!(s.state().subtitle(), "3 of 54 connections · 3 unreachable");
+        go(&mut s, A::StatusChipPressed);
+        assert_eq!(s.state().visible().len(), 54);
+        go(&mut s, A::FilterChanged("stag".into()));
+        let n = s.state().visible().len();
+        assert!(n > 0 && n < 54);
+        assert!(s.state().subtitle().starts_with(&format!("{n} of 54 connections")), "{}", s.state().subtitle());
+        go(&mut s, A::FilterChanged(String::new()));
+        let mut none = flow("remote");
+        go(&mut none, A::StatusChipPressed);
+        assert_eq!(none.state().visible().len(), 2);
+    }
+
+    #[test]
+    fn connections_s45_sort_orders_rows() {
+        let mut s = flow("busy-54-linux");
+        go(&mut s, A::GroupChosen(GroupBy::None));
+        go(&mut s, A::SortChosen(SortKey::Status));
+        let rest: Vec<&str> = s.state().sections()[1].1.iter().map(|r| name_of(r)).collect();
+        assert_eq!(&rest[..3], ["gke-prod", "prod-db-1", "staging-2"], "unreachable first");
+        go(&mut s, A::SortPressed(SortKey::Status));
+        assert!(s.state().descending);
+        let rest: Vec<&str> = s.state().sections()[1].1.iter().map(|r| name_of(r)).collect();
+        assert_eq!(rest.last(), Some(&"gke-prod"));
+        go(&mut s, A::SortPressed(SortKey::Name));
+        assert!(!s.state().descending);
+        let rest: Vec<&str> = s.state().sections()[1].1.iter().map(|r| name_of(r)).collect();
+        assert_eq!(rest.first(), Some(&"aks-edge"));
+        go(&mut s, A::SortChosen(SortKey::Used));
+        let rest = s.state().sections()[1].1.clone();
+        let used: Vec<_> = rest.iter().map(|r| r.connection.last_used).collect();
+        assert!(used.windows(2).all(|w| w[0] >= w[1] || w[1].is_none()), "most recent first, never used last");
+    }
+
+    #[test]
+    fn connections_s46_group_and_favourites_section() {
+        let mut s = flow("busy-54-linux");
+        let titles = |s: &Store| -> Vec<String> { s.state().sections().into_iter().map(|(t, _)| t).collect() };
+        let t = titles(&s);
+        assert_eq!(t[0], FAVOURITES);
+        assert_eq!(t[1], "prod");
+        assert_eq!(t.last().unwrap(), NO_TAG);
+        let favs: Vec<&str> = s.state().sections()[0].1.iter().map(|r| name_of(r)).collect();
+        assert_eq!(favs, ["ci-runner-1", "eks-prod", "prod-1"]);
+        // A favourite is not repeated in its tag's section.
+        let ci = s.state().sections().into_iter().find(|(t, _)| t == "ci").unwrap();
+        assert!(!ci.1.iter().any(|r| name_of(r) == "ci-runner-1"));
+        go(&mut s, A::GroupChosen(GroupBy::Kind));
+        assert_eq!(titles(&s), [FAVOURITES, "Hosts", "Clusters"]);
+        go(&mut s, A::GroupChosen(GroupBy::None));
+        assert_eq!(titles(&s), [FAVOURITES, ""]);
+        // The star moves a connection into Favourites at once.
+        let nas = by_name(&s, "nas");
+        go(&mut s, A::ToggleFavourite(nas));
+        assert!(s.state().sections()[0].1.iter().any(|r| name_of(r) == "nas"));
+    }
+
+    #[test]
+    fn connections_s47_detail_has_actions_and_facts() {
+        let s = flow("busy-54-linux");
+        let nas = row(&s, "nas");
+        assert_eq!(nas.connection.ssh_alias.as_deref(), Some("nas"));
+        assert_eq!(nas.connection.identity_file.as_deref(), Some("~/.ssh/id_ed25519"));
+        assert_eq!(nas.connection.facts.os.as_deref(), Some("Fedora 41"));
+        assert_eq!(nas.connection.facts.colima, Some(ColimaOnHost::NotInstalled));
+        assert_eq!(engine_label(nas), "Docker 28.4 · no Colima");
+        assert_eq!(engine_label(row(&s, "prod-1")), "Docker 29.1");
+        assert_eq!(engine_label(row(&s, "eks-prod")), "Kubernetes v1.31");
+        assert_eq!(ssh_command(&nas.connection).as_deref(), Some("ssh -i ~/.ssh/id_ed25519 -p 2222 deploy@nas"));
+        assert_eq!(ssh_command(&row(&s, "eks-prod").connection), None);
+    }
+
+    #[test]
+    fn connections_s48_use_switches_the_connection() {
+        use crate::deps::Navigator;
+        let nav = Navigator::new();
+        let mut s = full("remote", nav.clone(), std::sync::Arc::new(crate::host::RecordingHost::new()));
+        let host = by_name(&s, "prod-1");
+        let cluster = by_name(&s, "eks-staging");
+        go(&mut s, A::UsePressed(host.clone()));
+        go(&mut s, A::UsePressed(cluster.clone()));
+        // The window stays on the Connections page whatever the connection is (no jump to Containers or Pods).
         assert_eq!(
-            navigator.opened(),
+            nav.opened().into_iter().filter(|r| !r.refresh_targets).collect::<Vec<_>>(),
             vec![
-                NavigationRequest::page(Page::Containers).with_target(host),
-                NavigationRequest::page(Page::Kubernetes).with_target(cluster),
+                NavigationRequest::page(Page::Connections).with_target(host.clone()),
+                NavigationRequest::page(Page::Connections).with_target(cluster),
             ]
         );
+        // The time of the use is stored.
+        assert!(s.state().rows.iter().find(|r| r.connection.id() == host).unwrap().connection.last_used.is_some());
+    }
+
+    #[test]
+    fn connections_s49_edit_changes_every_field() {
+        let mut s = full("busy-54-linux", crate::deps::Navigator::new(), std::sync::Arc::new(crate::host::RecordingHost::new()));
+        let old = by_name(&s, "prod-1");
+        go(&mut s, A::EditPressed(old.clone()));
+        let e = s.state().edit.as_ref().unwrap().clone();
+        assert_eq!(e.kind, EditKind::Ssh);
+        assert!(e.address_editable() && e.socket_editable());
+        assert_eq!(e.address, "deploy@10.0.1.10");
+        let set = |s: &mut Store, f: fn(String) -> EditAction, v: &str| go(s, A::edit(f(v.to_string())));
+        set(&mut s, |v| EditAction::Binding(binding!(EditSheet, address, v)), "deploy@10.0.1.99:2200");
+        set(&mut s, |v| EditAction::Binding(binding!(EditSheet, identity, v)), "~/.ssh/prod");
+        set(&mut s, |v| EditAction::Binding(binding!(EditSheet, socket, v)), "/run/user/1000/docker.sock");
+        set(&mut s, |v| EditAction::Binding(binding!(EditSheet, tags, v)), "prod, eu");
+        // A bad address keeps Save off.
+        set(&mut s, |v| EditAction::Binding(binding!(EditSheet, address, v)), "deploy@ host");
+        assert!(s.state().edit_problem().is_some());
+        go(&mut s, A::edit(EditAction::SaveTapped));
+        assert!(s.state().edit.is_presented(), "Save is off for a bad address");
+        set(&mut s, |v| EditAction::Binding(binding!(EditSheet, address, v)), "deploy@10.0.1.99:2200");
+        go(&mut s, A::edit(EditAction::SaveTapped));
+        assert!(!s.state().edit.is_presented());
+        // The address changed, so it is a new entry with the old favourite mark and the old one is gone.
+        assert!(!s.state().has(&old));
+        let new = row(&s, "prod-1");
+        assert!(new.connection.favourite);
+        assert_eq!(new.connection.identity_file.as_deref(), Some("~/.ssh/prod"));
+        assert_eq!(address_of(&new.connection), "deploy@10.0.1.99:2200");
+        assert_eq!(new.connection.tags, ["prod", "eu"]);
+        assert_eq!(s.state().selected, Some(new.connection.id()));
+        // A host from ~/.ssh/config: the address and the key are read only, the socket and the tags are not.
+        let nas = by_name(&s, "nas");
+        go(&mut s, A::EditPressed(nas));
+        let e = s.state().edit.as_ref().unwrap().clone();
+        assert_eq!(e.kind, EditKind::SshConfig("nas".into()));
+        assert!(!e.address_editable() && e.socket_editable());
+        // A TLS host or a cluster: name and tags only.
+        go(&mut s, A::dismiss_edit());
+        let eks = by_name(&s, "eks-prod");
+        go(&mut s, A::EditPressed(eks));
+        let e = s.state().edit.as_ref().unwrap().clone();
+        assert_eq!(e.kind, EditKind::Other);
+        assert!(!e.address_editable() && !e.socket_editable());
+    }
+
+    #[test]
+    fn connections_s50_duplicate_adds_a_copy() {
+        let mut s = flow("busy-54-linux");
+        let prod = by_name(&s, "prod-1");
+        go(&mut s, A::DuplicatePressed(prod.clone()));
+        let e = s.state().edit.as_ref().unwrap().clone();
+        assert_eq!(e.name, "prod-1 copy");
+        assert!(e.duplicate);
+        // The same destination would be the same connection, whatever the socket.
+        assert!(s.state().edit_problem().is_some());
+        go(&mut s, A::edit(EditAction::Binding(binding!(EditSheet, socket, "/var/run/docker.sock".to_string()))));
+        assert!(s.state().edit_problem().is_some());
+        // Another user on the same host is a second connection.
+        go(&mut s, A::edit(EditAction::Binding(binding!(EditSheet, address, "ops@10.0.1.10".to_string()))));
+        assert_eq!(s.state().edit_problem(), None);
+        go(&mut s, A::edit(EditAction::SaveTapped));
+        assert_eq!(s.state().rows.len(), 55);
+        let copy = row(&s, "prod-1 copy");
+        assert!(!copy.connection.favourite, "a copy starts without the star");
+        assert!(s.state().has(&prod), "the original stays");
+        // A host from ~/.ssh/config cannot change its address, so its copy has nothing to tell it apart.
+        let nas = by_name(&s, "nas");
+        go(&mut s, A::DuplicatePressed(nas));
+        assert!(s.state().edit_problem().is_some());
+    }
+
+    #[test]
+    fn connections_s51_copy_ssh_command_and_terminal() {
+        let host = std::sync::Arc::new(crate::host::RecordingHost::new());
+        let mut s = full("busy-54-linux", crate::deps::Navigator::new(), host.clone());
+        let nas = by_name(&s, "nas");
+        go(&mut s, A::CopySshCommandPressed(nas.clone()));
+        assert_eq!(host.copied(), ["ssh -i ~/.ssh/id_ed25519 -p 2222 deploy@nas"]);
+        assert_eq!(s.state().info.as_deref(), Some("Copied the ssh command"));
+        go(&mut s, A::OpenInTerminalPressed(nas));
+        assert_eq!(
+            s.state().info.as_deref(),
+            Some("Demo: a terminal would open here and run: ssh -i ~/.ssh/id_ed25519 -p 2222 deploy@nas")
+        );
+        // Not for a cluster.
+        let eks = by_name(&s, "eks-prod");
+        go(&mut s, A::CopySshCommandPressed(eks));
+        assert_eq!(host.copied().len(), 1);
+    }
+
+    #[test]
+    fn connections_s52_remove_several() {
+        let mut s = flow("busy-54-linux");
+        go(&mut s, A::Fleet(FleetAction::SelectPressed));
+        let ids: Vec<TargetId> = ["ci-runner-2", "nas", "ci-runner-3", "ci-runner-4"].iter().map(|n| by_name(&s, n)).collect();
+        go(&mut s, A::Fleet(FleetAction::SelectionSet(ids.clone())));
+        go(&mut s, A::RemoveManyPressed);
+        let alert = s.state().remove.as_ref().unwrap().clone();
+        assert_eq!(alert.title, "Remove 4 connections?");
+        assert_eq!(
+            alert.message.as_deref(),
+            Some("ci-runner-2, ci-runner-3, ci-runner-4 and nas are forgotten. The hosts and their containers are not touched.")
+        );
+        go(&mut s, A::Remove(PresentationAction::Presented(RemoveAlert::ConfirmMany(ids))));
+        assert_eq!(s.state().rows.len(), 50);
+        assert_eq!(s.state().info.as_deref(), Some("Removed 4 connections"));
+        assert!(!s.state().fleet.selecting, "Select mode ends");
+        // A prod-tagged one asks a second time, naming it.
+        go(&mut s, A::Fleet(FleetAction::SelectPressed));
+        let ids: Vec<TargetId> = ["prod-2", "prod-3", "ci-runner-5"].iter().map(|n| by_name(&s, n)).collect();
+        go(&mut s, A::Fleet(FleetAction::SelectionSet(ids.clone())));
+        go(&mut s, A::RemoveManyPressed);
+        go(&mut s, A::Remove(PresentationAction::Presented(RemoveAlert::ConfirmMany(ids.clone()))));
+        let alert = s.state().remove.as_ref().expect("the second question").clone();
+        assert_eq!(alert.title, "Really remove prod-2 and prod-3?");
+        assert_eq!(alert.message.as_deref(), Some("prod-2 and prod-3 are tagged prod."));
+        assert_eq!(s.state().rows.len(), 50, "nothing is removed before the second answer");
+        go(&mut s, A::Remove(PresentationAction::Presented(RemoveAlert::ConfirmManyProd(ids))));
+        assert_eq!(s.state().rows.len(), 47);
+    }
+
+    #[test]
+    fn connections_s53_add_many_from_the_config() {
+        let mut s = flow("busy-54-linux");
+        go(&mut s, A::AddPressed);
+        let Fetch::Ready(hosts) = &sheet(&s).ssh.hosts else { panic!("hosts") };
+        assert_eq!(hosts.len(), 31);
+        // Patterns are not hosts; a host in the list says Added.
+        assert!(is_pattern("*.internal") && is_pattern("10.0.*") && !is_pattern("nas"));
+        assert!(sheet(&s).config_host_added("nas"));
+        sh(&mut s, SA::SshTicked("*.acme.io".into()));
+        assert!(sheet(&s).ssh.ticked.is_empty(), "a pattern cannot be ticked");
+        sh(&mut s, SA::SshTicked("lab-gpu-5".into()));
+        sh(&mut s, SA::SshTicked("lab-gpu-6".into()));
+        sh(&mut s, SA::SshTicked("git-mirror".into()));
+        sh(&mut s, SA::SshTicked("ci-runner-13".into()));
+        assert_eq!(sheet(&s).add_title(), "Add 4 Hosts");
+        assert_eq!(sheet(&s).test_title(), "Test 4");
+        assert_eq!(sheet(&s).tag_label(), "Tag the 4 new hosts:");
+        // Select All takes what the filter lets through, not the added ones nor the patterns.
+        sh(&mut s, SA::SshSelectNone);
+        sh(&mut s, SA::SshHostFilterChanged("lab".into()));
+        sh(&mut s, SA::SshSelectAll);
+        let ticked = sheet(&s).ssh.ticked.clone();
+        assert!(ticked.iter().all(|h| h.contains("lab")) && ticked.contains(&"lab-gpu-5".to_string()));
+        assert!(!ticked.contains(&"lab-gpu-1".to_string()), "added already");
+        sh(&mut s, SA::SshHostFilterChanged(String::new()));
+        sh(&mut s, SA::SshSelectNone);
+        sh(&mut s, SA::SshTicked("lab-gpu-5".into()));
+        sh(&mut s, SA::SshTicked("lab-gpu-6".into()));
+        sh(&mut s, SA::SshTagChanged("lab, new".into()));
+        sh(&mut s, SA::AddConfirmed);
+        assert_eq!(s.state().rows.len(), 56);
+        let added = row(&s, "lab-gpu-5");
+        assert_eq!(added.connection.tags, ["lab", "new"]);
+        assert_eq!(added.connection.ssh_alias.as_deref(), Some("lab-gpu-5"));
+    }
+
+    #[test]
+    fn connections_s54_empty_page_offers_the_config() {
+        let s = empty_remote();
+        let mut s = s;
+        go(&mut s, A::Load);
+        assert!(s.state().rows.is_empty());
+        assert!(s.state().config_has_hosts, "the remote world's ~/.ssh/config has hosts");
+    }
+
+    #[test]
+    fn connections_s55_many_connections_type_ahead() {
+        let mut s = flow("busy-54-linux");
+        go(&mut s, A::TypeAhead("ci-runner-1".into()));
+        assert_eq!(s.state().selected_row().map(name_of), Some("ci-runner-1"));
+        go(&mut s, A::TypeAhead("sta".into()));
+        assert_eq!(s.state().selected_row().map(name_of), Some("stage-1"));
+        go(&mut s, A::TypeAhead("zzz".into()));
+        assert_eq!(s.state().selected_row().map(name_of), Some("stage-1"), "no match leaves the selection");
     }
 }
