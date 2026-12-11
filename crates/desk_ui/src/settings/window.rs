@@ -39,6 +39,11 @@ pub fn open_window(
         Some(origin) => Bounds::new(origin, size(px(w), px(h))),
         None => Bounds::centered(None, size(px(w), px(h)), cx),
     };
+    // The Settings pages start no background job; the env still carries the window's own (empty) set.
+    let jobs = desk_state::Jobs::new(
+        desk_state::Deps::live(clients.clone()),
+        std::sync::Arc::new(crate::runtime::GpuiSpawn::new(cx)),
+    );
     let env = PageEnv {
         clients,
         world,
@@ -47,6 +52,7 @@ pub fn open_window(
         no_target: None,
         state: None,
         toolbar: ToolbarSlots::new(),
+        jobs,
     };
     let options = crate::fixed_window_options(bounds, &window_title());
     cx.open_window(options, move |window, cx| {
