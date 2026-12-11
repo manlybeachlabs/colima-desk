@@ -605,10 +605,17 @@ impl SettingsView {
                     t2.update(cx, |s, cx| s.dispatch(A::SetAutomaticDownloads(v), cx))
                 })
                 .build(window, cx),
-                FormRow::new("settings.updates-version", term)
-                    .help(help)
-                    .control(check)
-                    .build(cx),
+                // The row's words are readable by id (E6): "Colima Desk <the app version>".
+                div()
+                    .child(
+                        FormRow::new("settings.updates-version", term.clone())
+                            .help(help)
+                            .control(check)
+                            .build(cx),
+                    )
+                    .test_id("settings.updates-version")
+                    .text(term)
+                    .into_any_element(),
             ],
         )
     }

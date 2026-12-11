@@ -25,16 +25,25 @@ fn text_of(cx: &mut TestAppContext, page: PageId, id: &str) -> String {
     };
     let (_shell, cx) = cx.add_window_view(move |window, cx| Shell::new(env, page, window, cx));
     cx.simulate_resize(size(px(1280.0), px(800.0)));
-    for _ in 0..10 {
+    let window_id = cx.update(|window, _| window.window_handle().window_id().as_u64());
+    // The pages read their state first ("settings.loading"): draw until the row is there.
+    let mut table = Vec::new();
+    for _ in 0..100 {
         cx.run_until_parked();
         std::thread::sleep(std::time::Duration::from_millis(20));
+        table = test_id::snapshot_window(window_id);
+        if table.iter().any(|e| e.id == id) {
+            break;
+        }
     }
-    let window_id = cx.update(|window, _| window.window_handle().window_id().as_u64());
-    test_id::snapshot_window(window_id)
+    table
         .iter()
         .rev()
         .find(|e| e.id == id)
-        .unwrap_or_else(|| panic!("no {id}"))
+        .unwrap_or_else(|| {
+            let ids: Vec<_> = table.iter().map(|e| e.id.as_str()).collect();
+            panic!("no {id} in {ids:?}")
+        })
         .text
         .clone()
 }

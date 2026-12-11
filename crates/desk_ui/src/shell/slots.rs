@@ -172,7 +172,9 @@ impl ToolbarSlots {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{div, prelude::*, AnyElement, Context, Entity, IntoElement, Render, TestAppContext, Window};
+    use gpui::{
+        div, prelude::*, AnyElement, Context, Entity, IntoElement, Render, TestAppContext, Window,
+    };
 
     /// What the shell does: draws the slots' subtitle, with a page below it that fills the slots while it is drawn.
     struct Owner {
@@ -204,7 +206,9 @@ mod tests {
     /// E3: the page's words change while the page is drawn (its rows arrived); the shell draws them in the next frame, with nothing
     /// else asking it to.
     #[gpui::test]
-    fn case_tbr_08_the_shell_draws_the_subtitle_a_page_sets_while_it_is_drawn(cx: &mut TestAppContext) {
+    fn case_tbr_08_the_shell_draws_the_subtitle_a_page_sets_while_it_is_drawn(
+        cx: &mut TestAppContext,
+    ) {
         let slots = ToolbarSlots::new();
         let page_slots = slots.clone();
         let (owner, cx) = cx.add_window_view(move |window, cx| {

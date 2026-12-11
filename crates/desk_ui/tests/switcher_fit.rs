@@ -13,7 +13,9 @@ use gpui::{px, size, TestAppContext};
 const LONGEST_LINE: f32 = 132.0;
 
 #[gpui::test]
-fn case_shell_118_the_switcher_button_shows_this_computer_and_its_line_whole(cx: &mut TestAppContext) {
+fn case_shell_118_the_switcher_button_shows_this_computer_and_its_line_whole(
+    cx: &mut TestAppContext,
+) {
     // The Linux layout (the toggle beside the button) on whatever machine runs the test.
     std::env::set_var("CASTLE_PLATFORM", "linux");
     test_id::enable();
@@ -38,7 +40,13 @@ fn case_shell_118_the_switcher_button_shows_this_computer_and_its_line_whole(cx:
     }
     let window_id = cx.update(|window, _| window.window_handle().window_id().as_u64());
     let table = test_id::snapshot_window(window_id);
-    let find = |id: &str| table.iter().rev().find(|e| e.id == id).unwrap_or_else(|| panic!("no {id}"));
+    let find = |id: &str| {
+        table
+            .iter()
+            .rev()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("no {id}"))
+    };
     let (name, line) = (find("shell.switcher-name"), find("shell.switcher-line"));
     assert_eq!(name.text, "This computer");
     assert!(
