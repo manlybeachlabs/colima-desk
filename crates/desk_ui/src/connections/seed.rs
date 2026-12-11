@@ -183,13 +183,13 @@ pub fn state_for(name: Option<&str>, clients: &DeskClients) -> Option<Connection
                 "add-ssh" => {}
                 "add-ssh-picked" => s.sh(SA::SshTicked("nas".into())),
                 "add-ssh-ticked" => {
-                    for h in ["nas", "ci-runner-13", "lab-gpu-5", "lab-gpu-6"] {
+                    for h in ["lab-gpu-5", "lab-gpu-6", "ci-runner-13", "ci-runner-14"] {
                         s.sh(SA::SshTicked(h.into()));
                     }
                     s.sh(SA::SshTagChanged("lab".into()));
                 }
                 "add-ssh-ticked-tested" => {
-                    for h in ["nas", "ci-runner-13", "lab-gpu-5", "lab-gpu-6"] {
+                    for h in ["lab-gpu-5", "lab-gpu-6", "ci-runner-13", "ci-runner-14"] {
                         s.sh(SA::SshTicked(h.into()));
                     }
                     s.sh(SA::SshTagChanged("lab".into()));

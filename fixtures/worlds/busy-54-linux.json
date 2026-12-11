@@ -9771,9 +9771,72 @@
  ],
  "ssh_hosts": [
   {
+   "alias": "nas",
+   "hostname": "nas",
+   "user": "deploy",
+   "port": 2222,
+   "proxy_jump": null
+  },
+  {
    "alias": "ci-runner-1",
    "hostname": "ci-runner-1",
    "user": "ci",
+   "port": null,
+   "proxy_jump": null
+  },
+  {
+   "alias": "lab-gpu-5",
+   "hostname": "10.0.5.25",
+   "user": "root",
+   "port": null,
+   "proxy_jump": null
+  },
+  {
+   "alias": "lab-gpu-6",
+   "hostname": "10.0.5.26",
+   "user": "root",
+   "port": null,
+   "proxy_jump": null
+  },
+  {
+   "alias": "ci-runner-13",
+   "hostname": "ci-runner-13",
+   "user": "ci",
+   "port": null,
+   "proxy_jump": null
+  },
+  {
+   "alias": "ci-runner-14",
+   "hostname": "ci-runner-14",
+   "user": "ci",
+   "port": null,
+   "proxy_jump": null
+  },
+  {
+   "alias": "ci-runner-15",
+   "hostname": "ci-runner-15",
+   "user": "ci",
+   "port": null,
+   "proxy_jump": null
+  },
+  {
+   "alias": "ci-runner-16",
+   "hostname": "ci-runner-16",
+   "user": "ci",
+   "port": null,
+   "proxy_jump": null
+  },
+  {
+   "alias": "nas-2",
+   "hostname": "nas-2",
+   "user": "deploy",
+   "port": 2222,
+   "proxy_jump": null
+  },
+  {
+   "alias": "git-mirror",
+   "hostname": "10.0.7.5",
+   "user": "git",
    "port": null,
    "proxy_jump": null
   },
@@ -9862,13 +9925,6 @@
    "proxy_jump": null
   },
   {
-   "alias": "nas",
-   "hostname": "nas",
-   "user": "deploy",
-   "port": 2222,
-   "proxy_jump": null
-  },
-  {
    "alias": "lab-gpu-1",
    "hostname": "10.0.5.21",
    "user": "root",
@@ -9907,62 +9963,6 @@
    "alias": "bastion",
    "hostname": "bastion.acme.io",
    "user": "jump",
-   "port": null,
-   "proxy_jump": null
-  },
-  {
-   "alias": "lab-gpu-5",
-   "hostname": "10.0.5.25",
-   "user": "root",
-   "port": null,
-   "proxy_jump": null
-  },
-  {
-   "alias": "lab-gpu-6",
-   "hostname": "10.0.5.26",
-   "user": "root",
-   "port": null,
-   "proxy_jump": null
-  },
-  {
-   "alias": "ci-runner-13",
-   "hostname": "ci-runner-13",
-   "user": "ci",
-   "port": null,
-   "proxy_jump": null
-  },
-  {
-   "alias": "ci-runner-14",
-   "hostname": "ci-runner-14",
-   "user": "ci",
-   "port": null,
-   "proxy_jump": null
-  },
-  {
-   "alias": "ci-runner-15",
-   "hostname": "ci-runner-15",
-   "user": "ci",
-   "port": null,
-   "proxy_jump": null
-  },
-  {
-   "alias": "ci-runner-16",
-   "hostname": "ci-runner-16",
-   "user": "ci",
-   "port": null,
-   "proxy_jump": null
-  },
-  {
-   "alias": "nas-2",
-   "hostname": "nas-2",
-   "user": "deploy",
-   "port": 2222,
-   "proxy_jump": null
-  },
-  {
-   "alias": "git-mirror",
-   "hostname": "10.0.7.5",
-   "user": "git",
    "port": null,
    "proxy_jump": null
   },
