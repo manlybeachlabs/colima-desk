@@ -61,15 +61,19 @@ Feature: Creating a volume
     Then a one-sentence problem shows under the field in plain words and Create stays dimmed
     And a name of letters, digits, dot, dash or underscore (two characters or more) shows no problem
 
-  Scenario: volumes-S10 Creating adds the volume and selects it
+  Scenario: volumes-S10 Creating runs in the list and selects the volume (changed in round 2: background work)
     Given the sheet holds the allowed name "cache-data"
     When the person presses Create
-    Then the sheet closes, "cache-data" is in the list and selected, and a toast says "Created cache-data"
+    Then the sheet closes at once and the list shows a row "cache-data" with "Creating…" (id `volumes.job.<n>`)
+    And when the work is done the row says "Created cache-data" for a few seconds, the list reloads, "cache-data" is in the list and, if nothing was selected, selected, and a toast says "Created cache-data"
+    And the person can use the page, or any other page, while the row runs; the row is still there when they come back
 
-  Scenario: volumes-S11 A failed create keeps the sheet open
-    Given the sheet holds an allowed name and the engine refuses
-    When the person presses Create
-    Then the sheet stays open with the reason under the field and the name kept
+  Scenario: volumes-S11 A failed create shows in the list, not in a sheet (changed in round 2)
+    Given the sheet held an allowed name and the engine refuses
+    When the person pressed Create
+    Then the row says "Could not create cache-data" with the engine's reason, and offers Retry, Edit… and Dismiss
+    And Retry runs the same work again; Edit… opens the New Volume sheet again with the name kept and removes the row; Dismiss removes the row
+    And only checks the page can make on its own (an empty or bad name, a name already used) stay in the sheet, under the field, with Create dimmed
 
 Feature: Deleting volumes
 
@@ -158,12 +162,13 @@ Feature: New Volume like OrbStack
 
   Scenario: volumes-S27 Import from File…
     When the person chooses Import from File… on the New Volume sheet and picks a .tar
-    Then the volume is made under the name, the files are copied in with "Importing x.tar… A of B"
-    And the volume is selected with the toast "Imported x.tar into name"
+    Then the sheet closes at once and the list shows a row "Importing x.tar… A of B" with Cancel
+    And when it is done the volume is listed (selected if nothing was) with the toast "Imported x.tar into name"
 
-  Scenario: volumes-S28 A bad archive stays in the sheet
+  Scenario: volumes-S28 A bad archive shows in the list (changed in round 2)
     When the archive is not a tar
-    Then the sheet says why in plain words and no volume is left behind
+    Then the row says "Could not import x.tar" with the reason in plain words, and offers Retry, Edit… and Dismiss; no volume is left behind
+    And Cancel on a running import stops it and removes the row without a failure
 
   Scenario: volumes-S29 Volume detail tabs
     Given a volume is selected
@@ -200,8 +205,9 @@ The Rust page (`crates/desk_ui/src/volumes`, state in `crates/desk_state/src/vol
   Scenario: volumes-S33 Import from a path in the New Volume sheet (Rust)
     Given the New Volume sheet is open with a valid name
     When "Import from .tar…" is pressed and a path is given
-    Then the volume is created from the archive with "Importing x.tar… A of B", and the toast says "Imported x.tar into <name>"
-    And a path that is not a .tar says "Docker could not unpack this file: unexpected EOF. Choose a .tar archive."
+    Then the sheet closes and the volume is created from the archive as a list row "Importing x.tar… A of B", and the toast says "Imported x.tar into <name>"
+    And a path that is not a .tar ends the row with "Docker could not unpack this file: unexpected EOF. Choose a .tar archive." and Retry, Edit… and Dismiss
+    And the dependency-date stamp on an imported volume is gone: the list is reloaded from the engine (volumes-S93 dropped)
 
   Scenario: volumes-S34 No export (Rust)
     Then the page offers no export; the client has no call for it

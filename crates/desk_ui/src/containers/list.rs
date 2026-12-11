@@ -292,6 +292,41 @@ impl ContainersView {
             .size_full()
             .into_any_element()
         };
+        // What the sheets started and is still going (or failed): rows above the list, so the app stays usable meanwhile.
+        let me = cx.entity();
+        let actions = crate::job_row::JobRowActions {
+            retry: {
+                let me = me.clone();
+                Rc::new(move |id, _, cx| {
+                    me.update(cx, |this, cx| {
+                        this.dispatch(ContainersAction::RetryJob(id), cx)
+                    })
+                })
+            },
+            edit: {
+                let me = me.clone();
+                Rc::new(move |id, _, cx| {
+                    me.update(cx, |this, cx| {
+                        this.dispatch(ContainersAction::EditJob(id), cx)
+                    })
+                })
+            },
+            cancel: {
+                let me = me.clone();
+                Rc::new(move |id, _, cx| {
+                    me.update(cx, |this, cx| {
+                        this.dispatch(ContainersAction::CancelJob(id), cx)
+                    })
+                })
+            },
+            dismiss: Rc::new(move |id, _, cx| {
+                me.update(cx, |this, cx| {
+                    this.dispatch(ContainersAction::DismissJob(id), cx)
+                })
+            }),
+        };
+        let jobs =
+            crate::job_row::job_rows("containers", &self.state.job_rows(), &actions, window, cx);
         div()
             .size_full()
             .flex()
@@ -303,6 +338,7 @@ impl ContainersView {
                     .pb(px(metrics::S8))
                     .child(search),
             )
+            .children(jobs)
             .child(div().flex_1().min_h_0().child(body))
             .bg(theme.color(&color::PAGE))
             .into_any_element()

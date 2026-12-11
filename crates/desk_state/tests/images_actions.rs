@@ -1,12 +1,20 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! Exhaustive reducer tests of the Images page: every variant of `Action`, `FilesAction`, `PullAction`, `PullDelegate`,
-//! `ImportAction`, `ImportDelegate`, `EngineOffTap` and `Delegate` is sent or received by at least one test, each with the exact state
+//! Exhaustive reducer tests of the Images page: every variant of `Action`, `FilesAction`, `PullAction`, `PullDelegate` and
+//! `EngineOffTap` and `Delegate` is sent or received by at least one test, each with the exact state
 //! change stated (`TcaStore` with exhaustivity on). Fake worlds only. Case ids are in `docs/test-cases-review-fixes-images.md`.
+//!
+//! Owner round 2: a pull and an import are jobs in the list, not progress in a sheet (`desk_state::jobs`, `docs/spec-images.md`). The
+//! tests of the sheet's progress phases (s164 to s174 before, s178 to s183 before) became tests of the Submitted delegate, the row and its
+//! buttons; the jobs' own words are tested in `desk_state::jobs`.
 
 use desk_model::*;
 use desk_state::app::Page;
 use desk_state::images::*;
-use desk_state::{Deps, Navigator, PresentationAction, Shared, TcaStore};
+use desk_state::testing::ManualExecutor;
+use desk_state::{
+    Deps, JobKind, JobPage, JobPhase, Jobs, JobsAction, Navigator, PresentationAction, Shared,
+    TcaStore,
+};
 use futures_lite::future::block_on;
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
@@ -91,9 +99,6 @@ fn files_action(a: FilesAction) -> Action {
 }
 fn pull_action(a: PullAction) -> Action {
     Action::Pull(PresentationAction::Presented(a))
-}
-fn import_action(a: ImportAction) -> Action {
-    Action::Importing(PresentationAction::Presented(a))
 }
 
 fn failing(message: &str, code: ErrorCode) -> DeskError {
@@ -385,8 +390,8 @@ fn images_s111_on_appear_without_a_target_loads_nothing() {
         s.target = Shared::new(None);
     });
     store.send(Action::OnAppear, |_| {});
-    // Nothing is read; the only effect is the watch on the shared target, which lives as long as the page (cancelled when it goes).
-    assert_eq!(store.in_flight(), ["target changed"]);
+    // Nothing is read; the effects are the watch on the shared target and on the app's jobs, which live as long as the page (cancelled when it goes).
+    assert_eq!(store.in_flight(), ["target changed", "follow jobs"]);
     store.skip_in_flight();
     store.finish();
 }
@@ -750,16 +755,10 @@ fn images_s132_escape_closes_the_topmost_layer_first_then_the_selection() {
         }];
         s.dialog = Some(Dialog::Prune);
         s.pull.present(PullState::new(target(), "redis"));
-        s.importing.present(ImportState {
-            target: target(),
-            file: "/tmp/a.tar".into(),
-            phase: ImportPhase::Choosing,
-        });
     });
     let _ = clients;
     store.send(Action::EscapePressed, |s| s.dialog = None);
     store.send(Action::EscapePressed, |s| s.pull.dismiss());
-    store.send(Action::EscapePressed, |s| s.importing.dismiss());
     store.send(Action::EscapePressed, |s| {
         s.selection = None;
         s.detail_tab = DetailTab::Info;
@@ -771,16 +770,21 @@ fn images_s132_escape_closes_the_topmost_layer_first_then_the_selection() {
 }
 
 #[test]
-fn images_s133_escape_keeps_the_pull_sheet_while_it_pulls_and_clears_the_selection_behind() {
+fn images_s133_escape_clears_the_selection_behind_a_running_pull_and_leaves_its_row() {
     let (mut store, _, _) = rig_with("busy-20", |s, c| {
         load_into(s, c);
         s.selection = Some(dangling_row(&s.images).id());
-        let mut pull = PullState::new(target(), "redis:8");
-        pull.phase = PullPhase::Pulling;
-        s.pull.present(pull);
+        s.jobs = Jobs::manual(Deps::test().with_clients(c.clone()).with_test_clock()).0;
+        s.jobs.send(JobsAction::Start {
+            kind: JobKind::PullImage {
+                reference: "redis:8".into(),
+            },
+            target: target(),
+            host_name: "default".into(),
+        });
     });
     store.send(Action::EscapePressed, |s| s.selection = None);
-    assert!(store.state().pull.is_presented());
+    assert_eq!(store.state().job_rows().len(), 1);
     store.finish();
 }
 
@@ -1234,9 +1238,42 @@ fn hub(name: &str) -> HubImage {
     }
 }
 
-fn pulling(pull: &mut PullState) {
-    pull.phase = PullPhase::Pulling;
-    pull.overall = "Contacting the registry".into();
+/// The page with its jobs on a manual executor over the same fake world: `exec.run_until_stalled()` lets the work run.
+fn jobs_rig(
+    name: &str,
+    prep: impl FnOnce(&mut ImagesState),
+) -> (Store, DeskClients, Jobs, Arc<ManualExecutor>) {
+    let mut slot = None;
+    let (store, clients, _) = rig_with(name, |s, c| {
+        load_into(s, c);
+        let (jobs, exec) = Jobs::manual(Deps::test().with_clients(c.clone()).with_test_clock());
+        s.jobs = jobs.clone();
+        slot = Some((jobs, exec));
+        prep(s);
+    });
+    let (jobs, exec) = slot.unwrap();
+    (store, clients, jobs, exec)
+}
+
+/// Lets the jobs' work run to its end (the fake daemon answers from other threads, so it takes a few turns).
+fn run_jobs(exec: &ManualExecutor, jobs: &Jobs) {
+    for _ in 0..400 {
+        exec.run_until_stalled();
+        if jobs.state().jobs.iter().all(|j| !j.is_running()) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn pull_job(reference: &str) -> JobsAction {
+    JobsAction::Start {
+        kind: JobKind::PullImage {
+            reference: reference.into(),
+        },
+        target: target(),
+        host_name: "default".into(),
+    }
 }
 
 #[test]
@@ -1482,304 +1519,189 @@ fn images_s162_pull_tag_picked_replaces_the_tag_of_the_reference() {
 }
 
 #[test]
-fn images_s163_pull_tapped_with_a_bad_reference_or_a_pull_that_is_over_does_nothing() {
-    let (mut store, _, _) = pull_rig("Bad Name");
-    store.send(pull_action(PullAction::PullTapped), |_| {});
-    store.send(pull_action(PullAction::RetryTapped), |_| {});
-    store.finish();
-    let (mut store, _, _) = pull_rig_in("busy-20", "redis:8", |p| {
-        p.phase = PullPhase::Done("redis:8".into())
+fn images_s163_pull_tapped_with_a_bad_reference_stays_in_the_sheet_and_starts_nothing() {
+    let (mut store, _, jobs, _) = jobs_rig("busy-20", |s| {
+        s.pull.present(PullState::new(target(), "Bad Name"))
     });
     store.send(pull_action(PullAction::PullTapped), |_| {});
-    store.send(pull_action(PullAction::RetryTapped), |_| {});
     store.finish();
+    assert!(jobs.rows(JobPage::Images).is_empty());
 }
 
 #[test]
-fn images_s164_pull_tapped_streams_every_layer_to_done_and_the_list_reloads() {
-    let (mut store, clients, _) = pull_rig("redis:8");
-    // What the registry says, in order, from a world of its own.
-    let script: Vec<PullProgress> = {
-        let rx = block_on(world("busy-20").images.pull(&target(), "redis:8")).unwrap();
-        let mut items = vec![];
-        while let Ok(item) = block_on(rx.recv()) {
-            items.push(item.unwrap());
-        }
-        items
-    };
-    assert_eq!(script.len(), 21);
-    store.send(pull_action(PullAction::PullTapped), |s| {
-        let p = s.pull.as_mut().unwrap();
-        p.phase = PullPhase::Pulling;
-        p.overall = "Contacting the registry".into();
+fn images_s164_pull_tapped_closes_the_sheet_at_once_and_the_pull_is_a_running_row() {
+    let (mut store, _, jobs, _) = jobs_rig("busy-20", |s| {
+        s.pull.present(PullState::new(target(), " redis:8 "))
     });
-    let mut layers: Vec<Layer> = vec![];
-    let mut overall = "Contacting the registry".to_string();
-    for item in script {
-        match &item.layer {
-            Some(id) => match layers.iter_mut().find(|l| &l.id == id) {
-                Some(l) => {
-                    l.status = item.status.clone();
-                    l.current = item.current_bytes.or(l.current);
-                    l.total = item.total_bytes.or(l.total);
-                }
-                None => layers.push(Layer {
-                    id: id.clone(),
-                    status: item.status.clone(),
-                    current: item.current_bytes,
-                    total: item.total_bytes,
-                }),
-            },
-            None => overall = item.status.clone(),
-        }
-        let (now_layers, now_overall) = (layers.clone(), overall.clone());
-        store.receive(pull_action(PullAction::Progress(item)), move |s| {
-            let p = s.pull.as_mut().unwrap();
-            p.layers = now_layers;
-            p.overall = now_overall;
-        });
-    }
-    assert_eq!(layers.len(), 3);
-    assert!(layers
+    store.send(pull_action(PullAction::PullTapped), |_| {});
+    store.receive(
+        pull_action(PullAction::Delegate(PullDelegate::Submitted(
+            "redis:8".into(),
+        ))),
+        |s| s.pull.dismiss(),
+    );
+    store.finish();
+    let rows = store.state().job_rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].title(), "redis:8");
+    assert_eq!(rows[0].words, "Contacting the registry");
+    assert!(rows[0].is_running() && rows[0].can_cancel());
+    assert_eq!(jobs.running(JobPage::Images), 1);
+}
+
+#[test]
+fn images_s165_a_finished_pull_toasts_and_reads_the_list_again() {
+    let (mut store, clients, jobs, exec) = jobs_rig("busy-20", |_| {});
+    jobs.send(pull_job("redis:8"));
+    run_jobs(&exec, &jobs);
+    let state = jobs.state();
+    let id = state.jobs[0].id;
+    assert_eq!(state.jobs[0].phase, JobPhase::Done("Pulled redis:8".into()));
+    let images = images_of(&clients);
+    assert!(images
         .iter()
-        .all(|l| l.status == "Pull complete" && l.is_done()));
-    assert_eq!(overall, "Status: Downloaded newer image for redis:8");
-    store.receive(pull_action(PullAction::Finished(None)), |s| {
-        let p = s.pull.as_mut().unwrap();
-        p.phase = PullPhase::Done("redis:8".into());
-        p.pulled = Some("redis:8".into());
+        .any(|i| i.tags.contains(&"redis:8".to_string())));
+    store.send(Action::JobsChanged(state), move |s| {
+        s.jobs_seen.insert(id);
+        s.toast = Some("Pulled redis:8".into());
     });
-    store.receive(
-        pull_action(PullAction::Delegate(PullDelegate::Pulled("redis:8".into()))),
-        |_| {},
-    );
-    let images = images_of(&clients);
-    assert!(images.iter().any(|i| i.tags == ["redis:8"]));
     let shown = images.clone();
     store.receive(Action::Loaded(Ok(images), now()), move |s| s.images = shown);
-    // The user closes the finished sheet.
-    store.send(pull_action(PullAction::CloseTapped), |_| {});
-    store.receive(
-        pull_action(PullAction::Delegate(PullDelegate::Close)),
-        |s| s.pull.dismiss(),
-    );
+    store.advance(desk_state::images::TOAST_FOR);
+    store.receive(Action::ToastCleared, |s| s.toast = None);
     store.finish();
 }
 
 #[test]
-fn images_s165_pull_of_a_missing_image_fails_with_the_plain_sentence_and_keeps_the_reference() {
-    let (mut store, clients, _) = pull_rig("acme/does-not-exist");
-    store.send(pull_action(PullAction::PullTapped), |s| {
-        let p = s.pull.as_mut().unwrap();
-        p.phase = PullPhase::Pulling;
-        p.overall = "Contacting the registry".into();
-    });
-    let error = match block_on(clients.images.pull(&target(), "acme/does-not-exist")) {
-        Ok(rx) => block_on(rx.recv()).unwrap().unwrap_err(),
-        Err(e) => e,
+fn images_s166_a_pull_that_fails_is_a_failed_row_with_retry_edit_and_dismiss() {
+    let (mut store, _, jobs, exec) = jobs_rig("busy-20", |_| {});
+    jobs.send(pull_job("acme/does-not-exist"));
+    run_jobs(&exec, &jobs);
+    let row = store.state().job_rows().remove(0);
+    let JobPhase::Failed(why) = &row.phase else {
+        panic!("expected a failed row: {:?}", row.phase);
     };
     assert_eq!(
-        error.message,
-        "pull access denied for acme/does-not-exist, repository does not exist"
+        why,
+        "Can't find acme/does-not-exist. Check the name, or sign in with docker login for a private image. pull access denied for acme/does-not-exist, repository does not exist"
     );
-    let details = error.message.clone();
-    store.receive(pull_action(PullAction::Finished(Some(error))), move |s| {
-        s.pull.as_mut().unwrap().phase = PullPhase::Failed(PullFailure {
-            title: "Can't find acme/does-not-exist".into(),
-            hint: "Check the name, or sign in with docker login for a private image.".into(),
-            details,
-        });
+    assert!(row.can_edit() && !row.can_cancel());
+    // Retry: running again at once, and it fails the same way.
+    store.send(Action::RetryJob(row.id), |_| {});
+    assert!(store.state().job_rows()[0].is_running());
+    run_jobs(&exec, &jobs);
+    assert!(store.state().job_rows()[0].is_failed());
+    // Edit… takes the row away and opens the sheet with what was typed.
+    store.send(Action::EditJob(row.id), |s| {
+        s.pull
+            .present(PullState::new(target(), "acme/does-not-exist"))
     });
-    // Retry from the failed sheet starts again from a clean form of layers and fails the same way.
-    store.send(pull_action(PullAction::RetryTapped), |s| {
-        let p = s.pull.as_mut().unwrap();
-        p.phase = PullPhase::Pulling;
-        p.overall = "Contacting the registry".into();
-    });
-    let error = match block_on(clients.images.pull(&target(), "acme/does-not-exist")) {
-        Ok(rx) => block_on(rx.recv()).unwrap().unwrap_err(),
-        Err(e) => e,
-    };
-    let details = error.message.clone();
-    store.receive(pull_action(PullAction::Finished(Some(error))), move |s| {
-        s.pull.as_mut().unwrap().phase = PullPhase::Failed(PullFailure {
-            title: "Can't find acme/does-not-exist".into(),
-            hint: "Check the name, or sign in with docker login for a private image.".into(),
-            details,
-        });
-    });
-    assert_eq!(
-        store.state().pull.as_ref().unwrap().reference,
-        "acme/does-not-exist"
-    );
+    assert!(store.state().job_rows().is_empty());
+    store.finish();
+    // Dismiss takes a failed row away.
+    jobs.send(pull_job("acme/other-missing"));
+    run_jobs(&exec, &jobs);
+    let id = store.state().job_rows()[0].id;
+    store.send(Action::DismissJob(id), |_| {});
+    assert!(store.state().job_rows().is_empty());
     store.finish();
 }
 
 #[test]
-fn images_s166_pull_that_cannot_reach_the_registry_says_so() {
-    let (mut store, _, _) = pull_rig_in("busy-20", "redis:8", pulling);
-    let error = failing(
-        "dial tcp: lookup registry-1.docker.io: no such host",
-        ErrorCode::CommandFailed,
-    );
-    let details = error.message.clone();
-    store.send(pull_action(PullAction::Finished(Some(error))), move |s| {
-        s.pull.as_mut().unwrap().phase = PullPhase::Failed(PullFailure {
-            title: "Can't reach the registry for redis".into(),
-            hint: "Check your internet connection and try again.".into(),
-            details,
-        });
-    });
-    store.finish();
-}
-
-#[test]
-fn images_s167_pull_progress_outside_a_pull_is_ignored() {
-    let (mut store, _, _) = pull_rig("redis:8");
-    store.send(
-        pull_action(PullAction::Progress(PullProgress::status("late"))),
-        |_| {},
-    );
-    store.finish();
-}
-
-#[test]
-fn images_s168_pull_progress_adds_a_layer_updates_it_and_keeps_the_bytes_it_had() {
-    let (mut store, _, _) = pull_rig_in("busy-20", "redis:8", pulling);
-    let layer = |status: &str, current, total| PullProgress {
-        layer: Some("a1".into()),
-        status: status.into(),
-        current_bytes: current,
-        total_bytes: total,
-    };
-    store.send(
-        pull_action(PullAction::Progress(layer("Pulling fs layer", None, None))),
-        |s| {
-            s.pull.as_mut().unwrap().layers = vec![Layer {
-                id: "a1".into(),
-                status: "Pulling fs layer".into(),
-                current: None,
-                total: None,
-            }]
-        },
-    );
-    store.send(
-        pull_action(PullAction::Progress(layer(
-            "Downloading",
-            Some(4_000_000),
-            Some(8_000_000),
-        ))),
-        |s| {
-            let l = &mut s.pull.as_mut().unwrap().layers[0];
-            l.status = "Downloading".into();
-            l.current = Some(4_000_000);
-            l.total = Some(8_000_000);
-        },
-    );
-    // A message without bytes changes the words only.
-    store.send(
-        pull_action(PullAction::Progress(layer(
-            "Verifying Checksum",
-            None,
-            None,
-        ))),
-        |s| s.pull.as_mut().unwrap().layers[0].status = "Verifying Checksum".into(),
-    );
-    store.send(
-        pull_action(PullAction::Progress(PullProgress {
-            layer: Some("b2".into()),
-            status: "Waiting".into(),
-            current_bytes: None,
-            total_bytes: None,
-        })),
-        |s| {
-            s.pull.as_mut().unwrap().layers.push(Layer {
-                id: "b2".into(),
-                status: "Waiting".into(),
-                current: None,
-                total: None,
-            })
-        },
-    );
-    // A message with no layer is the overall line.
-    store.send(
-        pull_action(PullAction::Progress(PullProgress::status(
-            "Digest: sha256:abc",
-        ))),
-        |s| s.pull.as_mut().unwrap().overall = "Digest: sha256:abc".into(),
-    );
-    store.finish();
-}
-
-#[test]
-fn images_s169_pull_finished_without_a_tag_means_latest_and_the_page_reloads() {
-    let (mut store, clients, _) = pull_rig_in("busy-20", "redis", pulling);
-    store.send(pull_action(PullAction::Finished(None)), |s| {
-        let p = s.pull.as_mut().unwrap();
-        p.phase = PullPhase::Done("redis:latest".into());
-        p.pulled = Some("redis:latest".into());
-    });
-    store.receive(
-        pull_action(PullAction::Delegate(PullDelegate::Pulled(
-            "redis:latest".into(),
-        ))),
-        |_| {},
-    );
-    let images = images_of(&clients);
-    let shown = images.clone();
-    store.receive(Action::Loaded(Ok(images), now()), move |s| s.images = shown);
-    store.finish();
-}
-
-#[test]
-fn images_s170_pull_finished_outside_a_pull_or_cancelled_changes_nothing() {
-    let (mut store, _, _) = pull_rig("redis:8");
-    store.send(pull_action(PullAction::Finished(None)), |_| {});
-    store.send(
-        pull_action(PullAction::Finished(Some(failing(
-            "late",
+fn images_s167_a_pull_that_cannot_reach_the_registry_says_so() {
+    let (mut store, _, jobs, _) = jobs_rig("busy-20", |_| {});
+    jobs.send(pull_job("redis:8"));
+    let id = store.state().job_rows()[0].id;
+    jobs.send(JobsAction::Failed(
+        id,
+        failing(
+            "dial tcp: lookup registry-1.docker.io: no such host",
             ErrorCode::CommandFailed,
-        )))),
-        |_| {},
-    );
-    store.finish();
-    let (mut store, _, _) = pull_rig_in("busy-20", "redis:8", pulling);
-    store.send(
-        pull_action(PullAction::Finished(Some(DeskError::cancelled(
-            "Pull of redis:8 was cancelled",
-        )))),
-        |_| {},
+        ),
+    ));
+    let row = store.state().job_rows().remove(0);
+    assert_eq!(
+        row.line(),
+        "Can't reach the registry for redis. Check your internet connection and try again. dial tcp: lookup registry-1.docker.io: no such host"
     );
     store.finish();
 }
 
 #[test]
-fn images_s171_pull_cancel_tapped_returns_to_the_form_and_a_cancel_outside_a_pull_does_nothing() {
-    let (mut store, _, _) = pull_rig_in("busy-20", "redis:8", |p| {
-        pulling(p);
-        p.layers = vec![Layer {
-            id: "a1".into(),
-            status: "Downloading".into(),
-            current: Some(1),
-            total: Some(2),
-        }];
-    });
-    store.send(pull_action(PullAction::CancelTapped), |s| {
-        let p = s.pull.as_mut().unwrap();
-        p.phase = PullPhase::Form;
-        p.layers.clear();
-        p.overall.clear();
-    });
-    store.send(pull_action(PullAction::CancelTapped), |_| {});
+fn images_s168_cancel_on_a_running_row_stops_the_pull_and_takes_the_row_away() {
+    let (mut store, _, jobs, exec) = jobs_rig("busy-20", |_| {});
+    jobs.send(pull_job("redis:8"));
+    let id = store.state().job_rows()[0].id;
+    store.send(Action::CancelJob(id), |_| {});
+    assert!(store.state().job_rows().is_empty());
+    run_jobs(&exec, &jobs);
+    assert_eq!(jobs.running(JobPage::Images), 0);
+    assert!(jobs.rows(JobPage::Images).is_empty());
     store.finish();
 }
 
 #[test]
-fn images_s172_pull_close_tapped_closes_an_idle_sheet_and_not_one_that_pulls() {
-    let (mut store, _, _) = pull_rig_in("busy-20", "redis:8", pulling);
-    store.send(pull_action(PullAction::CloseTapped), |_| {});
+fn images_s169_the_row_says_how_far_the_pull_is() {
+    let (mut store, _, jobs, _) = jobs_rig("busy-20", |_| {});
+    jobs.send(pull_job("postgres:17"));
+    let id = store.state().job_rows()[0].id;
+    let layer = |l: &str, c: i64, t: i64| PullProgress {
+        layer: Some(l.into()),
+        status: "Downloading".into(),
+        current_bytes: Some(c),
+        total_bytes: Some(t),
+    };
+    jobs.send(JobsAction::Pulled(id, layer("a", 8_000_000, 8_000_000)));
+    jobs.send(JobsAction::Pulled(id, layer("b", 4_000_000, 32_000_000)));
+    let row = store.state().job_rows().remove(0);
+    assert_eq!(row.words, "Pulling postgres:17 · 12 of 40 MB");
+    assert_eq!(row.fraction, Some(0.3));
     store.finish();
-    let (mut store, _, _) = pull_rig("redis:8");
+}
+
+#[test]
+fn images_s170_jobs_changed_ignores_a_job_still_running_and_one_for_another_target_and_hears_each_once(
+) {
+    let (mut store, _, jobs, _) = jobs_rig("busy-20", |_| {});
+    // Running: nothing to say.
+    jobs.send(pull_job("redis:8"));
+    store.send(Action::JobsChanged(jobs.state()), |_| {});
+    store.finish();
+    // Done on another target: heard once, no toast and no reload.
+    jobs.send(JobsAction::Start {
+        kind: JobKind::PullImage {
+            reference: "nginx:1.27".into(),
+        },
+        target: TargetId::colima("other"),
+        host_name: "other".into(),
+    });
+    let other = jobs.state().jobs[1].id;
+    jobs.send(JobsAction::Succeeded(other, "Pulled nginx:1.27".into()));
+    let state = jobs.state();
+    assert!(state.jobs[1].is_done() && state.jobs[0].is_running());
+    store.send(Action::JobsChanged(state.clone()), move |s| {
+        s.jobs_seen.insert(other);
+    });
+    store.send(Action::JobsChanged(state), |_| {});
+    store.finish();
+}
+
+#[test]
+fn images_s171_retry_of_a_running_row_and_edit_of_a_running_row_do_nothing() {
+    let (mut store, _, jobs, _) = jobs_rig("busy-20", |_| {});
+    jobs.send(pull_job("redis:8"));
+    let id = store.state().job_rows()[0].id;
+    store.send(Action::RetryJob(id), |_| {});
+    store.send(Action::EditJob(id), |_| {});
+    assert!(store.state().job_rows()[0].is_running());
+    store.finish();
+}
+
+#[test]
+fn images_s172_pull_close_tapped_closes_the_sheet() {
+    let (mut store, _, _, _) = jobs_rig("busy-20", |s| {
+        s.pull.present(PullState::new(target(), "redis:8"))
+    });
     store.send(pull_action(PullAction::CloseTapped), |_| {});
     store.receive(
         pull_action(PullAction::Delegate(PullDelegate::Close)),
@@ -1789,20 +1711,26 @@ fn images_s172_pull_close_tapped_closes_an_idle_sheet_and_not_one_that_pulls() {
 }
 
 #[test]
-fn images_s173_pull_delegate_pulled_reloads_the_list_quietly() {
-    let (mut store, clients, _) = pull_rig_in("busy-20", "redis:8", |p| {
-        p.phase = PullPhase::Done("redis:8".into())
+fn images_s173_a_pull_goes_on_after_the_page_is_gone_and_the_row_is_there_when_it_comes_back() {
+    let (mut store, _, jobs, exec) = jobs_rig("busy-20", |s| {
+        s.pull.present(PullState::new(target(), "redis:8"))
     });
-    let rx = block_on(clients.images.pull(&target(), "redis:8")).unwrap();
-    while block_on(rx.recv()).is_ok() {}
-    let images = images_of(&clients);
-    store.send(
-        pull_action(PullAction::Delegate(PullDelegate::Pulled("redis:8".into()))),
-        |_| {},
+    store.send(pull_action(PullAction::PullTapped), |_| {});
+    store.receive(
+        pull_action(PullAction::Delegate(PullDelegate::Submitted(
+            "redis:8".into(),
+        ))),
+        |s| s.pull.dismiss(),
     );
-    let shown = images.clone();
-    store.receive(Action::Loaded(Ok(images), now()), move |s| s.images = shown);
-    store.finish();
+    // The person opens another page: this page's view and its effects go. The jobs' store is the window's, not the page's.
+    store.skip_in_flight();
+    drop(store);
+    run_jobs(&exec, &jobs);
+    // The page comes back (a new state over the same jobs): the row is there, done.
+    let again = ImagesState::new(Shared::new(Some(target()))).with_jobs(jobs.clone());
+    let rows = again.job_rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].phase, JobPhase::Done("Pulled redis:8".into()));
 }
 
 #[test]
@@ -1819,33 +1747,6 @@ fn images_s174_pull_delegate_close_dismisses_the_sheet() {
 // The Import sheet
 // ---------------------------------------------------------------------------------------------------------------------------------
 
-fn import_state(file: &str, phase: ImportPhase) -> ImportState {
-    ImportState {
-        target: target(),
-        file: file.into(),
-        phase,
-    }
-}
-
-/// What the fake daemon says while it loads `file`, from a world of its own.
-fn load_script(file: &str) -> (Vec<UploadProgress>, Option<DeskError>) {
-    let rx = block_on(
-        world("busy-20")
-            .images
-            .load(&target(), std::path::Path::new(file)),
-    )
-    .unwrap();
-    let mut items = vec![];
-    let mut error = None;
-    while let Ok(item) = block_on(rx.recv()) {
-        match item {
-            Ok(p) => items.push(p),
-            Err(e) => error = Some(e),
-        }
-    }
-    (items, error)
-}
-
 #[test]
 fn images_s175_import_tapped_opens_the_path_field_only_when_the_list_is_read() {
     let (mut store, _, _) = rig("busy-20");
@@ -1854,13 +1755,6 @@ fn images_s175_import_tapped_opens_the_path_field_only_when_the_list_is_read() {
     let (mut store, _, _) = rig_with("busy-20", |s, c| {
         load_into(s, c);
         s.target = Shared::new(None);
-    });
-    store.send(Action::ImportTapped, |_| {});
-    store.finish();
-    let (mut store, _, _) = rig_with("busy-20", |s, c| {
-        load_into(s, c);
-        s.importing
-            .present(import_state("/tmp/a.tar", ImportPhase::Choosing));
     });
     store.send(Action::ImportTapped, |_| {});
     store.finish();
@@ -1897,178 +1791,59 @@ fn images_s177_import_file_chosen_without_a_file_closes_the_path_field() {
 }
 
 #[test]
-fn images_s178_import_loads_an_archive_to_done_and_the_list_reloads() {
+fn images_s178_import_file_chosen_closes_the_field_and_the_load_is_a_running_row_that_ends_done() {
     let file = "/nonexistent-fx5/busybox.tar";
-    let (mut store, clients, _) = rig_with("busy-20", |s, c| {
-        load_into(s, c);
+    let (mut store, clients, jobs, exec) = jobs_rig("busy-20", |s| {
         s.import_path = Some(file.into());
     });
-    let (script, error) = load_script(file);
-    assert!(error.is_none());
-    assert_eq!(script.len(), 6);
-    store.send(Action::ImportFileChosen(Some(file.into())), move |s| {
+    store.send(Action::ImportFileChosen(Some(file.into())), |s| {
         s.import_path = None;
-        s.importing
-            .present(import_state(file, ImportPhase::Choosing));
     });
-    store.receive(import_action(ImportAction::Start), |s| {
-        s.importing.as_mut().unwrap().phase = ImportPhase::Sending { sent: 0, total: 0 }
+    let row = store.state().job_rows().remove(0);
+    assert_eq!(row.title(), "busybox.tar");
+    assert_eq!(row.words, "Importing busybox.tar…");
+    assert!(row.is_running() && row.can_cancel());
+    run_jobs(&exec, &jobs);
+    let state = jobs.state();
+    assert!(state.jobs[0].is_done(), "{:?}", state.jobs[0].phase);
+    let id = state.jobs[0].id;
+    let JobPhase::Done(what) = state.jobs[0].phase.clone() else {
+        unreachable!()
+    };
+    store.send(Action::JobsChanged(state), move |s| {
+        s.jobs_seen.insert(id);
+        s.toast = Some(what);
     });
-    for item in script {
-        let phase = match &item.made {
-            Some(made) => ImportPhase::Done(made.clone()),
-            None => ImportPhase::Sending {
-                sent: item.sent_bytes,
-                total: item.total_bytes,
-            },
-        };
-        store.receive(import_action(ImportAction::Progress(item)), move |s| {
-            s.importing.as_mut().unwrap().phase = phase
-        });
-    }
-    assert_eq!(
-        store.state().importing.as_ref().unwrap().phase,
-        ImportPhase::Done(vec!["busybox:latest".into()])
-    );
-    // The stream ended: the sheet says it loaded and the page reads the list again.
-    store.receive(import_action(ImportAction::Finished(None)), |_| {});
-    store.receive(
-        import_action(ImportAction::Delegate(ImportDelegate::Loaded)),
-        |_| {},
-    );
     let images = images_of(&clients);
-    assert!(images.iter().any(|i| i.tags == ["busybox:latest"]));
     let shown = images.clone();
     store.receive(Action::Loaded(Ok(images), now()), move |s| s.images = shown);
-    // Close from the done sheet.
-    store.send(import_action(ImportAction::CloseTapped), |_| {});
-    store.receive(
-        import_action(ImportAction::Delegate(ImportDelegate::Close)),
-        |s| s.importing.dismiss(),
-    );
+    store.advance(desk_state::images::TOAST_FOR);
+    store.receive(Action::ToastCleared, |s| s.toast = None);
     store.finish();
 }
 
 #[test]
-fn images_s179_import_of_a_file_that_is_not_an_archive_says_why() {
+fn images_s179_import_of_a_file_that_is_not_an_archive_is_a_failed_row_that_says_why() {
     let file = "/nonexistent-fx5/notes.txt";
-    let (mut store, _, _) = rig_loaded("busy-20");
-    let (script, error) = load_script(file);
-    let error = error.expect("a text file is not an archive");
+    let (mut store, _, jobs, exec) = jobs_rig("busy-20", |_| {});
+    store.send(Action::ImportFileChosen(Some(file.into())), |_| {});
+    run_jobs(&exec, &jobs);
+    let row = store.state().job_rows().remove(0);
     assert_eq!(
-        error.message,
-        "Docker could not load this file: unexpected EOF"
+        row.phase,
+        JobPhase::Failed(
+            "Docker could not load this file: unexpected EOF. Choose an archive made by docker save"
+                .into()
+        )
     );
-    assert_eq!(script.len(), 5);
-    store.send(Action::ImportTapped, |s| {
-        s.import_path = Some(String::new())
-    });
-    store.send(Action::ImportFileChosen(Some(file.into())), move |s| {
-        s.import_path = None;
-        s.importing
-            .present(import_state(file, ImportPhase::Choosing));
-    });
-    store.receive(import_action(ImportAction::Start), |s| {
-        s.importing.as_mut().unwrap().phase = ImportPhase::Sending { sent: 0, total: 0 }
-    });
-    for item in script {
-        let phase = ImportPhase::Sending {
-            sent: item.sent_bytes,
-            total: item.total_bytes,
-        };
-        store.receive(import_action(ImportAction::Progress(item)), move |s| {
-            s.importing.as_mut().unwrap().phase = phase
-        });
-    }
-    store.receive(import_action(ImportAction::Finished(Some(error))), |s| {
-        s.importing.as_mut().unwrap().phase =
-            ImportPhase::Failed("Docker could not load this file: unexpected EOF".into())
-    });
-    store.finish();
-}
-
-#[test]
-fn images_s180_import_choose_another_closes_the_sheet_and_opens_the_path_field_again() {
-    let (mut store, _, _) = rig_with("busy-20", |s, c| {
-        load_into(s, c);
-        s.importing.present(import_state(
-            "/tmp/a.txt",
-            ImportPhase::Failed("Docker could not load this file: unexpected EOF".into()),
-        ));
-    });
-    store.send(import_action(ImportAction::ChooseAnotherTapped), |_| {});
-    store.receive(
-        import_action(ImportAction::Delegate(ImportDelegate::ChooseAnother)),
-        |s| s.importing.dismiss(),
-    );
-    store.receive(Action::ImportTapped, |s| {
-        s.import_path = Some(String::new())
-    });
-    store.finish();
-}
-
-#[test]
-fn images_s181_import_dismiss_closes_the_sheet() {
-    let (mut store, _, _) = rig_with("busy-20", |s, c| {
-        load_into(s, c);
-        s.importing.present(import_state(
-            "/tmp/a.tar",
-            ImportPhase::Sending { sent: 1, total: 4 },
-        ));
-    });
-    store.send(Action::Importing(PresentationAction::Dismiss), |s| {
-        s.importing.dismiss()
-    });
-    store.finish();
-}
-
-#[test]
-fn images_s182_import_delegate_loaded_reloads_and_a_progress_message_in_a_failed_sheet_is_kept_out()
-{
-    let (mut store, clients, _) = rig_with("busy-20", |s, c| {
-        load_into(s, c);
-        s.importing.present(import_state(
-            "/tmp/a.tar",
-            ImportPhase::Failed("Docker could not load this file: unexpected EOF".into()),
-        ));
-    });
-    // A late progress message does not bring a failed sheet back to sending.
-    store.send(
-        import_action(ImportAction::Progress(UploadProgress {
-            sent_bytes: 1,
-            total_bytes: 2,
-            made: None,
-        })),
-        |_| {},
-    );
-    store.send(
-        import_action(ImportAction::Delegate(ImportDelegate::Loaded)),
-        |_| {},
-    );
-    let images = images_of(&clients);
-    let shown = images.clone();
-    store.receive(Action::Loaded(Ok(images), now()), move |s| s.images = shown);
-    store.finish();
-}
-
-#[test]
-fn images_s183_import_finished_without_a_made_list_still_says_done() {
-    let (mut store, clients, _) = rig_with("busy-20", |s, c| {
-        load_into(s, c);
-        s.importing.present(import_state(
-            "/tmp/a.tar",
-            ImportPhase::Sending { sent: 5, total: 5 },
-        ));
-    });
-    store.send(import_action(ImportAction::Finished(None)), |s| {
-        s.importing.as_mut().unwrap().phase = ImportPhase::Done(vec![])
-    });
-    store.receive(
-        import_action(ImportAction::Delegate(ImportDelegate::Loaded)),
-        |_| {},
-    );
-    let images = images_of(&clients);
-    let shown = images.clone();
-    store.receive(Action::Loaded(Ok(images), now()), move |s| s.images = shown);
+    // Retry and Dismiss; an import has no sheet to edit.
+    assert!(!row.can_edit());
+    store.send(Action::EditJob(row.id), |_| {});
+    store.send(Action::RetryJob(row.id), |_| {});
+    assert!(store.state().job_rows()[0].is_running());
+    run_jobs(&exec, &jobs);
+    store.send(Action::DismissJob(row.id), |_| {});
+    assert!(store.state().job_rows().is_empty());
+    assert_eq!(jobs.running(JobPage::Images), 0);
     store.finish();
 }

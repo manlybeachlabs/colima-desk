@@ -11,12 +11,30 @@
 use desk_model::*;
 use desk_state::app::Page;
 use desk_state::machines::*;
+use desk_state::testing::ManualExecutor;
 use desk_state::{
-    Deps, Effect, Exhaustivity, Navigator, PresentationAction, Presents, Reducer, Shared, TcaStore,
+    Deps, Effect, Exhaustivity, Jobs, Navigator, PresentationAction, Presents, Reducer, Shared,
+    TcaStore,
 };
 use futures_lite::future::block_on;
 use std::cell::RefCell;
+use std::sync::Arc;
 use std::time::Duration;
+
+thread_local! {
+    /// The executor of the app's jobs store of the page this test built: a create or an edit runs when the test lets it.
+    static EXEC: RefCell<Option<Arc<ManualExecutor>>> = const { RefCell::new(None) };
+}
+
+/// Lets the jobs store do what it was given.
+fn run_jobs() {
+    EXEC.with(|e| {
+        e.borrow()
+            .as_ref()
+            .expect("a page built by store_with")
+            .run_until_stalled()
+    });
+}
 
 type Store = TcaStore<MachinesState, Action>;
 
@@ -35,7 +53,9 @@ fn store_with(name: &str) -> (Store, DeskClients, Navigator) {
         .with_clients(clients.clone())
         .with_test_clock()
         .with_navigator(nav.clone());
-    let mut state = MachinesState::new(Shared::new(None));
+    let (jobs, exec) = Jobs::manual(deps.clone());
+    EXEC.with(|e| *e.borrow_mut() = Some(exec));
+    let mut state = MachinesState::new(Shared::new(None)).with_jobs(jobs);
     state.mac_engines = true;
     let store = TcaStore::with_reducer(state, machines_reducer(), deps);
     (store, clients, nav)
@@ -152,6 +172,7 @@ fn close(store: &mut Store) {
 fn run_world(store: &mut Store) {
     store.exhaustivity(Exhaustivity::Off);
     for _ in 0..40 {
+        run_jobs();
         store.skip_received();
         std::thread::sleep(Duration::from_millis(2));
     }
@@ -831,7 +852,7 @@ fn machines_s20_leaving_the_page_stops_the_live_reads() {
 }
 
 #[test]
-fn machines_s21_a_create_runs_from_the_press_and_shows_its_steps() {
+fn machines_s21_a_create_closes_the_sheet_at_once_and_runs_in_the_list_with_its_steps() {
     let (mut store, clients, _) = opened("empty");
     store.send(Action::NewTapped, |s| {
         s.sheet = Presents::some(SheetState::new(SheetMode::Create, true))
@@ -845,30 +866,39 @@ fn machines_s21_a_create_runs_from_the_press_and_shows_its_steps() {
     store.send(sheet_name("work-2"), |s| {
         s.sheet.as_mut().unwrap().config.name = "work-2".into()
     });
+    // The press changes nothing in the sheet: it tells the page, which closes it and starts the job in the store.
     store.send(
         Action::Sheet(PresentationAction::Presented(SheetAction::SaveTapped)),
-        |s| s.sheet.as_mut().unwrap().phase = Phase::Creating,
+        |_| {},
     );
-    assert_eq!(store.state().sheet.as_ref().unwrap().phase, Phase::Creating);
     let config = store.state().sheet.as_ref().unwrap().config.clone();
     store.receive(
         Action::Sheet(PresentationAction::Presented(SheetAction::Delegate(
             SheetDelegate::Create(config.clone()),
         ))),
         |s| {
+            s.sheet = Presents::none();
             s.creating = Some("work-2".into());
             s.creating_config = Some(config.clone());
             s.selection = Some("work-2".into());
             s.target.set(Some(colima("work-2")));
         },
     );
+    assert!(
+        !store.state().sheet.is_presented(),
+        "the sheet is gone at once"
+    );
     assert_eq!(store.state().creating.as_deref(), Some("work-2"));
     assert_eq!(store.state().subtitle(), "0 machines · creating work-2");
     assert_eq!(store.state().selection.as_deref(), Some("work-2"));
+    let rows = store.state().jobs.rows(desk_state::JobPage::Machines);
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].is_running());
     // Steps appear while it runs (the world publishes them; each snapshot and reload is processed, not stated).
     store.exhaustivity(Exhaustivity::Off);
     let mut saw_steps = false;
     for _ in 0..200 {
+        run_jobs();
         store.skip_received();
         if store.state().ops.iter().any(|o| !o.steps.is_empty()) {
             saw_steps = true;
@@ -886,7 +916,7 @@ fn machines_s21_a_create_runs_from_the_press_and_shows_its_steps() {
         .any(|m| m.name == "work-2" && m.status == MachineStatus::Running));
     assert!(
         !store.state().sheet.is_presented(),
-        "the sheet closes when the create ends"
+        "the sheet stays closed when the create ends"
     );
     assert!(store
         .state()
@@ -1171,29 +1201,19 @@ fn machines_sheet_s33_the_summary_of_an_edit_lists_only_what_changed() {
 }
 
 #[test]
-fn machines_sheet_s34_create_becomes_its_steps_then_closes() {
+fn machines_sheet_s34_create_tells_the_page_at_once_and_the_sheet_has_no_progress() {
     let mut store = sheet_store(SheetMode::Create, &["default"], None, false);
     set_name(&mut store, "work-2");
     let cfg = store.state().config.clone();
-    store.send(SheetAction::SaveTapped, |s| s.phase = Phase::Creating);
+    // The sheet checked what it could (a name, the numbers); the work is the page's, in the list.
+    store.send(SheetAction::SaveTapped, |_| {});
     store.receive(SheetAction::Delegate(SheetDelegate::Create(cfg)), |_| {});
-    assert_eq!(store.state().title(), "Creating work-2");
-    store.send(
-        SheetAction::CreateFinished {
-            error: None,
-            leftover: false,
-        },
-        |_| {},
-    );
-    store.receive(
-        SheetAction::Delegate(SheetDelegate::Saved("work-2".into())),
-        |_| {},
-    );
+    assert_eq!(store.state().title(), "New Machine");
     store.finish();
 }
 
 #[test]
-fn machines_sheet_s35_save_applies_the_edit() {
+fn machines_sheet_s35_save_tells_the_page_to_apply_the_edit() {
     let mut cfg = MachineConfig::new("default");
     cfg.memory_gib = 2.0;
     let mut store = sheet_store(
@@ -1203,52 +1223,21 @@ fn machines_sheet_s35_save_applies_the_edit() {
         false,
     );
     store.send(SheetAction::MemoryChanged(4), |s| s.config.memory_gib = 4.0);
-    store.send(SheetAction::SaveTapped, |s| s.is_saving = true);
-    store.send(SheetAction::Saved, |_| {});
+    let applied = store.state().config.clone();
+    store.send(SheetAction::SaveTapped, |_| {});
     store.receive(
-        SheetAction::Delegate(SheetDelegate::Saved("default".into())),
+        SheetAction::Delegate(SheetDelegate::ApplyEdit(applied)),
         |_| {},
     );
     store.finish();
 }
 
 #[test]
-fn machines_sheet_s36_a_failed_create_offers_try_again_and_a_partly_made_machine_is_deleted_first()
-{
-    let mut store = sheet_store(SheetMode::Create, &[], None, false);
+fn machines_sheet_s36_a_name_in_use_stays_in_the_sheet_and_nothing_starts() {
+    let mut store = sheet_store(SheetMode::Create, &["work-2"], None, false);
     set_name(&mut store, "work-2");
-    let cfg = store.state().config.clone();
-    store.send(SheetAction::SaveTapped, |s| s.phase = Phase::Creating);
-    store.receive(
-        SheetAction::Delegate(SheetDelegate::Create(cfg.clone())),
-        |_| {},
-    );
-    let err = DeskError::new(ErrorCode::CommandFailed, "boom");
-    store.send(
-        SheetAction::CreateFinished {
-            error: Some(err.clone()),
-            leftover: true,
-        },
-        |s| {
-            s.phase = Phase::Failed(err.clone());
-            s.leftover = true;
-        },
-    );
-    assert_eq!(store.state().title(), "Couldn't create work-2");
-    store.send(SheetAction::TryAgainTapped, |s| {
-        s.confirm = Some(Confirm::DeleteAndTryAgain)
-    });
-    store.send(SheetAction::DeleteAndTryAgainConfirmed, |s| {
-        s.confirm = None;
-        s.phase = Phase::Creating;
-    });
-    store.receive(
-        SheetAction::Delegate(SheetDelegate::TryAgain {
-            config: cfg,
-            delete_first: true,
-        }),
-        |_| {},
-    );
+    assert!(store.state().name_problem().is_some());
+    store.send(SheetAction::SaveTapped, |_| {});
     store.finish();
 }
 
@@ -1342,24 +1331,11 @@ fn machines_sheet_s45_the_free_space_of_the_mac_does_not_cap_the_disk() {
 }
 
 #[test]
-fn machines_sheet_s40_cancel_while_creating_asks_first() {
+fn machines_sheet_s40_cancel_closes_the_form_and_there_is_nothing_to_stop() {
     let mut store = sheet_store(SheetMode::Create, &[], None, false);
     set_name(&mut store, "w");
-    let cfg = store.state().config.clone();
-    store.send(SheetAction::SaveTapped, |s| s.phase = Phase::Creating);
-    store.receive(SheetAction::Delegate(SheetDelegate::Create(cfg)), |_| {});
-    store.send(SheetAction::CancelTapped, |s| {
-        s.confirm = Some(Confirm::StopCreating)
-    });
-    store.send(SheetAction::KeepCreatingTapped, |s| s.confirm = None);
-    store.send(SheetAction::StopCreatingTapped, |s| {
-        s.confirm = Some(Confirm::StopCreating)
-    });
-    store.send(SheetAction::StopCreatingConfirmed, |s| s.confirm = None);
-    store.receive(
-        SheetAction::Delegate(SheetDelegate::StopCreating("w".into())),
-        |_| {},
-    );
+    store.send(SheetAction::CancelTapped, |_| {});
+    store.receive(SheetAction::Delegate(SheetDelegate::Cancelled), |_| {});
     store.finish();
 }
 

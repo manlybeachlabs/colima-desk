@@ -211,9 +211,12 @@ impl ConnectionsView {
             table,
             _subs: subs,
         };
+        // The window's jobs: a run started here goes on when the person opens another page, and its row is here when they come back.
+        view.state.fleet.jobs = env.jobs.clone();
         match seeded {
             Some(state) => {
                 view.state = state;
+                view.state.fleet.jobs = env.jobs.clone();
                 view.fill_edit_fields(window, cx);
                 if let Some(s) = view.state.sheet.as_ref() {
                     let (t, k, p, f, g) = (
@@ -625,12 +628,15 @@ impl ConnectionsView {
                 .then(|| self.detail_pane(window, cx))
         };
         let watch_banners = fleet::banners(self, window, cx);
+        // "Run on N connections" runs as a row above the table, so the page stays usable while it goes.
+        let runs = fleet::job_rows(self, window, cx);
         div()
             .size_full()
             .flex()
             .flex_col()
             .children(watch_banners)
             .child(header)
+            .children(runs)
             .child(
                 div()
                     .flex_1()

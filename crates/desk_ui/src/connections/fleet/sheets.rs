@@ -485,23 +485,15 @@ fn progress_sheet(this: &mut ConnectionsView, cx: &mut Context<ConnectionsView>)
                 .test_id("connections.run.summary")
                 .text(summary),
         );
-    let button = if p.finished {
-        SheetButton::new(
-            "Done",
-            SheetRole::Action,
-            send(&me, FleetAction::progress(ProgressAction::DoneTapped)),
-        )
-        .default_button(true)
-        .answers_escape(true)
-        .test_id("connections.run.done")
-    } else {
-        SheetButton::new(
-            "Cancel",
-            SheetRole::Cancel,
-            send(&me, FleetAction::progress(ProgressAction::CancelTapped)),
-        )
-        .test_id("connections.run.stop")
-    };
+    // The sheet opens from a finished run's Details: Done closes it (the run's Cancel is on its row).
+    let button = SheetButton::new(
+        "Done",
+        SheetRole::Action,
+        send(&me, FleetAction::progress(ProgressAction::DoneTapped)),
+    )
+    .default_button(true)
+    .answers_escape(true)
+    .test_id("connections.run.done");
     Sheet::new(
         "connections-progress-sheet",
         p.title.clone(),

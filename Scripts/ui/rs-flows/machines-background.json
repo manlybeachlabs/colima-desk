@@ -1,0 +1,24 @@
+{
+ "name": "machines-background",
+ "tags": ["machines", "sheet", "background", "bg1"],
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "machines", "appearance": "light"}},
+  {"waitFor": "page.machines"},
+  {"note": "Create closes the sheet at once; the work shows on the list and goes on while another page is open (owner round 2)"},
+  {"press": "machines-new"},
+  {"waitFor": "machines-sheet-name-field"},
+  {"type": "bgwork"},
+  {"press": "machines-sheet-primary"},
+  {"expectAbsent": "machines-sheet-name-field"},
+  {"expectPage": "machines"},
+  {"waitFor": {"id": "machines-row-bgwork-cell", "timeout": 15}},
+  {"note": "The app stays usable: open another page while it creates, then come back"},
+  {"press": "sidebar.images"},
+  {"waitFor": "page.images"},
+  {"press": "sidebar.machines"},
+  {"waitFor": "page.machines"},
+  {"waitFor": {"id": "machines-row-bgwork-cell", "timeout": 30}},
+  {"expectPage": "machines"},
+  {"quit": {}}
+ ]
+}

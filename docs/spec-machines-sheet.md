@@ -104,28 +104,32 @@ Feature: New and Edit Machine sheet
     And with nothing changed it says "No changes yet." and Save is dimmed
 
   @machines-sheet-S34
-  Scenario: Create shows the create as it happens
+  Scenario: Create closes the sheet at once and the create goes on in the list (owner round 2; was "the sheet shows the steps")
     When I fill in "work-2" and press Create
-    Then within a second the sheet title is "Creating work-2" and the form becomes the steps: Download Linux image, Start the machine, Start Docker (and Start Kubernetes, Set up docker commands when they apply)
-    And the current step moves with Colima's lines, the download shows its percentage, the foot says "step 2 of 3 · 0:50" and "Colima: <latest line>"
-    And the Machines page runs the create, so Hide closes the sheet and the create goes on in its row ("work-2 · Creating…", then the step)
+    Then the checks of the form run (name, taken name, host resources) and, when they pass, the sheet closes at once: there is no "Creating work-2" step view, no Hide, no Failed view in the sheet
+    And the work is a background job of the app (the Jobs store the shell owns), so it goes on while another page is open and while the Machines page is built again
+    And the Machines page shows it in its list: the new row "work-2 · Creating…" (selected, with the steps in the detail, the same words as before) and, until Colima lists the machine, a job row above the list with the elapsed time
     When the create ends
-    Then the sheet closes and the toast says "work-2 is ready" (first machine: "default is ready. docker commands now use it.")
+    Then the list is read again and the toast says "work-2 is ready" (first machine: "default is ready. docker commands now use it.")
 
   @machines-sheet-S35
-  Scenario: Save applies the edit
+  Scenario: Save applies the edit in the background
     When I change memory and press Save
-    Then the changed configuration goes to the client and the sheet closes
+    Then the sheet closes at once and the machine's edit goes on as a job of the app (a running machine restarts to apply it)
+    And the row shows "Applying…" and, when it ends, the toast says "<name> is ready" and the list is read again
 
   @machines-sheet-S36
-  Scenario: A failed create says which step failed and offers Try Again
+  Scenario: A failed create or edit is a failed row with the reason, Retry and Edit…
     Given Colima fails at the machine step
     When I press Create
-    Then the title is "Couldn't create work-2", the failed step is red, Colima's message shows, and what to do: download "Check your internet connection and try again.", machine "Check free disk space and try again.", other "Open the log for details."
-    And the foot has Copy Log, Close and Try Again
-    When Colima left a partly made machine and I press Try Again
-    Then I am asked "Delete the partly made work-2 and try again?" and Delete and Try Again deletes it, then creates again
-    And a failed edit keeps the sheet open with the error and my entries
+    Then the sheet has closed already, and the job row on the Machines page turns to "Couldn't create work-2" with Colima's message and what to do: download "Check your internet connection and try again.", machine "Check free disk space and try again.", other "Open the log for details."
+    And the row has Retry, Edit… and Dismiss
+    When Colima left a partly made machine and I press Retry
+    Then I am asked "Delete the partly made work-2 and try again?" and Delete and Try Again deletes it, then creates again; Keep leaves the failed row as it is
+    When nothing was left, Retry creates again without a question
+    When I press Edit…
+    Then the sheet opens again with what I typed (not the defaults) and the failed row goes into it; Create there starts a new job
+    And a failed edit is the same: a failed row with the reason, Retry (the same edit again) and Edit… (the Edit sheet with the typed values)
 
   @machines-sheet-S37
   Scenario: Cancel closes without changes
@@ -167,13 +171,13 @@ Feature: New and Edit Machine sheet
     And a hint says the Mac has 35 GB free and the disk may run out of space
 
   @machines-sheet-S40
-  Scenario: Cancel stops a create cleanly, after asking
-    Given Create is running
-    When I press Cancel… (or Escape)
+  Scenario: Cancel stops a create cleanly, after asking (on the page, not in the sheet)
+    Given a create is running (its row on the Machines page, or the selected machine's steps)
+    When I press Cancel…
     Then I am asked "Stop creating work-2?" with "The partly made machine is deleted." [Keep Creating] [Stop and Delete]
     When I press Stop and Delete
-    Then the operation is cancelled, the partly made machine is deleted with its data, and the sheet closes
-    And while an edit saves, Cancel stays off (an edit cannot be stopped half-way)
+    Then the operation is cancelled, the partly made machine is deleted with its data (the job's cleanup), the row goes and the list is read again
+    And an edit cannot be stopped half-way: its row has no Cancel…
 
   @machines-sheet-S46
   Scenario: Linux offers QEMU only

@@ -8,11 +8,12 @@
 
 use crate::app::Page;
 use crate::deps::NavigationRequest;
+use crate::jobs::{finished_ids, JobId, JobKind, JobPage, JobPhase, Jobs, JobsAction, JobsState};
 use crate::select::SortDir;
 use crate::{case_path, Effect, PresentationAction, Presents, Reduce, ReducerExt, Shared};
 use desk_model::{
-    ContainerImage, DeskError, ErrorCode, FileEntry, FileKind, HubImage, PruneResult, PullProgress,
-    TargetId, Timestamp, UploadProgress,
+    ContainerImage, DeskError, ErrorCode, FileEntry, FileKind, HubImage, PruneResult, TargetId,
+    Timestamp,
 };
 use std::path::PathBuf;
 use std::time::Duration;
@@ -417,50 +418,6 @@ enum FilesCancel {
 // The Pull sheet
 // ---------------------------------------------------------------------------------------------------------------------------------
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Layer {
-    pub id: String,
-    pub status: String,
-    pub current: Option<i64>,
-    pub total: Option<i64>,
-}
-
-impl Layer {
-    pub fn is_done(&self) -> bool {
-        self.status == "Pull complete" || self.status == "Already exists"
-    }
-    pub fn fraction(&self) -> Option<f64> {
-        if self.is_done() {
-            return Some(1.0);
-        }
-        match (self.current, self.total) {
-            (Some(c), Some(t)) if t > 0 => Some((c as f64 / t as f64).min(1.0)),
-            _ => (self.status.starts_with("Pulling fs") || self.status == "Waiting").then_some(0.0),
-        }
-    }
-    /// "Waiting", "4 MB of 8 MB", "Done".
-    pub fn words(&self) -> String {
-        if self.is_done() {
-            return "Done".into();
-        }
-        match (self.current, self.total) {
-            (Some(c), Some(t)) if t > 0 => {
-                format!("{} of {}", fmt::megabytes(c), fmt::megabytes(t))
-            }
-            _ if self.status.starts_with("Pulling fs") => "Waiting".into(),
-            _ => self.status.clone(),
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum PullPhase {
-    Form,
-    Pulling,
-    Done(String),
-    Failed(PullFailure),
-}
-
 /// A failed pull: the plain sentence, its hint and Docker's own text.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PullFailure {
@@ -469,6 +426,8 @@ pub struct PullFailure {
     pub details: String,
 }
 
+/// The Pull sheet: the reference, the lookup of names and tags. The Pull button checks the name and closes the sheet; the pull
+/// itself runs as a job in the list (`docs/spec-images.md`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct PullState {
     pub target: TargetId,
@@ -477,10 +436,6 @@ pub struct PullState {
     pub is_searching: bool,
     pub hub_notice: Option<String>,
     pub tags: Vec<String>,
-    pub phase: PullPhase,
-    pub layers: Vec<Layer>,
-    pub overall: String,
-    pub pulled: Option<String>,
 }
 
 impl PullState {
@@ -492,17 +447,13 @@ impl PullState {
             is_searching: false,
             hub_notice: None,
             tags: vec![],
-            phase: PullPhase::Form,
-            layers: vec![],
-            overall: String::new(),
-            pulled: None,
         }
     }
     pub fn check(&self) -> RefCheck {
         check_reference(&self.reference)
     }
     pub fn can_pull(&self) -> bool {
-        self.check() == RefCheck::Ok && self.phase == PullPhase::Form
+        self.check() == RefCheck::Ok
     }
     pub fn repository(&self) -> String {
         split_reference(self.reference.trim()).0
@@ -510,27 +461,12 @@ impl PullState {
     pub fn selected_tag(&self) -> Option<String> {
         split_reference(self.reference.trim()).1
     }
-    pub fn is_pulling(&self) -> bool {
-        self.phase == PullPhase::Pulling
-    }
-    pub fn overall_fraction(&self) -> Option<f64> {
-        if self.layers.is_empty() {
-            return None;
-        }
-        Some(
-            self.layers
-                .iter()
-                .map(|l| l.fraction().unwrap_or(0.0))
-                .sum::<f64>()
-                / self.layers.len() as f64,
-        )
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PullDelegate {
-    /// The image arrived: the page reloads its list.
-    Pulled(String),
+    /// The name passed its check: the page closes the sheet and the pull runs in the list.
+    Submitted(String),
     Close,
 }
 
@@ -543,10 +479,6 @@ pub enum PullAction {
     ResultTapped(HubImage),
     TagPicked(String),
     PullTapped,
-    Progress(PullProgress),
-    Finished(Option<DeskError>),
-    CancelTapped,
-    RetryTapped,
     CloseTapped,
     Delegate(PullDelegate),
 }
@@ -554,7 +486,16 @@ pub enum PullAction {
 #[derive(Hash, PartialEq, Eq, Debug)]
 enum PullCancel {
     Lookup,
-    Pull,
+}
+
+/// The reference with the tag Docker pulled: `nginx` is `nginx:latest`.
+pub fn tagged(reference: &str) -> String {
+    let reference = reference.trim();
+    if split_reference(reference).1.is_none() {
+        format!("{reference}:latest")
+    } else {
+        reference.to_string()
+    }
 }
 
 pub const SEARCH_LIMIT: usize = 8;
@@ -671,205 +612,21 @@ fn pull_logic(state: &mut PullState, action: PullAction) -> Effect<PullAction> {
             state.reference = format!("{}:{tag}", state.repository());
             Effect::none()
         }
-        PullAction::PullTapped | PullAction::RetryTapped => {
+        PullAction::PullTapped => {
             if state.check() != RefCheck::Ok {
                 return Effect::none();
             }
-            if !matches!(state.phase, PullPhase::Form | PullPhase::Failed(_)) {
-                return Effect::none();
-            }
             let reference = state.reference.trim().to_string();
-            state.phase = PullPhase::Pulling;
-            state.layers.clear();
-            state.overall = "Contacting the registry".into();
-            state.results.clear();
-            let target = state.target.clone();
-            Effect::run_with("pull image", move |deps, send| async move {
-                match deps.clients.images.pull(&target, &reference).await {
-                    Err(e) => send.send(PullAction::Finished(Some(e))),
-                    Ok(rx) => {
-                        while let Ok(item) = rx.recv().await {
-                            match item {
-                                Ok(p) => send.send(PullAction::Progress(p)),
-                                Err(e) => {
-                                    send.send(PullAction::Finished(Some(e)));
-                                    return;
-                                }
-                            }
-                        }
-                        send.send(PullAction::Finished(None));
-                    }
-                }
-            })
-            .cancellable(PullCancel::Pull, true)
-        }
-        PullAction::Progress(p) => {
-            if state.phase != PullPhase::Pulling {
-                return Effect::none();
-            }
-            match p.layer {
-                Some(layer) => {
-                    if let Some(l) = state.layers.iter_mut().find(|l| l.id == layer) {
-                        l.status = p.status;
-                        if p.current_bytes.is_some() {
-                            l.current = p.current_bytes;
-                        }
-                        if p.total_bytes.is_some() {
-                            l.total = p.total_bytes;
-                        }
-                    } else {
-                        state.layers.push(Layer {
-                            id: layer,
-                            status: p.status,
-                            current: p.current_bytes,
-                            total: p.total_bytes,
-                        });
-                    }
-                }
-                None => state.overall = p.status,
-            }
-            Effect::none()
-        }
-        PullAction::Finished(error) => {
-            if state.phase != PullPhase::Pulling {
-                return Effect::none();
-            }
-            if let Some(error) = error {
-                if error.code == ErrorCode::Cancelled {
-                    return Effect::none();
-                }
-                state.phase = PullPhase::Failed(pull_failure(&state.reference, &error));
-                return Effect::none();
-            }
-            let reference = state.reference.trim().to_string();
-            let tagged = if split_reference(&reference).1.is_none() {
-                format!("{reference}:latest")
-            } else {
-                reference
-            };
-            state.phase = PullPhase::Done(tagged.clone());
-            state.pulled = Some(tagged.clone());
-            Effect::send(PullAction::Delegate(PullDelegate::Pulled(tagged)))
-        }
-        PullAction::CancelTapped => {
-            if state.phase != PullPhase::Pulling {
-                return Effect::none();
-            }
-            state.phase = PullPhase::Form;
-            state.layers.clear();
-            state.overall.clear();
-            Effect::cancel(PullCancel::Pull)
-        }
-        PullAction::CloseTapped => {
-            if state.phase == PullPhase::Pulling {
-                return Effect::none();
-            }
             Effect::merge([
                 Effect::cancel(PullCancel::Lookup),
-                Effect::send(PullAction::Delegate(PullDelegate::Close)),
+                Effect::send(PullAction::Delegate(PullDelegate::Submitted(reference))),
             ])
         }
-        PullAction::Delegate(_) => Effect::none(),
-    }
-}
-
-// ---------------------------------------------------------------------------------------------------------------------------------
-// The Import sheet
-// ---------------------------------------------------------------------------------------------------------------------------------
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum ImportPhase {
-    Choosing,
-    Sending { sent: i64, total: i64 },
-    Done(Vec<String>),
-    Failed(String),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ImportState {
-    pub target: TargetId,
-    pub file: PathBuf,
-    pub phase: ImportPhase,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum ImportDelegate {
-    Loaded,
-    Close,
-    ChooseAnother,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum ImportAction {
-    Start,
-    Progress(UploadProgress),
-    Finished(Option<DeskError>),
-    CloseTapped,
-    ChooseAnotherTapped,
-    Delegate(ImportDelegate),
-}
-
-#[derive(Hash, PartialEq, Eq, Debug)]
-enum ImportCancel {
-    Load,
-}
-
-fn import_logic(state: &mut ImportState, action: ImportAction) -> Effect<ImportAction> {
-    match action {
-        ImportAction::Start => {
-            state.phase = ImportPhase::Sending { sent: 0, total: 0 };
-            let (target, file) = (state.target.clone(), state.file.clone());
-            Effect::run_with("load image", move |deps, send| async move {
-                match deps.clients.images.load(&target, &file).await {
-                    Err(e) => send.send(ImportAction::Finished(Some(e))),
-                    Ok(rx) => {
-                        while let Ok(item) = rx.recv().await {
-                            match item {
-                                Ok(p) => send.send(ImportAction::Progress(p)),
-                                Err(e) => {
-                                    send.send(ImportAction::Finished(Some(e)));
-                                    return;
-                                }
-                            }
-                        }
-                        send.send(ImportAction::Finished(None));
-                    }
-                }
-            })
-            .cancellable(ImportCancel::Load, true)
-        }
-        ImportAction::Progress(p) => {
-            if let Some(made) = p.made.clone() {
-                state.phase = ImportPhase::Done(made);
-            } else if matches!(state.phase, ImportPhase::Sending { .. }) {
-                state.phase = ImportPhase::Sending {
-                    sent: p.sent_bytes,
-                    total: p.total_bytes,
-                };
-            }
-            Effect::none()
-        }
-        ImportAction::Finished(error) => match (error, &state.phase) {
-            (Some(e), _) => {
-                state.phase = ImportPhase::Failed(e.message);
-                Effect::none()
-            }
-            (None, ImportPhase::Done(_)) => {
-                Effect::send(ImportAction::Delegate(ImportDelegate::Loaded))
-            }
-            (None, _) => {
-                state.phase = ImportPhase::Done(vec![]);
-                Effect::send(ImportAction::Delegate(ImportDelegate::Loaded))
-            }
-        },
-        ImportAction::CloseTapped => Effect::merge([
-            Effect::cancel(ImportCancel::Load),
-            Effect::send(ImportAction::Delegate(ImportDelegate::Close)),
+        PullAction::CloseTapped => Effect::merge([
+            Effect::cancel(PullCancel::Lookup),
+            Effect::send(PullAction::Delegate(PullDelegate::Close)),
         ]),
-        ImportAction::ChooseAnotherTapped => {
-            Effect::send(ImportAction::Delegate(ImportDelegate::ChooseAnother))
-        }
-        ImportAction::Delegate(_) => Effect::none(),
+        PullAction::Delegate(_) => Effect::none(),
     }
 }
 
@@ -936,7 +693,10 @@ pub struct ImagesState {
     pub detail_tab: DetailTab,
     pub native_arch: String,
     pub pull: Presents<PullState>,
-    pub importing: Presents<ImportState>,
+    /// The app's background jobs: a pull and an import run there, not in a sheet (`docs/spec-images.md`).
+    pub jobs: Jobs,
+    /// The finished jobs this page has already reacted to (a reload, a toast).
+    pub jobs_seen: std::collections::BTreeSet<JobId>,
     /// The Import sheet's path field before a file is chosen (no native picker on every platform).
     pub import_path: Option<String>,
     /// The scratch container of the Files tab (its own state) and its id for removal.
@@ -967,11 +727,28 @@ impl ImagesState {
             detail_tab: DetailTab::Info,
             native_arch: "arm64".into(),
             pull: Presents::none(),
-            importing: Presents::none(),
+            jobs: Jobs::default(),
+            jobs_seen: Default::default(),
             import_path: None,
             files: None,
             engine_starting: false,
         }
+    }
+
+    /// The window's jobs (the page's view hands them in; a state made by a test has a store of its own).
+    pub fn with_jobs(mut self, jobs: Jobs) -> Self {
+        self.jobs = jobs;
+        self
+    }
+
+    /// The rows in progress, failed or done for this target, oldest first: they stand above the list.
+    pub fn job_rows(&self) -> Vec<crate::jobs::Job> {
+        let target = self.target.get();
+        self.jobs
+            .rows(JobPage::Images)
+            .into_iter()
+            .filter(|j| Some(&j.target) == target.as_ref())
+            .collect()
     }
 
     pub fn is_filtering(&self) -> bool {
@@ -1136,7 +913,16 @@ pub enum Action {
     ImportPathChanged(String),
     ImportFileChosen(Option<PathBuf>),
     ImportCancelled,
-    Importing(PresentationAction<ImportAction>),
+    /// The app's jobs changed (the page follows them while it is on show): a finished one reloads the list.
+    JobsChanged(JobsState),
+    /// A failed row's Retry.
+    RetryJob(JobId),
+    /// A failed row's Edit…: the Pull sheet again, with the reference typed.
+    EditJob(JobId),
+    /// A running row's Cancel.
+    CancelJob(JobId),
+    /// A failed or finished row's Dismiss.
+    DismissJob(JobId),
     SetSearchFocused(bool),
     Delegate(Delegate),
 }
@@ -1157,6 +943,8 @@ enum CancelID {
     EventsReload,
     Users,
     Files,
+    /// The page follows the app's background jobs while it is on show.
+    Jobs,
 }
 
 fn toast(state: &mut ImagesState, text: impl Into<String>) -> Effect<Action> {
@@ -1280,9 +1068,11 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
             let watch =
                 Effect::observe_shared("target changed", &state.target, Action::TargetChanged)
                     .cancellable(CancelID::Target, true);
+            let follow = Effect::observe_jobs("follow jobs", &state.jobs, Action::JobsChanged)
+                .cancellable(CancelID::Jobs, true);
             match target {
-                Some(t) => Effect::merge([watch, load, events(t)]),
-                None => Effect::merge([watch, load]),
+                Some(t) => Effect::merge([watch, follow, load, events(t)]),
+                None => Effect::merge([watch, follow, load]),
             }
         }
         Action::TargetChanged(_) => {
@@ -1391,10 +1181,8 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
         Action::EscapePressed => {
             if state.dialog.is_some() {
                 state.dialog = None;
-            } else if state.pull.as_ref().is_some_and(|p| !p.is_pulling()) {
+            } else if state.pull.is_presented() {
                 state.pull.dismiss();
-            } else if state.importing.is_presented() {
-                state.importing.dismiss();
             } else {
                 state.selection = None;
                 state.detail_tab = DetailTab::Info;
@@ -1605,14 +1393,20 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
             state.pull.present(PullState::new(target, ""));
             Effect::none()
         }
+        // The name passed its check: the sheet closes at once and the pull shows as a row in the list.
         Action::Pull(PresentationAction::Presented(PullAction::Delegate(
-            PullDelegate::Pulled(_),
+            PullDelegate::Submitted(reference),
         ))) => {
-            // Reload quietly: the list stays on screen while the new image is fetched.
-            match state.target.get() {
-                Some(t) => fetch(t),
-                None => Effect::none(),
+            let target = state.pull.as_ref().map(|p| p.target.clone());
+            state.pull.dismiss();
+            if let Some(target) = target {
+                state.jobs.send(JobsAction::Start {
+                    kind: JobKind::PullImage { reference },
+                    host_name: crate::containers::place_name(&target),
+                    target,
+                });
             }
+            Effect::none()
         }
         Action::Pull(PresentationAction::Presented(PullAction::Delegate(PullDelegate::Close))) => {
             state.pull.dismiss();
@@ -1620,8 +1414,7 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
         }
         Action::Pull(_) => Effect::none(),
         Action::ImportTapped => {
-            if state.target.get().is_none() || !state.is_loaded() || state.importing.is_presented()
-            {
+            if state.target.get().is_none() || !state.is_loaded() {
                 return Effect::none();
             }
             state.import_path = Some(String::new());
@@ -1637,39 +1430,42 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
             state.import_path = None;
             Effect::none()
         }
+        // A file is chosen: the loading shows as a row in the list; nothing stays open.
         Action::ImportFileChosen(file) => {
             state.import_path = None;
             let (Some(file), Some(target)) = (file, state.target.get()) else {
                 return Effect::none();
             };
-            state.importing.present(ImportState {
+            state.jobs.send(JobsAction::Start {
+                kind: JobKind::ImportImage { file },
+                host_name: crate::containers::place_name(&target),
                 target,
-                file,
-                phase: ImportPhase::Choosing,
             });
-            Effect::send(Action::Importing(PresentationAction::Presented(
-                ImportAction::Start,
-            )))
-        }
-        Action::Importing(PresentationAction::Presented(ImportAction::Delegate(
-            ImportDelegate::Loaded,
-        ))) => match state.target.get() {
-            Some(t) => fetch(t),
-            None => Effect::none(),
-        },
-        Action::Importing(PresentationAction::Presented(ImportAction::Delegate(
-            ImportDelegate::Close,
-        ))) => {
-            state.importing.dismiss();
             Effect::none()
         }
-        Action::Importing(PresentationAction::Presented(ImportAction::Delegate(
-            ImportDelegate::ChooseAnother,
-        ))) => {
-            state.importing.dismiss();
-            Effect::send(Action::ImportTapped)
+        Action::JobsChanged(jobs) => jobs_changed(state, &jobs),
+        Action::RetryJob(id) => {
+            state.jobs.send(JobsAction::Retry(id));
+            Effect::none()
         }
-        Action::Importing(_) => Effect::none(),
+        Action::CancelJob(id) => {
+            state.jobs.send(JobsAction::Cancel(id));
+            Effect::none()
+        }
+        Action::DismissJob(id) => {
+            state.jobs.send(JobsAction::Dismiss(id));
+            Effect::none()
+        }
+        Action::EditJob(id) => {
+            let job = state.jobs.state().job(id).cloned();
+            if let Some(job) = job.filter(|j| j.can_edit()) {
+                if let JobKind::PullImage { reference } = job.kind {
+                    state.jobs.send(JobsAction::Dismiss(id));
+                    state.pull.present(PullState::new(job.target, &reference));
+                }
+            }
+            Effect::none()
+        }
         Action::SetSearchFocused(on) => {
             state.search_focused = on;
             Effect::none()
@@ -1678,6 +1474,35 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
             open_page(Page::Containers, Some(format!("new?image={reference}")))
         }
     }
+}
+
+/// A job changed: when one of this page's has finished since the last time, say so and read the list again.
+fn jobs_changed(state: &mut ImagesState, jobs: &JobsState) -> Effect<Action> {
+    let fresh: Vec<_> = finished_ids(jobs, JobPage::Images)
+        .into_iter()
+        .filter(|id| !state.jobs_seen.contains(id))
+        .collect();
+    if fresh.is_empty() {
+        return Effect::none();
+    }
+    let mut fx = vec![];
+    let mut mine = false;
+    for id in fresh {
+        state.jobs_seen.insert(id);
+        let Some(job) = jobs.job(id) else { continue };
+        if Some(&job.target) != state.target.get().as_ref() {
+            continue;
+        }
+        mine = true;
+        if let JobPhase::Done(what) = &job.phase {
+            fx.push(toast(state, what.clone()));
+        }
+    }
+    if let (true, Some(t)) = (mine, state.target.get()) {
+        // Reload quietly: the list stays on screen while the new image is fetched.
+        fx.push(fetch(t));
+    }
+    Effect::merge(fx)
 }
 
 fn open_page(page: Page, selection: Option<String>) -> Effect<Action> {
@@ -1690,17 +1515,11 @@ fn open_page(page: Page, selection: Option<String>) -> Effect<Action> {
 
 /// The page's reducer: its own logic, with the Pull and Import sheets as presented children.
 pub fn reducer() -> impl crate::Reducer<State = ImagesState, Action = Action> {
-    Reduce::new(logic)
-        .presents(
-            |s: &mut ImagesState| &mut s.pull,
-            case_path!(Action::Pull),
-            Reduce::new(pull_logic),
-        )
-        .presents(
-            |s: &mut ImagesState| &mut s.importing,
-            case_path!(Action::Importing),
-            Reduce::new(import_logic),
-        )
+    Reduce::new(logic).presents(
+        |s: &mut ImagesState| &mut s.pull,
+        case_path!(Action::Pull),
+        Reduce::new(pull_logic),
+    )
 }
 
 /// Sort direction for a sort header's arrow.
@@ -1972,118 +1791,6 @@ mod tests {
     }
 
     #[test]
-    fn case_images_17_pull_shows_every_layer_and_the_list_reloads() {
-        let (mut store, clients, _) = store_in("busy-20");
-        load(&mut store, &clients);
-        store.send(Action::PullTapped, |s| {
-            s.pull.present(PullState::new(target(), ""));
-        });
-        let sheet = |a| Action::Pull(PresentationAction::Presented(a));
-        store.send(
-            sheet(PullAction::ReferenceChanged("postgres:17".into())),
-            |s| {
-                s.pull.as_mut().unwrap().reference = "postgres:17".into();
-                s.pull.as_mut().unwrap().is_searching = true;
-            },
-        );
-        // The lookup waits 300 ms on the test clock; start the pull at once instead.
-        store.exhaustivity(crate::Exhaustivity::Off);
-        store.send(sheet(PullAction::PullTapped), |_| {});
-        for _ in 0..200 {
-            store.skip_received();
-            let done = matches!(
-                store.state().pull.as_ref().map(|p| &p.phase),
-                Some(PullPhase::Done(_))
-            );
-            if done
-                && store
-                    .state()
-                    .images
-                    .iter()
-                    .any(|i| i.tags.contains(&"postgres:17".to_string()))
-            {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        let pull = store.state().pull.as_ref().unwrap();
-        assert_eq!(pull.phase, PullPhase::Done("postgres:17".into()));
-        assert_eq!(pull.layers.len(), 3);
-        assert!(pull.layers.iter().all(|l| l.is_done()));
-        assert!(store
-            .state()
-            .images
-            .iter()
-            .any(|i| i.tags.contains(&"postgres:17".to_string())));
-        store.skip_received();
-        store.send(sheet(PullAction::CloseTapped), |_| {});
-        store.skip_received();
-        assert!(!store.state().pull.is_presented());
-        store.skip_in_flight();
-    }
-
-    #[test]
-    fn case_images_18_a_failed_pull_says_why_and_keeps_the_reference() {
-        let (mut store, clients, _) = store_in("busy-20");
-        load(&mut store, &clients);
-        store.send(Action::PullTapped, |s| {
-            s.pull.present(PullState::new(target(), ""))
-        });
-        store.exhaustivity(crate::Exhaustivity::Off);
-        let sheet = |a| Action::Pull(PresentationAction::Presented(a));
-        store.send(
-            sheet(PullAction::ReferenceChanged("acme/does-not-exist".into())),
-            |_| {},
-        );
-        store.send(sheet(PullAction::PullTapped), |_| {});
-        for _ in 0..200 {
-            store.skip_received();
-            if matches!(
-                store.state().pull.as_ref().map(|p| &p.phase),
-                Some(PullPhase::Failed(_))
-            ) {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        match &store.state().pull.as_ref().unwrap().phase {
-            PullPhase::Failed(f) => {
-                assert_eq!(f.title, "Can't find acme/does-not-exist");
-                assert!(f.hint.starts_with("Check the name"));
-                assert!(f.details.contains("does not exist"));
-            }
-            other => panic!("expected a failure, got {other:?}"),
-        }
-        assert_eq!(
-            store.state().pull.as_ref().unwrap().reference,
-            "acme/does-not-exist"
-        );
-        store.skip_in_flight();
-    }
-
-    #[test]
-    fn case_images_19_cancel_returns_to_the_form() {
-        let (mut store, clients, _) = store_in("busy-20");
-        load(&mut store, &clients);
-        store.send(Action::PullTapped, |s| {
-            s.pull.present(PullState::new(target(), ""))
-        });
-        store.exhaustivity(crate::Exhaustivity::Off);
-        let sheet = |a| Action::Pull(PresentationAction::Presented(a));
-        store.send(
-            sheet(PullAction::ReferenceChanged("redis:8".into())),
-            |_| {},
-        );
-        store.send(sheet(PullAction::PullTapped), |_| {});
-        store.send(sheet(PullAction::CancelTapped), |_| {});
-        store.skip_received();
-        assert_eq!(store.state().pull.as_ref().unwrap().phase, PullPhase::Form);
-        assert!(store.state().pull.as_ref().unwrap().layers.is_empty());
-        // A closed sheet while pulling stays open.
-        store.skip_in_flight();
-    }
-
-    #[test]
     fn case_images_26_run_opens_new_container_with_the_image() {
         let (mut store, clients, nav) = store_in("busy-20");
         load(&mut store, &clients);
@@ -2100,34 +1807,6 @@ mod tests {
         assert_eq!(arch_badge("amd64", "arm64"), Some("amd64".into()));
         assert_eq!(arch_badge("aarch64", "arm64"), None);
         assert_eq!(arch_badge("", "arm64"), None);
-    }
-
-    #[test]
-    fn case_images_30_import_loads_an_archive_and_a_bad_file_says_why() {
-        let (mut store, clients, _) = store_in("busy-20");
-        load(&mut store, &clients);
-        store.exhaustivity(crate::Exhaustivity::Off);
-        store.send(Action::ImportTapped, |_| {});
-        assert_eq!(store.state().import_path, Some(String::new()));
-        store.send(
-            Action::ImportFileChosen(Some("/tmp/not-an-archive.txt".into())),
-            |_| {},
-        );
-        for _ in 0..200 {
-            store.skip_received();
-            if matches!(
-                store.state().importing.as_ref().map(|i| &i.phase),
-                Some(ImportPhase::Failed(_))
-            ) {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        assert!(matches!(
-            store.state().importing.as_ref().unwrap().phase,
-            ImportPhase::Failed(_)
-        ));
-        store.skip_in_flight();
     }
 
     #[test]

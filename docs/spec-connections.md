@@ -1,6 +1,6 @@
 # Spec: Connections page and Add connection sheet (CON-T1)
 
-The Connections page lists the remote machines the app can manage: SSH hosts, TLS hosts and Kubernetes clusters (never the local Colima machines, which have the Machines page). The Add connection sheet puts a new one in. Both run on the fake world through the `Connections` client (`desk_model::clients::Connections`). Issues CON-001, CON-002, CON-003, CON-004, CON-009; S33 to S42 are the fleet actions and the watch on favourites (CON-007, CON-010); S43 to S56 are the management of many hosts (design O3 of `ux1-design`, owner round 1). Ids `connections-S01` to `connections-S56`; test ids are `connections.<thing>`.
+The Connections page lists the remote machines the app can manage: SSH hosts, TLS hosts and Kubernetes clusters (never the local Colima machines, which have the Machines page). The Add connection sheet puts a new one in. Both run on the fake world through the `Connections` client (`desk_model::clients::Connections`). Issues CON-001, CON-002, CON-003, CON-004, CON-009; S33 to S42 are the fleet actions and the watch on favourites (CON-007, CON-010); S43 to S56 are the management of many hosts (design O3 of `ux1-design`, owner round 1); S57 to S59 are work that takes time (owner round 2: it runs on the page, not in the sheet). Ids `connections-S01` to `connections-S59`; test ids are `connections.<thing>`.
 
 Words: a **connection** is a remote Docker host (over ssh or TLS) or a Kubernetes cluster that Colima Desk can show next to your local machines. Reachability reads "Reachable", "Connecting" or "Unreachable".
 
@@ -215,28 +215,29 @@ Feature: Fleet actions (CON-007)
     And Run is off while the choice is not complete (no image name, no container name or label)
 
   Scenario: connections-S35 Each target runs as its own operation, a few at a time
-    When the person presses Run
-    Then a progress sheet shows one row per connection: its name, then Waiting, a spinner with the last progress line, or its result ("Removed 4 images, freed 1.2 GB", "Pulled nginx:1.27", "Restarted 2 containers", "Reachable · 38 ms · Docker 28.4.0")
-    And no more targets run together than the limit chosen
-    And the line under the rows reads "2 of 4 finished" while it runs
+    When the person presses Run (after the prod question of S38, when there is one)
+    Then the sheet closes at once and the run is a row above the table (S57), not a sheet in the way: a spinner, "Prune images on 3 connections", "2 of 3 done", a thin bar and Cancel
+    And each target runs as its own operation, and no more run together than the limit chosen
+    And at the end the row says the result line of S36 and has Details; Details opens the progress sheet: one row per connection, its name, then Waiting, a spinner with the last progress line, or its result ("Removed 4 images, freed 1.2 GB", "Pulled nginx:1.27", "Restarted 2 containers", "Reachable · 38 ms · Docker 28.4.0"), the result line under the rows and Done
 
   Scenario: connections-S36 A failure on one target does not stop the others, and the summary names it
     Given staging-2 does not answer
     When the run ends
-    Then the other rows show their results, staging-2's row is red with its plain cause
-    And the summary reads "3 done, 1 failed: staging-2: Connection timed out after 10 s"
-    And with more than three failures it names three and says "and 2 more"
+    Then the row turns into a failed row with the summary "2 done, 1 failed: staging-2: Connection timed out after 10 s" and the buttons Retry, Details and Dismiss
+    And Details shows the other rows with their results and staging-2's row red with its plain cause
+    And with more than three failures the summary names three and says "and 2 more"
+    And Retry runs again only the targets that failed (the row reads "Prune images on staging-2"); the ones that were done are not touched
 
   Scenario: connections-S37 Cancel stops the run
-    When the person presses Cancel (or Esc) while it runs
-    Then what runs is stopped, what waits never starts, both rows read Cancelled, and the summary says "2 cancelled"
-    And the button becomes Done; Esc presses Cancel
+    When the person presses Cancel on the row while it runs
+    Then what runs is stopped, what waits never starts, both read Cancelled, and the row says "2 cancelled" (with what finished before: "1 done, 2 cancelled") and keeps its Details and Dismiss; Retry is for a run that failed
 
   Scenario: connections-S38 A prod-tagged target asks a second time
     Given one of the ticked connections is tagged prod
     When the person presses Run on an action that changes something
     Then an alert asks "Prune images on prod-1?" with "prod-1 is tagged prod. The action also runs on 2 other connections." and the buttons Run and Cancel
     And nothing runs until Run is pressed; Check connections changes nothing and does not ask
+    And Run on the alert starts the run as a row (S35); Cancel starts nothing
 
   Scenario: connections-S39 A cluster is skipped by actions that need Docker
     Given a Kubernetes cluster is ticked with Docker hosts
@@ -258,7 +259,28 @@ Feature: Favourites that stop answering (CON-010)
     Then one notification and the banner say "prod-1 is back", and no more follow
 
   Scenario: connections-S42 Every fleet state can be drawn
-    Then the page can be drawn selecting with some rows ticked, with the Run sheet on each action, with the prod question, with the progress sheet running, finished with a failure, finished well and cancelled, and with the banner of a favourite down and back (`castle_render --state`)
+    Then the page can be drawn selecting with some rows ticked, with the Run sheet on each action, with the prod question, with the run as a row running, failed, done and cancelled, with Details of a failed run (the progress sheet), and with the banner of a favourite down and back (`castle_render --state`)
+
+Feature: Work that takes time (owner round 2)
+
+  Scenario: connections-S57 A run does not block the page and does not stop when the page is left
+    Given Run was pressed on three connections
+    Then the Run sheet is gone and the page can be used: other connections can be selected, other sheets opened
+    And the run is a job of the window's store (`desk_state::jobs`, `JobKind::Fleet`), not of the page: when the person opens another page and comes back, the row is there with where the run stands, and a run that ended meanwhile says its summary
+    And the row stays until Dismiss (it carries Details); when a run ends the list of connections is read again (versions, counts)
+    And the page has no sidebar item, so there is no running count in the sidebar for it
+
+  Scenario: connections-S58 The row of a run, in each state
+    Then a running row has the spinner, the title "<action> on <N> connections" (the connection's name when it is one), "<n> of <N> done", a thin bar and Cancel
+    And a row that ended well has the check, the summary words ("3 done"), Details and Dismiss
+    And a row that failed has the red triangle, the summary words, Retry, Details and Dismiss
+    And ids are `connections.jobs`, `connections.job.<n>` (its text is "title — words") and `.cancel`, `.retry`, `.details`, `.dismiss` after it
+
+  Scenario: connections-S59 Test and Add stay in their sheets
+    Given the rule of `docs/rust-page-contract.md` ("Work that takes time"): a sheet's main button closes it and the work shows on the list
+    Then Test (on the Add and Edit sheets) only reads: it asks one host for its engine version, takes a few seconds, writes nothing, and its answer is the thing the person is waiting for under the field, so it stays in the sheet
+    And Add connection and Edit connection make one small local write (the connections file): it is done at once, a refusal ("A connection with this name already exists") is shown under the field where it can be fixed, and the sheet closes when it is done, so there is nothing to wait for on the list
+    And only the "Run on N connections" run, which changes many hosts, takes minutes and can fail on some of them, is moved to the page
 
 Feature: Many connections (design O3)
 

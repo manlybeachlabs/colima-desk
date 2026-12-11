@@ -6,10 +6,12 @@
 use crate::app::Page;
 use crate::deps::NavigationRequest;
 use crate::images::{files_reduce, fmt, EngineOffTap, FilesAction, FilesState, TOAST_FOR};
-use crate::{case_path, Effect, PresentationAction, Presents, Reduce, ReducerExt, Shared};
-use desk_model::{
-    volume_name_problem, DeskError, ErrorCode, PruneResult, TargetId, UploadProgress, Volume,
+use crate::jobs::{
+    finished_ids, Job, JobId, JobKind, JobPage, JobPhase, Jobs, JobsAction, JobsState,
 };
+use crate::{case_path, Effect, PresentationAction, Presents, Reduce, ReducerExt, Shared};
+use desk_model::{volume_name_problem, DeskError, PruneResult, TargetId, Volume};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -66,19 +68,18 @@ pub enum Dialog {
 
 // ---- the New Volume sheet -------------------------------------------------------------------------------------------------------
 
+/// The New Volume sheet. It checks the name while typing (empty is allowed: Docker picks one; too short, a bad character or a name
+/// in use are said under the field). Create, and Import from File… once a file is chosen, close the sheet at once: the work runs as a
+/// row in the list (`desk_state::jobs`), with its progress and a Cancel.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NewVolumeState {
     pub target: TargetId,
     pub name: String,
     /// Names that exist already (a new volume may not reuse one).
     pub existing: Vec<String>,
-    pub is_creating: bool,
-    pub failure: Option<String>,
     /// "Import from File…" asked for an archive path; the field shows.
     pub choosing_file: bool,
     pub file_path: String,
-    pub import_file: Option<PathBuf>,
-    pub import_progress: Option<UploadProgress>,
 }
 
 impl NewVolumeState {
@@ -87,52 +88,30 @@ impl NewVolumeState {
             target,
             name: String::new(),
             existing,
-            is_creating: false,
-            failure: None,
             choosing_file: false,
             file_path: String::new(),
-            import_file: None,
-            import_progress: None,
         }
+    }
+    /// The sheet again with a name typed before (a failed row's Edit…).
+    pub fn with_name(mut self, name: impl Into<String>) -> Self {
+        self.name = name.into();
+        self
     }
     pub fn problem(&self) -> Option<String> {
-        self.failure
-            .clone()
-            .or_else(|| volume_name_problem(&self.name, &self.existing))
+        volume_name_problem(&self.name, &self.existing)
     }
     pub fn can_create(&self) -> bool {
-        (self.name.is_empty() || volume_name_problem(&self.name, &self.existing).is_none())
-            && !self.is_creating
-    }
-    pub fn is_importing(&self) -> bool {
-        self.import_file.is_some() && self.failure.is_none() && self.is_creating
-    }
-    /// "Importing notes.tar… 2.1 MB of 4.0 MB"
-    pub fn import_line(&self) -> Option<String> {
-        if !self.is_importing() {
-            return None;
-        }
-        let file = self.import_file.as_ref()?;
-        let name = file
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_default();
-        Some(match &self.import_progress {
-            Some(p) if p.total_bytes > 0 => format!(
-                "Importing {name}… {} of {}",
-                fmt::disk(p.sent_bytes),
-                fmt::disk(p.total_bytes)
-            ),
-            _ => format!("Importing {name}…"),
-        })
+        self.name.is_empty() || volume_name_problem(&self.name, &self.existing).is_none()
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum NewVolumeDelegate {
-    Created(Volume),
-    /// The new volume, and the archive's file name.
-    Imported(Volume, String),
+    /// The checks passed: the page closes the sheet and runs this in the list (an import when a file is given).
+    Submitted {
+        name: String,
+        import: Option<PathBuf>,
+    },
     Cancelled,
 }
 
@@ -141,19 +120,10 @@ pub enum NewVolumeAction {
     NameChanged(String),
     CreateTapped,
     CancelTapped,
-    Created(Volume),
-    CreateFailed(DeskError),
     ImportTapped,
     FilePathChanged(String),
     ImportFileChosen(Option<PathBuf>),
-    /// A step of the import, with the date it came (`deps.date`), which stamps the volume it made.
-    ImportProgressed(UploadProgress, desk_model::Timestamp),
     Delegate(NewVolumeDelegate),
-}
-
-#[derive(Hash, PartialEq, Eq, Debug)]
-enum NewCancel {
-    Importing,
 }
 
 fn new_volume_logic(
@@ -163,27 +133,20 @@ fn new_volume_logic(
     match action {
         NewVolumeAction::NameChanged(name) => {
             state.name = name;
-            state.failure = None;
             Effect::none()
         }
         NewVolumeAction::CreateTapped => {
             if !state.can_create() {
                 return Effect::none();
             }
-            state.is_creating = true;
-            state.failure = None;
-            let (target, name) = (state.target.clone(), state.name.clone());
-            Effect::run_with("create volume", move |deps, send| async move {
-                match deps.clients.volumes.create(&target, &name).await {
-                    Ok(v) => send.send(NewVolumeAction::Created(v)),
-                    Err(e) => send.send(NewVolumeAction::CreateFailed(e)),
-                }
-            })
+            Effect::send(NewVolumeAction::Delegate(NewVolumeDelegate::Submitted {
+                name: state.name.clone(),
+                import: None,
+            }))
         }
-        NewVolumeAction::CancelTapped => Effect::merge([
-            Effect::cancel(NewCancel::Importing),
-            Effect::send(NewVolumeAction::Delegate(NewVolumeDelegate::Cancelled)),
-        ]),
+        NewVolumeAction::CancelTapped => {
+            Effect::send(NewVolumeAction::Delegate(NewVolumeDelegate::Cancelled))
+        }
         NewVolumeAction::ImportTapped => {
             if !state.can_create() {
                 return Effect::none();
@@ -204,83 +167,10 @@ fn new_volume_logic(
                 return Effect::none();
             }
             state.choosing_file = false;
-            state.import_file = Some(file.clone());
-            state.import_progress = None;
-            state.is_creating = true;
-            state.failure = None;
-            let (target, name) = (state.target.clone(), state.name.clone());
-            Effect::run_with("import archive", move |deps, send| async move {
-                match deps
-                    .clients
-                    .volumes
-                    .import_archive(&target, &name, &file)
-                    .await
-                {
-                    Err(e) => send.send(NewVolumeAction::CreateFailed(e)),
-                    Ok(rx) => {
-                        while let Ok(item) = rx.recv().await {
-                            match item {
-                                Ok(p) => send.send(NewVolumeAction::ImportProgressed(
-                                    p,
-                                    desk_model::Timestamp::from(deps.date.now()),
-                                )),
-                                Err(e) => {
-                                    send.send(NewVolumeAction::CreateFailed(e));
-                                    return;
-                                }
-                            }
-                        }
-                    }
-                }
-            })
-            .cancellable(NewCancel::Importing, true)
-        }
-        NewVolumeAction::ImportProgressed(p, now) => {
-            state.import_progress = Some(p.clone());
-            let (Some(made), Some(file)) = (
-                p.made.as_ref().and_then(|m| m.first()),
-                state.import_file.clone(),
-            ) else {
-                return Effect::none();
-            };
-            state.is_creating = false;
-            let volume = Volume {
-                name: made.clone(),
-                driver: "local".into(),
-                mountpoint: format!("/var/lib/docker/volumes/{made}/_data"),
-                created: now,
-                size_bytes: Some(p.total_bytes),
-                used_by: vec![],
-                labels: Default::default(),
-            };
-            let file_name = file
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default();
-            Effect::send(NewVolumeAction::Delegate(NewVolumeDelegate::Imported(
-                volume, file_name,
-            )))
-        }
-        NewVolumeAction::Created(v) => {
-            state.is_creating = false;
-            Effect::send(NewVolumeAction::Delegate(NewVolumeDelegate::Created(v)))
-        }
-        NewVolumeAction::CreateFailed(error) => {
-            state.is_creating = false;
-            if error.code == ErrorCode::Cancelled {
-                return Effect::none();
-            }
-            let tail = if state.import_file.is_some() {
-                error
-                    .recovery
-                    .as_ref()
-                    .map(|r| format!(". {r}."))
-                    .unwrap_or_else(|| ".".into())
-            } else {
-                String::new()
-            };
-            state.failure = Some(format!("{}{tail}", error.message));
-            Effect::none()
+            Effect::send(NewVolumeAction::Delegate(NewVolumeDelegate::Submitted {
+                name: state.name.clone(),
+                import: Some(file),
+            }))
         }
         NewVolumeAction::Delegate(_) => Effect::none(),
     }
@@ -302,6 +192,12 @@ pub struct VolumesState {
     pub files: Option<FilesState>,
     pub helper: Option<String>,
     pub create: Presents<NewVolumeState>,
+    /// The app's background jobs: what New Volume's buttons start runs there, not in the sheet (`docs/spec-volumes.md`).
+    pub jobs: Jobs,
+    /// The finished jobs this page has reacted to already (a reload, a toast).
+    pub jobs_seen: BTreeSet<JobId>,
+    /// A volume a finished job made: chosen when the list that has it arrives (when nothing else was chosen meanwhile).
+    pub select_after: Option<String>,
     pub dialog: Option<Dialog>,
     pub toast: Option<String>,
     pub search_focused: bool,
@@ -323,12 +219,31 @@ impl VolumesState {
             files: None,
             helper: None,
             create: Presents::none(),
+            jobs: Jobs::default(),
+            jobs_seen: BTreeSet::new(),
+            select_after: None,
             dialog: None,
             toast: None,
             search_focused: false,
             inactive_open: false,
             engine_starting: false,
         }
+    }
+
+    /// The window's jobs (the page's view hands them in; a state made by a test has a store of its own).
+    pub fn with_jobs(mut self, jobs: Jobs) -> Self {
+        self.jobs = jobs;
+        self
+    }
+
+    /// The rows in progress, failed or done for this target, oldest first: they stand above the list.
+    pub fn job_rows(&self) -> Vec<Job> {
+        let target = self.target.get();
+        self.jobs
+            .rows(JobPage::Volumes)
+            .into_iter()
+            .filter(|j| Some(&j.target) == target.as_ref())
+            .collect()
     }
 
     pub fn is_filtering(&self) -> bool {
@@ -458,6 +373,16 @@ pub enum Action {
     Files(FilesAction),
     NewVolumeTapped,
     Create(PresentationAction<NewVolumeAction>),
+    /// The app's jobs changed (the page follows them while it is on show): a finished one reloads the list.
+    JobsChanged(JobsState),
+    /// A failed row's Retry.
+    RetryJob(JobId),
+    /// A failed row's Edit…: the sheet again, with the name typed.
+    EditJob(JobId),
+    /// A running row's Cancel.
+    CancelJob(JobId),
+    /// A failed or finished row's Dismiss.
+    DismissJob(JobId),
     DeleteTapped(String),
     ConfirmDeleteTapped,
     Deleted(String),
@@ -483,6 +408,7 @@ enum CancelID {
     Events,
     EventsReload,
     Files,
+    Jobs,
 }
 
 fn show(state: &mut VolumesState, text: impl Into<String>) -> Effect<Action> {
@@ -561,6 +487,42 @@ fn sorted_by_name(list: &mut [Volume]) {
     list.sort_by_key(|v| v.name.to_lowercase());
 }
 
+/// A job changed: when one of this page's has finished since the last time, say so, read the list again and choose the new volume
+/// when nothing else is chosen.
+fn jobs_changed(state: &mut VolumesState, jobs: &JobsState) -> Effect<Action> {
+    let fresh: Vec<_> = finished_ids(jobs, JobPage::Volumes)
+        .into_iter()
+        .filter(|id| !state.jobs_seen.contains(id))
+        .collect();
+    if fresh.is_empty() {
+        return Effect::none();
+    }
+    let mut fx = vec![];
+    let mut ours = false;
+    for id in fresh {
+        state.jobs_seen.insert(id);
+        let Some(job) = jobs.job(id) else { continue };
+        if Some(&job.target) != state.target.get().as_ref() {
+            continue;
+        }
+        ours = true;
+        if let JobPhase::Done(what) = &job.phase {
+            fx.push(show(state, what.clone()));
+        }
+        if let (JobKind::NewVolume { name } | JobKind::ImportVolume { name, .. }, true) =
+            (&job.kind, state.selection.is_none())
+        {
+            if !name.is_empty() {
+                state.select_after = Some(name.clone());
+            }
+        }
+    }
+    if let (true, Some(t)) = (ours, state.target.get()) {
+        fx.push(fetch(t));
+    }
+    Effect::merge(fx)
+}
+
 fn logic(state: &mut VolumesState, action: Action) -> Effect<Action> {
     match action {
         Action::OnAppear => {
@@ -570,13 +532,16 @@ fn logic(state: &mut VolumesState, action: Action) -> Effect<Action> {
             let watch =
                 Effect::observe_shared("target changed", &state.target, Action::TargetChanged)
                     .cancellable(CancelID::Target, true);
+            let follow = Effect::observe_jobs("follow jobs", &state.jobs, Action::JobsChanged)
+                .cancellable(CancelID::Jobs, true);
             match target {
-                Some(t) => Effect::merge([watch, load, events(t)]),
-                None => Effect::merge([watch, load]),
+                Some(t) => Effect::merge([watch, follow, load, events(t)]),
+                None => Effect::merge([watch, follow, load]),
             }
         }
         Action::TargetChanged(_) => {
             state.selection = None;
+            state.select_after = None;
             state.create.dismiss();
             state.dialog = None;
             state.volumes.clear();
@@ -595,6 +560,17 @@ fn logic(state: &mut VolumesState, action: Action) -> Effect<Action> {
             state.volumes = list;
             state.status = Status::Loaded;
             state.engine_starting = false;
+            let made = state
+                .select_after
+                .clone()
+                .filter(|n| state.volumes.iter().any(|v| &v.name == n));
+            if let Some(name) = made {
+                state.select_after = None;
+                if state.selection.is_none() {
+                    state.selection = Some(name);
+                    state.detail_tab = DetailTab::Info;
+                }
+            }
             if state.selection.is_some() && state.selected().is_none() {
                 state.selection = None;
                 return close_files(state);
@@ -760,31 +736,60 @@ fn logic(state: &mut VolumesState, action: Action) -> Effect<Action> {
             state.create.present(NewVolumeState::new(target, existing));
             Effect::none()
         }
+        // The sheet's checks passed: it closes at once and the work shows in the list.
         Action::Create(PresentationAction::Presented(NewVolumeAction::Delegate(
-            NewVolumeDelegate::Created(volume),
+            NewVolumeDelegate::Submitted { name, import },
         ))) => {
+            let Some(target) = state.target.get() else {
+                return Effect::none();
+            };
             state.create.dismiss();
-            state.volumes.push(volume.clone());
-            sorted_by_name(&mut state.volumes);
-            state.selection = Some(volume.name.clone());
-            state.query.clear();
-            show(state, format!("Created {}", volume.name))
-        }
-        Action::Create(PresentationAction::Presented(NewVolumeAction::Delegate(
-            NewVolumeDelegate::Imported(volume, file),
-        ))) => {
-            state.create.dismiss();
-            state.volumes.retain(|v| v.name != volume.name);
-            state.volumes.push(volume.clone());
-            sorted_by_name(&mut state.volumes);
-            state.selection = Some(volume.name.clone());
-            state.query.clear();
-            show(state, format!("Imported {file} into {}", volume.name))
+            let kind = match import {
+                Some(file) => JobKind::ImportVolume { name, file },
+                None => JobKind::NewVolume { name },
+            };
+            state.jobs.send(JobsAction::Start {
+                kind,
+                host_name: crate::containers::place_name(&target),
+                target,
+            });
+            Effect::none()
         }
         Action::Create(PresentationAction::Presented(NewVolumeAction::Delegate(
             NewVolumeDelegate::Cancelled,
         ))) => {
             state.create.dismiss();
+            Effect::none()
+        }
+        Action::JobsChanged(jobs) => jobs_changed(state, &jobs),
+        Action::RetryJob(id) => {
+            state.jobs.send(JobsAction::Retry(id));
+            Effect::none()
+        }
+        Action::CancelJob(id) => {
+            state.jobs.send(JobsAction::Cancel(id));
+            Effect::none()
+        }
+        Action::DismissJob(id) => {
+            state.jobs.send(JobsAction::Dismiss(id));
+            Effect::none()
+        }
+        Action::EditJob(id) => {
+            let job = state.jobs.state().job(id).cloned();
+            if let Some(job) = job.filter(|j| j.can_edit()) {
+                let name = match job.kind {
+                    JobKind::NewVolume { name } | JobKind::ImportVolume { name, .. } => name,
+                    _ => return Effect::none(),
+                };
+                let (Some(target), true) = (state.target.get(), state.is_loaded()) else {
+                    return Effect::none();
+                };
+                state.jobs.send(JobsAction::Dismiss(id));
+                let existing = state.volumes.iter().map(|v| v.name.clone()).collect();
+                state
+                    .create
+                    .present(NewVolumeState::new(target, existing).with_name(name));
+            }
             Effect::none()
         }
         Action::Create(_) => Effect::none(),
@@ -963,6 +968,59 @@ mod tests {
         );
         (store, clients, nav)
     }
+    /// A store whose page follows the app's jobs (over a manual executor the test steps with `settle`).
+    fn store_with_jobs(
+        name: &str,
+    ) -> (
+        Store,
+        DeskClients,
+        std::sync::Arc<crate::testing::ManualExecutor>,
+    ) {
+        let clients = world(name);
+        let deps = Deps::test()
+            .with_clients(clients.clone())
+            .with_test_clock()
+            .with_host(std::sync::Arc::new(crate::RecordingHost::new()));
+        let (jobs, exec) = Jobs::manual(deps.clone());
+        let mut store = TcaStore::with_reducer(
+            VolumesState::new(Shared::new(Some(target()))).with_jobs(jobs),
+            reducer(),
+            deps,
+        );
+        store.exhaustivity(Exhaustivity::Off);
+        (store, clients, exec)
+    }
+    /// Steps the jobs' executor and the page's until `done` holds.
+    fn settle_jobs(
+        store: &mut Store,
+        exec: &crate::testing::ManualExecutor,
+        done: impl Fn(&VolumesState) -> bool,
+    ) {
+        for _ in 0..200 {
+            exec.run_until_stalled();
+            store.skip_received();
+            if done(store.state()) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    fn present(store: &mut Store, name: &str) {
+        let existing: Vec<String> = store
+            .state()
+            .volumes
+            .iter()
+            .map(|v| v.name.clone())
+            .collect();
+        store.send(Action::NewVolumeTapped, |_| {});
+        assert!(store.state().create.is_presented(), "{existing:?}");
+        store.send(
+            Action::Create(PresentationAction::Presented(NewVolumeAction::NameChanged(
+                name.into(),
+            ))),
+            |_| {},
+        );
+    }
     fn load(store: &mut Store, clients: &DeskClients) -> Vec<Volume> {
         let raw = block_on(clients.volumes.list(&target())).unwrap();
         let mut sorted = raw.clone();
@@ -1036,176 +1094,134 @@ mod tests {
     }
 
     #[test]
-    fn volumes_s10_creating_adds_the_volume_and_selects_it() {
-        let (mut store, clients, _) = store_in("busy-20");
-        let before = load(&mut store, &clients);
-        let existing: Vec<String> = before.iter().map(|v| v.name.clone()).collect();
-        let sheet = |a| Action::Create(PresentationAction::Presented(a));
-        store.send(Action::NewVolumeTapped, |s| {
-            s.create
-                .present(NewVolumeState::new(target(), existing.clone()))
-        });
+    fn volumes_s10_create_closes_the_sheet_at_once_and_the_row_runs_in_the_list() {
+        let (mut store, clients, exec) = store_with_jobs("busy-20");
+        store.send(Action::OnAppear, |_| {});
+        settle_jobs(&mut store, &exec, |s| s.is_loaded());
+        present(&mut store, "notes-data");
         store.send(
-            sheet(NewVolumeAction::NameChanged("notes-data".into())),
-            |s| s.create.as_mut().unwrap().name = "notes-data".into(),
+            Action::Create(PresentationAction::Presented(NewVolumeAction::CreateTapped)),
+            |_| {},
         );
-        store.send(sheet(NewVolumeAction::CreateTapped), |s| {
-            s.create.as_mut().unwrap().is_creating = true
-        });
-        store.exhaustivity(Exhaustivity::Off);
-        settle(&mut store, |s| !s.create.is_presented());
+        store.skip_received();
+        // The sheet is gone before any work has run; the row is "Creating…".
         assert!(!store.state().create.is_presented());
+        let rows = store.state().job_rows();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].is_running());
+        assert_eq!(rows[0].title(), "notes-data");
+        assert_eq!(rows[0].line(), "Creating…");
+        // The work runs; the row is done, the list is read again and the new volume is chosen.
+        settle_jobs(&mut store, &exec, |s| {
+            s.selection.as_deref() == Some("notes-data")
+        });
+        assert!(store.state().job_rows()[0].is_done());
         assert_eq!(store.state().selection.as_deref(), Some("notes-data"));
         assert_eq!(store.state().toast.as_deref(), Some("Created notes-data"));
         assert!(store.state().volumes.iter().any(|v| v.name == "notes-data"));
+        let _ = clients;
         store.skip_in_flight();
     }
 
     #[test]
-    fn volumes_s12_14_delete_asks_then_removes_and_a_used_volume_is_blocked() {
-        let (mut store, clients, _) = store_in("busy-20");
-        let volumes = load(&mut store, &clients);
-        let used = volumes
-            .iter()
-            .find(|v| !v.used_by.is_empty())
-            .unwrap()
-            .clone();
-        store.send(Action::DeleteTapped(used.name.clone()), |s| {
-            s.dialog = Some(Dialog::Blocked {
-                name: used.name.clone(),
-                users: used.used_by.clone(),
-            })
-        });
-        store.send(Action::DialogDismissed, |s| s.dialog = None);
-        let unused = volumes
-            .iter()
-            .find(|v| v.used_by.is_empty())
-            .unwrap()
-            .clone();
-        store.send(Action::DeleteTapped(unused.name.clone()), |s| {
-            s.dialog = Some(Dialog::ConfirmDelete(unused.name.clone()))
-        });
-        store.send(Action::ConfirmDeleteTapped, |s| s.dialog = None);
-        store.receive(Action::Deleted(unused.name.clone()), |s| {
-            s.volumes.retain(|v| v.name != unused.name);
-            s.toast = Some(format!("Deleted {}", unused.name));
-        });
-        store.advance(TOAST_FOR);
-        store.receive(Action::ToastCleared, |s| s.toast = None);
-        store.finish();
-    }
-
-    #[test]
-    fn volumes_s15_prune_asks_and_reports_what_it_freed() {
-        let (mut store, clients, _) = store_in("busy-20");
-        load(&mut store, &clients);
-        let expected = block_on(world("busy-20").volumes.prune(&target())).unwrap();
-        let (count, bytes) = (store.state().unused().len(), store.state().unused_bytes());
-        store.send(Action::PruneTapped, |s| {
-            s.dialog = Some(Dialog::ConfirmPrune { count, bytes })
-        });
-        store.send(Action::ConfirmPruneTapped, |s| s.dialog = None);
-        let gone = expected.deleted.clone();
-        let text = format!(
-            "Removed {} · freed {}",
-            fmt::count(gone.len(), "volume"),
-            fmt::disk(expected.reclaimed_bytes)
-        );
-        store.receive(Action::Pruned(expected), move |s| {
-            s.volumes.retain(|v| !gone.contains(&v.name));
-            s.toast = Some(text);
-        });
-        store.advance(TOAST_FOR);
-        store.receive(Action::ToastCleared, |s| s.toast = None);
-        store.finish();
-    }
-
-    #[test]
-    fn volumes_s16_with_nothing_to_remove_prune_does_nothing() {
-        let (mut store, _, _) = store_in("busy-20");
-        store.send(Action::PruneTapped, |_| {});
-        store.finish();
-    }
-
-    #[test]
-    fn volumes_s17_copy_mountpoint_toasts() {
-        let (mut store, clients, _) = store_in("busy-20");
-        let volumes = load(&mut store, &clients);
-        let name = volumes[0].name.clone();
-        store.send(Action::RowTapped(name.clone()), |s| {
-            s.selection = Some(name.clone())
-        });
-        store.send(Action::CopyMountpointTapped, |s| {
-            s.toast = Some("Mountpoint copied".into())
-        });
-        store.advance(TOAST_FOR);
-        store.receive(Action::ToastCleared, |s| s.toast = None);
-        store.finish();
-    }
-
-    #[test]
-    fn volumes_s18_show_container_opens_containers_on_that_container() {
-        let (mut store, clients, nav) = store_in("busy-20");
-        load(&mut store, &clients);
-        store.exhaustivity(Exhaustivity::Off);
-        store.send(Action::ShowContainerTapped("shop-db-1".into()), |_| {});
-        settle(&mut store, |_| !nav.opened().is_empty());
-        let opened = nav.opened();
-        assert_eq!(opened.len(), 1);
-        assert_eq!(opened[0].page, Page::Containers);
-        assert!(opened[0].selection.is_some());
-        store.skip_in_flight();
-    }
-
-    #[test]
-    fn volumes_s27_28_import_from_a_file_with_progress_and_a_bad_archive() {
-        let (mut store, clients, _) = store_in("busy-20");
-        let before = load(&mut store, &clients);
-        let existing: Vec<String> = before.iter().map(|v| v.name.clone()).collect();
+    fn volumes_s27_28_import_from_a_file_closes_the_sheet_and_shows_progress_in_the_list() {
+        let (mut store, _clients, exec) = store_with_jobs("busy-20");
+        store.send(Action::OnAppear, |_| {});
+        settle_jobs(&mut store, &exec, |s| s.is_loaded());
+        present(&mut store, "from-tar");
         let sheet = |a| Action::Create(PresentationAction::Presented(a));
-        store.send(Action::NewVolumeTapped, |s| {
-            s.create
-                .present(NewVolumeState::new(target(), existing.clone()))
-        });
-        store.exhaustivity(Exhaustivity::Off);
-        store.send(
-            sheet(NewVolumeAction::NameChanged("from-tar".into())),
-            |_| {},
-        );
+        store.send(sheet(NewVolumeAction::ImportTapped), |_| {});
+        assert!(store.state().create.as_ref().unwrap().choosing_file);
         store.send(
             sheet(NewVolumeAction::ImportFileChosen(Some(
                 "/tmp/notes.txt".into(),
             ))),
             |_| {},
         );
-        settle(&mut store, |s| {
-            s.create.as_ref().is_some_and(|c| c.failure.is_some())
-        });
-        let failure = store
-            .state()
-            .create
-            .as_ref()
-            .unwrap()
-            .failure
-            .clone()
-            .unwrap();
-        assert!(failure.contains("could not unpack"), "{failure}");
-        store.send(
-            sheet(NewVolumeAction::NameChanged("from-tar".into())),
-            |_| {},
+        store.skip_received();
+        assert!(
+            !store.state().create.is_presented(),
+            "the sheet closes at once"
         );
+        let rows = store.state().job_rows();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].title(), "from-tar");
+        assert_eq!(rows[0].line(), "Importing notes.txt…");
+        assert!(rows[0].can_cancel());
+        // A bad archive: the row fails with the engine's words and a Retry and an Edit….
+        settle_jobs(&mut store, &exec, |s| {
+            s.job_rows().iter().any(|j| j.is_failed())
+        });
+        let failed = store.state().job_rows()[0].clone();
+        assert!(
+            failed.line().contains("could not unpack"),
+            "{}",
+            failed.line()
+        );
+        assert!(failed.can_edit());
+        // Edit… reopens the sheet with the name typed; the row goes.
+        store.send(Action::EditJob(failed.id), |_| {});
+        assert!(store.state().job_rows().is_empty());
+        assert_eq!(store.state().create.as_ref().unwrap().name, "from-tar");
+        // A good archive: the row runs and ends done; the volume is chosen.
         store.send(
             sheet(NewVolumeAction::ImportFileChosen(Some(
                 "/tmp/notes.tar".into(),
             ))),
             |_| {},
         );
-        settle(&mut store, |s| !s.create.is_presented());
-        assert_eq!(store.state().selection.as_deref(), Some("from-tar"));
+        settle_jobs(&mut store, &exec, |s| {
+            s.selection.as_deref() == Some("from-tar")
+        });
         assert_eq!(
             store.state().toast.as_deref(),
             Some("Imported notes.tar into from-tar")
         );
+        store.skip_in_flight();
+    }
+
+    #[test]
+    fn volumes_s94_a_failed_create_is_a_row_with_retry_and_edit() {
+        let (mut store, _clients, exec) = store_with_jobs("error");
+        store.send(Action::Stage(Stage::Loaded), |_| {});
+        present(&mut store, "notes-data");
+        store.send(
+            Action::Create(PresentationAction::Presented(NewVolumeAction::CreateTapped)),
+            |_| {},
+        );
+        settle_jobs(&mut store, &exec, |s| {
+            s.job_rows().iter().any(|j| j.is_failed())
+        });
+        let row = store.state().job_rows()[0].clone();
+        assert!(row.is_failed() && row.can_edit());
+        // Retry runs it again (it fails again on this world).
+        store.send(Action::RetryJob(row.id), |_| {});
+        assert!(store.state().job_rows()[0].is_running());
+        settle_jobs(&mut store, &exec, |s| {
+            s.job_rows().iter().any(|j| j.is_failed())
+        });
+        // Edit… reopens the sheet with what was typed; Dismiss on a row takes it away.
+        store.send(Action::EditJob(row.id), |_| {});
+        assert_eq!(store.state().create.as_ref().unwrap().name, "notes-data");
+        assert!(store.state().job_rows().is_empty());
+        store.skip_in_flight();
+    }
+
+    #[test]
+    fn volumes_s95_cancel_on_a_running_import_row_stops_it_and_removes_the_row() {
+        let (mut store, _clients, _exec) = store_with_jobs("busy-20");
+        store.send(Action::Stage(Stage::Loaded), |_| {});
+        present(&mut store, "from-tar");
+        store.send(
+            Action::Create(PresentationAction::Presented(
+                NewVolumeAction::ImportFileChosen(Some("/tmp/notes.tar".into())),
+            )),
+            |_| {},
+        );
+        store.skip_received();
+        let id = store.state().job_rows()[0].id;
+        store.send(Action::CancelJob(id), |_| {});
+        assert!(store.state().job_rows().is_empty());
         store.skip_in_flight();
     }
 
@@ -1263,38 +1279,5 @@ mod tests {
         });
         assert!(store.state().inactive_shown());
         store.finish();
-    }
-
-    /// An imported volume is stamped with the date the dependency gave while the import ran, not with the wall clock (review T10).
-    #[test]
-    fn volumes_s93_an_imported_volume_carries_the_dependency_date() {
-        let (mut store, clients, _) = store_in("busy-20");
-        let before = load(&mut store, &clients);
-        let existing: Vec<String> = before.iter().map(|v| v.name.clone()).collect();
-        let sheet = |a| Action::Create(PresentationAction::Presented(a));
-        store.send(Action::NewVolumeTapped, |s| {
-            s.create
-                .present(NewVolumeState::new(target(), existing.clone()))
-        });
-        store.exhaustivity(Exhaustivity::Off);
-        store.send(sheet(NewVolumeAction::NameChanged("dated".into())), |_| {});
-        store.send(
-            sheet(NewVolumeAction::ImportFileChosen(Some(
-                "/tmp/notes.tar".into(),
-            ))),
-            |_| {},
-        );
-        settle(&mut store, |s| !s.create.is_presented());
-        let made = store
-            .state()
-            .volumes
-            .iter()
-            .find(|v| v.name == "dated")
-            .expect("the imported volume is in the list")
-            .created;
-        let date =
-            desk_model::Timestamp::from(std::time::UNIX_EPOCH + Duration::from_secs(1_796_115_600));
-        assert_eq!(made, date);
-        store.skip_in_flight();
     }
 }

@@ -90,6 +90,34 @@ fn dispatch(&mut self, action: Action, cx: &mut Context<Self>) {
 Effects run against `env.clients` (the fake world now, the live engine later), so the app never changes when a page adds an effect.
 Start the page's load in its constructor. Streams (logs, stats, pull progress) use `Effect::stream` and `Effect::cancel`.
 
+## Work that takes time (owner round 2: it runs in the list, not in the sheet)
+
+One rule for every sheet whose main button starts slow work (New Container, Pull Image, Import, New Volume, New Network, New Machine):
+
+1. The sheet checks at once what it can check at once (an empty or invalid field, a name already in use) and shows those errors **in the
+   sheet**; the main button stays off or the error shows under the field.
+2. When the checks pass, **the main button closes the sheet at once** and the work shows on the page's list as a **row in progress**
+   (`crate::job_row`): the new container, image, volume, network or machine, with its progress words ("Pulling nginx:latest · 12 of 40 MB",
+   "Creating…", "Starting…") and a thin bar when the work knows how far it is. The sheet has no progress view and no footer line.
+3. The app stays usable: the person can open other pages and sheets meanwhile. The work does not belong to the page: it runs in the
+   window's one `desk_state::Jobs` store (`PageEnv::jobs`, owned by the Shell), so it goes on when the page is closed and the row is there
+   when the person comes back. Several can run at once.
+4. A failed job turns its row into a **failed row** with the reason and two buttons, **Retry** and **Edit…** (the sheet again with what
+   was typed); **Dismiss** takes it away. A running row has **Cancel** where the work can be cancelled. A finished row says what was made
+   ("Created web") for a few seconds, the list reloads, and the new item is chosen when nothing else is.
+5. When the row is not on screen (another page), the sidebar item of that page shows the running count (an accent capsule, not the red
+   count of what needs attention; ids `shell.running.<page>`).
+6. A **quick check that only reads** may stay in the sheet (Connections: Test, which asks a host for its engine version, and Add, which writes
+   one small local file and says a refusal under the field). Say in the page's spec which ones stay and why.
+
+A page does this in its state and view the same way: `XState::new(..).with_jobs(env.jobs.clone())`; its `OnAppear` follows the store with
+`Effect::observe_jobs(.., &state.jobs, Action::JobsChanged)` (cancellable by a page id) and reads the list again when one of its jobs
+finishes; the sheet's `Submit` checks and sends a `Submitted` delegate; the page dismisses the sheet and sends `JobsAction::Start`; the
+rows are `state.job_rows()` (the jobs of the page for its target) drawn with `job_row::job_rows(prefix, ..)` above the list, with the page
+actions `RetryJob`, `EditJob`, `CancelJob`, `DismissJob`. Test ids: `<page>.jobs`, `<page>.job.<n>` and `.retry`, `.edit`, `.cancel`,
+`.dismiss` after it. Tests: `Jobs::manual(deps)` is the same store over a manual executor (`exec.run_until_stalled()` runs the work), so a
+page test asserts "the sheet is gone at once, the row is running; after the work the row is done and the list has the new item".
+
 ## Test ids
 
 `.test_id("<area>.<name>")` from `castle_kit::test_id::TestIdExt` goes last in an element chain; add `.text(..)`, `.enabled(..)`, `.focus(..)`.

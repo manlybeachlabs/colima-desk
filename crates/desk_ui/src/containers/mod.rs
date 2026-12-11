@@ -73,10 +73,13 @@ pub const STATES: &[&str] = &[
     "confirm-remove-many",
     "new-sheet",
     "new-filled",
-    "new-pulling",
     "new-name-taken",
-    "new-failed",
-    "new-start-failed",
+    // The sheet closed, its work a row above the list: running (pulling, then starting), failed, created but not started, done.
+    "new-job-pulling",
+    "new-job-creating",
+    "new-job-failed",
+    "new-job-start-failed",
+    "new-job-done",
     // The tabs' own (`tabs::STATES`; a test keeps the two lists equal).
     "tab-logs",
     "logs-following",

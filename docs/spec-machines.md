@@ -147,15 +147,30 @@ Feature: Machines page
     Then the previous or next machine is selected and the detail follows (the ends stop)
 
   Scenario: machines-S21 A create shows its steps in the detail from the press
-    Given the page has no machine (or the sheet's Create, then Hide)
+    Given the page has no machine (or the sheet's Create, which closes at once)
     When the person presses Create Default Machine
     Then within a second the new row is selected and the detail is the step view: "Creating default", the config being created
       ("Docker · 2 CPU · 4 GB · 100 GB"), the steps (Download Linux image, Start the machine, Start Docker, Set up docker commands)
-      with the current one moving, "step 1 of 4 · 0:07", "Colima: <latest line>" and Cancel… (the same StepProgressView and words as the sheet)
+      with the current one moving, "step 1 of 4 · 0:07", "Colima: <latest line>" and Cancel… (the StepProgressView; the sheet has no steps view any more)
     And the header says "1 machine · creating default", never "No machines"
     And the download step reads "Downloading the Linux image · 120 of about 330 MB" with a determinate bar; the row "Downloading 120 MB 1:59"
     And the row's step words are short ("Starting machine…", "Starting Docker…", "Setting up docker…")
     And never the Info table of a machine that does not exist yet
+
+  Scenario: machines-S21b A create or edit is a background job (owner round 2)
+    Given the New Machine sheet's Create or the Edit sheet's Save (or a Kubernetes change), after the sheet's own checks
+    Then the sheet closes at once and the page starts a job in the app's Jobs store (`PageEnv.jobs`), so the work goes on while another page is open
+      and while this page is built again; the page follows the store (`Effect::observe_jobs`, `JobsChanged`) and takes the running create
+      back from it (the selected placeholder row, the elapsed time the store counts)
+    And until Colima lists the machine a job row above the list says "Creating work-2…" with the time and Cancel…
+    When it ends well
+    Then the list is read again and the toast says "work-2 is ready"
+    When it fails
+    Then the job row stays: the reason in Colima's words, what to do, Retry, Edit… and Dismiss
+      (Retry asks "Delete the partly made work-2 and try again?" when Colima left a machine; Edit… opens the sheet again with what was typed)
+    When the person presses Cancel… on a running create
+    Then the question "Stop creating work-2?" (Keep Creating · Stop and Delete) is on the page; Stop and Delete cancels the operation,
+      deletes the partly made machine with its data and takes the row away
 
   Scenario: machines-S22 Running at Colima's done
     Given a create or start whose Colima printed `done`

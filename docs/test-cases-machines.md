@@ -35,10 +35,10 @@ Folders: Sources/FeatureMachines/List Sources/FeatureMachines/Detail Tests/Featu
 | CASE-MCH-61 | The sheet opened with a name when a machine exists leaves docker's target alone | P1 | `PrefilledSheetTests.CASE_MCH_61_laterMachineAsksLater` |
 | CASE-MCH-30 | A create Colima does not list yet shows as a placeholder row "Creating…" | P0 | `CreateMachinesTests.CASE_MCH_30_placeholderRowForAnUnlistedCreate`, flow `machines-create-progress` |
 | CASE-MCH-31 | Progress lines do not read the list again; only a new operation or a changed state does (ux-r1-create-12) | P0 | `CreateMachinesTests.CASE_MCH_31_progressLinesDoNotReloadTheList` |
-| CASE-MCH-32 | The create runs in the page: Hide never stops it; the end says "<name> is ready" | P0 | `CreateMachinesTests.CASE_MCH_32_createOutlivesTheSheet` |
+| CASE-MCH-32 | The create is a background job of the app (no Hide; the sheet is closed at once): it outlives the sheet and the page view; the end says "<name> is ready" | P0 | `machines_s110_a_create_through_the_sheet_closes_it_at_once_runs_in_the_list_and_ends_in_a_toast`, `machines_s113_the_create_goes_on_and_the_clock_ticks_while_the_page_does_something_else`, `machines_s114_a_page_built_again_finds_the_row_of_a_create_that_is_still_running`, flow `machines-background` |
 | CASE-MCH-33 | The first machine is created with docker commands on (D-037) | P0 | `CreateMachinesTests.CASE_MCH_33_firstMachineActivates` |
-| CASE-MCH-34 | Stop and Delete cancels the operation, then deletes the partly made machine | P0 | `CreateMachinesTests.CASE_MCH_34_stopCreatingCancelsThenDeletes`, flow `machines-create-progress` |
-| CASE-MCH-35 | A failed create goes to the sheet with the leftover fact; Try Again deletes first | P0 | `CreateMachinesTests.CASE_MCH_35_failureAndTryAgain`, flow `machines-create-fails` |
+| CASE-MCH-34 | Stop and Delete cancels the operation, then deletes the partly made machine | P0 | `machines_s115_cancel_on_the_creating_machine_asks_first_then_stops_and_deletes_it` |
+| CASE-MCH-35 | A failed create is a failed row (reason, Retry, Edit…); Retry deletes a leftover first, after asking | P0 | `machines_s111_a_failed_create_with_a_leftover_is_a_row_with_retry_that_deletes_it_first` |
 | CASE-MCH-36 | A later machine asks before docker commands move: "work is running. docker commands in Terminal still go to default." [Use work] [Keep default] | P0 | `CreateMachinesTests.CASE_MCH_36_laterMachineAsksBeforeDockerMoves`, flow `machines-use-for-docker` |
 | CASE-MCH-37 | The empty page explains Colima against Docker Desktop and OrbStack; Create Default Machine is one click with the recommended settings | P0 | `CreateMachinesTests.CASE_MCH_37_emptyPageCreatesTheDefaultMachine`, flow `machines-create-default` |
 | CASE-MCH-39 | While an operation runs the row says the step and the time so far ("Starting Docker… 0:42"), ticking each second | P1 | `CreateMachinesTests.CASE_MCH_39_rowTimeTicks` |
@@ -95,3 +95,4 @@ Folders: Sources/FeatureMachines/List Sources/FeatureMachines/Detail Tests/Featu
 | machines-S34 | Kubernetes notice | P1 | `machines_s34_*` |
 | machines-S36 | Linux without Colima | P1 | `machines_s36_*` |
 | machines-S37 | Context menu | P1 | `machines_s37_*` |
+| machines-S151 | Edit… on a failed create reopens the sheet with what was typed; Dismiss takes the row away | P1 | `machines_s151_edit_on_a_failed_create_reopens_the_sheet_with_what_was_typed_and_dismiss_takes_the_row_away` |

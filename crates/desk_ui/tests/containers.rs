@@ -122,6 +122,7 @@ fn case_ctrlist_81_an_error_world_shows_the_message_and_try_again(cx: &mut TestA
         no_target: None,
         state: None,
         toolbar: Default::default(),
+        jobs: Default::default(),
     };
     let entry = desk_ui::entry(PageId::Containers);
     let (_view, vcx) = cx.add_window_view(move |window, cx| Bare((entry.view)(&env, window, cx)));
@@ -462,4 +463,198 @@ fn case_ctrlist_99_the_info_tab_is_grouped_like_the_swift_app(cx: &mut TestAppCo
     // Names and ids can be copied; status and restarts cannot.
     assert!(table.iter().any(|e| e.id == "containers.info.name-copy"));
     assert!(!table.iter().any(|e| e.id == "containers.info.status-copy"));
+}
+
+/// The ids of this window only, after the last frame (the global table keeps the frames of other windows and tests).
+fn ids_w(cx: &mut VisualTestContext) -> Vec<test_id::Entry> {
+    for _ in 0..3 {
+        cx.run_until_parked();
+        cx.simulate_resize(size(px(1280.0), px(800.0)));
+    }
+    let window = cx.update(|w, _| w.window_handle().window_id().as_u64());
+    test_id::clear_window(window);
+    cx.update(|w, _| w.refresh());
+    cx.run_until_parked();
+    test_id::snapshot_window(window)
+}
+
+/// The id is gone within two seconds (a sheet leaves on its exit spring, which runs in real time).
+fn gone(cx: &mut VisualTestContext, id: &str) -> bool {
+    for _ in 0..100 {
+        if !ids_w(cx).iter().any(|e| e.id == id) {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    false
+}
+
+fn click_id(vcx: &mut VisualTestContext, id: &str) {
+    // A sheet springs in on real time: let it come to rest, so the button is where the table says.
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let table = ids_w(vcx);
+    let e = table
+        .iter()
+        .find(|e| e.id == id)
+        .unwrap_or_else(|| panic!("{id} is not drawn"))
+        .clone();
+    vcx.simulate_click(
+        gpui::point(px(e.x + e.w / 2.0), px(e.y + e.h / 2.0)),
+        Modifiers::default(),
+    );
+    for _ in 0..10 {
+        vcx.run_until_parked();
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+}
+
+fn job_row_case(cx: &mut TestAppContext, state: &str, words: &str, has: &[&str], has_not: &[&str]) {
+    let (_shell, vcx) = open(cx, "busy-20", "colima/default", Some(state));
+    let table = ids_w(vcx);
+    let row = table
+        .iter()
+        .find(|e| e.id == "containers.job.1")
+        .unwrap_or_else(|| panic!("{state}: no job row"));
+    assert_eq!(row.text, words, "{state}");
+    for b in has {
+        assert!(
+            table
+                .iter()
+                .any(|e| e.id == format!("containers.job.1.{b}")),
+            "{state}: {b} is not drawn"
+        );
+    }
+    for b in has_not {
+        assert!(
+            !table
+                .iter()
+                .any(|e| e.id == format!("containers.job.1.{b}")),
+            "{state}: {b} is drawn"
+        );
+    }
+    // The sheet is not there: the work is in the list.
+    assert!(!table.iter().any(|e| e.id == "containers.new.image"));
+}
+
+#[gpui::test]
+fn containers_new_s31_a_row_in_progress_has_its_words_and_cancel(cx: &mut TestAppContext) {
+    job_row_case(
+        cx,
+        "new-job-pulling",
+        "web — Pulling nginx:1.27 · 52 of 120 MB",
+        &["cancel"],
+        &["retry", "edit", "dismiss"],
+    );
+}
+
+#[gpui::test]
+fn containers_new_s31_a_row_that_is_starting_says_starting(cx: &mut TestAppContext) {
+    job_row_case(
+        cx,
+        "new-job-creating",
+        "web — Starting…",
+        &["cancel"],
+        &["retry", "edit"],
+    );
+}
+
+#[gpui::test]
+fn containers_new_s31_a_failed_row_has_the_reason_retry_and_edit(cx: &mut TestAppContext) {
+    job_row_case(
+        cx,
+        "new-job-failed",
+        "web — Docker could not create the container. Check the image and try again",
+        &["retry", "edit", "dismiss"],
+        &["cancel"],
+    );
+}
+
+#[gpui::test]
+fn containers_new_s31_a_start_that_failed_has_retry_and_no_edit(cx: &mut TestAppContext) {
+    job_row_case(
+        cx,
+        "new-job-start-failed",
+        "web — web was created but did not start. Port 8080 is already in use",
+        &["retry", "dismiss"],
+        &["edit", "cancel"],
+    );
+}
+
+#[gpui::test]
+fn containers_new_s31_a_done_row_says_what_was_made(cx: &mut TestAppContext) {
+    job_row_case(
+        cx,
+        "new-job-done",
+        "web — Started web",
+        &["dismiss"],
+        &["cancel", "retry", "edit"],
+    );
+}
+
+#[gpui::test]
+fn containers_new_s32_create_closes_the_sheet_at_once_and_the_row_survives_a_visit_to_another_page(
+    cx: &mut TestAppContext,
+) {
+    let (_shell, vcx) = open(cx, "busy-20", "colima/default", Some("new-filled"));
+    assert!(ids_w(vcx).iter().any(|e| e.id == "containers.new.image"));
+    click_id(vcx, "containers.new.create");
+    // At once: no sheet, and the work is a row in the list.
+    assert!(gone(vcx, "containers.new.image"));
+    let table = ids_w(vcx);
+    assert!(
+        !table.iter().any(|e| e.id == "containers.new.image"),
+        "{:?}",
+        table
+            .iter()
+            .filter(|e| e.id.starts_with("containers.new.create"))
+            .map(|e| (e.id.clone(), e.enabled, e.x, e.y, e.w, e.h))
+            .collect::<Vec<_>>()
+    );
+    assert!(table.iter().any(|e| e.id == "containers.job.1"));
+    // Another page meanwhile, then back: the row is there.
+    click_id(vcx, "sidebar.images");
+    assert!(ids_w(vcx).iter().any(|e| e.id == "page.images"));
+    click_id(vcx, "sidebar.containers");
+    let table = ids_w(vcx);
+    assert!(table.iter().any(|e| e.id == "page.containers"));
+    let row = table
+        .iter()
+        .find(|e| e.id == "containers.job.1")
+        .expect("the row is back");
+    assert!(
+        row.text.starts_with("db — "),
+        "the row is called by its name: {}",
+        row.text
+    );
+}
+
+#[gpui::test]
+fn containers_new_s33_the_sidebar_counts_the_jobs_running_for_a_page(cx: &mut TestAppContext) {
+    use desk_state::{JobKind, JobsAction};
+    let (shell, vcx) = open(cx, "busy-20", "colima/default", None);
+    let jobs = shell.read_with(vcx, |s, _| s.jobs());
+    let start = |kind| JobsAction::Start {
+        kind,
+        target: desk_model::TargetId::colima("default"),
+        host_name: "default".into(),
+    };
+    // Work that never ends in this test: the engine is slow, the manual store of the picture is not used here.
+    jobs.send(start(JobKind::PullImage {
+        reference: "a:1".into(),
+    }));
+    jobs.send(start(JobKind::PullImage {
+        reference: "b:1".into(),
+    }));
+    jobs.send(start(JobKind::NewVolume { name: "v".into() }));
+    let table = ids_w(vcx);
+    // Whichever of them have not finished yet count on their own page's item; none counts on Containers.
+    assert!(!table.iter().any(|e| e.id == "shell.running.containers"));
+    let running_images = jobs.running(desk_state::JobPage::Images);
+    assert_eq!(
+        table
+            .iter()
+            .find(|e| e.id == "shell.running.images")
+            .map(|e| e.text.clone()),
+        (running_images > 0).then(|| running_images.to_string())
+    );
 }

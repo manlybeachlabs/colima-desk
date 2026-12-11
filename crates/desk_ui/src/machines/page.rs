@@ -60,7 +60,7 @@ pub fn view(env: &PageEnv, window: &mut Window, cx: &mut App) -> AnyView {
 impl MachinesView {
     fn new(env: PageEnv, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let target = env.target_handle.clone();
-        let state = MachinesState::new(target);
+        let state = MachinesState::new(target).with_jobs(env.jobs.clone());
         let table = cx.new(TableState::new);
         let ld = cx.new(ListDetailState::new);
         let focus = table.read(cx).focus_handle().clone();
@@ -118,7 +118,6 @@ impl MachinesView {
                 action,
                 Action::Loaded(_)
                     | Action::OperationsUpdated(_)
-                    | Action::Tick
                     | Action::UsageReceived(_)
                     | Action::DockerTargetLoaded(_)
                     | Action::DetailLoaded { .. }
@@ -288,7 +287,7 @@ impl Render for MachinesView {
             self.not_installed(err, &dispatch, window, cx)
         } else if let Some(err) = s.error.as_ref().filter(|_| s.machines.is_empty()) {
             self.failed(err, s.error_details_open, &dispatch, cx)
-        } else if s.machines.is_empty() && s.creating.is_none() {
+        } else if s.machines.is_empty() && s.creating.is_none() && s.job_rows().is_empty() {
             self.empty(&dispatch, window, cx)
         } else {
             self.list_and_detail(&dispatch, window, cx)
@@ -314,12 +313,25 @@ impl Render for MachinesView {
             .as_ref()
             .cloned()
             .map(|n| detail::kube_dialog(&n, &dispatch, window, cx));
+        let question = s.question.as_ref().map(|q| {
+            let id = match q {
+                CreateQuestion::Stop(id) | CreateQuestion::DeleteAndTryAgain(id) => *id,
+            };
+            let name = s
+                .jobs
+                .state()
+                .job(id)
+                .map(|j| j.title())
+                .unwrap_or_default();
+            detail::question_dialog(q, &name, &dispatch, window, cx)
+        });
         let sheet_el = sheet::host(self, &dispatch, window, cx);
         // A dialog that is not drawn gives the keyboard back to where it was.
         for (key, open) in [
             ("machines-delete-frame", delete.is_some()),
             ("machines-kube-frame", kube.is_some()),
             ("machines-sheet-frame", sheet_el.is_some()),
+            ("machines-question-frame", question.is_some()),
         ] {
             if !open {
                 castle_kit::sheet_host::modal_closed(key, window, cx);
@@ -346,6 +358,7 @@ impl Render for MachinesView {
             .children(delete)
             .children(kube)
             .children(sheet_el)
+            .children(question)
             .test_id("page.machines")
             .text("Machines")
     }
@@ -679,8 +692,29 @@ impl MachinesView {
             .iter()
             .map(|t| KitTab::new(t.id(), t.title()))
             .collect();
+        // A failed create or edit, and a create whose machine is not in the list yet, are rows above the machines.
+        let (d1, d2, d3, d4) = (
+            dispatch.clone(),
+            dispatch.clone(),
+            dispatch.clone(),
+            dispatch.clone(),
+        );
+        let actions = crate::job_row::JobRowActions {
+            retry: Rc::new(move |id, _, cx| d1(Action::RetryJobTapped(id), cx)),
+            edit: Rc::new(move |id, _, cx| d2(Action::EditJobTapped(id), cx)),
+            cancel: Rc::new(move |_, _, cx| d3(Action::StopCreatingTapped, cx)),
+            dismiss: Rc::new(move |id, _, cx| d4(Action::DismissJobTapped(id), cx)),
+        };
+        let jobs =
+            crate::job_row::job_rows("machines", &self.state.job_rows(), &actions, window, cx);
+        let list = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .children(jobs)
+            .child(div().flex_1().min_h_0().child(table));
         ListDetail::new("machines", &self.ld)
-            .list(table)
+            .list(list)
             .detail(detail)
             .tabs(tabs)
             .tabs_in_pane(false)
